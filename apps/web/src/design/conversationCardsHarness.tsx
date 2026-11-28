@@ -14,15 +14,15 @@ import {
   createRouter,
   RouterProvider,
 } from "@tanstack/react-router";
-import type { CrewRun, MateTaskSource } from "@t3tools/contracts";
+import type { CrewAttention, CrewRun, CrewTask, MateTaskSource } from "@t3tools/contracts";
 import { type ReactNode, StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 
 import { CrewAskCardView } from "~/components/ask/CrewAsk";
 import { parseCrewAsk } from "~/components/ask/crewAsk.logic";
+import { CrewReportView } from "~/components/ask/CrewReport";
 import { CrewRunAskCardView } from "~/components/ask/CrewRunAsk";
 import { parseCrewRunAsk } from "~/components/ask/crewRunAsk.logic";
-import { EventLine } from "~/components/chat/ConversationRows";
 import { Button } from "~/components/ui/button";
 import { GithubConnectReading } from "~/components/zerops/github/GithubConnectPicker";
 import { MateTaskBarView, TaskChapterView } from "~/components/zerops/MateTaskCard";
@@ -148,13 +148,81 @@ const runOf = (state: CrewRun["state"], ask: string | null): CrewRun => ({
 
 const REPORT =
   "The crew's run finished. Landed: “Show the guestbook entry count in the browser”. The landed work waits to ship from this conversation.";
-const AT = "2026-11-27T18:14:00.000Z";
-const OPAL = { name: "Opal", tint: "sky" } as const;
 
-function CrewRunCard({ run }: { readonly run: CrewRun | null }) {
+/** A task on the crew's board, as the engine sends it, made after the run started. */
+const crewTask = (
+  number: number,
+  title: string,
+  owner: string,
+  state: CrewTask["state"],
+): CrewTask => ({
+  id: `task-${number}`,
+  number,
+  title,
+  owner,
+  state,
+  source: "lead",
+  createdBy: null,
+  createdAt: "2026-11-27T18:01:00.000Z",
+  dependsOn: [],
+  fresh: false,
+  brief: "",
+  doneWhen: "",
+  note: null,
+  attempts: 0,
+  reason: null,
+  question: null,
+  waitingOn: [],
+  diffStat: null,
+  report: null,
+  check: null,
+  review: null,
+  landedCommit: null,
+  landedAt: null,
+  delivered: false,
+});
+
+/** A row on the crew's Waiting on you, as the engine sends it. */
+const waitingOnYou = (
+  kind: CrewAttention["kind"],
+  handle: string,
+  text: string | null,
+): CrewAttention => ({
+  id: `attention-${kind}`,
+  kind,
+  handle,
+  taskId: null,
+  text,
+  paths: [],
+  host: null,
+  at: "2026-11-27T18:05:00.000Z",
+});
+
+/** Where the crew stands at a beat: its tasks, what waits on the person, who works now. */
+interface CrewBeat {
+  readonly tasks?: ReadonlyArray<CrewTask>;
+  readonly attention?: ReadonlyArray<CrewAttention>;
+  readonly working?: ReadonlyArray<string>;
+}
+
+const NO_BEAT: CrewBeat = {};
+
+function CrewRunCard({
+  run,
+  beat = NO_BEAT,
+}: {
+  readonly run: CrewRun | null;
+  readonly beat?: CrewBeat;
+}) {
   return (
     <CrewRunAskCardView
       ask={CREW_RUN_ASK}
+      crew={{
+        crewmates: CREW,
+        board: { tasks: beat.tasks ?? [] },
+        hosts: [],
+        attention: beat.attention ?? [],
+      }}
       crewmates={CREW}
       lock={null}
       mate={{ name: "Opal" }}
@@ -162,17 +230,22 @@ function CrewRunCard({ run }: { readonly run: CrewRun | null }) {
       onStart={NOTHING}
       run={run}
       status="applied"
+      working={new Set(beat.working ?? [])}
     />
   );
 }
 
+const BUILD = "Build the PostgreSQL guestbook";
+const VERIFY = "Verify Theo's guestbook";
+const COUNT = "Show the guestbook entry count in the browser";
+
 function CrewReport({ text }: { readonly text: string }) {
   return (
-    <EventLine
-      at={AT}
-      event={{ type: "crew-report", text }}
-      speaker={OPAL}
-      timestampFormat="locale"
+    <CrewReportView
+      faces={CREW.map((crewmate) => ({ ...crewmate, working: false }))}
+      mateName="Opal"
+      onOpen={NOTHING}
+      text={text}
     />
   );
 }
@@ -198,7 +271,10 @@ function Moment20() {
         <CrewRunCard run={null} />
       </Beat>
       <Beat caption="The person pressed Start: the crew is at work">
-        <CrewRunCard run={runOf("running", CREW_RUN_ASK.key)} />
+        <CrewRunCard
+          beat={{ tasks: [crewTask(1, COUNT, "theo", "working")], working: ["theo"] }}
+          run={runOf("running", CREW_RUN_ASK.key)}
+        />
       </Beat>
       <Beat caption="Opal R2 2/i/1 · the crew's report reaches Opal">
         <CrewReport text={REPORT} />
@@ -399,19 +475,99 @@ function Moment6() {
         <GuestbookCrewAsk applied />
       </Beat>
       <Beat caption="Lead R1 1/i/7 · “Start Build the PostgreSQL guestbook in the Crew tab”">
-        <CrewRunCard run={running} />
+        <CrewRunCard
+          beat={{
+            tasks: [crewTask(1, BUILD, "theo", "proposed")],
+            attention: [waitingOnYou("plan", "ines", null)],
+          }}
+          run={running}
+        />
       </Beat>
       <Beat caption="Theo R1 · Theo builds it on his crew port">
-        <CrewRunCard run={running} />
+        <CrewRunCard
+          beat={{ tasks: [crewTask(1, BUILD, "theo", "working")], working: ["theo"] }}
+          run={running}
+        />
       </Beat>
       <Beat caption="Lead R2 2/i/9 · “Start Verify Theo's guestbook in the Crew tab”">
-        <CrewRunCard run={running} />
+        <CrewRunCard
+          beat={{
+            tasks: [crewTask(1, BUILD, "theo", "review"), crewTask(2, VERIFY, "mira", "proposed")],
+            attention: [waitingOnYou("plan", "ines", null)],
+          }}
+          run={running}
+        />
+      </Beat>
+      <Beat caption="Mira R1 · Mira reviews it">
+        <CrewRunCard
+          beat={{
+            tasks: [crewTask(1, BUILD, "theo", "review"), crewTask(2, VERIFY, "mira", "working")],
+            working: ["mira"],
+          }}
+          run={running}
+        />
       </Beat>
       <Beat caption="Lead R3 3/i/11 · accepted: the run is over">
-        <CrewRunCard run={runOf("finished", CREW_RUN_ASK.key)} />
+        <CrewRunCard
+          beat={{
+            tasks: [crewTask(1, BUILD, "theo", "landed"), crewTask(2, VERIFY, "mira", "landed")],
+          }}
+          run={runOf("finished", CREW_RUN_ASK.key)}
+        />
       </Beat>
       <Beat caption="The crew's report reaches Opal">
         <CrewReport text="The crew's run finished. Landed: “Build the PostgreSQL guestbook”. The landed work waits to ship from this conversation." />
+      </Beat>
+    </>
+  );
+}
+
+// ── 7 and 8: a lead that only holds, a crewmate that fails four times ───────────────────────
+
+const COUNT_TASKS = [
+  crewTask(3, "Show the guestbook entry count", "theo", "review"),
+  crewTask(4, "Review the entry count on Theo's running app", "mira", "blocked"),
+];
+
+function Moment7() {
+  return (
+    <>
+      <Beat caption="Lead R7 7/i/1 · Mira asks the lead; R11–R17, 13 turns of “on hold”, “I've asked the user”">
+        <CrewRunCard
+          beat={{
+            tasks: COUNT_TASKS,
+            attention: [
+              waitingOnYou(
+                "question",
+                "mira",
+                "Can Theo keep his crew-port guestbook reachable for review […]?",
+              ),
+            ],
+          }}
+          run={runOf("running", CREW_RUN_ASK.key)}
+        />
+      </Beat>
+    </>
+  );
+}
+
+function Moment8() {
+  return (
+    <>
+      <Beat caption="Mira R13–R16 · four runs in two minutes, each “failed” and never started">
+        <CrewRunCard
+          beat={{
+            tasks: COUNT_TASKS,
+            attention: [
+              waitingOnYou(
+                "cant-start",
+                "mira",
+                "Provider adapter request failed (cursor) for session/start: Invalid params",
+              ),
+            ],
+          }}
+          run={runOf("running", CREW_RUN_ASK.key)}
+        />
       </Beat>
     </>
   );
@@ -434,6 +590,16 @@ const MOMENTS: Readonly<
     title: "13 · A mirror ask and the drift it uncovers",
     line: "Jago 2150a909 R6–R7",
     view: Moment13,
+  },
+  m7: {
+    title: "7 · A crew lead that only holds",
+    line: "crew-main-ines-1 R5–R17, as Opal's conversation keeps the run",
+    view: Moment7,
+  },
+  m8: {
+    title: "8 · A crewmate that fails four times in two minutes",
+    line: "crew-main-mira-1 R13–R16, as Opal's conversation keeps the run",
+    view: Moment8,
   },
   m6: {
     title: "6 · A crew: proposed, run, held, reported",

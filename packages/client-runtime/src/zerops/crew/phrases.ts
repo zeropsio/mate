@@ -499,7 +499,9 @@ export const crewGoneDependency = (
  */
 export function crewNeedSentence(
   row: CrewAttention,
-  crew: Pick<CrewSnapshot, "crewmates" | "board" | "hosts">,
+  crew: Pick<CrewSnapshot, "board" | "hosts"> & {
+    readonly crewmates: ReadonlyArray<Pick<Crewmate, "handle" | "displayName" | "kind">>;
+  },
   mateName: string,
 ): string {
   const mate = crewPossessive(mateName);

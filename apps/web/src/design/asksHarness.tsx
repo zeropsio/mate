@@ -1329,6 +1329,8 @@ const CREW_RUN_CREW = [
   },
 ] as const;
 
+const NOBODY_WORKING: ReadonlySet<string> = new Set();
+
 type CrewRunState = "ready" | "locked" | "started" | "over" | "other" | "noLead" | "none";
 const CREW_RUN_STATES: ReadonlyArray<readonly [CrewRunState, string]> = [
   ["ready", "Waiting"],
@@ -1383,12 +1385,14 @@ function CrewRun({ density }: { readonly density: AskDensity }) {
               ? CREW_RUN_CREW.filter((crewmate) => crewmate.kind !== "lead")
               : CREW_RUN_CREW
         }
+        crew={{ crewmates: CREW_RUN_CREW, board: { tasks: [] }, hosts: [], attention: [] }}
         lock={state === "locked" ? "someone-else" : null}
         mate={{ name: MATE }}
         onOpenCrew={NOTHING}
         onStart={NOTHING}
         run={crewRunOf(state)}
         status={state === "none" ? "none" : "applied"}
+        working={NOBODY_WORKING}
       />
     </Specimen>
   );
