@@ -464,14 +464,6 @@
     "expires": "surface:design"
   },
   {
-    "path": "apps/web/src/design/spendHarness.tsx",
-    "kind": "module",
-    "fingerprint": "legacy-module",
-    "owner": "kit",
-    "reason": "This design page was written by hand before flows were data.",
-    "expires": "surface:spend"
-  },
-  {
     "path": "apps/web/src/design/stripHarness.tsx",
     "kind": "module",
     "fingerprint": "legacy-module",
