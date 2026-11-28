@@ -177,7 +177,6 @@ export function navigationStandingLiteral(
     mateProjectId: "mate",
     state: "open",
     hasHead: true,
-    ready: true,
     updatedAt: "2026-01-15T08:15:00.000Z",
     ...answer,
   };

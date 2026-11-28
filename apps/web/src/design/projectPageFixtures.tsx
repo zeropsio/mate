@@ -197,8 +197,6 @@ function landed(
     kind: "code",
     mateProjectId,
     url: undefined,
-    mergeability: "mergeable",
-    behind: false,
     merged: true,
     mergedAt: ago(minutes),
     headSha: sha(String(number)),

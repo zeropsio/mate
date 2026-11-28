@@ -39,7 +39,7 @@ export interface WaitingChange {
   readonly number: number;
   readonly title: string;
   /**
-   * The person cannot merge in its application and nobody asked yet (`changeStanding` `to-ask`):
+   * HQ offers the person Ask to merge:
    * what waits on them is their ask to merge, never a review.
    */
   readonly ask?: true | undefined;

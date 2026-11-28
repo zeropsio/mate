@@ -47,12 +47,7 @@ export function classifyHqCall(cause: unknown): StreamFault {
 
 export function makeHqWire(
   api: Pick<HqApi, "openScopeSocket"> &
-    Partial<
-      Pick<
-        HqApi,
-        "changeAttachment" | "changeMetadata" | "changeCommits" | "changeVerdict" | "reviewRelease"
-      >
-    >,
+    Partial<Pick<HqApi, "changeAttachment" | "changeMetadata" | "changeCommits" | "reviewRelease">>,
 ): HqWire {
   return {
     ...(api.reviewRelease === undefined
@@ -107,26 +102,6 @@ export function makeHqWire(
                   ? { code: "not_found" }
                   : {}),
               }),
-            }),
-        }),
-    ...(api.changeVerdict === undefined
-      ? {}
-      : {
-          verdict: (request: import("../families/hqChangeRead.ts").ChangeReadRequest) =>
-            Effect.tryPromise({
-              try: (signal) => api.changeVerdict!(request.link, signal, request.snapshot),
-              // HQ names the box only when it withheld the repository. The review distinguishes
-              // that refusal from a repository or change too large to check.
-              catch: (cause) => {
-                const fault = classifyHqCall(cause);
-                if (!(cause instanceof HqError)) return fault;
-                if (cause.code === "change_not_found") return { ...fault, code: "not_found" };
-                if (cause.code === "repo_unavailable" && cause.box !== undefined)
-                  return { ...fault, code: "box_unavailable" };
-                if (cause.code === "repo_unavailable" || cause.code === "too_large")
-                  return { ...fault, code: cause.code };
-                return fault;
-              },
             }),
         }),
     open: (socketCreated) =>

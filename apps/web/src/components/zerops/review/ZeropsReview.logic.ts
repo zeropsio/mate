@@ -14,16 +14,9 @@ import {
   type Moved,
   type ProductionRun,
   type ReviewPrimary,
-  type ReviewState,
-  type ReviewVerdict,
   type ReleaseReplaces,
 } from "@t3tools/client-runtime/zerops";
-import { keyRenewedBy, stopKeyGap } from "@t3tools/client-runtime/zerops/flow";
-import type { HqEnvironmentTarget } from "@t3tools/shared/hqEnvironment";
-import type { KeyRenewal } from "~/zerops/renewDeployKey.logic";
 import { parseAttachmentUrl } from "@t3tools/shared/hqChanges";
-import { NO_ACCESS } from "~/zerops/hqRead.logic";
-import { environmentTitle } from "../place/place.logic";
 
 export type ReviewKind = "change" | "release" | "rollback" | "crew-task";
 
@@ -501,40 +494,6 @@ export function crewLandCommand(task: { readonly id: string; readonly state: str
   };
 }
 
-/**
- * What a change's review says before the change is read, when the project's flow does not hold
- * it: it spins only while a read of it is in flight. A read never sent says why — no account to
- * read it through, or the organization's HQ not known yet — never a spinner that does not end.
- */
-export function changeReadVerdict(input: {
-  readonly repository: string;
-  readonly number: number;
-  /** The read of the change on its own; `idle` until the organization's official HQ is known. */
-  readonly read:
-    | { readonly kind: "idle" | "reading" | "gone" }
-    | { readonly kind: "refused" | "unavailable"; readonly reason: string };
-  readonly failure?: string | undefined;
-  readonly projectKnown?: boolean | undefined;
-}): ReviewVerdict {
-  const which = `${input.repository} #${String(input.number)}`;
-  const verdict = (
-    tone: ReviewVerdict["tone"],
-    title: string,
-    why: string = which,
-  ): ReviewVerdict => ({ state: "checking", tone, title, why, fix: undefined });
-  const { read } = input;
-  if (read.kind === "reading") return verdict("busy", "Reading this change");
-  if (read.kind === "gone") {
-    return verdict("attention", `${input.repository} has no change #${String(input.number)}`);
-  }
-  if (read.kind === "refused" || read.kind === "unavailable")
-    return verdict("attention", "This change could not be read", read.reason);
-  if (input.failure !== undefined)
-    return verdict("attention", "This change could not be read", input.failure);
-  if (input.projectKnown === false) return verdict("attention", NO_ACCESS.title, NO_ACCESS.why);
-  return verdict("quiet", "Waiting for the organization's HQ");
-}
-
 /** A field somebody types into: its keys are its own, ⌘↵ included. */
 export function isField(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
@@ -548,119 +507,6 @@ export function isField(target: EventTarget | null): boolean {
 // ---------------------------------------------------------------------------
 // The sheet: the line under the title and the footnote under the buttons
 // ---------------------------------------------------------------------------
-
-/** States where a change still waits on its press. */
-const WAITING_ON_PRESS: ReadonlySet<ReviewState> = new Set(["ready", "github-checks-failed"]);
-
-/**
- * The foot explains the wait for GitHub, so that verdict leaves its why empty. A ready
- * release's title and a failed GitHub check's own line already explain those verdicts.
- * A ready change also says its why for a draft, when `main` moved on, or when its verdict asks.
- */
-export function whySaid(verdict: ReviewVerdict, more: boolean): boolean {
-  if (
-    verdict.why === "" ||
-    verdict.state === "release-ready" ||
-    (verdict.state === "github-checks-failed" && verdict.showWhy !== true)
-  ) {
-    return false;
-  }
-  return verdict.state !== "ready" || more || verdict.showWhy === true;
-}
-
-/** The main-following stages with the deploy-key gap HQ's facts reveal. */
-export interface MergeStage {
-  readonly name: string;
-  readonly environment?: string | undefined;
-  readonly projectId?: string | undefined;
-  readonly gap: ReturnType<typeof stopKeyGap>;
-}
-
-/** Shape the flow's stages for the review without adding another key-state decision. */
-export function mergeStageInputs(
-  entries: ReadonlyArray<{
-    readonly name: string;
-    readonly environment: string;
-    readonly target: HqEnvironmentTarget;
-    readonly keyHeld: boolean;
-    readonly keyInvalid: boolean;
-  }>,
-  mayKeep: (projectId: string) => boolean | undefined,
-): ReadonlyArray<MergeStage> {
-  return entries.map((entry) => {
-    if (entry.target.kind !== "zerops") return { name: entry.name, gap: undefined };
-    const projectId = entry.target.projectId;
-    return {
-      name: entry.name,
-      environment: entry.environment,
-      projectId,
-      gap: stopKeyGap({ ...entry, mayKeep: mayKeep(projectId), project: entry.name }),
-    };
-  });
-}
-
-/** Which stages run a merge, and the first one whose key holds it. */
-export function mergeStages(input: {
-  readonly state: ReviewState;
-  readonly recipe: boolean;
-  readonly stages: ReadonlyArray<MergeStage>;
-  readonly mayRenew: boolean;
-}): {
-  readonly runs: ReadonlyArray<string>;
-  readonly held: { readonly stage: MergeStage; readonly offer: "renew" | "told" } | undefined;
-} {
-  if (!WAITING_ON_PRESS.has(input.state) || input.recipe)
-    return { runs: input.stages.map((stage) => stage.name), held: undefined };
-  const held = input.stages.find((stage) => stage.gap !== undefined);
-  return {
-    runs: input.stages.filter((stage) => stage.gap === undefined).map((stage) => stage.name),
-    held:
-      held === undefined ? undefined : { stage: held, offer: input.mayRenew ? "renew" : "told" },
-  };
-}
-
-/**
- * What adding does, said under the buttons: the review's own words (`consequence`: Your app gets
- * it, and production isn't touched until a release), and, where a stage that deploys merges from
- * `main` (`stageDeploysMerges`) cannot, why and who renews its key. Nothing else of Stage or
- * Production (the chat script). A setup change, and a change no longer waiting on its press, say
- * only the review's words.
- */
-export function mergeFoot(input: {
-  readonly state: ReviewState;
-  readonly consequence: string;
-  /** The stages that deploy what merges into `main`, with their key gaps. */
-  readonly stages: ReadonlyArray<MergeStage>;
-  readonly mayRenew: boolean;
-  readonly renewal?: KeyRenewal | undefined;
-  /** {@link changeReceipt}'s warning: parts not tried at the change. */
-  readonly warning?: string | undefined;
-  /** A recipe change: what its merge does is the review's to say. */
-  readonly recipe?: boolean | undefined;
-}): string {
-  if (!WAITING_ON_PRESS.has(input.state) || input.recipe === true) return input.consequence;
-  const held = mergeStages({
-    state: input.state,
-    recipe: false,
-    stages: input.stages,
-    mayRenew: input.mayRenew,
-  }).held;
-  const gap = held?.stage.gap;
-  const stopped =
-    held === undefined || gap === undefined
-      ? ""
-      : ` ${environmentTitle("stage", held.stage.name)} does not run it: ${gap.kind === "missing" ? "it has no deploy key yet" : "its deploy key no longer works"}.`;
-  const repair =
-    gap === undefined
-      ? ""
-      : input.renewal?.kind === "failed"
-        ? ` ${input.renewal.words}`
-        : held?.offer === "told"
-          ? ` ${keyRenewedBy(`the ${gap.project} project`, gap.kind)}`
-          : "";
-  const foot = `${input.consequence}${stopped}${repair}`;
-  return input.warning === undefined ? foot : `${input.warning} ${foot}`;
-}
 
 /**
  * Whether a stage deploys what merges into `main`, so the merge foot may say so: it follows

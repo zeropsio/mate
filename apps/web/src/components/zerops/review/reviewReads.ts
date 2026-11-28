@@ -95,10 +95,10 @@ export function useChangeReviewRead(link: ChangeLink, version?: number, versions
       read: read.unavailable ? ({ kind: "gone" } as const) : ({ kind: "reading" } as const),
       readAgain,
       mateTier,
-      appChanges: app.changes,
+      openChanges: app.openChanges,
     };
   }
-  return { read, readAgain, mateTier, appChanges: app.changes };
+  return { read, readAgain, mateTier, openChanges: app.openChanges };
 }
 
 /** Files that HQ hasn't recorded can be compared at the displayed ref when asked. */

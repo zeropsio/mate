@@ -69,6 +69,7 @@ import {
 } from "@t3tools/client-runtime/zerops";
 import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { crewSnapshotFixture } from "@t3tools/client-runtime/zerops/crew/testing/fixtures";
+import { standingLiterals } from "@t3tools/client-runtime/zerops/standingLiterals";
 import { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts";
 import type { MateTintId } from "@t3tools/shared/brand";
 import { changeUrl } from "@t3tools/shared/hqChanges";
@@ -709,21 +710,20 @@ function pull(
     title: "Change",
     kind: "code",
     url: changeUrl(HARNESS_HQ, appId, repository, input.number),
-    mergeability: "mergeable",
-    behind: false,
     merged: false,
     mergedAt: undefined,
     headSha: "3f9c1b2",
     baseBranch: "main",
     line: `appdev #${input.number}`,
     updatedAt: hoursAgo(2),
+    ...standingLiterals.mergeableAuthor,
     ...input,
   };
 }
 
 /** A change whose branch has fallen behind `main` and conflicts with it: HQ will not merge it. */
 const behindPull = (input: Partial<FlowPullRequest> & { number: number; mateProjectId: string }) =>
-  pull({ mergeability: "conflicting", ...input });
+  pull({ ...standingLiterals.conflictAuthor, ...input });
 
 function environment(
   input: Partial<Omit<EnvironmentRow, "version" | "versionRepository">> & {
@@ -780,7 +780,7 @@ const FLOWS = new Map<string, SidebarProjectFlow>([
           number: 4,
           title: "Add a search box above the list",
           mateProjectId: "links-enzo",
-          mergeability: "conflicting",
+          ...standingLiterals.conflictAuthor,
           merged: false,
           mergedAt: undefined,
         }),
@@ -795,7 +795,7 @@ const FLOWS = new Map<string, SidebarProjectFlow>([
           number: 5,
           title: "Cache the link previews",
           mateProjectId: "links-theo",
-          mergeability: "conflicting",
+          ...standingLiterals.conflictAuthor,
           merged: false,
           mergedAt: undefined,
         }),
@@ -835,7 +835,7 @@ const FLOWS = new Map<string, SidebarProjectFlow>([
           number: 42,
           title: "Two-step checkout: the payment step",
           mateProjectId: "shop-mira",
-          mergeability: "conflicting",
+          ...standingLiterals.conflictAuthor,
           merged: false,
           mergedAt: undefined,
         }),
@@ -848,7 +848,7 @@ const FLOWS = new Map<string, SidebarProjectFlow>([
           number: 39,
           title: "Tidy the order confirmation email template",
           mateProjectId: "shop-mira",
-          mergeability: "conflicting",
+          ...standingLiterals.conflictAuthor,
           merged: false,
           mergedAt: undefined,
         }),

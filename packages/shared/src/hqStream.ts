@@ -311,8 +311,8 @@ export const HqNavigationMateTask = Schema.Struct({
    * merged or closed. Absent: at work, waiting, stopping, or ended (`ended`).
    */
   done: Schema.optionalKey(Schema.Literal(true)),
-  /** The current change’s Review build and whether its checks need a person. */
-  reviewBuild: HqChange.from.fields.reviewBuild,
+  /** The visible change’s Preview build and whether its checks need a person. */
+  previewBuild: HqChange.from.fields.previewBuild,
   checksGivenUp: HqChange.from.fields.checksGivenUp,
   /** The pull request its change is mirrored to on GitHub; absent where none. */
   pullRequest: Schema.optionalKey(HqPullRequest),
@@ -493,21 +493,16 @@ const NavigationChangeRecord = Schema.Struct({
   mateGone: HqChange.from.fields.mateGone,
   title: HqChange.from.fields.title,
   state: HqChange.from.fields.state,
-  addingError: HqChange.from.fields.addingError,
   hasHead: Schema.Boolean,
   updatedAt: HqChange.from.fields.updatedAt,
   mergeability: Schema.optionalKey(HqChange.from.fields.mergeability),
-  ready: HqChange.from.fields.ready,
   /** The pull request it is mirrored to on GitHub; absent where none. */
   pullRequest: HqChange.from.fields.pullRequest,
   mergeRoute: HqChange.from.fields.mergeRoute,
   /** The newest comment a person left on it; absent while it has none. */
   lastComment: HqChange.from.fields.lastComment,
-  /** Somebody asked for it to be merged; absent where nobody did. */
-  mergeAsk: HqChange.from.fields.mergeAsk,
   /** The other open changes of its repository it merges after; absent where none. */
   buildsOn: HqChange.from.fields.buildsOn,
-  reviewBuild: HqChange.from.fields.reviewBuild,
   checksGivenUp: HqChange.from.fields.checksGivenUp,
 });
 export const HqNavigationChange = NavigationChangeRecord.pipe(

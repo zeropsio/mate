@@ -189,15 +189,6 @@
     "class": "justified"
   },
   {
-    "path": "packages/client-runtime/src/data/operations/flowWrites.ts",
-    "kind": "ConditionalExpression",
-    "fingerprint": "fact.kind === \"known\" ? fact.value : undefined",
-    "owner": "maintainers",
-    "reason": "Positive-only operation predicates retain unresolved receipts separately; the default does not itself settle an operation.",
-    "expires": "never",
-    "class": "justified"
-  },
-  {
     "path": "packages/client-runtime/src/data/operations/hqWrites.ts",
     "kind": "ConditionalExpression",
     "fingerprint": "app.kind === \"known\" ? app.value : undefined",

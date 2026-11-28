@@ -55,8 +55,6 @@ export function pull(over: Partial<FlowPullRequest> = {}): FlowPullRequest {
     kind: "code",
     mateProjectId: "wren-dev",
     url: undefined,
-    mergeability: "mergeable",
-    behind: false,
     merged: false,
     mergedAt: undefined,
     headSha: "abc",

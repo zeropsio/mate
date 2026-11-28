@@ -51,9 +51,12 @@ it("MN+6: A named chat verb opens the review of that exact change only when its 
   const author = indexChangeNumbers([draft]);
   const colleague = indexChangeNumbers([accepted, mergeable]);
   expect(turnChangeTarget(app, author, turn, "draft")).toEqual(target("web", 7));
-  expect(turnChangeTarget(app, author, turn, "add")).toEqual(target("web", 7));
+  expect(turnChangeTarget(app, author, turn, "accept")).toEqual(target("web", 7));
+  expect(turnChangeTarget(app, author, turn, "merge")).toBeUndefined();
   expect(turnChangeTarget(app, colleague, turn, "draft")).toBeUndefined();
-  expect(turnChangeTarget(app, colleague, turn, "add")).toBeUndefined();
-  expect(turnChangeTarget(app, colleague, { ...turn, number: 8 }, "add")).toEqual(target("web", 8));
+  expect(turnChangeTarget(app, colleague, turn, "accept")).toBeUndefined();
+  expect(turnChangeTarget(app, colleague, { ...turn, number: 8 }, "merge")).toEqual(
+    target("web", 8),
+  );
   expect(turnChangeTarget(app, author, { ...turn, repository: "api" }, "draft")).toBeUndefined();
 });

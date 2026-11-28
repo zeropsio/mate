@@ -334,7 +334,6 @@ it("PJ94: A change HQ's held detail says merged is listed only as merged, never 
     hasHead: true,
     updatedAt: "2026-11-19T06:52:00Z",
     mergeability: "clean",
-    ready: true,
     pullRequest: { number: 26, url: "https://github.com/acme/api/pull/26", state: "open" },
   };
   const landed: HqChange = {
@@ -355,7 +354,6 @@ it("PJ94: A change HQ's held detail says merged is listed only as merged, never 
     updatedAt: "2026-11-19T06:52:40Z",
     mergeability: "clean",
     behind: false,
-    ready: true,
     comments: 0,
     receipt: null,
   };

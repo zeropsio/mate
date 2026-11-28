@@ -103,7 +103,6 @@ Source words and the product words that replace them:
 - control plane (product name) → **Zerops Mate**
 - stage half of a dev/stage pair, appstage → **{Mate}'s Preview**
 - dev service, appdev → **{Mate}'s workspace**
-- Add to your app → **Accept**, then **Merge**
 - deploying a crewmate's work → **Deploy to {host}**
 - group stage project → **Stage**
 - a Mate's recipe proposal, recipe, import files → **setup files**

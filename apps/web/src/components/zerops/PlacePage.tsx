@@ -1,4 +1,3 @@
-import { useNowMs } from "~/zerops/useNowMs";
 import { Failure } from "~/components/ui/failure";
 import { keyRenewPress } from "~/zerops/renewDeployKey.logic";
 import type { RunningLine } from "@t3tools/client-runtime/zerops/activity/runningNow";
@@ -1177,7 +1176,6 @@ export function ZeropsStopPane({
   readonly enablingServiceId?: string | null;
   readonly routeTrouble?: string | null;
 }) {
-  const nowMs = useNowMs();
   const [allReleases, setAllReleases] = useState(false);
   // The part of the vault its drawer opens at: a part's row of the aside's card; else its top.
   const [vaultPart, setVaultPart] = useState<string | undefined>(undefined);

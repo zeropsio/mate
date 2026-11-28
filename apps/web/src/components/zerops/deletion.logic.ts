@@ -7,7 +7,6 @@ import {
   type HqOperationStanding,
 } from "@t3tools/client-runtime/data";
 import type { HqOperation, HqStructure } from "@t3tools/client-runtime/zerops/hq";
-import { isActiveChange } from "@t3tools/shared/hqChanges";
 import { hqOffer } from "@t3tools/shared/hqOffers";
 import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
 
@@ -348,12 +347,12 @@ export function applicationHoldings(detail: {
   readonly repos:
     | ReadonlyArray<{ readonly name: string; readonly canKeep?: { readonly allow: boolean } }>
     | undefined;
-  readonly changes: ReadonlyArray<{ readonly state: string }> | undefined;
+  readonly openChanges: ReadonlyArray<unknown> | undefined;
 }): ApplicationHoldings | undefined {
-  if (detail.repos === undefined || detail.changes === undefined) return undefined;
+  if (detail.repos === undefined || detail.openChanges === undefined) return undefined;
   return {
     repos: detail.repos.map((repo) => ({ name: repo.name, canKeep: repo.canKeep?.allow === true })),
-    openChanges: detail.changes.filter((change) => isActiveChange(change.state)).length,
+    openChanges: detail.openChanges.length,
   };
 }
 

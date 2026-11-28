@@ -12,19 +12,13 @@ import { flowStandingLine } from "./mateNextStep.ts";
 import { standingLiterals } from "./standingLiterals.ts";
 import type { CodeStanding } from "./codeStanding.ts";
 
-const pull = (
-  repository: string,
-  number: number,
-  mergeability: "mergeable" | "conflicting" = "mergeable",
-): FlowPullRequest => ({
+const pull = (repository: string, number: number, conflict = false): FlowPullRequest => ({
   repository,
   number,
   title: "Change",
   kind: "code",
   mateProjectId: "m1",
   url: undefined,
-  mergeability,
-  behind: false,
   merged: false,
   mergedAt: undefined,
   state: "open",
@@ -32,9 +26,7 @@ const pull = (
   baseBranch: "main",
   line: "",
   updatedAt: `2026-11-2${number}T00:00:00Z`,
-  ...(mergeability === "conflicting"
-    ? standingLiterals.conflictAuthor
-    : standingLiterals.mergeableAuthor),
+  ...(conflict ? standingLiterals.conflictAuthor : standingLiterals.mergeableAuthor),
 });
 const repo = (name: string) => ({ name, updatedAt: "2026-11-20T00:00:00Z" });
 const standingOf = (id: string): CodeStanding =>
@@ -170,11 +162,7 @@ it("ZV184: A repository's open changes are said as their count, each status with
     tone: "off",
   });
   expect(
-    gitChangesStatus([
-      row(pull("app", 3)),
-      row(pull("app", 2)),
-      row(pull("app", 1, "conflicting")),
-    ]),
+    gitChangesStatus([row(pull("app", 3)), row(pull("app", 2)), row(pull("app", 1, true))]),
   ).toEqual({ open: 3, words: "2 ready to merge, 1 conflicts with main", tone: "attention" });
 });
 

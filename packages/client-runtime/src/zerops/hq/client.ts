@@ -53,7 +53,6 @@ import {
   changeQuerySuffix,
   ChangeMetadataResponse,
   ChangeCommitsResponse,
-  ChangeDetailResponse,
   type ChangeDetailQuery,
   type ChangeDiscussionLink,
   type ChangeMetadataQuery,
@@ -1198,15 +1197,6 @@ export interface HqApi {
     signal?: AbortSignal,
     snapshot?: ChangeDetailQuery,
   ) => Promise<ChangeCommitsResponse>;
-  /**
-   * Reads whether the change merges as HQ judges it now, at the displayed head and main: no file or
-   * commit is read.
-   */
-  readonly changeVerdict: (
-    link: ChangeLink,
-    signal?: AbortSignal,
-    snapshot?: ChangeDetailQuery,
-  ) => Promise<ChangeDetailResponse>;
   /** Says `body` on a change, as the person. */
   readonly commentOnChange: (link: ChangeDiscussionLink, body: string) => Promise<HqChangeComment>;
   readonly acceptRevision: (
@@ -1241,31 +1231,6 @@ export interface HqApi {
     link: ChangeLink,
     request: ChangePressRequest<HandDraftAuthorPin>,
   ) => Promise<HandDraftAuthorReceipt>;
-  /**
-   * Squashes a change into `main` as the person, if its head is still `expectedHead` — the head
-   * they were shown; HQ answers the change merged, or refuses with one of `MERGE_REFUSALS`.
-   */
-  readonly mergeChange: (link: ChangeLink, expectedHead: string) => Promise<Asked<HqChange>>;
-  /** Stops adding a change while HQ is still building it. */
-  readonly stopAdding: (link: ChangeLink) => Promise<HqChange>;
-  /** Closes a change without merging it, as the person; its branch stays. */
-  readonly closeChange: (link: ChangeLink, expectedHead: string | null) => Promise<HqChange>;
-  /**
-   * Hands an open change whose Mate is gone to the application's Mate `mateProjectId`, as the
-   * person; its branch stays, that Mate's from then on.
-   */
-  readonly handChange: (link: ChangeLink, mateProjectId: string) => Promise<HqChange>;
-  /**
-   * Asks the people who merge the change's application to merge it, as a person its limit on who
-   * merges holds (`POST …/changes/:repo/:n/merge-ask`): HQ answers the change carrying its
-   * `mergeAsk`, the first one kept where it was asked already.
-   */
-  readonly askMerge: (link: ChangeLink) => Promise<HqChange>;
-  /**
-   * Takes an ask to merge back (`DELETE …/changes/:repo/:n/merge-ask`), as whoever asked or
-   * whoever merges: HQ answers the change without it, as it is where nothing was asked.
-   */
-  readonly takeBackMergeAsk: (link: ChangeLink) => Promise<HqChange>;
   /** A picture of a change, read as the person (`attachmentPath`). */
   readonly changeAttachment: (link: AttachmentLink, signal?: AbortSignal) => Promise<Blob>;
   /**
@@ -1527,7 +1492,6 @@ const readChangeMetadata = decoded(ChangeMetadataResponse, "a change's record");
 const HqSupportExchange = Schema.Struct({ exchange: Schema.String });
 const readSupportExchange = decoded(HqSupportExchange, "a support exchange");
 const readChangeCommits = decoded(ChangeCommitsResponse, "a change's commits");
-const readChangeVerdict = decoded(ChangeDetailResponse, "a change's review");
 const readIntakeView = decoded(HqIntakeView, "GitHub issues as tasks");
 const readAiKeys = decoded(Schema.Array(HqAiKeyView), "the organization's AI keys");
 const readActivity = decoded(HqActivityPage, "the organization's activity");
@@ -1579,7 +1543,6 @@ const readCreatedRemote = decoded(
   "a repository HQ created on GitHub",
 );
 const readComment = decoded(HqChangeComment, "a change's comment");
-const readChange = decoded(HqChange, "a change");
 const readMerged = decodedAsked(HqChange, "a merged change");
 
 const readGitCredential = decoded(GitCredential, "a Git password");
@@ -2092,12 +2055,6 @@ export function makeHqApi(input: {
   // Only a lost release/rollback write answer needs this direct confirmation, never a load.
   const releasesOf = async (appId: string) =>
     (await readReleases(await authorized(releasesPath(appId)))).releases;
-  /** The change as HQ holds it, if it is in `state`; its record, never its diff. */
-  const changeIn = async (link: ChangeLink, state: HqChange["state"]) => {
-    const { change } = await readChangeMetadata(await authorized(`${changePath(link)}/metadata`));
-    return change.state === state ? change : undefined;
-  };
-
   return {
     ...makeChiefCalls({ authorized, decoded }),
     structure: structureOf,
@@ -2446,13 +2403,6 @@ export function makeHqApi(input: {
           signal === undefined ? {} : { signal },
         ),
       ),
-    changeVerdict: async (link, signal, snapshot = {}) =>
-      readChangeVerdict(
-        await authorized(
-          `${changePath(link)}${changeQuerySuffix(snapshot)}`,
-          signal === undefined ? {} : { signal },
-        ),
-      ),
     // A comment has no name of its own: one whose answer was lost stays uncertain here, and the
     // account's operation tells it from HQ's conversation by its author.
     commentOnChange: async (link, body) =>
@@ -2491,93 +2441,6 @@ export function makeHqApi(input: {
         "hand-author",
         request,
         decoded(HandDraftAuthorReceipt, "a handover receipt"),
-      ),
-    mergeChange: (link, expectedHead) =>
-      confirmed(
-        async () =>
-          readMerged(
-            await authorized(
-              `${changePath(link)}/merge`,
-              { method: "POST", body: JSON.stringify({ expectedHead }) },
-              true,
-            ),
-          ),
-        async () => {
-          const { change } = await readChangeMetadata(
-            await authorized(`${changePath(link)}/metadata`),
-          );
-          return ((change.state === "adding" || change.state === "merging") &&
-            change.head === expectedHead) ||
-            (change.state === "merged" && change.landedHead === expectedHead)
-            ? heldAsked(change)
-            : undefined;
-        },
-        ["already_merged", "change_not_open"],
-      ),
-    stopAdding: (link) =>
-      confirmed(
-        async () =>
-          readChange(await authorized(`${changePath(link)}/stop-adding`, { method: "POST" }, true)),
-        () => changeIn(link, "open"),
-        ["change_not_adding"],
-      ),
-    closeChange: (link, expectedHead) =>
-      confirmed(
-        async () =>
-          readChange(
-            await authorized(
-              `${changePath(link)}/close`,
-              { method: "POST", body: JSON.stringify({ expectedHead }) },
-              true,
-            ),
-          ),
-        () => changeIn(link, "closed"),
-        ["change_not_open"],
-      ),
-    askMerge: (link) =>
-      confirmed(
-        async () =>
-          readChange(
-            await authorized(
-              `${changePath(link)}/merge-ask`,
-              { method: "POST", body: JSON.stringify({}) },
-              true,
-            ),
-          ),
-        async () => {
-          const held = await changeIn(link, "open");
-          return held?.mergeAsk === undefined ? undefined : held;
-        },
-      ),
-    takeBackMergeAsk: (link) =>
-      confirmed(
-        async () =>
-          readChange(
-            await authorized(
-              `${changePath(link)}/merge-ask`,
-              { method: "DELETE", body: JSON.stringify({}) },
-              true,
-            ),
-          ),
-        async () => {
-          const held = await changeIn(link, "open");
-          return held?.mergeAsk === undefined ? held : undefined;
-        },
-      ),
-    handChange: (link, mateProjectId) =>
-      confirmed(
-        async () =>
-          readChange(
-            await authorized(
-              `${changePath(link)}/hand`,
-              { method: "POST", body: JSON.stringify({ mateProjectId }) },
-              true,
-            ),
-          ),
-        async () => {
-          const held = await changeIn(link, "open");
-          return held?.mateProjectId === mateProjectId ? held : undefined;
-        },
       ),
     changeAttachment: async (link, signal) =>
       (

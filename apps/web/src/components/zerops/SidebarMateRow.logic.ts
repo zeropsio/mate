@@ -554,7 +554,7 @@ export function mateRowReading(input: {
   readonly nowMs?: number | undefined;
   readonly timestampFormat?: TimestampFormat | undefined;
   readonly activity: ZeropsAgentActivity | undefined;
-  /** Its own change waits on the person's review (`mateNextStep`): it needs them. */
+  /** Its own change waits on the person's review according to HQ: it needs them. */
   readonly reviewWaits?: boolean;
   /** The viewer's own Mate (HQ's `waitsOnViewer`): only then does what it waits on need them. */
   readonly mine: boolean;

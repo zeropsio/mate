@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import { shownHqNavigationAtom } from "@t3tools/client-runtime/data";
+import { shownHqNavigationAtom, type HqAppDetailRead } from "@t3tools/client-runtime/data";
 import {
   changeReadoutOfRecord,
   changeRemarks,
@@ -15,9 +15,9 @@ import {
   type ChangeReviewLook,
 } from "@t3tools/client-runtime/zerops/draftLook";
 import {
-  reviewBuildParts,
+  previewBuildParts,
   reviewPreviewOf,
-  type ReviewBuildPart,
+  type PreviewBuildPart,
 } from "@t3tools/client-runtime/zerops/partLook";
 import { repoUrl, type HqChange, type ChangeMetadataResponse } from "@t3tools/shared/hqChanges";
 import { useRouter } from "@tanstack/react-router";
@@ -101,7 +101,7 @@ function LinkedChangeReview({ target, frame = "dialog", ...props }: ChangeReview
   const [version, setVersion] = useState<number | undefined>();
   const [cursor, setCursor] = useState<string | undefined>();
   const link = { appId: target.groupId, repo: target.repository, number: target.number };
-  const { read, readAgain, mateTier, appChanges } = useChangeReviewRead(link, version);
+  const { read, readAgain, mateTier, openChanges } = useChangeReviewRead(link, version);
   const operation = useChangeReviewPress(read, readAgain);
   useReviewHold(read.kind === "reading");
   const select = (action: Extract<ReviewAction, { press: "review" }>) => {
@@ -138,7 +138,6 @@ function LinkedChangeReview({ target, frame = "dialog", ...props }: ChangeReview
   return (
     <AdmittedChangeReview
       {...props}
-      appChanges={appChanges}
       cursor={cursor}
       detail={read.detail}
       frame={frame}
@@ -147,6 +146,7 @@ function LinkedChangeReview({ target, frame = "dialog", ...props }: ChangeReview
       onCursor={setCursor}
       onOpenPage={onOpenPage}
       onSelect={select}
+      openChanges={openChanges}
       operation={operation}
       target={target}
       version={version}
@@ -155,7 +155,6 @@ function LinkedChangeReview({ target, frame = "dialog", ...props }: ChangeReview
 }
 
 function AdmittedChangeReview({
-  appChanges,
   cursor,
   detail,
   frame,
@@ -163,12 +162,13 @@ function AdmittedChangeReview({
   onCursor,
   onOpenPage,
   onSelect,
+  openChanges,
   operation,
   target,
   version,
   ...props
 }: ChangeReviewProps & {
-  readonly appChanges: ReadonlyArray<HqChange> | undefined;
+  readonly openChanges: HqAppDetailRead["openChanges"];
   readonly detail: ChangeMetadataResponse;
   readonly frame: ReviewFrame;
   readonly mateTier: string | undefined;
@@ -306,16 +306,10 @@ function AdmittedChangeReview({
   const reviewingTogether = queue !== null;
   const open = useMemo(
     () =>
-      !reviewingTogether || appChanges === undefined
+      !reviewingTogether || openChanges === undefined
         ? undefined
-        : new Set(
-            appChanges.flatMap((entry) =>
-              entry.state === "open"
-                ? [queuedKey({ repository: entry.repo, number: entry.number })]
-                : [],
-            ),
-          ),
-    [appChanges, reviewingTogether],
+        : new Set(openChanges.map(({ repo, number }) => queuedKey({ repository: repo, number }))),
+    [openChanges, reviewingTogether],
   );
   const acknowledged = operation.acknowledged?.write;
   const confirmed =
@@ -610,7 +604,7 @@ export function ChangeReviewView({
   const { change } = detail;
   const look = changeReviewLook(change, props.selectedVersion);
   const actions = changeReviewActions(change, look, props.mateOwnerId);
-  const parts = reviewBuildParts(change.previewBuild);
+  const parts = previewBuildParts(change.previewBuild);
   const writes = actions.flatMap((action) => (action.press === "review" ? [] : [action]));
   const authorName = change.authorUserId == null ? undefined : nameOf(change.authorUserId);
   const isAuthor = change.authorUserId != null && change.authorUserId === props.viewerId;
@@ -669,7 +663,7 @@ export function ChangeReviewView({
       titleId={props.titleId}
       trail={props.trail}
       verdict={{
-        state: "ready",
+        state: look.row?.phraseKey ?? "unknown",
         tone: moved ? "attention" : (copy.tone ?? "quiet"),
         title: moved ? `${mateName} changed this since you opened it` : copy.title,
         why: moved
@@ -965,14 +959,14 @@ interface StandingWords {
   readonly tone?: "attention" | "failed" | "busy" | "done";
 }
 
-type BuildPhase = ReviewBuildPart["steps"][number]["phase"];
+type BuildPhase = PreviewBuildPart["steps"][number]["phase"];
 const BUILD_PHASE_WORDS: Readonly<Record<BuildPhase, string>> = {
   build: "Build",
   deploy: "Deploy",
   health: "Health check",
 };
 
-function failedParts(parts: ReadonlyArray<ReviewBuildPart>): string {
+function failedParts(parts: ReadonlyArray<PreviewBuildPart>): string {
   return parts
     .flatMap(({ name, result }) => {
       if (result?.outcome !== "failed" && result?.outcome !== "unavailable") return [];
@@ -985,7 +979,7 @@ function failedParts(parts: ReadonlyArray<ReviewBuildPart>): string {
     .join(" ");
 }
 
-function buildSteps(parts: ReadonlyArray<ReviewBuildPart>): string {
+function buildSteps(parts: ReadonlyArray<PreviewBuildPart>): string {
   return parts
     .flatMap(({ name, steps }) =>
       steps.length === 0
@@ -995,7 +989,7 @@ function buildSteps(parts: ReadonlyArray<ReviewBuildPart>): string {
     .join(" ");
 }
 
-function BuildChecks({ parts }: { readonly parts: ReadonlyArray<ReviewBuildPart> }) {
+function BuildChecks({ parts }: { readonly parts: ReadonlyArray<PreviewBuildPart> }) {
   if (parts.length === 0) return "No checks recorded.";
   return (
     <dl className="space-y-3">
@@ -1053,7 +1047,7 @@ function standingWords(
     readonly mateOwnerId: string | undefined;
     readonly nameOf: NonNullable<ChangeReviewViewProps["nameOf"]>;
     readonly now: number;
-    readonly parts: ReadonlyArray<ReviewBuildPart>;
+    readonly parts: ReadonlyArray<PreviewBuildPart>;
   },
 ): StandingWords {
   const key = look.row?.phraseKey;

@@ -152,7 +152,6 @@ import {
   productionCode,
   reviewKindLine,
   rollbackListNote,
-  whySaid,
   type ReleaseChangeRow,
   type ReleaseStageMark,
   type RollbackSide,
@@ -2001,7 +2000,7 @@ function GitReleaseView(
       titleWords={<WordsOf words={wordsNaming(`Release ${tag}`)} />}
       verdict={model.verdict}
       verdictInLine={!ready}
-      whySaid={whySaid(model.verdict, false)}
+      whySaid={model.verdict.why.length > 0 && model.verdict.state !== "release-ready"}
       where={PRODUCTION}
     >
       <ReviewSection title="Where">

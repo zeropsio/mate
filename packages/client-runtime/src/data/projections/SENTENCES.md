@@ -8,8 +8,6 @@ next: PJ167
 - PJ5 — An organization's cost reads each period, and its daily rate is a thirtieth of the last 30 days' cost
 - PJ6 — A cost answer without the organization reads as unread, never as nothing spent
 - PJ7 — An organization's automatic top-up is read from the decimal amounts Zerops sends
-- PJ8 — A project that limits who merges holds Merge for a person it does not name
-- PJ9 — The person a project names among those who merge is offered Merge
 - PJ10 — The people a project names reach its surfaces as HQ's navigation holds them
 - PJ11 — A Chief refusal that gives its owner's Zerops user id names that person from the organization's member list, and somebody the list does not hold as another person
 - PJ12 — A Mate a person owns names that person as its owner, with their name and picture from the organization's people
@@ -86,7 +84,6 @@ next: PJ167
 - PJ87 — An arrival holds its board through its link's first three failures and then lets the link's words speak; breaks: a new Mate warming up reads as not answering, or one that never answers keeps saying it is coming.
 - PJ88 — A Mate whose computer is up and has not answered stays coming until its wait is past its cap; breaks: the seconds in which a new Mate is installed and starts read as a Mate that isn't answering.
 - PJ89 — A Mate the person leaves keeps the attention HQ relayed of it, though its own link confirmed it last; breaks: its menu row loses its last message until a reload
-- PJ90 — A change whose repository merges through GitHub and that GitHub does not have yet offers no Merge and reads as arriving on GitHub in its review and on its row, and the same change in a repository HQ merges itself offers Merge; breaks: a person presses a Merge HQ refuses with github_no_pull.
 - PJ94 — A change HQ's held detail says merged is listed only as merged, never as open from a navigation row that still lists it
 - PJ95 — A parked usage refusal reads limited until its provider deadline and expired from that instant, whether HQ's overview or the Mate's session carries it
 - PJ96 — A birth offers Delete only while its person's role is read live and allows it

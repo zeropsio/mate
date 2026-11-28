@@ -61,7 +61,7 @@ export const MateMessageAbout = Schema.Struct({
   number: Schema.Int,
   branch: Schema.String,
   head: Schema.String,
-  failed: Schema.Array(Schema.Literals(["preview-build", "review-build", "github"])),
+  failed: Schema.Array(Schema.Literals(["preview-build", "github"])),
   buildId: Schema.optionalKey(Schema.String),
 });
 
@@ -149,10 +149,10 @@ export const mateMessageNoticeHeading = (
   title?: string,
 ): string => {
   const change = title?.trim() || `#${about.number}`;
-  const reviewBuild = about.failed.includes("review-build");
+  const previewBuild = about.failed.includes("preview-build");
   const github = about.failed.includes("github");
-  if (reviewBuild && github)
-    return `Your app did not build, and GitHub's checks failed, on ${change}`;
-  if (reviewBuild) return `Your app did not build with "${change}"`;
+  if (previewBuild && github)
+    return `Preview build failed, and GitHub's checks failed, on ${change}`;
+  if (previewBuild) return `Preview build failed with "${change}"`;
   return `GitHub's checks failed on ${change}`;
 };

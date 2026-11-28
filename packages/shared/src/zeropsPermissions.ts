@@ -237,28 +237,16 @@ export interface MergeLimit {
 const mergesWithin = (member: Member, limit: MergeLimit) =>
   writer(member) || (member.userId !== undefined && limit.people.includes(member.userId));
 
-/**
- * An application's change verbs over its projects; a comment where it has none, by push rights. A
- * merge where the application limits who merges (`mergers`) also takes the organization role or a
- * place among the people it names: a grant on one of its projects is not enough. Asking for a
- * merge (`ask_merge_change`) is the merge without that limit: whoever it holds may ask.
- */
+/** Application-wide change reads and comments. HQ publishes per-change presses separately. */
 export function changePermission(
   facts: PermissionFacts,
-  verb: "read_change" | "comment_change" | "merge_change" | "ask_merge_change" | "close_change",
+  verb: "read_change" | "comment_change",
   projectIds: ReadonlyArray<string>,
-  mergers?: MergeLimit | null,
 ): Decision {
   const read = appPermission(facts, "read_app", projectIds);
   if (!read.allow || verb === "read_change") return read;
-  if (verb === "comment_change" && projectIds.length === 0)
-    return appPermission(facts, "push_repo", projectIds);
-  const member = facts.member!;
-  if (verb === "close_change" && writer(member)) return ALLOW;
-  if (!developsIn(facts, member, projectIds)) return refuse("not_app_developer");
-  return verb === "merge_change" && mergers != null && !mergesWithin(member, mergers)
-    ? refuse("not_app_merger")
-    : ALLOW;
+  if (projectIds.length === 0) return appPermission(facts, "push_repo", projectIds);
+  return developsIn(facts, facts.member!, projectIds) ? ALLOW : refuse("not_app_developer");
 }
 
 /**
@@ -304,8 +292,11 @@ export function releasePermission(
   mergers?: MergeLimit | null,
 ): Decision {
   if (production?.kind === "git") {
-    const merge = changePermission(facts, "merge_change", projectIds, mergers);
-    return merge.allow || merge.reason !== "not_app_developer" ? merge : refuse("not_releaser");
+    const read = appPermission(facts, "read_app", projectIds);
+    if (!read.allow) return read;
+    const member = facts.member!;
+    if (!developsIn(facts, member, projectIds)) return refuse("not_releaser");
+    return mergers != null && !mergesWithin(member, mergers) ? refuse("not_app_merger") : ALLOW;
   }
   const seen = appPermission(
     facts,
