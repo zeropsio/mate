@@ -327,28 +327,22 @@ function changePress(
       return result(() =>
         api.takeBackVersionMergeAsk(link, { requestId, expectedVersion: intent.expectedVersion }),
       );
-    case "close-reviewed-change":
+    case "close-reviewed-change": {
+      const pin =
+        "expectedVersion" in intent
+          ? { expectedVersion: intent.expectedVersion }
+          : {
+              expectedHead: intent.expectedHead,
+              ...(intent.expectedText === undefined ? {} : { expectedText: intent.expectedText }),
+            };
+      return result(() => api.closeReviewedChange(link, { requestId, ...pin }));
+    }
+    case "hand-draft-author": {
+      const { expectedHead, expectedText, userId } = intent;
       return result(() =>
-        api.closeReviewedChange(
-          link,
-          "expectedVersion" in intent
-            ? { requestId, expectedVersion: intent.expectedVersion }
-            : {
-                requestId,
-                expectedHead: intent.expectedHead,
-                ...(intent.expectedText === undefined ? {} : { expectedText: intent.expectedText }),
-              },
-        ),
+        api.handDraftAuthor(link, { requestId, expectedHead, expectedText, userId }),
       );
-    case "hand-draft-author":
-      return result(() =>
-        api.handDraftAuthor(link, {
-          requestId,
-          expectedHead: intent.expectedHead,
-          expectedText: intent.expectedText,
-          userId: intent.userId,
-        }),
-      );
+    }
   }
 }
 
