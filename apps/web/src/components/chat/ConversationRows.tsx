@@ -262,8 +262,8 @@ export function Seam({
       ? "Earlier conversation"
       : row.seam === "cut"
         ? (row.words ?? "Earlier turns stayed with the previous engine.")
-        : row.seam === "agent"
-          ? (row.words ?? "Continued on another agent")
+        : row.seam === "agent" || row.seam === "imported"
+          ? (row.words ?? "Now on another agent")
           : row.seam === "day"
             ? dayLabel(row.createdAt)
             : row.seam === "new"
@@ -456,7 +456,16 @@ export function EventLine({
           <span className="min-w-0 wrap-break-word">
             <span className="text-status-failed-text">{event.words}</span>
             {event.times === undefined || event.times < 2 ? null : (
-              <span className="text-muted-foreground"> · × {event.times}</span>
+              <span className="text-muted-foreground">
+                {" · × "}
+                {event.times}
+                {event.lastAt === undefined
+                  ? null
+                  : ` in ${formatWorkDuration(Math.max(0, Date.parse(event.lastAt) - Date.parse(at)))}`}
+              </span>
+            )}
+            {event.next === undefined ? null : (
+              <span className="block text-muted-foreground">{event.next}</span>
             )}
           </span>
         </Text>

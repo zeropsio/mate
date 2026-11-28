@@ -632,7 +632,7 @@ function markerActivity(
       return activity(
         item.id,
         AGENT_SWITCHED_KIND,
-        name === null ? "Continued on another agent" : `Continued on ${name}`,
+        name === null ? "Now on another agent" : `Now on ${name}`,
         {},
         card,
         item.at,

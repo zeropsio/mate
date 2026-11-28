@@ -1,5 +1,11 @@
 import { expect, it } from "vite-plus/test";
-import { foldContinuations, panelSenderOf, type FoldTurn } from "./conversationGrammar.ts";
+import {
+  drawsNothing,
+  foldContinuations,
+  foldRepeatedFailures,
+  panelSenderOf,
+  type FoldTurn,
+} from "./conversationGrammar.ts";
 
 const turn = (key: string, fields: Partial<FoldTurn> = {}): FoldTurn => ({
   key,
@@ -64,4 +70,31 @@ it("WL+2: A message a panel sent names whom it stands for as its head wrote it, 
     },
   ];
   for (const { text, sender } of cases) expect(panelSenderOf(text)).toEqual(sender);
+});
+
+// witness: apps/web/src/lib/conversationGrammar.ts | return event.seam === "stint"; → return false;
+it("WL+3: The engine condensing its context and a session starting afresh draw nothing, a crewmate's new session included, while another agent taking over, turns brought over from elsewhere and the crew's own seams are drawn; breaks: housekeeping lines the person cannot act on fill the conversation, or a fact they need disappears", () => {
+  expect(
+    [
+      { kind: "compacted" },
+      { kind: "session-rotated" },
+      { kind: "crew-seam", seam: "stint" },
+      { kind: "agent-switched" },
+      { kind: "history-cut" },
+      { kind: "imported" },
+      { kind: "crew-seam", seam: "landed" },
+    ].map((event) => drawsNothing(event as Parameters<typeof drawsNothing>[0])),
+  ).toEqual([true, true, true, false, false, false, false]);
+});
+
+// witness: apps/web/src/lib/conversationGrammar.ts | open.last === index - 1 && → open.last < index &&
+it("WL+4: The same failure one right after another stands once, saying how many times; a failure after anything else, or a different failure, stands on its own; breaks: four identical failed starts read as four failures, or two failures with an answer between them fold into one", () => {
+  const model = "Didn't start: Model not found";
+  const cursor = "Didn't start: Invalid params";
+  expect(
+    foldRepeatedFailures([cursor, cursor, cursor, cursor, null, model, null, model, model, cursor]),
+  ).toEqual([
+    { index: 0, times: 4, last: 3 },
+    { index: 7, times: 2, last: 8 },
+  ]);
 });

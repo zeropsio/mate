@@ -36,7 +36,12 @@ import {
   type RunRecord,
 } from "@t3tools/contracts";
 
-import { foldContinuations, panelSenderOf } from "~/lib/conversationGrammar";
+import {
+  drawsNothing,
+  foldContinuations,
+  foldRepeatedFailures,
+  panelSenderOf,
+} from "~/lib/conversationGrammar";
 import {
   isActivityWork,
   workEntryDisplayIndicatesToolFailure,
@@ -447,7 +452,15 @@ export type ConversationEvent =
    * Something failed and stays failed, said once in the danger tone with its reason: a run that
    * did not start, a change HQ refused to open. The same failure again counts on its line.
    */
-  | { readonly type: "failed"; readonly words: string; readonly times?: number }
+  | {
+      readonly type: "failed";
+      readonly words: string;
+      /** What to do next, where the latest such failure says it. */
+      readonly next?: string;
+      /** The same failure, one after another: how many times, and when the last came. */
+      readonly times?: number;
+      readonly lastAt?: string;
+    }
   /** The crew's report on a run this conversation's crew run card started: the crew's words. */
   | { readonly type: "crew-report"; readonly text: string }
   /** A card the usage limit cut waited for the reset from `from`, and went on in it at `to`. */
@@ -869,7 +882,7 @@ type MessagesTimelineRowBody =
        * conversation's earlier turns, not loaded yet, stand between rows kept from them (an open
        * request) and the turns loaded.
        */
-      seam: "day" | "gap" | "new" | "cut" | "agent" | "earlier";
+      seam: "day" | "gap" | "new" | "cut" | "agent" | "earlier" | "imported";
       words?: string;
       /** It stands before a row of the project's flow, and joins the conversation with it. */
       flow?: true;
@@ -2235,6 +2248,8 @@ function stretchRecord(input: {
         if (work.interruption !== undefined) {
           break;
         } else if (work.crewSeam !== undefined) {
+          // A session starting afresh is the engine's housekeeping: nothing to read.
+          if (drawsNothing({ kind: "crew-seam", seam: work.crewSeam.seam })) break;
           push({
             kind: "crew-seam",
             key: `crew-seam:${entry.id}`,
@@ -2243,6 +2258,8 @@ function stretchRecord(input: {
             words: work.label,
           });
         } else if (work.sourceActivityKind === "context-compaction") {
+          // The engine condensing its context is its housekeeping: nothing to read.
+          if (drawsNothing({ kind: "compacted" })) break;
           push({
             kind: "event",
             key: `event:${entry.id}`,
@@ -2725,6 +2742,28 @@ function foldContinuationRows(
         if (CARD_ROW_KINDS.has(rows[index]!.kind)) drops.add(index);
       }
     }
+  }
+  return drops;
+}
+
+/**
+ * The same failure one after another (`foldRepeatedFailures`): its first line stands, counting
+ * them and when the last came; the rest go. Says which rows go.
+ */
+function foldFailureRows(rows: MessagesTimelineRow[]): ReadonlySet<number> {
+  const drops = new Set<number>();
+  const failures = rows.map((row) =>
+    row.kind === "event" && row.event.type === "failed" ? row.event.words : null,
+  );
+  for (const run of foldRepeatedFailures(failures)) {
+    const first = rows[run.index]!;
+    const last = rows[run.last]!;
+    if (first.kind !== "event" || first.event.type !== "failed") continue;
+    rows[run.index] = {
+      ...first,
+      event: { ...first.event, times: run.times, lastAt: last.createdAt },
+    };
+    for (let index = run.index + 1; index <= run.last; index += 1) drops.add(index);
   }
   return drops;
 }
@@ -3288,7 +3327,22 @@ export function deriveMessagesTimelineRows(input: {
     readonly start: number;
     readonly end: number;
   }> = [];
+  // Turns brought over from the Mate's first version stand under one line that says so.
+  const importedTurn = (turn: ConversationTurn) =>
+    turn.turnId !== null && input.runCards?.[turn.turnId]?.runs[0]?.trigger.kind === "imported";
+  let afterImported = false;
   const emitTurn = (turn: ConversationTurn) => {
+    const imported = importedTurn(turn);
+    if (imported && !afterImported) {
+      rows.push({
+        kind: "seam",
+        id: `seam:imported:${turn.key}`,
+        createdAt: turn.stretches[0]?.startedAt ?? "",
+        seam: "imported",
+        words: "Earlier, from Mate V1",
+      });
+    }
+    afterImported = imported;
     const start = rows.length;
     emitTurnRows(turn);
     if (rows.length > start) turnRanges.push({ turn, start, end: rows.length });
@@ -3646,7 +3700,27 @@ export function deriveMessagesTimelineRows(input: {
     // where the Mate's face stands — the live edge while it works, the run's
     // end once it is over. A run with no chat keeps it as a line of its own.
     const chatted = hasRecord || working || turn.interruption !== undefined;
-    if (carded && (!pausedHere || chatted || extras.length > 0)) {
+    // A run that failed before it did or said anything is its failure, once, in the danger tone:
+    // no name line over nothing but the error.
+    const failedAtOnce =
+      !status.live &&
+      status.brokeOff !== undefined &&
+      status.brokeOff.quiet !== true &&
+      answer === null &&
+      extras.length === 0 &&
+      items.every((item) => item.kind === "error");
+    if (failedAtOnce && status.brokeOff !== undefined) {
+      rows.push({
+        kind: "event",
+        id: `failed:${first.key}`,
+        createdAt: first.startedAt,
+        event: {
+          type: "failed",
+          words: `Didn't start: ${status.brokeOff.reason}`,
+          ...(status.brokeOff.next === null ? {} : { next: status.brokeOff.next }),
+        },
+      });
+    } else if (carded && (!pausedHere || chatted || extras.length > 0)) {
       const cardStart = rows.length;
       if (!chatted && !pausedHere) {
         rows.push({
@@ -3994,7 +4068,8 @@ export function deriveMessagesTimelineRows(input: {
           event: { type: "release", event: entry.event },
         });
       } else if (entry.kind === "work" && entry.entry.crewSeam !== undefined) {
-        rows.push(crewSeamRow(entry.id, entry.entry, entry.entry.crewSeam));
+        if (!drawsNothing({ kind: "crew-seam", seam: entry.entry.crewSeam.seam }))
+          rows.push(crewSeamRow(entry.id, entry.entry, entry.entry.crewSeam));
       } else if (entry.kind === "work" && entry.entry.sourceActivityKind === AGENT_SWITCHED_KIND) {
         rows.push({
           kind: "seam",
@@ -4141,6 +4216,7 @@ export function deriveMessagesTimelineRows(input: {
   const drops = new Set([
     ...bareLineDrops(rows),
     ...foldContinuationRows(rows, turnRanges, input.runCards),
+    ...foldFailureRows(rows),
   ]);
   if (drops.size > 0) {
     const before = (index: number) => [...drops].filter((dropped) => dropped < index).length;

@@ -65,3 +65,56 @@ export function panelSenderOf(text: string): {
   if (head === null) return { name: null, words: text };
   return { name: head[1]!.trim(), words: text.slice(head[0].length).trimStart() };
 }
+
+/** An engine event as the conversation meets it: what the person reads of it, if anything. */
+export type EngineEvent =
+  | { readonly kind: "compacted" }
+  | { readonly kind: "session-rotated" }
+  | { readonly kind: "agent-switched" }
+  | { readonly kind: "history-cut" }
+  | { readonly kind: "imported" }
+  | { readonly kind: "crew-seam"; readonly seam: string };
+
+/**
+ * Whether an engine event says nothing to the person and draws nothing: the engine condensing its
+ * context and a session starting afresh are its housekeeping. Another agent taking over, earlier
+ * turns from elsewhere and the crew's own seams are facts the person reads.
+ */
+export function drawsNothing(event: EngineEvent): boolean {
+  switch (event.kind) {
+    case "compacted":
+    case "session-rotated":
+      return true;
+    case "crew-seam":
+      // A crewmate's conversation going on in a new session is the engine's rotation by another name.
+      return event.seam === "stint";
+    default:
+      return false;
+  }
+}
+
+/**
+ * Runs of the same failure one after another, nothing between them: the first of each run stands,
+ * saying how many times it happened; the rest draw nothing. `null` is anything that is not a
+ * failure, which ends a run.
+ */
+export function foldRepeatedFailures(
+  failures: ReadonlyArray<string | null>,
+): ReadonlyArray<{ readonly index: number; readonly times: number; readonly last: number }> {
+  const runs: Array<{ index: number; times: number; last: number }> = [];
+  for (const [index, words] of failures.entries()) {
+    const open = runs.at(-1);
+    if (
+      words !== null &&
+      open !== undefined &&
+      open.last === index - 1 &&
+      failures[open.index] === words
+    ) {
+      open.times += 1;
+      open.last = index;
+    } else if (words !== null) {
+      runs.push({ index, times: 1, last: index });
+    }
+  }
+  return runs.filter((run) => run.times > 1);
+}
