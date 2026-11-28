@@ -61,10 +61,10 @@ const GAP_CLASS: Record<RowGap, string> = {
   block: "pt-5",
   part: "pt-6",
   "part-words": "pt-5.25",
-  speaker: "pt-3",
-  "speaker-words": "pt-1.5",
-  turn: "pt-12 sm:pt-16",
-  "turn-after-words": "pt-4.25 sm:pt-8.25",
+  speaker: "pt-2",
+  "speaker-words": "",
+  turn: "pt-10 sm:pt-12",
+  "turn-after-words": "pt-2 sm:pt-3",
   "turn-after-words-folded": "pt-2",
   "turn-seam": "pt-6 sm:pt-16",
 };
@@ -100,6 +100,9 @@ function rowInset(row: TimelineRow): string {
     row.kind === "proposal" ||
     row.kind === "crew-card" ||
     row.kind === "proposed-plan" ||
+    // The crew reporting is a speaker as any: its faces in the lead column, its words on the
+    // speakers' edge (`CrewReportView`).
+    (row.kind === "event" && row.event.type === "crew-report") ||
     // A run's line with nothing under it draws its card whole (`WorkLineTimelineRow`).
     row.kind === "work-line"
   ) {

@@ -9,7 +9,7 @@ import { Dot, type DotTone } from "../ui/dot";
 import { InlineButton } from "../ui/button";
 import { Text } from "../ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
-import { MateFace } from "../zerops/primitives";
+import { CrewFaces } from "./CrewReport";
 import type { CrewRunLineState } from "./crewRunLine.logic";
 
 /** A crewmate's face on the line: at work while its turn runs. */
@@ -40,37 +40,32 @@ export function CrewRunLine({
   readonly onOpen: () => void;
 }) {
   return (
+    // It stands in an answer, on the speakers' edge: its faces go back out into the lead column,
+    // so the line reads as the crew's row among the speakers'.
     <Text
-      className="flex min-h-9 min-w-0 items-center gap-2.5"
+      className="-ms-9 grid min-h-8 min-w-0 grid-cols-[28px_minmax(0,1fr)] items-center gap-x-2"
       render={<div />}
       variant="remark"
       data-crew-run-line={state.tone}
     >
-      <span aria-hidden="true" className="flex shrink-0 items-center gap-0.5">
-        {faces.map((face) => (
-          <MateFace
-            key={face.handle}
-            size={16}
-            state={face.working ? "working" : "idle"}
-            tint={face.tint}
-          />
-        ))}
-      </span>
-      <span className="max-w-1/2 shrink-0 truncate font-medium text-foreground">{title}</span>
-      <span className="flex min-w-0 flex-1 items-center gap-1.5">
-        <Dot pulse={state.tone === "working"} tone={TONE[state.tone]} />
-        {/* A crewmate's question can run long: the whole of it on hover, where it is cut. */}
-        <Tooltip>
-          <TooltipTrigger render={<span className="min-w-0 truncate" />}>
-            {state.words}
-          </TooltipTrigger>
-          <TooltipPopup className="max-w-sm" side="top">
-            {state.words}
-          </TooltipPopup>
-        </Tooltip>
-      </span>
-      <span className="shrink-0">
-        <InlineButton onClick={onOpen}>Open crew run</InlineButton>
+      <CrewFaces faces={faces} />
+      <span className="flex min-w-0 items-center gap-2.5">
+        <span className="max-w-1/2 shrink-0 truncate font-medium text-foreground">{title}</span>
+        <span className="flex min-w-0 flex-1 items-center gap-1.5">
+          <Dot pulse={state.tone === "working"} tone={TONE[state.tone]} />
+          {/* A crewmate's question can run long: the whole of it on hover, where it is cut. */}
+          <Tooltip>
+            <TooltipTrigger render={<span className="min-w-0 truncate" />}>
+              {state.words}
+            </TooltipTrigger>
+            <TooltipPopup className="max-w-sm" side="top">
+              {state.words}
+            </TooltipPopup>
+          </Tooltip>
+        </span>
+        <span className="shrink-0">
+          <InlineButton onClick={onOpen}>Open crew run</InlineButton>
+        </span>
       </span>
     </Text>
   );

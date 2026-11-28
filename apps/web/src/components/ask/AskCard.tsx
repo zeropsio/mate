@@ -28,13 +28,11 @@ import {
 } from "lucide-react";
 import { Children, type ComponentType, type ReactNode, useState } from "react";
 
-import { LineMark } from "../chat/ConversationRows";
 import { GitHubIcon } from "../Icons";
 import { Badge } from "../ui/badge";
 import { Button, InlineButton } from "../ui/button";
 import { Card } from "../ui/card";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
-import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { Fact, Facts } from "../ui/facts";
 import { Spinner } from "../ui/spinner";
 import { StepNumber, type StepNumberState } from "../ui/step-number";
@@ -50,6 +48,9 @@ import {
 } from "./ask.logic";
 import { Text } from "~/components/ui/text";
 import { List } from "~/components/ui/list";
+import { cn } from "~/lib/utils";
+
+import { LEAD_MARK, LEAD_ROW, SPEAKER_EDGE } from "../chat/runTray";
 
 export type AskDensity = "full" | "compact";
 
@@ -193,37 +194,40 @@ function ConversationAskCard(props: AskCardProps) {
     const line = (
       <Text
         {...(body === undefined ? marks : {})}
-        className="flex min-h-7 min-w-0 items-center"
+        className={cn(LEAD_ROW, "min-h-6 items-center")}
         ref={body === undefined ? cardRef : undefined}
         render={<div />}
         variant="remark"
       >
-        <LineMark>
-          <Icon aria-hidden="true" className="size-3.5" />
-        </LineMark>
-        {subject === undefined ? null : (
-          <>
-            <span className="min-w-0 shrink truncate text-foreground">{subject}</span>
-            <span aria-hidden="true" className="px-1.5">
-              ·
-            </span>
-          </>
-        )}
-        <div className="min-w-0 flex-1">{props.footer}</div>
+        <span aria-hidden="true" className={LEAD_MARK}>
+          <Icon className="size-4" />
+        </span>
+        <div className="flex min-w-0 items-center">
+          {subject === undefined ? null : (
+            <>
+              <span className="min-w-0 shrink truncate text-foreground">{subject}</span>
+              <span aria-hidden="true" className="px-1.5">
+                ·
+              </span>
+            </>
+          )}
+          <div className="min-w-0 flex-1">{props.footer}</div>
+        </div>
       </Text>
     );
     // What it became, where a kind follows it on (the task a Board put made): under its line.
     return body === undefined ? (
       line
     ) : (
-      <div {...marks} className="grid min-w-0 gap-1" ref={cardRef}>
+      <div {...marks} className="grid min-w-0 gap-1.5" ref={cardRef}>
         {line}
-        <div className="grid min-w-0 gap-2 ps-5 empty:hidden">{body}</div>
+        <div className={cn(SPEAKER_EDGE, "grid min-w-0 gap-2 empty:hidden")}>{body}</div>
       </div>
     );
   }
 
   const asking = standing === "asking";
+  const production = where !== null && isProduction(where);
   return (
     <Card
       {...marks}
@@ -231,78 +235,71 @@ function ConversationAskCard(props: AskCardProps) {
       tone={asking ? "attention" : "default"}
       variant={asking ? "wash" : "flat"}
     >
-      {/* Its words 16 px inside its edge, on the run card's inset in the conversation's column. */}
-      <div className="@container grid min-w-0 gap-3 px-3.75 py-3 max-sm:px-2.75">
-        <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 @max-md:grid-cols-1">
+      {/* The conversation's two columns inside its edge: its kind's mark in the lead column, its
+          title, its reason and everything it needs on the speakers' edge. */}
+      <div className="@container grid min-w-0 grid-cols-[28px_minmax(0,1fr)] gap-x-2 py-3.25 ps-2.75 pe-2.75 sm:ps-3.75 sm:pe-3.75">
+        <span aria-hidden="true" className="flex h-6 items-center">
+          <span className={LEAD_MARK}>
+            <Icon className="size-4" />
+          </span>
+        </span>
+        <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-2 @max-md:grid-cols-1">
           <div className="grid min-w-0 gap-0.5">
-            <Text className="flex min-w-0 items-center gap-1.5" render={<div />} variant="note">
-              <Icon aria-hidden="true" className="size-3.5 shrink-0" />
-              <span className="shrink-0">{props.label ?? kind.words}</span>
-              {where === null ? null : (
-                <>
-                  <span aria-hidden="true">·</span>
-                  {isProduction(where) ? (
-                    <Badge tone="danger">{askWhereWords(where)}</Badge>
-                  ) : (
-                    <span className="min-w-0 truncate">{askWhereWords(where)}</span>
-                  )}
-                </>
-              )}
+            <Text className="line-clamp-2" render={<p />} variant="headline">
+              <span className="sr-only">
+                {props.label ?? kind.words}
+                {where === null ? "" : `, ${askWhereWords(where)}`}:{" "}
+              </span>
+              {title}
             </Text>
-            <Tooltip>
-              <TooltipTrigger render={<Text render={<p />} truncate variant="headline" />}>
-                {title}
-              </TooltipTrigger>
-              <TooltipPopup className="max-w-sm" side="top">
-                {title}
-              </TooltipPopup>
-            </Tooltip>
-            {why === null || why === undefined ? null : (
-              // One line; the whole of it on hover, where it is cut.
-              <Tooltip>
-                <TooltipTrigger
-                  render={<Text render={<p />} truncate variant="remark" data-ask-why />}
-                >
-                  {why.words}
-                </TooltipTrigger>
-                <TooltipPopup className="max-w-sm" side="top">
-                  {why.words}
-                </TooltipPopup>
-              </Tooltip>
+            {(why === null || why === undefined) && !production ? null : (
+              <Text className="line-clamp-2" render={<p />} variant="remark" data-ask-why>
+                {production ? (
+                  <Badge className="me-1.5 align-middle" tone="danger">
+                    {askWhereWords(where)}
+                  </Badge>
+                ) : null}
+                {why?.words}
+              </Text>
             )}
           </div>
           {asking ? <div className="flex min-w-0 justify-end">{props.footer}</div> : null}
         </div>
-        {asking ? null : props.footer}
-        {body === undefined ? null : <div className="grid min-w-0 gap-2 empty:hidden">{body}</div>}
-        {asking && props.note !== undefined ? (
-          <Text render={<p />} variant="note">
-            {props.note}
-          </Text>
-        ) : null}
-        {asking && props.details !== undefined ? (
-          <Text
-            className="grid min-w-0 justify-items-start gap-2"
-            render={<div />}
-            variant="remark"
-          >
-            <InlineButton
-              aria-expanded={detailsOpen}
-              onClick={() => setDetailsOpen((open) => !open)}
+        <div className="col-start-2 grid min-w-0 gap-2.5 pt-2.5 empty:hidden">
+          {asking ? null : props.footer}
+          {body === undefined ? null : (
+            <div className="grid min-w-0 gap-2 empty:hidden">{body}</div>
+          )}
+          {asking && props.note !== undefined ? (
+            <Text render={<p />} variant="note">
+              {props.note}
+            </Text>
+          ) : null}
+          {asking && props.details !== undefined ? (
+            <Text
+              className="grid min-w-0 justify-items-start gap-2"
+              render={<div />}
+              variant="remark"
             >
-              Details
-              <ChevronDownIcon
-                aria-hidden="true"
-                className={detailsOpen ? "ms-0.5 rotate-180" : "ms-0.5"}
-              />
-            </InlineButton>
-            {detailsOpen ? (
-              <div className="grid w-full min-w-0 gap-2 text-body text-foreground">
-                {props.details}
-              </div>
-            ) : null}
-          </Text>
-        ) : null}
+              <InlineButton
+                aria-expanded={detailsOpen}
+                onClick={() => setDetailsOpen((open) => !open)}
+                tone="muted"
+              >
+                Details
+                <ChevronDownIcon
+                  aria-hidden="true"
+                  className={detailsOpen ? "ms-0.5 rotate-180" : "ms-0.5"}
+                />
+              </InlineButton>
+              {detailsOpen ? (
+                <div className="grid w-full min-w-0 gap-2 text-body text-foreground">
+                  {props.details}
+                </div>
+              ) : null}
+            </Text>
+          ) : null}
+        </div>
       </div>
     </Card>
   );

@@ -17,7 +17,7 @@ const turn = (key: string, fields: Partial<FoldTurn> = {}): FoldTurn => ({
 });
 
 // witness: apps/web/src/lib/conversationGrammar.ts | const foldedAnswers = answered.slice(0, -1).map((turn) => turn.key); → const foldedAnswers = answered.map((turn) => turn.key);
-it("WL6: A turn and the wakes that go on with it show only their latest answer, the earlier answers folded into updates where the first stood, and a continuation's card draws nothing unless it still works; breaks: a wake chain reads as several answers, or its latest answer folds away", () => {
+it("WL+1: A turn and the wakes that go on with it show only their latest answer, the earlier answers folded into updates where the first stood, and a continuation's card draws nothing unless it still works; breaks: a wake chain reads as several answers, or its latest answer folds away", () => {
   const cases: ReadonlyArray<{
     readonly turns: ReadonlyArray<FoldTurn>;
     readonly folds: ReturnType<typeof foldContinuations>;
@@ -58,7 +58,7 @@ it("WL6: A turn and the wakes that go on with it show only their latest answer, 
 });
 
 // witness: apps/web/src/lib/conversationGrammar.ts | return { name: head[1]!.trim(), words: text.slice(head[0].length).trimStart() }; → return { name: null, words: text };
-it("WL7: A message a panel sent names whom it stands for as its head wrote it, and draws only the words under that head; one whose head names no one stands whole; breaks: another Mate's request reads as the person's own words", () => {
+it("WL+2: A message a panel sent names whom it stands for as its head wrote it, and draws only the words under that head; one whose head names no one stands whole; breaks: another Mate's request reads as the person's own words", () => {
   const cases = [
     {
       text: "From Mira in Automated Demo - Mira:\nThe Tea Shop's next release needs a database.",
@@ -74,7 +74,7 @@ it("WL7: A message a panel sent names whom it stands for as its head wrote it, a
 });
 
 // witness: apps/web/src/lib/conversationGrammar.ts | return event.seam === "stint"; → return false;
-it("WL8: The engine condensing its context and a session starting afresh draw nothing, a crewmate's new session included, while another agent taking over, turns brought over from elsewhere and the crew's own seams are drawn; breaks: housekeeping lines the person cannot act on fill the conversation, or a fact they need disappears", () => {
+it("WL+3: The engine condensing its context and a session starting afresh draw nothing, a crewmate's new session included, while another agent taking over, turns brought over from elsewhere and the crew's own seams are drawn; breaks: housekeeping lines the person cannot act on fill the conversation, or a fact they need disappears", () => {
   expect(
     [
       { kind: "compacted" },
@@ -89,7 +89,7 @@ it("WL8: The engine condensing its context and a session starting afresh draw no
 });
 
 // witness: apps/web/src/lib/conversationGrammar.ts | open.last === index - 1 && → open.last < index &&
-it("WL9: The same failure one right after another stands once, saying how many times; a failure after anything else, or a different failure, stands on its own; breaks: four identical failed starts read as four failures, or two failures with an answer between them fold into one", () => {
+it("WL+4: The same failure one right after another stands once, saying how many times; a failure after anything else, or a different failure, stands on its own; breaks: four identical failed starts read as four failures, or two failures with an answer between them fold into one", () => {
   const model = "Didn't start: Model not found";
   const cursor = "Didn't start: Invalid params";
   expect(
@@ -101,7 +101,7 @@ it("WL9: The same failure one right after another stands once, saying how many t
 });
 
 // witness: apps/web/src/lib/conversationGrammar.ts | return live ? { kind: "waiting" } : { kind: "unanswered" }; → return { kind: "waiting" };
-it("WL10: A question the Mate asked is answered once its request resolves with words, asked again when the same question follows it, waiting while its run goes on, and else left unanswered; breaks: a question its stopped run never got answered still offers Answer, or an answered one reads as waiting", () => {
+it("WL+5: A question the Mate asked is answered once its request resolves with words, asked again when the same question follows it, waiting while its run goes on, and else left unanswered; breaks: a question its stopped run never got answered still offers Answer, or an answered one reads as waiting", () => {
   const asked = { requestId: "q1", question: "Which domain should production use?" };
   const answer = { requestId: "q1", answer: "shop.example.com" };
   const again = { requestId: "q2", question: asked.question };

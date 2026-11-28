@@ -64,6 +64,8 @@ import {
 
 import { cn } from "~/lib/utils";
 
+import { LEAD_MARK, LEAD_ROW, SPEAKER_EDGE } from "../chat/runTray";
+
 import { GitHubIcon } from "../Icons";
 import { Badge, type BadgeTone } from "../ui/badge";
 import { Dot } from "../ui/dot";
@@ -332,12 +334,16 @@ function ChapterPress({
  */
 function TaskHeadingRow(props: Parameters<typeof TaskHeadingEnd>[0]) {
   return (
-    <div className="flex min-h-9 min-w-0 items-center gap-2.5">
-      <SourceMark source={props.task} />
-      <Text className="min-w-0 flex-1" render={<h3 />} truncate variant="headline">
-        {props.task.title}
-      </Text>
-      <TaskHeadingEnd {...props} />
+    <div className={cn(LEAD_ROW, "items-center")}>
+      <span aria-hidden="true" className={LEAD_MARK}>
+        <SourceMark source={props.task} />
+      </span>
+      <div className="flex min-h-8 min-w-0 items-center gap-2.5">
+        <Text className="min-w-0 flex-1" render={<h3 />} truncate variant="headline">
+          {props.task.title}
+        </Text>
+        <TaskHeadingEnd {...props} />
+      </div>
     </div>
   );
 }
@@ -412,7 +418,7 @@ export function MateTaskBarView({
         className="pointer-events-auto mx-auto w-full max-w-3xl bg-background pt-1.5 motion-safe:animate-task-bar-in"
         data-zerops-surface="mate-task-bar"
       >
-        <div className="px-3.75 pb-1.5 max-sm:px-2.75">
+        <div className="pb-1.5">
           <TaskHeadingRow acts={acts} session={session} task={task} />
         </div>
         <Separator />
@@ -528,9 +534,13 @@ export function TaskChapterView({
   ].filter((fact): fact is string => fact !== null);
   const foldable = said !== "" || facts.length > 0;
   return (
-    <article className="grid min-w-0" data-zerops-surface="mate-task-chapter">
-      {/* Its words on the run card's inset, the timeline's text edge. */}
-      <div className="grid min-w-0 gap-0.5 px-3.75 pb-2.5 max-sm:px-2.75">
+    // A chapter is a section of the conversation: its rule stands over its heading, so the
+    // heading hugs the work under it and the rule parts it from what came before.
+    <article
+      className="grid min-w-0 border-t border-border pt-3.5"
+      data-zerops-surface="mate-task-chapter"
+    >
+      <div className="grid min-w-0">
         <TaskHeadingRow
           acts={acts}
           onOpenChange={onOpenChange}
@@ -539,12 +549,18 @@ export function TaskChapterView({
           task={task}
         />
         <Text
-          className="flex min-w-0 items-center gap-1.5 ps-6.5"
+          className={cn(SPEAKER_EDGE, "flex min-w-0 items-center gap-1.5")}
           render={<div />}
           variant="remark"
         >
+          <span className="min-w-0 truncate">{origin?.words ?? mateTaskCardSource(task)}</span>
+          {foldable ? <span aria-hidden="true">·</span> : null}
           {foldable ? (
-            <InlineButton aria-expanded={open} onClick={() => setOpen((value) => !value)}>
+            <InlineButton
+              aria-expanded={open}
+              onClick={() => setOpen((value) => !value)}
+              tone="muted"
+            >
               Brief
               <ChevronDownIcon
                 aria-hidden="true"
@@ -552,11 +568,9 @@ export function TaskChapterView({
               />
             </InlineButton>
           ) : null}
-          {foldable ? <span aria-hidden="true">·</span> : null}
-          <span className="min-w-0 truncate">{origin?.words ?? mateTaskCardSource(task)}</span>
         </Text>
         {open ? (
-          <div className="grid min-w-0 gap-2 ps-6.5 pt-1.5 pb-1">
+          <div className={cn(SPEAKER_EDGE, "grid min-w-0 gap-2 pt-2 pb-1")}>
             {said === "" ? null : (
               <p className="min-w-0 text-prose break-words whitespace-pre-wrap text-foreground">
                 {said}
@@ -570,7 +584,6 @@ export function TaskChapterView({
           </div>
         ) : null}
       </div>
-      <Separator />
     </article>
   );
 }

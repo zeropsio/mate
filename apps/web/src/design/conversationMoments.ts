@@ -1083,7 +1083,85 @@ function changeOpenRefused(): ConversationMoment {
   return moment("f-refused", "Finding · HQ refused a change open", OPAL, c);
 }
 
+/**
+ * The whole page: one ordinary stretch of a Mate's conversation with every common kind in it, a
+ * picture message, an answer with a list, a Board task, the crew's report, another Mate asking,
+ * and a question still open. The look is judged here, composed, not row by row.
+ */
+function story(): ConversationMoment {
+  const c = new ConversationWriter("conv-opal-story");
+  const board = (title: string) => ({ kind: "board", putBy: "user-ada", title }) as never;
+  c.run(1, { from: 0.1, to: 4.2 }, (r) => {
+    r.person("[Picture 1]\nthe entry form is cramped on phones, give the fields more room", {
+      at: 0,
+      pictures: [picture("entry-form", 900, 1400)],
+    });
+    r.calls(0.3, 9, 0.4);
+    r.note(
+      "The entry form has room on phones now, and it is ready as change #6.\n\n- **Fields:** each one is full width with 12 px between them, and the name no longer shares a row with the e-mail.\n- **Button:** Sign stays in reach of a thumb at the bottom of the form.\n\nI checked it at 390 px and 430 px on my preview.",
+      4.1,
+    );
+  });
+  c.run(
+    2,
+    { from: 30.1, to: 30.6, principal: { kind: "task", taskId: "task-9" } as never },
+    (r) => {
+      r.person(
+        "Limit a guestbook entry to 500 characters, on the page and on the server. Under the message field, a quiet counter shows how many characters are left and turns amber under 50. Hand it to your crew.",
+        {
+          at: 30,
+          delivered: 30.1,
+          task: board("Keep entries to 500 characters, with a live counter under the field"),
+          taskAsk: "Keep entries to 500 characters, with a live counter under the field.",
+        },
+      );
+      r.calls(30.2, 1, 0.2);
+      r.note(
+        "The crew has the limit, the counter as you type, and the error a guest sees when a message is too long.",
+        30.55,
+      );
+    },
+  );
+  c.run(3, { from: 44, to: 45.6, principal: { kind: "crew" } as never }, (r) => {
+    r.person(
+      "[Crew report] The crew's run finished. Landed: “Enforce the guestbook message limit and show typing feedback”. The landed work waits to ship from this conversation.",
+      { at: 44 },
+    );
+    r.calls(44.2, 12, 0.1);
+    r.note(
+      "The 500-character limit is ready as change #8. The counter stays quiet until 50 are left, then turns amber, and 501 characters are refused on the page and the server with a clear message.",
+      45.5,
+    );
+  });
+  c.run(4, { from: 60, to: 60.6, principal: mateRun("msg-fia-story") }, (r) => {
+    r.person(
+      "Opal, which agents are signed in on your side? I need one with Cursor for a reviewer test.",
+      { at: 60, mateMessage: fromMate("Mate Web - Fia", "ask", { id: "msg-fia-story" }) },
+    );
+    r.calls(60.1, 3, 0.1);
+    r.note("Cursor and Codex are signed in here. Antigravity isn't.", 60.5);
+  });
+  c.run(5, { from: 90.1, to: null }, (r) => {
+    r.person("put the guestbook live", { at: 90 });
+    r.request(
+      90.4,
+      {
+        kind: "question",
+        questions: [
+          question("domain", "Domain", "Which domain should production use?", [
+            "guestbook.example.com",
+            "A Zerops address for now",
+          ]),
+        ],
+      } as never,
+      { state: "open", answerable: true } as never,
+    );
+  });
+  return moment("story", "The whole page", OPAL, c);
+}
+
 export const CONVERSATION_MOMENTS: ReadonlyArray<ConversationMoment> = [
+  story(),
   mateToMateFia(),
   mateToMateOpal(),
   noticeThenWakes(),

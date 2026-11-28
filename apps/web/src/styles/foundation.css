@@ -279,8 +279,6 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
   /* Where HQ's sign-in in the landing's card hangs from: as high as centres HQ's login (its card
      about 744px, the byline under it) on the screen, never above 24px, and fixed like the above. */
   --spacing-status-frame: max(1.5rem, calc(50dvh - 25rem));
-  /* The reading measure: a Mate's words run at most about 70 characters a line. */
-  --container-measure: 70ch;
 }
 
 @theme inline {

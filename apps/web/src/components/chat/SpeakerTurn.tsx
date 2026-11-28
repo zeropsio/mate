@@ -10,6 +10,8 @@ import type { ReactNode } from "react";
 import { Button } from "~/components/ui/button";
 import { cn } from "~/lib/utils";
 
+import { LEAD_ROW } from "./runTray";
+
 export function SpeakerTurn({
   face,
   name,
@@ -47,11 +49,7 @@ export function SpeakerTurn({
   );
   const open = toggle === undefined || toggle.open;
   return (
-    <article
-      className="grid grid-cols-[28px_minmax(0,1fr)] gap-x-2 ps-3 pe-3.25 sm:ps-4 sm:pe-4.25"
-      data-zerops-surface={surface}
-      data-speaker-turn=""
-    >
+    <article className={LEAD_ROW} data-zerops-surface={surface} data-speaker-turn="">
       <span className="flex h-5 items-center" aria-hidden="true">
         {face}
       </span>
@@ -85,7 +83,7 @@ export function SpeakerTurn({
         </p>
       </div>
       {children === undefined || !open ? null : (
-        <div className="col-start-2 min-w-0 pt-3">{children}</div>
+        <div className="col-start-2 min-w-0 pt-1.5">{children}</div>
       )}
     </article>
   );

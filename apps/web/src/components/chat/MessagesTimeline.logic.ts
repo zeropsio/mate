@@ -1361,6 +1361,8 @@ export function rowGap(
   if (row.kind === "record" || row.kind === "work-line") {
     // The card under the words that started its run is a part of their turn;
     // a run nobody wrote to start opens a turn of its own.
+    // A task's heading hugs the work under it: the card starts close under the heading's line.
+    if (previous.kind === "task-ask") return "tight";
     return isPersonRow(previous) || opensRun(previous) ? "speaker" : turnAfter(previous);
   }
   // Another Mate's answer to this Mate's message folds into the turn that asked it.

@@ -4,15 +4,16 @@
  * the run as its line (`CrewRunLine`); then its words ("Landed: …"). The report arrives as a
  * message to the Mate (`crewReportOf`), so it is never drawn as the person's, nor addressed to them.
  */
+import { UsersIcon } from "lucide-react";
 import { use } from "react";
 
 import { openCrewTab } from "~/zerops/crew/crewTab";
 import { useCrew } from "~/zerops/crew/useCrew";
 import { TimelineRowCtx } from "../chat/timelineContext";
 import { InlineButton } from "../ui/button";
-import { Text } from "../ui/text";
 import { MateFace } from "../zerops/primitives";
 import type { CrewRunLineFace } from "./CrewRunLine";
+import { LEAD_MARK, LEAD_ROW } from "../chat/runTray";
 
 export function CrewReport({
   text,
@@ -56,26 +57,59 @@ export function CrewReportView({
   readonly onOpen?: (() => void) | undefined;
 }) {
   return (
-    <div className="grid min-w-0 gap-1" data-conversation-event="crew-report">
-      <Text className="flex min-h-6 min-w-0 items-center gap-2" render={<div />} variant="remark">
-        {faces.length === 0 ? null : (
-          <span aria-hidden="true" className="flex shrink-0 items-center gap-0.5">
-            {faces.map((face) => (
-              <MateFace key={face.handle} size={16} state="idle" tint={face.tint} />
-            ))}
-          </span>
-        )}
+    // The crew speaks as every speaker does: its faces in the lead column, its name line, its
+    // words under it on the speakers' edge.
+    <article className={LEAD_ROW} data-conversation-event="crew-report">
+      <CrewFaces faces={faces} />
+      <div className="flex min-w-0 items-center gap-2 text-body leading-5">
         <span className="min-w-0 truncate">
           <span className="font-medium text-foreground">The crew</span>
-          {` → ${mateName}`}
+          <span aria-label="to" className="mx-1 text-muted-foreground">
+            →
+          </span>
+          <span className="text-foreground">{mateName}</span>
         </span>
         {onOpen === undefined ? null : (
-          <span className="ms-auto shrink-0">
+          <span className="ms-auto shrink-0 text-line">
             <InlineButton onClick={onOpen}>Open crew run</InlineButton>
           </span>
         )}
-      </Text>
-      <p className="min-w-0 text-prose text-pretty text-foreground">{text}</p>
-    </div>
+      </div>
+      <p className="col-start-2 min-w-0 pt-1.5 text-prose text-pretty text-foreground">{text}</p>
+    </article>
+  );
+}
+
+/**
+ * A crew's faces as one mark in the lead column: up to three, each over the edge of the one before,
+ * 28 px wide at most, so the crew's words start on the same edge as every speaker's.
+ */
+export function CrewFaces({
+  faces,
+}: {
+  readonly faces: ReadonlyArray<{
+    readonly handle: string;
+    readonly tint: CrewRunLineFace["tint"];
+    readonly working?: boolean;
+  }>;
+}) {
+  return (
+    <span aria-hidden="true" className="flex h-5 items-center">
+      {/* A crew whose faces are not read yet still has its mark in the column. */}
+      {faces.length === 0 ? (
+        <span className={LEAD_MARK}>
+          <UsersIcon className="size-4" />
+        </span>
+      ) : null}
+      {faces.slice(0, 3).map((face, index) => (
+        <span
+          className={index === 0 ? "relative" : "relative -ms-2.5"}
+          key={face.handle}
+          style={{ zIndex: 3 - index }}
+        >
+          <MateFace size={16} state={face.working === true ? "working" : "idle"} tint={face.tint} />
+        </span>
+      ))}
+    </span>
   );
 }

@@ -23,6 +23,17 @@ export const TEXT_EDGE_OUT = "-mx-3.25 sm:-mx-4.25";
  */
 export const SPEAKER_EDGE = "ps-12 pe-3.25 sm:ps-13 sm:pe-4.25";
 
+/**
+ * A row with no box, as every one in the conversation is laid out: its mark (a face, a kind's
+ * icon) in the lead column, 20 px on the composer's text edge, and its words on the speakers' edge
+ * (`SPEAKER_EDGE`). One mark column and one text edge down the whole conversation.
+ */
+export const LEAD_ROW =
+  "grid grid-cols-[28px_minmax(0,1fr)] gap-x-2 ps-3 pe-3.25 sm:ps-4 sm:pe-4.25";
+
+/** A mark that is not a face, centred in the lead column's 20 px at its line's height. */
+export const LEAD_MARK = "flex size-5 items-center justify-center text-muted-foreground";
+
 /** A slice of a card drawn a row at a time; the middle slice's radius stays in run-card.css. */
 export const RUN_TRAY_SLICE = {
   top: "rounded-t-sheet border-x border-t border-foreground/7 bg-run-tray px-3.75 pt-3.75 max-sm:px-2.75",
@@ -39,7 +50,7 @@ export const RUN_TRAY_SLICE = {
  * with nothing in it, takes no room.
  */
 export const RUN_TRAY_SLICE_WHOLE = {
-  top: "relative isolate border-x border-t border-transparent px-3.75 pt-3.75 before:absolute before:-inset-x-px before:-top-px before:-bottom-[calc(8px+var(--card-room,0px))] before:-z-1 before:rounded-sheet before:border before:border-foreground/7 before:bg-run-tray before:transition-opacity before:duration-200 before:ease-out-strong has-data-[run-fold=folded]:before:opacity-0 motion-reduce:before:transition-none max-sm:px-2.75",
+  top: "relative isolate border-x border-t border-transparent px-3.75 pt-3.75 before:absolute before:-inset-x-px before:-top-px before:-bottom-[calc(8px+var(--card-room,0px))] before:-z-1 before:rounded-sheet before:border before:border-foreground/7 before:bg-run-tray before:transition-opacity before:duration-200 before:ease-out-strong has-data-[run-fold=folded]:-mb-2 has-data-[run-fold=folded]:before:opacity-0 motion-reduce:before:transition-none max-sm:px-2.75",
   middle: "border-x border-transparent px-3.75 max-sm:px-2.75",
   bottom: "h-2 border-x border-b border-transparent",
 } as const;
