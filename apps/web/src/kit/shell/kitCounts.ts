@@ -113,6 +113,12 @@ export const KIT_GUARDS = [
     line: "A page's title as its own <h1> instead of PageHeader",
   },
   {
+    rule: "kit-module-shown",
+    area: "The look",
+    name: "Kit modules not shown",
+    line: "A kit module with no section or no playground on this page",
+  },
+  {
     rule: "no-infinite-motion",
     area: "Motion",
     name: "Endless motion",

@@ -6,3 +6,4 @@ next: GA7
 - GA4 — a passing guard stage is reused only while its identified inputs match
 - GA5 — a failed stage reports its first actionable error
 - GA6 — a diff touching a design harness page builds the web client with the harness beside it, as prod does
+- GA+1 — Every kit module is imported by a section and a playground; breaks: a component ships without a specimen or playground.

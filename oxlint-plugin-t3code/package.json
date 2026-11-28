@@ -4,6 +4,8 @@
   "type": "module",
   "exports": {
     "./exceptions": "./exceptions.ts",
+    "./kitModules": "./kitModules.ts",
+    "./rules/kit-module-shown": "./rules/kit-module-shown.ts",
     "./zoneSource": "./zoneSource.ts"
   },
   "scripts": {
