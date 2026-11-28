@@ -65,6 +65,7 @@
 import { HqProblem, HqRecipeValidation } from "./hqProblems.ts";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
+import * as SchemaTransformation from "effect/SchemaTransformation";
 import { HqPullRequest } from "./hqGithub.ts";
 import { HqDirectGitTarget, HqGitBranch, HqTargetTimestamp } from "./hqEnvironment.ts";
 
@@ -222,12 +223,272 @@ export const HqReviewBuild = Schema.Struct({
 });
 export type HqReviewBuild = typeof HqReviewBuild.Type;
 
+export const HqAcceptedVersionNumber = Schema.Int.check(Schema.isGreaterThan(0));
+
+const HqRevision = Schema.Struct({
+  head: Schema.NullOr(Sha),
+  text: Schema.String,
+  state: Schema.Literals(["working", "ready"]),
+});
+
+export const HqVersionSummary = Schema.Struct({
+  number: HqAcceptedVersionNumber,
+  head: Sha,
+  title: ChangeTitle,
+  acceptedAt: Instant,
+});
+
+const HqAcceptedVersion = Schema.Struct({
+  ...HqVersionSummary.fields,
+  text: Schema.String,
+  main: Sha,
+  builtTree: Sha,
+  body: ChangeBody,
+  buildId: Schema.String,
+  latestBuildId: Schema.String,
+  snapshot: Schema.Struct({
+    services: Schema.Array(
+      Schema.Struct({
+        name: Schema.String,
+        type: Schema.String,
+        version: Schema.optionalKey(Schema.String),
+      }),
+    ),
+    vaultDigest: Schema.String,
+    lockfileDigest: Schema.optionalKey(Schema.String),
+  }),
+  headRef: Schema.String,
+  builtRef: Schema.String,
+});
+
+const HqPreviewBuildState = Schema.Literals([
+  "queued",
+  "building",
+  "passed",
+  "failed",
+  "stopped",
+  "unavailable",
+  "void",
+]);
+const BuildPhase = Schema.Literals(["build", "deploy", "health"]);
+const BuildWait = Schema.Literals(["offline", "stage"]);
+const HqPreviewBuild = Schema.Struct({
+  id: Schema.String,
+  repo: RepoName,
+  number: ChangeNumber,
+  head: Sha,
+  main: Schema.optionalKey(Sha),
+  origin: Schema.Literals(["accept", "rebuild"]),
+  version: Schema.optionalKey(HqAcceptedVersionNumber),
+  state: HqPreviewBuildState,
+  wait: Schema.optionalKey(BuildWait),
+  reason: Schema.optionalKey(Schema.String),
+  retryAt: Schema.optionalKey(Instant),
+  steps: Schema.optionalKey(
+    Schema.Array(
+      Schema.Struct({
+        part: Schema.String,
+        phase: BuildPhase,
+        state: Schema.Literals(["started", "passed", "failed"]),
+      }),
+    ),
+  ),
+  parts: Schema.optionalKey(
+    Schema.Array(
+      Schema.Struct({
+        ...HqReviewBuildPart.fields,
+        part: Schema.String,
+        outcome: Schema.Literals(["ok", "failed", "unavailable", "not_run"]),
+        phase: Schema.optionalKey(BuildPhase),
+      }),
+    ),
+  ),
+  at: Instant,
+});
+
+const HqMergeAttempt = Schema.Struct({
+  id: Schema.String,
+  version: HqAcceptedVersionNumber,
+  by: Schema.String,
+  via: Schema.Literals(["hq", "github"]),
+  state: Schema.Literals(["claimed", "unknown", "merged", "refused"]),
+  reason: Schema.optionalKey(Schema.String),
+  mergedSha: Schema.optionalKey(Sha),
+});
+
+const HqAsked = Schema.Struct({ userId: Schema.String, at: Instant });
+
+const UnknownStanding = Schema.Struct({ kind: Schema.Literal("unknown") });
+// Keep the change readable when HQ introduces a standing this client cannot act on.
+const UnrecognizedStanding = Schema.Struct({ kind: Schema.String }).pipe(
+  Schema.decodeTo(
+    UnknownStanding,
+    SchemaTransformation.transform<typeof UnknownStanding.Type, { readonly kind: string }>({
+      decode: () => ({ kind: "unknown" }),
+      encode: (standing) => standing,
+    }),
+  ),
+);
+
+export const HqDraftStanding = Schema.Union([
+  Schema.Struct({ kind: Schema.Literals(["working", "failed", "rule-stopped"]) }),
+  Schema.Struct({
+    kind: Schema.Literal("accepting"),
+    reason: Schema.Literal("building"),
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("accepting"),
+    reason: Schema.Literal("waiting"),
+    wait: BuildWait,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("accepting"),
+    reason: Schema.Literal("unavailable"),
+    retryAt: Instant,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("blocked"),
+    reason: Schema.Literals([
+      "not your Mate",
+      "base not accepted",
+      "base dropped",
+      "holds other work",
+    ]),
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("ready"),
+    note: Schema.optionalKey(
+      Schema.Literals([
+        "first version",
+        "built while working",
+        "after failure",
+        "stopped",
+        "could not build",
+      ]),
+    ),
+  }),
+  UnrecognizedStanding,
+]);
+export type HqDraftStanding = typeof HqDraftStanding.Type;
+
+export const HqAcceptedChangeStanding = Schema.Union([
+  Schema.Struct({
+    kind: Schema.Literal("merged"),
+    reason: Schema.Literals(["in Mate", "on GitHub", "as part of"]),
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("dropped"),
+    reason: Schema.Literals(["in Mate", "on GitHub"]),
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("merging"),
+    reason: Schema.Literals(["claimed", "unknown"]),
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("sending"),
+    reason: Schema.Literals(["pending", "behind", "diverged"]),
+  }),
+  Schema.Struct({
+    kind: Schema.Literals([
+      "conflict",
+      "rebuild-failed",
+      "base-dropped",
+      "base-first",
+      "newer-work",
+    ]),
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("github-wait"),
+    reason: Schema.Literals(["checks", "review"]),
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("merge-waits"),
+    reason: Schema.Literals(["checks", "review", "base"]),
+  }),
+  Schema.Struct({ kind: Schema.Literal("not-merged"), reason: Schema.String }),
+  Schema.Struct({
+    kind: Schema.Literal("mergeable"),
+    notes: Schema.optionalKey(
+      Schema.Array(Schema.Literals(["main moved", "checks state", "accepted by rule"])),
+    ),
+  }),
+  UnrecognizedStanding,
+]);
+export type HqAcceptedChangeStanding = typeof HqAcceptedChangeStanding.Type;
+
+export const HqChangeStanding = Schema.Struct({
+  draft: Schema.NullOr(HqDraftStanding),
+  change: Schema.NullOr(HqAcceptedChangeStanding),
+});
+export type HqChangeStanding = typeof HqChangeStanding.Type;
+
+const HqChangePress = Schema.Literals([
+  "review",
+  "accept",
+  "stop",
+  "rebuild",
+  "merge",
+  "ask",
+  "take-back",
+  "drop",
+  "hand-author",
+]);
+export type HqChangePress = typeof HqChangePress.Type;
+const isChangePress = Schema.is(HqChangePress);
+const HqChangePresses = Schema.Array(Schema.String).pipe(
+  Schema.decodeTo(
+    Schema.Array(HqChangePress),
+    SchemaTransformation.transform<ReadonlyArray<HqChangePress>, ReadonlyArray<string>>({
+      decode: (presses) => presses.filter(isChangePress),
+      encode: (presses) => presses,
+    }),
+  ),
+);
+
+// Shared with the compact navigation view. The legacy readers still construct records without
+// these fields until the coordinated protocol 2 cutover.
+export const HqChangeLifecycleFields = {
+  revision: Schema.optionalKey(HqRevision),
+  previewBuild: Schema.optionalKey(HqPreviewBuild),
+  merge: Schema.optionalKey(HqMergeAttempt),
+  asked: Schema.optionalKey(HqAsked),
+  mergeCandidates: Schema.optionalKey(Schema.Array(Schema.String)),
+  standing: Schema.optionalKey(HqChangeStanding),
+  may: Schema.optionalKey(HqChangePresses),
+  asks: Schema.optionalKey(Schema.Boolean),
+};
+
+export function withoutUnknownStandingOffers<
+  T extends {
+    readonly standing?: HqChangeStanding;
+    readonly may?: ReadonlyArray<HqChangePress>;
+    readonly asks?: boolean;
+  },
+>(change: T): T {
+  return change.standing?.draft?.kind === "unknown" || change.standing?.change?.kind === "unknown"
+    ? { ...change, may: [], asks: false }
+    : change;
+}
+
+export const HqPreview = Schema.Struct({
+  repo: RepoName,
+  part: Schema.String,
+  kind: Schema.Literals(["birth", "version", "work", "unpassed", "unknown"]),
+  number: Schema.optionalKey(ChangeNumber),
+  version: Schema.optionalKey(HqAcceptedVersionNumber),
+});
+export type HqPreview = typeof HqPreview.Type;
+
 /**
- * A change as HQ records it. `branch` is the branch it is on; `head` is the commit that branch was
- * last pushed to, none until the first push lands. Once merged, `mergedSha` is the
- * squash on `main` and `landedHead` the head it squashed.
+ * HQ's view of a change for this reader. The working branch and revision are present only
+ * when HQ admits the reader to the Draft.
  */
-export const HqChange = Schema.Struct({
+const HqChangeRecord = Schema.Struct({
+  ...HqChangeLifecycleFields,
+  authorUserId: Schema.optionalKey(Schema.NullOr(Schema.String)),
+  acceptedVersion: Schema.optionalKey(HqAcceptedVersion),
+  versions: Schema.optionalKey(Schema.Array(HqVersionSummary)),
+  versionsNext: Schema.optionalKey(Schema.String),
   recipeValidation: Schema.optionalKey(HqRecipeValidation),
   problems: Schema.optionalKey(Schema.Array(HqProblem)),
   appId: Schema.String,
@@ -243,7 +504,7 @@ export const HqChange = Schema.Struct({
    */
   mateGone: Schema.optionalKey(Schema.Literal(true)),
   /** The branch it is on. */
-  branch: ChangeBranchName,
+  branch: Schema.optionalKey(ChangeBranchName),
   title: ChangeTitle,
   /** Markdown; empty until the Mate describes the change. */
   body: ChangeBody,
@@ -292,7 +553,7 @@ export const HqChange = Schema.Struct({
    * description, and again after a push the description has not caught up with — stays readable
    * and never asks.
    */
-  ready: Schema.Boolean,
+  ready: Schema.optionalKey(Schema.Boolean),
   /** HQ's latest own push on its branch ({@link HqCorePush}); absent where HQ never moved it. */
   corePush: Schema.optionalKey(HqCorePush),
   /**
@@ -346,6 +607,15 @@ export const HqChange = Schema.Struct({
   /** HQ still sends null until the retired receipt key is removed from the wire. */
   receipt: Schema.optionalKey(Schema.Null),
 });
+export const HqChange = HqChangeRecord.pipe(
+  Schema.decodeTo(
+    Schema.toType(HqChangeRecord),
+    SchemaTransformation.transform({
+      decode: withoutUnknownStandingOffers,
+      encode: (change) => change,
+    }),
+  ),
+);
 export type HqChange = typeof HqChange.Type;
 
 /** A repository HQ keeps for an application, served at `/git/<orgId>/<appId>/<name>.git`. */
@@ -707,8 +977,8 @@ export const MateChange = Schema.Struct({
   behind: Schema.optionalKey(Schema.Boolean),
   /** On an open change: its last push, edit of its words, or comment. Absent as `ready` is. */
   updatedAt: Schema.optionalKey(Instant),
-  reviewBuild: HqChange.fields.reviewBuild,
-  checksGivenUp: HqChange.fields.checksGivenUp,
+  reviewBuild: HqChangeRecord.fields.reviewBuild,
+  checksGivenUp: HqChangeRecord.fields.checksGivenUp,
 });
 export type MateChange = typeof MateChange.Type;
 
@@ -802,10 +1072,25 @@ export type CompareResponse = typeof CompareResponse.Type;
 
 /** The change's head and `main` as the person was shown them: what a read of its commits asks at. */
 export const ChangeDetailQuery = Schema.Struct({
+  version: Schema.optionalKey(HqAcceptedVersionNumber),
   expectedHead: Schema.optionalKey(Sha),
   expectedMain: Schema.optionalKey(Sha),
 });
 export type ChangeDetailQuery = typeof ChangeDetailQuery.Type;
+
+export interface ChangeMetadataQuery {
+  readonly version?: number;
+  readonly versionsAfter?: string;
+}
+
+export const changeQuerySuffix = (query: ChangeDetailQuery | ChangeMetadataQuery): string => {
+  const search = new URLSearchParams();
+  for (const [key, value] of Object.entries(query)) {
+    if (value !== undefined) search.set(key, String(value));
+  }
+  const encoded = search.toString();
+  return encoded === "" ? "" : `?${encoded}`;
+};
 
 /** A file a change delivers as HQ recorded it, with its line counts and no patch. */
 export const RecordedChangeFile = Schema.Struct({

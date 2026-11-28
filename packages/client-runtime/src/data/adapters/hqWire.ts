@@ -76,16 +76,23 @@ export function makeHqWire(
     ...(api.changeMetadata === undefined
       ? {}
       : {
-          metadata: (request: import("../families/hqChangeRead.ts").ChangeReadRequest) =>
-            Effect.tryPromise({
-              try: (signal) => api.changeMetadata!(request.link, signal),
+          metadata: (request: import("../families/hqChangeRead.ts").ChangeReadRequest) => {
+            const version = request.snapshot?.version;
+            return Effect.tryPromise({
+              try: (signal) =>
+                api.changeMetadata!(
+                  request.link,
+                  signal,
+                  version === undefined ? undefined : { version },
+                ),
               catch: (cause) => ({
                 ...classifyHqCall(cause),
                 ...(cause instanceof HqError && cause.code === "change_not_found"
                   ? { code: "not_found" }
                   : {}),
               }),
-            }),
+            });
+          },
         }),
     ...(api.changeCommits === undefined
       ? {}

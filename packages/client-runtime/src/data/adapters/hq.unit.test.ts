@@ -3,6 +3,14 @@ import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as TestClock from "effect/testing/TestClock";
 import { AtomRegistry } from "effect/reactivity";
+import {
+  APPLICATION_DETAIL,
+  DRAFT_CHANGE,
+  INCARNATION,
+  LATER_DRAFT_CHANGE,
+  NAVIGATION,
+  scopeReady,
+} from "../__fixtures__/hqProtocol2.ts";
 import { gitEnvironment, gitRemote, hqFixtureWire } from "../__fixtures__/hqWire.ts";
 import { recorded } from "../__fixtures__/recorded.ts";
 import { settle } from "../__fixtures__/zeropsWire.ts";
@@ -27,6 +35,101 @@ const opened = (orgId: string) =>
     yield* settle;
     return { store, fixture, link, fiber };
   });
+
+const draftFrame = (changes: ReadonlyArray<unknown>, revision = 1) => ({
+  type: revision === 1 ? ("scope-reset" as const) : ("scope-values" as const),
+  scope: APPLICATION_DETAIL,
+  incarnation: INCARNATION,
+  revision,
+  values: [{ key: "changes", value: changes }],
+  removals: [],
+});
+
+const draftsOf = (store: ReturnType<typeof makeAccountStore>) => {
+  const fact = readsOfState(store.state()).fact("hqAppDetail", "shop/changes");
+  return fact.kind === "known" && fact.value.kind === "changes" ? fact.value.value : undefined;
+};
+
+// witness: packages/shared/src/hqChanges.ts | ? { ...change, may: [], asks: false } → ? change
+it.effect(
+  "AD+1: An unknown standing remains readable as unknown with no presses or Waiting on you entry; breaks: a later Core can offer a press the page does not understand",
+  () =>
+    Effect.gen(function* () {
+      const { store, fixture, link } = yield* opened("org");
+      const release = link.demandDetail({ family: "hqAppDetail", ownerId: "shop" });
+      yield* settle;
+      yield* fixture.send(draftFrame([LATER_DRAFT_CHANGE]));
+      yield* fixture.send(scopeReady(APPLICATION_DETAIL));
+      yield* settle;
+      expect(draftsOf(store)).toMatchObject([
+        {
+          title: DRAFT_CHANGE.title,
+          standing: { draft: { kind: "unknown" }, change: null },
+          may: [],
+          asks: false,
+        },
+      ]);
+      release();
+      link.stop();
+    }),
+);
+
+// witness: packages/client-runtime/src/data/store.ts | if (closed) return []; → if (closed && input.kind !== "delivery") return [];
+it.effect(
+  "AD+2: An old HQ frame arriving after an account switch cannot install the earlier account's draft; breaks: switching accounts reveals another person's private change",
+  () =>
+    Effect.gen(function* () {
+      const previous = yield* opened("org");
+      const releasePrevious = previous.link.demandDetail({
+        family: "hqAppDetail",
+        ownerId: "shop",
+      });
+      yield* settle;
+      yield* previous.fixture.send(draftFrame([]));
+      yield* previous.fixture.send(scopeReady(APPLICATION_DETAIL));
+      yield* settle;
+      expect(draftsOf(previous.store)).toEqual([]);
+      previous.store.close();
+
+      const current = yield* opened("org");
+      const releaseCurrent = current.link.demandDetail({ family: "hqAppDetail", ownerId: "shop" });
+      yield* settle;
+      const currentDraft = { ...DRAFT_CHANGE, authorUserId: "user-2", number: 8 };
+      yield* current.fixture.send(draftFrame([currentDraft]));
+      yield* current.fixture.send(scopeReady(APPLICATION_DETAIL));
+      yield* previous.fixture.send(draftFrame([DRAFT_CHANGE], 2));
+      yield* settle;
+      expect(draftsOf(previous.store)).toEqual([]);
+      expect(draftsOf(current.store)).toMatchObject([{ number: 8, authorUserId: "user-2" }]);
+      releaseCurrent();
+      releasePrevious();
+      current.link.stop();
+      previous.link.stop();
+    }),
+);
+
+// witness: packages/client-runtime/src/data/adapters/hq.ts | if (supportsChanges !== true && isChangeDetail(message.scope, recordKey)) continue; → if (supportsChanges === undefined && isChangeDetail(message.scope, recordKey)) continue;
+it.effect(
+  "AD+3: A Core on either side of protocol 2 shows the update requirement and admits no change values; breaks: a page reads a draft from a wire it cannot interpret",
+  () =>
+    Effect.gen(function* () {
+      for (const protocol of [1, 3]) {
+        const { store, fixture, link } = yield* opened("org");
+        const release = link.demandDetail({ family: "hqAppDetail", ownerId: "shop" });
+        yield* settle;
+        yield* fixture.send(draftFrame([DRAFT_CHANGE]));
+        yield* settle;
+        expect(draftsOf(store)).toBeUndefined();
+        yield* fixture.send(scopeReady(NAVIGATION, protocol));
+        yield* fixture.send(scopeReady(APPLICATION_DETAIL, protocol));
+        yield* settle;
+        expect(hqNavigation.derive(readsOfState(store.state()), "org").updateRequired).toBe(true);
+        expect(draftsOf(store)).toBeUndefined();
+        release();
+        link.stop();
+      }
+    }),
+);
 
 // witness: packages/client-runtime/src/data/adapters/hq.ts | !answering.has(hqScopeKey(nav.wire)) && → true &&
 it.effect(
