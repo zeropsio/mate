@@ -187,8 +187,9 @@ export function ChatRow({
   readonly children: ReactNode;
 }) {
   const rises = useRisesIn();
+  const inSlot = use(InSlotContext);
   // In the working row an item stands alone: the panel's own padding is its room.
-  const roomy = said && !use(InSlotContext);
+  const roomy = said && !inSlot;
   // What it opens is kept by its key, across its slot row and its history row.
   children = <ChatLineContext value={lineKey}>{children}</ChatLineContext>;
   if (across) {
@@ -200,13 +201,17 @@ export function ChatRow({
   }
   return (
     <li
-      className={cn("flex min-w-0 items-start", MARK_GAP, pairs ? "-mt-4" : roomy && "my-1.5")}
+      className={cn(
+        "flex min-w-0 items-start",
+        inSlot && MARK_GAP,
+        pairs ? "-mt-4" : roomy && "my-1.5",
+      )}
       data-chat-row
       data-run-key={lineKey}
     >
-      {/* The Mate's column, on a phone's card too: it holds the marks that
-          tell the bubbles apart, so every bubble keeps one edge. */}
-      {mark === undefined ? (
+      {/* The working row keeps the Mate's column: the face beside what it does now. In the log
+          a line wears no mark and starts on the well's text edge. */}
+      {!inSlot ? null : mark === undefined ? (
         <span aria-hidden="true" className={MARK_COLUMN} />
       ) : (
         <Mark line={markLine}>{mark}</Mark>
@@ -252,7 +257,7 @@ function RunQuestion({ item }: { readonly item: Extract<RecordItem, { kind: "que
       </span>
     );
     return inSlot ? (
-      <div className="min-w-0 text-prose leading-5">{words}</div>
+      <div className="min-w-0 text-body">{words}</div>
     ) : (
       <Bubble kind="note" tone="speech">
         {words}

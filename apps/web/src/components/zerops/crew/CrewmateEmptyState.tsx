@@ -210,7 +210,7 @@ function CrewmateJobLine({
           <CrewTextButton label={CREW_MENU.changeJob} onPress={onChangeJob} />
         )}
       </div>
-      <p className="mt-0.5 text-foreground text-prose">{job}</p>
+      <p className="mt-0.5 text-foreground text-body leading-5.5">{job}</p>
     </div>
   );
 }

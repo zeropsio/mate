@@ -170,7 +170,9 @@ export function TaskPanel({
           {row.brief === null ? null : (
             <Part title="Brief">
               <Card size="sm" variant="inset">
-                <p className="m-0 text-prose whitespace-pre-wrap text-foreground">{row.brief}</p>
+                <p className="m-0 text-body leading-5.5 whitespace-pre-wrap text-foreground">
+                  {row.brief}
+                </p>
               </Card>
             </Part>
           )}

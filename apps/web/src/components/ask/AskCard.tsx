@@ -1,34 +1,17 @@
 /**
- * One card for everything a Mate asks of a person, in two densities: `full` in the conversation
+ * One box for everything a Mate asks of a person, in two densities: `full` in the conversation
  * where it was asked, `compact` above the composer while the Mate is stopped on it. In the
- * conversation it is compact too (the conversation grammar's rule 4, "a box means it wants you"):
- * what kind of ask it is and where it acts, the title on one line, the Mate's why on one quiet
- * line, and its one main press with ··· for the rest (`AskFooter`); under them only what the press
- * needs (a value's field, a picker opened by its press: `AskSecretField`, `AskSteps`), and behind
- * Details what explains it (`AskFacts`). It wears the wash of what waits on the reader only while
- * it does (`askStanding`); answered, put off or replaced, it is a line where it stood, saying what
- * became of it. Production is the only red: its chip and its main press. Props only: each kind's
- * container reads its source.
+ * conversation it is the conversation's one box ("a box means something is yours to open or
+ * decide"): the title, the Mate's why on one grey line, and its one main press with ··· for the
+ * rest (`AskFooter`); under them only what the press needs (a value's field, a picker opened by
+ * its press: `AskSecretField`, `AskSteps`), and behind Details what explains it (`AskFacts`). It is
+ * a box only while it waits on the reader (`askStanding`); answered, put off or replaced, it is a
+ * grey line where it stood, saying what became of it. Production is the only red: its chip and its
+ * main press. Props only: each kind's container reads its source.
  */
-import {
-  CalendarClockIcon,
-  ChevronDownIcon,
-  CircleHelpIcon,
-  EllipsisIcon,
-  EyeIcon,
-  FolderGit2Icon,
-  ImageIcon,
-  KeyRoundIcon,
-  type LucideIcon,
-  PlugIcon,
-  SparklesIcon,
-  SquareKanbanIcon,
-  UserRoundIcon,
-  UsersIcon,
-} from "lucide-react";
-import { Children, type ComponentType, type ReactNode, useState } from "react";
+import { ChevronDownIcon, EllipsisIcon } from "lucide-react";
+import { Children, type ReactNode, useState } from "react";
 
-import { GitHubIcon } from "../Icons";
 import { Badge } from "../ui/badge";
 import { Button, InlineButton } from "../ui/button";
 import { Card } from "../ui/card";
@@ -50,7 +33,7 @@ import { Text } from "~/components/ui/text";
 import { List } from "~/components/ui/list";
 import { cn } from "~/lib/utils";
 
-import { LEAD_MARK, LEAD_ROW, SPEAKER_EDGE } from "../chat/runTray";
+import { TEXT_EDGE } from "../chat/runTray";
 
 export type AskDensity = "full" | "compact";
 
@@ -93,26 +76,24 @@ interface AskCardProps {
   readonly footer: ReactNode;
 }
 
-/** Each kind's words and mark on the conversation's card, and on its line once it is told. */
-const ASK_KINDS: Readonly<
-  Record<string, { readonly words: string; readonly icon: LucideIcon | ComponentType }>
-> = {
-  vault: { words: "Vault value", icon: KeyRoundIcon },
-  mirror: { words: "GitHub", icon: GitHubIcon },
-  origin: { words: "Where the code lives", icon: FolderGit2Icon },
-  board: { words: "For the Board", icon: SquareKanbanIcon },
-  proposal: { words: "Proposal", icon: SparklesIcon },
-  proposal_effect: { words: "Proposal", icon: SparklesIcon },
-  reveal: { words: "Reveal", icon: EyeIcon },
-  mcp: { words: "Tool", icon: PlugIcon },
-  "mcp-add": { words: "Tool", icon: PlugIcon },
-  picture: { words: "Picture", icon: ImageIcon },
-  schedule: { words: "Schedule", icon: CalendarClockIcon },
-  crew: { words: "Crew", icon: UsersIcon },
-  persona: { words: "Persona", icon: UserRoundIcon },
-  question: { words: "Question", icon: CircleHelpIcon },
+/** Each kind's words, for a screen reader, before the box's title. */
+const ASK_KINDS: Readonly<Record<string, string>> = {
+  vault: "Vault value",
+  mirror: "GitHub",
+  origin: "Where the code lives",
+  board: "For the Board",
+  proposal: "Proposal",
+  proposal_effect: "Proposal",
+  reveal: "Reveal",
+  mcp: "Tool",
+  "mcp-add": "Tool",
+  picture: "Picture",
+  schedule: "Schedule",
+  crew: "Crew",
+  persona: "Persona",
+  question: "Question",
 };
-const ANY_KIND = { words: "Ask", icon: CircleHelpIcon };
+const ANY_KIND = "Ask";
 
 function WhereChip({ where }: { readonly where: AskWhere | null }) {
   if (where === null) return null;
@@ -184,7 +165,6 @@ function ConversationAskCard(props: AskCardProps) {
   const body = bodyOf(props.children);
   const marks = askMarks(props);
   const kind = ASK_KINDS[props.kind] ?? ANY_KIND;
-  const Icon = kind.icon;
   const standing = askStanding(props.state);
   const [detailsOpen, setDetailsOpen] = useState(false);
 
@@ -194,25 +174,20 @@ function ConversationAskCard(props: AskCardProps) {
     const line = (
       <Text
         {...(body === undefined ? marks : {})}
-        className={cn(LEAD_ROW, "min-h-6 items-center")}
+        className={cn(TEXT_EDGE, "flex min-w-0 items-center")}
         ref={body === undefined ? cardRef : undefined}
         render={<div />}
         variant="remark"
       >
-        <span aria-hidden="true" className={LEAD_MARK}>
-          <Icon className="size-4" />
-        </span>
-        <div className="flex min-w-0 items-center">
-          {subject === undefined ? null : (
-            <>
-              <span className="min-w-0 shrink truncate text-foreground">{subject}</span>
-              <span aria-hidden="true" className="px-1.5">
-                ·
-              </span>
-            </>
-          )}
-          <div className="min-w-0 flex-1">{props.footer}</div>
-        </div>
+        {subject === undefined ? null : (
+          <>
+            <span className="min-w-0 shrink truncate font-medium text-foreground">{subject}</span>
+            <span aria-hidden="true" className="px-1.5">
+              ·
+            </span>
+          </>
+        )}
+        <div className="min-w-0 flex-1">{props.footer}</div>
       </Text>
     );
     // What it became, where a kind follows it on (the task a Board put made): under its line.
@@ -221,7 +196,7 @@ function ConversationAskCard(props: AskCardProps) {
     ) : (
       <div {...marks} className="grid min-w-0 gap-1.5" ref={cardRef}>
         {line}
-        <div className={cn(SPEAKER_EDGE, "grid min-w-0 gap-2 empty:hidden")}>{body}</div>
+        <div className={cn(TEXT_EDGE, "grid min-w-0 gap-2 empty:hidden")}>{body}</div>
       </div>
     );
   }
@@ -229,25 +204,15 @@ function ConversationAskCard(props: AskCardProps) {
   const asking = standing === "asking";
   const production = where !== null && isProduction(where);
   return (
-    <Card
-      {...marks}
-      ref={cardRef}
-      tone={asking ? "attention" : "default"}
-      variant={asking ? "wash" : "flat"}
-    >
-      {/* The conversation's two columns inside its edge: its kind's mark in the lead column, its
-          title, its reason and everything it needs on the speakers' edge. */}
-      <div className="@container grid min-w-0 grid-cols-[28px_minmax(0,1fr)] gap-x-2 py-3.25 ps-2.75 pe-2.75 sm:ps-3.75 sm:pe-3.75">
-        <span aria-hidden="true" className="flex h-6 items-center">
-          <span className={LEAD_MARK}>
-            <Icon className="size-4" />
-          </span>
-        </span>
-        <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-2 @max-md:grid-cols-1">
+    <Card {...marks} ref={cardRef} variant="flat">
+      {/* The box's words stand on the conversation's text edge, 16 px inside its 1 px edge: its
+          title, its reason, and under them everything its press needs. */}
+      <div className="@container grid min-w-0 px-3 py-3.5 sm:px-4">
+        <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2.5 @max-md:grid-cols-1">
           <div className="grid min-w-0 gap-0.5">
             <Text className="line-clamp-2" render={<p />} variant="headline">
               <span className="sr-only">
-                {props.label ?? kind.words}
+                {props.label ?? kind}
                 {where === null ? "" : `, ${askWhereWords(where)}`}:{" "}
               </span>
               {title}
@@ -265,7 +230,7 @@ function ConversationAskCard(props: AskCardProps) {
           </div>
           {asking ? <div className="flex min-w-0 justify-end">{props.footer}</div> : null}
         </div>
-        <div className="col-start-2 grid min-w-0 gap-2.5 pt-2.5 empty:hidden">
+        <div className="grid min-w-0 gap-2.5 pt-3 empty:hidden">
           {asking ? null : props.footer}
           {body === undefined ? null : (
             <div className="grid min-w-0 gap-2 empty:hidden">{body}</div>

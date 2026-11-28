@@ -1,10 +1,4 @@
-import {
-  RUN_TRAY_SLICE,
-  RUN_TRAY_SLICE_BARE,
-  RUN_TRAY_SLICE_WHOLE,
-  SPEAKER_EDGE,
-  TEXT_EDGE,
-} from "./runTray";
+import { RUN_TRAY_SLICE, RUN_TRAY_SLICE_BARE, RUN_TRAY_SLICE_WHOLE, TEXT_EDGE } from "./runTray";
 import { runFoldOf, subscribeRunFolds } from "./runCard.logic";
 import { NO_MATE_LIMIT } from "@t3tools/client-runtime/data";
 import {
@@ -61,36 +55,40 @@ import { MateTaskMessageRow } from "../zerops/MateTaskCard";
 import { MateAnswerWait, MateMessageRow, PanelMessageRow } from "../zerops/MateMessageRow";
 
 /**
- * The room a row keeps above itself (see `rowGap`), so the ink stands where
- * the rhythm says: a part 24 px under the person's bubble or the card's
- * edge, a turn 64 px under them. The answer's prose adds its own: 3 px of
- * leading above its first line (21 + 3), and under its last line 3 px of
- * leading and its 28 px copy line (33 + 31). A phone's screen is a third of a desk's tall: a turn
- * opens under 48 px there, twice a part's room still, and a seam right under a seam (a day nobody
- * spoke on) under a part's, so a week of silence is a few lines and not a screen of nothing.
+ * The room a row keeps above itself (see `rowGap`), so the conversation keeps four distances:
+ * 56 px between turns, 88 px over a task's heading, 20 px between the parts of a turn (a bubble
+ * and the work under it, words and what they left), and 10 px between the grey work line and the
+ * words it heads. An answer's 28 px copy line under its words is part of the room after it, and a
+ * run's line stands 12 px inside its well's top, so the rows after words and the rows that are a
+ * run's line take that much less. A phone's screen is a third of a desk's tall: a turn opens under
+ * 40 px there and a task's heading under 64.
  */
 const GAP_CLASS: Record<RowGap, string> = {
   none: "",
-  tight: "pt-1",
+  tight: "pt-1.5",
   line: "pt-3",
   block: "pt-5",
-  part: "pt-6",
-  "part-words": "pt-5.25",
+  part: "pt-5",
+  "part-words": "pt-5",
   speaker: "pt-2",
-  "speaker-words": "pt-1",
-  turn: "pt-12 sm:pt-16",
-  "turn-after-words": "pt-4.25 sm:pt-8.25",
+  "speaker-words": "pt-1.5",
+  turn: "pt-10 sm:pt-14",
+  "turn-after-words": "pt-3 sm:pt-7",
   "turn-after-words-folded": "pt-2",
-  chapter: "pt-12",
-  "turn-seam": "pt-6 sm:pt-16",
+  run: "pt-7 sm:pt-11",
+  "run-after-words": "sm:pt-4",
+  chapter: "pt-16 sm:pt-22",
+  "chapter-words": "pt-9 sm:pt-15",
+  "chapter-run": "pt-3",
+  "turn-seam": "pt-6 sm:pt-14",
 };
 
 /**
- * Where a row with no card sits across the column. The person's messages hug
- * the right edge, a seam — a day's, a crew's — spans it, and the Mate's work that outlived its
- * turn is a card of its own; everything else the Mate says stands on the
- * composer's text edge — its 1 px frame and 16 px padding — so the answer,
- * an event and the text inside every card start on one line.
+ * Where a row sits across the column. The person's messages hug the right edge, and a row that
+ * draws a surface of its own (a well, a box) or sets its own words on the text edge (a named
+ * voice, a task's heading) spans the column; everything else stands on the conversation's one
+ * text edge (`TEXT_EDGE`), the composer's, so the Mate's words, a grey line and the words inside
+ * every surface start on one line.
  */
 function rowInset(row: TimelineRow): string {
   if (row.kind === "message" && row.message.role === "user") return "";
@@ -99,9 +97,8 @@ function rowInset(row: TimelineRow): string {
     row.kind === "seam" ||
     (row.kind === "crew-seam" && !isRestartRow(row)) ||
     row.kind === "after-work" ||
-    // Every card the conversation draws stands edge to edge with the run's, its words on the run
-    // card's inset: another Mate's message and the wait for its answer, a task's card and what is
-    // said of it after, what the Mate asks of the person, a crewmate's task, a plan.
+    // A named voice and the wait for its answer, a task's heading and what is said of it after,
+    // what the Mate asks of the person, a crewmate's task, a plan: each sets its own edge.
     row.kind === "mate-message" ||
     row.kind === "panel-message" ||
     row.kind === "mate-wait" ||
@@ -114,17 +111,12 @@ function rowInset(row: TimelineRow): string {
     row.kind === "proposal" ||
     row.kind === "crew-card" ||
     row.kind === "proposed-plan" ||
-    // The crew reporting, and a failure, speak as any speaker does: their mark in the lead column,
-    // their words on the speakers' edge (`SpeakerTurn`'s own row).
-    (row.kind === "event" && (row.event.type === "crew-report" || row.event.type === "failed")) ||
+    // The crew reporting is a named voice (`SpeakerTurn`'s own row).
+    (row.kind === "event" && row.event.type === "crew-report") ||
     // A run's line with nothing under it draws its card whole (`WorkLineTimelineRow`).
     row.kind === "work-line"
   ) {
     return "";
-  }
-  // The Mate's answer stands under its name line, its face in the gutter beside it.
-  if ((row.kind === "message" && row.message.role === "assistant") || row.kind === "updates") {
-    return SPEAKER_EDGE;
   }
   return TEXT_EDGE;
 }

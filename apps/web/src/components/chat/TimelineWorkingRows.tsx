@@ -153,35 +153,28 @@ export function OutcomeTimelineRow({ row }: { row: Extract<TimelineRow, { kind: 
     // hairline, then its rows in the card's grid; nothing at all when the run
     // left none.
     <div ref={markerRef} className={RUN_BAND}>
-      <TurnReport
-        changeOnHeading={row.inChapter === true}
-        onOpenImage={ctx.onImageExpand}
-        outcome={row.outcome}
-        settling={settling}
-      />
+      <TurnReport onOpenImage={ctx.onImageExpand} outcome={row.outcome} settling={settling} />
     </div>
   );
 }
 
 /**
- * What a run left, under its answer's words: on the conversation's lead column (its marks on the
- * faces' axis, its words on theirs), rising once where the person watched the run end.
+ * What a run left, under its answer's words on the same edge: the box of what is the reader's to
+ * open or decide, and a grey line for anything that went wrong, rising once where the person
+ * watched the run end.
  */
 export function AnswerReport({
   outcome,
-  changeOnHeading,
   wordsShowPictures,
 }: {
   readonly outcome: OutcomeModel;
-  readonly changeOnHeading: boolean;
   readonly wordsShowPictures: boolean;
 }) {
   const ctx = use(TimelineRowCtx);
   const [settling] = useState(() => watchedTurnKeys.delete(outcome.turnKey));
   return (
-    <div className="-ms-9 mt-2.5" data-answer-report="">
+    <div className="mt-5" data-answer-report="">
       <TurnReport
-        changeOnHeading={changeOnHeading}
         onOpenImage={ctx.onImageExpand}
         outcome={outcome}
         settling={settling}

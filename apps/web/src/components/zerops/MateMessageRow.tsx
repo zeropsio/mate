@@ -34,7 +34,7 @@ import {
   type ServerProviderSkill,
 } from "@t3tools/contracts";
 import { Atom } from "effect/reactivity";
-import { ChevronDownIcon, SendIcon, XIcon } from "lucide-react";
+import { ChevronDownIcon, SendIcon } from "lucide-react";
 import { createContext, type ReactNode, use, useCallback, useMemo, useState } from "react";
 
 import { mateActivityAtom } from "../../zerops/mateActivityAtoms";
@@ -45,11 +45,10 @@ import { SpeakerTurn } from "../chat/SpeakerTurn";
 import type { AwaitedMateAnswer, MessagesTimelineRow } from "../chat/MessagesTimeline.logic";
 import { TimelineRowCtx } from "../chat/timelineContext";
 import { DetailRow, spanOf } from "../chat/DetailRow";
-import { EventBadge } from "../chat/ConversationRows";
+import { NoteMark } from "../chat/ConversationRows";
 import { FOLD_FADE_MASK, foldsLikeAMessage } from "../chat/messageFold";
 import { InlineButton } from "../ui/button";
 import { Text } from "../ui/text";
-import { MessageBubble } from "../ui/message-bubble";
 import { MateFace } from "./primitives";
 import { noticePersonSentence } from "./MateMessageRow.logic";
 
@@ -128,18 +127,14 @@ function NoticeMessageRow({
   );
   const title = useAtomValue(titleAtom);
   const [open, setOpen] = useState(false);
-  // HQ's notice opens the Mate's next turn as a person's message would: a speaker row, its mark a
-  // badge in the failed tone on the faces' axis, what happened on its name line and what the Mate
-  // does about it after, the words HQ told the Mate folded under that line.
+  // HQ's notice opens the Mate's next turn as a grey line with the one mark of bad news: what
+  // happened and what the Mate does about it, the words HQ told the Mate folded under that line.
   return (
     <SpeakerTurn
-      face={
-        <EventBadge tone="failed">
-          <XIcon />
-        </EventBadge>
-      }
+      face={<NoteMark />}
       meta={noticePersonSentence(mateName)}
       name={mateMessageNoticeHeading(item.about, title)}
+      quiet
       surface="mate-message"
       toggle={{ open, onToggle: () => setOpen((shown) => !shown) }}
     >
@@ -184,6 +179,7 @@ function PeerMessageRow({
       name={name}
       surface="mate-message"
       to={answered ? undefined : mateName}
+      verb={item.kind === "answer" ? "answered" : "asked"}
       toggle={answered ? { open, onToggle: () => setOpen((shown) => !shown) } : undefined}
     >
       <div
@@ -220,8 +216,8 @@ function PeerMessageRow({
 }
 
 /**
- * The Mate's words that went back as its answer to another Mate's message: framed in that Mate's
- * edge, under its face and "To" its name, so the person reads them as said to it.
+ * The Mate's words that went back as its answer to another Mate's message, in its work: plain
+ * words under a grey "To" its name, so the person reads them as said to it.
  */
 export function MateAnswerFrame({
   to,
@@ -230,25 +226,13 @@ export function MateAnswerFrame({
   readonly to: MateMessageFrom;
   readonly children: ReactNode;
 }) {
-  const look = useMateLook(to.projectId);
   return (
-    <MessageBubble
-      data-zerops-surface="mate-answer"
-      render={<article />}
-      speaker="to-another-mate"
-      tint={look.tint}
-    >
-      <div className="flex min-w-0 flex-col gap-2">
-        <header className="flex min-w-0 items-center gap-2 text-line">
-          <MateFace size={24} state="idle" {...look} />
-          <span className="min-w-0 truncate">
-            <span className="text-muted-foreground">To </span>
-            <span className="font-semibold text-mate-ink">{mateMessageSenderName(to)}</span>
-          </span>
-        </header>
-        <div className="min-w-0">{children}</div>
-      </div>
-    </MessageBubble>
+    <article className="grid min-w-0 gap-1" data-zerops-surface="mate-answer">
+      <Text render={<p />} variant="remark">
+        To {mateMessageSenderName(to)}
+      </Text>
+      <div className="min-w-0 text-foreground">{children}</div>
+    </article>
   );
 }
 
@@ -353,6 +337,7 @@ export function PanelMessageRow({
       name={row.name === null ? "A request" : `${row.name}'s request`}
       surface="panel-message"
       to={ctx.speaker.name}
+      verb="to"
     >
       <ChatMarkdown
         cwd={ctx.markdownCwd}

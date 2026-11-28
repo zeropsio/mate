@@ -56,7 +56,7 @@
 
 /* The blocks' rhythm, at the lowest specificity so any rule below can adjust it. */
 .chat-markdown :where(p, ul, ol, blockquote, pre, .chat-markdown-table-container) {
-  margin: 0.65rem 0;
+  margin: 0.875rem 0;
 }
 
 /* A card drawn in an answer (a Mate's picture ask) keeps its own rhythm: its gaps, not the
@@ -74,11 +74,12 @@
   margin-top: 0;
 }
 
-/* The heading scale, set against an answer's 15 px body: h1 and h2 19/26 with
-   28 px above and 8 below, h3 16.5/24 with 20 and 6, h4 to h6 the body's own
-   size and line in the muted ink with 16 and 4. A heading is never smaller
-   than the text under it, or it reads as one more bold lead-in. Margins are in
-   the heading's own em. */
+/* The heading scale, set against an answer's 16 px body: h1 and h2 18/26 with
+   28 px above and 8 below, h3 the body's own size, bold, with 20 and 6, h4 to
+   h6 the body's own size and line in the muted ink with 16 and 4. A heading in
+   an answer stays under a task's heading (20 px), the conversation's only one,
+   and is never smaller than the text under it. Margins are in the heading's
+   own em. */
 .chat-markdown h1,
 .chat-markdown h2,
 .chat-markdown h3,
@@ -91,21 +92,21 @@
 
 .chat-markdown h1,
 .chat-markdown h2 {
-  margin: calc(28em / 19) 0 calc(8em / 19);
-  font-size: calc(19em / 15);
-  line-height: calc(26 / 19);
+  margin: calc(28em / 18) 0 calc(8em / 18);
+  font-size: calc(18em / 16);
+  line-height: calc(26 / 18);
 }
 
 .chat-markdown h3 {
-  margin: calc(20em / 16.5) 0 calc(6em / 16.5);
-  font-size: calc(16.5em / 15);
-  line-height: calc(24 / 16.5);
+  margin: calc(20em / 16) 0 calc(6em / 16);
+  font-size: 1em;
+  line-height: calc(26 / 16);
 }
 
 .chat-markdown h4,
 .chat-markdown h5,
 .chat-markdown h6 {
-  margin: calc(16em / 15) 0 calc(4em / 15);
+  margin: calc(16em / 16) 0 calc(4em / 16);
   font-size: 1em;
   color: var(--contrast-muted-foreground);
 }
@@ -176,15 +177,15 @@
   list-style-type: lower-alpha;
 }
 
-/* 6 px between items at a 15 px body. */
+/* 8 px between items. */
 .chat-markdown li:where([data-md-li]) + li {
-  margin-top: calc(6em / 15);
+  margin-top: 0.5rem;
 }
 
 /* A nested list hangs under its parent's text, one item gap below it, its markers indented on the
    parent's words: the indent alone says it belongs, with no rule beside it. */
 .chat-markdown li > :is(ul, ol) {
-  margin: calc(6em / 15) 0 0;
+  margin: 0.5rem 0 0;
 }
 
 /* A third level (and any deeper) reads as the second: the same marker, on the
@@ -476,7 +477,7 @@
 .chat-markdown table {
   width: 100%;
   border-collapse: collapse;
-  font-size: calc(13em / 15);
+  font-size: calc(14em / 16);
   line-height: calc(20 / 13);
 }
 

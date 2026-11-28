@@ -175,6 +175,8 @@ export interface ResultRow {
    * tried before it lands (`useCrewTry`). Absent on every other row.
    */
   readonly tryIt?: { readonly environmentId: EnvironmentId; readonly handle: string };
+  /** A change's row: its number and its title apart, as its box says them. */
+  readonly change?: { readonly number: number; readonly title: string };
 }
 
 /** One page the run checked, with every take of it and how the last of them ended. */
@@ -517,6 +519,7 @@ function changeRow(outcome: OutcomeModel, facts: ResultFacts): ResultRow | null 
     mark: "change",
     tone: "muted",
     title: `#${open.number} ${open.title}`,
+    change: { number: open.number, title: open.title },
     words: draft ? "Draft" : null,
     version: null,
     sub: null,
@@ -577,20 +580,11 @@ function taskRow(outcome: OutcomeModel, facts: ResultFacts): ResultRow | null {
  * steps of its plan it left), then running; within each, in the order the
  * run left them.
  */
-export function resultRows(
-  outcome: OutcomeModel,
-  facts: ResultFacts = NO_FACTS,
-  {
-    changeOnHeading = false,
-  }: {
-    /** In a task's chapter its heading is the task's change's one door: no row repeats it. */
-    readonly changeOnHeading?: boolean;
-  } = {},
-): ResultRow[] {
+export function resultRows(outcome: OutcomeModel, facts: ResultFacts = NO_FACTS): ResultRow[] {
   const { later } = outcome;
   const rows: ResultRow[] = [];
 
-  const change = changeOnHeading ? null : changeRow(outcome, facts);
+  const change = changeRow(outcome, facts);
   if (change !== null) rows.push(change);
   const task = taskRow(outcome, facts);
   if (task !== null) rows.push(task);

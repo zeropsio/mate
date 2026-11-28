@@ -1,8 +1,8 @@
 /**
  * The crew's report on a run this conversation's card started, as the crew speaking to the Mate:
- * the crew's faces and "The crew → Opal" on its name line, with Open crew run, the same way into
- * the run as its line (`CrewRunLine`); then its words ("Landed: …"). The report arrives as a
- * message to the Mate (`crewReportOf`), so it is never drawn as the person's, nor addressed to them.
+ * the crew's faces and "The crew" on one line, with Open crew run, the same way into the run as its
+ * line (`CrewRunLine`); then its words ("Landed: …"). The report arrives as a message to the Mate
+ * (`crewReportOf`), so it is never drawn as the person's, nor addressed to them.
  */
 import { UsersIcon } from "lucide-react";
 import { use } from "react";
@@ -10,19 +10,12 @@ import { use } from "react";
 import { openCrewTab } from "~/zerops/crew/crewTab";
 import { useCrew } from "~/zerops/crew/useCrew";
 import { TimelineRowCtx } from "../chat/timelineContext";
+import { SpeakerTurn } from "../chat/SpeakerTurn";
 import { InlineButton } from "../ui/button";
-import { Text } from "../ui/text";
 import { MateFace } from "../zerops/primitives";
 import type { CrewRunLineFace } from "./CrewRunLine";
-import { LEAD_MARK, LEAD_ROW } from "../chat/runTray";
 
-export function CrewReport({
-  text,
-  mateName,
-}: {
-  readonly text: string;
-  readonly mateName: string;
-}) {
+export function CrewReport({ text }: { readonly text: string }) {
   const { threadRef, activeThreadEnvironmentId } = use(TimelineRowCtx);
   const { view } = useCrew(activeThreadEnvironmentId);
   return (
@@ -37,7 +30,6 @@ export function CrewReport({
               working: row.working,
             }))
       }
-      mateName={mateName}
       onOpen={threadRef === null ? undefined : () => openCrewTab(threadRef, { setUp: false })}
       text={text}
     />
@@ -46,46 +38,33 @@ export function CrewReport({
 
 export function CrewReportView({
   text,
-  mateName,
   faces,
   onOpen,
 }: {
   readonly text: string;
-  /** The Mate the crew reports to: its name line says so. */
-  readonly mateName: string;
   readonly faces: ReadonlyArray<CrewRunLineFace>;
   /** The Crew tab, at the run; absent where there is none to open. */
   readonly onOpen?: (() => void) | undefined;
 }) {
   return (
-    // The crew speaks as every speaker does: its faces in the lead column, its name line, its
-    // words under it on the speakers' edge.
-    <article className={LEAD_ROW} data-conversation-event="crew-report">
-      <CrewFaces faces={faces} />
-      <div className="flex min-w-0 items-center gap-2 text-line leading-5">
-        <span className="min-w-0 truncate">
-          <span className="font-medium text-foreground">The crew</span>
-          <span aria-label="to" className="mx-1 text-muted-foreground">
-            →
-          </span>
-          <span className="text-foreground">{mateName}</span>
-        </span>
-        {/* Its run is the crew's own: the way to it stands with its name, where the eye is. */}
-        {onOpen === undefined ? null : (
-          <Text className="flex shrink-0 items-center gap-2" render={<span />} variant="remark">
-            <span aria-hidden="true">·</span>
-            <InlineButton onClick={onOpen}>Open crew run</InlineButton>
-          </Text>
-        )}
-      </div>
-      <p className="col-start-2 min-w-0 pt-2.5 text-prose text-pretty text-foreground">{text}</p>
-    </article>
+    // The crew speaks as any voice that is not the conversation's Mate does: its mark and name on
+    // one line, the way to its run with it, its words under it on the same edge.
+    <div data-conversation-event="crew-report">
+      <SpeakerTurn
+        face={<CrewFaces faces={faces} />}
+        meta={
+          onOpen === undefined ? null : <InlineButton onClick={onOpen}>Open crew run</InlineButton>
+        }
+        name="The crew"
+      >
+        <p className="min-w-0 text-prose text-pretty text-foreground">{text}</p>
+      </SpeakerTurn>
+    </div>
   );
 }
 
 /**
- * A crew's faces as one mark in the lead column: up to three, each over the edge of the one before,
- * 28 px wide at most, so the crew's words start on the same edge as every speaker's.
+ * A crew's faces as one mark before its name: up to three, each over the edge of the one before.
  */
 export function CrewFaces({
   faces,
@@ -97,13 +76,9 @@ export function CrewFaces({
   }>;
 }) {
   return (
-    <span aria-hidden="true" className="flex h-5 items-center justify-center">
-      {/* A crew whose faces are not read yet still has its mark in the column. */}
-      {faces.length === 0 ? (
-        <span className={LEAD_MARK}>
-          <UsersIcon className="size-4" />
-        </span>
-      ) : null}
+    <span aria-hidden="true" className="flex h-5 items-center">
+      {/* A crew whose faces are not read yet still has its mark. */}
+      {faces.length === 0 ? <UsersIcon className="size-4 text-muted-foreground" /> : null}
       {faces.slice(0, 3).map((face, index) => (
         <span
           className={index === 0 ? "relative" : "relative -ms-2.5"}

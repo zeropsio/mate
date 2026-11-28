@@ -354,7 +354,7 @@ export function LiveSlot({
                 {burst !== null ? (
                   // A burst: one line of one height, whatever passes through it — what it is,
                   // and which of how many (the board, 2026-11-10).
-                  <li key="compact" className="flex min-w-0 items-start gap-2 text-prose leading-5">
+                  <li key="compact" className="flex min-w-0 items-start gap-2 text-body">
                     <Mark line="call">
                       {ctx.speaker.helper ? (
                         <HelperFace />

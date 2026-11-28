@@ -79,7 +79,9 @@ export function CrewTaskCard({ id, card }: { readonly id: string; readonly card:
       )}
       <Card data-crew-task-card>
         <div className="flex flex-col gap-1 px-3.75 py-2.5 max-sm:px-2.75">
-          <p className="min-w-0 truncate text-prose font-medium text-foreground">{model.heading}</p>
+          <Text className="min-w-0" render={<p />} truncate variant="heading">
+            {model.heading}
+          </Text>
           {model.text.length === 0 ? null : (
             <Text className="whitespace-pre-wrap" render={<p />} variant="remark">
               {model.text}

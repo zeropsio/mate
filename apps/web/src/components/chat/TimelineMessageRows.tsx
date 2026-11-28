@@ -420,7 +420,6 @@ export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind
       <FoldRoom fold={row.foldsFrom} words={row.message.id} />
       <TurnChangeContext value={row.change ?? null}>
         <MateProse
-          inChapter={row.inChapter === true}
           message={row.message}
           report={row.report ?? null}
           showMeta={row.showAssistantMeta}
@@ -541,13 +540,11 @@ function MateProse({
   message: recorded,
   showMeta,
   report = null,
-  inChapter = false,
 }: {
   readonly message: ChatMessage;
   readonly showMeta: boolean;
   /** What its run left, drawn under the words (`MessagesTimelineRow.report`). */
   readonly report?: OutcomeModel | null;
-  readonly inChapter?: boolean;
 }) {
   const ctx = use(TimelineRowCtx);
   const message = useEngineLiveMessage(recorded);
@@ -582,11 +579,7 @@ function MateProse({
         {words}
       </div>
       {report === null ? null : (
-        <AnswerReport
-          changeOnHeading={inChapter}
-          outcome={report}
-          wordsShowPictures={wordsShowPicture(messageText)}
-        />
+        <AnswerReport outcome={report} wordsShowPictures={wordsShowPicture(messageText)} />
       )}
       {showMeta ? (
         <div

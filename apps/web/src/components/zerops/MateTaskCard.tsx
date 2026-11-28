@@ -59,7 +59,7 @@ import {
 
 import { cn } from "~/lib/utils";
 
-import { LEAD_MARK, LEAD_ROW, SPEAKER_EDGE } from "../chat/runTray";
+import { TEXT_EDGE } from "../chat/runTray";
 import { SpeakerTurn } from "../chat/SpeakerTurn";
 import { MessageBubble } from "../ui/message-bubble";
 
@@ -192,12 +192,19 @@ export function TaskHeadingEnd({
   acts,
   origin,
   onOpenChange,
+  quiet = false,
 }: {
   readonly task: MateTaskSource;
   readonly session: TaskSession;
   readonly acts: TaskActs;
   readonly origin?: TaskCardOrigin | undefined;
   readonly onOpenChange?: (() => void) | undefined;
+  /**
+   * The chapter's own heading: its menu alone, shown on hover. Where the task stands and its next
+   * press are the chapter's body there (the Mate at work, the box that waits on the reader); the
+   * bar pinning the heading says them, with the body out of sight.
+   */
+  readonly quiet?: boolean;
 }) {
   const { status } = session;
   const state =
@@ -232,19 +239,29 @@ export function TaskHeadingEnd({
       </span>
     );
   return (
-    <span className="ms-auto flex shrink-0 items-center gap-1.5 text-line">
-      <span
-        className={cn("flex shrink-0", state === null && "invisible")}
-        data-zerops-surface="mate-task-status"
-      >
-        {/* Its blue is a change to look at, not work under way: it does not breathe. */}
-        <Badge dot pulse={false} tone={state === null ? "neutral" : TASK_DOT[state.tone]}>
-          <span data-zerops-surface="mate-task-status-words">
-            {state === null ? " " : state.words}
+    <span
+      className={cn(
+        "ms-auto flex shrink-0 items-center gap-1.5 text-line",
+        quiet &&
+          "opacity-0 transition-opacity duration-150 ease-out-strong group-hover/task:opacity-100 focus-within:opacity-100 has-data-popup-open:opacity-100 pointer-coarse:opacity-100 motion-reduce:transition-none",
+      )}
+    >
+      {quiet ? null : (
+        <>
+          <span
+            className={cn("flex shrink-0", state === null && "invisible")}
+            data-zerops-surface="mate-task-status"
+          >
+            {/* Its blue is a change to look at, not work under way: it does not breathe. */}
+            <Badge dot pulse={false} tone={state === null ? "neutral" : TASK_DOT[state.tone]}>
+              <span data-zerops-surface="mate-task-status-words">
+                {state === null ? " " : state.words}
+              </span>
+            </Badge>
           </span>
-        </Badge>
-      </span>
-      <ChapterPress onOpenChange={onOpenChange} press={press} />
+          <ChapterPress onOpenChange={onOpenChange} press={press} />
+        </>
+      )}
       <Menu>
         <MenuTrigger
           render={<Button aria-label="The task's menu" size="icon-sm" variant="ghost" />}
@@ -324,21 +341,34 @@ function ChapterPress({
 }
 
 /**
- * A task's heading row: where it came from as a mark, its title on one line (cut only at its
- * end), and its end (`TaskHeadingEnd`). The chapter opens with it; the bar pins it.
+ * A task's heading, the conversation's only heading: its title on the text edge, whole, and its
+ * menu at its end on hover (`TaskHeadingEnd`, quiet). The chapter opens with it.
  */
 function TaskHeadingRow(props: Parameters<typeof TaskHeadingEnd>[0]) {
   return (
-    <div className={cn(LEAD_ROW, "items-center")}>
-      <span aria-hidden="true" className={LEAD_MARK}>
-        <SourceMark source={props.task} />
+    <div className={cn(TEXT_EDGE, "group/task flex min-w-0 items-start gap-2.5")}>
+      <Text className="min-w-0 flex-1" render={<h3 />} variant="title">
+        {props.task.title}
+      </Text>
+      <span className="flex h-7 shrink-0 items-center">
+        <TaskHeadingEnd {...props} quiet />
       </span>
-      <div className="flex min-h-8 min-w-0 items-center gap-2.5">
-        <Text className="min-w-0 flex-1" render={<h3 />} truncate variant="headline">
-          {props.task.title}
-        </Text>
-        <TaskHeadingEnd {...props} />
-      </div>
+    </div>
+  );
+}
+
+/**
+ * The heading as the bar pins it: where the task came from as a mark, its title on one line (cut
+ * only at its end), where it stands and its next press (`TaskHeadingEnd`).
+ */
+function TaskBarRow(props: Parameters<typeof TaskHeadingEnd>[0]) {
+  return (
+    <div className={cn(TEXT_EDGE, "flex min-h-8 min-w-0 items-center gap-2.5")}>
+      <SourceMark source={props.task} />
+      <Text className="min-w-0 flex-1" render={<h3 />} truncate variant="headline">
+        {props.task.title}
+      </Text>
+      <TaskHeadingEnd {...props} />
     </div>
   );
 }
@@ -414,7 +444,7 @@ export function MateTaskBarView({
         data-zerops-surface="mate-task-bar"
       >
         <div className="pb-1.5">
-          <TaskHeadingRow acts={acts} session={session} task={task} />
+          <TaskBarRow acts={acts} session={session} task={task} />
         </div>
         <Separator />
       </div>
@@ -498,10 +528,10 @@ function usePutOrigin(task: MateTaskSource): TaskCardOrigin | undefined {
 }
 
 /**
- * The chapter's opening: its heading (`TaskHeadingRow`), then "Brief" with where it came from on
- * one quiet line; the brief folded under it — what its asker wrote beyond the title, how long it
- * worked and what it cost — and the heading's rule under all of it. No box: it is a heading, not
- * something that waits on the reader.
+ * The chapter's opening: its heading (`TaskHeadingRow`), then where it came from and "Brief" on
+ * one grey line; the brief folded under it — what its asker wrote beyond the title, how long it
+ * worked and what it cost. No rule and no box: a heading with air over it, not something that
+ * waits on the reader.
  */
 export function TaskChapterView({
   task,
@@ -529,12 +559,9 @@ export function TaskChapterView({
   ].filter((fact): fact is string => fact !== null);
   const foldable = said !== "" || facts.length > 0;
   return (
-    // A chapter is a section of the conversation: its rule stands over its heading, so the
-    // heading hugs the work under it and the rule parts it from what came before.
-    <article
-      className="grid min-w-0 border-t border-border pt-3.5"
-      data-zerops-surface="mate-task-chapter"
-    >
+    // A chapter is a section of the conversation: the room over its heading parts it from what
+    // came before (`rowGap`), and the heading hugs the work under it.
+    <article className="grid min-w-0" data-zerops-surface="mate-task-chapter">
       <div className="grid min-w-0">
         <TaskHeadingRow
           acts={acts}
@@ -544,7 +571,7 @@ export function TaskChapterView({
           task={task}
         />
         <Text
-          className={cn(SPEAKER_EDGE, "flex min-w-0 items-center gap-1.5")}
+          className={cn(TEXT_EDGE, "flex min-w-0 items-center gap-1.5 pt-0.5")}
           render={<div />}
           variant="remark"
         >
@@ -565,11 +592,15 @@ export function TaskChapterView({
           ) : null}
         </Text>
         {open ? (
-          <div className={cn(SPEAKER_EDGE, "grid min-w-0 gap-2 pt-2 pb-1")}>
+          <div className={cn(TEXT_EDGE, "grid min-w-0 gap-2 pt-3 pb-1")}>
             {said === "" ? null : (
-              <p className="min-w-0 text-prose break-words whitespace-pre-wrap text-foreground">
+              <Text
+                className="min-w-0 break-words whitespace-pre-wrap"
+                render={<p />}
+                variant="description"
+              >
                 {said}
-              </p>
+              </Text>
             )}
             {facts.length === 0 ? null : (
               <Text render={<p />} variant="meta" data-zerops-surface="mate-task-facts">
@@ -784,27 +815,23 @@ export function MateTaskMessageRowView({
   if (origin.by.kind === "you") {
     return (
       <div
-        className="flex min-w-0 flex-col items-end gap-1.5"
+        className="flex min-w-0 flex-col items-end gap-1"
         data-zerops-surface="mate-task-message"
       >
-        <Text render={<p />} variant="remark">
+        <div className="flex max-w-4/5 min-w-0">
+          <MessageBubble>{words}</MessageBubble>
+        </div>
+        <Text render={<p />} variant="note">
           {lead} {where}
         </Text>
-        <div className="flex max-w-4/5 min-w-0">
-          <MessageBubble speaker="person">{words}</MessageBubble>
-        </div>
       </div>
     );
   }
-  // Anyone else is a speaker as any: the place's mark in the lead column, who and where on the
-  // name line, their words on its edge.
+  // Anyone else is a voice as any: the place's mark and who on one line, with where, their words
+  // under it on the same edge.
   return (
     <SpeakerTurn
-      face={
-        <span className={LEAD_MARK}>
-          <PlaceMark where={origin.where} />
-        </span>
-      }
+      face={<PlaceMark where={origin.where} />}
       meta={
         <>
           {origin.act} {where}

@@ -18,17 +18,7 @@ import type { ChangeLandedEvent, ReleaseEndedEvent } from "@t3tools/client-runti
 import { useOpenReview } from "~/zerops/review";
 import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
 import type { TimestampFormat } from "@t3tools/contracts/settings";
-import {
-  CircleAlertIcon,
-  ClockIcon,
-  GitMergeIcon,
-  Minimize2Icon,
-  PauseIcon,
-  SendIcon,
-  TerminalIcon,
-  XIcon,
-} from "lucide-react";
-import { SpeakerTurn } from "./SpeakerTurn";
+import { CircleAlertIcon, ClockIcon, PauseIcon, TriangleAlertIcon, XIcon } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { subscribeSecond } from "~/lib/secondTicker";
@@ -60,84 +50,32 @@ export interface ConversationSpeaker {
   readonly helper?: boolean | undefined;
 }
 
-/**
- * A row's mark, leading its words on the text edge: 20 px, the column an
- * answer's list bullets hang in, so the words after it start where a list
- * item's and a callout's do. It used to hang in a gutter left of that edge,
- * which put it outside the column the composer draws — and, inside a card,
- * past the card's own border.
- */
-export function LineMark({
-  children,
-  className,
-}: {
-  readonly children: ReactNode;
-  readonly className?: string;
-}) {
+/** The one mark of a line that says something went wrong: 14 px, in the failed ink. */
+export function NoteMark() {
   return (
-    <span aria-hidden="true" className={cn("flex w-5 shrink-0", className)} data-line-mark>
-      {children}
-    </span>
-  );
-}
-
-/**
- * The mark of a line of what happened, in a row on the text edge (`TEXT_EDGE`): centred where a
- * speaker's face is centred, the line's words after it on the speakers' edge, so a fact and a
- * voice share one mark column and one text edge.
- */
-export function EventMark({
-  children,
-  className,
-}: {
-  readonly children: ReactNode;
-  readonly className?: string;
-}) {
-  return (
-    // The text edge is 1 px further in than the lead column's start: the mark steps back onto it.
-    <LineMark className={cn("-ms-px h-5 w-9 items-center", className)}>
-      <span className="flex h-5 w-7 items-center justify-center">{children}</span>
-    </LineMark>
-  );
-}
-
-/**
- * A mark of what happened that opens a turn, as a face opens a speaker's: a 20 px disc on the
- * faces' axis, a wash of its tone with its 12 px glyph in that tone, so it stands as firmly in the
- * lead column as a face does and never as a stray outline icon.
- */
-export function EventBadge({
-  tone,
-  children,
-}: {
-  readonly tone: "failed" | "neutral";
-  readonly children: ReactNode;
-}) {
-  return (
-    <span
+    <TriangleAlertIcon
       aria-hidden="true"
-      className={cn(
-        "flex size-5 items-center justify-center rounded-full [&_svg]:size-3",
-        tone === "failed"
-          ? "bg-status-failed/14 text-status-failed-text"
-          : "bg-foreground/7 text-muted-foreground",
-      )}
-    >
-      {children}
-    </span>
+      className="mt-0.75 size-3.5 shrink-0 text-status-failed-text"
+    />
   );
 }
 
 /**
- * A failure's words as a headline and its reason: up to the first colon in the failed tone, the
- * rest read as any line ("Didn't start: model not found …"), so a long reason is not a red
- * paragraph. Words with no colon are all headline.
+ * Something that went wrong, as the conversation says every such thing: one grey line with one
+ * mark, in plain words, whole (it wraps, it is never cut), with what to do after it.
  */
-export function failureParts(words: string): { readonly head: string; readonly rest: string } {
-  const at = words.indexOf(": ");
-  return at === -1
-    ? { head: words, rest: "" }
-    : { head: words.slice(0, at), rest: words.slice(at + 2) };
+export function NoteLine({
+  children,
+  ...marks
+}: {
+  readonly children: ReactNode;
+} & Record<`data-${string}`, string | undefined>) {
+  return (
+    <Text {...marks} className="flex min-w-0 items-start gap-2" render={<p />} variant="remark">
+      <NoteMark />
+      <span className="min-w-0 wrap-break-word">{children}</span>
+    </Text>
+  );
 }
 
 function elapsedSince(since: string, leftOutMs: number, standingSince: string | null): string {
@@ -328,40 +266,39 @@ export function Seam({
             : row.seam === "new"
               ? `New since ${formatDayAwareTimestamp(row.createdAt, timestampFormat)}`
               : formatDayAwareTimestamp(row.createdAt, timestampFormat);
+  // Where what is new begins is the one line drawn across the column: it marks a place. A day, a
+  // quiet hour, another agent are said as a centred grey line, with space doing what rules did.
+  if (row.seam === "new") {
+    return (
+      <Separator aria-label={label} data-seam={row.seam} tone="info">
+        {label}
+      </Separator>
+    );
+  }
   return (
-    <Separator
-      aria-label={label}
+    <Text
+      className="flex min-w-0 justify-center"
       data-seam={row.seam}
-      tone={row.seam === "new" ? "info" : "default"}
+      render={<p />}
+      variant="remark"
     >
       {label}
-    </Separator>
+    </Text>
   );
 }
 
-/** An event's line: its icon on the text edge, its words after it, its time on hover. */
+/** An event's line: grey words on the text edge, its time on hover. */
 function EventShell({
-  icon,
   children,
   at,
   timestampFormat,
 }: {
-  readonly icon: ReactNode;
   readonly children: ReactNode;
   readonly at: string;
   readonly timestampFormat: TimestampFormat;
 }) {
   return (
-    <Text
-      className="flex min-h-7 min-w-0 items-center"
-      render={<div />}
-      variant="remark"
-      data-conversation-event
-    >
-      {/* Its mark stands on the faces' axis, its words on the speakers' edge. */}
-      <EventMark>
-        <EventBadge tone="neutral">{icon}</EventBadge>
-      </EventMark>
+    <Text className="flex min-w-0" render={<div />} variant="remark" data-conversation-event>
       <Tooltip>
         <TooltipTrigger render={<span className="min-w-0 truncate" />}>{children}</TooltipTrigger>
         <TooltipPopup side="top">{formatChatTimestampTooltip(at, timestampFormat)}</TooltipPopup>
@@ -371,9 +308,9 @@ function EventShell({
 }
 
 /**
- * How a production release ended, said into the conversation between two rules as a day's seam
- * is: nobody here did it, and the Mate's next words follow from it. One line at one height, so it
- * moves nothing as it arrives.
+ * How a production release ended, said into the conversation as a centred grey line, as a day's
+ * seam is: nobody here did it, and the Mate's next words follow from it. One line at one height,
+ * so it moves nothing as it arrives.
  */
 function ReleaseEndedLine({
   event,
@@ -387,13 +324,12 @@ function ReleaseEndedLine({
   const tag = (name: string) => <Text variant="code">{name}</Text>;
   return (
     <Text
-      className="flex min-h-7 min-w-0 items-center gap-3"
+      className="flex min-w-0 justify-center"
       render={<div />}
-      variant="note"
+      variant="remark"
       data-conversation-event="release"
       data-release-outcome={event.outcome}
     >
-      <Separator aria-hidden="true" className="min-w-6 flex-1" />
       <Tooltip>
         <TooltipTrigger render={<span className="min-w-0 truncate" />}>
           {event.outcome === "live" ? (
@@ -408,7 +344,6 @@ function ReleaseEndedLine({
         </TooltipTrigger>
         <TooltipPopup side="top">{formatChatTimestampTooltip(at, timestampFormat)}</TooltipPopup>
       </Tooltip>
-      <Separator aria-hidden="true" className="min-w-6 flex-1" />
     </Text>
   );
 }
@@ -454,11 +389,7 @@ function LandedLine({
   readonly timestampFormat: TimestampFormat;
 }) {
   return (
-    <EventShell
-      at={at}
-      icon={<GitMergeIcon className="size-3.5 text-status-ok" />}
-      timestampFormat={timestampFormat}
-    >
+    <EventShell at={at} timestampFormat={timestampFormat}>
       {event.added ? (
         <span className="flex min-w-0">
           <span className="shrink-0 whitespace-pre">Your app now has "</span>
@@ -494,56 +425,31 @@ export function EventLine({
       return <ReleaseEndedLine at={at} event={event.event} timestampFormat={timestampFormat} />;
     case "compaction":
       return (
-        <EventShell
-          at={at}
-          icon={<Minimize2Icon className="size-3.5" />}
-          timestampFormat={timestampFormat}
-        >
+        <EventShell at={at} timestampFormat={timestampFormat}>
           Context condensed — {speaker.name} kept a summary of the conversation so far
         </EventShell>
       );
     case "failed": {
-      // A failure speaks as a notice does: its badge on the faces' axis, its headline on the name
-      // line, its reason whole under it, read once and never cut short.
-      const { head, rest } = failureParts(event.words);
+      // A failure is one grey line with one mark: what happened, how often, what to do.
       const repeated =
         event.times === undefined || event.times < 2
           ? null
-          : `× ${event.times}${
+          : `${event.times} times${
               event.lastAt === undefined
                 ? ""
                 : ` in ${formatWorkDuration(Math.max(0, Date.parse(event.lastAt) - Date.parse(at)))}`
             }`;
       return (
-        <div data-conversation-event="failed">
-          <SpeakerTurn
-            face={
-              <EventBadge tone="failed">
-                <XIcon />
-              </EventBadge>
-            }
-            meta={repeated}
-            name={head}
-          >
-            {rest === "" && event.next === undefined ? undefined : (
-              <div className="min-w-0 text-prose text-pretty wrap-break-word text-foreground">
-                {rest === "" ? null : <p>{rest}</p>}
-                {event.next === undefined ? null : (
-                  <p className="text-muted-foreground">{event.next}</p>
-                )}
-              </div>
-            )}
-          </SpeakerTurn>
-        </div>
+        <NoteLine data-conversation-event="failed">
+          {event.words}
+          {repeated === null ? null : ` · ${repeated}`}
+          {event.next === undefined ? null : ` ${event.next}`}
+        </NoteLine>
       );
     }
     case "resumed":
       return (
-        <EventShell
-          at={at}
-          icon={<PauseIcon className="size-3.5 text-status-attention" />}
-          timestampFormat={timestampFormat}
-        >
+        <EventShell at={at} timestampFormat={timestampFormat}>
           The usage limit reset — {speaker.name} picked up where the work stopped
         </EventShell>
       );
@@ -557,17 +463,7 @@ export function EventLine({
             : "Condensing the context"
           : `You ran /${command.name}${command.args ? ` ${command.args}` : ""}`;
       return (
-        <EventShell
-          at={at}
-          icon={
-            command.name === "compact" ? (
-              <Minimize2Icon className="size-3.5" />
-            ) : (
-              <TerminalIcon className="size-3.5" />
-            )
-          }
-          timestampFormat={timestampFormat}
-        >
+        <EventShell at={at} timestampFormat={timestampFormat}>
           {words}
           {condensing ? (
             // It runs for minutes: its clock, the work line's, is its sign of
@@ -582,16 +478,12 @@ export function EventLine({
     }
     case "waited":
       return (
-        <EventShell
-          at={at}
-          icon={<PauseIcon className="size-3.5" />}
-          timestampFormat={timestampFormat}
-        >
+        <EventShell at={at} timestampFormat={timestampFormat}>
           {waitedWords(event.from, event.to, timestampFormat)}
         </EventShell>
       );
     case "crew-report":
-      return <CrewReport mateName={speaker.name} text={event.text} />;
+      return <CrewReport text={event.text} />;
   }
 }
 
@@ -655,14 +547,11 @@ export function NoticeLine({ notice }: { readonly notice: ConversationNotice }) 
           notice.failed ? "items-start py-1.5" : "items-center",
         )}
       >
-        <LineMark
-          className={cn(
-            "items-center [&_svg]:size-4",
-            notice.failed && "h-5 text-status-failed-text",
-          )}
-        >
-          {notice.icon}
-        </LineMark>
+        {notice.failed ? (
+          <span className="me-2 flex h-5 shrink-0 items-start">
+            <NoteMark />
+          </span>
+        ) : null}
         {notice.failed ? (
           <span className="max-h-20 min-w-0 flex-1 overflow-y-auto whitespace-pre-wrap wrap-break-word">
             {notice.words}
@@ -730,11 +619,7 @@ export function StandUpAskLine({
 }) {
   return (
     <div className="px-3.25 sm:px-4.25" data-mate-standup-ask>
-      <EventShell
-        at={at}
-        icon={<SendIcon className="size-3.5" />}
-        timestampFormat={timestampFormat}
-      >
+      <EventShell at={at} timestampFormat={timestampFormat}>
         {words}
       </EventShell>
     </div>
@@ -767,14 +652,14 @@ export function ErrorLine({
       data-conversation-error
       role={calm ? "status" : "alert"}
     >
-      <LineMark className="h-5 items-center">
+      <span aria-hidden="true" className="me-2 flex h-5 shrink-0 items-center">
         <CircleAlertIcon
           className={cn(
             "size-3.5",
             calm ? "text-status-attention-text" : "text-status-failed-text",
           )}
         />
-      </LineMark>
+      </span>
       <div className="min-w-0">
         <p className="min-w-0">{label}</p>
         {extra ? <p className="min-w-0 text-muted-foreground">{extra}</p> : null}

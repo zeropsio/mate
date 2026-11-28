@@ -119,7 +119,7 @@ export function NoteBubble({ message: recorded }: { readonly message: ChatMessag
 /** A thought's words in the log: the card's quiet size, 13 px on 20 px lines, in the muted ink. */
 const THOUGHT_TEXT = "chat-markdown-aside text-muted-foreground text-line leading-5";
 /** A thought as it is thought, in the working row: the prose size on 22 px lines, in ink. */
-const THOUGHT_NOW_TEXT = "chat-markdown-aside text-foreground text-prose leading-5.5";
+const THOUGHT_NOW_TEXT = "chat-markdown-aside text-foreground text-body leading-5.5";
 
 /**
  * An agent's thinking, in its box. On an automated Mate — GLM on OpenCode thinks out loud at

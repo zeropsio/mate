@@ -54,7 +54,7 @@ function Input({
     size === "sm" && "h-7.5 px-[calc(--spacing(2.5)-1px)] leading-7.5 sm:h-6.5 sm:leading-6.5",
     size === "lg" && "h-9.5 leading-9.5 sm:h-8.5 sm:leading-8.5",
     // A form that is the page's hero: a large button's height, typed at prose size.
-    size === "xl" && "h-10 leading-10 sm:h-10 sm:text-prose sm:leading-10",
+    size === "xl" && "h-10 leading-10 sm:h-10 sm:text-body sm:leading-10",
     // A page that is this one field: 46 px tall, typed at the emphasis step.
     size === "hero" &&
       "h-11.5 px-[calc(--spacing(4)-1px)] text-emphasis leading-11.5 sm:h-11.5 sm:text-emphasis sm:leading-11.5",

@@ -206,14 +206,9 @@ function NowWords({ line }: { readonly line: NowLineModel }) {
       );
     case "working":
       return <span className={RUN_NOW_VERB}>Working</span>;
-    // Its Mate's name line: who, then what its time went to; what it came to opens with its work.
+    // Over, it is one grey line: what its time went to; what it came to opens with its work.
     case "worked":
-      return (
-        <>
-          <span className="font-medium text-foreground">{line.name}</span>
-          <span className="ms-1.5 text-muted-foreground tabular-nums">{line.meta}</span>
-        </>
-      );
+      return <span className="text-muted-foreground tabular-nums">{line.meta}</span>;
   }
 }
 
@@ -327,7 +322,6 @@ export function NowLine({
           kind: "worked",
           words: interruptedWords,
           effort: null,
-          name: ctx.speaker.name,
           meta: interruptedWords,
         };
   // A line once shown stands a moment, and a burst shows its latest only
@@ -434,7 +428,9 @@ export function NowLine({
           />
         </Button>
       )}
-      {ctx.speaker.helper ? (
+      {/* The Mate's face stands only on a run at work, where it carries state: a run that is over
+          is a grey line, and the conversation's header already says whose it is. */}
+      {line.kind === "worked" ? null : ctx.speaker.helper ? (
         <HelperFace />
       ) : (
         <MateFace

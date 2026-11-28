@@ -105,8 +105,8 @@ const LINE_CLASS: Record<RowSize, string> = {
   xs: "text-caption leading-4",
   sm: "text-caption leading-4",
   md: "text-line leading-5",
-  lg: "text-prose leading-5.5",
-  "lg-line": "text-prose leading-5.5",
+  lg: "text-body leading-5.5",
+  "lg-line": "text-body leading-5.5",
   bar: "text-caption leading-4",
 };
 

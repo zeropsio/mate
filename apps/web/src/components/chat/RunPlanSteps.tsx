@@ -19,7 +19,7 @@ export function PlanSteps({
         return (
           <li
             key={`${step.step}:${occurrence}`}
-            className="flex min-h-7 min-w-0 items-start gap-2.5 text-prose"
+            className="flex min-h-7 min-w-0 items-start gap-2.5 text-body leading-5.5"
             data-plan-step={step.status}
           >
             <span aria-hidden="true" className="flex w-4 shrink-0 justify-center pt-2">

@@ -78,9 +78,9 @@ export function FailedMark({ failure }: { readonly failure: Failure }) {
 }
 
 /**
- * The Mate's column, beside a bubble: 28 px, the width of its face at the
- * chat's foot, 8 px off the bubbles — one grid for everything in the card
- * (K1). A bubble's mark stands in it centred on the bubble's first line.
+ * The Mate's column in the working row: 28 px, the width of its face, 8 px off
+ * what it does now. A mark stands in it centred on its line's first line. The
+ * log above the working row has no such column: its lines wear no mark.
  */
 export const MARK_COLUMN = "w-7 shrink-0";
 export const MARK_GAP = "gap-2";
@@ -90,8 +90,8 @@ export type MarkLine = "words" | "call" | "thought";
 
 /** Each first line's top and height: the Mate's words 8 px under their bubble's top, a row's at its top. */
 const MARK_LINE: Record<MarkLine, string> = {
-  words: "pt-2 text-prose leading-5",
-  call: "text-prose leading-5",
+  words: "pt-2 text-body",
+  call: "text-body",
   thought: "text-line leading-5",
 };
 

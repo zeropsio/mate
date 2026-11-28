@@ -602,8 +602,6 @@ type MessagesTimelineRowBody =
        * leave behind, never between the Mate's name line and its words.
        */
       report?: OutcomeModel;
-      /** In a task's chapter: the task's change has its door on the chapter's heading. */
-      inChapter?: true;
     }
   | ({
       /**
@@ -824,14 +822,7 @@ type MessagesTimelineRowBody =
       /** Attempts the same limit refused after this one. */
       held: number;
     }
-  | {
-      kind: "outcome";
-      id: string;
-      createdAt: string;
-      outcome: OutcomeModel;
-      /** In a task's chapter: the task's change has its door on the chapter's heading. */
-      inChapter?: true;
-    }
+  | { kind: "outcome"; id: string; createdAt: string; outcome: OutcomeModel }
   | {
       /** A page the Mate published for the person: above its answer, live and after a reload. */
       kind: "page";
@@ -960,8 +951,15 @@ export type RowGap =
   | "turn-after-words"
   /** A folded answer from another Mate under the words of the turn that asked it. */
   | "turn-after-words-folded"
-  /** A task's chapter under a row with no copy line under it: the room words' copy line gives. */
+  /** A task's heading: 88 px of air over it, under a row with no copy line under it. */
   | "chapter"
+  /** A task's heading under words: their copy line is part of that air. */
+  | "chapter-words"
+  /** A run's line under its task's caption. */
+  | "chapter-run"
+  /** A run nobody wrote to start, opening a turn: a turn's room less the well's own top room. */
+  | "run"
+  | "run-after-words"
   | "turn-seam";
 
 /**
@@ -1388,8 +1386,9 @@ export function rowGap(
     // The card under the words that started its run is a part of their turn;
     // a run nobody wrote to start opens a turn of its own.
     // A task's heading hugs the work under it: the card starts close under the heading's line.
-    if (previous.kind === "task-ask") return "tight";
-    return isPersonRow(previous) || opensRun(previous) ? "speaker" : turnAfter(previous);
+    if (previous.kind === "task-ask") return "chapter-run";
+    if (isPersonRow(previous) || opensRun(previous)) return "speaker";
+    return isMateProse(previous) ? "run-after-words" : "run";
   }
   // Another Mate's answer to this Mate's message folds into the turn that asked it.
   if (
@@ -1399,14 +1398,17 @@ export function rowGap(
     isMateProse(previous)
   )
     return "turn-after-words-folded";
-  // A task's chapter opens under its rule with the same room over the rule whatever ends the
-  // chapter before: under words, their copy line and a part's room; under any other row, as much.
-  if (row.kind === "task-ask") return isMateProse(previous) ? "part-words" : "chapter";
+  // A task's chapter opens with the same air over its heading whatever ends the chapter before:
+  // under words, their copy line is part of it.
+  if (row.kind === "task-ask") return isMateProse(previous) ? "chapter-words" : "chapter";
   if (opensRun(row)) return isPersonRow(previous) ? "part" : turnAfter(previous);
   // A page the Mate published is a part of its turn, as its answer under it is.
   if (row.kind === "page") return previous.kind === "page" ? "block" : "part";
   // A change HQ refused, said under the answer, is that turn's: the words' copy line is its room.
   if (row.kind === "event" && row.id.startsWith("refused:") && isMateProse(previous)) return "none";
+  // Something that happened outside the turn before it (a change landing, a release, a command,
+  // a failure of the next run) stands a turn's room from it, as anything that opens a turn does.
+  if (row.kind === "event") return turnAfter(previous);
   if (closesTurn(previous)) return row.kind === "outcome" ? "line" : "block";
   // The result hangs from its heading or its record: they read as one.
   if (row.kind === "outcome" && (previous.kind === "work-line" || previous.kind === "record"))
@@ -2559,6 +2561,39 @@ export function bareLineDrops(rows: ReadonlyArray<MessagesTimelineRow>): Readonl
     const kept = dates.findLast((index) => seamOf(index) === "day") ?? dates.at(-1);
     for (const index of dates) if (index !== kept) drops.add(index);
     start = end;
+  }
+  return drops;
+}
+
+/**
+ * The rows of a run that only wrote: it did no work, nothing stands in its card and its words
+ * follow, so a grey line saying "Wrote 22s" over them would open nothing. Its line and its card's
+ * edge go; its words stand alone. A run that ended any other way (stopped, broke off, paused,
+ * restarted) keeps its line: that line says how.
+ */
+function silentRunDrops(
+  rows: ReadonlyArray<MessagesTimelineRow>,
+  cardRanges: ReadonlyArray<readonly [number, number]>,
+): ReadonlySet<number> {
+  const drops = new Set<number>();
+  for (const [start, end] of cardRanges) {
+    const head = rows[start];
+    const after = rows[end];
+    if (
+      head?.kind !== "record" ||
+      head.live ||
+      head.status === null ||
+      head.status.worked ||
+      head.status.interruption !== undefined ||
+      (head.status.face !== "idle" && head.status.face !== "produced") ||
+      end - start !== 2 ||
+      rows[start + 1]?.kind !== "card-end" ||
+      after?.kind !== "message" ||
+      after.message.role !== "assistant"
+    )
+      continue;
+    drops.add(start);
+    drops.add(start + 1);
   }
   return drops;
 }
@@ -4341,6 +4376,7 @@ export function deriveMessagesTimelineRows(input: {
     ...bareLineDrops(rows),
     ...foldContinuationRows(rows, turnRanges, input.runCards),
     ...foldFailureRows(rows),
+    ...silentRunDrops(rows, cardRanges),
   ]);
   if (drops.size > 0) {
     const before = (index: number) => [...drops].filter((dropped) => dropped < index).length;
@@ -4372,14 +4408,8 @@ export function deriveMessagesTimelineRows(input: {
     }
   }
   if (cache !== undefined) forgetUnused(cache);
-  let inChapter = false;
   return rows.map((row, index) => {
     const card = cards.get(index);
-    if (row.kind === "task-ask") inChapter = true;
-    const chapter =
-      inChapter && (row.kind === "outcome" || (row.kind === "message" && row.report !== undefined))
-        ? { inChapter: true as const }
-        : {};
     // A card's edge is not a row of the conversation: the row after it keeps
     // the room it kept after the card's last row.
     const previous = rows[index - 1]?.kind === "card-end" ? rows[index - 2] : rows[index - 1];
@@ -4389,7 +4419,6 @@ export function deriveMessagesTimelineRows(input: {
     if (isMateProse(row) && next !== undefined && isMateProse(next) && row.kind === "message") {
       return {
         ...row,
-        ...chapter,
         showAssistantMeta: false,
         gap: rowGap(previous, row),
         ...(card === undefined ? {} : { card }),
@@ -4399,7 +4428,6 @@ export function deriveMessagesTimelineRows(input: {
     }
     return {
       ...row,
-      ...chapter,
       gap: row.kind === "card-end" ? "none" : rowGap(previous, row),
       ...(card === undefined ? {} : { card }),
       ...(whole.has(index) ? { cardWhole: true as const } : {}),
@@ -4490,8 +4518,7 @@ function isRowUnchanged(a: MessagesTimelineRow, b: MessagesTimelineRow): boolean
         sameFold(a.foldsFrom, bm.foldsFrom) &&
         a.change?.repository === bm.change?.repository &&
         a.change?.number === bm.change?.number &&
-        sameValue(a.report, bm.report) &&
-        a.inChapter === bm.inChapter
+        sameValue(a.report, bm.report)
       );
     }
     case "record": {
