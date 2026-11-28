@@ -54,8 +54,22 @@ import { movedCount, type Moved } from "./releaseCompare.ts";
 
 export type FlowPullRequestKind = "code" | "recipe";
 
+type ChangeStandingRecord = {
+  readonly [
+    Field in
+      | "standing"
+      | "may"
+      | "asks"
+      | "asked"
+      | "mergeCandidates"
+      | "acceptedVersion"
+      | "previewBuild"
+  ]?: HqNavigationChange[Field] | undefined;
+};
+
 /** One open pull request of the project, as every surface shows it. */
-export interface FlowPullRequest {
+export interface FlowPullRequest extends ChangeStandingRecord {
+  readonly authorUserId?: string | null | undefined;
   readonly recipeValidation?: HqChange["recipeValidation"] | undefined;
   readonly problems?: HqChange["problems"] | undefined;
   /** The repository's name in the group's org. */
@@ -243,6 +257,8 @@ const FALLBACK_BASE = "main";
 export function flowChange(change: HqChange, hqAddress: string): FlowPullRequest {
   const merged = change.state === "merged";
   return {
+    ...changeStandingRecord(change),
+    ...(change.authorUserId === undefined ? {} : { authorUserId: change.authorUserId }),
     ...(change.recipeValidation === undefined ? {} : { recipeValidation: change.recipeValidation }),
     ...(change.problems === undefined ? {} : { problems: change.problems }),
     repository: change.repo,
@@ -290,6 +306,12 @@ export function flowChange(change: HqChange, hqAddress: string): FlowPullRequest
   };
 }
 
+/** Keep HQ's standing with the record that said it. */
+function changeStandingRecord(change: ChangeStandingRecord): ChangeStandingRecord {
+  const { standing, may, asks, asked, mergeCandidates, acceptedVersion, previewBuild } = change;
+  return { standing, may, asks, asked, mergeCandidates, acceptedVersion, previewBuild };
+}
+
 /** What only an open change carries of who waits on whom: its ask to merge, what it builds on. */
 function standingFacts(
   change: Pick<HqChange, "state" | "mergeAsk" | "buildsOn" | "lastComment">,
@@ -333,6 +355,7 @@ export function flowChanges(input: {
 /** An open change as HQ's navigation lists it for the menu: no head, words or comments. */
 function menuChange(appId: string, change: HqNavigationChange, hqAddress: string): FlowPullRequest {
   return {
+    ...changeStandingRecord(change),
     repository: change.repo,
     repositoryUrl: repoUrl(hqAddress, appId, change.repo),
     number: change.number,
@@ -404,6 +427,7 @@ export function flowAppChanges(input: {
         // Navigation owns which active state is listed; detail supplies its head and description.
         return {
           ...detail,
+          ...changeStandingRecord(change),
           state: change.state,
           updatedAt: change.updatedAt,
           addingError: change.addingError,

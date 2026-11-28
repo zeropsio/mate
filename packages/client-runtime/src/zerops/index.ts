@@ -141,7 +141,9 @@ export {
   type VaultServiceKind,
 } from "./serviceTypeWords.ts";
 export {
+  changeLineTone,
   changeStandingLine,
+  flowStandingLine,
   changeWaitsOnViewer,
   mateNextStep,
   mateStandingRows,
