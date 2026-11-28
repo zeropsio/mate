@@ -135,10 +135,12 @@ export interface ConversationView {
    */
   readonly workingOn?: ConversationWorkingOn;
   /**
-   * The Board tasks a person took into it, the task in hand last (`ConversationState.takenTasks`).
-   * Absent: none.
+   * The Board tasks a person took into it, in the order of their latest Take
+   * (`ConversationState.takenTasks`). Absent: none.
    */
   readonly takenTasks?: ReadonlyArray<string>;
+  /** Of them, those whose brief still waits in its queue, not yet the agent's. Absent: none. */
+  readonly queuedTasks?: ReadonlyArray<string>;
   /** The agent's latest words, once said whole. */
   readonly lastAgent: { readonly text: string; readonly at: number } | null;
   /** The newest call of the run on, while it runs. */
@@ -383,6 +385,11 @@ export const readConversationView = (conversationId: ConversationId) =>
     const aboutBody = about === undefined ? undefined : yield* decodeBody(about.body_json);
     const workingOn = aboutBody?.kind === "person" ? aboutBody.about : undefined;
     const now = yield* Clock.currentTimeMillis;
+    // A taken task's brief queued behind the turn under way: its task is next, not in hand.
+    const queuedTasks = state.queue.flatMap((runId) => {
+      const brief = state.runs[runId]?.personBody;
+      return brief?.taskId !== undefined && brief.delivery.state === "queued" ? [brief.taskId] : [];
+    });
     const usageResumes = Object.values(state.wakes).flatMap((wake) =>
       isUsageWake(wake.kind) && wake.joins !== null ? [wake.joins] : [],
     );
@@ -415,6 +422,7 @@ export const readConversationView = (conversationId: ConversationId) =>
       awaits: state.awaits.filter((awaited) => now - awaited.at < MATE_ANSWER_WAIT_MS),
       ...(workingOn === undefined ? {} : { workingOn }),
       ...(state.takenTasks.length === 0 ? {} : { takenTasks: state.takenTasks }),
+      ...(queuedTasks.length === 0 ? {} : { queuedTasks }),
       lastAgent: yield* textOf(yield* item({ kind: "note", open: false, by: "mate" })),
       liveCall:
         callBody?.kind === "call" && call !== undefined

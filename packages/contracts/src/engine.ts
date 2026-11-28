@@ -1028,10 +1028,16 @@ export const ConversationRow = Schema.Struct({
   workingOn: Schema.optionalKey(ConversationWorkingOn),
   /**
    * The Board tasks a person took into this conversation (each brief's `taskId`), in the order of
-   * their latest Take: the last is the task in hand, which a change it opens is linked to. Absent:
-   * none, and on a server from before it (`ExecutionEnvironmentCapabilities.conversationTakenTasks`).
+   * their latest Take, listed from the Take on. Absent: none, and on a server from before it
+   * (`ExecutionEnvironmentCapabilities.conversationTakenTasks`).
    */
   takenTasks: Schema.optionalKey(Schema.Array(Schema.String)),
+  /**
+   * Of `takenTasks`, those whose brief still waits in the conversation's queue behind a turn under
+   * way: next, not yet in hand, so a change that turn opens is never theirs. Absent: none, and on a
+   * server from before it.
+   */
+  queuedTasks: Schema.optionalKey(Schema.Array(Schema.String)),
   /** How freely its agent works, once a person set it; absent: the workspace's mode. */
   runtimeMode: Schema.optionalKey(forwardCompatibleLiterals(RuntimeMode.literals)),
   /** The pool container its agent leased, which it works in; absent: none. */

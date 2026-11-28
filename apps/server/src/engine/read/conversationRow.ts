@@ -308,6 +308,7 @@ export const conversationRowOf = (
         }),
     ...(view.workingOn === undefined ? {} : { workingOn: view.workingOn }),
     ...(view.takenTasks === undefined ? {} : { takenTasks: [...view.takenTasks] }),
+    ...(view.queuedTasks === undefined ? {} : { queuedTasks: [...view.queuedTasks] }),
     ...(view.runtimeMode == null ? {} : { runtimeMode: view.runtimeMode }),
     ...(view.lease == null ? {} : { lease: view.lease }),
     ...(view.archived ? { archived: true as const } : {}),
