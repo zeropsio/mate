@@ -19,13 +19,13 @@ import {
   type ChangeStandingOf,
   zeropsAccountDisplay,
 } from "@t3tools/client-runtime/zerops";
-import { shownHqProjectPeopleAtom } from "@t3tools/client-runtime/data";
+import { accountReadsAtom, shownHqProjectPeopleAtom } from "@t3tools/client-runtime/data";
 import { hqOffer } from "@t3tools/shared/hqOffers";
 import { shareEqual } from "@t3tools/shared/structuralSharing";
 import { Atom } from "effect/reactivity";
 import { createContext, useContext, useMemo } from "react";
 
-import { hqNavigationAtom, hqPeopleAtom, zeropsSessionAtom } from "../state/zerops";
+import { hqNavigationAtom, hqPeopleAtom } from "../state/zerops";
 import { changeSeenKey, useChangesSeen } from "./changeSeen";
 import { changeActIn, useChangeActs, type ChangeActScope } from "./changeActs";
 import { useZeropsSessionOptional } from "./sessionContext";
@@ -38,7 +38,7 @@ const NO_FACTS: ChangeStandingFacts = { apps: {}, names: {} };
  */
 export const changeStandingFactsAtom = Atom.make((get): ChangeStandingFacts => {
   const view = get(hqNavigationAtom);
-  const organizationId = get(zeropsSessionAtom)?.activeOrganization?.organizationId;
+  const organizationId = get(accountReadsAtom)?.organization?.organizationId;
   if (view.orgId !== organizationId || view.structure === null) return NO_FACTS;
   const people = get(hqPeopleAtom);
   return {

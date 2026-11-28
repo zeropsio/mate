@@ -8,14 +8,14 @@
  * the overview's tab and cards — and for the menu's Release tag, which stays a door and goes quiet.
  */
 import { useAtomValue } from "@effect/atom-react";
-import { shownHqProjectPeopleAtom } from "@t3tools/client-runtime/data";
+import { accountReadsAtom, shownHqProjectPeopleAtom } from "@t3tools/client-runtime/data";
 import { releaseWaitsOnViewer, type MateWhose } from "@t3tools/client-runtime/zerops";
 import { hqOffer } from "@t3tools/shared/hqOffers";
 import { shareEqual } from "@t3tools/shared/structuralSharing";
 import { Atom } from "effect/reactivity";
 import { useCallback } from "react";
 
-import { hqNavigationAtom, zeropsSessionAtom } from "../state/zerops";
+import { hqNavigationAtom } from "../state/zerops";
 import { useZeropsSessionOptional } from "./sessionContext";
 
 interface ReleaseFacts {
@@ -34,7 +34,7 @@ const NO_FACTS: ReleaseFacts = {};
  */
 const releaseFactsAtom = Atom.make((get): ReleaseFacts => {
   const view = get(hqNavigationAtom);
-  const organizationId = get(zeropsSessionAtom)?.activeOrganization?.organizationId;
+  const organizationId = get(accountReadsAtom)?.organization?.organizationId;
   if (view.orgId !== organizationId || view.structure === null) return NO_FACTS;
   const people = get(shownHqProjectPeopleAtom);
   return Object.fromEntries(

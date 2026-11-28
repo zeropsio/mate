@@ -5,6 +5,7 @@
  * while it is away (`hqAwayAnswer`). Before the roles are read, none is known.
  */
 import { useAtomValue } from "@effect/atom-react";
+import { accountReadsAtom } from "@t3tools/client-runtime/data";
 import { viewerMerges, type ViewerMerges } from "@t3tools/client-runtime/zerops";
 import {
   hqMergeOfferWords,
@@ -14,7 +15,6 @@ import {
 import { hqOffer, type HqOfferState } from "@t3tools/shared/hqOffers";
 import { useCallback } from "react";
 
-import { zeropsSessionAtom } from "../state/zerops";
 import { useHqStructure } from "./useHqOffers";
 import { usePersonNames } from "./useZeropsMateOwners";
 
@@ -49,9 +49,7 @@ type ZeropsChangeOffersOf = (appId: string) => ZeropsChangeOffers | undefined;
 
 export function useChangeOffers(): ZeropsChangeOffersOf {
   const structure = useHqStructure();
-  const nameOf = usePersonNames(
-    useAtomValue(zeropsSessionAtom)?.activeOrganization?.organizationId,
-  );
+  const nameOf = usePersonNames(useAtomValue(accountReadsAtom)?.organization?.organizationId);
   return useCallback(
     (appId) => {
       const app = structure?.apps.find((candidate) => candidate.id === appId);
@@ -125,9 +123,7 @@ export function useEnvironmentDeployOffer(): (projectId: string) => boolean {
  */
 export function useEnvironmentDeployHeld(): (projectId: string) => string | undefined {
   const structure = useHqStructure();
-  const nameOf = usePersonNames(
-    useAtomValue(zeropsSessionAtom)?.activeOrganization?.organizationId,
-  );
+  const nameOf = usePersonNames(useAtomValue(accountReadsAtom)?.organization?.organizationId);
   return useCallback(
     (projectId) => {
       for (const app of structure?.apps ?? []) {

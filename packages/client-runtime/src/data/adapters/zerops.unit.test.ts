@@ -76,7 +76,7 @@ const reopened = (store: AccountStore, fixture: ReturnType<typeof fixtureWire>) 
 
 // witness: packages/client-runtime/src/data/reads.ts | orgId === null ? undefined : get(account.data.project(platformMembership, orgId)).viewer; → orgId === null ? undefined : get.once(account.data.project(platformMembership, orgId)).viewer;
 it.effect(
-  "AD+1: The first REST project roster uses the account's verified sign-in membership before the membership detail can answer; breaks: Shop is missing while the receiver opens.",
+  "AD95: The first REST project roster uses the account's verified sign-in membership before the membership detail can answer; breaks: Shop is missing while the receiver opens.",
   () =>
     Effect.gen(function* () {
       const registry = AtomRegistry.make();

@@ -48,7 +48,7 @@ function seededInventory(show: boolean) {
 }
 
 // witness: apps/web/src/state/zerops.ts | data.project(inventoryContents, { organization, viewer }) → data.project(inventoryContents, { organization, viewer: undefined })
-it("MN+1: The inventory and a render of its projects read the account's listing synchronously; breaks: a Kit state has no projects without mounting the product.", () => {
+it("MN170: The inventory and a render of its projects read the account's listing synchronously; breaks: a Kit state has no projects without mounting the product.", () => {
   const { registry, render } = seededInventory(true);
   expect(registry.get(inventoryReadAtom)?.projects).toMatchObject([{ id: "p1", name: "Shop" }]);
   expect(render()).toContain('data-project-id="p1">Shop<');
@@ -56,7 +56,7 @@ it("MN+1: The inventory and a render of its projects read the account's listing 
 });
 
 // witness: apps/web/src/zerops/inventoryContext.ts | if (inventory === null) throw new Error("Zerops inventory requires a verified account."); → if (inventory === null) return { projects: [], projectRefs: new Map(), authority: new Map(), lost: new Set(), deleted: [], isLoading: true, error: null };
-it("MN+2: Without a selected organization, the account inventory is null and a screen that requires it throws; breaks: a signed-out screen can read another organization's inventory.", () => {
+it("MN171: Without a selected organization, the account inventory is null and a screen that requires it throws; breaks: a signed-out screen can read another organization's inventory.", () => {
   const { registry, render } = seededInventory(false);
   expect(registry.get(inventoryReadAtom)).toBeNull();
   expect(render).toThrow();
@@ -64,7 +64,7 @@ it("MN+2: Without a selected organization, the account inventory is null and a s
 });
 
 // witness: apps/web/src/zerops/inventoryTrouble.logic.ts | const trouble = read.trouble === null ? null : read.trouble === "retrying" ? UNANSWERED : REFUSED; → const trouble = read.trouble === null ? REFUSED : read.trouble === "retrying" ? UNANSWERED : REFUSED;
-it("MN+3: A live inventory with no trouble draws no account notice; breaks: a healthy listing says Zerops is not answering.", () => {
+it("MN172: A live inventory with no trouble draws no account notice; breaks: a healthy listing says Zerops is not answering.", () => {
   expect(accountTroubleOf({ live: true, trouble: null }, "Shop", retry)).toEqual({
     trouble: null,
     unanswered: false,
@@ -74,7 +74,7 @@ it("MN+3: A live inventory with no trouble draws no account notice; breaks: a he
 });
 
 // witness: apps/web/src/zerops/inventoryTrouble.logic.ts | retrying: true, → retrying: false,
-it("MN+4: While the inventory reconnects, the notice names the organization and offers the account's retry; breaks: the notice reports a refusal during recovery.", () => {
+it("MN173: While the inventory reconnects, the notice names the organization and offers the account's retry; breaks: the notice reports a refusal during recovery.", () => {
   const recovering = accountTroubleOf({ live: false, trouble: "retrying" }, "Shop", retry);
   expect(recovering).toMatchObject({
     trouble: { tryNow: true, retrying: true },
@@ -85,7 +85,7 @@ it("MN+4: While the inventory reconnects, the notice names the organization and 
 });
 
 // witness: apps/web/src/zerops/inventoryTrouble.logic.ts | retrying: false, → retrying: true,
-it("MN+5: A refused inventory offers the account's retry and does not say the source is still retrying; breaks: a refusal says it will recover by itself.", () => {
+it("MN174: A refused inventory offers the account's retry and does not say the source is still retrying; breaks: a refusal says it will recover by itself.", () => {
   const refused = accountTroubleOf({ live: false, trouble: "refused" }, "Shop", retry);
   expect(refused).toMatchObject({
     trouble: { tryNow: true, retrying: false },

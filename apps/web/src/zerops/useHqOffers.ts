@@ -5,16 +5,17 @@
  * Drawn, never decided here.
  */
 import { useAtomValue } from "@effect/atom-react";
+import { accountReadsAtom } from "@t3tools/client-runtime/data";
 import { hqMateOffers, type HqMateOfferStates } from "@t3tools/client-runtime/zerops/hq";
 import { type HqOfferState, hqOffer } from "@t3tools/shared/hqOffers";
 import { useCallback } from "react";
 
-import { hqNavigationAtom, zeropsSessionAtom } from "../state/zerops";
+import { hqNavigationAtom } from "../state/zerops";
 
 /** The organization in view's structure as HQ last streamed it, whose `can` records the offers are. */
 export function useHqStructure() {
   const view = useAtomValue(hqNavigationAtom);
-  const organizationId = useAtomValue(zeropsSessionAtom)?.activeOrganization?.organizationId;
+  const organizationId = useAtomValue(accountReadsAtom)?.organization?.organizationId;
   return view.orgId !== organizationId ? null : view.structure;
 }
 

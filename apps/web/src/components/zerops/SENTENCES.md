@@ -1,10 +1,10 @@
-next: MN170
+next: MN175
 
-- MN+1 — The inventory and a render of its projects read the account's listing synchronously; breaks: a Kit state has no projects without mounting the product.
-- MN+2 — Without a selected organization, the account inventory is null and a screen that requires it throws; breaks: a signed-out screen can read another organization's inventory.
-- MN+3 — A live inventory with no trouble draws no account notice; breaks: a healthy listing says Zerops is not answering.
-- MN+4 — While the inventory reconnects, the notice names the organization and offers the account's retry; breaks: the notice reports a refusal during recovery.
-- MN+5 — A refused inventory offers the account's retry and does not say the source is still retrying; breaks: a refusal says it will recover by itself.
+- MN170 — The inventory and a render of its projects read the account's listing synchronously; breaks: a Kit state has no projects without mounting the product.
+- MN171 — Without a selected organization, the account inventory is null and a screen that requires it throws; breaks: a signed-out screen can read another organization's inventory.
+- MN172 — A live inventory with no trouble draws no account notice; breaks: a healthy listing says Zerops is not answering.
+- MN173 — While the inventory reconnects, the notice names the organization and offers the account's retry; breaks: the notice reports a refusal during recovery.
+- MN174 — A refused inventory offers the account's retry and does not say the source is still retrying; breaks: a refusal says it will recover by itself.
 - MN111 — a finished deletion lands where what stays lives: kept code in Git, a project with a Zerops part on its page, or the projects when nothing stays; breaks: the person sees a fresh deletion form for what they kept.
 - MN112 — an unreadable Stage keeps the project in the menu, as does an unreadable Production, and an environment named by both its placement and its details is shown once; breaks: the page says a project is gone while a Stage or Production stays.
 - MN104 — a project group offers New Mate and Automated Mates according to its Add door and whether HQ makes automated Mates; breaks: a project offers automation this HQ cannot make or hides an action the viewer may use

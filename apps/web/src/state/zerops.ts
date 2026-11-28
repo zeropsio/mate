@@ -5,7 +5,6 @@ import {
 import {
   projectKeyOf,
   ZeropsProjectId,
-  type OrganizationRef,
   type ProjectRef,
 } from "@t3tools/client-runtime/zerops/data";
 import { placeListing, type HqMates, type HqPlacement } from "@t3tools/client-runtime/zerops/hq";
@@ -48,10 +47,6 @@ import {
 } from "@t3tools/client-runtime/zerops/environmentOrigins";
 export { zeropsFeeds } from "../zerops/feeds";
 import { findInventoryProjectRef, type InventoryProjection } from "@t3tools/client-runtime/data";
-import type {
-  ZeropsOrganizationStatus,
-  ZeropsSessionStatus,
-} from "../zerops/ZeropsSessionProvider";
 import { environmentPresentations } from "./presentation";
 
 /**
@@ -65,23 +60,6 @@ import { environmentPresentations } from "./presentation";
  * that state behind an atom.
  */
 export { deriveZeropsThreadModel } from "@t3tools/client-runtime/zerops/model";
-
-/**
- * Published session and presentation atoms belong to the account's registry and end with it.
- * Platform facts are read through data-layer projections in the derivations below.
- */
-/** The Zerops session as the account's product last saw it, and the organization it shows. */
-interface ZeropsSessionView {
-  readonly status: ZeropsSessionStatus;
-  readonly organizationStatus: ZeropsOrganizationStatus;
-  readonly activeOrganization: OrganizationRef | null;
-}
-
-/** Published beside the runtime; null before the account's product is mounted. */
-export const zeropsSessionAtom = Atom.make<ZeropsSessionView | null>(null).pipe(
-  Atom.keepAlive,
-  Atom.withLabel("zerops:session"),
-);
 
 /**
  * HQ's navigation of the organization in view (`@t3tools/client-runtime/data` `hqNavigation`): its
@@ -243,10 +221,9 @@ const UNREAD: Known<never> = { state: "unread", waitingFor: null };
 /**
  * The active organization's listing as the account reads it (`mateListingsAtom`: its projects as
  * the account's store lists them, their services as the runtime reads them), each project where HQ
- * places it, with the test a row's project must pass to be shown: unread until the account's
- * product has published a signed-in session with an organization chosen, its runtime and its
- * inventory, and withheld whole while the account's access lapses (§3.1). The rows and the names
- * each read it their own way.
+ * places it, with the test a row's project must pass to be shown: unread until the account has
+ * an organization selected, and withheld whole while its access lapses (§3.1). The rows and the
+ * names each read it their own way.
  */
 const shownListingAtom = Atom.make(
   (
@@ -255,18 +232,11 @@ const shownListingAtom = Atom.make(
     readonly listing: Shown<ReadonlyArray<CandidateRow>>;
     readonly admits: (row: CandidateRow) => boolean;
   } => {
-    const session = get(zeropsSessionAtom);
+    const organization = get(accountReadsAtom)?.organization ?? null;
     const inventory = get(inventoryReadAtom);
-    if (
-      session === null ||
-      inventory === null ||
-      session.status !== "signed-in" ||
-      session.organizationStatus !== "selected" ||
-      session.activeOrganization === null
-    ) {
+    if (organization === null || inventory === null) {
       return { listing: UNREAD, admits: NONE };
     }
-    const organization = session.activeOrganization;
     const listed = get(mateListingsAtom).find(
       ({ organizationId }) => organizationId === organization.organizationId,
     );
@@ -306,9 +276,8 @@ export const mateRowsAtom = Atom.make((get): Shown<ReadonlyArray<CandidateRow>> 
  * grant withholds it, NO_ACCESS, a denial confirmed).
  */
 export const candidateListingWholeAtom = Atom.make((get): boolean => {
-  const session = get(zeropsSessionAtom);
+  const organization = get(accountReadsAtom)?.organization ?? null;
   const inventory = get(inventoryReadAtom);
-  const organization = session?.activeOrganization ?? null;
   if (inventory === null || organization === null) return false;
   const rows = get(mateRowsAtom);
   const roster = get(shownProjectsAtom);
