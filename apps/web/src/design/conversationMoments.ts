@@ -1141,6 +1141,14 @@ function story(): ConversationMoment {
     r.calls(60.1, 3, 0.1);
     r.note("Cursor and Codex are signed in here. Antigravity isn't.", 60.5);
   });
+  c.between(60.6, {
+    kind: "mate.answer",
+    answer: {
+      messageId: "msg-fia-story",
+      item: "conv-opal-story/r/4/i/5",
+      to: { projectId: "project-fia", projectName: "", mateName: "Mate Web - Fia" },
+    },
+  } as never);
   c.run(5, { from: 90.1, to: null }, (r) => {
     r.person("put the guestbook live", { at: 90 });
     r.request(

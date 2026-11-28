@@ -81,6 +81,37 @@ export function LineMark({
   );
 }
 
+/**
+ * The mark of a line of what happened, in a row on the text edge (`TEXT_EDGE`): centred where a
+ * speaker's face is centred, the line's words after it on the speakers' edge, so a fact and a
+ * voice share one mark column and one text edge.
+ */
+export function EventMark({
+  children,
+  className,
+}: {
+  readonly children: ReactNode;
+  readonly className?: string;
+}) {
+  return (
+    <LineMark className={cn("-ms-px h-5 w-9 items-center", className)}>
+      <span className="flex size-5 items-center justify-center">{children}</span>
+    </LineMark>
+  );
+}
+
+/**
+ * A failure's words as a headline and its reason: up to the first colon in the failed tone, the
+ * rest read as any line ("Didn't start: model not found …"), so a long reason is not a red
+ * paragraph. Words with no colon are all headline.
+ */
+export function failureParts(words: string): { readonly head: string; readonly rest: string } {
+  const at = words.indexOf(": ");
+  return at === -1
+    ? { head: words, rest: "" }
+    : { head: words.slice(0, at), rest: words.slice(at + 2) };
+}
+
 function elapsedSince(since: string, leftOutMs: number, standingSince: string | null): string {
   const startedMs = Date.parse(since);
   const nowMs = standingSince === null ? Date.now() : Date.parse(standingSince);
@@ -280,6 +311,17 @@ export function Seam({
   );
 }
 
+/** A failure's headline in the failed tone, its reason after it in the line's own ink. */
+function FailureWords({ words }: { readonly words: string }) {
+  const { head, rest } = failureParts(words);
+  return (
+    <>
+      <span className="font-medium text-status-failed-text">{head}</span>
+      {rest === "" ? null : <span className="text-foreground"> · {rest}</span>}
+    </>
+  );
+}
+
 /** An event's line: its icon on the text edge, its words after it, its time on hover. */
 function EventShell({
   icon,
@@ -300,7 +342,7 @@ function EventShell({
       data-conversation-event
     >
       {/* Its mark stands in the speakers' face column, its words on their words' edge. */}
-      <LineMark className="w-9">{icon}</LineMark>
+      <EventMark>{icon}</EventMark>
       <Tooltip>
         <TooltipTrigger render={<span className="min-w-0 truncate" />}>{children}</TooltipTrigger>
         <TooltipPopup side="top">{formatChatTimestampTooltip(at, timestampFormat)}</TooltipPopup>
@@ -450,11 +492,11 @@ export function EventLine({
           variant="remark"
           data-conversation-event="failed"
         >
-          <LineMark className="h-5 w-9 items-center">
+          <EventMark>
             <CircleXIcon className="size-3.5 text-status-failed-text" />
-          </LineMark>
+          </EventMark>
           <span className="min-w-0 wrap-break-word">
-            <span className="text-status-failed-text">{event.words}</span>
+            <FailureWords words={event.words} />
             {event.times === undefined || event.times < 2 ? null : (
               <span className="text-muted-foreground">
                 {" · × "}

@@ -2,11 +2,14 @@
  * Messages between a person's Mates, as a conversation draws them (the owner, 2026-11-17: "in the
  * color of the bot or something, to make it distinct", "classic show more"):
  *
- * - Another Mate's message, or its answer, wears that Mate's hue: its face and name in it, its
- *   words drawn as a message's are, folded past a message's length behind Show more.
- * - This Mate's own answer to another Mate's message is framed in that Mate's edge under "To Fen":
- *   the words went to Fen, not to the person (the owner, 2026-11-27: "without any wrapper that
- *   makes it obvious this is the reply sent to Fia, not something for the user").
+ * - Another Mate's message, or its answer, is a speaker as any (its face in the lead column,
+ *   "Fen → Opal" on its name line), its words a bubble in that Mate's hue, folded past a message's
+ *   length behind Show more.
+ * - This Mate's own answer to another Mate's message is a bubble in that Mate's edge under
+ *   "Opal → Fen": the words went to Fen, not to the person (the owner, 2026-11-27: "without any
+ *   wrapper that makes it obvious this is the reply sent to Fia, not something for the user").
+ * - So a bubble is always words between others, and the page's bare prose is the Mate answering
+ *   the person reading.
  * - While this Mate waits for an answer, the asked Mate stands at the conversation's bottom, as work
  *   that runs on elsewhere does: its face live, what was asked and since when, its conversation a
  *   press away. A bare line there said nothing of whether anyone was at it.
@@ -42,7 +45,7 @@ import { SpeakerTurn } from "../chat/SpeakerTurn";
 import type { AwaitedMateAnswer, MessagesTimelineRow } from "../chat/MessagesTimeline.logic";
 import { TimelineRowCtx } from "../chat/timelineContext";
 import { DetailRow, spanOf } from "../chat/DetailRow";
-import { LineMark } from "../chat/ConversationRows";
+import { EventMark } from "../chat/ConversationRows";
 import { FOLD_FADE_MASK, foldsLikeAMessage } from "../chat/messageFold";
 import { Button } from "../ui/button";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "../ui/collapsible";
@@ -124,9 +127,9 @@ function NoticeMessageRow({
   return (
     <Collapsible className="min-w-0" data-zerops-surface="mate-message">
       <div className="flex min-h-7 min-w-0 items-center text-line">
-        <LineMark className="items-center text-status-failed-text [&_svg]:size-3.5">
-          <CircleXIcon />
-        </LineMark>
+        <EventMark>
+          <CircleXIcon className="size-3.5 text-status-failed-text" />
+        </EventMark>
         <span className="min-w-0 truncate">
           <span className="font-medium text-status-failed-text">
             {mateMessageNoticeHeading(item.about, title)}
@@ -142,7 +145,7 @@ function NoticeMessageRow({
         </CollapsibleTrigger>
       </div>
       <CollapsiblePanel>
-        <div className="min-w-0 ps-5 pt-1 text-line">
+        <div className="min-w-0 ps-8.75 pt-1 text-line">
           <ChatMarkdown cwd={markdownCwd} skills={skills} text={text} threadRef={threadRef} />
         </div>
       </CollapsiblePanel>
@@ -180,32 +183,34 @@ function PeerMessageRow({
       to={answered ? undefined : mateName}
       toggle={answered ? { open, onToggle: () => setOpen((shown) => !shown) } : undefined}
     >
-      <div
-        className={folded ? "relative min-w-0 max-h-44 overflow-hidden" : "min-w-0"}
-        data-mate-message-folded={folded ? "true" : "false"}
-        style={folded ? { WebkitMaskImage: FOLD_FADE_MASK, maskImage: FOLD_FADE_MASK } : undefined}
-      >
-        <ChatMarkdown
-          cwd={markdownCwd}
-          skills={skills}
-          text={text}
-          threadRef={threadRef}
-          variant="answer"
-        />
-      </div>
-      {folds ? (
-        <div className="-ms-2 flex pt-1">
-          <Button
-            aria-expanded={expanded}
-            onClick={() => setExpanded((shown) => !shown)}
-            size="sm"
-            type="button"
-            variant="ghost"
+      {/* The bubble hugs what it says, from the speakers' edge to the column's at most. */}
+      <div className="flex min-w-0">
+        <MessageBubble speaker="another-mate" tint={look.tint}>
+          <div
+            className={folded ? "relative min-w-0 max-h-44 overflow-hidden" : "min-w-0"}
+            data-mate-message-folded={folded ? "true" : "false"}
+            style={
+              folded ? { WebkitMaskImage: FOLD_FADE_MASK, maskImage: FOLD_FADE_MASK } : undefined
+            }
           >
-            {expanded ? "Show less" : "Show more"}
-          </Button>
-        </div>
-      ) : null}
+            <ChatMarkdown cwd={markdownCwd} skills={skills} text={text} threadRef={threadRef} />
+          </div>
+          {folds ? (
+            // Show more stands 4 px into the bubble's foot: a ghost press carries its own room.
+            <div className="-ms-2 -mb-1 flex pt-1">
+              <Button
+                aria-expanded={expanded}
+                onClick={() => setExpanded((shown) => !shown)}
+                size="sm"
+                type="button"
+                variant="ghost"
+              >
+                {expanded ? "Show less" : "Show more"}
+              </Button>
+            </div>
+          ) : null}
+        </MessageBubble>
+      </div>
     </SpeakerTurn>
   );
 }
@@ -240,6 +245,27 @@ export function MateAnswerFrame({
         <div className="min-w-0">{children}</div>
       </div>
     </MessageBubble>
+  );
+}
+
+/**
+ * The same words under the Mate's own name line, which already says to whom ("Opal → Fen"): the
+ * bubble alone, in that Mate's edge, hugging what it says.
+ */
+export function MateAnswerBubble({
+  to,
+  children,
+}: {
+  readonly to: MateMessageFrom;
+  readonly children: ReactNode;
+}) {
+  const look = useMateLook(to.projectId);
+  return (
+    <div className="flex min-w-0">
+      <MessageBubble data-zerops-surface="mate-answer" speaker="to-another-mate" tint={look.tint}>
+        {children}
+      </MessageBubble>
+    </div>
   );
 }
 
@@ -345,13 +371,16 @@ export function PanelMessageRow({
       surface="panel-message"
       to={ctx.speaker.name}
     >
-      <ChatMarkdown
-        cwd={ctx.markdownCwd}
-        skills={ctx.skills}
-        text={row.text}
-        threadRef={ctx.threadRef ?? undefined}
-        variant="answer"
-      />
+      <div className="flex min-w-0">
+        <MessageBubble speaker="other">
+          <ChatMarkdown
+            cwd={ctx.markdownCwd}
+            skills={ctx.skills}
+            text={row.text}
+            threadRef={ctx.threadRef ?? undefined}
+          />
+        </MessageBubble>
+      </div>
     </SpeakerTurn>
   );
 }

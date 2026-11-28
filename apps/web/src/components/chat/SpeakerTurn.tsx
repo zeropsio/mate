@@ -26,8 +26,8 @@ export function SpeakerTurn({
   readonly name: string;
   /** Whom it spoke to, where that is not the person reading: "Opal → Fia". */
   readonly to?: string | undefined;
-  /** A quiet fact after the name: "answered", "approved by you to send". */
-  readonly meta?: string | null | undefined;
+  /** A quiet fact after the name: "answered", "approved by you to send", where it was said. */
+  readonly meta?: ReactNode;
   /** Its words fold under the name line: the line is their press. */
   readonly toggle?: { readonly open: boolean; readonly onToggle: () => void } | undefined;
   readonly children?: ReactNode;
@@ -69,7 +69,13 @@ export function SpeakerTurn({
             />
           </Button>
         )}
-        <p className="pointer-events-none relative flex min-w-0 items-center gap-0.5">
+        {/* Under a press the line lets it through; with none, a link in it is its own press. */}
+        <p
+          className={cn(
+            "relative flex min-w-0 items-center gap-0.5",
+            toggle !== undefined && "pointer-events-none",
+          )}
+        >
           <span className="min-w-0 truncate">{line}</span>
           {toggle === undefined ? null : (
             <ChevronDownIcon

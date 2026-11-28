@@ -232,23 +232,31 @@ export function ChatRow({
  */
 function RunQuestion({ item }: { readonly item: Extract<RecordItem, { kind: "question" }> }) {
   const ctx = use(TimelineRowCtx);
+  const inSlot = use(InSlotContext);
   // Still waiting, it is answered in the one box that asks, above the message field: here it is
-  // what its Mate said, in its Mate's bubble as its other words are, never a second card.
+  // what its Mate said. In the working row its words stand on the row's own ground, beside its
+  // face: the row is their bubble, never a bubble in a row in a card. In the work above, it is
+  // its Mate's bubble as its other words are.
   if (item.standing.kind === "waiting") {
-    return (
+    const words = (
+      <span className="grid min-w-0 gap-0.5">
+        {item.questions.map((question) => (
+          <span className="min-w-0 text-foreground" key={question}>
+            {question}
+          </span>
+        ))}
+        {item.options.length === 0 ? null : (
+          <Text render={<span />} variant="remark">
+            {item.options.join(" · ")}
+          </Text>
+        )}
+      </span>
+    );
+    return inSlot ? (
+      <div className="min-w-0 text-prose leading-5">{words}</div>
+    ) : (
       <Bubble kind="note" tone="speech">
-        <span className="grid min-w-0 gap-0.5">
-          {item.questions.map((question) => (
-            <span className="min-w-0 text-foreground" key={question}>
-              {question}
-            </span>
-          ))}
-          {item.options.length === 0 ? null : (
-            <Text render={<span />} variant="remark">
-              {item.options.join(" · ")}
-            </Text>
-          )}
-        </span>
+        {words}
       </Bubble>
     );
   }

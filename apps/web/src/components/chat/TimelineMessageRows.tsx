@@ -11,7 +11,7 @@ import { type ChatImageAttachment, type ChatMessage, isImageAttachment } from ".
 import ChatMarkdown, { MESSAGE_HEADING_LEVEL } from "../ChatMarkdown";
 import { queuedBubbleState } from "../../queuedMessageStore";
 import { ArrowUpIcon, ChevronDownIcon, ClockIcon, RotateCcwIcon, XIcon } from "lucide-react";
-import { Button } from "../ui/button";
+import { Button, InlineButton } from "../ui/button";
 import { buildExpandedImagePreview } from "./ExpandedImagePreview";
 import { MessagePictureBody, useMessagePictureDimensions } from "./MessagePictures";
 import { MessageFilesAbove, useMessageFileUrls } from "./MessageFiles";
@@ -34,6 +34,7 @@ import { formatChatTimestampTooltip, formatDayAwareTimestamp } from "../../times
 import { TimelineRowActivityCtx, TimelineRowCtx } from "./timelineContext";
 import { TEXT_EDGE_OUT } from "./runTray";
 import { TaskQuestionCard } from "../zerops/MateTaskCard";
+import { MateAnswerBubble } from "../zerops/MateMessageRow";
 import type { ConversationTask } from "~/zerops/automatedMate.logic";
 import { taskQuestionOf } from "@t3tools/shared/taskQuestion";
 import { mateTaskSourceLabel, type TurnId } from "@t3tools/contracts";
@@ -565,8 +566,13 @@ function MateProse({
     <div className="min-w-0">
       <div ref={wordsRef}>
         {/* Its answer to another Mate's message went to that Mate: its name line says to whom
-            (`RunStatus.answerTo`), and its words read as any of its answers. */}
-        {words}
+            (`RunStatus.answerTo`), and its words are a bubble in that Mate's edge, as every word
+            between others is; only what it says to the person reading is the page's prose. */}
+        {message.mateAnswerTo === undefined ? (
+          words
+        ) : (
+          <MateAnswerBubble to={message.mateAnswerTo}>{words}</MateAnswerBubble>
+        )}
       </div>
       {showMeta ? (
         <div
@@ -598,18 +604,13 @@ export function UpdatesTimelineRow({ row }: { row: Extract<TimelineRow, { kind: 
   const count = row.messages.length;
   return (
     <div className="min-w-0" data-conversation-updates="">
-      {/* The press's own padding hangs out of the words' edge: its words stand on it. */}
-      <div className="-ms-2 flex">
-        <Button
-          aria-expanded={open}
-          onClick={() => setOpen((shown) => !shown)}
-          size="xs"
-          variant="ghost"
-        >
-          {count} {count === 1 ? "update" : "updates"}
-          <ChevronDownIcon aria-hidden="true" data-open={open ? "" : undefined} />
-        </Button>
-      </div>
+      {/* A quiet line on the words' edge, as a task's Brief is: what came before folds under it. */}
+      <Text className="flex min-w-0 pb-1" render={<div />} variant="remark">
+        <InlineButton aria-expanded={open} onClick={() => setOpen((shown) => !shown)} tone="muted">
+          {count === 1 ? "1 earlier update" : `${count} earlier updates`}
+          <ChevronDownIcon aria-hidden="true" className={open ? "ms-0.5 rotate-180" : "ms-0.5"} />
+        </InlineButton>
+      </Text>
       {open ? (
         <div className="flex flex-col gap-4 pt-2 pb-2">
           {row.messages.map((message) => (

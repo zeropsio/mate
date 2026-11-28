@@ -65,6 +65,8 @@ import {
 import { cn } from "~/lib/utils";
 
 import { LEAD_MARK, LEAD_ROW, SPEAKER_EDGE } from "../chat/runTray";
+import { SpeakerTurn } from "../chat/SpeakerTurn";
+import { MessageBubble } from "../ui/message-bubble";
 
 import { GitHubIcon } from "../Icons";
 import { Badge, type BadgeTone } from "../ui/badge";
@@ -72,7 +74,6 @@ import { Dot } from "../ui/dot";
 import { Button, InlineButton } from "../ui/button";
 import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "../ui/menu";
 import { Separator } from "../ui/separator";
-import { Card } from "~/components/ui/card";
 import { AskCard, AskFooter } from "../ask/AskCard";
 import { type AskState, askKeyOf } from "../ask/ask.logic";
 import { Text } from "~/components/ui/text";
@@ -801,36 +802,86 @@ export function MateTaskMessageRowView({
 }) {
   const { lead, place } = taskMessageWords(origin);
   const { to } = origin;
-  return (
-    <Card data-zerops-surface="mate-task-message">
-      <div className="flex flex-col gap-1 px-3.75 py-2.5 max-sm:px-2.75">
-        <Text className="min-w-0" render={<p />} truncate variant="remark">
-          {lead}{" "}
-          {to.kind === "url" ? (
-            <InlineButton render={<a href={to.url} rel="noreferrer" target="_blank" />}>
-              {place}
-              <ArrowUpRightIcon aria-hidden="true" className="ms-0.5" />
-            </InlineButton>
-          ) : to.kind === "board" && board !== null ? (
-            <InlineButton
-              render={
-                <Link
-                  params={{ groupId: board.groupId }}
-                  search={{ task: board.taskId }}
-                  to="/group/$groupId/board"
-                />
-              }
-            >
-              {place}
-            </InlineButton>
-          ) : (
-            place
-          )}
-        </Text>
-        <p className="max-h-60 min-w-0 overflow-y-auto text-prose break-words whitespace-pre-wrap text-foreground">
-          {message.text}
-        </p>
-      </div>
-    </Card>
+  const where =
+    to.kind === "url" ? (
+      <InlineButton render={<a href={to.url} rel="noreferrer" target="_blank" />}>
+        {place}
+        <ArrowUpRightIcon aria-hidden="true" className="ms-0.5" />
+      </InlineButton>
+    ) : to.kind === "board" && board !== null ? (
+      <InlineButton
+        render={
+          <Link
+            params={{ groupId: board.groupId }}
+            search={{ task: board.taskId }}
+            to="/group/$groupId/board"
+          />
+        }
+      >
+        {place}
+      </InlineButton>
+    ) : (
+      place
+    );
+  const words = (
+    <p className="max-h-60 min-w-0 overflow-y-auto break-words whitespace-pre-wrap">
+      {message.text}
+    </p>
   );
+  // What the reader said stands on their side, wherever they said it: their bubble, and over it
+  // where they said it.
+  if (origin.by.kind === "you") {
+    return (
+      <div
+        className="flex min-w-0 flex-col items-end gap-1.5"
+        data-zerops-surface="mate-task-message"
+      >
+        <Text render={<p />} variant="remark">
+          {lead} {where}
+        </Text>
+        <div className="flex max-w-4/5 min-w-0">
+          <MessageBubble speaker="person">{words}</MessageBubble>
+        </div>
+      </div>
+    );
+  }
+  // Anyone else is a speaker as any: the place's mark in the lead column, who and where on the
+  // name line, their words a bubble under it.
+  return (
+    <SpeakerTurn
+      face={
+        <span className={LEAD_MARK}>
+          <PlaceMark where={origin.where} />
+        </span>
+      }
+      meta={
+        <>
+          {origin.act} {where}
+        </>
+      }
+      name={origin.by.kind === "named" ? origin.by.name : "Someone"}
+      surface="mate-task-message"
+    >
+      <div className="flex min-w-0">
+        <MessageBubble speaker="other">{words}</MessageBubble>
+      </div>
+    </SpeakerTurn>
+  );
+}
+
+/** Where a follow-up was said, as the mark its task's source wears. */
+function PlaceMark({ where }: { readonly where: TaskMessageOrigin["where"] }) {
+  const className = "size-4 shrink-0";
+  switch (where) {
+    case "issue":
+    case "change":
+      return <GitHubIcon aria-hidden="true" className={className} />;
+    case "slack-thread":
+      return <HashIcon aria-hidden="true" className={className} />;
+    case "discord-thread":
+      return <MessagesSquareIcon aria-hidden="true" className={className} />;
+    case "board":
+    case "task":
+      return <SquareKanbanIcon aria-hidden="true" className={className} />;
+  }
 }

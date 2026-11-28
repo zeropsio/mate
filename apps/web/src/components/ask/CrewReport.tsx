@@ -1,7 +1,7 @@
 /**
  * The crew's report on a run this conversation's card started, as the crew speaking to the Mate:
  * the crew's faces and "The crew → Opal" on its name line, with Open crew run, the same way into
- * the run as its line (`CrewRunLine`); then its words ("Landed: …"). The report arrives as a
+ * the run as its line (`CrewRunLine`); then its words ("Landed: …") in a bubble. The report arrives as a
  * message to the Mate (`crewReportOf`), so it is never drawn as the person's, nor addressed to them.
  */
 import { UsersIcon } from "lucide-react";
@@ -11,6 +11,7 @@ import { openCrewTab } from "~/zerops/crew/crewTab";
 import { useCrew } from "~/zerops/crew/useCrew";
 import { TimelineRowCtx } from "../chat/timelineContext";
 import { InlineButton } from "../ui/button";
+import { MessageBubble } from "../ui/message-bubble";
 import { Text } from "../ui/text";
 import { MateFace } from "../zerops/primitives";
 import type { CrewRunLineFace } from "./CrewRunLine";
@@ -78,7 +79,12 @@ export function CrewReportView({
           </Text>
         )}
       </div>
-      <p className="col-start-2 min-w-0 pt-1.5 text-prose text-pretty text-foreground">{text}</p>
+      {/* Said to the Mate, not to the person reading: a bubble, as every word between others. */}
+      <div className="col-start-2 flex min-w-0 pt-1.5">
+        <MessageBubble render={<p />} speaker="other">
+          {text}
+        </MessageBubble>
+      </div>
     </article>
   );
 }

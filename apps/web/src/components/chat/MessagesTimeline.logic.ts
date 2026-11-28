@@ -1238,6 +1238,12 @@ export type MessagesTimelineRow = MessagesTimelineRowBody & {
    * of its rows draw nothing (`[data-card-whole]`). On each of its rows.
    */
   readonly cardWhole?: true;
+  /**
+   * The finished run whose card this row is a slice of, by its turn's key: folded to its line, such
+   * a card paints no tray on any of its slices (`runFoldOf`), so a finished run's name line reads
+   * the same with results under it as with none.
+   */
+  readonly cardOver?: string;
 };
 
 function isPersonRow(row: MessagesTimelineRow): boolean {
@@ -4312,9 +4318,14 @@ export function deriveMessagesTimelineRows(input: {
   }
   const cards = new Map<number, CardSlice>();
   const whole = new Set<number>();
+  const over = new Map<number, string>();
   for (const [start, end] of cardRanges) {
+    const head = rows[start];
+    const finished =
+      head?.kind === "record" && head.status !== null && !head.live ? head.turnKey : undefined;
     for (let index = start; index < end; index += 1) {
       cards.set(index, index === start ? "top" : index === end - 1 ? "bottom" : "middle");
+      if (finished !== undefined) over.set(index, finished);
     }
     // Nothing under the line but what runs alongside, while nothing does.
     const body = rows.slice(start + 1, end - 1);
@@ -4338,6 +4349,7 @@ export function deriveMessagesTimelineRows(input: {
       gap: row.kind === "card-end" ? "none" : rowGap(previous, row),
       ...(card === undefined ? {} : { card }),
       ...(whole.has(index) ? { cardWhole: true as const } : {}),
+      ...(over.has(index) ? { cardOver: over.get(index)! } : {}),
     };
   });
 }
@@ -4407,7 +4419,8 @@ function isRowUnchanged(a: MessagesTimelineRow, b: MessagesTimelineRow): boolean
     a.createdAt !== b.createdAt ||
     a.gap !== b.gap ||
     a.card !== b.card ||
-    a.cardWhole !== b.cardWhole
+    a.cardWhole !== b.cardWhole ||
+    a.cardOver !== b.cardOver
   ) {
     return false;
   }

@@ -1,6 +1,21 @@
-import { RUN_TRAY_SLICE, RUN_TRAY_SLICE_WHOLE, SPEAKER_EDGE, TEXT_EDGE } from "./runTray";
+import {
+  RUN_TRAY_SLICE,
+  RUN_TRAY_SLICE_BARE,
+  RUN_TRAY_SLICE_WHOLE,
+  SPEAKER_EDGE,
+  TEXT_EDGE,
+} from "./runTray";
+import { runFoldOf, subscribeRunFolds } from "./runCard.logic";
 import { NO_MATE_LIMIT } from "@t3tools/client-runtime/data";
-import { memo, use, useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  memo,
+  use,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { wordsJustStood } from "./wordsLanding";
 import {
   ProposedPlanTimelineRow,
@@ -63,8 +78,8 @@ const GAP_CLASS: Record<RowGap, string> = {
   "part-words": "pt-5.25",
   speaker: "pt-2",
   "speaker-words": "",
-  turn: "pt-10 sm:pt-12",
-  "turn-after-words": "pt-2 sm:pt-3",
+  turn: "pt-12 sm:pt-16",
+  "turn-after-words": "pt-4.25 sm:pt-8.25",
   "turn-after-words-folded": "pt-2",
   "turn-seam": "pt-6 sm:pt-16",
 };
@@ -121,8 +136,16 @@ function rowInset(row: TimelineRow): string {
  * a band of the card with its room inside; a row of its own is the bottom
  * edge. One frame, one surface, one inner edge — the composer's.
  */
-function sliceClassName(card: CardSlice, whole: boolean): string {
-  return whole ? RUN_TRAY_SLICE_WHOLE[card] : RUN_TRAY_SLICE[card];
+function sliceClassName(card: CardSlice, whole: boolean, bare: boolean): string {
+  if (whole) return RUN_TRAY_SLICE_WHOLE[card];
+  return bare ? RUN_TRAY_SLICE_BARE[card] : RUN_TRAY_SLICE[card];
+}
+
+/** Whether a finished run's card stands folded to its line (`cardOver`): its slices paint nothing. */
+function useCardFolded(conversation: string, run: string | undefined): boolean {
+  return useSyncExternalStore(subscribeRunFolds, () =>
+    run === undefined ? false : runFoldOf(conversation, run) === "folded",
+  );
 }
 // Where two slices meet, each row's clip snapped away from the joint and the
 // page showed through as a hairline (2026-09-29): a slice with another under
@@ -164,7 +187,8 @@ export const TimelineRowContent = memo(function TimelineRowContent({ row }: { ro
   const gap = GAP_CLASS[row.gap ?? "none"];
   const card = row.card;
   const content = <TimelineRowBody row={row} />;
-  const { arrivedAfter, standUpAsk, rooms } = use(TimelineRowCtx);
+  const { arrivedAfter, standUpAsk, rooms, routeThreadKey } = use(TimelineRowCtx);
+  const bare = useCardFolded(routeThreadKey, row.cardOver) && row.cardWhole !== true;
   const [entering] = useState(() => messageEnters(row, arrivedAfter));
   const [roomOpens] = useState(() => opensRoom(row) && rooms?.joinedInSight(row.id) === true);
   // Landed from the run's slot, it never rose in: drawn again, it still has arrived.
@@ -234,6 +258,7 @@ export const TimelineRowContent = memo(function TimelineRowContent({ row }: { ro
       }}
       data-card-slice={card}
       data-card-whole={row.cardWhole ? "" : undefined}
+      data-card-bare={bare ? "" : undefined}
       data-timeline-row-id={row.id}
       data-timeline-row-kind={row.kind}
       data-message-id={row.kind === "message" ? row.message.id : undefined}
@@ -244,11 +269,12 @@ export const TimelineRowContent = memo(function TimelineRowContent({ row }: { ro
       ) : (
         <div
           className={cn(
-            sliceClassName(card, row.cardWhole === true),
+            sliceClassName(card, row.cardWhole === true, bare),
             // A card drawn whole holds no room in its panel.
             card === "middle" && row.cardWhole !== true ? gap : null,
           )}
           data-run-tray={card}
+          data-tray-bare={bare ? "" : undefined}
         >
           {content}
         </div>

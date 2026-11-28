@@ -50,9 +50,20 @@ export const RUN_TRAY_SLICE = {
  * with nothing in it, takes no room.
  */
 export const RUN_TRAY_SLICE_WHOLE = {
-  top: "relative isolate border-x border-t border-transparent px-3.75 pt-3.75 before:absolute before:-inset-x-px before:-top-px before:-bottom-[calc(8px+var(--card-room,0px))] before:-z-1 before:rounded-sheet before:border before:border-foreground/7 before:bg-run-tray before:transition-opacity before:duration-200 before:ease-out-strong has-data-[run-fold=folded]:-mb-2 has-data-[run-fold=folded]:before:opacity-0 motion-reduce:before:transition-none max-sm:px-2.75",
+  top: "relative isolate border-x border-t border-transparent px-3.75 pt-3.75 before:absolute before:-inset-x-px before:-top-px before:-bottom-[calc(8px+var(--card-room,0px))] before:-z-1 before:rounded-sheet before:border before:border-foreground/7 before:bg-run-tray before:transition-opacity before:duration-200 before:ease-out-strong has-data-[run-fold=folded]:-mb-2 has-data-[run-fold=shown]:mb-4 has-data-[run-fold=watched]:mb-4 has-data-[run-fold=folded]:before:opacity-0 motion-reduce:before:transition-none max-sm:px-2.75",
   middle: "border-x border-transparent px-3.75 max-sm:px-2.75",
   bottom: "h-2 border-x border-b border-transparent",
+} as const;
+
+/**
+ * A finished run's card with results under its line, folded to that line: every slice keeps its
+ * geometry and paints nothing, as a card drawn whole does, so the name line stands the same with
+ * a deploy under it as with none. Its bottom edge takes no room: the words follow the results.
+ */
+export const RUN_TRAY_SLICE_BARE = {
+  top: "border-x border-t border-transparent px-3.75 pt-3.75 max-sm:px-2.75",
+  middle: "border-x border-transparent px-3.75 max-sm:px-2.75",
+  bottom: "h-0",
 } as const;
 
 /**
@@ -62,8 +73,11 @@ export const RUN_TRAY_SLICE_WHOLE = {
 export const RUN_TRAY_WHOLE =
   "rounded-sheet border border-foreground/7 bg-run-tray p-3.75 max-sm:px-2.75";
 
-/** A finished run's line with nothing under it: the tray's geometry, painting nothing. */
-export const RUN_LINE_BARE = "border border-transparent p-3.75 max-sm:px-2.75";
+/**
+ * A finished run's line with nothing under it: the tray's top geometry, painting nothing, and no
+ * foot, so the words under it stand as close to their name as under a folded run's.
+ */
+export const RUN_LINE_BARE = "border-x border-t border-transparent px-3.75 pt-3.75 max-sm:px-2.75";
 
 /**
  * The now line, the card's foot or head: the face in the card's 28 px column, what the Mate is
@@ -90,4 +104,4 @@ export const NOW_DOTS = "ms-1.5 inline-flex scale-70 align-middle";
  * a hairline 12 px down, its rows 6 px under it; nothing at all when they have no row.
  */
 export const RUN_BAND =
-  "relative pt-4.75 empty:hidden before:absolute before:inset-x-0 before:top-3 before:h-px before:bg-rule";
+  "relative pt-4.75 empty:hidden before:absolute before:inset-x-0 before:top-3 before:h-px before:bg-rule in-data-tray-bare:-mt-1.5 in-data-tray-bare:pt-0 in-data-tray-bare:before:hidden";

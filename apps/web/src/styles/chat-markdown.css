@@ -656,7 +656,9 @@
   position: relative;
 }
 
-:is([data-card-slice="top"], [data-card-slice="middle"]):not([data-card-whole])::after {
+:is([data-card-slice="top"], [data-card-slice="middle"]):not([data-card-whole]):not(
+    [data-card-bare]
+  )::after {
   content: "";
   position: absolute;
   inset-inline: 0;
