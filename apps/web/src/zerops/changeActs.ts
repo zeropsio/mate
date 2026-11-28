@@ -11,21 +11,139 @@
  * change move since the press (`changeActStands`), or when its review is opened again.
  */
 import { RegistryContext, useAtomValue } from "@effect/atom-react";
-import { flowAnswer, operationProgress } from "@t3tools/client-runtime/data";
+import {
+  flowAnswer,
+  operationProgress,
+  type HqChangeMetadata,
+  type OperationProgress,
+} from "@t3tools/client-runtime/data";
 import {
   changeActOf,
   changeActStands,
+  changeReviewReceipt,
   type ChangeAct,
   type ChangeFacts,
   type ChangeVerbRead,
   type FlowVerb,
+  type ReviewAction,
 } from "@t3tools/client-runtime/zerops";
 import { Atom, type AtomRegistry } from "effect/reactivity";
-import { useContext, useEffect } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 
-import { useAccountDataOptional } from "./accountData";
+import { useAccountDataOptional, useProjection } from "./accountData";
+import { useAccountOperationsOptional } from "./accountOperations";
 
 type ChangeVerb = "merge" | "close" | "ask-merge";
+
+const UNPRESSED = Atom.make<OperationProgress>({ stage: "unknown" });
+
+/** A sheet follows the one request it submitted, then waits for HQ's next metadata answer. */
+export function useChangeReviewPress(read: HqChangeMetadata, readAgain: () => void) {
+  const operations = useAccountOperationsOptional();
+  const orgId = useAccountDataOptional()?.orgId;
+  const sending = useRef(false);
+  const [request, setRequest] = useState<{
+    readonly id: string;
+    readonly press: Exclude<ReviewAction["press"], "review">;
+  } | null>(null);
+  const [refreshFrom, setRefreshFrom] = useState<number | null>(null);
+  const [reason, setReason] = useState<string | undefined>();
+  const [starting, setStarting] = useState(false);
+  const progress = useProjection(operationProgress, request?.id ?? null, UNPRESSED);
+  const receipt = request === null ? null : changeReviewReceipt(progress);
+  const outcome = receipt?.kind;
+  const refusal = receipt?.kind === "refused" ? receipt.reason : undefined;
+  const generation = read.kind === "read" ? read.generation : null;
+  const refreshed =
+    read.kind === "read" &&
+    !read.refreshing &&
+    refreshFrom !== null &&
+    read.generation > refreshFrom;
+
+  useEffect(() => {
+    if (
+      (outcome === "read" || outcome === "refused") &&
+      refreshFrom === null &&
+      generation !== null
+    ) {
+      setRefreshFrom(generation);
+      setReason(refusal);
+      readAgain();
+    }
+  }, [generation, outcome, readAgain, refusal, refreshFrom]);
+
+  useEffect(() => {
+    if (!refreshed) return;
+    if (read.kind === "read" && read.unavailable) return;
+    sending.current = false;
+    setRefreshFrom(null);
+    setRequest(null);
+  }, [read, refreshed]);
+
+  const press = async (action: Extract<ReviewAction, { readonly write: unknown }>) => {
+    if (operations === null || orgId == null || sending.current || request !== null) return;
+    sending.current = true;
+    setStarting(true);
+    setReason(undefined);
+    try {
+      const result = await operations.submit({ ...action.write, orgId });
+      setRequest({ id: result.requestId, press: action.press });
+    } catch {
+      setReason("HQ did not confirm the request. Read the change again.");
+      if (generation !== null) {
+        setRefreshFrom(generation);
+        readAgain();
+      }
+    } finally {
+      setStarting(false);
+    }
+  };
+
+  const retrying = useRef(false);
+  const retry = async () => {
+    if (operations === null || request === null || outcome !== "retry" || retrying.current) return;
+    retrying.current = true;
+    setStarting(true);
+    try {
+      await operations.askAgain(request.id);
+    } catch {
+      setReason("HQ did not confirm the request.");
+    } finally {
+      setStarting(false);
+      retrying.current = false;
+    }
+  };
+
+  const reread = () => {
+    if (generation === null || (refreshFrom !== null && !refreshed)) return;
+    setRefreshFrom(generation);
+    readAgain();
+  };
+
+  return {
+    press,
+    blocked:
+      starting ||
+      request !== null ||
+      refreshFrom !== null ||
+      read.kind !== "read" ||
+      read.unavailable,
+    changing: starting || request !== null,
+    moved: outcome === "moved",
+    movedPress: outcome === "moved" ? request?.press : undefined,
+    reread:
+      outcome === "moved" || outcome === "unanswered" || (read.kind === "read" && read.unavailable)
+        ? reread
+        : undefined,
+    retry: outcome === "retry" && !starting ? retry : undefined,
+    reason:
+      read.kind === "read" && read.unavailable
+        ? "HQ is not answering right now."
+        : receipt?.kind === "retry" || receipt?.kind === "unanswered"
+          ? (receipt.reason ?? "HQ did not confirm the request.")
+          : reason,
+  };
+}
 
 /** A verb's last press on a change: on its way, its operation once recorded, the change as pressed. */
 interface ChangePress {

@@ -146,6 +146,7 @@ function mateOf(
     ...(mate.birthId === undefined ? {} : { birthId: mate.birthId }),
     ...(mate.importProcessId === undefined ? {} : { importProcessId: mate.importProcessId }),
     ...(mate.automated === undefined ? {} : { automated: mate.automated }),
+    ...(mate.preview === undefined ? {} : { preview: mate.preview }),
     ...(mate.task === undefined ? {} : { task: mate.task }),
     ...(mate.taken === undefined ? {} : { taken: mate.taken }),
     // Who last signed each of its agents in, as HQ's record keeps it (`Mine` without an owner).

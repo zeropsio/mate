@@ -289,6 +289,7 @@ export function forgottenOnRelease(scope: ScopeKey): boolean {
   const listing = bySuffix.get(scope.split(":")[2] ?? "");
   if (listing?.detail !== null || listing.spec.scope.demand !== "detail") return false;
   const { spec } = listing;
+  if (spec.scope.released === "forgotten") return true;
   return (
     spec.scope.released !== "kept" && (spec.sampled === undefined || spec.sampled.freshMs === 0)
   );

@@ -70,6 +70,8 @@ type FlowWrites = Pick<
   | "mergeReviewedChange"
   | "askVersionMerge"
   | "takeBackVersionMergeAsk"
+  | "closeReviewedChange"
+  | "handDraftAuthor"
 > & {
   readonly release: (
     ...input: Parameters<HqApi["release"]>
@@ -324,6 +326,28 @@ function changePress(
     case "take-back-version-merge-ask":
       return result(() =>
         api.takeBackVersionMergeAsk(link, { requestId, expectedVersion: intent.expectedVersion }),
+      );
+    case "close-reviewed-change":
+      return result(() =>
+        api.closeReviewedChange(
+          link,
+          "expectedVersion" in intent
+            ? { requestId, expectedVersion: intent.expectedVersion }
+            : {
+                requestId,
+                expectedHead: intent.expectedHead,
+                ...(intent.expectedText === undefined ? {} : { expectedText: intent.expectedText }),
+              },
+        ),
+      );
+    case "hand-draft-author":
+      return result(() =>
+        api.handDraftAuthor(link, {
+          requestId,
+          expectedHead: intent.expectedHead,
+          expectedText: intent.expectedText,
+          userId: intent.userId,
+        }),
       );
   }
 }

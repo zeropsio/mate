@@ -191,3 +191,8 @@ next: ZV227
 - ZV+5 — The composer shows HQ's visible standing for each change and clears the strip when HQ gives no standing; breaks: a working draft or last account's row stays on screen
 - ZV+6 — A ready draft keeps its Review while the same Mate writes another branch; breaks: the ready draft vanishes until its Mate rests
 - ZV+7 — Theo's two drafts keep their own buttons and Review all appears only once both ask; breaks: one draft waiting for a stage produces Review all
+- ZV+5 — The review keeps the standing, versions and ordered presses HQ answered for its reader; breaks: a colleague sees Merge or a conflicted version appears ready.
+- ZV+6 — A reviewed version keeps the title and description it was accepted with after its draft moves; breaks: a version reads the unaccepted description.
+- ZV+7 — HQ's missing-change answer exposes neither a private draft nor a press; breaks: a colleague opens or accepts another person's draft by link.
+- ZV+8 — A stale revision press shows the moved refusal and an acknowledgement rereads HQ; breaks: the sheet shows acceptance before HQ accepts a version.
+- ZV+9 — Review opens the selected version with no write intent; breaks: opening the sheet starts a build or opens the working draft.

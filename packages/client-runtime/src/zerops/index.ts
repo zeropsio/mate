@@ -397,9 +397,13 @@ export {
   changeActOf,
   changeActStands,
   changeActWords,
+  changeReviewActions,
+  changeReviewReceipt,
+  reviewChangeVersion,
   type ChangeAct,
   type ChangeFacts,
   type ChangeVerbRead,
+  type ReviewAction,
 } from "./changeAct.ts";
 export {
   ASKED,

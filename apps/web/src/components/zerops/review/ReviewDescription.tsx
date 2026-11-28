@@ -46,7 +46,7 @@ import {
   reviewDescription,
   reviewPictureBox,
 } from "./ZeropsReview.logic";
-import { ReviewSection, ReviewSkeleton } from "./ZeropsReviewSurface";
+import { ReviewSection, ReviewSkeleton, type ReviewFoldState } from "./ZeropsReviewSurface";
 
 /** The section's label, unless the description heads a part of its own with it. */
 const WHAT_IT_DOES = "What it does";
@@ -67,6 +67,7 @@ export function ReviewDescription({
   hqAddress,
   pictures,
   onOpenRun,
+  fold,
 }: {
   /** Where a file it names opens; absent, such a file opens nothing. */
   readonly code?: ChangeCodeAt | undefined;
@@ -80,6 +81,7 @@ export function ReviewDescription({
   readonly pictures: ChangePictureSource | undefined;
   /** Opens the run that made it, where one is known. */
   readonly onOpenRun: (() => void) | undefined;
+  readonly fold?: ReviewFoldState | undefined;
 }) {
   // Words once shown stay while the change is read again (a merge reads it anew): the description
   // never gives its place back to a skeleton.
@@ -107,7 +109,7 @@ export function ReviewDescription({
           setLeaving(false);
         }}
       >
-        <ReviewSection title={WHAT_IT_DOES}>
+        <ReviewSection fold={fold} title={fold === undefined ? WHAT_IT_DOES : "Description"}>
           <Card size="sm" variant="inset">
             <ReviewSkeleton lines={2} />
           </Card>
@@ -122,9 +124,12 @@ export function ReviewDescription({
           <InlineButton onClick={onOpenRun}>The run that made it</InlineButton>
         )
       }
-      title={WHAT_IT_DOES}
+      fold={fold}
+      title={fold === undefined ? WHAT_IT_DOES : "Description"}
       // Its own heading says it: the label does not say it twice.
-      titleShown={shown.kind !== "body" || !descriptionHeads(shown.text, WHAT_IT_DOES)}
+      titleShown={
+        fold !== undefined || shown.kind !== "body" || !descriptionHeads(shown.text, WHAT_IT_DOES)
+      }
     >
       <Card size="sm" variant="inset">
         {shown.kind === "body" ? (

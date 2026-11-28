@@ -13,7 +13,13 @@ declare module "../model.ts" {
 export const hqChangeMetadataFamily: FamilySpec<"hqChangeMetadata"> = {
   family: "hqChangeMetadata",
   authority: "hq",
-  scope: { source: "hq", suffix: "hq-change-metadata", leaving: "removed", demand: "detail" },
+  scope: {
+    source: "hq",
+    suffix: "hq-change-metadata",
+    leaving: "removed",
+    demand: "detail",
+    released: "forgotten",
+  },
   sampled: {
     path: ({ ownerId }) => {
       const request = changeReadRequest(ownerId);
