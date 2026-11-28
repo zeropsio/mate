@@ -17,7 +17,7 @@ import {
 } from "@t3tools/client-runtime/zerops/partLook";
 import { repoUrl, type HqChange, type ChangeMetadataResponse } from "@t3tools/shared/hqChanges";
 import { useRouter } from "@tanstack/react-router";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "~/components/ui/alert";
 import { Button, InlineButton } from "~/components/ui/button";
@@ -30,7 +30,7 @@ import { changeSeenKey, markChangeSeen } from "~/zerops/changeSeen";
 import { useOpenDraft } from "~/zerops/openInMatePanel";
 import { useAppsEnvironments } from "~/zerops/projectFlows";
 import { reviewTargetKey, useReviewQueue, type ReviewTarget } from "~/zerops/review";
-import { reviewQueueView } from "~/zerops/reviewQueue.logic";
+import { queuedKey, reviewQueueAfterPress, reviewQueueView } from "~/zerops/reviewQueue.logic";
 import { useChangeDiscussion, type ChangeDiscussion } from "~/zerops/useChangeDiscussion";
 import { useChangeOffers } from "~/zerops/useChangeOffers";
 import { useNowMs } from "~/zerops/useNowMs";
@@ -71,6 +71,7 @@ import {
 
 type ChangeTarget = Extract<ReviewTarget, { readonly kind: "change" }>;
 type WriteAction = Extract<ReviewAction, { readonly write: unknown }>;
+const QUEUE_BEAT_MS = 1200;
 
 interface ChangeReviewProps {
   readonly target: ChangeTarget;
@@ -96,7 +97,7 @@ function LinkedChangeReview({ target, frame = "dialog", ...props }: ChangeReview
   const [version, setVersion] = useState<number | undefined>();
   const [cursor, setCursor] = useState<string | undefined>();
   const link = { appId: target.groupId, repo: target.repository, number: target.number };
-  const { read, readAgain, mateTier } = useChangeReviewRead(link, version);
+  const { read, readAgain, mateTier, appChanges } = useChangeReviewRead(link, version);
   const operation = useChangeReviewPress(read, readAgain);
   useReviewHold(read.kind === "reading");
   const select = (action: Extract<ReviewAction, { press: "review" }>) => {
@@ -133,6 +134,7 @@ function LinkedChangeReview({ target, frame = "dialog", ...props }: ChangeReview
   return (
     <AdmittedChangeReview
       {...props}
+      appChanges={appChanges}
       cursor={cursor}
       detail={read.detail}
       frame={frame}
@@ -149,6 +151,7 @@ function LinkedChangeReview({ target, frame = "dialog", ...props }: ChangeReview
 }
 
 function AdmittedChangeReview({
+  appChanges,
   cursor,
   detail,
   frame,
@@ -161,6 +164,7 @@ function AdmittedChangeReview({
   version,
   ...props
 }: ChangeReviewProps & {
+  readonly appChanges: ReadonlyArray<HqChange> | undefined;
   readonly detail: ChangeMetadataResponse;
   readonly frame: ReviewFrame;
   readonly mateTier: string | undefined;
@@ -256,7 +260,11 @@ function AdmittedChangeReview({
   const ref = look.version?.headRef ?? look.head ?? undefined;
   const files = useReviewFiles(detail, look);
   const readout = files.readout;
-  const diffs = useZeropsChangeFileDiffs({ ...link, base: readout.diffBase, head: ref });
+  const diffs = useZeropsChangeFileDiffs({
+    ...link,
+    base: readout.diffBase,
+    head: look.head ?? undefined,
+  });
   const commits = useZeropsChangeCommits(
     commitsFold.open && review.commits === null
       ? { link, head: look.head ?? undefined, version: look.version?.number, main: undefined }
@@ -291,7 +299,48 @@ function AdmittedChangeReview({
   } as const;
   const reviewQueue = useReviewQueue();
   const queue = frame === "dialog" ? reviewQueue : null;
-  const queueView = queue === null ? undefined : reviewQueueView(queue.queue, undefined);
+  const reviewingTogether = queue !== null;
+  const open = useMemo(
+    () =>
+      !reviewingTogether || appChanges === undefined
+        ? undefined
+        : new Set(
+            appChanges.flatMap((entry) =>
+              entry.state === "open"
+                ? [queuedKey({ repository: entry.repo, number: entry.number })]
+                : [],
+            ),
+          ),
+    [appChanges, reviewingTogether],
+  );
+  const acknowledged = operation.acknowledged?.write;
+  const confirmed =
+    acknowledged?.kind === "merge-reviewed-change" &&
+    change.standing?.change?.kind === "merged" &&
+    ("expectedVersion" in acknowledged
+      ? change.acceptedVersion?.number === acknowledged.expectedVersion
+      : change.landedHead === acknowledged.expectedHead)
+      ? "merged"
+      : acknowledged?.kind === "ask-version-merge" &&
+          change.acceptedVersion?.number === acknowledged.expectedVersion &&
+          change.asked?.userId === acknowledged.userId
+        ? "asked"
+        : undefined;
+  const recorded = queue?.queue.done.has(queuedKey(target)) === true;
+  const markDone = queue?.pressed;
+  useEffect(() => {
+    if (!recorded && confirmed !== undefined) markDone?.(target, confirmed);
+  }, [confirmed, markDone, recorded, target]);
+
+  const next = queue === null ? undefined : reviewQueueAfterPress(queue.queue, open);
+  const go = queue?.go;
+  useEffect(() => {
+    if (go === undefined || next === undefined || operation.changing) return;
+    // Keep the confirmed answer visible for the queue's usual beat before changing sheets.
+    const timer = setTimeout(() => go(next), QUEUE_BEAT_MS);
+    return () => clearTimeout(timer);
+  }, [go, next, operation.changing]);
+  const queueView = queue === null ? undefined : reviewQueueView(queue.queue, open);
   const queueLine =
     queue === null || queueView === undefined
       ? undefined
