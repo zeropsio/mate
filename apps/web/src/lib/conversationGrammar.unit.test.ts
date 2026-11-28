@@ -1,5 +1,6 @@
 import { expect, it } from "vite-plus/test";
 import {
+  askedQuestionStanding,
   drawsNothing,
   foldContinuations,
   foldRepeatedFailures,
@@ -96,5 +97,23 @@ it("WL+4: The same failure one right after another stands once, saying how many 
   ).toEqual([
     { index: 0, times: 4, last: 3 },
     { index: 7, times: 2, last: 8 },
+  ]);
+});
+
+// witness: apps/web/src/lib/conversationGrammar.ts | return live ? { kind: "waiting" } : { kind: "unanswered" }; → return { kind: "waiting" };
+it("WL+5: A question the Mate asked is answered once its request resolves with words, asked again when the same question follows it, waiting while its run goes on, and else left unanswered; breaks: a question its stopped run never got answered still offers Answer, or an answered one reads as waiting", () => {
+  const asked = { requestId: "q1", question: "Which domain should production use?" };
+  const answer = { requestId: "q1", answer: "shop.example.com" };
+  const again = { requestId: "q2", question: asked.question };
+  expect([
+    askedQuestionStanding([asked, {}, answer], 0, false),
+    askedQuestionStanding([asked, again], 0, true),
+    askedQuestionStanding([asked, {}], 0, true),
+    askedQuestionStanding([asked, {}], 0, false),
+  ]).toEqual([
+    { kind: "answered", answer: "shop.example.com", by: null },
+    { kind: "asked-again" },
+    { kind: "waiting" },
+    { kind: "unanswered" },
   ]);
 });

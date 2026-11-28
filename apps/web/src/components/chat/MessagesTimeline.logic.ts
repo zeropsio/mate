@@ -37,6 +37,8 @@ import {
 } from "@t3tools/contracts";
 
 import {
+  askedQuestionStanding,
+  type AskedQuestionStanding,
   drawsNothing,
   foldContinuations,
   foldRepeatedFailures,
@@ -746,6 +748,14 @@ type MessagesTimelineRowBody =
       /** HQ's id of the task the card is of; `null`: the conversation's own (an older server's). */
       taskId: string | null;
     }
+  /** Where a task's chapter ends: its line says how the task ended, once it has. */
+  | {
+      kind: "task-end";
+      id: string;
+      createdAt: string;
+      source: MateTaskSource;
+      taskId: string | null;
+    }
   /** A line the crew engine drew across a crewmate's chat (`crew.seam`), `words` its words. */
   | { kind: "crew-seam"; id: string; createdAt: string; seam: CrewSeam; words: string }
   | {
@@ -1004,6 +1014,12 @@ export type RecordItem =
       readonly key: string;
       readonly at: string;
       readonly questions: ReadonlyArray<string>;
+      /** The run's request: what the question above the composer names. */
+      readonly askId: string;
+      /** The first question's choices, in order. */
+      readonly options: ReadonlyArray<string>;
+      /** What became of it (`askedQuestionStanding`): its card says it, a line once told. */
+      readonly standing: AskedQuestionStanding;
     }
   /** Its words to the person on the way, in full. */
   | {
@@ -1978,6 +1994,8 @@ function stretchRecord(input: {
   // the whole run's: a message sent into it must not move them into the
   // record's middle.
   const runLive = input.until === null;
+  // The questions this record drew as cards, by their request: their answers are the cards' to say.
+  const askedHere = new Set<string>();
   const incidentsByKey = new Map(
     (runLive ? [] : stretchIncidents(stretch)).map((incident) => [incident.key, incident] as const),
   );
@@ -2241,7 +2259,35 @@ function stretchRecord(input: {
             .map((question) => (question.question || question.header).trim())
             .filter((question) => question.length > 0);
           if (questions.length > 0) {
-            push({ kind: "question", key: `question:${entry.id}`, at: entry.createdAt, questions });
+            const records = stretch.entries.map((candidate) =>
+              candidate.kind !== "work"
+                ? {}
+                : {
+                    requestId: candidate.entry.inputRequestId,
+                    question: candidate.entry.inputQuestions?.[0]?.question,
+                    answer:
+                      candidate.entry.inputAnswers === undefined
+                        ? undefined
+                        : candidate.entry.inputAnswers
+                            .map((given) => answerWords(given.answer))
+                            .join(" · "),
+                  },
+            );
+            const standing = askedQuestionStanding(
+              records,
+              stretch.entries.indexOf(entry),
+              runLive,
+            );
+            if (work.inputRequestId !== undefined) askedHere.add(work.inputRequestId);
+            push({
+              kind: "question",
+              key: `question:${entry.id}`,
+              at: entry.createdAt,
+              questions,
+              askId: work.inputRequestId ?? entry.id,
+              options: work.inputQuestions[0]?.options ?? [],
+              standing,
+            });
           }
           break;
         }
@@ -2274,7 +2320,9 @@ function stretchRecord(input: {
             push({ kind: "error", key: `error:${entry.id}`, at: entry.createdAt, entry: work });
           }
         } else if (work.inputAnswers !== undefined) {
-          // The person's answer, in their words, under the question it answers.
+          // A question's card says its answer once told; an answer to none drawn here stands as
+          // the person's words.
+          if (work.inputRequestId !== undefined && askedHere.has(work.inputRequestId)) break;
           push({
             kind: "person",
             key: `person:${entry.id}`,
@@ -2744,6 +2792,29 @@ function foldContinuationRows(
     }
   }
   return drops;
+}
+
+/** Where each task's chapter ends (before the next heading, else at `end`), and its end row. */
+function taskChapterEnds(
+  rows: ReadonlyArray<MessagesTimelineRow>,
+  end: number,
+): ReadonlyArray<{ readonly at: number; readonly row: MessagesTimelineRow }> {
+  const headings = rows.flatMap((row, index) =>
+    row.kind === "task-ask" && index < end ? [{ row, index }] : [],
+  );
+  return headings.map(({ row }, at) => {
+    const next = headings[at + 1]?.index ?? end;
+    return {
+      at: next,
+      row: {
+        kind: "task-end",
+        id: `task-end:${row.id}`,
+        createdAt: rows[next - 1]?.createdAt ?? row.createdAt,
+        source: row.source,
+        taskId: row.taskId,
+      },
+    };
+  });
 }
 
 /**
@@ -4123,6 +4194,8 @@ export function deriveMessagesTimelineRows(input: {
     emitTurn(turn);
   }
 
+  // Where the conversation's own rows end and what stands under its last turn begins.
+  let emittedEnd = rows.length;
   // Work that outlived its run is that run's card's to say, waiting on it; only work no run waits
   // on stands at the bottom on its own. An engine Mate's cards are done once their runs are: what
   // they left running stands at the bottom, under the last answer, until the turn it is due opens
@@ -4223,7 +4296,17 @@ export function deriveMessagesTimelineRows(input: {
     for (const [at, [start, end]] of cardRanges.entries()) {
       cardRanges[at] = [start - before(start), end - before(end)];
     }
+    emittedEnd -= before(emittedEnd);
     for (const index of [...drops].toSorted((a, b) => b - a)) rows.splice(index, 1);
+  }
+  // Each task's chapter ends where the next task's heading begins, or where the conversation's own
+  // rows end: its end line stands there once the task has ended (`TaskChapterEnd`).
+  const ends = taskChapterEnds(rows, emittedEnd);
+  for (const { at, row } of ends.toReversed()) {
+    rows.splice(at, 0, row);
+    for (const [index, [start, end]] of cardRanges.entries()) {
+      cardRanges[index] = [start >= at ? start + 1 : start, end > at ? end + 1 : end];
+    }
   }
   const cards = new Map<number, CardSlice>();
   const whole = new Set<number>();

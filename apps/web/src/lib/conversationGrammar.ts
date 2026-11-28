@@ -118,3 +118,40 @@ export function foldRepeatedFailures(
   }
   return runs.filter((run) => run.times > 1);
 }
+
+/** What became of a question a Mate asked with its question tool, as its run's records say. */
+export type AskedQuestionStanding =
+  | { readonly kind: "waiting" }
+  | { readonly kind: "answered"; readonly answer: string; readonly by: string | null }
+  | { readonly kind: "asked-again" }
+  | { readonly kind: "unanswered" };
+
+/**
+ * Where the question asked at `at` stands among its run's records, in order: answered once its
+ * request resolves with words; asked again when the same question is asked after it; waiting while
+ * the run goes on; else its run ended with nobody answering.
+ */
+export function askedQuestionStanding(
+  records: ReadonlyArray<{
+    readonly requestId?: string | undefined;
+    readonly question?: string | undefined;
+    readonly answer?: string | undefined;
+  }>,
+  at: number,
+  live: boolean,
+): AskedQuestionStanding {
+  const asked = records[at];
+  if (asked === undefined) return { kind: "unanswered" };
+  const later = records.slice(at + 1);
+  const answered = later.find(
+    (record) =>
+      record.requestId !== undefined &&
+      record.requestId === asked.requestId &&
+      record.answer !== undefined,
+  );
+  if (answered?.answer !== undefined)
+    return { kind: "answered", answer: answered.answer, by: null };
+  if (later.some((record) => record.question !== undefined && record.question === asked.question))
+    return { kind: "asked-again" };
+  return live ? { kind: "waiting" } : { kind: "unanswered" };
+}

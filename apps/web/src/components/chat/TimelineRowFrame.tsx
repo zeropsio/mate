@@ -42,7 +42,7 @@ import { TimelineRowCtx } from "./timelineContext";
 import { PauseBlock, StandUpAskLine } from "./ConversationRows";
 import { PersonaAsk } from "../persona/PersonaAsk";
 import { CrewSeamActivity } from "../zerops/crew/CrewTaskCard";
-import { MateTaskMessageRow } from "../zerops/MateTaskCard";
+import { MateTaskMessageRow, TaskChapterEnd } from "../zerops/MateTaskCard";
 import { MateAnswerWait, MateMessageRow, PanelMessageRow } from "../zerops/MateMessageRow";
 
 /**
@@ -62,7 +62,7 @@ const GAP_CLASS: Record<RowGap, string> = {
   part: "pt-6",
   "part-words": "pt-5.25",
   speaker: "pt-3",
-  "speaker-words": "",
+  "speaker-words": "pt-1.5",
   turn: "pt-12 sm:pt-16",
   "turn-after-words": "pt-4.25 sm:pt-8.25",
   "turn-after-words-folded": "pt-2",
@@ -352,6 +352,14 @@ function TimelineRowBody({ row }: { row: TimelineRow }) {
       {row.kind === "crew-card" ? <CrewCardTimelineRow row={row} /> : null}
       {/* A task opens its conversation as its card; what is said of it after its Mate took it
           follows as its authors'. Its brief draws no row. */}
+      {row.kind === "task-end" && ctx.threadRef !== null ? (
+        <TaskChapterEnd
+          conversationId={ctx.threadRef.threadId}
+          environmentId={ctx.threadRef.environmentId}
+          task={row.source}
+          taskId={row.taskId}
+        />
+      ) : null}
       {row.kind === "task-ask" ? (
         <TaskCardTimelineRow source={row.source} taskId={row.taskId} text={row.text} />
       ) : null}
