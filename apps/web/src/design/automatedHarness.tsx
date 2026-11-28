@@ -28,7 +28,6 @@ import {
   createMemoryHistory,
   createRootRoute,
   createRouter,
-  Link,
   RouterProvider,
 } from "@tanstack/react-router";
 import { StrictMode, type ReactNode } from "react";
@@ -52,7 +51,6 @@ import {
   MateTaskMessageRowView,
   TaskQuestionView,
 } from "~/components/zerops/MateTaskCard";
-import { Button } from "~/components/ui/button";
 import { taskMessageOrigin } from "~/components/zerops/mateTaskMessage.logic";
 import { MateFace } from "~/components/zerops/primitives";
 import { changeReviewItem, HeaderReviewDoor } from "~/components/zerops/SidebarProjectReview";
@@ -474,23 +472,10 @@ function Harness() {
             />
             {/* The Mate asking, while its task waits on the answer. */}
             <TaskQuestionView
-              answer={
-                <Button
-                  render={
-                    <Link
-                      params={{ groupId: "tea-shop" }}
-                      search={{ task: "task-31" }}
-                      to="/group/$groupId/board"
-                    />
-                  }
-                  size="sm"
-                  variant="secondary"
-                >
-                  Answer on the Board
-                </Button>
-              }
+              board={{ groupId: "tea-shop", taskId: "task-31" }}
               mateName="Raya"
               question="Which number do you prefer, 1 or 2?"
+              status="waiting"
             />
             <MateTaskMessageRowView
               message={IDA_COMMENT}

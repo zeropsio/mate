@@ -27,7 +27,7 @@ import {
   WebhookIcon,
 } from "lucide-react";
 import { Link } from "@tanstack/react-router";
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 
 import {
   pullRequestName,
@@ -65,6 +65,8 @@ import { Button, InlineButton } from "../ui/button";
 import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "../ui/menu";
 import { Separator } from "../ui/separator";
 import { Card } from "~/components/ui/card";
+import { AskCard, AskFooter } from "../ask/AskCard";
+import { type AskState, askKeyOf } from "../ask/ask.logic";
 import { Text } from "~/components/ui/text";
 
 /** "acme/tea-shop#12 · opened by nova-dev": where the task came from, and whose it is. */
@@ -568,80 +570,129 @@ export function TaskChapterView({
 }
 
 /**
- * An automated Mate's question to a person, its agent's last `QUESTION:` line (`taskQuestionOf`):
- * the Mate asking, in the wash of what waits on a person, and while the task still waits on it
- * the way to answer it (`answer`, `TaskQuestionAnswer`).
+ * An automated Mate's question to a person, its agent's last `QUESTION:` line (`taskQuestionOf`),
+ * as the one card of an ask: "Raya asks", the question, and while the task still waits on it,
+ * Answer on the Board. Once the task no longer waits, the card is a line where it stood: answered,
+ * the answer itself said by whoever gave it where they gave it (`MateTaskMessageRow`), or ended.
+ * `live` is the task the conversation works now, for the latest turn's question; an earlier
+ * turn's question is told.
  */
-export function TaskQuestionView({
+export function TaskQuestionCard({
   mateName,
   question,
-  answer = null,
+  live,
 }: {
   readonly mateName: string;
   readonly question: string;
-  readonly answer?: ReactNode;
+  readonly live: {
+    readonly task: MateTaskSource;
+    readonly taskId: string | null;
+    readonly environmentId: EnvironmentId;
+    readonly conversationId: string;
+  } | null;
 }) {
-  return (
-    <Card
-      data-zerops-surface="mate-task-question"
-      render={<section />}
-      tone="attention"
-      variant="wash"
-    >
-      <div className="flex flex-col items-start gap-1 px-3.75 py-3 max-sm:px-2.75">
-        <Text render={<h3 />} variant="heading">
-          {mateName} asks
-        </Text>
-        <p className="min-w-0 text-prose break-words whitespace-pre-wrap text-foreground">
-          {question}
-        </p>
-        {answer === null ? null : <div className="mt-2">{answer}</div>}
-      </div>
-    </Card>
-  );
+  if (live === null)
+    return <TaskQuestionView mateName={mateName} question={question} status="answered" />;
+  return <LiveTaskQuestion {...live} mateName={mateName} question={question} />;
 }
 
-/**
- * Answer on the Board, for the question of the task the conversation works now, while that task
- * waits on it: its room held while where it stands is read, gone once it is known not to wait.
- */
-export function TaskQuestionAnswer({
+function LiveTaskQuestion({
+  mateName,
+  question,
   task,
   taskId,
   environmentId,
   conversationId,
 }: {
+  readonly mateName: string;
+  readonly question: string;
   readonly task: MateTaskSource;
   readonly taskId: string | null;
   readonly environmentId: EnvironmentId;
   readonly conversationId: string;
 }) {
   const { session, appId } = useTaskSession(task, environmentId, conversationId, taskId);
-  const reading = session.status === null;
-  if (!reading && session.status !== "waiting") return null;
-  const taskOnBoard = session.taskId;
-  if (reading || appId === null || taskOnBoard === null)
-    return (
-      <span aria-hidden="true" className="invisible" inert>
-        <Button render={<span />} size="sm" variant="secondary">
-          Answer on the Board
-        </Button>
-      </span>
-    );
+  const { status } = session;
   return (
-    <Button
-      render={
-        <Link
-          params={{ groupId: appId }}
-          search={{ task: taskOnBoard }}
-          to="/group/$groupId/board"
+    <TaskQuestionView
+      board={
+        appId === null || session.taskId === null
+          ? null
+          : { groupId: appId, taskId: session.taskId }
+      }
+      mateName={mateName}
+      question={question}
+      status={
+        status === null || status === "waiting"
+          ? "waiting"
+          : status === "failed" || status === "stopped"
+            ? "ended"
+            : "answered"
+      }
+    />
+  );
+}
+
+export function TaskQuestionView({
+  mateName,
+  question,
+  status,
+  board = null,
+}: {
+  readonly mateName: string;
+  readonly question: string;
+  /** `waiting` while its task waits on the answer (or that is read); then answered, or ended. */
+  readonly status: "waiting" | "answered" | "ended";
+  /** Where its task's panel opens on the Board, to answer there; `null` while not known. */
+  readonly board?: TaskOnBoard | null;
+}) {
+  const state: AskState =
+    status === "waiting"
+      ? { kind: "waiting" }
+      : status === "answered"
+        ? { kind: "done", words: "Answered", told: null }
+        : { kind: "replaced", words: "Its task ended unanswered" };
+  return (
+    <AskCard
+      askId={`task-question:${askKeyOf(question)}`}
+      density="full"
+      footer={
+        <AskFooter
+          also={
+            status !== "waiting" ? undefined : board === null ? (
+              // Its room is held while where its task stands is read.
+              <span aria-hidden="true" className="invisible" inert>
+                <Button render={<span />} size="sm" variant="primary">
+                  Answer on the Board
+                </Button>
+              </span>
+            ) : (
+              <Button
+                render={
+                  <Link
+                    params={{ groupId: board.groupId }}
+                    search={{ task: board.taskId }}
+                    to="/group/$groupId/board"
+                  />
+                }
+                size="sm"
+                variant="primary"
+              >
+                Answer on the Board
+              </Button>
+            )
+          }
+          density="full"
+          state={state}
         />
       }
-      size="sm"
-      variant="secondary"
-    >
-      Answer on the Board
-    </Button>
+      kind="question"
+      label={`${mateName} asks`}
+      state={state.kind}
+      subject={question}
+      title={question}
+      where={null}
+    />
   );
 }
 

@@ -33,7 +33,7 @@ import { useEngineLiveMessage } from "./useEngineLiveMessage";
 import { formatChatTimestampTooltip, formatDayAwareTimestamp } from "../../timestampFormat";
 import { TimelineRowActivityCtx, TimelineRowCtx } from "./timelineContext";
 import { TEXT_EDGE_OUT } from "./runTray";
-import { TaskQuestionAnswer, TaskQuestionView } from "../zerops/MateTaskCard";
+import { TaskQuestionCard } from "../zerops/MateTaskCard";
 import type { ConversationTask } from "~/zerops/automatedMate.logic";
 import { taskQuestionOf } from "@t3tools/shared/taskQuestion";
 import type { TurnId } from "@t3tools/contracts";
@@ -502,16 +502,16 @@ function TaskQuestion({
   const latest = turnId !== null && turnId === latestTurnId && ctx.threadRef !== null;
   return (
     <div className={cn(TEXT_EDGE_OUT, alone ? "mt-0.75" : "mt-5.25", "pb-0.75")}>
-      <TaskQuestionView
-        answer={
-          !latest || ctx.threadRef === null ? null : (
-            <TaskQuestionAnswer
-              conversationId={ctx.threadRef.threadId}
-              environmentId={ctx.threadRef.environmentId}
-              task={task.source}
-              taskId={task.taskId}
-            />
-          )
+      <TaskQuestionCard
+        live={
+          !latest || ctx.threadRef === null
+            ? null
+            : {
+                task: task.source,
+                taskId: task.taskId,
+                environmentId: ctx.threadRef.environmentId,
+                conversationId: ctx.threadRef.threadId,
+              }
         }
         mateName={ctx.speaker.name}
         question={question}
