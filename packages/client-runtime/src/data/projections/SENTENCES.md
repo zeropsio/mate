@@ -1,4 +1,4 @@
-next: PJ170
+next: PJ171
 
 - PJ164 — An HQ stop names the deploy token ids HQ sent and what the person does next, whatever its code; breaks: a person is not told which token to delete, or reads a known HQ code
 - PJ1 — An organization whose balance is below zero is out of credit
@@ -152,3 +152,4 @@ next: PJ170
 - PJ167 — A task's brief stands in the story where its run took it, under the turn before's end, and nowhere while it waits; a person's own message stands where it was sent, steered or queued; breaks: a second task's brief is drawn inside the first task's run, or a message sent while the Mate works leaves the work it joined
 - PJ168 — A message whose own run started waits no more though its delivery still says queued: it stands where its run started, never as waiting; breaks: a Board brief into an idle Mate stands as next under its own run's card, then jumps above it
 - PJ169 — A kept-code answer waits once recorded, offers another answer with the reason when unsent, and stays closed to another answer when unconfirmed; breaks: Delete code can be sent again while HQ might be taking it, or an unsent answer cannot be retried
+- PJ170 — A conversation's row overlaid on its thread keeps whose words its subject is: a task's brief named by its title, another Mate's message, or the person's own; breaks: a Mate's menu row followed off its own socket reads "You: <task>" or "You: <Mate>: …"

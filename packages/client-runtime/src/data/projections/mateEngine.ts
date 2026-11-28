@@ -44,6 +44,7 @@ import {
   type ThreadCrewOrigin,
   type RunRecord,
   isCardAsk,
+  type ThreadMessagePreview,
 } from "@t3tools/contracts";
 import { agentNameOf } from "@t3tools/shared/threadStatus";
 import * as DateTime from "effect/DateTime";
@@ -1878,8 +1879,18 @@ const rowWords = (
 > | null => {
   if (row.subject === null && row.snippet === null) return null;
   const createdAt = iso(rowRunAt(row));
+  // Whose words the subject is goes with it: a task's title, or another Mate's message.
+  const from: ThreadMessagePreview["from"] =
+    row.subjectTask === true ? "task" : row.subjectFrom === undefined ? undefined : "mate";
   const asked =
-    row.subject === null ? null : { role: "user" as const, text: row.subject, createdAt };
+    row.subject === null
+      ? null
+      : {
+          role: "user" as const,
+          text: row.subject,
+          createdAt,
+          ...(from === undefined ? {} : { from }),
+        };
   return {
     latestUserMessageAt: asked === null ? null : createdAt,
     latestUserMessagePreview: asked,

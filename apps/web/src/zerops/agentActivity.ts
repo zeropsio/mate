@@ -99,7 +99,10 @@ export type AgentActivityThread = Pick<
     OrchestrationLatestTurn,
     "turnId" | "state" | "requestedAt" | "startedAt" | "completedAt"
   > | null;
-  readonly latestUserMessagePreview?: { readonly text: string } | null | undefined;
+  readonly latestUserMessagePreview?:
+    | Pick<ThreadMessagePreview, "text" | "from">
+    | null
+    | undefined;
   readonly latestMessagePreview?: Pick<ThreadMessagePreview, "role" | "text"> | null | undefined;
   readonly planProgress?: { readonly step: string } | null | undefined;
   readonly pendingQuestion?: string | null | undefined;
@@ -571,6 +574,9 @@ export function threadAgentActivity(
     threadKey: scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id)),
     ...(standUp ? { standUp: true as const } : {}),
     task: agentActivitySubject(thread, "idle"),
+    // Whose words its ask is, where its preview says they are not the person's.
+    ...(thread.latestUserMessagePreview?.from === "task" ? { askedByTask: true as const } : {}),
+    ...(thread.latestUserMessagePreview?.from === "mate" ? { askedByMate: true as const } : {}),
     ...(thread.latestUserMessageAt === null ? {} : { askedAt: thread.latestUserMessageAt }),
     ...agentActivityLiveStep(thread, resolved.kind),
     ...(agentActivityWaitsOnHelpers(thread, resolved.kind)

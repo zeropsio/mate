@@ -8,7 +8,11 @@ import {
   type ContainerMachine,
   type TargetKey,
 } from "@t3tools/client-runtime/zerops/environments";
-import { rowAgentActivity } from "../../zerops/agentActivity.ts";
+import {
+  rowAgentActivity,
+  threadAgentActivity,
+  type AgentActivityThread,
+} from "../../zerops/agentActivity.ts";
 import { mateRestartSaid } from "../../zerops/mateMoments.logic.ts";
 import {
   mateAsker,
@@ -202,6 +206,43 @@ it("MN168: A Mate's row whose latest ask is a task's brief names the task by its
     typed: askLineOf(rowOf({ subject: "Ship the fix" })),
   }).toEqual({
     brief: { kind: "ask", text: "Say how many entries there are", by: undefined, task: true },
+    typed: { kind: "ask", text: "Ship the fix", by: "You" },
+  });
+});
+
+// witness: apps/web/src/zerops/agentActivity.ts | ...(thread.latestUserMessagePreview?.from === "task" ? { askedByTask: true as const } : {}), → ...({}),
+it("MN169: A Mate's row read off the thread its page follows names a task's brief the same way, by its title after the Board's mark and nobody's name, and another Mate's message by that Mate alone; breaks: on the conversation's own page the row reads \"You: <task>\"", () => {
+  const thread = (from: "task" | "mate" | undefined, text: string) =>
+    ({
+      id: "main",
+      environmentId: "env-1",
+      title: text,
+      interactionMode: "default",
+      hasPendingApprovals: false,
+      hasPendingUserInput: false,
+      hasActionableProposedPlan: false,
+      session: null,
+      latestTurn: null,
+      latestUserMessageAt: "2026-11-28T20:00:00.000Z",
+      latestUserMessagePreview: { text, ...(from === undefined ? {} : { from }) },
+    }) as unknown as AgentActivityThread;
+  const askLineOf = (each: AgentActivityThread) =>
+    mateRowAskLine({
+      view: mateRowView(threadAgentActivity(each, undefined), "idle"),
+      signIn: undefined,
+      draft: undefined,
+      sent: undefined,
+      deleting: false,
+      read: true,
+      asker: mateAsker({ called: "Ana", isViewer: true }),
+    });
+  expect({
+    task: askLineOf(thread("task", "Say how many entries there are")),
+    mate: askLineOf(thread("mate", "Berry: The build is green")),
+    typed: askLineOf(thread(undefined, "Ship the fix")),
+  }).toEqual({
+    task: { kind: "ask", text: "Say how many entries there are", by: undefined, task: true },
+    mate: { kind: "ask", text: "Berry: The build is green", by: undefined },
     typed: { kind: "ask", text: "Ship the fix", by: "You" },
   });
 });

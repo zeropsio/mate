@@ -1,6 +1,6 @@
 import { expect, it } from "vite-plus/test";
 import * as Option from "effect/Option";
-import type { Item, Request, RunRecord } from "@t3tools/contracts";
+import type { ConversationRow, Item, Request, RunRecord } from "@t3tools/contracts";
 import {
   engineConversationId,
   engineConversationScopes,
@@ -355,4 +355,22 @@ it("PJ167: A task's brief stands in the story where its run took it, under the t
   for (const { item, storyAt } of cases) {
     expect(personStoryAt({ at: sent, ...item })).toBe(storyAt);
   }
+});
+
+// witness: packages/client-runtime/src/data/projections/mateEngine.ts | row.subjectTask === true ? "task" : row.subjectFrom === undefined ? undefined : "mate"; → undefined;
+it("PJ170: A conversation's row overlaid on its thread keeps whose words its subject is: a task's brief named by its title, another Mate's message, or the person's own; breaks: a Mate's menu row followed off its own socket reads \"You: <task>\" or \"You: <Mate>: …\"", () => {
+  const preview = (patch: Partial<ConversationRow>) =>
+    threadsOf(
+      overlayEngineShell(shellOf([]), [
+        engineRow(ENV, "thread-ada", { subject: "Say how many entries there are", ...patch }),
+      ]),
+    )[0]?.latestUserMessagePreview;
+  expect({
+    task: preview({ subjectTask: true })?.from,
+    mate: preview({
+      subject: "Berry: The build is green",
+      subjectFrom: { projectId: "p-berry", mateName: "Berry" },
+    })?.from,
+    typed: preview({})?.from,
+  }).toEqual({ task: "task", mate: "mate", typed: undefined });
 });
