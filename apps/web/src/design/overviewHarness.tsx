@@ -14,9 +14,7 @@
  * imports this module.
  */
 import {
-  REVIEW_LABEL,
-  standingPressLabel,
-  standingWaits,
+  flowStandingLine,
   type FlowPullRequest,
   type GroupFlow,
   type GroupFlowMate,
@@ -54,8 +52,7 @@ import { MateOwnerMark } from "~/components/zerops/MateOwnerMark";
 import { ownerMark } from "~/components/zerops/SidebarMateRow.logic";
 import { GitPullRequestIcon } from "lucide-react";
 import { CardMateLiftActions } from "~/components/zerops/projects/ProjectCards";
-import { rowStanding } from "~/components/zerops/system/ChangeRow.logic";
-import { changesReadyLine, MateCard } from "~/components/zerops/system/MateCard";
+import { MateCard } from "~/components/zerops/system/MateCard";
 import { PlaceDoors } from "~/components/zerops/place/PlaceDoors";
 import { MateRow, MateRowTime } from "~/components/zerops/system/MateRow";
 import { PageHeader } from "~/components/ui/page-header";
@@ -85,14 +82,11 @@ import {
   ZeropsProjectsFlow,
   type ProjectsFlowGroup,
 } from "~/components/zerops/projects/ZeropsProjectsFlow";
-import { ChangeStandingContext } from "~/zerops/useChangeStandingOf";
 import "../index.css";
 import { showHarnessPlaces } from "./placeSitesFixtures";
 import {
   CROWD_MATES,
   crowdTitle,
-  HARNESS_ASK,
-  HARNESS_STANDING,
   HARNESS_VIEWER,
   HarnessLineMine,
   harnessProjectPage,
@@ -307,19 +301,11 @@ const change = (number: number, title: string, mateProjectId: string): FlowPullR
   baseBranch: "main",
   line: `app #${String(number)}`,
   updatedAt: undefined,
+  ...standingLiterals.mergeableAuthor,
 });
 
 const inReview = (number: number, title: string, mateProjectId: string) => ({
   pull: change(number, title, mateProjectId),
-  blocked: null,
-  state: undefined,
-  review: false,
-});
-
-/** A change somebody asked the people who merge for (`HARNESS_ASK`). */
-const asked = (entry: ReturnType<typeof inReview>) => ({
-  ...entry,
-  pull: { ...entry.pull, mergeAsk: HARNESS_ASK },
 });
 
 const JUNO_ASKS = mate("juno", "Juno", "sky", {
@@ -454,10 +440,16 @@ const DEFAULT_PROJECTS: ReadonlyArray<Project> = [
     ],
     pullRequests: [
       inReview(51, "Gift cards at checkout", "raya-t"),
-      // `?viewer=limited|asked`: Dana L. asked the people who merge here for this one.
-      HARNESS_STANDING === null
-        ? inReview(52, "Tea of the month banner", "vale-t")
-        : asked(inReview(52, "Tea of the month banner", "vale-t")),
+      {
+        pull: {
+          ...change(52, "Tea of the month banner", "vale-t"),
+          ...(HARNESS_VIEWER === "limited"
+            ? { ...standingLiterals.mergeableAuthorHasAsked, asked: { userId: "ada", at: ago(25) } }
+            : HARNESS_VIEWER === "asked"
+              ? { ...standingLiterals.mergeableMergerAsked, asked: { userId: "ada", at: ago(25) } }
+              : standingLiterals.mergeableAuthor),
+        },
+      },
     ],
     production: {
       kind: "ready-to-release",
@@ -1525,35 +1517,38 @@ function HarnessPage() {
                   />
                 )}
                 renderMate={(entry, options) => {
-                  // Whose press its change waits for, as `OverviewCardMate` reads it.
-                  const stands =
-                    options.review === undefined || HARNESS_STANDING === null
+                  const row =
+                    options.review === undefined
                       ? undefined
-                      : HARNESS_STANDING(PAGE ?? "tea", options.review);
-                  const press =
-                    options.review === undefined ? undefined : rowStanding(options.review, stands);
+                      : flowStandingLine(options.review, {
+                          mateName: entry.name,
+                          userId: HARNESS_VIEWER === "asked" ? "ada" : "dana",
+                          person: (id) =>
+                            id === "ada" ? "Ada K." : id === "dana" ? "Dana L." : undefined,
+                          clock: (at) => at,
+                        });
                   const read = cardMateReading({
                     view: entry.view,
                     status: entry.status,
                     mine: mineOf(entry),
                     review: options.review,
-                    standing: stands,
+                    standing: row,
                   });
                   // On a card its wait stands in Waiting on you: the row is never lifted.
                   const reading = options.quiet === true ? { ...read, lift: undefined } : read;
                   // A change waiting for review that is not lifted carries its own Review, at the
                   // change's end, as the app's row has it (`OverviewCardMate`).
                   const review =
-                    options.review === undefined ||
+                    row?.button === undefined ||
                     options.quiet === true ||
                     reading.lift !== undefined ? null : (
                       <Button
                         data-zerops-surface="card-mate-review"
                         onClick={() => acted.push(`review:${entry.id}`)}
                         size="xs"
-                        variant={standingWaits(press) ? "ghost" : "secondary"}
+                        variant={row.tone === "asks" ? "secondary" : "ghost"}
                       >
-                        {standingPressLabel(press, REVIEW_LABEL)}
+                        {row.button}
                       </Button>
                     );
                   const lifted =
@@ -1615,12 +1610,8 @@ function HarnessPage() {
                           own
                             ? {
                                 count: 1,
-                                mine: !standingWaits(press),
-                                ...(press === undefined
-                                  ? {}
-                                  : {
-                                      says: press === "to-ask" ? changesReadyLine(1) : stands?.word,
-                                    }),
+                                mine: row?.tone === "asks",
+                                ...(row?.words === undefined ? {} : { says: row.words }),
                               }
                             : undefined
                         }
@@ -1776,8 +1767,6 @@ const router = createRouter({
 Object.assign(window, { __overviewRouter: router });
 createRoot(document.getElementById("design")!).render(
   <StrictMode>
-    <ChangeStandingContext value={HARNESS_STANDING}>
-      <RouterProvider router={router} />
-    </ChangeStandingContext>
+    <RouterProvider router={router} />
   </StrictMode>,
 );

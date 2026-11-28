@@ -15,8 +15,6 @@ import {
   changeLineTone,
   flowStandingLine,
   type ChangeStandingLine,
-  READY_TO_MERGE,
-  type ChangeStandingRead,
   ENVIRONMENT_NOT_ADDED,
   OUTSIDE_MATE,
   PRODUCTION_DEPLOYING,
@@ -62,9 +60,7 @@ import {
 import {
   mergedChangeWords,
   releaseIsLive,
-  rowStanding,
   type MergedChangeWhere,
-  type RowStanding,
 } from "../system/ChangeRow.logic";
 import { releaseOfLanding, type HistoryReleaseInput } from "./projectHistory.logic";
 
@@ -672,11 +668,11 @@ export type MateLift =
   | { readonly kind: "question" }
   /** Ask <Mate> to fix it */
   | { readonly kind: "fix" }
-  /** Review — or Ask to merge, where the viewer cannot merge it (`standing`, `rowStanding`). */
+  /** The change HQ marked as waiting on the viewer. */
   | {
       readonly kind: "review";
       readonly pull: FlowPullRequest;
-      readonly standing?: RowStanding | undefined;
+      readonly button: "Review" | "View";
     };
 
 /** A Mate nobody has asked anything, its conversations read: the menu row's words for it. */
@@ -702,16 +698,11 @@ export function cardMateReading(input: {
   readonly status: ThreadStatusKind | undefined;
   /** The viewer's own Mate: only then does what it waits on wait on them. */
   readonly mine: boolean;
-  /** Its change waiting for the viewer's review (`changeShowsReview`). */
+  /** Its change and the row HQ supplies for the viewer. */
   readonly review: FlowPullRequest | undefined;
   /** How many of its changes wait for review, where several do: the lift says how many. */
   readonly reviews?: number | undefined;
-  /**
-   * Where that change stands for the viewer (`useChangeStandingOf`): one they already asked the
-   * people who merge for waits on those people and lifts nothing; one that is theirs to ask for
-   * lifts *Ask to merge*.
-   */
-  readonly standing?: ChangeStandingRead | undefined;
+  readonly standing?: ChangeStandingLine | undefined;
   /** Its conversations are read: none asked is then a fact the line says, as the menu's does. */
   readonly read?: boolean | undefined;
   /** The menu row's line 2 for it (`cardSecondWords`): said wherever nothing lifts it. */
@@ -732,14 +723,13 @@ export function cardMateReading(input: {
       ? NOTHING_ASKED_YET
       : said.text;
   const tone = said.tone === "failed" ? "failed" : said.tone === "ink" ? "ink" : "muted";
-  const standing =
-    input.review === undefined ? undefined : rowStanding(input.review, input.standing);
+  const button = input.standing?.button;
   const reviewLifts =
     input.review !== undefined &&
-    // One the viewer asked for waits on the people who merge — until somebody comments on it.
-    (standing !== "waiting" || input.standing?.comment !== undefined) &&
+    input.standing?.tone === "asks" &&
+    button !== undefined &&
     view.state !== "working";
-  const waits = reviewLifts || view.state === "needs" || view.state === "failed";
+  const waits = reviewLifts || (mine && (view.state === "needs" || view.state === "failed"));
   // What waits is ranked by the menu's one order (`waitingKindOf`); `sign-in` it never returns.
   const liftOf = (kind: WaitingKind): MateLift | undefined => {
     switch (kind) {
@@ -750,33 +740,32 @@ export function cardMateReading(input: {
       case "question":
         return { kind: "question" };
       case "change":
-        return input.review === undefined
+        return input.review === undefined || button === undefined
           ? undefined
-          : { kind: "review", pull: input.review, ...(standing === undefined ? {} : { standing }) };
+          : { kind: "review", pull: input.review, button };
       case "sign-in":
         return undefined;
     }
   };
-  const lift =
-    !mine || !waits
-      ? undefined
-      : liftOf(
-          waitingKindOf({
-            activityKind: view.state === "failed" ? "failed" : input.status,
-            reviewWaits: reviewLifts,
-          }),
-        );
+  const lift = !waits
+    ? undefined
+    : liftOf(
+        waitingKindOf({
+          activityKind: mine ? (view.state === "failed" ? "failed" : input.status) : undefined,
+          reviewWaits: reviewLifts,
+        }),
+      );
   if (lift === undefined && input.line !== undefined)
     return { text: input.line.text, tone: input.line.tone, lift };
   // A change lifted for review is named by its title, as its menu row names it: the Mate's last
   // words may be of another moment (a limit it hit).
   if (lift?.kind === "review") {
-    const says = input.standing?.comment ?? input.standing?.word;
+    const says = input.standing?.words;
     return {
       text:
         (input.reviews ?? 1) > 1
           ? changesInReview(input.reviews ?? 1)
-          : says === undefined || says === READY_TO_MERGE
+          : says === undefined
             ? lift.pull.title
             : `${lift.pull.title} · ${says}`,
       tone: "ink",
