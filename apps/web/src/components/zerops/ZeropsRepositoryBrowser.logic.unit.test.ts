@@ -58,16 +58,11 @@ it("MN89: A repository's Changes tab says its changes are not read until the ove
       ready: true,
     },
     line: "#1",
-    status: undefined,
-  };
-  const two: GitOverviewChange = {
-    pull: { ...one.pull, number: 2, title: "Two", state: "merged", merged: true },
-    line: "#2",
-    status: undefined,
+    standing: undefined,
   };
   const repository: GitOverviewRepository = {
     name: "code",
-    changes: [one, two],
+    changes: [one],
     coverage: "complete",
     open: true,
   };

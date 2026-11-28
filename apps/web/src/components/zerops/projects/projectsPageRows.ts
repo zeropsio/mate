@@ -14,7 +14,6 @@ import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 import { Atom } from "effect/reactivity";
 import { useMemo } from "react";
 import { sameValue } from "~/lib/sameValue";
-import { useNowMs } from "~/zerops/useNowMs";
 import type { ProjectsFlowGroup } from "./ZeropsProjectsFlow";
 import { groupNameUnread } from "../ZeropsGroupTree.logic";
 import {
@@ -45,7 +44,6 @@ export function overviewStandingRows(
 }
 
 interface ProjectsRowsInput {
-  readonly now?: number | undefined;
   readonly groups: CanonicalGroupTreeView<ZeropsCandidatePresentation>["groups"];
   readonly flows: ProjectFlows;
   readonly deployments: ReturnType<typeof useStopDeploymentsShown>;
@@ -101,7 +99,6 @@ export function projectsRowsAtom(input: ProjectsRowsInput) {
           deployments: input.deployments,
           pending: group.pending,
         }),
-        input.now,
       );
       const statuses = environments.flatMap(({ item }, index) => {
         const name = members[index]?.mate?.name;
@@ -179,13 +176,9 @@ export function projectsRowsAtom(input: ProjectsRowsInput) {
 
 export function useProjectsPageRows(input: ProjectsRowsInput): ReadonlyArray<Row> {
   const { groups, flows, deployments, lines } = input;
-  const awaiting = [...flows.flows.values()].some((flow) =>
-    flow.pullRequests.some((pull) => pull.reviewBuild?.state === "awaiting"),
-  );
-  const now = useNowMs(awaiting);
   const atom = useMemo(
-    () => projectsRowsAtom({ groups, flows, deployments, lines, now }),
-    [groups, flows, deployments, lines, now],
+    () => projectsRowsAtom({ groups, flows, deployments, lines }),
+    [groups, flows, deployments, lines],
   );
   return useAtomValue(atom);
 }
