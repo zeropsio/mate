@@ -2855,12 +2855,15 @@ export function deriveMessagesTimelineRows(input: {
   // text, or its Mate came before asks were kept). An automated Mate works every task in its one
   // conversation, so a card stands at each task's start; a brief sent again for a task already
   // drawn (a task put back in line and taken again) draws nothing. A brief with no task's id is
-  // of the conversation's own task, an older server's.
+  // of the conversation's own task, an older server's. A brief still queued behind another task's
+  // turn has not started its own: it is the pending message any queued message is, and its card
+  // stands at its turn once it is delivered.
   const briefIds = new Set<string>();
   // Each task's source, by HQ's id of it: where what is said of it after came from.
   const briefTasks = new Map<string | null, MateTaskSource>();
   for (const entry of entries) {
     if (entry.kind !== "message" || entry.message.task === undefined) continue;
+    if (entry.message.queued === true) continue;
     const taskId = entry.message.taskId ?? null;
     if (briefTasks.has(taskId)) continue;
     briefTasks.set(taskId, entry.message.task);
@@ -2878,7 +2881,7 @@ export function deriveMessagesTimelineRows(input: {
     aside: boolean,
   ): MessagesTimelineRow | null => {
     const { task: source, taskAsk, taskId } = entry.message;
-    if (source !== undefined) {
+    if (source !== undefined && entry.message.queued !== true) {
       return !briefIds.has(entry.id)
         ? null
         : {
