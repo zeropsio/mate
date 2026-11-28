@@ -624,6 +624,8 @@ export function ChangeReviewView({
   const moved = props.operation?.moved === true;
   const drop =
     confirmation ?? (initialConfirm ? writes.find((action) => action.press === "drop") : undefined);
+  const droppingDraft =
+    drop?.write.kind === "close-reviewed-change" && "expectedText" in drop.write;
   const readout = props.files?.readout ?? changeReadoutOfRecord(change, detail.review);
   const repoAt = props.code;
   const pr = change.pullRequest;
@@ -707,8 +709,8 @@ export function ChangeReviewView({
           <Alert surface="tint" variant="warning">
             <AlertTitle>Drop “{look.title}”?</AlertTitle>
             <AlertDescription>
-              {look.draft ? "The draft ends." : "The change ends for everyone."} Its branch stays in{" "}
-              {mateName}'s code.
+              {droppingDraft ? "The draft ends." : "The change ends for everyone."} Its branch stays
+              in {mateName}'s code.
               {pr?.state === "open" ? <> {github} closes.</> : null}
             </AlertDescription>
             <AlertAction>

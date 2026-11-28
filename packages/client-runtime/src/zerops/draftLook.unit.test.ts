@@ -170,8 +170,8 @@ const review = {
   commitsTruncated: false,
 } satisfies ChangeMetadataResponse["review"];
 
-// witness: packages/client-runtime/src/zerops/draftLook.ts | row: standingRow(change), → row: standingRow({ ...change, may: [...(change.may ?? [])].reverse() }),
-it("ZV+5: The review keeps the standing, versions and ordered presses HQ answered for its reader; breaks: a colleague sees Merge or a conflicted version appears ready.", () => {
+// witness: packages/client-runtime/src/zerops/changeAct.ts | if (change.acceptedVersion !== undefined) { → if (change.acceptedVersion !== undefined && !look.draft) {
+it("ZV+5: The review keeps the standing, versions and ordered presses HQ answered for its reader and pins Drop to the accepted version when a newer draft is visible; breaks: a colleague sees Merge, a conflicted version appears ready, or Drop sends the draft pin for an accepted change.", () => {
   const cases = [
     [L.working, "working", "none", ["drop"]],
     [L.ready, "ready", "asks", ["accept", "drop"]],
@@ -220,12 +220,14 @@ it("ZV+5: The review keeps the standing, versions and ordered presses HQ answere
 
   for (const [answer, phraseKey, tone, presses] of cases) {
     const draft = answer.standing.draft !== null;
+    const hasVersion = answer.standing.change !== null || answer === L.rebuilding;
+    const versions = hasVersion ? versionList : [];
     const record: HqChange = {
       ...change,
       ...answer,
       ...(draft ? { revision } : {}),
-      acceptedVersion: accepted,
-      versions: versionList,
+      ...(hasVersion ? { acceptedVersion: accepted } : {}),
+      versions,
       previewBuild: {
         id: "running",
         repo: change.repo,
@@ -240,7 +242,7 @@ it("ZV+5: The review keeps the standing, versions and ordered presses HQ answere
     };
     const look = changeReviewLook(record, undefined);
     expect(look.row).toEqual({ phraseKey, tone, presses });
-    expect(look.versions).toEqual(versionList);
+    expect(look.versions).toEqual(versions);
     const actions = changeReviewActions(record, look, "sam");
     expect([...new Set(actions.map(({ press }) => press))]).toEqual(presses);
     const accept = actions.find(({ press }) => press === "accept");
@@ -251,6 +253,16 @@ it("ZV+5: The review keeps the standing, versions and ordered presses HQ answere
           expectedHead: draft ? revision.head : accepted.head,
           expectedText: draft ? revision.text : accepted.text,
         },
+      });
+    }
+    const drop = actions.find(({ press }) => press === "drop");
+    if (drop !== undefined) {
+      expect(drop.write).toEqual({
+        kind: "close-reviewed-change",
+        link: { appId: change.appId, repo: change.repo, number: change.number },
+        ...(hasVersion
+          ? { expectedVersion: accepted.number }
+          : { expectedHead: revision.head, expectedText: revision.text }),
       });
     }
   }

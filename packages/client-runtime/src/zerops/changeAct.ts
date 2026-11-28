@@ -241,11 +241,14 @@ function reviewWrite(
         ? undefined
         : { kind: "take-back-version-merge-ask" as const, ...version };
     case "drop": {
-      const pin =
-        look.revision !== undefined
-          ? { expectedHead: look.revision.head, expectedText: look.revision.text }
-          : (version ?? (change.repo === "group" ? { expectedHead: look.head } : undefined));
-      return pin === undefined ? undefined : { kind: "close-reviewed-change" as const, ...pin };
+      const kind = "close-reviewed-change" as const;
+      if (change.acceptedVersion !== undefined) {
+        return { kind, expectedVersion: change.acceptedVersion.number };
+      }
+      if (look.revision !== undefined) {
+        return { kind, expectedHead: look.revision.head, expectedText: look.revision.text };
+      }
+      return change.repo === "group" ? { kind, expectedHead: look.head } : undefined;
     }
     case "hand-author":
       return described === undefined || userId === undefined
