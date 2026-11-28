@@ -27,6 +27,10 @@ import {
   type MateStandingLine,
   type MateStandingStrip,
 } from "@t3tools/client-runtime/zerops";
+import {
+  composerStandingStates,
+  standingFixture,
+} from "@t3tools/client-runtime/zerops/__fixtures__/mateStanding";
 import { hqRefusalWords } from "@t3tools/client-runtime/zerops/hq";
 import {
   navigationStandingLiteral,
@@ -54,7 +58,6 @@ import {
 } from "~/components/zerops/vault/vaultRequest.logic";
 import { ZeropsNextStepStrip } from "~/components/zerops/ZeropsNextStepBanner";
 import { TooltipProvider } from "~/components/ui/tooltip";
-import { composerStandingStates, standingFixture } from "./mateStandingFixtures";
 import "../index.css";
 
 const params = new URLSearchParams(location.search);

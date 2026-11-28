@@ -17,6 +17,10 @@
  */
 import { EnvironmentId } from "@t3tools/contracts";
 import { changeStandingOf, type FlowPullRequest } from "@t3tools/client-runtime/zerops";
+import {
+  pillStandingStates,
+  standingFixture,
+} from "@t3tools/client-runtime/zerops/__fixtures__/mateStanding";
 import { StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 
@@ -34,7 +38,6 @@ import { mateHeaderReview } from "~/components/zerops/SidebarProjectReview.logic
 import { ZeropsNextStepStrip } from "~/components/zerops/ZeropsNextStepBanner";
 import { TooltipProvider } from "~/components/ui/tooltip";
 import { ReviewContext, reviewTargetKey, type OpenReview } from "~/zerops/review";
-import { pillStandingStates, standingFixture } from "./mateStandingFixtures";
 import "../index.css";
 
 const params = new URLSearchParams(location.search);

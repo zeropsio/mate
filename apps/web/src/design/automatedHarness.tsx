@@ -20,6 +20,7 @@ import type {
   OrgAiKeysRead,
   TaskSourceSettingValue,
 } from "@t3tools/client-runtime/data";
+import { standingFixture } from "@t3tools/client-runtime/zerops/__fixtures__/mateStanding";
 import {
   navigationStandingLiteral,
   standingLiterals,
@@ -59,7 +60,6 @@ import { MateFace } from "~/components/zerops/primitives";
 import { HeaderReviewDoor } from "~/components/zerops/SidebarProjectReview";
 import { mateHeaderReview } from "~/components/zerops/SidebarProjectReview.logic";
 import type { TaskSession } from "~/zerops/taskSession.logic";
-import { standingFixture } from "./mateStandingFixtures";
 import { BarFrame, TaskBarColumn, TaskColumn } from "./taskColumnHarness";
 import "../index.css";
 

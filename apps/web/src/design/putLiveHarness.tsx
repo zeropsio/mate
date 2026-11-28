@@ -10,6 +10,7 @@
  */
 import type { ProductionShape } from "@t3tools/shared/hqRelease";
 import { hqOperationOf } from "@t3tools/client-runtime/data";
+import { standingFixture } from "@t3tools/client-runtime/zerops/__fixtures__/mateStanding";
 import type { HqOperation } from "@t3tools/client-runtime/zerops/hq";
 import {
   navigationStandingLiteral,
@@ -32,7 +33,6 @@ import {
   putLiveSheetUnderWay,
   type PutLiveStanding,
 } from "~/zerops/putLive.logic";
-import { standingFixture } from "./mateStandingFixtures";
 import "../index.css";
 
 const params = new URLSearchParams(location.search);
