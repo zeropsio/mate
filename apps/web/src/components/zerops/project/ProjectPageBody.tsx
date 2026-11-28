@@ -19,12 +19,10 @@ import type { CanonicalEnvironmentRow as EnvironmentRow } from "@t3tools/client-
 import type {
   EnvironmentSlotRow,
   FirstDeploy,
-  ChangeStandingRead,
   FlowPullRequest,
 } from "@t3tools/client-runtime/zerops";
 import { prefersReducedMotion } from "~/lib/reducedMotion";
 import { environmentDoorLabel } from "~/zerops/putLive.logic";
-import { useChangeStandingOf } from "~/zerops/useChangeStandingOf";
 import { useNowMs } from "~/zerops/useNowMs";
 import { comingKeyOf } from "~/zerops/projectsInventory";
 import { useOpenReview } from "~/zerops/review";
@@ -38,16 +36,16 @@ import { Skeleton } from "../../ui/skeleton";
 import { EmptyState } from "../../ui/empty";
 import { GitDeliveryStatus } from "../GitDeliveryStatus";
 import {
-  changeStateFor,
+  flowStandingLine,
   ENVIRONMENT_NOT_ADDED,
   PRODUCTION_OUTSIDE_MATE,
-  READY_TO_MERGE,
 } from "@t3tools/client-runtime/zerops";
 import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
 import { ComingMateFace, drawn, matesOf, type FlowMateEntry } from "../projects/flowSteps";
 import {
   cardReady,
   mateChangeForReview,
+  mateChangesForReview,
   placeLabel,
   placeLines,
   projectWaitWords,
@@ -78,7 +76,6 @@ import {
   projectLineFull,
   SectionAction,
   usePageTrail,
-  waitingWords,
   type LineCopy,
   type LineGroup,
   type NextReleaseView,
@@ -96,7 +93,6 @@ import {
   pageChangeRows,
   linesProductionFirst,
   productionFirst,
-  waitingChanges,
   type ChangeGroup,
 } from "./projectPage.logic";
 import { SetupCard } from "./SetupCard";
@@ -231,7 +227,6 @@ export function ProjectPageBody<T>({
   const trail = usePageTrail({ project: { groupId: group.groupId, name: group.name } });
   const [open, setOpen] = useOpenDetails();
   const waits = props.cardWaits?.(entry) ?? NO_WAITS;
-  const standingHere = useStandingHere(group.groupId);
   return (
     <div className={PAGE} data-zerops-surface="project-page">
       <PageHeader
@@ -266,14 +261,14 @@ export function ProjectPageBody<T>({
           {facts.readFailures}
           {facts.accessAsks}
           <ProjectCreditLine projectIds={spendProjectIds(entry.flow)} />
-          <ProjectWaits entry={entry} standingOf={standingHere} waits={waits} />
+          <ProjectWaits entry={entry} waits={waits} />
           <ProjectPlaces entry={entry} facts={facts} lines={lines} props={props} />
           <ProjectChanges
             entry={entry}
             facts={facts}
             lines={lines}
             props={props}
-            waiting={waitingChangeKeys(entry, waits, standingHere)}
+            waiting={waitingChangeKeys(entry, waits)}
           />
           <ProjectMates
             addMateHidden={addMateHidden}
@@ -349,24 +344,14 @@ const changeKey = lineChangeKey;
 function waitingChangeKeys<T>(
   entry: ProjectsFlowGroup<T>,
   waits: ReadonlyArray<CardWait>,
-  standingOf: StandingHere,
 ): ReadonlySet<string> {
   return new Set(
     waits.flatMap(({ wait }) =>
       wait.kind === "review"
-        ? waitingChanges(entry.flow, wait.mate.projectId, standingOf).map(changeKey)
+        ? mateChangesForReview(entry.flow, wait.mate.projectId).map(changeKey)
         : [],
     ),
   );
-}
-
-/** Where a change of this project stands for the person looking (`useChangeStandingOf`). */
-type StandingHere = (pull: Pick<FlowPullRequest, "mergeAsk">) => ChangeStandingRead;
-
-/** {@link StandingHere} of one project: whose press each of its open changes waits for. */
-function useStandingHere(groupId: string): StandingHere {
-  const standingOf = useChangeStandingOf();
-  return (pull) => standingOf(groupId, pull);
 }
 
 /** A change's review, from the row it was opened on. */
@@ -393,13 +378,10 @@ const WAITS_SHOWN = 2;
 function ProjectWaits<T>({
   entry,
   waits,
-  standingOf,
 }: {
   readonly entry: ProjectsFlowGroup<T>;
   readonly waits: ReadonlyArray<CardWait>;
-  readonly standingOf: StandingHere;
 }) {
-  const nowMs = useNowMs();
   const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(() => new Set());
   const openChange = useOpenChange();
   if (waits.length === 0) return null;
@@ -432,24 +414,7 @@ function ProjectWaits<T>({
                     }
                   />
                 );
-              const changes = waitingChanges(entry.flow, wait.mate.projectId, standingOf);
-              const stands = (pull?: FlowPullRequest) => {
-                const read = standingOf(pull ?? {});
-                const word =
-                  pull === undefined
-                    ? (read.comment ?? read.word)
-                    : changeStateFor(pull, read, nowMs)?.word;
-                return {
-                  line: changeRowLine(
-                    wait.mate.name,
-                    waitingWords(
-                      word,
-                      pull?.kind === "recipe" && read.standing.kind === "to-merge",
-                    ),
-                  ),
-                  standing: read.standing.kind === "to-merge" ? undefined : read.standing.kind,
-                };
-              };
+              const changes = mateChangesForReview(entry.flow, wait.mate.projectId);
               const all = unfolded.has(wait.key);
               const shown = all ? changes : changes.slice(0, WAITS_SHOWN);
               const more = changes.length - shown.length;
@@ -458,7 +423,7 @@ function ProjectWaits<T>({
                   <ChangeRow
                     face={face}
                     key={wait.key}
-                    {...stands()}
+                    line={wait.mate.name}
                     onOpen={onVerb}
                     open
                     title={projectWaitWords(wait).text}
@@ -471,7 +436,10 @@ function ProjectWaits<T>({
                       at={pull.updatedAt}
                       face={face}
                       key={`${pull.repository}#${String(pull.number)}`}
-                      {...stands(pull)}
+                      line={changeRowLine(
+                        wait.mate.name,
+                        flowStandingLine(pull)?.words ?? "Waiting on you",
+                      )}
                       onOpen={(from) => {
                         openChange(entry.group.groupId, pull, from);
                       }}
@@ -1205,7 +1173,7 @@ function ProjectChanges<T>({
     const setupFile = change.pull.kind === "recipe" && !change.open;
     // One the person reviews says so by its verb alone; one that waits for somebody else's
     // press, or for theirs to ask, says whose in its words.
-    const stops = change.open && change.words !== READY_TO_MERGE ? change.words : undefined;
+    const stops = change.open ? change.words : undefined;
     return (
       <ChangeRow
         at={change.at}
@@ -1231,7 +1199,6 @@ function ProjectChanges<T>({
         }}
         open={change.open}
         pull={change.pull}
-        standing={change.standing}
         tone={change.tone}
       />
     );

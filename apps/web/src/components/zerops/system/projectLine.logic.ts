@@ -65,7 +65,7 @@ export interface LineBead {
   /** The change it opens, as its row in the Changes list does; none for work not yet a change. */
   readonly pull: FlowPullRequest | undefined;
   /**
-   * The person cannot merge it and nobody asked yet (`CardChange.standing` `to-ask`): what it
+   * The person cannot merge it and nobody asked yet (HQ offers Ask to merge): what it
    * waits on is their ask to merge, and the segment's verb says so.
    */
   readonly asks?: true | undefined;
@@ -233,12 +233,10 @@ export function projectLine(input: ProjectLineInput): ProjectLineView {
     title: change.pull.title,
     line: changeRowLine(
       mateName(change.pull.mateProjectId),
-      mark === "waits"
-        ? waitingWords(change.words, change.setup === true && change.standing === undefined)
-        : change.words,
+      mark === "waits" ? waitingWords(change.words, change.setup === true) : change.words,
     ),
     pull: change.pull,
-    ...(change.standing === "to-ask" ? { asks: true as const } : {}),
+    ...(change.standing?.presses.includes("ask") === true ? { asks: true as const } : {}),
   });
   const others = (changes: ReadonlyArray<{ readonly mateProjectId: string }>) =>
     changes.filter((change) => !owned(change.mateProjectId)).length;

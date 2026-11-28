@@ -8,12 +8,7 @@
  * its bead as the line draws it, its title, then columns — what stops it, where anything does;
  * whose and when; *Review* where a review is due, else the mark of where the row leads.
  */
-import {
-  REVIEW_LABEL,
-  standingPressLabel,
-  standingWaits,
-  type FlowPullRequest,
-} from "@t3tools/client-runtime/zerops";
+import { flowStandingLine, type FlowPullRequest } from "@t3tools/client-runtime/zerops";
 import { ArrowUpRightIcon, ChevronRightIcon, GitMergeIcon, GitPullRequestIcon } from "lucide-react";
 import { use, useEffect, useRef, useState, type ReactNode } from "react";
 
@@ -29,7 +24,6 @@ import { cn } from "~/lib/utils";
 import type { CardChange } from "../projects/projectCard.logic";
 import { changeTitle } from "../projects/projectHistory.logic";
 import { BeadMark } from "./BeadMark";
-import { changeReviewable, type RowStanding } from "./ChangeRow.logic";
 import { ChangeLookRows, LedgerRows, PageRows, type ChangeLook } from "./pageRows";
 import { lineChangeKey, type LineBead } from "./projectLine.logic";
 import { List } from "~/components/ui/list";
@@ -115,11 +109,6 @@ type ChangeRowSubject =
 type ChangeRowProps = ChangeRowSubject & {
   /** Still open: *Review* stands at its end, where no other `verb` is given. */
   readonly open?: boolean;
-  /**
-   * Where a reviewable change stands for the person looking (`rowStanding`): its press says *Ask
-   * to merge* where they cannot merge, a plain *View* once they asked. Absent: *Review*.
-   */
-  readonly standing?: RowStanding | undefined;
   /** Whose, and where it stands: `changeRowLine(mate, words)` — "Juno · Ready to merge". */
   readonly line?: string | undefined;
   readonly tone?: CardChange["tone"] | undefined;
@@ -155,7 +144,7 @@ type ChangeRowProps = ChangeRowSubject & {
  * has no verb ends in a chevron while it is pointed at or focused.
  */
 export function ChangeRow(props: ChangeRowProps) {
-  const { pull, open = false, standing, line, tone, at, by, face, bead, onOpen, verb } = props;
+  const { pull, open = false, line, tone, at, by, face, bead, onOpen, verb } = props;
   // One title for a change on every page: GitHub's squash suffix "(#17)" is never part of it.
   const title = changeTitle(pull?.title ?? props.title ?? "");
   const Icon = open ? GitPullRequestIcon : GitMergeIcon;
@@ -163,12 +152,8 @@ export function ChangeRow(props: ChangeRowProps) {
   const page = use(PageRows);
   const ledger = use(LedgerRows);
   const look = use(ChangeLookRows);
-  // In a ledger *Review* stands only where a review is due; a change something stops says what.
-  const review =
-    open &&
-    verb === undefined &&
-    onOpen !== undefined &&
-    (!ledger || (pull !== undefined && changeReviewable(pull)));
+  const standing = open && pull !== undefined ? flowStandingLine(pull) : undefined;
+  const review = standing?.button !== undefined && verb === undefined && onOpen !== undefined;
   // Where it leads: only a row that opens, and says so with no verb of its own.
   const goes = page && onOpen !== undefined && !review && (verb === undefined || verb === null);
   // When it last moved: no air over it where it stands on the title's line.
@@ -224,9 +209,9 @@ export function ChangeRow(props: ChangeRowProps) {
         data-zerops-surface="card-change-review"
         render={<span />}
         size="xs"
-        variant={standingWaits(standing) ? "ghost" : "secondary"}
+        variant={standing?.tone === "asks" ? "secondary" : "ghost"}
       >
-        {standingPressLabel(standing, REVIEW_LABEL)}
+        {standing?.button}
       </Button>
     </span>
   ) : goes ? (

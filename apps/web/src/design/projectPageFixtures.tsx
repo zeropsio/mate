@@ -964,7 +964,6 @@ function harnessFacts(groupId: string, flow: GroupFlow): ProjectPageFacts {
   return {
     brought: input === undefined ? [] : broughtBy(input.merged, input.releases),
     changes: cardChanges({
-      standingOf: HARNESS_STANDING === null ? undefined : (pull) => HARNESS_STANDING(groupId, pull),
       open: flow.pullRequests.map((change) => change.pull),
       merged: input?.merged ?? [],
       releases: input?.releases ?? [],
