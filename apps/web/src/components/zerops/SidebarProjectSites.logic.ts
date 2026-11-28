@@ -24,7 +24,6 @@ import {
   isPlatformSubdomain,
   placeAddresses,
   type ZeropsPublicRoute,
-  type ZeropsService,
 } from "@t3tools/client-runtime/zerops";
 import {
   mateParts,
@@ -34,9 +33,8 @@ import {
 import type { PoolPair } from "@t3tools/client-runtime/zerops/servicePairs";
 import {
   yourAppHas,
-  type YourAppChange,
   type YourAppHas,
-  type YourAppVersion,
+  type YourAppRead,
 } from "@t3tools/client-runtime/zerops/yourAppHas";
 import type { HqOperation } from "@t3tools/client-runtime/zerops/hq";
 
@@ -302,33 +300,8 @@ export interface SitesMateFacts {
   readonly poolPairs: ReadonlyArray<PoolPair> | undefined;
   /** The services its envelope marks as a repository's stand-in (`standInsOf`); none unread. */
   readonly standIns?: ReadonlyArray<string> | undefined;
-  /** Its application's merged changes, as HQ lists them; undefined unread. */
-  readonly merged?: ReadonlyArray<YourAppChange> | undefined;
-  /**
-   * When the deploy each of its services runs was made, by hostname (null: it runs none);
-   * undefined unread.
-   */
-  readonly deployedAt?: ReadonlyMap<string, string | null> | undefined;
-  /**
-   * The version each of its stages runs, by hostname, as its last envelope read it; a stage
-   * missing is not read.
-   */
-  readonly versions?: ReadonlyMap<string, YourAppVersion> | undefined;
+  readonly yourApp?: YourAppRead | undefined;
 }
-
-/** When each service's running deploy was made, by hostname; undefined while unread. */
-export const deploysOf = (
-  services: ReadonlyArray<Pick<ZeropsService, "name" | "activeAppVersion">> | undefined,
-): ReadonlyMap<string, string | null> | undefined =>
-  services === undefined
-    ? undefined
-    : new Map(
-        services.flatMap((service) =>
-          service.activeAppVersion === undefined
-            ? []
-            : [[service.name, service.activeAppVersion?.created ?? null] as const],
-        ),
-      );
 
 /**
  * Whether a Sites list reads a Mate's lifecycle: only a dev pool's workspaces come from its leases,
@@ -356,20 +329,12 @@ export function mateLinks(mate: SitesMateFacts): SitesMateAddresses | undefined 
   });
   // Pool workspaces end with their lease; only a part's stage is its durable address.
   const services = new Map<string, SitesService>();
-  const stages = parts.filter((part) => part.preview !== undefined).length;
   for (const part of parts) {
     const stage = part.preview;
     const has =
-      stage === undefined
+      stage === undefined || mate.yourApp === undefined
         ? undefined
-        : yourAppHas({
-            mateProjectId: mate.projectId,
-            repository: stages === 1 ? undefined : part.devService,
-            merged: mate.merged,
-            deployedAt:
-              mate.deployedAt === undefined ? undefined : mate.deployedAt.get(stage.service),
-            version: mate.versions?.get(stage.service),
-          });
+        : yourAppHas({ ...mate.yourApp, mateProjectId: mate.projectId, part: stage.service });
     for (const entry of [
       ...(part.pooled ? [] : part.dev.length === 0 ? [devPlaceholder(mate, part)] : part.dev),
       ...(stage === undefined ? [] : [stage]),

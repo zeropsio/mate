@@ -23,7 +23,7 @@ import { useHqAppDetail } from "~/zerops/useHqAppDetail";
  *
  * What it says is `SidebarProjectSites.logic.ts`'s; this draws it.
  */
-import type { ZeropsPublicRoute, ZeropsService } from "@t3tools/client-runtime/zerops";
+import type { ZeropsPublicRoute } from "@t3tools/client-runtime/zerops";
 import { zeropsProjectUrl } from "@t3tools/client-runtime/zerops/gui";
 import {
   ArrowUpRightIcon,
@@ -61,8 +61,7 @@ import { useRunningNow } from "~/zerops/activity/useRunningNow";
 import { useLacksOwnDomain } from "~/zerops/ownDomain";
 import { useAccountOrgId } from "~/zerops/ZeropsAccountData";
 import { useMatesLeases, type MatesLeases } from "~/zerops/useMatesLeases";
-import { useAppsChanges } from "~/zerops/projectFlows";
-import { useProjectsServiceValues } from "~/zerops/accountData";
+import { usePreviewStandingRead } from "~/zerops/usePreviewStandingRead";
 import { usePutLiveStanding } from "~/zerops/putLive";
 import { applicationOperationAtom } from "~/zerops/useEnvironmentOperation";
 
@@ -86,7 +85,6 @@ import { AskToFix, EnvDot, OpenInZerops, type ChipMate } from "./SidebarProducti
 import type { ChipMenuModel, ChipMenuStop, ProductionChip } from "./SidebarProductionChip.logic";
 import {
   answeringSections,
-  deploysOf,
   filterSites,
   productionUrl,
   projectSitesSections,
@@ -104,7 +102,7 @@ import {
 import { StopPublicAccessStatus } from "./StopPublicAccess";
 import { StopReadAgain } from "./StopReadAgain";
 import { RealName } from "~/components/ui/real-name";
-import { formatDayAwareTimestamp } from "~/timestampFormat";
+import { YourAppVersionWords } from "./YourAppVersionWords";
 import { Text } from "~/components/ui/text";
 
 /** One of the project's Mates, as its section and the fix list it. */
@@ -151,19 +149,11 @@ const COPIED_MS = 1_200;
 /** How long the section the tag spoke of stays lit. */
 const FLASH_MS = 1_200;
 
-/** What a Mate's stage that is Your app has: its application's merged changes, its deploys. */
-interface SitesYourApp {
-  readonly merged: SitesMateFacts["merged"];
-  readonly services: Readonly<
-    Record<string, ReadonlyArray<Pick<ZeropsService, "name" | "activeAppVersion">> | undefined>
-  >;
-}
-
 /** A Mate as its section is read, with zcp's leases and pool pairs where a conversation of it read them. */
 const factsOf = (
   mate: SitesMate,
   leases: MatesLeases = {},
-  app?: SitesYourApp,
+  yourApp?: SitesMateFacts["yourApp"],
 ): SitesMateFacts => ({
   projectId: mate.candidate.project.id,
   name: mate.name,
@@ -175,9 +165,7 @@ const factsOf = (
   leases: leases[mate.candidate.project.id]?.leases,
   poolPairs: leases[mate.candidate.project.id]?.poolPairs,
   standIns: leases[mate.candidate.project.id]?.standIns,
-  versions: leases[mate.candidate.project.id]?.stageVersions,
-  merged: app?.merged,
-  deployedAt: deploysOf(app?.services[mate.candidate.project.id]),
+  yourApp,
 });
 
 /** The section a key names, else — for a stage named differently — the first stage's. */
@@ -503,12 +491,7 @@ export function SitesPanel({
       .filter((mate) => readsLeases(factsOf(mate)))
       .map((mate) => ({ projectId: mate.candidate.project.id })),
   );
-  // What each Mate's stage that is Your app has: the application's merges and the stage's deploy.
-  const appIds = useMemo(() => [groupId], [groupId]);
-  const merged = useAppsChanges(appIds).changes.get(groupId)?.merged;
-  const mateServices = useProjectsServiceValues(
-    useMemo(() => mates.map((mate) => mate.candidate.project.id), [mates]),
-  );
+  const preview = usePreviewStandingRead(groupId);
   const every = projectSitesSections({
     production: prod,
     productionUnread: prod === undefined && line?.production !== undefined,
@@ -516,7 +499,15 @@ export function SitesPanel({
     unreadStages: stg === undefined ? (line?.stages.map((stage) => stage.name) ?? []) : [],
     placeRoutes: (stop) =>
       (stop.projectId === undefined ? undefined : bound.get(stop.projectId)) ?? stop.routes,
-    mates: mates.map((mate) => factsOf(mate, leases, { merged, services: mateServices })),
+    mates: mates.map((mate) =>
+      factsOf(mate, leases, {
+        preview: preview.projects?.find(
+          (project) => project.projectId === mate.candidate.project.id,
+        )?.mate?.preview,
+        changes: preview.changes,
+        history: preview.history,
+      }),
+    ),
   });
   const sections = answering ? answeringSections(every) : every;
   const filtering = query.trim() !== "";
@@ -1353,8 +1344,7 @@ function SitesServices({
               onPreview(row.service, url);
             },
       // Your app goes by the app and says what it has (`yourAppHas`), in the chat script's words:
-      // "guestbook · Add a guestbook page · added 08:15 · version abc1234", never by its container
-      // or its host.
+      // "guestbook · Add a guestbook page · accepted 08:15 · version 3".
       title:
         row.yourApp === true ? (
           // The title gives way, then the time, never the app or the version: a cut version names
@@ -1363,14 +1353,7 @@ function SitesServices({
             <span className="flex-none font-medium text-foreground">{appName}</span>
             {row.has === undefined ? null : (
               <span className="flex min-w-0 font-normal text-muted-foreground">
-                <span className="min-w-0 flex-1 truncate">&nbsp;· {row.has.title}</span>
-                <span className="min-w-0 truncate whitespace-pre">
-                  {" · added "}
-                  {formatDayAwareTimestamp(row.has.at, "locale")}
-                </span>
-                {row.has.version === undefined ? null : (
-                  <span className="flex-none whitespace-pre">{` · version ${row.has.version}`}</span>
-                )}
+                <YourAppVersionWords has={row.has} />
               </span>
             )}
           </span>

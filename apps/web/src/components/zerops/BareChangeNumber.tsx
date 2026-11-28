@@ -1,13 +1,10 @@
 /**
- * Links to changes the conversation's application already holds in the client data layer, and a
- * turn answer's bold *Open draft* and *Add to your app* as the presses of the change its turn left
- * for the person (`TurnChangeContext`).
+ * Review doors for bare change numbers and the bold change verbs in a turn's answer.
  */
 import { useAtomValue } from "@effect/atom-react";
 import { shownHqAppChangesAtom } from "@t3tools/client-runtime/data";
 import type { ScopedThreadRef, ServerProviderSkill } from "@t3tools/contracts";
 import type { ZeropsOperationPullRequest } from "@t3tools/client-runtime/zerops/model";
-import { changeUrl } from "@t3tools/shared/hqChanges";
 import {
   Children,
   cloneElement,
@@ -20,29 +17,23 @@ import {
 } from "react";
 
 import { useMateOfEnvironment } from "~/zerops/accountEnvironments";
-import { useHqAddress } from "~/zerops/projectFlows";
+import type { ChangeVerb } from "~/zerops/flowVerbs";
+import { useOpenReview } from "~/zerops/review";
 import { useHqAppDetails } from "~/zerops/useHqAppDetail";
 import { useKnownMate } from "~/zerops/useZeropsMates";
-import { ServiceBrowserLink } from "../ServiceBrowserLink";
 import { renderSkillInlineMarkdownChildren } from "../chat/SkillInlineText";
-import { useApplicationOfProject } from "./useGitEnvironmentFormInputs";
-import { useOpenDraft } from "~/zerops/openInMatePanel";
-import { useOpenReview } from "~/zerops/review";
 import { InlineButton } from "../ui/button";
 import {
   changeActionOf,
   indexChangeNumbers,
   resolveChangeNumbers,
-  type ChangeAction,
-  type NumberedChange,
+  turnChangeTarget,
 } from "./BareChangeNumber.logic";
+import { useApplicationOfProject } from "./useGitEnvironmentFormInputs";
 
 interface ConversationChanges {
   readonly appId: string;
-  /** The conversation's Mate, whose working copy holds a change's Draft. */
-  readonly mateProjectId: string | undefined;
-  readonly hqAddress: string;
-  readonly byNumber: ReadonlyMap<string, NumberedChange | null>;
+  readonly byNumber: ReturnType<typeof indexChangeNumbers>;
 }
 
 const ConversationChangesContext = createContext<ConversationChanges | null>(null);
@@ -66,15 +57,15 @@ function ConversationChangesProvider({
   const mateProjectId = location?.projectId ?? mate?.projectId;
   const appId = useApplicationOfProject(mateProjectId)?.id;
   const appIds = useMemo(() => (appId === undefined ? [] : [appId]), [appId]);
-  const open = useAtomValue(shownHqAppChangesAtom);
-  const details = useHqAppDetails(appIds);
-  const hqAddress = useHqAddress();
-  const listed = appId === undefined ? undefined : open[appId];
-  const recent = appId === undefined ? undefined : details[appId]?.changes;
+  const listed = useAtomValue(shownHqAppChangesAtom, (open) =>
+    appId === undefined ? undefined : open[appId],
+  );
+  const detail = useHqAppDetails(appIds)[appId ?? ""];
+  const recent = detail?.failure === null ? detail.changes : undefined;
   const byNumber = useMemo(() => indexChangeNumbers(listed, recent), [listed, recent]);
   const value = useMemo(
-    () => (appId === undefined ? null : { appId, mateProjectId, hqAddress, byNumber }),
-    [appId, mateProjectId, hqAddress, byNumber],
+    () => (appId === undefined ? null : { appId, byNumber }),
+    [appId, byNumber],
   );
   return <ConversationChangesContext value={value}>{children}</ConversationChangesContext>;
 }
@@ -101,24 +92,20 @@ function BareChangeText({
   readonly skills: ReadonlyArray<Pick<ServerProviderSkill, "name" | "displayName">>;
 }) {
   const context = use(ConversationChangesContext);
+  const openReview = useOpenReview();
   if (context === null) return renderSkillInlineMarkdownChildren(text, skills);
   let offset = 0;
-  return resolveChangeNumbers(text, context.byNumber).map((part) => {
+  return resolveChangeNumbers(text, context.appId, context.byNumber).map(({ text, target }) => {
     const start = offset;
-    offset += part.text.length;
+    offset += text.length;
     return (
       <Fragment key={start}>
-        {part.change === undefined ? (
-          renderSkillInlineMarkdownChildren(part.text, skills)
+        {target === undefined ? (
+          renderSkillInlineMarkdownChildren(text, skills)
         ) : (
-          <ServiceBrowserLink
-            href={changeUrl(context.hqAddress, context.appId, part.change.repo, part.change.number)}
-            rel="noopener noreferrer"
-            showIndicator={false}
-            target="_blank"
-          >
-            {part.text}
-          </ServiceBrowserLink>
+          <InlineButton onClick={(press) => openReview(target, { from: press.currentTarget })}>
+            {text}
+          </InlineButton>
         )}
       </Fragment>
     );
@@ -130,25 +117,17 @@ function ChangeActionButton({
   action,
   children,
 }: {
-  readonly action: ChangeAction;
+  readonly action: ChangeVerb;
   readonly children: ReactNode;
 }) {
   const context = use(ConversationChangesContext);
   const change = use(TurnChangeContext);
-  const openDraft = useOpenDraft();
   const openReview = useOpenReview();
   if (context === null || change === null) return children;
-  const target = { groupId: context.appId, repository: change.repository, number: change.number };
-  const mateProjectId = context.mateProjectId;
-  if (action === "draft" && mateProjectId === undefined) return children;
+  const target = turnChangeTarget(context.appId, context.byNumber, change, action);
+  if (target === undefined) return children;
   return (
-    <InlineButton
-      onClick={(press) => {
-        // The Draft opens in its pane; Add to your app opens the change's review, where it is pressed.
-        if (action === "draft" && mateProjectId !== undefined) openDraft(mateProjectId, target);
-        else openReview({ kind: "change", ...target }, { from: press.currentTarget });
-      }}
-    >
+    <InlineButton onClick={(press) => openReview(target, { from: press.currentTarget })}>
       {children}
     </InlineButton>
   );

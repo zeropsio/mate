@@ -1,4 +1,5 @@
 import type { HqOperation } from "@t3tools/client-runtime/zerops/hq";
+import { standingLiterals as L } from "@t3tools/client-runtime/zerops/standingLiterals";
 import { expect, it } from "vite-plus/test";
 import { applicationSetupOf, mateLinks, projectSitesStatus } from "./SidebarProjectSites.logic.ts";
 
@@ -86,5 +87,40 @@ it("MN135: Of a Mate's part, Sites takes its stage for Your app and never its de
   expect(mateLinks(mate)?.services.map((row) => [row.service, row.yourApp === true])).toEqual([
     ["appdev", false],
     ["appstage", true],
+  ]);
+});
+
+// witness: apps/web/src/components/zerops/SidebarProjectSites.logic.ts | part: stage.service → part: part.devService
+it("MN+7: Sites shows the HQ version of each Preview on its own stage only; breaks: a stage's version is lost when its workspace and stage have different names.", () => {
+  const sites = mateLinks({
+    projectId: "mate",
+    name: "Mate",
+    owner: undefined,
+    routes: [
+      { service: "apistage", url: "https://api.example", host: "api.example", port: 443 },
+      { service: "webstage", url: "https://web.example", host: "web.example", port: 443 },
+    ],
+    hostnames: ["apipool", "apistage", "webpool", "webstage"],
+    controlPlane: undefined,
+    pools: ["apipool", "webpool"],
+    poolPairs: [
+      { pool: "apipool", stages: [{ hostname: "apistage" }] },
+      { pool: "webpool", stages: [{ hostname: "webstage" }] },
+    ],
+    leases: [],
+    yourApp: {
+      preview: [
+        { ...L.previewVersion, part: "webstage" },
+        { ...L.previewUnpassed, part: "apistage" },
+      ],
+      changes: [],
+      history: undefined,
+    },
+  });
+  expect(
+    sites?.services.map(({ service, yourApp, has }) => [service, yourApp, has?.version]),
+  ).toEqual([
+    ["apistage", true, undefined],
+    ["webstage", true, L.previewVersion.version],
   ]);
 });
