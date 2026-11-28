@@ -86,35 +86,3 @@ it("ZV138: The Git tab offers Push for an unpushed branch or commits ahead, Upda
     offered(checkout(0, 3, true), merged),
   ]).toEqual(["push", "push", "update-from-main", undefined, undefined]);
 });
-
-// witness: packages/client-runtime/src/zerops/gitTab.ts | addition: change === undefined ? undefined : addingVerdict(change, input.now), → addition: change === undefined ? undefined : addingVerdict({ ...change, state: "open" }, input.now),
-it("ZV197: The Git tab shows the same addition state as the change, including an expired take and a stopped draft; breaks: Git says ready while the addition needs attention.", () => {
-  const at = "2026-11-26T20:00:00Z";
-  const until = "2026-11-26T20:30:00Z";
-  const checkout: GitCheckoutState = {
-    read: true,
-    repository: "webdev",
-    isRepo: true,
-    hasRemote: true,
-    headRef: "feature",
-    aheadCount: 0,
-    behindCount: 0,
-    hasUpstream: true,
-    changed: [],
-  };
-  const build = { state: "awaiting", head: "a".repeat(40), at, until } as const;
-  const verdict = (state: "adding" | "open", now: number) =>
-    gitBlock({
-      checkout,
-      changes: {
-        read: true,
-        change: change({ number: 7, state, ready: true, reviewBuild: build }),
-      },
-      declarations: [],
-      evidence: { remoteReachable: true },
-      now,
-    }).verdict;
-  expect(verdict("adding", Date.parse(until))?.tone).toBe("busy");
-  expect(verdict("adding", Date.parse(until) + 1)?.tone).toBe("attention");
-  expect(verdict("open", Date.parse(until))?.tone).toBe("off");
-});
