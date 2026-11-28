@@ -3,6 +3,7 @@
  * draft while that draft is open, else the same page of Your app, else nowhere — never the
  * address of a container that went back to the pool.
  */
+import { draftDisposition } from "@t3tools/client-runtime/zerops/draftLook";
 import { readZeropsMembership } from "@t3tools/client-runtime/zerops";
 import { draftAddress } from "@t3tools/client-runtime/zerops/draftAddress";
 import { heldCandidates } from "@t3tools/client-runtime/zerops/projections";
@@ -47,14 +48,11 @@ export function useDraftAddresses(threadRef: ScopedThreadRef | null): DraftAddre
   const mine = useMemo(
     () =>
       (pullRequests ?? []).flatMap((pull) =>
-        pull.kind === "code" && pull.mateProjectId === projectId && !pull.merged
+        pull.kind === "code" && pull.mateProjectId === projectId
           ? [
               {
                 pull,
-                state:
-                  pull.state === "adding" || pull.state === "merging"
-                    ? pull.state
-                    : ("open" as const),
+                disposition: draftDisposition(pull),
                 mateGone: pull.mateGone === true,
                 branch: pull.branch,
                 repositoryUrl: pull.repositoryUrl,

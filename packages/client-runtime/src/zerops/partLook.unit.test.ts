@@ -34,7 +34,7 @@ const pooled = {
     { pool: "webpool", stages: [{ hostname: "webstage" }] },
     { pool: "tinypool", stages: [{ hostname: "tinystage" }] },
   ],
-  state: "open" as const,
+  disposition: "open" as const,
   mateGone: false,
   branch: "c1",
   leases: [

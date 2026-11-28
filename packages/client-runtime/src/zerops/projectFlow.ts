@@ -281,7 +281,7 @@ export function flowChange(change: HqChange, hqAddress: string): FlowPullRequest
     ...(change.state === "closed" && change.landedWith !== undefined
       ? { landedWith: change.landedWith }
       : {}),
-    state: change.state === "merged" ? "closed" : change.state,
+    state: change.state,
     ...(change.addingError === undefined ? {} : { addingError: change.addingError }),
     headSha: change.head ?? undefined,
     ...(change.state === "open" && change.head === null ? { unpushed: true } : {}),

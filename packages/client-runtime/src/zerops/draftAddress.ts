@@ -1,11 +1,11 @@
 import type { ZeropsLease } from "@t3tools/contracts";
 
-import { draftLook } from "./draftLook.ts";
+import { draftLook, type DraftDisposition } from "./draftLook.ts";
 import type { PoolPair } from "./servicePairs.ts";
 
 /** A change of the Mate, as `draftLook` reads it. */
 export interface DraftAddressChange {
-  readonly state: "open" | "adding" | "merging" | "merged" | "closed";
+  readonly disposition: DraftDisposition;
   readonly mateGone: boolean;
   readonly branch: string | undefined;
   readonly repositoryUrl: string | undefined;
@@ -14,7 +14,7 @@ export interface DraftAddressChange {
 /**
  * Where a link to a draft's address goes: a Mate writes its draft's address (a pool container's
  * per-port subdomain) into its conversation and its work card, and that address dies when the
- * draft is added or dropped and its container goes back to the pool. So the address is never the
+ * draft is accepted or dropped and its container goes back to the pool. So the address is never the
  * link's destination by itself:
  *
  * - `draft`: a copy of this Mate still serves it, and `draftLook` says it is that change's open

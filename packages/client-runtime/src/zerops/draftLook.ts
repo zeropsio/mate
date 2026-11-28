@@ -14,12 +14,26 @@ const DRAFT_STATES: ReadonlyArray<DraftState> = [
   "unknown",
 ];
 
+export type DraftDisposition = "open" | "accepted" | "dropped" | "unread";
+
+export function draftDisposition(change: {
+  readonly standing?: HqChange["standing"] | undefined;
+  readonly acceptedVersion?: { readonly number: number } | undefined;
+  readonly state?: string | undefined;
+}): DraftDisposition {
+  const draft = change.standing?.draft;
+  if (draft?.kind === "unknown") return "unread";
+  if (draft != null) return "open";
+  if (change.standing?.change?.kind === "dropped" || change.state === "closed") return "dropped";
+  return change.acceptedVersion === undefined ? "unread" : "accepted";
+}
+
 /**
  * Why a change offers no copy to open: its Mate has not reported its copies yet (`unreported`),
  * reports none of the change's branch and repository (`none`), or is no longer one of the
  * application's (`mate-gone`). None describes the draft server's condition.
  */
-export type DraftAbsence = "unreported" | "none" | "mate-gone";
+export type DraftAbsence = "unreported" | "none" | "mate-gone" | "change-unread";
 
 /**
  * Unavailable selects no copy and says why. An openable copy carries zcp's state for it; none
@@ -37,7 +51,7 @@ const withState = (copyState: string | undefined): { readonly state?: DraftState
 
 /** A change's copy, from copy identities, never from a server's last observation. */
 export function draftLook(input: {
-  readonly state: "open" | "adding" | "merging" | "merged" | "closed";
+  readonly disposition: DraftDisposition;
   /** HQ's word that the change's Mate is no longer the application's (`HqChange.mateGone`). */
   readonly mateGone: boolean;
   readonly branch: string | undefined;
@@ -55,8 +69,9 @@ export function draftLook(input: {
     | null
     | undefined;
 }): DraftLook {
-  if (input.state === "merged") return { kind: "accepted" };
-  if (input.state === "closed") return { kind: "dropped" };
+  if (input.disposition === "accepted" || input.disposition === "dropped")
+    return { kind: input.disposition };
+  if (input.disposition === "unread") return { kind: "unavailable", why: "change-unread" };
   if (input.mateGone) return { kind: "unavailable", why: "mate-gone" };
   if (input.branch === undefined) return { kind: "unavailable", why: "none" };
   const changeRepo = input.repositoryUrl === undefined ? null : repoOfUrl(input.repositoryUrl);
