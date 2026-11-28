@@ -11,11 +11,11 @@ import {
 } from "@t3tools/client-runtime/zerops";
 import { changeReviewLook, type ChangeReviewLook } from "@t3tools/client-runtime/zerops/draftLook";
 import {
-  repoUrl,
-  type HqChange,
-  type ChangeMetadataResponse,
-  type HqPreview,
-} from "@t3tools/shared/hqChanges";
+  reviewBuildParts,
+  reviewPreviewOf,
+  type ReviewBuildPart,
+} from "@t3tools/client-runtime/zerops/partLook";
+import { repoUrl, type HqChange, type ChangeMetadataResponse } from "@t3tools/shared/hqChanges";
 import { useRouter } from "@tanstack/react-router";
 import { useEffect, useState, type ReactNode } from "react";
 
@@ -27,6 +27,7 @@ import { useAccountDataOptional } from "~/zerops/accountData";
 import { useChangeReviewPress } from "~/zerops/changeActs";
 import { changeSeenKey, markChangeSeen } from "~/zerops/changeSeen";
 import { useOpenDraft } from "~/zerops/openInMatePanel";
+import { useAppsEnvironments } from "~/zerops/projectFlows";
 import { reviewTargetKey, useReviewQueue, type ReviewTarget } from "~/zerops/review";
 import { reviewQueueView } from "~/zerops/reviewQueue.logic";
 import { useChangeDiscussion, type ChangeDiscussion } from "~/zerops/useChangeDiscussion";
@@ -94,7 +95,7 @@ function LinkedChangeReview({ target, frame = "dialog", ...props }: ChangeReview
   const [version, setVersion] = useState<number | undefined>();
   const [cursor, setCursor] = useState<string | undefined>();
   const link = { appId: target.groupId, repo: target.repository, number: target.number };
-  const { read, readAgain } = useChangeReviewRead(link, version);
+  const { read, readAgain, mateTier } = useChangeReviewRead(link, version);
   const operation = useChangeReviewPress(read, readAgain);
   useReviewHold(read.kind === "reading");
   const select = (action: Extract<ReviewAction, { press: "review" }>) => {
@@ -135,6 +136,7 @@ function LinkedChangeReview({ target, frame = "dialog", ...props }: ChangeReview
       detail={read.detail}
       frame={frame}
       key={version ?? "latest"}
+      mateTier={mateTier}
       onCursor={setCursor}
       onOpenPage={onOpenPage}
       onSelect={select}
@@ -149,6 +151,7 @@ function AdmittedChangeReview({
   cursor,
   detail,
   frame,
+  mateTier,
   onCursor,
   onOpenPage,
   onSelect,
@@ -159,6 +162,7 @@ function AdmittedChangeReview({
 }: ChangeReviewProps & {
   readonly detail: ChangeMetadataResponse;
   readonly frame: ReviewFrame;
+  readonly mateTier: string | undefined;
   readonly version: number | undefined;
   readonly cursor: string | undefined;
   readonly onCursor: (cursor: string | undefined) => void;
@@ -187,7 +191,7 @@ function AdmittedChangeReview({
   const targets = useMatePreviews(
     change.appId,
     change.mateProjectId,
-    "dev",
+    mateTier,
     change.repo,
     hqAddress === undefined ? undefined : repoUrl(hqAddress, change.appId, change.repo),
     look.draft ? "open" : "merged",
@@ -195,19 +199,31 @@ function AdmittedChangeReview({
     change.branch,
   );
   const openDraft = useOpenDraft();
-  const matchingPreview = (item: HqPreview) =>
-    item.kind === "version" && item.repo === change.repo && item.number === change.number;
-  const previewLinks =
-    look.version === undefined
-      ? []
-      : (previews ?? []).flatMap((item) => {
-          if (!matchingPreview(item) || item.version !== look.version?.number) return [];
-          const target = targets.app.find((part) => part.service === item.part);
-          return target === undefined ? [] : [target];
-        });
-  const previewVersions = (previews ?? []).flatMap((item) =>
-    matchingPreview(item) && item.version !== undefined ? [item.version] : [],
+  const preview = reviewPreviewOf(link, previews);
+  const previewLinks = targets.app.filter((part) =>
+    preview.some((item) => item.service === part.service && item.version === look.version?.number),
   );
+  const previewVersions = preview.map(({ version }) => version);
+  const environments = useAppsEnvironments([change.appId])[change.appId];
+  const delivery = {
+    stageBuilding:
+      change.mergedSha !== null &&
+      environments?.environments?.some(
+        (environment) =>
+          environment.tier === "stage" &&
+          environment.jobs.some(
+            (job) =>
+              job.state === "building" &&
+              (job.sha === change.mergedSha || job.ref === change.mergedSha),
+          ),
+      ) === true,
+    production:
+      environments?.outside !== undefined
+        ? ("outside" as const)
+        : environments?.environments?.some(({ tier }) => tier === "production")
+          ? ("release" as const)
+          : undefined,
+  };
 
   const commitsFold = useReviewFold();
   const conversationFold = useReviewFold();
@@ -296,6 +312,7 @@ function AdmittedChangeReview({
       commitsFold={commitsFold}
       conversationFold={conversationFold}
       detail={detail}
+      delivery={delivery}
       diffs={diffs}
       files={files}
       face={mate}
@@ -470,7 +487,12 @@ export interface ChangeReviewViewProps {
     | undefined;
   readonly previewVersions?: ReadonlyArray<number> | undefined;
   readonly versionsPager?: ReactNode;
-  readonly checks?: ReactNode;
+  readonly delivery?:
+    | {
+        readonly stageBuilding: boolean;
+        readonly production: "outside" | "release" | undefined;
+      }
+    | undefined;
   readonly task?: ReactNode;
   readonly openFold?: "conversation" | "versions" | undefined;
   readonly openFiles?: ReadonlyArray<string> | undefined;
@@ -536,6 +558,7 @@ export function ChangeReviewView({
   const { change } = detail;
   const look = changeReviewLook(change, props.selectedVersion);
   const actions = changeReviewActions(change, look, props.mateOwnerId);
+  const parts = reviewBuildParts(change.previewBuild);
   const writes = actions.flatMap((action) => (action.press === "review" ? [] : [action]));
   const authorName = change.authorUserId == null ? undefined : nameOf(change.authorUserId);
   const isAuthor = change.authorUserId != null && change.authorUserId === props.viewerId;
@@ -547,6 +570,8 @@ export function ChangeReviewView({
     nameOf,
     mateOwnerId: props.mateOwnerId,
     conflictCount: detail.review.conflictPaths.length,
+    parts,
+    delivery: props.delivery,
   });
   const moved = props.operation?.moved === true;
   const drop =
@@ -752,7 +777,7 @@ export function ChangeReviewView({
         />
       </ReviewSection>
       <ReviewSection title="Checks" fold={checks}>
-        {props.checks ?? "No checks recorded."}
+        <BuildChecks parts={parts} />
       </ReviewSection>
       <ReviewCommits
         at={repoAt}
@@ -894,30 +919,102 @@ interface StandingWords {
   readonly tone?: "attention" | "failed" | "busy" | "done";
 }
 
+type BuildPhase = ReviewBuildPart["steps"][number]["phase"];
+const BUILD_PHASE_WORDS: Readonly<Record<BuildPhase, string>> = {
+  build: "Build",
+  deploy: "Deploy",
+  health: "Health check",
+};
+
+function failedParts(parts: ReadonlyArray<ReviewBuildPart>): string {
+  return parts
+    .flatMap(({ name, result }) => {
+      if (result?.outcome !== "failed" && result?.outcome !== "unavailable") return [];
+      const phase =
+        result.phase === undefined ? "" : `${BUILD_PHASE_WORDS[result.phase].toLowerCase()} `;
+      const state = result.outcome === "failed" ? "failed" : "did not answer";
+      const reason = result.reason === undefined ? "" : `: ${result.reason.replace(/\.$/u, "")}`;
+      return [`${name} · ${phase}${state}${reason}.`];
+    })
+    .join(" ");
+}
+
+function buildSteps(parts: ReadonlyArray<ReviewBuildPart>): string {
+  return parts
+    .flatMap(({ name, steps }) =>
+      steps.length === 0
+        ? []
+        : [`${name}: ${steps.map(({ phase }) => BUILD_PHASE_WORDS[phase]).join(" → ")}.`],
+    )
+    .join(" ");
+}
+
+function BuildChecks({ parts }: { readonly parts: ReadonlyArray<ReviewBuildPart> }) {
+  if (parts.length === 0) return "No checks recorded.";
+  return (
+    <dl className="space-y-3">
+      {parts.map(({ name, steps, result }) => (
+        <div key={name}>
+          <dt className="font-medium">{name}</dt>
+          <dd className="text-muted-foreground">
+            {steps.map(({ phase, state }, index) => (
+              <div key={`${phase}/${index}`}>
+                {BUILD_PHASE_WORDS[phase]} · {state === "started" ? "in progress" : state}
+              </div>
+            ))}
+            {result === undefined ? null : (
+              <div>
+                {result.outcome === "ok"
+                  ? "Passed"
+                  : result.outcome === "not_run"
+                    ? "Did not run"
+                    : failedParts([{ name, result, steps }])}
+              </div>
+            )}
+          </dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+function reviewAge(at: string | undefined, now: number): string | undefined {
+  const age = historyAge(at, now);
+  if (age === undefined || age === "now") return age;
+  return age.endsWith("m") ? `${age.slice(0, -1)} min ago` : `${age} ago`;
+}
+
 function standingWords(
   change: HqChange,
   look: ChangeReviewLook,
   {
     authorName,
     conflictCount,
+    delivery,
     isAuthor,
     mateName,
     mateOwnerId,
     nameOf,
     now,
+    parts,
   }: {
     readonly authorName: string | undefined;
     readonly conflictCount: number;
+    readonly delivery: ChangeReviewViewProps["delivery"];
     readonly isAuthor: boolean;
     readonly mateName: string;
     readonly mateOwnerId: string | undefined;
     readonly nameOf: NonNullable<ChangeReviewViewProps["nameOf"]>;
     readonly now: number;
+    readonly parts: ReadonlyArray<ReviewBuildPart>;
   },
 ): StandingWords {
   const key = look.row?.phraseKey;
   const acceptedAt = change.acceptedVersion?.acceptedAt;
   const acceptedTime = acceptedAt === undefined ? undefined : CLOCK.format(new Date(acceptedAt));
+  const stepLine = buildSteps(parts);
+  const failure = failedParts(parts);
+  const failureLine = failure !== "" ? `${failure} ` : "";
   const readyBody =
     change.mergeRoute?.via === "github"
       ? "Accept puts this version on the Preview. If it passes there, it becomes a change and Mate opens its PR on GitHub."
@@ -939,7 +1036,7 @@ function standingWords(
         body: readyBody,
       };
     case "accepting-building":
-      return { title: "On its way to the Preview", body: "", tone: "busy" };
+      return { title: "On its way to the Preview", body: stepLine, tone: "busy" };
     case "accepting-waiting-offline":
       return { title: "On its way to the Preview", body: `${mateName} is offline.`, tone: "busy" };
     case "accepting-waiting-stage":
@@ -961,7 +1058,7 @@ function standingWords(
     case "failed":
       return {
         title: "Did not pass on the Preview",
-        body: `This version did not become a change. ${acceptedAt === undefined ? "" : "The change still has the version you accepted before. "}${mateName} was told.`,
+        body: `${failureLine}This version did not become a change. ${acceptedAt === undefined ? "" : "The change still has the version you accepted before. "}${mateName} was told.`,
         tone: "failed",
       };
     case "blocked-not-your-mate": {
@@ -998,7 +1095,7 @@ function standingWords(
           return name === undefined ? [] : [name];
         });
         const asked = change.asked === undefined ? undefined : nameOf(change.asked.userId);
-        const ago = historyAge(change.asked?.at, now);
+        const ago = reviewAge(change.asked?.at, now);
         const who =
           candidates.length === 0
             ? ""
@@ -1014,12 +1111,17 @@ function standingWords(
       }
       const changeSide = change.standing?.change;
       const notes = changeSide?.kind === "mergeable" ? changeSide.notes : undefined;
-      const at = historyAge(acceptedAt, now);
+      const at = reviewAge(acceptedAt, now);
       const accepted =
         at === undefined
           ? ""
           : `${isAuthor ? "You accepted" : authorName === undefined ? "Accepted" : `${authorName} accepted`} this version ${at}. `;
       const main = notes?.includes("main moved") ? " Main has changed since this was built." : "";
+      const tested =
+        change.previewBuild?.state === "passed" &&
+        parts.some(({ result }) => result?.outcome === "ok")
+          ? `It passed on ${mateName}'s Preview. `
+          : "";
       const checks = !notes?.includes("checks state")
         ? ""
         : change.pullRequest?.checks === "pending"
@@ -1032,7 +1134,7 @@ function standingWords(
         body:
           look.version === undefined
             ? "Adds this change to main."
-            : `${accepted}It passed on ${mateName}'s Preview. Adds this change to main.${main}${checks}`,
+            : `${accepted}${tested}Adds this change to main.${main}${checks}`,
       };
     }
     case "github-wait-checks":
@@ -1055,13 +1157,13 @@ function standingWords(
           (conflictCount === 0
             ? ""
             : `${conflictCount} ${conflictCount === 1 ? "file" : "files"}. `) +
-          `${mateName} merges main into it; that is a new version to accept.`,
+          `${mateName} needs to merge main into it. That creates a new version to accept.`,
         tone: "attention",
       };
     case "rebuild-failed":
       return {
         title: "Did not pass on the current main",
-        body: "It cannot merge until a version passes.",
+        body: `${failureLine}It cannot merge until a version passes.`,
         tone: "failed",
       };
     case "newer-work":
@@ -1079,12 +1181,27 @@ function standingWords(
             : "",
         tone: "busy",
       };
-    case "merged-in-mate": {
-      const at = historyAge(change.mergedAt ?? undefined, now);
-      return { title: at === undefined ? "Merged" : `Merged ${at}`, body: "", tone: "done" };
+    case "merged-in-mate":
+    case "merged-on-github": {
+      const at = reviewAge(change.mergedAt ?? undefined, now);
+      const stage = delivery?.stageBuilding === true ? "Stage is building." : "";
+      const production =
+        delivery?.production === "outside"
+          ? "Production is outside Mate."
+          : delivery?.production === "release"
+            ? "It reaches Production with a release."
+            : "";
+      return {
+        title:
+          key === "merged-on-github"
+            ? "Merged on GitHub"
+            : at === undefined
+              ? "Merged"
+              : `Merged ${at}`,
+        body: [stage, production].filter(Boolean).join(" "),
+        tone: "done",
+      };
     }
-    case "merged-on-github":
-      return { title: "Merged on GitHub", body: "", tone: "done" };
     case "dropped-in-mate":
     case "dropped-on-github":
       return {
@@ -1093,7 +1210,9 @@ function standingWords(
         tone: "done",
       };
     case null:
-      return { title: "Preparing the Preview", body: "", tone: "busy" };
+      if (change.previewBuild?.origin === "rebuild")
+        return { title: "On its way to the Preview", body: stepLine, tone: "busy" };
+      return { title: "Change", body: "" };
     default:
       return { title: "Change", body: "" };
   }

@@ -4,6 +4,7 @@
  */
 import type { RunningLine } from "@t3tools/client-runtime/zerops/activity/runningNow";
 import { standingLiterals } from "@t3tools/client-runtime/zerops/standingLiterals";
+import { reviewPreviewOf } from "@t3tools/client-runtime/zerops/partLook";
 import {
   changeReadoutOfRecord,
   changeRemarks,
@@ -336,7 +337,7 @@ export const CHANGE_KIT_STATES: ReadonlyArray<ChangeKitStateEntry> = [
   { id: "B-not-your-mate", label: "Mate handed over", answer: B.blockedNotYourMate },
   { id: "B-stopped", label: "Stopped", answer: B.readyStopped },
   { id: "B-sending", label: "Sending to GitHub", answer: B.sendingPending },
-  { id: "B-mergeable", label: "Ready to merge", answer: B.mergeableAuthor },
+  { id: "B-mergeable", label: "Ready to merge", answer: B.mergeableOtherMerger },
   { id: "B-mergeable-other", label: "Waiting for a merge", answer: B.mergeableAuthorMayAsk },
   { id: "B-github-wait", label: "Waiting for GitHub", answer: B.githubWaitChecks },
   { id: "B-conflict", label: "Conflicts with main", answer: B.conflictAuthor },
@@ -389,11 +390,57 @@ const KIT_NAMES = new Map([
   ["u-sam", "Sam R."],
 ]);
 
+const KIT_LINK = { appId: "g-wren", repo: "web", number: 7 } as const;
+const WEB_PREVIEW_BUILD = {
+  id: "preview-3",
+  repo: KIT_LINK.repo,
+  number: KIT_LINK.number,
+  head: HEAD,
+  origin: "accept",
+  state: "building",
+  at: KIT_TIMES[0]!,
+  steps: [
+    { part: "web", phase: "build", state: "passed" },
+    { part: "web", phase: "deploy", state: "passed" },
+    { part: "web", phase: "health", state: "started" },
+  ],
+} as const satisfies HqChange["previewBuild"];
+const WEB_PART = { part: "web", setup: "web", stage: "web-wren.example.com" };
+
+function kitPreviewBuild(id: string): HqChange["previewBuild"] {
+  switch (id) {
+    case "B-accepting":
+      return WEB_PREVIEW_BUILD;
+    case "B-failed":
+    case "B-rebuild-failed":
+      return {
+        ...WEB_PREVIEW_BUILD,
+        origin: id === "B-failed" ? "accept" : "rebuild",
+        ...(id === "B-rebuild-failed" ? { version: 3 } : {}),
+        state: "failed",
+        steps: [{ part: "web", phase: "build", state: "failed" }],
+        parts: [
+          { ...WEB_PART, outcome: "failed", phase: "build", reason: "The colour check failed" },
+        ],
+      };
+    case "B-mergeable":
+      return {
+        ...WEB_PREVIEW_BUILD,
+        state: "passed",
+        steps: WEB_PREVIEW_BUILD.steps.map((step) => ({ ...step, state: "passed" })),
+        parts: [{ ...WEB_PART, outcome: "ok" }],
+      };
+    default:
+      return undefined;
+  }
+}
+
 export function ChangeKitState({ state }: { readonly state: ChangeKitStateEntry }) {
   const { answer, id } = state;
   const viewerId =
     id === "B-versions" ||
     id === "B-conversation" ||
+    id === "B-draft-other" ||
     id === "B-newer-work-other" ||
     id === "B-mergeable"
       ? "u-ada"
@@ -403,26 +450,40 @@ export function ChangeKitState({ state }: { readonly state: ChangeKitStateEntry 
   const body = "Use the same colours in the web app and in email.";
   const pullRequest =
     id === "B-sending" || id === "B-github-wait" || id === "B-drop-change" ? KIT_PR : undefined;
+  const build = kitPreviewBuild(id);
+  const preview = reviewPreviewOf(KIT_LINK, hasVersion ? [B.previewVersion] : []);
+  const { branch, ...record } = CHANGE;
   const value: ChangeMetadataResponse | undefined =
     answer === null
       ? undefined
       : {
           change: {
-            ...CHANGE,
+            ...record,
+            ...KIT_LINK,
             ...answer,
             title: "Colours",
             body,
             authorUserId: "u-dana",
             ...(hasDraft
-              ? { revision: { head: HEAD, text: "draft-text", state: "ready" } as const }
+              ? {
+                  branch: branch ?? "colours",
+                  revision: { head: HEAD, text: "draft-text", state: "ready" } as const,
+                }
               : {}),
             ...(hasVersion ? { acceptedVersion: accepted(KIT_VERSIONS[0]!, body) } : {}),
+            ...(build === undefined ? {} : { previewBuild: build }),
             versions: hasVersion ? KIT_VERSIONS : [],
             ...(pullRequest === undefined
               ? {}
               : { pullRequest, mergeRoute: { via: "github" } as const }),
             ...(id === "B-mergeable-other" ? { mergeCandidates: ["u-ada", "u-sam"] } : {}),
-            ...(id === "B-merged" ? { mergedAt: new Date(2026, 10, 28, 8, 25).toISOString() } : {}),
+            ...(id === "B-merged"
+              ? { state: "merged" as const, mergedAt: new Date(2026, 10, 28, 8, 25).toISOString() }
+              : {}),
+            ...(id === "B-dropped"
+              ? { state: "closed" as const, closedByMate: true as const }
+              : {}),
+            ...(id === "B-conversation" ? { comments: 2 } : {}),
           },
           review: {
             mergeBase: BASE,
@@ -453,6 +514,7 @@ export function ChangeKitState({ state }: { readonly state: ChangeKitStateEntry 
           commits={{ kind: "read", value: commits(3) }}
           confirmsDrop={id === "B-drop-draft" || id === "B-drop-change"}
           detail={value}
+          delivery={id === "B-merged" ? { stageBuilding: true, production: "release" } : undefined}
           mateName="Wren"
           mateOwnerId={id === "B-not-your-mate" ? "u-sam" : "u-dana"}
           nameOf={(userId) => KIT_NAMES.get(userId)}
@@ -465,8 +527,12 @@ export function ChangeKitState({ state }: { readonly state: ChangeKitStateEntry 
             id === "B-versions" ? "versions" : id === "B-conversation" ? "conversation" : undefined
           }
           operation={{ blocked: false, moved: id === "B-moved", reason: undefined }}
-          previewVersions={hasVersion ? [3] : []}
-          previewLinks={hasVersion ? [{ service: "web", url: "https://preview.example.com" }] : []}
+          previewVersions={preview.map(({ version }) => version)}
+          previewLinks={
+            hasDraft
+              ? []
+              : preview.map(({ service }) => ({ service, url: "https://preview.example.com" }))
+          }
           remarks={changeRemarks({
             comments: kitComments,
             nameOf: (id) => KIT_NAMES.get(id),
