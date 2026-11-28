@@ -11,7 +11,7 @@
  */
 import { useRouter, useSearch } from "@tanstack/react-router";
 import { presetMembership, type OrgMembership } from "@t3tools/client-runtime/zerops/teamRoles";
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useState, type ComponentProps } from "react";
 
 import { toastManager } from "~/lib/toasts";
 import { rememberInvitedName } from "~/zerops/invitationMemory";
@@ -46,7 +46,7 @@ import { useTeam } from "./useTeam";
 import { SectionHeader } from "../ui/section";
 
 /** What the invitation asks Zerops and HQ; each rejects with what to tell the person. */
-export interface TeamInviteActions {
+interface TeamInviteActions {
   /** Zerops' confirmation that it's them, which an invitation needs; run first, from the press. */
   readonly confirm: () => Promise<"confirmed" | "cancelled">;
   readonly send: (input: {
@@ -67,7 +67,7 @@ const LEVEL_WORDS: Readonly<Record<InviteLevel, string>> = { full: "Full", read:
 
 const lowerFirst = (line: string) => line.charAt(0).toLocaleLowerCase() + line.slice(1);
 
-export function TeamInviteView({
+function TeamInviteView({
   organizationName,
   viewerRole,
   projects,
@@ -85,7 +85,7 @@ export function TeamInviteView({
   readonly actions: TeamInviteActions;
   /** Called with the address once HQ took the invitation and a toast said so: where to go next. */
   readonly onSent: (address: string) => void;
-  /** Where the invitation starts; a harness shows it filled. */
+  /** The form's initial address and membership. */
   readonly initialEmail?: string;
   readonly initialMembership?: OrgMembership;
 }) {
@@ -304,6 +304,22 @@ export function TeamInviteView({
   );
 }
 
+type TeamInvitePageState =
+  | { readonly kind: "refused" }
+  | { readonly kind: "form"; readonly form: ComponentProps<typeof TeamInviteView> };
+
+export function TeamInvitePageView({ state }: { readonly state: TeamInvitePageState }) {
+  return (
+    <SettingsPageContainer width="wide">
+      {state.kind === "refused" ? (
+        <EmptyState>Only an organization owner or admin can invite.</EmptyState>
+      ) : (
+        <TeamInviteView {...state.form} />
+      )}
+    </SettingsPageContainer>
+  );
+}
+
 /** Settings → Team → Invite; `?project=<group id>` picks the project it was opened from. */
 export function TeamInvitePage() {
   const router = useRouter();
@@ -323,25 +339,25 @@ export function TeamInvitePage() {
       rememberInvitedName(clientId, email, name);
     },
   };
-  const mayInvite = team.view.kind === "people" && team.view.invite.length > 0;
+  if (team.view.kind === "people" && team.view.invite.length === 0)
+    return <TeamInvitePageView state={{ kind: "refused" }} />;
   return (
-    <SettingsPageContainer width="wide">
-      {team.view.kind === "people" && !mayInvite ? (
-        <EmptyState>Only an organization owner or admin can invite.</EmptyState>
-      ) : (
-        <TeamInviteView
-          actions={actions}
-          from={from}
-          onSent={(address) => {
+    <TeamInvitePageView
+      state={{
+        kind: "form",
+        form: {
+          actions,
+          from,
+          onSent: (address) => {
             // Back to the team, which grows their row in once Zerops lists it.
             noteInvitationSent(address);
             void router.navigate({ to: "/settings/team" });
-          }}
-          organizationName={team.organizationName}
-          projects={team.invitable}
-          viewerRole={team.viewerRole}
-        />
-      )}
-    </SettingsPageContainer>
+          },
+          organizationName: team.organizationName,
+          projects: team.invitable,
+          viewerRole: team.viewerRole,
+        },
+      }}
+    />
   );
 }

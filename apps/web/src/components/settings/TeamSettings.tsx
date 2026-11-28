@@ -98,17 +98,15 @@ export function TeamSettings() {
     void router.preloadRoute({ to: "/settings/team/invite" }).catch(() => undefined);
   }, [router]);
   return (
-    <SettingsPageContainer width="wide">
-      <TeamList
-        onContinue={continueAccessChange}
-        onDelete={deleteAccessChange}
-        onSendAgain={sendAgain}
-        operations={operations}
-        presses={presses}
-        sent={sent}
-        view={view}
-      />
-    </SettingsPageContainer>
+    <TeamList
+      onContinue={continueAccessChange}
+      onDelete={deleteAccessChange}
+      onSendAgain={sendAgain}
+      operations={operations}
+      presses={presses}
+      sent={sent}
+      view={view}
+    />
   );
 }
 
@@ -134,7 +132,7 @@ export function TeamList({
   onDelete,
 }: {
   readonly view: TeamView;
-  /** What the search starts with; a harness shows a search under way. */
+  /** What the search starts with. */
   readonly initialQuery?: string;
   /** The addresses invitations were just sent to, on the way back from Invite. */
   readonly sent?: ReadonlyArray<string>;
@@ -188,103 +186,105 @@ export function TeamList({
     invite.current.focus();
   }, [sent.length, inviteShown]);
   return (
-    <SettingsSection
-      count={view.kind === "people" ? view.count : undefined}
-      headerAction={
-        view.kind === "people" ? (
-          <>
-            {teamSearchShown(view.people.length, query) ? (
-              <div className="w-60 max-sm:w-auto max-sm:min-w-0 max-sm:flex-1">
-                <InputGroup>
-                  <InputGroupAddon>
-                    <SearchIcon aria-hidden="true" />
-                  </InputGroupAddon>
-                  <InputGroupInput
-                    aria-label="Search the team"
-                    onChange={(event) => setQuery(event.currentTarget.value)}
-                    placeholder="Search by name or e-mail"
-                    size="sm"
-                    type="search"
-                    value={query}
-                  />
-                </InputGroup>
-              </div>
-            ) : null}
-            {view.invite.length > 0 ? (
-              <Button
-                data-zerops-surface="invite-team"
-                ref={(node: HTMLElement | null) => {
-                  invite.current = node;
-                }}
-                render={<Link to="/settings/team/invite" />}
-                size="sm"
-              >
-                <PlusIcon aria-hidden="true" />
-                Invite
-              </Button>
-            ) : null}
-          </>
-        ) : null
-      }
-      headerActionWraps
-      id="team"
-      title="Team"
-    >
-      <div className="grid gap-5 px-3 sm:px-4">
-        {view.kind === "reading" ? (
-          <Loading count={4} label="Who is on the team" shape="rows" />
-        ) : view.kind === "unreadable" ? (
-          <Failure cause={view.line} />
-        ) : shown.length === 0 ? (
-          <EmptyState mark={<SearchIcon aria-hidden="true" />}>
-            Nobody matches “{query.trim()}”.
-          </EmptyState>
-        ) : (
-          <>
-            {placed.unplaced.length === 0 ? null : (
-              <ul aria-label="Access changes" className="grid gap-2 pb-3">
-                {placed.unplaced.map((operation) => (
-                  <li key={operation.id}>
-                    <AccessOperationRow operation={operation} {...rowPresses} />
+    <SettingsPageContainer width="wide">
+      <SettingsSection
+        count={view.kind === "people" ? view.count : undefined}
+        headerAction={
+          view.kind === "people" ? (
+            <>
+              {teamSearchShown(view.people.length, query) ? (
+                <div className="w-60 max-sm:w-auto max-sm:min-w-0 max-sm:flex-1">
+                  <InputGroup>
+                    <InputGroupAddon>
+                      <SearchIcon aria-hidden="true" />
+                    </InputGroupAddon>
+                    <InputGroupInput
+                      aria-label="Search the team"
+                      onChange={(event) => setQuery(event.currentTarget.value)}
+                      placeholder="Search by name or e-mail"
+                      size="sm"
+                      type="search"
+                      value={query}
+                    />
+                  </InputGroup>
+                </div>
+              ) : null}
+              {view.invite.length > 0 ? (
+                <Button
+                  data-zerops-surface="invite-team"
+                  ref={(node: HTMLElement | null) => {
+                    invite.current = node;
+                  }}
+                  render={<Link to="/settings/team/invite" />}
+                  size="sm"
+                >
+                  <PlusIcon aria-hidden="true" />
+                  Invite
+                </Button>
+              ) : null}
+            </>
+          ) : null
+        }
+        headerActionWraps
+        id="team"
+        title="Team"
+      >
+        <div className="grid gap-5 px-3 sm:px-4">
+          {view.kind === "reading" ? (
+            <Loading count={4} label="Who is on the team" shape="rows" />
+          ) : view.kind === "unreadable" ? (
+            <Failure cause={view.line} />
+          ) : shown.length === 0 ? (
+            <EmptyState mark={<SearchIcon aria-hidden="true" />}>
+              Nobody matches “{query.trim()}”.
+            </EmptyState>
+          ) : (
+            <>
+              {placed.unplaced.length === 0 ? null : (
+                <ul aria-label="Access changes" className="grid gap-2 pb-3">
+                  {placed.unplaced.map((operation) => (
+                    <li key={operation.id}>
+                      <AccessOperationRow operation={operation} {...rowPresses} />
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <FaceCards label="People" phone="rows">
+                {shown.map((card) => (
+                  <li
+                    className={cn(
+                      "grid",
+                      // An invitation just sent grows in once, top first; the only row that animates.
+                      arriving.includes(card.person.key) &&
+                        "motion-safe:animate-card-arrive motion-safe:overflow-clip motion-safe:[overflow-clip-margin:4px] motion-safe:*:min-h-0",
+                    )}
+                    key={card.person.key}
+                    onAnimationEnd={
+                      arriving.includes(card.person.key)
+                        ? () => {
+                            setArrivalPlayed(true);
+                          }
+                        : undefined
+                    }
+                  >
+                    <PersonCard
+                      card={card}
+                      {...(onSendAgain === undefined ? {} : { onSendAgain })}
+                      {...(rowPresses === undefined ? {} : { rowPresses })}
+                    />
                   </li>
                 ))}
-              </ul>
-            )}
-            <FaceCards label="People" phone="rows">
-              {shown.map((card) => (
-                <li
-                  className={cn(
-                    "grid",
-                    // An invitation just sent grows in once, top first; the only row that animates.
-                    arriving.includes(card.person.key) &&
-                      "motion-safe:animate-card-arrive motion-safe:overflow-clip motion-safe:[overflow-clip-margin:4px] motion-safe:*:min-h-0",
-                  )}
-                  key={card.person.key}
-                  onAnimationEnd={
-                    arriving.includes(card.person.key)
-                      ? () => {
-                          setArrivalPlayed(true);
-                        }
-                      : undefined
-                  }
-                >
-                  <PersonCard
-                    card={card}
-                    {...(onSendAgain === undefined ? {} : { onSendAgain })}
-                    {...(rowPresses === undefined ? {} : { rowPresses })}
-                  />
-                </li>
-              ))}
-            </FaceCards>
-            {view.kind === "people" && view.people.length === 1 && view.invite.length > 0 ? (
-              <EmptyState size="row">
-                Only you so far. People you invite sign in with their own Zerops account.
-              </EmptyState>
-            ) : null}
-          </>
-        )}
-      </div>
-    </SettingsSection>
+              </FaceCards>
+              {view.kind === "people" && view.people.length === 1 && view.invite.length > 0 ? (
+                <EmptyState size="row">
+                  Only you so far. People you invite sign in with their own Zerops account.
+                </EmptyState>
+              ) : null}
+            </>
+          )}
+        </div>
+      </SettingsSection>
+    </SettingsPageContainer>
   );
 }
 

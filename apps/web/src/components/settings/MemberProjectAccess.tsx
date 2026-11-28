@@ -56,6 +56,7 @@ export function MemberProjectAccess({
   editable,
   onChoose,
   onAdd,
+  initialPickerOpen,
 }: {
   /** The role being given or held: what it reaches by itself heads the section. */
   readonly memberRole: OrgRoleCode;
@@ -71,8 +72,9 @@ export function MemberProjectAccess({
   readonly editable: boolean;
   readonly onChoose: (projectId: string, choice: ProjectChipAction["choice"]) => void;
   readonly onAdd: (picks: Readonly<Record<string, GivenLevel | undefined>>) => void;
+  readonly initialPickerOpen: boolean;
 }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(initialPickerOpen);
   return (
     <div className="grid gap-3.5">
       <SectionHeader
