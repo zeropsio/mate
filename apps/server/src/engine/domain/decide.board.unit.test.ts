@@ -7,6 +7,7 @@ import {
   runId,
   type ItemBody,
   type Principal,
+  type TurnHandle,
 } from "@t3tools/contracts";
 import { BOARD_TITLE_MAX } from "@t3tools/shared/hqIntake";
 
@@ -163,12 +164,33 @@ const opening = (conversation: ConversationId, first: Command, rest: ReadonlyArr
 const links = (effects: ReadonlyArray<EffectDraft>) =>
   effects.filter((effect) => effect.kind === "task.change").map((effect) => effect.payload);
 
-// witness: apps/server/src/engine/domain/decide.taskChange.ts | const taskId = taskInHand(b.state); → const taskId = b.state.takenTasks[0];
-it("ED147: A change a conversation opens is linked to the task in hand, the task the person took from the Board into it last, and a conversation no task was taken into links none; breaks: a person's taken task never ends when its change merges, or another task's change is attached to it", () => {
+/** The turn of the conversation's `ordinal`th run ended, done. */
+const turnEnded = (conversation: ConversationId, ordinal: number): Command => ({
+  _tag: "ProviderSignals",
+  sessionId: s1,
+  signals: [
+    {
+      kind: "turn-ended",
+      turn: runId(conversation, ordinal) as string as TurnHandle,
+      outcome: { kind: "completed" },
+      source: "agent",
+    },
+  ],
+});
+
+/** The conversation's `ordinal`th run, queued behind the one before, admitted and started. */
+const started = (conversation: ConversationId, ordinal: number): ReadonlyArray<Command> => {
+  const run = runId(conversation, ordinal);
+  return [settled(run, "run.prepare"), settled(run, "provider.send", { providerTurnId: "t2" })];
+};
+
+// witness: apps/server/src/engine/domain/evolve.ts | return body.delivery.state === "delivered" || body.delivery.state === "steered" → return body.delivery.state !== "refused"
+it("ED147: A change a conversation opens is linked to the task in hand, the task whose brief the agent got last, never to one whose brief still waits behind the turn that opened it, and a conversation no task was taken into links none; breaks: a change made for one task is attached to the task queued behind it and ends it when it merges, or a person's taken task never ends when its change merges", () => {
+  const chat = ConversationId.make("ana-chat");
   const taken = opening(
-    ConversationId.make("ana-chat"),
+    chat,
     { _tag: "Send", text: "The menu reads every visit; cache it.", ...TAKEN },
-    [take("task-8"), changeOpened(5)],
+    [take("task-8"), changeOpened(5), turnEnded(chat, 1), ...started(chat, 2), changeOpened(6)],
   );
   const plain = opening(
     ConversationId.make("ben-chat"),
@@ -178,14 +200,15 @@ it("ED147: A change a conversation opens is linked to the task in hand, the task
   expect({ taken: links(taken.effects), plain: links(plain.effects) }).toEqual({
     taken: [
       { taskId: "task-7", repo: "kiln", number: 4 },
-      { taskId: "task-8", repo: "kiln", number: 5 },
+      { taskId: "task-7", repo: "kiln", number: 5 },
+      { taskId: "task-8", repo: "kiln", number: 6 },
     ],
     plain: [],
   });
 });
 
-// witness: apps/server/src/engine/domain/evolve.ts | return { ...state, takenTasks: [...state.takenTasks.filter((id) => id !== taskId), taskId] }; → return { ...state, takenTasks: [...state.takenTasks, taskId] };
-it("ED151: A task taken into a conversation under way joins the tasks taken into it as the task in hand, and a task taken into it again comes back in hand, listed once; breaks: a Take into the Mate's main conversation is refused, or a task taken twice stands twice on its conversation's row", () => {
+// witness: apps/server/src/engine/domain/evolve.ts | : { ...state, takenTasks: [...state.takenTasks.filter((id) => id !== taskId), taskId] }; → : { ...state, takenTasks: [...state.takenTasks, taskId] };
+it("ED151: A task taken into a conversation under way joins the tasks taken into it from the Take on, queued or not, and a task taken into it again comes last, listed once; breaks: a Take into the Mate's main conversation is refused, a queued Take is stranded, or a task taken twice stands twice on its conversation's row", () => {
   const chat = opening(ConversationId.make("ana-chat"), { _tag: "Send", text: "Cache the menu." }, [
     take("task-7"),
     take("task-8"),

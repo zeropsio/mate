@@ -1,11 +1,11 @@
 /**
- * Linking a taken task's change to its task: a change a conversation opens is the task in hand's,
- * the task a person took from the Board into it last, so HQ ends the task when it merges.
+ * Linking a taken task's change to its task: a change a conversation opens is the task in hand's
+ * (`ConversationState.taskInHand`), the task whose brief the agent got last — never one whose brief
+ * still waits behind the turn that opened it — so HQ ends the task when it merges.
  *
  * @module engine/domain/decide.taskChange
  */
 import type { StepBuilder } from "./decide.step.ts";
-import { taskInHand } from "./state.ts";
 
 /** What a `task.change` effect asks HQ: this Mate's change `repo#number` linked to `taskId`. */
 export interface TaskChangePayload {
@@ -23,8 +23,8 @@ export const askTaskChangeLink = (
   b: StepBuilder,
   change: { readonly repo: string; readonly number: number },
 ): void => {
-  const taskId = taskInHand(b.state);
-  if (taskId === undefined) return;
+  const taskId = b.state.taskInHand;
+  if (taskId === null) return;
   b.effect("task.change", `${b.state.conversationId}/task-change`, b.state.headSeq, null, {
     taskId,
     repo: change.repo,

@@ -47,9 +47,10 @@ export const KEPT_ENDED_RUNS = 16;
  * 21 keeps the last context reading recorded at a turn end. 22 keeps the usage refusal and its credential.
  * 23 drops the history import's progress. 24 keeps closed items by run. 25 refolds notices with
  * their failure sources after the stored events have been brought to the current shape. 26 keeps
- * every task taken into it (`takenTasks`), not only its first.
+ * every task taken into it (`takenTasks`), not only its first. 27 keeps the task in hand apart
+ * from them (`taskInHand`): the task whose brief the agent got last.
  */
-export const STATE_VERSION = 26;
+export const STATE_VERSION = 27;
 
 export interface RunRecord {
   readonly id: RunId;
@@ -357,10 +358,16 @@ export interface ConversationState {
   /**
    * The tasks of the Board a person took for this Mate into this conversation (each brief's
    * `taskId`, in a conversation that is not the Mate's tasks one), in the order of their latest
-   * Take: the last is the task in hand (`taskInHand`), which a change it opens is linked to
-   * (`task.change`).
+   * Take, from the Take on: a brief still queued behind a turn is listed.
    */
   readonly takenTasks: ReadonlyArray<string>;
+  /**
+   * The task in hand: the task of the brief the agent got last (its own turn started, or it went
+   * into a turn under way), which a change the conversation opens is linked to (`task.change`). A
+   * brief queued behind another task's turn is not in hand yet: that turn's change is its own
+   * task's. `null` until a brief reached the agent.
+   */
+  readonly taskInHand: string | null;
   /**
    * A usage limit holds the queue until then; `"unknown"` until a probe or a known reset ends it,
    * or the person writes again.
@@ -423,6 +430,7 @@ export const initialState = (conversationId: ConversationId): ConversationState 
   lastNativeRef: null,
   sessionTask: null,
   takenTasks: [],
+  taskInHand: null,
   pausedUntil: null,
   usageLimit: null,
   usageProbeMs: null,
@@ -438,9 +446,6 @@ export const initialState = (conversationId: ConversationId): ConversationState 
 
 export const activeRun = (state: ConversationState): RunRecord | undefined =>
   state.activeRunId === null ? undefined : state.runs[state.activeRunId];
-
-/** The task in hand: the task taken into the conversation last; none where none was. */
-export const taskInHand = (state: ConversationState): string | undefined => state.takenTasks.at(-1);
 
 /** A short digest of a body's content: a signal delivered again carries the same one. */
 export const contentDigest = (value: unknown): string => {
