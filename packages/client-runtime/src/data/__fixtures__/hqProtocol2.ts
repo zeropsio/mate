@@ -13,11 +13,10 @@ export const DRAFT_PIN = { expectedHead: HEAD, expectedText: "text-3" };
 export const VERSION_PIN = { expectedVersion: 2 };
 export const MERGE_RECIPIENT = { ...VERSION_PIN, userId: "user-9" };
 
-export const DRAFT_CHANGE = {
+const changeRecord = {
   ...CHANGE_LINK,
   mateProjectId: "mate-1",
   authorUserId: "user-1",
-  branch: "mate/mate-1/7",
   title: "Update checkout",
   body: "Keep the address between steps.",
   state: "open",
@@ -31,8 +30,13 @@ export const DRAFT_CHANGE = {
   mergeability: "clean",
   behind: false,
   comments: 0,
-  revision: { head: HEAD, text: "text-3", state: "ready" },
   versions: [],
+};
+
+export const DRAFT_CHANGE = {
+  ...changeRecord,
+  branch: "mate/mate-1/7",
+  revision: { head: HEAD, text: "text-3", state: "ready" },
   standing: { draft: { kind: "ready" }, change: null },
   may: ["accept", "drop"],
   asks: true,
@@ -44,7 +48,7 @@ export const LATER_DRAFT_CHANGE = {
 };
 
 const groupChange = {
-  ...DRAFT_CHANGE,
+  ...changeRecord,
   repo: "group",
   state: "merged",
   mergedAt: AT,
