@@ -1,6 +1,23 @@
+import { RegistryContext } from "@effect/atom-react";
+import {
+  accountReadsAtom,
+  makeAccountStore,
+  mateFeedReadsAtom,
+  shownHqAppChangesAtom,
+  type AccountStore,
+} from "@t3tools/client-runtime/data";
+import type { RunningLine } from "@t3tools/client-runtime/zerops/activity/runningNow";
+import { AtomRegistry, type Atom } from "effect/reactivity";
 import type { ComponentType, ReactElement } from "react";
 
 import { StatusPage } from "~/components/ui/status-page";
+import { AccountDataContext, type AccountData } from "~/zerops/accountData";
+import { RunningNowFixture } from "~/zerops/activity/useRunningNow";
+import type { ZeropsMateDirectory } from "~/zerops/mateIdentities";
+import { OpenInMatePanelContext } from "~/zerops/openInMatePanel";
+import { ZeropsSessionContext } from "~/zerops/sessionContext";
+import { zeropsMatesAtom } from "~/zerops/useZeropsMates";
+import type { ZeropsSessionValue } from "~/zerops/ZeropsSessionProvider";
 
 interface FlowState<Id extends string> {
   readonly id: Id;
@@ -16,7 +33,104 @@ export interface FlowStates<Id extends string = string> {
 
 const FRAMES = {
   page: "flex h-dvh flex-col bg-background text-foreground",
+  popover:
+    "m-4 w-96 max-w-[calc(100%-2rem)] overflow-hidden rounded-card bg-popover text-popover-foreground shadow-popup [--available-height:calc(100dvh-2rem)]",
 };
+
+type StoreCommit = Extract<
+  Parameters<AccountStore["dispatch"]>[0],
+  { readonly kind: "baseline-commit" | "delivery" | "rows" }
+>;
+
+export interface FlowEvidence {
+  readonly viewer: Pick<ZeropsSessionValue, "user" | "activeOrganization">;
+  readonly account?: {
+    readonly orgId: string;
+    readonly commits: ReadonlyArray<StoreCommit>;
+  };
+  readonly atomSeeds?: {
+    readonly mates?: ZeropsMateDirectory;
+    readonly appChanges?: Atom.Type<typeof shownHqAppChangesAtom>;
+  };
+  readonly running?: Readonly<Record<string, ReadonlyArray<RunningLine>>>;
+}
+
+export interface EvidenceFixture<Props extends object> {
+  readonly kind: "evidence";
+  readonly props: Props;
+  readonly evidence: FlowEvidence;
+}
+
+type Fixture<Props extends object> = Props | EvidenceFixture<Props>;
+
+function isEvidence<Props extends object>(
+  fixture: Fixture<Props>,
+): fixture is EvidenceFixture<Props> {
+  return (
+    "kind" in fixture && fixture.kind === "evidence" && "evidence" in fixture && "props" in fixture
+  );
+}
+
+const ignore = () => {};
+const holdNothing = () => ignore;
+const noAccountOperation = async () => {
+  throw new Error("The design mount has no account connection.");
+};
+
+function withEvidence(evidence: FlowEvidence, view: ReactElement): ReactElement {
+  const { atomSeeds, viewer, running } = evidence;
+  const seeds = [
+    ...(atomSeeds?.mates === undefined ? [] : [[zeropsMatesAtom, atomSeeds.mates] as const]),
+    ...(atomSeeds?.appChanges === undefined
+      ? []
+      : [[shownHqAppChangesAtom, atomSeeds.appChanges] as const]),
+  ];
+  const registry = AtomRegistry.make({ initialValues: seeds });
+  let account: AccountData | null = null;
+  if (evidence.account !== undefined) {
+    const store = makeAccountStore(registry);
+    for (const commit of evidence.account.commits) store.dispatch(commit);
+    account = {
+      orgId: evidence.account.orgId,
+      data: store.data,
+      retry: ignore,
+      showHq: ignore,
+      readNavigation: noAccountOperation,
+      moveOffers: noAccountOperation,
+      logs: null,
+      demandDetail: holdNothing,
+      readDetail: async () => false,
+      renewHeld: ignore,
+      revalidate: ignore,
+      retryDetail: ignore,
+      compare: noAccountOperation,
+    };
+    registry.set(accountReadsAtom, account);
+    registry.set(mateFeedReadsAtom, {
+      data: store.data,
+      hold: holdNothing,
+      revalidate: ignore,
+      retry: ignore,
+      onClose: store.onClose,
+    });
+  }
+  // Mount after setting the account so the first read keeps its seed over the account it depends on.
+  for (const [atom] of seeds) registry.mount<unknown>(atom);
+  return (
+    <RegistryContext value={registry}>
+      {/* The fixture supplies the viewer's facts. It has no session to change. */}
+      <ZeropsSessionContext value={viewer as ZeropsSessionValue}>
+        <AccountDataContext value={account}>
+          <OpenInMatePanelContext value={ignore}>
+            <RunningNowFixture value={running === undefined ? null : (id) => running[id] ?? []}>
+              {view}
+            </RunningNowFixture>
+          </OpenInMatePanelContext>
+        </AccountDataContext>
+      </ZeropsSessionContext>
+    </RegistryContext>
+  );
+}
 
 export interface DesignFlow {
   readonly id: string;
@@ -25,7 +139,7 @@ export interface DesignFlow {
   readonly viewFor: (id: string) => ReactElement | undefined;
 }
 
-/** Bind each listed state to the inputs of the component the product renders. */
+/** Bind each listed state to the inputs or evidence of the component the product renders. */
 export function defineFlow<const Id extends string, Props extends object>(
   definition: FlowStates<Id>,
   {
@@ -35,17 +149,24 @@ export function defineFlow<const Id extends string, Props extends object>(
   }: {
     readonly view: ComponentType<Props>;
     readonly frame: DesignFlow["frame"];
-    readonly states: Readonly<Record<NoInfer<Id>, NoInfer<Props>>>;
+    readonly states: Readonly<Record<NoInfer<Id>, Fixture<NoInfer<Props>>>>;
   },
 ): DesignFlow {
-  const fixtures = new Map<string, Props>(definition.states.map(({ id }) => [id, states[id]]));
+  const fixtures = new Map<string, Fixture<Props>>(
+    definition.states.map(({ id }) => [id, states[id]]),
+  );
   return {
     id: definition.id,
     defaultState: definition.states[0].id,
     frame,
     viewFor(id) {
       const fixture = fixtures.get(id);
-      return fixture === undefined ? undefined : <View {...fixture} />;
+      if (fixture === undefined) return undefined;
+      return isEvidence(fixture) ? (
+        withEvidence(fixture.evidence, <View {...fixture.props} />)
+      ) : (
+        <View {...fixture} />
+      );
     },
   };
 }
