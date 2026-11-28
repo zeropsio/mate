@@ -42,6 +42,8 @@ import {
   ComposerPendingUserInputPanel,
   ComposerPendingUserInputReadOnlyPanel,
 } from "~/components/chat/ComposerPendingUserInputPanel";
+import { HeaderReviewDoor } from "~/components/zerops/SidebarProjectReview";
+import { mateHeaderReview } from "~/components/zerops/SidebarProjectReview.logic";
 import { MateFace } from "~/components/zerops/primitives";
 import { VaultAsk } from "~/components/zerops/vault/VaultAsk";
 import { VAULT_FIXTURE, VAULT_FIXTURE_NOW } from "~/components/zerops/vault/vaultFixture";
@@ -492,17 +494,21 @@ function Composer({
 function Harness() {
   const scenario = ONLY_STATE === null ? undefined : composerStandingStates[ONLY_STATE];
   if (scenario !== undefined) {
+    const { mateName, rows, strip } = standingFixture(scenario);
     return (
       <TooltipProvider>
         <div
           className="flex min-h-screen flex-col items-center bg-background p-10 text-foreground"
           data-kit-state={`composer-top/${ONLY_STATE}`}
         >
-          <Composer
-            name={scenario.label}
-            state={ONLY_STATE ?? ""}
-            top={fixtureStrip(standingFixture(scenario).strip)}
-          />
+          {ONLY_STATE === "S-theo" || ONLY_STATE === "S-theo-after" ? (
+            <div className="mb-4 flex h-9 w-full max-w-3xl items-center text-body">
+              <MateFace size={24} state="idle" tint="sky" />
+              <span className="ms-2 font-medium">{mateName}</span>
+              <HeaderReviewDoor groupId="app" review={mateHeaderReview(rows, mateName)} />
+            </div>
+          ) : null}
+          <Composer name={scenario.label} state={ONLY_STATE ?? ""} top={fixtureStrip(strip)} />
         </div>
       </TooltipProvider>
     );
