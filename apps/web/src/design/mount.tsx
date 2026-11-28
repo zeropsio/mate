@@ -5,6 +5,9 @@ import {
   mateFeedReadsAtom,
   shownHqAppChangesAtom,
   type AccountStore,
+  type OperationExecutor,
+  type OperationInput,
+  type Operations,
 } from "@t3tools/client-runtime/data";
 import type { RunningLine } from "@t3tools/client-runtime/zerops/activity/runningNow";
 import {
@@ -15,6 +18,7 @@ import {
   RouterContextProvider,
   RouterProvider,
 } from "@tanstack/react-router";
+import * as Effect from "effect/Effect";
 import { AtomRegistry, type Atom } from "effect/reactivity";
 import type { ComponentProps, ComponentType, ReactElement } from "react";
 
@@ -22,6 +26,11 @@ import { RightPanelPage } from "~/components/RightPanelPage";
 import { PreviewPanelShell } from "~/components/RightPanelShell";
 import { StatusPage } from "~/components/ui/status-page";
 import { AccountDataContext, type AccountData } from "~/zerops/accountData";
+import {
+  accountOperations,
+  AccountOperationsContext,
+  type AccountOperationExecutors,
+} from "~/zerops/accountOperations";
 import { RunningNowFixture } from "~/zerops/activity/useRunningNow";
 import type { ZeropsMateDirectory } from "~/zerops/mateIdentities";
 import { OpenInMatePanelContext } from "~/zerops/openInMatePanel";
@@ -60,10 +69,12 @@ const FRAMES = {
   panel: "flex h-dvh justify-end bg-background text-foreground",
 };
 
-type StoreCommit = Extract<
-  Parameters<AccountStore["dispatch"]>[0],
-  { readonly kind: "baseline-commit" | "delivery" | "rows" }
->;
+type StoreCommit =
+  | Extract<
+      Parameters<AccountStore["dispatch"]>[0],
+      { readonly kind: "baseline-commit" | "delivery" | "rows" }
+    >
+  | OperationInput;
 
 export interface FlowEvidence {
   readonly viewer: Pick<ZeropsSessionValue, "user" | "activeOrganization">;
@@ -118,6 +129,30 @@ const noAccountOperation = async () => {
   throw new Error("The design mount has no account connection.");
 };
 
+const refuseKitWrite: OperationExecutor["submit"] = () =>
+  Effect.fail({
+    outcome: "transient",
+    writeNotSent: true,
+    message: "The design kit sends nothing.",
+  });
+
+// Both HQ side doors record the intent through the same coordinator. The kit discards
+// the candidate and code, and its executor refuses the write.
+const submitWithoutCredential = (
+  operations: Operations,
+  requestId: string,
+  intent: Parameters<Operations["submit"]>[0],
+) => operations.submit(intent, requestId);
+
+export const kitExecutors: AccountOperationExecutors = {
+  hq: {
+    submit: refuseKitWrite,
+    submitGitCandidate: submitWithoutCredential,
+    submitChatLink: submitWithoutCredential,
+  },
+  zerops: { submit: refuseKitWrite },
+};
+
 function withEvidence(evidence: FlowEvidence, view: ReactElement): ReactElement {
   const { atomSeeds, viewer, running } = evidence;
   const seeds = [
@@ -127,9 +162,10 @@ function withEvidence(evidence: FlowEvidence, view: ReactElement): ReactElement 
       : [[shownHqAppChangesAtom, atomSeeds.appChanges] as const]),
   ];
   const registry = AtomRegistry.make({ initialValues: seeds });
+  const store = makeAccountStore(registry);
+  const operations = accountOperations(store, registry, kitExecutors);
   let account: AccountData | null = null;
   if (evidence.account !== undefined) {
-    const store = makeAccountStore(registry);
     for (const commit of evidence.account.commits) store.dispatch(commit);
     account = {
       orgId: evidence.account.orgId,
@@ -162,11 +198,13 @@ function withEvidence(evidence: FlowEvidence, view: ReactElement): ReactElement 
       {/* The fixture supplies the viewer's facts. It has no session to change. */}
       <ZeropsSessionContext value={viewer as ZeropsSessionValue}>
         <AccountDataContext value={account}>
-          <OpenInMatePanelContext value={ignore}>
-            <RunningNowFixture value={running === undefined ? null : (id) => running[id] ?? []}>
-              {view}
-            </RunningNowFixture>
-          </OpenInMatePanelContext>
+          <AccountOperationsContext value={operations}>
+            <OpenInMatePanelContext value={ignore}>
+              <RunningNowFixture value={running === undefined ? null : (id) => running[id] ?? []}>
+                {view}
+              </RunningNowFixture>
+            </OpenInMatePanelContext>
+          </AccountOperationsContext>
         </AccountDataContext>
       </ZeropsSessionContext>
     </RegistryContext>

@@ -221,6 +221,7 @@ export {
   type OperationExecutor,
   type Operations,
 } from "./operations/coordinator.ts";
+export type { OperationInput } from "./operations/receipts.ts";
 export { makeHqExecutor, type HqWrites } from "./operations/executors/hq.ts";
 export { makeZeropsExecutor } from "./operations/executors/zerops.ts";
 export { releaseRequestOf, type FlowWriteIntent } from "./operations/flowWrites.ts";
