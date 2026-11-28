@@ -145,7 +145,6 @@ export function McpProposalCard(props: McpProposalCardProps) {
       : provide.fields.map((field) =>
           field.hidden ? (
             <AskSecretField
-              density={density}
               disabled={working || saving}
               hint={full ? `${field.where} — it goes to the Mate, not the chat` : undefined}
               key={field.key}
