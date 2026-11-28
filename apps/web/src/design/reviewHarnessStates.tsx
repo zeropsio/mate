@@ -3,6 +3,8 @@
  * the app runs, with made-up reads. Fixtures only — no route imports this module.
  */
 import type { RunningLine } from "@t3tools/client-runtime/zerops/activity/runningNow";
+import { standingLiterals } from "@t3tools/client-runtime/zerops/standingLiterals";
+import { standingRow } from "@t3tools/client-runtime/zerops/standingTable";
 import {
   changeReadoutOfRecord,
   changeRemarks,
@@ -43,7 +45,7 @@ import { Button } from "~/components/ui/button";
 import { DraftPaneView } from "~/components/zerops/DraftPanel";
 import { draftPaneFace, type DraftPaneState } from "~/components/zerops/DraftPanel.logic";
 import type { DraftLook } from "@t3tools/client-runtime/zerops/draftLook";
-import { ReviewTry } from "~/components/zerops/review/ZeropsReviewSurface";
+import { ReviewTry, ZeropsReviewSurface } from "~/components/zerops/review/ZeropsReviewSurface";
 import { CrewTaskReviewView } from "~/components/zerops/review/ZeropsCrewTaskReview";
 import {
   ReleaseReadingView,
@@ -344,6 +346,65 @@ function detail(
 }
 
 const READ = detail();
+
+type ChangeKitStateEntry = {
+  readonly id: `B-${string}`;
+  readonly label: string;
+  readonly answer: (typeof standingLiterals)[keyof typeof standingLiterals] | null;
+};
+
+const B = standingLiterals;
+export const CHANGE_KIT_STATES: ReadonlyArray<ChangeKitStateEntry> = [
+  { id: "B-ready", label: "Draft ready", answer: B.ready },
+  { id: "B-ready-limited", label: "Draft ready, limited merge", answer: B.ready },
+  { id: "B-ready-nothing", label: "Draft ready, no recorded parts", answer: B.ready },
+  { id: "B-draft-other", label: "Change unavailable", answer: null },
+  { id: "B-accepting", label: "On its way to the Preview", answer: B.acceptingBuilding },
+  { id: "B-failed", label: "Preview failed", answer: B.failed },
+  { id: "B-not-your-mate", label: "Mate handed over", answer: B.blockedNotYourMate },
+  { id: "B-stopped", label: "Stopped", answer: B.readyStopped },
+  { id: "B-sending", label: "Sending to GitHub", answer: B.sendingPending },
+  { id: "B-mergeable", label: "Ready to merge", answer: B.mergeableAuthor },
+  { id: "B-mergeable-other", label: "Waiting for a merge", answer: B.mergeableAuthorMayAsk },
+  { id: "B-github-wait", label: "Waiting for GitHub", answer: B.githubWaitChecks },
+  { id: "B-conflict", label: "Conflicts with main", answer: B.conflictAuthor },
+  { id: "B-rebuild-failed", label: "Rebuild failed", answer: B.rebuildFailedAuthor },
+  { id: "B-newer-work", label: "New work since Accept", answer: B.newerWorkAuthor },
+  { id: "B-newer-work-other", label: "The author has newer work", answer: B.newerWorkReader },
+  { id: "B-merging", label: "Merging", answer: B.mergingClaimed },
+  { id: "B-merged", label: "Merged", answer: B.mergedInMate },
+  { id: "B-dropped", label: "Dropped", answer: B.droppedInMate },
+  { id: "B-moved", label: "The draft moved", answer: B.ready },
+  { id: "B-drop-draft", label: "Drop a draft", answer: B.ready },
+  { id: "B-drop-change", label: "Drop a change", answer: B.mergeableAuthor },
+  { id: "B-versions", label: "Versions", answer: B.mergeableReader },
+  { id: "B-conversation", label: "Conversation", answer: B.mergeableReader },
+];
+
+export function ChangeKitState({ state }: { readonly state: ChangeKitStateEntry }) {
+  const row = standingRow(state.answer);
+  return (
+    <div data-kit-state={`change/${state.id}`}>
+      <ReviewStage label={`${state.id} · ${state.label}`}>
+        <ZeropsReviewSurface
+          kind="change"
+          kindLabel="Change"
+          title="Colours"
+          titleId={undefined}
+          verdict={{
+            title: state.label,
+            state: "ready",
+            fix: undefined,
+            tone: row?.tone === "asks" ? "attention" : "quiet",
+            why: "",
+          }}
+          consequence=""
+          onClose={noop}
+        />
+      </ReviewStage>
+    </div>
+  );
+}
 
 function said(id: number, author: string, body: string, minutes: number): HqChangeComment {
   return {
