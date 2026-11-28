@@ -1,4 +1,4 @@
-next: MN166
+next: MN168
 
 - MN111 — a finished deletion lands where what stays lives: kept code in Git, a project with a Zerops part on its page, or the projects when nothing stays; breaks: the person sees a fresh deletion form for what they kept.
 - MN112 — an unreadable Stage keeps the project in the menu, as does an unreadable Production, and an environment named by both its placement and its details is shown once; breaks: the page says a project is gone while a Stage or Production stays.
@@ -153,4 +153,5 @@ next: MN166
 - MN162 — Sites shows the version the Mate's envelope names for its stage; breaks: the row is blank though the stage runs a known change
 - MN164 — The line under the row of a task a person took says Next in place of who took it while HQ has heard no start of it, as its panel's head does, and who took it once its brief reached their Mate; breaks: the Board's row reads as taken and under way while the panel beside it says Next
 - MN165 — A task's heading offers Review only once the task is up for review: its change in Mate where the reader can open it, else its pull request while that is open; while its Mate works, waits on an answer or is done it offers no press; breaks: a heading offers Review of a change that is not up for review, or sends the reader to a closed pull request
-- MN+1 — A kept-code answer pressed in the design kit is recorded as unsent and displays the executor's reason; breaks: the kit hangs waiting for an answer or loses the refusal
+- MN166 — A kept-code answer pressed in the design kit is recorded as unsent and displays the executor's reason; breaks: the kit hangs waiting for an answer or loses the refusal
+- MN167 — Two queued Delete code presses for the same question send one answer; breaks: a second press reaches HQ before its first answer returns

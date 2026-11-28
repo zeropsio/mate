@@ -35,23 +35,15 @@ export function KeptCodeQuestion({
   }) => ReactNode;
 }) {
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const [sending, setSending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const busy = sending || view.pending;
-  const message = view.pending ? view.message : (error ?? view.message);
+  const busy = view.pending;
   const send = async (choice: "keep" | "delete") => {
     if (busy || answer === undefined) return;
     const current = captureAccountLifetime();
-    setSending(true);
-    setError(null);
     try {
       await answer(choice);
       if (current()) setConfirmDelete(false);
-    } catch (cause) {
-      if (current())
-        setError(cause instanceof Error ? cause.message : "HQ could not take your answer.");
-    } finally {
-      if (current()) setSending(false);
+    } catch {
+      // The question projection carries the operation's outcome.
     }
   };
   const presses = confirmDelete ? null : (
@@ -100,7 +92,7 @@ export function KeptCodeQuestion({
           </div>
         </>
       ) : null}
-      {message ? <Failure size="line" cause={message} /> : null}
+      {view.message ? <Failure size="line" cause={view.message} /> : null}
     </div>
   );
   return children({ presses, lines });

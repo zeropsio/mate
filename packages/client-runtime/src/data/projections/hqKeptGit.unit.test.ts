@@ -6,7 +6,7 @@ import { readsOfState } from "../store.ts";
 import { hqKeptGitQuestions, KEPT_GIT_UNCONFIRMED } from "./hqKeptGit.ts";
 
 // witness: packages/client-runtime/src/data/projections/hqKeptGit.ts | const pending = progress !== null && !retryable; → const pending = progress !== null && progress.stage !== "submitting" && !retryable;
-it("PJ+1: A kept-code answer waits once recorded, offers another answer with the reason when unsent, and stays closed to another answer when unconfirmed; breaks: Delete code can be sent again while HQ might be taking it, or an unsent answer cannot be retried", () => {
+it("PJ169: A kept-code answer waits once recorded, offers another answer with the reason when unsent, and stays closed to another answer when unconfirmed; breaks: Delete code can be sent again while HQ might be taking it, or an unsent answer cannot be retried", () => {
   const orgId = "example";
   const question = {
     appId: "docs",
