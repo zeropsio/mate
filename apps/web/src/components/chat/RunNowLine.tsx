@@ -455,9 +455,7 @@ export function NowLine({
       <div
         className={cn(
           RUN_NOW_WORDS,
-          // On a phone the facts take the second line together, on the words' own edge.
-          line.kind === "worked" &&
-            "max-sm:flex max-sm:flex-wrap max-sm:items-center max-sm:gap-x-2 max-sm:gap-y-1",
+          // A name line wraps as words do on a phone, its chevron with its last word.
           // Waiting for the limit to reset, its head stays one line however narrow.
           head !== undefined && line.kind === "paused" && "truncate",
         )}
@@ -509,11 +507,16 @@ export function NowLine({
         {/* Over, its chevron stands after its time: the name line's one press opens its work,
             and what the work came to stands under the line once it is open. */}
         {toggle === null || line.kind !== "worked" ? null : (
-          <ChevronDownIcon
-            aria-hidden="true"
-            className="ms-0.5 inline size-3.5 align-middle text-muted-foreground transition-[rotate] duration-150 ease-out-strong data-open:rotate-180 motion-reduce:transition-none"
-            data-open={toggle.open ? "" : undefined}
-          />
+          // A word joiner holds the chevron to the line's last word: wrapped on a phone, it never
+          // stands alone on a line of its own.
+          <span className="whitespace-nowrap">
+            {"\u2060"}
+            <ChevronDownIcon
+              aria-hidden="true"
+              className="ms-0.5 inline size-3.5 align-middle text-muted-foreground transition-[rotate] duration-150 ease-out-strong data-open:rotate-180 motion-reduce:transition-none"
+              data-open={toggle.open ? "" : undefined}
+            />
+          </span>
         )}
         {restWords === null ? null : (
           <span

@@ -76,6 +76,8 @@ import {
   standingIncidents,
   stretchIncidents,
   timelineEntryEnd,
+  ACTIVITY_ORDER,
+  type ActivityKind,
   type BrowserStripModel,
   type ConversationTurn,
   type CrewCard,
@@ -101,7 +103,13 @@ import {
 } from "~/zerops/runSteps/steps";
 import type { LiveJobs } from "~/zerops/runSteps/liveJobs";
 import { engineCardEffort, heldLines, withPagedEffort } from "./engineCardPaging.logic";
-import { chatItemHasLine, runEndedWell, selectChatItems, slotModelOf } from "./runCard.logic";
+import {
+  chatItemHasLine,
+  runEndedWell,
+  selectChatItems,
+  slotModelOf,
+  workedMs,
+} from "./runCard.logic";
 import { type MirrorAskPlace, mirrorAskRowId } from "../zerops/mirror/mirrorAsk.logic";
 import { type BoardAskPlace, boardAskRowId } from "../zerops/board/boardAsk.logic";
 import type { OriginAskPlace } from "../zerops/origin/originAsk.logic";
@@ -2789,6 +2797,44 @@ function foldContinuationRows(
     });
     const [first, ...rest] = answers;
     if (first === undefined) continue;
+    // The chain's first line says what the whole chain took, its time and its counts, as its card
+    // stands for every run of it: a chain of five runs read "worked 31m" over the answer of the
+    // 2-minute fifth.
+    const records = fold.chain.flatMap((key) => {
+      const range = byKey.get(key)!;
+      for (let index = range.start; index < range.end; index += 1) {
+        const row = rows[index];
+        if (row?.kind === "record") return [{ index, row }];
+      }
+      return [];
+    });
+    const [head] = records;
+    if (head !== undefined && head.row.status !== null && records.length > 1) {
+      const total = records.reduce(
+        (sum, { row }) => sum + (row.status === null ? 0 : workedMs(row.status)),
+        0,
+      );
+      const counts = new Map<ActivityKind, number>();
+      for (const { row } of records) {
+        for (const activity of row.outcome?.activity ?? []) {
+          counts.set(activity.kind, (counts.get(activity.kind) ?? 0) + activity.count);
+        }
+      }
+      rows[head.index] = {
+        ...head.row,
+        status: { ...head.row.status, workedMs: total },
+        outcome:
+          head.row.outcome === null
+            ? null
+            : {
+                ...head.row.outcome,
+                activity: ACTIVITY_ORDER.flatMap((kind) => {
+                  const count = counts.get(kind);
+                  return count === undefined ? [] : [{ kind, count }];
+                }),
+              },
+      };
+    }
     rows[first.index] = {
       kind: "updates",
       id: `updates:${first.message.id}`,

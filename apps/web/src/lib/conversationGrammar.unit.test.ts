@@ -32,7 +32,14 @@ it("WL+1: A turn and the wakes that go on with it show only their latest answer,
         turn("c", { continues: true }),
         turn("d", { continues: true }),
       ],
-      folds: [{ foldedAnswers: ["a", "b", "c"], droppedCards: ["b", "c", "d"], updatesAt: "a" }],
+      folds: [
+        {
+          foldedAnswers: ["a", "b", "c"],
+          droppedCards: ["b", "c", "d"],
+          updatesAt: "a",
+          chain: ["a", "b", "c", "d"],
+        },
+      ],
     },
     // A wake still at work keeps its card; the answer before it is the latest.
     {
@@ -41,7 +48,9 @@ it("WL+1: A turn and the wakes that go on with it show only their latest answer,
         turn("b", { continues: true }),
         turn("c", { continues: true, answered: false, live: true }),
       ],
-      folds: [{ foldedAnswers: ["a"], droppedCards: ["b"], updatesAt: "a" }],
+      folds: [
+        { foldedAnswers: ["a"], droppedCards: ["b"], updatesAt: "a", chain: ["a", "b", "c"] },
+      ],
     },
     // A chain with one answer folds nothing; a person's turn ends a chain.
     {
@@ -51,7 +60,7 @@ it("WL+1: A turn and the wakes that go on with it show only their latest answer,
         turn("c"),
         turn("d", { continues: true }),
       ],
-      folds: [{ foldedAnswers: ["c"], droppedCards: ["d"], updatesAt: "c" }],
+      folds: [{ foldedAnswers: ["c"], droppedCards: ["d"], updatesAt: "c", chain: ["c", "d"] }],
     },
   ];
   for (const { turns, folds } of cases) expect(foldContinuations(turns)).toEqual(folds);

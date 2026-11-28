@@ -22,6 +22,8 @@ export interface ContinuationFold {
   readonly droppedCards: ReadonlyArray<string>;
   /** The turn whose answer the updates stand in place of: the first folded one. */
   readonly updatesAt: string;
+  /** Every turn of the chain, in order: its first turn's line says what the whole chain took. */
+  readonly chain: ReadonlyArray<string>;
 }
 
 /**
@@ -47,6 +49,7 @@ export function foldContinuations(turns: ReadonlyArray<FoldTurn>): ReadonlyArray
       foldedAnswers,
       droppedCards: chain.slice(1).flatMap((turn) => (turn.live ? [] : [turn.key])),
       updatesAt: foldedAnswers[0]!,
+      chain: chain.map((turn) => turn.key),
     });
   }
   return folds;
