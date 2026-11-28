@@ -66,6 +66,7 @@ import { cn } from "~/lib/utils";
 
 import { LEAD_MARK, LEAD_ROW, SPEAKER_EDGE } from "../chat/runTray";
 import { SpeakerTurn } from "../chat/SpeakerTurn";
+import { EventMark } from "../chat/ConversationRows";
 import { MessageBubble } from "../ui/message-bubble";
 
 import { GitHubIcon } from "../Icons";
@@ -612,17 +613,23 @@ export function TaskChapterEnd({
   return <TaskChapterEndView status={status} />;
 }
 
-/** The chapter's end line for a task that ended (a status of the Board's done lane). */
+/**
+ * The chapter's end line for a task that ended (a status of the Board's done lane): its dot on the
+ * faces' axis, its words on the speakers' edge, as every line of what happened. It keeps its room
+ * above itself (the row keeps none), so a chapter whose task has not ended keeps no empty room.
+ */
 export function TaskChapterEndView({ status }: { readonly status: TaskStatus }) {
   const ended = status === "failed" || status === "stopped" || status === "closed";
   return (
     <Text
-      className="flex min-h-7 min-w-0 items-center gap-2"
+      className="flex min-h-7 min-w-0 items-center pt-5"
       render={<div />}
       variant="remark"
       data-zerops-surface="mate-task-chapter-end"
     >
-      <Dot tone={status === "failed" ? "danger" : ended ? "neutral" : "success"} />
+      <EventMark>
+        <Dot tone={status === "failed" ? "danger" : ended ? "neutral" : "success"} />
+      </EventMark>
       <span className="min-w-0 truncate">
         {status === "done"
           ? "The task is done"

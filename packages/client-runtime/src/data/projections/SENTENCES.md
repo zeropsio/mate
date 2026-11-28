@@ -1,4 +1,4 @@
-next: PJ168
+next: PJ169
 
 - PJ164 — An HQ stop names the deploy token ids HQ sent and what the person does next, whatever its code; breaks: a person is not told which token to delete, or reads a known HQ code
 - PJ1 — An organization whose balance is below zero is out of credit
@@ -150,3 +150,4 @@ next: PJ168
 - PJ163 — A failed environment or Put it live operation carries the project HQ says it could not place, and no project is named when HQ omits it; breaks: the person cannot identify the project involved.
 - PJ165 — A Mate container left with no deployment past its first build's grace has failed and offers only its removal, never a deploy from the browser; breaks: the browser restarts a birth HQ owns
 - PJ167 — A task's brief stands in the story where its run took it, under the turn before's end, and nowhere while it waits; a person's own message stands where it was sent, steered or queued; breaks: a second task's brief is drawn inside the first task's run, or a message sent while the Mate works leaves the work it joined
+- PJ168 — A message whose own run started waits no more though its delivery still says queued: it stands where its run started, never as waiting; breaks: a Board brief into an idle Mate stands as next under its own run's card, then jumps above it

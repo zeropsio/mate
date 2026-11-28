@@ -220,6 +220,7 @@ function messageOf(
   refusedAtAdmission: NeverStarted = () => false,
   mateNamesOf: MateNamesOf = () => undefined,
   answerTo: (itemId: string) => MateMessageFrom | undefined = () => undefined,
+  runStartedAt: (runId: string) => number | null = () => null,
 ): EngineMessage | null {
   const base = {
     turnId: cardOf(item.runId) as OrchestrationMessage["turnId"],
@@ -230,14 +231,22 @@ function messageOf(
     case "person": {
       // Refused before anything of its run ran (admission): its words go back to its sender.
       if (item.delivery.state === "refused" && refusedAtAdmission(item.runId)) return null;
-      const storyAt = iso(personStoryAt(item) ?? item.at);
+      // Its own run started: it waits no more, whatever its delivery says yet (it lags the run's
+      // start by a moment). A Board brief into an idle Mate stood for 3 s as "Next" under its own
+      // run's card, then jumped above it.
+      const started = item.runId === null ? null : runStartedAt(item.runId);
+      const delivery =
+        item.delivery.state === "queued" && started !== null
+          ? ({ state: "delivered", at: started } as const)
+          : item.delivery;
+      const storyAt = iso(personStoryAt({ ...item, delivery }) ?? item.at);
       return {
         ...base,
         createdAt: storyAt,
         updatedAt: storyAt,
         // A message whose run ended before it began names no run, as a V1 message no run took.
         ...(neverStarted(item.runId) ? { turnId: null } : {}),
-        ...(item.delivery.state === "queued" ? { queued: true as const } : {}),
+        ...(delivery.state === "queued" ? { queued: true as const } : {}),
         ...(item.runId !== null && queued(item.runId) ? { heldRunId: item.runId } : {}),
         id: MessageId.make(personMessageId(item)),
         role: "user",
@@ -1287,6 +1296,7 @@ export function engineThreadOf(
       refusedAtAdmission,
       mateNamesOf,
       (itemId) => answers.get(itemId),
+      (runId) => runById.get(runId)?.startedAt ?? null,
     );
     if (message !== null) messages.push(message);
     switch (item.kind) {

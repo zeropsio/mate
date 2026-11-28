@@ -1340,6 +1340,8 @@ export function rowGap(
   row: MessagesTimelineRow,
 ): RowGap {
   if (previous === undefined) return "none";
+  // A chapter's end line keeps its room in itself: drawn only once its task ended (`TaskChapterEnd`).
+  if (row.kind === "task-end") return "none";
   // What runs alongside hangs from the record; the record starts its card,
   // as a run's line with no chat does.
   if (row.kind === "working") return "tight";

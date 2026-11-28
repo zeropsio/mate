@@ -155,6 +155,21 @@ it("PJ72: A message whose admission was refused before anything ran goes back to
   });
 });
 
+// witness: packages/client-runtime/src/data/projections/mateEngine.ts | item.delivery.state === "queued" && started !== null → item.delivery.state === "queued" && started === null
+it("PJ168: A message whose own run started waits no more though its delivery still says queued: it stands where its run started, never as waiting; breaks: a Board brief into an idle Mate stands as next under its own run's card, then jumps above it", () => {
+  const state = held({
+    runs: [engineRun("thread-ada", 1, { state: "running", end: null, endedAt: null })],
+    items: [
+      personItem(run1, 1, "Count the guestbook entries", {
+        taskId: "task-1",
+        delivery: { state: "queued", at: null },
+      }),
+    ],
+  });
+  const message = thread(state)?.messages[0] as { readonly queued?: true } | undefined;
+  expect(message?.queued).toBeUndefined();
+});
+
 // witness: packages/client-runtime/src/data/projections/mateEngine.ts | stream.fault?.outcome === "authoritative-denial"; → stream.fault?.outcome === "definitive-refusal";
 it("PJ73: An engine conversation shows nothing it held while its Mate withholds access", () => {
   const scope = engineConversationScopes(key).item;
