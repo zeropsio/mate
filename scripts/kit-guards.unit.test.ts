@@ -1,6 +1,7 @@
 import { expect, it } from "vite-plus/test";
 
 import type { WebModuleGraph } from "@t3tools/oxlint-plugin-t3code/kitModules";
+import { flowRenderViolation } from "@t3tools/oxlint-plugin-t3code/rules/flow-renders-only";
 import { missingKitCoverage } from "@t3tools/oxlint-plugin-t3code/rules/kit-module-shown";
 import { surfacesWithoutFlow } from "@t3tools/oxlint-plugin-t3code/rules/surface-in-flow";
 import { guardCacheKey, hashGuardGraphSources } from "./lib/guard-cache.ts";
@@ -52,6 +53,49 @@ it("GA+2: A flow reaches every surface and names every route surface directly; b
   });
 
   expect(surfacesWithoutFlow(graph)).toEqual(new Set([notReached, routedThroughAnother]));
+});
+
+// witness: oxlint-plugin-t3code/rules/flow-renders-only.ts | const forbidden = module.imports.find((entry) => !allowedImport(module.path, entry)); → const forbidden = module.imports.find((entry) => allowedImport(module.path, entry));
+it("GA+3: A flow names a component and its fixtures without importing decisions, mounting or reading the browser; breaks: a new flow duplicates product wiring.", () => {
+  const flow = {
+    path: "apps/web/src/design/example.flow.tsx",
+    imports: [
+      { source: "~/components/Example", target: "apps/web/src/components/Example.tsx" },
+      { source: "./example.states", target: "apps/web/src/design/example.states.ts" },
+    ],
+    createsRoot: false,
+    globalReads: [],
+  };
+  const logic = {
+    source: "~/components/Example.logic",
+    target: "apps/web/src/components/Example.logic.ts",
+  };
+
+  expect(flowRenderViolation(flow)).toBeUndefined();
+  expect(
+    flowRenderViolation({ ...flow, path: "apps/web/src/design/exampleHarness.tsx" })?.kind,
+  ).toBe("module");
+  expect(flowRenderViolation({ ...flow, imports: [...flow.imports, logic] })?.kind).toBe(
+    "value-import",
+  );
+  expect(flowRenderViolation({ ...flow, createsRoot: true })?.kind).toBe("create-root");
+  expect(flowRenderViolation({ ...flow, globalReads: ["location"] })?.kind).toBe("browser-global");
+  expect(flowRenderViolation({ ...flow, globalReads: ["window"] })?.kind).toBe("browser-global");
+  expect(
+    flowRenderViolation({
+      ...flow,
+      imports: [
+        { source: "@t3tools/contracts", names: ["EnvironmentId"] },
+        { source: "@t3tools/shared/__fixtures__/examples" },
+      ],
+    }),
+  ).toBeUndefined();
+  expect(
+    flowRenderViolation({
+      ...flow,
+      imports: [{ source: "@t3tools/contracts", names: ["MATE_ATTENTION_IDS_MAX"] }],
+    })?.kind,
+  ).toBe("value-import");
 });
 
 // witness: scripts/lib/guard-cache.ts | .update(JSON.stringify([context, path, content, graphInputs])) → .update(JSON.stringify([context, path, content]))

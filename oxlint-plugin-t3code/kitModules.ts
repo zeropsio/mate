@@ -27,6 +27,10 @@ export interface WebModuleGraph {
   readonly importsOf: (path: string) => ReadonlyArray<string>;
 }
 
+interface WebSourceModules extends WebModuleGraph {
+  readonly resolve: (from: string, specifier: string) => string | undefined;
+}
+
 export const webModulePaths = (root: string): ReadonlyArray<string> =>
   NodeFS.readdirSync(NodePath.join(root, WEB_SOURCE), { recursive: true, withFileTypes: true })
     .filter((entry) => entry.isFile() && extensions.includes(NodePath.extname(entry.name)))
@@ -34,7 +38,7 @@ export const webModulePaths = (root: string): ReadonlyArray<string> =>
       NodePath.relative(root, NodePath.join(entry.parentPath, entry.name)).replaceAll("\\", "/"),
     );
 
-function readWebModuleGraph(root: string): WebModuleGraph {
+function readWebModuleGraph(root: string): WebSourceModules {
   const paths = new Set(webModulePaths(root));
   const imports = new Map<string, ReadonlyArray<string>>();
 
@@ -54,6 +58,7 @@ function readWebModuleGraph(root: string): WebModuleGraph {
 
   return {
     paths,
+    resolve,
     importsOf(path) {
       const known = imports.get(path);
       if (known !== undefined) return known;
@@ -84,9 +89,9 @@ function readWebModuleGraph(root: string): WebModuleGraph {
 }
 
 // A lint invocation shares the same source snapshot across files and rules.
-const graphs = new Map<string, WebModuleGraph>();
+const graphs = new Map<string, WebSourceModules>();
 
-export function webModuleGraph(filename: string, path: string): WebModuleGraph {
+export function webModuleGraph(filename: string, path: string): WebSourceModules {
   const root = NodePath.resolve(filename).slice(0, -path.length);
   const known = graphs.get(root);
   if (known !== undefined) return known;

@@ -125,6 +125,12 @@ export const KIT_GUARDS = [
     line: "A surface of the product that no flow draws",
   },
   {
+    rule: "flow-renders-only",
+    area: "The look",
+    name: "Pages still to bring over",
+    line: "A flow page written by hand, before flows were data",
+  },
+  {
     rule: "no-infinite-motion",
     area: "Motion",
     name: "Endless motion",

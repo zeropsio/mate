@@ -190,6 +190,7 @@ export default defineConfig({
       "t3code/page-title-is-page-header": "error",
       "t3code/kit-module-shown": "error",
       "t3code/surface-in-flow": "error",
+      "t3code/flow-renders-only": "error",
       "t3code/prefer-text": "error",
       "t3code/no-sized-slot-icon": "error",
       "t3code/no-hand-drawn-box": "error",
