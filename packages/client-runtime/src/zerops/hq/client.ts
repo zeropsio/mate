@@ -55,12 +55,18 @@ import {
   ChangeCommitsResponse,
   ChangeDetailResponse,
   type ChangeDetailQuery,
+  type ChangeDiscussionLink,
   type ChangeMetadataQuery,
   type ChangePressRequest,
   type ChangeRevisionPin,
   type ChangeVersionPin,
+  type CloseChangePin,
+  CloseChangeReceipt,
+  type HandDraftAuthorPin,
+  HandDraftAuthorReceipt,
   HqChange,
   HqChangeComment,
+  type HqPreview,
   type AttachmentLink,
   type ChangeLink,
   type MergeChangePin,
@@ -177,6 +183,7 @@ export interface HqMateRecord {
  * reader may observe it (`hqMates.ts`) — its agents' logins.
  */
 export interface HqMate extends Partial<HqMateRecord> {
+  readonly preview?: ReadonlyArray<HqPreview> | undefined;
   readonly birthId?: string | null;
   /** The accepted setup import, retained after its browser press ends. */
   readonly importProcessId?: string | undefined;
@@ -1201,7 +1208,7 @@ export interface HqApi {
     snapshot?: ChangeDetailQuery,
   ) => Promise<ChangeDetailResponse>;
   /** Says `body` on a change, as the person. */
-  readonly commentOnChange: (link: ChangeLink, body: string) => Promise<HqChangeComment>;
+  readonly commentOnChange: (link: ChangeDiscussionLink, body: string) => Promise<HqChangeComment>;
   readonly acceptRevision: (
     link: ChangeLink,
     request: ChangePressRequest<ChangeRevisionPin>,
@@ -1226,6 +1233,14 @@ export interface HqApi {
     link: ChangeLink,
     request: ChangePressRequest<ChangeVersionPin>,
   ) => Promise<TakeBackMergeReceipt>;
+  readonly closeReviewedChange: (
+    link: ChangeLink,
+    request: ChangePressRequest<CloseChangePin>,
+  ) => Promise<CloseChangeReceipt>;
+  readonly handDraftAuthor: (
+    link: ChangeLink,
+    request: ChangePressRequest<HandDraftAuthorPin>,
+  ) => Promise<HandDraftAuthorReceipt>;
   /**
    * Squashes a change into `main` as the person, if its head is still `expectedHead` — the head
    * they were shown; HQ answers the change merged, or refuses with one of `MERGE_REFUSALS`.
@@ -1940,12 +1955,10 @@ export function makeHqApi(input: {
     }
   };
 
-  const changePress = async <Answer>(
+  const changePress = async <Answer, Pin>(
     link: ChangeLink,
-    action: "accept" | "stop" | "rebuild" | "merge" | "merge-ask",
-    request: ChangePressRequest<
-      ChangeRevisionPin | ChangeVersionPin | StopBuildPin | MergeChangePin | MergeRecipientPin
-    >,
+    action: "accept" | "stop" | "rebuild" | "merge" | "merge-ask" | "close" | "hand-author",
+    request: ChangePressRequest<Pin>,
     readReceipt: (response: Response) => Promise<Answer>,
     method: "POST" | "DELETE" = "POST",
   ): Promise<Answer> => {
@@ -2446,7 +2459,7 @@ export function makeHqApi(input: {
       readComment(
         await authorized(
           `${changePath(link)}/comments`,
-          { method: "POST", body: JSON.stringify({ body }) },
+          { method: "POST", body: JSON.stringify({ body, version: link.version }) },
           true,
         ),
       ),
@@ -2469,6 +2482,15 @@ export function makeHqApi(input: {
         request,
         decoded(TakeBackMergeReceipt, "a take-back receipt"),
         "DELETE",
+      ),
+    closeReviewedChange: (link, request) =>
+      changePress(link, "close", request, decoded(CloseChangeReceipt, "a Drop receipt")),
+    handDraftAuthor: (link, request) =>
+      changePress(
+        link,
+        "hand-author",
+        request,
+        decoded(HandDraftAuthorReceipt, "a handover receipt"),
       ),
     mergeChange: (link, expectedHead) =>
       confirmed(

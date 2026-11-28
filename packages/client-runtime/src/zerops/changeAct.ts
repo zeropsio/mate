@@ -16,6 +16,8 @@
  */
 import type { ConversationWorkingOn } from "@t3tools/contracts";
 import type { ServiceStatusToneId } from "@t3tools/shared/brand";
+import type { ChangeLink, HqChange, HqChangePress } from "@t3tools/shared/hqChanges";
+import type { ChangeReviewLook } from "./draftLook.ts";
 
 import type { OperationProgress } from "./operationProgress.ts";
 
@@ -180,4 +182,137 @@ export function worksOnChange(
       on.number === pull.number &&
       (on.head === undefined || on.head === pull.headSha),
   );
+}
+
+/** Pin each offered write to the Draft, Accepted version or setup head on screen. */
+function reviewWrite(
+  press: HqChangePress,
+  change: HqChange,
+  look: ChangeReviewLook,
+  userId?: string,
+) {
+  const revision =
+    look.revision ??
+    (look.version === undefined ? undefined : { head: look.version.head, text: look.version.text });
+  const described =
+    revision?.head == null
+      ? undefined
+      : {
+          expectedHead: revision.head,
+          expectedText: revision.text,
+        };
+  const version = look.version === undefined ? undefined : { expectedVersion: look.version.number };
+  switch (press) {
+    case "review":
+      return undefined;
+    case "accept":
+      return described === undefined
+        ? undefined
+        : { kind: "accept-revision" as const, ...described };
+    case "stop": {
+      const build = change.previewBuild;
+      const pin = build?.origin === "accept" ? described : version;
+      return build === undefined || pin === undefined
+        ? undefined
+        : {
+            kind: "stop-preview-build" as const,
+            buildId: build.id,
+            ...pin,
+          };
+    }
+    case "rebuild":
+      return version === undefined ? undefined : { kind: "rebuild-version" as const, ...version };
+    case "merge": {
+      const pin =
+        version ??
+        (change.repo === "group" && look.head !== null ? { expectedHead: look.head } : undefined);
+      return pin === undefined ? undefined : { kind: "merge-reviewed-change" as const, ...pin };
+    }
+    case "ask":
+      return version === undefined || userId === undefined
+        ? undefined
+        : {
+            kind: "ask-version-merge" as const,
+            ...version,
+            userId,
+          };
+    case "take-back":
+      return version === undefined
+        ? undefined
+        : { kind: "take-back-version-merge-ask" as const, ...version };
+    case "drop": {
+      const pin =
+        look.revision !== undefined
+          ? { expectedHead: look.revision.head, expectedText: look.revision.text }
+          : (version ?? (change.repo === "group" ? { expectedHead: look.head } : undefined));
+      return pin === undefined ? undefined : { kind: "close-reviewed-change" as const, ...pin };
+    }
+    case "hand-author":
+      return described === undefined || userId === undefined
+        ? undefined
+        : {
+            kind: "hand-draft-author" as const,
+            ...described,
+            userId,
+          };
+  }
+}
+
+type ReviewWrite = NonNullable<ReturnType<typeof reviewWrite>> & { readonly link: ChangeLink };
+export type ReviewAction =
+  | { readonly press: "review"; readonly version: number | undefined }
+  | { readonly press: Exclude<HqChangePress, "review">; readonly write: ReviewWrite };
+
+export function reviewChangeVersion(
+  version: number | undefined,
+): Extract<ReviewAction, { press: "review" }> {
+  return { press: "review", version };
+}
+
+/** Ordered exactly as HQ offers each press. Each named Ask carries its own pin. */
+export function changeReviewActions(
+  change: HqChange,
+  look: ChangeReviewLook,
+  mateOwnerId: string | undefined,
+): ReadonlyArray<ReviewAction> {
+  const link = { appId: change.appId, repo: change.repo, number: change.number };
+  return (look.row?.presses ?? []).flatMap<ReviewAction>((press) => {
+    if (press === "review") return [reviewChangeVersion(look.version?.number)];
+    const recipients =
+      press === "ask"
+        ? (change.mergeCandidates ?? []).filter((id) => id !== change.asked?.userId)
+        : [press === "hand-author" ? mateOwnerId : undefined];
+    return recipients.flatMap((id) => {
+      const write = reviewWrite(press, change, look, id);
+      return write === undefined ? [] : [{ press, write: { ...write, link } }];
+    });
+  });
+}
+
+/** A receipt acknowledges the press. The refreshed HQ read tells where the change stands. */
+export function changeReviewReceipt(progress: OperationProgress) {
+  switch (progress.stage) {
+    case "refused":
+      return progress.code === "revision_moved"
+        ? { kind: "moved" as const }
+        : { kind: "refused" as const, reason: progress.reason };
+    case "accepted":
+    case "reflected":
+      return { kind: "read" as const };
+    case "done":
+      return progress.outcome === "succeeded"
+        ? { kind: "read" as const }
+        : { kind: "refused" as const, reason: progress.reason };
+    case "unsent":
+      return { kind: "retry" as const, reason: progress.reason };
+    case "uncertain":
+      return progress.next === "ask-owner-again"
+        ? { kind: "retry" as const, reason: undefined }
+        : { kind: "pending" as const };
+    case "unresolved":
+      return { kind: "unanswered" as const, reason: progress.reason };
+    case "unknown":
+    case "submitting":
+      return { kind: "pending" as const };
+  }
 }

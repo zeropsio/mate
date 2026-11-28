@@ -9,6 +9,7 @@ import type { MergeabilityKind } from "../../zerops/changeMergeability.ts";
 export interface ChangeReadRequest {
   readonly link: ChangeLink;
   readonly snapshot?: ChangeDetailQuery;
+  readonly versionsAfter?: string;
   /**
    * HQ works a change out after each push or move of `main`, and its record says so only once it
    * has: a record read while HQ still checked is read again once the live change says it judged.
@@ -21,6 +22,7 @@ const Owner = Schema.fromJsonString(
   Schema.Struct({
     link: Schema.Struct({ appId: Schema.String, repo: Schema.String, number: Schema.Int }),
     snapshot: Schema.optionalKey(ChangeDetailQuery),
+    versionsAfter: Schema.optionalKey(Schema.String),
     judged: Schema.optionalKey(Schema.Literals(["checking", "mergeable", "conflicting", "empty"])),
   }),
 );

@@ -1,6 +1,7 @@
 import type { ZeropsDraftCopy, ZeropsLease } from "@t3tools/contracts";
 import { normalizeGitRemoteUrl } from "@t3tools/shared/git";
-import { leaseMayBeOf, repoOfUrl } from "@t3tools/shared/hqChanges";
+import { leaseMayBeOf, repoOfUrl, type HqChange } from "@t3tools/shared/hqChanges";
+import { standingRow } from "./standingTable.ts";
 
 /** A copy's preview-server state as zcp, its one writer, last emitted it (zcp spec-mate §1.0a). */
 export type DraftState = "parked" | "starting" | "running" | "stopped" | "failed" | "unknown";
@@ -100,3 +101,21 @@ export function draftLook(input: {
     return { kind: "unavailable", why: "unreported" };
   return { kind: "unavailable", why: "none" };
 }
+
+/** The one HQ read a review draws. Its accepted text stays with its version. */
+export function changeReviewLook(change: HqChange, selectedVersion: number | undefined) {
+  const draft = selectedVersion === undefined && change.revision !== undefined;
+  const version = draft ? undefined : change.acceptedVersion;
+  return {
+    row: standingRow(change),
+    title: version?.title ?? change.title,
+    body: version?.body ?? change.body,
+    head: version?.head ?? change.head,
+    draft,
+    version,
+    versions: change.versions ?? [],
+    revision: draft ? change.revision : undefined,
+  };
+}
+
+export type ChangeReviewLook = ReturnType<typeof changeReviewLook>;

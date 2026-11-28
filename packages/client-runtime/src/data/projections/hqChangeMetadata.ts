@@ -6,7 +6,13 @@ import type { Projection } from "../store.ts";
 import { sameValue } from "./equal.ts";
 export type HqChangeMetadata =
   | { readonly kind: "reading" }
-  | { readonly kind: "read"; readonly detail: ChangeMetadataResponse }
+  | {
+      readonly kind: "read";
+      readonly detail: ChangeMetadataResponse;
+      readonly generation: number;
+      readonly refreshing: boolean;
+      readonly unavailable: boolean;
+    }
   | { readonly kind: "gone" }
   | { readonly kind: "refused" | "unavailable"; readonly reason: string };
 export const hqChangeMetadata: Projection<
@@ -17,11 +23,18 @@ export const hqChangeMetadata: Projection<
   keyOf: ({ orgId, owner }) => changeReadId(orgId, owner),
   derive: (read, { orgId, owner }) => {
     const fact = read.fact("hqChangeMetadata", changeReadId(orgId, owner));
-    if (fact.kind === "known") return { kind: "read", detail: fact.value };
-    if (fact.kind === "deleted") return { kind: "gone" };
-    const { fault } = read.stream(changeMetadataScope(orgId, owner));
+    const { generation, phase, fault } = read.stream(changeMetadataScope(orgId, owner));
+    if (fact.kind === "deleted" || fact.kind === "withheld" || fault?.code === "not_found")
+      return { kind: "gone" };
+    if (fact.kind === "known")
+      return {
+        kind: "read",
+        detail: fact.value,
+        generation,
+        refreshing: phase === "connecting" || phase === "baselining",
+        unavailable: fault !== null,
+      };
     if (fault === null) return { kind: "reading" };
-    if (fault.code === "not_found") return { kind: "gone" };
     return {
       kind:
         fault.outcome === "definitive-refusal" || fault.outcome === "authoritative-denial"

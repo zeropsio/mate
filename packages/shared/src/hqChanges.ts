@@ -1205,6 +1205,10 @@ export interface ChangeVersionPin {
 export type StopBuildPin = { readonly buildId: string } & (ChangeRevisionPin | ChangeVersionPin);
 export type MergeChangePin = ChangeVersionPin | { readonly expectedHead: string };
 export type MergeRecipientPin = ChangeVersionPin & { readonly userId: string };
+export type CloseChangePin =
+  | ChangeVersionPin
+  | { readonly expectedHead: string | null; readonly expectedText?: string };
+export type HandDraftAuthorPin = ChangeRevisionPin & { readonly userId: string };
 export type ChangePressRequest<Pin> = Pin & { readonly requestId: string };
 
 export const AcceptChangeReceipt = Schema.Struct({
@@ -1230,6 +1234,12 @@ export type AskMergeReceipt = typeof AskMergeReceipt.Type;
 
 export const TakeBackMergeReceipt = Schema.Struct({ asked: Schema.Null });
 export type TakeBackMergeReceipt = typeof TakeBackMergeReceipt.Type;
+
+export const CloseChangeReceipt = Schema.Struct({ state: Schema.Literal("closed") });
+export type CloseChangeReceipt = typeof CloseChangeReceipt.Type;
+
+export const HandDraftAuthorReceipt = Schema.Struct({ authorUserId: Schema.String });
+export type HandDraftAuthorReceipt = typeof HandDraftAuthorReceipt.Type;
 
 /**
  * `POST /api/apps/:appId/changes/:repo/:n/hand`, by whoever may close the application's changes: an
@@ -1401,6 +1411,8 @@ export interface ChangeLink {
   readonly repo: string;
   readonly number: number;
 }
+
+export type ChangeDiscussionLink = ChangeLink & { readonly version?: number };
 
 /** A picture of a change, as HQ keeps it (`POST /api/mate/changes/:repo/:n/attachments`). */
 export interface AttachmentLink extends ChangeLink {

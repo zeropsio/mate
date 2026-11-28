@@ -25,6 +25,7 @@ export function useZeropsChangeCommits(
           link: request.link,
           snapshot: {
             expectedHead: request.head,
+            ...(request.version === undefined ? {} : { version: request.version }),
             ...(request.main === undefined ? {} : { expectedMain: request.main }),
           },
         });

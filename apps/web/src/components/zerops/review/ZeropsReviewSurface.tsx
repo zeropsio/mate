@@ -168,6 +168,7 @@ export interface ZeropsReviewSurfaceProps {
   /** The title as it is drawn, where it sets a name apart; `title` is its text. */
   readonly titleWords?: ReactNode;
   readonly titleId?: string | undefined;
+  readonly headerActions?: ReactNode;
   /**
    * The one line under the title, where the review says where it stands itself: it takes the
    * place of the verdict's line and its why, and never wraps, so the head keeps its height.
@@ -259,6 +260,7 @@ export function ZeropsReviewSurface({
   title,
   titleWords,
   titleId,
+  headerActions,
   subtitle,
   meta,
   elsewhere,
@@ -469,6 +471,9 @@ export function ZeropsReviewSurface({
             </div>
           )
         ) : null}
+        {headerActions === undefined ? null : (
+          <div className="mt-2 flex flex-wrap items-center gap-2">{headerActions}</div>
+        )}
       </header>
       <div
         className={`${frame === "page" ? BODY_PAGE : BODY_SHEET} ${QUEUE_IN_SLIDES}`}

@@ -28,6 +28,7 @@ export type ReadoutPart<T> =
 
 export interface ZeropsChangeDetailRequest {
   readonly link: ChangeLink;
+  readonly version?: number | undefined;
   /** The head the person is shown; a change no push reached has nothing to read. */
   readonly head: string | undefined;
   /** What `main` was as the flow last told it: the newest landed change's commit. */

@@ -30,7 +30,7 @@ import {
   type OperationWait,
 } from "@t3tools/client-runtime/data";
 import { HQ_NOT_OPEN } from "@t3tools/client-runtime/zerops/hq";
-import type { ChangeLink } from "@t3tools/shared/hqChanges";
+import type { ChangeDiscussionLink } from "@t3tools/shared/hqChanges";
 import { Atom } from "effect/reactivity";
 import { useCallback, useContext, useEffect, useMemo, useState } from "react";
 
@@ -71,9 +71,10 @@ const taken = new Map<string, { readonly requestId: string; readonly body: strin
 const unsure = new Map<string, { readonly requestId: string; readonly body: string }>();
 const sends = makeCommentSends();
 
-const keyOfChange = (link: ChangeLink) => JSON.stringify([link.appId, link.repo, link.number]);
+const keyOfChange = (link: ChangeDiscussionLink) =>
+  JSON.stringify([link.appId, link.repo, link.number, link.version]);
 
-export function useChangeDiscussion(link: ChangeLink | null): ChangeDiscussion {
+export function useChangeDiscussion(link: ChangeDiscussionLink | null): ChangeDiscussion {
   const account = useAccountDataOptional();
   const registry = useContext(RegistryContext);
   const operations = useAccountOperations();
@@ -84,12 +85,13 @@ export function useChangeDiscussion(link: ChangeLink | null): ChangeDiscussion {
   const appId = link?.appId;
   const repo = link?.repo;
   const number = link?.number;
-  const change = useMemo<ChangeLink | null>(
+  const version = link?.version;
+  const change = useMemo<ChangeDiscussionLink | null>(
     () =>
       appId === undefined || repo === undefined || number === undefined
         ? null
-        : { appId, repo, number },
-    [appId, number, repo],
+        : { appId, repo, number, ...(version === undefined ? {} : { version }) },
+    [appId, number, repo, version],
   );
   const key = useMemo(
     () => (orgId === null || change === null ? null : { orgId, link: change }),

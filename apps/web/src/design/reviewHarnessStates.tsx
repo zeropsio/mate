@@ -4,7 +4,6 @@
  */
 import type { RunningLine } from "@t3tools/client-runtime/zerops/activity/runningNow";
 import { standingLiterals } from "@t3tools/client-runtime/zerops/standingLiterals";
-import { standingRow } from "@t3tools/client-runtime/zerops/standingTable";
 import {
   changeReadoutOfRecord,
   changeRemarks,
@@ -17,20 +16,15 @@ import {
   type FlowPullRequest,
   type FlowReleaseRow,
   type ReleaseFailureReads,
-  type ReviewClose,
   type ReviewPress,
 } from "@t3tools/client-runtime/zerops";
 import { NO_ANSWER_IN_TIME } from "@t3tools/client-runtime/data";
 import type { HqDeployAnswer } from "@t3tools/shared/hqDeploys";
-import {
-  type HqJob,
-  MERGE_TOO_LARGE,
-  mergeLimitWords,
-  mergeTooLargeWords,
-} from "@t3tools/client-runtime/zerops/hq";
+import { type HqJob, mergeLimitWords } from "@t3tools/client-runtime/zerops/hq";
 import type { CrewTask } from "@t3tools/contracts";
 import type {
   ChangeCommit,
+  ChangeMetadataResponse,
   HqChange,
   HqChangeComment,
   RecordedChangeFile,
@@ -45,7 +39,7 @@ import { Button } from "~/components/ui/button";
 import { DraftPaneView } from "~/components/zerops/DraftPanel";
 import { draftPaneFace, type DraftPaneState } from "~/components/zerops/DraftPanel.logic";
 import type { DraftLook } from "@t3tools/client-runtime/zerops/draftLook";
-import { ReviewTry, ZeropsReviewSurface } from "~/components/zerops/review/ZeropsReviewSurface";
+import { ReviewTry } from "~/components/zerops/review/ZeropsReviewSurface";
 import { CrewTaskReviewView } from "~/components/zerops/review/ZeropsCrewTaskReview";
 import {
   ReleaseReadingView,
@@ -67,7 +61,6 @@ import {
 } from "~/components/WorkspaceBreadcrumb";
 import type { ChangeDiscussion } from "~/zerops/useChangeDiscussion";
 import { useReleasePlanWait } from "~/zerops/useReleaseServicePlan";
-import type { ZeropsChangeOffers } from "~/zerops/useChangeOffers";
 import type { ReadoutPart } from "~/zerops/useZeropsChangeDetail";
 import type { ReviewDiffState } from "~/components/zerops/review/ZeropsReviewSurface";
 
@@ -83,16 +76,10 @@ import {
 const DIFFS = new WeakMap<ChangeReadout, ReadonlyMap<string, ReviewDiffState>>();
 const NO_DIFF: ReviewDiffState = { kind: "read", file: undefined, cut: false };
 
-function ChangeReviewView(props: Omit<ChangeReviewViewProps, "fileDiffs">) {
-  const { readout } = props;
-  const diffs = readout.kind === "read" ? DIFFS.get(readout.value) : undefined;
+function ChangeReviewView(props: ChangeReviewViewProps) {
   return (
     <RegistryContext value={HARNESS_PICTURE_REGISTRY}>
-      <ProjectedChangeReviewView
-        appId="beviro"
-        fileDiffs={{ diffOf: (path) => diffs?.get(path) ?? NO_DIFF, ask: noop }}
-        {...props}
-      />
+      <ProjectedChangeReviewView {...props} />
     </RegistryContext>
   );
 }
@@ -279,21 +266,6 @@ function commits(count: number): ReadonlyArray<ChangeCommit> {
   }));
 }
 
-/** HQ's merge of main on the change's branch, after the change under it merged. */
-const CORE_MERGE: ChangeCommit = {
-  sha: `2c0e${"d".repeat(36)}`,
-  subject: "Merge main as #1 landed it",
-  authorName: "Core",
-  at: minutesAgo(2),
-};
-const CORE_PUSH = {
-  at: minutesAgo(2),
-  from: commits(1)[0]?.sha ?? HEAD,
-  head: CORE_MERGE.sha,
-  landed: 1,
-  squash: `5e1f${"a".repeat(36)}`,
-};
-
 const CHANGE: HqChange = {
   appId: "g-snap",
   repo: "appdev",
@@ -350,7 +322,7 @@ const READ = detail();
 type ChangeKitStateEntry = {
   readonly id: `B-${string}`;
   readonly label: string;
-  readonly answer: (typeof standingLiterals)[keyof typeof standingLiterals] | null;
+  readonly answer: Required<Pick<HqChange, "standing" | "may" | "asks">> | null;
 };
 
 const B = standingLiterals;
@@ -381,25 +353,127 @@ export const CHANGE_KIT_STATES: ReadonlyArray<ChangeKitStateEntry> = [
   { id: "B-conversation", label: "Conversation", answer: B.mergeableReader },
 ];
 
+const KIT_NOW = new Date(2026, 10, 28, 8, 27);
+const KIT_TIMES = [
+  new Date(2026, 10, 28, 8, 15).toISOString(),
+  new Date(2026, 10, 27, 17, 40).toISOString(),
+  new Date(2026, 10, 21, 10).toISOString(),
+];
+const KIT_VERSIONS = KIT_TIMES.map((acceptedAt, index) => ({
+  number: 3 - index,
+  title: "Colours",
+  head: HEAD,
+  acceptedAt,
+}));
+const accepted = (version: (typeof KIT_VERSIONS)[number], body: string) => ({
+  ...version,
+  text: "description-with-colours",
+  main: BASE,
+  builtTree: HEAD,
+  body,
+  buildId: "preview-3",
+  latestBuildId: "preview-3",
+  snapshot: { services: [], vaultDigest: "colour-settings" },
+  headRef: "refs/mate/versions/3/head",
+  builtRef: "refs/mate/versions/3/built",
+});
+const KIT_PR = {
+  number: 358,
+  url: "https://github.com/acme/tea-shop/pull/358",
+  state: "open",
+  checks: "pending",
+} as const;
+const KIT_NAMES = new Map([
+  ["u-dana", "Dana"],
+  ["u-ada", "Ada K."],
+  ["u-sam", "Sam R."],
+]);
+
 export function ChangeKitState({ state }: { readonly state: ChangeKitStateEntry }) {
-  const row = standingRow(state.answer);
+  const { answer, id } = state;
+  const viewerId =
+    id === "B-versions" ||
+    id === "B-conversation" ||
+    id === "B-newer-work-other" ||
+    id === "B-mergeable"
+      ? "u-ada"
+      : "u-dana";
+  const hasDraft = answer?.standing.draft != null;
+  const hasVersion = answer?.standing.change != null;
+  const body = "Use the same colours in the web app and in email.";
+  const pullRequest =
+    id === "B-sending" || id === "B-github-wait" || id === "B-drop-change" ? KIT_PR : undefined;
+  const value: ChangeMetadataResponse | undefined =
+    answer === null
+      ? undefined
+      : {
+          change: {
+            ...CHANGE,
+            ...answer,
+            title: "Colours",
+            body,
+            authorUserId: "u-dana",
+            ...(hasDraft
+              ? { revision: { head: HEAD, text: "draft-text", state: "ready" } as const }
+              : {}),
+            ...(hasVersion ? { acceptedVersion: accepted(KIT_VERSIONS[0]!, body) } : {}),
+            versions: hasVersion ? KIT_VERSIONS : [],
+            ...(pullRequest === undefined
+              ? {}
+              : { pullRequest, mergeRoute: { via: "github" } as const }),
+            ...(id === "B-mergeable-other" ? { mergeCandidates: ["u-ada", "u-sam"] } : {}),
+            ...(id === "B-merged" ? { mergedAt: new Date(2026, 10, 28, 8, 25).toISOString() } : {}),
+          },
+          review: {
+            mergeBase: BASE,
+            files: FILES.files.slice(0, 3),
+            filesTruncated: false,
+            commits: commits(3),
+            commitsTruncated: false,
+            conflictPaths: id === "B-conflict" ? ["web/index.ts", "web/theme.ts"] : [],
+          },
+        };
+  const kitComments = [
+    {
+      ...said(1, "u-dana", "These colours should match the welcome email.", 8),
+      createdAt: KIT_TIMES[0]!,
+    },
+    {
+      ...said(2, "u-ada", "The text is easier to read on a small screen.", 3),
+      authorUserId: null,
+      createdAt: KIT_TIMES[0]!,
+    },
+  ];
   return (
-    <div data-kit-state={`change/${state.id}`}>
-      <ReviewStage label={`${state.id} · ${state.label}`}>
-        <ZeropsReviewSurface
-          kind="change"
-          kindLabel="Change"
-          title="Colours"
-          titleId={undefined}
-          verdict={{
-            title: state.label,
-            state: "ready",
-            fix: undefined,
-            tone: row?.tone === "asks" ? "attention" : "quiet",
-            why: "",
-          }}
-          consequence=""
+    <div data-kit-state={`change/${id}`}>
+      <ReviewStage label={`${id} · ${state.label}`}>
+        <ChangeReviewView
+          commentable
+          comments={comments({ kind: "read", comments: kitComments })}
+          commits={{ kind: "read", value: commits(3) }}
+          confirmsDrop={id === "B-drop-draft" || id === "B-drop-change"}
+          detail={value}
+          mateName="Wren"
+          mateOwnerId={id === "B-not-your-mate" ? "u-sam" : "u-dana"}
+          nameOf={(userId) => KIT_NAMES.get(userId)}
+          now={KIT_NOW.getTime()}
           onClose={noop}
+          onOpenDraft={hasDraft ? noop : undefined}
+          onReadAgain={noop}
+          onSelect={noop}
+          openFold={
+            id === "B-versions" ? "versions" : id === "B-conversation" ? "conversation" : undefined
+          }
+          operation={{ blocked: false, moved: id === "B-moved", reason: undefined }}
+          previewVersions={hasVersion ? [3] : []}
+          previewLinks={hasVersion ? [{ service: "web", url: "https://preview.example.com" }] : []}
+          remarks={changeRemarks({
+            comments: kitComments,
+            nameOf: (id) => KIT_NAMES.get(id),
+            me: viewerId,
+            mateNameOf: () => "Wren",
+          })}
+          viewerId={viewerId}
         />
       </ReviewStage>
     </div>
@@ -473,99 +547,13 @@ function remarksOf(conversation: ChangeDiscussion) {
 }
 
 const TALKING = comments({ kind: "read", comments: TALK });
-/** A colleague commented two minutes ago, after the Mate's newest commit. */
-const TALKING_SINCE_PUSH = comments({
-  kind: "read",
-  comments: [
-    ...TALK,
-    said(3, "u-wren", "The cards overlap on a narrow phone. Can they stack under 400 px?", 2),
-  ],
-});
-
-const NOVA = { name: "Nova", tint: "slate", mine: true } as const;
-/** The same Mate as a colleague's: nothing of it is the reader's to ask. */
-const DANAS_NOVA = { name: "Nova", tint: "slate", mine: false, owner: "Dana L." } as const;
-/** A Mate deleted since it opened the change: no face, nobody's own. */
-const GONE = { name: "the Mate", tint: undefined, mine: false } as const;
-const HEIRS = [
-  { projectId: "p-sage", name: "Sage" },
-  { projectId: "p-juno", name: "Juno" },
-];
-
+const NOVA = { name: "Nova", tint: "slate" } as const;
 const IDLE: ReviewPress = { kind: "idle" };
-/** Nobody asked to close it. */
-const OPEN: ReviewClose = { kind: "idle" };
-/** All HQ's rule offers a developer of the application: comment, Merge, Close. */
-const DEVELOPS: ZeropsChangeOffers = {
-  read: true,
-  comment: true,
-  merge: true,
-  close: true,
-  why: {},
-  readRefused: false,
-  ask: true,
-  merges: "yes",
-};
-/** The people the project's merge limit names, as the member list calls them. */
-const MERGER_NAMES: Readonly<Record<string, string>> = {
-  "u-ada": "Ada K.",
-  "u-sam": "Sam R.",
-  "u-lee": "Lee P.",
-  "u-noor": "Noor T.",
-  "u-kim": "Kim L.",
-};
-/** The person looking, and a colleague the limit holds too: neither merges here. */
-const ME = "u-you";
-const DANA = "u-dana";
-/** What the member list calls everyone a review names. */
-const personName = (userId: string): string | undefined =>
-  userId === DANA ? "Dana L." : MERGER_NAMES[userId];
-/** Asked two hours ago, by `by`. */
-const askedBy = (by: string): Partial<FlowPullRequest> => ({
-  mergeAsk: { by, at: minutesAgo(120) },
-});
-/** A change built on #11, which is still open. */
-const BUILT_ON_11: Partial<FlowPullRequest> = {
-  number: 12,
-  branch: "cart-coupons",
-  title: "Take a coupon code in the cart",
-  buildsOn: [11],
-};
-const UNDER_11 = { number: 11, title: "Fix the cart total" } as const;
-/** Who merges, as the held press says it of the first `named` of them. */
-const mergersOnly = (named: number) =>
-  mergeLimitWords(Object.keys(MERGER_NAMES).slice(0, named), (userId) => MERGER_NAMES[userId]);
-/** A person who merges where the project limits it to the first `named` people. */
-const merges = (named: number): ZeropsChangeOffers => ({
-  ...DEVELOPS,
-  mergers: { people: Object.keys(MERGER_NAMES).slice(0, named) },
-});
-/** Who releases, as a held release says it of the same people. */
-const releasersOnly = (named: number) =>
-  mergeLimitWords(
-    Object.keys(MERGER_NAMES).slice(0, named),
-    (userId) => MERGER_NAMES[userId],
-    "release",
-  );
-/** Merge held by the project's merge limit: comment and Close stay, Merge says who merges. */
-const mergeHeld = (named: number): ZeropsChangeOffers => ({
-  ...DEVELOPS,
-  merge: false,
-  why: { merge: mergersOnly(named) },
-  merges: "held",
-  mergers: { people: Object.keys(MERGER_NAMES).slice(0, named) },
-});
-/** Merged a minute ago: the review says what happened, and offers the release's review. */
-const MERGED_NOW: Partial<FlowPullRequest> = {
-  state: "closed",
-  merged: true,
-  mergedAt: minutesAgo(1),
-  updatedAt: minutesAgo(1),
-};
-const NONE_OPEN: ReadonlyArray<string> = [];
 const OFFERED = { kind: "offered" } as const;
+const NONE_OPEN: ReadonlyArray<string> = [];
+const releasersOnly = (named: number) =>
+  mergeLimitWords(["Ada K.", "Sam R.", "Lee P."].slice(0, named), (name) => name, "release");
 
-/** A change with a long diff: a lockfile read whole, and files after it too long to read here. */
 const LONG_DIFF = [
   "diff --git a/pnpm-lock.yaml b/pnpm-lock.yaml",
   "--- a/pnpm-lock.yaml",
@@ -611,14 +599,6 @@ const WIDE = detail({
     [["server/index.ts", 2, 1]],
   ),
 });
-
-/** A project with a stage and a production, as `environments.yaml` declares them. */
-const STAGE_AND_PRODUCTION: ChangeReviewViewProps["environments"] = [
-  { tier: "stage" },
-  { tier: "production" },
-];
-/** A project that has made nothing from its recipe yet. */
-const NO_ENVIRONMENTS: ChangeReviewViewProps["environments"] = [];
 
 /** A change to the group repo's recipe, from a Mate's bot. */
 const RECIPE: Partial<FlowPullRequest> = {
@@ -672,149 +652,99 @@ function recipeRead(tiers: ReadonlyArray<string>): ReadoutPart<ChangeReadout> {
   });
 }
 
-/** The owner's case: two recipes nothing in the project is made from. */
-const UNUSED_TIERS = ["1 — Remote (CDE)", "2 — Local"];
-/** The two recipes a stage and a production are made from. */
-const MADE_FROM_TIERS = ["3 — Stage", "4 — Small Production"];
-
-/** HQ's record, still on its way: what the flow knew paints, the rest holds its room. */
 const READING = { kind: "reading" } as const;
 const UNREAD = { kind: "failed", reason: "HQ is not answering right now." } as const;
 
 function Change({
   over,
-  readout = READ,
-  open = NONE_OPEN,
   described = true,
+  readout = READ,
+  open,
   conversation = TALKING,
-  environments = STAGE_AND_PRODUCTION,
-  offers = DEVELOPS,
-  press = IDLE,
-  closing = OPEN,
   frame,
-  addable,
-  mate = NOVA,
-  heirs,
-  hand,
-  landedTitle,
-  productionOutside = false,
-  mergeCheck,
-  asking,
-  under,
-  nothingLive,
-  mayRelease,
-  stages,
-  keyRenewal,
-  mateOpenChanges,
-  mateWorkingOn,
-  queue,
   boardTask,
+  onClose = noop,
+  back,
+  titleId,
+  commentable = true,
 }: {
-  /** The Board task it does, where one links it. */
-  readonly boardTask?: ChangeReviewViewProps["boardTask"];
-  /** Several changes reviewed together: "1 of 3" in the top line. */
-  readonly queue?: ChangeReviewViewProps["queue"];
-  /** What its Mate's rows say it works on for a page. */
-  readonly mateWorkingOn?: ChangeReviewViewProps["mateWorkingOn"];
-  /** HQ has told the project's environments and it has none. */
-  readonly nothingLive?: boolean;
-  /** `false`: HQ's rule refused the person the release. */
-  readonly mayRelease?: boolean;
-  readonly stages?: ChangeReviewViewProps["stages"];
-  readonly keyRenewal?: ChangeReviewViewProps["keyRenewal"];
-  /** How many open changes its Mate holds. */
-  readonly mateOpenChanges?: number;
-  /** Asking for the merge, or taking the ask back, as pressed. */
-  readonly asking?: ChangeReviewViewProps["asking"];
-  /** The open change it merges after. */
-  readonly under?: ChangeReviewViewProps["under"];
-  /** The project's production is deployed outside Mate. */
-  readonly productionOutside?: boolean;
-  /** HQ's answer that it cannot judge whether the change merges. */
-  readonly mergeCheck?: ChangeReviewViewProps["mergeCheck"];
   readonly over?: Partial<FlowPullRequest>;
-  /** The merged change HQ brought main in after, by its title. */
-  readonly landedTitle?: string;
-  /** What HQ recorded of it, where it is not the one every state shares. */
-  readonly readout?: ChangeReviewViewProps["readout"];
-  readonly open?: ReadonlyArray<string>;
-  /** Whether its Mate described it: the description every state shares, unless one is given. */
   readonly described?: boolean;
+  readonly readout?: ReadoutPart<ChangeReadout>;
+  readonly open?: ReadonlyArray<string>;
   readonly conversation?: ChangeDiscussion;
-  readonly environments?: ChangeReviewViewProps["environments"];
-  readonly offers?: ChangeReviewViewProps["offers"];
-  readonly press?: ReviewPress;
-  readonly closing?: ReviewClose;
   readonly frame?: ChangeReviewViewProps["frame"];
-  /** The environments the one question after a first merge may offer. */
-  readonly addable?: ChangeReviewViewProps["addable"];
-  readonly mate?: ChangeReviewViewProps["mate"];
-  readonly heirs?: ChangeReviewViewProps["heirs"];
-  readonly hand?: ChangeReviewViewProps["hand"];
+  readonly boardTask?: { readonly title: string; readonly href: string };
+  readonly onClose?: () => void;
+  readonly back?: ChangeReviewViewProps["back"];
+  readonly titleId?: string | undefined;
+  readonly commentable?: boolean;
 }) {
-  const value = pull(described ? { description: WORDS, ...over } : over);
+  const item = pull(described ? { description: WORDS, ...over } : over);
+  const current = readout.kind === "read" ? readout.value : undefined;
+  const diff = current === undefined ? undefined : DIFFS.get(current);
+  const body = item.description ?? "";
+  const record: ChangeMetadataResponse | undefined =
+    current === undefined
+      ? undefined
+      : {
+          change: {
+            ...CHANGE,
+            ...(item.merged ? B.mergedInMate : B.mergeableAuthor),
+            repo: item.repository,
+            number: item.number,
+            title: item.title,
+            body,
+            authorUserId: "u-ada",
+            ...(item.repository === "group"
+              ? {}
+              : { acceptedVersion: accepted({ ...KIT_VERSIONS[0]!, title: item.title }, body) }),
+            ...(item.pullRequest === undefined ? {} : { pullRequest: item.pullRequest }),
+            ...(item.mergedAt === undefined ? {} : { mergedAt: item.mergedAt }),
+          },
+          review: {
+            mergeBase: current.diffBase,
+            conflictPaths: current.conflict,
+            commits: null,
+            commitsTruncated: current.commitsCut,
+            filesTruncated: current.filesCut,
+            files: current.filesKnown
+              ? current.files.map((file) => ({
+                  path: file.path,
+                  binary: false,
+                  added: file.additions,
+                  deleted: file.deletions,
+                }))
+              : null,
+          },
+        };
   return (
     <ChangeReviewView
-      addable={addable}
-      closing={closing}
+      back={back}
+      commentable={commentable}
       comments={conversation}
-      environments={environments}
-      onAddEnvironment={noop}
+      commits={current === undefined ? READING : { kind: "read", value: current.commits }}
+      detail={record}
+      diffs={{ diffOf: (path) => diff?.get(path) ?? NO_DIFF }}
+      face={NOVA}
       frame={frame}
-      trail={frame === "page" ? HARNESS_TRAIL : undefined}
-      mateWorkingOn={mateWorkingOn}
       hqAddress={HARNESS_HQ}
-      initiallyOpen={open}
-      productionOutside={productionOutside}
-      live={
-        productionOutside || !environments.some((entry) => entry.tier === "production")
-          ? undefined
-          : "v0.1.0"
-      }
-      mate={mate}
-      heirs={heirs}
-      hand={hand}
-      landedTitle={landedTitle}
-      onHand={noop}
+      mateName={NOVA.name}
+      nameOf={(id) => MEMBERS.get(id)}
       now={NOW}
-      onAsk={async () => {}}
-      onClose={noop}
+      onClose={onClose}
+      onReadAgain={readout.kind === "failed" ? noop : undefined}
       onOpenPage={frame === "page" ? undefined : noop}
-      draft={{ kind: "openable", copy: { kind: "service", hostname: "appdev", branch: "feature" } }}
-      onOpenDraft={noop}
-      reviewBuilds={PREVIEWS}
-      project="Beviro"
-      boardTask={boardTask}
-      stages={
-        stages ??
-        (environments.some((entry) => entry.tier === "stage")
-          ? [{ name: "stage", gap: undefined }]
-          : [])
-      }
-      keyRenewal={keyRenewal}
-      onRetry={noop}
-      remarks={remarksOf(conversation)}
-      onFix={noop}
-      onClosing={noop}
-      onMerge={noop}
-      onOpenRun={value.description === undefined ? undefined : noop}
-      asking={asking}
-      mateOpenChanges={mateOpenChanges}
-      mayRelease={mayRelease}
-      me={ME}
-      nameOf={personName}
-      nothingLive={nothingLive}
-      onReviewRelease={noop}
-      under={under}
-      offers={offers}
+      onOpenRun={item.description === undefined ? undefined : noop}
+      openFiles={open}
+      openFold="conversation"
       pictures={HARNESS_PICTURES}
-      press={press}
-      pull={value}
-      queue={queue}
-      readout={readout}
-      mergeCheck={mergeCheck}
-      waitingForProduction={0}
-      release={{ allowed: true }}
+      reading={readout.kind === "reading"}
+      remarks={remarksOf(conversation)}
+      task={boardTask === undefined ? undefined : <a href={boardTask.href}>{boardTask.title}</a>}
+      titleId={titleId}
+      trail={frame === "page" ? HARNESS_TRAIL : undefined}
+      viewerId="u-ada"
     />
   );
 }
@@ -836,38 +766,6 @@ const HARNESS_TRAIL = (
     <WorkspaceBreadcrumbItem>#2</WorkspaceBreadcrumbItem>
   </WorkspaceBreadcrumb>
 );
-
-/** A Mate's change mirrored to GitHub, its checks there as GitHub reports them on its head. */
-const WREN = { name: "Wren", tint: "sky", mine: true } as const;
-function onGithub(
-  checks: "pending" | "passing" | "failing",
-  over: Partial<FlowPullRequest> = {},
-): Partial<FlowPullRequest> {
-  return {
-    number: 3,
-    branch: "realign-github",
-    title: "Realign the shop with its GitHub repository",
-    pullRequest: {
-      number: 358,
-      url: "https://github.com/acme/tea-shop/pull/358",
-      state: "open",
-      checks,
-    },
-    ...over,
-  };
-}
-/** HQ's record of it before HQ has said whether it merges. */
-const UNJUDGED = detail({ mergeability: "unknown" });
-/** Pushed ten seconds ago: HQ's merge check is still within its usual time. */
-const JUST_PUSHED = () => new Date(NOW - 10_000).toISOString();
-
-/** Stage addresses passed to the review's builds. */
-const PREVIEWS = [
-  {
-    service: "app",
-    url: "https://appstage-beviro.prg1.zerops.app",
-  },
-];
 
 const RELEASE_ROWS = [
   {
@@ -2227,39 +2125,6 @@ export const REVIEW_STATES: ReadonlyArray<{
     node: <Change boardTask={BOARD_TASK} frame="page" />,
   },
   {
-    id: "ready-stage-key",
-    label: "Ready to merge · stage's key no longer works",
-    node: (
-      <Change
-        stages={[
-          {
-            name: "stage",
-            environment: "stage",
-            projectId: "stage",
-            gap: { kind: "invalid", project: "stage" },
-          },
-        ]}
-        keyRenewal={{ run: { kind: "none" }, onRenew: noop }}
-      />
-    ),
-  },
-  {
-    id: "core-push",
-    label: "HQ brought main in after the change under it merged",
-    node: (
-      <Change
-        landedTitle="Show the order list"
-        over={{ corePush: CORE_PUSH, headSha: CORE_MERGE.sha }}
-        readout={detail({ commits: [CORE_MERGE, ...commits(3)] })}
-      />
-    ),
-  },
-  {
-    id: "draft-again",
-    label: "A draft again: HQ couldn't check the push in time",
-    node: <Change over={{ ready: false, draftReason: "notes_timed_out" }} />,
-  },
-  {
     id: "description",
     label: "Its description, two pictures in it",
     node: <Change over={{ description: harnessDescription({ after: 0 }) }} />,
@@ -2347,573 +2212,6 @@ export const REVIEW_STATES: ReadonlyArray<{
     node: <Change open={["server/index.ts"]} readout={WIDE} />,
   },
   {
-    id: "behind-clean",
-    label: "Behind main, still merges: ready, main moving on said quietly",
-    node: <Change readout={detail({ behind: true })} />,
-  },
-  {
-    id: "conflict",
-    label: "A change, blocked: a conflict",
-    node: (
-      <Change
-        readout={detail({
-          behind: true,
-          mergeability: "conflict",
-          conflictPaths: ["src/server/index.ts"],
-        })}
-      />
-    ),
-  },
-  {
-    id: "behind",
-    label: "Conflicts with main, its files not read",
-    node: <Change readout={detail({ behind: true, mergeability: "conflict" })} />,
-  },
-  {
-    id: "empty",
-    label: "Nothing in it main does not have",
-    node: <Change readout={detail({ mergeability: "empty" })} />,
-  },
-  {
-    id: "checking-github-failing",
-    label: "On GitHub, its checks there failed, HQ still checking whether it merges cleanly",
-    node: (
-      <Change
-        mate={WREN}
-        over={onGithub("failing", { mergeability: "checking", updatedAt: JUST_PUSHED() })}
-        readout={UNJUDGED}
-      />
-    ),
-  },
-  {
-    id: "checking-late",
-    label: "On GitHub, HQ's merge check taking longer than usual",
-    node: (
-      <Change
-        mate={WREN}
-        over={onGithub("failing", { mergeability: "checking", updatedAt: minutesAgo(4) })}
-        readout={UNJUDGED}
-      />
-    ),
-  },
-  {
-    id: "repo-too-large",
-    label: "On GitHub, its repository too large for HQ to check whether it merges",
-    node: (
-      <Change
-        mate={WREN}
-        mergeCheck="repo_unavailable"
-        over={onGithub("failing", { mergeability: "checking", updatedAt: minutesAgo(4) })}
-        readout={UNJUDGED}
-      />
-    ),
-  },
-  {
-    id: "box-unavailable",
-    label: "On GitHub, the Git box is unavailable for the merge check",
-    node: (
-      <Change
-        mate={WREN}
-        mergeCheck="box_unavailable"
-        over={onGithub("failing", { mergeability: "checking", updatedAt: minutesAgo(4) })}
-        readout={UNJUDGED}
-      />
-    ),
-  },
-  {
-    id: "github-failing",
-    label: "On GitHub, its checks there failed, it merges cleanly",
-    node: <Change mate={WREN} over={onGithub("failing")} />,
-  },
-  {
-    id: "github-failing-behind",
-    label:
-      "On GitHub, its checks there failed, behind main (its fix merges main in), production outside Mate",
-    node: (
-      <Change
-        environments={NO_ENVIRONMENTS}
-        mate={WREN}
-        over={onGithub("failing")}
-        productionOutside
-        readout={detail({ behind: true })}
-      />
-    ),
-  },
-  {
-    id: "github-passing",
-    label: "On GitHub, its checks there passed",
-    node: <Change mate={WREN} over={onGithub("passing")} />,
-  },
-  {
-    id: "mate-updating",
-    label:
-      "On GitHub, its checks there failed, behind main, its Mate asked to fix them and at it: Merge as it is, plain",
-    node: (
-      <Change
-        mate={WREN}
-        mateWorkingOn={[{ kind: "change", repo: "appdev", number: 3, head: HEAD }]}
-        over={onGithub("failing")}
-        readout={detail({ behind: true })}
-      />
-    ),
-  },
-  {
-    id: "mate-updating-page",
-    label: "The change's page, its Mate fixing it, in a panel's width",
-    page: true,
-    node: (
-      <Change
-        frame="page"
-        mate={WREN}
-        mateWorkingOn={[{ kind: "change", repo: "appdev", number: 3, head: HEAD }]}
-        over={onGithub("failing")}
-        readout={detail({ behind: true })}
-      />
-    ),
-  },
-  {
-    id: "github-arriving",
-    label: "Waiting for GitHub to receive the change",
-    node: (
-      <Change
-        mate={WREN}
-        over={{ state: "open", mergeRoute: { via: "github", awaits: "pull_request" } }}
-      />
-    ),
-  },
-  {
-    id: "github-pending",
-    label: "On GitHub, its checks there still running",
-    node: <Change mate={WREN} over={onGithub("pending")} />,
-  },
-  {
-    id: "not-offered",
-    label: "Ready, to a person HQ's rule offers neither Merge nor Close",
-    node: <Change offers={{ ...DEVELOPS, merge: false, close: false, ask: false, merges: "no" }} />,
-  },
-  {
-    id: "ask-to-merge",
-    label: "Ready, to a person who doesn't merge here: Ask to merge, and who merges",
-    node: <Change offers={mergeHeld(2)} />,
-  },
-  {
-    id: "ask-to-merge-many",
-    label: "Ask to merge, five people merge: the first two and others",
-    node: <Change offers={mergeHeld(5)} />,
-  },
-  {
-    id: "ask-to-merge-nobody",
-    label: "Ask to merge, nobody named: the organization's Owner and Admins",
-    node: <Change offers={mergeHeld(0)} />,
-  },
-  {
-    id: "ask-pending",
-    label: "Asking: the press is on its way",
-    node: <Change asking={{ kind: "running", verb: "ask" }} offers={mergeHeld(2)} />,
-  },
-  {
-    id: "ask-refused",
-    label: "Not asked: HQ refused the ask",
-    node: (
-      <Change
-        asking={{
-          kind: "refused",
-          verb: "ask",
-          reason: "This change is merged or closed already.",
-        }}
-        offers={mergeHeld(2)}
-      />
-    ),
-  },
-  {
-    id: "waiting-mine",
-    label: "Asked by this person: who it waits for, and Take back",
-    node: <Change offers={mergeHeld(2)} over={askedBy(ME)} />,
-  },
-  {
-    id: "waiting-many",
-    label: "Asked by this person, five people merge: two named or another",
-    node: <Change offers={mergeHeld(5)} over={askedBy(ME)} />,
-  },
-  {
-    id: "waiting-other",
-    label: "Asked by a colleague: who asked, who it waits for, nothing to press",
-    node: <Change offers={mergeHeld(2)} over={askedBy(DANA)} />,
-  },
-  {
-    id: "take-back-pending",
-    label: "Taking the ask back: the press is on its way",
-    node: (
-      <Change
-        asking={{ kind: "running", verb: "take-back" }}
-        offers={mergeHeld(2)}
-        over={askedBy(ME)}
-      />
-    ),
-  },
-  {
-    id: "take-back-refused",
-    label: "Not taken back: HQ refused it",
-    node: (
-      <Change
-        asking={{
-          kind: "refused",
-          verb: "take-back",
-          reason: "This change is merged or closed already.",
-        }}
-        offers={mergeHeld(2)}
-        over={askedBy(ME)}
-      />
-    ),
-  },
-  {
-    id: "asked-of-me",
-    label: "Ready, to a person who merges: a colleague asked them to",
-    node: <Change offers={merges(2)} over={askedBy(DANA)} />,
-  },
-  {
-    id: "builds-on",
-    label: "Built on an open change, to a person who merges: its merge carries that one too",
-    node: <Change offers={merges(2)} over={BUILT_ON_11} under={UNDER_11} />,
-  },
-  {
-    id: "builds-on-ask",
-    label: "Built on an open change, to a person who doesn't merge: Ask to merge",
-    node: <Change offers={mergeHeld(2)} over={BUILT_ON_11} under={UNDER_11} />,
-  },
-  {
-    id: "merge-refused-limited",
-    label: "Not merged: the project's limit met at the press, who merges by name",
-    node: (
-      <Change
-        offers={merges(2)}
-        press={{
-          kind: "refused",
-          reason: "Only the organization's Owner and Admins, and the people they pick, merge here.",
-          code: "not_app_merger",
-        }}
-      />
-    ),
-  },
-  {
-    id: "builds-on-two",
-    label: "Built on two open changes: its merge carries both",
-    node: (
-      <Change offers={merges(2)} over={{ ...BUILT_ON_11, buildsOn: [11, 10] }} under={UNDER_11} />
-    ),
-  },
-  {
-    id: "together",
-    label: "Reviewed together: the first of three, with the steps to the others",
-    node: <Change queue={{ words: "1 of 3", onNext: noop }} />,
-  },
-  {
-    id: "together-merged",
-    label: "Reviewed together: the last one merged, and what the queue merged",
-    node: <Change over={MERGED_NOW} queue={{ words: "#7, #8 and #9 merged", onPrevious: noop }} />,
-  },
-  { id: "merging", label: "Merging", node: <Change press={{ kind: "running" }} /> },
-  {
-    id: "merged-on-github",
-    label: "Merged on GitHub, main not there yet (Merge still being answered)",
-    node: (
-      <Change
-        over={{
-          pullRequest: {
-            number: 14,
-            url: "https://github.com/acme/tea-shop/pull/14",
-            state: "merged",
-            checks: "passing",
-          },
-        }}
-        press={{ kind: "running" }}
-      />
-    ),
-  },
-  {
-    id: "refused",
-    label: "Not merged: HQ refused it",
-    node: (
-      <Change
-        press={{
-          kind: "refused",
-          reason: "Its Mate pushed to it since you opened it. Review it again.",
-        }}
-      />
-    ),
-  },
-  {
-    id: "refused-too-large",
-    label: "Not merged: a file above HQ's merge limit, said for the person's Mate",
-    node: (
-      <Change
-        press={{
-          kind: "refused",
-          reason: mergeTooLargeWords(16 * 1024 * 1024, 24 * 1024 * 1024),
-          code: MERGE_TOO_LARGE,
-        }}
-      />
-    ),
-  },
-  { id: "merged-now", label: "After Merge", node: <Change press={{ kind: "done" }} /> },
-  { id: "merged", label: "Merged", node: <Change over={MERGED_NOW} /> },
-  {
-    id: "ready-no-production",
-    label: "Ready, the project's environments not told yet: only what merging does",
-    node: <Change environments={NO_ENVIRONMENTS} />,
-  },
-  {
-    id: "merge-nothing-live",
-    label: "What Merge does · nothing live and no stage",
-    node: <Change environments={NO_ENVIRONMENTS} nothingLive />,
-  },
-  {
-    id: "merge-stage-only",
-    label: "What Merge does · a stage, no production",
-    node: <Change environments={[{ tier: "stage" }]} />,
-  },
-  {
-    id: "merge-production",
-    label: "What Merge does · a stage and a production, to a person who may release",
-    node: <Change />,
-  },
-  {
-    id: "merge-production-not-releaser",
-    label: "What Merge does · a production, to a person who merges but may not release",
-    node: <Change mayRelease={false} />,
-  },
-  {
-    id: "merged-not-releaser",
-    label: "Merged, to a person the project's limit holds: who releases, no press",
-    node: <Change mayRelease={false} offers={mergeHeld(2)} over={MERGED_NOW} />,
-  },
-  {
-    id: "comment-colleague",
-    label: "A colleague's change: the comment box says whom it reaches",
-    node: <Change mate={DANAS_NOVA} open={NONE_OPEN} />,
-  },
-  {
-    id: "comments-to-answer",
-    label: "The reader's own Mate, a colleague commented since its last push: one press",
-    node: <Change conversation={TALKING_SINCE_PUSH} />,
-  },
-  {
-    id: "comment-read-only",
-    label: "A person with Read access: no box, and why",
-    node: (
-      <Change
-        mate={DANAS_NOVA}
-        offers={{
-          ...DEVELOPS,
-          comment: false,
-          merge: false,
-          close: false,
-          ask: false,
-          merges: "no",
-          why: {
-            merge:
-              "You need more than Read access to one of this project's Zerops projects to do this.",
-          },
-        }}
-      />
-    ),
-  },
-  {
-    id: "colleague-conflict",
-    label: "A colleague's change that conflicts: whose move the fix is",
-    node: (
-      <Change
-        mate={DANAS_NOVA}
-        readout={detail({
-          behind: true,
-          mergeability: "conflict",
-          conflictPaths: ["src/server/index.ts"],
-        })}
-      />
-    ),
-  },
-  {
-    id: "colleague-draft",
-    label: "A colleague's draft: whose move it is",
-    node: <Change mate={DANAS_NOVA} over={{ ready: false }} />,
-  },
-  {
-    id: "try-it-everything",
-    label: "Try it, where its Mate holds two open changes: what the preview shows",
-    node: <Change mateOpenChanges={2} />,
-  },
-  {
-    id: "outside-set",
-    label: "Ready, where production is deployed outside Mate: nothing to release here",
-    node: <Change environments={NO_ENVIRONMENTS} productionOutside />,
-  },
-  {
-    id: "outside-stage",
-    label: "Ready, production outside Mate and a stage that deploys merges",
-    node: <Change environments={[{ tier: "stage" }]} productionOutside />,
-  },
-  {
-    id: "outside-merged",
-    label: "Merged, where production is outside Mate: no release waits here",
-    node: <Change environments={NO_ENVIRONMENTS} productionOutside over={MERGED_NOW} />,
-  },
-  {
-    id: "merged-outside",
-    label: "Merged outside Mate",
-    node: <Change over={{ ...MERGED_NOW, landedOutside: true }} />,
-  },
-  {
-    id: "first-merge-both",
-    label: "The first code merge, no environment yet: where should it run? (stage and production)",
-    node: (
-      <Change
-        addable={{ stage: true, production: true }}
-        environments={NO_ENVIRONMENTS}
-        over={{ ...MERGED_NOW, firstCodeMerge: true }}
-        press={{ kind: "done" }}
-      />
-    ),
-  },
-  {
-    id: "first-merge-production",
-    label: "The first code merge, a stage exists: where should it run? (production only)",
-    node: (
-      <Change
-        addable={{ stage: false, production: true }}
-        environments={[{ tier: "stage" }]}
-        over={{ ...MERGED_NOW, firstCodeMerge: true }}
-        press={{ kind: "done" }}
-      />
-    ),
-  },
-  {
-    id: "first-merge-stage",
-    label: "The first code merge, a production exists: where should it run? (stage only)",
-    node: (
-      <Change
-        addable={{ stage: true, production: false }}
-        environments={[{ tier: "production" }]}
-        over={{ ...MERGED_NOW, firstCodeMerge: true }}
-        press={{ kind: "done" }}
-      />
-    ),
-  },
-  {
-    id: "merged-no-question",
-    label: "A later merge, no production: the plain merged review, no question",
-    node: (
-      <Change
-        addable={{ stage: true, production: true }}
-        environments={NO_ENVIRONMENTS}
-        over={{ ...MERGED_NOW, firstCodeMerge: false }}
-        press={{ kind: "done" }}
-      />
-    ),
-  },
-  {
-    id: "close-asked",
-    label: "Close without merging, asked",
-    node: <Change closing={{ kind: "asked" }} />,
-  },
-  { id: "closing", label: "Closing", node: <Change closing={{ kind: "running" }} /> },
-  {
-    id: "close-refused",
-    label: "Not closed: HQ refused it",
-    node: (
-      <Change closing={{ kind: "refused", reason: "This change is merged or closed already." }} />
-    ),
-  },
-  {
-    id: "closed-now",
-    label: "Closed without merging, by this press",
-    node: <Change closing={{ kind: "done" }} />,
-  },
-  {
-    id: "closed",
-    label: "Closed without merging",
-    node: <Change over={{ state: "closed", merged: false }} />,
-  },
-  {
-    id: "landed-with",
-    label: "Merged as part of another change, which was built on it and merged first",
-    node: <Change over={{ state: "closed", merged: false, landedWith: 38 }} />,
-  },
-  {
-    id: "mate-gone",
-    label: "Its Mate gone: Close, or Hand to another Mate",
-    node: <Change over={{ mateGone: true }} mate={GONE} heirs={HEIRS} />,
-  },
-  {
-    id: "mate-gone-handing",
-    label: "Its Mate gone: being handed to another Mate",
-    node: (
-      <Change
-        over={{ mateGone: true }}
-        mate={GONE}
-        heirs={HEIRS}
-        hand={{ kind: "running", to: "p-juno" }}
-      />
-    ),
-  },
-  {
-    id: "recipe",
-    label: "A setup change, ready: a service added to setups nothing is made from",
-    node: (
-      <Change
-        conversation={comments({ kind: "read", comments: [] })}
-        open={[`${UNUSED_TIERS[0]}/import.yaml`]}
-        over={RECIPE}
-        readout={recipeRead(UNUSED_TIERS)}
-        described={false}
-      />
-    ),
-  },
-  {
-    id: "recipe-merged-unused",
-    label: "A setup change merged, to setups nothing is made from: no release",
-    node: (
-      <Change
-        conversation={comments({ kind: "read", comments: [] })}
-        over={{ ...RECIPE, ...MERGED_NOW }}
-        readout={recipeRead(UNUSED_TIERS)}
-        described={false}
-      />
-    ),
-  },
-  {
-    id: "recipe-merged",
-    label: "A setup change merged: the stage and production get what it adds",
-    node: (
-      <Change
-        conversation={comments({ kind: "read", comments: [] })}
-        over={{
-          ...RECIPE,
-          ...MERGED_NOW,
-          title: "Add a mail service to the stage and production setups",
-        }}
-        readout={recipeRead(MADE_FROM_TIERS)}
-        described={false}
-      />
-    ),
-  },
-  {
-    id: "recipe-merged-none",
-    label: "A setup change merged, in a project with no stage or production yet",
-    node: (
-      <Change
-        conversation={comments({ kind: "read", comments: [] })}
-        environments={NO_ENVIRONMENTS}
-        over={{
-          ...RECIPE,
-          ...MERGED_NOW,
-          title: "Add a mail service to the stage and production setups",
-        }}
-        readout={recipeRead(MADE_FROM_TIERS)}
-        described={false}
-      />
-    ),
-  },
-  {
     id: "rollback-deploy-answer",
     label: "Roll back · queued deploy",
     node: (
@@ -2925,34 +2223,14 @@ export const REVIEW_STATES: ReadonlyArray<{
     ),
   },
   {
-    id: "merged-deploy-answer",
-    label: "Merged · stage building, production skipped",
-    node: <Change press={{ kind: "done", deploys: QUEUED_ANSWER }} />,
+    id: "recipe",
+    label: "Setup change",
+    node: <Change over={RECIPE} readout={recipeRead(["1 — Remote (CDE)", "2 — Local"])} />,
   },
   {
-    id: "recipe-deploy-answer",
-    label: "Setup merged · services being added",
-    node: (
-      <Change
-        over={{ ...RECIPE, ...MERGED_NOW }}
-        readout={recipeRead(MADE_FROM_TIERS)}
-        press={{
-          kind: "done",
-          deploys: {
-            jobs: [
-              {
-                ...DEPLOY_ANSWER.jobs[0]!,
-                environment: "stage",
-                kind: "delta",
-                service: null,
-                sha: null,
-              },
-            ],
-            note: null,
-          },
-        }}
-      />
-    ),
+    id: "comment-read-only",
+    label: "Conversation, read only",
+    node: <Change commentable={false} />,
   },
   ...RELEASE_SHEETS.map((sheet) => ({
     id: sheet.id,
@@ -3083,44 +2361,12 @@ export function ReviewDialogTry({
         {stood !== undefined ? (
           stood
         ) : (
-          <ChangeReviewView
-            closing={OPEN}
-            comments={read ? TALKING : comments({ kind: "reading" })}
-            environments={STAGE_AND_PRODUCTION}
-            hqAddress={HARNESS_HQ}
-            live="v0.1.0"
-            mate={NOVA}
-            now={NOW}
-            onAsk={async () => {}}
-            onOpenPage={() => {
-              setOpen(false);
-            }}
-            draft={{
-              kind: "openable",
-              copy: { kind: "service", hostname: "appdev", branch: "feature" },
-            }}
-            onOpenDraft={noop}
-            reviewBuilds={PREVIEWS}
-            project="Beviro"
-            stages={[{ name: "stage", gap: undefined }]}
-            remarks={read ? remarksOf(TALKING) : []}
-            onClose={() => {
-              setOpen(false);
-            }}
-            onFix={noop}
-            onOpenRun={noop}
-            onClosing={noop}
-            onMerge={noop}
-            offers={DEVELOPS}
-            pictures={HARNESS_PICTURES}
-            press={IDLE}
-            pull={pull({
-              description: harnessDescription({ after: TRY_READ_MS }),
-            })}
+          <Change
+            conversation={read ? TALKING : comments({ kind: "reading" })}
+            onClose={() => setOpen(false)}
+            over={{ description: harnessDescription({ after: TRY_READ_MS }) }}
             readout={read ? READ : READING}
             titleId="review-try-title"
-            waitingForProduction={0}
-            release={{ allowed: true }}
           />
         )}
       </ZeropsReviewDialog>
@@ -3311,35 +2557,11 @@ function ReleaseTrySteps({
     <ZeropsReleaseSteps
       change={
         shown === undefined ? null : (
-          <ChangeReviewView
-            closing={OPEN}
-            comments={TALKING}
-            environments={STAGE_AND_PRODUCTION}
-            hqAddress={HARNESS_HQ}
-            live="v0.1.56"
-            mate={NOVA}
-            now={NOW}
-            onAsk={async () => {}}
+          <Change
             back={{ label: "Release", onPress: steps.back }}
             onClose={onClose}
-            onFix={noop}
-            onOpenPage={onClose}
-            onOpenRun={noop}
-            project="Beviro"
-            onClosing={noop}
-            onMerge={noop}
-            offers={DEVELOPS}
-            pictures={HARNESS_PICTURES}
-            press={IDLE}
-            pull={pull({
-              ...RELEASED[shown.number],
-              description: harnessDescription({ after: 0 }),
-            })}
-            readout={READ}
-            remarks={remarksOf(TALKING)}
+            over={{ ...RELEASED[shown.number], description: harnessDescription({ after: 0 }) }}
             titleId={onChange ? "release-try-title" : undefined}
-            waitingForProduction={2}
-            release={{ allowed: true }}
           />
         )
       }

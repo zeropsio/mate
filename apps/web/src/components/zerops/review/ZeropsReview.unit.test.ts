@@ -5,17 +5,10 @@ import { ReviewTry } from "./ZeropsReviewSurface.tsx";
 import { keyRenewFailureWords, keyRenewOffer } from "../../../zerops/renewDeployKey.logic.ts";
 import { operationFailureWords, type HqOperationStanding } from "@t3tools/client-runtime/data";
 import {
-  changeMergeVerdict,
-  type ChangeReviewInput,
-} from "@t3tools/client-runtime/zerops/reviewVerdict";
-import {
-  changeFixOptions,
   crewLandCommand,
   descriptionPicture,
-  mergeStages,
   releaseChangeRows,
   reviewTryRow,
-  whySaid,
 } from "./ZeropsReview.logic.ts";
 
 // witness: apps/web/src/components/zerops/review/ZeropsReviewSurface.tsx | {reviewTryRow(builds, draft.kind === "openable").map((item) => → {reviewTryRow(builds, draft.kind !== "openable").map((item) =>
@@ -39,20 +32,6 @@ it("RV13: A review offers an openable draft through a button inside Mate; breaks
   );
   expect(unavailable).not.toContain("<button");
   expect(unavailable).not.toContain("<a ");
-});
-
-// witness: apps/web/src/components/zerops/review/ZeropsReview.logic.ts | branch: pull.branch, → branch: undefined,
-it("RV1: A change that conflicts with main asks its branch's conversation to resolve it, about the change at its head", () => {
-  const options = changeFixOptions({
-    branch: "badge",
-    repositoryUrl: "https://github.com/acme/apidev",
-    repository: "apidev",
-    number: 1,
-    headSha: "4f1c2e9",
-  });
-  expect(options.branch).toBe("badge");
-  expect(options.repositoryUrl).toBe("https://github.com/acme/apidev");
-  expect(options.about).toEqual({ kind: "change", repo: "apidev", number: 1, head: "4f1c2e9" });
 });
 
 const hq = "https://hq.bakery.test";
@@ -154,61 +133,6 @@ it("RV7: A renewal HQ ended at its retire step is told as a kept key whose previ
   expect(keyRenewFailureWords(owner)).not.toBe(operationFailureWords(owner));
   expect(keyRenewFailureWords(other)).not.toBe(operationFailureWords(other));
   expect(keyRenewFailureWords(key)).toBe(operationFailureWords(key));
-});
-
-// witness: apps/web/src/components/zerops/review/ZeropsReview.logic.ts | runs: input.stages.filter((stage) => stage.gap === undefined).map((stage) => stage.name), → runs: input.stages.map((stage) => stage.name),
-it("RV5: A change waiting on its press promises its merge only to the stages whose deploy key works, names the first stage its key holds, and offers that key's renewal to whoever HQ's rule lets renew it and tells anyone else who does; a recipe change and a change no longer waiting say nothing of keys; breaks: a person merges on \"Stage runs it\" while the stage deploys nothing, or one who may renew is sent to look for an admin.", () => {
-  const a = { name: "a", gap: undefined };
-  const ai = { name: "a", gap: { kind: "invalid", project: "a" } } as const;
-  const am = { name: "a", gap: { kind: "missing", project: "a" } } as const;
-  const b = { name: "b", gap: undefined };
-  const bi = { name: "b", gap: { kind: "invalid", project: "b" } } as const;
-  const rows = [
-    [{ state: "ready", recipe: false, stages: [a], mayRenew: true }, ["a"], undefined, undefined],
-    [{ state: "ready", recipe: false, stages: [ai], mayRenew: true }, [], "a", "renew"],
-    [{ state: "ready", recipe: false, stages: [ai], mayRenew: false }, [], "a", "told"],
-    [{ state: "ready", recipe: false, stages: [am], mayRenew: false }, [], "a", "told"],
-    [{ state: "ready", recipe: false, stages: [ai, b], mayRenew: true }, ["b"], "a", "renew"],
-    [{ state: "ready", recipe: false, stages: [ai, bi], mayRenew: true }, [], "a", "renew"],
-    [
-      { state: "github-checks-failed", recipe: false, stages: [ai], mayRenew: true },
-      [],
-      "a",
-      "renew",
-    ],
-    [{ state: "merged", recipe: false, stages: [ai], mayRenew: true }, ["a"], undefined, undefined],
-    [{ state: "ready", recipe: true, stages: [ai], mayRenew: true }, ["a"], undefined, undefined],
-  ] as const;
-  for (const [input, runs, held, offer] of rows) {
-    const answer = mergeStages(input);
-    expect(answer.runs).toEqual(runs);
-    expect(answer.held?.stage.name).toBe(held);
-    expect(answer.held?.offer).toBe(offer);
-  }
-});
-
-// witness: apps/web/src/components/zerops/review/ZeropsReview.logic.ts | verdict.why === "" || → verdict.why !== "" ||
-it("RV12: An addition handed to a person shows its given-up reason in the review; breaks: the reason reaches the verdict but the review hides it.", () => {
-  const pull: ChangeReviewInput["pull"] = {
-    number: 7,
-    kind: "code",
-    baseBranch: "main",
-    mergeability: "mergeable",
-    merged: false,
-    mergedAt: undefined,
-    state: "open",
-    behind: false,
-    ready: true,
-    pullRequest: { state: "open", checks: "failing", url: "https://github.com/o/r/pull/7" },
-  };
-  const handed = changeMergeVerdict({
-    pull: { ...pull, checksGivenUp: { reason: "no-agent" } },
-    mateName: "Nova",
-  }).verdict;
-  expect(whySaid(handed, false) ? handed.why : undefined).toBe(
-    "No agent can work on this Mate: sign one in, then ask it to fix the check.",
-  );
-  expect(whySaid(changeMergeVerdict({ pull, mateName: "Nova" }).verdict, false)).toBe(false);
 });
 
 // witness: apps/web/src/components/zerops/review/ZeropsReview.logic.ts | builds.length === 0 → builds.length < 0

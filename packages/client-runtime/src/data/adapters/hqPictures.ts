@@ -130,7 +130,6 @@ export const makeHqPictureReads = (options: {
           : isChange
             ? changeReadId(options.orgId, owner)
             : pictureId({ orgId: options.orgId, link: link as AttachmentLink });
-        // Attachment ids identify immutable bytes. A remount or segment never reads them again.
         if (
           !options.refresh?.has(scope) &&
           readsOfState(store.state()).fact(family, id).kind === "known"
@@ -197,26 +196,27 @@ export const makeHqPictureReads = (options: {
                     value: blob,
                     revision: {
                       kind: "hq",
-                      incarnation: isReview
-                        ? `${id}/${generation}`
-                        : isChange
-                          ? [
-                              id,
-                              (
-                                blob as
-                                  | ChangeMetadataResponse
-                                  | ChangeCommitsResponse
-                                  | ChangeDetailResponse
-                              ).change.updatedAt,
-                              (
-                                blob as
-                                  | ChangeMetadataResponse
-                                  | ChangeCommitsResponse
-                                  | ChangeDetailResponse
-                              ).change.head,
-                              "mainHead" in blob ? blob.mainHead : null,
-                            ].join("/")
-                          : id,
+                      incarnation:
+                        isReview || spec === hqChangeMetadataFamily
+                          ? `${id}/${generation}`
+                          : isChange
+                            ? [
+                                id,
+                                (
+                                  blob as
+                                    | ChangeMetadataResponse
+                                    | ChangeCommitsResponse
+                                    | ChangeDetailResponse
+                                ).change.updatedAt,
+                                (
+                                  blob as
+                                    | ChangeMetadataResponse
+                                    | ChangeCommitsResponse
+                                    | ChangeDetailResponse
+                                ).change.head,
+                                "mainHead" in blob ? blob.mainHead : null,
+                              ].join("/")
+                            : id,
                       revision: 0,
                     },
                   } as Row,
@@ -235,12 +235,21 @@ export const makeHqPictureReads = (options: {
                 current.phase !== "baselining"
               )
                 return;
+              const missingChange =
+                isChange &&
+                (fault.code === "change_not_found" ||
+                  fault.code === "app_not_found" ||
+                  fault.code === "not_found");
               if (
-                fault.outcome === "authoritative-denial" &&
+                (fault.outcome === "authoritative-denial" || missingChange) &&
                 store.state().facts.has(factKey(family, id))
               )
                 store.dispatch({ kind: "access", family, id, access: "denied" });
-              yield* signal(scope, { kind: "fault", fault, jitter: yield* Random.next });
+              yield* signal(scope, {
+                kind: "fault",
+                fault: missingChange ? { ...fault, code: "not_found" } : fault,
+                jitter: yield* Random.next,
+              });
             }),
           ),
           Effect.ensuring(

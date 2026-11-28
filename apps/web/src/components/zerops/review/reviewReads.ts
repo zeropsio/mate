@@ -4,21 +4,125 @@
  */
 import {
   buildCanonicalGroupTree,
+  changeReadoutOfCompare,
+  changeReadoutOfRecord,
   flowChange,
   type FlowPullRequest,
 } from "@t3tools/client-runtime/zerops";
 import { heldCandidates } from "@t3tools/client-runtime/zerops/projections";
+import {
+  changeReadOwner,
+  hqChangeMetadata,
+  type HqChangeMetadata,
+} from "@t3tools/client-runtime/data";
 import { partLook, type PartLook } from "@t3tools/client-runtime/zerops/partLook";
+import type { ChangeReviewLook } from "@t3tools/client-runtime/zerops/draftLook";
 import { classicCopyRead } from "@t3tools/client-runtime/zerops/serviceMap";
-import { useMemo, useState } from "react";
+import type { ChangeLink, ChangeMetadataResponse } from "@t3tools/shared/hqChanges";
+import { Atom } from "effect/reactivity";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useAccountDataOptional, useDetailDemand, useProjection } from "~/zerops/ZeropsAccountData";
 import { useMatesLeases } from "~/zerops/useMatesLeases";
 import { useHqAppDetail, useHqAppReleases } from "~/zerops/useHqAppDetail";
+import { useGitBrowseReads } from "~/zerops/useGitBrowse";
 
 import { useHqAddress } from "~/zerops/projectFlows";
 import { useLinkedChange, type LinkedChangeState } from "~/zerops/useLinkedChange";
 import type { ZeropsProjectFlow } from "~/zerops/projectFlows";
 import { stageDeploysMerges } from "./ZeropsReview.logic";
 import { useZeropsCandidates, useZeropsDetailCandidates } from "~/zerops/useZeropsCandidates";
+
+const UNREAD_CHANGE = Atom.make<HqChangeMetadata>({ kind: "reading" });
+
+/** The metadata read owns the body. The app's live change events invalidate that read. */
+export function useChangeReviewRead(link: ChangeLink, version?: number, versionsAfter?: string) {
+  const account = useAccountDataOptional();
+  const app = useHqAppDetail(link.appId);
+  const live = app.changes?.find(
+    (change) => change.repo === link.repo && change.number === link.number,
+  );
+  const owner = changeReadOwner({
+    link,
+    ...(version === undefined ? {} : { snapshot: { version } }),
+    ...(versionsAfter === undefined ? {} : { versionsAfter }),
+  });
+  useDetailDemand("hqChangeMetadata", undefined, owner);
+  const read = useProjection(
+    hqChangeMetadata,
+    account?.orgId == null ? null : { orgId: account.orgId, owner },
+    UNREAD_CHANGE,
+  );
+  const retryDetail = account?.retryDetail;
+  const readAgain = useCallback(
+    () => retryDetail?.({ family: "hqChangeMetadata", ownerId: owner }),
+    [owner, retryDetail],
+  );
+  const previous = useRef({ live, owner });
+  const lostDraft =
+    previous.current.owner === owner &&
+    previous.current.live?.revision !== undefined &&
+    live?.revision === undefined &&
+    app.changes !== undefined;
+  const [admissionChanged, setAdmissionChanged] = useState<number | null>(null);
+  const generation = read.kind === "read" ? read.generation : undefined;
+  useEffect(() => {
+    const last = previous.current;
+    previous.current = { live, owner };
+    if (lostDraft && generation !== undefined) setAdmissionChanged(generation);
+    if (
+      last.owner === owner &&
+      last.live !== live &&
+      (last.live !== undefined || generation !== undefined)
+    )
+      readAgain();
+  }, [generation, live, lostDraft, owner, readAgain]);
+  if (
+    read.kind === "read" &&
+    version === undefined &&
+    read.detail.change.revision !== undefined &&
+    (lostDraft ||
+      (admissionChanged !== null &&
+        (read.generation <= admissionChanged || read.refreshing || read.unavailable)))
+  ) {
+    return {
+      read: read.unavailable ? ({ kind: "gone" } as const) : ({ kind: "reading" } as const),
+      readAgain,
+    };
+  }
+  return { read, readAgain };
+}
+
+/** Files that HQ hasn't recorded can be compared at the displayed ref when asked. */
+export function useReviewFiles(detail: ChangeMetadataResponse, look: ChangeReviewLook) {
+  const ref = look.version?.headRef ?? look.head;
+  const [askedRef, setAskedRef] = useState<string>();
+  const waiting = detail.review.files === null;
+  const asked = waiting && ref !== null && askedRef === ref;
+  const { views, again } = useGitBrowseReads(
+    asked
+      ? [
+          {
+            appId: detail.change.appId,
+            repo: detail.change.repo,
+            read: "compare",
+            params: { base: look.version?.main ?? "main", head: ref },
+          },
+        ]
+      : [],
+    true,
+  );
+  const compared = views[0];
+  const recorded = changeReadoutOfRecord(detail.change, detail.review);
+  return {
+    readout:
+      compared?.state === "known" ? changeReadoutOfCompare(recorded, compared.answer) : recorded,
+    show: waiting && ref !== null && !asked ? () => setAskedRef(ref) : undefined,
+    loading: asked && (compared === undefined || compared.state === "unread"),
+    reason:
+      compared?.state === "failed" || compared?.state === "refused" ? compared.words : undefined,
+    retry: again,
+  };
+}
 
 /** The project's name, as the menu names it. */
 export function useGroupName(groupId: string): string | undefined {

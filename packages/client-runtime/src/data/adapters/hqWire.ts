@@ -80,11 +80,12 @@ export function makeHqWire(
             const version = request.snapshot?.version;
             return Effect.tryPromise({
               try: (signal) =>
-                api.changeMetadata!(
-                  request.link,
-                  signal,
-                  version === undefined ? undefined : { version },
-                ),
+                api.changeMetadata!(request.link, signal, {
+                  ...(version === undefined ? {} : { version }),
+                  ...(request.versionsAfter === undefined
+                    ? {}
+                    : { versionsAfter: request.versionsAfter }),
+                }),
               catch: (cause) => ({
                 ...classifyHqCall(cause),
                 ...(cause instanceof HqError && cause.code === "change_not_found"
