@@ -9,7 +9,13 @@ const refusal = {
   words: "This link is incomplete. Open the whole link Mate sent you.",
 } as const;
 
-export default defineFlow(states, {
+type ChatLinkProps = Parameters<typeof ChatLinkView>[0];
+
+export default defineFlow<
+  (typeof states.states)[number],
+  ChatLinkProps,
+  ChatLinkProps["taking"]["kind"]
+>(states, {
   view: ChatLinkView,
   frame: "page",
   states: {

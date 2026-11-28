@@ -31,6 +31,18 @@ export interface FlowStates<Id extends string = string> {
   readonly states: readonly [FlowState<Id>, ...FlowState<Id>[]];
 }
 
+type ShownKinds<State> = State extends { readonly shows: infer Kind } ? Kind : never;
+type MissingKinds<State, Kind> = Exclude<Kind, ShownKinds<State>>;
+
+type DecisionCoverage<State, Kind extends string> = [Kind] extends [never]
+  ? unknown
+  : { readonly states: readonly { readonly shows: Kind }[] } & (MissingKinds<
+      State,
+      Kind
+    > extends never
+      ? unknown
+      : { readonly missingKinds: MissingKinds<State, Kind> });
+
 const FRAMES = {
   page: "flex h-dvh flex-col bg-background text-foreground",
   popover:
@@ -140,8 +152,15 @@ export interface DesignFlow {
 }
 
 /** Bind each listed state to the inputs or evidence of the component the product renders. */
-export function defineFlow<const Id extends string, Props extends object>(
-  definition: FlowStates<Id>,
+export function defineFlow<
+  const State extends FlowState<string>,
+  Props extends object,
+  Kind extends string = never,
+>(
+  definition: FlowStates<State["id"]> & { readonly states: readonly State[] } & DecisionCoverage<
+      NoInfer<State>,
+      Kind
+    >,
   {
     view: View,
     frame,
@@ -149,7 +168,7 @@ export function defineFlow<const Id extends string, Props extends object>(
   }: {
     readonly view: ComponentType<Props>;
     readonly frame: DesignFlow["frame"];
-    readonly states: Readonly<Record<NoInfer<Id>, Fixture<NoInfer<Props>>>>;
+    readonly states: Readonly<Record<NoInfer<State["id"]>, Fixture<NoInfer<Props>>>>;
   },
 ): DesignFlow {
   const fixtures = new Map<string, Fixture<Props>>(

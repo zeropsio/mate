@@ -3,11 +3,11 @@ export default {
   title: "Chat link",
   area: "Settings",
   states: [
-    { id: "no-code", label: "No code" },
-    { id: "waiting", label: "Linking" },
-    { id: "linked", label: "Linked" },
-    { id: "uncertain", label: "Answer lost" },
-    { id: "refused", label: "Refused" },
-    { id: "refused-no-code", label: "Refused without code" },
+    { id: "no-code", label: "No code", shows: "waiting" },
+    { id: "waiting", label: "Linking", shows: "waiting" },
+    { id: "linked", label: "Linked", shows: "linked" },
+    { id: "uncertain", label: "Answer lost", shows: "uncertain" },
+    { id: "refused", label: "Refused", shows: "refused" },
+    { id: "refused-no-code", label: "Refused without code", shows: "refused" },
   ],
 } as const;
