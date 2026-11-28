@@ -1193,6 +1193,44 @@ export type CommentListResponse = typeof CommentListResponse.Type;
  */
 export const MergeChangeRequest = Schema.Struct({ expectedHead: Sha });
 
+export interface ChangeRevisionPin {
+  readonly expectedHead: string;
+  readonly expectedText: string;
+}
+
+export interface ChangeVersionPin {
+  readonly expectedVersion: number;
+}
+
+export type StopBuildPin = { readonly buildId: string } & (ChangeRevisionPin | ChangeVersionPin);
+export type MergeChangePin = ChangeVersionPin | { readonly expectedHead: string };
+export type MergeRecipientPin = ChangeVersionPin & { readonly userId: string };
+export type ChangePressRequest<Pin> = Pin & { readonly requestId: string };
+
+export const AcceptChangeReceipt = Schema.Struct({
+  acceptanceId: Schema.String,
+  buildId: Schema.String,
+});
+export type AcceptChangeReceipt = typeof AcceptChangeReceipt.Type;
+
+export const StopBuildReceipt = Schema.Struct({
+  buildId: Schema.String,
+  state: HqPreviewBuildState,
+});
+export type StopBuildReceipt = typeof StopBuildReceipt.Type;
+
+export const RebuildChangeReceipt = Schema.Struct({ buildId: Schema.String });
+export type RebuildChangeReceipt = typeof RebuildChangeReceipt.Type;
+
+export const MergeVersionReceipt = Schema.Struct({ merge: HqMergeAttempt });
+export type MergeVersionReceipt = typeof MergeVersionReceipt.Type;
+
+export const AskMergeReceipt = Schema.Struct({ asked: HqAsked });
+export type AskMergeReceipt = typeof AskMergeReceipt.Type;
+
+export const TakeBackMergeReceipt = Schema.Struct({ asked: Schema.Null });
+export type TakeBackMergeReceipt = typeof TakeBackMergeReceipt.Type;
+
 /**
  * `POST /api/apps/:appId/changes/:repo/:n/hand`, by whoever may close the application's changes: an
  * open change whose Mate is gone ({@link HqChange} `mateGone`) becomes the Mate `mateProjectId`'s,

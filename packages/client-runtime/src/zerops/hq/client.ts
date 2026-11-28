@@ -45,6 +45,8 @@ import { RASTER_CONTENT_TYPES } from "@t3tools/shared/hqAttachments";
  * @module hq/client
  */
 import {
+  AcceptChangeReceipt,
+  AskMergeReceipt,
   AppReposGovernance,
   type HqRepoGovernance,
   attachmentPath,
@@ -54,10 +56,20 @@ import {
   ChangeDetailResponse,
   type ChangeDetailQuery,
   type ChangeMetadataQuery,
+  type ChangePressRequest,
+  type ChangeRevisionPin,
+  type ChangeVersionPin,
   HqChange,
   HqChangeComment,
   type AttachmentLink,
   type ChangeLink,
+  type MergeChangePin,
+  type MergeRecipientPin,
+  MergeVersionReceipt,
+  RebuildChangeReceipt,
+  type StopBuildPin,
+  StopBuildReceipt,
+  TakeBackMergeReceipt,
 } from "@t3tools/shared/hqChanges";
 import { GitCredential, GitCredentialList, type GitCredentialRecord } from "@t3tools/shared/hqGit";
 import { RecipeTierResponse } from "@t3tools/shared/hqRecipe";
@@ -1190,6 +1202,30 @@ export interface HqApi {
   ) => Promise<ChangeDetailResponse>;
   /** Says `body` on a change, as the person. */
   readonly commentOnChange: (link: ChangeLink, body: string) => Promise<HqChangeComment>;
+  readonly acceptRevision: (
+    link: ChangeLink,
+    request: ChangePressRequest<ChangeRevisionPin>,
+  ) => Promise<AcceptChangeReceipt>;
+  readonly stopPreviewBuild: (
+    link: ChangeLink,
+    request: ChangePressRequest<StopBuildPin>,
+  ) => Promise<StopBuildReceipt>;
+  readonly rebuildVersion: (
+    link: ChangeLink,
+    request: ChangePressRequest<ChangeVersionPin>,
+  ) => Promise<RebuildChangeReceipt>;
+  readonly mergeReviewedChange: (
+    link: ChangeLink,
+    request: ChangePressRequest<MergeChangePin>,
+  ) => Promise<MergeVersionReceipt | Asked<HqChange>>;
+  readonly askVersionMerge: (
+    link: ChangeLink,
+    request: ChangePressRequest<MergeRecipientPin>,
+  ) => Promise<AskMergeReceipt>;
+  readonly takeBackVersionMergeAsk: (
+    link: ChangeLink,
+    request: ChangePressRequest<ChangeVersionPin>,
+  ) => Promise<TakeBackMergeReceipt>;
   /**
    * Squashes a change into `main` as the person, if its head is still `expectedHead` — the head
    * they were shown; HQ answers the change merged, or refuses with one of `MERGE_REFUSALS`.
@@ -1904,6 +1940,28 @@ export function makeHqApi(input: {
     }
   };
 
+  const changePress = async <Answer>(
+    link: ChangeLink,
+    action: "accept" | "stop" | "rebuild" | "merge" | "merge-ask",
+    request: ChangePressRequest<
+      ChangeRevisionPin | ChangeVersionPin | StopBuildPin | MergeChangePin | MergeRecipientPin
+    >,
+    readReceipt: (response: Response) => Promise<Answer>,
+    method: "POST" | "DELETE" = "POST",
+  ): Promise<Answer> => {
+    const response = await authorized(
+      `${changePath(link)}/${action}`,
+      { method, body: JSON.stringify(request) },
+      true,
+      false,
+      "no-retry",
+    );
+    // A success status without a readable receipt leaves the press's outcome unknown.
+    return readReceipt(response).catch(() => {
+      throw uncertain();
+    });
+  };
+
   /**
    * A write whose answer was lost, decided by what HQ holds now: `holds` reads it back — what the
    * write would have answered, or `undefined` while HQ holds nothing of it. Nothing held, or no
@@ -2391,6 +2449,26 @@ export function makeHqApi(input: {
           { method: "POST", body: JSON.stringify({ body }) },
           true,
         ),
+      ),
+    acceptRevision: (link, request) =>
+      changePress(link, "accept", request, decoded(AcceptChangeReceipt, "an Acceptance receipt")),
+    stopPreviewBuild: (link, request) =>
+      changePress(link, "stop", request, decoded(StopBuildReceipt, "a Stop receipt")),
+    rebuildVersion: (link, request) =>
+      changePress(link, "rebuild", request, decoded(RebuildChangeReceipt, "a Rebuild receipt")),
+    mergeReviewedChange: (link, request) =>
+      "expectedVersion" in request
+        ? changePress(link, "merge", request, decoded(MergeVersionReceipt, "a Merge receipt"))
+        : changePress(link, "merge", request, readMerged),
+    askVersionMerge: (link, request) =>
+      changePress(link, "merge-ask", request, decoded(AskMergeReceipt, "a merge ask receipt")),
+    takeBackVersionMergeAsk: (link, request) =>
+      changePress(
+        link,
+        "merge-ask",
+        request,
+        decoded(TakeBackMergeReceipt, "a take-back receipt"),
+        "DELETE",
       ),
     mergeChange: (link, expectedHead) =>
       confirmed(
