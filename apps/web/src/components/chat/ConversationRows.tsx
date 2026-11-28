@@ -20,6 +20,7 @@ import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
 import type { TimestampFormat } from "@t3tools/contracts/settings";
 import {
   CircleAlertIcon,
+  CircleXIcon,
   ClockIcon,
   GitMergeIcon,
   Minimize2Icon,
@@ -130,7 +131,7 @@ export function MessageReceipt({
   resetsAt = null,
   timestampFormat = "locale",
 }: {
-  readonly receipt: "sent" | "seen" | "held" | "unconfirmed";
+  readonly receipt: "sent" | "seen" | "held" | "queued" | "unconfirmed";
   readonly speaker: ConversationSpeaker;
   /** A held message's reset, when the limit names one. */
   readonly resetsAt?: string | null;
@@ -144,7 +145,9 @@ export function MessageReceipt({
         : `Sends when the limit resets ${spokenUpcoming(resetsAt, timestampFormat)}`
       : receipt === "unconfirmed"
         ? unconfirmedWords(speaker.name)
-        : `Not read yet — ${speaker.name} reads it at its next step`;
+        : receipt === "queued"
+          ? `Waiting — ${speaker.name} reads it when this turn ends`
+          : `Not read yet — ${speaker.name} reads it at its next step`;
   const Icon = receipt === "held" ? PauseIcon : ClockIcon;
   return (
     <Tooltip>
@@ -296,7 +299,8 @@ function EventShell({
       variant="remark"
       data-conversation-event
     >
-      <LineMark>{icon}</LineMark>
+      {/* Its mark stands in the speakers' face column, its words on their words' edge. */}
+      <LineMark className="w-9">{icon}</LineMark>
       <Tooltip>
         <TooltipTrigger render={<span className="min-w-0 truncate" />}>{children}</TooltipTrigger>
         <TooltipPopup side="top">{formatChatTimestampTooltip(at, timestampFormat)}</TooltipPopup>
@@ -436,6 +440,26 @@ export function EventLine({
         >
           Context condensed — {speaker.name} kept a summary of the conversation so far
         </EventShell>
+      );
+    case "failed":
+      // Its reason whole, wrapped: a failure is read once, never cut short.
+      return (
+        <Text
+          className="flex min-h-7 min-w-0 items-start py-1"
+          render={<div />}
+          variant="remark"
+          data-conversation-event="failed"
+        >
+          <LineMark className="h-5 w-9 items-center">
+            <CircleXIcon className="size-3.5 text-status-failed-text" />
+          </LineMark>
+          <span className="min-w-0 wrap-break-word">
+            <span className="text-status-failed-text">{event.words}</span>
+            {event.times === undefined || event.times < 2 ? null : (
+              <span className="text-muted-foreground"> · × {event.times}</span>
+            )}
+          </span>
+        </Text>
       );
     case "resumed":
       return (

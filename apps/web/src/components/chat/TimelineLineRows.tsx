@@ -3,7 +3,7 @@ import { use } from "react";
 import { PublishedPage } from "./PublishedPage";
 import { ConversationAfterWork } from "./ConversationWorking";
 import { RunChat, RunLine } from "./RunChat";
-import { RUN_TRAY_WHOLE } from "./runTray";
+import { RUN_TRAY_WHOLE, RUN_LINE_BARE } from "./runTray";
 import { BackgroundLine } from "./RunBackgroundLine";
 import { backgroundLineOf, backgroundRowItems } from "./backgroundLine.logic";
 import {
@@ -68,8 +68,9 @@ export function ErrorTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "e
  */
 export function WorkLineTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "work-line" }> }) {
   // Heading a card of rows under it, the card's slice is its frame.
+  // Over, it is its Mate's name line: the tray stands only while the run works.
   return row.card === undefined ? (
-    <div className={RUN_TRAY_WHOLE}>
+    <div className={row.live ? RUN_TRAY_WHOLE : RUN_LINE_BARE}>
       <RunLine status={row} />
     </div>
   ) : (

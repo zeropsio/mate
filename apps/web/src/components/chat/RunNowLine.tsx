@@ -20,7 +20,6 @@ import { TypingDots } from "./RunTypingDots";
 import { MateFace } from "../zerops/primitives";
 import { useChangedSinceShown } from "~/hooks/useChangedSinceShown";
 import { type BrokeOff, type OutcomeModel } from "./conversation.logic";
-import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { restartWords } from "../../zerops/restartWords";
 import { calmClockMs } from "./nowLineCalm.logic";
@@ -46,7 +45,6 @@ import { TimelineRowActivityCtx, TimelineRowCtx } from "./timelineContext";
 import { operationNowWords, stepNowWords } from "~/zerops/runSteps/nowWords";
 import { type WorkStep } from "~/zerops/runSteps/steps";
 import { mateFailureWords } from "../../zerops/noticeWords";
-import { Text } from "~/components/ui/text";
 
 // ---------------------------------------------------------------------------
 // The now line
@@ -208,9 +206,14 @@ function NowWords({ line }: { readonly line: NowLineModel }) {
       );
     case "working":
       return <span className={RUN_NOW_VERB}>Working</span>;
-    // What it came to stands beside it, in its facts (`NowLine`).
+    // Its Mate's name line: who, then what its time went to; what it came to opens with its work.
     case "worked":
-      return <span className="text-foreground/76">{line.words}</span>;
+      return (
+        <>
+          <span className="font-medium text-foreground">{line.name}</span>
+          <span className="ms-1.5 text-muted-foreground tabular-nums">{line.meta}</span>
+        </>
+      );
   }
 }
 
@@ -310,21 +313,26 @@ export function NowLine({
     effort,
     stopping: isStopping === true,
   });
-  const latest =
+  const interruptedWords =
     !status.live && status.interruption !== undefined
-      ? {
-          kind: "worked" as const,
-          words:
-            status.interruption.continuation === "automatic"
-              ? `${restartWords(ctx.speaker.name, status.interruption, ctx.timestampFormat)} · continuation scheduled`
-              : status.interruption.continuation === "requested"
-                ? `${restartWords(ctx.speaker.name, status.interruption, ctx.timestampFormat)} · continuation requested`
-                : status.interruption.continuation === "continued"
-                  ? `${restartWords(ctx.speaker.name, status.interruption, ctx.timestampFormat)} · continued automatically`
-                  : `Interrupted — ${restartWords(ctx.speaker.name, status.interruption, ctx.timestampFormat)}`,
+      ? status.interruption.continuation === "automatic"
+        ? `${restartWords(ctx.speaker.name, status.interruption, ctx.timestampFormat)} · continuation scheduled`
+        : status.interruption.continuation === "requested"
+          ? `${restartWords(ctx.speaker.name, status.interruption, ctx.timestampFormat)} · continuation requested`
+          : status.interruption.continuation === "continued"
+            ? `${restartWords(ctx.speaker.name, status.interruption, ctx.timestampFormat)} · continued automatically`
+            : `Interrupted — ${restartWords(ctx.speaker.name, status.interruption, ctx.timestampFormat)}`
+      : null;
+  const latest: NowLineModel =
+    interruptedWords === null
+      ? baseLine
+      : {
+          kind: "worked",
+          words: interruptedWords,
           effort: null,
-        }
-      : baseLine;
+          name: ctx.speaker.name,
+          meta: interruptedWords,
+        };
   // A line once shown stands a moment, and a burst shows its latest only
   // (`nowLineCalm.logic`); the run's end shows at once. As the card's head it says the run, never
   // its step: the card shows that under it.
@@ -384,6 +392,7 @@ export function NowLine({
     line.kind !== "worked" || line.effort === null || head === undefined || toggle?.open !== true
       ? []
       : [
+          ...worked.facts,
           ...worked.rest,
           ...(head.steps > 0 ? [`${head.steps} ${head.steps === 1 ? "step" : "steps"}`] : []),
         ];
@@ -487,17 +496,15 @@ export function NowLine({
             {head.steps > 0 ? ` · ${head.steps} ${head.steps === 1 ? "step" : "steps"}` : null}
           </span>
         ) : null}
-        {/* Over: at most two facts of what it came to beside its time — what changed for the
-            person first — and, its work opened, the other counts under its line. */}
-        {line.kind !== "worked" || line.effort === null
-          ? null
-          : worked.facts.map((fact) => (
-              <Fragment key={fact}>
-                <span className="sr-only">{" · "}</span>
-                {/* 8 px after the time; a phone's wrapped row spaces them itself. */}
-                <Badge className="ms-2 max-sm:ms-0">{fact}</Badge>
-              </Fragment>
-            ))}
+        {/* Over, its chevron stands after its time: the name line's one press opens its work,
+            and what the work came to stands under the line once it is open. */}
+        {toggle === null || line.kind !== "worked" ? null : (
+          <ChevronDownIcon
+            aria-hidden="true"
+            className="ms-0.5 inline size-3.5 align-middle text-muted-foreground transition-[rotate] duration-150 ease-out-strong data-open:rotate-180 motion-reduce:transition-none"
+            data-open={toggle.open ? "" : undefined}
+          />
+        )}
         {restWords === null ? null : (
           <span
             className="mt-0.5 block min-w-0 truncate text-line leading-4.5 text-muted-foreground"
@@ -558,13 +565,7 @@ export function NowLine({
               </Button>
             )
           ) : null}
-          {/* Over, its press is named in sight too; its button says it to a screen reader. */}
-          {toggle === null || line.kind !== "worked" ? null : (
-            <Text className="whitespace-nowrap" variant="remark" aria-hidden="true">
-              {toggle.open ? "Hide work" : "Show work"}
-            </Text>
-          )}
-          {toggle === null ? null : (
+          {toggle === null || line.kind === "worked" ? null : (
             <ChevronDownIcon
               aria-hidden="true"
               className="size-4 text-muted-foreground transition-[rotate] duration-150 ease-out-strong data-open:rotate-180 motion-reduce:transition-none"

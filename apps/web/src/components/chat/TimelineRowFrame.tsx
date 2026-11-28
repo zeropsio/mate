@@ -1,4 +1,4 @@
-import { RUN_TRAY_SLICE, RUN_TRAY_SLICE_WHOLE, TEXT_EDGE } from "./runTray";
+import { RUN_TRAY_SLICE, RUN_TRAY_SLICE_WHOLE, SPEAKER_EDGE, TEXT_EDGE } from "./runTray";
 import { NO_MATE_LIMIT } from "@t3tools/client-runtime/data";
 import { memo, use, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { wordsJustStood } from "./wordsLanding";
@@ -28,6 +28,7 @@ import {
   QueuedMessageTimelineRow,
   UserTimelineRow,
   AssistantTimelineRow,
+  UpdatesTimelineRow,
 } from "./TimelineMessageRows";
 import { WorkingTimelineRow, OutcomeTimelineRow } from "./TimelineWorkingRows";
 import { WorkGroupSection } from "./TimelineWorkEntries";
@@ -42,7 +43,7 @@ import { PauseBlock, StandUpAskLine } from "./ConversationRows";
 import { PersonaAsk } from "../persona/PersonaAsk";
 import { CrewSeamActivity } from "../zerops/crew/CrewTaskCard";
 import { MateTaskMessageRow } from "../zerops/MateTaskCard";
-import { MateAnswerWait, MateMessageRow } from "../zerops/MateMessageRow";
+import { MateAnswerWait, MateMessageRow, PanelMessageRow } from "../zerops/MateMessageRow";
 
 /**
  * The room a row keeps above itself (see `rowGap`), so the ink stands where
@@ -60,8 +61,11 @@ const GAP_CLASS: Record<RowGap, string> = {
   block: "pt-5",
   part: "pt-6",
   "part-words": "pt-5.25",
+  speaker: "pt-3",
+  "speaker-words": "",
   turn: "pt-12 sm:pt-16",
   "turn-after-words": "pt-4.25 sm:pt-8.25",
+  "turn-after-words-folded": "pt-2",
   "turn-seam": "pt-6 sm:pt-16",
 };
 
@@ -74,6 +78,8 @@ const GAP_CLASS: Record<RowGap, string> = {
  */
 function rowInset(row: TimelineRow): string {
   if (row.kind === "message" && row.message.role === "user") return "";
+  // HQ's notice is a line of what happened, on the text edge as every such line.
+  if (row.kind === "mate-message" && row.item.kind === "notice") return TEXT_EDGE;
   if (
     row.kind === "queued-message" ||
     row.kind === "seam" ||
@@ -83,6 +89,7 @@ function rowInset(row: TimelineRow): string {
     // card's inset: another Mate's message and the wait for its answer, a task's card and what is
     // said of it after, what the Mate asks of the person, a crewmate's task, a plan.
     row.kind === "mate-message" ||
+    row.kind === "panel-message" ||
     row.kind === "mate-wait" ||
     row.kind === "task-ask" ||
     row.kind === "task-message" ||
@@ -97,6 +104,10 @@ function rowInset(row: TimelineRow): string {
     row.kind === "work-line"
   ) {
     return "";
+  }
+  // The Mate's answer stands under its name line, its face in the gutter beside it.
+  if ((row.kind === "message" && row.message.role === "assistant") || row.kind === "updates") {
+    return SPEAKER_EDGE;
   }
   return TEXT_EDGE;
 }
@@ -365,6 +376,7 @@ function TimelineRowBody({ row }: { row: TimelineRow }) {
         />
       ) : null}
       {row.kind === "mate-wait" ? <MateAnswerWait awaited={row.awaited} /> : null}
+      {row.kind === "panel-message" ? <PanelMessageRow row={row} /> : null}
       {row.kind === "background" ? <BackgroundTimelineRow row={row} /> : null}
       {row.kind === "error" ? <ErrorTimelineRow row={row} /> : null}
       {row.kind === "pause" ? <PauseTimelineRow row={row} /> : null}
@@ -381,6 +393,7 @@ function TimelineRowBody({ row }: { row: TimelineRow }) {
       ) : null}
       {row.kind === "proposed-plan" ? <ProposedPlanTimelineRow row={row} /> : null}
       {row.kind === "queued-message" ? <QueuedMessageTimelineRow row={row} /> : null}
+      {row.kind === "updates" ? <UpdatesTimelineRow row={row} /> : null}
     </>
   );
 }
