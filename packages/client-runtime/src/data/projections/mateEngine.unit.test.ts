@@ -193,7 +193,7 @@ it("PJ74: Stop on a card that a continuing run shares ends the run that works", 
   expect(engineStopTarget(readsOfState(state), key, "thread-ada/r/9")).toBe("thread-ada/r/9");
 });
 
-// witness: packages/client-runtime/src/data/projections/mateEngine.ts | const active = compacting ? null : activeRun; → const active = compacting ? null : (runs.findLast((run) => run.state !== "ended") ?? activeRun);
+// witness: packages/client-runtime/src/data/projections/mateEngine.ts | const active = runs.find((run) => run.id === activeId); → const active = runs.findLast((run) => run.state !== "ended");
 it("PJ107: A message queued behind a working run leaves the working run the turn Stop ends; breaks: Stop withdraws the queued message while the work it should stop goes on", () => {
   const working = engineRun("thread-ada", 1, { state: "running", end: null, endedAt: null });
   const state = held({

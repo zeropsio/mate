@@ -332,12 +332,9 @@ export function LiveSlot({
     <div
       ref={ref}
       // The working row: what the Mate does this moment, the one card inside the card, a step off
-      // the tray. It reaches 8 px out of the card's inset on each side and pads the same back, so
-      // its marks and words stand on the card's own mark column and text edge, and it stands as
-      // far from the card's sides as from its foot, its corners 8 px inside the card's 16. A
-      // burst is one line of one height, 44 px with its 12.
+      // the tray. A burst is one line of one height, 44 px with its 12.
       className={cn(
-        "relative -mx-2 mt-2.5 rounded-control bg-foreground/5 px-2 py-4 [[data-run-above]:not([hidden])+&]:mt-3.5",
+        "relative mt-2.5 rounded-card bg-foreground/5 p-4 [[data-run-above]:not([hidden])+&]:mt-3.5",
         burst !== null && "py-3",
       )}
       data-run-slot=""

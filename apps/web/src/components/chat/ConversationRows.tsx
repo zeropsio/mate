@@ -117,7 +117,7 @@ export function EventBadge({
     <span
       aria-hidden="true"
       className={cn(
-        "flex size-5 items-center justify-center rounded-full [&_svg]:size-3 [&_svg]:stroke-[2.5]",
+        "flex size-5 items-center justify-center rounded-full [&_svg]:size-3",
         tone === "failed"
           ? "bg-status-failed/14 text-status-failed-text"
           : "bg-foreground/7 text-muted-foreground",

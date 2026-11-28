@@ -265,7 +265,6 @@ export function NowLine({
   end = null,
   settledHere = false,
   head,
-  alone = false,
 }: {
   readonly status: RunStatus;
   readonly now: TurnHeaderActivity | null;
@@ -296,8 +295,6 @@ export function NowLine({
    * swap in one frame (run 11).
    */
   readonly settledHere?: boolean;
-  /** Nothing stands under the line, ever (a run with no chat): its face heads the line. */
-  readonly alone?: boolean;
 }) {
   const now = useEngineLiveNow(recordedNow);
   const ctx = use(TimelineRowCtx);
