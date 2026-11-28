@@ -15,14 +15,6 @@
 export const TEXT_EDGE = "px-3.25 sm:px-4.25";
 export const TEXT_EDGE_OUT = "-mx-3.25 sm:-mx-4.25";
 
-/**
- * Where a speaker's words stand: under its name, one face column in from the run card's inset
- * (its 1 px ring, 15 px of padding, the 28 px face column and 8 px of gap; 11 px of padding on a
- * phone), so a Mate's answer reads on its name line's edge with its face in the gutter beside
- * it. Its words keep the measure (`max-w-measure`), whatever the column's width.
- */
-export const SPEAKER_EDGE = "ps-12 pe-3.25 sm:ps-13 sm:pe-4.25";
-
 /** A slice of a card drawn a row at a time; the middle slice's radius stays in run-card.css. */
 export const RUN_TRAY_SLICE = {
   top: "rounded-t-sheet border-x border-t border-foreground/7 bg-run-tray px-3.75 pt-3.75 max-sm:px-2.75",
@@ -34,14 +26,13 @@ export const RUN_TRAY_SLICE = {
 /**
  * A card nothing stands in but its line's row (`cardWhole`) is drawn whole by that row: one box
  * over the edge row's 16 px and over the room its panel holds while it closes (`--card-room`),
- * so its corners are its own. A finished run folded to its line paints no box: its line is its
- * Mate's name line, and the tray stands only while the run works or its work is open. Its other slices keep their geometry and paint nothing; its panel,
+ * so its corners are its own. Its other slices keep their geometry and paint nothing; its panel,
  * with nothing in it, takes no room.
  */
 export const RUN_TRAY_SLICE_WHOLE = {
-  top: "relative isolate border-x border-t border-transparent px-3.75 pt-3.75 before:absolute before:-inset-x-px before:-top-px before:-bottom-[calc(8px+var(--card-room,0px))] before:-z-1 before:rounded-sheet before:border before:border-foreground/7 before:bg-run-tray before:transition-opacity before:duration-200 before:ease-out-strong has-data-[run-fold=folded]:before:opacity-0 motion-reduce:before:transition-none max-sm:px-2.75",
+  top: "relative isolate border-x border-t border-transparent px-3.75 pt-3.75 before:absolute before:-inset-x-px before:-top-px before:-bottom-[calc(16px+var(--card-room,0px))] before:-z-1 before:rounded-sheet before:border before:border-foreground/7 before:bg-run-tray max-sm:px-2.75",
   middle: "border-x border-transparent px-3.75 max-sm:px-2.75",
-  bottom: "h-2 border-x border-b border-transparent",
+  bottom: "h-4 border-x border-b border-transparent",
 } as const;
 
 /**
@@ -50,9 +41,6 @@ export const RUN_TRAY_SLICE_WHOLE = {
  */
 export const RUN_TRAY_WHOLE =
   "rounded-sheet border border-foreground/7 bg-run-tray p-3.75 max-sm:px-2.75";
-
-/** A finished run's line with nothing under it: the tray's geometry, painting nothing. */
-export const RUN_LINE_BARE = "border border-transparent p-3.75 max-sm:px-2.75";
 
 /**
  * The now line, the card's foot or head: the face in the card's 28 px column, what the Mate is

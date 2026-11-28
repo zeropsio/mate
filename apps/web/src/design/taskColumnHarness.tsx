@@ -20,7 +20,7 @@ import {
   TimelineRowCtx,
   type TimelineRowSharedState,
 } from "~/components/chat/timelineContext";
-import { MateTaskBarView, TaskChapterView, type TaskActs } from "~/components/zerops/MateTaskCard";
+import { MateTaskBarView, MateTaskCardView, type TaskActs } from "~/components/zerops/MateTaskCard";
 import { taskBarCard } from "~/components/zerops/taskCardSight";
 import type { TaskSession } from "~/zerops/taskSession.logic";
 import { BoardPlanCardView } from "~/components/zerops/board/BoardPlanCard";
@@ -314,7 +314,7 @@ export function TaskColumn() {
             {/* The task's card stands in the timeline's frame as `rowInset` draws a task-ask row
                 (no inset): its card needs its Mate, which the harness has not, so it is the view. */}
             <div data-col-row="task-ask">
-              <TaskChapterView
+              <MateTaskCardView
                 origin={{ words: "Put on board by you" }}
                 session={{
                   status: "waiting",
@@ -485,7 +485,7 @@ export function TaskBarColumn({
             >
               <div className="mx-auto w-full max-w-3xl">
                 <div ref={first}>
-                  <TaskChapterView
+                  <MateTaskCardView
                     acts={acts}
                     origin={{ words: taken ? "Put on board by Rhea" : "Put on board by you" }}
                     session={kind === "queued" ? { ...session, status: "working" } : session}
@@ -502,7 +502,7 @@ export function TaskBarColumn({
                 {kind === "two" ? (
                   <>
                     <div className="pt-16" ref={second}>
-                      <TaskChapterView
+                      <MateTaskCardView
                         acts={laterActs}
                         origin={{ words: "Put on board by you" }}
                         session={LATER_SESSION}

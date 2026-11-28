@@ -17,7 +17,7 @@ import { namesWords } from "../../ask/ask.logic";
 import { AskCard, AskFooter } from "../../ask/AskCard";
 import { MateMark } from "../../MateMark";
 import { DnsRecords } from "../addresses/DnsRecords";
-import { Button, InlineButton } from "../../ui/button";
+import { Button } from "../../ui/button";
 import { Card } from "../../ui/card";
 import { Collapsible, CollapsibleTrigger } from "../../ui/collapsible";
 import { Spinner } from "../../ui/spinner";
@@ -194,24 +194,20 @@ export function ProposalCard(props: ProposalCardProps) {
         )}
       </>
     ) : stage === "done" && props.onOpenRecipient !== undefined ? (
-      // Its line once told: the way on is a link in it.
       proposal.kind === "mate.message" ? (
-        <InlineButton onClick={props.onOpenRecipient}>
+        <Button onClick={props.onOpenRecipient} variant="secondary">
           Open {props.recipient?.name ?? proposal.params.to.mateName}
-        </InlineButton>
+        </Button>
       ) : proposal.kind === "chief.message" ? (
-        <InlineButton onClick={props.onOpenRecipient}>Open Chief</InlineButton>
+        <Button onClick={props.onOpenRecipient} variant="secondary">
+          Open Chief
+        </Button>
       ) : undefined
     ) : proposal.kind === "domain.add" && decided && props.onOpenAddresses !== undefined ? (
-      <InlineButton onClick={props.onOpenAddresses}>Open addresses</InlineButton>
+      <Button onClick={props.onOpenAddresses} variant="secondary">
+        Open addresses
+      </Button>
     ) : undefined;
-  // What exactly it would do: behind Details while it waits on the reader, gone once decided.
-  const body = proposalBody({
-    access: props.access,
-    proposal,
-    recipient: props.recipient,
-    chiefTarget: stage === "open" ? chiefTarget : undefined,
-  });
   return (
     <div data-proposal={proposal.id} data-proposal-kind={proposal.kind} data-proposal-stage={stage}>
       <AskCard
@@ -225,14 +221,15 @@ export function ProposalCard(props: ProposalCardProps) {
             destructive={tier === "production" || proposal.kind === "service.stop"}
             // While its approval runs the presses stand, held, the main one saying what runs.
             main={main}
+            note={
+              stage === "open" && props.onSetUpChief === undefined
+                ? props.approveBlocked
+                : undefined
+            }
             onNotNow={props.onDecline}
             state={state}
           />
         }
-        note={
-          stage === "open" && props.onSetUpChief === undefined ? props.approveBlocked : undefined
-        }
-        details={body ?? undefined}
         kind="proposal"
         state={state.kind}
         title={title}
@@ -243,6 +240,12 @@ export function ProposalCard(props: ProposalCardProps) {
             : { who: props.mateName, words: proposal.reason }
         }
       >
+        {proposalBody({
+          access: props.access,
+          proposal,
+          recipient: props.recipient,
+          chiefTarget: stage === "open" ? chiefTarget : undefined,
+        })}
         {stage === "open" && (props.restarts?.notRunning.length ?? 0) > 0 ? (
           <Text render={<p />} variant="note" data-proposal-not-running>
             {notRunningWords(props.restarts?.notRunning ?? [])}

@@ -95,8 +95,6 @@ function recordEventWords(
       };
     case "crew-report":
       return { words: "The crew", detail: event.text };
-    case "failed":
-      return { words: event.words, detail: null };
     case "woke": {
       const what =
         event.title === null

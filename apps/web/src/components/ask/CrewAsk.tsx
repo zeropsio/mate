@@ -34,7 +34,7 @@ import { useZeropsAgentAuth } from "~/zerops/useZeropsFeeds";
 import { useZeropsMate } from "~/zerops/useZeropsMates";
 import { PROVIDER_ICON_BY_PROVIDER } from "../chat/providerIconUtils";
 import { Badge } from "../ui/badge";
-import { Button, InlineButton } from "../ui/button";
+import { Button } from "../ui/button";
 import { Card } from "../ui/card";
 import { List } from "../ui/list";
 import { Row } from "../ui/row";
@@ -223,7 +223,9 @@ export function CrewAskCardView({
         <AskFooter
           action={
             standing?.status === "applied" ? (
-              <InlineButton onClick={onOpenCrew}>Open crew</InlineButton>
+              <Button onClick={onOpenCrew} size="md" variant="secondary">
+                Open crew
+              </Button>
             ) : undefined
           }
           also={
@@ -233,7 +235,7 @@ export function CrewAskCardView({
                   <Button
                     key={agent.agentId}
                     onClick={() => onSignIn?.(agent.agentId)}
-                    size="sm"
+                    size="md"
                     variant="secondary"
                   >
                     {`Sign in to ${agent.name}…`}
@@ -252,85 +254,81 @@ export function CrewAskCardView({
                 }
               : null
           }
+          note={
+            live && signIns.length === 0 ? "You can change anyone before it starts." : undefined
+          }
           state={state}
         />
       }
-      details={
-        live ? (
-          // Two sections, as the setup's: the goal, then who's on it.
-          <div className="grid min-w-0 gap-4">
-            <section className="grid min-w-0 gap-1">
-              <Text render={<h3 />} variant="label">
-                {CREW_SETUP_WORDS.goal}
-              </Text>
-              <p className="line-clamp-3 whitespace-pre-line text-body text-foreground">
-                {crewAskGoalLead(ask.goal)}
-              </p>
-            </section>
-            <section className="grid min-w-0 gap-1.5">
-              <Text render={<h3 />} variant="label">
-                {CREW_SETUP_WORDS.whosOnIt}
-              </Text>
-              <Card variant="inset">
-                <List render={<ul />}>
-                  {rows.map(({ crewmate, runsOn, place }, index) => {
-                    const sentence = crewJobLine(crewmate.part, crewmate.name);
-                    const tag = crewRoleTag(crewmate.kind, crewmate.name, sentence);
-                    return (
-                      // A crew ask draws these inside an answer's words (`chat-markdown-island`), as
-                      // a picture ask's steps (`AskSteps`).
-                      <li data-crew-ask-crewmate={crewmate.kind} data-md-li="" key={index}>
-                        <Row
-                          lead={<MateFace size={24} state="idle" tint={tints[index] ?? "slate"} />}
-                          line={
-                            place === null ? (
-                              sentence
-                            ) : (
-                              <>
-                                <span className="block">{sentence}</span>
-                                {/* Its room is kept while the places read: the card never grows. */}
-                                <span aria-hidden={place.kind === "unread"} className="block">
-                                  {crewAskPlaceWords(place) ?? "\u00a0"}
-                                </span>
-                              </>
-                            )
-                          }
-                          lineWraps
-                          meta={<RunsOn runsOn={runsOn} />}
-                          title={
-                            <>
-                              {crewmate.name}
-                              {tag === null ? null : (
-                                <span className="font-normal text-muted-foreground">{` · ${tag}`}</span>
-                              )}
-                            </>
-                          }
-                        />
-                      </li>
-                    );
-                  })}
-                </List>
-              </Card>
-            </section>
-          </div>
-        ) : undefined
-      }
-      note={live && signIns.length === 0 ? "You can change anyone before it starts." : undefined}
       kind="crew"
-      label="New crew"
       state={state.kind}
       title={ask.title}
       where={null}
       why={live && ask.why !== undefined ? { who: name, words: ask.why } : null}
     >
-      {/* What Set up waits on stays in sight: an agent this Mate isn't signed in to. */}
-      {live
-        ? missing.map((agent) => (
-            <Text data-crew-ask-missing="" key={agent.agent.driver} render={<p />} variant="note">
-              {crewAskMissingWords(agent, name)}
+      {live ? (
+        // Two sections, as the setup's: the goal, then who's on it.
+        <div className="mt-1 grid min-w-0 gap-4">
+          <section className="grid min-w-0 gap-1">
+            <Text render={<h3 />} variant="label">
+              {CREW_SETUP_WORDS.goal}
             </Text>
-          ))
-        : null}
+            <p className="line-clamp-3 whitespace-pre-line text-body text-foreground">
+              {crewAskGoalLead(ask.goal)}
+            </p>
+          </section>
+          <section className="grid min-w-0 gap-1.5">
+            <Text render={<h3 />} variant="label">
+              {CREW_SETUP_WORDS.whosOnIt}
+            </Text>
+            <Card variant="inset">
+              <List render={<ul />}>
+                {rows.map(({ crewmate, runsOn, place }, index) => {
+                  const sentence = crewJobLine(crewmate.part, crewmate.name);
+                  const tag = crewRoleTag(crewmate.kind, crewmate.name, sentence);
+                  return (
+                    // A crew ask draws these inside an answer's words (`chat-markdown-island`), as
+                    // a picture ask's steps (`AskSteps`).
+                    <li data-crew-ask-crewmate={crewmate.kind} data-md-li="" key={index}>
+                      <Row
+                        lead={<MateFace size={24} state="idle" tint={tints[index] ?? "slate"} />}
+                        line={
+                          place === null ? (
+                            sentence
+                          ) : (
+                            <>
+                              <span className="block">{sentence}</span>
+                              {/* Its room is kept while the places read: the card never grows. */}
+                              <span aria-hidden={place.kind === "unread"} className="block">
+                                {crewAskPlaceWords(place) ?? "\u00a0"}
+                              </span>
+                            </>
+                          )
+                        }
+                        lineWraps
+                        meta={<RunsOn runsOn={runsOn} />}
+                        title={
+                          <>
+                            {crewmate.name}
+                            {tag === null ? null : (
+                              <span className="font-normal text-muted-foreground">{` · ${tag}`}</span>
+                            )}
+                          </>
+                        }
+                      />
+                    </li>
+                  );
+                })}
+              </List>
+            </Card>
+            {missing.map((agent) => (
+              <Text data-crew-ask-missing="" key={agent.agent.driver} render={<p />} variant="note">
+                {crewAskMissingWords(agent, name)}
+              </Text>
+            ))}
+          </section>
+        </div>
+      ) : null}
     </AskCard>
   );
 }

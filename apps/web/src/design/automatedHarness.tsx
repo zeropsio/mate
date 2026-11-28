@@ -28,6 +28,7 @@ import {
   createMemoryHistory,
   createRootRoute,
   createRouter,
+  Link,
   RouterProvider,
 } from "@tanstack/react-router";
 import { StrictMode, type ReactNode } from "react";
@@ -47,10 +48,11 @@ import {
 } from "~/components/settings/TaskSourcesSettings";
 import {
   MateTaskBarView,
-  TaskChapterView,
+  MateTaskCardView,
   MateTaskMessageRowView,
   TaskQuestionView,
 } from "~/components/zerops/MateTaskCard";
+import { Button } from "~/components/ui/button";
 import { taskMessageOrigin } from "~/components/zerops/mateTaskMessage.logic";
 import { MateFace } from "~/components/zerops/primitives";
 import { changeReviewItem, HeaderReviewDoor } from "~/components/zerops/SidebarProjectReview";
@@ -421,7 +423,12 @@ function Harness() {
             </BarFrame>
             {ONE_CONVERSATION.map(({ task, text, session, reply }) => (
               <div className="grid gap-3" key={session.taskId}>
-                <TaskChapterView onOpenChange={nothing} session={session} task={task} text={text} />
+                <MateTaskCardView
+                  onOpenChange={nothing}
+                  session={session}
+                  task={task}
+                  text={text}
+                />
                 {reply === null ? null : <p className="px-1 text-prose text-foreground">{reply}</p>}
               </div>
             ))}
@@ -429,7 +436,7 @@ function Harness() {
         </Panel>
         <Panel title="A task's session, its ask, and a follow-up">
           <div className="grid max-w-2xl gap-3">
-            <TaskChapterView
+            <MateTaskCardView
               acts={{ board: { groupId: "tea-shop", taskId: "task-12" }, onStop: nothing }}
               onOpenChange={nothing}
               session={{
@@ -453,7 +460,7 @@ function Harness() {
                 "Juno saw it on a phone too, so it is not the browser.",
               ].join("\n")}
             />
-            <TaskChapterView
+            <MateTaskCardView
               task={{
                 kind: "slack-thread",
                 workspace: "Acme",
@@ -465,17 +472,30 @@ function Harness() {
               text="Can the shop show prices with tax on the product page?"
             />
             {/* A chat ask's title is its first line: the card says the ask once. */}
-            <TaskChapterView task={DISCORD_ASK} text="redeisgn footer" />
-            <TaskChapterView
+            <MateTaskCardView task={DISCORD_ASK} text="redeisgn footer" />
+            <MateTaskCardView
               task={{ ...DISCORD_ASK, title: "redesign footer" }}
               text={"redesign footer\nkeep the logo on the left\nmatch the header's spacing"}
             />
             {/* The Mate asking, while its task waits on the answer. */}
             <TaskQuestionView
-              board={{ groupId: "tea-shop", taskId: "task-31" }}
+              answer={
+                <Button
+                  render={
+                    <Link
+                      params={{ groupId: "tea-shop" }}
+                      search={{ task: "task-31" }}
+                      to="/group/$groupId/board"
+                    />
+                  }
+                  size="sm"
+                  variant="secondary"
+                >
+                  Answer on the Board
+                </Button>
+              }
               mateName="Raya"
               question="Which number do you prefer, 1 or 2?"
-              status="waiting"
             />
             <MateTaskMessageRowView
               message={IDA_COMMENT}

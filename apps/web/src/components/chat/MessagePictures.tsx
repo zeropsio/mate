@@ -56,13 +56,13 @@ export function MessagePictureBody(props: {
         if (row.kind === "text") {
           return <Fragment key={`words-after-${row.after}`}>{props.renderText(row)}</Fragment>;
         }
+        const gallery = row.items.length > 1;
         return (
           <div
             key={`attachments:${row.items.map((item) => `${item.kind}${item.kind === "text" ? "" : item.n}`).join()}`}
-            // The person's pictures are thumbnails, side by side and wrapping, each at most 160 px
-            // tall, numbered as their words name them ("[Picture 2]"); each opens whole.
+            // Pictures written one after another: side by side, wrapping, each at most 160 px tall.
             className="flex flex-wrap items-start gap-2.5"
-            data-gallery=""
+            data-gallery={gallery ? "" : undefined}
           >
             {row.items.map((segment) =>
               segment.kind === "picture" ? (
@@ -71,7 +71,7 @@ export function MessagePictureBody(props: {
                   segment={segment}
                   dimensions={props.dimensions.get(segment.image.id)}
                   state={props.states?.get(segment.image.id)}
-                  maxHeight={GALLERY_PICTURE_MAX_HEIGHT}
+                  maxHeight={gallery ? GALLERY_PICTURE_MAX_HEIGHT : undefined}
                   onOpen={props.onOpen}
                 />
               ) : segment.kind === "file" ? (
@@ -111,9 +111,9 @@ function MessagePicture(props: {
       ? maxHeight
       : Math.round(Math.min(size.width, (maxHeight * size.width) / size.height));
   return (
-    // Each picture where it was put, its number on its corner, its notes under it.
+    // Each picture where it was put, its notes under it.
     <figure
-      className="relative m-0 flex min-w-0 flex-col gap-2"
+      className="m-0 flex min-w-0 flex-col gap-2"
       style={{ width: reservedWidth, maxWidth: "100%" }}
     >
       {props.state?._tag === "Failure" ? (
@@ -152,13 +152,6 @@ function MessagePicture(props: {
           style={box}
         />
       )}
-      <StepNumber
-        aria-hidden="true"
-        className="pointer-events-none absolute top-1.5 left-1.5"
-        n={segment.n}
-        size="sm"
-        state="current"
-      />
       {segment.notes.length > 0 ? (
         <ol
           className="m-0 flex list-none flex-col gap-1 p-0"

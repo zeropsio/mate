@@ -12,7 +12,7 @@ import type { ReactNode } from "react";
 import { AskCard, AskFooter } from "../../ask/AskCard";
 import type { AskState } from "../../ask/ask.logic";
 import { AskRevealed } from "../../ask/AskSecret";
-import { Button, InlineButton } from "../../ui/button";
+import { Button } from "../../ui/button";
 import { proposalAskWhere } from "./proposal.logic";
 import { revealPress } from "./reveal.logic";
 import { Text } from "~/components/ui/text";
@@ -49,16 +49,17 @@ export function RevealAskCard(props: RevealAskCardProps) {
     state.kind === "working" && state.pressed === null ? (
       props.confirm
     ) : props.value !== null ? (
-      <InlineButton onClick={props.onHide}>Hide</InlineButton>
+      <Button onClick={props.onHide} variant="ghost">
+        Hide
+      </Button>
     ) : state.kind === "failed" && props.mayRetry ? (
       <Button onClick={props.onReveal} variant="secondary">
         Try again
       </Button>
     ) : state.kind === "done" && props.mayReveal ? (
-      // Its line once told: the way on is a link in it.
-      <InlineButton disabled={props.blocked !== undefined} onClick={props.onReveal}>
+      <Button disabled={props.blocked !== undefined} onClick={props.onReveal} variant="secondary">
         Reveal again
-      </InlineButton>
+      </Button>
     ) : undefined;
   return (
     <div data-proposal={proposal.id} data-proposal-kind={proposal.kind}>
@@ -75,11 +76,11 @@ export function RevealAskCard(props: RevealAskCardProps) {
               onPress: props.onReveal,
               disabled: props.blocked !== undefined,
             }}
+            note={props.blocked ?? "Only on your screen"}
             onNotNow={props.onNotNow}
             state={state}
           />
         }
-        note={props.blocked ?? "Only on your screen"}
         kind="reveal"
         state={state.kind}
         title={proposal.summary}

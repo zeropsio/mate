@@ -145,6 +145,7 @@ export function McpProposalCard(props: McpProposalCardProps) {
       : provide.fields.map((field) =>
           field.hidden ? (
             <AskSecretField
+              density={density}
               disabled={working || saving}
               hint={full ? `${field.where} — it goes to the Mate, not the chat` : undefined}
               key={field.key}
@@ -195,8 +196,7 @@ export function McpProposalCard(props: McpProposalCardProps) {
     </Text>
   ) : null;
 
-  // What it connects and how it signs in: behind Details in the conversation while it waits.
-  const details = full ? (
+  const body = full ? (
     <>
       <AskFacts
         rows={[
@@ -212,10 +212,6 @@ export function McpProposalCard(props: McpProposalCardProps) {
           {view.scopeLine}
         </Text>
       )}
-    </>
-  ) : undefined;
-  const body = full ? (
-    <>
       {props.progress === null || props.progress === undefined ? null : (
         <AskSteps
           steps={props.progress.map((step) => ({
@@ -272,13 +268,13 @@ export function McpProposalCard(props: McpProposalCardProps) {
             }
             density={density}
             main={footerMain}
+            note={changing ? undefined : note}
             onNotNow={face.notNow && !changing ? props.onDecline : undefined}
             state={footerState}
           />
         }
-        details={details}
         kind="mcp"
-        note={full && changing ? undefined : note}
+        note={full ? undefined : note}
         onShowInConversation={props.onShowInConversation}
         state={footerState.kind}
         title={view.title}

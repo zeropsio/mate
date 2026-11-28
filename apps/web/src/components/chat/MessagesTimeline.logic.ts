@@ -25,7 +25,6 @@ import {
 } from "@t3tools/client-runtime/zerops/model";
 import type { AgentPanelModel } from "@t3tools/client-runtime/state/subagentRuntime";
 import {
-  mateMessageSenderName,
   type CallResultPage,
   type CrewSeam,
   type MateMessageItem,
@@ -36,14 +35,6 @@ import {
   type RunRecord,
 } from "@t3tools/contracts";
 
-import {
-  askedQuestionStanding,
-  type AskedQuestionStanding,
-  drawsNothing,
-  foldContinuations,
-  foldRepeatedFailures,
-  panelSenderOf,
-} from "~/lib/conversationGrammar";
 import {
   isActivityWork,
   workEntryDisplayIndicatesToolFailure,
@@ -450,19 +441,6 @@ export type ConversationEvent =
   | { readonly type: "command"; readonly command: SlashCommand; readonly done: boolean }
   /** The server resumed the thread itself after a usage limit reset. */
   | { readonly type: "resumed" }
-  /**
-   * Something failed and stays failed, said once in the danger tone with its reason: a run that
-   * did not start, a change HQ refused to open. The same failure again counts on its line.
-   */
-  | {
-      readonly type: "failed";
-      readonly words: string;
-      /** What to do next, where the latest such failure says it. */
-      readonly next?: string;
-      /** The same failure, one after another: how many times, and when the last came. */
-      readonly times?: number;
-      readonly lastAt?: string;
-    }
   /** The crew's report on a run this conversation's crew run card started: the crew's words. */
   | { readonly type: "crew-report"; readonly text: string }
   /** A card the usage limit cut waited for the reset from `from`, and went on in it at `to`. */
@@ -538,11 +516,6 @@ export interface RunStatus {
    * not know included. `runEndedWell` never reads it as ended well.
    */
   readonly unfinished?: true;
-  /**
-   * Its answer went back to another Mate, as that Mate's message asked (`ChatMessage.mateAnswerTo`):
-   * its name line says to whom, so the person never reads it as said to them.
-   */
-  readonly answerTo?: string;
 }
 
 /** The usage limit a card waits on: when it resets, and whose it is as its record names it. */
@@ -571,16 +544,11 @@ type MessagesTimelineRowBody =
        * User messages: whether the Mate has read it, the usage limit holds it unsent, or its Mate
        * has not confirmed it yet.
        */
-      receipt: "sent" | "seen" | "held" | "queued" | "unconfirmed" | null;
+      receipt: "sent" | "seen" | "held" | "unconfirmed" | null;
       /** User messages sent into a running turn. */
       aside: boolean;
       /** The client's own placeholder stands in for the text: show the images alone. */
       imageOnly: boolean;
-      /**
-       * A task's brief waiting for its turn: drawn as the task, next, never as the brief's words
-       * (its card stands at its turn once its agent takes it).
-       */
-      waitingTask?: MateTaskSource;
       showAssistantMeta: boolean;
       /** The Mate's last word under a run that has nothing to report: see `FoldsFrom`. */
       foldsFrom?: FoldsFrom;
@@ -719,14 +687,6 @@ type MessagesTimelineRowBody =
    * Fen · Acme Docs", or "Fen answered"), never the viewer's words.
    */
   | { kind: "mate-message"; id: string; createdAt: string; item: MateMessageItem; text: string }
-  | {
-      /** A request a panel sent (`fromPanel`): whom it stands for, where the panel named them. */
-      kind: "panel-message";
-      id: string;
-      createdAt: string;
-      name: string | null;
-      text: string;
-    }
   /**
    * The conversation's quiet end while a message this Mate sent another waits for its answer: the
    * Mates it waits on, by name. It keeps no run live, and reads the same after a reload.
@@ -746,14 +706,6 @@ type MessagesTimelineRowBody =
       source: MateTaskSource;
       text: string;
       /** HQ's id of the task the card is of; `null`: the conversation's own (an older server's). */
-      taskId: string | null;
-    }
-  /** Where a task's chapter ends: its line says how the task ended, once it has. */
-  | {
-      kind: "task-end";
-      id: string;
-      createdAt: string;
-      source: MateTaskSource;
       taskId: string | null;
     }
   /** A line the crew engine drew across a crewmate's chat (`crew.seam`), `words` its words. */
@@ -892,19 +844,12 @@ type MessagesTimelineRowBody =
        * conversation's earlier turns, not loaded yet, stand between rows kept from them (an open
        * request) and the turns loaded.
        */
-      seam: "day" | "gap" | "new" | "cut" | "agent" | "earlier" | "imported";
+      seam: "day" | "gap" | "new" | "cut" | "agent" | "earlier";
       words?: string;
       /** It stands before a row of the project's flow, and joins the conversation with it. */
       flow?: true;
     }
   | { kind: "proposed-plan"; id: string; createdAt: string; proposedPlan: ProposedPlan }
-  | {
-      /** A continuation chain's answers before its latest, folded: "2 updates". */
-      kind: "updates";
-      id: string;
-      createdAt: string;
-      messages: ReadonlyArray<ChatMessage>;
-    }
   | {
       kind: "queued-message";
       id: string;
@@ -938,14 +883,8 @@ export type RowGap =
   | "block"
   | "part"
   | "part-words"
-  /** A Mate's name line under the words that started its run: its card's own air does the rest. */
-  | "speaker"
-  /** A Mate's words under its name line. */
-  | "speaker-words"
   | "turn"
   | "turn-after-words"
-  /** A folded answer from another Mate under the words of the turn that asked it. */
-  | "turn-after-words-folded"
   | "turn-seam";
 
 /**
@@ -1014,12 +953,6 @@ export type RecordItem =
       readonly key: string;
       readonly at: string;
       readonly questions: ReadonlyArray<string>;
-      /** The run's request: what the question above the composer names. */
-      readonly askId: string;
-      /** The first question's choices, in order. */
-      readonly options: ReadonlyArray<string>;
-      /** What became of it (`askedQuestionStanding`): its card says it, a line once told. */
-      readonly standing: AskedQuestionStanding;
     }
   /** Its words to the person on the way, in full. */
   | {
@@ -1264,7 +1197,6 @@ function opensRun(row: MessagesTimelineRow): boolean {
     row.kind === "crew-card" ||
     row.kind === "task-message" ||
     row.kind === "mate-message" ||
-    row.kind === "panel-message" ||
     row.kind === "task-ask" ||
     (row.kind === "event" &&
       (row.event.type === "command" ||
@@ -1348,29 +1280,13 @@ export function rowGap(
       return "part";
     return turnAfter(previous);
   }
-  // A continuation's earlier answers fold under its Mate's name line, its latest under them.
-  if (row.kind === "updates") return "speaker-words";
-  // The answer is the turn's last part: under its Mate's name line, or the words it answers.
-  if (isMateProse(row)) {
-    if (isMateProse(previous)) return "block";
-    if (previous.kind === "updates") return "tight";
-    return previous.kind === "record" || previous.kind === "work-line"
-      ? "speaker-words"
-      : "part-words";
-  }
+  // The answer is the turn's last part, under the card or the words it answers.
+  if (isMateProse(row)) return isMateProse(previous) ? "block" : "part-words";
   if (row.kind === "record" || row.kind === "work-line") {
     // The card under the words that started its run is a part of their turn;
     // a run nobody wrote to start opens a turn of its own.
-    return isPersonRow(previous) || opensRun(previous) ? "speaker" : turnAfter(previous);
+    return isPersonRow(previous) || opensRun(previous) ? "part" : turnAfter(previous);
   }
-  // Another Mate's answer to this Mate's message folds into the turn that asked it.
-  if (
-    row.kind === "mate-message" &&
-    row.item.kind === "answer" &&
-    row.item.inReplyTo !== undefined &&
-    isMateProse(previous)
-  )
-    return "turn-after-words-folded";
   if (opensRun(row)) return isPersonRow(previous) ? "part" : turnAfter(previous);
   // A page the Mate published is a part of its turn, as its answer under it is.
   if (row.kind === "page") return previous.kind === "page" ? "block" : "part";
@@ -1994,8 +1910,6 @@ function stretchRecord(input: {
   // the whole run's: a message sent into it must not move them into the
   // record's middle.
   const runLive = input.until === null;
-  // The questions this record drew as cards, by their request: their answers are the cards' to say.
-  const askedHere = new Set<string>();
   const incidentsByKey = new Map(
     (runLive ? [] : stretchIncidents(stretch)).map((incident) => [incident.key, incident] as const),
   );
@@ -2259,43 +2173,13 @@ function stretchRecord(input: {
             .map((question) => (question.question || question.header).trim())
             .filter((question) => question.length > 0);
           if (questions.length > 0) {
-            const records = stretch.entries.map((candidate) =>
-              candidate.kind !== "work"
-                ? {}
-                : {
-                    requestId: candidate.entry.inputRequestId,
-                    question: candidate.entry.inputQuestions?.[0]?.question,
-                    answer:
-                      candidate.entry.inputAnswers === undefined
-                        ? undefined
-                        : candidate.entry.inputAnswers
-                            .map((given) => answerWords(given.answer))
-                            .join(" · "),
-                  },
-            );
-            const standing = askedQuestionStanding(
-              records,
-              stretch.entries.indexOf(entry),
-              runLive,
-            );
-            if (work.inputRequestId !== undefined) askedHere.add(work.inputRequestId);
-            push({
-              kind: "question",
-              key: `question:${entry.id}`,
-              at: entry.createdAt,
-              questions,
-              askId: work.inputRequestId ?? entry.id,
-              options: work.inputQuestions[0]?.options ?? [],
-              standing,
-            });
+            push({ kind: "question", key: `question:${entry.id}`, at: entry.createdAt, questions });
           }
           break;
         }
         if (work.interruption !== undefined) {
           break;
         } else if (work.crewSeam !== undefined) {
-          // A session starting afresh is the engine's housekeeping: nothing to read.
-          if (drawsNothing({ kind: "crew-seam", seam: work.crewSeam.seam })) break;
           push({
             kind: "crew-seam",
             key: `crew-seam:${entry.id}`,
@@ -2304,8 +2188,6 @@ function stretchRecord(input: {
             words: work.label,
           });
         } else if (work.sourceActivityKind === "context-compaction") {
-          // The engine condensing its context is its housekeeping: nothing to read.
-          if (drawsNothing({ kind: "compacted" })) break;
           push({
             kind: "event",
             key: `event:${entry.id}`,
@@ -2320,9 +2202,7 @@ function stretchRecord(input: {
             push({ kind: "error", key: `error:${entry.id}`, at: entry.createdAt, entry: work });
           }
         } else if (work.inputAnswers !== undefined) {
-          // A question's card says its answer once told; an answer to none drawn here stands as
-          // the person's words.
-          if (work.inputRequestId !== undefined && askedHere.has(work.inputRequestId)) break;
+          // The person's answer, in their words, under the question it answers.
           push({
             kind: "person",
             key: `person:${entry.id}`,
@@ -2724,121 +2604,6 @@ export function livePauseStageId(
   return last?.kind === "pause" && last.resumedAt === null ? last.id : null;
 }
 
-/** The rows a turn's card draws: its line, its body, its edge, and what woke its run. */
-const CARD_ROW_KINDS: ReadonlySet<MessagesTimelineRow["kind"]> = new Set([
-  "record",
-  "work-line",
-  "working",
-  "card-end",
-  "background",
-  "outcome",
-]);
-
-/**
- * Folds each continuation chain (`foldContinuations`): the answers before its latest stand as one
- * "N updates" row where the first stood, and a continuation's card draws nothing. Says which rows
- * go; the updates row takes its first folded answer's place in `rows`.
- */
-function foldContinuationRows(
-  rows: MessagesTimelineRow[],
-  ranges: ReadonlyArray<{
-    readonly turn: ConversationTurn;
-    readonly start: number;
-    readonly end: number;
-  }>,
-  runCards: Readonly<Record<string, EngineRunCard>> | undefined,
-): ReadonlySet<number> {
-  if (runCards === undefined || ranges.length < 2) return new Set();
-  const answerAt = (range: (typeof ranges)[number]) => {
-    for (let index = range.start; index < range.end; index += 1) {
-      const row = rows[index];
-      if (row?.kind === "message" && row.message.role === "assistant") return index;
-    }
-    return -1;
-  };
-  const byKey = new Map(ranges.map((range) => [range.turn.key, range]));
-  const folds = foldContinuations(
-    ranges.map((range) => {
-      const first = range.turn.turnId === null ? undefined : runCards[range.turn.turnId]?.runs[0];
-      return {
-        key: range.turn.key,
-        continues: first?.trigger.kind === "wake" && first.joins !== null,
-        answered: answerAt(range) !== -1,
-        live: range.turn.live,
-      };
-    }),
-  );
-  const drops = new Set<number>();
-  for (const fold of folds) {
-    const answers = fold.foldedAnswers.flatMap((key) => {
-      const index = answerAt(byKey.get(key)!);
-      const row = rows[index];
-      return row?.kind === "message" ? [{ index, message: row.message }] : [];
-    });
-    const [first, ...rest] = answers;
-    if (first === undefined) continue;
-    rows[first.index] = {
-      kind: "updates",
-      id: `updates:${first.message.id}`,
-      createdAt: first.message.createdAt,
-      messages: answers.map((answer) => answer.message),
-    };
-    for (const answer of rest) drops.add(answer.index);
-    for (const key of fold.droppedCards) {
-      const range = byKey.get(key)!;
-      for (let index = range.start; index < range.end; index += 1) {
-        if (CARD_ROW_KINDS.has(rows[index]!.kind)) drops.add(index);
-      }
-    }
-  }
-  return drops;
-}
-
-/** Where each task's chapter ends (before the next heading, else at `end`), and its end row. */
-function taskChapterEnds(
-  rows: ReadonlyArray<MessagesTimelineRow>,
-  end: number,
-): ReadonlyArray<{ readonly at: number; readonly row: MessagesTimelineRow }> {
-  const headings = rows.flatMap((row, index) =>
-    row.kind === "task-ask" && index < end ? [{ row, index }] : [],
-  );
-  return headings.map(({ row }, at) => {
-    const next = headings[at + 1]?.index ?? end;
-    return {
-      at: next,
-      row: {
-        kind: "task-end",
-        id: `task-end:${row.id}`,
-        createdAt: rows[next - 1]?.createdAt ?? row.createdAt,
-        source: row.source,
-        taskId: row.taskId,
-      },
-    };
-  });
-}
-
-/**
- * The same failure one after another (`foldRepeatedFailures`): its first line stands, counting
- * them and when the last came; the rest go. Says which rows go.
- */
-function foldFailureRows(rows: MessagesTimelineRow[]): ReadonlySet<number> {
-  const drops = new Set<number>();
-  const failures = rows.map((row) =>
-    row.kind === "event" && row.event.type === "failed" ? row.event.words : null,
-  );
-  for (const run of foldRepeatedFailures(failures)) {
-    const first = rows[run.index]!;
-    const last = rows[run.last]!;
-    if (first.kind !== "event" || first.event.type !== "failed") continue;
-    rows[run.index] = {
-      ...first,
-      event: { ...first.event, times: run.times, lastAt: last.createdAt },
-    };
-    for (let index = run.index + 1; index <= run.last; index += 1) drops.add(index);
-  }
-  return drops;
-}
-
 export function deriveMessagesTimelineRows(input: {
   /**
    * A crewmate's conversation: an answer to its message to another Mate goes to its Mate's main
@@ -2902,16 +2667,10 @@ export function deriveMessagesTimelineRows(input: {
   const cut = input.timelineEntries.find(
     (entry) => entry.kind === "work" && entry.entry.sourceActivityKind === HISTORY_CUT_KIND,
   );
-  // A message still waiting for its turn has no place in the story yet (`personStoryAt`): it
-  // stands under the working turn, after everything the turn drew, until its agent takes it. One a
-  // usage limit holds stays where it was sent, under the pause that holds it.
-  const waits = (entry: TimelineEntry): entry is MessageEntry =>
-    entry.kind === "message" &&
-    entry.message.queued === true &&
-    entry.message.role === "user" &&
-    input.limit?.kind !== "limited";
-  const waiting = input.timelineEntries.filter(waits);
-  const entries = input.timelineEntries.filter((entry) => entry !== cut && !waits(entry));
+  const entries =
+    cut === undefined
+      ? input.timelineEntries
+      : input.timelineEntries.filter((entry) => entry !== cut);
   const cache = input.cache;
   if (cache !== undefined) cache.generation += 1;
   const reading = batchReadingOf(entries, { byTiming: batchesByTiming(input.provider) });
@@ -3112,7 +2871,7 @@ export function deriveMessagesTimelineRows(input: {
   }
   // One row per Mate's message: an earlier send of it the conversation took back draws none.
   const lastOfMateMessage = new Map<string, string>();
-  for (const entry of input.timelineEntries) {
+  for (const entry of entries) {
     const fromMate = entry.kind === "message" ? entry.message.mateMessage : undefined;
     if (fromMate !== undefined) lastOfMateMessage.set(fromMate.id, entry.id);
   }
@@ -3133,11 +2892,6 @@ export function deriveMessagesTimelineRows(input: {
             text: taskAsk ?? "",
             taskId: taskId ?? null,
           };
-    }
-    // A request a panel sent stands as that request, never as the person's own words.
-    if (entry.message.fromPanel === true) {
-      const { name, words } = panelSenderOf(entry.message.text);
-      return { kind: "panel-message", id: entry.id, createdAt: entry.createdAt, name, text: words };
     }
     const fromMate = entry.message.mateMessage;
     if (fromMate !== undefined) {
@@ -3392,33 +3146,7 @@ export function deriveMessagesTimelineRows(input: {
    * for 1m 4s" and a reply, as if the Mate had finished — "it needs to be
    * handled properly").
    */
-  // Where each turn's rows stand, for the folds of continuation chains (`foldContinuations`).
-  const turnRanges: Array<{
-    readonly turn: ConversationTurn;
-    readonly start: number;
-    readonly end: number;
-  }> = [];
-  // Turns brought over from the Mate's first version stand under one line that says so.
-  const importedTurn = (turn: ConversationTurn) =>
-    turn.turnId !== null && input.runCards?.[turn.turnId]?.runs[0]?.trigger.kind === "imported";
-  let afterImported = false;
   const emitTurn = (turn: ConversationTurn) => {
-    const imported = importedTurn(turn);
-    if (imported && !afterImported) {
-      rows.push({
-        kind: "seam",
-        id: `seam:imported:${turn.key}`,
-        createdAt: turn.stretches[0]?.startedAt ?? "",
-        seam: "imported",
-        words: "Earlier, from Mate V1",
-      });
-    }
-    afterImported = imported;
-    const start = rows.length;
-    emitTurnRows(turn);
-    if (rows.length > start) turnRanges.push({ turn, start, end: rows.length });
-  };
-  const emitTurnRows = (turn: ConversationTurn) => {
     if (foldedTurnKeys.has(turn.key)) return;
     const first = turn.stretches[0];
     const last = turn.stretches.at(-1);
@@ -3763,35 +3491,12 @@ export function deriveMessagesTimelineRows(input: {
           ),
         ),
       ...(wrote ? { wrote: true as const } : {}),
-      ...(answer?.message.mateAnswerTo === undefined
-        ? {}
-        : { answerTo: mateMessageSenderName(answer.message.mateAnswerTo) }),
     };
     // Who worked and for how long is said once, on the chat's last line,
     // where the Mate's face stands — the live edge while it works, the run's
     // end once it is over. A run with no chat keeps it as a line of its own.
     const chatted = hasRecord || working || turn.interruption !== undefined;
-    // A run that failed before it did or said anything is its failure, once, in the danger tone:
-    // no name line over nothing but the error.
-    const failedAtOnce =
-      !status.live &&
-      status.brokeOff !== undefined &&
-      status.brokeOff.quiet !== true &&
-      answer === null &&
-      extras.length === 0 &&
-      items.every((item) => item.kind === "error");
-    if (failedAtOnce && status.brokeOff !== undefined) {
-      rows.push({
-        kind: "event",
-        id: `failed:${first.key}`,
-        createdAt: first.startedAt,
-        event: {
-          type: "failed",
-          words: `Didn't start: ${status.brokeOff.reason}`,
-          ...(status.brokeOff.next === null ? {} : { next: status.brokeOff.next }),
-        },
-      });
-    } else if (carded && (!pausedHere || chatted || extras.length > 0)) {
+    if (carded && (!pausedHere || chatted || extras.length > 0)) {
       const cardStart = rows.length;
       if (!chatted && !pausedHere) {
         rows.push({
@@ -3995,17 +3700,6 @@ export function deriveMessagesTimelineRows(input: {
         ...(outcome === null || outcome.change === null ? {} : { change: outcome.change }),
       });
     }
-    // A change HQ refused to open is said once, under the answer, in HQ's words: the Mate's
-    // words may never mention it (the refusal stood only in its work).
-    for (const entry of turn.stretches.flatMap((stretch) => stretch.entries)) {
-      if (entry.kind !== "operation" || entry.operation.changeRefused === undefined) continue;
-      rows.push({
-        kind: "event",
-        id: `refused:${entry.id}`,
-        createdAt: entry.createdAt,
-        event: { type: "failed", words: entry.operation.changeRefused },
-      });
-    }
     // What it asked the person for follows its words: the person answers it there.
     for (const item of items) {
       if (item.kind !== "operation") continue;
@@ -4139,8 +3833,7 @@ export function deriveMessagesTimelineRows(input: {
           event: { type: "release", event: entry.event },
         });
       } else if (entry.kind === "work" && entry.entry.crewSeam !== undefined) {
-        if (!drawsNothing({ kind: "crew-seam", seam: entry.entry.crewSeam.seam }))
-          rows.push(crewSeamRow(entry.id, entry.entry, entry.entry.crewSeam));
+        rows.push(crewSeamRow(entry.id, entry.entry, entry.entry.crewSeam));
       } else if (entry.kind === "work" && entry.entry.sourceActivityKind === AGENT_SWITCHED_KIND) {
         rows.push({
           kind: "seam",
@@ -4194,8 +3887,6 @@ export function deriveMessagesTimelineRows(input: {
     emitTurn(turn);
   }
 
-  // Where the conversation's own rows end and what stands under its last turn begins.
-  let emittedEnd = rows.length;
   // Work that outlived its run is that run's card's to say, waiting on it; only work no run waits
   // on stands at the bottom on its own. An engine Mate's cards are done once their runs are: what
   // they left running stands at the bottom, under the last answer, until the turn it is due opens
@@ -4256,16 +3947,6 @@ export function deriveMessagesTimelineRows(input: {
       dismissible: true,
     });
   }
-  for (const entry of waiting) {
-    const row = personRow(entry, -1, false);
-    if (row === null) continue;
-    const task = entry.message.task;
-    rows.push(
-      row.kind !== "message"
-        ? row
-        : { ...row, receipt: "queued", ...(task === undefined ? {} : { waitingTask: task }) },
-    );
-  }
   input.queuedMessages?.forEach((queuedMessage, index) => {
     rows.push({
       kind: "queued-message",
@@ -4286,27 +3967,13 @@ export function deriveMessagesTimelineRows(input: {
       noticeId,
     });
   }
-  const drops = new Set([
-    ...bareLineDrops(rows),
-    ...foldContinuationRows(rows, turnRanges, input.runCards),
-    ...foldFailureRows(rows),
-  ]);
+  const drops = bareLineDrops(rows);
   if (drops.size > 0) {
     const before = (index: number) => [...drops].filter((dropped) => dropped < index).length;
     for (const [at, [start, end]] of cardRanges.entries()) {
       cardRanges[at] = [start - before(start), end - before(end)];
     }
-    emittedEnd -= before(emittedEnd);
     for (const index of [...drops].toSorted((a, b) => b - a)) rows.splice(index, 1);
-  }
-  // Each task's chapter ends where the next task's heading begins, or where the conversation's own
-  // rows end: its end line stands there once the task has ended (`TaskChapterEnd`).
-  const ends = taskChapterEnds(rows, emittedEnd);
-  for (const { at, row } of ends.toReversed()) {
-    rows.splice(at, 0, row);
-    for (const [index, [start, end]] of cardRanges.entries()) {
-      cardRanges[index] = [start >= at ? start + 1 : start, end > at ? end + 1 : end];
-    }
   }
   const cards = new Map<number, CardSlice>();
   const whole = new Set<number>();

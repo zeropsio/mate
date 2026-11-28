@@ -1245,6 +1245,7 @@ function McpAddCard(props: {
               onPress: () => void submit(),
               disabled: !filled,
             }}
+            note={MCP_WORDS.addNote(props.mate)}
             state={
               failure !== null
                 ? { kind: "waiting" }
@@ -1254,7 +1255,6 @@ function McpAddCard(props: {
             }
           />
         }
-        note={MCP_WORDS.addNote(props.mate)}
         kind="mcp-add"
         state={pending ? "working" : "waiting"}
         title={MCP_WORDS.addTitle(props.mate)}

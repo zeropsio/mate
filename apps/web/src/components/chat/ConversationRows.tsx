@@ -20,13 +20,13 @@ import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
 import type { TimestampFormat } from "@t3tools/contracts/settings";
 import {
   CircleAlertIcon,
-  CircleXIcon,
   ClockIcon,
   GitMergeIcon,
   Minimize2Icon,
   PauseIcon,
   SendIcon,
   TerminalIcon,
+  UsersIcon,
   XIcon,
 } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -48,7 +48,6 @@ import type { ConversationEvent, MessagesTimelineRow } from "./MessagesTimeline.
 import { waitedWords } from "./runCard.logic";
 import { Text } from "~/components/ui/text";
 import { Separator } from "~/components/ui/separator";
-import { CrewReport } from "../ask/CrewReport";
 
 /** Who the conversation is with: a Mate's colour, or the neutral one for a thread without a Mate. */
 export interface ConversationSpeaker {
@@ -131,7 +130,7 @@ export function MessageReceipt({
   resetsAt = null,
   timestampFormat = "locale",
 }: {
-  readonly receipt: "sent" | "seen" | "held" | "queued" | "unconfirmed";
+  readonly receipt: "sent" | "seen" | "held" | "unconfirmed";
   readonly speaker: ConversationSpeaker;
   /** A held message's reset, when the limit names one. */
   readonly resetsAt?: string | null;
@@ -145,9 +144,7 @@ export function MessageReceipt({
         : `Sends when the limit resets ${spokenUpcoming(resetsAt, timestampFormat)}`
       : receipt === "unconfirmed"
         ? unconfirmedWords(speaker.name)
-        : receipt === "queued"
-          ? `Waiting — ${speaker.name} reads it when this turn ends`
-          : `Not read yet — ${speaker.name} reads it at its next step`;
+        : `Not read yet — ${speaker.name} reads it at its next step`;
   const Icon = receipt === "held" ? PauseIcon : ClockIcon;
   return (
     <Tooltip>
@@ -262,8 +259,8 @@ export function Seam({
       ? "Earlier conversation"
       : row.seam === "cut"
         ? (row.words ?? "Earlier turns stayed with the previous engine.")
-        : row.seam === "agent" || row.seam === "imported"
-          ? (row.words ?? "Now on another agent")
+        : row.seam === "agent"
+          ? (row.words ?? "Continued on another agent")
           : row.seam === "day"
             ? dayLabel(row.createdAt)
             : row.seam === "new"
@@ -299,10 +296,42 @@ function EventShell({
       variant="remark"
       data-conversation-event
     >
-      {/* Its mark stands in the speakers' face column, its words on their words' edge. */}
-      <LineMark className="w-9">{icon}</LineMark>
+      <LineMark>{icon}</LineMark>
       <Tooltip>
         <TooltipTrigger render={<span className="min-w-0 truncate" />}>{children}</TooltipTrigger>
+        <TooltipPopup side="top">{formatChatTimestampTooltip(at, timestampFormat)}</TooltipPopup>
+      </Tooltip>
+    </Text>
+  );
+}
+
+/**
+ * The crew's report on a run this conversation started, in the crew's words: an event line as
+ * the others, its mark the crew's, its words whole and wrapped, since they name every task.
+ */
+function CrewReportLine({
+  text,
+  at,
+  timestampFormat,
+}: {
+  readonly text: string;
+  readonly at: string;
+  readonly timestampFormat: TimestampFormat;
+}) {
+  return (
+    <Text
+      className="flex min-h-7 min-w-0 items-start py-1"
+      render={<div />}
+      variant="remark"
+      data-conversation-event="crew-report"
+    >
+      <LineMark className="h-lh items-center">
+        <UsersIcon className="size-3.5" />
+      </LineMark>
+      <Tooltip>
+        <TooltipTrigger render={<span className="min-w-0 text-pretty" />}>
+          <span className="text-foreground/80">The crew</span> · {text}
+        </TooltipTrigger>
         <TooltipPopup side="top">{formatChatTimestampTooltip(at, timestampFormat)}</TooltipPopup>
       </Tooltip>
     </Text>
@@ -441,35 +470,6 @@ export function EventLine({
           Context condensed — {speaker.name} kept a summary of the conversation so far
         </EventShell>
       );
-    case "failed":
-      // Its reason whole, wrapped: a failure is read once, never cut short.
-      return (
-        <Text
-          className="flex min-h-7 min-w-0 items-start py-1"
-          render={<div />}
-          variant="remark"
-          data-conversation-event="failed"
-        >
-          <LineMark className="h-5 w-9 items-center">
-            <CircleXIcon className="size-3.5 text-status-failed-text" />
-          </LineMark>
-          <span className="min-w-0 wrap-break-word">
-            <span className="text-status-failed-text">{event.words}</span>
-            {event.times === undefined || event.times < 2 ? null : (
-              <span className="text-muted-foreground">
-                {" · × "}
-                {event.times}
-                {event.lastAt === undefined
-                  ? null
-                  : ` in ${formatWorkDuration(Math.max(0, Date.parse(event.lastAt) - Date.parse(at)))}`}
-              </span>
-            )}
-            {event.next === undefined ? null : (
-              <span className="block text-muted-foreground">{event.next}</span>
-            )}
-          </span>
-        </Text>
-      );
     case "resumed":
       return (
         <EventShell
@@ -524,7 +524,7 @@ export function EventLine({
         </EventShell>
       );
     case "crew-report":
-      return <CrewReport mateName={speaker.name} text={event.text} />;
+      return <CrewReportLine at={at} text={event.text} timestampFormat={timestampFormat} />;
   }
 }
 

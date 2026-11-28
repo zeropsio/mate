@@ -21,7 +21,7 @@ import type { MateTaskSource } from "@t3tools/contracts";
 import { StrictMode, useEffect, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 
-import { MateTaskBarView, TaskChapterView } from "~/components/zerops/MateTaskCard";
+import { MateTaskBarView, MateTaskCardView } from "~/components/zerops/MateTaskCard";
 import { BarFrame } from "./taskColumnHarness";
 import {
   ProjectAutomationView,
@@ -1603,7 +1603,7 @@ function Harness() {
           {SESSIONS.map(([label, session]) => (
             <div className="grid gap-1" key={label}>
               <p className="text-caption text-muted-foreground">{label}</p>
-              <TaskChapterView
+              <MateTaskCardView
                 acts={{ board: null, onStop: session.stoppable ? nothing : undefined }}
                 onOpenChange={nothing}
                 session={session}

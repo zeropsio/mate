@@ -145,7 +145,6 @@ function Card(props: {
   readonly why: string;
   readonly state: AskState;
   readonly footer: Omit<AskFooterProps, "state" | "density">;
-  readonly note?: string;
   readonly children?: ReactNode;
 }) {
   return (
@@ -162,7 +161,7 @@ function Card(props: {
         />
       }
       kind={props.id}
-      note={props.note}
+      note={props.footer.note}
       onShowInConversation={props.density === "compact" ? () => undefined : undefined}
       state={props.state.kind}
       title={props.title}
@@ -735,11 +734,11 @@ function Reveal({ density }: { readonly density: AskDensity }) {
       name="Reveal"
     >
       <Card
-        note="Only on your screen"
         density={density}
         footer={{
           main: { label: "Reveal production value", onPress: () => setState("confirm") },
           onNotNow: NOTHING,
+          note: "Only on your screen",
           action:
             state === "revealed"
               ? quiet(density, "Hide", "ghost")
@@ -1330,8 +1329,6 @@ const CREW_RUN_CREW = [
   },
 ] as const;
 
-const NOBODY_WORKING: ReadonlySet<string> = new Set();
-
 type CrewRunState = "ready" | "locked" | "started" | "over" | "other" | "noLead" | "none";
 const CREW_RUN_STATES: ReadonlyArray<readonly [CrewRunState, string]> = [
   ["ready", "Waiting"],
@@ -1386,14 +1383,12 @@ function CrewRun({ density }: { readonly density: AskDensity }) {
               ? CREW_RUN_CREW.filter((crewmate) => crewmate.kind !== "lead")
               : CREW_RUN_CREW
         }
-        crew={{ crewmates: CREW_RUN_CREW, board: { tasks: [] }, hosts: [], attention: [] }}
         lock={state === "locked" ? "someone-else" : null}
         mate={{ name: MATE }}
         onOpenCrew={NOTHING}
         onStart={NOTHING}
         run={crewRunOf(state)}
         status={state === "none" ? "none" : "applied"}
-        working={NOBODY_WORKING}
       />
     </Specimen>
   );

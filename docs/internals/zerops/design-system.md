@@ -208,17 +208,12 @@ Nested rounded edges run parallel: the outer radius is the inner radius plus the
 
 An ask is one thing a Mate needs from a person: approve a prepared change, provide a value only
 they have, connect a sign-in, reveal what the agent cannot see, or choose. A composite ask is
-numbered steps of these. Every ask is the same card, in two densities, both compact.
+numbered steps of these. Every ask is the same card, in two densities.
 
-- **Anatomy**: its kind and where it acts (This Mate, Stage, Production, Project or
-  Organization, then the service), a title on one line that is a verb and its subject and says
-  what the main press does, the Mate's why on one quiet line, and one main press with ··· for the
-  rest (Not now). Under them stands only what the press needs (a value's field, a picker the press
-  opens); what explains it folds behind Details. Production is the only red: its chip and its
-  main press.
-- **A box means it wants you**: the card wears the wash of what waits on a person only while it
-  waits on the reader. Answered, put off or replaced, it becomes a line where it stood, saying
-  what became of it.
+- **Anatomy**, top to bottom: where it acts (This Mate, Stage, Production, Project or
+  Organization, then the service), a title that is a verb and its subject and says what the main
+  press does, the Mate's why in its own words, the body, then the footer. Production is the only
+  red: its chip and its main press.
 - **States**: waiting (the main press and Not now), working (the press as a present participle),
   done (the real result and who), Not now (who and when), failed (the source's own sentence and
   the press that retries), someone else's (who can answer, by name, and a press to ask them),

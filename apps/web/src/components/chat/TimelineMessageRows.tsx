@@ -10,7 +10,7 @@ import {
 import { type ChatImageAttachment, type ChatMessage, isImageAttachment } from "../../types";
 import ChatMarkdown, { MESSAGE_HEADING_LEVEL } from "../ChatMarkdown";
 import { queuedBubbleState } from "../../queuedMessageStore";
-import { ArrowUpIcon, ChevronDownIcon, ClockIcon, RotateCcwIcon, XIcon } from "lucide-react";
+import { ArrowUpIcon, ClockIcon, RotateCcwIcon, XIcon } from "lucide-react";
 import { Button } from "../ui/button";
 import { buildExpandedImagePreview } from "./ExpandedImagePreview";
 import { MessagePictureBody, useMessagePictureDimensions } from "./MessagePictures";
@@ -33,13 +33,14 @@ import { useEngineLiveMessage } from "./useEngineLiveMessage";
 import { formatChatTimestampTooltip, formatDayAwareTimestamp } from "../../timestampFormat";
 import { TimelineRowActivityCtx, TimelineRowCtx } from "./timelineContext";
 import { TEXT_EDGE_OUT } from "./runTray";
-import { TaskQuestionCard } from "../zerops/MateTaskCard";
+import { TaskQuestionAnswer, TaskQuestionView } from "../zerops/MateTaskCard";
 import type { ConversationTask } from "~/zerops/automatedMate.logic";
 import { taskQuestionOf } from "@t3tools/shared/taskQuestion";
-import { mateTaskSourceLabel, type TurnId } from "@t3tools/contracts";
+import type { TurnId } from "@t3tools/contracts";
 import { HeldMessageLine, MessageReceipt, UnconfirmedMessageLine } from "./ConversationRows";
 import { ChangeChipMomentContext } from "../zerops/ZeropsChangeLinkChip";
 import { TurnChangeContext } from "../zerops/BareChangeNumber";
+import { MateAnswerFrame } from "../zerops/MateMessageRow";
 import type { MessagesTimelineRow as TimelineRow } from "./MessagesTimeline.logic";
 import { Text } from "~/components/ui/text";
 import { MessageBubble } from "~/components/ui/message-bubble";
@@ -269,11 +270,8 @@ export function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "me
         <MessageBubble
           className="relative max-w-4/5"
           data-message-aside={row.aside ? "true" : undefined}
-          queued={row.receipt === "queued"}
         >
-          <MessageAuthorHeading>
-            {row.waitingTask === undefined ? (ctx.asker ?? "You") : "Next task"}
-          </MessageAuthorHeading>
+          <MessageAuthorHeading>{ctx.asker ?? "You"}</MessageAuthorHeading>
           {imagesAbove.length > 0 && (
             <div className="mb-2 grid max-w-[420px] grid-cols-2 gap-2">
               {imagesAbove.map((image: ChatImageAttachment) => {
@@ -317,14 +315,7 @@ export function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "me
             </div>
           )}
           <MessageFilesAbove files={filesAbove} urls={fileUrls} />
-          {row.waitingTask !== undefined ? (
-            <>
-              <Text render={<p />} variant="meta">
-                Next · from {mateTaskSourceLabel(row.waitingTask)}
-              </Text>
-              <p className="truncate font-medium">{row.waitingTask.title}</p>
-            </>
-          ) : placedPictures ? (
+          {placedPictures ? (
             <MessagePictureBody
               segments={placedPictures.segments}
               dimensions={pictureDimensions}
@@ -511,16 +502,16 @@ function TaskQuestion({
   const latest = turnId !== null && turnId === latestTurnId && ctx.threadRef !== null;
   return (
     <div className={cn(TEXT_EDGE_OUT, alone ? "mt-0.75" : "mt-5.25", "pb-0.75")}>
-      <TaskQuestionCard
-        live={
-          !latest || ctx.threadRef === null
-            ? null
-            : {
-                task: task.source,
-                taskId: task.taskId,
-                environmentId: ctx.threadRef.environmentId,
-                conversationId: ctx.threadRef.threadId,
-              }
+      <TaskQuestionView
+        answer={
+          !latest || ctx.threadRef === null ? null : (
+            <TaskQuestionAnswer
+              conversationId={ctx.threadRef.threadId}
+              environmentId={ctx.threadRef.environmentId}
+              task={task.source}
+              taskId={task.taskId}
+            />
+          )
         }
         mateName={ctx.speaker.name}
         question={question}
@@ -564,9 +555,16 @@ function MateProse({
   return (
     <div className="min-w-0">
       <div ref={wordsRef}>
-        {/* Its answer to another Mate's message went to that Mate: its name line says to whom
-            (`RunStatus.answerTo`), and its words read as any of its answers. */}
-        {words}
+        {/* Its answer to another Mate's message went to that Mate, not to the person: the frame
+            stands out by its edge and padding, its words on the prose's edge, its own edge on the
+            column's, as the asking Mate's message above it. */}
+        {message.mateAnswerTo === undefined ? (
+          words
+        ) : (
+          <div className="-mx-[17px]">
+            <MateAnswerFrame to={message.mateAnswerTo}>{words}</MateAnswerFrame>
+          </div>
+        )}
       </div>
       {showMeta ? (
         <div
@@ -582,49 +580,6 @@ function MateProse({
               {formatChatTimestampTooltip(message.updatedAt, ctx.timestampFormat)}
             </TooltipPopup>
           </Tooltip>
-        </div>
-      ) : null}
-    </div>
-  );
-}
-
-/**
- * A continuation chain's earlier answers, folded under its Mate's name line: "2 updates", which
- * open in place, each with when it was said; the chain's latest answer stands under them.
- */
-export function UpdatesTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "updates" }> }) {
-  const ctx = use(TimelineRowCtx);
-  const [open, setOpen] = useState(false);
-  const count = row.messages.length;
-  return (
-    <div className="min-w-0" data-conversation-updates="">
-      {/* The press's own padding hangs out of the words' edge: its words stand on it. */}
-      <div className="-ms-2 flex">
-        <Button
-          aria-expanded={open}
-          onClick={() => setOpen((shown) => !shown)}
-          size="xs"
-          variant="ghost"
-        >
-          {count} {count === 1 ? "update" : "updates"}
-          <ChevronDownIcon aria-hidden="true" data-open={open ? "" : undefined} />
-        </Button>
-      </div>
-      {open ? (
-        <div className="flex flex-col gap-4 pt-2 pb-2">
-          {row.messages.map((message) => (
-            <div key={message.id} className="min-w-0">
-              <Text render={<p />} variant="meta">
-                {formatDayAwareTimestamp(message.createdAt, ctx.timestampFormat)}
-              </Text>
-              <MateProseWords
-                at={message.createdAt}
-                streaming={false}
-                text={message.text}
-                turnId={message.turnId}
-              />
-            </div>
-          ))}
         </div>
       ) : null}
     </div>

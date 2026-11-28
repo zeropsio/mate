@@ -2,6 +2,7 @@ import { use } from "react";
 
 import { useKnownMate } from "../../zerops/useZeropsMates";
 import { Bubble, META } from "./RunBubble";
+import { keyedByOccurrence } from "./keyedByOccurrence";
 import { TypingDots } from "./RunTypingDots";
 import { DisclosureButton, OpensMark, OpensWhole, useDisclosure } from "./RunDisclosure";
 import type { ChatMessage } from "../../types";
@@ -71,6 +72,24 @@ function ThoughtParagraphs({ messages }: { readonly messages: ReadonlyArray<Chat
         />
       ))}
     </div>
+  );
+}
+
+/**
+ * A question it asked the person with its question tool: its own words, in
+ * its tint — the person's answer stands under it, in theirs.
+ */
+export function QuestionBubble({ questions }: { readonly questions: ReadonlyArray<string> }) {
+  return (
+    <Bubble kind="question" tone="speech">
+      <OpensWhole what="question">
+        {keyedByOccurrence(questions).map(({ key, value }) => (
+          <p key={key} className="whitespace-pre-wrap break-words">
+            {value}
+          </p>
+        ))}
+      </OpensWhole>
+    </Bubble>
   );
 }
 

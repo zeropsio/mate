@@ -29,7 +29,7 @@ import { ComposerPutOnBoardButton } from "~/components/chat/ComposerPutOnBoardBu
 import { NoticeLine } from "~/components/chat/ConversationRows";
 import { BarFrame } from "./taskColumnHarness";
 import { strandedTakeNotice } from "~/components/chat/conversationNotices";
-import { MateTaskBarView, TaskChapterView } from "~/components/zerops/MateTaskCard";
+import { MateTaskBarView, MateTaskCardView } from "~/components/zerops/MateTaskCard";
 import { BoardAskCardView } from "~/components/zerops/board/BoardAskCard";
 import { BoardPlanCardView } from "~/components/zerops/board/BoardPlanCard";
 import type { BoardAnswerState } from "~/components/zerops/board/BoardTaskRow";
@@ -561,7 +561,7 @@ const STATES: ReadonlyArray<{
     title: "A taken task's chat: the task, Mark done and Put back, and where it came from",
     view: (
       <div className="grid gap-3">
-        <TaskChapterView
+        <MateTaskCardView
           acts={TAKEN_ACTS}
           origin={{ words: "Put on board by Rhea in Moss’s chat", onOpen: nothing }}
           session={TAKEN_SESSION}
@@ -579,7 +579,7 @@ const STATES: ReadonlyArray<{
     title: "A taken task put on the Board itself: who put it, and no chat to go back to",
     view: (
       <div className="grid gap-3">
-        <TaskChapterView
+        <MateTaskCardView
           acts={TAKEN_ACTS}
           origin={{ words: "Put on board by Rhea" }}
           session={TAKEN_SESSION}
@@ -622,7 +622,7 @@ const STATES: ReadonlyArray<{
     title: "A taken task's chat, its change up for review",
     view: (
       <div className="grid gap-3">
-        <TaskChapterView
+        <MateTaskCardView
           acts={TAKEN_ACTS}
           onOpenChange={nothing}
           origin={{ words: "Put on board by you" }}

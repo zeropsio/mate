@@ -85,46 +85,43 @@ export function ReleaseOfferAskCard(props: ReleaseOfferAskCardProps) {
               onPress: props.onReview,
               disabled: view.blocked !== undefined,
             }}
+            note={view.blocked}
             onNotNow={props.onNotNow}
             state={state}
           />
         }
-        note={view.blocked}
         kind="proposal"
         state={state.kind}
         title={releaseOfferCardTitle(view.suggestion)}
         where={PRODUCTION}
-        why={
-          view.collapsed
-            ? null
-            : known && summary !== null
-              ? { who: props.mateName, words: summary }
-              : whyOf(proposal, props.mateName)
-        }
-        details={
-          view.collapsed || props.changes.length === 0 ? undefined : (
-            <ul className="grid min-w-0 gap-1.5" data-release-changes>
-              {props.changes.map((change) => (
-                <li className="flex min-w-0 items-center gap-2 text-body" key={change.key}>
-                  <span aria-hidden="true" className="grid size-4 shrink-0 place-items-center">
-                    {change.face}
-                  </span>
-                  <span className="min-w-0 truncate text-foreground">{change.title}</span>
-                </li>
-              ))}
-              {props.more === 0 ? null : (
-                <Text className="ps-6" render={<li />} variant="note">
-                  and {props.more} more
-                </Text>
-              )}
-            </ul>
-          )
-        }
+        why={view.collapsed || known ? null : whyOf(proposal, props.mateName)}
       >
+        {view.collapsed || summary === null ? null : (
+          <Text render={<p />} variant="description" data-release-summary>
+            {summary}
+          </Text>
+        )}
         {view.collapsed || view.moved === undefined ? null : (
           <Text render={<p />} variant="note" data-release-moved>
             {view.moved}
           </Text>
+        )}
+        {view.collapsed || props.changes.length === 0 ? null : (
+          <ul className="grid min-w-0 gap-1.5" data-release-changes>
+            {props.changes.map((change) => (
+              <li className="flex min-w-0 items-center gap-2 text-body" key={change.key}>
+                <span aria-hidden="true" className="grid size-4 shrink-0 place-items-center">
+                  {change.face}
+                </span>
+                <span className="min-w-0 truncate text-foreground">{change.title}</span>
+              </li>
+            ))}
+            {props.more === 0 ? null : (
+              <Text className="ps-6" render={<li />} variant="note">
+                and {props.more} more
+              </Text>
+            )}
+          </ul>
         )}
         {refusalOf(props.refusal)}
       </AskCard>
