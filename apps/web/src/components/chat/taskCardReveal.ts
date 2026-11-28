@@ -3,11 +3,14 @@
  * which a Take and the Board's Open its conversation go to, so a reload or a shared link lands there
  * too. Once the list has placed itself and holds the card's row, the row is scrolled into view (the
  * list's own way there, so it stops following its end) and the address drops the task, so nothing
- * scrolls there again. A card the list does not hold yet (a brief still queued behind a turn, a
- * card above what is read) waits for its row; nothing moves meanwhile.
+ * scrolls there again. A brief still queued behind another task's turn has no card yet: its pending
+ * message stands for it. A card the list does not hold yet (one above what is read) waits for its
+ * row; nothing moves meanwhile.
  */
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { useEffect } from "react";
+
+import type { MessagesTimelineRow } from "./MessagesTimeline.logic";
 
 /** HQ's ids are short; anything else names no task. */
 const TASK_ID = /^[A-Za-z0-9_-]{1,64}$/u;
@@ -19,7 +22,7 @@ export function taskCardSearch(raw: Record<string, unknown>): { readonly task?: 
 
 /** Scrolls to the card of the task the address names (`taskCardSearch`), once its row is there. */
 export function useTaskCardReveal(
-  rows: ReadonlyArray<{ readonly kind: string; readonly taskId?: string | null }>,
+  rows: ReadonlyArray<MessagesTimelineRow>,
   placed: boolean,
   scrollTo: (index: number) => void,
 ): void {
@@ -27,7 +30,11 @@ export function useTaskCardReveal(
   const navigate = useNavigate();
   useEffect(() => {
     if (taskId === undefined || !placed) return;
-    const index = rows.findIndex((row) => row.kind === "task-ask" && row.taskId === taskId);
+    const index = rows.findIndex((row) =>
+      row.kind === "task-ask"
+        ? row.taskId === taskId
+        : row.kind === "message" && row.message.queued === true && row.message.taskId === taskId,
+    );
     if (index < 0) return;
     void navigate({ to: ".", replace: true, search: ({ task: _shown, ...rest }) => rest });
     scrollTo(index);
