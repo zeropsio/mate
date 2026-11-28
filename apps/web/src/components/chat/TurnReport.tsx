@@ -12,7 +12,7 @@
 import { useImageIntent } from "~/assets/MateImages";
 import { AssetImage, ImageUnavailable } from "~/assets/AssetImage";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
-import { ArrowUpRightIcon } from "lucide-react";
+import { ArrowUpRightIcon, BoxIcon, GitPullRequestIcon } from "lucide-react";
 import {
   useContext,
   useEffect,
@@ -53,6 +53,7 @@ import { Text } from "~/components/ui/text";
 import { cn } from "~/lib/utils";
 import type { TimestampFormat } from "@t3tools/contracts/settings";
 import { NoteLine } from "./ConversationRows";
+import { LineMark } from "./LineMark";
 import { TEXT_EDGE_OUT } from "./runTray";
 
 type MateOfRun = ResultFacts["mate"];
@@ -118,14 +119,19 @@ function RunsLine({ row }: { readonly row: ResultRow }) {
   const said = rowSaid(row);
   return (
     <Text
-      className="min-w-0 wrap-break-word"
+      className="flex min-w-0 items-start gap-2"
       data-result-row={row.group}
       render={<p />}
       variant="remark"
     >
-      <span className="text-foreground">{row.title}</span>
-      {said === "" ? null : ` · ${said}`}
-      <OpenLink row={row} />
+      <LineMark>
+        <BoxIcon />
+      </LineMark>
+      <span className="min-w-0 wrap-break-word">
+        <span className="text-foreground">{row.title}</span>
+        {said === "" ? null : ` · ${said}`}
+        <OpenLink row={row} />
+      </span>
     </Text>
   );
 }
@@ -169,8 +175,11 @@ function ResultBox({
             {change?.title ?? row.title}
           </Text>
           {sub === null || sub === "" ? null : (
-            <Text render={<p />} variant="remark">
-              {sub}
+            <Text className="flex min-w-0 items-center gap-1.5" render={<p />} variant="remark">
+              {change === undefined ? null : (
+                <GitPullRequestIcon aria-hidden="true" className="size-3.5 shrink-0" />
+              )}
+              <span className="min-w-0">{sub}</span>
             </Text>
           )}
         </div>

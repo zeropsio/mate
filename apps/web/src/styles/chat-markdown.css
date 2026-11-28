@@ -74,12 +74,11 @@
   margin-top: 0;
 }
 
-/* The heading scale, set against an answer's 16 px body: h1 and h2 18/26 with
+/* The heading scale, set against an answer's 15 px body: h1 and h2 17/24 with
    28 px above and 8 below, h3 the body's own size, bold, with 20 and 6, h4 to
    h6 the body's own size and line in the muted ink with 16 and 4. A heading in
-   an answer stays under a task's heading (20 px), the conversation's only one,
-   and is never smaller than the text under it. Margins are in the heading's
-   own em. */
+   an answer stays under a task's heading, the conversation's only one, and is
+   never smaller than the text under it. Margins are in the heading's own em. */
 .chat-markdown h1,
 .chat-markdown h2,
 .chat-markdown h3,
@@ -92,21 +91,21 @@
 
 .chat-markdown h1,
 .chat-markdown h2 {
-  margin: calc(28em / 18) 0 calc(8em / 18);
-  font-size: calc(18em / 16);
-  line-height: calc(26 / 18);
+  margin: calc(28em / 17) 0 calc(8em / 17);
+  font-size: calc(17em / 15);
+  line-height: calc(24 / 17);
 }
 
 .chat-markdown h3 {
-  margin: calc(20em / 16) 0 calc(6em / 16);
+  margin: calc(20em / 15) 0 calc(6em / 15);
   font-size: 1em;
-  line-height: calc(26 / 16);
+  line-height: calc(24 / 15);
 }
 
 .chat-markdown h4,
 .chat-markdown h5,
 .chat-markdown h6 {
-  margin: calc(16em / 16) 0 calc(4em / 16);
+  margin: calc(16em / 15) 0 calc(4em / 15);
   font-size: 1em;
   color: var(--contrast-muted-foreground);
 }

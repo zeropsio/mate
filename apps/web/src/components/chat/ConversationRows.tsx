@@ -18,7 +18,19 @@ import type { ChangeLandedEvent, ReleaseEndedEvent } from "@t3tools/client-runti
 import { useOpenReview } from "~/zerops/review";
 import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
 import type { TimestampFormat } from "@t3tools/contracts/settings";
-import { CircleAlertIcon, ClockIcon, PauseIcon, TriangleAlertIcon, XIcon } from "lucide-react";
+import {
+  CircleAlertIcon,
+  ClockIcon,
+  GitMergeIcon,
+  Minimize2Icon,
+  PauseIcon,
+  PlayIcon,
+  RocketIcon,
+  SendIcon,
+  TerminalIcon,
+  TriangleAlertIcon,
+  XIcon,
+} from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { subscribeSecond } from "~/lib/secondTicker";
@@ -39,6 +51,7 @@ import { waitedWords } from "./runCard.logic";
 import { Text } from "~/components/ui/text";
 import { Separator } from "~/components/ui/separator";
 import { CrewReport } from "../ask/CrewReport";
+import { LineMark } from "./LineMark";
 
 /** Who the conversation is with: a Mate's colour, or the neutral one for a thread without a Mate. */
 export interface ConversationSpeaker {
@@ -50,13 +63,12 @@ export interface ConversationSpeaker {
   readonly helper?: boolean | undefined;
 }
 
-/** The one mark of a line that says something went wrong: 14 px, in the failed ink. */
+/** The mark of a line that says something went wrong, in the failed ink. */
 export function NoteMark() {
   return (
-    <TriangleAlertIcon
-      aria-hidden="true"
-      className="mt-0.75 size-3.5 shrink-0 text-status-failed-text"
-    />
+    <LineMark>
+      <TriangleAlertIcon className="text-status-failed-text" />
+    </LineMark>
   );
 }
 
@@ -290,15 +302,24 @@ export function Seam({
 /** An event's line: grey words on the text edge, its time on hover. */
 function EventShell({
   children,
+  icon,
   at,
   timestampFormat,
 }: {
   readonly children: ReactNode;
+  /** Its mark: what kind of thing happened. */
+  readonly icon: ReactNode;
   readonly at: string;
   readonly timestampFormat: TimestampFormat;
 }) {
   return (
-    <Text className="flex min-w-0" render={<div />} variant="remark" data-conversation-event>
+    <Text
+      className="flex min-w-0 items-center gap-2"
+      render={<div />}
+      variant="remark"
+      data-conversation-event
+    >
+      <LineMark>{icon}</LineMark>
       <Tooltip>
         <TooltipTrigger render={<span className="min-w-0 truncate" />}>{children}</TooltipTrigger>
         <TooltipPopup side="top">{formatChatTimestampTooltip(at, timestampFormat)}</TooltipPopup>
@@ -324,12 +345,19 @@ function ReleaseEndedLine({
   const tag = (name: string) => <Text variant="code">{name}</Text>;
   return (
     <Text
-      className="flex min-w-0 justify-center"
+      className="flex min-w-0 items-center justify-center gap-1.5"
       render={<div />}
       variant="remark"
       data-conversation-event="release"
       data-release-outcome={event.outcome}
     >
+      {event.outcome === "live" ? (
+        <LineMark>
+          <RocketIcon className="text-status-ok" />
+        </LineMark>
+      ) : (
+        <NoteMark />
+      )}
       <Tooltip>
         <TooltipTrigger render={<span className="min-w-0 truncate" />}>
           {event.outcome === "live" ? (
@@ -389,7 +417,11 @@ function LandedLine({
   readonly timestampFormat: TimestampFormat;
 }) {
   return (
-    <EventShell at={at} timestampFormat={timestampFormat}>
+    <EventShell
+      at={at}
+      icon={<GitMergeIcon className="text-status-ok" />}
+      timestampFormat={timestampFormat}
+    >
       {event.added ? (
         <span className="flex min-w-0">
           <span className="shrink-0 whitespace-pre">Your app now has "</span>
@@ -425,7 +457,7 @@ export function EventLine({
       return <ReleaseEndedLine at={at} event={event.event} timestampFormat={timestampFormat} />;
     case "compaction":
       return (
-        <EventShell at={at} timestampFormat={timestampFormat}>
+        <EventShell at={at} icon={<Minimize2Icon />} timestampFormat={timestampFormat}>
           Context condensed — {speaker.name} kept a summary of the conversation so far
         </EventShell>
       );
@@ -449,7 +481,7 @@ export function EventLine({
     }
     case "resumed":
       return (
-        <EventShell at={at} timestampFormat={timestampFormat}>
+        <EventShell at={at} icon={<PlayIcon />} timestampFormat={timestampFormat}>
           The usage limit reset — {speaker.name} picked up where the work stopped
         </EventShell>
       );
@@ -463,7 +495,11 @@ export function EventLine({
             : "Condensing the context"
           : `You ran /${command.name}${command.args ? ` ${command.args}` : ""}`;
       return (
-        <EventShell at={at} timestampFormat={timestampFormat}>
+        <EventShell
+          at={at}
+          icon={command.name === "compact" ? <Minimize2Icon /> : <TerminalIcon />}
+          timestampFormat={timestampFormat}
+        >
           {words}
           {condensing ? (
             // It runs for minutes: its clock, the work line's, is its sign of
@@ -478,7 +514,7 @@ export function EventLine({
     }
     case "waited":
       return (
-        <EventShell at={at} timestampFormat={timestampFormat}>
+        <EventShell at={at} icon={<PauseIcon />} timestampFormat={timestampFormat}>
           {waitedWords(event.from, event.to, timestampFormat)}
         </EventShell>
       );
@@ -618,7 +654,7 @@ export function StandUpAskLine({
 }) {
   return (
     <div className="px-3.25 sm:px-4.25" data-mate-standup-ask>
-      <EventShell at={at} timestampFormat={timestampFormat}>
+      <EventShell at={at} icon={<SendIcon />} timestampFormat={timestampFormat}>
         {words}
       </EventShell>
     </div>

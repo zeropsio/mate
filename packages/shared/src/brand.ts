@@ -638,9 +638,9 @@ export const RADII = {
  * - 4xs 8 and 5xs 7: the badges overlaid on a provider's icon.
  * - line, 13 on a 20 px line: the conversation's quiet voice (a work line, a message sent into a
  *   running turn, an event, a log step's activity).
- * - prose, 16 on a 26 px line: the conversation's words (what the person wrote, what the Mate
+ * - prose, 15 on a 24 px line: the conversation's words (what the person wrote, what the Mate
  *   answered and asked, what another voice said) at one size, a step above everything that is not
- *   words; the owner's reduced conversation, 2026-11-29.
+ *   words (the owner's reduced conversation, 2026-11-29: 16 on 26 was "a tad too big").
  * - typed, 16 on 24: what a phone's field types at; iOS zooms the page onto a field under 16 px.
  *   Not `field`: `text-field` is already the field's colour (`--color-field`).
  *
@@ -655,7 +655,7 @@ export const TYPE_SCALE = {
   caption: { fontSize: 12, lineHeight: 16 },
   line: { fontSize: 13, lineHeight: 20, relative: true },
   body: { fontSize: 14, lineHeight: 20 },
-  prose: { fontSize: 16, lineHeight: 26, relative: true },
+  prose: { fontSize: 15, lineHeight: 24, relative: true },
   emphasis: { fontSize: 15, lineHeight: 24 },
   typed: { fontSize: 16, lineHeight: 24 },
   title: { fontSize: 20, lineHeight: 28 },

@@ -78,11 +78,11 @@ export function FailedMark({ failure }: { readonly failure: Failure }) {
 }
 
 /**
- * The Mate's column in the working row: 28 px, the width of its face, 8 px off
- * what it does now. A mark stands in it centred on its line's first line. The
- * log above the working row has no such column: its lines wear no mark.
+ * The mark column of a run's lines: 20 px on the card's text edge, the width of the Mate's face,
+ * 8 px off the words. A mark stands in it centred on its line's first line: the Mate's face on
+ * what it does now, a step's kind on each line of the log.
  */
-export const MARK_COLUMN = "w-7 shrink-0";
+export const MARK_COLUMN = "w-5 shrink-0";
 export const MARK_GAP = "gap-2";
 
 /** Which first line a mark stands beside: the words', a call's or a thought's. */

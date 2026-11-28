@@ -428,14 +428,12 @@ export function NowLine({
           />
         </Button>
       )}
-      {/* The Mate's face stands only on a run at work, where it carries state: a run that is over
-          is a grey line, and the conversation's header already says whose it is. */}
-      {line.kind === "worked" ? null : ctx.speaker.helper ? (
+      {/* The Mate's face opens its turn's line, at work and after: it is what tells the Mate's
+          line from every other grey line, and at work it carries the run's state. */}
+      {ctx.speaker.helper ? (
         <HelperFace />
       ) : (
         <MateFace
-          // In the middle of the column, on the one axis every mark of the conversation stands on.
-          className="justify-self-center"
           gaze={face.gaze}
           greets
           known={ctx.arrivedAfter !== null && !ctx.syncing}

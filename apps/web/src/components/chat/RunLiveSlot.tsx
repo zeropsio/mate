@@ -421,7 +421,7 @@ export function LiveSlot({
                 )}
                 {more > 0 && burst === null ? (
                   <Text
-                    className="ps-9"
+                    className="ps-7"
                     render={<li />}
                     variant="description"
                   >{`+${more} more running`}</Text>

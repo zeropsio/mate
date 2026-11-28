@@ -201,17 +201,14 @@ export function ChatRow({
   }
   return (
     <li
-      className={cn(
-        "flex min-w-0 items-start",
-        inSlot && MARK_GAP,
-        pairs ? "-mt-4" : roomy && "my-1.5",
-      )}
+      className={cn("flex min-w-0 items-start", MARK_GAP, pairs ? "-mt-4" : roomy && "my-1.5")}
       data-chat-row
       data-run-key={lineKey}
     >
-      {/* The working row keeps the Mate's column: the face beside what it does now. In the log
-          a line wears no mark and starts on the well's text edge. */}
-      {!inSlot ? null : mark === undefined ? (
+      {/* The mark column: what kind of line it is, so the log's lines tell apart and every line's
+          words start on one edge. The Mate's own words in the log wear none: its face stands once,
+          on the card's head, and in the working row beside what it does now. */}
+      {mark === undefined || (said && !inSlot) ? (
         <span aria-hidden="true" className={MARK_COLUMN} />
       ) : (
         <Mark line={markLine}>{mark}</Mark>

@@ -9,8 +9,23 @@
  * grey line where it stood, saying what became of it. Production is the only red: its chip and its
  * main press. Props only: each kind's container reads its source.
  */
-import { ChevronDownIcon, EllipsisIcon } from "lucide-react";
-import { Children, type ReactNode, useState } from "react";
+import {
+  CalendarClockIcon,
+  ChevronDownIcon,
+  CircleHelpIcon,
+  EllipsisIcon,
+  EyeIcon,
+  FolderGit2Icon,
+  ImageIcon,
+  KeyRoundIcon,
+  type LucideIcon,
+  PlugIcon,
+  SparklesIcon,
+  SquareKanbanIcon,
+  UserRoundIcon,
+  UsersIcon,
+} from "lucide-react";
+import { Children, type ComponentType, type ReactNode, useState } from "react";
 
 import { Badge } from "../ui/badge";
 import { Button, InlineButton } from "../ui/button";
@@ -33,7 +48,9 @@ import { Text } from "~/components/ui/text";
 import { List } from "~/components/ui/list";
 import { cn } from "~/lib/utils";
 
+import { LineMark } from "../chat/LineMark";
 import { TEXT_EDGE } from "../chat/runTray";
+import { GitHubIcon } from "../Icons";
 
 export type AskDensity = "full" | "compact";
 
@@ -76,24 +93,26 @@ interface AskCardProps {
   readonly footer: ReactNode;
 }
 
-/** Each kind's words, for a screen reader, before the box's title. */
-const ASK_KINDS: Readonly<Record<string, string>> = {
-  vault: "Vault value",
-  mirror: "GitHub",
-  origin: "Where the code lives",
-  board: "For the Board",
-  proposal: "Proposal",
-  proposal_effect: "Proposal",
-  reveal: "Reveal",
-  mcp: "Tool",
-  "mcp-add": "Tool",
-  picture: "Picture",
-  schedule: "Schedule",
-  crew: "Crew",
-  persona: "Persona",
-  question: "Question",
+/** Each kind's mark, and its words for a screen reader before the box's title. */
+const ASK_KINDS: Readonly<
+  Record<string, { readonly words: string; readonly icon: LucideIcon | ComponentType }>
+> = {
+  vault: { words: "Vault value", icon: KeyRoundIcon },
+  mirror: { words: "GitHub", icon: GitHubIcon },
+  origin: { words: "Where the code lives", icon: FolderGit2Icon },
+  board: { words: "For the Board", icon: SquareKanbanIcon },
+  proposal: { words: "Proposal", icon: SparklesIcon },
+  proposal_effect: { words: "Proposal", icon: SparklesIcon },
+  reveal: { words: "Reveal", icon: EyeIcon },
+  mcp: { words: "Tool", icon: PlugIcon },
+  "mcp-add": { words: "Tool", icon: PlugIcon },
+  picture: { words: "Picture", icon: ImageIcon },
+  schedule: { words: "Schedule", icon: CalendarClockIcon },
+  crew: { words: "Crew", icon: UsersIcon },
+  persona: { words: "Persona", icon: UserRoundIcon },
+  question: { words: "Question", icon: CircleHelpIcon },
 };
-const ANY_KIND = "Ask";
+const ANY_KIND = { words: "Ask", icon: CircleHelpIcon };
 
 function WhereChip({ where }: { readonly where: AskWhere | null }) {
   if (where === null) return null;
@@ -165,6 +184,7 @@ function ConversationAskCard(props: AskCardProps) {
   const body = bodyOf(props.children);
   const marks = askMarks(props);
   const kind = ASK_KINDS[props.kind] ?? ANY_KIND;
+  const Icon = kind.icon;
   const standing = askStanding(props.state);
   const [detailsOpen, setDetailsOpen] = useState(false);
 
@@ -179,6 +199,11 @@ function ConversationAskCard(props: AskCardProps) {
         render={<div />}
         variant="remark"
       >
+        <span className="me-2 flex shrink-0">
+          <LineMark>
+            <Icon />
+          </LineMark>
+        </span>
         {subject === undefined ? null : (
           <>
             <span className="min-w-0 shrink truncate font-medium text-foreground">{subject}</span>
@@ -209,16 +234,28 @@ function ConversationAskCard(props: AskCardProps) {
           title, its reason, and under them everything its press needs. */}
       <div className="@container grid min-w-0 px-3 py-3.5 sm:px-4">
         <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2.5 @max-md:grid-cols-1">
-          <div className="grid min-w-0 gap-0.5">
+          <div className="grid min-w-0 grid-cols-[20px_minmax(0,1fr)] gap-x-2 gap-y-0.5">
+            {/* Its kind's mark, on the box's text edge beside its title: a key, a board, a plug. */}
+            <span
+              aria-hidden="true"
+              className="flex h-6 items-center justify-center text-muted-foreground [&_svg]:size-4"
+            >
+              <Icon />
+            </span>
             <Text className="line-clamp-2" render={<p />} variant="headline">
               <span className="sr-only">
-                {props.label ?? kind}
+                {props.label ?? kind.words}
                 {where === null ? "" : `, ${askWhereWords(where)}`}:{" "}
               </span>
               {title}
             </Text>
             {(why === null || why === undefined) && !production ? null : (
-              <Text className="line-clamp-2" render={<p />} variant="remark" data-ask-why>
+              <Text
+                className="col-start-2 line-clamp-2"
+                render={<p />}
+                variant="remark"
+                data-ask-why
+              >
                 {production ? (
                   <Badge className="me-1.5 align-middle" tone="danger">
                     {askWhereWords(where)}

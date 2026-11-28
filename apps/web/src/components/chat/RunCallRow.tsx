@@ -6,7 +6,6 @@ import { TimelineRowCtx } from "./timelineContext";
 import {
   CallGroupContext,
   ChatLineContext,
-  InSlotContext,
   ListedContext,
   PlopsContext,
   RidesContext,
@@ -45,7 +44,7 @@ export function CallRow({
 }: {
   /** What the call stands for, for the page's own tests and probes. */
   readonly kind: string;
-  /** Its mark in the working row: the Mate's face while it runs, its kind's once it is done. */
+  /** Its mark: the Mate's face while it runs, its kind's once it is done. */
   readonly mark: ReactNode;
   /** Where it failed: still broken, or undone by a later step. */
   readonly failure?: Failure | null;
@@ -61,7 +60,6 @@ export function CallRow({
   // As it mounted: a call that landed by a plop never rises in later.
   const plopping = use(PlopsContext);
   const [plops] = useState(plopping);
-  const inSlot = use(InSlotContext);
   // In a folded row's list it is a line of that row: the row is what the card's motion reads.
   if (use(ListedContext)) {
     return (
@@ -88,13 +86,10 @@ export function CallRow({
       data-chat-row
       data-run-key={lineKey ?? undefined}
     >
-      {/* In the working row its mark stands off its words, over the row's column; in the log it
-          is a line among lines and wears none. */}
-      {inSlot ? (
-        <span className="absolute end-full top-0 me-2">
-          <Mark line="call">{mark}</Mark>
-        </span>
-      ) : null}
+      {/* Its mark stands off its words, over the row's mark column. */}
+      <span className="absolute end-full top-0 me-2">
+        <Mark line="call">{mark}</Mark>
+      </span>
       {children}
     </div>
   );

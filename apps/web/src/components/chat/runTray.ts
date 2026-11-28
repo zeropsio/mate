@@ -62,14 +62,14 @@ export const RUN_TRAY_WHOLE =
 export const RUN_LINE_BARE = "border-x border-t border-transparent px-4 pt-2.75 max-sm:px-3";
 
 /**
- * The run's line, the well's foot or head: while the run works, the Mate's face in a 28 px column,
- * what it is doing, the run's one clock on the right edge; once it is over, grey words alone on
- * the text edge ("Worked 16m · 15 commands"), with no face and no name. A hairline 16 px under the
+ * The run's line, the well's foot or head: the Mate's face in a 20 px slot on the text edge, then
+ * what it is doing and the run's one clock on the right edge; once it is over, the same face at
+ * rest and grey words ("Worked 16m · 15 commands"), with no name. A hairline 16 px under the
  * log sets it off and its words stand 20 px from it; heading the well — first, or after the work
  * folding shut — it has no hairline and stands 4 px down.
  */
 export const RUN_NOW_LINE =
-  "grid grid-cols-[28px_minmax(0,1fr)_auto] data-[run-now=worked]:grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 mt-4 border-t border-rule pt-5 pe-3.5 pb-1 [&:nth-child(1_of_:not([hidden]))]:mt-0 [&:nth-child(1_of_:not([hidden]))]:border-t-0 [&:nth-child(1_of_:not([hidden]))]:pt-1 [[data-folding]+&]:mt-0 [[data-folding]+&]:border-t-0 [[data-folding]+&]:pt-1";
+  "grid grid-cols-[20px_minmax(0,1fr)_auto] items-center gap-x-2 mt-4 border-t border-rule pt-5 pe-3.5 pb-1 [&:nth-child(1_of_:not([hidden]))]:mt-0 [&:nth-child(1_of_:not([hidden]))]:border-t-0 [&:nth-child(1_of_:not([hidden]))]:pt-1 [[data-folding]+&]:mt-0 [[data-folding]+&]:border-t-0 [[data-folding]+&]:pt-1";
 
 /**
  * The line's words, in its flexible column, so the clock never moves for them: meta, at 13 px, so

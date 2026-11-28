@@ -575,6 +575,8 @@ export function TaskChapterView({
           render={<div />}
           variant="remark"
         >
+          {/* Where it came from, as its mark: a Board task, an issue, a hook tell apart at a glance. */}
+          <SourceMark source={task} />
           <span className="min-w-0 truncate">{origin?.words ?? mateTaskCardSource(task)}</span>
           {foldable ? <span aria-hidden="true">·</span> : null}
           {foldable ? (
