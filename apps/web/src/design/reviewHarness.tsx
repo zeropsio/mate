@@ -32,10 +32,12 @@ import {
   type ProjectReviewItem,
 } from "~/components/zerops/SidebarProjectReview";
 import { ReviewContext, reviewTargetKey, type OpenReview } from "~/zerops/review";
+import { pillStandingStates } from "./mateStandingFixtures";
 import "../index.css";
 
 const params = new URLSearchParams(location.search);
 const OPEN = params.get("open");
+const ONLY_STATE = params.get("state");
 /** Orbit's changes come and go on their own every `live` ms, so an open popover can be watched. */
 const LIVE = Number(params.get("live") ?? 0);
 
@@ -259,6 +261,21 @@ function Row({ project }: { readonly project: Project }) {
 }
 
 function Harness() {
+  const scenario = ONLY_STATE === null ? undefined : pillStandingStates[ONLY_STATE];
+  return scenario === undefined ? (
+    <ProjectReviews />
+  ) : (
+    <div
+      className="flex min-h-screen items-start gap-2 bg-background p-10 text-foreground"
+      data-kit-state={`review/${ONLY_STATE}`}
+    >
+      <MateFace size={24} state="idle" tint="olive" />
+      <span className="font-medium">{scenario.mateName ?? "Wren"}</span>
+    </div>
+  );
+}
+
+function ProjectReviews() {
   const [orbit, setOrbit] = useState(3);
   const [crew, setCrew] = useState(true);
   const [release, setRelease] = useState(true);

@@ -1,0 +1,199 @@
+import {
+  colleagueStandingLiterals,
+  navigationStandingLiteral,
+  standingLiterals as hq,
+  theoStandingLiterals,
+} from "@t3tools/client-runtime/zerops/standingLiterals";
+import type { HqNavigationChange } from "@t3tools/shared/hqStream";
+
+type FixtureChange = HqNavigationChange & {
+  readonly authorUserId?: string;
+  readonly conflictPaths?: ReadonlyArray<string>;
+};
+
+const head = "a".repeat(40);
+const build = {
+  id: "preview-1",
+  repo: "web",
+  number: 1,
+  head,
+  origin: "accept",
+  state: "building",
+  steps: [{ part: "web", phase: "build", state: "started" }],
+  at: "2026-01-15T08:15:00.000Z",
+} as const;
+const revision = { head, text: "words-1", state: "ready" } as const;
+const github = {
+  number: 358,
+  url: "https://github.com/example/site/pull/358",
+  state: "open",
+} as const;
+const asked = { userId: "ada", at: "2026-01-15T08:15:00.000Z" };
+const version = {
+  number: 1,
+  head,
+  title: "Colours",
+  acceptedAt: "2026-01-15T08:15:00.000Z",
+};
+const failedBuild = {
+  ...build,
+  state: "failed",
+  parts: [
+    { part: "web", setup: "web", stage: "web.example.test", phase: "build", outcome: "failed" },
+  ],
+} as const;
+
+function colours(
+  answer: Parameters<typeof navigationStandingLiteral>[2],
+  evidence: Partial<FixtureChange> = {},
+): FixtureChange {
+  return { ...navigationStandingLiteral(1, "Colours", answer), authorUserId: "dana", ...evidence };
+}
+
+interface Scenario {
+  readonly label: string;
+  readonly changes: ReadonlyArray<FixtureChange>;
+  readonly mateName?: string;
+  readonly viewerUserId?: string;
+  readonly ownerUserId?: string;
+}
+
+export const fixturePeople: Readonly<Record<string, string>> = {
+  ada: "Ada K.",
+  dana: "Dana",
+  sam: "Sam R.",
+};
+
+const draft = colours(hq.ready);
+const accepting = colours(hq.acceptingBuilding, { revision, previewBuild: build });
+const conflict = colours(hq.conflictAuthor, { conflictPaths: ["palette.css", "header.css"] });
+const footer = {
+  ...navigationStandingLiteral(2, "Footer", hq.mergeableAuthor),
+  pullRequest: { ...github, checks: "passing" } as const,
+};
+const layout = {
+  ...navigationStandingLiteral(3, "Layout", hq.mergeableAuthorHasAsked),
+  asked,
+};
+const search = navigationStandingLiteral(4, "Search box", hq.conflictAuthor);
+const namedMerger = colours(hq.mergeableMergerAsked, { asked });
+
+function one(label: string, change: FixtureChange, reader?: string): Scenario {
+  return { label, changes: [change], ...(reader === undefined ? {} : { viewerUserId: reader }) };
+}
+
+export const composerStandingStates: Readonly<Record<string, Scenario>> = {
+  "S-ready": one("Draft ready", draft),
+  "S-after-failure": one("Draft revised after failure", colours(hq.readyAfterFailure)),
+  "S-accepting": one("Putting the draft on the Preview", accepting),
+  "S-waiting-offline": one("Waiting for its Mate", { ...accepting, ...hq.acceptingOffline }),
+  "S-waiting-stage": one("Waiting for a stage", { ...accepting, ...hq.acceptingStage }),
+  "S-unavailable": one("A stage did not answer", { ...accepting, ...hq.acceptingUnavailable }),
+  "S-failed": one("Preview failed", colours(hq.failed, { previewBuild: failedBuild })),
+  "S-not-your-mate": {
+    ...one("Draft after a hand-over", colours(hq.blockedNotYourMate)),
+    ownerUserId: "sam",
+  },
+  "S-sending": one("Sending to GitHub", colours(hq.sendingPending)),
+  "S-mergeable": one("Ready to merge", colours(hq.mergeableAuthor)),
+  "S-mergeable-github": one(
+    "Ready to merge on GitHub",
+    colours(hq.mergeableWithChecks, { pullRequest: { ...github, checks: "passing" } }),
+  ),
+  "S-mergeable-asked": one("Asked to merge", namedMerger, "ada"),
+  "S-mergeable-colleague": one(
+    "Another merger was asked",
+    colours(hq.mergeableOtherMerger, { asked }),
+    "sam",
+  ),
+  "S-ask-merger": one(
+    "May ask a merger",
+    colours(hq.mergeableAuthorMayAsk, { mergeCandidates: ["ada", "sam"] }),
+  ),
+  "S-waits-mergers": one("Waits for a merger", colours(hq.mergeableAuthorHasAsked, { asked })),
+  "S-github-checks": one(
+    "GitHub checks running",
+    colours(hq.githubWaitChecks, { pullRequest: { ...github, checks: "pending" } }),
+  ),
+  "S-github-checks-failed": one(
+    "GitHub checks failed",
+    colours(hq.githubWaitChecks, { pullRequest: { ...github, checks: "failing" } }),
+  ),
+  "S-github-review": one(
+    "Needs a GitHub review",
+    colours(hq.githubWaitReview, { pullRequest: github }),
+  ),
+  "S-conflict": one("Author sees a conflict", conflict),
+  "S-conflict-other": one(
+    "Colleague sees a conflict",
+    { ...conflict, ...hq.conflictReader },
+    "sam",
+  ),
+  "S-rebuild-failed": one(
+    "Rebuild failed",
+    colours(hq.rebuildFailedAuthor, {
+      previewBuild: { ...failedBuild, origin: "rebuild", version: 1 },
+    }),
+  ),
+  "S-newer-work": one(
+    "New draft after accepting",
+    colours(hq.newerWorkAuthor, { acceptedVersion: version }),
+  ),
+  "S-newer-work-other": one(
+    "An earlier version on the Preview",
+    colours(hq.newerWorkReader, { acceptedVersion: version }),
+    "sam",
+  ),
+  "S-merging": one("Merging", colours(hq.mergingClaimed)),
+  "S-many-drafts": {
+    label: "Two drafts",
+    changes: [draft, navigationStandingLiteral(2, "Layout", hq.ready)],
+  },
+  "S-many-changes": { label: "Two changes", changes: [colours(hq.mergeableAuthor), footer] },
+  "S-many-mixed": { label: "One draft and two changes", changes: [accepting, footer, layout] },
+  "S-many-quiet": {
+    label: "Three open",
+    changes: [accepting, layout, { ...footer, ...hq.sendingBehind }],
+  },
+  "S-many-more": {
+    label: "Five open",
+    changes: [
+      { ...accepting, ...hq.acceptingOffline },
+      footer,
+      layout,
+      search,
+      navigationStandingLiteral(5, "Cards", hq.ready),
+    ],
+  },
+  "S-colleague": {
+    label: "Colleague's changes",
+    changes: colleagueStandingLiterals.map((change) => ({ ...change, authorUserId: "dana" })),
+    viewerUserId: "sam",
+  },
+  "S-colleague-merger": {
+    label: "One colleague's change asks",
+    changes: [namedMerger, { ...layout, ...hq.newerWorkReader }],
+    viewerUserId: "ada",
+  },
+  "S-theo": {
+    label: "Theo has one draft asking",
+    changes: theoStandingLiterals.waiting,
+    mateName: "Theo",
+  },
+  "S-theo-after": {
+    label: "Theo has two drafts asking",
+    changes: theoStandingLiterals.settled,
+    mateName: "Theo",
+  },
+};
+
+export const pillStandingStates: Readonly<Record<string, Scenario>> = {
+  "P-hidden": one("Only a working draft", colours(hq.working)),
+  "P-view": one("View one change", colours(hq.sendingPending)),
+  "P-review": one("Review one draft", draft),
+  "P-review-3": {
+    label: "Three items ask",
+    changes: [draft, footer, search, layout],
+  },
+  "P-colleague": composerStandingStates["S-colleague"]!,
+};
