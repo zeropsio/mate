@@ -48,10 +48,12 @@ import {
   AppReposGovernance,
   type HqRepoGovernance,
   attachmentPath,
+  changeQuerySuffix,
   ChangeMetadataResponse,
   ChangeCommitsResponse,
   ChangeDetailResponse,
   type ChangeDetailQuery,
+  type ChangeMetadataQuery,
   HqChange,
   HqChangeComment,
   type AttachmentLink,
@@ -1169,6 +1171,7 @@ export interface HqApi {
   readonly changeMetadata: (
     link: ChangeLink,
     signal?: AbortSignal,
+    snapshot?: ChangeMetadataQuery,
   ) => Promise<ChangeMetadataResponse>;
   /** Reads explicitly requested commit history without file patches. */
   readonly changeCommits: (
@@ -2358,28 +2361,27 @@ export function makeHqApi(input: {
         true,
       );
     },
-    changeMetadata: async (link, signal) =>
+    changeMetadata: async (link, signal, snapshot = {}) =>
       readChangeMetadata(
-        await authorized(`${changePath(link)}/metadata`, signal === undefined ? {} : { signal }),
+        await authorized(
+          `${changePath(link)}/metadata${changeQuerySuffix(snapshot)}`,
+          signal === undefined ? {} : { signal },
+        ),
       ),
-    changeCommits: async (link, signal, snapshot = {}) => {
-      const search = new URLSearchParams(snapshot).toString();
-      return readChangeCommits(
+    changeCommits: async (link, signal, snapshot = {}) =>
+      readChangeCommits(
         await authorized(
-          `${changePath(link)}/commits${search === "" ? "" : `?${search}`}`,
+          `${changePath(link)}/commits${changeQuerySuffix(snapshot)}`,
           signal === undefined ? {} : { signal },
         ),
-      );
-    },
-    changeVerdict: async (link, signal, snapshot = {}) => {
-      const search = new URLSearchParams(snapshot).toString();
-      return readChangeVerdict(
+      ),
+    changeVerdict: async (link, signal, snapshot = {}) =>
+      readChangeVerdict(
         await authorized(
-          `${changePath(link)}${search === "" ? "" : `?${search}`}`,
+          `${changePath(link)}${changeQuerySuffix(snapshot)}`,
           signal === undefined ? {} : { signal },
         ),
-      );
-    },
+      ),
     // A comment has no name of its own: one whose answer was lost stays uncertain here, and the
     // account's operation tells it from HQ's conversation by its author.
     commentOnChange: async (link, body) =>
