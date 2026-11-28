@@ -178,7 +178,8 @@ export function TaskStanding({
   readonly acts: TaskActs;
 }) {
   const { status } = session;
-  const state = status === null ? null : laneState(laneOf(status), status);
+  const state =
+    status === null ? null : laneState(laneOf(status), status, session.briefQueued === true);
   const [asking, setAsking] = useState(false);
   const { board, onStop, onDone, onRelease } = acts;
   const confirming = asking && onStop !== undefined;

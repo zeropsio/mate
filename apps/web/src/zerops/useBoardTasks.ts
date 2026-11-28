@@ -147,6 +147,8 @@ export const strandedTakesAtom = Atom.make((get): ReadonlyArray<StrandedTake> =>
 export interface TakenTaskConversation {
   readonly environmentId: EnvironmentId;
   readonly conversationId: string;
+  /** Its brief still waits there behind a turn under way. */
+  readonly queued: boolean;
 }
 
 const NO_TAKEN: ReadonlyMap<string, TakenTaskConversation> = new Map();
@@ -168,7 +170,11 @@ export const takenConversationsAtom = Atom.make(
       if (at === undefined) continue;
       const environmentId = EnvironmentId.make(at);
       for (const carried of get(mateTakenTasksAtom(environmentId)))
-        found.set(carried.taskId, { environmentId, conversationId: carried.conversationId });
+        found.set(carried.taskId, {
+          environmentId,
+          conversationId: carried.conversationId,
+          queued: carried.queued,
+        });
     }
     return found.size === 0 ? NO_TAKEN : found;
   },
@@ -182,7 +188,9 @@ export const takenConversationsAtom = Atom.make(
       [...a].every(([taskId, at]) => {
         const other = b.get(taskId);
         return (
-          other?.environmentId === at.environmentId && other.conversationId === at.conversationId
+          other?.environmentId === at.environmentId &&
+          other.conversationId === at.conversationId &&
+          other.queued === at.queued
         );
       }),
   ),

@@ -11,6 +11,7 @@ import {
   compactPredicted,
   compactRows,
   LANES,
+  laneState,
   rowLead,
   rowMeta,
   taskConversationRoute,
@@ -459,8 +460,37 @@ it("MN156: The Board's door counts only the tasks Waiting for the reader, never 
 it("MN158: Open its conversation for a task a person took opens the conversation of their Mate it was taken into at the task's card, where the reader's page holds it, and where HQ's link leads otherwise; breaks: the press opens the Mate's newest conversation, or its end, far from the task", () => {
   // HQ links Ivo's taken task to his Fern; he took it into his Fern's main conversation c-main.
   const took = { id: "t-9", link: `${DEFAULT_HOSTED_APP_URL}/mate/p-fern`, taker: ivo };
-  expect(taskConversationRoute(took, { environmentId: "env-fern", conversationId: "c-main" })).toBe(
-    "/env-fern/c-main?task=t-9",
-  );
+  expect(
+    taskConversationRoute(took, {
+      environmentId: "env-fern",
+      conversationId: "c-main",
+      queued: false,
+    }),
+  ).toBe("/env-fern/c-main?task=t-9");
   expect(taskConversationRoute(took, undefined)).toBe("/mate/p-fern");
+});
+
+// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | briefQueued: holder?.kind === "person" && carried?.queued === true, → briefQueued: holder?.kind === "person",
+it("MN+1: A task a person took while their Mate was on another says Next, quietly, while its brief waits in the Mate's conversation behind that turn, and In progress once its brief reached the Mate; a task under review or ended says its own lane whatever its brief; breaks: a task its Mate has not started reads as under way, beside the task it really is on", () => {
+  // Ivo took tasks 1 and 2 into his Fern's main conversation; 1's brief waits behind Fern's turn.
+  const carried = (queued: boolean) => ({
+    environmentId: "env-fern",
+    conversationId: "c-main",
+    queued,
+  });
+  const onBoard = (queued: boolean) =>
+    boardOf([taken], NOW, { takenConversation: () => carried(queued) }).lanes.progress.map((row) =>
+      laneState(row.lane, row.status, row.briefQueued),
+    );
+  expect({
+    waiting: onBoard(true),
+    reached: onBoard(false),
+    review: laneState("review", "review", true),
+    merged: laneState("done", "merged", true),
+  }).toEqual({
+    waiting: [{ words: "Next", tone: "quiet" }],
+    reached: [{ words: "In progress", tone: "working" }],
+    review: { words: "Up for review", tone: "review" },
+    merged: { words: "Merged", tone: "finished" },
+  });
 });

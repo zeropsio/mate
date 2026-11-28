@@ -168,6 +168,11 @@ export interface BoardRow {
   readonly cost: string;
   /** Its conversation in Mate, as an in-app path; `null` while none. */
   readonly route: string | null;
+  /**
+   * A task a person took whose brief still waits in their Mate's conversation behind the turn under
+   * way (`TakenConversationAt.queued`): taken, not started (`laneState` says Next).
+   */
+  readonly briefQueued: boolean;
   /** Its pull request on GitHub, else its change in Mate; `null` where it made none. */
   readonly change: {
     readonly label: string;
@@ -312,10 +317,12 @@ export interface BoardContext {
   readonly takenConversation?: (taskId: string) => TakenConversationAt | undefined;
 }
 
-/** A conversation in Mate, in the environment of the Mate it is in. */
+/** A conversation in Mate, in the environment of the Mate it is in, and whether the task waits there. */
 export interface TakenConversationAt {
   readonly environmentId: string;
   readonly conversationId: string;
+  /** The task's brief still waits in its queue behind a turn under way: the task is next. */
+  readonly queued: boolean;
 }
 
 const nobody = () => undefined;
@@ -482,6 +489,7 @@ export function boardOf(
             // since HQ handed it to a pool Mate.
             shortAge((holder?.kind === "person" ? task.takenAt : task.startedAt) ?? null, nowMs);
     const holderName = holder?.kind === "person" ? holder.mate : (holder?.name ?? null);
+    const carried = context.takenConversation?.(task.id);
     // Done with its change open: a Mate HQ holds waits for it while navigation still names it.
     if (status === "review" && holder?.kind === "pool" && change !== null) {
       if (held(holder.projectId) && now !== undefined)
@@ -514,7 +522,8 @@ export function boardOf(
         lane === "queued" || holder?.kind === "person"
           ? ""
           : costWords(now?.spentUsd ?? task.spentUsd),
-      route: taskConversationRoute(task, context.takenConversation?.(task.id)),
+      route: taskConversationRoute(task, carried),
+      briefQueued: holder?.kind === "person" && carried?.queued === true,
       change,
       why: task.state === "failed" || task.state === "stopped" ? task.detail : null,
       // A task whose need broke asks nothing: it waits on its putter to drop the need or stop it.
@@ -672,15 +681,19 @@ const LANE_TONE: Readonly<Record<Exclude<Lane, "done">, TaskTone>> = {
  * Where a task stands, as every surface that heads it says it — its panel on the Board, its card
  * and bar in its conversation: the name of the lane the Board stands it in, in that lane's tone,
  * so a task under Up for review says Up for review wherever it is drawn, whoever has it (who does
- * is a fact of its own). Done holds every ended task, so there it says how it ended; and a stop
- * under way says Stopping, the one answer the reader's own Stop gets.
+ * is a fact of its own). Done holds every ended task, so there it says how it ended; a stop under
+ * way says Stopping, the one answer the reader's own Stop gets; and a task taken while its Mate was
+ * on another, its brief still queued behind that turn (`briefQueued`), says Next, quietly: the
+ * Board stands it In progress, but its Mate has not started it.
  */
 export function laneState(
   lane: Lane,
   status: TaskStatus,
+  briefQueued: boolean,
 ): { readonly words: string; readonly tone: TaskTone } {
   if (lane === "done" || status === "stopping")
     return { words: TASK_STATUS_WORDS[status], tone: taskStatusTone(status) };
+  if (lane === "progress" && briefQueued) return { words: "Next", tone: "quiet" };
   return { words: LANE_NAME[lane], tone: LANE_TONE[lane] };
 }
 

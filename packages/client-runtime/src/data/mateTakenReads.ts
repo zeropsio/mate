@@ -8,6 +8,8 @@ import { engineRows } from "./projections/mateEngine.ts";
 export interface TakenConversation {
   readonly taskId: string;
   readonly conversationId: string;
+  /** Its brief still waits there behind a turn under way (`ConversationRow.queuedTasks`): next. */
+  readonly queued: boolean;
 }
 
 const NONE: ReadonlyArray<TakenConversation> = [];
@@ -23,7 +25,11 @@ export const mateTakenTasksAtom = Atom.family((environmentId: string) =>
     const engine = get(mateEngineHostAtom);
     if (engine === null) return NONE;
     const carried = get(engine.store.data.project(engineRows, environmentId)).flatMap((row) =>
-      (row.takenTasks ?? []).map((taskId) => ({ taskId, conversationId: row.conversationId })),
+      (row.takenTasks ?? []).map((taskId) => ({
+        taskId,
+        conversationId: row.conversationId,
+        queued: row.queuedTasks?.includes(taskId) === true,
+      })),
     );
     return carried.length === 0 ? NONE : carried;
   }).pipe(Atom.withEquality(sameValue)),

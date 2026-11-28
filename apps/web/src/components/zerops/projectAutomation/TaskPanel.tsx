@@ -68,7 +68,7 @@ export function TaskPanel({
   const press = verbs?.pressOf(row.id) ?? RESTS;
   const offer = verbs?.offerOf(row.id);
   const can = taskVerbs({ row, offer, press, stranded: verbs?.strandedOf(row.id) === true });
-  const state = laneState(row.lane, row.status);
+  const state = laneState(row.lane, row.status, row.briefQueued);
   const asker = holderName(row, face) ?? "Its Mate";
   const answersHere =
     verbs !== undefined && row.answeredHere && row.question !== null && offer?.answer === true;
