@@ -494,7 +494,6 @@ export function EventLine({
  */
 export interface ConversationNotice {
   readonly id: string;
-  readonly icon: ReactNode;
   /** What happened, on one line; its key words in `<strong>`. */
   readonly words: ReactNode;
   /** What more it says, under its line: a command's whole answer. */

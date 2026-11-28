@@ -8,14 +8,6 @@ import {
   SENDING_TAKEN_WORDS,
   STRANDED_TAKE_WORDS,
 } from "@t3tools/client-runtime/zerops";
-import {
-  CircleAlertIcon,
-  GitBranchIcon,
-  Minimize2Icon,
-  RefreshCwIcon,
-  SquareKanbanIcon,
-} from "lucide-react";
-
 import { formatContextWindowTokens } from "../../lib/contextWindow";
 import type { MateSetupFailure, MateSetupHandOver } from "../../zerops/mateStandUp";
 import type { CrewChatNotices } from "../zerops/crew/crewChatNotices";
@@ -34,7 +26,6 @@ export function resumeCompactionNotice(input: {
 }): ConversationNotice {
   return {
     id: `resume-compaction:${input.key}`,
-    icon: <Minimize2Icon />,
     words: (
       <>
         <strong>Resume with less context</strong> · {formatContextWindowTokens(input.usedTokens)}{" "}
@@ -58,7 +49,6 @@ export function branchChangedNotice(input: {
   const { threadBranch, currentBranch } = input.mismatch;
   return {
     id: `branch-changed:${input.key}`,
-    icon: <GitBranchIcon />,
     words: (
       <>
         Branch changed — was <strong>{threadBranch}</strong>; sending continues on{" "}
@@ -108,7 +98,6 @@ export function setupFailedNotice(input: {
   );
   return {
     id: `setup-failed:${input.key}`,
-    icon: <CircleAlertIcon />,
     words: (
       <>
         <strong>{title}</strong>
@@ -142,7 +131,6 @@ export function strandedTakeNotice(take: {
   const { open } = take;
   return {
     id: `taken-stranded:${take.taskId}`,
-    icon: <SquareKanbanIcon />,
     words: (
       <>
         <strong>{take.title}</strong> · Taken by you. {STRANDED_TAKE_WORDS}
@@ -170,7 +158,6 @@ export function crewNextConversationNotice(
   const [what, ...next] = words.split(/(?<=\.) /u);
   return {
     id: `crew-next:${words}`,
-    icon: <RefreshCwIcon />,
     words: (
       <>
         <strong>{what}</strong>

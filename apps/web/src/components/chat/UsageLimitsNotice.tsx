@@ -1,6 +1,5 @@
 import type { EnvironmentId, UsageLimitsReport } from "@t3tools/contracts";
 import { limitsNotice } from "@t3tools/shared/usageLimits";
-import { GaugeIcon } from "lucide-react";
 
 import { getDriverOption } from "../settings/providerDriverMeta";
 import { LimitWindows, ResetCredits } from "../usage/UsageLimits";
@@ -37,7 +36,6 @@ export function usageLimitsNotice(
     : `${report.accounts.length} accounts`;
   return {
     id,
-    icon: <GaugeIcon />,
     words: (
       <>
         <strong>Usage limits</strong> · {summary}
