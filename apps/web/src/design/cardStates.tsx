@@ -1,3 +1,7 @@
+import {
+  navigationStandingLiteral,
+  standingLiterals,
+} from "@t3tools/client-runtime/zerops/standingLiterals";
 import { cn } from "~/lib/utils";
 import { RUN_BAND, RUN_TRAY_SLICE } from "~/components/chat/runTray";
 import { MessageBubble } from "~/components/ui/message-bubble";
@@ -317,9 +321,17 @@ const OUTCOME: OutcomeModel = {
 const FACTS: ResultFacts = {
   changes: {
     groupId: "group-snap",
-    open: [{ repository: "app", number: 2, title: "Add a /status page" }],
-    merged: [],
-    known: true,
+    rows: [
+      {
+        ...navigationStandingLiteral(
+          2,
+          "Add a /status page",
+          standingLiterals.mergeableOtherMerger,
+        ),
+        repo: "app",
+      },
+    ],
+    reader: { mateName: "Nova", person: () => undefined, clock: (at) => at },
   },
 };
 

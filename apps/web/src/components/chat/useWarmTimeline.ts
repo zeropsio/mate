@@ -38,10 +38,7 @@ import {
   projectKeptTimeline,
 } from "./conversationDerivations";
 import { resolveThreadSyncPhase } from "../../threadSync";
-import {
-  useZeropsChangeLandedEvents,
-  useZeropsConversationLandings,
-} from "../../zerops/useZeropsChangeLandedEvents";
+import { useZeropsConversationChangeEvents } from "../../zerops/useZeropsChangeLandedEvents";
 import { useZeropsLifecycle } from "../../zerops/useZeropsFeeds";
 import { useDeployBuilds, useRunningBuildDemand } from "../../zerops/activity/useDeployBuilds";
 import { deriveDock, foldBackgroundTasks } from "./conversationDock.logic";
@@ -195,8 +192,7 @@ export function useWarmTimeline(
       project(message, (attachment) => urlById.get(attachment.id)),
     );
   }, [project, resources, serverMessages, urls]);
-  const landed = useZeropsChangeLandedEvents(environmentId);
-  const landings = useZeropsConversationLandings(landed, messages, zeropsEntries);
+  const changeEvents = useZeropsConversationChangeEvents(environmentId, messages, zeropsEntries);
   const proposedPlans = thread?.proposedPlans;
   const entries = useMemo(
     () =>
@@ -208,10 +204,19 @@ export function useWarmTimeline(
           before,
           turnPlans,
           zeropsEntries,
-          landings,
+          changeEvents,
         ),
       ).entries,
-    [activities, threadKey, landings, messages, proposedPlans, turnPlans, workLog, zeropsEntries],
+    [
+      activities,
+      threadKey,
+      changeEvents,
+      messages,
+      proposedPlans,
+      turnPlans,
+      workLog,
+      zeropsEntries,
+    ],
   );
   const phase = derivePhase(session);
   const isWorking = phase === "running" || phase === "connecting";

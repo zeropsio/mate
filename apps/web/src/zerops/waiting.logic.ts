@@ -318,8 +318,11 @@ function conversationWait(mate: NeedsYouMate): WaitingMate | undefined {
   });
   // Stopped on an error, a Mate of the viewer's waits on them for help: its face stands still.
   const failed = mine && activity?.remembered !== true && activity?.kind === "failed";
-  if (face !== "needs" && !failed) return undefined;
-  const kind = waitingKindOf({ activityKind: activity?.kind, reviewWaits });
+  if (face !== "needs" && !failed && !reviewWaits) return undefined;
+  const kind =
+    face !== "needs" && !failed
+      ? "change"
+      : waitingKindOf({ activityKind: activity?.kind, reviewWaits });
   const change = kind === "change" ? mate.change : undefined;
   const text =
     kind === "failed"

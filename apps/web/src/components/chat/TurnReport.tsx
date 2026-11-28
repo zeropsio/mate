@@ -119,6 +119,7 @@ function RowEnd({ row, mate }: { readonly row: ResultRow; readonly mate: MateOfR
   // A draft's address it checked opens what stands there now, or nothing (`useDraftAddresses`).
   const url = useLinkDestination(row.url ?? undefined).href ?? null;
   const review = action?.kind === "review" ? action.target : null;
+  const reviewLabel = action?.kind === "review" ? (action.label ?? "Review") : "Review";
   const fix = action?.kind === "fix" ? action.problem : null;
   const restart = action?.kind === "restart" ? action.services : null;
   if (action === null && url === null) return <span />;
@@ -131,12 +132,12 @@ function RowEnd({ row, mate }: { readonly row: ResultRow; readonly mate: MateOfR
       )}
       {review === null ? null : (
         <Button
-          aria-label={`Review ${row.title}`}
+          aria-label={`${reviewLabel} ${row.title}`}
           size="xs"
           variant="secondary"
           onClick={(event) => openReview(review, { from: event.currentTarget })}
         >
-          Review
+          {reviewLabel}
         </Button>
       )}
       {url === null ? null : (

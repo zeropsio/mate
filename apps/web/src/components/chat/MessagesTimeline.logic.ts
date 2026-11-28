@@ -1,3 +1,4 @@
+import type { ChangeStandingEvent } from "~/zerops/changeStandingEvents";
 import {
   type EngineCardPaging,
   type EngineCardWait,
@@ -452,6 +453,7 @@ export function liveCallsOf(now: TurnHeaderActivity | null): ReadonlyArray<LiveC
 
 export type ConversationEvent =
   | { readonly type: "landed"; readonly event: ChangeLandedEvent }
+  | { readonly type: "change-standing"; readonly event: ChangeStandingEvent }
   /** A production release of the Mate's application ended: live, or not, why, and what runs. */
   | { readonly type: "release"; readonly event: ReleaseEndedEvent }
   | { readonly type: "compaction"; readonly label: string }
@@ -2395,6 +2397,14 @@ function stretchRecord(input: {
           event: { type: "landed", event: entry.event },
         });
         break;
+      case "change-standing":
+        push({
+          kind: "event",
+          key: `event:${entry.id}`,
+          at: entry.createdAt,
+          event: { type: "change-standing", event: entry.event },
+        });
+        break;
       case "release-ended":
         push({
           kind: "event",
@@ -4169,7 +4179,9 @@ export function deriveMessagesTimelineRows(input: {
       seamBefore(
         entry.createdAt,
         entry.id,
-        entry.kind === "change-landed" || entry.kind === "release-ended",
+        entry.kind === "change-landed" ||
+          entry.kind === "change-standing" ||
+          entry.kind === "release-ended",
       );
       if (isUserMessageEntry(entry)) {
         const person = personRow(entry, index, false);
@@ -4192,6 +4204,13 @@ export function deriveMessagesTimelineRows(input: {
           id: `event:${entry.id}`,
           createdAt: entry.createdAt,
           event: { type: "landed", event: entry.event },
+        });
+      } else if (entry.kind === "change-standing") {
+        rows.push({
+          kind: "event",
+          id: `event:${entry.id}`,
+          createdAt: entry.createdAt,
+          event: { type: "change-standing", event: entry.event },
         });
       } else if (entry.kind === "release-ended") {
         rows.push({

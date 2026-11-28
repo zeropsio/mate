@@ -1,3 +1,8 @@
+import type { HqNavigationChange } from "@t3tools/shared/hqStream";
+import {
+  navigationStandingLiteral,
+  standingLiterals,
+} from "@t3tools/client-runtime/zerops/standingLiterals";
 import { cn } from "~/lib/utils";
 import { RUN_BAND, RUN_TRAY_SLICE } from "~/components/chat/runTray";
 import { assembleRecordCard } from "../components/chat/MessagesTimeline.logic";
@@ -28,11 +33,7 @@ import { ExpandedImageDialog } from "~/components/chat/ExpandedImageDialog";
 import type { ExpandedImagePreview } from "~/components/chat/ExpandedImagePreview";
 import type { MessagesTimelineRow } from "~/components/chat/MessagesTimeline.logic";
 import { RunChat } from "~/components/chat/RunChat";
-import type {
-  ResultChange,
-  ResultFacts,
-  ResultServiceNow,
-} from "~/components/chat/runResult.logic";
+import type { ResultFacts, ResultServiceNow } from "~/components/chat/runResult.logic";
 import { TurnReport, type ResultFiles } from "~/components/chat/TurnReport";
 import { stepOf } from "~/zerops/runSteps/steps";
 
@@ -219,17 +220,21 @@ function checked(
 
 const running: ResultServiceNow = { status: "ACTIVE", since: ago(60), versionAt: ago(60) };
 
-function forge(
-  open: ReadonlyArray<ResultChange>,
-  merged: ReadonlyArray<ResultChange> = [],
-): ResultFacts["changes"] {
-  return { groupId: "group-snap", open, merged, known: true };
+function forge(rows: ReadonlyArray<HqNavigationChange>): ResultFacts["changes"] {
+  return {
+    groupId: "group-snap",
+    rows,
+    reader: { mateName: "Mate", person: () => undefined, clock: (at) => at },
+  };
 }
 
 const APPDEV = "https://appdev-1f3c-3000.prg1.example.app";
 const WORLDSTAGE = "https://worldstage-2b7d.prg1.example.app";
 
-const STATUS_PAGE: ResultChange = { repository: "app", number: 2, title: "Add a /status page" };
+const STATUS_PAGE = {
+  ...navigationStandingLiteral(2, "Add a /status page", standingLiterals.mergeableAuthor),
+  repo: "app",
+};
 const NOVA = outcome({
   live: [service("appdev", { word: "Dev server running" })],
   checks: { count: 1, views: 1, failures: 0, takes: [take("op:b1", `${APPDEV}/status`)] },
@@ -242,10 +247,13 @@ const NOVA = outcome({
   ],
 });
 
-const WORLD_STATE: ResultChange = {
-  repository: "world",
-  number: 4,
-  title: "Move the world state into its own service",
+const WORLD_STATE = {
+  ...navigationStandingLiteral(
+    4,
+    "Move the world state into its own service",
+    standingLiterals.mergeableAuthor,
+  ),
+  repo: "world",
 };
 const FEN = outcome({
   live: [
@@ -544,16 +552,16 @@ const STATES: ReadonlyArray<ResultState> = [
   },
   {
     label: "After you merge #2",
-    note: "The change left the result once it was merged; in the app, the line says added to your app.",
+    note: "The merge belongs to the chat timeline, leaving the workspace rows in the result.",
     outcome: NOVA,
-    facts: { changes: forge([], [STATUS_PAGE]), services: new Map([["appdev", running]]) },
+    facts: { changes: forge([]), services: new Map([["appdev", running]]) },
     minutes: 1.34,
   },
   {
     label: "After a later run redeploys its workspace",
     note: "appdev shows under that run now; what this run saw stays, in its strip.",
     outcome: { ...NOVA, later: { ...NOTHING_LATER, services: ["appdev"], answered: true } },
-    facts: { changes: forge([], [STATUS_PAGE]), services: new Map([["appdev", running]]) },
+    facts: { changes: forge([]), services: new Map([["appdev", running]]) },
     minutes: 1.34,
   },
   {
@@ -561,7 +569,7 @@ const STATES: ReadonlyArray<ResultState> = [
     note: "Still this run's service, and broken now: back in red, with its fix.",
     outcome: NOVA,
     facts: {
-      changes: forge([], [STATUS_PAGE]),
+      changes: forge([]),
       services: new Map([["appdev", { status: "STOPPED", since: ago(95), versionAt: ago(60) }]]),
     },
     minutes: 1.34,

@@ -166,3 +166,6 @@ next: MN177
 - MN176 — An invalid Git tab clears the search like the other invalid Git fields, and repository search stays separate from the overview filter; breaks: an invalid tab leaves Git filtered, or a repository search becomes an overview filter
 - MN+1 — The chat pill counts all and only the rows HQ says ask this reader and lists them in strip order; breaks: a quiet merger's Review adds to the pill count
 - MN+2 — A colleague's strip and pill list accepted changes without surfacing private drafts; breaks: newer work draws a draft row for a colleague
+- MN+3 — The overview, menu and chat use the strip's standing phrase and offers for each HQ answer in their given order; breaks: the overview says ready to merge above a strip that says it conflicts.
+- MN+4 — Chat places each reader-visible Acceptance, Merge and Drop once in fact order; breaks: a merge is announced twice or a reader is told about a change they never saw.
+- MN+5 — A colleague's overview, menu and chat show the HQ-visible changes without the author's private draft; breaks: another person's unfinished work appears in the overview.

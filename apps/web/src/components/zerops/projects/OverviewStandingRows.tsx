@@ -1,4 +1,4 @@
-import type { MateStandingLine } from "@t3tools/client-runtime/zerops";
+import type { ChangeStandingLine } from "@t3tools/client-runtime/zerops";
 import { GitPullRequestIcon } from "lucide-react";
 import { Button } from "~/components/ui/button";
 import { useOpenReview } from "~/zerops/review";
@@ -10,7 +10,7 @@ export function OverviewStandingRows({
   rows,
 }: {
   readonly groupId: string;
-  readonly rows: ReadonlyArray<MateStandingLine>;
+  readonly rows: ReadonlyArray<ChangeStandingLine>;
 }) {
   const openReview = useOpenReview();
   if (rows.length === 0) return null;
@@ -23,21 +23,23 @@ export function OverviewStandingRows({
               <GitPullRequestIcon aria-hidden="true" className="size-4 text-muted-foreground" />
             }
             key={JSON.stringify([row.repository, row.number])}
-            line={row.words.summary ?? row.words.title}
+            line={row.words}
             title={row.title}
             verb={
-              <Button
-                onClick={(event) =>
-                  openReview(
-                    { kind: "change", groupId, repository: row.repository, number: row.number },
-                    { from: event.currentTarget },
-                  )
-                }
-                size="xs"
-                variant={row.asks ? "secondary" : "ghost"}
-              >
-                {row.button}
-              </Button>
+              row.button === undefined ? undefined : (
+                <Button
+                  onClick={(event) =>
+                    openReview(
+                      { kind: "change", groupId, repository: row.repository, number: row.number },
+                      { from: event.currentTarget },
+                    )
+                  }
+                  size="xs"
+                  variant={row.tone === "asks" ? "secondary" : "ghost"}
+                >
+                  {row.button}
+                </Button>
+              )
             }
           />
         ))}
