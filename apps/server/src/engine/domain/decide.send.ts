@@ -20,6 +20,7 @@ import { turnDueWakeId, closeSession } from "./decide.sessions.ts";
 import { queueRun, admitNext, endRun, actsForSomeone } from "./decide.runs.ts";
 import { refuseOverWork } from "./decide.settings.ts";
 import { steerInto } from "./decide.steer.ts";
+import { takenBrief } from "./decide.taskChange.ts";
 import { cancelUsageWakes } from "./decide.usage.ts";
 
 export const send = (b: StepBuilder, command: Extract<Command, { _tag: "Send" }>): void => {
@@ -40,8 +41,12 @@ export const send = (b: StepBuilder, command: Extract<Command, { _tag: "Send" }>
     ...(command.taskAsk === undefined ? {} : { taskAsk: command.taskAsk }),
     ...(command.taskId === undefined ? {} : { taskId: command.taskId }),
   };
-  // A Mate's message waits for the turn asleep on the person's answer: it is never that answer.
-  const sleeping = command.mateMessage === undefined ? sleepingTurn(b) : undefined;
+  // A Mate's message waits for the turn asleep on the person's answer: it is never that answer; nor
+  // is a taken task's brief, which starts a run of its own.
+  const sleeping =
+    command.mateMessage === undefined && takenBrief(b, command) === undefined
+      ? sleepingTurn(b)
+      : undefined;
   if (sleeping !== undefined) {
     // Queued behind it, the message would never come: the turn waits for it.
     steerInto(

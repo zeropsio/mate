@@ -1,9 +1,10 @@
 import { expect, it } from "vite-plus/test";
-import type {
-  ChatImageAttachment,
-  KnownEngineEvent,
-  Principal,
-  TurnHandle,
+import {
+  requestId,
+  type ChatImageAttachment,
+  type KnownEngineEvent,
+  type Principal,
+  type TurnHandle,
 } from "@t3tools/contracts";
 
 import { STEERED_NOTE } from "./told.ts";
@@ -18,6 +19,7 @@ import {
   settled,
   signal,
   stop,
+  T,
   turnEnded,
 } from "../testing/scene.ts";
 
@@ -231,6 +233,32 @@ it("ED107: A plan or a maintenance command waits for the agent's turn to end, fi
     expect(scene.state.runs[r(3)]).toMatchObject({ state: "running", trigger: { cause: "self" } });
     expect(scene.effects.map((effect) => effect.kind)).not.toContain("provider.steer");
   }
+});
+
+// witness: apps/server/src/engine/domain/decide.ownTurns.ts | if (takenBrief(b, first.personBody) !== undefined) return; → if (first.personBody?.taskMessage !== undefined) return;
+it("ED+1: A taken task's brief never goes into a turn under way: it waits for a turn the agent starts itself, or one asleep on a dismissed question, to end, first in line, and starts its own run; breaks: a Board task's brief is read at the agent's next step inside another task's turn, and both tasks' work lands in one run", () => {
+  const brief = send("Cache the menu.", { taskId: "task-7" });
+  const own = play([...idle, brief, selfTurn()]);
+  expect(own.state.queue).toEqual([r(2)]);
+  expect(own.state.runs[r(3)]).toMatchObject({ state: "running", trigger: { cause: "self" } });
+  expect(own.effects.map((effect) => effect.kind)).not.toContain("provider.steer");
+  const after = play([...idle, brief, selfTurn(), prepared(2), bgEnded()]);
+  expect(after.state.runs[r(2)]?.state).toBe("sending");
+  expect(after.effects.map((effect) => effect.kind)).toEqual(["provider.send"]);
+
+  const asleep = [
+    ...runningWithSteer,
+    signal({
+      kind: "request-opened",
+      turn: T(1),
+      key: "codex-async:q1",
+      ask: { kind: "question", questions: [], dismissible: true },
+    }),
+    { _tag: "Dismiss", requestId: requestId(r(1), 1) } as const,
+  ];
+  const sleeping = play([...asleep, brief]);
+  expect(sleeping.state.queue).toEqual([r(2)]);
+  expect(sleeping.effects.map((effect) => effect.kind)).not.toContain("provider.steer");
 });
 
 // witness: apps/server/src/engine/domain/decide.signals.ts | if (signal.origin !== "self" && steered === undefined) return; → if (signal.origin !== "self") return;
