@@ -44,6 +44,9 @@ import type { MessagesTimelineRow as TimelineRow } from "./MessagesTimeline.logi
 import { Text } from "~/components/ui/text";
 import { MessageBubble } from "~/components/ui/message-bubble";
 import { PictureFrame } from "~/components/ui/picture-frame";
+import { AnswerReport } from "./TimelineWorkingRows";
+import type { OutcomeModel } from "./conversation.logic";
+import { wordsShowPicture } from "./runResult.logic";
 
 /**
  * A message waiting for the running turn: a dashed user bubble with icon
@@ -416,7 +419,12 @@ export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind
     <>
       <FoldRoom fold={row.foldsFrom} words={row.message.id} />
       <TurnChangeContext value={row.change ?? null}>
-        <MateProse message={row.message} showMeta={row.showAssistantMeta} />
+        <MateProse
+          inChapter={row.inChapter === true}
+          message={row.message}
+          report={row.report ?? null}
+          showMeta={row.showAssistantMeta}
+        />
       </TurnChangeContext>
     </>
   );
@@ -532,9 +540,14 @@ function TaskQuestion({
 function MateProse({
   message: recorded,
   showMeta,
+  report = null,
+  inChapter = false,
 }: {
   readonly message: ChatMessage;
   readonly showMeta: boolean;
+  /** What its run left, drawn under the words (`MessagesTimelineRow.report`). */
+  readonly report?: OutcomeModel | null;
+  readonly inChapter?: boolean;
 }) {
   const ctx = use(TimelineRowCtx);
   const message = useEngineLiveMessage(recorded);
@@ -568,6 +581,13 @@ function MateProse({
             (`RunStatus.answerTo`), and its words read as any of its answers. */}
         {words}
       </div>
+      {report === null ? null : (
+        <AnswerReport
+          changeOnHeading={inChapter}
+          outcome={report}
+          wordsShowPictures={wordsShowPicture(messageText)}
+        />
+      )}
       {showMeta ? (
         <div
           className="-ms-1.5 mt-1 flex h-6 items-center gap-1 text-muted-foreground text-caption tabular-nums opacity-0 transition-opacity duration-200 pointer-coarse:opacity-100 focus-within:opacity-100 group-hover/assistant:opacity-100"

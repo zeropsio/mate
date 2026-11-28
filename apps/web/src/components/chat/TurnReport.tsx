@@ -160,6 +160,8 @@ export type ResultFiles = ReadonlyMap<string, AssetUrlState>;
 
 const LOADING: AssetUrlState = { _tag: "Loading" };
 const NO_FILES: ResultFiles = new Map();
+/** No pictures placed: the words above show the ones the Mate chose. */
+const NONE_PLACED: ReturnType<typeof placeResultPictures> = { byRow: new Map(), rest: [] };
 
 /**
  * One picture of the strip, in its tile: the picture whole, in its own shape
@@ -390,6 +392,10 @@ type TurnReportProps = {
   readonly facts?: ResultFacts;
   /** The pictures' files, where they are not read from the app's workspace (a harness). */
   readonly files?: ResultFiles;
+  /** In a task's chapter: its heading is the change's door (`resultRows`). */
+  readonly changeOnHeading?: boolean;
+  /** The words above show the pictures the Mate chose: the result draws none of its own. */
+  readonly wordsShowPictures?: boolean;
 };
 
 export function TurnReport(props: TurnReportProps) {
@@ -447,18 +453,23 @@ function Report({
   settling = false,
   facts,
   files,
+  changeOnHeading = false,
+  wordsShowPictures = false,
 }: Omit<TurnReportProps, "files"> & {
   /** The pictures' files; null where there is no workspace to read one from. */
   readonly files: ResultFiles | null;
 }) {
   const read = useRunResultFacts(outcome);
   const now = facts ?? read;
-  const rows = useMemo(() => resultRows(outcome, now), [now, outcome]);
+  const rows = useMemo(
+    () => resultRows(outcome, now, { changeOnHeading }),
+    [changeOnHeading, now, outcome],
+  );
   // Every picture of a service stands under its row; the rest in the strip.
   const hasWorkspace = files !== null;
   const placed = useMemo(
-    () => placeResultPictures(outcome, rows, hasWorkspace),
-    [hasWorkspace, outcome, rows],
+    () => (wordsShowPictures ? NONE_PLACED : placeResultPictures(outcome, rows, hasWorkspace)),
+    [hasWorkspace, outcome, rows, wordsShowPictures],
   );
   const pictures = placed.rest;
   // What the strip draws, for the card's steps to leave to it (`resultStripFiles`).

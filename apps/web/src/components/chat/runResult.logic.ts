@@ -577,11 +577,20 @@ function taskRow(outcome: OutcomeModel, facts: ResultFacts): ResultRow | null {
  * steps of its plan it left), then running; within each, in the order the
  * run left them.
  */
-export function resultRows(outcome: OutcomeModel, facts: ResultFacts = NO_FACTS): ResultRow[] {
+export function resultRows(
+  outcome: OutcomeModel,
+  facts: ResultFacts = NO_FACTS,
+  {
+    changeOnHeading = false,
+  }: {
+    /** In a task's chapter its heading is the task's change's one door: no row repeats it. */
+    readonly changeOnHeading?: boolean;
+  } = {},
+): ResultRow[] {
   const { later } = outcome;
   const rows: ResultRow[] = [];
 
-  const change = changeRow(outcome, facts);
+  const change = changeOnHeading ? null : changeRow(outcome, facts);
   if (change !== null) rows.push(change);
   const task = taskRow(outcome, facts);
   if (task !== null) rows.push(task);
@@ -663,7 +672,12 @@ export function resultRows(outcome: OutcomeModel, facts: ResultFacts = NO_FACTS)
     if (list) list.push(page);
     else loose.set(page.host, [page]);
   }
-  for (const [host, list] of loose) rows.push(pagesRow(host, list));
+  for (const [host, list] of loose) {
+    // Every check finished: the name line already counts the pages the browser checked, and a row
+    // saying they passed is that line again (a page of a service opens from the service's row).
+    if (list.every((page) => page.unfinished === 0)) continue;
+    rows.push(pagesRow(host, list));
+  }
 
   // What a value it asked the person for still needs: its own card says how the ask ended.
   if (facts.asks !== undefined) {
@@ -781,6 +795,14 @@ export function resultPictures(outcome: OutcomeModel): ReadonlyArray<ResultPictu
       ? []
       : [{ ...picture, label: pictureLabel(picture) }],
   );
+}
+
+/**
+ * The words show a picture: the Mate chose what to show, and its result shows none again
+ * (`TurnReport.wordsShowPictures`).
+ */
+export function wordsShowPicture(text: string): boolean {
+  return /!\[[^\]]*\]\([^)\s]+/.test(text);
 }
 
 /** All result pictures keep their place, including files that are now unavailable. */
@@ -926,9 +948,12 @@ export function runEffortFacts(
   facts: ResultFacts = NO_FACTS,
 ): { readonly facts: ReadonlyArray<string>; readonly rest: ReadonlyArray<string> } {
   const parts = effortParts(outcome, facts);
+  // The Mate's own bookkeeping ("the workflow checked", "the Zerops guides read") is never one of
+  // the line's facts: it said nothing the reader acts on, on every line of a page of tasks.
+  const quiet = new Set(["the workflow checked", "the Zerops guides read"]);
   const first = [
     ...parts.filter((part) => part.changed),
-    ...parts.filter((part) => !part.changed),
+    ...parts.filter((part) => !part.changed && !quiet.has(part.words)),
   ].slice(0, WORKED_LINE_FACTS);
   return {
     facts: first.map((part) => part.words),

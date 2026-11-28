@@ -597,6 +597,13 @@ type MessagesTimelineRowBody =
        * the answer's bold Open draft and Add to your app press.
        */
       change?: ZeropsOperationPullRequest;
+      /**
+       * A turn's answer: what its run left (`OutcomeModel`), drawn under the words as what they
+       * leave behind, never between the Mate's name line and its words.
+       */
+      report?: OutcomeModel;
+      /** In a task's chapter: the task's change has its door on the chapter's heading. */
+      inChapter?: true;
     }
   | ({
       /**
@@ -756,14 +763,6 @@ type MessagesTimelineRowBody =
       /** HQ's id of the task the card is of; `null`: the conversation's own (an older server's). */
       taskId: string | null;
     }
-  /** Where a task's chapter ends: its line says how the task ended, once it has. */
-  | {
-      kind: "task-end";
-      id: string;
-      createdAt: string;
-      source: MateTaskSource;
-      taskId: string | null;
-    }
   /** A line the crew engine drew across a crewmate's chat (`crew.seam`), `words` its words. */
   | { kind: "crew-seam"; id: string; createdAt: string; seam: CrewSeam; words: string }
   | {
@@ -825,7 +824,14 @@ type MessagesTimelineRowBody =
       /** Attempts the same limit refused after this one. */
       held: number;
     }
-  | { kind: "outcome"; id: string; createdAt: string; outcome: OutcomeModel }
+  | {
+      kind: "outcome";
+      id: string;
+      createdAt: string;
+      outcome: OutcomeModel;
+      /** In a task's chapter: the task's change has its door on the chapter's heading. */
+      inChapter?: true;
+    }
   | {
       /** A page the Mate published for the person: above its answer, live and after a reload. */
       kind: "page";
@@ -954,6 +960,8 @@ export type RowGap =
   | "turn-after-words"
   /** A folded answer from another Mate under the words of the turn that asked it. */
   | "turn-after-words-folded"
+  /** A task's chapter under a row with no copy line under it: the room words' copy line gives. */
+  | "chapter"
   | "turn-seam";
 
 /**
@@ -1340,8 +1348,6 @@ export function rowGap(
   row: MessagesTimelineRow,
 ): RowGap {
   if (previous === undefined) return "none";
-  // A chapter's end line keeps its room in itself: drawn only once its task ended (`TaskChapterEnd`).
-  if (row.kind === "task-end") return "none";
   // What runs alongside hangs from the record; the record starts its card,
   // as a run's line with no chat does.
   if (row.kind === "working") return "tight";
@@ -1393,9 +1399,14 @@ export function rowGap(
     isMateProse(previous)
   )
     return "turn-after-words-folded";
+  // A task's chapter opens under its rule with the same room over the rule whatever ends the
+  // chapter before: under words, their copy line and a part's room; under any other row, as much.
+  if (row.kind === "task-ask") return isMateProse(previous) ? "part-words" : "chapter";
   if (opensRun(row)) return isPersonRow(previous) ? "part" : turnAfter(previous);
   // A page the Mate published is a part of its turn, as its answer under it is.
   if (row.kind === "page") return previous.kind === "page" ? "block" : "part";
+  // A change HQ refused, said under the answer, is that turn's: the words' copy line is its room.
+  if (row.kind === "event" && row.id.startsWith("refused:") && isMateProse(previous)) return "none";
   if (closesTurn(previous)) return row.kind === "outcome" ? "line" : "block";
   // The result hangs from its heading or its record: they read as one.
   if (row.kind === "outcome" && (previous.kind === "work-line" || previous.kind === "record"))
@@ -2854,29 +2865,6 @@ function foldContinuationRows(
   return drops;
 }
 
-/** Where each task's chapter ends (before the next heading, else at `end`), and its end row. */
-function taskChapterEnds(
-  rows: ReadonlyArray<MessagesTimelineRow>,
-  end: number,
-): ReadonlyArray<{ readonly at: number; readonly row: MessagesTimelineRow }> {
-  const headings = rows.flatMap((row, index) =>
-    row.kind === "task-ask" && index < end ? [{ row, index }] : [],
-  );
-  return headings.map(({ row }, at) => {
-    const next = headings[at + 1]?.index ?? end;
-    return {
-      at: next,
-      row: {
-        kind: "task-end",
-        id: `task-end:${row.id}`,
-        createdAt: rows[next - 1]?.createdAt ?? row.createdAt,
-        source: row.source,
-        taskId: row.taskId,
-      },
-    };
-  });
-}
-
 /**
  * The same failure one after another (`foldRepeatedFailures`): its first line stands, counting
  * them and when the last came; the rest go. Says which rows go.
@@ -3965,10 +3953,9 @@ export function deriveMessagesTimelineRows(input: {
           ...(waiting ? { waiting: true } : {}),
         });
       }
-      // Settled, what runs alongside becomes the run's result, where it was —
-      // its rows under the now line — easing from its height, and the answer
-      // follows.
-      if (result !== null) {
+      // Settled with no words, what runs alongside becomes the run's result, where it was — its
+      // rows under the now line — easing from its height. With words, the result follows them.
+      if (result !== null && answer === null) {
         rows.push({
           kind: "outcome",
           id: result.key,
@@ -4018,7 +4005,7 @@ export function deriveMessagesTimelineRows(input: {
     // from where what ran alongside it stood.
     const pages = turnPages(turn);
     const foldsFrom: FoldsFrom | undefined =
-      result !== null || pages.length > 0 || (turn.live && !answeredAlone)
+      (result !== null && answer === null) || pages.length > 0 || (turn.live && !answeredAlone)
         ? undefined
         : {
             turnKey: turn.key,
@@ -4055,6 +4042,7 @@ export function deriveMessagesTimelineRows(input: {
         showAssistantMeta: !answer.message.streaming,
         ...(foldsFrom === undefined ? {} : { foldsFrom }),
         ...(outcome === null || outcome.change === null ? {} : { change: outcome.change }),
+        ...(result === null ? {} : { report: result }),
       });
     }
     // A change HQ refused to open is said once, under the answer, in HQ's words: the Mate's
@@ -4065,7 +4053,10 @@ export function deriveMessagesTimelineRows(input: {
         kind: "event",
         id: `refused:${entry.id}`,
         createdAt: entry.createdAt,
-        event: { type: "failed", words: entry.operation.changeRefused },
+        event: {
+          type: "failed",
+          words: `Didn't open the change: ${entry.operation.changeRefused}`,
+        },
       });
     }
     // What it asked the person for follows its words: the person answers it there.
@@ -4256,8 +4247,6 @@ export function deriveMessagesTimelineRows(input: {
     emitTurn(turn);
   }
 
-  // Where the conversation's own rows end and what stands under its last turn begins.
-  let emittedEnd = rows.length;
   // Work that outlived its run is that run's card's to say, waiting on it; only work no run waits
   // on stands at the bottom on its own. An engine Mate's cards are done once their runs are: what
   // they left running stands at the bottom, under the last answer, until the turn it is due opens
@@ -4358,17 +4347,7 @@ export function deriveMessagesTimelineRows(input: {
     for (const [at, [start, end]] of cardRanges.entries()) {
       cardRanges[at] = [start - before(start), end - before(end)];
     }
-    emittedEnd -= before(emittedEnd);
     for (const index of [...drops].toSorted((a, b) => b - a)) rows.splice(index, 1);
-  }
-  // Each task's chapter ends where the next task's heading begins, or where the conversation's own
-  // rows end: its end line stands there once the task has ended (`TaskChapterEnd`).
-  const ends = taskChapterEnds(rows, emittedEnd);
-  for (const { at, row } of ends.toReversed()) {
-    rows.splice(at, 0, row);
-    for (const [index, [start, end]] of cardRanges.entries()) {
-      cardRanges[index] = [start >= at ? start + 1 : start, end > at ? end + 1 : end];
-    }
   }
   const cards = new Map<number, CardSlice>();
   const whole = new Set<number>();
@@ -4393,8 +4372,14 @@ export function deriveMessagesTimelineRows(input: {
     }
   }
   if (cache !== undefined) forgetUnused(cache);
+  let inChapter = false;
   return rows.map((row, index) => {
     const card = cards.get(index);
+    if (row.kind === "task-ask") inChapter = true;
+    const chapter =
+      inChapter && (row.kind === "outcome" || (row.kind === "message" && row.report !== undefined))
+        ? { inChapter: true as const }
+        : {};
     // A card's edge is not a row of the conversation: the row after it keeps
     // the room it kept after the card's last row.
     const previous = rows[index - 1]?.kind === "card-end" ? rows[index - 2] : rows[index - 1];
@@ -4404,6 +4389,7 @@ export function deriveMessagesTimelineRows(input: {
     if (isMateProse(row) && next !== undefined && isMateProse(next) && row.kind === "message") {
       return {
         ...row,
+        ...chapter,
         showAssistantMeta: false,
         gap: rowGap(previous, row),
         ...(card === undefined ? {} : { card }),
@@ -4413,6 +4399,7 @@ export function deriveMessagesTimelineRows(input: {
     }
     return {
       ...row,
+      ...chapter,
       gap: row.kind === "card-end" ? "none" : rowGap(previous, row),
       ...(card === undefined ? {} : { card }),
       ...(whole.has(index) ? { cardWhole: true as const } : {}),
@@ -4502,7 +4489,9 @@ function isRowUnchanged(a: MessagesTimelineRow, b: MessagesTimelineRow): boolean
         a.showAssistantMeta === bm.showAssistantMeta &&
         sameFold(a.foldsFrom, bm.foldsFrom) &&
         a.change?.repository === bm.change?.repository &&
-        a.change?.number === bm.change?.number
+        a.change?.number === bm.change?.number &&
+        sameValue(a.report, bm.report) &&
+        a.inChapter === bm.inChapter
       );
     }
     case "record": {

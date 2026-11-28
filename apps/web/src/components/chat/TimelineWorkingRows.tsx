@@ -7,6 +7,7 @@ import { easeRooms, type Rooms } from "./runRoom";
 import type { CarriedRow } from "./stepHeight";
 import { TimelineRowCtx, TimelineWorkingCtx } from "./timelineContext";
 import type { MessagesTimelineRow as TimelineRow } from "./MessagesTimeline.logic";
+import type { OutcomeModel } from "./conversation.logic";
 
 /**
  * Turns whose Mate at work this page watched live: their report arrives as
@@ -152,7 +153,40 @@ export function OutcomeTimelineRow({ row }: { row: Extract<TimelineRow, { kind: 
     // hairline, then its rows in the card's grid; nothing at all when the run
     // left none.
     <div ref={markerRef} className={RUN_BAND}>
-      <TurnReport onOpenImage={ctx.onImageExpand} outcome={row.outcome} settling={settling} />
+      <TurnReport
+        changeOnHeading={row.inChapter === true}
+        onOpenImage={ctx.onImageExpand}
+        outcome={row.outcome}
+        settling={settling}
+      />
+    </div>
+  );
+}
+
+/**
+ * What a run left, under its answer's words: on the conversation's lead column (its marks on the
+ * faces' axis, its words on theirs), rising once where the person watched the run end.
+ */
+export function AnswerReport({
+  outcome,
+  changeOnHeading,
+  wordsShowPictures,
+}: {
+  readonly outcome: OutcomeModel;
+  readonly changeOnHeading: boolean;
+  readonly wordsShowPictures: boolean;
+}) {
+  const ctx = use(TimelineRowCtx);
+  const [settling] = useState(() => watchedTurnKeys.delete(outcome.turnKey));
+  return (
+    <div className="-ms-9 mt-2.5" data-answer-report="">
+      <TurnReport
+        changeOnHeading={changeOnHeading}
+        onOpenImage={ctx.onImageExpand}
+        outcome={outcome}
+        settling={settling}
+        wordsShowPictures={wordsShowPictures}
+      />
     </div>
   );
 }
