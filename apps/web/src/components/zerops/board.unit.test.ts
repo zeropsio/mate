@@ -56,6 +56,7 @@ const taken = task({
   source: put,
   taker: ivo,
   takenAt: "2026-11-27T10:00:00Z",
+  startedAt: "2026-11-27T10:00:00Z",
 });
 const linked = task({
   id: "2",
@@ -505,5 +506,24 @@ it("MN160: A task a person took while their Mate was on another says Next, quiet
     cardReached: { words: "In progress", tone: "working" },
     review: { words: "Up for review", tone: "review" },
     merged: { words: "Merged", tone: "finished" },
+  });
+});
+
+// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | return nextOnItsMate(task) ? NEXT_WORDS : takenWords(holder); → return takenWords(holder);
+it("MN+1: The line under the row of a task a person took says Next in place of who took it while HQ has heard no start of it, as its panel's head does, and who took it once its brief reached their Mate; breaks: the Board's row reads as taken and under way while the panel beside it says Next", () => {
+  const line = (startedAt: string | null) => {
+    const [row] = boardOf([{ ...taken, startedAt }], NOW, {
+      viewerId: "u-ivo",
+      mateName: (projectId) => ({ "p-fern": "Fern" })[projectId],
+    }).lanes.progress;
+    return row === undefined
+      ? null
+      : rowMeta(row, IDLE, null, true).parts.map((part) =>
+          part.kind === "words" ? part.words : part.kind,
+        );
+  };
+  expect({ waiting: line(null), reached: line("2026-11-27T10:01:00Z") }).toEqual({
+    waiting: ["origin", "Next", "Fern · 2h"],
+    reached: ["origin", "Taken by you", "Fern · 2h"],
   });
 });

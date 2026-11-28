@@ -410,10 +410,14 @@ const whoWords = (name: string | null, time: string): string =>
 const takenWords = (holder: BoardHolder | null): string =>
   holder?.kind === "person" ? `Taken by ${holder.name}` : TASK_STATUS_WORDS.taken;
 
+/** What a taken task its Mate has not started says (`nextOnItsMate`), wherever it is drawn. */
+const NEXT_WORDS = "Next";
+
 /**
  * A row's state in words, where its lane does not already say it: a pool task's start or stop, who
- * took it; whom a person's put asks; how an ended task ended. A working pool task says nothing (its
- * face does), nor a queued, waiting or up-for-review one beyond its lane.
+ * took it, or Next while its Mate has not started it (`nextOnItsMate`), as its panel's head says;
+ * whom a person's put asks; how an ended task ended. A working pool task says nothing (its face
+ * does), nor a queued, waiting or up-for-review one beyond its lane.
  */
 function stateOf(
   status: TaskStatus,
@@ -423,7 +427,7 @@ function stateOf(
 ): string | null {
   switch (status) {
     case "taken":
-      return takenWords(holder);
+      return nextOnItsMate(task) ? NEXT_WORDS : takenWords(holder);
     case "starting":
     case "stopping":
       return TASK_STATUS_WORDS[status];
@@ -696,7 +700,7 @@ export function laneState(
 ): { readonly words: string; readonly tone: TaskTone } {
   if (lane === "done" || status === "stopping")
     return { words: TASK_STATUS_WORDS[status], tone: taskStatusTone(status) };
-  if (lane === "progress" && briefQueued) return { words: "Next", tone: "quiet" };
+  if (lane === "progress" && briefQueued) return { words: NEXT_WORDS, tone: "quiet" };
   return { words: LANE_NAME[lane], tone: LANE_TONE[lane] };
 }
 
