@@ -184,3 +184,7 @@ next: ZV226
 - ZV222 — A taken task one of its Mate's conversations carries is not stranded, and one none of them carries is; breaks: a task whose conversation opened still offers to open it again, or a Take whose conversation never opened offers no way to open it
 - ZV223 — A Take sends its brief into the Mate's main conversation where its server takes a brief into a conversation under way, and opens a new conversation for the task on an older server or for a Mate with no conversation yet; breaks: every Take strands on a Mate not yet updated, whose engine refuses a brief into its main conversation
 - ZV225 — A Take sends its task's brief into its Mate's main conversation itself, as a turn of that conversation's own model and modes that carries the task; breaks: a brief taken while the Mate works is steered into the turn under way, or never names its task there, so the task stands stranded on the Board
+- ZV+1 — Each standing takes its phrase key from HQ's reason and note, with the private Draft first when HQ answers both sides so a ready Draft keeps its phrase
+- ZV+2 — Working, settled and unknown standings have no tone so a dropped change leaves the strip, and a missing HQ answer yields no row
+- ZV+3 — The row keeps the exact presses in the order HQ offers them so Drop stays after the offered action
+- ZV+4 — A visible standing counts in Waiting on you only when HQ says it waits on this reader, so two mergers can see the same presses and different counts
