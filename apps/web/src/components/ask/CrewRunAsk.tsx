@@ -239,7 +239,6 @@ export function CrewRunAskCardView({
               ? { label: "Start the crew…", disabled: onStart === null, onPress: () => onStart?.() }
               : null
           }
-          note={live && lock !== null ? crewLockWords(lock) : undefined}
           state={state}
         />
       }
@@ -291,6 +290,7 @@ export function CrewRunAskCardView({
           </div>
         ) : undefined
       }
+      note={live && lock !== null ? crewLockWords(lock) : undefined}
       kind="crew"
       label="Crew run"
       state={state.kind}

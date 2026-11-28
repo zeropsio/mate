@@ -55,10 +55,10 @@ export function PersonaAsk(props: MatePersonaAskView) {
             onPress: props.onChoose,
             disabled: picked === undefined,
           }}
-          note={`Or just write to ${props.mateName}: it works its own way until you pick.`}
           state={state}
         />
       }
+      note={`Or just write to ${props.mateName}: it works its own way until you pick.`}
       kind="persona"
       state={state.kind}
       title={`Choose how ${props.mateName} works with you`}

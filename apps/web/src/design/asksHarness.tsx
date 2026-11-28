@@ -145,6 +145,7 @@ function Card(props: {
   readonly why: string;
   readonly state: AskState;
   readonly footer: Omit<AskFooterProps, "state" | "density">;
+  readonly note?: string;
   readonly children?: ReactNode;
 }) {
   return (
@@ -161,7 +162,7 @@ function Card(props: {
         />
       }
       kind={props.id}
-      note={props.footer.note}
+      note={props.note}
       onShowInConversation={props.density === "compact" ? () => undefined : undefined}
       state={props.state.kind}
       title={props.title}
@@ -734,11 +735,11 @@ function Reveal({ density }: { readonly density: AskDensity }) {
       name="Reveal"
     >
       <Card
+        note="Only on your screen"
         density={density}
         footer={{
           main: { label: "Reveal production value", onPress: () => setState("confirm") },
           onNotNow: NOTHING,
-          note: "Only on your screen",
           action:
             state === "revealed"
               ? quiet(density, "Hide", "ghost")

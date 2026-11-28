@@ -233,7 +233,7 @@ export function CrewAskCardView({
                   <Button
                     key={agent.agentId}
                     onClick={() => onSignIn?.(agent.agentId)}
-                    size="md"
+                    size="sm"
                     variant="secondary"
                   >
                     {`Sign in to ${agent.name}…`}
@@ -251,9 +251,6 @@ export function CrewAskCardView({
                   onPress: () => onSetUp(crewAskSeats(ask, providers, availability, places)),
                 }
               : null
-          }
-          note={
-            live && signIns.length === 0 ? "You can change anyone before it starts." : undefined
           }
           state={state}
         />
@@ -318,6 +315,7 @@ export function CrewAskCardView({
           </div>
         ) : undefined
       }
+      note={live && signIns.length === 0 ? "You can change anyone before it starts." : undefined}
       kind="crew"
       label="New crew"
       state={state.kind}

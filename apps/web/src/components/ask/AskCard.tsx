@@ -72,19 +72,22 @@ interface AskCardProps {
   readonly onShowInConversation?: (() => void) | undefined;
   /**
    * One quiet line under the title ("Goes to the vault, not the chat"): compact, in place of the
-   * why; in the conversation, under what the press needs.
+   * why; in the conversation, under what the press needs while it waits.
    */
   readonly note?: ReactNode;
   /** In the conversation: its kind's words where the kind's own do not fit ("Crew run"). */
-  readonly label?: string;
+  readonly label?: string | undefined;
   /**
    * In the conversation, once told: what it asked about, before what became of it ("Test account
    * e-mail · In Flo's vault"), for a kind whose words do not name it.
    */
-  readonly subject?: string;
+  readonly subject?: string | undefined;
   /** In the conversation: what explains it, folded behind Details while it waits. */
-  readonly details?: ReactNode;
-  /** What the press needs: in the conversation drawn only while the ask wants someone. */
+  readonly details?: ReactNode | undefined;
+  /**
+   * What the press needs, under the card while it wants someone; once told, what it became, where a
+   * kind follows it on (the task a Board put made), under its line.
+   */
   readonly children?: ReactNode;
   readonly footer: ReactNode;
 }
@@ -185,20 +188,22 @@ function ConversationAskCard(props: AskCardProps) {
   const [detailsOpen, setDetailsOpen] = useState(false);
 
   if (standing === "told") {
-    return (
+    // Put off, the line names what was put off, for a kind that names no subject of its own.
+    const subject = props.subject ?? (props.state === "notNow" ? title : undefined);
+    const line = (
       <Text
-        {...marks}
+        {...(body === undefined ? marks : {})}
         className="flex min-h-7 min-w-0 items-center"
-        ref={cardRef}
+        ref={body === undefined ? cardRef : undefined}
         render={<div />}
         variant="remark"
       >
         <LineMark>
           <Icon aria-hidden="true" className="size-3.5" />
         </LineMark>
-        {props.subject === undefined ? null : (
+        {subject === undefined ? null : (
           <>
-            <span className="shrink-0 text-foreground">{props.subject}</span>
+            <span className="min-w-0 shrink truncate text-foreground">{subject}</span>
             <span aria-hidden="true" className="px-1.5">
               ·
             </span>
@@ -206,6 +211,15 @@ function ConversationAskCard(props: AskCardProps) {
         )}
         <div className="min-w-0 flex-1">{props.footer}</div>
       </Text>
+    );
+    // What it became, where a kind follows it on (the task a Board put made): under its line.
+    return body === undefined ? (
+      line
+    ) : (
+      <div {...marks} className="grid min-w-0 gap-1" ref={cardRef}>
+        {line}
+        <div className="grid min-w-0 gap-2 ps-5 empty:hidden">{body}</div>
+      </div>
     );
   }
 
@@ -235,9 +249,14 @@ function ConversationAskCard(props: AskCardProps) {
                 </>
               )}
             </Text>
-            <Text render={<p />} truncate variant="headline">
-              {title}
-            </Text>
+            <Tooltip>
+              <TooltipTrigger render={<Text render={<p />} truncate variant="headline" />}>
+                {title}
+              </TooltipTrigger>
+              <TooltipPopup className="max-w-sm" side="top">
+                {title}
+              </TooltipPopup>
+            </Tooltip>
             {why === null || why === undefined ? null : (
               // One line; the whole of it on hover, where it is cut.
               <Tooltip>
@@ -255,8 +274,8 @@ function ConversationAskCard(props: AskCardProps) {
           {asking ? <div className="flex min-w-0 justify-end">{props.footer}</div> : null}
         </div>
         {asking ? null : props.footer}
-        {asking && body !== undefined ? <div className="grid min-w-0 gap-2">{body}</div> : null}
-        {asking && body !== undefined && props.note !== undefined ? (
+        {body === undefined ? null : <div className="grid min-w-0 gap-2 empty:hidden">{body}</div>}
+        {asking && props.note !== undefined ? (
           <Text render={<p />} variant="note">
             {props.note}
           </Text>
@@ -371,8 +390,6 @@ export interface AskFooterProps {
   readonly onNotNow?: (() => void) | undefined;
   /** More presses between the main one and Not now: "Only Juno". */
   readonly also?: ReactNode;
-  /** A quiet note after the presses while it waits: "Goes to the vault, not the chat". */
-  readonly note?: ReactNode;
   /** The one press beside a line: Try again, Ask Petr, Open it again, Hide. */
   readonly action?: ReactNode;
 }

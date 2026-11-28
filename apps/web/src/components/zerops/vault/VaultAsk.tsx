@@ -170,7 +170,6 @@ export function VaultAsk(props: VaultAskProps) {
               ? null
               : { label: mainLabel ?? view.main.label, onPress: press, disabled: !canPress }
           }
-          note={note}
           onNotNow={props.onNotNow}
           state={view.state}
         />
