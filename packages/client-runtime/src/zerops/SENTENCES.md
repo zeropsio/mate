@@ -177,7 +177,6 @@ next: ZV226
 - ZV215 — A change's Draft carries the state zcp last wrote for its copy, and a state this build does not know draws as none; breaks: a person sees a stopped, failed or lost Draft as if it ran
 - ZV216 — An Add that came back unadded says why in words for every reason HQ gives, and a reason this build does not know reads as not added, never as HQ's code; breaks: the person reads a raw code such as github_main_diverged
 - ZV217 — The change a call hands the person is the one zcp's answer to its open-change or describe-change names, by the repository its address names and the number it answers, and none for its close-change, an unfinished or failed call, or another tool's; breaks: a finishing message's Open draft opens a closed change, or another change than the one its turn handed over
-- ZV218 — Of several drafts, each line goes by its title, and one HQ is adding says what its addition does in place of it; breaks: the line over the composer names the change by its number with only Adding after it
 - ZV219 — A conversation's own changes are each one its runs pushed or a finished zcp handover named, though no message links it, and never one a call is still opening or closes; breaks: after Add to your app the conversation draws no row saying the app has the change
 - ZV220 — Your app names a version only when its commit matches the head or merge commit of the Mate's own added change in that stage's repository. An unmatched commit leaves the line blank. Without a commit the newest-merge rule still applies; breaks: a merge-commit deploy loses its change title or a Review build loses its added line
 - ZV221 — A task the reader took for their Mate is stranded, offering to send its brief again, only where that Mate's conversations are read whole here from a server that names each one's taken task; breaks: a Mate on an older server, or one whose rows are still arriving, offers a second conversation for every task it took
@@ -188,3 +187,6 @@ next: ZV226
 - ZV+2 — Working, settled and unknown standings have no tone so a dropped change leaves the strip, and a missing HQ answer yields no row
 - ZV+3 — The row keeps the exact presses in the order HQ offers them so Drop stays after the offered action
 - ZV+4 — A visible standing counts in Waiting on you only when HQ says it waits on this reader, so two mergers can see the same presses and different counts
+- ZV+5 — The composer shows HQ's visible standing for each change and clears the strip when HQ gives no standing; breaks: a working draft or last account's row stays on screen
+- ZV+6 — A ready draft keeps its Review while the same Mate writes another branch; breaks: the ready draft vanishes until its Mate rests
+- ZV+7 — Theo's two drafts keep their own buttons and Review all appears only once both ask; breaks: one draft waiting for a stage produces Review all
