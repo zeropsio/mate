@@ -30,7 +30,7 @@ import {
 } from "@t3tools/client-runtime/zerops";
 import { usePutLiveStanding } from "~/zerops/putLive";
 import { putLiveMark } from "~/zerops/putLive.logic";
-import { useOpenReview, useReviewShown } from "~/zerops/review";
+import { useOpenReview } from "~/zerops/review";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
@@ -44,6 +44,7 @@ import { FACE_PALE } from "./menuFace";
 import { REVIEW_ALL_LABEL, type QueuedTarget } from "~/zerops/reviewQueue.logic";
 import { MateFace } from "./primitives";
 import { ownerMark } from "./SidebarMateRow.logic";
+import { MateStandingList } from "./ZeropsNextStepBanner";
 import {
   releaseCount,
   releaseTagTip,
@@ -53,6 +54,7 @@ import {
   reviewPopoverTitle,
   reviewTagOf,
   reviewTogether,
+  type MateHeaderReview,
   type ProjectReviewItem,
   type ReleaseWaiting,
   type ReviewTagRead,
@@ -227,36 +229,83 @@ export function ProjectReviewTags({
   );
 }
 
-/**
- * A Mate's conversation's app-bar Review, a normal Mate's and an automated Mate's task
- * conversation alike — the door that stays while the composer's strip can be put away: its
- * changes to review, then what waits for production, together (the owner, 2026-10-12: "it's
- * pretty important after all … maybe placed on the left"). Held in place, unseen, while a review
- * stands open over it, so a merge pressed there never slides the line under the sheet.
- */
+/** A Mate's review door and its application's existing release door. */
 export function HeaderReviewDoor({
+  groupId,
   review,
-  held,
+  release,
 }: {
-  readonly review: Parameters<typeof ProjectReviewTags>[0];
-  readonly held: boolean;
+  readonly groupId: string;
+  readonly review: MateHeaderReview | undefined;
+  readonly release?: ReleaseWaiting | undefined;
 }): ReactNode {
-  const reviewShown = useReviewShown();
+  if (review === undefined && release === undefined) return null;
   return (
-    <span
-      aria-hidden={held || undefined}
-      className={
-        held
-          ? "ms-3 me-3.5 inline-flex flex-none items-center invisible"
-          : "ms-3 me-3.5 inline-flex flex-none items-center"
-      }
-      data-chat-header-review=""
-      inert={held}
-    >
-      {/* Under an open review a merge pressed there changes its word: its seat is held as wide as
-          the widest word it may take meanwhile, so nothing beside it moves. */}
-      <ProjectReviewTags {...review} reserve={reviewShown} />
+    <span className="ms-3 me-3.5 inline-flex flex-none items-center" data-chat-header-review="">
+      <span className={TAGS} onClick={stopPress} onKeyDown={stopKeys} onPointerDown={stopPress}>
+        {review === undefined ? null : <MateReviewTag groupId={groupId} review={review} />}
+        {release === undefined ? null : (
+          <ReleaseTag groupId={groupId} phase="rest" release={release} />
+        )}
+      </span>
     </span>
+  );
+}
+
+function MateReviewTag({
+  groupId,
+  review,
+}: {
+  readonly groupId: string;
+  readonly review: MateHeaderReview;
+}) {
+  const openReview = useOpenReview();
+  const [open, setOpen] = useState(false);
+  const button = useRef<HTMLButtonElement>(null);
+  const target = (row: MateHeaderReview["rows"][number]) => ({
+    kind: "change" as const,
+    groupId,
+    repository: row.repository,
+    number: row.number,
+  });
+  const [first] = review.rows;
+  const several = review.rows.length > 1;
+  if (open && !several) setOpen(false);
+  const press = (
+    <Button
+      aria-label={review.label}
+      className={TAG_PRESS}
+      data-menu-tag=""
+      data-quiet={review.quiet ? "" : undefined}
+      data-zerops-changes={review.rows.map(changeRowKey).join(" ")}
+      data-zerops-surface="sidebar-project-review"
+      onClick={
+        several || first === undefined
+          ? undefined
+          : (event) => openReview(target(first), { from: event.currentTarget })
+      }
+      ref={button}
+      variant="bare"
+    >
+      <span className={TAG}>
+        <ReviewFace busy={false} count={review.count} word={review.word} />
+      </span>
+    </Button>
+  );
+  if (!several) return press;
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger render={press} />
+      <PopoverPopup align="end" aria-label={review.label} padding="compact" width="xl">
+        <MateStandingList
+          rows={review.rows}
+          onOpen={(row, from) => {
+            setOpen(false);
+            openReview(target(row), { from: button.current ?? from });
+          }}
+        />
+      </PopoverPopup>
+    </Popover>
   );
 }
 

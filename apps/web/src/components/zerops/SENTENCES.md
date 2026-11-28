@@ -164,3 +164,5 @@ next: MN177
 - MN169 — A Mate's row read off the thread its page follows names a task's brief the same way, by its title after the Board's mark and nobody's name, and another Mate's message by that Mate alone; breaks: on the conversation's own page the row reads "You: <task>"
 - MN175 — Git's overview uses the tab and filter from its address and says when they leave no rows; breaks: opening Kept code from a saved address shows All projects, or a filter hides every row silently
 - MN176 — An invalid Git tab clears the search like the other invalid Git fields, and repository search stays separate from the overview filter; breaks: an invalid tab leaves Git filtered, or a repository search becomes an overview filter
+- MN+1 — The chat pill counts all and only the rows HQ says ask this reader and lists them in strip order; breaks: a quiet merger's Review adds to the pill count
+- MN+2 — A colleague's strip and pill list accepted changes without surfacing private drafts; breaks: newer work draws a draft row for a colleague
