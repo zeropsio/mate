@@ -1,4 +1,4 @@
-next: MN162
+next: MN163
 
 - MN111 — a finished deletion lands where what stays lives: kept code in Git, a project with a Zerops part on its page, or the projects when nothing stays; breaks: the person sees a fresh deletion form for what they kept.
 - MN112 — an unreadable Stage keeps the project in the menu, as does an unreadable Production, and an environment named by both its placement and its details is shown once; breaks: the page says a project is gone while a Stage or Production stays.
@@ -150,3 +150,4 @@ next: MN162
 - MN159 — A refused chat link that still holds its code offers another attempt, and a link HQ may have taken offers none; breaks: a person retries a code HQ already spent, or cannot retry a refusal.
 - MN160 — A task a person took while their Mate was on another says Next, quietly, while its brief waits in the Mate's conversation behind that turn, and In progress once its brief reached the Mate; a task under review or ended says its own lane whatever its brief; breaks: a task its Mate has not started reads as under way, beside the task it really is on
 - MN161 — The bar over a conversation names no task while any task card is in view, even in part; otherwise the task of the nearest card above the view, and none where no card stands above it, never a card below the view; breaks: the bar at the conversation's top names a task whose card is further down, or a later task names the stretch of an earlier one
+- MN162 — Sites shows the version the Mate's envelope names for its stage; breaks: the row is blank though the stage runs a known change

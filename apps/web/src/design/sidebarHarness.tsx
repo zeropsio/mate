@@ -1069,10 +1069,38 @@ const COMING_VIEWER: ZeropsSessionValue | null = !COMING_SET
       },
     } as unknown as ZeropsSessionValue);
 
-/**
- * Which fixtures the menu draws: the hostile set, or with `?set=plan` the pass
- * 16 plan's own six projects (`sidebarPlanFixtures.ts`), to put beside its mock.
- */
+function stageComingSet() {
+  const harbor = group("harbor", "Harbor");
+  const stage = candidate("harbor-stage", "stage", harbor.stop("stage"), { container: false });
+  return {
+    candidates: [
+      candidate("harbor-juno", "Juno", harbor.mate()),
+      {
+        ...stage,
+        project: { ...stage.project, status: "CREATING" },
+        services: { hostnames: [], statuses: [] },
+      },
+    ],
+    activity: new Map<string, ZeropsAgentActivity>(),
+    flows: new Map<string, SidebarProjectFlow>([
+      [
+        "harbor",
+        {
+          pullRequests: [],
+          environments: new Map([
+            ["harbor-stage", environment({ projectId: "harbor-stage", tone: "pending" })],
+          ]),
+          releaseOffered: false,
+        },
+      ],
+    ]),
+    owners: new Map<string, ZeropsMateOwner>(),
+    active: "harbor-juno",
+    collapsed: [],
+  };
+}
+
+/** Which set of fixtures the menu draws. */
 const FIXTURES = COMING_SET
   ? {
       candidates: comingMenu(COMING_PHASE).candidates,
@@ -1106,14 +1134,16 @@ const FIXTURES = COMING_SET
         active: PLAN_ACTIVE,
         collapsed: PLAN_COLLAPSED,
       }
-    : {
-        candidates: CANDIDATES,
-        activity: ACTIVITY,
-        flows: FLOWS,
-        owners: OWNERS,
-        active: "links-enzo",
-        collapsed: [],
-      };
+    : new URLSearchParams(location.search).get("state") === "stage-coming"
+      ? stageComingSet()
+      : {
+          candidates: CANDIDATES,
+          activity: ACTIVITY,
+          flows: FLOWS,
+          owners: OWNERS,
+          active: "links-enzo",
+          collapsed: [],
+        };
 
 const activityOfCandidate = (item: CandidateRow) => FIXTURES.activity.get(item.project.id);
 
