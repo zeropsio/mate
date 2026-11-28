@@ -86,7 +86,7 @@ function RunTicker({ status }: { readonly status: RunStatus }) {
   return (
     <span
       ref={ref}
-      className="text-body leading-5 tabular-nums text-foreground in-data-run-now-meta:text-inherit"
+      className="text-line leading-5 tabular-nums text-foreground in-data-run-now-meta:text-inherit"
       data-work-line-clock
     >
       {read()}
@@ -484,7 +484,7 @@ export function NowLine({
           </span>
         )}
         {head !== undefined && status.live ? (
-          <span className="text-body tabular-nums text-muted-foreground" data-run-now-meta="">
+          <span className="text-line tabular-nums text-muted-foreground" data-run-now-meta="">
             {" · "}
             {/* Waiting for the reset, it says when it goes on where its clock stood (B5). */}
             {status.paused === undefined ? (

@@ -53,7 +53,8 @@ export function SpeakerTurn({
       <span className="flex h-5 items-center justify-center" aria-hidden="true">
         {face}
       </span>
-      <div className="relative w-fit max-w-full min-w-0 text-body leading-5">
+      {/* The name line is meta, at its 13 px: the words under it, at 14 px, are what is said. */}
+      <div className="relative w-fit max-w-full min-w-0 text-line leading-5">
         {/* Its words folded, the whole name line is their press; its words stand over it. */}
         {toggle === undefined ? null : (
           <Button
@@ -89,7 +90,7 @@ export function SpeakerTurn({
         </p>
       </div>
       {children === undefined || !open ? null : (
-        <div className="col-start-2 min-w-0 pt-1.5">{children}</div>
+        <div className="col-start-2 min-w-0 pt-2.5">{children}</div>
       )}
     </article>
   );

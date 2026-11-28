@@ -62,7 +62,7 @@ export function CrewReportView({
     // words under it on the speakers' edge.
     <article className={LEAD_ROW} data-conversation-event="crew-report">
       <CrewFaces faces={faces} />
-      <div className="flex min-w-0 items-center gap-2 text-body leading-5">
+      <div className="flex min-w-0 items-center gap-2 text-line leading-5">
         <span className="min-w-0 truncate">
           <span className="font-medium text-foreground">The crew</span>
           <span aria-label="to" className="mx-1 text-muted-foreground">
@@ -78,7 +78,7 @@ export function CrewReportView({
           </Text>
         )}
       </div>
-      <p className="col-start-2 min-w-0 pt-1.5 text-prose text-pretty text-foreground">{text}</p>
+      <p className="col-start-2 min-w-0 pt-2.5 text-prose text-pretty text-foreground">{text}</p>
     </article>
   );
 }

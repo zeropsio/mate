@@ -92,8 +92,11 @@ export const RUN_LINE_BARE = "border-x border-t border-transparent px-3.75 pt-3.
 export const RUN_NOW_LINE =
   "grid grid-cols-[28px_minmax(0,1fr)_auto] items-center gap-x-2 mt-4 border-t border-rule pt-5 pe-3.5 pb-1 [&:nth-child(1_of_:not([hidden]))]:mt-0 [&:nth-child(1_of_:not([hidden]))]:border-t-0 [&:nth-child(1_of_:not([hidden]))]:pt-1 [[data-folding]+&]:mt-0 [[data-folding]+&]:border-t-0 [[data-folding]+&]:pt-1";
 
-/** The line's words, in its flexible column, so the clock never moves for them. */
-export const RUN_NOW_WORDS = "relative min-w-0 text-body leading-5";
+/**
+ * The line's words, in its flexible column, so the clock never moves for them: meta, at 13 px, so
+ * the words a Mate says under its name line, at 14 px, lead.
+ */
+export const RUN_NOW_WORDS = "relative min-w-0 text-line leading-5";
 
 /** One line: the step, and after it what it runs and for how long. */
 export const RUN_NOW_HEAD = "block min-w-0 truncate";
