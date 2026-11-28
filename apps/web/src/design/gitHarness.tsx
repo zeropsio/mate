@@ -1,5 +1,5 @@
 /** The Git overview and project code, using the real components over literal reads. */
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
   codeStandingOffers,
@@ -17,6 +17,7 @@ import { Page } from "~/components/ui/page";
 import { ProjectCode, ProjectCodeGone, ZeropsGitOverview } from "~/components/zerops/ZeropsGitPage";
 import { KeptCodeLine } from "~/components/zerops/KeptGitQuestions";
 import type { GitPageState } from "~/components/zerops/ZeropsGitPage.logic";
+import type { GitSearch } from "~/routes/git";
 import "../index.css";
 
 const params = new URLSearchParams(location.search);
@@ -205,6 +206,7 @@ const repositoryHref = (appId: string, name: string, view?: "changes") =>
   `/git?${new URLSearchParams({ appId, repo: name, ...(view === undefined ? {} : { view }) })}`;
 
 function Harness() {
+  const [search, setSearch] = useState<GitSearch>({});
   useEffect(() => {
     if (stateName === "open-changes" || stateName === "kept-tab") {
       const label = stateName === "open-changes" ? "Open changes" : "Kept code";
@@ -281,6 +283,8 @@ function Harness() {
     ) : (
       <ZeropsGitOverview
         state={state}
+        search={search}
+        onSearchChange={setSearch}
         standingOf={standingOf}
         chiefByApp={chiefByApp}
         questions={asking ? [question] : []}

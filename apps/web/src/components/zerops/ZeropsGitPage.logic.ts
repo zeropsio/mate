@@ -8,11 +8,15 @@
  */
 import {
   gitOverview,
+  gitOverviewGroups,
+  gitOverviewView,
+  type CodeStanding,
   type FlowPullRequest,
   type GitOverviewApp,
   type GitRepositoryFacts,
 } from "@t3tools/client-runtime/zerops";
 import { hqRefusalWords } from "@t3tools/client-runtime/zerops/hq";
+import type { GitSearch } from "~/routes/git";
 import { githubName, hostWords } from "./gitMirror.logic";
 
 /** The remote or followed repository's host and path, if HQ has named one. */
@@ -55,6 +59,40 @@ export type GitPageState =
         readonly reason: string;
       }>;
     };
+
+export function gitPageOverview(
+  state: GitPageState,
+  search: GitSearch,
+  standingOf: (appId: string) => CodeStanding,
+  questions: ReadonlyArray<{ readonly appId: string; readonly appName: string }>,
+) {
+  const tab = search.tab ?? "all";
+  const filter = search.filter ?? "";
+  const overview = gitOverviewGroups(
+    state.kind === "read" ? state.apps : [],
+    standingOf,
+    questions,
+  );
+  const shown = gitOverviewView(overview, tab, filter, state.kind === "read" ? state.refusals : []);
+  const failure = state.kind === "refused" ? null : state.failure;
+  const reading =
+    (state.kind === "unread" && failure === null) ||
+    (state.kind === "read" && state.reading === true);
+  const nothing =
+    shown.waiting.length + shown.projects.length + shown.kept.length + shown.refusals.length === 0;
+  const needle = filter.trim();
+  let empty: "organization" | "filter" | "open" | "kept" | null = null;
+  if (nothing && !reading && failure === null && state.kind !== "refused") {
+    if (state.kind === "read" && overview.projects === 0 && shown.refusalCount === 0) {
+      empty = "organization";
+    } else if (needle !== "") {
+      empty = "filter";
+    } else if (tab !== "all") {
+      empty = tab;
+    }
+  }
+  return { tab, filter, needle, overview, shown, failure, reading, empty };
+}
 
 export function gitPageState(input: {
   readonly now?: number | undefined;
