@@ -325,7 +325,7 @@ it("PJ162: A crewmate's conversation names the person who cleared it on that lin
 });
 
 // witness: packages/client-runtime/src/data/projections/mateEngine.ts | return taken === null || taken < item.at ? item.at : taken; → return item.at;
-it("PJ+1: A task's brief stands in the story where its run took it, under the turn before's end, and nowhere while it waits; a person's own message stands where it was sent, steered or queued; breaks: a second task's brief is drawn inside the first task's run, or a message sent while the Mate works leaves the work it joined", () => {
+it("PJ167: A task's brief stands in the story where its run took it, under the turn before's end, and nowhere while it waits; a person's own message stands where it was sent, steered or queued; breaks: a second task's brief is drawn inside the first task's run, or a message sent while the Mate works leaves the work it joined", () => {
   const sent = 1_000;
   const brief = { taskId: "task-1" };
   const cases = [

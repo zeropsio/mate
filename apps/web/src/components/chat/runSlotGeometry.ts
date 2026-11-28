@@ -98,7 +98,8 @@ function verticalPadding(element: HTMLElement): number {
 export function placeSlot(list: HTMLOListElement | null): void {
   // Drawn outside a page (a test's renderer), it has no layout to read.
   if (typeof list?.querySelector !== "function") return;
-  const slotBox = list.parentElement;
+  // The working row itself, whatever wraps its list inside it (its words' padding).
+  const slotBox = list.closest<HTMLElement>("[data-run-slot]");
   const chat = slotBox?.parentElement ?? null;
   if (slotBox === null || chat === null) return;
   // Every box read before anything is written: a write between two reads
