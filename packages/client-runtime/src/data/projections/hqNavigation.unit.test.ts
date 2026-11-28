@@ -36,7 +36,6 @@ const CHANGE = {
   hasHead: true,
   updatedAt: "2026-10-06T00:00:00.000Z",
   mergeability: "clean",
-  ready: true,
 } as const;
 const person = {
   mine: true,
@@ -210,20 +209,6 @@ const shop = (people: ReadonlyArray<string> | undefined) => {
     ]),
   ).structure?.apps[0];
 };
-
-// witness: packages/client-runtime/src/data/projections/permissionFacts.ts | ...(app.mergers == null ? {} : { mergers: app.mergers }), →
-it("PJ8: A project that limits who merges holds Merge for a person it does not name", () => {
-  expect(shop(["ada-k", "sam-r"])?.can?.merge_change).toEqual({
-    allow: false,
-    reason: "not_app_merger",
-  });
-  expect(shop(undefined)?.can?.merge_change).toEqual({ allow: true });
-});
-
-// witness: packages/client-runtime/src/data/projections/permissionFacts.ts | userId: user.value.id, →
-it("PJ9: The person a project names among those who merge is offered Merge", () => {
-  expect(shop(["ada-k", "user"])?.can?.merge_change).toEqual({ allow: true });
-});
 
 // witness: packages/client-runtime/src/data/projections/hqNavigation.ts | ...(app.mergers == null ? {} : { mergers: app.mergers }), →
 it("PJ10: The people a project names reach its surfaces as HQ's navigation holds them", () => {

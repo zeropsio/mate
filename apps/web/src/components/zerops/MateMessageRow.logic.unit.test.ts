@@ -2,13 +2,13 @@ import { mateMessageNoticeHeading } from "@t3tools/contracts";
 import { expect, it } from "vite-plus/test";
 import { noticePersonSentence } from "./MateMessageRow.logic.ts";
 
-// witness: packages/contracts/src/mateMessage.ts | if (reviewBuild && github) → if (reviewBuild || github)
-it("MN116: A delivered check notice names which checks failed and that the Mate is fixing them, whether the change has a title or only a number; breaks: a Review build failure looks like a GitHub failure", () => {
+// witness: packages/contracts/src/mateMessage.ts | if (previewBuild && github) → if (previewBuild || github)
+it("MN116: A delivered check notice names which checks failed and that the Mate is fixing them, whether the change has a title or only a number; breaks: a Preview build failure looks like a GitHub failure", () => {
   const failures = [
     {
-      failed: ["review-build"],
-      named: 'Your app did not build with "Guestbook"',
-      numbered: 'Your app did not build with "#57"',
+      failed: ["preview-build"],
+      named: 'Preview build failed with "Guestbook"',
+      numbered: 'Preview build failed with "#57"',
     },
     {
       failed: ["github"],
@@ -16,9 +16,9 @@ it("MN116: A delivered check notice names which checks failed and that the Mate 
       numbered: "GitHub's checks failed on #57",
     },
     {
-      failed: ["review-build", "github"],
-      named: "Your app did not build, and GitHub's checks failed, on Guestbook",
-      numbered: "Your app did not build, and GitHub's checks failed, on #57",
+      failed: ["preview-build", "github"],
+      named: "Preview build failed, and GitHub's checks failed, on Guestbook",
+      numbered: "Preview build failed, and GitHub's checks failed, on #57",
     },
   ] as const;
   for (const failure of failures) {

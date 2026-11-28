@@ -56,7 +56,6 @@ import { Row } from "~/components/ui/row";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "~/components/ui/collapsible";
 import { Failure } from "~/components/ui/failure";
 import { Button, InlineButton } from "~/components/ui/button";
-import { useCopyToClipboard } from "~/hooks/useCopyToClipboard";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "~/components/ui/menu";
 import { Spinner } from "~/components/ui/spinner";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
@@ -182,10 +181,10 @@ export interface ZeropsReviewSurfaceProps {
   readonly code?: ReactNode;
   /** The line's last words, after the verdict's: "✓ checks passed". */
   readonly status?: ReactNode;
-  readonly verdict: ReviewVerdict;
+  readonly verdict: Omit<ReviewVerdict, "state"> & { readonly state: string };
   /** Whether the line says the verdict's title; a release ready to go says its own line only. */
   readonly verdictInLine?: boolean | undefined;
-  /** Whether the verdict's why is said under the line (`whySaid`). */
+  /** Whether the verdict's why is said under the line. */
   readonly whySaid?: boolean | undefined;
   /**
    * Facts said under the line, before the verdict's why: the Board task a change does, and one the
@@ -296,7 +295,6 @@ export function ZeropsReviewSurface({
   const Title = frame === "page" ? "h1" : "h2";
   const buttonsRow = useRef<HTMLDivElement | null>(null);
   const pressed = useHeldButtons(held, buttonsRow);
-  const { copyToClipboard, isCopied } = useCopyToClipboard({ target: "the refusal" });
   // Where the foot's words stood as the review opened: only what replaces them eases in.
   const [openedAt] = useState(noteKey);
   const [moved, setMoved] = useState(false);
@@ -307,12 +305,6 @@ export function ZeropsReviewSurface({
   // buttons keep their one row.
   const leadingFix = primary?.plain === true ? fix : undefined;
   const linkedFix = leadingFix === undefined ? fix : undefined;
-  const whyCopy =
-    whySaid && verdict.copyWhy === true ? (
-      <Button onClick={() => copyToClipboard(verdict.why)} size="sm" variant="link">
-        {isCopied ? "Copied" : "Copy"}
-      </Button>
-    ) : null;
   const softAsk = leadingFix === undefined ? ask : undefined;
   const line: Array<{ readonly key: string; readonly node: ReactNode }> = [];
   if (meta !== undefined && meta !== null) line.push({ key: "meta", node: meta });
@@ -446,14 +438,11 @@ export function ZeropsReviewSurface({
               {fix !== undefined || fixNote === undefined ? null : (
                 <AlertDescription>{fixNote}</AlertDescription>
               )}
-              {whyCopy === null && linkedFix === undefined ? null : (
+              {linkedFix === undefined ? null : (
                 <AlertAction>
-                  {whyCopy}
-                  {linkedFix === undefined ? null : (
-                    <Button onClick={linkedFix.onPress} size="sm" variant="link">
-                      {linkedFix.label}
-                    </Button>
-                  )}
+                  <Button onClick={linkedFix.onPress} size="sm" variant="link">
+                    {linkedFix.label}
+                  </Button>
                 </AlertAction>
               )}
             </Alert>
@@ -461,7 +450,6 @@ export function ZeropsReviewSurface({
             // All is well: the why is a quiet line under the title.
             <div className={WHY}>
               {whySaid ? <span>{verdict.why}</span> : null}
-              {whyCopy}
               {linkedFix === undefined ? null : (
                 <Button onClick={linkedFix.onPress} size="sm" variant="link">
                   {linkedFix.label}

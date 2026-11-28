@@ -12,7 +12,7 @@ import type { HqChange, RepoListEntry } from "@t3tools/shared/hqChanges";
 import type { RecipeTierResponse } from "@t3tools/shared/hqRecipe";
 import type { Release } from "@t3tools/shared/hqRelease";
 import type { HqGitReleasePreflight } from "@t3tools/shared/hqRelease";
-import type { HqGitAdoption, HqRemoteProbe } from "@t3tools/shared/hqChanges";
+import { isActiveChange, type HqGitAdoption, type HqRemoteProbe } from "@t3tools/shared/hqChanges";
 import type { HqDeliveryAnswer } from "@t3tools/shared/hqDeploys";
 
 import { hqAppDetailScope, type HqAppDetailValue } from "../families/hqAppDetail.ts";
@@ -38,6 +38,8 @@ export interface HqAppDetailRead extends Omit<ScopeFreshness, "complete"> {
   readonly releases: ReadonlyArray<Release> | undefined;
   readonly repos: ReadonlyArray<RepoListEntry> | undefined;
   readonly changes: ReadonlyArray<HqChange> | undefined;
+  /** Addresses of visible open records, including work that has no pushed head. */
+  readonly openChanges: ReadonlyArray<Pick<HqChange, "repo" | "number">> | undefined;
   /** What a release would put live now; absent where HQ does not say it (an older HQ). */
   readonly releaseChanges?: HqReleaseChanges | undefined;
   /** The commits a release carries outside changes; absent where HQ does not say it. */
@@ -124,6 +126,7 @@ export const hqAppDetail: Projection<HqAppKey, HqAppDetailRead> = {
       const value = tierOf(records.get(`recipe:${tier}`));
       if (value !== undefined) recipes[tier] = value;
     }
+    const changes = changesOf(records.get("changes"));
     return {
       problems: problemsOf(records.get("problems")),
       delivery,
@@ -132,7 +135,10 @@ export const hqAppDetail: Projection<HqAppKey, HqAppDetailRead> = {
       adoption,
       releases: releasesOf(records.get("releases")),
       repos: reposOf(records.get("repos")),
-      changes: changesOf(records.get("changes")),
+      changes,
+      openChanges: changes
+        ?.filter((change) => isActiveChange(change.state))
+        .map(({ repo, number }) => ({ repo, number })),
       releaseChanges: releaseChangesOf(records.get("releaseChanges")),
       releaseOutside: releaseOutsideOf(records.get("releaseOutside")),
       recipes,

@@ -11,8 +11,6 @@ const change = (
   kind: "code",
   mateProjectId: "mate-1",
   url: undefined,
-  mergeability: "mergeable",
-  behind: false,
   merged: false,
   mergedAt: undefined,
   headSha: undefined,

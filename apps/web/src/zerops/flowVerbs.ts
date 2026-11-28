@@ -1,35 +1,26 @@
 import type { HqProblem } from "@t3tools/shared/hqProblems";
 import type { ReleaseServicePlan } from "@t3tools/shared/hqRelease";
-/**
- * The verbs that move an application's flow — release, roll back, merge, close, hand a change over,
- * ask for a merge or take the ask back, run a deploy again, add a service — each the account's operation, which the organization's official HQ executes as
- * the person (`flowWrites.ts`). A verb stays pending from its press until HQ's records show its
- * end, or HQ's link can no longer follow it: a second press meanwhile is answered that the first is
- * on its way, and nothing is sent twice. What HQ refused is said where the verbs are, until the
- * next verb. The account holds both, in memory, for every surface that draws the verbs.
- */
+/** Release and environment presses keep their progress in the account data layer. */
 import { RegistryContext } from "@effect/atom-react";
 import { flowAnswer, releaseRequestOf, type FlowWriteIntent } from "@t3tools/client-runtime/data";
-import { flowVerbKey, type ChangeFacts, type FlowVerb } from "@t3tools/client-runtime/zerops";
+import { flowVerbKey, type FlowVerb } from "@t3tools/client-runtime/zerops";
 import {
   HQ_WRITE_UNCERTAIN,
   hqRefusalWords,
   type AppDeployRollout,
 } from "@t3tools/client-runtime/zerops/hq";
 import { standingRow } from "@t3tools/client-runtime/zerops/standingTable";
-import type { ChangeLink, ChangeState, HqMergeAsk } from "@t3tools/shared/hqChanges";
 import type { HqDeployAnswer } from "@t3tools/shared/hqDeploys";
 import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 import { useCallback, useContext, useMemo, useSyncExternalStore } from "react";
 
 import { useAccountOperations, type AccountOperations } from "./accountOperations";
-import { recordChangePress } from "./changeActs";
 import type { ZeropsProjectFlow } from "./projectFlows";
 import type { ReviewTarget } from "./review";
 import { useAccountDataOptional } from "./ZeropsAccountData";
 
-export type ChangeVerb = "draft" | "add";
+export type ChangeVerb = "draft" | "accept" | "merge";
 type ChangeOffer = Pick<HqNavigationChange, "repo" | "number" | "standing" | "may" | "asks">;
 
 /** Chat references open the offered review. The sheet owns its pinned write presses. */
@@ -41,7 +32,7 @@ export function changeReviewTarget(
   const row = standingRow(change);
   if (change === undefined || row === undefined || row.presses.length === 0) return undefined;
   if (verb === "draft" && change.standing?.draft == null) return undefined;
-  if (verb === "add" && !row.presses.includes("accept") && !row.presses.includes("merge")) {
+  if (verb !== undefined && verb !== "draft" && !row.presses.includes(verb)) {
     return undefined;
   }
   return { kind: "change", groupId, repository: change.repo, number: change.number };
@@ -60,15 +51,9 @@ export type FlowVerbOutcome =
   | {
       readonly ok: true;
       readonly tag?: string | undefined;
-      readonly state?: ChangeState | undefined;
       readonly deploys?: HqDeployAnswer | undefined;
       /** The rollout its deploys are of: what an answer that handed planning over follows. */
       readonly rollout?: AppDeployRollout | undefined;
-      /**
-       * After an ask to merge or its taking back: the ask as HQ answered it stands, `null` where
-       * nobody asks. The review shows it at once, before HQ's navigation brings the change.
-       */
-      readonly mergeAsk?: HqMergeAsk | null | undefined;
     }
   | {
       readonly ok: false;
@@ -95,50 +80,6 @@ export interface FlowVerbs {
   /** A new release listing an earlier release's entries (guide 5.6). */
   readonly rollBack: (flow: ZeropsProjectFlow, tag: string) => Promise<FlowVerbOutcome>;
   /**
-   * A change squashed into `main`, if its head is still `expectedHead` — the head its review
-   * showed; none shown, HQ is not asked.
-   */
-  readonly merge: (
-    groupId: string,
-    change: {
-      readonly repository: string;
-      readonly number: number;
-      /** Its last move as HQ gave it with the review: an ended merge's word holds while it does. */
-      readonly updatedAt?: string | undefined;
-    },
-    expectedHead: string | undefined,
-  ) => Promise<FlowVerbOutcome>;
-  /** A change closed without merging, only at the head the person reviewed. */
-  readonly close: (
-    groupId: string,
-    change: { readonly repository: string; readonly number: number },
-    expectedHead: string | null,
-  ) => Promise<FlowVerbOutcome>;
-  /** Stops an addition that has not reached HQ's merge. */
-  readonly stopAdding: (
-    groupId: string,
-    change: { readonly repository: string; readonly number: number },
-  ) => Promise<FlowVerbOutcome>;
-  /** A change whose Mate is gone handed to `mateProjectId`, another Mate of its application. */
-  readonly hand: (
-    groupId: string,
-    change: { readonly repository: string; readonly number: number },
-    mateProjectId: string,
-  ) => Promise<FlowVerbOutcome>;
-  /**
-   * A ready change's merge asked of the people who merge its application, by a person its limit
-   * on who merges holds; a repeat keeps the first ask.
-   */
-  readonly askMerge: (
-    groupId: string,
-    change: { readonly repository: string; readonly number: number },
-  ) => Promise<FlowVerbOutcome>;
-  /** That ask taken back, by whoever asked. */
-  readonly takeBackAsk: (
-    groupId: string,
-    change: { readonly repository: string; readonly number: number },
-  ) => Promise<FlowVerbOutcome>;
-  /**
    * "Run again": the environment `projectId`'s newest deploy of `service`, at `sha`, asked again;
    * on its way until HQ's navigation brings a newer job than `after`.
    */
@@ -157,8 +98,6 @@ export interface FlowVerbs {
 
 /** What a second press of a verb that is still on its way says: the first one is the one that counts. */
 export const VERB_ALREADY_RUNNING = "It is already on its way.";
-/** What a merge refused for a head nobody was shown says: HQ's own words for it. */
-const HEAD_NOT_SHOWN = hqRefusalWords({ code: "conflict", reason: "head_moved" });
 /** What a verb says when its project's flow has not been read at all. */
 const NOT_READ_YET = "This project has not been read yet.";
 /** What a release says while the recipe has nothing on `main` to tag: HQ's own words for it. */
@@ -218,26 +157,20 @@ export function useFlowVerbs(): FlowVerbs {
       verb: FlowVerb,
       intent: (orgId: string) => FlowWriteIntent,
       says: boolean,
-      /** HQ's facts of the change the press is for, where it is a change's (`changeActs.ts`). */
-      facts?: ChangeFacts,
     ): Promise<FlowVerbOutcome> => {
       if (orgId === null || data === undefined) return refused(NOT_READ_YET);
       const key = flowVerbKey(verb);
       if (board.pending.has(key)) return refused(VERB_ALREADY_RUNNING);
       publish(board, { pending: new Set(board.pending).add(key) });
-      // A change's press, for every door to it: on its way, then its operation, then its end.
-      recordChangePress(registry, data, verb, { pending: true, requestId: undefined, facts });
       const done = () => {
         const next = new Set(board.pending);
         next.delete(key);
         publish(board, { pending: next });
-        recordChangePress(registry, data, verb, { pending: false });
       };
       const { requestId, progress } = await operations.submit(intent(orgId)).catch((cause) => {
         done();
         throw cause;
       });
-      recordChangePress(registry, data, verb, { requestId });
       const reason =
         progress.stage === "refused"
           ? progress.reason
@@ -267,10 +200,8 @@ export function useFlowVerbs(): FlowVerbs {
       return {
         ok: true,
         tag: answer?.tag,
-        state: answer?.state,
         deploys: answer?.deploys,
         rollout: answer?.rollout,
-        mergeAsk: answer?.mergeAsk,
       };
     },
     [board, data, operations, orgId, registry],
@@ -317,103 +248,6 @@ export function useFlowVerbs(): FlowVerbs {
       );
     },
     [refuse, run],
-  );
-
-  const merge = useCallback(
-    (
-      groupId: string,
-      change: {
-        readonly repository: string;
-        readonly number: number;
-        readonly updatedAt?: string | undefined;
-      },
-      expectedHead: string | undefined,
-    ): Promise<FlowVerbOutcome> => {
-      // Only the head whose change was shown: one nobody saw is never merged, and HQ is not asked.
-      if (expectedHead === undefined) return Promise.resolve(refused(HEAD_NOT_SHOWN));
-      const link: ChangeLink = { appId: groupId, repo: change.repository, number: change.number };
-      return run(
-        { kind: "merge", groupId, repository: change.repository, number: change.number },
-        (orgId) => ({ kind: "merge-change", orgId, link, expectedHead }),
-        false,
-        { head: expectedHead, updatedAt: change.updatedAt },
-      );
-    },
-    [run],
-  );
-
-  const close = useCallback(
-    (
-      groupId: string,
-      change: { readonly repository: string; readonly number: number },
-      expectedHead: string | null,
-    ): Promise<FlowVerbOutcome> => {
-      const link: ChangeLink = { appId: groupId, repo: change.repository, number: change.number };
-      return run(
-        { kind: "close", groupId, ...change },
-        (orgId) => ({ kind: "close-change", orgId, link, expectedHead }),
-        false,
-      );
-    },
-    [run],
-  );
-
-  const stopAdding = useCallback(
-    (groupId: string, change: { readonly repository: string; readonly number: number }) => {
-      const link: ChangeLink = { appId: groupId, repo: change.repository, number: change.number };
-      return run(
-        { kind: "stop-adding", groupId, ...change },
-        (orgId) => ({ kind: "stop-adding", orgId, link }),
-        false,
-      );
-    },
-    [run],
-  );
-
-  const hand = useCallback(
-    (
-      groupId: string,
-      change: { readonly repository: string; readonly number: number },
-      mateProjectId: string,
-    ): Promise<FlowVerbOutcome> => {
-      const link: ChangeLink = { appId: groupId, repo: change.repository, number: change.number };
-      return run(
-        { kind: "hand", groupId, ...change },
-        (orgId) => ({ kind: "hand-change", orgId, link, mateProjectId }),
-        false,
-      );
-    },
-    [run],
-  );
-
-  const askMerge = useCallback(
-    (
-      groupId: string,
-      change: { readonly repository: string; readonly number: number },
-    ): Promise<FlowVerbOutcome> => {
-      const link: ChangeLink = { appId: groupId, repo: change.repository, number: change.number };
-      return run(
-        { kind: "ask-merge", groupId, ...change },
-        (orgId) => ({ kind: "ask-merge", orgId, link }),
-        false,
-      );
-    },
-    [run],
-  );
-
-  const takeBackAsk = useCallback(
-    (
-      groupId: string,
-      change: { readonly repository: string; readonly number: number },
-    ): Promise<FlowVerbOutcome> => {
-      const link: ChangeLink = { appId: groupId, repo: change.repository, number: change.number };
-      return run(
-        { kind: "take-back-ask", groupId, ...change },
-        (orgId) => ({ kind: "take-back-merge-ask", orgId, link }),
-        false,
-      );
-    },
-    [run],
   );
 
   const redeploy = useCallback(
@@ -474,28 +308,9 @@ export function useFlowVerbs(): FlowVerbs {
       trouble,
       release,
       rollBack,
-      merge,
-      close,
-      stopAdding,
-      hand,
-      askMerge,
-      takeBackAsk,
       redeploy,
       addService,
     }),
-    [
-      addService,
-      askMerge,
-      close,
-      hand,
-      merge,
-      stopAdding,
-      pending,
-      redeploy,
-      release,
-      rollBack,
-      takeBackAsk,
-      trouble,
-    ],
+    [addService, pending, redeploy, release, rollBack, trouble],
   );
 }

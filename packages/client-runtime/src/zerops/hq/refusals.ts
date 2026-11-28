@@ -18,7 +18,7 @@ import {
  *
  * @module hq/refusals
  */
-import type { ADDING_ERRORS, MERGE_REFUSALS } from "@t3tools/shared/hqChanges";
+import type { MERGE_REFUSALS } from "@t3tools/shared/hqChanges";
 import { CHAT_LINK_NOT_FOUND } from "@t3tools/shared/hqChatLinks";
 import { HQ_MERGERS_MAX } from "@t3tools/shared/hqMergers";
 import { fileSize } from "../gitBrowse/blob.ts";
@@ -105,27 +105,6 @@ const MERGE_WORDS: { readonly [R in (typeof MERGE_REFUSALS)[number]]: string } =
   github_wrong_base:
     "Its pull request on GitHub now merges into another branch, not the repository's default one, so Mate won't merge it. See the pull request on GitHub.",
 };
-
-type AddingError = (typeof ADDING_ERRORS)[number];
-
-/**
- * Why an Add came back unadded (`ADDING_ERRORS`), in words: a merge's refusal as a merge says it,
- * and the two only an addition meets. Kept apart from `hqRefusalWords`, whose codes these must not
- * shadow. A reason left out does not compile.
- */
-const ADDING_WORDS: { readonly [R in AddingError]: string } = {
-  ...MERGE_WORDS,
-  github_main_diverged:
-    "Nothing was added: GitHub's default branch and this project's main no longer match, and Mate could not bring them in line. Someone with access to the repository on GitHub has to reconcile them; then add it again.",
-  repo_unavailable: "The project's repository did not answer, so nothing was added. Try again.",
-};
-
-const isAddingError = (reason: string): reason is AddingError =>
-  Object.hasOwn(ADDING_WORDS, reason);
-
-/** An Add's error in words; one this build does not know (a newer HQ) is never shown raw. */
-export const addingErrorWords = (addingError: string): string =>
-  isAddingError(addingError) ? ADDING_WORDS[addingError] : "This change was not added. Try again.";
 
 /** HQ's code for a merge it refused before Git merged anything: a file in it is above its limit. */
 export const MERGE_TOO_LARGE = "too_large";
@@ -250,10 +229,6 @@ const STRUCTURE_WORDS: Readonly<Record<string, string>> = {
   change_not_found: "HQ has no such change.",
   attachment_not_found: "HQ has no such picture.",
   commit_not_found: "HQ has no such commit.",
-  // A change handed to another Mate once its own is gone (`HAND_REFUSALS`).
-  change_has_mate: "This change's Mate is in the project, so it stays that Mate's.",
-  not_app_mate: "That Mate is no longer in this project.",
-  mate_has_change: "That Mate has an open change of its own in this repository.",
   // An application's recipe (`@t3tools/shared/hqRecipe`).
   recipe_too_large: "This project's recipe is too large to read here.",
   recipe_tier_absent: "This project's recipe no longer declares that tier. Read the recipe again.",

@@ -185,8 +185,6 @@ const change = (overrides: Partial<FlowPullRequest> & { number: number; title: s
     kind: "code",
     mateProjectId: "p-dana",
     url: undefined,
-    mergeability: "mergeable",
-    behind: false,
     merged: false,
     mergedAt: undefined,
     state: "open",

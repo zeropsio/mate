@@ -20,14 +20,16 @@ type PreviewBuild = NonNullable<HqChange["previewBuild"]>;
 type PartResult = NonNullable<PreviewBuild["parts"]>[number];
 type PartStep = NonNullable<PreviewBuild["steps"]>[number];
 
-export interface ReviewBuildPart {
+export interface PreviewBuildPart {
   readonly name: string;
   readonly result?: PartResult;
   readonly steps: ReadonlyArray<PartStep>;
 }
 
 /** Parts appear from either report. A terminal result never invents progress steps. */
-export function reviewBuildParts(build: HqChange["previewBuild"]): ReadonlyArray<ReviewBuildPart> {
+export function previewBuildParts(
+  build: HqChange["previewBuild"],
+): ReadonlyArray<PreviewBuildPart> {
   const parts = new Map<string, { name: string; result?: PartResult; steps: PartStep[] }>();
   const partOf = (name: string) => {
     const part = parts.get(name) ?? { name, steps: [] };

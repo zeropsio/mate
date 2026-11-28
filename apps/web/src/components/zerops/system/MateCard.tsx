@@ -36,7 +36,7 @@ interface MateCardChanges {
   readonly count: number;
   readonly mine: boolean;
   /**
-   * Its line where the change is not the viewer's to review (`changeStanding`): "1 change ready",
+   * Its line where the change is not the viewer's to review (HQ standing): "1 change ready",
    * "Waiting for Ada K. or Sam R.", "Dana L. asks to merge". Absent: `changesWaitLine`.
    */
   readonly says?: string | undefined;

@@ -107,8 +107,6 @@ function change(overrides: Partial<FlowPullRequest> = {}): FlowPullRequest {
     kind: "recipe",
     mateProjectId: "cleo-project",
     url: "https://hq.example.test/changes/beviro/group/11",
-    mergeability: "mergeable",
-    behind: false,
     merged: false,
     mergedAt: undefined,
     headSha: "abc1234",

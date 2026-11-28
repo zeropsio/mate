@@ -118,7 +118,10 @@ export function standingRow(
   value: StandingAnswer | HqPreview | null | undefined,
 ): StandingRow | undefined {
   if (value === null || value === undefined) return undefined;
-  if ("kind" in value) {
+  // A flow can carry both standing and its own kind (code or recipe).
+  if (!("standing" in value)) {
+    if (!("kind" in value) || !Object.prototype.hasOwnProperty.call(previewPhrases, value.kind))
+      return undefined;
     return {
       phraseKey: previewPhrases[value.kind],
       tone: value.kind === "unknown" ? "none" : "quiet",

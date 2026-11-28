@@ -20,7 +20,6 @@ next: OP75
 - OP32 — A lost policy answer is never sent again, nor adopted from another admin's matching choice
 - OP33 — A save over a revision HQ no longer holds offers HQ's version and is never sent again
 - OP34 — Deleting an application sends HQ one start under one id naming its last Mate, exactly the stages, Zerops projects and productions set to go and the repositories kept, and the web deletes no Mate, stage or production project itself
-- OP35 — A colleague's merge ends a pending Close without claiming it was closed
 - OP36 — A release HQ records as refused ends failed, in HQ's words
 - OP37 — A Git production release waits for HQ's ready preflight
 - OP38 — A Git credential candidate reaches the executor once and never enters the intent, the store, the receipt or a retained transcript
@@ -37,7 +36,6 @@ next: OP75
 - OP62 — A lost End answer counts as ended only when HQ shows that operation ended or no longer shows it, never while it runs on; breaks: an End that lost to the maker's Continue is reported done while the operation keeps acting
 - OP63 — A lost answer to ending a production's removal is adopted only once HQ shows that removal ended or no longer shows it; breaks: an End HQ never took reads as done while the application stays held
 - OP64 — After a lost answer a Mate's deletion and an application's deletion are adopted only when HQ's navigation shows the operation under the id their press fixed, whatever its state, or their target gone; breaks: a colleague's running deletion is taken for the person's refused one, or the person's own start that failed at once stays uncertain.
-- OP65 — An accepted Add is acknowledged as adding, and Stop adding finishes when HQ reopens that change; breaks: an active build is reported as a closed change or a stop acts on another change.
 - OP66 — A birth's End is sent once and a lost answer stays uncertain even when it disappears from navigation; a refusal keeps HQ's words; breaks: a cleanup the maker continued reads as ended or a refused End goes again
 - OP68 — After a lost answer a service deletion adopts only a deletion running for that service
 - OP69 — After a lost answer a canceled build is adopted only when its own process says it is canceling

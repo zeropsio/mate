@@ -68,7 +68,7 @@ import {
   projectAttention,
   type ProjectAttentionItem,
 } from "./projectAttention.ts";
-import type { FlowPullRequest } from "./projectFlow.ts";
+import { byNewest, type FlowPullRequest } from "./projectFlow.ts";
 import { standingRow } from "./standingTable.ts";
 import { isPlatformSubdomain, type ZeropsPublicRoute } from "./publicRoutes.ts";
 import { shortCommit, type ReleaseGate } from "./release.ts";
@@ -321,11 +321,6 @@ export const PRODUCTION_DEPLOYING = "Deploying…";
 /** A stage's line while its creation is under way (`stopComing.ts`). */
 export { STAGE_SETTING_UP } from "./stopComing.ts";
 
-/** Newest first — the one a person is most likely waiting on. */
-function byNewest(left: FlowPullRequest, right: FlowPullRequest): number {
-  return (right.updatedAt ?? "").localeCompare(left.updatedAt ?? "") || right.number - left.number;
-}
-
 function stopOf(input: GroupFlowStopInput): GroupFlowStop {
   const { deployment, row } = input;
   if (row?.target?.kind === "git")
@@ -538,6 +533,7 @@ function releaseAllowed(input: GroupFlowInput): boolean {
 /** The one step, worst first; `projectAttention` decides every kind it has. */
 function nextStepOf(
   input: GroupFlowInput,
+  pullRequests: ReadonlyArray<FlowPullRequest>,
   stages: ReadonlyArray<GroupFlowStop>,
   production: GroupFlowProduction,
 ): GroupNextStep {
@@ -577,7 +573,7 @@ function nextStepOf(
   const failed = first("deploy-failed");
   if (failed !== undefined) return fromAttention("fix-deploy", failed);
 
-  const mergeable = input.pullRequests.find((pull) => {
+  const mergeable = pullRequests.find((pull) => {
     const row = standingRow(pull);
     return row?.phraseKey === "mergeable" && row.tone === "asks" && row.presses.includes("merge");
   });
@@ -635,6 +631,7 @@ export function groupFlow(input: GroupFlowInput): GroupFlow {
   const stages = stops.filter((_, index) => input.stops[index]?.tier === "stage");
   const productionStop = stops.find((_, index) => input.stops[index]?.tier === "production");
   const production = productionOf(productionStop, input);
+  const pullRequests = [...input.pullRequests].sort(byNewest);
   // The listed member wins: a creation the listing already holds is drawn from there.
   const listed = new Set([
     ...input.mates.map((entry) => entry.projectId),
@@ -663,13 +660,13 @@ export function groupFlow(input: GroupFlowInput): GroupFlow {
   return {
     groupId: input.groupId,
     mates: [...input.mates, ...comingMates],
-    pullRequests: [...input.pullRequests].sort(byNewest).map((pull) => ({ pull })),
+    pullRequests: pullRequests.map((pull) => ({ pull })),
     main,
     stages,
     creatingStages: pending.filter((entry) => entry.kind === "stage"),
     production,
     unreadStages: unreadPlaces(input).stages,
-    nextStep: nextStepOf(input, stages, production),
+    nextStep: nextStepOf(input, pullRequests, stages, production),
   };
 }
 

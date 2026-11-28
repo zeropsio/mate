@@ -47,7 +47,6 @@ import {
 import type { ServiceStatusToneId } from "@t3tools/shared/brand";
 import { leaseMayBeOf, repoOfUrl } from "@t3tools/shared/hqChanges";
 
-import type { MergeabilityKind } from "./changeMergeability.ts";
 import type { GroupEnvironment } from "./groupEnvironments.ts";
 import { isPoolOrSandboxServiceType } from "./infrastructureType.ts";
 import type { Known } from "./knowledge/index.ts";
@@ -269,52 +268,6 @@ export function environmentForBranch(
 }
 
 /** Why a pull request offers no *Merge*, the tone that says it, and who moves it. */
-export interface PullRequestBlocked {
-  readonly kind: "checking" | "behind" | "empty";
-  readonly word: string;
-  readonly tone: ServiceStatusToneId;
-  /**
-   * What to ask the Mate that wrote the change, where asking is what moves it
-   * — and `undefined` where nothing is waiting on anyone.
-   *
-   * Nobody reading this menu is going to rebase a branch they have not checked
-   * out, in a repository they have no session for. The Mate does it, so the
-   * row that reports the problem is the row that hands it over: "who is going
-   * to deal with it? you still need the agent to take care of it" (the owner,
-   * 2026-09-19). A merge still being worked out is the one refusal with
-   * nothing to ask for — waiting is the correct move.
-   */
-  readonly ask: string | undefined;
-}
-
-/**
- * The same answer with its own tone, because the dot beside the word has to
- * mean the word. A branch that has fallen behind is nobody's failure and
- * nothing is running: it is the one thing on the row asking for a person,
- * which is what `attention` means.
- */
-export function pullRequestBlocked(pull: {
-  readonly number: number;
-  readonly mergeability: MergeabilityKind;
-}): PullRequestBlocked | null {
-  if (pull.mergeability === "mergeable") return null;
-  // Nothing in it that `main` lacks: nothing is in anybody's way, and nobody is asked anything.
-  if (pull.mergeability === "empty")
-    return { kind: "empty", word: "nothing to merge", tone: "off", ask: undefined };
-  // Not said yet whether it merges: that is nobody's to act on, and a rebase
-  // asked for on the strength of it would be work invented by the surface.
-  if (pull.mergeability === "checking")
-    return { kind: "checking", word: "checking", tone: "busy", ask: undefined };
-  return {
-    kind: "behind",
-    word: "conflicts with main",
-    tone: "attention",
-    // Capitalised: the sentence is shown verbatim on a change's page as well
-    // as written into a composer, and a page does not open mid-sentence.
-    ask: `Change #${pull.number} no longer merges cleanly. Merge main into it, resolve the conflicts, and deliver it again.`,
-  };
-}
-
 /**
  * The quiet line under a repository's name: `feature/invoices ↑3 · 2 files
  * changed`.

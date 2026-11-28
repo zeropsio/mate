@@ -323,7 +323,7 @@ function decide(call: PermissionCall, facts: PermissionFacts): Decision {
     case "attachPermission":
       return attachPermission(facts, call.target);
     case "changePermission":
-      return changePermission(facts, call.verb, call.projectIds, call.mergers);
+      return changePermission(facts, call.verb, call.projectIds);
     case "deployPermission":
       return deployPermission(facts, call.verb, call.projectId, call.productionMergers);
     case "releasePermission":

@@ -293,8 +293,6 @@ const change = (number: number, title: string, mateProjectId: string): FlowPullR
   kind: "code",
   mateProjectId,
   url: undefined,
-  mergeability: "mergeable",
-  behind: false,
   merged: false,
   mergedAt: undefined,
   headSha: "abc",
@@ -663,7 +661,7 @@ function toReview(number: number, title: string, mateProjectId: string) {
 function conflicting(number: number, title: string, mateProjectId: string) {
   const pull: FlowPullRequest = {
     ...change(number, title, mateProjectId),
-    mergeability: "conflicting",
+    ...standingLiterals.conflictAuthor,
   };
   return { ...inReview(number, title, mateProjectId), pull };
 }

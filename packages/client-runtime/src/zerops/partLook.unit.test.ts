@@ -1,6 +1,6 @@
 import { expect, it } from "vite-plus/test";
 import type { HqChange } from "@t3tools/shared/hqChanges";
-import { partLook, reviewBuildParts, reviewPreviewOf } from "./partLook.ts";
+import { partLook, previewBuildParts, reviewPreviewOf } from "./partLook.ts";
 import { standingLiterals as L } from "./standingLiterals.ts";
 
 const webRepo = "https://hq.example/git/org/app/web.git";
@@ -136,12 +136,12 @@ it("ZV+10: A review shows the parts and steps HQ recorded for the Preview; break
       { part: "apistage", setup: "api", stage: "apistage.example", outcome: "not_run" },
     ],
   } satisfies NonNullable<HqChange["previewBuild"]>;
-  expect(reviewBuildParts(build)).toEqual([
+  expect(previewBuildParts(build)).toEqual([
     { name: "webstage", result: build.parts[0], steps: build.steps },
     { name: "apistage", result: build.parts[1], steps: [] },
   ]);
-  expect(reviewBuildParts({ ...build, parts: [], steps: [] })).toEqual([]);
-  expect(reviewBuildParts({ ...build, parts: [] })).toEqual([
+  expect(previewBuildParts({ ...build, parts: [], steps: [] })).toEqual([]);
+  expect(previewBuildParts({ ...build, parts: [] })).toEqual([
     { name: "webstage", steps: build.steps },
   ]);
 });

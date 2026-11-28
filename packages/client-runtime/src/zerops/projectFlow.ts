@@ -23,15 +23,11 @@
  * @module projectFlow
  */
 
-import { changeActWords, type ChangeAct } from "./changeAct.ts";
-import type { ServiceStatusToneId } from "@t3tools/shared/brand";
 import {
   changeUrl,
   isActiveChange,
   type HqChange,
   type HqCorePush,
-  type HqLastComment,
-  type HqMergeAsk,
   repoUrl,
 } from "@t3tools/shared/hqChanges";
 import type { HqPullRequest } from "@t3tools/shared/hqGithub";
@@ -39,18 +35,9 @@ import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 import { RECIPE_PROPOSAL_TITLE, RECIPE_REPO } from "@t3tools/shared/hqRecipe";
 import { isSlashCommand } from "@t3tools/shared/userAsk";
 
-import { ASK_TO_MERGE, TAKE_ASK_BACK } from "./changeStanding.ts";
-import { pullRequestBlocked } from "./gitTab.ts";
-import {
-  ARRIVING_ON_GITHUB,
-  GITHUB_CHECKS_FAILED,
-  githubChecksFailed,
-  addingVerdict,
-  waitsForGithub,
-} from "./reviewVerdict.ts";
 import { productionProjectOf, type EnvironmentPlace } from "./groupRows.ts";
-import { mergeabilityKindOf, type MergeabilityKind } from "./changeMergeability.ts";
 import { movedCount, type Moved } from "./releaseCompare.ts";
+import { standingRow } from "./standingTable.ts";
 
 export type FlowPullRequestKind = "code" | "recipe";
 
@@ -94,10 +81,6 @@ export interface FlowPullRequest extends ChangeStandingRecord {
   /** The branch it is on (`HqChange.branch`). */
   readonly branch?: string | undefined;
   readonly url: string | undefined;
-  /** HQ's word on whether it merges (`changeMergeability.ts`), never the app's. */
-  readonly mergeability: MergeabilityKind;
-  /** Whether `main` has moved on past the commit it was cut from, as HQ judged with the above. */
-  readonly behind: boolean;
   /**
    * Whether it has already landed.
    *
@@ -120,28 +103,9 @@ export interface FlowPullRequest extends ChangeStandingRecord {
    * HQ said.
    */
   readonly firstCodeMerge?: boolean | undefined;
-  /** Merged by GitHub of a head no person merged in Mate (`HqChange.landedOutside`). */
-  readonly landedOutside?: boolean | undefined;
-  /** Closed without merging by its own Mate (`HqChange.closedByMate`). */
-  readonly closedByMate?: true | undefined;
-  /**
-   * Closed by HQ because the landing of this change of its repository carried all of it onto
-   * `main` (`HqChange.landedWith`): it landed, with that one.
-   */
-  readonly landedWith?: number | undefined;
-  /**
-   * `open` or `closed`, as HQ says. A change read on its own by number may be closed without
-   * ever merging: its review must not offer to merge it. Optional, as every flow built before a
-   * review read it carries none.
-   */
-  readonly state?: string | undefined;
-  readonly addingError?: string | undefined;
+  /** The record's lifecycle, used for archived Drafts. */
+  readonly state?: HqChange["state"] | undefined;
   readonly headSha: string | undefined;
-  /**
-   * Open with nothing pushed yet (`HqChange.head` null): its branch absent, or holding nothing
-   * beyond its base. Only a change read on its own is one: the flows list pushed ones.
-   */
-  readonly unpushed?: true | undefined;
   readonly baseBranch: string;
   /** `appdev #4`; `#6` on the recipe repository, whose row wears the tag. */
   readonly line: string;
@@ -156,48 +120,15 @@ export interface FlowPullRequest extends ChangeStandingRecord {
    * holds while it reads them (`HqChange.comments`).
    */
   readonly commentCount?: number | undefined;
-  /**
-   * Whether it asks for review: its Mate described it at its head. A draft (`false`) is listed and
-   * reachable, and asks nothing (`HqChange.ready`).
-   */
-  readonly ready?: boolean | undefined;
-  /**
-   * On a draft described before a push: why it is a draft again (`HqChange.draftReason`), an open
-   * word, of which `draftAgainWords` knows some. Absent otherwise.
-   */
-  readonly draftReason?: string | undefined;
   /** HQ's latest own push on its branch (`HqChange.corePush`); absent where HQ never moved it. */
   readonly corePush?: HqCorePush | undefined;
-  /** HQ's Review build for this change. */
-  readonly reviewBuild?: HqChange["reviewBuild"];
-  readonly checksGivenUp?: HqChange["checksGivenUp"];
   /** The pull request it is mirrored to on GitHub (`HqChange.pullRequest`); absent where none. */
   readonly pullRequest?: HqPullRequest | undefined;
-  readonly mergeRoute?: HqChange["mergeRoute"];
-  /** Somebody asked for it to be merged (`HqChange.mergeAsk`); absent where nobody did. */
-  readonly mergeAsk?: HqMergeAsk | undefined;
-  /** The newest comment a person left on it (`HqChange.lastComment`); absent while it has none. */
-  readonly lastComment?: HqLastComment | undefined;
   /**
    * The other open changes of its repository it merges after, nearest first
    * (`HqChange.buildsOn`); absent where it builds on none.
    */
   readonly buildsOn?: ReadonlyArray<number> | undefined;
-}
-
-/**
- * Whether a change asks for the person's review at all: it is no draft, no Mate's automatic
- * proposal of the recipe's missing tiers its Mate redoes from main (`recipeProposalRedone`), and
- * `main` lacks something of it. One `main` already holds all of (`empty`) leaves nothing to read
- * and nothing to merge, so it waits for nobody: no Review counts it and no strip lists it, while
- * its own row still says `Nothing to merge` (the owner, 2026-11-10: a change its Mate had
- * retitled to say another had already taken it to main stood among the changes waiting for a
- * review, with a Review of its own).
- */
-export function changeAsksForReview(
-  pull: Pick<FlowPullRequest, "ready" | "kind" | "title" | "mergeability" | "mateGone">,
-): boolean {
-  return pull.ready !== false && pull.mergeability !== "empty" && !recipeProposalRedone(pull);
 }
 
 /**
@@ -207,38 +138,11 @@ export function changeAsksForReview(
  * its push — and only a person lands it; one whose Mate is gone nobody redoes.
  */
 export function recipeProposalRedone(
-  pull: Pick<FlowPullRequest, "kind" | "title" | "mergeability" | "mateGone">,
+  pull: Pick<FlowPullRequest, "kind" | "title" | "standing" | "may" | "asks" | "mateGone">,
 ): boolean {
-  return isRecipeProposal(pull) && pull.mergeability === "conflicting" && pull.mateGone !== true;
-}
-
-/**
- * Whether a change is listed where a Mate's review is asked for — its conversation's Review, its
- * menu row's mark, its project row's tag and popover — and so counted alike there and in the
- * composer's top (`mateNextStep`): its code that asks for review. A recipe change is the project's
- * setup, whichever Mate proposed it: Core lands it by itself unless its merge would change an
- * environment, and then the project's page asks for it, once, as a setup change (Larkspur,
- * 2026-10-28: "Review 2" in the header over a composer card of one).
- */
-export function changeInMateReview(
-  pull: Pick<FlowPullRequest, "ready" | "kind" | "title" | "mergeability" | "mateGone">,
-): boolean {
-  return pull.kind === "code" && changeAsksForReview(pull);
-}
-
-/** A change's Mate as its Review reads it: whether it works now, in any of its chats. */
-export interface MateRunFacts {
-  readonly working?: boolean | undefined;
-}
-
-/**
- * The legacy review filter for the menu and project flow. The conversation reads HQ standing.
- */
-export function changeShowsReview(
-  pull: Pick<FlowPullRequest, "ready" | "kind" | "title" | "mergeability" | "mateGone">,
-  mate: MateRunFacts | undefined,
-): boolean {
-  return changeAsksForReview(pull) && mate?.working !== true;
+  return (
+    isRecipeProposal(pull) && standingRow(pull)?.phraseKey === "conflict" && pull.mateGone !== true
+  );
 }
 
 /**
@@ -270,21 +174,12 @@ export function flowChange(change: HqChange, hqAddress: string): FlowPullRequest
     ...(change.mateGone === true ? { mateGone: true } : {}),
     branch: change.branch,
     url: changeUrl(hqAddress, change.appId, change.repo, change.number),
-    mergeability: mergeabilityKindOf(change.mergeability),
-    behind: change.behind,
     merged,
     mergedAt: change.mergedAt ?? undefined,
     ...(merged && change.mergedSha !== null ? { mergeCommitSha: change.mergedSha } : {}),
     ...(change.firstCodeMerge === undefined ? {} : { firstCodeMerge: change.firstCodeMerge }),
-    ...(merged && change.landedOutside === true ? { landedOutside: true } : {}),
-    ...(change.state === "closed" && change.closedByMate === true ? { closedByMate: true } : {}),
-    ...(change.state === "closed" && change.landedWith !== undefined
-      ? { landedWith: change.landedWith }
-      : {}),
     state: change.state,
-    ...(change.addingError === undefined ? {} : { addingError: change.addingError }),
     headSha: change.head ?? undefined,
-    ...(change.state === "open" && change.head === null ? { unpushed: true } : {}),
     baseBranch: FALLBACK_BASE,
     // Under its Mate the row does not say whose it is; a recipe change's row wears the tag, so
     // its number alone names it.
@@ -295,14 +190,9 @@ export function flowChange(change: HqChange, hqAddress: string): FlowPullRequest
     updatedAt: change.updatedAt,
     description: change.body.trim().length === 0 ? undefined : change.body,
     commentCount: change.comments,
-    ready: change.ready,
-    ...(change.draftReason === undefined ? {} : { draftReason: change.draftReason }),
     ...(change.corePush === undefined ? {} : { corePush: change.corePush }),
-    ...(change.reviewBuild === undefined ? {} : { reviewBuild: change.reviewBuild }),
-    ...(change.checksGivenUp == null ? {} : { checksGivenUp: change.checksGivenUp }),
     ...(change.pullRequest === undefined ? {} : { pullRequest: change.pullRequest }),
-    ...(change.mergeRoute === undefined ? {} : { mergeRoute: change.mergeRoute }),
-    ...standingFacts(change),
+    buildsOn: change.buildsOn,
   };
 }
 
@@ -310,20 +200,6 @@ export function flowChange(change: HqChange, hqAddress: string): FlowPullRequest
 function changeStandingRecord(change: ChangeStandingRecord): ChangeStandingRecord {
   const { standing, may, asks, asked, mergeCandidates, acceptedVersion, previewBuild } = change;
   return { standing, may, asks, asked, mergeCandidates, acceptedVersion, previewBuild };
-}
-
-/** What only an open change carries of who waits on whom: its ask to merge, what it builds on. */
-function standingFacts(
-  change: Pick<HqChange, "state" | "mergeAsk" | "buildsOn" | "lastComment">,
-): Pick<FlowPullRequest, "mergeAsk" | "buildsOn" | "lastComment"> {
-  if (!isActiveChange(change.state)) return {};
-  return {
-    ...(change.lastComment === undefined ? {} : { lastComment: change.lastComment }),
-    ...(change.mergeAsk === undefined ? {} : { mergeAsk: change.mergeAsk }),
-    ...(change.buildsOn === undefined || change.buildsOn.length === 0
-      ? {}
-      : { buildsOn: change.buildsOn }),
-  };
 }
 
 /**
@@ -364,12 +240,9 @@ function menuChange(appId: string, change: HqNavigationChange, hqAddress: string
     mateProjectId: change.mateProjectId,
     ...(change.mateGone === true ? { mateGone: true } : {}),
     url: changeUrl(hqAddress, appId, change.repo, change.number),
-    mergeability: mergeabilityKindOf(change.mergeability ?? "unknown"),
-    behind: false,
     merged: false,
     mergedAt: undefined,
     state: change.state,
-    ...(change.addingError === undefined ? {} : { addingError: change.addingError }),
     headSha: undefined,
     baseBranch: FALLBACK_BASE,
     line:
@@ -377,12 +250,8 @@ function menuChange(appId: string, change: HqNavigationChange, hqAddress: string
         ? `#${String(change.number)}`
         : `${change.repo} #${String(change.number)}`,
     updatedAt: change.updatedAt,
-    ready: change.ready,
-    ...(change.reviewBuild !== undefined ? { reviewBuild: change.reviewBuild } : {}),
-    ...(change.checksGivenUp == null ? {} : { checksGivenUp: change.checksGivenUp }),
     ...(change.pullRequest === undefined ? {} : { pullRequest: change.pullRequest }),
-    ...(change.mergeRoute === undefined ? {} : { mergeRoute: change.mergeRoute }),
-    ...standingFacts(change),
+    buildsOn: change.buildsOn,
   };
 }
 
@@ -430,9 +299,6 @@ export function flowAppChanges(input: {
           ...changeStandingRecord(change),
           state: change.state,
           updatedAt: change.updatedAt,
-          addingError: change.addingError,
-          reviewBuild: change.reviewBuild,
-          checksGivenUp: change.checksGivenUp,
         };
       }),
     merged: held?.merged ?? [],
@@ -482,11 +348,6 @@ export interface ChangeLandedEvent {
   /** `appdev #1` — the same line every other surface names a change by. */
   readonly line: string;
   readonly landedAt: string;
-  /**
-   * A code change added through Add to your app, whose add built it before the merge: the app has
-   * it. A setup change, or one merged outside Mate, only merged.
-   */
-  readonly added: boolean;
 }
 
 /**
@@ -516,7 +377,6 @@ export function changeLandedEvents(
       title: change.title,
       line: change.line,
       landedAt,
-      added: change.kind === "code" && change.landedOutside !== true,
     });
   }
   // `toSorted` is not in Hermes, so the copy is explicit.
@@ -679,19 +539,6 @@ export function agentNotesFor(text: string, notes: ReadonlyArray<string>): Reado
   return isSlashCommand(text) ? [] : notes;
 }
 
-type ChangeLabelOf = Pick<FlowPullRequest, "repository" | "number" | "title" | "mateProjectId">;
-
-/**
- * Whether a change is named with its repository: when its Mate's changes stand open in more than
- * one repository, `#1` alone is two rows that read the same (`appdev #1`, `apidev #1`).
- */
-function changeNamesRepository(pull: ChangeLabelOf, among?: ReadonlyArray<ChangeLabelOf>): boolean {
-  if (among === undefined) return false;
-  return among.some(
-    (entry) => entry.mateProjectId === pull.mateProjectId && entry.repository !== pull.repository,
-  );
-}
-
 /**
  * When the agent last spoke in a turn that told it something — the `since`
  * of `agentTurnNotes`, read from the conversation's messages.
@@ -722,27 +569,6 @@ export function agentLastSpokeAt(
     }
   }
   return spokeAt ?? firstSpokeAt;
-}
-
-/**
- * What a change is called on the menu: `#4 Add a due date to each todo`.
- *
- * The number alone was tried and taken away again: a Mate's pull request is
- * titled with its commit message, so the row does echo the task on the row
- * above it — but stripped to `#4` the change loses its name entirely, which
- * costs more than the echo did (the owner, 2026-09-19). The fork carries the
- * distinction instead: a change is drawn branching off the line rather than
- * standing on it, so it reads as subordinate without having to go mute.
- *
- * `among` is what is drawn with it: where its Mate's changes span repositories, each row leads
- * with its own — `apidev #1 Rebuild the API`.
- */
-export function sidebarChangeLabel(
-  pull: ChangeLabelOf,
-  among?: ReadonlyArray<ChangeLabelOf>,
-): string {
-  const number = `#${pull.number} ${pull.title}`;
-  return changeNamesRepository(pull, among) ? `${pull.repository} ${number}` : number;
 }
 
 /** The tag a change's row wears: `change` for a Mate's code, `recipe` for an environment's shape. */
@@ -778,104 +604,6 @@ export function pullRequestsByMate(
   return { byMate, others };
 }
 
-/** Where a change stands, as one word and the tone that means it. */
-export interface ChangeState {
-  readonly word: string;
-  readonly tone: ServiceStatusToneId;
-}
-
-/** `changeState`'s word for an open change nothing stops, said where nobody in particular looks. */
-export const READY_TO_MERGE = "Ready to merge";
-
-/**
- * Where a change stands, in one vocabulary: what is stopping it, because it is
- * the thing somebody has to act on, or that nothing is. Saying nothing at all
- * for a change nothing stops left a whole column blank, where "nothing wrong"
- * and "not read yet" looked identical. Grey, because no signal is not a good
- * signal — the same quiet its own page gives it.
- */
-export function changeState(
-  pull: {
-    readonly number: number;
-    readonly mergeability: MergeabilityKind;
-    readonly ready?: boolean | undefined;
-    readonly mateGone?: true | undefined;
-    readonly reviewBuild?: HqChange["reviewBuild"];
-    readonly checksGivenUp?: HqChange["checksGivenUp"];
-    readonly kind: FlowPullRequestKind;
-    readonly title: string;
-    readonly state?: string | undefined;
-    readonly mergeRoute?: HqChange["mergeRoute"];
-    readonly pullRequest?:
-      | { readonly state: string; readonly checks?: string | undefined }
-      | undefined;
-  },
-  now?: number,
-): ChangeState | undefined {
-  const addition = addingVerdict(pull, now);
-  if (addition !== undefined) return { word: addition.title, tone: addition.tone };
-  // GitHub merged its pull request; HQ's main takes the merge next. Nothing is left to do with it.
-  if (pull.pullRequest?.state === "merged") return { word: "Merged on GitHub", tone: "off" };
-  // Nobody carries it on until a person closes it or hands it to another Mate.
-  if (pull.mateGone === true) return { word: "Mate gone", tone: "attention" };
-  const blocked = pullRequestBlocked(pull);
-  if (blocked !== null) {
-    const word = blocked.word.charAt(0).toLocaleUpperCase() + blocked.word.slice(1);
-    // Its Mate composes it again from main: nobody else has to.
-    return recipeProposalRedone(pull)
-      ? { word: `${word} · its Mate redoes it`, tone: "off" }
-      : { word, tone: blocked.tone };
-  }
-  // Its Mate has not described it as it is: nothing asks for its merge yet.
-  if (!changeAsksForReview(pull)) return { word: "Draft", tone: "off" };
-  if (waitsForGithub(pull)) return { word: ARRIVING_ON_GITHUB, tone: "busy" };
-  // GitHub's checks failed on its latest push: its review says so in the same amber
-  // (`changeMergeVerdict`'s `github-checks-failed`), and no row reads "Ready to merge" over it.
-  if (githubChecksFailed(pull))
-    return {
-      word: GITHUB_CHECKS_FAILED,
-      tone: "attention",
-    };
-  // Behind `main` and still merging cleanly reads as ready, as its review does: `main` moves every
-  // few minutes, and a row asking for it to catch up only ever fell behind again.
-  return {
-    word: READY_TO_MERGE,
-    tone: "off",
-  };
-}
-
-/**
- * `changeState` for the person looking: a change nothing stops says where it stands for them
- * (`standingWord` — "Ready", "Waiting for Ada K. or Sam R.", "Dana L. asks to merge")
- * in place of "Ready to merge", which a person who cannot merge is never told. Anything that stops
- * it keeps its own word, whoever looks.
- */
-export function changeStateFor(
-  pull: Parameters<typeof changeState>[0],
-  standing:
-    | {
-        readonly word: string;
-        readonly comment?: string | undefined;
-        readonly act?: ChangeAct | undefined;
-      }
-    | undefined,
-  now?: number,
-): ChangeState | undefined {
-  // What is being done to it now comes first: a merge on its way is no longer "Ready to merge".
-  if (standing?.act !== undefined) {
-    const { word, tone } = changeActWords(standing.act, pull.number);
-    return { word, tone };
-  }
-  const state = changeState(pull, now);
-  // A comment its person has not read is the news of a change nothing stops: it is theirs again.
-  return standing === undefined || !state?.word.startsWith(READY_TO_MERGE)
-    ? state
-    : {
-        word: `${standing.comment ?? standing.word}${state.word.slice(READY_TO_MERGE.length)}`,
-        tone: state.tone,
-      };
-}
-
 /** What a release would carry, as much of it as a hover has room for. */
 export interface ReleaseContentsSummary {
   /** Present for DB-backed offers: subjects are change titles, total counts commits. */
@@ -905,26 +633,6 @@ export function releaseContentsCommits<Commit extends { readonly sha: string }>(
       seen.add(commit.sha);
       return true;
     });
-}
-
-/**
- * How many changes wait for production, said from a merged change's review: what HQ's release
- * offer counts (its changes where it counts them, else its commits), and the change this review
- * just merged where the offer in hand was read before that merge. A change merged earlier is in
- * what the offer counts. No count while HQ has not read the offer (`pending`, or no offer): a
- * pending offer counts nothing, and a count from no answer would change under the person's eyes
- * (D6: "27", then "1").
- */
-export function waitingForProduction(input: {
-  readonly summary: Pick<ReleaseContentsSummary, "changeCount" | "total"> | undefined;
-  /** HQ sent `summaryRead: "pending"`: the offer is not read, whatever `summary` holds. */
-  readonly pending: boolean;
-  /** This review merged the change and the offer in hand was read before that. */
-  readonly mergedAhead: boolean;
-}): number | undefined {
-  const { summary, pending, mergedAhead } = input;
-  if (summary === undefined || pending) return undefined;
-  return (summary.changeCount ?? summary.total) + (mergedAhead ? 1 : 0);
 }
 
 /**
@@ -962,17 +670,6 @@ export function releaseContentsSummary(
 
 /** A verb the person runs on the flow, as the surfaces key its progress. */
 export type FlowVerb =
-  /**
-   * A change of the application `groupId`, merged or closed without merging in HQ, one whose
-   * Mate is gone handed to another of its Mates, or its merge asked of the people who merge
-   * (`ask-merge`) and that ask taken back.
-   */
-  | {
-      readonly kind: "merge" | "stop-adding" | "close" | "hand" | "ask-merge" | "take-back-ask";
-      readonly groupId: string;
-      readonly repository: string;
-      readonly number: number;
-    }
   | { readonly kind: "release"; readonly groupId: string }
   | { readonly kind: "roll-back"; readonly groupId: string; readonly tag: string }
   /**
@@ -993,13 +690,6 @@ export type FlowVerb =
  */
 export function flowVerbKey(verb: FlowVerb): string {
   switch (verb.kind) {
-    case "merge":
-    case "stop-adding":
-    case "close":
-    case "hand":
-    case "ask-merge":
-    case "take-back-ask":
-      return `${verb.kind} ${verb.groupId}/${verb.repository}#${verb.number}`;
     case "release":
       return `release ${verb.groupId}`;
     case "roll-back":
@@ -1010,17 +700,9 @@ export function flowVerbKey(verb: FlowVerb): string {
   }
 }
 
-/**
- * The verb's word on a row: what it does, or what it is doing while it runs. A change is closed
- * or handed over only from its review, which says so in its own words.
- */
-export function flowVerbLabel(
-  kind: Exclude<FlowVerb["kind"], "close" | "hand" | "stop-adding">,
-  running: boolean,
-): string {
+/** The wording of a release or environment press. */
+export function flowVerbLabel(kind: FlowVerb["kind"], running: boolean): string {
   switch (kind) {
-    case "merge":
-      return running ? "Merging…" : "Merge";
     case "release":
       return running ? "Releasing…" : "Release";
     case "roll-back":
@@ -1029,9 +711,5 @@ export function flowVerbLabel(
       return running ? "Redeploying…" : "Run again";
     case "add-service":
       return running ? "Adding…" : "Add";
-    case "ask-merge":
-      return running ? "Asking…" : ASK_TO_MERGE;
-    case "take-back-ask":
-      return running ? "Taking back…" : TAKE_ASK_BACK;
   }
 }

@@ -7,14 +7,8 @@
  *
  * @module changeReadout
  */
-import type { ChangeReview, HqChange, HqCorePush, Mergeability } from "@t3tools/shared/hqChanges";
+import type { ChangeReview, HqChange, HqCorePush } from "@t3tools/shared/hqChanges";
 import type { GitCompare } from "@t3tools/shared/hqGitBrowse/compare";
-
-import {
-  judgedMergeabilityOf,
-  mergeabilityKindOf,
-  type MergeabilityKind,
-} from "./changeMergeability.ts";
 
 /** A file it changes, as its row draws it. */
 export interface ChangeReadoutFile {
@@ -77,13 +71,6 @@ export interface ChangeReadout {
   readonly commitsKnown: boolean;
   /** Only the newest commits are held. */
   readonly commitsCut: boolean;
-  readonly mergeability: MergeabilityKind;
-  /** The files it conflicts with `main` in; none named for a change that shares no history. */
-  readonly conflict: ReadonlyArray<string>;
-  /** Whether `main`'s head as read is past the change's merge base with it: `main` moved on. */
-  readonly behind: boolean;
-  /** What it does, as its Mate described it (`describe-change`); none where it wrote none. */
-  readonly description: string | undefined;
 }
 
 /** Git's empty tree in a repository of SHA-1 and of SHA-256 object ids. */
@@ -100,7 +87,7 @@ const recordedStatus: Record<string, ChangeReadoutFile["status"]> = {
 };
 
 /**
- * A change's review as HQ recorded it with the merge verdict: its files, sizes and commits, no diffs. A file's status is as HQ recorded it, else unknown.
+ * The files, sizes and commits HQ recorded. A file's status is unknown if HQ did not record it.
  */
 export function changeReadoutOfRecord(change: HqChange, review: ChangeReview): ChangeReadout {
   return {
@@ -120,27 +107,6 @@ export function changeReadoutOfRecord(change: HqChange, review: ChangeReview): C
     commits: (review.commits ?? []).map(({ sha, subject, at }) => ({ sha, subject, at })),
     commitsKnown: review.commits !== null,
     commitsCut: review.commitsTruncated,
-    mergeability: mergeabilityKindOf(change.mergeability),
-    conflict: review.conflictPaths,
-    behind: change.behind,
-    description: change.body.trim().length === 0 ? undefined : change.body,
-  };
-}
-
-/**
- * Whether a change merges, from HQ's record while it has a verdict, else from HQ's judgement of the
- * shown head and `main` where that was read: a record HQ never judged again would say it is checked
- * for good. A conflict judged so names its files from the judgement.
- */
-export function changeReadoutJudged(
-  readout: ChangeReadout,
-  judged: Mergeability | undefined,
-): ChangeReadout {
-  if (readout.mergeability !== "checking" || judged === undefined) return readout;
-  return {
-    ...readout,
-    mergeability: judgedMergeabilityOf(judged),
-    conflict: judged.kind === "conflict" ? judged.paths : readout.conflict,
   };
 }
 
