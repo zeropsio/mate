@@ -1,12 +1,16 @@
 /**
  * What has been said on one change, as HQ keeps it (SPEC §3.2a): the `discussion` scope HQ keeps
  * per change, demanded only while a review of it is drawn. Its one record, `<repo>:<number>`,
- * holds the change's comments, oldest first. HQ never says a conversation is gone: one read once
- * keeps what was last said.
+ * holds the change's comments, oldest first. An Accepted version uses its own scope and record,
+ * `<repo>:<number>:<version>`.
  *
  * @module data/families/hqDiscussion
  */
-import { CommentListResponse, type ChangeLink } from "@t3tools/shared/hqChanges";
+import {
+  CommentListResponse,
+  HqAcceptedVersionNumber,
+  type ChangeLink,
+} from "@t3tools/shared/hqChanges";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
@@ -23,21 +27,37 @@ declare module "../model.ts" {
 }
 
 const decodeDiscussion = Schema.decodeUnknownOption(CommentListResponse);
+type DiscussionLink = ChangeLink & { readonly version?: number };
 const decodeOwner = Schema.decodeUnknownOption(
-  Schema.fromJsonString(Schema.Tuple([Schema.String, Schema.String, Schema.Int])),
+  Schema.fromJsonString(
+    Schema.Tuple([
+      Schema.String,
+      Schema.String,
+      Schema.Int,
+      Schema.optionalKey(HqAcceptedVersionNumber),
+    ]),
+  ),
 );
 
 /** The id a change's conversation is held under: its application, repository and number. */
-export const discussionId = (link: ChangeLink): string =>
-  JSON.stringify([link.appId, link.repo, link.number]);
+export const discussionId = (link: DiscussionLink): string =>
+  JSON.stringify([
+    link.appId,
+    link.repo,
+    link.number,
+    ...(link.version === undefined ? [] : [link.version]),
+  ]);
 
 /** The change a conversation's id names; `null` for one that names none. */
-function discussionLink(id: string): ChangeLink | null {
+function discussionLink(id: string): DiscussionLink | null {
   const owner = Option.getOrNull(decodeOwner(id));
-  return owner === null ? null : { appId: owner[0], repo: owner[1], number: owner[2] };
+  if (owner === null) return null;
+  const [appId, repo, number, version] = owner;
+  return { appId, repo, number, ...(version === undefined ? {} : { version }) };
 }
 
-const recordKey = (link: ChangeLink) => `${link.repo}:${String(link.number)}`;
+const recordKey = (link: DiscussionLink) =>
+  `${link.repo}:${String(link.number)}${link.version === undefined ? "" : `:${link.version}`}`;
 
 export const hqDiscussionFamily: FamilySpec<"hqDiscussion"> = {
   family: "hqDiscussion",
@@ -63,11 +83,11 @@ export const hqDiscussionFamily: FamilySpec<"hqDiscussion"> = {
 };
 
 /** The demand that holds one change's conversation while it is drawn. */
-export const discussionDemand = (link: ChangeLink): DetailDemand => ({
+export const discussionDemand = (link: DiscussionLink): DetailDemand => ({
   family: hqDiscussionFamily.family,
   ownerId: discussionId(link),
 });
 
 /** One change's conversation scope under the organization's HQ link. */
-export const hqDiscussionScope = (orgId: string, link: ChangeLink): ScopeKey =>
+export const hqDiscussionScope = (orgId: string, link: DiscussionLink): ScopeKey =>
   scopeOf(hqDiscussionFamily, orgId, discussionId(link));

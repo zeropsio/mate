@@ -61,7 +61,8 @@ export const MateMessageAbout = Schema.Struct({
   number: Schema.Int,
   branch: Schema.String,
   head: Schema.String,
-  failed: Schema.Array(Schema.Literals(["review-build", "github"])),
+  failed: Schema.Array(Schema.Literals(["preview-build", "review-build", "github"])),
+  buildId: Schema.optionalKey(Schema.String),
 });
 
 const peerFields = { kind: Schema.Literals(["ask", "answer"]), from: MateMessageFrom };

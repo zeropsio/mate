@@ -9,7 +9,7 @@
  * @module data/projections/hqNavigation
  */
 import { HQ_OFFER_SET_UP_MATE, type HqOffers } from "@t3tools/shared/hqOffers";
-import { HQ_NAVIGATION_PROTOCOL, type HqNavigationEnvironment } from "@t3tools/shared/hqStream";
+import type { HqNavigationEnvironment } from "@t3tools/shared/hqStream";
 import {
   applicationOffers,
   environmentOffers,
@@ -32,7 +32,7 @@ import {
   type HqStatusValue,
   type PlacementValue,
 } from "../families/hqNavigation.ts";
-import { hqProtocolScope } from "../families/hqProtocol.ts";
+import { hqProtocolOf, supportsHqCore } from "../families/hqProtocol.ts";
 import { projectsScope } from "../families/project.ts";
 import { linkKeys } from "../model.ts";
 import type { Projection, ProjectionReads } from "../store.ts";
@@ -330,15 +330,9 @@ function navigationOf(
   const phase = read.stream(scope).phase;
   const link = read.stream(linkKeys.hq(orgId));
   const refused = [link, read.stream(scope)].find((stream) => stream.phase === "refused");
-  const protocol = read.fact("hqProtocol", orgId);
-  const declared =
-    protocol.kind === "known" && read.members(hqProtocolScope(orgId)).ids.includes(orgId)
-      ? protocol.value
-      : null;
+  const declared = hqProtocolOf(read, orgId);
   return {
-    updateRequired:
-      declared !== null &&
-      (declared.protocol === undefined || declared.protocol < HQ_NAVIGATION_PROTOCOL),
+    updateRequired: declared !== null && !supportsHqCore(declared),
     coreBuild: declared?.build,
     structure: structureOf(read, orgId, organization),
     deliveryEnvironments: Object.fromEntries(

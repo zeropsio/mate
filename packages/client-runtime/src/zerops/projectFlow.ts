@@ -344,7 +344,7 @@ function menuChange(appId: string, change: HqNavigationChange, hqAddress: string
     mateProjectId: change.mateProjectId,
     ...(change.mateGone === true ? { mateGone: true } : {}),
     url: changeUrl(hqAddress, appId, change.repo, change.number),
-    mergeability: mergeabilityKindOf(change.mergeability),
+    mergeability: mergeabilityKindOf(change.mergeability ?? "unknown"),
     behind: false,
     merged: false,
     mergedAt: undefined,
