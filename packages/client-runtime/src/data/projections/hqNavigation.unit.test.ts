@@ -14,7 +14,7 @@ import { readsOfState } from "../store.ts";
 import type { StreamEvent } from "../streamMachine.ts";
 import { liveProjects } from "../__fixtures__/account.ts";
 import { membershipInputs } from "../__fixtures__/membership.ts";
-import { hqNavigation, hqNavigationAnswered } from "./hqNavigation.ts";
+import { hqAppChanges, hqNavigation, hqNavigationAnswered } from "./hqNavigation.ts";
 import { hqMateIdentities } from "./hqMateIdentity.ts";
 import { membersScope } from "../families/organizationMembers.ts";
 
@@ -446,4 +446,64 @@ it("PJ143: A Mate HQ holds no name for takes its identity from the person's own 
   expect(hqMateIdentities.derive(readsOfState(placed), ORG).lone).toBeUndefined();
   const listed = apply(placed, liveProjects(ORG, [{ id: "lone", name: "lone-in-zerops" }]));
   expect(hqMateIdentities.derive(readsOfState(listed), ORG).lone?.fullName).toBe("lone-in-zerops");
+});
+
+// witness: packages/client-runtime/src/data/projections/hqNavigation.ts | value.changes === undefined ? [] : [[id, value.changes]], → [[id, value.changes]],
+it("PJ+1: An application whose navigation record holds changes this build cannot read is absent from the told changes, while the others stand; breaks: an accepted change HQ sends in a shape this build cannot read takes every page down", () => {
+  const accepted = {
+    ...CHANGE,
+    acceptedVersion: {
+      number: 1,
+      head: "a".repeat(40),
+      title: "Quicker checkout",
+      acceptedAt: "2026-11-28T20:00:00.000Z",
+    },
+    // HQ omits a part's name where its setup names it (`ReviewBuildPart.part`, omitempty).
+    previewBuild: {
+      id: "b1",
+      repo: "app",
+      number: 7,
+      head: "a".repeat(40),
+      origin: "accept",
+      state: "passed",
+      parts: [{ setup: "web", stage: "web.example", outcome: "ok" }],
+      at: "2026-11-28T20:05:00.000Z",
+    },
+  };
+  const app = (id: string, changes: ReadonlyArray<unknown>) => ({
+    family: "hqApp" as const,
+    id,
+    revision: { ...revision, revision: 2 },
+    value: hqAppFamily.hq!.decode(
+      {
+        id,
+        name: id,
+        createdAt: "2026-11-01T00:00:00.000Z",
+        contents: { empty: false, deletingProjectIds: [] },
+        environments: [],
+        changes,
+        releaseOffer: null,
+        projectIds: [],
+        births: [],
+      },
+      `app:${id}`,
+    )!,
+  });
+  const told = hqAppChanges.derive(
+    readsOfState(
+      apply(read, [
+        {
+          kind: "delivery",
+          via: "hq-stream",
+          scopes: generations,
+          reset: false,
+          rows: [app("shop", [accepted]), app("cafe", [CHANGE])],
+          removals: [],
+        },
+      ]),
+    ),
+    ORG,
+  );
+  expect("shop" in told).toBe(false);
+  expect(told.cafe?.map(({ number }) => number)).toEqual([7]);
 });
