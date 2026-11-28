@@ -20,14 +20,6 @@ import {
   type SyntheticEvent,
 } from "react";
 
-import {
-  changeActBusy,
-  changeTheirs,
-  REVIEW_LABEL,
-  standingPressLabel,
-  standingWaits,
-  VIEW_CHANGE,
-} from "@t3tools/client-runtime/zerops";
 import { usePutLiveStanding } from "~/zerops/putLive";
 import { putLiveMark } from "~/zerops/putLive.logic";
 import { useOpenReview } from "~/zerops/review";
@@ -50,6 +42,7 @@ import {
   releaseCount,
   releaseTagTip,
   reviewItemByline,
+  reviewItemButton,
   reviewListWithLeaving,
   reviewMarkOf,
   reviewPopoverTitle,
@@ -62,7 +55,6 @@ import {
 } from "./SidebarProjectReview.logic";
 
 export {
-  changeReviewItem,
   menuStandingItem,
   changeRowKey,
   crewTaskReviewItem,
@@ -176,12 +168,12 @@ export function ProjectReviewTags({
   readonly items: ReadonlyArray<ProjectReviewItem>;
   /** HQ offers the viewer the release (`releaseOffered`): what waits for production. */
   readonly release: ReleaseWaiting | undefined;
-  /** Its seat holds the width of every word its Review may take (`RESERVED_WORDS`). */
+  /** Its seat holds the widest review tag. */
   readonly reserve?: boolean;
 }): ReactNode {
   const review = usePresence(items.length > 0 ? items : undefined);
   const offer = usePresence(release);
-  // What Review says to the person looking (`changeStanding`), and its rows in their order: the
+  // What HQ asks of the person looking, and its rows in their order: the
   // list follows its items by identity, so the order is made once per items.
   const read = useMemo(
     () => (review.shown === undefined ? undefined : reviewTagOf(review.shown, projectName)),
@@ -217,7 +209,7 @@ export function ProjectReviewTags({
       <span aria-hidden="true" className={`${TAGS} invisible`} inert>
         <span className={TAG_PRESS} data-menu-tag="">
           <span className={TAG}>
-            <ReviewFace busy={false} count={read.count} word={<ReservedWord word={read.word} />} />
+            <ReviewFace busy={false} count={read.count} word="Changes" />
           </span>
         </span>
         {offer.shown === undefined ? null : (
@@ -333,9 +325,6 @@ function MateReviewTag({
     </Popover>
   );
 }
-
-/** The words the header's tag may take while a review stands open over it (`changeActWords`). */
-const RESERVED_WORDS = ["Merging…", "Couldn't merge", "Not confirmed", "Closing…", "Fixing…"];
 
 /**
  * The door's seat while the menu that draws it is still being read: as wide as the door stood on
@@ -547,11 +536,11 @@ function ReviewTag({
   if (open && leaving) setOpen(false);
   const listed = read.listed;
   const [only] = listed;
-  const many = listed.length > 1;
+  const single = only !== undefined && listed.length === 1 && reviewItemButton(only) !== undefined;
   return (
     <Popover
       onOpenChange={(next) => {
-        if (next && !many && only !== undefined) {
+        if (next && single) {
           openReview(only.target, { from: tag.current });
           return;
         }
@@ -561,7 +550,7 @@ function ReviewTag({
       }}
       open={open}
     >
-      <Tooltip disabled={many || open}>
+      <Tooltip disabled={!single || open}>
         <TooltipTrigger
           render={
             <PopoverTrigger
@@ -585,14 +574,14 @@ function ReviewTag({
           }
         >
           <span className={TAG}>
-            <ReviewFace busy={read.busy === true} count={read.count} word={read.word} />
+            <ReviewFace busy={false} count={read.count} word={read.word} />
           </span>
         </TooltipTrigger>
         {only === undefined ? null : (
           <TooltipPopup side="bottom">
-            {(only.comment ?? only.says) === undefined
+            {only.standingLine?.words === undefined
               ? only.title
-              : `${only.title} · ${only.comment ?? only.says ?? ""}`}
+              : `${only.title} · ${only.standingLine.words}`}
           </TooltipPopup>
         )}
       </Tooltip>
@@ -641,20 +630,6 @@ function ReviewTag({
         />
       </PopoverPopup>
     </Popover>
-  );
-}
-
-/** A word in a seat as wide as the widest it may take (`RESERVED_WORDS`), at the seat's start. */
-function ReservedWord({ word }: { readonly word: string }) {
-  return (
-    <span className="inline-grid">
-      <span className="col-start-1 row-start-1">{word}</span>
-      {RESERVED_WORDS.filter((other) => other !== word).map((other) => (
-        <span aria-hidden="true" className="invisible col-start-1 row-start-1" key={other}>
-          {other}
-        </span>
-      ))}
-    </span>
   );
 }
 
@@ -744,9 +719,7 @@ function ReviewList({
   }, [leavingKeys]);
 
   const live = shown.filter((entry) => !entry.leaving).map((entry) => entry.item);
-  const keys = live.flatMap((item) =>
-    item.standingLine === undefined || item.standingLine.button !== undefined ? [item.key] : [],
-  );
+  const keys = live.flatMap((item) => (reviewItemButton(item) === undefined ? [] : [item.key]));
   const together = reviewTogether(live);
   const [activeKey, setActiveKey] = useState<string | undefined>();
   const current = activeKey !== undefined && keys.includes(activeKey) ? activeKey : keys[0];
@@ -873,25 +846,14 @@ function ReviewListItem({
   const [truncated, setTruncated] = useState(false);
   const Mark = item.target.kind === "crew-task" ? UsersIcon : GitPullRequestIcon;
   const { standingLine } = item;
-  const waits =
-    standingLine !== undefined
-      ? standingLine.tone !== "asks"
-      : (standingWaits(item.standing) && item.comment === undefined) ||
-        changeTheirs(item) ||
-        changeActBusy(item.act) ||
-        item.act?.kind === "merged";
-  const verb =
-    standingLine !== undefined
-      ? standingLine.button
-      : waits || standingWaits(item.standing)
-        ? VIEW_CHANGE
-        : standingPressLabel(item.standing, REVIEW_LABEL);
+  const waits = !item.mine;
+  const verb = reviewItemButton(item);
   return (
     <Row
       aria-describedby={bylineId}
       aria-label={verb === undefined ? undefined : `${verb} ${item.title}`}
       className="group/change"
-      data-standing={standingLine?.phraseKey ?? item.standing}
+      data-standing={standingLine?.phraseKey}
       data-zerops-change={item.key}
       data-zerops-surface="sidebar-project-change"
       // In full where it is the viewer's move; paler where it is somebody else's.

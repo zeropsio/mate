@@ -1,4 +1,8 @@
-import { changeKindTag, type GitOverviewChange } from "@t3tools/client-runtime/zerops";
+import {
+  changeKindTag,
+  changeLineTone,
+  type GitOverviewChange,
+} from "@t3tools/client-runtime/zerops";
 import { Button } from "../ui/button";
 import { MateFace, STATUS_BADGE_TONE } from "./primitives";
 import { Dot } from "~/components/ui/dot";
@@ -8,7 +12,7 @@ import { useMateLook } from "~/zerops/useMateLook";
 
 /** The same projected change and review action in the overview and repository detail. */
 export function ZeropsGitChangeRow({
-  change: { pull, line, status },
+  change: { pull, line, standing },
   project,
   repo,
   onOpen,
@@ -27,25 +31,27 @@ export function ZeropsGitChangeRow({
         <span className="flex items-center gap-1.5">
           <span>{line}</span>
           <span>· {changeKindTag(pull)}</span>
-          {status === undefined ? null : (
+          {standing?.words === undefined ? null : (
             <>
-              <Dot tone={STATUS_BADGE_TONE[status.tone]} />
-              {status.word}
+              <Dot tone={STATUS_BADGE_TONE[changeLineTone(standing)]} />
+              {standing.words}
             </>
           )}
         </span>
       }
       meta={pull.updatedAt === undefined ? undefined : formatRelativeTimeLabel(pull.updatedAt)}
       control={
-        <Button
-          variant="secondary"
-          size="xs"
-          disabled={onOpen === undefined}
-          aria-label={`Review ${project} / ${repo} #${pull.number}`}
-          onClick={onOpen}
-        >
-          Review
-        </Button>
+        standing?.button === undefined ? undefined : (
+          <Button
+            variant="secondary"
+            size="xs"
+            disabled={onOpen === undefined}
+            aria-label={`${standing.button} ${project} / ${repo} #${pull.number}`}
+            onClick={onOpen}
+          >
+            {standing.button}
+          </Button>
+        )
       }
     />
   );

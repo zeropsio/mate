@@ -53,14 +53,8 @@ export type PermissionCall =
   | { readonly fn: "attachPermission"; readonly target: AttachTarget }
   | {
       readonly fn: "changePermission";
-      readonly verb:
-        | "read_change"
-        | "comment_change"
-        | "merge_change"
-        | "ask_merge_change"
-        | "close_change";
+      readonly verb: "read_change" | "comment_change";
       readonly projectIds: ReadonlyArray<string>;
-      readonly mergers: MergeLimit | null;
     }
   | {
       readonly fn: "deployPermission";
@@ -549,7 +543,7 @@ export const permissionVectors: ReadonlyArray<PermissionVector> = [
   },
   {
     name: "Reading a change",
-    call: { fn: "changePermission", verb: "read_change", projectIds: ["P"], mergers: null },
+    call: { fn: "changePermission", verb: "read_change", projectIds: ["P"] },
     canCreateProjects: false,
     grid: `
     role       status  gone              none              NO_ACCESS         READ_ONLY         BASIC_USER        ADMIN             OWNER             SUPERUSER
@@ -569,7 +563,7 @@ export const permissionVectors: ReadonlyArray<PermissionVector> = [
   },
   {
     name: "Commenting on a change",
-    call: { fn: "changePermission", verb: "comment_change", projectIds: ["P"], mergers: null },
+    call: { fn: "changePermission", verb: "comment_change", projectIds: ["P"] },
     canCreateProjects: false,
     grid: `
     role       status  gone              none              NO_ACCESS         READ_ONLY         BASIC_USER        ADMIN             OWNER             SUPERUSER
@@ -589,7 +583,7 @@ export const permissionVectors: ReadonlyArray<PermissionVector> = [
   },
   {
     name: "Commenting on a change of an application with no project",
-    call: { fn: "changePermission", verb: "comment_change", projectIds: [], mergers: null },
+    call: { fn: "changePermission", verb: "comment_change", projectIds: [] },
     canCreateProjects: false,
     grid: `
     role       status  gone              none              NO_ACCESS         READ_ONLY         BASIC_USER        ADMIN             OWNER             SUPERUSER
@@ -604,121 +598,6 @@ export const permissionVectors: ReadonlyArray<PermissionVector> = [
     NO_ACCESS  ACTIVE  app_not_seen      app_not_seen      app_not_seen      app_not_seen      app_not_seen      app_not_seen      app_not_seen      app_not_seen
     NO_ACCESS  INVITED not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member
     SUPERUSER  ACTIVE  app_not_seen      app_not_seen      app_not_seen      app_not_seen      app_not_seen      app_not_seen      app_not_seen      app_not_seen
-    SUPERUSER  INVITED not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member
-`,
-  },
-  {
-    name: "Closing a change",
-    call: { fn: "changePermission", verb: "close_change", projectIds: ["P"], mergers: null },
-    canCreateProjects: false,
-    grid: `
-    role       status  gone              none              NO_ACCESS         READ_ONLY         BASIC_USER        ADMIN             OWNER             SUPERUSER
-    OWNER      ACTIVE  allow             allow             allow             allow             allow             allow             allow             allow
-    OWNER      INVITED not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member
-    ADMIN      ACTIVE  allow             allow             allow             allow             allow             allow             allow             allow
-    ADMIN      INVITED not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member
-    BASIC_USER ACTIVE  not_app_developer allow             not_app_developer not_app_developer allow             allow             allow             not_app_developer
-    BASIC_USER INVITED not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member
-    READ_ONLY  ACTIVE  not_app_developer not_app_developer not_app_developer not_app_developer allow             allow             allow             not_app_developer
-    READ_ONLY  INVITED not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member
-    NO_ACCESS  ACTIVE  app_not_seen      app_not_seen      app_not_seen      not_app_developer allow             allow             allow             app_not_seen
-    NO_ACCESS  INVITED not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member
-    SUPERUSER  ACTIVE  app_not_seen      app_not_seen      app_not_seen      not_app_developer allow             allow             allow             app_not_seen
-    SUPERUSER  INVITED not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member
-`,
-  },
-  {
-    name: "Merging a change",
-    call: { fn: "changePermission", verb: "merge_change", projectIds: ["P"], mergers: null },
-    canCreateProjects: false,
-    grid: `
-    role       status  gone              none              NO_ACCESS         READ_ONLY         BASIC_USER        ADMIN             OWNER             SUPERUSER
-    OWNER      ACTIVE  not_app_developer allow             not_app_developer not_app_developer allow             allow             allow             not_app_developer
-    OWNER      INVITED not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member
-    ADMIN      ACTIVE  not_app_developer allow             not_app_developer not_app_developer allow             allow             allow             not_app_developer
-    ADMIN      INVITED not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member
-    BASIC_USER ACTIVE  not_app_developer allow             not_app_developer not_app_developer allow             allow             allow             not_app_developer
-    BASIC_USER INVITED not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member
-    READ_ONLY  ACTIVE  not_app_developer not_app_developer not_app_developer not_app_developer allow             allow             allow             not_app_developer
-    READ_ONLY  INVITED not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member
-    NO_ACCESS  ACTIVE  app_not_seen      app_not_seen      app_not_seen      not_app_developer allow             allow             allow             app_not_seen
-    NO_ACCESS  INVITED not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member
-    SUPERUSER  ACTIVE  app_not_seen      app_not_seen      app_not_seen      not_app_developer allow             allow             allow             app_not_seen
-    SUPERUSER  INVITED not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member
-`,
-  },
-  {
-    name: "Merging a change where the application's merge limit names nobody",
-    call: {
-      fn: "changePermission",
-      verb: "merge_change",
-      projectIds: ["P"],
-      mergers: { people: [] },
-    },
-    canCreateProjects: false,
-    grid: `
-    role       status  gone              none              NO_ACCESS         READ_ONLY         BASIC_USER        ADMIN             OWNER             SUPERUSER
-    OWNER      ACTIVE  not_app_developer allow             not_app_developer not_app_developer allow             allow             allow             not_app_developer
-    OWNER      INVITED not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member
-    ADMIN      ACTIVE  not_app_developer allow             not_app_developer not_app_developer allow             allow             allow             not_app_developer
-    ADMIN      INVITED not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member
-    BASIC_USER ACTIVE  not_app_developer not_app_merger    not_app_developer not_app_developer not_app_merger    not_app_merger    not_app_merger    not_app_developer
-    BASIC_USER INVITED not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member
-    READ_ONLY  ACTIVE  not_app_developer not_app_developer not_app_developer not_app_developer not_app_merger    not_app_merger    not_app_merger    not_app_developer
-    READ_ONLY  INVITED not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member
-    NO_ACCESS  ACTIVE  app_not_seen      app_not_seen      app_not_seen      not_app_developer not_app_merger    not_app_merger    not_app_merger    app_not_seen
-    NO_ACCESS  INVITED not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member
-    SUPERUSER  ACTIVE  app_not_seen      app_not_seen      app_not_seen      not_app_developer not_app_merger    not_app_merger    not_app_merger    app_not_seen
-    SUPERUSER  INVITED not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member
-`,
-  },
-  {
-    name: "Merging a change where the merge limit names the person",
-    call: {
-      fn: "changePermission",
-      verb: "merge_change",
-      projectIds: ["P"],
-      mergers: { people: ["U1"] },
-    },
-    canCreateProjects: false,
-    grid: `
-    role       status  gone              none              NO_ACCESS         READ_ONLY         BASIC_USER        ADMIN             OWNER             SUPERUSER
-    OWNER      ACTIVE  not_app_developer allow             not_app_developer not_app_developer allow             allow             allow             not_app_developer
-    OWNER      INVITED not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member
-    ADMIN      ACTIVE  not_app_developer allow             not_app_developer not_app_developer allow             allow             allow             not_app_developer
-    ADMIN      INVITED not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member
-    BASIC_USER ACTIVE  not_app_developer allow             not_app_developer not_app_developer allow             allow             allow             not_app_developer
-    BASIC_USER INVITED not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member
-    READ_ONLY  ACTIVE  not_app_developer not_app_developer not_app_developer not_app_developer allow             allow             allow             not_app_developer
-    READ_ONLY  INVITED not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member
-    NO_ACCESS  ACTIVE  app_not_seen      app_not_seen      app_not_seen      not_app_developer allow             allow             allow             app_not_seen
-    NO_ACCESS  INVITED not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member
-    SUPERUSER  ACTIVE  app_not_seen      app_not_seen      app_not_seen      not_app_developer allow             allow             allow             app_not_seen
-    SUPERUSER  INVITED not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member
-`,
-  },
-  {
-    name: "Asking for a merge where the merge limit names nobody",
-    call: {
-      fn: "changePermission",
-      verb: "ask_merge_change",
-      projectIds: ["P"],
-      mergers: { people: [] },
-    },
-    canCreateProjects: false,
-    grid: `
-    role       status  gone              none              NO_ACCESS         READ_ONLY         BASIC_USER        ADMIN             OWNER             SUPERUSER
-    OWNER      ACTIVE  not_app_developer allow             not_app_developer not_app_developer allow             allow             allow             not_app_developer
-    OWNER      INVITED not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member
-    ADMIN      ACTIVE  not_app_developer allow             not_app_developer not_app_developer allow             allow             allow             not_app_developer
-    ADMIN      INVITED not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member
-    BASIC_USER ACTIVE  not_app_developer allow             not_app_developer not_app_developer allow             allow             allow             not_app_developer
-    BASIC_USER INVITED not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member
-    READ_ONLY  ACTIVE  not_app_developer not_app_developer not_app_developer not_app_developer allow             allow             allow             not_app_developer
-    READ_ONLY  INVITED not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member
-    NO_ACCESS  ACTIVE  app_not_seen      app_not_seen      app_not_seen      not_app_developer allow             allow             allow             app_not_seen
-    NO_ACCESS  INVITED not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member
-    SUPERUSER  ACTIVE  app_not_seen      app_not_seen      app_not_seen      not_app_developer allow             allow             allow             app_not_seen
     SUPERUSER  INVITED not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member not_active_member
 `,
   },

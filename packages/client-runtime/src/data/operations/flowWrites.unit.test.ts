@@ -1,6 +1,5 @@
 import { expect, it } from "@effect/vitest";
 import { it as plainIt } from "vite-plus/test";
-import type { HqChange } from "@t3tools/shared/hqChanges";
 import type { Release, HqGitReleasePreflight } from "@t3tools/shared/hqRelease";
 import { HqEnvironmentId } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
@@ -21,37 +20,12 @@ import { hqAppDetailScope, type HqAppDetailValue } from "../families/hqAppDetail
 import { hqProtocolScope } from "../families/hqProtocol.ts";
 import { projectFlow } from "../projections/projectFlow.ts";
 import { operationProgress } from "../projections/operation.ts";
-import { flowAnswer } from "../projections/flowAnswer.ts";
-import { changeActOf } from "../../zerops/changeAct.ts";
 import { makeAccountStore, readsOfState, type AccountStore } from "../store.ts";
 import { makeOperations } from "./coordinator.ts";
 import { makeHqExecutor, type HqWrites } from "./executors/hq.ts";
 import { releaseRequestOf, type ChangePressIntent } from "./flowWrites.ts";
 const SHA = "a".repeat(40);
 const HEAD = "b".repeat(40);
-const LINK = { appId: "shop", repo: "web", number: 7 };
-const change = (state: HqChange["state"]): HqChange => ({
-  appId: "shop",
-  repo: "web",
-  number: 7,
-  mateProjectId: "ada",
-  branch: "change",
-  receipt: null,
-  title: "Add a page",
-  body: "",
-  state,
-  head: HEAD,
-  mergedSha: null,
-  landedHead: null,
-  openedAt: "2026-10-06T00:00:00Z",
-  mergedAt: null,
-  closedAt: null,
-  updatedAt: "2026-10-06T00:00:00Z",
-  mergeability: "clean",
-  behind: false,
-  ready: true,
-  comments: 0,
-});
 let revision = 0;
 /** HQ's app-detail stream saying records of the Git production's application. */
 function detail(store: AccountStore, records: Readonly<Record<string, HqAppDetailValue>>) {
@@ -83,23 +57,6 @@ function submitThroughHq(store: AccountStore, writes: Partial<HqWrites>) {
 }
 const progress = (store: AccountStore) =>
   operationProgress.derive(readsOfState(store.state()), "r1");
-
-// witness: packages/client-runtime/src/data/operations/flowWrites.ts | : { kind: "failed", reason: "The change was merged instead of closed." }; → : { kind: "succeeded" };
-it.effect("OP35: A colleague's merge ends a pending Close without claiming it was closed", () =>
-  Effect.gen(function* () {
-    const store = makeAccountStore(AtomRegistry.make());
-    detail(store, { changes: { kind: "changes", value: [change("open")] } });
-    const operations = submitThroughHq(store, { closeChange: async () => change("closed") });
-    yield* operations.submit({ kind: "close-change", orgId: ORG, link: LINK, expectedHead: HEAD });
-    detail(store, { changes: { kind: "changes", value: [change("merged")] } });
-    expect(progress(store)).toEqual({
-      stage: "done",
-      operationId: "web#7",
-      outcome: "failed",
-      reason: "The change was merged instead of closed.",
-    });
-  }),
-);
 
 // witness: packages/client-runtime/src/data/operations/flowWrites.ts | return listed.state === "approved" → return listed.state === "refused"
 it.effect("OP36: A release HQ records as refused ends failed, in HQ's words", () =>
@@ -310,51 +267,6 @@ function gitProduction(preflight: ReadonlyArray<HqGitReleasePreflight>) {
     }
   });
 }
-
-// witness: packages/client-runtime/src/zerops/changeAct.ts | return merge?.state === "merged" ? MERGED : undefined; → return MERGED;
-it.effect(
-  "OP65: An accepted Add is acknowledged as adding, and Stop adding finishes when HQ reopens that change; breaks: an active build is reported as a closed change or a stop acts on another change.",
-  () =>
-    Effect.gen(function* () {
-      const store = makeAccountStore(AtomRegistry.make());
-      detail(store, { changes: { kind: "changes", value: [change("open")] } });
-      const operations = submitThroughHq(store, {
-        mergeChange: async () => ({ made: change("adding"), deploys: undefined }),
-      });
-      yield* operations.submit({
-        kind: "merge-change",
-        orgId: ORG,
-        link: LINK,
-        expectedHead: HEAD,
-      });
-      detail(store, { changes: { kind: "changes", value: [change("adding")] } });
-      expect(progress(store)).toMatchObject({ stage: "done", outcome: "succeeded" });
-      const answer = flowAnswer.derive(readsOfState(store.state()), "r1");
-      expect(answer?.state).toBe("adding");
-      expect(
-        changeActOf({ merge: { pending: false, progress: progress(store), state: answer?.state } }),
-      ).toBeUndefined();
-      expect(changeActOf({ merge: { pending: false, progress: progress(store) } })).toBeUndefined();
-      expect(
-        changeActOf({ merge: { pending: false, progress: progress(store), state: "merged" } })
-          ?.kind,
-      ).toBe("merged");
-
-      const stoppedStore = makeAccountStore(AtomRegistry.make());
-      detail(stoppedStore, { changes: { kind: "changes", value: [change("adding")] } });
-      let stoppedLink: typeof LINK | undefined;
-      const stop = submitThroughHq(stoppedStore, {
-        stopAdding: async (link) => {
-          stoppedLink = link;
-          return change("open");
-        },
-      });
-      yield* stop.submit({ kind: "stop-adding", orgId: ORG, link: LINK });
-      detail(stoppedStore, { changes: { kind: "changes", value: [change("open")] } });
-      expect(stoppedLink).toEqual(LINK);
-      expect(progress(stoppedStore)).toMatchObject({ stage: "done", outcome: "succeeded" });
-    }),
-);
 
 type Press = keyof typeof CHANGE_PRESSES;
 const reviewed = { orgId: ORG, link: CHANGE_LINK };

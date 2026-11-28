@@ -2,7 +2,7 @@
  * A Mate's parts, the one reader every surface that shows them reads: the menu's Sites, the
  * conversation header's Sites, the Mate rows on the overview and a project's page, and the Browser
  * page. Each part is a piece of the application — its dev entries (where the Mate works on it) and
- * its stage (the stage half of its pair, which runs a Review build) — each by its service's
+ * its stage (the stage half of its pair, which hosts the Preview) — each by its service's
  * real hostname: a surface never names a service anything else (the owner, 2026-10-29).
  *
  * - **Parts** come from `servicePairs` — the tier, zcp's envelope, the stem — with one override: a

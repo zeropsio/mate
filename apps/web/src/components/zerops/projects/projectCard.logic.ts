@@ -9,17 +9,15 @@
  *
  * Pure: no React, no clock of its own.
  */
+import { standingRow } from "@t3tools/client-runtime/zerops/standingTable";
 import {
   addressComing,
-  changeAsksForReview,
-  changeInMateReview,
-  changeState,
-  READY_TO_MERGE,
-  type ChangeStandingRead,
+  changeLineTone,
+  flowStandingLine,
+  type ChangeStandingLine,
   ENVIRONMENT_NOT_ADDED,
   OUTSIDE_MATE,
   PRODUCTION_DEPLOYING,
-  pullRequestBlocked,
   type FlowPullRequest,
   type FlowReleaseRow,
   type GroupFlow,
@@ -61,11 +59,8 @@ import {
 } from "~/zerops/waiting.logic";
 import {
   mergedChangeWords,
-  openChangeWords,
   releaseIsLive,
-  rowStanding,
   type MergedChangeWhere,
-  type RowStanding,
 } from "../system/ChangeRow.logic";
 import { releaseOfLanding, type HistoryReleaseInput } from "./projectHistory.logic";
 
@@ -673,11 +668,11 @@ export type MateLift =
   | { readonly kind: "question" }
   /** Ask <Mate> to fix it */
   | { readonly kind: "fix" }
-  /** Review — or Ask to merge, where the viewer cannot merge it (`standing`, `rowStanding`). */
+  /** The change HQ marked as waiting on the viewer. */
   | {
       readonly kind: "review";
       readonly pull: FlowPullRequest;
-      readonly standing?: RowStanding | undefined;
+      readonly button: "Review" | "View";
     };
 
 /** A Mate nobody has asked anything, its conversations read: the menu row's words for it. */
@@ -703,16 +698,11 @@ export function cardMateReading(input: {
   readonly status: ThreadStatusKind | undefined;
   /** The viewer's own Mate: only then does what it waits on wait on them. */
   readonly mine: boolean;
-  /** Its change waiting for the viewer's review (`changeShowsReview`). */
+  /** Its change and the row HQ supplies for the viewer. */
   readonly review: FlowPullRequest | undefined;
   /** How many of its changes wait for review, where several do: the lift says how many. */
   readonly reviews?: number | undefined;
-  /**
-   * Where that change stands for the viewer (`useChangeStandingOf`): one they already asked the
-   * people who merge for waits on those people and lifts nothing; one that is theirs to ask for
-   * lifts *Ask to merge*.
-   */
-  readonly standing?: ChangeStandingRead | undefined;
+  readonly standing?: ChangeStandingLine | undefined;
   /** Its conversations are read: none asked is then a fact the line says, as the menu's does. */
   readonly read?: boolean | undefined;
   /** The menu row's line 2 for it (`cardSecondWords`): said wherever nothing lifts it. */
@@ -733,14 +723,13 @@ export function cardMateReading(input: {
       ? NOTHING_ASKED_YET
       : said.text;
   const tone = said.tone === "failed" ? "failed" : said.tone === "ink" ? "ink" : "muted";
-  const standing =
-    input.review === undefined ? undefined : rowStanding(input.review, input.standing);
+  const button = input.standing?.button;
   const reviewLifts =
     input.review !== undefined &&
-    // One the viewer asked for waits on the people who merge — until somebody comments on it.
-    (standing !== "waiting" || input.standing?.comment !== undefined) &&
+    input.standing?.tone === "asks" &&
+    button !== undefined &&
     view.state !== "working";
-  const waits = reviewLifts || view.state === "needs" || view.state === "failed";
+  const waits = reviewLifts || (mine && (view.state === "needs" || view.state === "failed"));
   // What waits is ranked by the menu's one order (`waitingKindOf`); `sign-in` it never returns.
   const liftOf = (kind: WaitingKind): MateLift | undefined => {
     switch (kind) {
@@ -751,33 +740,32 @@ export function cardMateReading(input: {
       case "question":
         return { kind: "question" };
       case "change":
-        return input.review === undefined
+        return input.review === undefined || button === undefined
           ? undefined
-          : { kind: "review", pull: input.review, ...(standing === undefined ? {} : { standing }) };
+          : { kind: "review", pull: input.review, button };
       case "sign-in":
         return undefined;
     }
   };
-  const lift =
-    !mine || !waits
-      ? undefined
-      : liftOf(
-          waitingKindOf({
-            activityKind: view.state === "failed" ? "failed" : input.status,
-            reviewWaits: reviewLifts,
-          }),
-        );
+  const lift = !waits
+    ? undefined
+    : liftOf(
+        waitingKindOf({
+          activityKind: mine ? (view.state === "failed" ? "failed" : input.status) : undefined,
+          reviewWaits: reviewLifts,
+        }),
+      );
   if (lift === undefined && input.line !== undefined)
     return { text: input.line.text, tone: input.line.tone, lift };
   // A change lifted for review is named by its title, as its menu row names it: the Mate's last
   // words may be of another moment (a limit it hit).
   if (lift?.kind === "review") {
-    const says = input.standing?.comment ?? input.standing?.word;
+    const says = input.standing?.words;
     return {
       text:
         (input.reviews ?? 1) > 1
           ? changesInReview(input.reviews ?? 1)
-          : says === undefined || says === READY_TO_MERGE
+          : says === undefined
             ? lift.pull.title
             : `${lift.pull.title} · ${says}`,
       tone: "ink",
@@ -861,10 +849,7 @@ export function cardSecondWords(input: {
 }
 
 /**
- * The changes of a Mate's that wait for review, by the rule the menu reads (`changeShowsReview`,
- * the flow's `review`): none while it works. An automated Mate holds one per task, several at once.
- * Its code only (`changeInMateReview`): its recipe change is the project's setup, which the card
- * asks for once (`cardChanges`).
+ * The Mate's changes in Waiting on you, as HQ marked them.
  */
 export function mateChangesForReview(
   flow: Pick<GroupFlow, "pullRequests">,
@@ -872,10 +857,10 @@ export function mateChangesForReview(
 ): ReadonlyArray<FlowPullRequest> {
   return flow.pullRequests
     .filter(
-      (entry) =>
-        entry.review &&
-        entry.pull.mateProjectId === mateProjectId &&
-        changeInMateReview(entry.pull),
+      ({ pull }) =>
+        pull.kind === "code" &&
+        pull.mateProjectId === mateProjectId &&
+        standingRow(pull)?.tone === "asks",
     )
     .map((entry) => entry.pull);
 }
@@ -885,7 +870,18 @@ export function mateChangeForReview(
   flow: Pick<GroupFlow, "pullRequests">,
   mateProjectId: string,
 ): FlowPullRequest | undefined {
-  return mateChangesForReview(flow, mateProjectId)[0];
+  return (
+    mateChangesForReview(flow, mateProjectId)[0] ??
+    flow.pullRequests.find(({ pull }) => {
+      const row = standingRow(pull);
+      return (
+        pull.kind === "code" &&
+        pull.mateProjectId === mateProjectId &&
+        row !== undefined &&
+        row.tone !== "none"
+      );
+    })?.pull
+  );
 }
 
 /** A Mate with something to show stays out of the fold: at work, failed, asking, or a change. */
@@ -939,7 +935,7 @@ export interface CardChange {
    */
   readonly words: string;
   /** Its words' tone: the change state's for an open one; quiet for a merged one. */
-  readonly tone: NonNullable<ReturnType<typeof changeState>>["tone"];
+  readonly tone: ReturnType<typeof changeLineTone>;
   /** When it last moved: updated while open, merged once landed. */
   readonly at: string | undefined;
   /** Where a merged one went, which its `words` say (`mergedChangeWords`). */
@@ -949,13 +945,7 @@ export interface CardChange {
    * (`setupChangeWords`), its `words` until then.
    */
   readonly setup?: true;
-  /**
-   * Where an open, reviewable one stands for the person looking past theirs to review
-   * (`rowStanding`): its `words` say it, and its row's press is *Ask to merge* or a plain *View*.
-   */
-  readonly standing?: RowStanding | undefined;
-  /** Its `words` are a comment its person has not read ("Sam R. commented"): said on its row. */
-  readonly commented?: true | undefined;
+  readonly standing?: ChangeStandingLine | undefined;
 }
 
 const newestFirst = (left: string | undefined, right: string | undefined) =>
@@ -997,18 +987,9 @@ function holds(
   );
 }
 
-/**
- * A recipe change that waits for a person: nothing stops its merge, so Core held it — its merge
- * would change an environment built from the recipe. Its Mate's Review leaves it out
- * (`changeInMateReview`); the project's card asks for it, here, once.
- */
+/** A mergeable recipe change has a setup row of its own. */
 function setupChangeWaits(pull: FlowPullRequest): boolean {
-  return (
-    pull.kind === "recipe" &&
-    pull.mateGone !== true &&
-    changeAsksForReview(pull) &&
-    pullRequestBlocked(pull) === null
-  );
+  return pull.kind === "recipe" && standingRow(pull)?.phraseKey === "mergeable";
 }
 
 /**
@@ -1040,7 +1021,6 @@ export function setupChangeWords(reach: RecipeReach | undefined): string {
  * project's detail is read.
  */
 export function cardChanges(input: {
-  readonly now?: number | undefined;
   readonly open: ReadonlyArray<FlowPullRequest>;
   readonly merged: ReadonlyArray<FlowPullRequest>;
   /** Newest first, as the flow lists them. */
@@ -1060,30 +1040,20 @@ export function cardChanges(input: {
    * each in its release (`historyReleases`), so the card does not say them twice.
    */
   readonly unreleased?: boolean | undefined;
-  /**
-   * Where each open change stands for the person looking (`useChangeStandingOf`, by the
-   * application); absent, every one reads as theirs to review.
-   */
-  readonly standingOf?: ((pull: FlowPullRequest) => ChangeStandingRead) | undefined;
 }): ReadonlyArray<CardChange> {
   const open = input.open
     .toSorted((left, right) => newestFirst(left.updatedAt, right.updatedAt))
     .map((pull): CardChange => {
       const setup = setupChangeWaits(pull);
-      const read = input.standingOf?.(pull);
-      const state = openChangeWords(pull, read, input.now);
-      const standing = rowStanding(pull, read);
+      const standing = flowStandingLine(pull);
       return {
         pull,
         open: true,
-        words: setup ? setupChangeWords(undefined) : state.words,
-        tone: state.tone,
+        words: setup ? setupChangeWords(undefined) : (standing?.words ?? "Open"),
+        tone: changeLineTone(standing),
         at: pull.updatedAt,
         ...(setup ? { setup: true as const } : {}),
-        ...(standing === undefined ? {} : { standing }),
-        ...(read?.comment !== undefined && state.words === read.comment
-          ? { commented: true as const }
-          : {}),
+        standing,
       };
     });
   const merged = input.merged

@@ -1452,7 +1452,6 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
         deployments,
         pending: group?.pending ?? [],
       }),
-      minuteMs,
     );
     // Production and its stages are the project's places: its globe opens them, with every
     // address its Mates have, and what goes wrong with them rises to its row (`ProjectSites`).
@@ -3808,7 +3807,7 @@ function MateRowView<T extends RosterCandidate>({
   readonly number?: number | undefined;
   /** Option is held: the time slot shows the number instead. */
   readonly numbers?: boolean;
-  /** Its own change waits on the person's review (`mateNextStep`): it wears needs-you. */
+  /** Its own change waits on the person's review according to HQ: it wears needs-you. */
   readonly reviewWaits?: boolean;
   /** How many of its changes wait so (`mateReviewCount`): its line says how many, past one. */
   readonly inReview?: number | undefined;

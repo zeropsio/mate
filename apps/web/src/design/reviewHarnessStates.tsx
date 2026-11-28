@@ -107,8 +107,8 @@ export function DraftLookStage() {
     [look, { kind: "showing", copy, url: frame }],
     [look, { kind: "failed", copy, reason: "The draft's container is stopped." }],
     [{ kind: "unavailable", why: "mate-gone" }, { kind: "idle" }],
-    [{ kind: "added" }, { kind: "showing", copy, url: frame }],
-    [{ kind: "discarded" }, { kind: "showing", copy, url: frame }],
+    [{ kind: "accepted" }, { kind: "showing", copy, url: frame }],
+    [{ kind: "dropped" }, { kind: "showing", copy, url: frame }],
   ];
   return (
     <div className="grid h-screen grid-cols-5 grid-rows-2 gap-3 bg-muted p-3">
@@ -223,8 +223,6 @@ function pull(over: Partial<FlowPullRequest> = {}): FlowPullRequest {
     kind: "code",
     mateProjectId: "p-nova",
     url: `${HARNESS_HQ}/changes/g-snap/appdev/2`,
-    mergeability: "mergeable",
-    behind: false,
     merged: false,
     mergedAt: undefined,
     headSha: HEAD,
@@ -284,7 +282,6 @@ const CHANGE: HqChange = {
   updatedAt: minutesAgo(400),
   mergeability: "clean",
   behind: false,
-  ready: true,
   comments: 0,
   branch: "status-page",
   receipt: null,
@@ -293,27 +290,20 @@ const CHANGE: HqChange = {
 /** What HQ recorded of the change, `over` it, as its review reads it (`changeReadoutOfRecord`). */
 function detail(
   over: {
-    readonly mergeability?: HqChange["mergeability"];
-    readonly conflictPaths?: ReadonlyArray<string>;
-    /** `main` moved on past where the change was cut from it. */
-    readonly behind?: boolean;
     readonly files?: HarnessFiles;
     readonly filesTruncated?: boolean;
     readonly commits?: ReadonlyArray<ChangeCommit>;
   } = {},
 ): ReadoutPart<ChangeReadout> {
   const files = over.files ?? FILES;
-  const value = changeReadoutOfRecord(
-    { ...CHANGE, mergeability: over.mergeability ?? "clean", behind: over.behind ?? false },
-    {
-      mergeBase: BASE,
-      files: files.files,
-      filesTruncated: over.filesTruncated ?? false,
-      conflictPaths: over.conflictPaths ?? [],
-      commits: over.commits ?? commits(3),
-      commitsTruncated: false,
-    },
-  );
+  const value = changeReadoutOfRecord(CHANGE, {
+    mergeBase: BASE,
+    files: files.files,
+    filesTruncated: over.filesTruncated ?? false,
+    conflictPaths: [],
+    commits: over.commits ?? commits(3),
+    commitsTruncated: false,
+  });
   DIFFS.set(value, files.diffs);
   return { kind: "read", value };
 }
@@ -770,7 +760,7 @@ function Change({
           },
           review: {
             mergeBase: current.diffBase,
-            conflictPaths: current.conflict,
+            conflictPaths: [],
             commits: null,
             commitsTruncated: current.commitsCut,
             filesTruncated: current.filesCut,

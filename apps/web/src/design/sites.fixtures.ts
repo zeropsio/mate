@@ -147,7 +147,6 @@ const SITE_CHANGE = {
   title: "Colours",
   state: "open",
   hasHead: true,
-  ready: true,
   updatedAt: VERSION_AT,
   standing: { draft: null, change: { kind: "mergeable" } },
   may: ["review"],

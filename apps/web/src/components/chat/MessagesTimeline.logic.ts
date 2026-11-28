@@ -556,7 +556,7 @@ type MessagesTimelineRowBody =
       foldsFrom?: FoldsFrom;
       /**
        * A turn's answer: the change its turn left for the person (`OutcomeModel.change`), which
-       * the answer's bold Open draft and Add to your app press.
+       * the answer's named Draft, Accept or Merge link.
        */
       change?: ZeropsOperationPullRequest;
     }

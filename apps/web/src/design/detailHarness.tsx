@@ -202,8 +202,6 @@ function change(
     kind: "code",
     mateProjectId,
     url: undefined,
-    mergeability: "mergeable",
-    behind: false,
     merged,
     mergedAt: merged ? at : undefined,
     headSha: sha(String(number)),

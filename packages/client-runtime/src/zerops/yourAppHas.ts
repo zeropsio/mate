@@ -2,18 +2,6 @@ import type { HqChange, HqPreview } from "@t3tools/shared/hqChanges";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 import { standingRow } from "./standingTable.ts";
 
-/** A merged change as the legacy application flow lists it. */
-export interface YourAppChange {
-  readonly kind: string;
-  readonly mateProjectId: string;
-  readonly repository: string;
-  readonly title: string;
-  readonly mergedAt: string | undefined;
-  readonly landedOutside?: boolean | undefined;
-  readonly headSha?: string | undefined;
-  readonly mergeCommitSha?: string | undefined;
-}
-
 /** The version a stage runs, as its Mate's last envelope read it. */
 export interface YourAppVersion {
   readonly commit: string | undefined;

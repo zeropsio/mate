@@ -26,7 +26,6 @@ import {
   OUTSIDE_MATE,
   PRODUCTION_OUTSIDE_MATE,
   ASK_TO_MERGE,
-  READY_TO_MERGE,
   REVIEW_LABEL,
   type FlowPullRequest,
   type GroupFlow,
@@ -65,7 +64,7 @@ export interface LineBead {
   /** The change it opens, as its row in the Changes list does; none for work not yet a change. */
   readonly pull: FlowPullRequest | undefined;
   /**
-   * The person cannot merge it and nobody asked yet (`CardChange.standing` `to-ask`): what it
+   * The person cannot merge it and nobody asked yet (HQ offers Ask to merge): what it
    * waits on is their ask to merge, and the segment's verb says so.
    */
   readonly asks?: true | undefined;
@@ -140,15 +139,6 @@ export interface ProjectLineInput {
 /** A change by its repository and number. */
 export const lineChangeKey = (pull: Pick<FlowPullRequest, "repository" | "number">) =>
   `${pull.repository}#${String(pull.number)}`;
-
-/** A waiting change's words on its row and bead, preserving anything that stops it. */
-export function waitingWords(word: string | undefined, setup: boolean): string {
-  return word?.startsWith(READY_TO_MERGE) === true
-    ? `Ready for your review${word.slice(READY_TO_MERGE.length)}`
-    : setup
-      ? "Ready for your review"
-      : (word ?? "Open");
-}
 
 /**
  * A change's mark, on the line and on its row under it: the ring of one that waits on the person
@@ -231,14 +221,9 @@ export function projectLine(input: ProjectLineInput): ProjectLineView {
     tint: input.tintOf(change.pull.mateProjectId),
     mark,
     title: change.pull.title,
-    line: changeRowLine(
-      mateName(change.pull.mateProjectId),
-      mark === "waits"
-        ? waitingWords(change.words, change.setup === true && change.standing === undefined)
-        : change.words,
-    ),
+    line: changeRowLine(mateName(change.pull.mateProjectId), change.words),
     pull: change.pull,
-    ...(change.standing === "to-ask" ? { asks: true as const } : {}),
+    ...(change.standing?.presses.includes("ask") === true ? { asks: true as const } : {}),
   });
   const others = (changes: ReadonlyArray<{ readonly mateProjectId: string }>) =>
     changes.filter((change) => !owned(change.mateProjectId)).length;

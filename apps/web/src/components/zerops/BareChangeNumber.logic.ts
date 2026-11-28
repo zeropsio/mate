@@ -26,10 +26,11 @@ export function indexChangeNumbers(
   return indexed;
 }
 
-/** The chat-script names of a change's two presses (Draft and Add to your app) in a Mate's prose. */
+/** Named actions in a Mate's prose that can open a change's review. */
 const CHANGE_ACTIONS: ReadonlyMap<string, ChangeVerb> = new Map([
   ["open draft", "draft"],
-  ["add to your app", "add"],
+  ["accept", "accept"],
+  ["merge", "merge"],
 ]);
 
 /** The press a bold label names, by the chat script's words in any case; none for other words. */

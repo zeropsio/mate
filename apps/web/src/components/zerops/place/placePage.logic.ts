@@ -6,14 +6,13 @@
  * Pure: no React.
  */
 import {
-  type ChangeStandingRead,
   type FlowPullRequest,
   type FlowReleaseRow,
   type GroupEnvironmentTier,
   type ZeropsPublicRoute,
 } from "@t3tools/client-runtime/zerops";
 
-import { changeReviewable } from "../system/ChangeRow.logic";
+import { standingRow } from "@t3tools/client-runtime/zerops/standingTable";
 import { NOTHING_DEPLOYED, type StopView } from "@t3tools/client-runtime/zerops/flow";
 
 import type { FixProblem } from "~/zerops/fixRequest";
@@ -144,58 +143,29 @@ export function createsFirstLine(missing: ReadonlyArray<string>): string | undef
   return `creates ${names} in production first`;
 }
 
-/** Where each open change stands for the person looking (`useChangeStandingOf`, by the application). */
-type StandingOfChange = (pull: FlowPullRequest) => ChangeStandingRead;
-
-/**
- * An open change nothing stops (`changeReviewable`): ready to merge, or only behind `main` and
- * still merging cleanly — the one a standing is said of.
- */
-const isReady = (pull: FlowPullRequest) =>
-  changeReviewable(pull) && pull.pullRequest?.state !== "merged";
-
-/**
- * A stage's next: the open changes that merge to it, those ready to merge first — what somebody
- * asked the person to merge leading them, what the person already asked for after — then newest.
- */
+/** A stage lists open code changes, with HQ's asks first. */
 export function changesWaitingForStage(
   open: ReadonlyArray<FlowPullRequest>,
-  standingOf?: StandingOfChange,
 ): ReadonlyArray<FlowPullRequest> {
   const rank = (pull: FlowPullRequest) => {
-    if (!isReady(pull)) return 3;
-    const kind = standingOf?.(pull).standing.kind;
-    return kind === "asked-of-me" ? 0 : kind === "waiting" ? 2 : 1;
+    const row = standingRow(pull);
+    if (row?.tone === "asks") return 0;
+    return row?.phraseKey === "mergeable" ? 1 : 2;
   };
   return open
-    .filter((pull) => pull.kind !== "recipe" && pull.mateGone !== true)
+    .filter((pull) => pull.kind === "code" && standingRow(pull)?.tone !== "none")
     .toSorted(
       (left, right) => rank(left) - rank(right) || newestFirst(left.updatedAt, right.updatedAt),
     );
 }
 
-/**
- * "2 changes to approve for Stage", or how many are open where none asks for approval yet. To a
- * person who cannot merge there (`standingOf`), never theirs to approve: "2 changes ready — ask
- * to merge" while any waits for their ask, then "2 changes waiting for Ada K. or Sam R.".
- */
-export function stageNextTitle(
-  open: ReadonlyArray<FlowPullRequest>,
-  stage: string,
-  standingOf?: StandingOfChange,
-): string {
-  const ready = open.filter(isReady);
+export function stageNextTitle(open: ReadonlyArray<FlowPullRequest>, stage: string): string {
+  const rows = open.map(standingRow);
   const said = (count: number) => `${String(count)} ${count === 1 ? "change" : "changes"}`;
-  if (ready.length === 0) return `${said(open.length)} open, none ready yet`;
-  const reads = ready.map((pull) => standingOf?.(pull));
-  const asks = reads.filter((read) => read?.standing.kind === "to-ask").length;
-  if (asks > 0) return `${said(asks)} ready — ask to merge`;
-  const waits = reads.filter((read) => read?.standing.kind === "waiting");
-  const [first] = waits;
-  if (first !== undefined && waits.length === ready.length) {
-    return `${said(waits.length)} waiting for ${first.who}`;
-  }
-  return `${said(ready.length)} to approve for ${stage}`;
+  const asking = rows.filter((row) => row?.tone === "asks").length;
+  if (asking > 0) return `${said(asking)} waiting on you for ${stage}`;
+  const mergeable = rows.filter((row) => row?.phraseKey === "mergeable").length;
+  return mergeable > 0 ? `${said(mergeable)} ready to merge` : `${said(open.length)} open`;
 }
 
 /**

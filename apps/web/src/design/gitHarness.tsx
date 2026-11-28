@@ -1,6 +1,7 @@
 /** The Git overview and project code, using the real components over literal reads. */
 import { useEffect } from "react";
 import { createRoot } from "react-dom/client";
+import { standingLiterals } from "@t3tools/client-runtime/zerops/standingLiterals";
 import {
   codeStandingOffers,
   gitOverview,
@@ -36,8 +37,6 @@ const pull = (repository: string, number: number, conflict = false): FlowPullReq
   kind: "code",
   mateProjectId: "m1",
   url: undefined,
-  mergeability: conflict ? "conflicting" : "mergeable",
-  behind: false,
   merged: false,
   mergedAt: undefined,
   state: "open",
@@ -45,7 +44,7 @@ const pull = (repository: string, number: number, conflict = false): FlowPullReq
   baseBranch: "main",
   line: "",
   updatedAt: ago(number),
-  ready: true,
+  ...(conflict ? standingLiterals.conflictAuthor : standingLiterals.mergeableAuthor),
 });
 const used = [
   {

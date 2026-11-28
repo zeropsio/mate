@@ -8,9 +8,7 @@
  */
 import { HqEnvironmentId, ProjectId } from "@t3tools/contracts";
 import {
-  changeStandingOf,
   type CanonicalEnvironmentRow as EnvironmentRow,
-  type ChangeStandingOf,
   type EnvironmentSlotRow,
   type FlowPullRequest,
   type FlowReleaseRow,
@@ -83,22 +81,6 @@ const PAGE_PARAMS = new URLSearchParams(location.search);
  * for production, and wait on their own people.
  */
 export const HARNESS_VIEWER = PAGE_PARAMS.get("viewer");
-const HARNESS_MERGERS = { people: ["ada", "sam"] };
-/** Who looks at the harness's pages (`ChangeStandingContext`); `null`: nobody is limited. */
-export const HARNESS_STANDING: ChangeStandingOf | null =
-  HARNESS_VIEWER !== "limited" && HARNESS_VIEWER !== "asked"
-    ? null
-    : changeStandingOf(
-        {
-          apps: {
-            tea: { merges: HARNESS_VIEWER === "limited" ? "held" : "yes", ...HARNESS_MERGERS },
-          },
-          names: { ada: "Ada K.", sam: "Sam R.", dana: "Dana L." },
-        },
-        { userId: HARNESS_VIEWER === "limited" ? "dana" : "ada" },
-      );
-/** Dana L.'s ask to merge, on the change she asked for. */
-export const HARNESS_ASK = { by: "dana", at: new Date(NOW - 25 * 60_000).toISOString() };
 const ago = (minutes: number) => new Date(NOW - minutes * 60_000).toISOString();
 const nothing = () => {};
 const sha = (seed: string) => seed.padEnd(40, "0").slice(0, 40);
@@ -215,8 +197,6 @@ function landed(
     kind: "code",
     mateProjectId,
     url: undefined,
-    mergeability: "mergeable",
-    behind: false,
     merged: true,
     mergedAt: ago(minutes),
     headSha: sha(String(number)),
@@ -964,7 +944,6 @@ function harnessFacts(groupId: string, flow: GroupFlow): ProjectPageFacts {
   return {
     brought: input === undefined ? [] : broughtBy(input.merged, input.releases),
     changes: cardChanges({
-      standingOf: HARNESS_STANDING === null ? undefined : (pull) => HARNESS_STANDING(groupId, pull),
       open: flow.pullRequests.map((change) => change.pull),
       merged: input?.merged ?? [],
       releases: input?.releases ?? [],
