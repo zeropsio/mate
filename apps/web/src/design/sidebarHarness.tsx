@@ -408,6 +408,7 @@ const CANDIDATES: ReadonlyArray<CandidateRow> = [
   candidate("notes-iris", "Iris", NOTES.mate()),
   candidate("notes-kai", "Kai", NOTES.mate()),
   candidate("notes-lena", "Lena", NOTES.mate()),
+  candidate("notes-nora", "Nora", NOTES.mate()),
   // Signed in, and nobody has asked either anything yet: one says so, one holds a draft.
   candidate("notes-juno", "Juno", NOTES.mate()),
   candidate("notes-rhea", "Rhea", NOTES.mate()),
@@ -684,6 +685,22 @@ const ACTIVITY = new Map<string, ZeropsAgentActivity>([
         face: "idle",
       }),
       awaitingWords: true,
+    },
+  ],
+  [
+    "notes-nora",
+    {
+      // On a task taken from the Board, its brief running: the task by its title, nobody's name
+      // before it — nobody typed the brief.
+      ...activity({
+        id: "notes-nora",
+        subject: "Say how many notes there are",
+        hours: 0.01,
+        face: "working",
+        kind: "working",
+      }),
+      awaitingWords: true,
+      askedByTask: true,
     },
   ],
   [
@@ -1032,6 +1049,10 @@ const OWNERS = new Map<string, ZeropsMateOwner>([
   ],
   [
     "notes-lena",
+    { name: "Petra Malá", called: "Petra", initials: "PM", avatarUrl: PORTRAIT, isViewer: true },
+  ],
+  [
+    "notes-nora",
     { name: "Petra Malá", called: "Petra", initials: "PM", avatarUrl: PORTRAIT, isViewer: true },
   ],
   [

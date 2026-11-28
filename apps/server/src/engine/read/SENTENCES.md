@@ -1,4 +1,4 @@
-next: RS29
+next: RS30
 
 - RS1 — A run reads as a running turn from its admission until it ends and as none while queued or in a state this build does not know; its end reads completed, interrupted when stopped, cut by a restart or held by a usage limit, broken when it failed or crashed, and none for an end kind this build does not know; breaks: a stopped turn shows as an error, or a queued message as working
 - RS2 — An attempt admission refused because the sender may not use the login or nobody is on record for it never ran: it reads interrupted and leaves its conversation ready, while a refusal whose reason this build does not know reads broken; breaks: another person's refused message marks the conversation failed
@@ -28,3 +28,4 @@ next: RS29
 - RS26 — A command is timed by its whole text even when the displayed line is cut; breaks: a zcp run on a later line is counted as another tool
 - RS27 — A question to the person is timed as person even while the run is waiting; breaks: waiting for an answer is counted as another tool or lost among other waits
 - RS28 — A run a restart or crash cut goes on in its restart's continuation, or, when it waited on a question asked again by message, in the run its person's answer started, and waits on that answer while the question is open; one whose question was dismissed, that waited on none, or that ended otherwise goes on nowhere; breaks: a Mate's message is told stopped after a restart while its question still waits for its person, and their answer never reaches the sender
+- RS29 — A row whose latest ask is a task's brief is named by that task's title and says it is one, whether the task came from the Board or was handed to an automated Mate; a task of a kind this build cannot read leaves its brief quoted as any message, and the person's own message stays their words; breaks: the menu says the person wrote a Board task's whole brief

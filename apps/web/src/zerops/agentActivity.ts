@@ -241,6 +241,11 @@ export interface ZeropsAgentActivity {
    */
   readonly askedByMate?: true;
   /**
+   * Its latest ask is a task's brief, which its subject and task say by the task's title
+   * (`ConversationRow.subjectTask`): nobody typed it, so nobody is named as asking it.
+   */
+  readonly askedByTask?: true;
+  /**
    * When the person last wrote into it: the time their own browser stamped
    * on the message, so a browser holding what it sent (`sentAsk.ts`) knows
    * the echo by its own clock.
@@ -799,6 +804,7 @@ export function rowAgentActivity(
     ...(standUp ? { standUp: true as const } : {}),
     task: agentActivitySubject(words, "idle"),
     ...(row.subjectFrom === undefined ? {} : { askedByMate: true as const }),
+    ...(row.subjectTask === true ? { askedByTask: true as const } : {}),
     // Engine rows own state and words; their matching overview still owns the live step.
     ...agentActivityLiveStep(main?.id === threadId ? main : {}, kind),
     ...(state.kind === "working" && state.waitsOnHelpers

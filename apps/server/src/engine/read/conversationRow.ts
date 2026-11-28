@@ -1,7 +1,7 @@
 /**
  * The menu row (`ConversationRow`): what the sidebar, the face and HQ's relayed row read of a
  * conversation, from its view. Its subject is the latest ask's first line (the person's, or another
- * Mate's message said as its), its
+ * Mate's message said as its), or, for a task's brief, which nobody typed, the task's title; its
  * snippet the agent's latest words, its state the run's — and a run a restart cut says why and
  * whether it carries on. Pure; texts masked and cut to what a row shows.
  *
@@ -9,6 +9,7 @@
  */
 import {
   isCardAsk,
+  type ItemTaskSource,
   isRefusedAttempt,
   type BackgroundWork,
   type ConversationRow,
@@ -246,8 +247,19 @@ export const attributedLine = (line: string, from: MateMessageItem | undefined):
   return from.kind === "answer" ? `${name} answered: ${line}` : `${name}: ${line}`;
 };
 
+/**
+ * The task a brief is of, by its title, the way its conversation heads it; none for a source of a
+ * kind this build cannot read, whose brief is then quoted as any message.
+ */
+const taskTitleOf = (task: ItemTaskSource | undefined): string | null =>
+  task !== undefined && "title" in task && typeof task.title === "string"
+    ? rowText(task.title)
+    : null;
+
 const saidLineOf = (said: NonNullable<ConversationView["latestAsk"]>): string | null => {
   if (said.mateMessage?.kind === "notice") return mateMessageNoticeHeading(said.mateMessage.about);
+  const task = taskTitleOf(said.task);
+  if (task !== null) return task;
   const line = subjectOf(said);
   return line === null ? null : rowText(attributedLine(line, said.mateMessage));
 };
@@ -294,6 +306,7 @@ export const conversationRowOf = (
           },
     subject: said === null ? null : saidLineOf(said),
     ...(saidBy === undefined ? {} : { subjectFrom: saidBy }),
+    ...(said !== null && taskTitleOf(said.task) !== null ? { subjectTask: true as const } : {}),
     snippet: rowText(answerOf(view)?.text),
     at: view.updatedAt,
     askedAt: asked?.at ?? null,

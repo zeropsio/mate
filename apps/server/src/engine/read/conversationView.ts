@@ -13,6 +13,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import {
   ConversationId,
   ItemBody,
+  type ItemTaskSource,
   Principal,
   RequestAsk,
   RequestId,
@@ -111,6 +112,11 @@ export interface ConversationView {
     readonly text: string;
     readonly at: number;
     readonly attachments?: ReadonlyArray<{ readonly type: string; readonly mimeType?: string }>;
+    /**
+     * The task whose brief it is (a Take from the Board, or a task handed to an automated Mate):
+     * its words are the brief the agent got, which nobody typed.
+     */
+    readonly task?: ItemTaskSource;
   } | null;
   /**
    * The same, among the messages the person typed: a request a page sent for them (`fromPanel`)
@@ -283,18 +289,19 @@ export const readConversationView = (conversationId: ConversationId) =>
     const textOf = (row: { readonly body_json: string; readonly at: number } | undefined) =>
       row === undefined
         ? Effect.succeed(null)
-        : Effect.map(decodeBody(row.body_json), (body) =>
-            "text" in body && typeof body.text === "string"
-              ? {
-                  text: body.text,
-                  at: row.at,
-                  ...(body.kind === "person" ? { attachments: body.attachments } : {}),
-                  ...(body.kind === "person" && body.mateMessage !== undefined
-                    ? { mateMessage: body.mateMessage }
-                    : {}),
-                }
-              : null,
-          );
+        : Effect.map(decodeBody(row.body_json), (body) => {
+            if (!("text" in body) || typeof body.text !== "string") return null;
+            const task = body.kind === "person" ? body.task : undefined;
+            return {
+              text: body.text,
+              at: row.at,
+              ...(body.kind === "person" ? { attachments: body.attachments } : {}),
+              ...(body.kind === "person" && body.mateMessage !== undefined
+                ? { mateMessage: body.mateMessage }
+                : {}),
+              ...(task === undefined ? {} : { task }),
+            };
+          });
     // The person's newest message that asks something (`userAskOf`): a slash command, the
     // usage-limit resume or a crew card after their ask is no word of theirs, and the ask stays
     // what the conversation is about (a `/compact` left Mates' rows reading "Nothing asked yet").

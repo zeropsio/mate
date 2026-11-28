@@ -552,3 +552,36 @@ it("RS17: The row says when the agent asked what its running turn waits on", () 
   );
   expect(row.askedAt).toBe(300);
 });
+
+// witness: apps/server/src/engine/read/conversationRow.ts | if (task !== null) return task; → void task;
+it("RS29: A row whose latest ask is a task's brief is named by that task's title and says it is one, whether the task came from the Board or was handed to an automated Mate; a task of a kind this build cannot read leaves its brief quoted as any message, and the person's own message stays their words; breaks: the menu says the person wrote a Board task's whole brief", () => {
+  const brief = "Read-only. Count the entries and reply here with the number.";
+  const row = (task: unknown) => {
+    const said = { text: brief, at: 100, task } as NonNullable<ConversationView["latestAsk"]>;
+    const { subject, subjectTask } = conversationRowOf(view({ latestAsk: said }), revision);
+    return { subject, subjectTask };
+  };
+  expect({
+    board: row({ kind: "board", putBy: "u-ana", title: "Say how many entries there are" }),
+    handed: row({
+      kind: "github-issue",
+      repo: "acme/shop",
+      number: 12,
+      title: "Fix the checkout total",
+      url: "https://github.com/acme/shop/issues/12",
+      author: null,
+    }),
+    unread: row({ kind: "unknown", type: "carrier-pigeon" }),
+    typed: (({ subject, subjectTask }) => ({ subject, subjectTask }))(
+      conversationRowOf(view(), revision),
+    ),
+  }).toEqual({
+    board: { subject: "Say how many entries there are", subjectTask: true },
+    handed: { subject: "Fix the checkout total", subjectTask: true },
+    unread: {
+      subject: "Read-only. Count the entries and reply here with the number.",
+      subjectTask: undefined,
+    },
+    typed: { subject: "Deploy the api", subjectTask: undefined },
+  });
+});

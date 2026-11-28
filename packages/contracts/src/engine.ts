@@ -1007,11 +1007,18 @@ export const ConversationRow = Schema.Struct({
   ),
   /**
    * The latest ask's first line, whoever asked: the person's, or another Mate's message, its words
-   * then read "<Mate>: …" (an answer "<Mate> answered: …").
+   * then read "<Mate>: …" (an answer "<Mate> answered: …"), or a task's title for its brief
+   * (`subjectTask`).
    */
   subject: Schema.NullOr(Schema.String),
   /** The Mate whose message the subject is, by its project and its own name; absent: the person's. */
   subjectFrom: Schema.optionalKey(MateRowRef),
+  /**
+   * The subject is a task's title: the latest ask is that task's brief (a Take from the Board, or a
+   * task handed to an automated Mate), which nobody typed. Absent: the asker's own words, and from
+   * an older server.
+   */
+  subjectTask: Schema.optionalKey(Schema.Literal(true)),
   snippet: Schema.NullOr(Schema.String),
   at: Millis,
   askedAt: Schema.NullOr(Millis),

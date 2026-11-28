@@ -318,6 +318,8 @@ export interface MateRowView {
   readonly ask: string | undefined;
   /** The ask is another Mate's message, led by its name (`askedByMate`): nobody asks it as theirs. */
   readonly askedByMate?: true;
+  /** The ask is a task's brief, named by the task's title (`askedByTask`): nobody typed it. */
+  readonly askedByTask?: true;
   readonly reply: MateRowReply;
   /** Still coming up, or never came (`mateComing`): its one line says so, in its place. */
   readonly coming?: MateComing;
@@ -404,6 +406,7 @@ export function mateRowView(
     strongName: unseen,
     ask,
     ...(ask !== undefined && activity.askedByMate === true ? { askedByMate: true as const } : {}),
+    ...(ask !== undefined && activity.askedByTask === true ? { askedByTask: true as const } : {}),
     reply: ask === undefined ? undefined : reply,
   });
   const held = lastKnownMateWords(activity, name, timestampFormat);
@@ -628,8 +631,17 @@ function withoutLastKnown(
  * yet (`mateRowSecond`): otherwise the line is the Mate's answer.
  */
 export type MateRowAskLine =
-  /** Led by whose words they are (`mateAsker`): nobody's while HQ has not named its owner. */
-  | { readonly kind: "ask"; readonly text: string; readonly by?: string | undefined }
+  /**
+   * Led by whose words they are (`mateAsker`): nobody's while HQ has not named its owner. A task's
+   * brief (`task`) is its task's title, led by the Board's mark and nobody's name: bare, it would
+   * read as the Mate's own words.
+   */
+  | {
+      readonly kind: "ask";
+      readonly text: string;
+      readonly by?: string | undefined;
+      readonly task?: true | undefined;
+    }
   /**
    * Unsent, led by *Draft*: the ask it stands over is kept under it, so clearing it is still. Its
    * words where the reader handed them; none where its line reads them itself as they are typed
@@ -658,6 +670,7 @@ export type MateRowAskLine =
  * | just sent, its conversation behind     | what was sent, as You                        |
  * | asked                                  | the ask, as its person's (`mateAsker`)       |
  * | asked by another Mate                  | the ask, led by that Mate's name alone       |
+ * | a task's brief                         | the task's title after the Board's mark      |
  * | never asked, its conversations read    | "Nothing asked yet"                          |
  * | never asked, not read, or a step below | nothing                                      |
  *
@@ -671,6 +684,7 @@ export function mateRowAskLine(input: {
   readonly view: {
     readonly ask: string | undefined;
     readonly askedByMate?: true | undefined;
+    readonly askedByTask?: true | undefined;
     readonly reply: MateRowReply;
     readonly coming?: MateComing | undefined;
   };
@@ -692,10 +706,12 @@ export function mateRowAskLine(input: {
 }): MateRowAskLine {
   const { view } = input;
   if (view.coming !== undefined) return undefined;
-  // Another Mate's message names its sender in its own words: nobody asks it as the person's.
-  const by = view.askedByMate === true ? undefined : input.asker;
+  // Another Mate's message names its sender in its own words, and a task's brief is named by its
+  // task's title: nobody asks either as the person's.
+  const by = view.askedByMate === true || view.askedByTask === true ? undefined : input.asker;
+  const task = view.askedByTask === true ? { task: true as const } : {};
   if (input.deleting) {
-    return view.ask === undefined ? undefined : { kind: "ask", text: view.ask, by };
+    return view.ask === undefined ? undefined : { kind: "ask", text: view.ask, by, ...task };
   }
   if (input.signIn !== undefined) return { kind: "sign-in", ...input.signIn };
   if (input.drafting === true) return { kind: "draft", text: undefined, ask: view.ask };
@@ -706,7 +722,7 @@ export function mateRowAskLine(input: {
   const sent = input.sent === undefined ? null : messagePreviewText(input.sent);
   // This browser sent it: the viewer's words, whoever HQ says owns the Mate.
   if (sent !== null) return { kind: "ask", text: sent, by: YOU };
-  if (view.ask !== undefined) return { kind: "ask", text: view.ask, by };
+  if (view.ask !== undefined) return { kind: "ask", text: view.ask, by, ...task };
   return view.reply === undefined && input.read ? { kind: "nothing-asked" } : undefined;
 }
 

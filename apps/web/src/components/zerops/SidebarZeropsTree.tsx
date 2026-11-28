@@ -134,6 +134,7 @@ import {
   GitPullRequestIcon,
   PauseIcon,
   SquareIcon,
+  SquareKanbanIcon,
 } from "lucide-react";
 import { Atom } from "effect/reactivity";
 import { shareEqual } from "@t3tools/shared/structuralSharing";
@@ -4715,6 +4716,7 @@ function MateAskLine({
   }
   const ask = line.kind === "ask" ? line.text : line.ask;
   const by = line.kind === "ask" ? line.by : undefined;
+  const task = line.kind === "ask" && line.task === true;
   const drafting = line.kind === "draft";
   return (
     <span className="grid min-w-0 text-body leading-5.5">
@@ -4733,6 +4735,15 @@ function MateAskLine({
             <span data-zerops-surface="sidebar-mate-asker">{`${by}:`}</span>
           )}
           {by === undefined ? null : " "}
+          {/* A task's brief: the Board's mark, as its heading in the conversation wears it. */}
+          {task ? (
+            <SquareKanbanIcon
+              aria-label="Board task"
+              className="me-1.5 inline size-[1em] align-[-0.125em] text-muted-foreground"
+              data-zerops-surface="sidebar-mate-task-mark"
+              role="img"
+            />
+          ) : null}
           <span data-zerops-surface={drafting ? undefined : "sidebar-mate-subject"}>{ask}</span>
         </span>
       )}
