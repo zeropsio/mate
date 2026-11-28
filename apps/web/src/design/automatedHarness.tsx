@@ -20,7 +20,11 @@ import type {
   OrgAiKeysRead,
   TaskSourceSettingValue,
 } from "@t3tools/client-runtime/data";
-import type { FlowPullRequest } from "@t3tools/client-runtime/zerops";
+import { mateStandingRows } from "@t3tools/client-runtime/zerops";
+import {
+  navigationStandingLiteral,
+  standingLiterals,
+} from "@t3tools/client-runtime/zerops/standingLiterals";
 import type { MateTaskSource } from "@t3tools/contracts";
 import type { HqWebhookView } from "@t3tools/shared/hqIntake";
 import { OPENCODE_KEY_PROVIDERS } from "@t3tools/shared/openCodeKeyProviders";
@@ -53,7 +57,8 @@ import {
 } from "~/components/zerops/MateTaskCard";
 import { taskMessageOrigin } from "~/components/zerops/mateTaskMessage.logic";
 import { MateFace } from "~/components/zerops/primitives";
-import { changeReviewItem, HeaderReviewDoor } from "~/components/zerops/SidebarProjectReview";
+import { HeaderReviewDoor } from "~/components/zerops/SidebarProjectReview";
+import { mateHeaderReview } from "~/components/zerops/SidebarProjectReview.logic";
 import type { TaskSession } from "~/zerops/taskSession.logic";
 import { BarFrame, TaskBarColumn, TaskColumn } from "./taskColumnHarness";
 import "../index.css";
@@ -228,31 +233,17 @@ function Panel({ title, children }: { readonly title: string; readonly children:
 
 const RAYA = { name: "Raya", tint: "amber", shape: "clover" } as const;
 
-/** A change of Raya's waiting for review, as the menu hands it to the app bar's Review. */
-const rayaChange = (number: number, title: string) =>
-  changeReviewItem({
-    pull: {
-      repository: "web",
-      number,
-      title,
-      kind: "code",
-      mateProjectId: "mate-raya",
-    } as unknown as FlowPullRequest,
-    among: [],
-    groupId: "tea-shop",
-    by: RAYA,
-    mine: true,
-  });
-
-const RAYA_CHANGES = [
-  rayaChange(7, "Show the tea's origin"),
-  rayaChange(8, "Add a Back to top link in the footer"),
-];
-
-const doorOf = (items: ReadonlyArray<ReturnType<typeof rayaChange>>) => ({
-  review: { groupId: "tea-shop", projectName: "Tea Shop", items, release: undefined },
-  held: false,
-});
+const RAYA_CHANGES = mateStandingRows(
+  [
+    navigationStandingLiteral(7, "Show the tea's origin", standingLiterals.mergeableAuthor),
+    navigationStandingLiteral(
+      8,
+      "Add a Back to top link in the footer",
+      standingLiterals.mergeableAuthor,
+    ),
+  ],
+  { mateName: RAYA.name, userId: "u-dana", person: () => undefined },
+);
 
 const UP_FOR_REVIEW: TaskSession = {
   status: "review",
@@ -377,10 +368,16 @@ function Harness() {
         <Panel title="The app bar's Review: any Mate's, a task's conversation's too">
           <div className="grid max-w-2xl gap-3" data-harness="app-bar-review">
             <AppBar>
-              <HeaderReviewDoor {...doorOf(RAYA_CHANGES.slice(1))} />
+              <HeaderReviewDoor
+                groupId="tea-shop"
+                review={mateHeaderReview(RAYA_CHANGES.slice(1), RAYA.name)}
+              />
             </AppBar>
             <AppBar>
-              <HeaderReviewDoor {...doorOf(RAYA_CHANGES)} />
+              <HeaderReviewDoor
+                groupId="tea-shop"
+                review={mateHeaderReview(RAYA_CHANGES, RAYA.name)}
+              />
             </AppBar>
           </div>
         </Panel>
