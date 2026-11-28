@@ -14,6 +14,7 @@
  * imports this module.
  */
 import {
+  mateStandingRows,
   REVIEW_LABEL,
   standingPressLabel,
   standingWaits,
@@ -25,6 +26,10 @@ import {
   type CanonicalGroup,
 } from "@t3tools/client-runtime/zerops";
 import { mateParts } from "@t3tools/client-runtime/zerops/mateParts";
+import {
+  navigationStandingLiteral,
+  standingLiterals,
+} from "@t3tools/client-runtime/zerops/standingLiterals";
 import { MATE_SHAPE_OF_TINT, type MateMarkState, type MateTintId } from "@t3tools/shared/brand";
 import type { ThreadStatusKind } from "@t3tools/shared/threadStatus";
 import {
@@ -69,6 +74,7 @@ import {
   projectWaits,
 } from "~/components/zerops/projects/projectCard.logic";
 import { OverviewFilters } from "~/components/zerops/projects/OverviewFilters";
+import { OverviewStandingRows } from "~/components/zerops/projects/OverviewStandingRows";
 import {
   MATE_CHANGE,
   OWNER_ON_CARD,
@@ -103,6 +109,12 @@ import type { SharedBirth } from "@t3tools/client-runtime/data";
 import { sharedBirthPresentation } from "~/zerops/sharedBirths";
 
 const params = new URLSearchParams(location.search);
+const standingState = params.get("state");
+const theme = params.get("theme");
+document.documentElement.classList.toggle(
+  "dark",
+  theme === "dark" || (theme === null && window.matchMedia("(prefers-color-scheme: dark)").matches),
+);
 const MENU_WIDTH = 435;
 const NOW = Date.now();
 const ago = (minutes: number) => new Date(NOW - minutes * 60_000).toISOString();
@@ -354,7 +366,24 @@ const STUCK_BIRTH: SharedBirth = {
   },
 };
 
-const PROJECTS: ReadonlyArray<Project> = [
+const standingProject = "postcards";
+const standingMate = "wren-standing";
+const standingChanges =
+  standingState === "O-author"
+    ? [
+        navigationStandingLiteral(2, "Colours", standingLiterals.ready),
+        navigationStandingLiteral(1, "Layout", standingLiterals.mergeableAuthor),
+      ]
+    : standingState === "O-colleague"
+      ? [navigationStandingLiteral(1, "Layout", standingLiterals.mergeableReader)]
+      : undefined;
+const standingRows = mateStandingRows(standingChanges ?? [], {
+  mateName: "Wren",
+  person: () => undefined,
+  clock: () => "",
+});
+
+const DEFAULT_PROJECTS: ReadonlyArray<Project> = [
   // (a) Setting up: its first Mate on its way, nothing runs.
   project({
     id: "acme",
@@ -620,6 +649,18 @@ const PROJECTS: ReadonlyArray<Project> = [
     ? outsideProductionProjects()
     : []),
 ];
+
+const PROJECTS =
+  standingChanges === undefined
+    ? DEFAULT_PROJECTS
+    : [
+        project({
+          id: standingProject,
+          name: "Postcards",
+          mates: [mate(standingMate, "Wren", "sky")],
+          production: { kind: "absent" },
+        }),
+      ];
 
 /** A change waiting for the viewer's review, as the flow lists it. */
 function toReview(number: number, title: string, mateProjectId: string) {
@@ -1219,7 +1260,8 @@ for (const { entry } of PROJECTS) {
     production.kind === "outside" ? production.address : null,
   );
 }
-const mineOf = (entry: Mate) => entry.owner === NOVA;
+const overviewViewer = standingState === "O-colleague" ? INES : NOVA;
+const mineOf = (entry: Mate) => entry.owner === overviewViewer;
 
 /**
  * What waits on the viewer in a project, as the menu's Waiting on you list holds it: each of their
@@ -1377,7 +1419,10 @@ function HarnessPage() {
       </div>
     );
   return (
-    <div className="flex h-dvh bg-background text-foreground">
+    <div
+      className="flex h-dvh bg-background text-foreground"
+      data-kit-state={standingChanges === undefined ? undefined : `overview/${standingState}`}
+    >
       <aside
         className="shrink-0 border-e border-border bg-sidebar max-md:hidden"
         style={{ width: MENU_WIDTH }}
@@ -1619,26 +1664,34 @@ function HarnessPage() {
                     );
                   }
                   return (
-                    <MateRow
-                      actions={lifted}
-                      face={face}
-                      key={entry.id}
-                      line={
-                        review === null ? undefined : (
-                          <span className={MATE_CHANGE} data-zerops-surface="card-mate-change">
-                            <GitPullRequestIcon aria-hidden="true" className="size-3.5 flex-none" />
-                            <span className="min-w-0 flex-1 truncate">{reading.text}</span>
-                            {review}
-                          </span>
-                        )
-                      }
-                      mark={mark}
-                      name={entry.name}
-                      onOpen={() => acted.push(`open:${entry.id}`)}
-                      parts={options.parts}
-                      reading={reading}
-                      time={time}
-                    />
+                    <>
+                      <MateRow
+                        actions={lifted}
+                        face={face}
+                        key={entry.id}
+                        line={
+                          review === null ? undefined : (
+                            <span className={MATE_CHANGE} data-zerops-surface="card-mate-change">
+                              <GitPullRequestIcon
+                                aria-hidden="true"
+                                className="size-3.5 flex-none"
+                              />
+                              <span className="min-w-0 flex-1 truncate">{reading.text}</span>
+                              {review}
+                            </span>
+                          )
+                        }
+                        mark={mark}
+                        name={entry.name}
+                        onOpen={() => acted.push(`open:${entry.id}`)}
+                        parts={options.parts}
+                        reading={reading}
+                        time={time}
+                      />
+                      {entry.id === standingMate ? (
+                        <OverviewStandingRows groupId={standingProject} rows={standingRows} />
+                      ) : null}
+                    </>
                   );
                 }}
                 renderComingBirth={(projectId) =>
