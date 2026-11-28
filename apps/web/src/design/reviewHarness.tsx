@@ -1,6 +1,5 @@
 /**
- * A project's Review and Release doors and their changes popover, at the menu's real width, drawn
- * as the conversation's header draws them (`HeaderReviewDoor`).
+ * The conversation's header review door and the project's legacy Review and Release examples.
  *
  * Served by the dev server at `/design-review.html` (`?theme=dark`, `?open=Orbit` opens Orbit's
  * popover, `?live=1500` changes Orbit's list on its own). Rows stand on the menu's ground as the menu draws them; the buttons under them change
@@ -10,8 +9,7 @@
  * Tea, Kettle, Saucer and Harbor are applications that limit who merges (Ada K. and Sam R. do):
  * Tea, Kettle and Saucer as a person who cannot merge there reads them — changes ready for their
  * ask, changes they asked for, one of each — and Harbor as Ada K. does, with a change Dana L.
- * asked her to merge. Under the menu, each project's tags again as the conversation's header
- * draws them (`HeaderReviewDoor`).
+ * asked her to merge. Under the menu, each project's tags stand on their own.
  *
  * Grove holds only a colleague's changes (listed, quiet, never counted); Pier a change Dana L.
  * asked for that Ada K. then commented on (hers to read again); Moor a release that is offered to
@@ -29,10 +27,14 @@ import {
   changeReviewItem,
   crewTaskReviewItem,
   HeaderReviewDoor,
+  ProjectReviewTags,
   type ProjectReviewItem,
 } from "~/components/zerops/SidebarProjectReview";
+import { mateHeaderReview } from "~/components/zerops/SidebarProjectReview.logic";
+import { ZeropsNextStepStrip } from "~/components/zerops/ZeropsNextStepBanner";
+import { TooltipProvider } from "~/components/ui/tooltip";
 import { ReviewContext, reviewTargetKey, type OpenReview } from "~/zerops/review";
-import { pillStandingStates } from "./mateStandingFixtures";
+import { pillStandingStates, standingFixture } from "./mateStandingFixtures";
 import "../index.css";
 
 const params = new URLSearchParams(location.search);
@@ -244,16 +246,12 @@ function Row({ project }: { readonly project: Project }) {
           </>
         }
       />
-      {/* The doors as the product draws them: the conversation header's pill. */}
-      <span className="flex h-15.75 items-center">
-        <HeaderReviewDoor
-          held={false}
-          review={{
-            groupId: project.id,
-            items: project.items,
-            projectName: project.name,
-            release: project.release,
-          }}
+      <span className="ms-3 me-3.5 flex h-15.75 items-center">
+        <ProjectReviewTags
+          groupId={project.id}
+          items={project.items}
+          projectName={project.name}
+          release={project.release}
         />
       </span>
     </div>
@@ -262,16 +260,26 @@ function Row({ project }: { readonly project: Project }) {
 
 function Harness() {
   const scenario = ONLY_STATE === null ? undefined : pillStandingStates[ONLY_STATE];
-  return scenario === undefined ? (
-    <ProjectReviews />
-  ) : (
-    <div
-      className="flex min-h-screen items-start gap-2 bg-background p-10 text-foreground"
-      data-kit-state={`review/${ONLY_STATE}`}
-    >
-      <MateFace size={24} state="idle" tint="olive" />
-      <span className="font-medium">{scenario.mateName ?? "Wren"}</span>
-    </div>
+  if (scenario === undefined) return <ProjectReviews />;
+  const { mateName, rows, strip } = standingFixture(scenario);
+  return (
+    <TooltipProvider>
+      <div
+        className="flex min-h-screen flex-col items-start gap-44 bg-background p-10 text-foreground"
+        data-kit-state={`review/${ONLY_STATE}`}
+      >
+        <div className="flex h-9 items-center">
+          <MateFace size={24} state="idle" tint="olive" />
+          <span className="ms-2 font-medium">{mateName}</span>
+          <HeaderReviewDoor groupId="app" review={mateHeaderReview(rows, mateName)} />
+        </div>
+        {ONLY_STATE === "P-colleague" && strip !== undefined ? (
+          <div className="w-full max-w-3xl rounded-card border border-rule">
+            <ZeropsNextStepStrip onOpen={() => {}} strip={strip} tint="olive" />
+          </div>
+        ) : null}
+      </div>
+    </TooltipProvider>
   );
 }
 
@@ -344,7 +352,6 @@ function ProjectReviews() {
           {projects.map((project) => (
             <Row key={project.id} project={project} />
           ))}
-          {/* The same tags as a conversation's header draws them, a project a line. */}
           <div
             className="mt-6 flex flex-col items-start gap-2 px-2 pb-2"
             data-harness="header-doors"
@@ -354,14 +361,11 @@ function ProjectReviews() {
                 <span className="w-16 text-caption text-sidebar-muted-foreground">
                   {project.name}
                 </span>
-                <HeaderReviewDoor
-                  held={false}
-                  review={{
-                    groupId: project.id,
-                    items: project.items,
-                    projectName: project.name,
-                    release: project.release,
-                  }}
+                <ProjectReviewTags
+                  groupId={project.id}
+                  items={project.items}
+                  projectName={project.name}
+                  release={project.release}
                 />
               </div>
             ))}

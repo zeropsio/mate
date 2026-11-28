@@ -13,6 +13,7 @@ import {
   type ChangeStanding,
   type ChangeStandingRead,
   type FlowPullRequest,
+  type MateStandingLine,
 } from "@t3tools/client-runtime/zerops";
 import type { EnvironmentId } from "@t3tools/contracts";
 import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
@@ -175,40 +176,28 @@ export function reviewItemByline(item: ProjectReviewItem): string {
   return parts.join(" · ");
 }
 
-/**
- * What a Mate's conversation header asks to review: its Mate's changes that ask for it — none
- * while the Mate still works on them (`changeShowsReview`), which the menu's mark keeps, quieter.
- * The conversation's own word that its Mate works wins over the menu's, as it does for the
- * composer's strip: the two never disagree on one screen (a run 2 follow-up: the header's Review
- * came and went while the conversation's card said Working).
- */
-export function headerReviewItems(
-  items: ReadonlyArray<ProjectReviewItem>,
-  mateProjectId: string | undefined,
-  conversation: {
-    readonly mateWorks: boolean;
-    /**
-     * The change its Mate is fixing (`worksOnChange`), by its review's target: it stays, saying so,
-     * while the Mate works on it, as the composer's top says it.
-     */
-    readonly fixing?:
-      | { readonly mateName: string; readonly is: (item: ProjectReviewItem) => boolean }
-      | undefined;
-  } = { mateWorks: false },
-): ReadonlyArray<ProjectReviewItem> {
-  const own = items.filter((item) => item.mateProjectId === mateProjectId);
-  const { fixing } = conversation;
-  const fixed = (item: ProjectReviewItem): ProjectReviewItem =>
-    fixing === undefined || changeActBusy(item.act) || !fixing.is(item)
-      ? item
-      : { ...item, act: { kind: "fixing", mateName: fixing.mateName } };
-  if (conversation.mateWorks) {
-    return own.flatMap((item) => {
-      const next = fixed(item);
-      return next.act?.kind === "fixing" ? [next] : [];
-    });
-  }
-  return own.filter((item) => item.inProgress !== true).map(fixed);
+export interface MateHeaderReview {
+  readonly rows: ReadonlyArray<MateStandingLine>;
+  readonly word: "Review" | "View";
+  readonly quiet: boolean;
+  readonly count: number | undefined;
+  readonly label: string;
+}
+
+/** The header keeps the strip's order and counts HQ's asks, or all rows when nobody is asked. */
+export function mateHeaderReview(
+  rows: ReadonlyArray<MateStandingLine>,
+  mateName: string,
+): MateHeaderReview | undefined {
+  const [first] = rows;
+  if (first === undefined) return undefined;
+  const asking = rows.filter((row) => row.asks).length;
+  const quiet = asking === 0;
+  const word = quiet ? "View" : "Review";
+  const count = countPast(quiet ? rows.length : asking);
+  const label =
+    rows.length === 1 ? `${word} ${first.title}` : `${word} ${mateName}'s drafts and changes`;
+  return { rows, word, quiet, count, label };
 }
 
 /** What the Review tag says to somebody who cannot see it. */

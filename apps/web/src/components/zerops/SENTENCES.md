@@ -152,3 +152,5 @@ next: MN165
 - MN161 — The bar over a conversation names no task while any task card is in view, even in part; otherwise the task of the nearest card above the view, and none where no card stands above it, never a card below the view; breaks: the bar at the conversation's top names a task whose card is further down, or a later task names the stretch of an earlier one
 - MN162 — Sites shows the version the Mate's envelope names for its stage; breaks: the row is blank though the stage runs a known change
 - MN164 — The line under the row of a task a person took says Next in place of who took it while HQ has heard no start of it, as its panel's head does, and who took it once its brief reached their Mate; breaks: the Board's row reads as taken and under way while the panel beside it says Next
+- MN+1 — The chat pill counts all and only the rows HQ says ask this reader and lists them in strip order; breaks: a quiet merger's Review adds to the pill count
+- MN+2 — A colleague's strip and pill list accepted changes without surfacing private drafts; breaks: newer work draws a draft row for a colleague

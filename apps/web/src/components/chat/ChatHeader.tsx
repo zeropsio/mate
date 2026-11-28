@@ -71,14 +71,13 @@ import {
 import { useLoadFillComes } from "~/lib/loadFills";
 import { HeaderReviewDoor, HeaderReviewSeat } from "../zerops/SidebarProjectReview";
 import { doorSeatStood } from "~/zerops/bootFrame";
-import { headerReviewItems } from "../zerops/SidebarProjectReview.logic";
-import { useHeldBehindReview } from "~/zerops/heldBehindReview";
-import { useMateFixing } from "~/zerops/mateFixing";
+import { mateHeaderReview } from "../zerops/SidebarProjectReview.logic";
+import { useZeropsMateStanding } from "~/zerops/useZeropsMateNextStep";
 import { useRightPanelStore } from "~/rightPanelStore";
 import { RIGHT_PANEL_INLINE_LAYOUT_MEDIA_QUERY } from "~/rightPanelLayout";
 import { MateFaceAsMark } from "../zerops/primitives";
 import { ChatHeaderLinks } from "./ChatHeaderLinks";
-import { ConversationStrip, useMateWorks } from "./ConversationStrip";
+import { ConversationStrip } from "./ConversationStrip";
 import { registerThreadSyncSlot } from "./threadSyncSlot";
 import {
   WorkspaceBreadcrumb,
@@ -313,13 +312,12 @@ export const ChatHeader = memo(function ChatHeader({
   const projectPage = mate === undefined || mate.chief === true ? undefined : mateProjectPage(mate);
   // Sites opens the menu's panel for this Mate's project, with its ways to Zerops in it.
   const headerSites = useProjectSitesOf(mate?.chief === true ? undefined : mate?.projectId);
-  // What waits on a review in its project, the same Review its row's tag opened (the owner,
-  // 2026-10-12: "add it somewhere to the app bar in detail which would trigger the same pop").
-  const headerReview = useProjectReviewOf(mate?.chief === true ? undefined : mate?.projectId);
-  // The Review is the menu's to draw (`projectPartsShown`). Until the menu has drawn this project,
-  // or filled without it, the door may still come: where one stood on this page at the last visit
-  // (`doorSeatStood`) its seat is held, so what the chat is about comes with the conversation and
-  // the door comes into its seat. It waited unseen for the menu before, for seconds on a slow HQ.
+  const { groupId: reviewGroupId, rows: standingRows } = useZeropsMateStanding(mate);
+  const headerReview = mate === undefined ? undefined : mateHeaderReview(standingRows, mate.name);
+  const headerRelease = useProjectReviewOf(
+    mate?.chief === true ? undefined : mate?.projectId,
+  )?.release;
+  // On first paint, the previous width keeps the subject in place while the doors arrive.
   const menuFillComes = useLoadFillComes("menu");
   const reviewComes =
     !useProjectPartsDrawn(mate?.chief === true ? undefined : mate?.projectId) && menuFillComes;
@@ -330,21 +328,6 @@ export const ChatHeader = memo(function ChatHeader({
     () => (reviewComes ? doorSeatStood() : undefined),
     [activeThreadId, reviewComes],
   );
-  // Held while a review stands open: a merge pressed there never slides the goal under the sheet.
-  // The conversation's own word that its Mate works, which holds the composer's strip too.
-  // The change its Mate is fixing stays, saying so, as the composer's top says it.
-  const fixing = useMateFixing(mate?.chief === true ? undefined : mate?.projectId, mate?.name);
-  const conversation = { mateWorks: useMateWorks(activeThreadEnvironmentId), fixing };
-  const reviewTags = useHeldBehindReview(
-    headerReview === undefined ||
-      (headerReviewItems(headerReview.items, mate?.projectId, conversation).length === 0 &&
-        headerReview.release === undefined)
-      ? null
-      : headerReview,
-  );
-  const headerChanges = reviewTags.held
-    ? headerReviewItems(reviewTags.value?.items ?? [], mate?.projectId)
-    : headerReviewItems(reviewTags.value?.items ?? [], mate?.projectId, conversation);
   const lead = headerLead(whoLivesHere.kind, { chief: mate?.chief });
   const showOpenInPicker = shouldShowOpenInPicker({
     activeProjectName,
@@ -706,14 +689,16 @@ export const ChatHeader = memo(function ChatHeader({
                 // What waits on the person, right after the Mate: its Review. A task's
                 // conversation is headed as any other: the task stands in it, on its card and,
                 // once that scrolls away, its bar (`MateTaskBar`).
-                reviewTags.value === null ? (
+                reviewGroupId === undefined ||
+                (headerReview === undefined && headerRelease === undefined) ? (
                   reviewComes && doorSeat !== undefined ? (
                     <HeaderReviewSeat width={doorSeat} />
                   ) : null
                 ) : (
                   <HeaderReviewDoor
-                    held={reviewTags.held}
-                    review={{ ...reviewTags.value, items: headerChanges }}
+                    groupId={reviewGroupId}
+                    release={headerRelease}
+                    review={headerReview}
                   />
                 )
               }
