@@ -36,6 +36,7 @@ import { useAccountOperationsOptional } from "./accountOperations";
 type ChangeVerb = "merge" | "close" | "ask-merge";
 
 const UNPRESSED = Atom.make<OperationProgress>({ stage: "unknown" });
+type ReviewWriteAction = Extract<ReviewAction, { readonly write: unknown }>;
 
 /** A sheet follows the one request it submitted, then waits for HQ's next metadata answer. */
 export function useChangeReviewPress(read: HqChangeMetadata, readAgain: () => void) {
@@ -44,8 +45,9 @@ export function useChangeReviewPress(read: HqChangeMetadata, readAgain: () => vo
   const sending = useRef(false);
   const [request, setRequest] = useState<{
     readonly id: string;
-    readonly press: Exclude<ReviewAction["press"], "review">;
+    readonly action: ReviewWriteAction;
   } | null>(null);
+  const [acknowledged, setAcknowledged] = useState<ReviewWriteAction>();
   const [refreshFrom, setRefreshFrom] = useState<number | null>(null);
   const [reason, setReason] = useState<string | undefined>();
   const [starting, setStarting] = useState(false);
@@ -55,10 +57,13 @@ export function useChangeReviewPress(read: HqChangeMetadata, readAgain: () => vo
   const refusal = receipt?.kind === "refused" ? receipt.reason : undefined;
   const generation = read.kind === "read" ? read.generation : null;
   const refreshed =
-    read.kind === "read" &&
-    !read.refreshing &&
     refreshFrom !== null &&
-    read.generation > refreshFrom;
+    (read.kind === "gone" ||
+      read.kind === "refused" ||
+      (read.kind === "read" &&
+        !read.refreshing &&
+        !read.unavailable &&
+        read.generation > refreshFrom));
 
   useEffect(() => {
     if (
@@ -74,20 +79,21 @@ export function useChangeReviewPress(read: HqChangeMetadata, readAgain: () => vo
 
   useEffect(() => {
     if (!refreshed) return;
-    if (read.kind === "read" && read.unavailable) return;
+    if (outcome === "read") setAcknowledged(request?.action);
     sending.current = false;
     setRefreshFrom(null);
     setRequest(null);
-  }, [read, refreshed]);
+  }, [outcome, refreshed, request]);
 
-  const press = async (action: Extract<ReviewAction, { readonly write: unknown }>) => {
+  const press = async (action: ReviewWriteAction) => {
     if (operations === null || orgId == null || sending.current || request !== null) return;
     sending.current = true;
     setStarting(true);
+    setAcknowledged(undefined);
     setReason(undefined);
     try {
       const result = await operations.submit({ ...action.write, orgId });
-      setRequest({ id: result.requestId, press: action.press });
+      setRequest({ id: result.requestId, action });
     } catch {
       setReason("HQ did not confirm the request. Read the change again.");
       if (generation !== null) {
@@ -115,12 +121,13 @@ export function useChangeReviewPress(read: HqChangeMetadata, readAgain: () => vo
   };
 
   const reread = () => {
-    if (generation === null || (refreshFrom !== null && !refreshed)) return;
-    setRefreshFrom(generation);
+    if (read.kind !== "read" || read.refreshing) return;
+    setRefreshFrom(read.generation);
     readAgain();
   };
 
   return {
+    acknowledged,
     press,
     blocked:
       starting ||
@@ -130,7 +137,7 @@ export function useChangeReviewPress(read: HqChangeMetadata, readAgain: () => vo
       read.unavailable,
     changing: starting || request !== null,
     moved: outcome === "moved",
-    movedPress: outcome === "moved" ? request?.press : undefined,
+    movedPress: outcome === "moved" ? request?.action.press : undefined,
     reread:
       outcome === "moved" || outcome === "unanswered" || (read.kind === "read" && read.unavailable)
         ? reread
