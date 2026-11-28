@@ -546,7 +546,7 @@ export function AddAccess({
 }
 
 /** The search, the people with Read and Full to tick, and *Add people*. */
-export function AddAccessPicker({
+function AddAccessPicker({
   candidates,
   onAdd,
 }: {

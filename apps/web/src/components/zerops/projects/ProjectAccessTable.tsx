@@ -96,8 +96,6 @@ interface ProjectAccessTableProps {
   readonly personPage?: (clientUserId: string) => boolean;
   /** The column a place's page linked to: brought into view and marked. */
   readonly focus?: string | undefined;
-  /** Drawn as rows that open, whatever the window: the harness's phone. */
-  readonly stacked?: boolean;
 }
 
 /** A pending choice that gives up the viewer's own full access, asked first. */
@@ -124,9 +122,8 @@ export function ProjectAccessTable({
   adding = false,
   personPage,
   focus,
-  stacked = false,
 }: ProjectAccessTableProps) {
-  const phone = useIsMobile() || stacked;
+  const phone = useIsMobile();
   const [asking, setAsking] = useState<Asking | null>(null);
   const rows = view.kind === "table" ? view.rows : [];
   const columns = view.kind === "table" ? view.columns : [];
