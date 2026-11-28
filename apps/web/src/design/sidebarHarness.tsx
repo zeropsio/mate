@@ -138,7 +138,7 @@ import { useSidebarJump } from "~/components/zerops/sidebarJump";
 import type { ZeropsAgentActivity } from "~/zerops/agentActivity";
 import { PROJECT_ORDER_STORAGE_KEY, ProjectOrderSchema } from "~/zerops/projectOrderPreference";
 import type { ZeropsMateOwner } from "~/zerops/useZeropsMateOwners";
-import { InventoryContext, type Inventory } from "~/zerops/inventoryContext";
+import { emptyInventoryRegistry } from "./harnessKit";
 import { ZeropsSessionContext } from "~/zerops/sessionContext";
 import { ZeropsDataContext, type ZeropsDataContextValue } from "~/zerops/zeropsDataContext";
 import { menuTreeAtom } from "~/zerops/menuRows";
@@ -1393,7 +1393,11 @@ function useComingSet(): {
   const coming = useMemo(() => (COMING_SET ? comingMenu(phase) : null), [phase]);
   const registry = useMemo(
     () =>
-      coming === null ? null : AtomRegistry.make({ initialValues: [[menuTreeAtom, coming.tree]] }),
+      coming === null
+        ? null
+        : emptyInventoryRegistry(
+            AtomRegistry.make({ initialValues: [[menuTreeAtom, coming.tree]] }),
+          ),
     [coming],
   );
   return { coming, registry };
@@ -2283,15 +2287,7 @@ useSidebarJump.getState().setShowable(true);
 
 // The menu asks the account's projects which environments an application has: none here, the
 // fixtures' own structure says them.
-const NO_INVENTORY: Inventory = {
-  projects: [],
-  isLoading: false,
-  error: null,
-  projectRefs: new Map(),
-  authority: new Map(),
-  lost: new Set(),
-  deleted: [],
-};
+const inventoryRegistry = emptyInventoryRegistry();
 const NO_DATA: ZeropsDataContextValue = {
   scope: {} as AccountScope,
   signals: { hidden: () => false, online: () => true, listen: () => () => undefined },
@@ -2323,9 +2319,9 @@ const router = createRouter({
           }
         >
           <ZeropsDataContext value={NO_DATA}>
-            <InventoryContext value={NO_INVENTORY}>
+            <RegistryContext value={inventoryRegistry}>
               <Harness />
-            </InventoryContext>
+            </RegistryContext>
           </ZeropsDataContext>
         </SidebarProvider>
       </ZeropsSessionContext.Provider>

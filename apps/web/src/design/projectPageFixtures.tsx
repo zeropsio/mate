@@ -69,7 +69,8 @@ import type {
 import { RepoRowsView } from "~/components/zerops/github/GithubRepoRows";
 import type { RepoListEntry } from "@t3tools/shared/hqChanges";
 import type { AccountScope } from "@t3tools/client-runtime/zerops/data";
-import { InventoryContext, type Inventory } from "~/zerops/inventoryContext";
+import { RegistryContext } from "@effect/atom-react";
+import { emptyInventoryRegistry } from "./harnessKit";
 import { ZeropsDataContext, type ZeropsDataContextValue } from "~/zerops/zeropsDataContext";
 
 const NOW = Date.now();
@@ -761,17 +762,10 @@ const SPEND_TODAY = {
   ),
 };
 
+const inventoryRegistry = emptyInventoryRegistry();
+
 /** A failed deploy's log reads the account's projects: stand-ins that hold none. */
 function Standins({ children }: { readonly children: ReactNode }) {
-  const inventory: Inventory = {
-    projects: [],
-    isLoading: false,
-    error: null,
-    projectRefs: new Map(),
-    authority: new Map(),
-    lost: new Set(),
-    deleted: [],
-  };
   const data: ZeropsDataContextValue = {
     scope: {} as AccountScope,
     signals: { hidden: () => false, online: () => true, listen: () => () => undefined },
@@ -784,7 +778,7 @@ function Standins({ children }: { readonly children: ReactNode }) {
   };
   return (
     <ZeropsDataContext value={data}>
-      <InventoryContext value={inventory}>{children}</InventoryContext>
+      <RegistryContext value={inventoryRegistry}>{children}</RegistryContext>
     </ZeropsDataContext>
   );
 }

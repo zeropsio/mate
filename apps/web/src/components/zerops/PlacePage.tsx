@@ -10,6 +10,7 @@ import {
   appEnvironments,
   hqNavigation,
   environmentById,
+  NOT_READ_INVENTORY,
   type VaultView,
 } from "@t3tools/client-runtime/data";
 import { Atom } from "effect/reactivity";
@@ -82,7 +83,7 @@ import {
   type StopVerdict,
   type StopView,
 } from "@t3tools/client-runtime/zerops/flow";
-import { useCallback, useContext, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 
 import type { HqDeployAnswer } from "@t3tools/shared/hqDeploys";
 
@@ -131,11 +132,10 @@ import { ZeropsStopMenu } from "./ZeropsStopMenu";
 import { useEnableRoute } from "~/zerops/useEnableRoute";
 import {
   findInventoryProjectRef,
-  HeldInventoryContext,
+  useInventoryRead,
   withheldProjectNotice,
 } from "~/zerops/inventoryContext";
 import { useStopServices } from "~/zerops/accountForge";
-import { useZeropsInventory } from "~/zerops/ZeropsInventoryProvider";
 import { unreadFlowWords, type UnreadFlowWords } from "~/zerops/hqRead.logic";
 import type { ZeropsServiceRow } from "@t3tools/client-runtime/zerops/serviceMap";
 import {
@@ -244,7 +244,7 @@ export function ZeropsStopDetailPage({
     NO_ROUTE_ENVIRONMENT,
   );
   const read = useProjection(appEnvironments, key, NO_ROUTE_ENVIRONMENTS);
-  const inventory = useZeropsInventory();
+  const inventory = useInventoryRead() ?? NOT_READ_INVENTORY;
   const navigation = useProjection(hqNavigation, orgId, NO_ROUTE_NAVIGATION);
   const status = useFlowNavigation(orgId);
   const unread = unreadFlowWords({
@@ -334,9 +334,8 @@ function ZeropsUnresolvedStopDetailPage({
   readonly groupName: string | undefined;
   readonly note: UnreadFlowWords | null;
 }) {
-  const inventory = useZeropsInventory();
-  const held = useContext(HeldInventoryContext);
-  const stops = runtimeStopsOf(groupId, held?.projects ?? inventory.projects, undefined).filter(
+  const inventory = useInventoryRead() ?? NOT_READ_INVENTORY;
+  const stops = runtimeStopsOf(groupId, inventory.projects, undefined).filter(
     (stop) => stop.projectId === environmentId,
   );
   const deployments = useStopDeploymentsShown(stops.map((stop) => stop.projectId));
@@ -468,9 +467,9 @@ function ZeropsProjectStopDetailPage({
   const routes = publicAccess.routes;
   const offers = publicAccess.offers;
   const route = useEnableRoute();
-  const inventory = useZeropsInventory();
+  const inventory = useInventoryRead();
   const platform = useStopServices(
-    withheld === null ? findInventoryProjectRef(inventory, projectId) : null,
+    withheld === null && inventory !== null ? findInventoryProjectRef(inventory, projectId) : null,
   );
   // Every service the place runs, with its use and its last day, for the services table.
   const serviceMap = usePlaceServiceMap(withheld === null ? projectId : undefined);

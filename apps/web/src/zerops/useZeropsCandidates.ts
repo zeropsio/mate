@@ -39,7 +39,7 @@ import {
 import { sameValue } from "../lib/sameValue";
 import { invalidateZerops } from "./accountInvalidations";
 import { useAccountDataOptional } from "./ZeropsAccountData";
-import { useZeropsInventory } from "./inventoryContext";
+import { useInventoryRead } from "./inventoryContext";
 import { useZeropsSession } from "./ZeropsSessionProvider";
 import { useZeropsData } from "./zeropsDataContext";
 
@@ -287,11 +287,11 @@ function useCandidateRead(
 } {
   const { activeOrganization, organizationStatus, status } = useZeropsSession();
   const { organizationRef } = useZeropsData();
-  const inventory = useZeropsInventory();
+  const inventory = useInventoryRead();
   const listing = useAtomValue(listingAtom);
   const wholeForPerson = useAtomValue(candidateListingWholeAtom);
   const canLoad = status === "signed-in" && organizationStatus === "selected";
-  const isLoading = inventory.isLoading || !canLoad;
+  const isLoading = inventory?.isLoading !== false || !canLoad;
   const activeOrganizationRef = useMemo(
     () => (activeOrganization === null ? null : organizationRef(activeOrganization.id)),
     [activeOrganization, organizationRef],
@@ -307,7 +307,7 @@ function useCandidateRead(
     invalidateZerops({ topic: "inventory", organization: activeOrganizationRef });
   }, [activeOrganizationRef, retryAccount]);
 
-  return { listing, wholeForPerson, isLoading, error: inventory.error, refresh };
+  return { listing, wholeForPerson, isLoading, error: inventory?.error ?? null, refresh };
 }
 
 /**

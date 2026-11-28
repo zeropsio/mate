@@ -15,7 +15,7 @@ import { usePlatformCapabilities } from "~/zerops/usePlatformCapabilities";
 import { useOpenMate } from "~/zerops/useOpenMate";
 import { useProjectsPageRows } from "./projects/projectsPageRows";
 import { useProjectsInventory } from "~/zerops/projectsInventory";
-import { creationHandoff, hqOperationOf } from "@t3tools/client-runtime/data";
+import { creationHandoff, hqOperationOf, NOT_READ_INVENTORY } from "@t3tools/client-runtime/data";
 import { applicationOperationsAtom } from "~/zerops/useEnvironmentOperation";
 import { useHqPersonNames } from "~/zerops/useZeropsMateOwners";
 import { writeTrouble } from "~/zerops/zeropsWrite";
@@ -103,8 +103,7 @@ import {
   type ZeropsCandidatePresentation,
 } from "~/zerops/useZeropsCandidates";
 import { useZeropsSession, type ZeropsSessionStatus } from "~/zerops/ZeropsSessionProvider";
-import { withheldProjectNotices } from "~/zerops/inventoryContext";
-import { useZeropsInventory } from "~/zerops/ZeropsInventoryProvider";
+import { withheldProjectNotices, useInventoryRead } from "~/zerops/inventoryContext";
 import { useProjectCreations } from "~/zerops/useProjectCreations";
 import { useZeropsFirstBuilds } from "~/zerops/useZeropsFirstBuilds";
 import { useChangeStandingOf } from "~/zerops/useChangeStandingOf";
@@ -817,7 +816,7 @@ export function ZeropsProjectsContent({
   });
   const { activeOrganization, client, organizationStatus, status, user } = useZeropsSession();
   const operations = useAccountOperations();
-  const inventory = useZeropsInventory();
+  const inventory = useInventoryRead() ?? NOT_READ_INVENTORY;
   const { listing, error, refresh: refreshCandidates } = useZeropsCandidates();
   // The rows read so far; `listing` says whether they are all there are, and
   // the page's notice says so while they are not (`projectsListingNotice`).

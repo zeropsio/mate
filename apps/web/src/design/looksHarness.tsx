@@ -24,7 +24,8 @@ import {
   TimelineRowCtx,
   type TimelineRowSharedState,
 } from "~/components/chat/timelineContext";
-import { InventoryContext } from "~/zerops/inventoryContext";
+import { RegistryContext } from "@effect/atom-react";
+import { emptyInventoryRegistry } from "./harnessKit";
 import { ZeropsDataContext } from "~/zerops/zeropsDataContext";
 import type { MessagesTimelineRow, RecordItem } from "~/components/chat/MessagesTimeline.logic";
 import { RunChat } from "~/components/chat/RunChat";
@@ -199,6 +200,8 @@ const SHARED: TimelineRowSharedState = {
   onHoldReading: () => undefined,
 };
 
+const inventoryRegistry = emptyInventoryRegistry();
+
 /** The contexts a conversation row reads, with nothing behind them. */
 function Standins({ children }: { readonly children: ReactNode }) {
   const notHere = () => {
@@ -213,17 +216,7 @@ function Standins({ children }: { readonly children: ReactNode }) {
         projectRef: notHere,
       }}
     >
-      <InventoryContext
-        value={{
-          projects: [],
-          isLoading: false,
-          error: null,
-          projectRefs: new Map(),
-          authority: new Map(),
-          lost: new Set(),
-          deleted: [],
-        }}
-      >
+      <RegistryContext value={inventoryRegistry}>
         <TimelineRowCtx value={SHARED}>
           <TimelineRowActivityCtx
             value={{
@@ -236,7 +229,7 @@ function Standins({ children }: { readonly children: ReactNode }) {
             {children}
           </TimelineRowActivityCtx>
         </TimelineRowCtx>
-      </InventoryContext>
+      </RegistryContext>
     </ZeropsDataContext>
   );
 }

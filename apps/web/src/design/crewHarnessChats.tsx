@@ -35,7 +35,7 @@ import { WorkspacePageHeader } from "~/components/WorkspacePageHeader";
 import type { CrewTimeline } from "~/components/zerops/crew/CrewTaskCard";
 import type { TimelineEntry } from "~/session-logic";
 import { zeropsFeeds } from "~/zerops/feeds";
-import { InventoryContext, type Inventory } from "~/zerops/inventoryContext";
+import { emptyInventoryRegistry } from "./harnessKit";
 import type { CrewRead } from "~/zerops/crew/useCrew";
 import { zeropsMatesAtom } from "~/zerops/useZeropsMates";
 import { ZeropsDataContext, type ZeropsDataContextValue } from "~/zerops/zeropsDataContext";
@@ -197,15 +197,6 @@ function crewmateChat(
 
 /** The markdown's commands ask the account's grant what they may do: stand-ins that answer nothing. */
 function Standins({ children }: { readonly children: ReactNode }) {
-  const inventory: Inventory = {
-    projects: [],
-    isLoading: false,
-    error: null,
-    projectRefs: new Map(),
-    authority: new Map(),
-    lost: new Set(),
-    deleted: [],
-  };
   const data: ZeropsDataContextValue = {
     scope: {} as AccountScope,
     signals: { hidden: () => false, online: () => true, listen: () => () => undefined },
@@ -216,11 +207,7 @@ function Standins({ children }: { readonly children: ReactNode }) {
       throw new Error("not in the harness");
     },
   };
-  return (
-    <ZeropsDataContext value={data}>
-      <InventoryContext value={inventory}>{children}</InventoryContext>
-    </ZeropsDataContext>
-  );
+  return <ZeropsDataContext value={data}>{children}</ZeropsDataContext>;
 }
 
 const COMPOSER_HEIGHT = 132;
@@ -252,38 +239,40 @@ export function CrewChat({
   // The crew card reads the crew feed and the Mate's directory: the flow answers both.
   const registry = useMemo(
     () =>
-      AtomRegistry.make({
-        initialValues: [
-          [
-            zeropsFeeds.crew({ environmentId, input: {} }),
-            crew.snapshot === null
-              ? { state: "unread", waitingFor: null }
-              : {
-                  state: "known",
-                  value: crew.snapshot,
-                  asOf: { ordinal: 1, atMs: 0 },
-                  coverage: "complete",
-                  freshness: { kind: "settled" },
-                },
+      emptyInventoryRegistry(
+        AtomRegistry.make({
+          initialValues: [
+            [
+              zeropsFeeds.crew({ environmentId, input: {} }),
+              crew.snapshot === null
+                ? { state: "unread", waitingFor: null }
+                : {
+                    state: "known",
+                    value: crew.snapshot,
+                    asOf: { ordinal: 1, atMs: 0 },
+                    coverage: "complete",
+                    freshness: { kind: "settled" },
+                  },
+            ],
+            [
+              zeropsMatesAtom,
+              new Map([
+                [
+                  environmentId,
+                  {
+                    name: mate.name,
+                    tint: mate.tint,
+                    shape: MATE_SHAPE_OF_TINT[mate.tint],
+                    project: "Letopis",
+                    projectUrl: "https://app.zerops.io/project/harness",
+                    connected: true,
+                  },
+                ],
+              ]),
+            ],
           ],
-          [
-            zeropsMatesAtom,
-            new Map([
-              [
-                environmentId,
-                {
-                  name: mate.name,
-                  tint: mate.tint,
-                  shape: MATE_SHAPE_OF_TINT[mate.tint],
-                  project: "Letopis",
-                  projectUrl: "https://app.zerops.io/project/harness",
-                  connected: true,
-                },
-              ],
-            ]),
-          ],
-        ],
-      }),
+        }),
+      ),
     [crew.snapshot, environmentId, mate],
   );
   const seat = seats.find((candidate) => candidate.handle === chat) ?? null;

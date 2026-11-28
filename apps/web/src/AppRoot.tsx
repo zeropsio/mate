@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useSyncExternalStore, type ReactNode } from "react";
 import { ZeropsAccountData } from "./zerops/ZeropsAccountData";
 import { ZeropsAccountEnvironmentProvider } from "./zerops/ZeropsAccountEnvironmentProvider";
-import { ZeropsInventoryProvider } from "./zerops/ZeropsInventoryProvider";
 import { ZeropsMenuPreview } from "./components/zerops/ZeropsMenuPreview";
 import { ZeropsHqNavigation } from "./zerops/hqNavigation";
 import { ZeropsHostedLanding } from "./components/zerops/landing/ZeropsHostedLanding";
@@ -42,7 +41,7 @@ export function ZeropsAccountDataBoundary({ children }: { readonly children: Rea
       failed={(failure) => <ZeropsDataStartupFailure {...failure} />}
     >
       <ZeropsHqNavigation />
-      <ZeropsInventoryProvider>{children}</ZeropsInventoryProvider>
+      {children}
     </ZeropsAccountEnvironmentProvider>
   );
 }

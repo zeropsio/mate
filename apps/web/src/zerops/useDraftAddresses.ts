@@ -14,7 +14,7 @@ import { useMateOfEnvironment } from "./accountEnvironments";
 import { useAppsChanges } from "./projectFlows";
 import { useMatesLeases } from "./useMatesLeases";
 import { useZeropsDetailCandidates } from "./useZeropsCandidates";
-import { useZeropsInventory } from "./ZeropsInventoryProvider";
+import { useInventoryRead } from "./inventoryContext";
 
 /** A draft address's link: where it opens, or none (`href` undefined) where nothing should open. */
 export type DraftAddressLink =
@@ -27,9 +27,9 @@ export type DraftAddressResolver = (url: string) => DraftAddressLink | null;
 const NO_LINK: DraftAddressLink = { href: undefined };
 
 export function useDraftAddresses(threadRef: ScopedThreadRef | null): DraftAddressResolver {
-  const inventory = useZeropsInventory();
+  const inventory = useInventoryRead();
   const projectId = useMateOfEnvironment(threadRef?.environmentId)?.projectId;
-  const project = inventory.projects.find((entry) => entry.id === projectId);
+  const project = inventory?.projects.find((entry) => entry.id === projectId);
   const groupId = readZeropsMembership(project).groupId ?? undefined;
   const { changes } = useAppsChanges(
     useMemo(() => (groupId === undefined ? [] : [groupId]), [groupId]),

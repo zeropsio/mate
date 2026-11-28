@@ -31,13 +31,13 @@ import ProjectCard, {
   type GitGroup,
   type GitLinks,
 } from "./GitProjectCard";
-import { useContext, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { Button } from "../ui/button";
 import { Card } from "../ui/card";
 import { Loading } from "../ui/loading";
 import { PageHeader } from "../ui/page-header";
 import { Text } from "../ui/text";
-import { InventoryContext, useAccountTrouble } from "~/zerops/inventoryContext";
+import { useInventoryRead, useAccountTrouble } from "~/zerops/inventoryContext";
 import { useHqAppDetailHold } from "~/zerops/useHqAppDetail";
 import { useAccountDataOptional } from "~/zerops/ZeropsAccountData";
 import { appBasePath } from "~/basePath";
@@ -534,7 +534,7 @@ export function ZeropsGitPage() {
   const questions = useProjection(hqKeptGitQuestions, orgId, NO_QUESTIONS);
   const answer = useKeptCodeAnswer();
   const addMate = useAddMate();
-  const inventory = useContext(InventoryContext);
+  const inventory = useInventoryRead();
   const identities = useAtomValue(shownHqMateIdentitiesAtom);
   const chiefByApp = useMemo(() => {
     const chiefs = new Map<string, { identity?: HqMateIdentity | undefined }>();

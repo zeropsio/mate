@@ -48,5 +48,5 @@ if (here !== undefined && (loadFlow !== undefined || load !== undefined)) {
     void load?.();
   }
 } else {
-  void import("./harnessKit");
+  void import("./harnessKit").then(({ mountHarnessKit }) => mountHarnessKit());
 }

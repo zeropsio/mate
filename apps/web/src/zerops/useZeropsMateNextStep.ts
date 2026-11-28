@@ -28,7 +28,7 @@ import { zeropsMateAt } from "./mateIdentities";
 import { useAppsChanges, useMateNames } from "./projectFlows";
 import { useMateOfEnvironment } from "./accountEnvironments";
 import type { ReviewTarget } from "./review";
-import { useZeropsInventory } from "./ZeropsInventoryProvider";
+import { useInventoryRead } from "./inventoryContext";
 import { useChangeStandingOf } from "./useChangeStandingOf";
 import { useMateWorkingOn } from "./mateFixing";
 import { useZeropsMateDirectory } from "./useZeropsMates";
@@ -79,12 +79,12 @@ export function useZeropsMateNextStep(
   boundBranch?: string,
 ): ZeropsMateNextStep {
   const now = useNowMs();
-  const inventory = useZeropsInventory();
+  const inventory = useInventoryRead();
   const projectId = useMateOfEnvironment(threadRef?.environmentId)?.projectId;
   const mates = useZeropsMateDirectory();
   const mateNames = useMateNames();
 
-  const project = inventory.projects.find((entry) => entry.id === projectId);
+  const project = inventory?.projects.find((entry) => entry.id === projectId);
   const groupId = readZeropsMembership(project).groupId;
   // The Mate's application's changes, held while its conversation is drawn.
   const { changes } = useAppsChanges(

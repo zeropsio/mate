@@ -31,7 +31,7 @@ import { useProjectFlows } from "../../zerops/projectFlows";
 import { useOpenReview } from "../../zerops/review";
 import { useViewerWaits } from "./useSidebarWaiting";
 import { useZeropsEnvironmentProject } from "../../zerops/useZeropsEnvironmentProject";
-import { useZeropsInventory } from "../../zerops/ZeropsInventoryProvider";
+import { useInventoryRead } from "../../zerops/inventoryContext";
 import { useZeropsSessionOptional } from "../../zerops/ZeropsSessionProvider";
 import { useGitMirrorApps } from "../../zerops/useGitMirrorApps";
 import { useGitTargetOperations } from "../../zerops/useGitTargetOperations";
@@ -56,12 +56,12 @@ export function ZeropsGitSurface({
 }) {
   const now = useNowMs();
   const session = useZeropsSessionOptional();
-  const inventory = useZeropsInventory();
+  const inventory = useInventoryRead();
   const { trouble } = useFlowVerbs();
   const environmentId = threadRef?.environmentId;
   const projectRef = useZeropsEnvironmentProject(environmentId ?? null);
 
-  const mateProject = inventory.projects.find((entry) => entry.id === projectRef?.projectId);
+  const mateProject = inventory?.projects.find((entry) => entry.id === projectRef?.projectId);
   const tags = readZeropsMembership(mateProject);
   const groupId = tags.groupId;
   /**

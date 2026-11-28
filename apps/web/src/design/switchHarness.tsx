@@ -58,7 +58,8 @@ import type { MessagesTimeline } from "~/components/chat/MessagesTimeline";
 import { WorkspacePageHeader } from "~/components/WorkspacePageHeader";
 import { readTimelinePosition } from "~/components/chat/timelineScrollAnchoring";
 import type { TimelineEntry } from "~/session-logic";
-import { InventoryContext, type Inventory } from "~/zerops/inventoryContext";
+import { RegistryContext } from "@effect/atom-react";
+import { emptyInventoryRegistry } from "./harnessKit";
 import { ZeropsDataContext, type ZeropsDataContextValue } from "~/zerops/zeropsDataContext";
 import "../index.css";
 import { harnessAppearance, harnessFramed } from "./harnessPage";
@@ -1116,17 +1117,10 @@ function Harness() {
   );
 }
 
+const inventoryRegistry = emptyInventoryRegistry();
+
 /** The markdown's commands ask the account's grant what they may do: stand-ins that answer nothing. */
 function Standins({ children }: { readonly children: ReactNode }) {
-  const inventory: Inventory = {
-    projects: [],
-    isLoading: false,
-    error: null,
-    projectRefs: new Map(),
-    authority: new Map(),
-    lost: new Set(),
-    deleted: [],
-  };
   const data: ZeropsDataContextValue = {
     scope: {} as AccountScope,
     signals: { hidden: () => false, online: () => true, listen: () => () => undefined },
@@ -1139,7 +1133,7 @@ function Standins({ children }: { readonly children: ReactNode }) {
   };
   return (
     <ZeropsDataContext value={data}>
-      <InventoryContext value={inventory}>{children}</InventoryContext>
+      <RegistryContext value={inventoryRegistry}>{children}</RegistryContext>
     </ZeropsDataContext>
   );
 }

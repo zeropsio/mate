@@ -37,7 +37,7 @@ import { mateDiagnostics } from "@t3tools/client-runtime/zerops/diagnostics";
 import type { Deployment } from "@t3tools/client-runtime/zerops/flow";
 import type { Shown } from "@t3tools/client-runtime/zerops/knowledge";
 import { Atom } from "effect/reactivity";
-import { useContext, useEffect, useMemo } from "react";
+import { useEffect, useMemo } from "react";
 
 import { hqNavigationAtom } from "../state/zerops";
 import { useDetailProjects } from "./accountEnvironments";
@@ -45,18 +45,18 @@ import { useStatedVersions, useStopDeployments } from "./accountForge";
 import { configuredHq } from "./accountHq";
 import {
   findInventoryProjectRef,
-  HeldInventoryContext,
-  InventoryContext,
+  useHeldInventory,
+  useInventoryRead,
   inventoryProjectRefKey,
   type Inventory,
   projectAuthority,
-  useZeropsInventory,
   withheldProjectNotice,
 } from "./inventoryContext";
 import {
   groupChangesOf,
   HQ_CHANGES_UNANSWERED,
   NOT_COMPARED,
+  NOT_READ_INVENTORY,
   type GroupChanges,
   type ReleaseLive,
   type ReleasePlan,
@@ -115,10 +115,10 @@ export function useHqAddress(): string {
 
 /** Every Mate's name by its project, for a surface that meets a bot login (`mate-{projectId}`). */
 export function useMateNames(): ReadonlyMap<string, string> {
-  const inventory = useZeropsInventory();
+  const projects = useHeldInventory()?.projects ?? NOT_READ_INVENTORY.projects;
   return useMemo(
-    () => new Map(inventory.projects.map((project) => [project.id, projectNameInApp(project)])),
-    [inventory.projects],
+    () => new Map(projects.map((project) => [project.id, projectNameInApp(project)])),
+    [projects],
   );
 }
 
@@ -222,7 +222,7 @@ const NO_INVENTORY = {
 export function useStopDeploymentsShown(
   projectIds?: ReadonlyArray<string>,
 ): ReadonlyMap<string, Shown<Deployment>> {
-  const inventory = useContext(InventoryContext) ?? NO_INVENTORY;
+  const inventory = useInventoryRead() ?? NO_INVENTORY;
   const detailProjects = useDetailProjects();
   const named = projectIds === undefined ? null : projectIds.join("\n");
   const refs = useMemo(
@@ -365,7 +365,7 @@ export function useProjectFlows(
   const planned = compare || options.plan === true;
   const canonical = useCompactProjectFlows(apps);
   const session = useZeropsSession();
-  const inventory = useZeropsInventory();
+  const inventory = useInventoryRead() ?? NOT_READ_INVENTORY;
   const clientId = session.activeOrganization?.id;
 
   // The organization's applications as HQ's navigation lists them; none before it said them.
@@ -389,7 +389,7 @@ export function useProjectFlows(
    * account's half of every row. Read from the inventory as held: a project the grant withholds is
    * still in its group, and its stop renders withheld where it is drawn.
    */
-  const held = useContext(HeldInventoryContext);
+  const held = useHeldInventory();
   const heldProjects = useMemo(
     () =>
       (held === null ? [] : held.projects).filter((project) => {

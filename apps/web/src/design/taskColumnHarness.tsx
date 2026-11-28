@@ -24,7 +24,8 @@ import { MateTaskBarView, TaskChapterView, type TaskActs } from "~/components/ze
 import { taskBarCard } from "~/components/zerops/taskCardSight";
 import type { TaskSession } from "~/zerops/taskSession.logic";
 import { BoardPlanCardView } from "~/components/zerops/board/BoardPlanCard";
-import { InventoryContext } from "~/zerops/inventoryContext";
+import { RegistryContext } from "@effect/atom-react";
+import { emptyInventoryRegistry } from "./harnessKit";
 import { stepOf } from "~/zerops/runSteps/steps";
 import { ZeropsDataContext } from "~/zerops/zeropsDataContext";
 import type { WorkLogEntry } from "~/session-logic";
@@ -232,6 +233,8 @@ const SHARED: TimelineRowSharedState = {
   automatedTask: { source: TASK, taskId: "task-31" },
 };
 
+const inventoryRegistry = emptyInventoryRegistry();
+
 /** The contexts a conversation row reads, with nothing behind them. */
 function Standins({ children }: { readonly children: ReactNode }) {
   const notHere = () => {
@@ -246,17 +249,7 @@ function Standins({ children }: { readonly children: ReactNode }) {
         projectRef: notHere,
       }}
     >
-      <InventoryContext
-        value={{
-          projects: [],
-          isLoading: false,
-          error: null,
-          projectRefs: new Map(),
-          authority: new Map(),
-          lost: new Set(),
-          deleted: [],
-        }}
-      >
+      <RegistryContext value={inventoryRegistry}>
         <TimelineRowCtx value={SHARED}>
           <TimelineRowActivityCtx
             value={{
@@ -269,7 +262,7 @@ function Standins({ children }: { readonly children: ReactNode }) {
             {children}
           </TimelineRowActivityCtx>
         </TimelineRowCtx>
-      </InventoryContext>
+      </RegistryContext>
     </ZeropsDataContext>
   );
 }

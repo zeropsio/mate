@@ -43,7 +43,7 @@ import type { EnvironmentShellState } from "@t3tools/client-runtime/state/shell"
 import { EnvironmentId } from "@t3tools/contracts";
 import * as Option from "effect/Option";
 import { Atom } from "effect/reactivity";
-import { useCallback, useContext, useEffect, useMemo, useReducer, useState } from "react";
+import { useCallback, useEffect, useMemo, useReducer, useState } from "react";
 
 import { useEnvironments } from "../state/environments";
 import { reportMateNotOpened } from "../connection/platform";
@@ -61,7 +61,7 @@ import {
   useEnvironmentMachines,
 } from "../zerops/accountEnvironments";
 import { useAccountOrgId, useProjection } from "../zerops/accountData";
-import { conversationAccess, InventoryContext } from "../zerops/inventoryContext";
+import { conversationAccess, useInventoryRead } from "../zerops/inventoryContext";
 import { useZeropsSession, type ZeropsOrganizationStatus } from "../zerops/ZeropsSessionProvider";
 
 const NO_SHELL = Atom.make<EnvironmentShellState>({
@@ -314,7 +314,7 @@ export function useRouteGateInputs(environmentId: EnvironmentId | null): RouteGa
   const machines = useEnvironmentMachines();
   const index = useDescriptorIndex();
   const mate = useZeropsMate(environmentId ?? EnvironmentId.make("route-gate:no-environment"));
-  const inventory = useContext(InventoryContext);
+  const inventory = useInventoryRead();
   const { organizationStatus } = useZeropsSession();
   const content = useAtomValue(
     environmentId === null ? NO_SHELL : environmentShell.stateValueAtom(environmentId),
@@ -421,7 +421,7 @@ export function useRouteGateInputs(environmentId: EnvironmentId | null): RouteGa
 export function useRouteConversation(environmentId: EnvironmentId | null): ConversationView {
   const machines = useEnvironmentMachines();
   const index = useDescriptorIndex();
-  const inventory = useContext(InventoryContext);
+  const inventory = useInventoryRead();
   const found =
     environmentId === null ? undefined : resolveEnvironment(machines, index, environmentId);
   const projectId = found?.key.split(":")[0] ?? null;

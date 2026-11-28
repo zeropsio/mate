@@ -25,7 +25,8 @@ import { createRoot } from "react-dom/client";
 import type { AccountScope } from "@t3tools/client-runtime/zerops/data";
 
 import type { AppRouter } from "~/router";
-import { InventoryContext, type Inventory } from "~/zerops/inventoryContext";
+import { RegistryContext } from "@effect/atom-react";
+import { emptyInventoryRegistry } from "./harnessKit";
 import { ZeropsDataContext, type ZeropsDataContextValue } from "~/zerops/zeropsDataContext";
 
 import { SidebarProvider } from "~/components/ui/sidebar";
@@ -89,17 +90,10 @@ function Harness() {
   );
 }
 
+const inventoryRegistry = emptyInventoryRegistry();
+
 /** A description's markdown asks the account what its commands may do: stand-ins that answer nothing. */
 function Standins({ children }: { readonly children: ReactNode }) {
-  const inventory: Inventory = {
-    projects: [],
-    isLoading: false,
-    error: null,
-    projectRefs: new Map(),
-    authority: new Map(),
-    lost: new Set(),
-    deleted: [],
-  };
   const data: ZeropsDataContextValue = {
     scope: {} as AccountScope,
     signals: { hidden: () => false, online: () => true, listen: () => () => undefined },
@@ -112,7 +106,7 @@ function Standins({ children }: { readonly children: ReactNode }) {
   };
   return (
     <ZeropsDataContext value={data}>
-      <InventoryContext value={inventory}>{children}</InventoryContext>
+      <RegistryContext value={inventoryRegistry}>{children}</RegistryContext>
     </ZeropsDataContext>
   );
 }

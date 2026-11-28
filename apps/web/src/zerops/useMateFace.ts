@@ -15,7 +15,7 @@ import { mateActivityAtom } from "./mateActivityAtoms";
 import type { MateFaceFacts } from "./mateFace.logic";
 import { mateIdentityPose, type ZeropsMateIdentity } from "./mateIdentities";
 import { useAppsChanges } from "./projectFlows";
-import { useZeropsInventory } from "./inventoryContext";
+import { useInventoryRead } from "./inventoryContext";
 import { useChangeStandingOf } from "./useChangeStandingOf";
 import { useMateFaceWatch } from "./useMateMoments";
 import { useMateLinkedInHq } from "./useMenuMateReadings";
@@ -36,7 +36,7 @@ export function useMateFaceFacts(
   );
   const linked = useMateLinkedInHq(projectId ?? "");
   const mine = useHqProjectPerson(projectId ?? "")?.waitsOnViewer === true;
-  const project = useZeropsInventory().projects.find((entry) => entry.id === projectId);
+  const project = useInventoryRead()?.projects.find((entry) => entry.id === projectId);
   const groupId = readZeropsMembership(project).groupId;
   const { changes } = useAppsChanges(
     useMemo(() => (groupId === undefined ? [] : [groupId]), [groupId]),

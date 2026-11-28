@@ -14,9 +14,9 @@ import {
   standInsOf,
 } from "@t3tools/client-runtime/zerops/serviceMap";
 import type { EnvironmentId } from "@t3tools/contracts";
-import { useContext, useMemo } from "react";
+import { useMemo } from "react";
 
-import { InventoryContext } from "./inventoryContext";
+import { useInventoryRead } from "./inventoryContext";
 import {
   groupAddressEnvironments,
   mateAddresses,
@@ -41,7 +41,7 @@ export function useMateAddresses(environmentId: EnvironmentId | null): MateAddre
   // mounts on a change's review (`/change/…`), so reading every chat's binding holds no review back.
   const leaseChats = useLeaseChats(environmentId);
   const project = useEnvironmentProjectRef(environmentId);
-  const inventory = useContext(InventoryContext);
+  const inventory = useInventoryRead();
   const projectIds = useMemo(
     () => (inventory === null ? [] : inventory.projects.map(({ id }) => id)),
     [inventory],

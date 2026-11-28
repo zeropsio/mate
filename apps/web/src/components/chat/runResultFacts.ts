@@ -26,7 +26,7 @@ import { Atom } from "effect/reactivity";
 import { useContext, useMemo } from "react";
 
 import { useCrew } from "../../zerops/crew/useCrew";
-import { InventoryContext } from "../../zerops/inventoryContext";
+import { useInventoryRead } from "../../zerops/inventoryContext";
 import { useDetailDemand, useProjectServices } from "../../zerops/ZeropsAccountData";
 import { useThreadDetail } from "../../state/entities";
 import { useAppsChanges } from "../../zerops/projectFlows";
@@ -187,7 +187,7 @@ export function useRunResultFacts(outcome: OutcomeModel | null | undefined): Res
   const row = useContext(TimelineRowCtx) as TimelineRowSharedState | null;
   const environmentId = row?.threadRef?.environmentId ?? null;
   const projectId = useMateOfEnvironment(environmentId)?.projectId;
-  const inventory = useContext(InventoryContext);
+  const inventory = useInventoryRead();
   const services = useProjectServices(projectId).services;
   // The Mate's application's changes, held while its result is drawn.
   const project = inventory?.projects.find((entry) => entry.id === projectId);

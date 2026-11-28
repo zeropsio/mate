@@ -14,15 +14,14 @@ import { hqOperationOf } from "@t3tools/client-runtime/data";
 import type { CanonicalGroup } from "@t3tools/client-runtime/zerops";
 import { zeropsErrorMessage } from "@t3tools/client-runtime/zerops/errors";
 import { Atom } from "effect/reactivity";
-import { useContext, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { cn, randomUUID } from "~/lib/utils";
 import { applicationOperationAtom, hqNavigationAtom } from "~/state/zerops";
 import { useAccountOperations } from "~/zerops/accountOperations";
-import { HeldInventoryContext } from "~/zerops/inventoryContext";
+import { useZeropsInventory } from "~/zerops/inventoryContext";
 import { useRenameGroup } from "~/zerops/useRenameGroup";
 import { useHqPersonNames } from "~/zerops/useZeropsMateOwners";
-import { useZeropsInventory } from "~/zerops/ZeropsInventoryProvider";
 import { writeTrouble } from "~/zerops/zeropsWrite";
 import { useZeropsSession } from "~/zerops/ZeropsSessionProvider";
 import { Button } from "../ui/button";
@@ -60,10 +59,8 @@ export function ZeropsRenameProjectDialog({
   const rename = useRenameGroup();
   const operations = useAccountOperations();
   const { activeOrganization } = useZeropsSession();
-  const inventory = useZeropsInventory();
   // Every project the account holds, one the grant withholds included: it is a member still.
-  const held = useContext(HeldInventoryContext);
-  const projects = held?.projects ?? inventory.projects;
+  const { projects } = useZeropsInventory();
   const operation = useAtomValue(applicationOperationAtom(group.groupId));
   const standing = hqOperationOf(operation, APP_RENAME);
   const hqName = useAtomValue(applicationNameAtom(group.groupId));

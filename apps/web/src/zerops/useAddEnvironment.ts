@@ -5,6 +5,7 @@
  * through `useSetUpEnvironment`.
  */
 import { useAtomValue } from "@effect/atom-react";
+import { NOT_READ_INVENTORY } from "@t3tools/client-runtime/data";
 import { useNavigate, useRouter } from "@tanstack/react-router";
 import {
   applicationEnvironments,
@@ -12,7 +13,7 @@ import {
   type ApplicationEnvironmentFacts,
   type HeldEnvironment,
 } from "@t3tools/client-runtime/zerops";
-import { useCallback, useContext, useMemo } from "react";
+import { useCallback, useMemo } from "react";
 
 import { hqNavigationAtom } from "../state/zerops";
 import { addsEnvironmentInPlace } from "./addEnvironment.logic";
@@ -20,11 +21,10 @@ import {
   environmentOffersOf,
   questionFactsOf,
 } from "@t3tools/client-runtime/zerops/addEnvironment";
-import { HeldInventoryContext } from "./inventoryContext";
+import { useHeldInventory } from "./inventoryContext";
 import { comingMember, menuTreeAtom } from "./menuRows";
 import type { ZeropsProjectFlow } from "./projectFlows";
 import { useSetUpEnvironment } from "./setUpEnvironment";
-import { useZeropsInventory } from "./ZeropsInventoryProvider";
 
 /**
  * The stages of each application being set up, as the menu's tree holds them (`menuTree`): its
@@ -69,9 +69,7 @@ export function useApplicationEnvironmentFacts(): (
   reads: ApplicationEnvironmentReads | undefined,
 ) => ApplicationEnvironmentFacts {
   const offers = useEnvironmentOffers();
-  const inventory = useZeropsInventory();
-  const kept = useContext(HeldInventoryContext);
-  const projects = kept?.projects ?? inventory.projects;
+  const projects = useHeldInventory()?.projects ?? NOT_READ_INVENTORY.projects;
   const pending = usePendingEnvironments();
   return useCallback(
     (groupId, reads) => ({

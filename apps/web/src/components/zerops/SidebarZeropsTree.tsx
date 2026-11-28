@@ -142,7 +142,6 @@ import { useProjectMateActivity } from "~/zerops/useZeropsAgentActivity";
 import {
   memo,
   useCallback,
-  useContext,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -183,7 +182,7 @@ import { useStopDeploymentsShown } from "~/zerops/projectFlows";
 import { useChangeStandingOf } from "~/zerops/useChangeStandingOf";
 import { useReleaseOnViewer } from "~/zerops/useReleaseOnViewer";
 import { useStopDeploymentDemand } from "~/zerops/accountForge";
-import { findInventoryProjectRef, InventoryContext } from "~/zerops/inventoryContext";
+import { findInventoryProjectRef, useInventoryRead } from "~/zerops/inventoryContext";
 import { useNowMs } from "~/zerops/useNowMs";
 import { zeropsProjectUrl } from "@t3tools/client-runtime/zerops/gui";
 import {
@@ -2930,7 +2929,7 @@ function rememberMenuRows(orgId: string, count: number): void {
 
 /** A stop's deployment demand, held for as long as its project's row is drawn. */
 function StopDemand({ projectId }: { readonly projectId: string }) {
-  const inventory = useContext(InventoryContext);
+  const inventory = useInventoryRead();
   useStopDeploymentDemand(
     inventory === null ? null : findInventoryProjectRef(inventory, projectId),
   );

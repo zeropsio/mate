@@ -51,7 +51,8 @@ import { ResultStates } from "./resultFixtures";
 import { foldSteps, stepOf } from "~/zerops/runSteps/steps";
 import type { WorkLogEntry } from "~/session-logic";
 import type { ChatMessage } from "~/types";
-import { InventoryContext, type Inventory } from "~/zerops/inventoryContext";
+import { RegistryContext } from "@effect/atom-react";
+import { emptyInventoryRegistry } from "./harnessKit";
 import { ZeropsDataContext, type ZeropsDataContextValue } from "~/zerops/zeropsDataContext";
 import { StandupReadings } from "~/zerops/activity/useStandupReading";
 import {
@@ -1531,17 +1532,10 @@ const NAMED_MANY: BackgroundWork = {
   helpers: 5,
 };
 
+const inventoryRegistry = emptyInventoryRegistry();
+
 /** The panel's deploy bars read the platform's pipeline: stand-ins that answer nothing. */
 function Standins({ children }: { readonly children: ReactNode }) {
-  const inventory: Inventory = {
-    projects: [],
-    isLoading: false,
-    error: null,
-    projectRefs: new Map(),
-    authority: new Map(),
-    lost: new Set(),
-    deleted: [],
-  };
   const data: ZeropsDataContextValue = {
     // The markdown's commands ask the account's grant what they may do: a
     // grant that never answers, since nothing here is run.
@@ -1556,7 +1550,7 @@ function Standins({ children }: { readonly children: ReactNode }) {
   };
   return (
     <ZeropsDataContext value={data}>
-      <InventoryContext value={inventory}>{children}</InventoryContext>
+      <RegistryContext value={inventoryRegistry}>{children}</RegistryContext>
     </ZeropsDataContext>
   );
 }

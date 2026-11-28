@@ -40,7 +40,8 @@ import { Page } from "~/components/ui/page";
 import { SidebarContent, SidebarProvider } from "~/components/ui/sidebar";
 import { openAccountLifetime } from "~/zerops/accountLifetime";
 import type { ZeropsAgentActivity } from "~/zerops/agentActivity";
-import { InventoryContext, type Inventory } from "~/zerops/inventoryContext";
+import { RegistryContext } from "@effect/atom-react";
+import { emptyInventoryRegistry } from "./harnessKit";
 import { ZeropsSessionContext } from "~/zerops/sessionContext";
 import { ZeropsDataContext, type ZeropsDataContextValue } from "~/zerops/zeropsDataContext";
 import type { ZeropsSessionValue } from "~/zerops/ZeropsSessionProvider";
@@ -742,15 +743,7 @@ openAccountLifetime("design-delete-harness");
 
 // The menu asks the account's projects which environments an application has: none here, the
 // fixtures' own structure says them.
-const NO_INVENTORY: Inventory = {
-  projects: [],
-  isLoading: false,
-  error: null,
-  projectRefs: new Map(),
-  authority: new Map(),
-  lost: new Set(),
-  deleted: [],
-};
+const inventoryRegistry = emptyInventoryRegistry();
 const NO_DATA: ZeropsDataContextValue = {
   scope: {} as AccountScope,
   signals: { hidden: () => false, online: () => true, listen: () => () => undefined },
@@ -772,9 +765,9 @@ const router = createRouter({
     component: () => (
       <ZeropsSessionContext.Provider value={VIEWER}>
         <ZeropsDataContext value={NO_DATA}>
-          <InventoryContext value={NO_INVENTORY}>
+          <RegistryContext value={inventoryRegistry}>
             <Harness />
-          </InventoryContext>
+          </RegistryContext>
         </ZeropsDataContext>
       </ZeropsSessionContext.Provider>
     ),
