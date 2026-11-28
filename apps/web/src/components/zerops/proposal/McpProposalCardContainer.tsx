@@ -7,9 +7,14 @@
  * from the Mate's server list, so a reload draws it as it stands. Once added from here, the Mate's
  * next message tells its agent which agents have it (`mcpTurnNotes.ts`).
  */
-import { isProviderDriverKind, type EnvironmentId, type ThreadId } from "@t3tools/contracts";
+import {
+  isProviderDriverKind,
+  type EnvironmentId,
+  type ProviderDriverKind,
+  type ThreadId,
+} from "@t3tools/contracts";
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ComponentProps } from "react";
 
 import { useClientSettings } from "~/hooks/useSettings";
 import { formatDayAwareTimestamp } from "~/timestampFormat";
@@ -34,12 +39,65 @@ import {
   mcpProposalView,
   mcpTurnNote,
   type McpProposal,
+  type McpProposalStatus,
   type McpSigning,
 } from "./mcpProposal.logic";
 import { proposalStage } from "./proposal.logic";
 import type { ProposalDecision } from "~/zerops/proposalRecord";
 
 const IDLE: McpSigning = { phase: "idle" };
+
+/** Draw the active proposal over its current state, with the actions its owner supplies. */
+export function McpProposalCardContent({
+  proposal,
+  mateName,
+  status,
+  signing,
+  approveBlocked,
+  agents,
+  busy,
+  ...card
+}: Omit<
+  ComponentProps<typeof McpProposalCard>,
+  "askId" | "face" | "progress" | "view" | "signing"
+> & {
+  readonly proposal: McpProposal;
+  readonly mateName: string;
+  readonly status: McpProposalStatus;
+  readonly signing: McpSigning;
+  readonly approveBlocked: string | undefined;
+  readonly agents: ReadonlyArray<ProviderDriverKind>;
+  readonly busy: boolean;
+}) {
+  const view = mcpProposalView({ proposal, mateName, status, signing, approveBlocked, agents });
+  const face = mcpAskFace({
+    view,
+    status,
+    signing,
+    busy,
+    title: proposal.params.server.title,
+    signsIn:
+      proposal.params.server.auth.kind === "oauth" ||
+      proposal.params.server.auth.kind === "oauth-app",
+    keyed: proposal.params.credentials.length > 0,
+    by: null,
+    at: null,
+  });
+  return (
+    <McpProposalCard
+      {...card}
+      askId={proposal.id}
+      face={face}
+      progress={mcpProgress(
+        proposal,
+        status,
+        status.kind === "needs-sign-in" ? status.agent : null,
+      )}
+      signing={signing}
+      view={view}
+    />
+  );
+}
 
 interface McpProposalHomeProps {
   readonly proposal: McpProposal;
@@ -234,27 +292,6 @@ function LiveMcpProposal(
     }
   };
 
-  const view = mcpProposalView({
-    proposal,
-    mateName,
-    status,
-    signing,
-    approveBlocked,
-    agents: list?.agents ?? [],
-  });
-  const face = mcpAskFace({
-    view,
-    status,
-    signing,
-    busy,
-    title: proposal.params.server.title,
-    signsIn:
-      proposal.params.server.auth.kind === "oauth" ||
-      proposal.params.server.auth.kind === "oauth-app",
-    keyed: proposal.params.credentials.length > 0,
-    by: null,
-    at: null,
-  });
   // It waits on the person while undecided, or while its agent waits for a sign-in: then it
   // stands above the composer too, once its card is out of view.
   const waits = status.kind === "proposed" || status.kind === "needs-sign-in";
@@ -285,11 +322,13 @@ function LiveMcpProposal(
   if (compact && !waits) return null;
 
   return (
-    <McpProposalCard
-      askId={proposal.id}
+    <McpProposalCardContent
+      agents={list?.agents ?? []}
+      approveBlocked={approveBlocked}
+      busy={busy}
       density={compact ? "compact" : "full"}
-      face={face}
       mateFace={compact ? <ComposerAskFace environmentId={environmentId} /> : undefined}
+      mateName={mateName}
       onAdd={(values) => void add(values)}
       onChangeKey={async (values) => {
         const mapped = mcpKeyUpdate(proposal, values);
@@ -323,14 +362,10 @@ function LiveMcpProposal(
           : undefined
       }
       onSignIn={() => void signIn()}
-      progress={mcpProgress(
-        proposal,
-        status,
-        status.kind === "needs-sign-in" ? status.agent : null,
-      )}
+      proposal={proposal}
       refusal={refusal}
       signing={signing}
-      view={view}
+      status={status}
     />
   );
 }

@@ -216,14 +216,6 @@
     "expires": "surface:looks"
   },
   {
-    "path": "apps/web/src/design/mcpHarness.tsx",
-    "kind": "module",
-    "fingerprint": "legacy-module",
-    "owner": "kit",
-    "reason": "This design page was written by hand before flows were data.",
-    "expires": "surface:mcp"
-  },
-  {
     "path": "apps/web/src/design/mentionsHarness.tsx",
     "kind": "module",
     "fingerprint": "legacy-module",
