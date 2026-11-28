@@ -902,6 +902,105 @@ function wordlessEvents(): ConversationMoment {
   return moment("m24", "24 · Engine events with no words", HANA, c);
 }
 
+const question = (id: string, header: string, words: string, options: ReadonlyArray<string>) => ({
+  id,
+  header,
+  question: words,
+  options: options.map((label) => ({ label })),
+});
+
+/** 15 · A question to the person, answered with a choice; and one its turn left unanswered. */
+function questionAnswered(): ConversationMoment {
+  const c = new ConversationWriter("conv-hana-question");
+  c.run(1, { from: 0.2, to: 3.47 }, (r) => {
+    r.person("can you add nodejs", { at: 0 });
+    r.call(0.4, { step: "tool", tool: "question", words: "Asked a question" });
+    r.request(
+      0.5,
+      {
+        kind: "question",
+        questions: [
+          question("node", "Node.js setup", "What kind of Node.js service do you want?", [
+            "Just Node.js (no database)",
+            "Node.js + PostgreSQL",
+            "NestJS + PostgreSQL",
+          ]),
+        ],
+      } as never,
+      {
+        state: "answered",
+        answerable: false,
+        answer: {
+          by: { kind: "person", subject: "user-ada" },
+          at: Date.parse("2026-11-27T13:01:00.000Z"),
+          summary: "Answered",
+          answers: { node: "Node.js + PostgreSQL" },
+        },
+      } as never,
+    );
+    r.calls(1.1, 8, 0.25);
+    r.note("Node.js + PostgreSQL provisioned and verified. Your preview is live.", 3.46);
+  });
+  c.run(
+    2,
+    { from: 30.1, to: 31, end: { kind: "stopped", by: { kind: "person" } } as never },
+    (r) => {
+      r.person("can you setup production domain?", { at: 30 });
+      r.request(
+        30.4,
+        {
+          kind: "question",
+          questions: [
+            question("domain", "Domain", "Which domain should production use?", []),
+            question("dns", "DNS", "Who manages its DNS?", [
+              "Cloudflare",
+              "Your registrar",
+              "Not sure",
+            ]),
+          ],
+        } as never,
+        { state: "dismissed", answerable: false } as never,
+      );
+    },
+  );
+  return moment("m15", "15 · A question, answered and left unanswered", HANA, c);
+}
+
+/** 11 · A setup stuck on one step asks the same question twice: the first lapsed, one waits. */
+function questionWaiting(): ConversationMoment {
+  const c = new ConversationWriter("conv-dax");
+  const ask = {
+    kind: "question",
+    questions: [
+      question(
+        "restart",
+        "Setup",
+        "Setup is stuck at one step: my workspace can't take a container from the website's pool. Shall I restart it now?",
+        ["Restart it now", "Wait a little longer"],
+      ),
+    ],
+  } as never;
+  c.run(2, { from: 0, to: null, trigger: { wake: "standup" } }, (r) => {
+    r.note(
+      "I'm setting up my own working copy of your application: […] each build takes several minutes.",
+      0.2,
+      { answer: false },
+    );
+    r.calls(0.5, 5, 1);
+    r.note(
+      "Still connecting to the pool: the link is saved but hasn't resolved yet. I'm giving it about half a minute.",
+      6,
+      { answer: false },
+    );
+    r.call(6.5, { step: "tool", tool: "AskUserQuestion", words: "Asked a question" });
+    r.request(7, ask, { state: "lapsed", answerable: false } as never);
+    r.note("Still blocked on the pool link […]", 12, { answer: false });
+    r.call(12.5, { step: "tool", tool: "AskUserQuestion", words: "Asked a question" });
+    r.request(13, ask);
+  });
+  return moment("m11", "11 · A question asked twice, one waiting", { name: "Dax", tint: "sky" }, c);
+}
+
 /**
  * Two live findings on a crew test bed, 28 Nov: a Board brief queued behind a running turn (drawn
  * twice, neither copy naming its task), and HQ refusing a change open that showed only in the work.
@@ -1004,4 +1103,6 @@ export const CONVERSATION_MOMENTS: ReadonlyArray<ConversationMoment> = [
   wordlessEvents(),
   boardBriefQueued(),
   changeOpenRefused(),
+  questionAnswered(),
+  questionWaiting(),
 ];
