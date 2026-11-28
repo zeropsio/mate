@@ -11,12 +11,14 @@ import {
   compactPredicted,
   compactRows,
   LANES,
+  laneOf,
   laneState,
   rowLead,
   rowMeta,
   taskConversationRoute,
 } from "./projectAutomation/taskBoard.logic.ts";
 import { taskOfChange } from "./projectAutomation/changeTask.logic.ts";
+import { taskSession } from "../../zerops/taskSession.logic.ts";
 
 const NOW = Date.parse("2026-11-27T12:00:00Z");
 
@@ -460,7 +462,7 @@ it("MN156: The Board's door counts only the tasks Waiting for the reader, never 
 it("MN158: Open its conversation for a task a person took opens at the task's card: in the conversation of their Mate it was taken into, where the reader's page holds it, and through HQ's link to their Mate otherwise; breaks: the press opens the Mate's newest conversation, or its end, far from the task", () => {
   // HQ links Ivo's taken task to his Fern; he took it into his Fern's main conversation c-main.
   const took = { id: "t-9", link: `${DEFAULT_HOSTED_APP_URL}/mate/p-fern`, taker: ivo };
-  const held = { environmentId: "env-fern", conversationId: "c-main", queued: false };
+  const held = { environmentId: "env-fern", conversationId: "c-main" };
   expect({
     held: taskConversationRoute(took, held),
     // A page holding none of Fern's rows: through Fern, whose main conversation it went into.
@@ -468,26 +470,39 @@ it("MN158: Open its conversation for a task a person took opens at the task's ca
   }).toEqual({ held: "/env-fern/c-main?task=t-9", notHeld: "/mate/p-fern?task=t-9" });
 });
 
-// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | briefQueued: holder?.kind === "person" && carried?.queued === true, → briefQueued: holder?.kind === "person",
-it("MN160: A task a person took while their Mate was on another says Next, quietly, while its brief waits in the Mate's conversation behind that turn, and In progress once its brief reached the Mate; a task under review or ended says its own lane whatever its brief; breaks: a task its Mate has not started reads as under way, beside the task it really is on", () => {
-  // Ivo took tasks 1 and 2 into his Fern's main conversation; 1's brief waits behind Fern's turn.
-  const carried = (queued: boolean) => ({
-    environmentId: "env-fern",
-    conversationId: "c-main",
-    queued,
-  });
-  const onBoard = (queued: boolean) =>
-    boardOf([taken], NOW, { takenConversation: () => carried(queued) }).lanes.progress.map((row) =>
+// witness: packages/shared/src/hqIntake.ts | task.state === "taken" && task.startedAt === null; → task.state === "taken";
+it("MN160: A task a person took while their Mate was on another says Next, quietly, while HQ has heard no start of it, its brief waiting in the Mate's conversation behind that turn, and In progress once HQ says its brief reached the Mate, on the Board and on its card alike, whether or not the reader's page holds that conversation; a task under review or ended says its own lane whatever its brief; breaks: a task its Mate has not started reads as under way, beside the task it really is on, or the Board page says In progress where the task's card says Next", () => {
+  // Ivo took task 1 into his Fern's main conversation; its brief waits behind Fern's turn.
+  const started = (startedAt: string | null) => ({ ...taken, startedAt });
+  const onBoard = (startedAt: string | null) =>
+    boardOf([started(startedAt)], NOW, {}).lanes.progress.map((row) =>
       laneState(row.lane, row.status, row.briefQueued),
     );
+  const onCard = (startedAt: string | null) => {
+    const session = taskSession({
+      source: put,
+      taskId: taken.id,
+      current: null,
+      working: true,
+      record: started(startedAt),
+      canStop: false,
+    });
+    return session.status === null
+      ? null
+      : laneState(laneOf(session.status), session.status, session.briefQueued === true);
+  };
   expect({
-    waiting: onBoard(true),
-    reached: onBoard(false),
+    waiting: onBoard(null),
+    reached: onBoard("2026-11-27T10:01:00Z"),
+    cardWaiting: onCard(null),
+    cardReached: onCard("2026-11-27T10:01:00Z"),
     review: laneState("review", "review", true),
     merged: laneState("done", "merged", true),
   }).toEqual({
     waiting: [{ words: "Next", tone: "quiet" }],
     reached: [{ words: "In progress", tone: "working" }],
+    cardWaiting: { words: "Next", tone: "quiet" },
+    cardReached: { words: "In progress", tone: "working" },
     review: { words: "Up for review", tone: "review" },
     merged: { words: "Merged", tone: "finished" },
   });

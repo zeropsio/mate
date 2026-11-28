@@ -139,11 +139,13 @@ const TAKEN = task({
   state: "taken",
   taker: { kind: "person", userId: "u-rhea", mateProjectId: "p-moss" },
   takenAt: ago(40),
+  startedAt: ago(40),
 });
 const REVIEW = task({
   state: "taken",
   taker: { kind: "person", userId: "u-rhea", mateProjectId: "p-moss" },
   takenAt: ago(5 * 60),
+  startedAt: ago(5 * 60),
   changes: [{ repo: "shop", number: 47 }],
 });
 const MERGED = task({
@@ -345,9 +347,9 @@ const PLAN_LATER = [
   }),
   planTask("71", 1, {
     state: "taken",
-
     taker: { kind: "person", userId: "u-rhea", mateProjectId: "p-moss" },
     takenAt: ago(30),
+    startedAt: ago(30),
     needs: [{ taskId: "70", state: "met" }],
   }),
   planTask("72", 2, {

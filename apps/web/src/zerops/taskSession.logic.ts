@@ -11,7 +11,7 @@ import {
   type MateTaskSource,
 } from "@t3tools/contracts";
 import type { HqPullRequest } from "@t3tools/shared/hqGithub";
-import type { HqAppTask } from "@t3tools/shared/hqIntake";
+import { nextOnItsMate, type HqAppTask } from "@t3tools/shared/hqIntake";
 import type { HqNavigationMateTask } from "@t3tools/shared/hqStream";
 
 import { taskChain } from "./automatedMate.logic";
@@ -32,11 +32,6 @@ export interface TaskSessionInput {
   readonly canStop: boolean;
   /** Where this account's latest write to it stands (`appTaskWrites`); absent: none made. */
   readonly stop?: TaskWriteAction | undefined;
-  /**
-   * A task the person took whose brief still waits in the conversation's queue behind the turn
-   * under way (`TakenConversation.queued`).
-   */
-  readonly briefQueued?: boolean;
 }
 
 export interface TaskSession {
@@ -49,7 +44,10 @@ export interface TaskSession {
   readonly spentUsd: number | null;
   readonly change: { readonly repo: string; readonly number: number } | null;
   readonly pullRequest: HqPullRequest | null;
-  /** Its brief still waits behind the turn under way: it says Next (`laneState`). Absent: not. */
+  /**
+   * A task the person took whose brief still waits behind the turn under way, as HQ's record says
+   * (`nextOnItsMate`): it says Next (`laneState`). Absent: not.
+   */
   readonly briefQueued?: true;
 }
 
@@ -148,7 +146,7 @@ export function taskSession(input: TaskSessionInput): TaskSession {
   const recordPr = record?.pullRequest ?? null;
   return {
     status: shown,
-    ...(input.briefQueued === true ? { briefQueued: true as const } : {}),
+    ...(record !== undefined && nextOnItsMate(record) ? { briefQueued: true as const } : {}),
     taskId,
     stoppable: input.canStop && taskId !== null && isStoppableStatus(shown),
     workedMs: mine?.workedMs ?? record?.workedMs ?? null,

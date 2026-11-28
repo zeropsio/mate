@@ -7,7 +7,6 @@
  * stop of it, offered by the Board's one Stop rule (`boardOffers`), the same write and the same
  * record the Board's Stop has (`appTaskWrites`).
  */
-import { mateTakenTasksAtom } from "@t3tools/client-runtime/data";
 import type { EnvironmentId, MateTaskSource } from "@t3tools/contracts";
 import { useAtomValue } from "@effect/atom-react";
 import { useEffect, useRef } from "react";
@@ -74,8 +73,6 @@ export function useTaskSession(
   const record = recordOf(taskId, setting.state === "known" ? setting.held : null);
   const stops = useAppTaskStops(appId, taskId === null ? [] : [taskId]);
   const stop = taskId === null ? undefined : stops.stops[taskId];
-  // This conversation's own rows say whether the task's brief still waits in its queue.
-  const takenHere = useAtomValue(mateTakenTasksAtom(environmentId));
   const session = taskSession({
     source: task,
     taskId,
@@ -84,9 +81,6 @@ export function useTaskSession(
     record,
     canStop: taskId !== null && offers?.tasks?.[taskId]?.stop === true,
     stop,
-    briefQueued: takenHere.some(
-      (each) => each.taskId === taskId && each.conversationId === conversationId && each.queued,
-    ),
   });
   // HQ's refusal of this stop, said once as it lands: one that stood before this view is not news.
   const said = useRef(stop);

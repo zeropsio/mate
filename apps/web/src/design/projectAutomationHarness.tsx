@@ -346,25 +346,31 @@ function board(
     readonly mates?: ReadonlyArray<BoardMate>;
     /** Tasks Mara took whose conversation did not open. */
     readonly stranded?: ReadonlyArray<string>;
-    /** Tasks Mara took whose brief waits in her Mate's main conversation behind its turn. */
+    /** Tasks Mara took whose brief waits in her Mate's main conversation behind its turn: HQ has heard no start. */
     readonly queued?: ReadonlyArray<string>;
   } = {},
 ): BoardView {
   return {
     read: {
       state: "known",
-      board: boardOf(tasks, NOW, {
-        appId: "plant-shop",
-        live: more.live ?? LIVE,
-        ...(more.held === undefined ? {} : { held: more.held }),
-        viewerId: ME,
-        personName: (userId) => PEOPLE[userId],
-        mateName: (projectId) => OWN_MATES[projectId]?.name,
-        takenConversation: (taskId) =>
-          more.queued?.includes(taskId) === true
-            ? { environmentId: "env-lark", conversationId: "c-main", queued: true }
-            : undefined,
-      }),
+      board: boardOf(
+        tasks.map((each) =>
+          more.queued?.includes(each.id) === true ? { ...each, startedAt: null } : each,
+        ),
+        NOW,
+        {
+          appId: "plant-shop",
+          live: more.live ?? LIVE,
+          ...(more.held === undefined ? {} : { held: more.held }),
+          viewerId: ME,
+          personName: (userId) => PEOPLE[userId],
+          mateName: (projectId) => OWN_MATES[projectId]?.name,
+          takenConversation: (taskId) =>
+            more.queued?.includes(taskId) === true
+              ? { environmentId: "env-lark", conversationId: "c-main" }
+              : undefined,
+        },
+      ),
     },
     spend: `${spend} this month`,
     onReadAgain: nothing,
@@ -414,6 +420,7 @@ const REPOT = task({
   ...putFrom(RHEA, "p-moss", "Add a repotting guide to every plant page"),
   taker: { kind: "person", userId: ME, mateProjectId: "p-lark" },
   takenAt: ago(2 * HOUR),
+  startedAt: ago(2 * HOUR),
 });
 const STALE = task({
   id: "52",
@@ -424,6 +431,7 @@ const STALE = task({
   ...putFrom(ME, "p-quill", "Move the newsletter sign-up to the footer"),
   taker: { kind: "person", userId: RHEA, mateProjectId: "p-moss" },
   takenAt: ago(6 * DAY),
+  startedAt: ago(6 * DAY),
 });
 const FERTILISER = task({
   brief:
@@ -448,6 +456,7 @@ const WISHLIST = task({
   ...putFrom(ME, "p-quill", "Let people keep a wishlist"),
   taker: { kind: "person", userId: ME, mateProjectId: "p-quill" },
   takenAt: ago(DAY),
+  startedAt: ago(DAY),
   changes: [{ repo: "shop", number: 47 }],
 });
 /** Tasks people put on the Board itself (New task): who put them, and no conversation behind. */
@@ -504,6 +513,7 @@ const RETURNS = task({
   ...putOnBoard(ME, "Explain the returns policy on the checkout page"),
   taker: { kind: "person", userId: RHEA, mateProjectId: "p-moss" },
   takenAt: ago(5 * HOUR),
+  startedAt: ago(5 * HOUR),
 });
 /** A Board holding tasks put on it directly beside one put from a conversation. */
 const DIRECT_TASKS: ReadonlyArray<HqAppTask> = [

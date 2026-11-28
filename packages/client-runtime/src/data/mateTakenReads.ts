@@ -8,8 +8,6 @@ import { engineRows } from "./projections/mateEngine.ts";
 export interface TakenConversation {
   readonly taskId: string;
   readonly conversationId: string;
-  /** Its brief still waits there behind a turn under way (`ConversationRow.queuedTasks`): next. */
-  readonly queued: boolean;
 }
 
 const NONE: ReadonlyArray<TakenConversation> = [];
@@ -28,7 +26,6 @@ export const mateTakenTasksAtom = Atom.family((environmentId: string) =>
       (row.takenTasks ?? []).map((taskId) => ({
         taskId,
         conversationId: row.conversationId,
-        queued: row.queuedTasks?.includes(taskId) === true,
       })),
     );
     return carried.length === 0 ? NONE : carried;

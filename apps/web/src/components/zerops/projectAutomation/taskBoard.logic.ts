@@ -14,6 +14,7 @@ import { DEFAULT_HOSTED_APP_URL } from "@t3tools/shared/connectAuth";
 import { changeRoutePath } from "@t3tools/shared/hqChanges";
 import {
   TASK_CHANGES_SINCE,
+  nextOnItsMate,
   type HqAppTask,
   type HqTaskLimitsView,
 } from "@t3tools/shared/hqIntake";
@@ -170,7 +171,7 @@ export interface BoardRow {
   readonly route: string | null;
   /**
    * A task a person took whose brief still waits in their Mate's conversation behind the turn under
-   * way (`TakenConversationAt.queued`): taken, not started (`laneState` says Next).
+   * way, as HQ says it (`nextOnItsMate`): taken, not started (`laneState` says Next).
    */
   readonly briefQueued: boolean;
   /** Its pull request on GitHub, else its change in Mate; `null` where it made none. */
@@ -321,12 +322,10 @@ export interface BoardContext {
   readonly takenConversation?: (taskId: string) => TakenConversationAt | undefined;
 }
 
-/** A conversation in Mate, in the environment of the Mate it is in, and whether the task waits there. */
+/** A conversation in Mate, in the environment of the Mate it is in. */
 export interface TakenConversationAt {
   readonly environmentId: string;
   readonly conversationId: string;
-  /** The task's brief still waits in its queue behind a turn under way: the task is next. */
-  readonly queued: boolean;
 }
 
 const nobody = () => undefined;
@@ -527,7 +526,7 @@ export function boardOf(
           ? ""
           : costWords(now?.spentUsd ?? task.spentUsd),
       route: taskConversationRoute(task, carried),
-      briefQueued: holder?.kind === "person" && carried?.queued === true,
+      briefQueued: nextOnItsMate(task),
       change,
       why: task.state === "failed" || task.state === "stopped" ? task.detail : null,
       // A task whose need broke asks nothing: it waits on its putter to drop the need or stop it.
