@@ -59,32 +59,37 @@ export function useChangeReviewRead(link: ChangeLink, version?: number, versions
     () => retryDetail?.({ family: "hqChangeMetadata", ownerId: owner }),
     [owner, retryDetail],
   );
-  const previous = useRef({ live, owner });
+  const generation = read.kind === "read" ? read.generation : undefined;
+  const [previous, setPrevious] = useState({
+    live,
+    owner,
+    revokedAt: undefined as number | undefined,
+  });
   const lostDraft =
-    previous.current.owner === owner &&
-    previous.current.live?.revision !== undefined &&
+    previous.owner === owner &&
+    previous.live?.revision !== undefined &&
     live?.revision === undefined &&
     app.changes !== undefined;
-  const [admissionChanged, setAdmissionChanged] = useState<number | null>(null);
-  const generation = read.kind === "read" ? read.generation : undefined;
+  const revokedAt =
+    previous.owner !== owner ? undefined : lostDraft ? generation : previous.revokedAt;
+  if (previous.owner !== owner || previous.live !== live) setPrevious({ live, owner, revokedAt });
+  const observed = useRef({ live, owner });
   useEffect(() => {
-    const last = previous.current;
-    previous.current = { live, owner };
-    if (lostDraft && generation !== undefined) setAdmissionChanged(generation);
+    const last = observed.current;
+    observed.current = { live, owner };
     if (
       last.owner === owner &&
       last.live !== live &&
       (last.live !== undefined || generation !== undefined)
     )
       readAgain();
-  }, [generation, live, lostDraft, owner, readAgain]);
+  }, [generation, live, owner, readAgain]);
   if (
     read.kind === "read" &&
     version === undefined &&
     read.detail.change.revision !== undefined &&
-    (lostDraft ||
-      (admissionChanged !== null &&
-        (read.generation <= admissionChanged || read.refreshing || read.unavailable)))
+    revokedAt !== undefined &&
+    (read.generation <= revokedAt || read.refreshing || read.unavailable)
   ) {
     return {
       read: read.unavailable ? ({ kind: "gone" } as const) : ({ kind: "reading" } as const),
