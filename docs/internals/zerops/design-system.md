@@ -347,6 +347,24 @@ numbered steps of these. Every ask is the same card, in two densities.
   - _Enforced by:_ `t3code/page-title-is-page-header` (an `<h1>` outside the kit, written or passed
     as a `render`); its ledger holds the heroes and bars that are not a page's head, and only shrinks
 
+- **R25** — Every kit module has its section and its playground
+  - _Enforced by:_ `t3code/kit-module-shown` (a module of `apps/web/src/components/ui` that no file of
+    `apps/web/src/kit/sections` imports, or none of `apps/web/src/kit/playground`); its ledger only shrinks
+
+- **R26** — Every surface has a flow
+  - _Enforced by:_ `t3code/surface-in-flow` (a component module outside the kit that no flow reaches through
+    value imports, or one a route imports that no flow imports itself); its ledger only shrinks
+
+- **R27** — A flow names a component and its fixtures, and decides nothing
+  - _Enforced by:_ `t3code/flow-renders-only` (in `apps/web/src/design` outside the mount and the page: a module
+    that is not a flow, its states or its fixtures; in those, a value import of a product function, hook or
+    atom, a mount of its own, a read of the address or of a `window` global); its ledger holds the pages written
+    before the rule, and only shrinks
+
+- **R28** — A key state has one name
+  - _Enforced by:_ the typechecker (`defineFlow` in `apps/web/src/design/mount.tsx`: a state without a fixture, a
+    fixture without a state, a kind of the surface's closed set that no state shows)
+
 ## 6. Exceptions
 
 A guard exception names one finding, its owner, reason and expiry. Review a changed finding again;

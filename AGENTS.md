@@ -31,7 +31,7 @@ delivery. Local-only: never commit it or its credentials.
   launch environment, never a new flag (`zeropsio/zcp:docs/spec-mate.md` §2.2).
 - **UI goes through the kit.** A look is a kit piece, a surface is drawn by its flow from the component the
   product renders, a key state is a named state of that flow, and fixtures are the only fake: design-system
-  §7.
+  §7, held by R25 to R28.
 
 ## Size the work, then verify
 

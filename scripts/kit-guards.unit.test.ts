@@ -11,7 +11,7 @@ function moduleGraph(edges: Readonly<Record<string, ReadonlyArray<string>>>): We
 }
 
 // witness: oxlint-plugin-t3code/rules/kit-module-shown.ts | const missingSection = !sections.has(path); → const missingSection = sections.has(path);
-it("GA+1: Every kit module is imported by a section and a playground; breaks: a component ships without a specimen or playground.", () => {
+it("GA7: Every kit module is imported by a section and a playground; breaks: a component ships without a specimen or playground.", () => {
   const shown = "apps/web/src/components/ui/shown.tsx";
   const sectionOnly = "apps/web/src/components/ui/section-only.tsx";
   const playgroundOnly = "apps/web/src/components/ui/playground-only.tsx";
@@ -35,7 +35,7 @@ it("GA+1: Every kit module is imported by a section and a playground; breaks: a 
 });
 
 // witness: oxlint-plugin-t3code/rules/surface-in-flow.ts | const routeWithoutDirectFlow = routeImports.has(path) && !flowImports.has(path); → const routeWithoutDirectFlow = routeImports.has(path) && flowImports.has(path);
-it("GA+2: A flow reaches every surface and names every route surface directly; breaks: a page is counted because a flow shows one of its parts.", () => {
+it("GA8: A flow reaches every surface and names every route surface directly; breaks: a page is counted because a flow shows one of its parts.", () => {
   const notReached = "apps/web/src/components/NotReached.tsx";
   const routedThroughAnother = "apps/web/src/components/RoutedThroughAnother.tsx";
   const routedDirectly = "apps/web/src/components/RoutedDirectly.tsx";
@@ -56,7 +56,7 @@ it("GA+2: A flow reaches every surface and names every route surface directly; b
 });
 
 // witness: oxlint-plugin-t3code/rules/flow-renders-only.ts | const forbidden = module.imports.find((entry) => !allowedImport(module.path, entry)); → const forbidden = module.imports.find((entry) => allowedImport(module.path, entry));
-it("GA+3: A flow names a component and its fixtures without importing decisions, mounting or reading the browser; breaks: a new flow duplicates product wiring.", () => {
+it("GA9: A flow names a component and its fixtures without importing decisions, mounting or reading the browser; breaks: a new flow duplicates product wiring.", () => {
   const flow = {
     path: "apps/web/src/design/example.flow.tsx",
     imports: [
@@ -99,7 +99,7 @@ it("GA+3: A flow names a component and its fixtures without importing decisions,
 });
 
 // witness: scripts/lib/guard-cache.ts | .update(JSON.stringify([context, path, content, graphInputs])) → .update(JSON.stringify([context, path, content]))
-it("GA+4: a guard whose answer reads other files is not reused when one of them changed; breaks: a flow is deleted and its surface still counts as shown", () => {
+it("GA10: a guard whose answer reads other files is not reused when one of them changed; breaks: a flow is deleted and its surface still counts as shown", () => {
   const surface = "apps/web/src/components/Example.tsx";
   const flow = "apps/web/src/design/example.flow.tsx";
   const kitModule = "apps/web/src/components/ui/example.tsx";
