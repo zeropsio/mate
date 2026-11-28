@@ -89,6 +89,7 @@ export function SpeakerTurn({
             )}
             {meta == null ? null : (
               <Text className="ms-1.5" render={<span />} variant="remark">
+                {to === undefined ? null : "· "}
                 {meta}
               </Text>
             )}

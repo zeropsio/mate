@@ -475,6 +475,7 @@ function Harness() {
               board={{ groupId: "tea-shop", taskId: "task-31" }}
               mateName="Raya"
               question="Which number do you prefer, 1 or 2?"
+              said="Which number do you prefer, 1 or 2?"
               status="waiting"
             />
             <MateTaskMessageRowView

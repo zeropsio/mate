@@ -1406,6 +1406,8 @@ export function rowGap(
   if (row.kind === "page") return previous.kind === "page" ? "block" : "part";
   // A change HQ refused, said under the answer, is that turn's: the words' copy line is its room.
   if (row.kind === "event" && row.id.startsWith("refused:") && isMateProse(previous)) return "none";
+  // What happened to a task's run with no words (it never started) stands where its words would.
+  if (row.kind === "event" && previous.kind === "task-ask") return "part";
   // Something that happened outside the turn before it (a change landing, a release, a command,
   // a failure of the next run) stands a turn's room from it, as anything that opens a turn does.
   if (row.kind === "event") return turnAfter(previous);
@@ -2595,6 +2597,20 @@ function silentRunDrops(
     drops.add(start);
     drops.add(start + 1);
   }
+  // The same run where it has no chat: its line alone, with its words right under it.
+  rows.forEach((row, index) => {
+    const after = rows[index + 1];
+    if (
+      row.kind === "work-line" &&
+      !row.live &&
+      !row.worked &&
+      row.interruption === undefined &&
+      (row.face === "idle" || row.face === "produced") &&
+      after?.kind === "message" &&
+      after.message.role === "assistant"
+    )
+      drops.add(index);
+  });
   return drops;
 }
 

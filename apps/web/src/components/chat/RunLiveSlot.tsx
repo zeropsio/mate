@@ -4,12 +4,10 @@ import { afterLayout } from "~/lib/afterLayout";
 import { Mark, HelperFace } from "./RunMarks";
 import { TypingDots } from "./RunTypingDots";
 import { NOW_DOTS, RUN_NOW_WORDS } from "./runTray";
-import { cn } from "~/lib/utils";
 import { CallGroup } from "./RunCallRow";
 import { THOUGHT_MARK, itemLine, ChatRow } from "./RunItemLine";
 import { placeSlot } from "./runSlotGeometry";
 import { MateFace } from "../zerops/primitives";
-import { Card } from "../ui/card";
 import { Spinner } from "../ui/spinner";
 import { useCalmLine } from "./useCalmLine";
 import { SLOT_MAX_ROWS, slotRunningPast, type LiveSlot as LiveSlotState } from "./liveSlot.logic";
@@ -331,14 +329,12 @@ export function LiveSlot({
   const asksPerson = drawn.some(({ item }) => item.kind === "question" || item.kind === "person");
   const shut = (folded && !asksPerson) || saysHead;
   return (
-    <Card
+    <div
       ref={ref}
-      // The working row: what the Mate does this moment, the kit's well inside the card. It reaches
-      // 8 px out of the card's inset on each side and its words pad the same back, so its marks and
-      // words stand on the card's own mark column and text edge, as the work above it does. A
-      // burst is one line of one height, 44 px with its 12.
-      className="-mx-2 mt-2.5 [[data-run-above]:not([hidden])+&]:mt-3.5"
-      variant="well"
+      // The working row: what the Mate does this moment, the card's last line on the card's own
+      // ground, told from the work above it by its mark and its ink. Its marks and words stand on
+      // the card's own mark column and text edge, as the work above it does.
+      className="relative -mx-2 mt-0.5 flex flex-col [[data-run-above]:not([hidden])+&]:mt-1.5"
       data-run-slot=""
       hidden={shut}
       style={shut ? { display: "none" } : undefined}
@@ -346,7 +342,7 @@ export function LiveSlot({
       data-run-status={latest.kind === "waiting" ? "waiting" : "working"}
       data-work-line={status.face}
     >
-      <div className={cn("px-2 py-4", burst !== null && "py-3")}>
+      <div className="px-2 py-2">
         <InSlotContext value>
           <SlotStandsOpenContext value={standsOpen}>
             <ChatShownContext value={shownRef}>
@@ -439,6 +435,6 @@ export function LiveSlot({
       <span className="sr-only" role="status">
         {slotWords(firstDrawn?.item ?? null, said)}
       </span>
-    </Card>
+    </div>
   );
 }

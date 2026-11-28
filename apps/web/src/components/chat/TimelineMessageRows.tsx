@@ -32,9 +32,8 @@ import { cn } from "~/lib/utils";
 import { useEngineLiveMessage } from "./useEngineLiveMessage";
 import { formatChatTimestampTooltip, formatDayAwareTimestamp } from "../../timestampFormat";
 import { TimelineRowActivityCtx, TimelineRowCtx } from "./timelineContext";
-import { TEXT_EDGE_OUT } from "./runTray";
+import { TEXT_EDGE, TEXT_EDGE_OUT } from "./runTray";
 import { TaskQuestionCard } from "../zerops/MateTaskCard";
-import type { ConversationTask } from "~/zerops/automatedMate.logic";
 import { taskQuestionOf } from "@t3tools/shared/taskQuestion";
 import { mateTaskSourceLabel, type TurnId } from "@t3tools/contracts";
 import { HeldMessageLine, MessageReceipt, UnconfirmedMessageLine } from "./ConversationRows";
@@ -261,6 +260,22 @@ export function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "me
       : null;
   const held = row.receipt === "held";
 
+  // A task's brief waiting for its turn is not something the person typed here: a grey line on
+  // the text edge names it, and it becomes a heading once its turn starts.
+  if (row.waitingTask !== undefined) {
+    return (
+      <Text
+        className={cn(TEXT_EDGE, "min-w-0 wrap-break-word")}
+        data-waiting-task=""
+        render={<p />}
+        variant="remark"
+      >
+        Next from {mateTaskSourceLabel(row.waitingTask)}:{" "}
+        <span className="font-medium text-foreground">{row.waitingTask.title}</span>
+      </Text>
+    );
+  }
+
   return (
     <>
       {/* The time and actions sit beside the bubble's foot rather than under it:
@@ -274,9 +289,7 @@ export function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "me
           data-message-aside={row.aside ? "true" : undefined}
           queued={row.receipt === "queued"}
         >
-          <MessageAuthorHeading>
-            {row.waitingTask === undefined ? (ctx.asker ?? "You") : "Next task"}
-          </MessageAuthorHeading>
+          <MessageAuthorHeading>{ctx.asker ?? "You"}</MessageAuthorHeading>
           {imagesAbove.length > 0 && (
             <div className="mb-2 grid max-w-[420px] grid-cols-2 gap-2">
               {imagesAbove.map((image: ChatImageAttachment) => {
@@ -320,14 +333,7 @@ export function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "me
             </div>
           )}
           <MessageFilesAbove files={filesAbove} urls={fileUrls} />
-          {row.waitingTask !== undefined ? (
-            <>
-              <Text render={<p />} variant="meta">
-                Next · from {mateTaskSourceLabel(row.waitingTask)}
-              </Text>
-              <p className="truncate font-medium">{row.waitingTask.title}</p>
-            </>
-          ) : placedPictures ? (
+          {placedPictures ? (
             <MessagePictureBody
               segments={placedPictures.segments}
               dimensions={pictureDimensions}
@@ -441,7 +447,9 @@ export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind
 /**
  * The Mate's words in its prose hand: the answer's type, links and chips. In an automated Mate's
  * task conversation, words ending on the agent's `QUESTION:` line are the words before it, then
- * the Mate asking (`TaskQuestion`).
+ * the Mate asking: while the latest turn's task may still wait on the answer, the one card of an
+ * ask (`TaskQuestionCard`), on the column's edges out of the prose's inset, with a line's leading
+ * as its margin so the row keeps its rhythm; in an earlier turn, the question as its words.
  */
 function MateProseWords({
   text,
@@ -457,6 +465,7 @@ function MateProseWords({
   readonly turnId: TurnId | null;
 }) {
   const ctx = use(TimelineRowCtx);
+  const { latestTurnId } = use(TimelineRowActivityCtx);
   const asked = ctx.automatedTask == null ? null : taskQuestionOf(text);
   const prose = (words: string) => (
     <ChangeChipMomentContext value={at}>
@@ -474,65 +483,37 @@ function MateProseWords({
       />
     </ChangeChipMomentContext>
   );
+  // Only the latest turn's question may still wait on its answer; an earlier one is its words.
+  const waits =
+    asked?.question !== undefined &&
+    ctx.automatedTask != null &&
+    ctx.threadRef !== null &&
+    turnId !== null &&
+    turnId === latestTurnId;
   return (
     <>
       <MessageAuthorHeading>{ctx.speaker.name}</MessageAuthorHeading>
-      {asked?.question === undefined || ctx.automatedTask == null ? (
+      {asked?.question === undefined || ctx.automatedTask == null || ctx.threadRef === null ? (
         prose(text)
+      ) : !waits ? (
+        prose(asked.rest === "" ? asked.question : `${asked.rest}\n\n${asked.question}`)
       ) : (
         <>
           {asked.rest === "" ? null : prose(asked.rest)}
-          <TaskQuestion
-            alone={asked.rest === ""}
-            question={asked.question}
-            task={ctx.automatedTask}
-            turnId={turnId}
-          />
+          <div className={cn(TEXT_EDGE_OUT, asked.rest === "" ? "mt-0.75" : "mt-5.25", "pb-0.75")}>
+            <TaskQuestionCard
+              conversationId={ctx.threadRef.threadId}
+              environmentId={ctx.threadRef.environmentId}
+              mateName={ctx.speaker.name}
+              question={asked.question}
+              said={prose(asked.question)}
+              task={ctx.automatedTask.source}
+              taskId={ctx.automatedTask.taskId}
+            />
+          </div>
         </>
       )}
     </>
-  );
-}
-
-/**
- * The Mate asking, as a card on the column's edges like the run's, out of the prose's inset; with
- * the way to answer while it is the latest turn's and its task still waits on it. It keeps the
- * turn's rhythm though it stands in a row of words: the row's room above (`part-words`) and under
- * it (`turn-after-words`) count on a line's leading the card has not, so it takes that leading as
- * its margin, and stands a part's room under words before it.
- */
-function TaskQuestion({
-  alone,
-  question,
-  task,
-  turnId,
-}: {
-  /** It is all the row says: no words stand above it. */
-  readonly alone: boolean;
-  readonly question: string;
-  readonly task: ConversationTask;
-  readonly turnId: TurnId | null;
-}) {
-  const ctx = use(TimelineRowCtx);
-  const { latestTurnId } = use(TimelineRowActivityCtx);
-  const latest = turnId !== null && turnId === latestTurnId && ctx.threadRef !== null;
-  return (
-    <div className={cn(TEXT_EDGE_OUT, alone ? "mt-0.75" : "mt-5.25", "pb-0.75")}>
-      <TaskQuestionCard
-        live={
-          !latest || ctx.threadRef === null
-            ? null
-            : {
-                task: task.source,
-                taskId: task.taskId,
-                environmentId: ctx.threadRef.environmentId,
-                conversationId: ctx.threadRef.threadId,
-              }
-        }
-        mateName={ctx.speaker.name}
-        question={question}
-      />
-    </div>
   );
 }
 

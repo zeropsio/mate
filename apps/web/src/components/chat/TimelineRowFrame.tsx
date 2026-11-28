@@ -79,7 +79,7 @@ const GAP_CLASS: Record<RowGap, string> = {
   "run-after-words": "sm:pt-4",
   chapter: "pt-16 sm:pt-22",
   "chapter-words": "pt-9 sm:pt-15",
-  "chapter-run": "pt-3",
+  "chapter-run": "pt-2.5",
   "turn-seam": "pt-6 sm:pt-14",
 };
 

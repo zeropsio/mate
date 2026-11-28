@@ -27,7 +27,7 @@ import {
   WebhookIcon,
 } from "lucide-react";
 import { Link } from "@tanstack/react-router";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 
 import {
   pullRequestName,
@@ -617,33 +617,15 @@ export function TaskChapterView({
 /**
  * An automated Mate's question to a person, its agent's last `QUESTION:` line (`taskQuestionOf`),
  * as the one card of an ask: "Raya asks", the question, and while the task still waits on it,
- * Answer on the Board. Once the task no longer waits, the card is a line where it stood: answered,
- * the answer itself said by whoever gave it where they gave it (`MateTaskMessageRow`), or ended.
- * `live` is the task the conversation works now, for the latest turn's question; an earlier
- * turn's question is told.
+ * Answer on the Board. Once the task no longer waits, the question is the Mate's words again
+ * (`said`): the answer follows it, said by whoever gave it where they gave it
+ * (`MateTaskMessageRow`), or a line says its task ended unanswered. The card is the latest turn's;
+ * an earlier turn's question is words in its answer (`AssistantWords`).
  */
 export function TaskQuestionCard({
   mateName,
   question,
-  live,
-}: {
-  readonly mateName: string;
-  readonly question: string;
-  readonly live: {
-    readonly task: MateTaskSource;
-    readonly taskId: string | null;
-    readonly environmentId: EnvironmentId;
-    readonly conversationId: string;
-  } | null;
-}) {
-  if (live === null)
-    return <TaskQuestionView mateName={mateName} question={question} status="answered" />;
-  return <LiveTaskQuestion {...live} mateName={mateName} question={question} />;
-}
-
-function LiveTaskQuestion({
-  mateName,
-  question,
+  said,
   task,
   taskId,
   environmentId,
@@ -651,6 +633,8 @@ function LiveTaskQuestion({
 }: {
   readonly mateName: string;
   readonly question: string;
+  /** The question as the Mate's words, drawn once its task no longer waits on it. */
+  readonly said: ReactNode;
   readonly task: MateTaskSource;
   readonly taskId: string | null;
   readonly environmentId: EnvironmentId;
@@ -667,6 +651,7 @@ function LiveTaskQuestion({
       }
       mateName={mateName}
       question={question}
+      said={said}
       status={
         status === null || status === "waiting"
           ? "waiting"
@@ -681,22 +666,31 @@ function LiveTaskQuestion({
 export function TaskQuestionView({
   mateName,
   question,
+  said,
   status,
   board = null,
 }: {
   readonly mateName: string;
   readonly question: string;
+  /** The question as the Mate's words, drawn once its task no longer waits on it. */
+  readonly said: ReactNode;
   /** `waiting` while its task waits on the answer (or that is read); then answered, or ended. */
   readonly status: "waiting" | "answered" | "ended";
   /** Where its task's panel opens on the Board, to answer there; `null` while not known. */
   readonly board?: TaskOnBoard | null;
 }) {
-  const state: AskState =
-    status === "waiting"
-      ? { kind: "waiting" }
-      : status === "answered"
-        ? { kind: "done", words: "Answered", told: null }
-        : { kind: "replaced", words: "Its task ended unanswered" };
+  if (status !== "waiting")
+    return (
+      <div className={cn(TEXT_EDGE, "grid min-w-0 gap-1.5")}>
+        {said}
+        {status === "ended" ? (
+          <Text render={<p />} variant="remark">
+            Its task ended unanswered
+          </Text>
+        ) : null}
+      </div>
+    );
+  const state: AskState = { kind: "waiting" };
   return (
     <AskCard
       askId={`task-question:${askKeyOf(question)}`}
@@ -704,7 +698,7 @@ export function TaskQuestionView({
       footer={
         <AskFooter
           also={
-            status !== "waiting" ? undefined : board === null ? (
+            board === null ? (
               // Its room is held while where its task stands is read.
               <span aria-hidden="true" className="invisible" inert>
                 <Button render={<span />} size="sm" variant="primary">
@@ -734,7 +728,6 @@ export function TaskQuestionView({
       kind="question"
       label={`${mateName} asks`}
       state={state.kind}
-      subject={question}
       title={question}
       where={null}
     />
