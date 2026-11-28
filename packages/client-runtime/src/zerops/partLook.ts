@@ -152,7 +152,7 @@ export function draftAbsentLine(
   mateName: string,
 ): string {
   if (look.kind !== "unavailable")
-    return look.kind === "added" ? "This draft is in your app now." : "This draft was discarded.";
+    return look.kind === "accepted" ? "This draft was accepted." : "This draft was dropped.";
   switch (look.why) {
     case "unreported":
       return `Waiting for ${mateName} to report its drafts.`;
