@@ -25,8 +25,8 @@ Shared principles and words for every client surface. Domain meanings live in [t
 ## 2. Copy glossary
 
 Use short declarative sentences and second person; "developer-first" is the self-description. No hype. These are user-facing words;
-identifiers, comments and test titles keep their code names. `t3code/no-legacy-vocabulary` (R4) fails a retired word in
-user-facing copy and quotes its replacement; `packages/shared/src/legacyVocabulary.ts` holds the enforced list.
+identifiers, comments and test titles keep their code names. `t3code/no-legacy-vocabulary` (R4) checks user-facing copy
+against `packages/shared/src/legacyVocabulary.ts` and quotes the replacement for each match.
 
 One word for each thing:
 
@@ -44,13 +44,16 @@ One word for each thing:
 - **helpers** — a Mate's own sub-agents; on a crew they are crewmates.
 - **persona** — how a Mate works and talks in every chat: a name and instructions its coding agents follow.
   It starts from a template, **from Zerops** or **{organization}'s**, or is written by hand.
-- **workspace** — a Mate's own place to build (the engine's dev service, `appdev`); its private address is
-  **{Mate}'s preview** (the stage half of a dev/stage pair, `appstage`). Engine service names never stand as copy.
+- **workspace** — a Mate's own place to build (the engine's dev service, `appdev`).
+- **Draft** — a private working revision and its working copy. A successful Accept ends the Draft for that revision.
+- **Preview** — a Mate's shareable address on its stage half (`appstage`). It shows the latest accepted version
+  when that version is running there.
 - **Stage**, **Production** — the project's shared environments; "environment" is only their collective word.
 - **sign in**, **signed in**, **sign out** — never log in, logged in or log out.
-- **change** — never pull request or PR. Name a change by its title rather than its number. A merged change is
-  **merged**, never landed. Its merge says **Adds this change to main**; squash and commit counts stay in the
-  Commits fold.
+- **change** — a Draft becomes a change for review when its first version passes Accept. Name a change by its title.
+  A change that reached main is **merged**. Its merge says **Adds this change to main**. Squash and commit counts
+  belong in the Commits fold.
+- **Accept**, **Stop**, **Merge**, **Rebuild Preview**, **Ask to merge**, **Drop it** — the change presses.
 - **PR #n** — only for the GitHub pull request a change is mirrored to, linked to it ("PR #2 on GitHub"); Mate's
   own object stays a **change**.
 - **release** — "Putting {version} live", "{service} gets {version}". No commit hash names a release.
@@ -98,8 +101,9 @@ Source words and the product words that replace them:
   **{Mate}'s vault**, "only {Mate} can read", a name never said of Shared or of an app's vault
 - environment variables, Plain / Sensitive → **vault values**; sensitive: **hidden**
 - control plane (product name) → **Zerops Mate**
-- stage half of a dev/stage pair, appstage → **{Mate}'s preview**
+- stage half of a dev/stage pair, appstage → **{Mate}'s Preview**
 - dev service, appdev → **{Mate}'s workspace**
+- Add to your app → **Accept**, then **Merge**
 - deploying a crewmate's work → **Deploy to {host}**
 - group stage project → **Stage**
 - a Mate's recipe proposal, recipe, import files → **setup files**
