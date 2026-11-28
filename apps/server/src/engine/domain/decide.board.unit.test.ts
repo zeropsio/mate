@@ -211,7 +211,7 @@ const starts = (effects: ReadonlyArray<EffectDraft>) =>
   effects.filter((effect) => effect.kind === "task.started").map((effect) => effect.payload);
 
 // witness: apps/server/src/engine/domain/decide.taskChange.ts | body?.taskId === undefined || isMateTaskConversation(b.state.conversationId) → body?.taskId === undefined
-it("ED+2: HQ is told a taken task's start, in its conversation, when its brief reaches the agent, never while it waits behind the turn under way; a message no task was taken with, and a task's brief in the Mate's tasks conversation, tell none; breaks: the Board says a task waiting in line is in progress, or a pool task is told started by a person's Take", () => {
+it("ED153: HQ is told a taken task's start, in its conversation, when its brief reaches the agent, never while it waits behind the turn under way; a message no task was taken with, and a task's brief in the Mate's tasks conversation, tell none; breaks: the Board says a task waiting in line is in progress, or a pool task is told started by a person's Take", () => {
   const chat = ConversationId.make("ana-chat");
   const brief = { _tag: "Send", text: "The menu reads every visit; cache it.", ...TAKEN } as const;
   const waiting = opening(chat, brief, [take("task-8")]);

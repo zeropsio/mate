@@ -1,4 +1,4 @@
-next: ED152
+next: ED154
 
 - ED1 — An origin ask is closed without the person's answer, and the agent hears nothing, once zcp says its repository's address already is an origin in HQ or the Mate withdraws it; another repository's ask of that address and an ask of another address stay open
 - ED2 — An origin asked again for the same repository supersedes the earlier ask, never another repository's
@@ -143,5 +143,5 @@ next: ED152
 - ED148 — A change the agent opened is read off zcp's `open-change` answer as the repository its address names and the number it answers, only where both agree; any other answer or tool names no change
 - ED149 — Only the agent's `open-change` call links a change to a taken task: its `describe-change`, a call without its action, or any other action naming the same change in the same fields links nothing; breaks: describing or closing a change links it to the task again, or a closed change is linked as if opened
 - ED151 — A task taken into a conversation under way joins the tasks taken into it from the Take on, queued or not, and a task taken into it again comes last, listed once; breaks: a Take into the Mate's main conversation is refused, a queued Take is stranded, or a task taken twice stands twice on its conversation's row
-- ED+1 — A taken task's brief never goes into a turn under way: it waits for a turn the agent starts itself, or one asleep on a dismissed question, to end, first in line, and starts its own run; breaks: a Board task's brief is read at the agent's next step inside another task's turn, and both tasks' work lands in one run
-- ED+2 — HQ is told a taken task's start, in its conversation, when its brief reaches the agent, never while it waits behind the turn under way; a message no task was taken with, and a task's brief in the Mate's tasks conversation, tell none; breaks: the Board says a task waiting in line is in progress, or a pool task is told started by a person's Take
+- ED152 — A taken task's brief never goes into a turn under way: it waits for a turn the agent starts itself, or one asleep on a dismissed question, to end, first in line, and starts its own run; breaks: a Board task's brief is read at the agent's next step inside another task's turn, and both tasks' work lands in one run
+- ED153 — HQ is told a taken task's start, in its conversation, when its brief reaches the agent, never while it waits behind the turn under way; a message no task was taken with, and a task's brief in the Mate's tasks conversation, tell none; breaks: the Board says a task waiting in line is in progress, or a pool task is told started by a person's Take

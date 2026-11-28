@@ -236,7 +236,7 @@ it("ED107: A plan or a maintenance command waits for the agent's turn to end, fi
 });
 
 // witness: apps/server/src/engine/domain/decide.ownTurns.ts | if (takenBrief(b, first.personBody) !== undefined) return; → if (first.personBody?.taskMessage !== undefined) return;
-it("ED+1: A taken task's brief never goes into a turn under way: it waits for a turn the agent starts itself, or one asleep on a dismissed question, to end, first in line, and starts its own run; breaks: a Board task's brief is read at the agent's next step inside another task's turn, and both tasks' work lands in one run", () => {
+it("ED152: A taken task's brief never goes into a turn under way: it waits for a turn the agent starts itself, or one asleep on a dismissed question, to end, first in line, and starts its own run; breaks: a Board task's brief is read at the agent's next step inside another task's turn, and both tasks' work lands in one run", () => {
   const brief = send("Cache the menu.", { taskId: "task-7" });
   const own = play([...idle, brief, selfTurn()]);
   expect(own.state.queue).toEqual([r(2)]);
