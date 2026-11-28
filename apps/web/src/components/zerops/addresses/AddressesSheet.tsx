@@ -7,7 +7,7 @@
  *
  * Presentational: the place as the `addresses` projection reads it, with our writes in flight
  * already shown on it (`withOwnWrites`), and one callback that writes. The container holds the
- * reads and the operations (`AddressesSheetContainer`).
+ * reads and the operations (`AddressesSheetHost`).
  */
 import type { PlaceAddresses } from "@t3tools/client-runtime/data";
 import { ChevronDownIcon, CreditCardIcon, XIcon } from "lucide-react";
@@ -15,6 +15,7 @@ import { useState, type ReactNode } from "react";
 
 import { Button } from "../../ui/button";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "../../ui/collapsible";
+import { Dialog, DialogPopup } from "../../ui/dialog";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../../ui/menu";
 import { Section } from "../../ui/section";
 import { Spinner } from "../../ui/spinner";
@@ -48,7 +49,7 @@ export type OwnIpv4Offer =
       readonly enabled: boolean;
     };
 
-export interface AddressesSheetBodyProps {
+interface AddressesSheetBodyProps {
   /** The application's name, or the place's own outside one: "Shop". */
   readonly projectName: string;
   readonly placeName: string;
@@ -79,7 +80,49 @@ type IpMode = { readonly kind: "list" } | { readonly kind: "ipv4" };
 /** One change asked or filled in at a time, wherever in the sheet it is. */
 type Mode = WebMode | DirectMode | IpMode;
 
-export function AddressesSheetBody(props: AddressesSheetBodyProps) {
+/** The retained dialog belongs to the sheet. Its keyed popup resets when the place or intent changes. */
+export function AddressesSheet({
+  contents,
+  onClose,
+  onClosed,
+  open,
+}: {
+  readonly contents: {
+    readonly key: string;
+    readonly body: Omit<AddressesSheetBodyProps, "onClose">;
+  } | null;
+  readonly onClose: () => void;
+  readonly onClosed: () => void;
+  readonly open: boolean;
+}) {
+  return (
+    <Dialog
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+      onOpenChangeComplete={(open) => {
+        if (!open) onClosed();
+      }}
+      open={open}
+    >
+      {contents === null ? null : (
+        <DialogPopup
+          aria-label={`${contents.body.projectName}'s addresses`}
+          // As tall as what it holds, up to the window, with even margins above and below.
+          className="max-h-[min(55.5rem,calc(100dvh-3rem))] max-w-[48.75rem]"
+          data-zerops-surface="addresses-sheet"
+          key={contents.key}
+          placement="center"
+          showCloseButton={false}
+        >
+          <AddressesSheetBody {...contents.body} onClose={onClose} />
+        </DialogPopup>
+      )}
+    </Dialog>
+  );
+}
+
+function AddressesSheetBody(props: AddressesSheetBodyProps) {
   const [mode, setMode] = useState<Mode>(
     props.startAdding ? { kind: "add-domain" } : { kind: "list" },
   );

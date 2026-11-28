@@ -8,14 +8,6 @@
     "expires": "surface:newproject"
   },
   {
-    "path": "apps/web/src/design/addressesHarness.tsx",
-    "kind": "module",
-    "fingerprint": "legacy-module",
-    "owner": "kit",
-    "reason": "This design page was written by hand before flows were data.",
-    "expires": "surface:addresses"
-  },
-  {
     "path": "apps/web/src/design/arrivalHarness.tsx",
     "kind": "module",
     "fingerprint": "legacy-module",
