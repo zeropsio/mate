@@ -2,7 +2,7 @@ import type { TimestampFormat } from "@t3tools/contracts/settings";
 import { releaseEndedWords } from "@t3tools/client-runtime/zerops";
 import { use } from "react";
 import { cn } from "~/lib/utils";
-import { LandedTitle } from "./ConversationRows";
+import { changeEventWords, LandedTitle } from "./ConversationRows";
 import { Bubble, META, rises } from "./RunBubble";
 import { DisclosureButton, Headline, OutputBlock, useDisclosure } from "./RunDisclosure";
 import { type WorkLogEntry } from "../../session-logic";
@@ -76,6 +76,8 @@ function recordEventWords(
     case "landed":
       // Its title follows as the link to its review (`LandedTitle`).
       return { words: `${event.event.repository} #${event.event.number} landed`, detail: null };
+    case "change-standing":
+      return { words: changeEventWords(event.event), detail: null };
     case "release":
       return { words: releaseEndedWords(event.event), detail: null };
     case "compaction":

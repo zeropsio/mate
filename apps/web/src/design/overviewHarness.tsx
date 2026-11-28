@@ -14,7 +14,6 @@
  * imports this module.
  */
 import {
-  mateStandingRows,
   REVIEW_LABEL,
   standingPressLabel,
   standingWaits,
@@ -75,6 +74,7 @@ import {
 } from "~/components/zerops/projects/projectCard.logic";
 import { OverviewFilters } from "~/components/zerops/projects/OverviewFilters";
 import { OverviewStandingRows } from "~/components/zerops/projects/OverviewStandingRows";
+import { overviewStandingRows } from "~/components/zerops/projects/projectsPageRows";
 import {
   MATE_CHANGE,
   OWNER_ON_CARD,
@@ -367,7 +367,7 @@ const STUCK_BIRTH: SharedBirth = {
 };
 
 const standingProject = "postcards";
-const standingMate = "wren-standing";
+const standingMate = "mate";
 const standingChanges =
   standingState === "O-author"
     ? [
@@ -377,7 +377,7 @@ const standingChanges =
     : standingState === "O-colleague"
       ? [navigationStandingLiteral(1, "Layout", standingLiterals.mergeableReader)]
       : undefined;
-const standingRows = mateStandingRows(standingChanges ?? [], {
+const standingRows = overviewStandingRows(standingChanges, standingMate, {
   mateName: "Wren",
   person: () => undefined,
   clock: () => "",

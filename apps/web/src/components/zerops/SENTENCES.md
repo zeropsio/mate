@@ -154,3 +154,6 @@ next: MN165
 - MN164 — The line under the row of a task a person took says Next in place of who took it while HQ has heard no start of it, as its panel's head does, and who took it once its brief reached their Mate; breaks: the Board's row reads as taken and under way while the panel beside it says Next
 - MN+1 — The chat pill counts all and only the rows HQ says ask this reader and lists them in strip order; breaks: a quiet merger's Review adds to the pill count
 - MN+2 — A colleague's strip and pill list accepted changes without surfacing private drafts; breaks: newer work draws a draft row for a colleague
+- MN+3 — The overview, menu and chat use the strip's standing phrase and offers for each HQ answer in their given order; breaks: the overview says ready to merge above a strip that says it conflicts.
+- MN+4 — Chat places each reader-visible Acceptance, Merge and Drop once in fact order; breaks: a merge is announced twice or a reader is told about a change they never saw.
+- MN+5 — A colleague's overview, menu and chat show the HQ-visible changes without the author's private draft; breaks: another person's unfinished work appears in the overview.

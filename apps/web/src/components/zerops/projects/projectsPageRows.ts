@@ -8,6 +8,9 @@ import {
   mateAdmissionSummary,
 } from "@t3tools/client-runtime/data";
 import { groupFlow, hasMate, type CanonicalGroupTreeView } from "@t3tools/client-runtime/zerops";
+import { changeStandingLine, type StandingReader } from "@t3tools/client-runtime/zerops";
+import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
+import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 import { Atom } from "effect/reactivity";
 import { useMemo } from "react";
 import { sameValue } from "~/lib/sameValue";
@@ -28,6 +31,19 @@ import type { ZeropsCandidatePresentation } from "~/zerops/useZeropsCandidates";
 import type { ProjectFlows, useStopDeploymentsShown } from "~/zerops/projectFlows";
 
 type Row = ProjectsFlowGroup<ZeropsCandidatePresentation>;
+
+export function overviewStandingRows(
+  changes: ReadonlyArray<HqNavigationChange> | undefined,
+  mateProjectId: string,
+  reader: StandingReader,
+) {
+  return (changes ?? []).flatMap((change) => {
+    if (change.mateProjectId !== mateProjectId || change.repo === RECIPE_REPO) return [];
+    const row = changeStandingLine(change, reader);
+    return row === undefined ? [] : [row];
+  });
+}
+
 interface ProjectsRowsInput {
   readonly now?: number | undefined;
   readonly groups: CanonicalGroupTreeView<ZeropsCandidatePresentation>["groups"];

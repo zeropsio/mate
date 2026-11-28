@@ -8,9 +8,8 @@
  * until its fact is known. Until the forge answers, no change is known.
  */
 import {
-  changeAsksForReview,
+  projectNameInApp,
   readZeropsMembership,
-  type FlowPullRequest,
   type ZeropsProject,
   type ZeropsService,
 } from "@t3tools/client-runtime/zerops";
@@ -18,6 +17,7 @@ import {
   NOT_READ_VAULT,
   VAULT_ASK_ACTIVITY_KIND,
   vaultAtom,
+  shownHqAppChangesAtom,
   type VaultAskActivityPayload,
 } from "@t3tools/client-runtime/data";
 import type { EnvironmentId, OrchestrationThreadActivity } from "@t3tools/contracts";
@@ -29,30 +29,14 @@ import { useCrew } from "../../zerops/crew/useCrew";
 import { InventoryContext } from "../../zerops/inventoryContext";
 import { useDetailDemand, useProjectServices } from "../../zerops/ZeropsAccountData";
 import { useThreadDetail } from "../../state/entities";
-import { useAppsChanges } from "../../zerops/projectFlows";
+import { formatShortTimestamp } from "../../timestampFormat";
+import { useClientSettings } from "../../hooks/useSettings";
+import { useZeropsSessionOptional } from "../../zerops/sessionContext";
+import { useHqPersonNames } from "../../zerops/useZeropsMateOwners";
 import { useMateOfEnvironment } from "../../zerops/accountEnvironments";
 import type { OutcomeModel } from "./conversation.logic";
-import {
-  runEffortFacts,
-  runEffortWords,
-  type ResultChange,
-  type ResultFacts,
-} from "./runResult.logic";
+import { runEffortFacts, runEffortWords, type ResultFacts } from "./runResult.logic";
 import { TimelineRowCtx, type TimelineRowSharedState } from "./timelineContext";
-
-function resultChange(
-  pull: Pick<
-    FlowPullRequest,
-    "repository" | "number" | "title" | "ready" | "kind" | "mergeability" | "mateGone"
-  >,
-): ResultChange {
-  return {
-    repository: pull.repository,
-    number: pull.number,
-    title: pull.title,
-    ready: changeAsksForReview(pull),
-  };
-}
 
 export function readRunResultFacts(input: {
   /** The Zerops project of the thread's environment: the Mate's. */
@@ -60,16 +44,7 @@ export function readRunResultFacts(input: {
   readonly inventory: { readonly projects: ReadonlyArray<ZeropsProject> } | null;
   /** The Mate project's services; `undefined` while they are not read. */
   readonly services: ReadonlyArray<ZeropsService> | undefined;
-  readonly flows:
-    | ReadonlyMap<
-        string,
-        {
-          readonly pullRequests: ReadonlyArray<FlowPullRequest>;
-          readonly merged: ReadonlyArray<FlowPullRequest>;
-          readonly changesKnown: boolean;
-        }
-      >
-    | undefined;
+  readonly changes: ResultFacts["changes"];
   readonly crew: {
     readonly environmentId: EnvironmentId;
     readonly tasks: ReadonlyArray<{
@@ -80,30 +55,10 @@ export function readRunResultFacts(input: {
     }>;
   } | null;
 }): ResultFacts {
-  const { projectId, inventory, flows } = input;
+  const { projectId, inventory, changes } = input;
   if (projectId === undefined) return {};
   const project = inventory?.projects.find((entry) => entry.id === projectId);
   const groupId = project === undefined ? undefined : readZeropsMembership(project).groupId;
-  const flow = groupId === undefined ? undefined : flows?.get(groupId);
-  const changes =
-    groupId === undefined || flows === undefined
-      ? undefined
-      : flow?.changesKnown === true
-        ? {
-            groupId,
-            // One `main` already holds all of waits for no review and is no draft: it has no row.
-            open: flow.pullRequests
-              .filter((pull) => pull.mergeability !== "empty")
-              .map(resultChange),
-            merged: flow.merged.map(resultChange),
-            known: true,
-          }
-        : {
-            groupId,
-            open: [],
-            merged: [],
-            known: false,
-          };
   return {
     mate: { projectId, groupId },
     ...(changes === undefined ? {} : { changes }),
@@ -142,7 +97,6 @@ export function readRunResultFacts(input: {
  * Outside a conversation (a harness, a test) and outside a Zerops project it
  * knows nothing, and the rows stand as the run left them.
  */
-const NO_APPS: ReadonlyArray<string> = [];
 const UNREAD_VAULT = Atom.make(NOT_READ_VAULT);
 
 /**
@@ -189,19 +143,31 @@ export function useRunResultFacts(outcome: OutcomeModel | null | undefined): Res
   const projectId = useMateOfEnvironment(environmentId)?.projectId;
   const inventory = useContext(InventoryContext);
   const services = useProjectServices(projectId).services;
-  // The Mate's application's changes, held while its result is drawn.
   const project = inventory?.projects.find((entry) => entry.id === projectId);
   const groupId = project === undefined ? undefined : readZeropsMembership(project).groupId;
-  const appIds = useMemo(() => (groupId === undefined ? NO_APPS : [groupId]), [groupId]);
-  const { changes } = useAppsChanges(appIds);
-  const flows = useMemo(
+  const rows = useAtomValue(shownHqAppChangesAtom, (apps) =>
+    groupId === undefined ? undefined : apps[groupId],
+  );
+  const session = useZeropsSessionOptional();
+  const userId = session?.user?.id;
+  const person = useHqPersonNames(session?.activeOrganization?.id);
+  const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
+  const mateName = project === undefined ? "Mate" : projectNameInApp(project);
+  const changes = useMemo<ResultFacts["changes"]>(
     () =>
-      inventory === null
+      groupId === undefined || rows === undefined
         ? undefined
-        : new Map(
-            [...changes].map(([appId, app]) => [appId, { ...app, changesKnown: true }] as const),
-          ),
-    [changes, inventory],
+        : {
+            groupId,
+            rows,
+            reader: {
+              mateName,
+              userId,
+              person,
+              clock: (at) => formatShortTimestamp(at, timestampFormat),
+            },
+          },
+    [groupId, mateName, person, rows, timestampFormat, userId],
   );
   // The crew's feed only for a run that worked a crew task.
   const crew = useCrew((outcome?.crewTask ?? null) === null ? null : environmentId);
@@ -230,12 +196,12 @@ export function useRunResultFacts(outcome: OutcomeModel | null | undefined): Res
         projectId,
         inventory,
         services,
-        flows,
+        changes,
         crew: environmentId === null || tasks === undefined ? null : { environmentId, tasks },
       }),
       ...(asks === undefined ? {} : { asks }),
     }),
-    [asks, environmentId, flows, inventory, projectId, services, tasks],
+    [asks, changes, environmentId, inventory, projectId, services, tasks],
   );
 }
 
@@ -249,12 +215,11 @@ const NO_EFFORT_FACTS: ReturnType<typeof runEffortFacts> = { facts: [], rest: []
 export function useRunEffort(
   outcome: OutcomeModel | null | undefined,
 ): ReturnType<typeof runEffortFacts> & { readonly words: string | null } {
-  const facts = useRunResultFacts(outcome);
   return useMemo(
     () =>
       outcome === null || outcome === undefined
         ? { ...NO_EFFORT_FACTS, words: null }
-        : { ...runEffortFacts(outcome, facts), words: runEffortWords(outcome, facts) },
-    [facts, outcome],
+        : { ...runEffortFacts(outcome), words: runEffortWords(outcome) },
+    [outcome],
   );
 }

@@ -63,6 +63,7 @@ import {
 
 export {
   changeReviewItem,
+  menuStandingItem,
   changeRowKey,
   crewTaskReviewItem,
   type ProjectReviewItem,
@@ -743,7 +744,9 @@ function ReviewList({
   }, [leavingKeys]);
 
   const live = shown.filter((entry) => !entry.leaving).map((entry) => entry.item);
-  const keys = live.map((item) => item.key);
+  const keys = live.flatMap((item) =>
+    item.standingLine === undefined || item.standingLine.button !== undefined ? [item.key] : [],
+  );
   const together = reviewTogether(live);
   const [activeKey, setActiveKey] = useState<string | undefined>();
   const current = activeKey !== undefined && keys.includes(activeKey) ? activeKey : keys[0];
@@ -869,49 +872,50 @@ function ReviewListItem({
   const bylineId = useId();
   const [truncated, setTruncated] = useState(false);
   const Mark = item.target.kind === "crew-task" ? UsersIcon : GitPullRequestIcon;
-  // Its verb by where it stands for the person: Review, Ask to merge, or — where it waits on the
-  // people who merge — a plain way in, on a row as quiet as a colleague's.
-  // A colleague's own change is theirs to merge or to ask for: the same plain way in.
-  // One somebody commented on is the person's to read: its way in is not the quiet one.
-  // One on its way — merging, closing, its Mate fixing it — is only to look at meanwhile.
+  const { standingLine } = item;
   const waits =
-    (standingWaits(item.standing) && item.comment === undefined) ||
-    changeTheirs(item) ||
-    changeActBusy(item.act) ||
-    item.act?.kind === "merged";
+    standingLine !== undefined
+      ? standingLine.tone !== "asks"
+      : (standingWaits(item.standing) && item.comment === undefined) ||
+        changeTheirs(item) ||
+        changeActBusy(item.act) ||
+        item.act?.kind === "merged";
   const verb =
-    waits || standingWaits(item.standing)
-      ? VIEW_CHANGE
-      : standingPressLabel(item.standing, REVIEW_LABEL);
+    standingLine !== undefined
+      ? standingLine.button
+      : waits || standingWaits(item.standing)
+        ? VIEW_CHANGE
+        : standingPressLabel(item.standing, REVIEW_LABEL);
   return (
     <Row
       aria-describedby={bylineId}
-      aria-label={`${verb} ${item.title}`}
+      aria-label={verb === undefined ? undefined : `${verb} ${item.title}`}
       className="group/change"
-      data-standing={item.standing}
+      data-standing={standingLine?.phraseKey ?? item.standing}
       data-zerops-change={item.key}
       data-zerops-surface="sidebar-project-change"
       // In full where it is the viewer's move; paler where it is somebody else's.
       lead={<ReviewMaker by={item.by} pale={waits} />}
       line={<span id={bylineId}>{reviewItemByline(item)}</span>}
       meta={
-        // The row is the press; its verb wears the one Review look, or none where nothing is asked.
-        <Button
-          className="motion-safe:group-active/change:scale-96"
-          render={<span aria-hidden="true" />}
-          size="xs"
-          variant={waits || together ? "ghost" : "secondary"}
-        >
-          {verb}
-        </Button>
+        verb === undefined ? undefined : (
+          <Button
+            className="motion-safe:group-active/change:scale-96"
+            render={<span aria-hidden="true" />}
+            size="xs"
+            variant={waits || together ? "ghost" : "secondary"}
+          >
+            {verb}
+          </Button>
+        )
       }
-      onClick={onOpen}
-      onFocus={onFocus}
-      pressable
+      onClick={verb === undefined ? undefined : onOpen}
+      onFocus={verb === undefined ? undefined : onFocus}
+      pressable={verb !== undefined}
       ref={refOf}
-      render={<button type="button" />}
+      render={verb === undefined ? undefined : <Button variant="bare" />}
       size="sm"
-      tabIndex={current ? 0 : -1}
+      tabIndex={verb === undefined ? undefined : current ? 0 : -1}
       title={
         <Tooltip disabled={!truncated}>
           <TooltipTrigger

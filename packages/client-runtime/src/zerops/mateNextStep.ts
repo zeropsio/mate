@@ -5,6 +5,7 @@
  * @module mateNextStep
  */
 
+import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
 import type { ConversationWorkingOn } from "@t3tools/contracts";
 import type { StopBuildPin } from "@t3tools/shared/hqChanges";
 import type { HqPullRequest } from "@t3tools/shared/hqGithub";
@@ -26,7 +27,7 @@ import {
   type ReviewFixProblem,
   waitsForGithub,
 } from "./reviewVerdict.ts";
-import { standingRow, type StandingPhraseKey } from "./standingTable.ts";
+import { standingRow, type StandingPhraseKey, type StandingRow } from "./standingTable.ts";
 
 /** How many of its waiting changes the strip lists, each with its own Review. */
 const MATE_NEXT_STEP_LINES = 3;
@@ -58,12 +59,84 @@ export interface MateStandingLine {
   readonly words: StandingWords;
 }
 
-interface StandingReader {
+export interface StandingReader {
   readonly mateName: string;
   readonly ownerName?: string | undefined;
   readonly userId?: string | undefined;
   readonly person: (userId: string) => string | undefined;
   readonly clock: (iso: string) => string;
+}
+
+type ChangeStandingFacts = Pick<
+  MateFlowChange,
+  | "repo"
+  | "number"
+  | "title"
+  | "standing"
+  | "may"
+  | "asks"
+  | "authorUserId"
+  | "pullRequest"
+  | "previewBuild"
+  | "conflictPaths"
+  | "asked"
+  | "mergeCandidates"
+  | "checksGivenUp"
+  | "acceptedVersion"
+>;
+
+/** The code changes that HQ includes in the reader's Waiting on you. */
+export function changeWaitsOnViewer(change: ChangeStandingFacts): boolean {
+  return change.repo !== RECIPE_REPO && standingRow(change)?.tone === "asks";
+}
+
+export interface ChangeStandingLine extends StandingRow {
+  readonly repository: string;
+  readonly number: number;
+  readonly title: string;
+  readonly words?: string | undefined;
+  readonly button?: RowButton | undefined;
+}
+
+function standingButton(row: StandingRow, words: StandingWords | undefined): RowButton {
+  if (words?.button === "Review" || words?.button === "View") return words.button;
+  return row.tone === "asks" || row.presses.includes("merge") || row.presses.includes("ask")
+    ? "Review"
+    : "View";
+}
+
+/** The same reading as the strip's list, including rows it has no reason to surface. */
+export function changeStandingLine(
+  change: ChangeStandingFacts,
+  reader: StandingReader,
+): ChangeStandingLine | undefined {
+  const row = standingRow(change);
+  if (row === undefined) return undefined;
+  const github = change.pullRequest;
+  const words =
+    row.phraseKey === null
+      ? undefined
+      : standingWords(
+          change,
+          reader,
+          row.phraseKey,
+          row.tone === "asks",
+          row.presses.includes("ask"),
+          github !== undefined && isBrowsableUrl(github.url) ? github : undefined,
+        );
+  return {
+    ...row,
+    repository: change.repo,
+    number: change.number,
+    title: change.title,
+    words:
+      row.phraseKey === "unknown"
+        ? "Change status unknown"
+        : row.phraseKey === "working"
+          ? "Draft"
+          : (words?.summary ?? (words?.title === change.title ? undefined : words?.title)),
+    button: row.presses.length === 0 ? undefined : standingButton(row, words),
+  };
 }
 
 export function mateStandingRows(
@@ -87,7 +160,6 @@ export function mateStandingRows(
             expectedText: change.revision.text,
           }
         : undefined;
-    const button = asks || presses.includes("merge") || presses.includes("ask") ? "Review" : "View";
     const words = standingWords(change, reader, phraseKey, asks, presses.includes("ask"), link);
     const line: MateStandingLine = {
       repository: change.repo,
@@ -100,7 +172,7 @@ export function mateStandingRows(
         phraseKey.startsWith("accepting-") ||
         phraseKey.startsWith("sending-") ||
         phraseKey.startsWith("merging-"),
-      button: words.button === "Review" || words.button === "View" ? words.button : button,
+      button: standingButton(row, words),
       ...(link === undefined ? {} : { github: link }),
       ...(stop === undefined ? {} : { stop }),
       words,
@@ -187,7 +259,7 @@ export function mateStandingStrip(
 
 const phaseWords = { build: "Build", deploy: "Deploy", health: "Health check" } as const;
 
-function buildFailure(change: MateFlowChange): string {
+function buildFailure(change: Pick<ChangeStandingFacts, "previewBuild">): string {
   const part = change.previewBuild?.parts?.find((result) => result.outcome === "failed");
   if (part === undefined) return "";
   return part.phase === undefined
@@ -196,7 +268,7 @@ function buildFailure(change: MateFlowChange): string {
 }
 
 function standingWords(
-  change: MateFlowChange,
+  change: ChangeStandingFacts,
   reader: StandingReader,
   phrase: StandingPhraseKey,
   asks: boolean,

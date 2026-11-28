@@ -1,3 +1,4 @@
+import type { ChangeStandingEvent } from "./zerops/changeStandingEvents";
 import {
   extractChangedFiles,
   extractWorkLogToolLifecycleStatus,
@@ -380,6 +381,12 @@ export type TimelineEntry =
     }
   | {
       id: string;
+      kind: "change-standing";
+      createdAt: string;
+      event: ChangeStandingEvent;
+    }
+  | {
+      id: string;
       /**
        * A production release of this Mate's application ending, placed at the moment it ended: it
        * runs there now, or it did not go live. A fact about production, not about the agent, read
@@ -391,7 +398,7 @@ export type TimelineEntry =
     };
 
 /** What the forge and production say into a conversation: a change landing, a release ending. */
-export type TimelineFlowEvent = ChangeLandedEvent | ReleaseEndedEvent;
+export type TimelineFlowEvent = ChangeStandingEvent | ReleaseEndedEvent;
 
 export function workLogEntryIsToolLike(entry: WorkLogEntry): boolean {
   if (entry.tone === "tool" || entry.tone === "thinking" || entry.tone === "error") {
@@ -2054,11 +2061,11 @@ function timelineEntryFromZerops(zeropsEntry: ZeropsTimelineEntry): TimelineEntr
   );
 }
 
-function timelineEntryFromChangeLanded(event: TimelineFlowEvent): TimelineEntry {
+function timelineEntryFromFlowEvent(event: TimelineFlowEvent): TimelineEntry {
   return rememberedTimelineEntry(event, () =>
     "outcome" in event
       ? { id: `zerops:${event.key}`, kind: "release-ended", createdAt: event.endedAt, event }
-      : { id: `zerops:${event.key}`, kind: "change-landed", createdAt: event.landedAt, event },
+      : { id: `zerops:${event.key}`, kind: "change-standing", createdAt: event.at, event },
   );
 }
 
@@ -2381,7 +2388,7 @@ export function deriveTimelineEntriesWithState(
       ...turnPlans.slice(previous.turnPlans.length).map(timelineEntryFromTurnPlan),
       ...workEntries.slice(previous.workEntries.length).map(timelineEntryFromWork),
       ...zeropsEntries.slice(previous.zeropsEntries.length).map(timelineEntryFromZerops),
-      ...changeEvents.slice(previous.changeEvents.length).map(timelineEntryFromChangeLanded),
+      ...changeEvents.slice(previous.changeEvents.length).map(timelineEntryFromFlowEvent),
     ].toSorted(compareTimelineEntries);
     return { ...sources, entries: mergeTimelineEntrySuffix(previous.entries, suffix) };
   }
@@ -2391,7 +2398,7 @@ export function deriveTimelineEntriesWithState(
     ...turnPlans.map(timelineEntryFromTurnPlan),
     ...workEntries.map(timelineEntryFromWork),
     ...zeropsEntries.map(timelineEntryFromZerops),
-    ...changeEvents.map(timelineEntryFromChangeLanded),
+    ...changeEvents.map(timelineEntryFromFlowEvent),
   ];
   // A call that changed mid-run (its row merged its next update) is a new
   // entry where the old one stood: the rest keep their order.

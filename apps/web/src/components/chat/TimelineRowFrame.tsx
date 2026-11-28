@@ -128,7 +128,12 @@ const enteredMessages = new Set<string>();
  * card's height under the person's message).
  */
 export function opensRoom(row: TimelineRow): boolean {
-  if (row.kind === "event") return row.event.type === "landed" || row.event.type === "release";
+  if (row.kind === "event")
+    return (
+      row.event.type === "landed" ||
+      row.event.type === "change-standing" ||
+      row.event.type === "release"
+    );
   if (row.kind === "record" || row.kind === "working" || row.kind === "card-end") return true;
   return row.kind === "seam" && row.flow === true;
 }

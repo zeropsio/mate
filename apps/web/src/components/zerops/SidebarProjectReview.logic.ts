@@ -17,6 +17,12 @@ import {
 } from "@t3tools/client-runtime/zerops";
 import type { EnvironmentId } from "@t3tools/contracts";
 import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
+import type { HqNavigationChange } from "@t3tools/shared/hqStream";
+import {
+  changeStandingLine,
+  type ChangeStandingLine,
+  type StandingReader,
+} from "@t3tools/client-runtime/zerops";
 
 import type { ReviewTarget } from "~/zerops/review";
 import { reviewQueueOrder, type QueuedTarget } from "~/zerops/reviewQueue.logic";
@@ -27,6 +33,7 @@ export interface ProjectReviewItem {
   readonly key: string;
   readonly target: ReviewTarget;
   readonly title: string;
+  readonly standingLine?: ChangeStandingLine | undefined;
   /** Who made it: its Mate, or a crewmate with its Mate's name (`crewOf`) — "Sid, in Ada's crew". */
   readonly by:
     | {
@@ -86,6 +93,33 @@ export interface ProjectReviewItem {
 /** A change's row, as the menu keys it and the jump box finds it: `repository#number`. */
 export function changeRowKey(pull: Pick<FlowPullRequest, "repository" | "number">): string {
   return `${pull.repository}#${String(pull.number)}`;
+}
+
+export function menuStandingItem(input: {
+  readonly change: HqNavigationChange;
+  readonly among: ReadonlyArray<HqNavigationChange>;
+  readonly groupId: string;
+  readonly by: ProjectReviewItem["by"];
+  readonly reader: StandingReader;
+}): ProjectReviewItem | undefined {
+  const { change, among, groupId, by, reader } = input;
+  const line = changeStandingLine(change, reader);
+  if (line === undefined) return undefined;
+  const number = `#${String(line.number)}`;
+  return {
+    key: changeRowKey(line),
+    target: { kind: "change", groupId, repository: line.repository, number: line.number },
+    title: line.title,
+    label: among.some((other) => other.repo !== change.repo)
+      ? `${line.repository} ${number}`
+      : number,
+    by,
+    mine: line.tone === "asks",
+    mateProjectId: change.mateProjectId,
+    says: line.words,
+    standingLine: line,
+    buildsOn: change.buildsOn,
+  };
 }
 
 /**
@@ -166,7 +200,9 @@ export function reviewItemByline(item: ProjectReviewItem): string {
   }
   // Its standing says whose press it waits for; a colleague's own is only open — theirs to merge
   // or to ask for, unless it already waits on the people who merge.
-  if (item.comment !== undefined) parts.push(item.comment);
+  if (item.standingLine !== undefined) {
+    if (item.standingLine.words !== undefined) parts.push(item.standingLine.words);
+  } else if (item.comment !== undefined) parts.push(item.comment);
   else if (changeTheirs(item))
     parts.push(item.standing === "waiting" ? (item.says ?? "open") : "open");
   else if (item.says !== undefined) parts.push(item.says);
@@ -243,7 +279,13 @@ function byStanding<Item extends StandingItem>(items: ReadonlyArray<Item>) {
 export function reviewTogether(
   items: ReadonlyArray<ProjectReviewItem>,
 ): ReadonlyArray<QueuedTarget> {
-  const { reviews, asks } = byStanding(items.filter((item) => item.inProgress !== true));
+  const { reviews, asks } = byStanding(
+    items.filter(
+      (item) =>
+        item.inProgress !== true &&
+        (item.standingLine === undefined || item.standingLine.button !== undefined),
+    ),
+  );
   const queue = reviewQueueOrder(
     [...reviews, ...asks].flatMap((item) =>
       item.target.kind === "change" ? [{ target: item.target, buildsOn: item.buildsOn }] : [],
