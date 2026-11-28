@@ -76,11 +76,14 @@ import {
   type PersonaEditorStart,
   type PersonaDraftErrors,
   type PersonaGroupNote,
+  type PersonaPageInput,
   type PersonaPageModel,
   type PersonaSummary,
   type PersonaTemplateRow,
 } from "./PersonaPanel.logic";
 import { Text } from "~/components/ui/text";
+
+export type { PersonaPageModel };
 
 const PERSONA_PAGE_WORDS = {
   none: "No persona",
@@ -138,7 +141,7 @@ const PERSONA_PAGE_WORDS = {
 type PersonaWrite = (persona: MatePersona | null) => Promise<string | null>;
 
 /** Where Save as the organization's template stands, through tying the Mate to it. */
-export type OrgSaveView =
+type OrgSaveView =
   | { readonly stage: "idle" | "pending" | "saved" }
   | { readonly stage: "failed"; readonly message: string; readonly retry: () => void }
   | { readonly stage: "unconfirmed"; readonly message: string };
@@ -200,19 +203,8 @@ export function PersonaPanel(props: {
     reportDefect: false,
   });
   const persona = settings?.persona ?? null;
-  const model = useMemo(
-    () =>
-      personaPage({
-        mate,
-        capability:
-          config === undefined ? null : config.environment.capabilities.matePersona === true,
-        settingsLoaded: settings !== null,
-        persona,
-        premade: PREMADE_PERSONA_TEMPLATES,
-        org,
-      }),
-    [config, org, persona, mate, settings],
-  );
+  const capability =
+    config === undefined ? null : config.environment.capabilities.matePersona === true;
   const shown = usePersonaEcho(persona, mate);
   const send: PersonaWrite = async (next) => {
     const result = await updateSettings({ environmentId, input: { patch: { persona: next } } });
@@ -304,18 +296,17 @@ export function PersonaPanel(props: {
                   : { stage: "idle" };
   return (
     <PersonaPanelBody
+      capability={capability}
       mate={mate}
-      model={model}
-      onManageTemplates={
-        org.mayWrite ? () => void navigate({ to: "/settings/personas" }) : undefined
-      }
+      onManageTemplates={() => void navigate({ to: "/settings/personas" })}
       onReadOrgAgain={org.retry}
       onSaveAsOrg={() => {
         if (persona !== null) saveAsOrg(persona);
       }}
-      orgName={org.orgName}
+      org={org}
       orgSave={orgSave}
       persona={persona}
+      settingsLoaded={settings !== null}
       update={
         <ZeropsMateUpdateControl environmentId={environmentId} mateName={mate ?? undefined}>
           {({ line }) => line}
@@ -349,21 +340,31 @@ type PersonaView =
       readonly from: string | null;
     };
 
-export function PersonaPanelBody(props: {
-  readonly mate: MateName;
-  /** The Mate's update, where its server takes no persona (`ZeropsMateUpdateControl`). */
-  readonly update?: ReactNode;
-  readonly model: PersonaPageModel;
-  readonly persona: MatePersona | null;
-  readonly orgName: string | null;
-  readonly write: PersonaWrite;
-  readonly orgSave: OrgSaveView;
-  readonly onSaveAsOrg: () => void;
-  readonly onReadOrgAgain: () => void;
-  /** Owners' and Admins' way to the organization's templates in Settings. */
-  readonly onManageTemplates?: (() => void) | undefined;
-}) {
-  const { mate, model, persona } = props;
+export function PersonaPanelBody(
+  props: Omit<PersonaPageInput, "premade"> & {
+    /** The Mate's update, where its server takes no persona (`ZeropsMateUpdateControl`). */
+    readonly update?: ReactNode;
+    readonly write: PersonaWrite;
+    readonly orgSave: OrgSaveView;
+    readonly onSaveAsOrg: () => void;
+    readonly onReadOrgAgain: () => void;
+    /** Owners' and Admins' way to the organization's templates in Settings. */
+    readonly onManageTemplates: () => void;
+  },
+) {
+  const { mate, persona, capability, settingsLoaded, org } = props;
+  const model = useMemo(
+    () =>
+      personaPage({
+        mate,
+        capability,
+        settingsLoaded,
+        persona,
+        premade: PREMADE_PERSONA_TEMPLATES,
+        org,
+      }),
+    [mate, capability, settingsLoaded, persona, org],
+  );
   const [pending, setPending] = useState<PersonaAction | null>(null);
   const [failure, setFailure] = useState<PersonaFailure | null>(null);
   const [view, setView] = useState<PersonaView>({ kind: "list" });
@@ -484,7 +485,7 @@ export function PersonaPanelBody(props: {
               onRemove={() => void writing("remove", null)}
               onSaveAsOrg={props.onSaveAsOrg}
               onWriteOwn={() => open({ kind: "blank" }, WRITE_OWN_KEY)}
-              orgName={props.orgName}
+              orgName={org.orgName}
               orgSave={props.orgSave}
               pending={pending}
               persona={persona}
@@ -498,7 +499,7 @@ export function PersonaPanelBody(props: {
               >
                 <SectionHeader
                   action={
-                    group.source === "org" && props.onManageTemplates !== undefined ? (
+                    group.source === "org" && org.mayWrite ? (
                       <Button onClick={props.onManageTemplates} size="sm" variant="ghost">
                         {PERSONA_PAGE_WORDS.manage}
                       </Button>
@@ -509,11 +510,11 @@ export function PersonaPanelBody(props: {
                 />
                 <TemplateList
                   disabled={pending !== null}
-                  mayWrite={props.onManageTemplates !== undefined}
+                  mayWrite={org.mayWrite}
                   note={group.note}
                   onOpen={(row) => open({ kind: "template", row }, row.key)}
                   onReadAgain={props.onReadOrgAgain}
-                  orgName={props.orgName}
+                  orgName={org.orgName}
                   rows={group.rows}
                 />
                 {group.note?.kind === "stale" ? (
