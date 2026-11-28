@@ -107,8 +107,8 @@ export function DraftLookStage() {
     [look, { kind: "showing", copy, url: frame }],
     [look, { kind: "failed", copy, reason: "The draft's container is stopped." }],
     [{ kind: "unavailable", why: "mate-gone" }, { kind: "idle" }],
-    [{ kind: "added" }, { kind: "showing", copy, url: frame }],
-    [{ kind: "discarded" }, { kind: "showing", copy, url: frame }],
+    [{ kind: "accepted" }, { kind: "showing", copy, url: frame }],
+    [{ kind: "dropped" }, { kind: "showing", copy, url: frame }],
   ];
   return (
     <div className="grid h-screen grid-cols-5 grid-rows-2 gap-3 bg-muted p-3">

@@ -95,18 +95,18 @@ it("ZV200: A change offers Open draft only for a held copy of its branch and rep
   for (const { input, answer } of cases) {
     for (const state of ["open", "adding", "merging"] as const)
       expect(draftLook({ ...input, state })).toEqual(answer);
-    expect(draftLook({ ...input, state: "merged" })).toEqual({ kind: "added" });
-    expect(draftLook({ ...input, state: "closed" })).toEqual({ kind: "discarded" });
+    expect(draftLook({ ...input, state: "merged" })).toEqual({ kind: "accepted" });
+    expect(draftLook({ ...input, state: "closed" })).toEqual({ kind: "dropped" });
   }
 });
 
-// witness: packages/client-runtime/src/zerops/draftLook.ts | if (input.state === "merged") return { kind: "added" }; → if (false) return { kind: "added" };
+// witness: packages/client-runtime/src/zerops/draftLook.ts | if (input.state === "merged") return { kind: "accepted" }; → if (false) return { kind: "accepted" };
 it("ZV202: Only an open or adding change offers its draft; merged and discarded changes say where it ended even while a copy remains visible; breaks: a person opens a draft after its change ended.", () => {
   for (const state of ["open", "adding", "merging"] as const)
     expect(draftLook({ ...base, state })).toEqual(held);
   for (const leases of [undefined, [], [lease]] as const) {
-    expect(draftLook({ ...base, state: "merged", leases })).toEqual({ kind: "added" });
-    expect(draftLook({ ...base, state: "closed", leases })).toEqual({ kind: "discarded" });
+    expect(draftLook({ ...base, state: "merged", leases })).toEqual({ kind: "accepted" });
+    expect(draftLook({ ...base, state: "closed", leases })).toEqual({ kind: "dropped" });
   }
 });
 

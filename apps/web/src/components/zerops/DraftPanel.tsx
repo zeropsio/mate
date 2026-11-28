@@ -154,8 +154,8 @@ function LoadedDraft({
   useEffect(() => {
     if (
       state.kind !== "ended" &&
-      (draft.kind === "added" ||
-        draft.kind === "discarded" ||
+      (draft.kind === "accepted" ||
+        draft.kind === "dropped" ||
         draft.kind === "unavailable" ||
         (draft.kind === "openable" && "copy" in state && !sameCopy(state.copy, draft.copy)))
     )

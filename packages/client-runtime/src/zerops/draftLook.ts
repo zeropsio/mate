@@ -26,7 +26,7 @@ export type DraftAbsence = "unreported" | "none" | "mate-gone";
  * where zcp wrote none, or one this build does not know.
  */
 export type DraftLook =
-  | { readonly kind: "added" | "discarded" }
+  | { readonly kind: "accepted" | "dropped" }
   | { readonly kind: "unavailable"; readonly why: DraftAbsence }
   | { readonly kind: "openable"; readonly copy: ZeropsDraftCopy; readonly state?: DraftState };
 
@@ -55,8 +55,8 @@ export function draftLook(input: {
     | null
     | undefined;
 }): DraftLook {
-  if (input.state === "merged") return { kind: "added" };
-  if (input.state === "closed") return { kind: "discarded" };
+  if (input.state === "merged") return { kind: "accepted" };
+  if (input.state === "closed") return { kind: "dropped" };
   if (input.mateGone) return { kind: "unavailable", why: "mate-gone" };
   if (input.branch === undefined) return { kind: "unavailable", why: "none" };
   const changeRepo = input.repositoryUrl === undefined ? null : repoOfUrl(input.repositoryUrl);
