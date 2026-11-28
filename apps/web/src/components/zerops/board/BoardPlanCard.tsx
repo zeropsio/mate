@@ -1,12 +1,14 @@
 /**
  * A plan the Mate proposed for the application's Board, as its one card in the conversation draws
- * it: where it goes (the project), the Mate's why, then its tasks in the order they go — each its
- * number, its title and brief (editable while it waits) and what it waits for ("After #1") — with
- * one **Put on board** that puts the whole plan, all or nothing, and Not now. Once it is there, the
- * card follows each task it became (`BoardTaskRowView`), and its done line counts where they stand.
- * Props only: `BoardAskCardContainer` reads its sources.
+ * it: where it goes (the project), how many tasks, their titles on one quiet line, and behind
+ * Details its tasks in the order they go — each its number, its title and what it waits for ("After
+ * #1") — with one **Put on board** that puts the whole plan, all or nothing, Edit, which opens every
+ * title and brief as fields under it, and Not now. Once it is there, the card is a line counting
+ * where its tasks stand, each task it became under it (`BoardTaskRowView`). Props only:
+ * `BoardAskCardContainer` reads its sources.
  */
 import { BOARD_BRIEF_MAX, BOARD_TITLE_MAX } from "@t3tools/shared/hqIntake";
+import { useState } from "react";
 
 import { AskCard, AskFooter } from "../../ask/AskCard";
 import { NOT_NOW, type AskState } from "../../ask/ask.logic";
@@ -64,6 +66,61 @@ export function BoardPlanCardView({
   readonly put: boolean;
 }) {
   const held = state.kind === "working";
+  // Its fields open at Edit, and stand open where the put failed before HQ took it.
+  const [editing, setEditing] = useState(false);
+  const fields = editable && (editing || state.kind === "failed");
+  const told = state.kind === "done" || state.kind === "notNow" || state.kind === "replaced";
+  const list = (form: "fields" | "read" | "rows") => (
+    <ol className="m-0 grid min-w-0 list-none gap-3 p-0">
+      {tasks.map((task, at) => (
+        <li
+          className="grid min-w-0 grid-cols-[1.25rem_minmax(0,1fr)] gap-x-2"
+          data-board-plan-task={task.key}
+          key={task.key}
+        >
+          <Text className="pt-1.5 tabular-nums" render={<span />} variant="remark">
+            {at + 1}
+          </Text>
+          <div className="grid min-w-0 gap-1.5">
+            {form === "fields" ? (
+              <>
+                <Input
+                  aria-label={`Title of task ${String(at + 1)}`}
+                  disabled={held}
+                  maxLength={BOARD_TITLE_MAX}
+                  onChange={(event) => onTitle(at, event.target.value)}
+                  value={task.title}
+                />
+                <Textarea
+                  aria-label={`Brief of task ${String(at + 1)}`}
+                  disabled={held}
+                  maxLength={BOARD_BRIEF_MAX}
+                  onChange={(event) => onBrief(at, event.target.value)}
+                  size="sm"
+                  value={task.brief}
+                />
+              </>
+            ) : form === "rows" && task.task !== null ? (
+              <BoardTaskRowView {...task.task} />
+            ) : form === "rows" && put ? (
+              <span aria-hidden="true" className="flex min-h-7 items-center">
+                <Skeleton className="h-3.5 w-1/2" surface="card" />
+              </span>
+            ) : (
+              <Text className="pt-1" render={<p />} truncate variant="heading">
+                {task.title}
+              </Text>
+            )}
+            {task.after === null ? null : (
+              <Text render={<p />} variant="note">
+                {task.after}
+              </Text>
+            )}
+          </div>
+        </li>
+      ))}
+    </ol>
+  );
   return (
     <div data-board-request={requestId} data-board-request-face={state.kind}>
       <AskCard
@@ -84,75 +141,36 @@ export function BoardPlanCardView({
                 </span>
               ) : undefined
             }
+            also={
+              editable && !fields ? (
+                <Button onClick={() => setEditing(true)} size="sm" variant="ghost">
+                  Edit
+                </Button>
+              ) : undefined
+            }
             density="full"
             main={{ label: PUT_ON_BOARD, onPress: onPut, disabled: !ready }}
-            note={
-              appName === null
-                ? "All of it or none. Everyone in the project can read it."
-                : `All of it or none. Everyone in ${appName} can read it.`
-            }
             onNotNow={onNotNow}
             state={state}
           />
         }
+        details={fields || told ? undefined : list("read")}
         kind="board"
+        label="Plan for the Board"
+        note={
+          appName === null
+            ? "All of it or none. Everyone in the project can read it."
+            : `All of it or none. Everyone in ${appName} can read it.`
+        }
         state={state.kind}
         title={`Put this plan of ${String(tasks.length)} tasks on the Board`}
         where={{ scope: "project", detail: appName }}
         why={{
           who: mateName,
-          words: "Each task goes to whoever takes it, once what it waits for is merged.",
+          words: tasks.map((task, at) => `${at + 1} ${task.title}`).join(" · "),
         }}
       >
-        <ol className="m-0 grid min-w-0 list-none gap-3 p-0">
-          {tasks.map((task, at) => (
-            <li
-              className="grid min-w-0 grid-cols-[1.25rem_minmax(0,1fr)] gap-x-2"
-              data-board-plan-task={task.key}
-              key={task.key}
-            >
-              <Text className="pt-1.5 tabular-nums" render={<span />} variant="remark">
-                {at + 1}
-              </Text>
-              <div className="grid min-w-0 gap-1.5">
-                {editable ? (
-                  <>
-                    <Input
-                      aria-label={`Title of task ${String(at + 1)}`}
-                      disabled={held}
-                      maxLength={BOARD_TITLE_MAX}
-                      onChange={(event) => onTitle(at, event.target.value)}
-                      value={task.title}
-                    />
-                    <Textarea
-                      aria-label={`Brief of task ${String(at + 1)}`}
-                      disabled={held}
-                      maxLength={BOARD_BRIEF_MAX}
-                      onChange={(event) => onBrief(at, event.target.value)}
-                      size="sm"
-                      value={task.brief}
-                    />
-                  </>
-                ) : task.task !== null ? (
-                  <BoardTaskRowView {...task.task} />
-                ) : put ? (
-                  <span aria-hidden="true" className="flex min-h-7 items-center">
-                    <Skeleton className="h-3.5 w-1/2" surface="card" />
-                  </span>
-                ) : (
-                  <Text className="pt-1" render={<p />} truncate variant="heading">
-                    {task.title}
-                  </Text>
-                )}
-                {task.after === null ? null : (
-                  <Text render={<p />} variant="note">
-                    {task.after}
-                  </Text>
-                )}
-              </div>
-            </li>
-          ))}
-        </ol>
+        {fields ? list("fields") : told && put ? list("rows") : null}
       </AskCard>
     </div>
   );
