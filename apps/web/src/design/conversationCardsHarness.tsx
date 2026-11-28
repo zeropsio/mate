@@ -1,0 +1,478 @@
+/**
+ * Conversation cards: the conversation grammar's cards and lines (round 3) on real moments from
+ * Mate conversations, each with its real words cut with […] — a Board task as a chapter, the one
+ * card for every ask, the crew's run as one line. Each state is one moment (`?state=m12`), its
+ * beats in the order the conversation drew them, in the conversation's column at the owner's size
+ * (1786 wide, the left menu at 435). `?theme=dark`.
+ *
+ * Served by the dev server at `/design-conversation-cards.html`. Fixtures only: nothing here
+ * ships, and no route imports this module.
+ */
+import {
+  createMemoryHistory,
+  createRootRoute,
+  createRouter,
+  RouterProvider,
+} from "@tanstack/react-router";
+import type { CrewRun, MateTaskSource } from "@t3tools/contracts";
+import { type ReactNode, StrictMode } from "react";
+import { createRoot } from "react-dom/client";
+
+import { CrewAskCardView } from "~/components/ask/CrewAsk";
+import { parseCrewAsk } from "~/components/ask/crewAsk.logic";
+import { CrewRunAskCardView } from "~/components/ask/CrewRunAsk";
+import { parseCrewRunAsk } from "~/components/ask/crewRunAsk.logic";
+import { EventLine } from "~/components/chat/ConversationRows";
+import { Button } from "~/components/ui/button";
+import { GithubConnectReading } from "~/components/zerops/github/GithubConnectPicker";
+import { MateTaskBarView, MateTaskCardView } from "~/components/zerops/MateTaskCard";
+import { MirrorAskCard } from "~/components/zerops/mirror/MirrorAskCard";
+import { mirrorAskState } from "~/components/zerops/mirror/mirrorAsk.logic";
+import { VaultAsk } from "~/components/zerops/vault/VaultAsk";
+import { VAULT_FIXTURE_NOW, VAULT_MATE_FIXTURE } from "~/components/zerops/vault/vaultFixture";
+import {
+  type VaultAsk as VaultAskModel,
+  vaultAskIsMates,
+  vaultAskState,
+  vaultAskView,
+} from "~/components/zerops/vault/vaultRequest.logic";
+import type { TaskSession } from "~/zerops/taskSession.logic";
+import "../index.css";
+import { BarFrame } from "./taskColumnHarness";
+
+const params = new URLSearchParams(location.search);
+const MENU = Number(params.get("menu") ?? 435);
+const NOTHING = () => {};
+
+/** One beat of a moment: where it is in the conversation, then what the conversation draws. */
+function Beat(props: { readonly caption: string; readonly children: ReactNode }) {
+  return (
+    <section className="grid min-w-0 gap-3" data-harness-beat={props.caption}>
+      <p className="text-caption text-muted-foreground">{props.caption}</p>
+      {props.children}
+    </section>
+  );
+}
+
+// ── 20: a Board task taken into a conversation, handed to the crew ──────────────────────────
+
+const OPAL_TASK: MateTaskSource = {
+  kind: "board",
+  putBy: "u-ales",
+  title: "Show the number of entries in the page title",
+};
+const OPAL_ASK =
+  "Show the number of entries in the page title, e.g. 'Guestbook (3)'. Hand it to your crew.";
+const OPAL_ACTS = {
+  board: { groupId: "crewtestr", taskId: "f59e6573" },
+  onDone: NOTHING,
+  onRelease: NOTHING,
+} as const;
+const OPAL_SESSION: TaskSession = {
+  status: "working",
+  taskId: "f59e6573",
+  stoppable: false,
+  workedMs: 62_000,
+  spentUsd: null,
+  change: null,
+  pullRequest: null,
+};
+const OPAL_IN_REVIEW: TaskSession = {
+  ...OPAL_SESSION,
+  status: "review",
+  workedMs: 158_000,
+  change: { repo: "app", number: 3 },
+};
+
+const MIRA_TASK: MateTaskSource = {
+  kind: "board",
+  putBy: "u-ales",
+  title: "Let visitors sign up for the tea newsletter from the footer",
+};
+const MIRA_ASK =
+  "Add a newsletter sign-up to the shop's footer: an e-mail field and a Subscribe button, with a short thank-you once it went through. […] Before you start, ask me in this conversation which email service we use, and wait for my answer.";
+const MIRA_SESSION: TaskSession = { ...OPAL_SESSION, status: "waiting", workedMs: 21_000 };
+
+const CREW_RUN_ASK = parseCrewRunAsk(
+  JSON.stringify({
+    title: "Run the crew on the entry count in the page title",
+    why: "You asked for this to go to the crew, and it's a small change in one place on the guestbook page.",
+    goal: 'Show how many entries the guestbook holds in the browser tab\'s page title, for example "Guestbook (3)", so a visitor can see at a glance how busy it is. The title is set in `renderPage` in `src/app.ts`, which today writes a fixed `<title>crewtestr guestbook</title>`. […]\n\n## Binding decisions\n- The title reads exactly `Guestbook (N)`, where N is the total number of entries. […]',
+  }),
+)!;
+
+const CREW = [
+  {
+    handle: "ines",
+    displayName: "Ines",
+    tint: "amber",
+    kind: "lead",
+    jobFirstLine: "Plans the work and accepts it when they all hold.",
+  },
+  {
+    handle: "theo",
+    displayName: "Theo",
+    tint: "sky",
+    kind: "writer",
+    jobFirstLine: "Builds the guestbook in his own copy.",
+  },
+  {
+    handle: "mira",
+    displayName: "Mira",
+    tint: "olive",
+    kind: "reader",
+    jobFirstLine: "Reviews each finished part against the goal.",
+  },
+] as const;
+
+const runOf = (state: CrewRun["state"], ask: string | null): CrewRun => ({
+  id: "run-1",
+  state,
+  reason: null,
+  reasonDetail: null,
+  startedBy: "u-ales",
+  startedAt: "2026-11-27T18:00:00.000Z",
+  ...(ask === null ? {} : { ask }),
+  elapsedMs: 13 * 60_000,
+  spentUsd: 0.62,
+  usagePercent: null,
+  options: {
+    budgetUsd: "unlimited",
+    timeLimitHours: 2,
+    stopAtUsagePercent: 80,
+    landing: "lead",
+    devGrant: false,
+    leadMayStart: false,
+  },
+});
+
+const REPORT =
+  "The crew's run finished. Landed: “Show the guestbook entry count in the browser”. The landed work waits to ship from this conversation.";
+const AT = "2026-11-27T18:14:00.000Z";
+const OPAL = { name: "Opal", tint: "sky" } as const;
+
+function CrewRunCard({ run }: { readonly run: CrewRun | null }) {
+  return (
+    <CrewRunAskCardView
+      ask={CREW_RUN_ASK}
+      crewmates={CREW}
+      lock={null}
+      mate={{ name: "Opal" }}
+      onOpenCrew={NOTHING}
+      onStart={NOTHING}
+      run={run}
+      status="applied"
+    />
+  );
+}
+
+function CrewReport({ text }: { readonly text: string }) {
+  return (
+    <EventLine
+      at={AT}
+      event={{ type: "crew-report", text }}
+      speaker={OPAL}
+      timestampFormat="locale"
+    />
+  );
+}
+
+function Moment20() {
+  return (
+    <>
+      <Beat caption="Opal R1 · the person took a Board task into Opal's conversation">
+        <MateTaskCardView
+          acts={OPAL_ACTS}
+          origin={{ words: "Put on board by you" }}
+          session={OPAL_SESSION}
+          task={OPAL_TASK}
+          text={OPAL_ASK}
+        />
+      </Beat>
+      <Beat caption="Scrolled past the task: its bar over the column">
+        <BarFrame>
+          <MateTaskBarView acts={OPAL_ACTS} session={OPAL_SESSION} task={OPAL_TASK} />
+        </BarFrame>
+      </Beat>
+      <Beat caption="Opal R1 1/i/18 · the crew run Opal set up, waiting for Start">
+        <CrewRunCard run={null} />
+      </Beat>
+      <Beat caption="The person pressed Start: the crew is at work">
+        <CrewRunCard run={runOf("running", CREW_RUN_ASK.key)} />
+      </Beat>
+      <Beat caption="Opal R2 2/i/1 · the crew's report reaches Opal">
+        <CrewReport text={REPORT} />
+      </Beat>
+      <Beat caption="Opal R2 · the change is up for review">
+        <MateTaskCardView
+          acts={OPAL_ACTS}
+          origin={{ words: "Put on board by you" }}
+          onOpenChange={NOTHING}
+          session={OPAL_IN_REVIEW}
+          task={OPAL_TASK}
+          text={OPAL_ASK}
+        />
+      </Beat>
+      <Beat caption="Mira 848d R1 · a Board task whose brief asks a question first">
+        <MateTaskCardView
+          acts={OPAL_ACTS}
+          origin={{ words: "Put on board by you" }}
+          session={MIRA_SESSION}
+          task={MIRA_TASK}
+          text={MIRA_ASK}
+        />
+      </Beat>
+    </>
+  );
+}
+
+// ── 12: two vault asks, two wakes, two answers ──────────────────────────────────────────────
+
+const ALES = { by: { kind: "person", subject: "u-ales" }, at: VAULT_FIXTURE_NOW } as const;
+
+const TEST_EMAIL: VaultAskModel = {
+  key: "TEST_EMAIL",
+  label: "Test account e-mail",
+  scope: { kind: "service", hostname: "zcp" },
+  sensitive: false,
+  reason:
+    "E-mail of a Zerops account made for testing, on an empty organization with access to nothing that matters. […]",
+  askedAt: new Date(VAULT_FIXTURE_NOW - 6 * 60_000).toISOString(),
+};
+const TEST_PASSWORD: VaultAskModel = {
+  key: "TEST_PASSWORD",
+  label: "Test account password",
+  scope: { kind: "service", hostname: "zcp" },
+  sensitive: true,
+  reason:
+    "Password of that test Zerops account. I fill it into the Zerops sign-in on my preview without ever reading or showing it.",
+  askedAt: new Date(VAULT_FIXTURE_NOW - 6 * 60_000).toISOString(),
+};
+
+function Vault({ ask, saved }: { readonly ask: VaultAskModel; readonly saved: boolean }) {
+  const vault = vaultAskState(VAULT_MATE_FIXTURE, ask);
+  return (
+    <VaultAsk
+      ask={ask}
+      askId={`vault-${ask.key}`}
+      density="full"
+      mateName="Flo"
+      onNotNow={NOTHING}
+      onSave={async () => true}
+      onUseGiven={NOTHING}
+      vault={vault}
+      view={vaultAskView({
+        ask,
+        mateName: "Flo",
+        record: saved ? { state: "saved", answer: ALES } : { state: "open", answer: null },
+        vault,
+        matesOwn: vaultAskIsMates(VAULT_MATE_FIXTURE, ask),
+        pending: null,
+        refusal: null,
+        nameOf: (subject) => (subject === "u-ales" ? "Aleš" : undefined),
+        clock: () => "15:11",
+      })}
+    />
+  );
+}
+
+function Moment12() {
+  return (
+    <>
+      <Beat caption="Flo R4 4/q/1 · the test account's e-mail, waiting">
+        <Vault ask={TEST_EMAIL} saved={false} />
+      </Beat>
+      <Beat caption="Flo R4 4/q/2 · its password, waiting">
+        <Vault ask={TEST_PASSWORD} saved={false} />
+      </Beat>
+      <Beat caption="Both saved: Flo's two wakes answer below them">
+        <div className="grid gap-3">
+          <Vault ask={TEST_EMAIL} saved />
+          <Vault ask={TEST_PASSWORD} saved />
+        </div>
+      </Beat>
+    </>
+  );
+}
+
+// ── 13: a mirror ask ────────────────────────────────────────────────────────────────────────
+
+const MIRROR_REASON =
+  "Keep zeropsio/apps on GitHub in step with this Mate's repository: main, each change's branch and its pull request.";
+const MIRROR_REMOTE = "https://github.com/zeropsio/apps.git";
+
+function Mirror({ done }: { readonly done: boolean }) {
+  return (
+    <MirrorAskCard
+      askId="mirror-apps"
+      density="full"
+      mateName="Jago"
+      onNotNow={NOTHING}
+      onRetry={NOTHING}
+      picker={
+        <GithubConnectReading
+          footerEnd={
+            <Button size="md" variant="ghost">
+              Not now
+            </Button>
+          }
+        />
+      }
+      pickerFoots
+      reason={MIRROR_REASON}
+      remoteUrl={done ? MIRROR_REMOTE : null}
+      repo="apps"
+      state={mirrorAskState({
+        state: done ? "connected" : "open",
+        pending: null,
+        refusal: null,
+        remote: done ? MIRROR_REMOTE : null,
+        refused: null,
+        mateName: "Jago",
+        by: done ? "Aleš" : null,
+        at: done ? "12:20" : null,
+      })}
+    />
+  );
+}
+
+function Moment13() {
+  return (
+    <>
+      <Beat caption="Jago R6 6/q/1 · “can we setup github sync?”, the card waiting">
+        <Mirror done={false} />
+      </Beat>
+      <Beat caption="Connected: Jago's wake answers below it">
+        <Mirror done />
+      </Beat>
+    </>
+  );
+}
+
+// ── 6: a crew proposed, run, held, reported ─────────────────────────────────────────────────
+
+const GUESTBOOK_CREW_ASK = parseCrewAsk(
+  JSON.stringify({
+    title: "Set up a crew for the guestbook",
+    why: "The app and its dev copy now exist, so a Codex lead, an Antigravity builder and a Cursor reviewer can build the guestbook on it while we test how a crew works across agents.",
+    goal: "Build a small guestbook in this app: one page at / that lists entries (name, message, time, newest first) and a form that adds one, stored in the app's PostgreSQL database. […]\n\n## Binding decisions\n- Theo, the builder, begins by reading where the work stands with the Zerops workflow status. […]",
+    crew: [
+      {
+        name: "Ines",
+        role: "lead",
+        part: "Plans the guestbook and accepts it when they all hold.",
+      },
+      { name: "Theo", role: "builder", part: "Builds the guestbook.", host: "appdev" },
+      { name: "Mira", role: "reviewer", part: "Reviews the guestbook against the goal." },
+    ],
+  }),
+)!;
+
+function GuestbookCrewAsk({ applied }: { readonly applied: boolean }) {
+  return (
+    <CrewAskCardView
+      ask={GUESTBOOK_CREW_ASK}
+      availability={undefined}
+      mate={{ name: "Opal", tint: "sky" }}
+      onOpenCrew={NOTHING}
+      onSetUp={NOTHING}
+      onSignIn={null}
+      places={{ devHosts: ["appdev"], pools: [] }}
+      providers={[]}
+      standing={
+        applied
+          ? { status: "applied", from: "mate", ours: true }
+          : { status: "none", from: "mate", ours: false }
+      }
+    />
+  );
+}
+
+function Moment6() {
+  const running = runOf("running", CREW_RUN_ASK.key);
+  return (
+    <>
+      <Beat caption="Opal R4 4/i/98 · the crew card, waiting">
+        <GuestbookCrewAsk applied={false} />
+      </Beat>
+      <Beat caption="Opal R5 · the crew set up">
+        <GuestbookCrewAsk applied />
+      </Beat>
+      <Beat caption="Lead R1 1/i/7 · “Start Build the PostgreSQL guestbook in the Crew tab”">
+        <CrewRunCard run={running} />
+      </Beat>
+      <Beat caption="Theo R1 · Theo builds it on his crew port">
+        <CrewRunCard run={running} />
+      </Beat>
+      <Beat caption="Lead R2 2/i/9 · “Start Verify Theo's guestbook in the Crew tab”">
+        <CrewRunCard run={running} />
+      </Beat>
+      <Beat caption="Lead R3 3/i/11 · accepted: the run is over">
+        <CrewRunCard run={runOf("finished", CREW_RUN_ASK.key)} />
+      </Beat>
+      <Beat caption="The crew's report reaches Opal">
+        <CrewReport text="The crew's run finished. Landed: “Build the PostgreSQL guestbook”. The landed work waits to ship from this conversation." />
+      </Beat>
+    </>
+  );
+}
+
+const MOMENTS: Readonly<
+  Record<string, { readonly title: string; readonly line: string; readonly view: () => ReactNode }>
+> = {
+  m20: {
+    title: "20 · A Board task taken into a conversation, built by the crew",
+    line: "Opal d487a1c9 R1–R2; Mira 848d14b4 R1",
+    view: Moment20,
+  },
+  m12: {
+    title: "12 · Two vault asks, two wakes, two answers",
+    line: "Flo c1602c76 R4–R6",
+    view: Moment12,
+  },
+  m13: {
+    title: "13 · A mirror ask and the drift it uncovers",
+    line: "Jago 2150a909 R6–R7",
+    view: Moment13,
+  },
+  m6: {
+    title: "6 · A crew: proposed, run, held, reported",
+    line: "Opal f02f4a0b R4–R6, lead crew-main-ines-1 R1–R3, builder crew-main-theo-1 R1",
+    view: Moment6,
+  },
+};
+
+function Harness() {
+  const id = params.get("state") ?? "m20";
+  const moment = MOMENTS[id] ?? MOMENTS.m20!;
+  const View = moment.view;
+  return (
+    <div className="flex min-h-screen bg-background text-foreground">
+      <div className="shrink-0 border-e border-border bg-sidebar" style={{ width: MENU }} />
+      <div className="min-w-0 flex-1 px-5 py-8">
+        <div className="mx-auto grid w-full max-w-3xl gap-8" data-harness-moment={id}>
+          <header className="grid gap-1">
+            <h1 className="font-medium text-title">{moment.title}</h1>
+            <p className="text-caption text-muted-foreground">{moment.line}</p>
+          </header>
+          <View />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// The links the task's surfaces draw (to its Board) need a router; nothing here navigates.
+const router = createRouter({
+  routeTree: createRootRoute({ component: Harness }),
+  history: createMemoryHistory({ initialEntries: ["/"] }),
+});
+
+const host = document.getElementById("design");
+if (host) {
+  createRoot(host).render(
+    <StrictMode>
+      <RouterProvider router={router} />
+    </StrictMode>,
+  );
+}
