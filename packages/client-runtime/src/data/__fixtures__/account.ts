@@ -12,8 +12,20 @@ import { activeScope } from "../families/version.ts";
 import type { VersionValue } from "../../zerops/serviceVersion.ts";
 import { servicesScope } from "../families/service.ts";
 import type { ServiceValue } from "../../zerops/projectServices.ts";
+import {
+  makeOrganizationRef,
+  makeZeropsApiOrigin,
+  ZeropsAccountId,
+} from "../../zerops/data/types.ts";
 
 export const ORG = "org";
+
+const fixtureAccount = {
+  apiOrigin: makeZeropsApiOrigin("https://api.example.test"),
+  accountId: ZeropsAccountId.make("harness"),
+};
+
+export const fixtureOrganization = (orgId: string) => makeOrganizationRef(fixtureAccount, orgId);
 
 const event = (key: LinkKey | ScopeKey, streamEvent: StreamEvent): AccountInput => ({
   kind: "stream",

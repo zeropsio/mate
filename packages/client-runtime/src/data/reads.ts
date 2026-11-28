@@ -20,6 +20,7 @@ import { hqMateIdentities, type HqMateIdentity } from "./projections/hqMateIdent
 import { Atom, type AtomRegistry } from "effect/reactivity";
 
 import type { ZeropsOrganization } from "../zerops/api/account.ts";
+import type { OrganizationRef } from "../zerops/data/types.ts";
 import type { DetailDemand } from "./demand.ts";
 import type { StreamState } from "./streamMachine.ts";
 import { linkKeys } from "./model.ts";
@@ -78,11 +79,13 @@ import {
 } from "./projections/hqNavigation.ts";
 import type { HqAppValue, HqPersonFacts, HqStatusValue } from "./families/hqNavigation.ts";
 import type { AccountStore } from "./store.ts";
+import { platformMembership } from "./projections/platformCapabilities.ts";
 
 export interface AccountReads {
   readonly viewer?: ZeropsOrganization | undefined;
   readonly data: AccountStore["data"];
   /** The organization whose navigation is observed; `null` before one is chosen. */
+  readonly organization: OrganizationRef | null;
   readonly orgId: string | null;
   /** A hold on a detail while it is wanted; the release lets it go. */
   readonly demandDetail: (demand: DetailDemand) => () => void;
@@ -90,11 +93,21 @@ export interface AccountReads {
   readonly renewHeld: () => void;
 }
 
+type AccountReadBinding = Omit<AccountReads, "orgId" | "viewer">;
+const accountReadBindingAtom = Atom.make<AccountReadBinding | null>(null);
+
 /** The mounted account's reads; `null` while no account is mounted. */
-export const accountReadsAtom = Atom.make<AccountReads | null>(null).pipe(
-  Atom.keepAlive,
-  Atom.withLabel("data:account-reads"),
-);
+export const accountReadsAtom = Atom.writable(
+  (get): AccountReads | null => {
+    const account = get(accountReadBindingAtom);
+    if (account === null) return null;
+    const orgId = account.organization?.organizationId ?? null;
+    const viewer =
+      orgId === null ? undefined : get(account.data.project(platformMembership, orgId)).viewer;
+    return { ...account, orgId, viewer };
+  },
+  (ctx, account: AccountReadBinding | null) => ctx.set(accountReadBindingAtom, account),
+).pipe(Atom.keepAlive, Atom.withLabel("data:account-reads"));
 
 /** The open births of the account's organization, as both sources prove them. */
 export const sharedBirthsAtom = Atom.family((personId: string) => {

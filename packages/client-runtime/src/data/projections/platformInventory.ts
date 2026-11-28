@@ -8,15 +8,42 @@ import { linkKeys } from "../model.ts";
 import { projectsScope } from "../families/project.ts";
 import type { ProjectValue } from "../families/project.ts";
 import { streamTrouble } from "../streamMachine.ts";
-export interface PlatformInventory {
+import { scopeFreshness } from "./freshness.ts";
+
+interface PlatformInventory {
   readonly projects: ReadonlyArray<ProjectValue>;
   readonly denied: ReadonlyArray<string>;
   readonly deleted: ReadonlyArray<string>;
   readonly read: "unread" | "reading" | "read";
-  readonly live: boolean;
   readonly failure: string | null;
+}
+
+export interface InventoryStatus {
+  readonly live: boolean;
   readonly trouble: "retrying" | "refused" | null;
 }
+
+/** Connection status for the account line, independent of project contents and access. */
+export const inventoryStatus: Projection<string, InventoryStatus> = {
+  name: "inventoryStatus",
+  keyOf: (orgId) => orgId,
+  derive: (read, orgId) => {
+    const scope = projectsScope(orgId);
+    const { live, unavailableReason } = scopeFreshness(read, scope);
+    // A failed attempt inside its grace is a blink, unsaid.
+    const link = streamTrouble(read.stream(linkKeys.zerops(orgId)));
+    const roster = streamTrouble(read.stream(scope));
+    const trouble =
+      unavailableReason !== undefined || link === "stopped" || roster === "stopped"
+        ? "refused"
+        : link === "retrying" || roster === "retrying"
+          ? "retrying"
+          : null;
+    return { live, trouble };
+  },
+  equals: sameValue,
+};
+
 export const platformInventory: Projection<
   { readonly orgId: string; readonly viewer: ZeropsOrganization | undefined },
   PlatformInventory
@@ -41,23 +68,12 @@ export const platformInventory: Projection<
       }
       return access.kind === "allowed";
     });
-    // A failed attempt inside its grace — a first try's, a reconnect's — is a blink, unsaid.
-    const troubles = new Set(
-      [read.stream(linkKeys.zerops(orgId)), read.stream(projectsScope(orgId))].map(streamTrouble),
-    );
     return {
       projects,
       denied: [...denied],
       deleted: [...deleted],
       read: roster.read,
-      live: roster.live,
       failure: roster.unavailableReason === undefined ? null : "Zerops isn't answering.",
-      trouble:
-        roster.unavailableReason !== undefined || troubles.has("stopped")
-          ? "refused"
-          : troubles.has("retrying")
-            ? "retrying"
-            : null,
     };
   },
   equals: sameValue,

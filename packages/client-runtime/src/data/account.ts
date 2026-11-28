@@ -9,6 +9,7 @@ import type { CompareQuery, CompareResponse } from "@t3tools/shared/hqChanges";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 
+import type { ZeropsUser } from "../zerops/api/account.ts";
 import { hqNavigationLink, type HqMoveOffers, type HqWire } from "./adapters/hq.ts";
 import { mateHealthLink, type MateHealthWire } from "./adapters/mateHealth.ts";
 import { mateAttentionLink, type MateAttentionWire } from "./adapters/mateAttention.ts";
@@ -56,6 +57,7 @@ export function startZeropsNavigation(options: {
   readonly store: AccountStore;
   readonly wire: ZeropsWire;
   readonly repairSession: Effect.Effect<void, StreamFault>;
+  readonly verifiedUser?: ZeropsUser | undefined;
 }): RunningLink {
   const { store } = options;
   // Subscription names only need to differ within one receiver.
@@ -64,6 +66,7 @@ export function startZeropsNavigation(options: {
     orgId: options.orgId,
     wire: options.wire,
     store,
+    verifiedUser: options.verifiedUser,
     makeId: () => `subscription-${(subscriptions += 1)}`,
   });
   const supervisor = Effect.runSync(
@@ -195,8 +198,8 @@ export interface ShownHq {
 
 /** The account's observation, as an app holds it: the organization shown, and the details held. */
 export interface AccountObservation {
-  /** The organization the app shows now; `null` stops observing. */
-  readonly show: (orgId: string | null) => void;
+  /** The organization shown, with the session's verified user when first opening it. */
+  readonly show: (orgId: string | null, verifiedUser?: ZeropsUser) => void;
   /**
    * The organization's HQ once known, observed while its organization is the one shown — named
    * before, from then on.
@@ -347,7 +350,7 @@ export function observeAccount(options: {
     attachHq(shown === null ? null : (hqs.get(shown.orgId)?.link ?? null));
   };
   const observation: AccountObservation = {
-    show: (orgId) => {
+    show: (orgId, verifiedUser) => {
       if (shown?.orgId === orgId || (closed && orgId !== null)) return;
       if (shown !== null) {
         attachHq(null);
@@ -364,7 +367,7 @@ export function observeAccount(options: {
         revalidate: (demand) => shown?.link.revalidate(demand),
         ...(options.kinds === undefined ? {} : { kinds: options.kinds }),
       });
-      const link = startZeropsNavigation({ ...options, orgId });
+      const link = startZeropsNavigation({ ...options, orgId, verifiedUser });
       shown = { orgId, link };
       attach("zerops");
       const stopRows = holdPlacedProjectRows({

@@ -5,9 +5,9 @@ import {
 } from "@t3tools/client-runtime/data/accountRuntime";
 import {
   AccountEpoch,
+  makeOrganizationRef,
   makeZeropsApiOrigin,
   ZeropsAccountId,
-  ZeropsOrganizationId,
   ZeropsProjectId,
   type AccountScope,
 } from "@t3tools/client-runtime/zerops/data";
@@ -114,11 +114,7 @@ export function ZeropsAccountEnvironmentProvider({
         unbind = () => {
           for (const release of releases) release();
         };
-        const organizationRef = (id: string) => ({
-          kind: "organization" as const,
-          account: scope.account,
-          organizationId: ZeropsOrganizationId.make(id),
-        });
+        const organizationRef = (id: string) => makeOrganizationRef(scope.account, id);
         setOpened({
           scope,
           account,

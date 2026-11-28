@@ -299,7 +299,7 @@ export {
   type HqPictureKey,
 } from "./families/hqPicture.ts";
 
-export { type PlatformInventory } from "./projections/platformInventory.ts";
+export { inventoryStatus, type InventoryStatus } from "./projections/platformInventory.ts";
 
 export { changeReadOwner, changeReadId, changeReadRequest } from "./families/hqChangeRead.ts";
 
@@ -325,9 +325,7 @@ export {
   type AccessOperationRow,
 } from "./projections/accessOperations.ts";
 export {
-  inventory,
   inventoryContents,
-  inventoryCandidates,
   NOT_READ_INVENTORY,
   inventoryPlacements,
   inventoryPlacementStatus,

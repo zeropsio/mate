@@ -26,6 +26,7 @@ import {
   type ProjectTopologySnapshot,
   accountReadsAtom,
   inventoryContents,
+  type InventoryContents,
   inventoryPlacements,
   inventoryPlacementStatus,
   mateListingsAtom,
@@ -205,12 +206,11 @@ export const hqPeopleAtom = Atom.make((get): HqNavigationPeople | null => {
 const NO_PLACEMENTS: ReadonlyMap<string, HqPlacement> = new Map();
 
 /** The inventory projection, read directly from the mounted account's facts. */
-export const inventoryReadAtom = Atom.make((get): InventoryProjection | null => {
+export const inventoryReadAtom = Atom.make((get): InventoryContents | null => {
   const account = get(accountReadsAtom);
-  const organization = get(zeropsSessionAtom)?.activeOrganization;
-  return account === null || organization == null || account.orgId !== organization.organizationId
-    ? null
-    : get(account.data.project(inventoryContents, { organization, viewer: account.viewer }));
+  if (account === null || account.organization === null) return null;
+  const { data, organization, viewer } = account;
+  return get(data.project(inventoryContents, { organization, viewer }));
 }).pipe(Atom.withLabel("data:inventory"));
 
 /** One environment this renderer registered, as the connection catalog presents it. */

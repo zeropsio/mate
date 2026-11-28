@@ -9,6 +9,7 @@ import {
   type AccountReads,
   type AccountStore,
 } from "@t3tools/client-runtime/data";
+import { makeOrganizationRef, type AccountScope } from "@t3tools/client-runtime/zerops/data";
 import type { AtomRegistry } from "effect/reactivity";
 import { createContext, useContext, useEffect, useMemo, type ReactNode } from "react";
 import { MateEngineHost } from "./MateEngineHostProvider";
@@ -16,6 +17,7 @@ import { MateImages } from "./MateImagesProvider";
 
 /** What this layer reads of the data provider's binding, which renders it. */
 interface AccountBinding {
+  readonly account: AccountScope;
   readonly registry: AtomRegistry.AtomRegistry;
   readonly accountData: {
     readonly store: AccountStore;
@@ -53,6 +55,10 @@ export function ZeropsAccountData({
             data: binding.accountData.data,
             registry: binding.registry,
             orgId: activeOrganizationId,
+            organization:
+              activeOrganizationId === null
+                ? null
+                : makeOrganizationRef(binding.account.account, activeOrganizationId),
             demandDetail: binding.accountData.observation.demandDetail,
             renewHeld: binding.accountData.observation.renewHeld,
           },

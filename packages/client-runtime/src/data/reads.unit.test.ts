@@ -1,6 +1,6 @@
 import { AtomRegistry } from "effect/reactivity";
 import { expect, it } from "vite-plus/test";
-import { liveZerops, ORG } from "./__fixtures__/account.ts";
+import { fixtureOrganization, liveZerops, ORG } from "./__fixtures__/account.ts";
 import { detailScopeOf, type DetailDemand } from "./demand.ts";
 import type { StreamEvent } from "./streamMachine.ts";
 import { linkKeys } from "./model.ts";
@@ -26,7 +26,7 @@ it("ST31: A denied or deleted project keeps its name for recovery without exposi
     }).forEach(store.dispatch);
     registry.set(accountReadsAtom, {
       data: store.data,
-      orgId: ORG,
+      organization: fixtureOrganization(ORG),
       demandDetail: () => () => {},
       renewHeld: () => {},
     });
@@ -56,7 +56,7 @@ it("ST32: A project's public access is read from its own routings while the orga
   const held = new Set<string>();
   registry.set(accountReadsAtom, {
     data: store.data,
-    orgId: ORG,
+    organization: fixtureOrganization(ORG),
     demandDetail: (demand) => {
       demands.push(demand);
       held.add(demand.ownerId);
@@ -116,7 +116,7 @@ const mounted = () => {
   registry.set(accountReadsAtom, {
     renewHeld: () => {},
     data: store.data,
-    orgId: ORG,
+    organization: fixtureOrganization(ORG),
     demandDetail: (demand) => {
       const scope = detailScopeOf(ORG, demand);
       holds.push(scope);

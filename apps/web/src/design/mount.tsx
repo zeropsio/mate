@@ -9,6 +9,7 @@ import {
   type OperationInput,
   type Operations,
 } from "@t3tools/client-runtime/data";
+import { fixtureOrganization } from "@t3tools/client-runtime/data/fixtures";
 import type { RunningLine } from "@t3tools/client-runtime/zerops/activity/runningNow";
 import {
   createMemoryHistory,
@@ -169,6 +170,7 @@ function withEvidence(evidence: FlowEvidence, view: ReactElement): ReactElement 
     for (const commit of evidence.account.commits) store.dispatch(commit);
     account = {
       orgId: evidence.account.orgId,
+      organization: fixtureOrganization(evidence.account.orgId),
       data: store.data,
       retry: ignore,
       showHq: ignore,

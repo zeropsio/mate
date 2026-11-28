@@ -14,6 +14,8 @@ import { accountReadsAtom } from "../../data/reads.ts";
 import type { Row } from "../../data/reducer.ts";
 import { makeAccountStore, type AccountStore } from "../../data/store.ts";
 import type { ZeropsProject } from "../api/project.ts";
+import { fixtureOrganization } from "../../data/__fixtures__/account.ts";
+import { membershipInputs } from "../../data/__fixtures__/membership.ts";
 
 export function mountRoster(
   registry: AtomRegistry.AtomRegistry,
@@ -69,13 +71,14 @@ export function mountRoster(
         revision: { kind: "zerops", version: 1 },
       })),
     );
-  if (options.into === undefined)
+  if (options.into === undefined) {
+    for (const input of membershipInputs("ADMIN", false, 1, orgId)) store.dispatch(input);
     registry.set(accountReadsAtom, {
-      viewer: { id: orgId, name: "Organization", membershipId: "member", roleCode: "ADMIN" },
       data: store.data,
-      orgId,
+      organization: fixtureOrganization(orgId),
       demandDetail: () => () => undefined,
       renewHeld: () => undefined,
     });
+  }
   return store;
 }
