@@ -16,8 +16,10 @@ import {
   RouterProvider,
 } from "@tanstack/react-router";
 import { AtomRegistry, type Atom } from "effect/reactivity";
-import type { ComponentType, ReactElement } from "react";
+import type { ComponentProps, ComponentType, ReactElement } from "react";
 
+import { RightPanelPage } from "~/components/RightPanelPage";
+import { PreviewPanelShell } from "~/components/RightPanelShell";
 import { StatusPage } from "~/components/ui/status-page";
 import { AccountDataContext, type AccountData } from "~/zerops/accountData";
 import { RunningNowFixture } from "~/zerops/activity/useRunningNow";
@@ -55,6 +57,7 @@ const FRAMES = {
   page: "flex h-dvh flex-col bg-background text-foreground",
   popover:
     "m-4 w-96 max-w-[calc(100%-2rem)] overflow-hidden rounded-card bg-popover text-popover-foreground shadow-popup [--available-height:calc(100dvh-2rem)]",
+  panel: "flex h-dvh justify-end bg-background text-foreground",
 };
 
 type StoreCommit = Extract<
@@ -190,14 +193,20 @@ function withRouter(view: ReactElement, route: FlowRoute | undefined): ReactElem
   );
 }
 
-export interface DesignFlow {
+type FlowFrame =
+  | { readonly frame: "page" | "popover" }
+  | {
+      readonly frame: "panel";
+      readonly panel: Omit<ComponentProps<typeof RightPanelPage>, "children">;
+    };
+
+export type DesignFlow = FlowFrame & {
   readonly id: string;
   readonly defaultState: string;
-  readonly frame: keyof typeof FRAMES;
   readonly viewFor: (
     id: string,
   ) => { readonly element: ReactElement; readonly route: FlowRoute | undefined } | undefined;
-}
+};
 
 /** Bind each listed state to the inputs or evidence of the component the product renders. */
 export function defineFlow<
@@ -211,11 +220,10 @@ export function defineFlow<
     >,
   {
     view: View,
-    frame,
     states,
-  }: {
+    ...frame
+  }: FlowFrame & {
     readonly view: ComponentType<Props>;
-    readonly frame: DesignFlow["frame"];
     readonly states: Readonly<Record<NoInfer<State["id"]>, Fixture<NoInfer<Props>>>>;
   },
 ): DesignFlow {
@@ -225,7 +233,7 @@ export function defineFlow<
   return {
     id: definition.id,
     defaultState: definition.states[0].id,
-    frame,
+    ...frame,
     viewFor(id) {
       const fixture = fixtures.get(id);
       if (fixture === undefined) return undefined;
@@ -242,9 +250,16 @@ export function defineFlow<
 /** The frame around the selected state, shared by the browser and in-process readers. */
 export function stateElement(flow: DesignFlow, id: string): ReactElement {
   const state = flow.viewFor(id);
+  const content = state?.element ?? <StatusPage title={`no state ${id} in ${flow.id}`} />;
   const frame = (
     <div className={FRAMES[flow.frame]} data-kit-state={`${flow.id}/${id}`}>
-      {state?.element ?? <StatusPage title={`no state ${id} in ${flow.id}`} />}
+      {flow.frame === "panel" ? (
+        <PreviewPanelShell mode="inline" widthStorageKey="mate:design:panel-width">
+          <RightPanelPage {...flow.panel}>{content}</RightPanelPage>
+        </PreviewPanelShell>
+      ) : (
+        content
+      )}
     </div>
   );
   return withRouter(frame, state?.route);
