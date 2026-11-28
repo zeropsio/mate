@@ -1,14 +1,11 @@
 import { expect, it } from "vite-plus/test";
 
+import { composerStandingStates } from "./__fixtures__/mateStanding.ts";
 import type { ChangeAct } from "./changeAct.ts";
 import type { ChangeStanding, ChangeStandingRead } from "./changeStanding.ts";
 import { mateNextStep, mateStandingRows, mateStandingStrip } from "./mateNextStep.ts";
 import type { FlowPullRequest } from "./projectFlow.ts";
-import {
-  navigationStandingLiteral,
-  navigationStandingLiterals,
-  theoStandingLiterals,
-} from "./standingLiterals.ts";
+import { navigationStandingLiteral, navigationStandingLiterals } from "./standingLiterals.ts";
 import { standingRow } from "./standingTable.ts";
 
 const AT = "2026-11-01T08:00:00Z";
@@ -100,12 +97,12 @@ it("ZV+5: The composer shows HQ's visible standing for each change and clears th
 // witness: packages/client-runtime/src/zerops/mateNextStep.ts | reviewAll: asking.length > 1, → reviewAll: asking.length > 0,
 it("ZV+7: Theo's two drafts keep their own buttons and Review all appears only once both ask; breaks: one draft waiting for a stage produces Review all", () => {
   const waiting = mateStandingStrip(
-    mateStandingRows(theoStandingLiterals.waiting, reader),
+    mateStandingRows(composerStandingStates["S-theo"]!.changes, reader),
     reader.mateName,
     false,
   );
   const settled = mateStandingStrip(
-    mateStandingRows(theoStandingLiterals.settled, reader),
+    mateStandingRows(composerStandingStates["S-theo-after"]!.changes, reader),
     reader.mateName,
     false,
   );

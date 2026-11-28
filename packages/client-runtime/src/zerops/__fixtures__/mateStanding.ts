@@ -1,11 +1,12 @@
-import { mateStandingRows, mateStandingStrip } from "@t3tools/client-runtime/zerops";
+import type { HqNavigationChange } from "@t3tools/shared/hqStream";
+
+import { mateStandingRows, mateStandingStrip } from "../mateNextStep.ts";
 import {
   colleagueStandingLiterals,
   navigationStandingLiteral,
   standingLiterals as hq,
   theoStandingLiterals,
-} from "@t3tools/client-runtime/zerops/standingLiterals";
-import type { HqNavigationChange } from "@t3tools/shared/hqStream";
+} from "../standingLiterals.ts";
 
 type FixtureChange = HqNavigationChange & {
   readonly authorUserId?: string;
@@ -59,7 +60,7 @@ interface Scenario {
   readonly ownerUserId?: string;
 }
 
-export const fixturePeople: Readonly<Record<string, string>> = {
+const fixturePeople: Readonly<Record<string, string>> = {
   ada: "Ada K.",
   dana: "Dana",
   sam: "Sam R.",

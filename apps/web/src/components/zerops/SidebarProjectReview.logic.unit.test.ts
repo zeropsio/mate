@@ -1,4 +1,5 @@
 import { mateStandingRows, mateStandingStrip } from "@t3tools/client-runtime/zerops";
+import { pillStandingStates } from "@t3tools/client-runtime/zerops/__fixtures__/mateStanding";
 import {
   colleagueStandingLiterals,
   navigationStandingLiterals,
@@ -43,7 +44,7 @@ it("MN+1: The chat pill counts all and only the rows HQ says ask this reader and
 
 // witness: packages/client-runtime/src/zerops/mateNextStep.ts | kind: change.standing?.draft == null ? "change" : "draft", → kind: change.standing?.draft == null && change.standing?.change?.kind !== "newer-work" ? "change" : "draft",
 it("MN+2: A colleague's strip and pill list accepted changes without surfacing private drafts; breaks: newer work draws a draft row for a colleague", () => {
-  const rows = mateStandingRows(colleagueStandingLiterals, reader);
+  const rows = mateStandingRows(pillStandingStates["P-colleague"]!.changes, reader);
   const pill = mateHeaderReview(rows, reader.mateName);
   const strip = mateStandingStrip(rows, reader.mateName, true);
   const expected = [
