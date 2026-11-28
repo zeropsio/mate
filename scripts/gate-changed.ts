@@ -707,14 +707,24 @@ const readGit = async (root: string, args: ReadonlyArray<string>) =>
 
 /** Everything a receipt reads from Git about the lane, read concurrently once per evaluation. */
 async function laneSnapshot(root: string, comparison: string) {
-  const [changes, inventory, head] = await Promise.all([
+  const [changes, inventory, head, committedPaths, surfaceLedger] = await Promise.all([
     Promise.all(laneReads(comparison).map((args) => readGit(root, args))),
     readGit(root, ["ls-files", "--cached", "--others", "--exclude-standard", "-z"]),
     readGit(root, ["rev-parse", "--verify", "HEAD^{commit}"]),
+    readGit(root, ["diff", "--name-only", "-z", comparison, "HEAD"]),
+    readGit(root, [
+      "ls-tree",
+      "-z",
+      "HEAD",
+      "--",
+      "oxlint-plugin-t3code/exceptions/surface-in-flow.json",
+    ]),
   ]);
   return {
     headSha: head.trim(),
     paths: lanePaths(changes),
+    // R26 reads the committed diff and ledger even when the working tree has the same contents.
+    guardGitInputs: [committedPaths, surfaceLedger],
     inventory: inventory
       .split("\0")
       .filter((path) => path && !path.startsWith(".gate-receipt.json")),
@@ -1038,7 +1048,7 @@ function stageHashes(
   root: string,
   comparison: string,
   base: ReadonlyMap<string, string>,
-  { paths, inventory }: Awaited<ReturnType<typeof laneSnapshot>>,
+  { paths, inventory, guardGitInputs }: Awaited<ReturnType<typeof laneSnapshot>>,
   stages: GateStage[],
   graph: ReturnType<typeof buildGateGraph>,
   inputSets: StageInputSets,
@@ -1061,7 +1071,7 @@ function stageHashes(
         NodeCrypto.createHash("sha256")
           .update(
             JSON.stringify([
-              stage.name === "guard ledgers" ? null : selection,
+              stage.name === "guard ledgers" ? guardGitInputs : selection,
               command,
               stageInputHash(root, files, baseIdentity(base, [...baseline].sort())),
             ]),

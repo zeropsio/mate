@@ -361,7 +361,8 @@ numbered steps of these. Every ask is the same card, in two densities, both comp
 
 - **R26** — Every surface has a flow
   - _Enforced by:_ `t3code/surface-in-flow` (a component module outside the kit that no flow reaches through
-    value imports, or one a route imports that no flow imports itself); its ledger only shrinks
+    value imports, or one a route imports that no flow imports itself) and `scripts/check-guard-exceptions.ts`
+    refuses a diff that changes a listed surface and keeps its entry; its ledger only shrinks
 
 - **R27** — A flow names a component and its fixtures, and decides nothing
   - _Enforced by:_ `t3code/flow-renders-only` (in `apps/web/src/design` outside the mount and the page: a module

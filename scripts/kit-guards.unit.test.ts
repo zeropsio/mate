@@ -4,6 +4,7 @@ import type { WebModuleGraph } from "@t3tools/oxlint-plugin-t3code/kitModules";
 import { flowRenderViolation } from "@t3tools/oxlint-plugin-t3code/rules/flow-renders-only";
 import { missingKitCoverage } from "@t3tools/oxlint-plugin-t3code/rules/kit-module-shown";
 import { surfacesWithoutFlow } from "@t3tools/oxlint-plugin-t3code/rules/surface-in-flow";
+import { changedSurfacesWithoutFlow } from "./check-guard-exceptions.ts";
 import { guardCacheKey, hashGuardGraphSources } from "./lib/guard-cache.ts";
 
 function moduleGraph(edges: Readonly<Record<string, ReadonlyArray<string>>>): WebModuleGraph {
@@ -125,4 +126,20 @@ it("GA10: a guard whose answer reads other files is not reused when one of them 
     guardCacheKey("context", kitModule, "kit module", newKitInputs),
   );
   expect(hashGuardGraphSources("kit-module-shown", flowDeleted)).toBe(kitInputs);
+});
+
+// witness: scripts/check-guard-exceptions.ts | if (expires !== "never" && changedPaths.has(path)) paths.add(path); → if (expires === "never" && changedPaths.has(path)) paths.add(path);
+it("GA11: A diff that changes a surface no flow draws removes its ledger entry; breaks: a surface is restyled and the kit still does not show it", () => {
+  const surface = { path: "apps/web/src/components/Example.tsx", expires: "surface:example" };
+  const coordinator = { path: "apps/web/src/components/Coordinator.tsx", expires: "never" };
+  const entries = [surface, coordinator];
+
+  expect(changedSurfacesWithoutFlow([...entries, surface], new Set([surface.path]))).toEqual([
+    surface.path,
+  ]);
+  expect(changedSurfacesWithoutFlow([coordinator], new Set([surface.path]))).toEqual([]);
+  expect(changedSurfacesWithoutFlow(entries, new Set([coordinator.path]))).toEqual([]);
+  expect(
+    changedSurfacesWithoutFlow(entries, new Set(["apps/web/src/components/Shown.tsx"])),
+  ).toEqual([]);
 });

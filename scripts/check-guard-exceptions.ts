@@ -92,11 +92,17 @@ interface GuardCacheCounts {
   readonly notStored: number;
 }
 
+interface RatchetBaseline {
+  readonly ledgers: ReadonlyMap<string, ReadonlyArray<ExceptionEntry>>;
+  readonly changedPaths: ReadonlySet<string>;
+  readonly surfaceEntriesAtHead: ReadonlyArray<ExceptionEntry>;
+}
+
 type GuardExceptionCheckOptions<E, R> = {
   readonly cwd: string;
   readonly directory: string;
   readonly ruleNames?: ReadonlyArray<string>;
-  readonly baseline?: ReadonlyMap<string, ReadonlyArray<ExceptionEntry>>;
+  readonly baseline?: RatchetBaseline;
   readonly onCache?: (counts: GuardCacheCounts) => void;
   readonly runLint: (request: GuardLintRequest) => Effect.Effect<GuardLintOutput, E, R>;
 } & (
@@ -316,17 +322,29 @@ export const ratchetAdditionsAfterMoves = (
   });
 };
 
-/** Compare with the shared ancestor, including uncommitted edits. Main CI compares its last commit. */
-export const loadRatchetBaseline = (
-  cwd: string,
-  base: string,
-): ReadonlyMap<string, ReadonlyArray<ExceptionEntry>> => {
+export function changedSurfacesWithoutFlow(
+  entries: ReadonlyArray<Pick<ExceptionEntry, "path" | "expires">>,
+  changedPaths: ReadonlySet<string>,
+): ReadonlyArray<string> {
+  const paths = new Set<string>();
+  for (const { path, expires } of entries) {
+    if (expires !== "never" && changedPaths.has(path)) paths.add(path);
+  }
+  return [...paths];
+}
+
+/** Read the ledger baseline and changed paths against the same comparison revision. */
+export const loadRatchetBaseline = (cwd: string, base: string): RatchetBaseline => {
   const git = (args: ReadonlyArray<string>): string => {
-    const result = NodeChildProcess.spawnSync("git", args, { cwd, encoding: "utf8" });
+    const result = NodeChildProcess.spawnSync("git", args, {
+      cwd,
+      encoding: "utf8",
+      maxBuffer: 64 * 1024 * 1024,
+    });
     if (result.status !== 0) throw new Error(result.stderr || `git ${args.join(" ")} failed`);
-    return result.stdout.trim();
+    return result.stdout;
   };
-  const head = git(["rev-parse", "HEAD"]);
+  const head = git(["rev-parse", "HEAD"]).trim();
   let comparison = base;
   if (process.env.GITHUB_ACTIONS === "true" && base === "origin/main") {
     const eventPath = process.env.GITHUB_EVENT_PATH;
@@ -339,7 +357,7 @@ export const loadRatchetBaseline = (
     const fetchComparison =
       comparison === "origin/main" ? "refs/heads/main:refs/remotes/origin/main" : comparison;
     // Checkouts may contain only HEAD. Load both ancestry chains before computing their merge-base.
-    if (git(["rev-parse", "--is-shallow-repository"]) === "true") {
+    if (git(["rev-parse", "--is-shallow-repository"]).trim() === "true") {
       git(["fetch", "--no-tags", "--unshallow", "origin", head, fetchComparison]);
     } else if (
       NodeChildProcess.spawnSync("git", ["cat-file", "-e", `${comparison}^{commit}`], { cwd })
@@ -348,11 +366,14 @@ export const loadRatchetBaseline = (
       git(["fetch", "--no-tags", "origin", fetchComparison]);
     }
   }
-  const ancestor = git(["merge-base", comparison, "HEAD"]);
+  const ancestor = git(["merge-base", comparison, head]).trim();
   const revision =
     process.env.CI === "true" && process.env.GITHUB_ACTIONS !== "true" && ancestor === head
-      ? git(["rev-parse", "HEAD^"])
+      ? git(["rev-parse", `${head}^`]).trim()
       : ancestor;
+  const changedPaths = new Set(
+    git(["diff", "--name-only", "-z", revision, head]).split("\0").filter(Boolean),
+  );
   const ledgerPaths = RATCHET_RULES.map(
     (ruleName) => `oxlint-plugin-t3code/exceptions/${ruleName}.json`,
   );
@@ -406,7 +427,7 @@ export const loadRatchetBaseline = (
   }
   const directory = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "guard-baseline-"));
   try {
-    return new Map(
+    const ledgers = new Map(
       RATCHET_RULES.map((ruleName) => {
         // The admission guard was bootstrapped with this slice; the frozen AST findings are its first baseline.
         const ledgerPath = `oxlint-plugin-t3code/exceptions/${ruleName}.json`;
@@ -431,6 +452,12 @@ export const loadRatchetBaseline = (
         ];
       }),
     );
+    NodeFS.writeFileSync(
+      NodePath.join(directory, "surface-in-flow.json"),
+      git(["show", `${head}:oxlint-plugin-t3code/exceptions/surface-in-flow.json`]),
+    );
+    const surfaceEntriesAtHead = loadExceptionLedger("surface-in-flow", directory).entries;
+    return { ledgers, changedPaths, surfaceEntriesAtHead };
   } finally {
     NodeFS.rmSync(directory, { recursive: true });
   }
@@ -476,7 +503,7 @@ const enrollmentBaseline = (
     throw new Error("Failure enrollment snapshot must accompany the new web and data roots.");
   }
   if (introduction) {
-    const parent = git(["rev-parse", `${introduction}^`]);
+    const parent = git(["rev-parse", `${introduction}^`]).trim();
     if (ENROLLED_ROOTS.some((root) => git(["show", `${parent}:${FAILURE_RULE}`]).includes(root))) {
       throw new Error("Failure enrollment snapshot must be committed with root enrollment.");
     }
@@ -830,7 +857,7 @@ export const checkGuardExceptions = <E, R>(options: GuardExceptionCheckOptions<E
       const ledger = yield* tryDriverOperation(ruleName, "failed to load exception ledger", () =>
         loadExceptionLedger(ruleName, options.directory),
       );
-      const baseline = options.baseline?.get(ruleName);
+      const baseline = options.baseline?.ledgers.get(ruleName);
       if (baseline !== undefined) {
         if (
           ruleName === "no-legacy-notice-policy" &&
@@ -849,6 +876,16 @@ export const checkGuardExceptions = <E, R>(options: GuardExceptionCheckOptions<E
         problemCount += additions.length;
         for (const addition of additions)
           reports.push(`${ruleName}: new exception identity/occurrence ${addition}`);
+      }
+      if (ruleName === "surface-in-flow" && options.baseline !== undefined) {
+        const changedSurfaces = changedSurfacesWithoutFlow(
+          options.baseline.surfaceEntriesAtHead,
+          options.baseline.changedPaths,
+        );
+        problemCount += changedSurfaces.length;
+        for (const path of changedSurfaces) {
+          reports.push(`${path} is drawn by no flow: name it in a flow in apps/web/src/design`);
+        }
       }
       const findings = allFindings.get(ruleName) ?? [];
       const result = reconcileExceptions({
