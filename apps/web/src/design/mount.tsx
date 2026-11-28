@@ -7,6 +7,14 @@ import {
   type AccountStore,
 } from "@t3tools/client-runtime/data";
 import type { RunningLine } from "@t3tools/client-runtime/zerops/activity/runningNow";
+import {
+  createMemoryHistory,
+  createRootRoute,
+  createRoute,
+  createRouter,
+  RouterContextProvider,
+  RouterProvider,
+} from "@tanstack/react-router";
 import { AtomRegistry, type Atom } from "effect/reactivity";
 import type { ComponentType, ReactElement } from "react";
 
@@ -67,19 +75,37 @@ export interface FlowEvidence {
   readonly running?: Readonly<Record<string, ReadonlyArray<RunningLine>>>;
 }
 
+interface FlowRoute {
+  /** The route's path pattern, with named parameters where it has them. */
+  readonly path: `/${string}`;
+  /** The initial history entry, including any search. */
+  readonly entry: `/${string}`;
+}
+
 export interface EvidenceFixture<Props extends object> {
   readonly kind: "evidence";
   readonly props: Props;
   readonly evidence: FlowEvidence;
+  readonly route?: FlowRoute;
 }
 
-type Fixture<Props extends object> = Props | EvidenceFixture<Props>;
+interface RouteFixture<Props extends object> {
+  readonly kind: "route";
+  readonly props: Props;
+  readonly route: FlowRoute;
+}
 
-function isEvidence<Props extends object>(
+type MountFixture<Props extends object> = EvidenceFixture<Props> | RouteFixture<Props>;
+type Fixture<Props extends object> = Props | MountFixture<Props>;
+
+function isMountFixture<Props extends object>(
   fixture: Fixture<Props>,
-): fixture is EvidenceFixture<Props> {
+): fixture is MountFixture<Props> {
   return (
-    "kind" in fixture && fixture.kind === "evidence" && "evidence" in fixture && "props" in fixture
+    "kind" in fixture &&
+    "props" in fixture &&
+    ((fixture.kind === "evidence" && "evidence" in fixture) ||
+      (fixture.kind === "route" && "route" in fixture))
   );
 }
 
@@ -144,11 +170,33 @@ function withEvidence(evidence: FlowEvidence, view: ReactElement): ReactElement 
   );
 }
 
+function withRouter(view: ReactElement, route: FlowRoute | undefined): ReactElement {
+  const root = createRootRoute();
+  const routeTree =
+    route === undefined
+      ? root
+      : root.addChildren([
+          createRoute({ getParentRoute: () => root, path: route.path, component: () => view }),
+        ]);
+  const router = createRouter({
+    routeTree,
+    history: createMemoryHistory({ initialEntries: [route?.entry ?? "/"] }),
+  });
+  // Views without a route match also render synchronously for in-process readers.
+  return route === undefined ? (
+    <RouterContextProvider router={router}>{view}</RouterContextProvider>
+  ) : (
+    <RouterProvider router={router} />
+  );
+}
+
 export interface DesignFlow {
   readonly id: string;
   readonly defaultState: string;
   readonly frame: keyof typeof FRAMES;
-  readonly viewFor: (id: string) => ReactElement | undefined;
+  readonly viewFor: (
+    id: string,
+  ) => { readonly element: ReactElement; readonly route: FlowRoute | undefined } | undefined;
 }
 
 /** Bind each listed state to the inputs or evidence of the component the product renders. */
@@ -181,20 +229,23 @@ export function defineFlow<
     viewFor(id) {
       const fixture = fixtures.get(id);
       if (fixture === undefined) return undefined;
-      return isEvidence(fixture) ? (
-        withEvidence(fixture.evidence, <View {...fixture.props} />)
-      ) : (
-        <View {...fixture} />
-      );
+      if (!isMountFixture(fixture)) return { element: <View {...fixture} />, route: undefined };
+      const view = <View {...fixture.props} />;
+      return {
+        element: fixture.kind === "evidence" ? withEvidence(fixture.evidence, view) : view,
+        route: fixture.route,
+      };
     },
   };
 }
 
 /** The frame around the selected state, shared by the browser and in-process readers. */
 export function stateElement(flow: DesignFlow, id: string): ReactElement {
-  return (
+  const state = flow.viewFor(id);
+  const frame = (
     <div className={FRAMES[flow.frame]} data-kit-state={`${flow.id}/${id}`}>
-      {flow.viewFor(id) ?? <StatusPage title={`no state ${id} in ${flow.id}`} />}
+      {state?.element ?? <StatusPage title={`no state ${id} in ${flow.id}`} />}
     </div>
   );
+  return withRouter(frame, state?.route);
 }
