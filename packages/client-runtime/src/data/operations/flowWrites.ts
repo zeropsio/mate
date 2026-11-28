@@ -2,17 +2,30 @@
  * The writes that move an application's flow, each made at the organization's official HQ as the
  * person: a release of what its offer showed, production rolled back to an earlier release, a
  * deploy asked again, a service its tier declares added, a change merged or closed, its merge
- * asked of the people who merge or the ask taken back. HQ answers
- * each at once; the end is HQ's records showing it — the application's releases listing the tag
- * HQ made, the stage's newer job, the change no longer open — read from the application's detail,
- * held until then, or its navigation. HQ keeps no request id for them: after a lost answer, the
- * records showing the write's effect, absent at the send, adopt it, and nothing is sent again
- * blindly. No clock ends any of them.
+ * asked or taken back. Flow writes can settle from HQ's records: the application's releases
+ * listing the tag HQ made, the stage's newer job, the change no longer open. The revision and
+ * version presses have their own receipts. HQ repeats the recorded answer by request id and the
+ * change arriving in the stream describes the resulting work.
  *
  * @module data/operations/flowWrites
  */
 import { ProjectId } from "@t3tools/contracts";
-import type { ChangeLink, HqChange, HqMergeAsk } from "@t3tools/shared/hqChanges";
+import type {
+  AcceptChangeReceipt,
+  AskMergeReceipt,
+  ChangeLink,
+  ChangeRevisionPin,
+  ChangeVersionPin,
+  HqChange,
+  HqMergeAsk,
+  MergeChangePin,
+  MergeRecipientPin,
+  MergeVersionReceipt,
+  RebuildChangeReceipt,
+  StopBuildPin,
+  StopBuildReceipt,
+  TakeBackMergeReceipt,
+} from "@t3tools/shared/hqChanges";
 import type { HqDeliveryAnswer, HqDeployAnswer } from "@t3tools/shared/hqDeploys";
 import type {
   HqGitReleasePreflight,
@@ -31,6 +44,12 @@ import type { DetailDemand } from "../demand.ts";
 import type { OperationReceipt } from "../model.ts";
 import type { ProjectionReads } from "../store.ts";
 import type { IntentOf, OperationKind, Settlement } from "./kind.ts";
+import type { Asked } from "../../zerops/hq/client.ts";
+
+interface ChangePressTarget {
+  readonly orgId: string;
+  readonly link: ChangeLink;
+}
 
 declare module "../model.ts" {
   interface OperationIntents {
@@ -104,6 +123,12 @@ declare module "../model.ts" {
     readonly "ask-merge": { readonly orgId: string; readonly link: ChangeLink };
     /** That ask taken back. */
     readonly "take-back-merge-ask": { readonly orgId: string; readonly link: ChangeLink };
+    readonly "accept-revision": ChangePressTarget & ChangeRevisionPin;
+    readonly "stop-preview-build": ChangePressTarget & StopBuildPin;
+    readonly "rebuild-version": ChangePressTarget & ChangeVersionPin;
+    readonly "merge-reviewed-change": ChangePressTarget & MergeChangePin;
+    readonly "ask-version-merge": ChangePressTarget & MergeRecipientPin;
+    readonly "take-back-version-merge-ask": ChangePressTarget & ChangeVersionPin;
   }
   interface OperationResults {
     /** The release HQ made, by its tag, and where its deploys stand as HQ answered. */
@@ -121,6 +146,12 @@ declare module "../model.ts" {
     readonly "ask-merge": MergeAskAnswer;
     /** `null`: the change stands with nothing asked. */
     readonly "take-back-merge-ask": MergeAskAnswer;
+    readonly "accept-revision": AcceptChangeReceipt;
+    readonly "stop-preview-build": StopBuildReceipt;
+    readonly "rebuild-version": RebuildChangeReceipt;
+    readonly "merge-reviewed-change": MergeVersionReceipt | Asked<HqChange>;
+    readonly "ask-version-merge": AskMergeReceipt;
+    readonly "take-back-version-merge-ask": TakeBackMergeReceipt;
   }
 }
 
@@ -386,6 +417,27 @@ export const takeBackMergeAskWrite: OperationKind<"take-back-merge-ask"> = {
   },
 };
 
+const CHANGE_PRESS_KINDS = [
+  "accept-revision",
+  "stop-preview-build",
+  "rebuild-version",
+  "merge-reviewed-change",
+  "ask-version-merge",
+  "take-back-version-merge-ask",
+] as const;
+
+type ChangePressKind = (typeof CHANGE_PRESS_KINDS)[number];
+export type ChangePressIntent = IntentOf<ChangePressKind>;
+export const isChangePress = (intent: { readonly kind: string }): intent is ChangePressIntent =>
+  CHANGE_PRESS_KINDS.some((kind) => kind === intent.kind);
+
+const changePresses = CHANGE_PRESS_KINDS.map((kind): OperationKind<ChangePressKind> => ({
+  kind,
+  executor: "hq",
+  replayByRequestId: true,
+  reflected: () => false,
+}));
+
 export const FLOW_WRITE_KINDS = [
   releaseWrite,
   rollBackWrite,
@@ -397,7 +449,10 @@ export const FLOW_WRITE_KINDS = [
   handChangeWrite,
   askMergeWrite,
   takeBackMergeAskWrite,
+  ...changePresses,
 ] as const;
 
 /** A flow write's intent, whichever it is. */
-export type FlowWriteIntent = IntentOf<(typeof FLOW_WRITE_KINDS)[number]["kind"]>;
+export type FlowWriteIntent = IntentOf<
+  Exclude<(typeof FLOW_WRITE_KINDS)[number]["kind"], ChangePressKind>
+>;

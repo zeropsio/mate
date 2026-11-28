@@ -89,8 +89,8 @@ export interface Operations {
    */
   readonly submit: (intent: OperationIntent, requestId?: string) => Effect.Effect<string>;
   /**
-   * The person's try-now: an unsent request is sent again, an uncertain one asked after — both
-   * under the original id. Anything else is left as it stands.
+   * The person's try-now, under the original id. Send an unsent request or replay a request
+   * whose owner keeps the first answer. Ask after an uncertain request whose owner cannot replay it.
    */
   readonly retry: (requestId: string) => Effect.Effect<void>;
   /**
@@ -289,6 +289,7 @@ export function makeOperations(options: {
         },
         requestId,
       );
+    if (kindOf(intent).replayByRequestId === true) return admit(null, requestId);
     // Every ask goes by the handles the record holds first, whoever learned them.
     const handle = store.state().operations.get(requestId)?.handles[0];
     if (handle !== undefined && executor.lookupHandle !== undefined)
@@ -373,7 +374,10 @@ export function makeOperations(options: {
       Effect.suspend(() => {
         const record = store.state().operations.get(requestId);
         if (record === undefined || record.receipt !== null) return Effect.void;
-        if (record.submission === "unsent")
+        if (
+          record.submission === "unsent" ||
+          (record.submission === "uncertain-unasked" && kindOf(record.intent).replayByRequestId)
+        )
           return Effect.andThen(baselineOf(record.intent), (baseline) => {
             store.dispatch({ kind: "operation-absent", requestId, ...baseline });
             return send(requestId, record.intent, true);
