@@ -9,7 +9,11 @@ import {
   type ChangeRemark,
   type ReviewAction,
 } from "@t3tools/client-runtime/zerops";
-import { changeReviewLook, type ChangeReviewLook } from "@t3tools/client-runtime/zerops/draftLook";
+import {
+  changeReviewLook,
+  draftDisposition,
+  type ChangeReviewLook,
+} from "@t3tools/client-runtime/zerops/draftLook";
 import {
   reviewBuildParts,
   reviewPreviewOf,
@@ -199,7 +203,7 @@ function AdmittedChangeReview({
     mateTier,
     change.repo,
     hqAddress === undefined ? undefined : repoUrl(hqAddress, change.appId, change.repo),
-    look.draft ? "open" : "merged",
+    version === undefined ? draftDisposition(change) : "accepted",
     change.mateGone === true,
     change.branch,
   );

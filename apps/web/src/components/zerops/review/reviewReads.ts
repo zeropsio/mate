@@ -16,7 +16,7 @@ import {
   type HqChangeMetadata,
 } from "@t3tools/client-runtime/data";
 import { partLook, type PartLook } from "@t3tools/client-runtime/zerops/partLook";
-import type { ChangeReviewLook } from "@t3tools/client-runtime/zerops/draftLook";
+import type { ChangeReviewLook, DraftDisposition } from "@t3tools/client-runtime/zerops/draftLook";
 import { classicCopyRead } from "@t3tools/client-runtime/zerops/serviceMap";
 import type { ChangeLink, ChangeMetadataResponse } from "@t3tools/shared/hqChanges";
 import { Atom } from "effect/reactivity";
@@ -170,8 +170,9 @@ export function useDraftChange(change: {
     [record, linkedPull, address],
   );
   const [held, setHeld] = useState(current);
-  if (current !== undefined && current !== held) setHeld(current);
-  return { pull: current ?? held, read: linked };
+  const visible = linked.kind === "gone" ? undefined : (current ?? held);
+  if (visible !== held) setHeld(visible);
+  return { pull: visible, read: linked };
 }
 
 /** Your app and the change's Draft, as `partLook` decides them for every surface. */
@@ -181,7 +182,7 @@ export function useMatePreviews(
   mateTier: string | undefined,
   repository: string,
   repositoryUrl: string | undefined,
-  state: "open" | "adding" | "merging" | "merged" | "closed",
+  disposition: DraftDisposition,
   mateGone: boolean,
   branch: string | undefined,
 ): PartLook {
@@ -215,7 +216,7 @@ export function useMatePreviews(
         repositoryUrl,
         repositoryRemote,
         poolPairs,
-        state,
+        disposition,
         mateGone,
         branch,
         leases,
@@ -227,7 +228,7 @@ export function useMatePreviews(
       repository,
       repositoryUrl,
       repositoryRemote,
-      state,
+      disposition,
       mateGone,
       branch,
       leases,
