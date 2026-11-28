@@ -46,6 +46,7 @@ import { MateFace } from "./primitives";
 import { ownerMark } from "./SidebarMateRow.logic";
 import { MateStandingList } from "./ZeropsNextStepBanner";
 import {
+  changeRowKey,
   releaseCount,
   releaseTagTip,
   reviewItemByline,

@@ -9,12 +9,13 @@ import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
 import { ArrowUpRightIcon, XIcon } from "lucide-react";
 import { useReducer, useRef, useState, type ReactNode } from "react";
 
-import { Button } from "~/components/ui/button";
+import { Button, InlineButton } from "~/components/ui/button";
 import { Popover, PopoverPopup, PopoverTitle, PopoverTrigger } from "~/components/ui/popover";
 import { Spinner } from "~/components/ui/spinner";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import { toastManager } from "~/lib/toasts";
 import { useAccountOperationsOptional } from "~/zerops/accountOperations";
+import { pullRequestName } from "~/zerops/automatedMate.logic";
 import { dismissComposerReview, dismissedComposerReview } from "~/zerops/composerReviewDismissal";
 import { useOpenReview } from "~/zerops/review";
 import { REVIEW_ALL_LABEL } from "~/zerops/reviewQueue.logic";
@@ -34,15 +35,10 @@ function GitHubLink({
   readonly compact?: boolean;
 }) {
   return (
-    <a
-      className="inline-flex items-center gap-0.5 underline-offset-2 hover:underline"
-      href={github.url}
-      rel="noreferrer"
-      target="_blank"
-    >
-      PR #{github.number}
-      {compact ? <ArrowUpRightIcon aria-hidden="true" className="size-3" /> : " on GitHub"}
-    </a>
+    <InlineButton render={<a href={github.url} rel="noreferrer" target="_blank" />}>
+      {pullRequestName(github)}
+      {compact ? <ArrowUpRightIcon aria-hidden="true" /> : " on GitHub"}
+    </InlineButton>
   );
 }
 
@@ -119,7 +115,7 @@ export function ZeropsNextStepStrip({
   readonly shape?: MateShapeId | undefined;
   readonly onOpen: OpenLine;
   readonly onReviewAll?: (rows: ReadonlyArray<MateStandingLine>, from: HTMLElement) => void;
-  readonly onStop?: (row: MateStandingLine) => Promise<void>;
+  readonly onStop?: ((row: MateStandingLine) => Promise<void>) | undefined;
   readonly onDismiss?: () => void;
 }) {
   const asking = strip.asking.length > 0;
