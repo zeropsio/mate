@@ -250,18 +250,22 @@ export function taskRoute(link: string | null): string | null {
 }
 
 /**
- * Where a task's conversation opens inside Mate, as an in-app path. A task a person took: the
- * conversation of their Mate it was taken into, where this page holds it, at the task's card
- * (`?task=`) — HQ's link for it leads to the Mate, whose newest conversation may be another one;
- * else, and for every other task, where HQ's link leads (`taskRoute`).
+ * Where a task's conversation opens inside Mate, as an in-app path. A task a person took opens at
+ * its card (`?task=`): in the conversation of their Mate it was taken into, where this page holds
+ * it; else where HQ's link leads, their Mate (`/mate/<project>`), whose main conversation every Take
+ * goes into and which hands the card on to it. Every other task opens where HQ's link leads
+ * (`taskRoute`).
  */
 export function taskConversationRoute(
   task: Pick<HqAppTask, "id" | "link" | "taker">,
   carried: TakenConversationAt | undefined,
 ): string | null {
-  if (task.taker?.kind === "person" && carried !== undefined)
-    return `/${encodeURIComponent(carried.environmentId)}/${encodeURIComponent(carried.conversationId)}?task=${encodeURIComponent(task.id)}`;
-  return taskRoute(task.link);
+  if (task.taker?.kind !== "person") return taskRoute(task.link);
+  const atCard = `?task=${encodeURIComponent(task.id)}`;
+  if (carried !== undefined)
+    return `/${encodeURIComponent(carried.environmentId)}/${encodeURIComponent(carried.conversationId)}${atCard}`;
+  const route = taskRoute(task.link);
+  return route === null ? null : `${route}${atCard}`;
 }
 
 /**

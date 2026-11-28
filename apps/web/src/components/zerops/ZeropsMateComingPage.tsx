@@ -213,7 +213,14 @@ const NO_SETUP_FAILURE = Atom.make<ActivityProcess | undefined>(undefined);
 const EMPTY_SHELL_STATUS =
   Atom.make<import("@t3tools/client-runtime/state/shell").EnvironmentShellStatus>("empty");
 
-export function ZeropsMateComingPage({ projectId }: { readonly projectId: string }) {
+export function ZeropsMateComingPage({
+  projectId,
+  task,
+}: {
+  readonly projectId: string;
+  /** The task whose card the conversation it hands over to opens at (`?task=`). */
+  readonly task?: string | undefined;
+}) {
   const { open, readyProjectIds } = useSharedBirthState();
   const birth = open.find((entry) => entry.projectId === projectId);
   // A setup under way shows its progress, step by step, whoever runs it — HQ too; only one HQ
@@ -234,6 +241,7 @@ export function ZeropsMateComingPage({ projectId }: { readonly projectId: string
           ? { startedAt: birth.startedAt }
           : undefined
       }
+      task={task}
     />
   );
 }
@@ -407,8 +415,11 @@ function ExistingMateComingPage({
   birthReady,
   birthStartedAt,
   hqRun,
+  task,
 }: {
   readonly projectId: string;
+  /** The task whose card the conversation it hands over to opens at (`?task=`). */
+  readonly task: string | undefined;
   /** Its open birth at HQ, whose offers are its page's way out while HQ refuses its link. */
   readonly birthId: string | undefined;
   readonly birthReady: boolean;
@@ -713,7 +724,7 @@ function ExistingMateComingPage({
     let current = true;
     let navigating = false;
     const handOver = async () => {
-      const destination = comingHandOverDestination(threadRef);
+      const destination = comingHandOverDestination(threadRef, task);
       // Keep this stage on screen until the destination can render it; a route's loading
       // fallback would otherwise hide it before the conversation's stage takes its place.
       await Promise.all([router.preloadRoute(destination), chatViewReady()]);
@@ -744,6 +755,7 @@ function ExistingMateComingPage({
     projectId,
     router,
     showingDeletion,
+    task,
     threadRef,
   ]);
 

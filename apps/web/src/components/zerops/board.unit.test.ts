@@ -456,18 +456,16 @@ it("MN156: The Board's door counts only the tasks Waiting for the reader, never 
   expect(boardWaitingCount(tasks, new Map())).toBe(1);
 });
 
-// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | if (task.taker?.kind === "person" && carried !== undefined) → if (task.taker?.kind === "pool" && carried !== undefined)
-it("MN158: Open its conversation for a task a person took opens the conversation of their Mate it was taken into at the task's card, where the reader's page holds it, and where HQ's link leads otherwise; breaks: the press opens the Mate's newest conversation, or its end, far from the task", () => {
+// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | return route === null ? null : `${route}${atCard}`; → return route;
+it("MN158: Open its conversation for a task a person took opens at the task's card: in the conversation of their Mate it was taken into, where the reader's page holds it, and through HQ's link to their Mate otherwise; breaks: the press opens the Mate's newest conversation, or its end, far from the task", () => {
   // HQ links Ivo's taken task to his Fern; he took it into his Fern's main conversation c-main.
   const took = { id: "t-9", link: `${DEFAULT_HOSTED_APP_URL}/mate/p-fern`, taker: ivo };
-  expect(
-    taskConversationRoute(took, {
-      environmentId: "env-fern",
-      conversationId: "c-main",
-      queued: false,
-    }),
-  ).toBe("/env-fern/c-main?task=t-9");
-  expect(taskConversationRoute(took, undefined)).toBe("/mate/p-fern");
+  const held = { environmentId: "env-fern", conversationId: "c-main", queued: false };
+  expect({
+    held: taskConversationRoute(took, held),
+    // A page holding none of Fern's rows: through Fern, whose main conversation it went into.
+    notHeld: taskConversationRoute(took, undefined),
+  }).toEqual({ held: "/env-fern/c-main?task=t-9", notHeld: "/mate/p-fern?task=t-9" });
 });
 
 // witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | briefQueued: holder?.kind === "person" && carried?.queued === true, → briefQueued: holder?.kind === "person",
