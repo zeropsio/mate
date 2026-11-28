@@ -48,6 +48,7 @@ import {
 } from "~/components/zerops/ZeropsNextStepBanner";
 import { TooltipProvider } from "~/components/ui/tooltip";
 import { reviewQueueOrder } from "~/zerops/reviewQueue.logic";
+import { composerStandingStates } from "./mateStandingFixtures";
 import "../index.css";
 
 const params = new URLSearchParams(location.search);
@@ -55,6 +56,7 @@ const ONLY = params.get("n");
 const ONLY_ASK = params.get("ask");
 const ONLY_STANDING = params.get("standing");
 const ONLY_ACT = params.get("act");
+const ONLY_STATE = params.get("state");
 
 const FACE = <MateFace size={24} state="needs" tint="sky" />;
 const nothing = async () => undefined;
@@ -470,6 +472,31 @@ function Composer({
 }
 
 function Harness() {
+  const scenario = ONLY_STATE === null ? undefined : composerStandingStates[ONLY_STATE];
+  if (scenario !== undefined) {
+    const [change] = scenario.changes;
+    return (
+      <TooltipProvider>
+        <div
+          className="flex min-h-screen flex-col items-center bg-background p-10 text-foreground"
+          data-kit-state={`composer-top/${ONLY_STATE}`}
+        >
+          <Composer
+            name={scenario.label}
+            state={ONLY_STATE ?? ""}
+            top={
+              ONLY_STATE === "S-ready" && change !== undefined ? (
+                <ZeropsNextStepStrip
+                  onReview={() => {}}
+                  strip={{ ...stripOf(1), detail: change.title }}
+                />
+              ) : null
+            }
+          />
+        </div>
+      </TooltipProvider>
+    );
+  }
   const one = ONLY !== null || ONLY_ASK !== null || ONLY_STANDING !== null || ONLY_ACT !== null;
   const counts = ONLY !== null ? [Number(ONLY)] : one ? [] : [1, 2, 3, 5];
   const asks = ASKS.filter(({ name }) => (one ? name === ONLY_ASK : true));

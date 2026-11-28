@@ -4,6 +4,7 @@ import type {
   HqDraftStanding,
   HqPreview,
 } from "@t3tools/shared/hqChanges";
+import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 
 function draft<const T extends HqDraftStanding>(
   draft: T,
@@ -162,3 +163,45 @@ export const standingLiterals = {
   previewUnpassed: { repo: "web", part: "web", kind: "unpassed" } satisfies HqPreview,
   previewUnknown: { repo: "web", part: "web", kind: "unknown" } satisfies HqPreview,
 } as const;
+
+/** An HQ navigation record with the standing supplied by its case. */
+export function navigationStandingLiteral(
+  number: number,
+  title: string,
+  answer: Pick<HqNavigationChange, "standing" | "may" | "asks">,
+): HqNavigationChange {
+  return {
+    repo: "web",
+    number,
+    title,
+    mateProjectId: "mate",
+    state: "open",
+    hasHead: true,
+    ready: true,
+    updatedAt: "2026-01-15T08:15:00.000Z",
+    ...answer,
+  };
+}
+
+const theoReady = navigationStandingLiteral(
+  2,
+  "Přidat telefon a e-mail do patičky",
+  standingLiterals.ready,
+);
+const theoUnavailable = navigationStandingLiteral(
+  1,
+  "Květ a něha jako couture květinový salon",
+  standingLiterals.acceptingUnavailable,
+);
+
+/** The same two branches before and after the second draft's build attempts end. */
+export const theoStandingLiterals = {
+  waiting: [theoUnavailable, theoReady],
+  settled: [{ ...theoUnavailable, ...standingLiterals.readyCouldNotBuild }, theoReady],
+} as const;
+
+/** HQ's answers for a colleague without the private revision. */
+export const colleagueStandingLiterals = [
+  navigationStandingLiteral(1, "Colours", standingLiterals.mergeableOtherMerger),
+  navigationStandingLiteral(2, "Layout", standingLiterals.newerWorkReader),
+] as const;
