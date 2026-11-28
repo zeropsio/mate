@@ -257,12 +257,15 @@ it("ZV+5: The review keeps the standing, versions and ordered presses HQ answere
     }
     const drop = actions.find(({ press }) => press === "drop");
     if (drop !== undefined) {
-      expect(drop.write).toEqual({
-        kind: "close-reviewed-change",
-        link: { appId: change.appId, repo: change.repo, number: change.number },
-        ...(hasVersion
-          ? { expectedVersion: accepted.number }
-          : { expectedHead: revision.head, expectedText: revision.text }),
+      expect(drop).toEqual({
+        press: "drop",
+        write: {
+          kind: "close-reviewed-change",
+          link: { appId: change.appId, repo: change.repo, number: change.number },
+          ...(hasVersion
+            ? { expectedVersion: accepted.number }
+            : { expectedHead: revision.head, expectedText: revision.text }),
+        },
       });
     }
   }
