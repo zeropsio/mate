@@ -38,6 +38,8 @@ const UNREAD_CHANGE = Atom.make<HqChangeMetadata>({ kind: "reading" });
 export function useChangeReviewRead(link: ChangeLink, version?: number, versionsAfter?: string) {
   const account = useAccountDataOptional();
   const app = useHqAppDetail(link.appId);
+  const mateRecipe = app.recipes.mate;
+  const mateTier = mateRecipe?.state === "present" ? mateRecipe.importYaml : undefined;
   const live = app.changes?.find(
     (change) => change.repo === link.repo && change.number === link.number,
   );
@@ -87,9 +89,10 @@ export function useChangeReviewRead(link: ChangeLink, version?: number, versions
     return {
       read: read.unavailable ? ({ kind: "gone" } as const) : ({ kind: "reading" } as const),
       readAgain,
+      mateTier,
     };
   }
-  return { read, readAgain };
+  return { read, readAgain, mateTier };
 }
 
 /** Files that HQ hasn't recorded can be compared at the displayed ref when asked. */

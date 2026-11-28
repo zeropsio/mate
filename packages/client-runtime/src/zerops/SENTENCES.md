@@ -195,3 +195,5 @@ next: ZV226
 - ZV+7 — HQ's missing-change answer exposes neither a private draft nor a press; breaks: a colleague opens or accepts another person's draft by link.
 - ZV+8 — A stale revision press shows the moved refusal and an acknowledgement rereads HQ; breaks: the sheet shows acceptance before HQ accepts a version.
 - ZV+9 — Review opens the selected version with no write intent; breaks: opening the sheet starts a build or opens the working draft.
+- ZV+10 — A review shows the parts and steps HQ recorded for the Preview; breaks: the sheet shows a step the build never ran or hides the failed part.
+- ZV+11 — A Preview points to the recorded version of this change on its recorded part; breaks: the review opens another change's Preview or labels unaccepted work as a version.
