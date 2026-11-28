@@ -9,6 +9,16 @@
  *
  * @module takenConversation
  */
+import type {
+  MessageId,
+  ModelSelection,
+  ProviderInteractionMode,
+  RuntimeMode,
+  TakenTask,
+  ThreadId,
+} from "@t3tools/contracts";
+
+import type { StartThreadTurnInput } from "../operations/commands.ts";
 
 /** What a stranded task says, wherever it stands: on its Board row and in its Mate's conversation. */
 export const STRANDED_TAKE_WORDS = "Its brief didn't reach your Mate.";
@@ -61,4 +71,37 @@ export function takeLandsIn(
   return takesIntoMain && main !== undefined
     ? { kind: "main", conversationId: main.id }
     : { kind: "new" };
+}
+
+/** The conversation a brief goes into, with the model and modes its turns run in. */
+export interface TakenBriefConversation {
+  readonly id: ThreadId;
+  readonly modelSelection: ModelSelection;
+  readonly runtimeMode: RuntimeMode;
+  readonly interactionMode: ProviderInteractionMode;
+}
+
+/**
+ * Taken task `taken`'s brief as the Take sends it into its Mate's main conversation `conversation`:
+ * a turn of the conversation's own model and modes, carrying the task, so the engine starts it as
+ * a run of its own — held behind a turn under way, never steered into one — and names the task on
+ * the conversation's row. The Take sends it to the Mate's server itself, whatever the Mate is
+ * doing; it never waits in a page for the conversation to be shown.
+ */
+export function takenBriefTurn(
+  conversation: TakenBriefConversation,
+  brief: string,
+  taken: TakenTask,
+  messageId: MessageId,
+  createdAt: string,
+): StartThreadTurnInput {
+  return {
+    threadId: conversation.id,
+    message: { messageId, role: "user", text: brief, attachments: [] },
+    modelSelection: conversation.modelSelection,
+    runtimeMode: conversation.runtimeMode,
+    interactionMode: conversation.interactionMode,
+    taken,
+    createdAt,
+  };
 }

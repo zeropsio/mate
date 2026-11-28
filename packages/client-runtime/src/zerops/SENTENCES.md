@@ -1,4 +1,4 @@
-next: ZV225
+next: ZV226
 
 - ZV1 — An agent's login is the viewer's only when the person on record as signing it in is the viewer; anybody else's sign-in makes it somebody else's
 - ZV2 — A login with no sign-in on record, or read by a viewer nobody can name, is nobody's to run and never said to be somebody else's
@@ -183,3 +183,4 @@ next: ZV225
 - ZV221 — A task the reader took for their Mate is stranded, offering to send its brief again, only where that Mate's conversations are read whole here from a server that names each one's taken task; breaks: a Mate on an older server, or one whose rows are still arriving, offers a second conversation for every task it took
 - ZV222 — A taken task one of its Mate's conversations carries is not stranded, and one none of them carries is; breaks: a task whose conversation opened still offers to open it again, or a Take whose conversation never opened offers no way to open it
 - ZV223 — A Take sends its brief into the Mate's main conversation where its server takes a brief into a conversation under way, and opens a new conversation for the task on an older server or for a Mate with no conversation yet; breaks: every Take strands on a Mate not yet updated, whose engine refuses a brief into its main conversation
+- ZV225 — A Take sends its task's brief into its Mate's main conversation itself, as a turn of that conversation's own model and modes that carries the task; breaks: a brief taken while the Mate works is steered into the turn under way, or never names its task there, so the task stands stranded on the Board

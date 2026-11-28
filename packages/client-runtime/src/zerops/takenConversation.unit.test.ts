@@ -1,6 +1,7 @@
+import { MessageId, ProviderInstanceId, ThreadId } from "@t3tools/contracts";
 import { expect, it } from "vite-plus/test";
 
-import { strandedTakes, takeLandsIn } from "./takenConversation.ts";
+import { strandedTakes, takeLandsIn, takenBriefTurn } from "./takenConversation.ts";
 
 const REPOT = { id: "task-repot", title: "Repot the ferns" };
 const WRAP = { id: "task-wrap", title: "Offer gift wrapping" };
@@ -36,5 +37,39 @@ it("ZV223: A Take sends its brief into the Mate's main conversation where its se
     updated: { kind: "main", conversationId: "c-main" },
     older: { kind: "new" },
     none: { kind: "new" },
+  });
+});
+
+// witness: packages/client-runtime/src/zerops/takenConversation.ts |     taken, →
+it("ZV225: A Take sends its task's brief into its Mate's main conversation itself, as a turn of that conversation's own model and modes that carries the task; breaks: a brief taken while the Mate works is steered into the turn under way, or never names its task there, so the task stands stranded on the Board", () => {
+  const main = {
+    id: ThreadId.make("c-main"),
+    modelSelection: { instanceId: ProviderInstanceId.make("claude"), model: "claude-sonnet" },
+    runtimeMode: "full-access" as const,
+    interactionMode: "default" as const,
+  };
+  const taken = {
+    taskId: "task-repot",
+    source: { kind: "board" as const, putBy: "u-dana", title: "Repot the ferns" },
+  };
+  expect(
+    takenBriefTurn(
+      main,
+      "Repot every fern.",
+      taken,
+      MessageId.make("m-1"),
+      "2026-11-28T10:00:00.000Z",
+    ),
+  ).toEqual({
+    threadId: "c-main",
+    message: { messageId: "m-1", role: "user", text: "Repot every fern.", attachments: [] },
+    modelSelection: { instanceId: "claude", model: "claude-sonnet" },
+    runtimeMode: "full-access",
+    interactionMode: "default",
+    taken: {
+      taskId: "task-repot",
+      source: { kind: "board", putBy: "u-dana", title: "Repot the ferns" },
+    },
+    createdAt: "2026-11-28T10:00:00.000Z",
   });
 });

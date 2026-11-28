@@ -147,6 +147,8 @@ export {
   STRANDED_TAKE_WORDS,
   strandedTakes,
   takeLandsIn,
+  takenBriefTurn,
+  type TakenBriefConversation,
   type TakeLanding,
   type TakenConversations,
 } from "./takenConversation.ts";

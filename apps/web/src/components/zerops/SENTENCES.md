@@ -1,4 +1,4 @@
-next: MN164
+next: MN165
 
 - MN111 — a finished deletion lands where what stays lives: kept code in Git, a project with a Zerops part on its page, or the projects when nothing stays; breaks: the person sees a fresh deletion form for what they kept.
 - MN112 — an unreadable Stage keeps the project in the menu, as does an unreadable Production, and an environment named by both its placement and its details is shown once; breaks: the page says a project is gone while a Stage or Production stays.
@@ -151,4 +151,4 @@ next: MN164
 - MN160 — A task a person took while their Mate was on another says Next, quietly, while HQ has heard no start of it, its brief waiting in the Mate's conversation behind that turn, and In progress once HQ says its brief reached the Mate, on the Board and on its card alike, whether or not the reader's page holds that conversation; a task under review or ended says its own lane whatever its brief; breaks: a task its Mate has not started reads as under way, beside the task it really is on, or the Board page says In progress where the task's card says Next
 - MN161 — The bar over a conversation names no task while any task card is in view, even in part; otherwise the task of the nearest card above the view, and none where no card stands above it, never a card below the view; breaks: the bar at the conversation's top names a task whose card is further down, or a later task names the stretch of an earlier one
 - MN162 — Sites shows the version the Mate's envelope names for its stage; breaks: the row is blank though the stage runs a known change
-- MN+1 — The line under the row of a task a person took says Next in place of who took it while HQ has heard no start of it, as its panel's head does, and who took it once its brief reached their Mate; breaks: the Board's row reads as taken and under way while the panel beside it says Next
+- MN164 — The line under the row of a task a person took says Next in place of who took it while HQ has heard no start of it, as its panel's head does, and who took it once its brief reached their Mate; breaks: the Board's row reads as taken and under way while the panel beside it says Next

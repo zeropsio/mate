@@ -1,7 +1,7 @@
 /**
  * The Board's doors in the web client: what the person may do on an application's Board
  * (`boardOffers`), **Take** — HQ's take, then the task's brief sent as them into their own Mate's
- * main conversation, linked to the task (`ComposerSendIds.taken`): a person's Mate is one long
+ * main conversation, linked to the task (`takenBriefTurn`): a person's Mate is one long
  * conversation that takes task after task; a taken task none of the Mate's conversations carries
  * (`strandedTakesAtom`), with its way to open it; and the ways back to the conversation a task was
  * put from.
@@ -23,7 +23,9 @@ import {
   resolvePrimaryConversation,
   strandedTakes,
   takeLandsIn,
+  takenBriefTurn,
 } from "@t3tools/client-runtime/zerops";
+import type { StartThreadTurnInput } from "@t3tools/client-runtime/operations";
 import { findCandidate, heldCandidates } from "@t3tools/client-runtime/zerops/projections";
 import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
 import { EnvironmentId, type ThreadId } from "@t3tools/contracts";
@@ -32,7 +34,7 @@ import { useRouter } from "@tanstack/react-router";
 import { Atom } from "effect/reactivity";
 import { useCallback, useMemo, useSyncExternalStore } from "react";
 
-import { useComposerDraftStore, type ComposerThreadTarget } from "../composerDraftStore";
+import { useComposerDraftStore } from "../composerDraftStore";
 import { REQUESTED_SEND_WAIT_MS, sendOutcomeOf } from "../hooks/useComposerSendRequests";
 import { useNewThreadHandler } from "../hooks/useHandleNewThread";
 import { newCommandId, newMessageId } from "../lib/utils";
@@ -41,9 +43,11 @@ import { readThreadShells } from "../state/entities";
 import { environmentProjects } from "../state/projects";
 import { environmentServerConfigsAtom } from "../state/server";
 import { environmentShell } from "../state/shell";
+import { threadEnvironment } from "../state/threads";
 import { hqPlacementsAtom } from "../state/zerops";
 import { buildThreadRouteParams } from "../threadRoutes";
 import { useAccountOrgId, useAccountStoreForAdapters, useProjection } from "./accountData";
+import { useMateCommand } from "./accountEnvironments";
 import { useOpenMate } from "./useOpenMate";
 import { useAppTaskSource, useBoardTaskWrites } from "./useTaskSourceSettings";
 import { useZeropsCandidates, useZeropsDetailCandidates } from "./useZeropsCandidates";
@@ -234,6 +238,8 @@ type NewThread = ReturnType<typeof useNewThreadHandler>;
 /** How a Take reaches its Mate's conversation: a new one where it has none, or one it has. */
 interface TakeDoors {
   readonly handleNewThread: NewThread;
+  /** Sends a turn into a conversation of the Mate on `environmentId`; whether its server took it. */
+  readonly send: (environmentId: EnvironmentId, input: StartThreadTurnInput) => Promise<boolean>;
   /** Shows a conversation of the Mate at the card of task `taskId` (`?task=`). */
   readonly show: (environmentId: EnvironmentId, conversationId: string, taskId: string) => void;
 }
@@ -244,15 +250,18 @@ const takenOf = (task: HqAppTask) =>
 
 /**
  * Sends taken task `task`'s brief into its Mate's main conversation once `reach` has the Mate
- * (where this page is linked to it, at once; else through its door), carrying the task (`taken`),
- * and shows that conversation at the task's card: queued behind its turn where the Mate is at
- * work, like any message. A Mate with no conversation yet, or on a server from before a brief went
- * into a conversation under way (`takeLandsIn`), gets a new conversation for the task. Each step
- * waits on its read within one bound: the Mate's server config, its conversations listed whole
- * here (so the main one is the one every surface opens), the brief taken by the conversation, then
- * its row listing the task, so the press ends only once the data says the task is in it. Where any step does not come, the task is
- * left stranded, and the Mate's conversations and the Board say so from the data
- * (`strandedTakesAtom`); one press at a time per task.
+ * (where this page is linked to it, at once; else through its door), carrying the task
+ * (`takenBriefTurn`), and shows that conversation at the task's card. The press sends it to the
+ * Mate's server itself, whatever the Mate is doing: its engine holds the brief behind a turn under
+ * way and starts it when that turn ends, so nothing waits on the conversation's page staying open.
+ * A Mate with no conversation yet, or on a server from before a brief went into a conversation
+ * under way (`takeLandsIn`), gets a new conversation for the task, which its own composer, shown at
+ * once, starts with the brief. Each step waits on its read within one bound: the Mate's server
+ * config, its conversations listed whole here (so the main one is the one every surface opens),
+ * the brief taken by the conversation, then its row listing the task, so the press ends only once
+ * the data says the task is in it. Where any step does not come, the task is left stranded, and the
+ * Mate's conversations and the Board say so from the data (`strandedTakesAtom`); one press at a
+ * time per task.
  */
 async function openTaken(
   task: HqAppTask,
@@ -283,19 +292,22 @@ async function openTaken(
       )) === null
     )
       return;
-    const landing = takeLandsIn(
-      takesIntoMain,
-      takesIntoMain
-        ? resolvePrimaryConversation(
-            readThreadShells().filter((thread) => thread.environmentId === environmentId),
-          ).primary
-        : undefined,
-    );
-    let target: ComposerThreadTarget;
+    const main = takesIntoMain
+      ? resolvePrimaryConversation(
+          readThreadShells().filter((thread) => thread.environmentId === environmentId),
+        ).primary
+      : undefined;
+    const landing = takeLandsIn(takesIntoMain, main);
+    const brief = task.brief ?? task.title;
     let conversationId: string;
-    if (landing.kind === "main") {
-      target = scopeThreadRef(environmentId, landing.conversationId as ThreadId);
-      conversationId = landing.conversationId;
+    if (landing.kind === "main" && main !== undefined) {
+      conversationId = main.id;
+      const sent = doors.send(
+        environmentId,
+        takenBriefTurn(main, brief, taken, newMessageId(), new Date().toISOString()),
+      );
+      doors.show(environmentId, conversationId, task.id);
+      if (!(await sent)) return;
     } else {
       const projectId = await untilRead(
         environmentProjects.projectsAtom,
@@ -307,19 +319,17 @@ async function openTaken(
         fresh: true,
       });
       if (opened === null) return;
-      target = opened.draftId;
       conversationId = opened.threadId;
+      // A new conversation is a draft only its composer starts; it is already shown.
+      const messageId = newMessageId();
+      const outcome = sendOutcomeOf(messageId);
+      useComposerDraftStore.getState().requestSend(opened.draftId, brief, {
+        commandId: newCommandId(),
+        messageId,
+        taken,
+      });
+      if ((await outcome).kind !== "sent") return;
     }
-    const messageId = newMessageId();
-    const outcome = sendOutcomeOf(messageId);
-    useComposerDraftStore.getState().requestSend(target, task.brief ?? task.title, {
-      commandId: newCommandId(),
-      messageId,
-      taken,
-    });
-    // The conversation takes the send while it is shown; a new one already is.
-    if (landing.kind === "main") doors.show(environmentId, conversationId, task.id);
-    if ((await outcome).kind !== "sent") return;
     // Only a server that names each row's taken tasks says the task is in it: on an older one the
     // press ends with the send's answer.
     if (!takesIntoMain) return;
@@ -340,10 +350,13 @@ async function openTaken(
 /** The doors a Take goes through from this page (`TakeDoors`). */
 function useTakeDoors(): TakeDoors {
   const handleNewThread = useNewThreadHandler();
+  const startTurn = useMateCommand(threadEnvironment.startTurn, { reportFailure: false });
   const router = useRouter();
   return useMemo(
     () => ({
       handleNewThread,
+      send: async (environmentId, input) =>
+        (await startTurn({ environmentId, input }))._tag === "Success",
       show: (environmentId, conversationId, taskId) => {
         void router.navigate({
           to: "/$environmentId/$threadId",
@@ -352,7 +365,7 @@ function useTakeDoors(): TakeDoors {
         });
       },
     }),
-    [handleNewThread, router],
+    [handleNewThread, router, startTurn],
   );
 }
 
