@@ -387,12 +387,17 @@ export function NowLine({
             ? thoughtOpening(now.messages.map((message) => message.text).join("\n\n"))
             : null,
         );
-  // Its work opened, the counts its closed line leaves out stand under it, with its steps.
+  // Its name line says what the run did in its two weightiest counts ("6 commands · 2 pages checked
+  // in the browser"), open or not; its work opened, the counts left out stand under it, with its
+  // steps.
+  const facts =
+    line.kind !== "worked" || head === undefined || worked.facts.length === 0
+      ? null
+      : worked.facts.join(" · ");
   const rest =
     line.kind !== "worked" || line.effort === null || head === undefined || toggle?.open !== true
       ? []
       : [
-          ...worked.facts,
           ...worked.rest,
           ...(head.steps > 0 ? [`${head.steps} ${head.steps === 1 ? "step" : "steps"}`] : []),
         ];
@@ -436,9 +441,8 @@ export function NowLine({
         <HelperFace />
       ) : (
         <MateFace
-          // In the middle of the column, over the chat's glyphs and the result's marks; heading
-          // the line, as a card holding its line alone has it, where nothing stands under it.
-          className={toggle === null && !alone ? "justify-self-center" : undefined}
+          // In the middle of the column, on the one axis every mark of the conversation stands on.
+          className="justify-self-center"
           gaze={face.gaze}
           greets
           known={ctx.arrivedAfter !== null && !ctx.syncing}
@@ -478,6 +482,12 @@ export function NowLine({
           </span>
         )}
         {headWords}
+        {facts === null ? null : (
+          <span className="text-muted-foreground" data-run-now-facts="">
+            {" · "}
+            {facts}
+          </span>
+        )}
         {head !== undefined && status.live ? (
           <span className="text-body tabular-nums text-muted-foreground" data-run-now-meta="">
             {" · "}

@@ -50,7 +50,7 @@ export function SpeakerTurn({
   const open = toggle === undefined || toggle.open;
   return (
     <article className={LEAD_ROW} data-zerops-surface={surface} data-speaker-turn="">
-      <span className="flex h-5 items-center" aria-hidden="true">
+      <span className="flex h-5 items-center justify-center" aria-hidden="true">
         {face}
       </span>
       <div className="relative w-fit max-w-full min-w-0 text-body leading-5">

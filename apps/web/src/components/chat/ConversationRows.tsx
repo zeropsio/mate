@@ -20,7 +20,6 @@ import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
 import type { TimestampFormat } from "@t3tools/contracts/settings";
 import {
   CircleAlertIcon,
-  CircleXIcon,
   ClockIcon,
   GitMergeIcon,
   Minimize2Icon,
@@ -29,6 +28,7 @@ import {
   TerminalIcon,
   XIcon,
 } from "lucide-react";
+import { SpeakerTurn } from "./SpeakerTurn";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { subscribeSecond } from "~/lib/secondTicker";
@@ -94,9 +94,36 @@ export function EventMark({
   readonly className?: string;
 }) {
   return (
-    <LineMark className={cn("-ms-px h-5 w-9 items-center", className)}>
-      <span className="flex size-5 items-center justify-center">{children}</span>
+    <LineMark className={cn("h-5 w-9 items-center", className)}>
+      <span className="flex h-5 w-7 items-center justify-center">{children}</span>
     </LineMark>
+  );
+}
+
+/**
+ * A mark of what happened that opens a turn, as a face opens a speaker's: a 20 px disc on the
+ * faces' axis, a wash of its tone with its 12 px glyph in that tone, so it stands as firmly in the
+ * lead column as a face does and never as a stray outline icon.
+ */
+export function EventBadge({
+  tone,
+  children,
+}: {
+  readonly tone: "failed" | "neutral";
+  readonly children: ReactNode;
+}) {
+  return (
+    <span
+      aria-hidden="true"
+      className={cn(
+        "flex size-5 items-center justify-center rounded-full [&_svg]:size-3 [&_svg]:stroke-[2.5]",
+        tone === "failed"
+          ? "bg-status-failed/14 text-status-failed-text"
+          : "bg-foreground/7 text-muted-foreground",
+      )}
+    >
+      {children}
+    </span>
   );
 }
 
@@ -311,17 +338,6 @@ export function Seam({
   );
 }
 
-/** A failure's headline in the failed tone, its reason after it in the line's own ink. */
-function FailureWords({ words }: { readonly words: string }) {
-  const { head, rest } = failureParts(words);
-  return (
-    <>
-      <span className="font-medium text-status-failed-text">{head}</span>
-      {rest === "" ? null : <span className="text-foreground"> · {rest}</span>}
-    </>
-  );
-}
-
 /** An event's line: its icon on the text edge, its words after it, its time on hover. */
 function EventShell({
   icon,
@@ -341,8 +357,10 @@ function EventShell({
       variant="remark"
       data-conversation-event
     >
-      {/* Its mark stands in the speakers' face column, its words on their words' edge. */}
-      <EventMark>{icon}</EventMark>
+      {/* Its mark stands on the faces' axis, its words on the speakers' edge. */}
+      <EventMark>
+        <EventBadge tone="neutral">{icon}</EventBadge>
+      </EventMark>
       <Tooltip>
         <TooltipTrigger render={<span className="min-w-0 truncate" />}>{children}</TooltipTrigger>
         <TooltipPopup side="top">{formatChatTimestampTooltip(at, timestampFormat)}</TooltipPopup>
@@ -483,35 +501,41 @@ export function EventLine({
           Context condensed — {speaker.name} kept a summary of the conversation so far
         </EventShell>
       );
-    case "failed":
-      // Its reason whole, wrapped: a failure is read once, never cut short.
+    case "failed": {
+      // A failure speaks as a notice does: its badge on the faces' axis, its headline on the name
+      // line, its reason whole under it, read once and never cut short.
+      const { head, rest } = failureParts(event.words);
+      const repeated =
+        event.times === undefined || event.times < 2
+          ? null
+          : `× ${event.times}${
+              event.lastAt === undefined
+                ? ""
+                : ` in ${formatWorkDuration(Math.max(0, Date.parse(event.lastAt) - Date.parse(at)))}`
+            }`;
       return (
-        <Text
-          className="flex min-h-7 min-w-0 items-start py-1"
-          render={<div />}
-          variant="remark"
-          data-conversation-event="failed"
-        >
-          <EventMark>
-            <CircleXIcon className="size-3.5 text-status-failed-text" />
-          </EventMark>
-          <span className="min-w-0 wrap-break-word">
-            <FailureWords words={event.words} />
-            {event.times === undefined || event.times < 2 ? null : (
-              <span className="text-muted-foreground">
-                {" · × "}
-                {event.times}
-                {event.lastAt === undefined
-                  ? null
-                  : ` in ${formatWorkDuration(Math.max(0, Date.parse(event.lastAt) - Date.parse(at)))}`}
-              </span>
+        <div data-conversation-event="failed">
+          <SpeakerTurn
+            face={
+              <EventBadge tone="failed">
+                <XIcon />
+              </EventBadge>
+            }
+            meta={repeated}
+            name={head}
+          >
+            {rest === "" && event.next === undefined ? undefined : (
+              <div className="min-w-0 text-prose text-pretty wrap-break-word text-foreground">
+                {rest === "" ? null : <p>{rest}</p>}
+                {event.next === undefined ? null : (
+                  <p className="text-muted-foreground">{event.next}</p>
+                )}
+              </div>
             )}
-            {event.next === undefined ? null : (
-              <span className="block text-muted-foreground">{event.next}</span>
-            )}
-          </span>
-        </Text>
+          </SpeakerTurn>
+        </div>
       );
+    }
     case "resumed":
       return (
         <EventShell

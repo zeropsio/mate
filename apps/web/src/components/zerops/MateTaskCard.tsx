@@ -846,7 +846,7 @@ export function MateTaskMessageRowView({
     );
   }
   // Anyone else is a speaker as any: the place's mark in the lead column, who and where on the
-  // name line, their words a bubble under it.
+  // name line, their words on its edge.
   return (
     <SpeakerTurn
       face={
@@ -862,9 +862,7 @@ export function MateTaskMessageRowView({
       name={origin.by.kind === "named" ? origin.by.name : "Someone"}
       surface="mate-task-message"
     >
-      <div className="flex min-w-0">
-        <MessageBubble speaker="other">{words}</MessageBubble>
-      </div>
+      <div className="min-w-0 text-prose text-foreground">{words}</div>
     </SpeakerTurn>
   );
 }

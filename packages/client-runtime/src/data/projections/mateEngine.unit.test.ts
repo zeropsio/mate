@@ -325,16 +325,19 @@ it("PJ162: A crewmate's conversation names the person who cleared it on that lin
 });
 
 // witness: packages/client-runtime/src/data/projections/mateEngine.ts | return taken === null || taken < item.at ? item.at : taken; → return item.at;
-it("PJ+1: A person's message stands in the story where its agent took it: one that waited behind a run under that run's end, one steered or taken at once where it was sent, one still waiting nowhere yet; breaks: a message queued behind a run is drawn above that run's answer", () => {
+it("PJ+1: A task's brief stands in the story where its run took it, under the turn before's end, and nowhere while it waits; a person's own message stands where it was sent, steered or queued; breaks: a second task's brief is drawn inside the first task's run, or a message sent while the Mate works leaves the work it joined", () => {
   const sent = 1_000;
+  const brief = { taskId: "task-1" };
   const cases = [
-    { delivery: { state: "delivered", at: 9_000 }, storyAt: 9_000 },
-    { delivery: { state: "steered", at: sent }, storyAt: sent },
-    { delivery: { state: "delivered", at: sent + 4 }, storyAt: sent + 4 },
-    { delivery: { state: "queued", at: null }, storyAt: null },
-    { delivery: { state: "unknown", at: null }, storyAt: sent },
+    { item: { ...brief, delivery: { state: "delivered", at: 9_000 } }, storyAt: 9_000 },
+    { item: { ...brief, delivery: { state: "delivered", at: sent + 4 } }, storyAt: sent + 4 },
+    { item: { ...brief, delivery: { state: "queued", at: null } }, storyAt: null },
+    { item: { ...brief, delivery: { state: "unknown", at: null } }, storyAt: sent },
+    { item: { delivery: { state: "delivered", at: 9_000 } }, storyAt: sent },
+    { item: { delivery: { state: "queued", at: null } }, storyAt: sent },
+    { item: { delivery: { state: "steered", at: sent } }, storyAt: sent },
   ] as const;
-  for (const { delivery, storyAt } of cases) {
-    expect(personStoryAt({ at: sent, delivery })).toBe(storyAt);
+  for (const { item, storyAt } of cases) {
+    expect(personStoryAt({ at: sent, ...item })).toBe(storyAt);
   }
 });

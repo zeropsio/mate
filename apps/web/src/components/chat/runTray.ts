@@ -25,14 +25,18 @@ export const SPEAKER_EDGE = "ps-12 pe-3.25 sm:ps-13 sm:pe-4.25";
 
 /**
  * A row with no box, as every one in the conversation is laid out: its mark (a face, a kind's
- * icon) in the lead column, 20 px on the composer's text edge, and its words on the speakers' edge
+ * icon) centred in the lead column, as the run card's marks are, and its words on the speakers' edge
  * (`SPEAKER_EDGE`). One mark column and one text edge down the whole conversation.
  */
 export const LEAD_ROW =
   "grid grid-cols-[28px_minmax(0,1fr)] gap-x-2 ps-3 pe-3.25 sm:ps-4 sm:pe-4.25";
 
-/** A mark that is not a face, centred in the lead column's 20 px at its line's height. */
-export const LEAD_MARK = "flex size-5 items-center justify-center text-muted-foreground";
+/**
+ * A mark that is not a face, centred in the lead column at its line's height: every mark of the
+ * conversation, a face, a kind's icon, a result's dot, the run's own glyphs, stands on that one
+ * axis, 14 px into the column.
+ */
+export const LEAD_MARK = "flex h-5 w-7 items-center justify-center text-muted-foreground";
 
 /** A slice of a card drawn a row at a time; the middle slice's radius stays in run-card.css. */
 export const RUN_TRAY_SLICE = {

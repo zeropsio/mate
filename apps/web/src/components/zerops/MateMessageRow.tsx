@@ -2,14 +2,14 @@
  * Messages between a person's Mates, as a conversation draws them (the owner, 2026-11-17: "in the
  * color of the bot or something, to make it distinct", "classic show more"):
  *
- * - Another Mate's message, or its answer, is a speaker as any (its face in the lead column,
- *   "Fen → Opal" on its name line), its words a bubble in that Mate's hue, folded past a message's
+ * - Another Mate's message, or its answer, is a speaker as any: its face in its hue in the lead
+ *   column, "Fen → Opal" on its name line, its words on the name's edge, folded past a message's
  *   length behind Show more.
- * - This Mate's own answer to another Mate's message is a bubble in that Mate's edge under
- *   "Opal → Fen": the words went to Fen, not to the person (the owner, 2026-11-27: "without any
- *   wrapper that makes it obvious this is the reply sent to Fia, not something for the user").
- * - So a bubble is always words between others, and the page's bare prose is the Mate answering
- *   the person reading.
+ * - This Mate's own answer to another Mate's message says "Opal → Fen" on its name line: the words
+ *   went to Fen, not to the person (the owner, 2026-11-27: "without any wrapper that makes it
+ *   obvious this is the reply sent to Fia, not something for the user"). The name line is that
+ *   wrapper; a card around the words only moved them off the name's edge (the owner, 2026-11-28:
+ *   "why even use the card at all").
  * - While this Mate waits for an answer, the asked Mate stands at the conversation's bottom, as work
  *   that runs on elsewhere does: its face live, what was asked and since when, its conversation a
  *   press away. A bare line there said nothing of whether anyone was at it.
@@ -34,7 +34,7 @@ import {
   type ServerProviderSkill,
 } from "@t3tools/contracts";
 import { Atom } from "effect/reactivity";
-import { ChevronDownIcon, CircleXIcon, SendIcon } from "lucide-react";
+import { ChevronDownIcon, SendIcon, XIcon } from "lucide-react";
 import { createContext, type ReactNode, use, useCallback, useMemo, useState } from "react";
 
 import { mateActivityAtom } from "../../zerops/mateActivityAtoms";
@@ -45,10 +45,10 @@ import { SpeakerTurn } from "../chat/SpeakerTurn";
 import type { AwaitedMateAnswer, MessagesTimelineRow } from "../chat/MessagesTimeline.logic";
 import { TimelineRowCtx } from "../chat/timelineContext";
 import { DetailRow, spanOf } from "../chat/DetailRow";
-import { EventMark } from "../chat/ConversationRows";
+import { EventBadge } from "../chat/ConversationRows";
 import { FOLD_FADE_MASK, foldsLikeAMessage } from "../chat/messageFold";
-import { Button } from "../ui/button";
-import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "../ui/collapsible";
+import { InlineButton } from "../ui/button";
+import { Text } from "../ui/text";
 import { MessageBubble } from "../ui/message-bubble";
 import { MateFace } from "./primitives";
 import { noticePersonSentence } from "./MateMessageRow.logic";
@@ -122,34 +122,30 @@ function NoticeMessageRow({
     [appId, repo, number],
   );
   const title = useAtomValue(titleAtom);
-  // HQ's notice is a fact about one of this Mate's changes, not a voice: a line of what happened in
-  // the danger tone, what the Mate was told behind it.
+  const [open, setOpen] = useState(false);
+  // HQ's notice opens the Mate's next turn as a person's message would: a speaker row, its mark a
+  // badge in the failed tone on the faces' axis, what happened on its name line and what the Mate
+  // does about it after, the words HQ told the Mate folded under that line.
   return (
-    <Collapsible className="min-w-0" data-zerops-surface="mate-message">
-      <div className="flex min-h-7 min-w-0 items-center text-line">
-        <EventMark>
-          <CircleXIcon className="size-3.5 text-status-failed-text" />
-        </EventMark>
-        <span className="min-w-0 truncate">
-          <span className="font-medium text-status-failed-text">
-            {mateMessageNoticeHeading(item.about, title)}
-          </span>
-          <span className="text-muted-foreground"> · {noticePersonSentence(mateName)}</span>
-        </span>
-        <CollapsibleTrigger className="group/more ms-2 inline-flex shrink-0 items-center gap-1 rounded-mark text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring">
-          What {mateName} was told
-          <ChevronDownIcon
-            aria-hidden="true"
-            className="size-3.5 transition-[rotate] duration-150 group-data-panel-open/more:rotate-180 motion-reduce:transition-none"
-          />
-        </CollapsibleTrigger>
-      </div>
-      <CollapsiblePanel>
-        <div className="min-w-0 ps-8.75 pt-1 text-line">
-          <ChatMarkdown cwd={markdownCwd} skills={skills} text={text} threadRef={threadRef} />
-        </div>
-      </CollapsiblePanel>
-    </Collapsible>
+    <SpeakerTurn
+      face={
+        <EventBadge tone="failed">
+          <XIcon />
+        </EventBadge>
+      }
+      meta={noticePersonSentence(mateName)}
+      name={mateMessageNoticeHeading(item.about, title)}
+      surface="mate-message"
+      toggle={{ open, onToggle: () => setOpen((shown) => !shown) }}
+    >
+      <ChatMarkdown
+        cwd={markdownCwd}
+        skills={skills}
+        text={text}
+        threadRef={threadRef}
+        variant="answer"
+      />
+    </SpeakerTurn>
   );
 }
 
@@ -183,34 +179,35 @@ function PeerMessageRow({
       to={answered ? undefined : mateName}
       toggle={answered ? { open, onToggle: () => setOpen((shown) => !shown) } : undefined}
     >
-      {/* The bubble hugs what it says, from the speakers' edge to the column's at most. */}
-      <div className="flex min-w-0">
-        <MessageBubble speaker="another-mate" tint={look.tint}>
-          <div
-            className={folded ? "relative min-w-0 max-h-44 overflow-hidden" : "min-w-0"}
-            data-mate-message-folded={folded ? "true" : "false"}
-            style={
-              folded ? { WebkitMaskImage: FOLD_FADE_MASK, maskImage: FOLD_FADE_MASK } : undefined
-            }
-          >
-            <ChatMarkdown cwd={markdownCwd} skills={skills} text={text} threadRef={threadRef} />
-          </div>
-          {folds ? (
-            // Show more stands 4 px into the bubble's foot: a ghost press carries its own room.
-            <div className="-ms-2 -mb-1 flex pt-1">
-              <Button
-                aria-expanded={expanded}
-                onClick={() => setExpanded((shown) => !shown)}
-                size="sm"
-                type="button"
-                variant="ghost"
-              >
-                {expanded ? "Show less" : "Show more"}
-              </Button>
-            </div>
-          ) : null}
-        </MessageBubble>
+      <div
+        className={folded ? "relative min-w-0 max-h-44 overflow-hidden" : "min-w-0"}
+        data-mate-message-folded={folded ? "true" : "false"}
+        style={folded ? { WebkitMaskImage: FOLD_FADE_MASK, maskImage: FOLD_FADE_MASK } : undefined}
+      >
+        <ChatMarkdown
+          cwd={markdownCwd}
+          skills={skills}
+          text={text}
+          threadRef={threadRef}
+          variant="answer"
+        />
       </div>
+      {folds ? (
+        // A quiet line on the words' edge, as a task's Brief is.
+        <Text className="flex min-w-0 pt-1" render={<div />} variant="remark">
+          <InlineButton
+            aria-expanded={expanded}
+            onClick={() => setExpanded((shown) => !shown)}
+            tone="muted"
+          >
+            {expanded ? "Show less" : "Show more"}
+            <ChevronDownIcon
+              aria-hidden="true"
+              className={expanded ? "ms-0.5 rotate-180" : "ms-0.5"}
+            />
+          </InlineButton>
+        </Text>
+      ) : null}
     </SpeakerTurn>
   );
 }
@@ -245,27 +242,6 @@ export function MateAnswerFrame({
         <div className="min-w-0">{children}</div>
       </div>
     </MessageBubble>
-  );
-}
-
-/**
- * The same words under the Mate's own name line, which already says to whom ("Opal → Fen"): the
- * bubble alone, in that Mate's edge, hugging what it says.
- */
-export function MateAnswerBubble({
-  to,
-  children,
-}: {
-  readonly to: MateMessageFrom;
-  readonly children: ReactNode;
-}) {
-  const look = useMateLook(to.projectId);
-  return (
-    <div className="flex min-w-0">
-      <MessageBubble data-zerops-surface="mate-answer" speaker="to-another-mate" tint={look.tint}>
-        {children}
-      </MessageBubble>
-    </div>
   );
 }
 
@@ -371,16 +347,13 @@ export function PanelMessageRow({
       surface="panel-message"
       to={ctx.speaker.name}
     >
-      <div className="flex min-w-0">
-        <MessageBubble speaker="other">
-          <ChatMarkdown
-            cwd={ctx.markdownCwd}
-            skills={ctx.skills}
-            text={row.text}
-            threadRef={ctx.threadRef ?? undefined}
-          />
-        </MessageBubble>
-      </div>
+      <ChatMarkdown
+        cwd={ctx.markdownCwd}
+        skills={ctx.skills}
+        text={row.text}
+        threadRef={ctx.threadRef ?? undefined}
+        variant="answer"
+      />
     </SpeakerTurn>
   );
 }

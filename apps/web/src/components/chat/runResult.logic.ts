@@ -847,6 +847,8 @@ const EFFORT_WORDS: Readonly<Record<ActivityKind, (count: number) => string>> = 
   "code-search": (count) => (count === 1 ? "1 code search" : `${count} code searches`),
   search: (count) => (count === 1 ? "1 web search" : `${count} web searches`),
   fetch: (count) => (count === 1 ? "1 page fetched" : `${count} pages fetched`),
+  browser: (count) =>
+    count === 1 ? "1 page checked in the browser" : `${count} pages checked in the browser`,
   workflow: () => "the workflow checked",
   guides: () => "the Zerops guides read",
   tool: (count) => (count === 1 ? "1 tool used" : `${count} tools used`),

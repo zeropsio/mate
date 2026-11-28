@@ -34,7 +34,6 @@ import { formatChatTimestampTooltip, formatDayAwareTimestamp } from "../../times
 import { TimelineRowActivityCtx, TimelineRowCtx } from "./timelineContext";
 import { TEXT_EDGE_OUT } from "./runTray";
 import { TaskQuestionCard } from "../zerops/MateTaskCard";
-import { MateAnswerBubble } from "../zerops/MateMessageRow";
 import type { ConversationTask } from "~/zerops/automatedMate.logic";
 import { taskQuestionOf } from "@t3tools/shared/taskQuestion";
 import { mateTaskSourceLabel, type TurnId } from "@t3tools/contracts";
@@ -566,13 +565,8 @@ function MateProse({
     <div className="min-w-0">
       <div ref={wordsRef}>
         {/* Its answer to another Mate's message went to that Mate: its name line says to whom
-            (`RunStatus.answerTo`), and its words are a bubble in that Mate's edge, as every word
-            between others is; only what it says to the person reading is the page's prose. */}
-        {message.mateAnswerTo === undefined ? (
-          words
-        ) : (
-          <MateAnswerBubble to={message.mateAnswerTo}>{words}</MateAnswerBubble>
-        )}
+            (`RunStatus.answerTo`), and its words read as any of its answers. */}
+        {words}
       </div>
       {showMeta ? (
         <div

@@ -2910,13 +2910,15 @@ export function deriveMessagesTimelineRows(input: {
   const cut = input.timelineEntries.find(
     (entry) => entry.kind === "work" && entry.entry.sourceActivityKind === HISTORY_CUT_KIND,
   );
-  // A message still waiting for its turn has no place in the story yet (`personStoryAt`): it
-  // stands under the working turn, after everything the turn drew, until its agent takes it. One a
-  // usage limit holds stays where it was sent, under the pause that holds it.
+  // A task's brief still waiting for its turn has no place in the story yet (`personStoryAt`): it
+  // stands under the working turn as the task next, after everything the turn drew, until its run
+  // takes it. The person's own waiting words stand where they were sent, above the working card, as
+  // the work they joined; and so does a brief a usage limit holds, under the pause that holds it.
   const waits = (entry: TimelineEntry): entry is MessageEntry =>
     entry.kind === "message" &&
     entry.message.queued === true &&
     entry.message.role === "user" &&
+    entry.message.task !== undefined &&
     input.limit?.kind !== "limited";
   const waiting = input.timelineEntries.filter(waits);
   const entries = input.timelineEntries.filter((entry) => entry !== cut && !waits(entry));

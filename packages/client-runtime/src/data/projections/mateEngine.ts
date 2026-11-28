@@ -16,6 +16,7 @@ import {
   MessageId,
   PROVIDER_DISPLAY_NAMES,
   isRefusedAttempt,
+  queuedBehind,
   STEP_ITEM_KINDS,
   TurnId,
   WORK_ALIVE,
@@ -194,14 +195,18 @@ const namedAsMenu = <
 type NeverStarted = (runId: string | null) => boolean;
 
 /**
- * Where a person's message enters the conversation's story: when its agent took it. A message
- * steered into a run, or taken as it was sent, stands where it was sent; one that waited behind a
- * run stands where its own run took it, under that run's answer; one still waiting has no place
- * yet (null), and the conversation draws it under the working turn until it is taken.
+ * Where a person's message enters the conversation's story. The person's own words stand where
+ * they were sent, steered into a run or waiting behind it: part of the work going on, above its
+ * card and a line in it, for every agent (the owner, 2026-10-13, again 2026-11-28: "the original
+ * intention was fine"). A task's brief is another task and never joins a turn under way: it stands
+ * where its own run took it, under the turn before's answer; still waiting, it has no place yet
+ * (null), and the conversation draws it under the working turn as the task next.
  */
 export function personStoryAt(
-  item: Pick<Extract<Item, { kind: "person" }>, "at" | "delivery">,
+  item: Pick<Extract<Item, { kind: "person" }>, "at" | "delivery" | "taskId" | "taskMessage">,
 ): number | null {
+  const brief = item.taskId !== undefined && item.taskMessage === undefined;
+  if (!brief) return item.at;
   if (item.delivery.state === "queued") return null;
   const taken = item.delivery.at;
   return taken === null || taken < item.at ? item.at : taken;
@@ -1102,8 +1107,20 @@ function cardsOf(read: ProjectionReads, conversationKey: string, header?: Conver
   // anything goes on as it worked, on its card.
   //
   // A person's message sent while a run worked, on a driver that takes it only after its turn (and
-  // so queued as the next run), is a turn of its own where the agent took it (`personStoryAt`):
-  // never a line above the working card's answer, which it did not reach.
+  // so queued as the next run), is part of that work as a steered one is: it stands above the
+  // working card, a line of it, and its run goes on in that card (the owner, 2026-10-13: the same
+  // for every agent and every message). A task's brief is not: it is a turn of its own where its
+  // run took it (`personStoryAt`).
+  const briefRuns = new Set(
+    valuesOf(read, "mateEngineItem", "engineItemsIn", conversationKey).flatMap((item) =>
+      item.kind === "person" &&
+      item.runId !== null &&
+      item.taskId !== undefined &&
+      item.taskMessage === undefined
+        ? [item.runId as string]
+        : [],
+    ),
+  );
   const roots = new Map<string, RunRecord>();
   const answered = new Set<string>();
   for (const run of every) {
@@ -1112,8 +1129,17 @@ function cardsOf(read: ProjectionReads, conversationKey: string, header?: Conver
       roots.set(run.id, joined ?? run);
       continue;
     }
+    const behind =
+      run.joins === null && run.trigger.kind === "person" && !briefRuns.has(run.id)
+        ? queuedBehind(runs, run)
+        : undefined;
     const joined = run.joins === null ? undefined : roots.get(run.joins);
-    const root = joined === undefined || answered.has(joined.id) ? run : joined;
+    const root =
+      behind !== undefined
+        ? (roots.get(behind.id) ?? behind)
+        : joined === undefined || answered.has(joined.id)
+          ? run
+          : joined;
     roots.set(run.id, root);
     if (run.summary.answerItemId !== null) answered.add(root.id);
   }

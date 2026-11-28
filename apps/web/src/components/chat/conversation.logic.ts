@@ -1367,6 +1367,7 @@ type ActivityAction =
 /** What a run's calls did, by kind: the effort its worked line counts. */
 export type ActivityKind =
   | Exclude<ActivityAction, "other">
+  | "browser"
   | "workflow"
   | "guides"
   | "tool"
@@ -1375,6 +1376,8 @@ export type ActivityKind =
 /** One fixed order, so the effort's words never reorder. */
 export const ACTIVITY_ORDER: ReadonlyArray<ActivityKind> = [
   "edit",
+  // What the Mate checked in the browser is how it knows its work shows: said before its commands.
+  "browser",
   "command",
   "read",
   "look",
@@ -1434,6 +1437,7 @@ function activityAction(entry: WorkLogEntry): ActivityAction {
 
 /** Zerops tools with no card of their own, counted by what they did. */
 export const ZEROPS_TOOL_KIND: Readonly<Record<string, ActivityKind>> = {
+  zerops_browser: "browser",
   zerops_workflow: "workflow",
   zerops_knowledge: "guides",
 };
