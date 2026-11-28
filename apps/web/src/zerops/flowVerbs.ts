@@ -16,15 +16,36 @@ import {
   hqRefusalWords,
   type AppDeployRollout,
 } from "@t3tools/client-runtime/zerops/hq";
+import { standingRow } from "@t3tools/client-runtime/zerops/standingTable";
 import type { ChangeLink, ChangeState, HqMergeAsk } from "@t3tools/shared/hqChanges";
 import type { HqDeployAnswer } from "@t3tools/shared/hqDeploys";
 import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
+import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 import { useCallback, useContext, useMemo, useSyncExternalStore } from "react";
 
 import { useAccountOperations, type AccountOperations } from "./accountOperations";
 import { recordChangePress } from "./changeActs";
 import type { ZeropsProjectFlow } from "./projectFlows";
+import type { ReviewTarget } from "./review";
 import { useAccountDataOptional } from "./ZeropsAccountData";
+
+export type ChangeVerb = "draft" | "add";
+type ChangeOffer = Pick<HqNavigationChange, "repo" | "number" | "standing" | "may" | "asks">;
+
+/** Chat references open the offered review. The sheet owns its pinned write presses. */
+export function changeReviewTarget(
+  groupId: string,
+  change: ChangeOffer | undefined,
+  verb?: ChangeVerb,
+): Extract<ReviewTarget, { kind: "change" }> | undefined {
+  const row = standingRow(change);
+  if (change === undefined || row === undefined || row.presses.length === 0) return undefined;
+  if (verb === "draft" && change.standing?.draft == null) return undefined;
+  if (verb === "add" && !row.presses.includes("accept") && !row.presses.includes("merge")) {
+    return undefined;
+  }
+  return { kind: "change", groupId, repository: change.repo, number: change.number };
+}
 
 /**
  * How a verb went, for the surface it was pressed on: the review stays open and says what

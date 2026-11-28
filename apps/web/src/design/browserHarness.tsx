@@ -85,9 +85,10 @@ const YOUR_APP = {
     [
       "nextstorestage",
       {
+        phraseKey: "preview-version" as const,
         title: "Show how many people signed the guestbook",
         at: "2026-11-27T08:15:00Z",
-        version: "1a2b3c4",
+        version: 3,
       },
     ],
   ]),

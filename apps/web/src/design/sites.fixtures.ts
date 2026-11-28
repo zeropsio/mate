@@ -1,6 +1,8 @@
 import type { ZeropsPublicRoute } from "@t3tools/client-runtime/zerops";
 import type { RunningLine } from "@t3tools/client-runtime/zerops/activity/runningNow";
 import { EnvironmentId, ZeropsUserId, type ZeropsStateEnvelope } from "@t3tools/contracts";
+import type { HqPreview } from "@t3tools/shared/hqChanges";
+import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 import type { ComponentProps } from "react";
 
 import type {
@@ -130,8 +132,33 @@ const VERSION_MATE = mate("sprig", "Elli", ["olive", "clover"], {
   pools: ["apppool"],
 });
 const VERSION_ENVIRONMENT = EnvironmentId.make("env-sprig-elli");
-export const VERSION_COMMIT = "abc1234000000000000000000000000000000000";
 const VERSION_AT = "2026-11-28T08:15:00.000Z";
+const SITE_PREVIEW = {
+  kind: "version",
+  repo: "apppool",
+  part: "appstage",
+  number: 7,
+  version: 3,
+} satisfies HqPreview;
+const SITE_CHANGE = {
+  repo: SITE_PREVIEW.repo,
+  number: SITE_PREVIEW.number,
+  mateProjectId: VERSION_MATE.candidate.project.id,
+  title: "Colours",
+  state: "open",
+  hasHead: true,
+  ready: true,
+  updatedAt: VERSION_AT,
+  standing: { draft: null, change: { kind: "mergeable" } },
+  may: ["review"],
+  asks: false,
+  acceptedVersion: {
+    number: SITE_PREVIEW.version,
+    head: "a".repeat(40),
+    title: "Colours",
+    acceptedAt: VERSION_AT,
+  },
+} satisfies HqNavigationChange;
 
 const envelope = {
   phase: "idle",
@@ -154,12 +181,11 @@ const envelope = {
       hostname: "appstage",
       typeVersion: "bun@1.3",
       runtimeClass: "dynamic",
-      version: { id: "sprig-version", commit: VERSION_COMMIT, at: VERSION_AT },
     },
   ],
 } satisfies ZeropsStateEnvelope;
 
-// The Mate's copy feed carries the stage version. HQ's detail names the matching merged change.
+// The copy feed pairs the workspace and stage. HQ reports the version on that stage.
 const copyId = encodeURIComponent(JSON.stringify([VERSION_ENVIRONMENT, {}]));
 const VERSION_FIXTURE = fixture(
   "sprig",
@@ -167,7 +193,6 @@ const VERSION_FIXTURE = fixture(
   { mates: [VERSION_MATE] },
   {
     atomSeeds: {
-      appChanges: { sprig: [] },
       mates: new Map([
         [
           VERSION_ENVIRONMENT,
@@ -208,39 +233,45 @@ const VERSION_FIXTURE = fixture(
         },
         {
           kind: "baseline-commit",
-          scope: "hq:sites-fixture:hq-app-detail:sprig",
+          scope: "hq:sites-fixture:hq-apps",
           generation: 0,
           via: "hq-stream",
-          members: ["sprig/changes"],
+          members: ["sprig"],
           rows: [
             {
-              family: "hqAppDetail",
-              id: "sprig/changes",
+              family: "hqApp",
+              id: "sprig",
               value: {
-                kind: "changes",
-                value: [
-                  {
-                    appId: "sprig",
-                    repo: "apppool",
-                    number: 1,
-                    mateProjectId: envelope.project.id,
-                    branch: "colours",
-                    title: "Colours",
-                    body: "",
-                    state: "merged",
-                    head: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-                    mergedSha: VERSION_COMMIT,
-                    landedHead: null,
-                    openedAt: VERSION_AT,
-                    mergedAt: VERSION_AT,
-                    closedAt: VERSION_AT,
-                    updatedAt: VERSION_AT,
-                    mergeability: "unknown",
-                    behind: false,
-                    ready: true,
-                    comments: 0,
-                  },
-                ],
+                id: "sprig",
+                name: "Sprig",
+                projectIds: [envelope.project.id],
+                changes: [SITE_CHANGE],
+              },
+              revision: { kind: "hq", incarnation: "fixture", revision: 1 },
+            },
+          ],
+        },
+        {
+          kind: "baseline-commit",
+          scope: "hq:sites-fixture:hq-placements",
+          generation: 0,
+          via: "hq-stream",
+          members: [envelope.project.id],
+          rows: [
+            {
+              family: "placement",
+              id: envelope.project.id,
+              value: {
+                projectId: envelope.project.id,
+                name: VERSION_MATE.name,
+                appId: "sprig",
+                kind: "mate",
+                mate: {
+                  madeBy: null,
+                  standupRequestedBy: null,
+                  bornAt: VERSION_AT,
+                  preview: [SITE_PREVIEW],
+                },
               },
               revision: { kind: "hq", incarnation: "fixture", revision: 1 },
             },
