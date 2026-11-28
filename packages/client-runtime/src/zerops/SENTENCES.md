@@ -160,7 +160,6 @@ next: ZV227
 - ZV194 — An addition's unanswered take becomes unavailable only after its deadline; breaks: an expired build still looks active.
 - ZV195 — A stopped addition's retained result does not claim that an open draft is still being added; breaks: a person cannot add it again.
 - ZV196 — A change read from navigation alone carries its addition result and given-up decision into its row; breaks: a failed addition without a GitHub pull request reads as running
-- ZV197 — The Git tab shows the same addition state as the change, including an expired take and a stopped draft; breaks: Git says ready while the addition needs attention.
 - ZV198 — A project's flow reads an addition's take at its caller's clock; breaks: an expired take keeps looking active without a new event
 - ZV200 — A change offers Open draft only for a held copy of its branch and repository, regardless of its last server observation; breaks: a review opens another change's copy.
 - ZV212 — A held copy remains openable when parked, unmounted or unverified; breaks: a person cannot ask zcp to open a held copy that needs its answer.

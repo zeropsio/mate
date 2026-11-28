@@ -1,4 +1,3 @@
-import { useNowMs } from "~/zerops/useNowMs";
 /**
  * The Code page, connected: where the Mate's work is — two sources joined where the person
  * already is — above what changed in its code (`CodeChanges`).
@@ -41,7 +40,7 @@ import {
   NO_REPOSITORY_LINE,
   threadCheckoutHostnames,
   type CheckoutLease,
-  type ChangeStandingRead,
+  flowStandingLine,
   type FlowPullRequest,
   type GitBlock,
   type GitChangedFile,
@@ -216,8 +215,6 @@ export interface ZeropsGitTabProps {
    * production"); `undefined` where they cannot say.
    */
   readonly landedWords?: ((change: FlowPullRequest) => string | undefined) | undefined;
-  /** Where an open change stands for the person looking (`useChangeStandingOf`, by the application). */
-  readonly standingOf?: ((change: FlowPullRequest) => ChangeStandingRead) | undefined;
   /** Each repository's state on GitHub, by its name at HQ, where HQ lists it. */
   readonly github?: ((repository: string) => RepoState | undefined) | undefined;
   /** Opens the dialog that connects a repository to GitHub, where this person may. */
@@ -291,7 +288,6 @@ function KnownGitTab({
   /** What the tab says while it lists no repository (`gitEmptyLine`). */
   readonly emptyLine: string;
 }) {
-  const nowMs = useNowMs();
   const environmentId = props.threadRef?.environmentId;
   const [checkouts, setCheckouts] = useState<ReadonlyMap<string, GitCheckoutState>>(new Map());
   const [generation, setGeneration] = useState(0);
@@ -318,7 +314,7 @@ function KnownGitTab({
     generation,
   });
 
-  const { github, landedWords, standingOf } = props;
+  const { github, landedWords } = props;
   const rows = useMemo(
     () =>
       repositories.map((repository) => {
@@ -326,8 +322,9 @@ function KnownGitTab({
           props.changes === undefined
             ? undefined
             : mateChangeIn(props.changes, props.mateProjectId, repository, leases);
+        const standing = change === undefined ? undefined : flowStandingLine(change);
         const block = gitBlock({
-          now: nowMs,
+          standing,
           checkout: checkouts.get(repository) ?? {
             repository,
             read: false,
@@ -361,9 +358,8 @@ function KnownGitTab({
               : {
                   pull: change,
                   landedWords: change.merged ? landedWords?.(change) : undefined,
-                  standing: change.merged ? undefined : standingOf?.(change),
+                  standing,
                 },
-            nowMs,
           ),
           github: github?.(block.hqRepository),
           checking: remotes.get(repository)?.checking,
@@ -371,12 +367,10 @@ function KnownGitTab({
       }),
     [
       checkouts,
-      nowMs,
       leases,
       props.changes,
       github,
       landedWords,
-      standingOf,
       props.declarations,
       props.mateName,
       props.mateProjectId,
