@@ -65,6 +65,9 @@ export interface RunWriter {
       readonly step?: string;
       readonly words?: string;
       readonly state?: "running" | "done" | "failed";
+      /** What its row shows and a `zerops_*` call's result, as the engine records them. */
+      readonly shows?: Readonly<Record<string, unknown>>;
+      readonly result?: { readonly toolName: string; readonly resultText: string };
     },
   ): void;
   /** Several calls one after another, every `every` minutes from `at`. */
@@ -186,6 +189,8 @@ export class ConversationWriter {
             words: fields.words ?? "Ran command",
             state,
             endedAt: state === "running" ? null : ms(at) + 4_000,
+            ...(fields.shows === undefined ? {} : { shows: fields.shows }),
+            ...(fields.result === undefined ? {} : { result: fields.result }),
           } as Item,
           "item",
         );

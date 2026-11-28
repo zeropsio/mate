@@ -880,6 +880,88 @@ function wordlessEvents(): ConversationMoment {
   return moment("m24", "24 · Engine events with no words", HANA, c);
 }
 
+/**
+ * Two live findings on a crew test bed, 28 Nov: a Board brief queued behind a running turn (drawn
+ * twice, neither copy naming its task), and HQ refusing a change open that showed only in the work.
+ */
+function boardBriefQueued(): ConversationMoment {
+  const c = new ConversationWriter("conv-opal-board");
+  const board = (title: string) => ({ kind: "board", putBy: "user-ada", title }) as never;
+  c.run(
+    20,
+    { from: 0.1, to: null, principal: { kind: "task", taskId: "task-7" } as never },
+    (r) => {
+      r.person(
+        "Show each guestbook entry's date as a short relative time, with the full date on hover. […]",
+        {
+          at: 0,
+          delivered: 0.1,
+          task: board("Guestbook: show each entry's date as a short relative time"),
+          taskAsk:
+            "Show each guestbook entry's date as a short relative time, with the full date on hover.",
+        },
+      );
+      r.note("I'm reading how the guestbook renders each entry's date first.", 0.5, {
+        answer: false,
+      });
+      r.calls(0.6, 6, 0.3);
+    },
+  );
+  c.run(
+    21,
+    {
+      from: 0,
+      to: null,
+      queuedAt: 2.5,
+      state: "queued",
+      principal: { kind: "task", taskId: "task-8" } as never,
+    },
+    (r) => {
+      r.person("Keep entries to 500 characters, with a live counter under the field. […]", {
+        at: 2.5,
+        delivery: "queued",
+        task: board("Keep entries to 500 characters, with a live counter under the field"),
+        taskAsk: "Keep entries to 500 characters, with a live counter under the field.",
+      });
+    },
+  );
+  return moment("f-brief", "Finding · a Board brief waiting behind a turn", OPAL, c);
+}
+
+function changeOpenRefused(): ConversationMoment {
+  const c = new ConversationWriter("conv-opal-refused");
+  const refusal =
+    'Nothing was opened for "relative-dates": this Mate already holds, in "appdev", as many open changes as HQ keeps a Mate there: #7, #8, #9, #10, #11.';
+  c.run(30, { from: 0.1, to: 6.2 }, (r) => {
+    r.person("ship the relative dates as a change", { at: 0 });
+    r.calls(0.3, 8, 0.5);
+    r.call(5.6, {
+      step: "mcp",
+      tool: "zerops_workflow",
+      server: "zerops",
+      words: "MCP tool call",
+      state: "failed",
+      shows: {
+        toolName: "mcp__zerops__zerops_workflow",
+        input: {
+          action: "open-change",
+          branch: "relative-dates",
+          title: "Relative dates on guestbook entries",
+        },
+      },
+      result: {
+        toolName: "zerops_workflow",
+        resultText: JSON.stringify({ code: "PREREQUISITE_MISSING", error: refusal }),
+      },
+    });
+    r.note(
+      'The relative dates are done on my preview: each entry reads "3 min ago", and hovering shows the full date.',
+      6.1,
+    );
+  });
+  return moment("f-refused", "Finding · HQ refused a change open", OPAL, c);
+}
+
 export const CONVERSATION_MOMENTS: ReadonlyArray<ConversationMoment> = [
   mateToMateFia(),
   mateToMateOpal(),
@@ -898,4 +980,6 @@ export const CONVERSATION_MOMENTS: ReadonlyArray<ConversationMoment> = [
   chiefProposalPath(),
   wakeChain(),
   wordlessEvents(),
+  boardBriefQueued(),
+  changeOpenRefused(),
 ];

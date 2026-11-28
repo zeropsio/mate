@@ -37,6 +37,8 @@ import {
 } from "~/session-logic";
 import { deriveZeropsThreadModel } from "~/state/zerops";
 import { InventoryContext, type Inventory } from "~/zerops/inventoryContext";
+import { ZeropsSessionContext } from "~/zerops/sessionContext";
+import type { ZeropsSessionValue } from "~/zerops/ZeropsSessionProvider";
 import { zeropsMatesAtom } from "~/zerops/useZeropsMates";
 import { ZeropsDataContext, type ZeropsDataContextValue } from "~/zerops/zeropsDataContext";
 import "../index.css";
@@ -230,6 +232,12 @@ function Page() {
   );
 }
 
+/** The signed-in viewer a task's card reads; nothing more of an account. */
+const VIEWER = {
+  user: { id: "user-ada" },
+  activeOrganization: null,
+} as unknown as ZeropsSessionValue;
+
 /** The markdown's commands ask the account's grant what they may do: stand-ins that answer nothing. */
 function Standins({ children }: { readonly children: ReactNode }) {
   const inventory: Inventory = {
@@ -252,9 +260,11 @@ function Standins({ children }: { readonly children: ReactNode }) {
     },
   };
   return (
-    <ZeropsDataContext value={data}>
-      <InventoryContext value={inventory}>{children}</InventoryContext>
-    </ZeropsDataContext>
+    <ZeropsSessionContext.Provider value={VIEWER}>
+      <ZeropsDataContext value={data}>
+        <InventoryContext value={inventory}>{children}</InventoryContext>
+      </ZeropsDataContext>
+    </ZeropsSessionContext.Provider>
   );
 }
 
