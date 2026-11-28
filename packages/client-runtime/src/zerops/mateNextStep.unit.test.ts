@@ -82,10 +82,11 @@ it("ZV+5: The composer shows HQ's visible standing for each change and clears th
     if (hq?.tone === "none") {
       expect(strip, change.title).toBeUndefined();
     } else {
+      const mayDecide = hq?.presses.includes("merge") || hq?.presses.includes("ask");
       expect(
-        strip?.rows.map((row) => [row.number, row.phraseKey]),
+        strip?.rows.map((row) => [row.number, row.phraseKey, row.button]),
         change.title,
-      ).toEqual([[change.number, hq?.phraseKey]]);
+      ).toEqual([[change.number, hq?.phraseKey, change.asks || mayDecide ? "Review" : "View"]]);
       expect(strip?.asking.length, change.title).toBe(Number(change.asks));
       expect(strip?.reviewAll, change.title).toBe(false);
     }

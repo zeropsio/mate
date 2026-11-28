@@ -87,8 +87,9 @@ const MAKER_CUT =
   "[mask-image:radial-gradient(circle_8px_at_18px_18px,transparent_7.5px,currentColor_8px)]";
 
 /** The header's pill: Review and Release, one door per half (\`ProjectReviewTags\`). */
-const TAGS =
-  "inline-flex h-7 flex-none items-center overflow-hidden rounded-full bg-primary text-primary-foreground has-[>[data-quiet]:only-child]:bg-card has-[>[data-quiet]:only-child]:text-muted-foreground has-[>[data-quiet]:only-child]:inset-ring-1 has-[>[data-quiet]:only-child]:inset-ring-border";
+const TAGS_FRAME = "inline-flex h-7 flex-none items-center overflow-hidden rounded-full";
+const QUIET_TAGS = `${TAGS_FRAME} bg-card text-muted-foreground inset-ring-1 inset-ring-border`;
+const TAGS = `${TAGS_FRAME} bg-primary text-primary-foreground has-[>[data-quiet]:only-child]:bg-card has-[>[data-quiet]:only-child]:text-muted-foreground has-[>[data-quiet]:only-child]:inset-ring-1 has-[>[data-quiet]:only-child]:inset-ring-border`;
 
 /**
  * A half's press (the kit's bare Button), or its unseen stand-in's seat: it holds the tag and
@@ -241,9 +242,15 @@ export function HeaderReviewDoor({
   readonly release?: ReleaseWaiting | undefined;
 }): ReactNode {
   if (review === undefined && release === undefined) return null;
+  const quiet = (review?.quiet ?? true) && (release === undefined || release.quiet === true);
   return (
     <span className="ms-3 me-3.5 inline-flex flex-none items-center" data-chat-header-review="">
-      <span className={TAGS} onClick={stopPress} onKeyDown={stopKeys} onPointerDown={stopPress}>
+      <span
+        className={quiet ? QUIET_TAGS : TAGS}
+        onClick={stopPress}
+        onKeyDown={stopKeys}
+        onPointerDown={stopPress}
+      >
         {review === undefined ? null : <MateReviewTag groupId={groupId} review={review} />}
         {release === undefined ? null : (
           <ReleaseTag groupId={groupId} phase="rest" release={release} />
@@ -263,6 +270,7 @@ function MateReviewTag({
   const openReview = useOpenReview();
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
+  const openingReview = useRef(false);
   const target = (row: MateHeaderReview["rows"][number]) => ({
     kind: "change" as const,
     groupId,
@@ -295,12 +303,27 @@ function MateReviewTag({
   );
   if (!several) return press;
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover
+      open={open}
+      onOpenChange={(next) => {
+        if (next) openingReview.current = false;
+        setOpen(next);
+      }}
+    >
       <PopoverTrigger render={press} />
-      <PopoverPopup align="end" aria-label={review.label} padding="compact" width="xl">
+      <PopoverPopup
+        align="start"
+        aria-label={review.label}
+        collisionAvoidance={{ side: "flip", align: "shift", fallbackAxisSide: "none" }}
+        data-zerops-surface="sidebar-project-changes"
+        finalFocus={() => !openingReview.current}
+        padding="compact"
+        width="xl"
+      >
         <MateStandingList
           rows={review.rows}
           onOpen={(row, from) => {
+            openingReview.current = true;
             setOpen(false);
             openReview(target(row), { from: button.current ?? from });
           }}
