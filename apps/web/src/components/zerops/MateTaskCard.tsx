@@ -35,7 +35,12 @@ import {
   type ConversationTask,
 } from "~/zerops/automatedMate.logic";
 import { spentWords, type TaskSession } from "~/zerops/taskSession.logic";
-import { type TaskTone, workedWords } from "~/zerops/taskStatus";
+import {
+  TASK_STATUS_WORDS,
+  type TaskStatus,
+  type TaskTone,
+  workedWords,
+} from "~/zerops/taskStatus";
 import { useMateAppId, useTaskSession } from "~/zerops/useTaskSession";
 import { useOpenTaskConversation } from "~/zerops/useBoardTasks";
 import { useZeropsCandidates } from "~/zerops/useZeropsCandidates";
@@ -61,6 +66,7 @@ import { cn } from "~/lib/utils";
 
 import { GitHubIcon } from "../Icons";
 import { Badge, type BadgeTone } from "../ui/badge";
+import { Dot } from "../ui/dot";
 import { Button, InlineButton } from "../ui/button";
 import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "../ui/menu";
 import { Separator } from "../ui/separator";
@@ -566,6 +572,49 @@ export function TaskChapterView({
       </div>
       <Separator />
     </article>
+  );
+}
+
+/**
+ * Where a task's chapter ends when the task does: a line saying how it ended ("Merged · the task
+ * is done"), its mark in the tone of how. Nothing while the task is live or where it stands is not
+ * read yet: a chapter then runs on to the next task's heading. The timeline places it after the
+ * chapter's last row.
+ */
+export function TaskChapterEnd({
+  task,
+  taskId,
+  environmentId,
+  conversationId,
+}: {
+  readonly task: MateTaskSource;
+  readonly taskId: string | null;
+  readonly environmentId: EnvironmentId;
+  readonly conversationId: string;
+}) {
+  const { session } = useTaskActs({ source: task, taskId }, environmentId, conversationId);
+  const { status } = session;
+  if (status === null || laneOf(status) !== "done") return null;
+  return <TaskChapterEndView status={status} />;
+}
+
+/** The chapter's end line for a task that ended (a status of the Board's done lane). */
+export function TaskChapterEndView({ status }: { readonly status: TaskStatus }) {
+  const ended = status === "failed" || status === "stopped" || status === "closed";
+  return (
+    <Text
+      className="flex min-h-7 min-w-0 items-center gap-2"
+      render={<div />}
+      variant="remark"
+      data-zerops-surface="mate-task-chapter-end"
+    >
+      <Dot tone={status === "failed" ? "danger" : ended ? "neutral" : "success"} />
+      <span className="min-w-0 truncate">
+        {status === "done"
+          ? "The task is done"
+          : `${TASK_STATUS_WORDS[status]} · the task ${ended ? "ended" : "is done"}`}
+      </span>
+    </Text>
   );
 }
 
