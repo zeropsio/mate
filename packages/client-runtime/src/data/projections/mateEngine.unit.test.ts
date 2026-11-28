@@ -22,6 +22,7 @@ import {
   engineStopTarget,
   engineThread,
   overlayEngineShell,
+  personStoryAt,
 } from "./mateEngine.ts";
 const ENV = "env-ada";
 const key: EngineConversationKey = { environmentId: ENV, conversationId: "thread-ada" };
@@ -192,7 +193,7 @@ it("PJ74: Stop on a card that a continuing run shares ends the run that works", 
   expect(engineStopTarget(readsOfState(state), key, "thread-ada/r/9")).toBe("thread-ada/r/9");
 });
 
-// witness: packages/client-runtime/src/data/projections/mateEngine.ts | const active = runs.find((run) => run.id === activeId); → const active = runs.findLast((run) => run.state !== "ended");
+// witness: packages/client-runtime/src/data/projections/mateEngine.ts | const active = compacting ? null : activeRun; → const active = compacting ? null : (runs.findLast((run) => run.state !== "ended") ?? activeRun);
 it("PJ107: A message queued behind a working run leaves the working run the turn Stop ends; breaks: Stop withdraws the queued message while the work it should stop goes on", () => {
   const working = engineRun("thread-ada", 1, { state: "running", end: null, endedAt: null });
   const state = held({
@@ -321,4 +322,19 @@ it("PJ162: A crewmate's conversation names the person who cleared it on that lin
       ?.activities.filter((activity) => activity.kind === "crew.seam")
       .map((activity) => (activity.payload as { readonly by?: string }).by ?? null),
   ).toEqual(["user-ada", null]);
+});
+
+// witness: packages/client-runtime/src/data/projections/mateEngine.ts | return taken === null || taken < item.at ? item.at : taken; → return item.at;
+it("PJ+1: A person's message stands in the story where its agent took it: one that waited behind a run under that run's end, one steered or taken at once where it was sent, one still waiting nowhere yet; breaks: a message queued behind a run is drawn above that run's answer", () => {
+  const sent = 1_000;
+  const cases = [
+    { delivery: { state: "delivered", at: 9_000 }, storyAt: 9_000 },
+    { delivery: { state: "steered", at: sent }, storyAt: sent },
+    { delivery: { state: "delivered", at: sent + 4 }, storyAt: sent + 4 },
+    { delivery: { state: "queued", at: null }, storyAt: null },
+    { delivery: { state: "unknown", at: null }, storyAt: sent },
+  ] as const;
+  for (const { delivery, storyAt } of cases) {
+    expect(personStoryAt({ at: sent, delivery })).toBe(storyAt);
+  }
 });

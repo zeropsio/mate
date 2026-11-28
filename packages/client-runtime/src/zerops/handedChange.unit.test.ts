@@ -1,5 +1,5 @@
 import { expect, it } from "vite-plus/test";
-import { changesLeftIn, handedChangeOfCall } from "./model/handedChange.ts";
+import { changesLeftIn, handedChangeOfCall, refusedChangeOfCall } from "./model/handedChange.ts";
 import type { ZeropsCallStatus, ZeropsTimelineEntry } from "./model/types.ts";
 
 const answer = (pullRequest: unknown, repo = "site") =>
@@ -69,4 +69,26 @@ it("ZV219: A conversation's own changes are each one its runs pushed or a finish
       callEntry("c", "close-change", "completed", answer(7, "api")),
     ]),
   ]).toEqual(["site#7"]);
+});
+
+// witness: packages/client-runtime/src/zerops/model/handedChange.ts | return typeof error === "string" && error.trim() !== "" ? error.trim() : null; → return null;
+it("ZV+1: A change HQ refused to open or describe is said in HQ's own words, and a change that opened, or any other call, says none; breaks: a refused change open stands only inside the Mate's work while its reply never mentions it", () => {
+  const refusal =
+    'Nothing was opened for "costlocker": this Mate already holds, in "botdev", as many open changes as HQ keeps a Mate there: #37, #39, #40, #41, #42.';
+  const call = (fields: Partial<Parameters<typeof refusedChangeOfCall>[0]>) =>
+    refusedChangeOfCall({
+      toolName: "zerops_workflow",
+      input: { action: "open-change", branch: "costlocker" },
+      completed: false,
+      resultText: JSON.stringify({ code: "PREREQUISITE_MISSING", error: refusal }),
+      ...fields,
+    });
+  expect([
+    call({}),
+    call({ input: { action: "describe-change" } }),
+    call({ completed: true, resultText: answer(72) }),
+    call({ input: { action: "close-change" } }),
+    call({ toolName: "zerops_deploy" }),
+    call({ resultText: "validating arguments: closeMode has type string" }),
+  ]).toEqual([refusal, refusal, null, null, null, null]);
 });

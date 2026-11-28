@@ -18,6 +18,7 @@ import {
   isEnvironmentSecretAsk,
 } from "./classify.ts";
 import { compareAnchors } from "./order.ts";
+import { refusedChangeOfCall } from "./handedChange.ts";
 import { ORG_TOOL_PREFIX, readZeropsProposal } from "./proposal.ts";
 import type {
   ZeropsCall,
@@ -155,6 +156,21 @@ function determineKind(call: ZeropsCall): ZeropsOperationKind {
   return "error";
 }
 
+/** A failed call's refused change, in HQ's words, where HQ refused one. */
+function changeRefusedOf(
+  kind: ZeropsOperationKind,
+  call: ZeropsCall,
+): { readonly changeRefused?: string } {
+  if (kind !== "error") return {};
+  const refused = refusedChangeOfCall({
+    toolName: call.toolName,
+    input: call.input,
+    completed: call.status === "completed",
+    resultText: call.resultText,
+  });
+  return refused === null ? {} : { changeRefused: refused };
+}
+
 function anchorOf(call: ZeropsCall): { anchorAt: string; anchorActivityId: string } {
   return { anchorAt: call.startedAt, anchorActivityId: call.anchorActivityId };
 }
@@ -227,6 +243,7 @@ function buildStandaloneOperation(
     voiceSource: fields.voiceSource,
     statusWord: fields.statusWord,
     ...(fields.closing !== undefined ? { closing: fields.closing } : {}),
+    ...changeRefusedOf(kind, call),
     steps: fields.steps,
     links: fields.links,
     callIds: [call.id],

@@ -43,6 +43,37 @@ export function handedChangeOfCall(call: {
   return change === null ? null : { repository: change.repo, number: change.number };
 }
 
+/**
+ * Why HQ refused the change a `zerops_workflow` open-change or describe-change call asked for, in
+ * HQ's own words (zcp's answer's `error`); none for a call that went through, any other call, or
+ * an answer that names no reason.
+ */
+export function refusedChangeOfCall(call: {
+  readonly toolName: string;
+  readonly input: Readonly<Record<string, unknown>> | undefined;
+  readonly completed: boolean;
+  readonly resultText: string | undefined;
+}): string | null {
+  const action = call.input?.action;
+  if (
+    call.toolName !== CHANGE_TOOL ||
+    call.completed ||
+    typeof action !== "string" ||
+    !HANDOVER_ACTIONS.has(action) ||
+    call.resultText === undefined
+  )
+    return null;
+  let answer: unknown;
+  try {
+    answer = JSON.parse(call.resultText);
+  } catch {
+    return null;
+  }
+  if (typeof answer !== "object" || answer === null || Array.isArray(answer)) return null;
+  const error = (answer as { readonly error?: unknown }).error;
+  return typeof error === "string" && error.trim() !== "" ? error.trim() : null;
+}
+
 const NO_CHANGES: ReadonlySet<string> = new Set();
 
 /**
