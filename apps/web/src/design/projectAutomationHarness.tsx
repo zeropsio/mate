@@ -346,6 +346,8 @@ function board(
     readonly mates?: ReadonlyArray<BoardMate>;
     /** Tasks Mara took whose conversation did not open. */
     readonly stranded?: ReadonlyArray<string>;
+    /** Tasks Mara took whose brief waits in her Mate's main conversation behind its turn. */
+    readonly queued?: ReadonlyArray<string>;
   } = {},
 ): BoardView {
   return {
@@ -358,6 +360,10 @@ function board(
         viewerId: ME,
         personName: (userId) => PEOPLE[userId],
         mateName: (projectId) => OWN_MATES[projectId]?.name,
+        takenConversation: (taskId) =>
+          more.queued?.includes(taskId) === true
+            ? { environmentId: "env-lark", conversationId: "c-main", queued: true }
+            : undefined,
       }),
     },
     spend: `${spend} this month`,
@@ -1212,6 +1218,20 @@ const PAGE_STATES: ReadonlyArray<{
       />
     ),
   })),
+  {
+    id: "page-taken-next",
+    title:
+      "The Board's page, a task you took while your Mate is on another: Next, its brief queued",
+    view: (
+      <BoardPageAt
+        admin={ADMIN}
+        open={REPOT.id}
+        pool={BUSY_POOL}
+        view={board(BOARD_TASKS, "$9.12 of $50", { live: BOARD_LIVE, queued: [REPOT.id] })}
+        workingOf={working(SOL)}
+      />
+    ),
+  },
   {
     id: "page-asks",
     title: "The Board's page, a question put on the Board itself: answered in its panel",

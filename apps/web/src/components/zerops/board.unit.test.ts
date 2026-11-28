@@ -469,7 +469,7 @@ it("MN158: Open its conversation for a task a person took opens at the task's ca
 });
 
 // witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | briefQueued: holder?.kind === "person" && carried?.queued === true, → briefQueued: holder?.kind === "person",
-it("MN+1: A task a person took while their Mate was on another says Next, quietly, while its brief waits in the Mate's conversation behind that turn, and In progress once its brief reached the Mate; a task under review or ended says its own lane whatever its brief; breaks: a task its Mate has not started reads as under way, beside the task it really is on", () => {
+it("MN160: A task a person took while their Mate was on another says Next, quietly, while its brief waits in the Mate's conversation behind that turn, and In progress once its brief reached the Mate; a task under review or ended says its own lane whatever its brief; breaks: a task its Mate has not started reads as under way, beside the task it really is on", () => {
   // Ivo took tasks 1 and 2 into his Fern's main conversation; 1's brief waits behind Fern's turn.
   const carried = (queued: boolean) => ({
     environmentId: "env-fern",
