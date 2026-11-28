@@ -1499,7 +1499,8 @@ function OpenableMarkdownImage({
     <Button
       aria-label={alt.length > 0 ? `Open ${alt}` : "Open the picture"}
       className={cn(
-        "max-w-full cursor-zoom-in align-top",
+        // A picture narrower than its room stands on the words' edge, not centred in it.
+        "max-w-full cursor-zoom-in text-start align-top",
         block ? "block" : "inline-block",
         roomed && "w-full max-w-[30rem]",
       )}
