@@ -121,9 +121,11 @@ export type MateTaskSource = typeof MateTaskSource.Type;
 /**
  * The Board protocol a Mate advertises in its overview (`identity.board`): 1, it takes a task put
  * on the Board from a conversation (`ConversationSource`); 2, also one a person put on the Board
- * directly (`BoardSource`). HQ hands an automated Mate only the sources its protocol reads.
+ * directly (`BoardSource`); 3, it also tells HQ a taken task's start, when its brief reaches the
+ * agent (`HqTaskStartedRequest`). HQ hands an automated Mate only the sources its protocol reads,
+ * and reads a taken task on a Mate below 3 as started from its take.
  */
-export const MATE_BOARD_PROTOCOL = 2;
+export const MATE_BOARD_PROTOCOL = 3;
 
 /**
  * The least Board protocol a Mate reads a task's source at (`MATE_BOARD_PROTOCOL`): 2 for one put

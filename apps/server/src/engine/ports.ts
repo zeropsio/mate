@@ -5,8 +5,8 @@
  * (`AgentWorkspace`), how a call's pictures are claimed (`MessagePictures`), what a
  * session of a thread resumes (`ThreadResume`) and what each provider
  * reports of its signed-in account's usage (`ProviderUsageFeed`) and how an archived conversation's
- * branch goes back to its pool (`LeaseRelease`), how a taken task's change is linked to it
- * (`TaskChangeLink`), and where the work stands (`WorkWhere`). The engine imports these,
+ * branch goes back to its pool (`LeaseRelease`), what HQ is told of a taken task, its start and
+ * the changes linked to it (`TakenTasks`), and where the work stands (`WorkWhere`). The engine imports these,
  * never `zerops/` and no provider file but `ProviderService`;
  * `zerops/engineAdapters.ts` implements them, and outside Zerops they allow
  * and read nothing.
@@ -217,29 +217,36 @@ export class LeaseRelease extends Context.Service<
 >()("t3/engine/ports/LeaseRelease") {}
 
 /**
- * How HQ answered a taken task's change link (`POST /api/mate/tasks/:taskId/change` by the Mate's
- * own key): `linked`; `refused` with its status and code (a task not taken on this Mate, a change
- * not its own or not open); `unreachable`, no answer HQ gave, so it is asked again.
+ * How HQ answered what the Mate told it of a taken task by its own key (`POST
+ * /api/mate/tasks/:taskId/started` or `/change`): `kept`; `refused` with its status and code (a
+ * task not taken on this Mate, a change not its own or not open, a route an older HQ does not
+ * have); `unreachable`, no answer HQ gave, so it is told again.
  */
-export type TaskChangeLinkResult =
-  | { readonly outcome: "linked" }
+export type TakenTaskAnswer =
+  | { readonly outcome: "kept" }
   | { readonly outcome: "refused"; readonly status: number; readonly code: string | null }
   | { readonly outcome: "unreachable"; readonly why: string };
 
 /**
- * A change a taken task's conversation opened, linked to that task in HQ, so the task ends when it
- * merges. Absent outside Zerops: no HQ, nothing linked.
+ * What HQ is told of a task a person took on this Mate: its start, once its brief reached the
+ * agent in a conversation, so the Board reads it at work rather than next; and a change its
+ * conversation opened, linked to it, so it ends when that change merges. Absent outside Zerops: no
+ * HQ, nothing told.
  */
-export class TaskChangeLink extends Context.Service<
-  TaskChangeLink,
+export class TakenTasks extends Context.Service<
+  TakenTasks,
   {
+    readonly started: (input: {
+      readonly taskId: string;
+      readonly conversationId: string;
+    }) => Effect.Effect<TakenTaskAnswer>;
     readonly link: (input: {
       readonly taskId: string;
       readonly repo: string;
       readonly number: number;
-    }) => Effect.Effect<TaskChangeLinkResult>;
+    }) => Effect.Effect<TakenTaskAnswer>;
   }
->()("t3/engine/ports/TaskChangeLink") {}
+>()("t3/engine/ports/TakenTasks") {}
 
 /** The work's current orientation for a run, absent outside a Zerops project. */
 export class WorkWhere extends Context.Service<

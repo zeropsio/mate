@@ -38,6 +38,7 @@ import {
   releaseLostWork,
   workLives,
 } from "./decide.lostWork.ts";
+import { tellTaskStarted } from "./decide.taskChange.ts";
 import { armIdle, endTurnDue, cancelIdle, closeSession, misfit } from "./decide.sessions.ts";
 import { answerCarried, reopenCarried, askAgainByMessage } from "./decide.carried.ts";
 
@@ -409,6 +410,7 @@ export const markStarted = (
     b.emit({ _tag: "BriefGiven", runId: run.id });
   }
   updatePerson(b, run, delivery);
+  tellTaskStarted(b, run);
   armWatchdog(b, b.run(run.id), b.now);
   // The message carrying an answer reached the agent: that is the answer's evidence.
   const carried = answerCarried(b, run);

@@ -332,6 +332,12 @@ export const HqAppTask = Schema.Struct({
    */
   requestedBy: Schema.NullOr(Schema.String),
   createdAt: Schema.String,
+  /**
+   * When its work began: an automated Mate's, once it took it; a taken task's, once its Mate said
+   * its brief reached the agent (`HqTaskStartedRequest`), `null` while that brief still waits
+   * behind the turn under way: next on its Mate. A taken task on a Mate that says no start reads
+   * its `takenAt`.
+   */
   startedAt: Schema.NullOr(Schema.String),
   endedAt: Schema.NullOr(Schema.String),
   spentUsd: Schema.NullOr(Schema.Number),
@@ -552,6 +558,15 @@ export const HqTaskChangeRequest = Schema.Struct({
   number: Schema.Int.check(Schema.isGreaterThan(0)),
 });
 export type HqTaskChangeRequest = typeof HqTaskChangeRequest.Type;
+
+/**
+ * `POST /api/mate/tasks/:taskId/started` `{conversationId}` → `204` (the Mate's project key): the
+ * brief of a task its person took on this Mate reached the agent, in that conversation. Until then
+ * HQ reads the task taken but not started, next on its Mate (`HqAppTask.startedAt` `null`); a
+ * start it holds already is kept.
+ */
+export const HqTaskStartedRequest = Schema.Struct({ conversationId: TrimmedNonEmptyString });
+export type HqTaskStartedRequest = typeof HqTaskStartedRequest.Type;
 
 /**
  * One thing a person set aside until it changes, theirs on every device (HQ keeps it per person):

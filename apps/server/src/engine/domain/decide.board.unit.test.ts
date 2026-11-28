@@ -207,6 +207,33 @@ it("ED147: A change a conversation opens is linked to the task in hand, the task
   });
 });
 
+const starts = (effects: ReadonlyArray<EffectDraft>) =>
+  effects.filter((effect) => effect.kind === "task.started").map((effect) => effect.payload);
+
+// witness: apps/server/src/engine/domain/decide.taskChange.ts | body?.taskId === undefined || isMateTaskConversation(b.state.conversationId) → body?.taskId === undefined
+it("ED+2: HQ is told a taken task's start, in its conversation, when its brief reaches the agent, never while it waits behind the turn under way; a message no task was taken with, and a task's brief in the Mate's tasks conversation, tell none; breaks: the Board says a task waiting in line is in progress, or a pool task is told started by a person's Take", () => {
+  const chat = ConversationId.make("ana-chat");
+  const brief = { _tag: "Send", text: "The menu reads every visit; cache it.", ...TAKEN } as const;
+  const waiting = opening(chat, brief, [take("task-8")]);
+  const reached = opening(chat, brief, [take("task-8"), turnEnded(chat, 1), ...started(chat, 2)]);
+  const plain = opening(ConversationId.make("ben-chat"), { _tag: "Send", text: "Cache it." }, []);
+  const pool = opening(ConversationId.make("tasks"), brief, []);
+  expect({
+    waiting: starts(waiting.effects),
+    reached: starts(reached.effects),
+    plain: starts(plain.effects),
+    pool: starts(pool.effects),
+  }).toEqual({
+    waiting: [{ taskId: "task-7", conversationId: "ana-chat" }],
+    reached: [
+      { taskId: "task-7", conversationId: "ana-chat" },
+      { taskId: "task-8", conversationId: "ana-chat" },
+    ],
+    plain: [],
+    pool: [],
+  });
+});
+
 // witness: apps/server/src/engine/domain/evolve.ts | : { ...state, takenTasks: [...state.takenTasks.filter((id) => id !== taskId), taskId] }; → : { ...state, takenTasks: [...state.takenTasks, taskId] };
 it("ED151: A task taken into a conversation under way joins the tasks taken into it from the Take on, queued or not, and a task taken into it again comes last, listed once; breaks: a Take into the Mate's main conversation is refused, a queued Take is stranded, or a task taken twice stands twice on its conversation's row", () => {
   const chat = opening(ConversationId.make("ana-chat"), { _tag: "Send", text: "Cache the menu." }, [

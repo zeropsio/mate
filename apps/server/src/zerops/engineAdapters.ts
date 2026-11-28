@@ -19,7 +19,7 @@ import * as Stream from "effect/Stream";
 import type { Principal, RunTrigger, ServerProvider } from "@t3tools/contracts";
 
 import { ServerConfig } from "../config.ts";
-import * as ZeropsTaskChangeLink from "./ZeropsTaskChangeLink.ts";
+import * as ZeropsTakenTasks from "./ZeropsTakenTasks.ts";
 import {
   claimMessageAttachments,
   releaseClaimedAttachments,
@@ -34,7 +34,7 @@ import {
   RestartEvidence,
   RunAdmission,
   RunRefused,
-  TaskChangeLink,
+  TakenTasks,
   WorkWhere,
   type InstanceUsage,
   type RestartFacts,
@@ -266,8 +266,8 @@ const zeropsAdapters = Layer.mergeAll(
   zeropsRunAdmission,
   zeropsLeaseRelease,
   Layer.effect(
-    TaskChangeLink,
-    Effect.map(ZeropsTaskChangeLink.make, (link) => TaskChangeLink.of(link)),
+    TakenTasks,
+    Effect.map(ZeropsTakenTasks.make, (told) => TakenTasks.of(told)),
   ),
   zeropsWorkWhere,
   Layer.effect(
