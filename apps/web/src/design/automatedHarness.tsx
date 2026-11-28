@@ -48,7 +48,7 @@ import {
 } from "~/components/settings/TaskSourcesSettings";
 import {
   MateTaskBarView,
-  MateTaskCardView,
+  TaskChapterView,
   MateTaskMessageRowView,
   TaskQuestionView,
 } from "~/components/zerops/MateTaskCard";
@@ -423,12 +423,7 @@ function Harness() {
             </BarFrame>
             {ONE_CONVERSATION.map(({ task, text, session, reply }) => (
               <div className="grid gap-3" key={session.taskId}>
-                <MateTaskCardView
-                  onOpenChange={nothing}
-                  session={session}
-                  task={task}
-                  text={text}
-                />
+                <TaskChapterView onOpenChange={nothing} session={session} task={task} text={text} />
                 {reply === null ? null : <p className="px-1 text-prose text-foreground">{reply}</p>}
               </div>
             ))}
@@ -436,7 +431,7 @@ function Harness() {
         </Panel>
         <Panel title="A task's session, its ask, and a follow-up">
           <div className="grid max-w-2xl gap-3">
-            <MateTaskCardView
+            <TaskChapterView
               acts={{ board: { groupId: "tea-shop", taskId: "task-12" }, onStop: nothing }}
               onOpenChange={nothing}
               session={{
@@ -460,7 +455,7 @@ function Harness() {
                 "Juno saw it on a phone too, so it is not the browser.",
               ].join("\n")}
             />
-            <MateTaskCardView
+            <TaskChapterView
               task={{
                 kind: "slack-thread",
                 workspace: "Acme",
@@ -472,8 +467,8 @@ function Harness() {
               text="Can the shop show prices with tax on the product page?"
             />
             {/* A chat ask's title is its first line: the card says the ask once. */}
-            <MateTaskCardView task={DISCORD_ASK} text="redeisgn footer" />
-            <MateTaskCardView
+            <TaskChapterView task={DISCORD_ASK} text="redeisgn footer" />
+            <TaskChapterView
               task={{ ...DISCORD_ASK, title: "redesign footer" }}
               text={"redesign footer\nkeep the logo on the left\nmatch the header's spacing"}
             />

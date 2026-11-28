@@ -25,7 +25,7 @@ import { parseCrewRunAsk } from "~/components/ask/crewRunAsk.logic";
 import { EventLine } from "~/components/chat/ConversationRows";
 import { Button } from "~/components/ui/button";
 import { GithubConnectReading } from "~/components/zerops/github/GithubConnectPicker";
-import { MateTaskBarView, MateTaskCardView } from "~/components/zerops/MateTaskCard";
+import { MateTaskBarView, TaskChapterView } from "~/components/zerops/MateTaskCard";
 import { MirrorAskCard } from "~/components/zerops/mirror/MirrorAskCard";
 import { mirrorAskState } from "~/components/zerops/mirror/mirrorAsk.logic";
 import { VaultAsk } from "~/components/zerops/vault/VaultAsk";
@@ -181,7 +181,7 @@ function Moment20() {
   return (
     <>
       <Beat caption="Opal R1 · the person took a Board task into Opal's conversation">
-        <MateTaskCardView
+        <TaskChapterView
           acts={OPAL_ACTS}
           origin={{ words: "Put on board by you" }}
           session={OPAL_SESSION}
@@ -204,7 +204,7 @@ function Moment20() {
         <CrewReport text={REPORT} />
       </Beat>
       <Beat caption="Opal R2 · the change is up for review">
-        <MateTaskCardView
+        <TaskChapterView
           acts={OPAL_ACTS}
           origin={{ words: "Put on board by you" }}
           onOpenChange={NOTHING}
@@ -214,7 +214,7 @@ function Moment20() {
         />
       </Beat>
       <Beat caption="Mira 848d R1 · a Board task whose brief asks a question first">
-        <MateTaskCardView
+        <TaskChapterView
           acts={OPAL_ACTS}
           origin={{ words: "Put on board by you" }}
           session={MIRA_SESSION}

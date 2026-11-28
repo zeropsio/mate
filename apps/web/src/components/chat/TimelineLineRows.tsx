@@ -15,7 +15,7 @@ import {
 import { ErrorLine, EventLine, NoticeLine, Seam } from "./ConversationRows";
 import { TimelineEarlierSeam } from "./TimelineEarlierSeam";
 import { CrewTaskCard } from "../zerops/crew/CrewTaskCard";
-import { MateTaskCard } from "../zerops/MateTaskCard";
+import { TaskChapter } from "../zerops/MateTaskCard";
 import { useRightPanelStore } from "~/rightPanelStore";
 import type { MessagesTimelineRow as TimelineRow } from "./MessagesTimeline.logic";
 
@@ -32,7 +32,7 @@ export function TaskCardTimelineRow({
   const { threadRef } = use(TimelineRowCtx);
   if (threadRef === null) return null;
   return (
-    <MateTaskCard
+    <TaskChapter
       conversationId={threadRef.threadId}
       environmentId={threadRef.environmentId}
       onOpenChange={(change) =>

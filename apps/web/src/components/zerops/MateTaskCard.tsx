@@ -1,10 +1,9 @@
 /**
- * A task, as its conversation shows it: the conversation opening with the task, the way an issue
- * page opens — where it came from, its title, what its asker wrote, how long it worked, what it
- * cost, the change and pull request it made, and at its foot where it stands on the Board with the
- * reader's presses (`MateTaskCard`, `TaskStanding`); the same over the column while the card is
- * scrolled away (`MateTaskBar`); an
- * automated Mate's question as the Mate asking (`TaskQuestionView`). The words the agent got with
+ * A task, as its conversation shows it: a chapter of the conversation, opened by its heading — the
+ * task's title on one line, where it stands, its one next press and ··· for the rest, its brief
+ * folded under it with where it came from, how long it worked and what it cost (`TaskChapter`,
+ * `TaskHeadingEnd`); the same heading pinned over the column while its chapter is read
+ * (`MateTaskBar`); an automated Mate's question as the Mate asking (`TaskQuestionView`). The words the agent got with
  * it are its brief, never the person's, so they are never drawn; what people say about the task
  * afterwards, told to its Mate, is drawn as theirs, said where (`MateTaskMessageRow`).
  */
@@ -19,15 +18,16 @@ import {
 import {
   ArrowUpRightIcon,
   CalendarClockIcon,
+  ChevronDownIcon,
+  EllipsisIcon,
   HashIcon,
   MessageSquareIcon,
   MessagesSquareIcon,
   SquareKanbanIcon,
-  TimerIcon,
   WebhookIcon,
 } from "lucide-react";
 import { Link } from "@tanstack/react-router";
-import { useCallback, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 
 import {
   pullRequestName,
@@ -50,6 +50,7 @@ import {
   TAKEN_TASK_PRESSES,
 } from "./projectAutomation/taskBoard.logic";
 import { taskBarScope, taskCardKey, useTaskBarCard } from "./taskCardSight";
+import { type TaskChapterPress, taskChapterPress } from "./taskChapter.logic";
 import {
   taskMessageOrigin,
   taskMessageWords,
@@ -61,6 +62,7 @@ import { cn } from "~/lib/utils";
 import { GitHubIcon } from "../Icons";
 import { Badge, type BadgeTone } from "../ui/badge";
 import { Button, InlineButton } from "../ui/button";
+import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "../ui/menu";
 import { Separator } from "../ui/separator";
 import { Card } from "~/components/ui/card";
 import { Text } from "~/components/ui/text";
@@ -97,7 +99,7 @@ const NOT_KNOWN: TaskSession = {
  * schedule, a conversation, the Board itself.
  */
 function SourceMark({ source }: { readonly source: MateTaskSource }) {
-  const className = "size-3.5 shrink-0";
+  const className = "size-4 shrink-0 text-muted-foreground";
   switch (source.kind) {
     case "github-issue":
       return <GitHubIcon aria-hidden="true" className={className} />;
@@ -164,27 +166,68 @@ function useTaskActs(
   };
 }
 
+/** Where a task came from, said by the reader's client where its source names nobody it knows. */
+interface TaskCardOrigin {
+  readonly words: string;
+  /** Opens the chat it was put from. */
+  readonly onOpen?: () => void;
+}
+
 /**
- * Where a task stands, in the word of the lane its Board stands it in and that lane's tone
- * (`laneState`), and the reader's presses on it: Stop, asked first in place; for a task a person
- * took, Mark done and Put back; and Open on the Board. One for the card's foot and the bar's end,
- * so both say the same words. Until where it stands is read, the word keeps its room unseen.
+ * The end of a task's heading: where it stands, in the word of the lane its Board stands it in and
+ * that lane's tone (`laneState`); its one next press (`taskChapterPress`); and ··· with the rest —
+ * Mark done and Put back for a task a person took, Stop (asked first, in place), Open on the
+ * Board, the chat it was put from, where it came from, its pull request. One for the chapter's
+ * heading and the bar pinning it, so both say the same words. Until where it stands is read, the
+ * word keeps its room unseen.
  */
-export function TaskStanding({
+export function TaskHeadingEnd({
+  task,
   session,
   acts,
+  origin,
+  onOpenChange,
 }: {
+  readonly task: MateTaskSource;
   readonly session: TaskSession;
   readonly acts: TaskActs;
+  readonly origin?: TaskCardOrigin | undefined;
+  readonly onOpenChange?: (() => void) | undefined;
 }) {
   const { status } = session;
   const state =
     status === null ? null : laneState(laneOf(status), status, session.briefQueued === true);
   const [asking, setAsking] = useState(false);
   const { board, onStop, onDone, onRelease } = acts;
-  const confirming = asking && onStop !== undefined;
+  const press = taskChapterPress(session, onOpenChange !== undefined);
+  const link = mateTaskSourceLink(task);
+  const { pullRequest } = session;
+  if (asking && onStop !== undefined)
+    return (
+      <span
+        className="ms-auto flex min-w-0 items-center gap-1 text-line"
+        data-zerops-surface="mate-task-stop-ask"
+      >
+        <span className="min-w-0 truncate text-muted-foreground">
+          Stop this task? Its Mate stops where it got to.
+        </span>
+        <Button onClick={() => setAsking(false)} size="sm" variant="ghost">
+          Keep
+        </Button>
+        <Button
+          onClick={() => {
+            setAsking(false);
+            onStop();
+          }}
+          size="sm"
+          variant="destructive"
+        >
+          Stop
+        </Button>
+      </span>
+    );
   return (
-    <>
+    <span className="ms-auto flex shrink-0 items-center gap-1.5 text-line">
       <span
         className={cn("flex shrink-0", state === null && "invisible")}
         data-zerops-surface="mate-task-status"
@@ -192,68 +235,32 @@ export function TaskStanding({
         {/* Its blue is a change to look at, not work under way: it does not breathe. */}
         <Badge dot pulse={false} tone={state === null ? "neutral" : TASK_DOT[state.tone]}>
           <span data-zerops-surface="mate-task-status-words">
-            {state === null ? " " : state.words}
+            {state === null ? " " : state.words}
           </span>
         </Badge>
       </span>
-      {confirming ? (
-        <span
-          className="ms-auto flex min-w-0 items-center gap-1"
-          data-zerops-surface="mate-task-stop-ask"
+      <ChapterPress onOpenChange={onOpenChange} press={press} />
+      <Menu>
+        <MenuTrigger
+          render={<Button aria-label="The task's menu" size="icon-sm" variant="ghost" />}
         >
-          <span className="min-w-0 truncate text-muted-foreground">
-            Stop this task? Its Mate stops where it got to.
-          </span>
-          <Button
-            onClick={() => {
-              setAsking(false);
-            }}
-            size="sm"
-            variant="ghost"
-          >
-            Keep
-          </Button>
-          <Button
-            onClick={() => {
-              setAsking(false);
-              onStop?.();
-            }}
-            size="sm"
-            variant="destructive"
-          >
-            Stop
-          </Button>
-        </span>
-      ) : (
-        <span className="ms-auto flex shrink-0 items-center gap-1">
-          {onStop === undefined ? null : (
-            <Button
-              onClick={() => {
-                setAsking(true);
-              }}
-              size="sm"
-              variant="secondary"
-            >
-              Stop
-            </Button>
-          )}
+          <EllipsisIcon aria-hidden="true" />
+        </MenuTrigger>
+        <MenuPopup align="end">
           {onDone === undefined ? null : (
-            <Button onClick={onDone} size="sm" variant="secondary">
-              {TAKEN_TASK_PRESSES.done}
-            </Button>
+            <MenuItem onClick={onDone}>{TAKEN_TASK_PRESSES.done}</MenuItem>
           )}
           {onRelease === undefined ? null : (
-            <Button
-              aria-label={TAKEN_TASK_PRESSES.releaseName}
-              onClick={onRelease}
-              size="sm"
-              variant="ghost"
-            >
+            <MenuItem aria-label={TAKEN_TASK_PRESSES.releaseName} onClick={onRelease}>
               {TAKEN_TASK_PRESSES.release}
-            </Button>
+            </MenuItem>
+          )}
+          {onStop === undefined ? null : <MenuItem onClick={() => setAsking(true)}>Stop…</MenuItem>}
+          {onDone === undefined && onRelease === undefined && onStop === undefined ? null : (
+            <MenuSeparator />
           )}
           {board === null ? null : (
-            <Button
+            <MenuItem
               render={
                 <Link
                   params={{ groupId: board.groupId }}
@@ -261,26 +268,80 @@ export function TaskStanding({
                   to="/group/$groupId/board"
                 />
               }
-              size="sm"
-              variant="ghost"
             >
               Open on the Board
-            </Button>
+            </MenuItem>
           )}
-        </span>
-      )}
-    </>
+          {origin?.onOpen === undefined ? null : (
+            <MenuItem onClick={origin.onOpen}>Open the chat</MenuItem>
+          )}
+          {link === null ? null : (
+            <MenuItem render={<a href={link.url} rel="noreferrer" target="_blank" />}>
+              {link.words}
+            </MenuItem>
+          )}
+          {pullRequest === null || press?.kind === "pull-request" ? null : (
+            <MenuItem render={<a href={pullRequest.url} rel="noreferrer" target="_blank" />}>
+              {`${pullRequestName(pullRequest)} on GitHub`}
+            </MenuItem>
+          )}
+        </MenuPopup>
+      </Menu>
+    </span>
+  );
+}
+
+/** The heading's one press, its next act (`taskChapterPress`); nothing while there is none. */
+function ChapterPress({
+  press,
+  onOpenChange,
+}: {
+  readonly press: TaskChapterPress;
+  readonly onOpenChange: (() => void) | undefined;
+}) {
+  if (press === null) return null;
+  if (press.kind === "change")
+    return (
+      <Button onClick={onOpenChange} size="sm" variant="primary">
+        Review
+      </Button>
+    );
+  return (
+    <Button
+      render={<a href={press.url} rel="noreferrer" target="_blank" />}
+      size="sm"
+      variant="primary"
+    >
+      Review on GitHub
+      <ArrowUpRightIcon aria-hidden="true" />
+    </Button>
   );
 }
 
 /**
- * A conversation's task over the top of its column, while no task card is in view: the task whose
- * card stands nearest above what is read (`taskBarCard`, as the timeline says it), while that task
- * is live (any not Done) — where it came from as a mark, its title, where it stands and its
- * presses, the card's own (`TaskStanding`). It overlays the timeline on the page's ground and moves
- * nothing in it; it fades and rises in, and is gone again once a card is in view. A refusal of a
- * task's stop is said here, once: the bar's watch stands for every task of the conversation, its
- * card mounted or not.
+ * A task's heading row: where it came from as a mark, its title on one line (cut only at its
+ * end), and its end (`TaskHeadingEnd`). The chapter opens with it; the bar pins it.
+ */
+function TaskHeadingRow(props: Parameters<typeof TaskHeadingEnd>[0]) {
+  return (
+    <div className="flex min-h-9 min-w-0 items-center gap-2.5">
+      <SourceMark source={props.task} />
+      <Text className="min-w-0 flex-1" render={<h3 />} truncate variant="headline">
+        {props.task.title}
+      </Text>
+      <TaskHeadingEnd {...props} />
+    </div>
+  );
+}
+
+/**
+ * A conversation's task over the top of its column, while no task's heading is in view: the
+ * heading of the chapter being read, the task whose heading stands nearest above what is read
+ * (`taskBarCard`, as the timeline says it), while that task is live (any not Done) — the chapter's
+ * own heading pinned (`TaskHeadingEnd`). It overlays the timeline on the page's ground and moves
+ * nothing in it; it fades and rises in, and is gone again once a heading is in view. A refusal of
+ * a task's stop is said here, once: the bar's watch stands for every task of the conversation,
+ * its heading mounted or not.
  */
 export function MateTaskBar({
   tasks,
@@ -323,7 +384,10 @@ function TaskBarWatch({
   return <MateTaskBarView acts={acts} session={session} task={task.source} />;
 }
 
-/** The bar itself, over the top of the conversation's column, on the cards' edges. */
+/**
+ * The bar itself: the chapter's heading pinned over the top of the conversation's column, on the
+ * page's ground with the heading's rule under it, on the timeline's text edge.
+ */
 export function MateTaskBarView({
   task,
   session = NOT_KNOWN,
@@ -334,30 +398,26 @@ export function MateTaskBarView({
   readonly acts?: TaskActs;
 }) {
   return (
-    // The timeline's own gutters, so the bar stands on the cards' edges.
+    // The timeline's own gutters, so the heading stands where the chapter's does.
     <div className="pointer-events-none absolute inset-x-0 top-0 z-20 px-3 sm:px-5">
       <div
-        className="pointer-events-auto mx-auto w-full max-w-3xl bg-background pt-2 pb-1.5 motion-safe:animate-task-bar-in"
+        className="pointer-events-auto mx-auto w-full max-w-3xl bg-background pt-1.5 motion-safe:animate-task-bar-in"
         data-zerops-surface="mate-task-bar"
       >
-        <Card>
-          <div className="flex min-h-11 min-w-0 items-center gap-2 py-1.5 ps-3.75 pe-2 text-line max-sm:ps-2.75">
-            <SourceMark source={task} />
-            <span className="min-w-0 truncate font-medium text-foreground">{task.title}</span>
-            <TaskStanding acts={acts} session={session} />
-          </div>
-        </Card>
+        <div className="px-3.75 pb-1.5 max-sm:px-2.75">
+          <TaskHeadingRow acts={acts} session={session} task={task} />
+        </div>
+        <Separator />
       </div>
     </div>
   );
 }
 
 /**
- * A task at the start of its turn, the way an issue page opens: where it came from with a way out
- * to it, its title, what its asker wrote, then how long it worked, what it cost and the change and
- * pull request it made — its own task's, by its id: live while its Mate is on it, settled after.
+ * A task at the start of its turn, as the chapter it opens: its heading and its brief folded under
+ * it — its own task's, by its id: live while its Mate is on it, settled after.
  */
-export function MateTaskCard({
+export function TaskChapter({
   task,
   taskId,
   text,
@@ -368,7 +428,7 @@ export function MateTaskCard({
   readonly task: MateTaskSource;
   /** HQ's id of the task, as its brief says; `null`: the one the conversation's id names. */
   readonly taskId: string | null;
-  /** What its asker wrote; the card shows what it says beyond the title (`taskAskBeyondTitle`). */
+  /** What its asker wrote; the brief shows what it says beyond the title (`taskAskBeyondTitle`). */
   readonly text: string;
   readonly environmentId: EnvironmentId;
   readonly conversationId: string;
@@ -389,7 +449,7 @@ export function MateTaskCard({
       ? undefined
       : () => onOpenChange({ appId, ...session.change! });
   return (
-    <MateTaskCardView
+    <TaskChapterView
       acts={acts}
       origin={origin}
       session={session}
@@ -428,14 +488,13 @@ function usePutOrigin(task: MateTaskSource): TaskCardOrigin | undefined {
   };
 }
 
-/** Where a task came from, said by the reader's client where its source names nobody it knows. */
-interface TaskCardOrigin {
-  readonly words: string;
-  /** Opens the chat it was put from. */
-  readonly onOpen?: () => void;
-}
-
-export function MateTaskCardView({
+/**
+ * The chapter's opening: its heading (`TaskHeadingRow`), then "Brief" with where it came from on
+ * one quiet line; the brief folded under it — what its asker wrote beyond the title, how long it
+ * worked and what it cost — and the heading's rule under all of it. No box: it is a heading, not
+ * something that waits on the reader.
+ */
+export function TaskChapterView({
   task,
   origin,
   text = "",
@@ -444,120 +503,67 @@ export function MateTaskCardView({
   onOpenChange,
 }: {
   readonly task: MateTaskSource;
-  /** Its presses, at its foot beside where it stands (`TaskStanding`). */
+  /** Its presses, at its heading's end (`TaskHeadingEnd`). */
   readonly acts?: TaskActs;
   /** Where it came from in the reader's words, a Put on board's (`usePutOrigin`); else its source's. */
   readonly origin?: TaskCardOrigin | undefined;
   readonly text?: string;
-  /** Where it stands now (`taskSession`); not known: its facts' line holds its room, empty. */
+  /** Where it stands now (`taskSession`); not known: its word keeps its room, unseen. */
   readonly session?: TaskSession;
   readonly onOpenChange?: () => void;
 }) {
-  const link = mateTaskSourceLink(task);
-  const { pullRequest, change } = session;
   const said = taskAskBeyondTitle(task.title, text);
-  // A long ask stands cut at six lines, as measured before it paints, and opens in place.
   const [open, setOpen] = useState(false);
-  const [cut, setCut] = useState(false);
-  const watch = useCallback((element: HTMLParagraphElement | null) => {
-    if (element === null) return;
-    const measure = () => setCut(element.scrollHeight > element.clientHeight + 1);
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, []);
+  const facts = [
+    session.workedMs === null ? null : `Worked ${workedWords(session.workedMs)}`,
+    session.spentUsd === null ? null : spentWords(session.spentUsd),
+  ].filter((fact): fact is string => fact !== null);
+  const foldable = said !== "" || facts.length > 0;
   return (
-    <Card data-zerops-surface="mate-task-card" render={<article />}>
-      {/* Its words 16 px inside its edge, on the run card's inset. */}
-      <div className="flex flex-col gap-1.5 px-3.75 pt-3.5 pb-3 max-sm:px-2.75">
-        <Text className="flex min-w-0 items-center gap-2" render={<div />} variant="remark">
-          <SourceMark source={task} />
-          <span className="min-w-0 truncate">{origin?.words ?? mateTaskCardSource(task)}</span>
-          {origin?.onOpen === undefined ? null : (
-            <span className="ms-auto shrink-0">
-              <InlineButton onClick={origin.onOpen}>Open the chat</InlineButton>
-            </span>
-          )}
-          {link === null ? null : (
-            <span className="ms-auto shrink-0">
-              <InlineButton render={<a href={link.url} rel="noreferrer" target="_blank" />}>
-                {link.words}
-                <ArrowUpRightIcon aria-hidden="true" className="ms-0.5" />
-              </InlineButton>
-            </span>
-          )}
-        </Text>
-        <Text render={<h3 />} variant="headline">
-          {task.title}
-        </Text>
-        {said === "" ? null : (
-          <div className="flex flex-col items-start gap-1">
-            <p
-              ref={open ? undefined : watch}
-              className={cn(
-                "w-full min-w-0 text-prose break-words whitespace-pre-wrap text-foreground",
-                !open && "line-clamp-6",
-              )}
-            >
-              {said}
-            </p>
-            {open || cut ? (
-              <InlineButton onClick={() => setOpen((value) => !value)}>
-                {open ? "Show less" : "Show all"}
-              </InlineButton>
-            ) : null}
-          </div>
-        )}
-        {/* Its facts' line holds its room from the first frame: what lands moves nothing. */}
+    <article className="grid min-w-0" data-zerops-surface="mate-task-chapter">
+      {/* Its words on the run card's inset, the timeline's text edge. */}
+      <div className="grid min-w-0 gap-0.5 px-3.75 pb-2.5 max-sm:px-2.75">
+        <TaskHeadingRow
+          acts={acts}
+          onOpenChange={onOpenChange}
+          origin={origin}
+          session={session}
+          task={task}
+        />
         <Text
-          className="mt-1 flex min-h-6 flex-wrap items-center gap-x-4 gap-y-1"
+          className="flex min-w-0 items-center gap-1.5 ps-6.5"
           render={<div />}
           variant="remark"
-          data-zerops-surface="mate-task-facts"
         >
-          {session.workedMs === null ? null : (
-            <span className="flex items-center gap-1 tabular-nums">
-              <TimerIcon aria-hidden="true" className="size-3.5" />
-              <span className="sr-only">Worked </span>
-              {workedWords(session.workedMs)}
-            </span>
-          )}
-          {session.spentUsd === null ? null : (
-            <span className="text-foreground tabular-nums">
-              <span className="sr-only">Cost so far </span>
-              {spentWords(session.spentUsd)}
-            </span>
-          )}
-          <span className="ms-auto flex items-center gap-x-3">
-            {change === null || onOpenChange === undefined ? null : (
-              <InlineButton onClick={onOpenChange}>Change #{change.number}</InlineButton>
-            )}
-            {pullRequest === null ? null : (
-              <span className="flex items-center gap-1.5">
-                <InlineButton
-                  render={<a href={pullRequest.url} rel="noreferrer" target="_blank" />}
-                >
-                  {pullRequestName(pullRequest)}
-                  <ArrowUpRightIcon aria-hidden="true" className="ms-0.5" />
-                </InlineButton>
-                {pullRequest.state === "open" && pullRequest.checks !== undefined ? (
-                  <span>checks {pullRequest.checks}</span>
-                ) : null}
-              </span>
-            )}
-          </span>
+          {foldable ? (
+            <InlineButton aria-expanded={open} onClick={() => setOpen((value) => !value)}>
+              Brief
+              <ChevronDownIcon
+                aria-hidden="true"
+                className={open ? "ms-0.5 rotate-180" : "ms-0.5"}
+              />
+            </InlineButton>
+          ) : null}
+          {foldable ? <span aria-hidden="true">·</span> : null}
+          <span className="min-w-0 truncate">{origin?.words ?? mateTaskCardSource(task)}</span>
         </Text>
+        {open ? (
+          <div className="grid min-w-0 gap-2 ps-6.5 pt-1.5 pb-1">
+            {said === "" ? null : (
+              <p className="min-w-0 text-prose break-words whitespace-pre-wrap text-foreground">
+                {said}
+              </p>
+            )}
+            {facts.length === 0 ? null : (
+              <Text render={<p />} variant="meta" data-zerops-surface="mate-task-facts">
+                {facts.join(" · ")}
+              </Text>
+            )}
+          </div>
+        ) : null}
       </div>
       <Separator />
-      {/* Its foot: where it stands on the Board, and the reader's presses on it. */}
-      <div
-        className="flex min-h-11 min-w-0 items-center gap-2 py-1.5 ps-3.75 pe-2 text-line max-sm:ps-2.75"
-        data-zerops-surface="mate-task-foot"
-      >
-        <TaskStanding acts={acts} session={session} />
-      </div>
-    </Card>
+    </article>
   );
 }
 
