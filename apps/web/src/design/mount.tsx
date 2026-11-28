@@ -73,7 +73,7 @@ const FRAMES = {
 type StoreCommit =
   | Extract<
       Parameters<AccountStore["dispatch"]>[0],
-      { readonly kind: "baseline-commit" | "delivery" | "rows" }
+      { readonly kind: "baseline-commit" | "delivery" | "rows" | "stream" }
     >
   | OperationInput;
 
@@ -185,6 +185,8 @@ function withEvidence(evidence: FlowEvidence, view: ReactElement): ReactElement 
       compare: noAccountOperation,
     };
     registry.set(accountReadsAtom, account);
+    // Keep the binding through the routed state's first render, which can follow this turn.
+    registry.mount(accountReadsAtom);
     registry.set(mateFeedReadsAtom, {
       data: store.data,
       hold: holdNothing,

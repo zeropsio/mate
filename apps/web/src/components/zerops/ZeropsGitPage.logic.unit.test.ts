@@ -34,7 +34,7 @@ it("MN79: A repository's row says where its code also lives from its remote on a
 });
 
 // witness: apps/web/src/components/zerops/ZeropsGitPage.logic.ts | else if (needle !== "") { → else if (needle !== "" && tab !== "all") {
-it("MN+1: Git's overview uses the tab and filter from its address and says when they leave no rows; breaks: opening Kept code from a saved address shows All projects, or a filter hides every row silently", () => {
+it("MN175: Git's overview uses the tab and filter from its address and says when they leave no rows; breaks: opening Kept code from a saved address shows All projects, or a filter hides every row silently", () => {
   const repo = (name: string, open = false) => ({
     name,
     open,
@@ -84,7 +84,7 @@ it("MN+1: Git's overview uses the tab and filter from its address and says when 
 });
 
 // witness: apps/web/src/routes/git.tsx | return Option.getOrElse(decodeGitSearch(search), () => ({})); → return Option.getOrElse(decodeGitSearch(search), () => ({ filter: typeof search.filter === "string" ? search.filter : "" }));
-it("MN+2: An invalid Git tab clears the search like the other invalid Git fields, and repository search stays separate from the overview filter; breaks: an invalid tab leaves Git filtered, or a repository search becomes an overview filter", () => {
+it("MN176: An invalid Git tab clears the search like the other invalid Git fields, and repository search stays separate from the overview filter; breaks: an invalid tab leaves Git filtered, or a repository search becomes an overview filter", () => {
   expect(validateGitSearch({ tab: "unknown", filter: "billing" })).toEqual({});
   const state = { kind: "read", apps: [], failure: null } as const;
   const answer = gitPageOverview(

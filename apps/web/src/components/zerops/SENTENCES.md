@@ -1,4 +1,4 @@
-next: MN175
+next: MN177
 
 - MN170 — The inventory and a render of its projects read the account's listing synchronously; breaks: a Kit state has no projects without mounting the product.
 - MN171 — Without a selected organization, the account inventory is null and a screen that requires it throws; breaks: a signed-out screen can read another organization's inventory.
@@ -162,5 +162,5 @@ next: MN175
 - MN167 — Two queued Delete code presses for the same question send one answer; breaks: a second press reaches HQ before its first answer returns
 - MN168 — A Mate's row whose latest ask is a task's brief names the task by its title, led by the Board's mark and nobody's name, while the person's own ask is still led by them; breaks: the row reads "You: <brief>" for a Board task the person never typed
 - MN169 — A Mate's row read off the thread its page follows names a task's brief the same way, by its title after the Board's mark and nobody's name, and another Mate's message by that Mate alone; breaks: on the conversation's own page the row reads "You: <task>"
-- MN+1 — Git's overview uses the tab and filter from its address and says when they leave no rows; breaks: opening Kept code from a saved address shows All projects, or a filter hides every row silently
-- MN+2 — An invalid Git tab clears the search like the other invalid Git fields, and repository search stays separate from the overview filter; breaks: an invalid tab leaves Git filtered, or a repository search becomes an overview filter
+- MN175 — Git's overview uses the tab and filter from its address and says when they leave no rows; breaks: opening Kept code from a saved address shows All projects, or a filter hides every row silently
+- MN176 — An invalid Git tab clears the search like the other invalid Git fields, and repository search stays separate from the overview filter; breaks: an invalid tab leaves Git filtered, or a repository search becomes an overview filter

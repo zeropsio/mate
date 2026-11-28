@@ -8,7 +8,7 @@ import { keptCodeLine } from "./KeptGitQuestions.logic";
 
 const NO_QUESTIONS = Atom.make<ReadonlyArray<KeptGitQuestionView>>([]);
 
-export function KeptCodeLine({
+function KeptCodeLine({
   count,
   href,
   onNavigate,

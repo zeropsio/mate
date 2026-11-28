@@ -160,14 +160,6 @@
     "expires": "surface:firstrun"
   },
   {
-    "path": "apps/web/src/design/gitHarness.tsx",
-    "kind": "module",
-    "fingerprint": "legacy-module",
-    "owner": "kit",
-    "reason": "This design page was written by hand before flows were data.",
-    "expires": "surface:git"
-  },
-  {
     "path": "apps/web/src/design/githubConnectHarness.tsx",
     "kind": "module",
     "fingerprint": "legacy-module",

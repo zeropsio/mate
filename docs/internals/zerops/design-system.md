@@ -400,7 +400,9 @@ shows the change the moment it lands.
   presses differ, and missing, partial, stale and refused evidence. It is one line of the flow's states
   (`apps/web/src/design/<id>.states.ts`) and one fixture in the flow; when a brief names a screen key, that
   key is its id. Its address is `/design-<id>.html?state=<state>` (`&theme=dark`). A state the product gains
-  lands with its key state in the same change. To see a state, open its address; never build a page for it.
+  lands with its key state in the same change. Open the state's address to see it. A press that records
+  nothing, such as opening a confirmation or a menu, is looked at by opening that address and pressing it.
+  What a press records is evidence. A place a person returns to belongs in the route's search.
 - **Fixtures are the only fake:** literal evidence as its source sends it, or the literal inputs of the
   component drawn. They live in `apps/web/src/design`, or in a package's own fixtures when its unit reads them
   too; never beside product code.

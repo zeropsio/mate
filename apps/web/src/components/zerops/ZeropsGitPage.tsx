@@ -61,6 +61,8 @@ import {
   WorkspaceBreadcrumbSeparator,
 } from "../WorkspaceBreadcrumb";
 
+export type { GitPageState };
+
 const NO_QUESTIONS = Atom.make<ReadonlyArray<KeptGitQuestionView>>([]);
 
 function Reading({ count = 3 }: { readonly count?: number }) {
@@ -95,7 +97,6 @@ type OverviewProps = {
   readonly answer?:
     | ((view: KeptGitQuestionView, answer: "keep" | "delete") => Promise<void>)
     | undefined;
-  readonly visible?: boolean;
   readonly onAgain?: (() => void) | undefined;
   readonly onAddMate?: ((appId: string) => void) | undefined;
   readonly onDelete?: ((appId: string) => void) | undefined;
@@ -108,9 +109,8 @@ type OverviewProps = {
   readonly onOpenRepository?: ((appId: string, repo: string, view?: "changes") => void) | undefined;
 };
 
-export function ZeropsGitOverview(props: OverviewProps) {
-  const { state, search, onSearchChange, visible = true, standingOf, questions = [] } = props;
-  if (!visible) return null;
+function ZeropsGitOverview(props: OverviewProps) {
+  const { state, search, onSearchChange, standingOf, questions = [] } = props;
   const { tab, filter, needle, overview, shown, failure, reading, empty } = gitPageOverview(
     state,
     search,
@@ -320,7 +320,7 @@ const STANDING_CARD = {
 };
 
 /** A project's code and its standing, using the same rows and offers as the overview. */
-export function ProjectCode({
+function ProjectCode({
   appId,
   name,
   group,
@@ -479,7 +479,7 @@ export function ProjectCode({
   );
 }
 
-export function ProjectCodeGone() {
+function ProjectCodeGone() {
   const git = useGitLinkProps({});
   return (
     <div className="flex flex-col gap-8">
