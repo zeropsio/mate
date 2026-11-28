@@ -3,8 +3,6 @@
  * what the live release brought and its code's copies elsewhere. Pure: no React.
  */
 import {
-  standingWaits,
-  type ChangeStandingRead,
   type EnvironmentSlotRow,
   type FlowPullRequest,
   type GroupFlow,
@@ -20,7 +18,6 @@ import type { LineCopy, LineGroup } from "../system/projectLine.logic";
 import {
   broughtBy,
   cardChanges,
-  mateChangesForReview,
   type CardChange,
   type PlaceLine,
 } from "../projects/projectCard.logic";
@@ -36,16 +33,11 @@ export const CHANGES_HELD = 40;
  * it went — "Merged · waits for production", "Live in v0.1.3".
  */
 export function pageChanges(input: {
-  readonly now?: number | undefined;
   readonly flow: Pick<GroupFlow, "pullRequests" | "stages" | "production">;
   readonly read: ZeropsProjectFlow | undefined;
-  /** Where each open change stands for the person looking (`useChangeStandingOf`). */
-  readonly standingOf?: Parameters<typeof cardChanges>[0]["standingOf"];
 }): ReadonlyArray<CardChange> {
   const { flow, read } = input;
   return cardChanges({
-    now: input.now,
-    standingOf: input.standingOf,
     open: flow.pullRequests.map((change) => change.pull),
     merged: read?.merged ?? [],
     releases: read?.releasesKnown === true ? read.releases : [],
@@ -177,23 +169,6 @@ export const BROUGHT_SHOWN = 3;
 export function liveBrought(read: ZeropsProjectFlow | undefined): ReadonlyArray<FlowPullRequest> {
   if (read === undefined || !read.releasesKnown) return [];
   return broughtBy(read.merged, read.releases);
-}
-
-/**
- * A Mate's changes that wait for the person's review, newest first, as its wait counts them: none
- * the person already asked the people who merge for (`standingOf`, `changeStanding` `waiting`) —
- * those wait on them.
- */
-export function waitingChanges(
-  flow: Pick<GroupFlow, "pullRequests">,
-  mateProjectId: string,
-  standingOf?: (pull: FlowPullRequest) => ChangeStandingRead,
-): ReadonlyArray<FlowPullRequest> {
-  return mateChangesForReview(flow, mateProjectId).filter((pull) => {
-    const read = standingOf?.(pull);
-    // One somebody commented on since is theirs to read again.
-    return !standingWaits(read?.standing) || read?.comment !== undefined;
-  });
 }
 
 /** Production's slot, then every stage's — the order the project's card says them in. */

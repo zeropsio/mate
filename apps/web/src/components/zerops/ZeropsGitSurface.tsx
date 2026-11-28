@@ -147,18 +147,13 @@ export function ZeropsGitSurface({
             places: project.places,
             changes:
               projectFlow?.changesKnown === true
-                ? pageChanges({
-                    now,
-                    flow: groupFlow,
-                    read: projectFlow,
-                    standingOf: standingHere,
-                  })
+                ? pageChanges({ flow: groupFlow, read: projectFlow })
                 : undefined,
             next: project.next,
             mate: { projectId: mateProjectId, tint },
             waits,
           }),
-    [groupFlow, mateProjectId, now, project, projectFlow, standingHere, tint, waits],
+    [groupFlow, mateProjectId, project, projectFlow, tint, waits],
   );
   const landedWords = useCallback(
     (change: FlowPullRequest) =>

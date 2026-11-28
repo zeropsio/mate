@@ -9,9 +9,9 @@ import type {
 type AskStanding = { readonly kind: "question" | "running" };
 
 type StandingAnswer = {
-  readonly standing?: HqChangeStanding | AskStanding;
-  readonly may?: ReadonlyArray<HqChangePress>;
-  readonly asks?: boolean;
+  readonly standing?: HqChangeStanding | AskStanding | undefined;
+  readonly may?: ReadonlyArray<HqChangePress> | undefined;
+  readonly asks?: boolean | undefined;
 };
 
 type ItemStanding = HqDraftStanding | HqAcceptedChangeStanding | AskStanding;
