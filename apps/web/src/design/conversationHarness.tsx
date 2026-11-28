@@ -8,7 +8,7 @@
  * Fixtures only. Nothing here ships.
  */
 import { RegistryContext } from "@effect/atom-react";
-import { mateEngineHostAtom } from "@t3tools/client-runtime/data";
+import { mateEngineHostAtom, mateImageDimensions } from "@t3tools/client-runtime/data";
 import { engineHostOfRecords, engineThreadOfRecords } from "@t3tools/client-runtime/data/fixtures";
 import { emptyAgentPanelModel } from "@t3tools/client-runtime/state/subagentRuntime";
 import type { AccountScope } from "@t3tools/client-runtime/zerops/data";
@@ -21,10 +21,11 @@ import {
   createRouter,
   RouterProvider,
 } from "@tanstack/react-router";
-import { AtomRegistry } from "effect/reactivity";
-import { StrictMode, useMemo, useRef, type ReactNode } from "react";
+import { Atom, AtomRegistry } from "effect/reactivity";
+import { StrictMode, useMemo, useRef, type ContextType, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 
+import { MateImagesContext } from "~/assets/MateImages";
 import { Button } from "~/components/ui/button";
 import { deriveDock } from "~/components/chat/conversationDock.logic";
 import { KeptTimelines } from "~/components/chat/KeptTimelines";
@@ -63,6 +64,71 @@ function pictureUrl(id: string): string {
     `<text x="110" y="200" font-family="system-ui" font-size="40" fill="#52525b">${id}</text></svg>`;
   return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
 }
+
+/**
+ * A stand-in for the account's pictures (`MateImagesContext`): every picture a Mate's words show
+ * by its workspace path reads as a light screenshot named after its file, 1280 × 800, at once.
+ */
+function standInPictures() {
+  const svg = (label: string) =>
+    new Blob(
+      [
+        `<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="800" viewBox="0 0 1280 800">` +
+          `<rect width="1280" height="800" fill="#eef0f3"/><rect width="1280" height="64" fill="#1f2937"/>` +
+          `<rect x="440" y="180" width="400" height="440" rx="24" fill="#ffffff" stroke="#cbd5e1"/>` +
+          `<rect x="480" y="240" width="320" height="40" rx="8" fill="#e2e8f0"/>` +
+          `<rect x="480" y="300" width="320" height="40" rx="8" fill="#e2e8f0"/>` +
+          `<rect x="480" y="520" width="320" height="56" rx="12" fill="#2563eb"/>` +
+          `<text x="40" y="760" font-family="system-ui" font-size="28" fill="#64748b">${label}</text></svg>`,
+      ],
+      { type: "image/svg+xml" },
+    );
+  const reads = new Map<string, Atom.Atom<unknown>>();
+  const store = {
+    data: {
+      project: (projection: unknown, key: unknown) => {
+        if (projection === mateImageDimensions) return Atom.make(new Map());
+        const path =
+          (key as { readonly resource?: { readonly path?: string } }).resource?.path ?? "picture";
+        const known = reads.get(path);
+        if (known !== undefined) return known;
+        const read = Atom.make({
+          kind: "ready",
+          blob: svg(path.split("/").pop() ?? path),
+          digest: path,
+          dimensions: { width: 1280, height: 800 },
+        });
+        reads.set(path, read);
+        return read;
+      },
+    },
+  };
+  const urls = new Map<string, string>();
+  const presentations = {
+    get: (_environment: unknown, blob: Blob, digest?: string) => {
+      const key = digest ?? "picture";
+      let url = urls.get(key);
+      if (url === undefined) {
+        url = URL.createObjectURL(blob);
+        urls.set(key, url);
+      }
+      return {
+        url,
+        decoded: false,
+        pixels: undefined,
+        decode: () => Promise.resolve(),
+        dispose: () => {},
+      };
+    },
+  };
+  return {
+    store,
+    images: { demand: () => () => {}, retry: () => {} },
+    presentations,
+  } as unknown as NonNullable<ContextType<typeof MateImagesContext>>;
+}
+
+const PICTURES = standInPictures();
 
 function useMomentTimeline(moment: ConversationMoment) {
   return useMemo(() => {
@@ -141,61 +207,63 @@ function Conversation({ moment }: { readonly moment: ConversationMoment }) {
   const routeThreadKey = `${ENVIRONMENT}:${moment.conversationId}`;
   return (
     <RegistryContext value={registry}>
-      <main className="flex min-w-0 flex-1 flex-col">
-        <WorkspacePageHeader
-          className="relative bg-toolbar font-medium text-body text-toolbar-foreground"
-          data-chat-header
-        >
-          {moment.mate.name}
-        </WorkspacePageHeader>
-        <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
-          <div className="relative flex min-h-0 flex-1 flex-col">
-            <KeptTimelines
-              alive={keptForever}
-              crewTimeline={null}
-              open={routeThreadKey}
-              Reader={readsNothing}
-              timeline={{
-                isWorking: working,
-                activeTurnStartedAt: working ? (latestTurn?.startedAt ?? null) : null,
-                listRef,
-                timelineEntries: entries,
-                latestTurn,
-                runningTurnId: running,
-                working: dock,
-                routeThreadKey,
-                onImageExpand: noop,
-                activeThreadEnvironmentId: ENVIRONMENT,
-                markdownCwd: undefined,
-                resolvedTheme: harnessAppearance,
-                timestampFormat: "locale",
-                workspaceRoot: undefined,
-                anchorMessageId: null,
-                onAnchorReady: noop,
-                contentInsetEndAdjustment: COMPOSER_HEIGHT,
-                liveFollowEnabled: params.get("at") !== "top",
-                onIsAtEndChange: noop,
-                onPersonInput: noop,
-                onManualNavigation: noop,
-                hideEmptyPlaceholder: false,
-                loading: false,
-                syncing: false,
-                topFadeEnabled: true,
-                flowRead: true,
-              }}
-            />
-          </div>
-          <div
-            className="pointer-events-none absolute inset-x-0 bottom-0 z-20 px-5 pt-2"
-            style={{ height: COMPOSER_HEIGHT }}
+      <MateImagesContext value={PICTURES}>
+        <main className="flex min-w-0 flex-1 flex-col">
+          <WorkspacePageHeader
+            className="relative bg-toolbar font-medium text-body text-toolbar-foreground"
+            data-chat-header
           >
+            {moment.mate.name}
+          </WorkspacePageHeader>
+          <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
+            <div className="relative flex min-h-0 flex-1 flex-col">
+              <KeptTimelines
+                alive={keptForever}
+                crewTimeline={null}
+                open={routeThreadKey}
+                Reader={readsNothing}
+                timeline={{
+                  isWorking: working,
+                  activeTurnStartedAt: working ? (latestTurn?.startedAt ?? null) : null,
+                  listRef,
+                  timelineEntries: entries,
+                  latestTurn,
+                  runningTurnId: running,
+                  working: dock,
+                  routeThreadKey,
+                  onImageExpand: noop,
+                  activeThreadEnvironmentId: ENVIRONMENT,
+                  markdownCwd: undefined,
+                  resolvedTheme: harnessAppearance,
+                  timestampFormat: "locale",
+                  workspaceRoot: undefined,
+                  anchorMessageId: null,
+                  onAnchorReady: noop,
+                  contentInsetEndAdjustment: COMPOSER_HEIGHT,
+                  liveFollowEnabled: params.get("at") !== "top",
+                  onIsAtEndChange: noop,
+                  onPersonInput: noop,
+                  onManualNavigation: noop,
+                  hideEmptyPlaceholder: false,
+                  loading: false,
+                  syncing: false,
+                  topFadeEnabled: true,
+                  flowRead: true,
+                }}
+              />
+            </div>
             <div
-              className="mx-auto max-w-3xl rounded-sheet border border-border bg-card shadow-sm"
-              style={{ height: COMPOSER_HEIGHT - 20 }}
-            />
+              className="pointer-events-none absolute inset-x-0 bottom-0 z-20 px-5 pt-2"
+              style={{ height: COMPOSER_HEIGHT }}
+            >
+              <div
+                className="mx-auto max-w-3xl rounded-sheet border border-border bg-card shadow-sm"
+                style={{ height: COMPOSER_HEIGHT - 20 }}
+              />
+            </div>
           </div>
-        </div>
-      </main>
+        </main>
+      </MateImagesContext>
     </RegistryContext>
   );
 }

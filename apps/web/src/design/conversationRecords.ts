@@ -35,6 +35,8 @@ export interface PersonSpec {
   readonly task?: MateTaskSource;
   readonly taskAsk?: string;
   readonly taskMessage?: MateTaskMessage;
+  /** HQ's id of the task it is the brief of, or something said about. */
+  readonly taskId?: string;
 }
 
 interface RunSpec {
@@ -43,7 +45,7 @@ interface RunSpec {
   readonly to: number | null;
   readonly queuedAt?: number;
   readonly principal?: RunRecord["principal"];
-  readonly trigger?: "person" | { readonly wake: string };
+  readonly trigger?: "person" | "imported" | { readonly wake: string };
   /** The run (by ordinal) this one continues. */
   readonly joins?: number;
   readonly end?: RunRecord["end"];
@@ -135,6 +137,7 @@ export class ConversationWriter {
             ...(person.task === undefined ? {} : { task: person.task }),
             ...(person.taskAsk === undefined ? {} : { taskAsk: person.taskAsk }),
             ...(person.taskMessage === undefined ? {} : { taskMessage: person.taskMessage }),
+            ...(person.taskId === undefined ? {} : { taskId: person.taskId }),
           } as Item,
           "item",
         );
@@ -236,7 +239,9 @@ export class ConversationWriter {
       trigger:
         spec.trigger === undefined || spec.trigger === "person"
           ? { kind: "person", itemId: firstPerson ?? `${runId}/i/1` }
-          : { kind: "wake", cause: spec.trigger.wake, wakeId: null },
+          : spec.trigger === "imported"
+            ? { kind: "imported", from: "v1", turn: `v1-${runId}` }
+            : { kind: "wake", cause: spec.trigger.wake, wakeId: null },
       joins: spec.joins === undefined ? null : `${this.conversationId}/r/${String(spec.joins)}`,
       principal: spec.principal ?? PERSON.principal,
       state,

@@ -571,6 +571,7 @@ function failedAtOnce(): ConversationMoment {
             author: null,
           } as never,
           taskAsk: "Reply that you received this, change nothing, and finish.",
+          taskId: `task-pool-${String(ordinal)}`,
         });
         if (failed) r.marker(at + 0.22, { kind: "error", reason: MODEL_NOT_FOUND });
         else
@@ -825,6 +826,27 @@ function wakeChain(): ConversationMoment {
  */
 function wordlessEvents(): ConversationMoment {
   const c = new ConversationWriter("conv-hana");
+  // Two turns brought over from the Mate's first version, the person's picture and the answer.
+  const engine = { kind: "engine" } as never;
+  c.run(1, { from: -2000, to: -1928, trigger: "imported", principal: engine }, (r) => {
+    r.person(
+      "[Picture 1]\n1) the way it cuts off the page at the top […]\n2) why is there a non 3D can behind the 3D can […]",
+      { at: -2000, pictures: [picture("can-top")] },
+    );
+    r.calls(-1999, 12, 5);
+    r.note(
+      "The drawing now fills the stage top to bottom, so there's no cut edge, and only the 3D can stands in it. […]",
+      -1928.5,
+    );
+  });
+  c.run(2, { from: -1900, to: -1880, trigger: "imported", principal: engine }, (r) => {
+    r.person("ok and the scroll on a trackpad?", { at: -1900 });
+    r.calls(-1899, 6, 3);
+    r.note(
+      "A single swipe now moves exactly one can, however hard the trackpad flings. […]",
+      -1880.5,
+    );
+  });
   c.run(4, { from: 0.09, to: 5.24 }, (r) => {
     r.person("hq fixed", { at: 0 });
     r.calls(0.3, 6, 0.6);
