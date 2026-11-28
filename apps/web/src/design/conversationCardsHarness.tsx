@@ -15,6 +15,7 @@ import {
   RouterProvider,
 } from "@tanstack/react-router";
 import type { CrewAttention, CrewRun, CrewTask, MateTaskSource } from "@t3tools/contracts";
+import type { HqAppTask } from "@t3tools/shared/hqIntake";
 import { type ReactNode, StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 
@@ -23,9 +24,26 @@ import { parseCrewAsk } from "~/components/ask/crewAsk.logic";
 import { CrewReportView } from "~/components/ask/CrewReport";
 import { CrewRunAskCardView } from "~/components/ask/CrewRunAsk";
 import { parseCrewRunAsk } from "~/components/ask/crewRunAsk.logic";
+import { QuestionAskCard } from "~/components/ask/QuestionAsk";
+import type { AskState } from "~/components/ask/ask.logic";
+import { BoardAskCardView } from "~/components/zerops/board/BoardAskCard";
+import { BoardPlanCardView } from "~/components/zerops/board/BoardPlanCard";
+import {
+  boardAskState,
+  boardPlanState,
+  planNeedsWords,
+} from "~/components/zerops/board/boardAsk.logic";
+import { taskMessageOrigin } from "~/components/zerops/mateTaskMessage.logic";
+import { boardOf, type BoardRow } from "~/components/zerops/projectAutomation/taskBoard.logic";
 import { Button } from "~/components/ui/button";
 import { GithubConnectReading } from "~/components/zerops/github/GithubConnectPicker";
-import { MateTaskBarView, TaskChapterView } from "~/components/zerops/MateTaskCard";
+import {
+  MateTaskBarView,
+  MateTaskMessageRowView,
+  TaskChapterEndView,
+  TaskChapterView,
+  TaskQuestionView,
+} from "~/components/zerops/MateTaskCard";
 import { MirrorAskCard } from "~/components/zerops/mirror/MirrorAskCard";
 import { mirrorAskState } from "~/components/zerops/mirror/mirrorAsk.logic";
 import { VaultAsk } from "~/components/zerops/vault/VaultAsk";
@@ -288,6 +306,9 @@ function Moment20() {
           task={OPAL_TASK}
           text={OPAL_ASK}
         />
+      </Beat>
+      <Beat caption="The change merged: the chapter ends">
+        <TaskChapterEndView status="merged" />
       </Beat>
       <Beat caption="Mira 848d R1 · a Board task whose brief asks a question first">
         <TaskChapterView
@@ -573,6 +594,279 @@ function Moment8() {
   );
 }
 
+// ── 11, 15: questions to the person ────────────────────────────────────────────────────────
+
+const STUCK =
+  "Setup is stuck at one step: my workspace can't take a container from the website's pool, […] Shall I restart it now?";
+
+function Moment11() {
+  return (
+    <>
+      <Beat caption="Dax R2 2/q/1 · the question, lapsed when Dax asked it again">
+        <QuestionAskCard
+          askId="dax-q1"
+          mateName="Dax"
+          options={[]}
+          questions={[STUCK]}
+          standing={{ kind: "asked-again" }}
+        />
+      </Beat>
+      <Beat caption="Dax R2 2/q/2 · the same question, open for 5,082 minutes">
+        <QuestionAskCard
+          askId="dax-q2"
+          mateName="Dax"
+          onAnswer={NOTHING}
+          options={[]}
+          questions={[STUCK]}
+          standing={{ kind: "waiting" }}
+        />
+      </Beat>
+    </>
+  );
+}
+
+const NODE_QUESTION = "What kind of Node.js service do you want?";
+const NODE_OPTIONS = ["Just Node.js", "Node.js + PostgreSQL", "NestJS + PostgreSQL"];
+
+function Moment15() {
+  return (
+    <>
+      <Beat caption="Hana R1 1/q/1 · “can you add nodejs”, the question waiting">
+        <QuestionAskCard
+          askId="hana-q1"
+          mateName="Hana"
+          onAnswer={NOTHING}
+          options={NODE_OPTIONS}
+          questions={[NODE_QUESTION]}
+          standing={{ kind: "waiting" }}
+        />
+      </Beat>
+      <Beat caption="Answered: Hana's answer follows it">
+        <QuestionAskCard
+          askId="hana-q1-answered"
+          mateName="Hana"
+          options={NODE_OPTIONS}
+          questions={[NODE_QUESTION]}
+          standing={{ kind: "answered", answer: "Node.js + PostgreSQL", by: null }}
+        />
+      </Beat>
+      <Beat caption="Chief R8 8/q/1 · two questions, the run stopped, no answer">
+        <QuestionAskCard
+          askId="chief-q1"
+          mateName="Chief"
+          options={[]}
+          questions={["Which domain should Beviro production use?", "[…]"]}
+          standing={{ kind: "unanswered" }}
+        />
+      </Beat>
+      <Beat caption="The same two questions while they waited">
+        <QuestionAskCard
+          askId="chief-q1-waiting"
+          mateName="Chief"
+          onAnswer={NOTHING}
+          options={[]}
+          questions={["Which domain should Beviro production use?", "[…]"]}
+          standing={{ kind: "waiting" }}
+        />
+      </Beat>
+    </>
+  );
+}
+
+// ── 16: a question answered elsewhere ──────────────────────────────────────────────────────
+
+const RAYA_TASK: MateTaskSource = { kind: "board", putBy: "u-ales", title: "Ask check" };
+const BLUE = { id: "m-blue", from: "reply", author: "Ales Rechtorik", text: "Blue" } as const;
+
+function Moment16() {
+  return (
+    <>
+      <Beat caption="Raya tasks R13 13/i/3 · “QUESTION: Which colour do you prefer, red or blue?”">
+        <TaskQuestionView
+          board={{ groupId: "tea-shop", taskId: "task-ask-check" }}
+          mateName="Raya"
+          question="Which colour do you prefer, red or blue?"
+          status="waiting"
+        />
+      </Beat>
+      <Beat caption="R14 14/i/1 · answered on the Board's panel: the question is told, the answer said where">
+        <div className="grid gap-3">
+          <TaskQuestionView
+            mateName="Raya"
+            question="Which colour do you prefer, red or blue?"
+            status="answered"
+          />
+          <MateTaskMessageRowView
+            board={{ groupId: "tea-shop", taskId: "task-ask-check" }}
+            message={BLUE}
+            origin={taskMessageOrigin(BLUE, RAYA_TASK, ["Ales Rechtorik"])}
+          />
+        </div>
+      </Beat>
+    </>
+  );
+}
+
+// ── 14: a Board plan and a Board put ───────────────────────────────────────────────────────
+
+const NOW = Date.parse("2026-11-27T18:30:00.000Z");
+const ago = (minutes: number) => new Date(NOW - minutes * 60_000).toISOString();
+const OPEN_ASK = {
+  state: "open" as const,
+  put: { kind: "idle" as const },
+  refusal: null,
+  by: null,
+  at: null,
+};
+
+const boardTask = (patch: Partial<HqAppTask>): HqAppTask => ({
+  id: "t-relative",
+  title: "",
+  label: "a conversation",
+  url: null,
+  state: "queued",
+  mate: null,
+  position: 1,
+  requestedBy: null,
+  createdAt: ago(3),
+  startedAt: null,
+  endedAt: null,
+  spentUsd: null,
+  workedMs: null,
+  detail: null,
+  change: null,
+  pullRequest: null,
+  link: null,
+  source: { kind: "board", putBy: "u-ales", title: patch.title ?? "" },
+  brief: "",
+  taker: null,
+  ...patch,
+});
+
+/** The tasks as the card follows them, read from the whole Board, in the reader's words. */
+function boardRows(records: ReadonlyArray<HqAppTask>): ReadonlyArray<BoardRow> {
+  const lanes = boardOf(records, NOW, {
+    viewerId: "u-ales",
+    personName: () => "Aleš",
+    mateName: () => undefined,
+  }).lanes;
+  const all = Object.values(lanes).flat();
+  return records.flatMap((record) => all.filter((row) => row.id === record.id));
+}
+
+const RELATIVE_TITLE =
+  "Guestbook: show each entry's date as a short relative time, with the full date on hover";
+const RELATIVE_BRIEF =
+  'What to change\nOn the guestbook page, each entry shows its time beside the author\'s name as a full UTC timestamp, for example "2026-11-27 11:01:23 UTC". Show it as a short relative time instead […]\n\nWhere\n- Repository appdev (Node.js + Express + TypeScript, PostgreSQL), file src/app.ts. […]';
+
+function BoardPut({ put }: { readonly put: boolean }) {
+  const record = boardTask({ title: RELATIVE_TITLE, brief: RELATIVE_BRIEF });
+  const row = put ? boardRows([record])[0] : undefined;
+  const state: AskState = put
+    ? boardAskState({ ...OPEN_ASK, state: "put", task: row ?? null })
+    : boardAskState(OPEN_ASK);
+  return (
+    <BoardAskCardView
+      appName="crewtestr"
+      brief={RELATIVE_BRIEF}
+      editable={!put}
+      mateName="Opal"
+      onBrief={NOTHING}
+      onNotNow={NOTHING}
+      onPut={NOTHING}
+      onTitle={NOTHING}
+      ready
+      requestId={put ? "board-put" : "board-waiting"}
+      state={state}
+      task={
+        row === undefined ? null : { row, face: undefined, question: null, onOpenChange: NOTHING }
+      }
+      title={RELATIVE_TITLE}
+    />
+  );
+}
+
+const CAFFEINE = [
+  { key: "caffeine-data", title: "Store each tea's caffeine level with the tea's data", needs: [] },
+  {
+    key: "caffeine-badge",
+    title: "Show a caffeine badge on each tea card",
+    needs: ["caffeine-data"],
+  },
+  {
+    key: "caffeine-filter",
+    title: "Add a Low caffeine filter beside Hide sold out",
+    needs: ["caffeine-data"],
+  },
+];
+const CAFFEINE_KEYS = CAFFEINE.map((task) => task.key);
+const CAFFEINE_BRIEF =
+  "The Tea Shop (Node.js with Express, the repository of the appdev service) keeps its teas in PostgreSQL. […]";
+
+function BoardPlan({ put }: { readonly put: boolean }) {
+  const records = CAFFEINE.map((task, at) =>
+    boardTask({
+      id: `t-${task.key}`,
+      title: task.title,
+      brief: CAFFEINE_BRIEF,
+      state: at === 0 ? "queued" : "held",
+      position: at + 1,
+      needs: at === 0 ? [] : [{ taskId: "t-caffeine-data", state: "waiting" }],
+    }),
+  );
+  const rows = put ? boardRows(records) : null;
+  const state: AskState = put
+    ? boardPlanState({ ...OPEN_ASK, state: "put", tasks: rows ?? [] })
+    : boardPlanState({ ...OPEN_ASK, tasks: [] });
+  return (
+    <BoardPlanCardView
+      appName="Tea Shop"
+      editable={!put}
+      mateName="Mira"
+      onBrief={NOTHING}
+      onNotNow={NOTHING}
+      onPut={NOTHING}
+      onTitle={NOTHING}
+      put={put}
+      ready
+      requestId={put ? "plan-put" : "plan-waiting"}
+      state={state}
+      tasks={CAFFEINE.map((task, at) => {
+        const row = rows?.[at];
+        return {
+          key: task.key,
+          title: task.title,
+          brief: CAFFEINE_BRIEF,
+          after: planNeedsWords(task.needs, CAFFEINE_KEYS),
+          task:
+            row === undefined
+              ? null
+              : { row, face: undefined, question: null, onOpenChange: NOTHING },
+        };
+      })}
+    />
+  );
+}
+
+function Moment14() {
+  return (
+    <>
+      <Beat caption="Mira R13 13/q/1 · a plan of three caffeine tasks, waiting">
+        <BoardPlan put={false} />
+      </Beat>
+      <Beat caption="Put: Mira's wake R14 answers below it">
+        <BoardPlan put />
+      </Beat>
+      <Beat caption="Opal R14 14/q/1 · one task for the Board, waiting">
+        <BoardPut put={false} />
+      </Beat>
+      <Beat caption="On the Board: Opal's wake R15 answers below it">
+        <BoardPut put />
+      </Beat>
+    </>
+  );
+}
+
 const MOMENTS: Readonly<
   Record<string, { readonly title: string; readonly line: string; readonly view: () => ReactNode }>
 > = {
@@ -600,6 +894,26 @@ const MOMENTS: Readonly<
     title: "8 · A crewmate that fails four times in two minutes",
     line: "crew-main-mira-1 R13–R16, as Opal's conversation keeps the run",
     view: Moment8,
+  },
+  m11: {
+    title: "11 · A setup run stuck for days on one question",
+    line: "Dax cade56ae R1–R2",
+    view: Moment11,
+  },
+  m14: {
+    title: "14 · A Board plan and a Board put",
+    line: "Mira 6ed5665e R13–R14; Opal f02f4a0b R14–R15",
+    view: Moment14,
+  },
+  m15: {
+    title: "15 · A question answered with options, or not at all",
+    line: "Hana R1; Chief R8–R9",
+    view: Moment15,
+  },
+  m16: {
+    title: "16 · A question answered elsewhere (the Board's thread)",
+    line: "Raya tasks R13–R14",
+    view: Moment16,
   },
   m6: {
     title: "6 · A crew: proposed, run, held, reported",
