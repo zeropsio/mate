@@ -218,10 +218,7 @@ export interface MateRunFacts {
 }
 
 /**
- * Whether a change shows its *Review* — the menu's rows, the projects page, the group's next step
- * and the composer's top read this one rule (D7): its Mate described it at its head, and the Mate
- * does not work in any of its chats — a turn, or helpers it started. While it works, its changes
- * still move: none asks for review until it rests.
+ * The legacy review filter for the menu and project flow. The conversation reads HQ standing.
  */
 export function changeShowsReview(
   pull: Pick<FlowPullRequest, "ready" | "kind" | "title" | "mergeability" | "mateGone">,
@@ -416,6 +413,30 @@ export function flowAppChanges(input: {
       }),
     merged: held?.merged ?? [],
   };
+}
+
+export type MateFlowChange = HqNavigationChange & {
+  readonly authorUserId?: string | null | undefined;
+  readonly conflictPaths?: ReadonlyArray<string> | undefined;
+};
+
+/** Navigation owns the chat's rows. Held detail can name the author of the same visible record. */
+export function flowMateChanges(
+  changes: ReadonlyArray<HqNavigationChange> | undefined,
+  mateProjectId: string,
+  detail: ReadonlyArray<HqChange> | undefined,
+): ReadonlyArray<MateFlowChange> {
+  return (changes ?? [])
+    .filter((change) => change.mateProjectId === mateProjectId && change.repo !== RECIPE_REPO)
+    .map((change) => {
+      const author = detail?.find(
+        (row) =>
+          row.repo === change.repo &&
+          row.number === change.number &&
+          row.updatedAt === change.updatedAt,
+      )?.authorUserId;
+      return author === undefined ? change : { ...change, authorUserId: author };
+    });
 }
 
 /**

@@ -1,3 +1,4 @@
+import { mateStandingRows, mateStandingStrip } from "@t3tools/client-runtime/zerops";
 import {
   colleagueStandingLiterals,
   navigationStandingLiteral,
@@ -63,6 +64,24 @@ export const fixturePeople: Readonly<Record<string, string>> = {
   dana: "Dana",
   sam: "Sam R.",
 };
+
+export function standingFixture(scenario: Scenario) {
+  const mateName = scenario.mateName ?? "Wren";
+  const userId = scenario.viewerUserId ?? "dana";
+  const ownerId = scenario.ownerUserId ?? "dana";
+  const rows = mateStandingRows(scenario.changes, {
+    mateName,
+    userId,
+    ownerName: fixturePeople[ownerId],
+    person: (id) => fixturePeople[id],
+    clock: (time) => time.slice(11, 16),
+  });
+  return {
+    mateName,
+    rows,
+    strip: mateStandingStrip(rows, mateName, ownerId !== userId),
+  };
+}
 
 const draft = colours(hq.ready);
 const accepting = colours(hq.acceptingBuilding, { revision, previewBuild: build });

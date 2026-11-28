@@ -140,7 +140,14 @@ export {
   typeWord,
   type VaultServiceKind,
 } from "./serviceTypeWords.ts";
-export { mateNextStep, type MateNextStep } from "./mateNextStep.ts";
+export {
+  mateNextStep,
+  mateStandingRows,
+  mateStandingStrip,
+  type MateNextStep,
+  type MateStandingLine,
+  type MateStandingStrip,
+} from "./mateNextStep.ts";
 export {
   SEND_TAKEN_LABEL,
   SENDING_TAKEN_WORDS,

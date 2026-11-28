@@ -183,6 +183,20 @@ export function navigationStandingLiteral(
   };
 }
 
+/** Change answers only, as they would arrive on the chat's navigation scope. */
+export const navigationStandingLiterals = Object.entries(standingLiterals).flatMap(
+  ([name, answer], index) =>
+    "standing" in answer && "draft" in answer.standing
+      ? [
+          navigationStandingLiteral(index + 1, name, {
+            standing: answer.standing,
+            may: answer.may,
+            asks: answer.asks,
+          }),
+        ]
+      : [],
+);
+
 const theoReady = navigationStandingLiteral(
   2,
   "Přidat telefon a e-mail do patičky",

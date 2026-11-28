@@ -17,12 +17,21 @@
  * imports this module.
  */
 import {
+  changeActBusy,
+  changeActWords,
   changeStandingOf,
   mateNextStep,
+  mateStandingStrip,
   type ChangeAct,
   type FlowPullRequest,
+  type MateStandingLine,
+  type MateStandingStrip,
 } from "@t3tools/client-runtime/zerops";
 import { hqRefusalWords } from "@t3tools/client-runtime/zerops/hq";
+import {
+  navigationStandingLiteral,
+  standingLiterals,
+} from "@t3tools/client-runtime/zerops/standingLiterals";
 import { ApprovalRequestId, type ConversationWorkingOn } from "@t3tools/contracts";
 import { type ReactNode, StrictMode } from "react";
 import { createRoot } from "react-dom/client";
@@ -41,14 +50,9 @@ import {
   vaultAskState,
   vaultAskView,
 } from "~/components/zerops/vault/vaultRequest.logic";
-import {
-  zeropsComposerTop,
-  ZeropsNextStepStrip,
-  type ZeropsNextStepStripModel,
-} from "~/components/zerops/ZeropsNextStepBanner";
+import { ZeropsNextStepStrip } from "~/components/zerops/ZeropsNextStepBanner";
 import { TooltipProvider } from "~/components/ui/tooltip";
-import { reviewQueueOrder } from "~/zerops/reviewQueue.logic";
-import { composerStandingStates } from "./mateStandingFixtures";
+import { composerStandingStates, standingFixture } from "./mateStandingFixtures";
 import "../index.css";
 
 const params = new URLSearchParams(location.search);
@@ -179,31 +183,14 @@ const CHANGES = [
   ["apidev", 2, "Rate-limit the signup route"],
 ] as const;
 
-function stripOf(count: number): ZeropsNextStepStripModel {
-  const [first] = CHANGES;
-  const target = (repository: string, number: number) =>
-    ({ kind: "change", groupId: "g-1", repository, number }) as const;
-  return {
-    title: count === 1 ? "Draft ready" : `Wren has ${String(count)} drafts for you`,
-    detail: first[2],
-    tint: "sky",
-    target: target(first[0], first[1]),
-    ...(count === 1
-      ? {}
-      : {
-          lines: CHANGES.slice(0, Math.min(3, count)).map(([repository, number, title]) => ({
-            label: `${repository} #${String(number)} ${title}`,
-            target: target(repository, number),
-          })),
-          more: Math.max(0, count - 3),
-          // Every one is the person's to review: Review all goes through them, oldest first.
-          queue: reviewQueueOrder(
-            CHANGES.slice(0, count).map(([repository, number]) => ({
-              target: target(repository, number),
-            })),
-          ),
-        }),
-  };
+function stripOf(count: number): MateStandingStrip | undefined {
+  return standingFixture({
+    label: "Drafts",
+    changes: CHANGES.slice(0, count).map(([repo, number, title]) => ({
+      ...navigationStandingLiteral(number, title, standingLiterals.ready),
+      repo,
+    })),
+  }).strip;
 }
 
 const TEA = "tea";
@@ -261,7 +248,7 @@ function standingStrip(
   workingOn?: ReadonlyArray<ConversationWorkingOn>,
   /** Nova is the reader's own Mate; a colleague's where false. */
   yours = true,
-): ZeropsNextStepStripModel {
+): MateStandingStrip {
   const step = mateNextStep({
     pullRequests: changes,
     mateProjectId: NOVA_PROJECT,
@@ -271,23 +258,54 @@ function standingStrip(
     yours,
   });
   if (step.kind !== "review") throw new Error("the harness' changes ask for no review");
-  const { strip } = zeropsComposerTop({
-    nextStep: {
-      kind: "review",
-      step,
-      tint: "violet",
-      shape: "clover",
-      target: {
-        kind: "change",
-        groupId: TEA,
-        repository: step.pull.repository,
-        number: step.pull.number,
+  const legacyLines =
+    step.lines.length > 0
+      ? step.lines
+      : [
+          {
+            pull: step.pull,
+            label: step.detail,
+            act: step.act,
+            theirs: step.theirs,
+          },
+        ];
+  const rows: ReadonlyArray<MateStandingLine> = legacyLines.map((line) => {
+    const busy = changeActBusy(line.act);
+    const asks = !busy && line.theirs !== true && step.quiet !== true;
+    const summary =
+      line.act === undefined || line.act.kind === "adding"
+        ? "says" in line
+          ? line.says
+          : undefined
+        : changeActWords(line.act, line.pull.number).word;
+    return {
+      repository: line.pull.repository,
+      number: line.pull.number,
+      title: line.label,
+      kind: "change",
+      phraseKey: "mergeable",
+      asks,
+      busy,
+      button: asks ? "Review" : "View",
+      words: {
+        title: step.title,
+        detail: step.detail,
+        ...(summary === undefined ? {} : { summary }),
       },
-    },
-    pending: { question: false, approval: false, working: workingOn !== undefined },
+    };
   });
-  if (strip === null) throw new Error("the harness' strip was put away");
-  return strip;
+  const strip = mateStandingStrip(rows, "Nova", !yours);
+  if (strip === undefined) throw new Error("the harness' strip has no rows");
+  return {
+    ...strip,
+    title: step.title,
+    button:
+      step.act?.kind === "merged"
+        ? undefined
+        : step.standing === "to-ask" && strip.lines.length === 0
+          ? "Ask to merge"
+          : strip.button,
+  };
 }
 
 /** Ada K.'s reader, with `act` on change `number`: what the account's verbs say of it. */
@@ -305,7 +323,7 @@ const LIST = "Tidy the tea list on small screens";
 const STANDINGS: ReadonlyArray<{
   readonly state: string;
   readonly name: string;
-  readonly strip: ZeropsNextStepStripModel;
+  readonly strip: MateStandingStrip;
 }> = [
   {
     state: "to-ask",
@@ -364,7 +382,7 @@ const STANDINGS: ReadonlyArray<{
 const ACTS: ReadonlyArray<{
   readonly state: string;
   readonly name: string;
-  readonly strip: ZeropsNextStepStripModel;
+  readonly strip: MateStandingStrip;
 }> = [
   {
     state: "merging",
@@ -474,7 +492,6 @@ function Composer({
 function Harness() {
   const scenario = ONLY_STATE === null ? undefined : composerStandingStates[ONLY_STATE];
   if (scenario !== undefined) {
-    const [change] = scenario.changes;
     return (
       <TooltipProvider>
         <div
@@ -484,14 +501,7 @@ function Harness() {
           <Composer
             name={scenario.label}
             state={ONLY_STATE ?? ""}
-            top={
-              ONLY_STATE === "S-ready" && change !== undefined ? (
-                <ZeropsNextStepStrip
-                  onReview={() => {}}
-                  strip={{ ...stripOf(1), detail: change.title }}
-                />
-              ) : null
-            }
+            top={fixtureStrip(standingFixture(scenario).strip)}
           />
         </div>
       </TooltipProvider>
@@ -510,32 +520,34 @@ function Harness() {
             key={count}
             name={count === 1 ? "One change" : `${String(count)} changes`}
             state={String(count)}
-            top={
-              <ZeropsNextStepStrip onMore={() => {}} onReview={() => {}} strip={stripOf(count)} />
-            }
+            top={fixtureStrip(stripOf(count))}
           />
         ))}
         {standings.map(({ state, name, strip }) => (
-          <Composer
-            key={state}
-            name={name}
-            state={state}
-            top={<ZeropsNextStepStrip onMore={() => {}} onReview={() => {}} strip={strip} />}
-          />
+          <Composer key={state} name={name} state={state} top={fixtureStrip(strip)} />
         ))}
         {acts.map(({ state, name, strip }) => (
-          <Composer
-            key={state}
-            name={name}
-            state={`act-${state}`}
-            top={<ZeropsNextStepStrip onMore={() => {}} onReview={() => {}} strip={strip} />}
-          />
+          <Composer key={state} name={name} state={`act-${state}`} top={fixtureStrip(strip)} />
         ))}
         {asks.map(({ name, top }) => (
           <Composer key={name} name={`Asks: ${name}`} state={name} top={top} />
         ))}
       </div>
     </TooltipProvider>
+  );
+}
+
+function fixtureStrip(strip: MateStandingStrip | undefined) {
+  if (strip === undefined) return null;
+  return (
+    <ZeropsNextStepStrip
+      onOpen={nothing}
+      onDismiss={nothing}
+      onReviewAll={nothing}
+      onStop={() => Promise.resolve()}
+      strip={strip}
+      tint="sky"
+    />
   );
 }
 

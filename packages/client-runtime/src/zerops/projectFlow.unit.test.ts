@@ -7,9 +7,35 @@ import {
   flowVerbKey,
   releaseContentsSummary,
   flowAppChanges,
+  flowMateChanges,
   changeState,
 } from "./projectFlow.ts";
 import type { Moved } from "./releaseCompare.ts";
+import { mateStandingRows, mateStandingStrip } from "./mateNextStep.ts";
+import { navigationStandingLiteral, standingLiterals } from "./standingLiterals.ts";
+
+// witness: packages/client-runtime/src/zerops/projectFlow.ts | .filter((change) => change.mateProjectId === mateProjectId && change.repo !== RECIPE_REPO) → .filter((change) => change.mateProjectId === mateProjectId && change.repo !== RECIPE_REPO && !changes?.some((row) => row.mateProjectId === mateProjectId && row.standing?.draft?.kind === "working"))
+it("ZV+6: A ready draft keeps its Review while the same Mate writes another branch; breaks: the ready draft vanishes until its Mate rests", () => {
+  const changes = [
+    navigationStandingLiteral(2, "Second draft", standingLiterals.working),
+    navigationStandingLiteral(1, "First draft", standingLiterals.ready),
+    {
+      ...navigationStandingLiteral(3, "Another Mate", standingLiterals.ready),
+      mateProjectId: "other",
+    },
+  ];
+  const rows = mateStandingRows(flowMateChanges(changes, "mate", undefined), {
+    mateName: "Wren",
+    person: () => undefined,
+    clock: () => "",
+  });
+  const strip = mateStandingStrip(rows, "Wren", false);
+  expect(strip?.rows.map((row) => [row.number, row.kind, row.button])).toEqual([
+    [1, "draft", "Review"],
+  ]);
+  expect(strip?.asking.map((row) => row.number)).toEqual([1]);
+  expect(strip?.reviewAll).toBe(false);
+});
 
 // witness: packages/client-runtime/src/zerops/projectFlow.ts | return `${verb.kind} ${verb.groupId}/${verb.projectId}/${verb.service}`; → return `redeploy ${verb.groupId}/${verb.projectId}/${verb.service}`;
 it("ZV142: A verb in flight is keyed by its own target: one row's Merge is no other row's, and a deploy asked again is keyed apart from a service added", () => {
