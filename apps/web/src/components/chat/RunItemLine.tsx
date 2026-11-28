@@ -5,7 +5,7 @@ import { MARK_COLUMN, MARK_GAP, type MarkLine, Mark, HelperFace } from "./RunMar
 import { AnswerFiles, PersonMark } from "./RunPersonMark";
 import { Bubble } from "./RunBubble";
 import { NoteBubble, ThoughtBubble } from "./RunWordsBubbles";
-import { QuestionAskCard } from "../ask/QuestionAsk";
+import { questionAskState } from "../ask/QuestionAsk";
 import { StepBubble } from "./RunCallBubbles";
 import {
   StandupBubble,
@@ -227,11 +227,10 @@ export function ChatRow({
 }
 
 /**
- * A question the Mate asked with its question tool, as the conversation's one card of an ask
- * (`QuestionAskCard`): waiting, its question and choices; told, a line saying what became of it.
+ * A question the Mate asked with its question tool, in its work: its words in its bubble, with its
+ * choices while it waits (it is answered above the message field) and what became of it once told.
  */
 function RunQuestion({ item }: { readonly item: Extract<RecordItem, { kind: "question" }> }) {
-  const ctx = use(TimelineRowCtx);
   const inSlot = use(InSlotContext);
   // Still waiting, it is answered in the one box that asks, above the message field: here it is
   // what its Mate said. In the working row its words stand on the row's own ground, beside its
@@ -260,16 +259,23 @@ function RunQuestion({ item }: { readonly item: Extract<RecordItem, { kind: "que
       </Bubble>
     );
   }
-  // Told, a line saying what became of it, on the line's whole width.
+  // Told, in the work it is still what its Mate said, its face beside it: its words in its
+  // bubble and what became of it under them, never a second mark of its own.
+  const told = questionAskState(item.standing);
   return (
-    <div className="min-w-0 flex-1">
-      <QuestionAskCard
-        askId={item.askId}
-        mateName={ctx.speaker.name}
-        options={item.options}
-        questions={item.questions}
-        standing={item.standing}
-      />
-    </div>
+    <Bubble kind="note" tone="speech">
+      <span className="grid min-w-0 gap-0.5">
+        {item.questions.map((question) => (
+          <span className="min-w-0 text-foreground" key={question}>
+            {question}
+          </span>
+        ))}
+        {told.kind === "waiting" ? null : (
+          <Text render={<span />} variant="remark">
+            {told.words}
+          </Text>
+        )}
+      </span>
+    </Bubble>
   );
 }

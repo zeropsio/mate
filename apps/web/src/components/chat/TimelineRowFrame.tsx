@@ -93,8 +93,6 @@ const GAP_CLASS: Record<RowGap, string> = {
  */
 function rowInset(row: TimelineRow): string {
   if (row.kind === "message" && row.message.role === "user") return "";
-  // HQ's notice is a line of what happened, on the text edge as every such line.
-  if (row.kind === "mate-message" && row.item.kind === "notice") return TEXT_EDGE;
   if (
     row.kind === "queued-message" ||
     row.kind === "seam" ||
@@ -115,9 +113,9 @@ function rowInset(row: TimelineRow): string {
     row.kind === "proposal" ||
     row.kind === "crew-card" ||
     row.kind === "proposed-plan" ||
-    // The crew reporting is a speaker as any: its faces in the lead column, its words on the
-    // speakers' edge (`CrewReportView`).
-    (row.kind === "event" && row.event.type === "crew-report") ||
+    // The crew reporting, and a failure, speak as any speaker does: their mark in the lead column,
+    // their words on the speakers' edge (`SpeakerTurn`'s own row).
+    (row.kind === "event" && (row.event.type === "crew-report" || row.event.type === "failed")) ||
     // A run's line with nothing under it draws its card whole (`WorkLineTimelineRow`).
     row.kind === "work-line"
   ) {
@@ -136,9 +134,12 @@ function rowInset(row: TimelineRow): string {
  * a band of the card with its room inside; a row of its own is the bottom
  * edge. One frame, one surface, one inner edge — the composer's.
  */
-function sliceClassName(card: CardSlice, whole: boolean, bare: boolean): string {
+function sliceClassName(card: CardSlice, whole: boolean, bare: boolean, finished: boolean): string {
   if (whole) return RUN_TRAY_SLICE_WHOLE[card];
-  return bare ? RUN_TRAY_SLICE_BARE[card] : RUN_TRAY_SLICE[card];
+  if (bare) return RUN_TRAY_SLICE_BARE[card];
+  // A finished run's card opened: the words under it keep a part's room under its edge, as the
+  // folded line gives them none (`rowGap`).
+  return finished && card === "bottom" ? cn(RUN_TRAY_SLICE.bottom, "mb-5") : RUN_TRAY_SLICE[card];
 }
 
 /** Whether a finished run's card stands folded to its line (`cardOver`): its slices paint nothing. */
@@ -269,7 +270,7 @@ export const TimelineRowContent = memo(function TimelineRowContent({ row }: { ro
       ) : (
         <div
           className={cn(
-            sliceClassName(card, row.cardWhole === true, bare),
+            sliceClassName(card, row.cardWhole === true, bare, row.cardOver !== undefined),
             // A card drawn whole holds no room in its panel.
             card === "middle" && row.cardWhole !== true ? gap : null,
           )}
@@ -404,6 +405,8 @@ function TimelineRowBody({ row }: { row: TimelineRow }) {
           an answer to its own, the conversation's end says whose. */}
       {row.kind === "mate-message" ? (
         <MateMessageRow
+          // Folded under the asking Mate's words only where it stands right under them.
+          foldsUnder={row.gap === "turn-after-words-folded"}
           item={row.item}
           mateName={ctx.speaker.name}
           markdownCwd={ctx.markdownCwd}

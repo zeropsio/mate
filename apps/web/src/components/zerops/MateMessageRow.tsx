@@ -84,6 +84,11 @@ function headingRest(
 }
 
 type MessageRowProps = {
+  /**
+   * It stands right under the words of the Mate that asked it, which say what matters from it:
+   * an answer folds to "Opal answered". Anywhere else it is read whole.
+   */
+  readonly foldsUnder?: boolean;
   readonly item: MateMessageItem;
   readonly text: string;
   readonly mateName: string;
@@ -150,6 +155,7 @@ function NoticeMessageRow({
 }
 
 function PeerMessageRow({
+  foldsUnder = false,
   item,
   text,
   mateName,
@@ -162,9 +168,10 @@ function PeerMessageRow({
   const look = useMateLook(item.from.projectId);
   const name = mateMessageSenderName(item.from);
   const rest = headingRest(item, name);
-  // Another Mate's answer to what this Mate asked it folds into the asking turn: the Mate goes
-  // through it in its own words under it, so it is never a second full copy.
-  const answered = item.kind === "answer" && item.inReplyTo !== undefined;
+  // Another Mate's answer to what this Mate asked it folds into the asking turn when it stands
+  // right under it: the Mate goes through it in its own words there, so it is never a second full
+  // copy. Standing alone (it came while the Mate worked on), it is read whole, as any message.
+  const answered = foldsUnder && item.kind === "answer" && item.inReplyTo !== undefined;
   const [open, setOpen] = useState(false);
   const [expanded, setExpanded] = useState(false);
   // Its words fold as a person's and the Mate's own do: one rule for every message.
@@ -173,7 +180,7 @@ function PeerMessageRow({
   return (
     <SpeakerTurn
       face={<MateFace size={20} state="idle" {...look} />}
-      meta={answered ? "answered" : rest}
+      meta={answered ? "answered" : item.kind === "answer" ? null : rest}
       name={name}
       surface="mate-message"
       to={answered ? undefined : mateName}

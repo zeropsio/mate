@@ -1360,7 +1360,11 @@ export function rowGap(
   if (isMateProse(row)) {
     if (isMateProse(previous)) return "block";
     if (previous.kind === "updates") return "tight";
-    return previous.kind === "record" || previous.kind === "work-line"
+    // A finished run's result stands under its Mate's name line: the words follow as under the
+    // line itself (an opened card keeps its room under its own edge, `TimelineRowFrame`).
+    return previous.kind === "record" ||
+      previous.kind === "work-line" ||
+      previous.kind === "outcome"
       ? "speaker-words"
       : "part-words";
   }
@@ -4346,6 +4350,19 @@ export function deriveMessagesTimelineRows(input: {
     // A card's edge is not a row of the conversation: the row after it keeps
     // the room it kept after the card's last row.
     const previous = rows[index - 1]?.kind === "card-end" ? rows[index - 2] : rows[index - 1];
+    // Answers said one after another are one speaker's messages in a row, as a chat groups them:
+    // under one name, a block apart, the copy line and time under the last only.
+    const next = rows[index + 1];
+    if (isMateProse(row) && next !== undefined && isMateProse(next) && row.kind === "message") {
+      return {
+        ...row,
+        showAssistantMeta: false,
+        gap: rowGap(previous, row),
+        ...(card === undefined ? {} : { card }),
+        ...(whole.has(index) ? { cardWhole: true as const } : {}),
+        ...(over.has(index) ? { cardOver: over.get(index)! } : {}),
+      };
+    }
     return {
       ...row,
       gap: row.kind === "card-end" ? "none" : rowGap(previous, row),

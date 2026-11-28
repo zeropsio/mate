@@ -94,7 +94,8 @@ export function EventMark({
   readonly className?: string;
 }) {
   return (
-    <LineMark className={cn("h-5 w-9 items-center", className)}>
+    // The text edge is 1 px further in than the lead column's start: the mark steps back onto it.
+    <LineMark className={cn("-ms-px h-5 w-9 items-center", className)}>
       <span className="flex h-5 w-7 items-center justify-center">{children}</span>
     </LineMark>
   );
