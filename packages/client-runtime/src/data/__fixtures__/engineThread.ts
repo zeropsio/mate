@@ -9,6 +9,10 @@ import type {
   RunRecord,
 } from "@t3tools/contracts";
 import * as Option from "effect/Option";
+import { Atom } from "effect/reactivity";
+
+import { ENGINE_LIVE_POLICY, makeEngineLiveText } from "../engineLive.ts";
+import type { MateEngineHost } from "../engineHost.ts";
 
 import {
   engineConversationId,
@@ -30,7 +34,7 @@ import {
   type EngineCardPaging,
 } from "../projections/mateEngine.ts";
 import { reduceAccount, type Row } from "../reducer.ts";
-import { readsOfState, type ProjectionReads } from "../store.ts";
+import { readsOfState, type Projection, type ProjectionReads } from "../store.ts";
 import { engineHeader } from "./mateEngine.ts";
 
 const revision = (environmentId: string, seq: number) => ({
@@ -106,6 +110,37 @@ export function engineCardPagingOfRecords(
 
 export function engineRunCardsOfRecords(key: EngineConversationKey, records: EngineRecords) {
   return engineRunCards.derive(engineReadsOfRecords(key, records), key);
+}
+
+/**
+ * The account's engine host as a view reads it, over one conversation's records: each projection
+ * derived from them once, nothing live, nothing read further. For the design harness's flows.
+ */
+export function engineHostOfRecords(
+  key: EngineConversationKey,
+  records: EngineRecords,
+): MateEngineHost {
+  const read = engineReadsOfRecords(key, records);
+  const projected = new Map<string, Atom.Atom<unknown>>();
+  const project = <Key, Value>(projection: Projection<Key, Value>, at: Key): Atom.Atom<Value> => {
+    const id = `${projection.name}:${projection.keyOf(at)}`;
+    const known = projected.get(id);
+    if (known !== undefined) return known as Atom.Atom<Value>;
+    const atom = Atom.make(projection.derive(read, at));
+    projected.set(id, atom);
+    return atom;
+  };
+  return {
+    store: { data: { project } },
+    live: makeEngineLiveText({
+      policy: ENGINE_LIVE_POLICY,
+      setTimer: () => null,
+      clearTimer: () => {},
+    }),
+    conversations: { readRunPage: () => {} },
+    pages: { recordHeight: () => {} },
+    close: () => {},
+  } as unknown as MateEngineHost;
 }
 
 function engineReadsOfRecords(key: EngineConversationKey, records: EngineRecords): ProjectionReads {

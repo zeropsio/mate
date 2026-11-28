@@ -31,15 +31,18 @@ import {
   type ServerProviderSkill,
 } from "@t3tools/contracts";
 import { Atom } from "effect/reactivity";
-import { ChevronDownIcon } from "lucide-react";
+import { ChevronDownIcon, CircleXIcon, SendIcon } from "lucide-react";
 import { createContext, type ReactNode, use, useCallback, useMemo, useState } from "react";
 
 import { mateActivityAtom } from "../../zerops/mateActivityAtoms";
 import { useMateLook } from "../../zerops/useMateLook";
 import { useOpenMate } from "../../zerops/useOpenMate";
 import ChatMarkdown from "../ChatMarkdown";
-import type { AwaitedMateAnswer } from "../chat/MessagesTimeline.logic";
+import { SpeakerTurn } from "../chat/SpeakerTurn";
+import type { AwaitedMateAnswer, MessagesTimelineRow } from "../chat/MessagesTimeline.logic";
+import { TimelineRowCtx } from "../chat/timelineContext";
 import { DetailRow, spanOf } from "../chat/DetailRow";
+import { LineMark } from "../chat/ConversationRows";
 import { FOLD_FADE_MASK, foldsLikeAMessage } from "../chat/messageFold";
 import { Button } from "../ui/button";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "../ui/collapsible";
@@ -116,35 +119,41 @@ function NoticeMessageRow({
     [appId, repo, number],
   );
   const title = useAtomValue(titleAtom);
+  // HQ's notice is a fact about one of this Mate's changes, not a voice: a line of what happened in
+  // the danger tone, what the Mate was told behind it.
   return (
-    <MessageBubble data-zerops-surface="mate-message" render={<article />} speaker="another-mate">
-      <div className="flex min-w-0 flex-col gap-2">
-        <header className="min-w-0 font-semibold text-mate-ink">
-          {mateMessageNoticeHeading(item.about, title)}
-        </header>
-        <p>{noticePersonSentence(mateName)}</p>
-        <Collapsible>
-          <CollapsibleTrigger className="group/more inline-flex items-center gap-1.5 rounded-mark text-body text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring">
-            What {mateName} was told
-            <ChevronDownIcon
-              aria-hidden="true"
-              className="size-3.5 transition-[rotate] duration-150 group-data-panel-open/more:rotate-180 motion-reduce:transition-none"
-            />
-          </CollapsibleTrigger>
-          <CollapsiblePanel>
-            <div className="min-w-0 pt-2">
-              <ChatMarkdown cwd={markdownCwd} skills={skills} text={text} threadRef={threadRef} />
-            </div>
-          </CollapsiblePanel>
-        </Collapsible>
+    <Collapsible className="min-w-0" data-zerops-surface="mate-message">
+      <div className="flex min-h-7 min-w-0 items-center text-line">
+        <LineMark className="items-center text-status-failed-text [&_svg]:size-3.5">
+          <CircleXIcon />
+        </LineMark>
+        <span className="min-w-0 truncate">
+          <span className="font-medium text-status-failed-text">
+            {mateMessageNoticeHeading(item.about, title)}
+          </span>
+          <span className="text-muted-foreground"> · {noticePersonSentence(mateName)}</span>
+        </span>
+        <CollapsibleTrigger className="group/more ms-2 inline-flex shrink-0 items-center gap-1 rounded-mark text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring">
+          What {mateName} was told
+          <ChevronDownIcon
+            aria-hidden="true"
+            className="size-3.5 transition-[rotate] duration-150 group-data-panel-open/more:rotate-180 motion-reduce:transition-none"
+          />
+        </CollapsibleTrigger>
       </div>
-    </MessageBubble>
+      <CollapsiblePanel>
+        <div className="min-w-0 ps-5 pt-1 text-line">
+          <ChatMarkdown cwd={markdownCwd} skills={skills} text={text} threadRef={threadRef} />
+        </div>
+      </CollapsiblePanel>
+    </Collapsible>
   );
 }
 
 function PeerMessageRow({
   item,
   text,
+  mateName,
   markdownCwd,
   threadRef,
   skills,
@@ -154,56 +163,50 @@ function PeerMessageRow({
   const look = useMateLook(item.from.projectId);
   const name = mateMessageSenderName(item.from);
   const rest = headingRest(item, name);
+  // Another Mate's answer to what this Mate asked it folds into the asking turn: the Mate goes
+  // through it in its own words under it, so it is never a second full copy.
+  const answered = item.kind === "answer" && item.inReplyTo !== undefined;
+  const [open, setOpen] = useState(false);
   const [expanded, setExpanded] = useState(false);
   // Its words fold as a person's and the Mate's own do: one rule for every message.
-  const folds = foldsLikeAMessage(text);
+  const folds = !answered && foldsLikeAMessage(text);
   const folded = folds && !expanded;
   return (
-    <MessageBubble
-      // A message another of the person's Mates sent, or its answer, wears that Mate's hue so it
-      // reads as another voice at a glance (the owner, 2026-11-17: "in the color of the bot or
-      // something, to make it distinct"): the kit's message of another Mate, the sender's name in
-      // the hue mixed into the ink.
-      data-zerops-surface="mate-message"
-      render={<article />}
-      speaker="another-mate"
-      tint={look.tint}
+    <SpeakerTurn
+      face={<MateFace size={20} state="idle" {...look} />}
+      meta={answered ? "answered" : rest}
+      name={name}
+      surface="mate-message"
+      to={answered ? undefined : mateName}
+      toggle={answered ? { open, onToggle: () => setOpen((shown) => !shown) } : undefined}
     >
-      <div className="flex min-w-0 flex-col gap-2">
-        <header className="flex min-w-0 items-center gap-2 text-line">
-          <MateFace size={24} state="idle" {...look} />
-          <span className="min-w-0 truncate font-semibold text-mate-ink">{name}</span>
-          {rest === null ? null : (
-            <span className="min-w-0 truncate text-muted-foreground">
-              {item.kind === "answer" ? rest : `· ${rest}`}
-            </span>
-          )}
-        </header>
-        <div
-          className={folded ? "relative min-w-0 max-h-44 overflow-hidden" : "min-w-0"}
-          data-mate-message-folded={folded ? "true" : "false"}
-          style={
-            folded ? { WebkitMaskImage: FOLD_FADE_MASK, maskImage: FOLD_FADE_MASK } : undefined
-          }
-        >
-          <ChatMarkdown cwd={markdownCwd} skills={skills} text={text} threadRef={threadRef} />
-        </div>
-        {folds ? (
-          // Show more stands 4 px into the bubble's foot: a ghost press carries its own room.
-          <div className="-mb-1 -ml-2 flex">
-            <Button
-              aria-expanded={expanded}
-              onClick={() => setExpanded((open) => !open)}
-              size="sm"
-              type="button"
-              variant="ghost"
-            >
-              {expanded ? "Show less" : "Show more"}
-            </Button>
-          </div>
-        ) : null}
+      <div
+        className={folded ? "relative min-w-0 max-h-44 overflow-hidden" : "min-w-0"}
+        data-mate-message-folded={folded ? "true" : "false"}
+        style={folded ? { WebkitMaskImage: FOLD_FADE_MASK, maskImage: FOLD_FADE_MASK } : undefined}
+      >
+        <ChatMarkdown
+          cwd={markdownCwd}
+          skills={skills}
+          text={text}
+          threadRef={threadRef}
+          variant="answer"
+        />
       </div>
-    </MessageBubble>
+      {folds ? (
+        <div className="-ms-2 flex pt-1">
+          <Button
+            aria-expanded={expanded}
+            onClick={() => setExpanded((shown) => !shown)}
+            size="sm"
+            type="button"
+            variant="ghost"
+          >
+            {expanded ? "Show less" : "Show more"}
+          </Button>
+        </div>
+      ) : null}
+    </SpeakerTurn>
   );
 }
 
@@ -321,5 +324,34 @@ export function MateAnswerWait({
         ))}
       </ul>
     </section>
+  );
+}
+
+/**
+ * A request a panel sent into this conversation (`fromPanel`): another Mate's proposal the person
+ * approved, drawn as that request under whom it stands for, never as the person's own words.
+ */
+export function PanelMessageRow({
+  row,
+}: {
+  readonly row: Extract<MessagesTimelineRow, { kind: "panel-message" }>;
+}) {
+  const ctx = use(TimelineRowCtx);
+  return (
+    <SpeakerTurn
+      face={<SendIcon aria-hidden="true" className="size-4 text-muted-foreground" />}
+      meta="approved by you"
+      name={row.name === null ? "A request" : `${row.name}'s request`}
+      surface="panel-message"
+      to={ctx.speaker.name}
+    >
+      <ChatMarkdown
+        cwd={ctx.markdownCwd}
+        skills={ctx.skills}
+        text={row.text}
+        threadRef={ctx.threadRef ?? undefined}
+        variant="answer"
+      />
+    </SpeakerTurn>
   );
 }

@@ -1,17 +1,18 @@
 /**
  * Work proposed for the application's Board, as its card in the conversation draws it: where it
- * goes (the project), the Mate's why, then its title and brief, editable while it waits, with
- * **Put on board** and Not now. Once it is there, the card follows the task it became: its row
- * (`BoardTaskRowView`) — who has it, its change, a pool Mate's question with the answer field — and
- * a done line saying where it stands. Props only: `BoardAskCardContainer` reads its sources.
+ * goes (the project), the task's title and the start of its brief, with **Put on board**, Edit —
+ * which opens its title and brief as fields under it — and Not now. Once it is there, the card is
+ * a line saying where the task stands, the task it became under it: its row (`BoardTaskRowView`) —
+ * who has it, its change, a pool Mate's question with the answer field. Props only:
+ * `BoardAskCardContainer` reads its sources.
  */
 import { BOARD_BRIEF_MAX, BOARD_TITLE_MAX } from "@t3tools/shared/hqIntake";
+import { useState } from "react";
 
 import { AskCard, AskFooter } from "../../ask/AskCard";
 import type { AskState } from "../../ask/ask.logic";
 import { Button } from "../../ui/button";
 import { Input } from "../../ui/input";
-import { Text } from "../../ui/text";
 import { Textarea } from "../../ui/textarea";
 import { BoardTaskRowView } from "./BoardTaskRow";
 
@@ -54,6 +55,9 @@ export function BoardAskCardView({
   readonly onPut: () => void;
   readonly onNotNow: () => void;
 }) {
+  // Its fields open at Edit, and stand open where the put failed before HQ took it.
+  const [editing, setEditing] = useState(false);
+  const fields = editable && (editing || state.kind === "failed");
   return (
     <div data-board-request={requestId} data-board-request-face={state.kind}>
       <AskCard
@@ -68,24 +72,33 @@ export function BoardAskCardView({
                 </Button>
               ) : undefined
             }
+            also={
+              editable && !fields ? (
+                <Button onClick={() => setEditing(true)} size="sm" variant="ghost">
+                  Edit
+                </Button>
+              ) : undefined
+            }
             density="full"
             main={{ label: PUT_ON_BOARD, onPress: onPut, disabled: !ready }}
-            note={
-              appName === null
-                ? "Everyone in the project can read it."
-                : `Everyone in ${appName} can read it.`
-            }
             onNotNow={onNotNow}
             state={state}
           />
         }
         kind="board"
+        note={
+          appName === null
+            ? "Everyone in the project can read it."
+            : `Everyone in ${appName} can read it.`
+        }
         state={state.kind}
-        title="Put this on the Board"
+        // Told, its line names the task until the task's own row is read under it.
+        subject={task === null ? title : undefined}
+        title={title.trim() === "" ? "A task for the Board" : title}
         where={{ scope: "project", detail: appName }}
-        why={{ who: mateName, words: "For whoever takes it: what to do, and why." }}
+        why={brief.trim() === "" ? null : { who: mateName, words: brief }}
       >
-        {editable ? (
+        {fields ? (
           <div className="grid min-w-0 gap-2">
             <Input
               aria-label="Title"
@@ -105,11 +118,7 @@ export function BoardAskCardView({
           </div>
         ) : task !== null ? (
           <BoardTaskRowView {...task} />
-        ) : (
-          <Text render={<p />} truncate variant="heading">
-            {title}
-          </Text>
-        )}
+        ) : null}
       </AskCard>
     </div>
   );

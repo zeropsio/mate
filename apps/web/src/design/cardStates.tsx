@@ -181,6 +181,9 @@ const RUN: ReadonlyArray<RecordItem> = [
     key: "question:q1",
     at: ago(72),
     questions: ["Should /status be reachable without signing in?"],
+    askId: "request-q1",
+    options: ["Yes, open to everyone", "No, behind the sign-in"],
+    standing: { kind: "answered", answer: "No, behind the sign-in", by: null },
   },
   {
     kind: "person",

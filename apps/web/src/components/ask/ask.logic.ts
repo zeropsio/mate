@@ -29,6 +29,30 @@ export type AskState =
 
 export type AskStateKind = AskState["kind"];
 
+/**
+ * How an ask stands in the conversation, by its state (the conversation grammar's rule 4: a box
+ * means it wants you): `asking`, the card in the wash of what waits on the reader, while it waits
+ * on them or their press works; `open`, the plain card while it still wants someone but not the
+ * reader's press as it stands (it failed and says why, or someone else answers it); `told`, a line
+ * that says what became of it once it is answered, put off or replaced, where the card stood.
+ */
+export type AskStanding = "asking" | "open" | "told";
+
+export function askStanding(state: AskStateKind): AskStanding {
+  switch (state) {
+    case "waiting":
+    case "working":
+      return "asking";
+    case "failed":
+    case "othersToAnswer":
+      return "open";
+    case "done":
+    case "notNow":
+    case "replaced":
+      return "told";
+  }
+}
+
 /** A short name for an ask a Mate set up in its words (a fence's), the same each time they are read. */
 export function askKeyOf(source: string): string {
   let hash = 5381;

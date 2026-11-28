@@ -370,6 +370,11 @@ export interface ZeropsOperation {
   readonly voiceSource: "agent" | "mate";
   readonly statusWord: string;
   readonly closing?: string;
+  /**
+   * `error` only: HQ refused the change the call asked for, in HQ's words (`refusedChangeOfCall`):
+   * the conversation says it once, outside the run's work.
+   */
+  readonly changeRefused?: string;
   readonly steps: ReadonlyArray<ZeropsOperationStep>;
   readonly links: ReadonlyArray<ZeropsOperationLink>;
   /** The operation's calls, anchor first: one per per-call kind, a bootstrap session's members and joined imports. */

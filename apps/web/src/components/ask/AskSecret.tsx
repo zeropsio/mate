@@ -11,7 +11,6 @@ import { Button } from "../ui/button";
 import { Checkbox } from "../ui/checkbox";
 import { Input } from "../ui/input";
 import { KEEP_HIDDEN } from "./ask.logic";
-import type { AskDensity } from "./AskCard";
 import { Text } from "~/components/ui/text";
 import { CopyLine } from "~/components/ui/copy-line";
 
@@ -26,8 +25,7 @@ const NOT_A_PASSWORD = {
 } as const;
 
 interface AskSecretFieldProps {
-  readonly density: AskDensity;
-  /** What the value is, in people's words: the field's name, shown above it in full. */
+  /** What the value is, in people's words: the field's name, inside it until a value is typed. */
   readonly label: string;
   readonly value: string;
   readonly onValue: (value: string) => void;
@@ -54,24 +52,21 @@ interface AskSecretFieldProps {
  * "Keep hidden" for how it is stored. The field is masked until the person shows it.
  */
 export function AskSecretField(props: AskSecretFieldProps) {
-  const id = useId();
   const hiddenId = useId();
   const [shown, setShown] = useState(false);
-  const compact = props.density === "compact";
   const field = (
     <div className="flex min-w-48 flex-1 items-center gap-1">
       <Input
         {...NOT_A_PASSWORD}
-        aria-label={compact ? props.label : undefined}
+        aria-label={props.label}
         disabled={props.disabled}
-        id={id}
         onChange={(event) => props.onValue(event.currentTarget.value)}
         onKeyDown={(event) => {
           if (event.key !== "Enter") return;
           event.preventDefault();
           props.onEnter();
         }}
-        placeholder={compact ? props.label : undefined}
+        placeholder={props.label}
         size="sm"
         type={shown ? "text" : "password"}
         value={props.value}
@@ -107,23 +102,15 @@ export function AskSecretField(props: AskSecretFieldProps) {
       </Text>
     );
   const hint = props.hint === undefined ? null : <Text variant="note">{props.hint}</Text>;
-  if (compact) {
-    return (
-      // The field keeps a width to type in; Keep hidden goes under it where both do not fit.
+  return (
+    // The field keeps a width to type in; Keep hidden goes under it where both do not fit. The
+    // card's title already says what the value is: the field names it inside itself.
+    <div className="grid min-w-0 gap-1.5">
       <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
         {field}
         {keepHidden}
       </div>
-    );
-  }
-  return (
-    <div className="grid min-w-0 gap-1.5">
-      <Text render={<label htmlFor={id} />} variant="label">
-        {props.label}
-      </Text>
-      {field}
       {hint}
-      {keepHidden}
     </div>
   );
 }

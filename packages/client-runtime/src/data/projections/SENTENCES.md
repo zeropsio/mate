@@ -149,3 +149,4 @@ next: PJ167
 - PJ162 — A crewmate's conversation names the person who cleared it on that line, and no one on a new session the crew opened by itself; breaks: a colleague's Start fresh, or the crew's own, reads as the person looking having cleared it
 - PJ163 — A failed environment or Put it live operation carries the project HQ says it could not place, and no project is named when HQ omits it; breaks: the person cannot identify the project involved.
 - PJ165 — A Mate container left with no deployment past its first build's grace has failed and offers only its removal, never a deploy from the browser; breaks: the browser restarts a birth HQ owns
+- PJ166 — A person's message stands in the story where its agent took it: one that waited behind a run under that run's end, one steered or taken at once where it was sent, one still waiting nowhere yet; breaks: a message queued behind a run is drawn above that run's answer

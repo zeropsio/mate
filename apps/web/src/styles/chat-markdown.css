@@ -6,9 +6,10 @@
    full foreground. The type below is sized in em, so it follows whichever
    body it sits in. */
 .chat-markdown[data-variant="answer"] {
-  font-size: var(--text-prose);
-  line-height: var(--text-prose--line-height);
+  font-size: var(--text-emphasis);
+  line-height: var(--text-emphasis--line-height);
   color: var(--contrast-foreground);
+  max-width: var(--container-measure);
 }
 
 /* The person's own words read at the answer's size, in their bubble's ink. */

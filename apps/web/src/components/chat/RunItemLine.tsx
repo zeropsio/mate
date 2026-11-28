@@ -3,7 +3,8 @@ import { use, type ReactNode } from "react";
 import { cn } from "~/lib/utils";
 import { MARK_COLUMN, MARK_GAP, type MarkLine, Mark, HelperFace } from "./RunMarks";
 import { AnswerFiles, PersonMark } from "./RunPersonMark";
-import { NoteBubble, QuestionBubble, ThoughtBubble } from "./RunWordsBubbles";
+import { NoteBubble, ThoughtBubble } from "./RunWordsBubbles";
+import { QuestionAskCard } from "../ask/QuestionAsk";
 import { StepBubble } from "./RunCallBubbles";
 import {
   StandupBubble,
@@ -85,7 +86,7 @@ export function itemLine(item: RecordItem, undone: ReadonlySet<string>): ChatLin
     case "question":
       return {
         key: item.key,
-        bubble: <QuestionBubble questions={item.questions} />,
+        bubble: <RunQuestion item={item} />,
         mark: <SpeakerMark />,
         asks: true,
         said: true,
@@ -220,5 +221,25 @@ export function ChatRow({
         {children}
       </div>
     </li>
+  );
+}
+
+/**
+ * A question the Mate asked with its question tool, as the conversation's one card of an ask
+ * (`QuestionAskCard`): waiting, its question and choices; told, a line saying what became of it.
+ */
+function RunQuestion({ item }: { readonly item: Extract<RecordItem, { kind: "question" }> }) {
+  const ctx = use(TimelineRowCtx);
+  // The card takes the line's whole width, as an ask does wherever it stands.
+  return (
+    <div className="min-w-0 flex-1">
+      <QuestionAskCard
+        askId={item.askId}
+        mateName={ctx.speaker.name}
+        options={item.options}
+        questions={item.questions}
+        standing={item.standing}
+      />
+    </div>
   );
 }

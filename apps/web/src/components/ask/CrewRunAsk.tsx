@@ -1,11 +1,12 @@
 /**
- * A Mate's crew run ask (`crew-run` fence) as its card: the goal it gives the crew this Mate has,
- * then who's on it, as the crew stands. Its press opens the run's limits right here, in the
- * conversation (`CrewRunDialog`); Start saves the goal as the crew's brief, starts the crew from
- * this conversation, which the run reports to when it ends, and tells its lead to plan the goal
- * (`crewRunTell`). The run names this card, so the card follows it
- * (`crewRunAskState`). A viewer who may not run the crew (D6) reads the card with the reason in
- * place of the press.
+ * A Mate's crew run ask (`crew-run` fence) as its card: the run's title and the Mate's why, with
+ * the goal it gives the crew this Mate has and who's on it, as the crew stands, behind Details. Its
+ * press opens the run's limits right here, in the conversation (`CrewRunDialog`); Start saves the
+ * goal as the crew's brief, starts the crew from this conversation, which the run reports to when
+ * it ends, and tells its lead to plan the goal (`crewRunTell`). The run names this card, so the
+ * card follows it (`crewRunAskState`): once its run is on, the card is the run's one line
+ * (`CrewRunLine`). A viewer who may not run the crew (D6) reads the card with the reason in place
+ * of the press.
  */
 import {
   CREW_SETUP_WORDS,
@@ -28,7 +29,7 @@ import { useCrew } from "~/zerops/crew/useCrew";
 import { useCrewAccess } from "~/zerops/crew/useCrewAccess";
 import { type UseCrewCommand, useCrewCommand } from "~/zerops/crew/useCrewCommand";
 import { useZeropsMate } from "~/zerops/useZeropsMates";
-import { Button } from "../ui/button";
+import { InlineButton } from "../ui/button";
 import { Card } from "../ui/card";
 import { List } from "../ui/list";
 import { Row } from "../ui/row";
@@ -36,6 +37,8 @@ import { Text } from "../ui/text";
 import { MateFace } from "../zerops/primitives";
 import { CrewRunDialog, type CrewRunDialogAsk } from "../zerops/crew/CrewRunDialog";
 import { AskCard, AskFooter } from "./AskCard";
+import { CrewRunLine } from "./CrewRunLine";
+import { type CrewRunLineCrew, crewRunLineState } from "./crewRunLine.logic";
 import { crewAskGoalLead } from "./crewAsk.logic";
 import {
   type CrewRunAsk,
@@ -63,7 +66,9 @@ export function CrewRunAskFence({
   if (ask === null || threadRef === undefined) return children;
   return (
     // The card sits in an answer's words; it keeps its own rhythm, not the answer's paragraphs.
-    <div className="chat-markdown-island my-4 max-w-[34rem]">
+    // The answer's full width: the run's line, which takes the card's place, says a title and a
+    // state on one line, and the compact card stands as wide as every other ask.
+    <div className="chat-markdown-island my-4">
       <CrewRunAskCard ask={ask} threadRef={threadRef} />
     </div>
   );
@@ -105,10 +110,20 @@ function CrewRunAskCard({
     () => (view === null ? null : view.crewmates.map((row) => row.crewmate)),
     [view],
   );
+  const working = useMemo(
+    () =>
+      new Set(
+        view === null
+          ? []
+          : view.crewmates.filter((row) => row.working).map((row) => row.crewmate.handle),
+      ),
+    [view],
+  );
   return (
     <>
       <CrewRunAskCardView
         ask={ask}
+        crew={snapshot}
         crewmates={crewmates}
         lock={access.reading ? null : (lock?.ownership ?? null)}
         mate={mate}
@@ -130,6 +145,7 @@ function CrewRunAskCard({
         }
         run={snapshot?.run ?? null}
         status={status}
+        working={working}
       />
       <CrewRunDialog
         ask={dialog}
@@ -153,7 +169,9 @@ export function CrewRunAskCardView({
   mate,
   status,
   run,
+  crew,
   crewmates,
+  working,
   lock,
   onStart,
   onOpenCrew,
@@ -162,6 +180,10 @@ export function CrewRunAskCardView({
   readonly mate: { readonly name: string } | undefined;
   readonly status: Parameters<typeof crewRunAskState>[0]["status"];
   readonly run: Parameters<typeof crewRunAskState>[0]["run"];
+  /** What the run's line reads where it stands (`crewRunLineState`); `null` while unread. */
+  readonly crew: CrewRunLineCrew | null;
+  /** The crewmates whose turn runs now, by handle. */
+  readonly working: ReadonlySet<string>;
   /** `null` while the crew is unread. */
   readonly crewmates: ReadonlyArray<
     Pick<Crewmate, "handle" | "displayName" | "tint" | "kind" | "jobFirstLine">
@@ -176,6 +198,30 @@ export function CrewRunAskCardView({
     crewmates === null ? null : crewmates.some((crewmate) => crewmate.kind === "lead");
   const state = crewRunAskState({ status, run, hasLead }, ask.key, mate?.name);
   const live = state.kind === "waiting";
+  const line =
+    crew === null
+      ? null
+      : crewRunLineState({
+          key: ask.key,
+          run,
+          crew,
+          working,
+          mateName: mate?.name ?? "this Mate",
+        });
+  if (line !== null)
+    return (
+      <CrewRunLine
+        faces={(crewmates ?? []).map((crewmate) => ({
+          handle: crewmate.handle,
+          displayName: crewmate.displayName,
+          tint: crewmate.tint,
+          working: working.has(crewmate.handle),
+        }))}
+        onOpen={onOpenCrew}
+        state={line}
+        title={ask.title}
+      />
+    );
   return (
     <AskCard
       askId={`crew-run:${ask.key}`}
@@ -184,9 +230,7 @@ export function CrewRunAskCardView({
         <AskFooter
           action={
             !live && status === "applied" ? (
-              <Button onClick={onOpenCrew} size="md" variant="secondary">
-                Open crew
-              </Button>
+              <InlineButton onClick={onOpenCrew}>Open crew</InlineButton>
             ) : undefined
           }
           density="full"
@@ -195,64 +239,66 @@ export function CrewRunAskCardView({
               ? { label: "Start the crew…", disabled: onStart === null, onPress: () => onStart?.() }
               : null
           }
-          note={live && lock !== null ? crewLockWords(lock) : undefined}
           state={state}
         />
       }
+      details={
+        live ? (
+          // Two sections, as the crew card's: the goal, then who's on it.
+          <div className="grid min-w-0 gap-4">
+            <section className="grid min-w-0 gap-1">
+              <Text render={<h3 />} variant="label">
+                {CREW_SETUP_WORDS.goal}
+              </Text>
+              <p className="line-clamp-3 whitespace-pre-line text-body text-foreground">
+                {crewAskGoalLead(ask.goal)}
+              </p>
+            </section>
+            {crewmates === null || crewmates.length === 0 ? null : (
+              <section className="grid min-w-0 gap-1.5">
+                <Text render={<h3 />} variant="label">
+                  {CREW_SETUP_WORDS.whosOnIt}
+                </Text>
+                <Card variant="inset">
+                  <List render={<ul />}>
+                    {crewmates.map((crewmate) => {
+                      const sentence = crewJobLine(crewmate.jobFirstLine, crewmate.displayName);
+                      const tag = crewRoleTag(crewmate.kind, crewmate.displayName, sentence);
+                      return (
+                        // Inside an answer's words (`chat-markdown-island`), as a crew card's rows.
+                        <li data-md-li="" key={crewmate.handle}>
+                          <Row
+                            lead={<MateFace size={24} state="idle" tint={crewmate.tint} />}
+                            line={sentence}
+                            lineWraps
+                            title={
+                              <>
+                                {crewmate.displayName}
+                                {tag === null ? null : (
+                                  <span className="font-normal text-muted-foreground">{` · ${tag}`}</span>
+                                )}
+                              </>
+                            }
+                          />
+                        </li>
+                      );
+                    })}
+                  </List>
+                </Card>
+              </section>
+            )}
+          </div>
+        ) : undefined
+      }
+      note={live && lock !== null ? crewLockWords(lock) : undefined}
       kind="crew"
+      label="Crew run"
       state={state.kind}
       title={ask.title}
       where={null}
       why={
         live && ask.why !== undefined ? { who: mate?.name ?? "this Mate", words: ask.why } : null
       }
-    >
-      {live ? (
-        // Two sections, as the crew card's: the goal, then who's on it.
-        <div className="mt-1 grid min-w-0 gap-4">
-          <section className="grid min-w-0 gap-1">
-            <Text render={<h3 />} variant="label">
-              {CREW_SETUP_WORDS.goal}
-            </Text>
-            <p className="line-clamp-3 whitespace-pre-line text-body text-foreground">
-              {crewAskGoalLead(ask.goal)}
-            </p>
-          </section>
-          {crewmates === null || crewmates.length === 0 ? null : (
-            <section className="grid min-w-0 gap-1.5">
-              <Text render={<h3 />} variant="label">
-                {CREW_SETUP_WORDS.whosOnIt}
-              </Text>
-              <Card variant="inset">
-                <List render={<ul />}>
-                  {crewmates.map((crewmate) => {
-                    const sentence = crewJobLine(crewmate.jobFirstLine, crewmate.displayName);
-                    const tag = crewRoleTag(crewmate.kind, crewmate.displayName, sentence);
-                    return (
-                      // Inside an answer's words (`chat-markdown-island`), as a crew card's rows.
-                      <li data-md-li="" key={crewmate.handle}>
-                        <Row
-                          lead={<MateFace size={24} state="idle" tint={crewmate.tint} />}
-                          line={sentence}
-                          lineWraps
-                          title={
-                            <>
-                              {crewmate.displayName}
-                              {tag === null ? null : (
-                                <span className="font-normal text-muted-foreground">{` · ${tag}`}</span>
-                              )}
-                            </>
-                          }
-                        />
-                      </li>
-                    );
-                  })}
-                </List>
-              </Card>
-            </section>
-          )}
-        </div>
-      ) : null}
-    </AskCard>
+    />
   );
 }

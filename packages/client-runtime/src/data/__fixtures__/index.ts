@@ -4,6 +4,7 @@ export { engineHeldTurns } from "../projections/mateEngine.ts";
 export { seedHqNavigation, type SeededHq } from "./hqNavigation.ts";
 export {
   engineCardPagingOfRecords,
+  engineHostOfRecords,
   engineShellOfRecords,
   engineShellThreadOfRecords,
   engineThreadOfRecords,
@@ -15,6 +16,7 @@ export {
   engineRun,
   engineRequest,
   engineRow,
+  markerItem,
   personItem,
   noteItem,
   thoughtItem,

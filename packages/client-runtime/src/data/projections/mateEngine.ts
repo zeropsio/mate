@@ -16,7 +16,6 @@ import {
   MessageId,
   PROVIDER_DISPLAY_NAMES,
   isRefusedAttempt,
-  queuedBehind,
   STEP_ITEM_KINDS,
   TurnId,
   WORK_ALIVE,
@@ -158,6 +157,8 @@ interface EngineMessage extends OrchestrationMessage {
   readonly mateMessage?: MateMessageItem;
   /** The Mate's note that went back as its answer to that Mate's message: drawn as addressed to it. */
   readonly mateAnswerTo?: MateMessageFrom;
+  /** Sent by a press on a page (an ask a side panel wrote), never typed by the person. */
+  readonly fromPanel?: true;
   /**
    * HQ's id of the task the message is for (its brief, a follow-up): every task of an automated
    * Mate runs in its one conversation. Absent on an older task's own conversation, which names it.
@@ -192,6 +193,20 @@ const namedAsMenu = <
 /** Whether a run ended without ever starting: its message never reached the agent. */
 type NeverStarted = (runId: string | null) => boolean;
 
+/**
+ * Where a person's message enters the conversation's story: when its agent took it. A message
+ * steered into a run, or taken as it was sent, stands where it was sent; one that waited behind a
+ * run stands where its own run took it, under that run's answer; one still waiting has no place
+ * yet (null), and the conversation draws it under the working turn until it is taken.
+ */
+export function personStoryAt(
+  item: Pick<Extract<Item, { kind: "person" }>, "at" | "delivery">,
+): number | null {
+  if (item.delivery.state === "queued") return null;
+  const taken = item.delivery.at;
+  return taken === null || taken < item.at ? item.at : taken;
+}
+
 function messageOf(
   item: Item,
   cardOf: CardOf,
@@ -207,11 +222,14 @@ function messageOf(
     updatedAt: iso(item.at),
   };
   switch (item.kind) {
-    case "person":
+    case "person": {
       // Refused before anything of its run ran (admission): its words go back to its sender.
       if (item.delivery.state === "refused" && refusedAtAdmission(item.runId)) return null;
+      const storyAt = iso(personStoryAt(item) ?? item.at);
       return {
         ...base,
+        createdAt: storyAt,
+        updatedAt: storyAt,
         // A message whose run ended before it began names no run, as a V1 message no run took.
         ...(neverStarted(item.runId) ? { turnId: null } : {}),
         ...(item.delivery.state === "queued" ? { queued: true as const } : {}),
@@ -235,12 +253,14 @@ function messageOf(
                     },
             }),
         ...(item.taskId === undefined ? {} : { taskId: item.taskId }),
+        ...(item.fromPanel === undefined ? {} : { fromPanel: true as const }),
         attachments: item.attachments.filter(
           (attachment): attachment is Extract<ChatAttachment, { type: "image" | "file" }> =>
             attachment.type === "image" || attachment.type === "file",
         ),
         streaming: false,
       };
+    }
     case "note": {
       // The crew's card opens its run as V1's card message did, typed.
       if (item.card !== undefined)
@@ -612,7 +632,7 @@ function markerActivity(
       return activity(
         item.id,
         AGENT_SWITCHED_KIND,
-        name === null ? "Continued on another agent" : `Continued on ${name}`,
+        name === null ? "Now on another agent" : `Now on ${name}`,
         {},
         card,
         item.at,
@@ -1082,9 +1102,8 @@ function cardsOf(read: ProjectionReads, conversationKey: string, header?: Conver
   // anything goes on as it worked, on its card.
   //
   // A person's message sent while a run worked, on a driver that takes it only after its turn (and
-  // so queued as the next run), is part of that work as a steered one is: it stands above the
-  // working card, a line of it, and its run goes on in that card (the owner, 2026-10-13: the same
-  // for every agent and every message).
+  // so queued as the next run), is a turn of its own where the agent took it (`personStoryAt`):
+  // never a line above the working card's answer, which it did not reach.
   const roots = new Map<string, RunRecord>();
   const answered = new Set<string>();
   for (const run of every) {
@@ -1093,15 +1112,8 @@ function cardsOf(read: ProjectionReads, conversationKey: string, header?: Conver
       roots.set(run.id, joined ?? run);
       continue;
     }
-    const behind =
-      run.joins === null && run.trigger.kind === "person" ? queuedBehind(runs, run) : undefined;
     const joined = run.joins === null ? undefined : roots.get(run.joins);
-    const root =
-      behind !== undefined
-        ? (roots.get(behind.id) ?? behind)
-        : joined === undefined || answered.has(joined.id)
-          ? run
-          : joined;
+    const root = joined === undefined || answered.has(joined.id) ? run : joined;
     roots.set(run.id, root);
     if (run.summary.answerItemId !== null) answered.add(root.id);
   }

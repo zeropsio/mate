@@ -82,6 +82,8 @@ export interface InputQuestion {
   readonly id: string;
   readonly header: string;
   readonly question: string;
+  /** Its choices' labels, in order; none for a question answered in words. */
+  readonly options: ReadonlyArray<string>;
 }
 
 /** The person's answer to one of the Mate's questions, keyed as the tool keys it. */
@@ -1710,7 +1712,13 @@ function readInputQuestions(value: unknown): InputQuestion[] {
     const id = asTrimmedString(record?.id);
     const question = asTrimmedString(record?.question);
     if (!id || !question) return [];
-    return [{ id, header: asTrimmedString(record?.header) ?? question, question }];
+    const options = Array.isArray(record?.options)
+      ? record.options.flatMap((option) => {
+          const label = asTrimmedString(asRecord(option)?.label);
+          return label ? [label] : [];
+        })
+      : [];
+    return [{ id, header: asTrimmedString(record?.header) ?? question, question, options }];
   });
 }
 

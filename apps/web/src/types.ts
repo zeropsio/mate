@@ -78,6 +78,11 @@ export interface ChatMessage extends Omit<OrchestrationMessage, "attachments"> {
    * drawn as addressed to that Mate ("To Fen"), never as words for the viewer.
    */
   readonly mateAnswerTo?: MateMessageFrom | undefined;
+  /**
+   * Sent by a press on a page for the person (a request a panel wrote, another Mate's proposal they
+   * approved): drawn as that request, never as the person's own words.
+   */
+  readonly fromPanel?: true | undefined;
   /** On an engine conversation, the message waits in the engine's queue: no run took it yet. */
   readonly queued?: true | undefined;
   /** On an engine conversation, the queued run of a message no agent has yet: it can be withdrawn. */
