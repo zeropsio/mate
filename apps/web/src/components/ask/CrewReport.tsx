@@ -11,6 +11,7 @@ import { openCrewTab } from "~/zerops/crew/crewTab";
 import { useCrew } from "~/zerops/crew/useCrew";
 import { TimelineRowCtx } from "../chat/timelineContext";
 import { InlineButton } from "../ui/button";
+import { Text } from "../ui/text";
 import { MateFace } from "../zerops/primitives";
 import type { CrewRunLineFace } from "./CrewRunLine";
 import { LEAD_MARK, LEAD_ROW } from "../chat/runTray";
@@ -69,10 +70,12 @@ export function CrewReportView({
           </span>
           <span className="text-foreground">{mateName}</span>
         </span>
+        {/* Its run is the crew's own: the way to it stands with its name, where the eye is. */}
         {onOpen === undefined ? null : (
-          <span className="ms-auto shrink-0 text-line">
+          <Text className="flex shrink-0 items-center gap-2" render={<span />} variant="remark">
+            <span aria-hidden="true">·</span>
             <InlineButton onClick={onOpen}>Open crew run</InlineButton>
-          </span>
+          </Text>
         )}
       </div>
       <p className="col-start-2 min-w-0 pt-1.5 text-prose text-pretty text-foreground">{text}</p>

@@ -712,16 +712,17 @@ export function workedWords(speaker: string, status: RunStatus): string {
 }
 
 /**
- * A run that is over, on its Mate's name line after the name: its time alone when it finished
- * ("27s"), else how it ended ("stopped after 45s", "didn't start", "1m · until your message").
+ * A run that is over, on its Mate's name line after the name: what its time went to ("worked 27s",
+ * "wrote 4s"), so the line says what opens under it, else how it ended ("stopped after 45s",
+ * "didn't start", "worked 1m · until your message").
  */
 export function workedMeta(status: RunStatus): string {
   if (status.face === "brokeOff" && status.brokeOff?.beforeStart === true) return "didn't start";
   const took = formatWorkDuration(workedMs(status));
   if (status.face === "stopped" || status.face === "brokeOff") return `stopped after ${took}`;
-  if (status.face === "interrupted") return `${took} · until your message`;
+  if (status.face === "interrupted") return `${effortVerb(status)} ${took} · until your message`;
   if (status.face === "paused") return `paused at the limit · ${took}`;
-  return took;
+  return `${effortVerb(status)} ${took}`;
 }
 
 /** What the run's time went on: work, words to the person, or thought alone. */

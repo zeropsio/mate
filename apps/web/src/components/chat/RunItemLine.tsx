@@ -3,6 +3,7 @@ import { use, type ReactNode } from "react";
 import { cn } from "~/lib/utils";
 import { MARK_COLUMN, MARK_GAP, type MarkLine, Mark, HelperFace } from "./RunMarks";
 import { AnswerFiles, PersonMark } from "./RunPersonMark";
+import { Bubble } from "./RunBubble";
 import { NoteBubble, ThoughtBubble } from "./RunWordsBubbles";
 import { QuestionAskCard } from "../ask/QuestionAsk";
 import { StepBubble } from "./RunCallBubbles";
@@ -16,6 +17,7 @@ import {
 import { HelpersBubble, TaskBubble, PlanBubble } from "./RunHelperBubbles";
 import { NoticeBubble, EventCaption } from "./RunNoticeBubbles";
 import { CrewSeamActivity } from "../zerops/crew/CrewTaskCard";
+import { Text } from "../ui/text";
 import { MateFace } from "../zerops/primitives";
 import { type RecordItem } from "./MessagesTimeline.logic";
 import { TimelineRowCtx } from "./timelineContext";
@@ -230,7 +232,27 @@ export function ChatRow({
  */
 function RunQuestion({ item }: { readonly item: Extract<RecordItem, { kind: "question" }> }) {
   const ctx = use(TimelineRowCtx);
-  // The card takes the line's whole width, as an ask does wherever it stands.
+  // Still waiting, it is answered in the one box that asks, above the message field: here it is
+  // what its Mate said, in its Mate's bubble as its other words are, never a second card.
+  if (item.standing.kind === "waiting") {
+    return (
+      <Bubble kind="note" tone="speech">
+        <span className="grid min-w-0 gap-0.5">
+          {item.questions.map((question) => (
+            <span className="min-w-0 text-foreground" key={question}>
+              {question}
+            </span>
+          ))}
+          {item.options.length === 0 ? null : (
+            <Text render={<span />} variant="remark">
+              {item.options.join(" · ")}
+            </Text>
+          )}
+        </span>
+      </Bubble>
+    );
+  }
+  // Told, a line saying what became of it, on the line's whole width.
   return (
     <div className="min-w-0 flex-1">
       <QuestionAskCard
