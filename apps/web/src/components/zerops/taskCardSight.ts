@@ -1,15 +1,12 @@
 /**
- * Whether a task's card stands in sight in its conversation: its bar (`MateTaskBar`) stands in for
- * it once it scrolled away. The card is watched for crossings (`watchCrossings`, an observer that
- * rests while the page stands still) while it is mounted (the
- * timeline's list mounts only rows near the view, so a card it let go is out of sight), never by a
- * scroll listener. The tab's own and never kept.
+ * Which task the bar over a conversation's column names (`MateTaskBar`): the timeline reads where
+ * its task cards stand against the view as it reads each scroll (`taskBarCard`), and says the
+ * answer here, by the conversation; the bar draws it while that task is live. The tab's own and
+ * never kept.
  */
-import { useCallback, useSyncExternalStore } from "react";
+import { useSyncExternalStore } from "react";
 
 import type { MateTaskSource } from "@t3tools/contracts";
-
-import { watchCrossings } from "~/lib/restingIntersections";
 
 /** The card of a task in a conversation, by its conversation and the task it opened its turn with. */
 export function taskCardKey(input: {
@@ -21,66 +18,57 @@ export function taskCardKey(input: {
   return [input.environmentId, input.conversationId, input.taskId ?? input.source.title].join("\n");
 }
 
-/** Cards mounted now, by key: in sight or not. A card not mounted is not here. */
-const sights = new Map<string, boolean>();
-const listeners = new Set<() => void>();
-function setSight(key: string, inSight: boolean | undefined): void {
-  if (sights.get(key) === inSight) return;
-  if (inSight === undefined) sights.delete(key);
-  else sights.set(key, inSight);
-  for (const listener of listeners) listener();
+/** A task card in the column: its key, and its top and bottom on the column's scroll. */
+export interface TaskCardPlace {
+  readonly key: string;
+  readonly top: number;
+  readonly bottom: number;
 }
+
+/**
+ * The card whose task the bar names, for the view from `view.top` to `view.bottom` on the same
+ * scroll: none while any task card is in view, even in part; otherwise the nearest card above the
+ * view, the task whose stretch is being read; none where no card is above it. A card below the
+ * view is never named: what is read there has not reached that task yet. `null`: no bar.
+ */
+export function taskBarCard(
+  cards: ReadonlyArray<TaskCardPlace>,
+  view: { readonly top: number; readonly bottom: number },
+): string | null {
+  let above: TaskCardPlace | null = null;
+  for (const card of cards) {
+    if (card.bottom > view.top && card.top < view.bottom) return null;
+    if (card.bottom <= view.top && (above === null || card.top > above.top)) above = card;
+  }
+  return above?.key ?? null;
+}
+
+/** The bar's card, by its conversation (`taskBarScope`). */
+const named = new Map<string, string>();
+const listeners = new Set<() => void>();
 const subscribe = (listener: () => void) => {
   listeners.add(listener);
   return () => listeners.delete(listener);
 };
 
-/** The nearest ancestor that scrolls: the card is out of sight where it clips the card away. */
-function scrollerOf(element: HTMLElement): HTMLElement | null {
-  for (let at = element.parentElement; at !== null; at = at.parentElement) {
-    const overflow = getComputedStyle(at).overflowY;
-    if (overflow === "auto" || overflow === "scroll") return at;
-  }
-  return null;
+/** A conversation's scope here: the environment and the conversation it is in. */
+export function taskBarScope(environmentId: string, conversationId: string): string {
+  return `${environmentId}\n${conversationId}`;
 }
 
-/**
- * Watches the card of `key`: a ref for its element. Where it stands is read as it mounts, before
- * it paints, so a bar never shows for a frame over a card in sight; the observer says each change
- * after; unmounted, it is no longer here.
- */
-export function useWatchTaskCard(
-  key: string,
-): (element: HTMLElement | null) => (() => void) | void {
-  return useCallback(
-    (element: HTMLElement | null) => {
-      if (element === null) return;
-      const scroller = scrollerOf(element);
-      const card = element.getBoundingClientRect();
-      const view = scroller?.getBoundingClientRect() ?? {
-        top: 0,
-        bottom: window.innerHeight,
-      };
-      setSight(key, card.bottom > view.top && card.top < view.bottom);
-      const crossings = watchCrossings((entries) => {
-        const entry = entries.at(-1);
-        if (entry !== undefined) setSight(key, entry.isIntersecting);
-      });
-      crossings?.observe(element);
-      return () => {
-        crossings?.disconnect();
-        setSight(key, undefined);
-      };
-    },
-    [key],
-  );
+/** The timeline says which card the bar of the conversation `scope` names now; `null`: none. */
+export function setTaskBarCard(scope: string, key: string | null): void {
+  if ((named.get(scope) ?? null) === key) return;
+  if (key === null) named.delete(scope);
+  else named.set(scope, key);
+  for (const listener of listeners) listener();
 }
 
-/** Whether the card of `key` is in sight: `undefined` while no card of it is mounted. */
-export function useTaskCardSight(key: string): boolean | undefined {
+/** The card the bar of the conversation `scope` names, as its timeline last said; `null`: none. */
+export function useTaskBarCard(scope: string): string | null {
   return useSyncExternalStore(
     subscribe,
-    () => sights.get(key),
-    () => undefined,
+    () => named.get(scope) ?? null,
+    () => null,
   );
 }

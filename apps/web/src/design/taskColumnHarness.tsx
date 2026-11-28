@@ -10,7 +10,7 @@
 import { emptyAgentPanelModel } from "@t3tools/client-runtime/state/subagentRuntime";
 import type { AccountScope } from "@t3tools/client-runtime/zerops/data";
 import { EnvironmentId, MessageId, TurnId, type MateTaskSource } from "@t3tools/contracts";
-import { useLayoutEffect, useRef, type ReactNode } from "react";
+import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
 import { assembleRecordCard, rowGap } from "~/components/chat/MessagesTimeline.logic";
 import type { MessagesTimelineRow, RecordItem } from "~/components/chat/MessagesTimeline.logic";
@@ -20,13 +20,8 @@ import {
   TimelineRowCtx,
   type TimelineRowSharedState,
 } from "~/components/chat/timelineContext";
-import {
-  MateTaskBarView,
-  MateTaskCardView,
-  useTaskBarShown,
-  type TaskActs,
-} from "~/components/zerops/MateTaskCard";
-import { taskCardKey, useWatchTaskCard } from "~/components/zerops/taskCardSight";
+import { MateTaskBarView, MateTaskCardView, type TaskActs } from "~/components/zerops/MateTaskCard";
+import { taskBarCard } from "~/components/zerops/taskCardSight";
 import type { TaskSession } from "~/zerops/taskSession.logic";
 import { BoardPlanCardView } from "~/components/zerops/board/BoardPlanCard";
 import { InventoryContext } from "~/zerops/inventoryContext";
@@ -386,20 +381,48 @@ const LATER_SESSION: TaskSession = {
 const again = (rows: ReadonlyArray<MessagesTimelineRow>, suffix: string) =>
   rows.map((row) => ({ ...row, id: `${row.id}:${suffix}` }) as MessagesTimelineRow);
 
+/** The second task's brief, queued behind the first task's turn: the pending message, no card. */
+const QUEUED_BRIEF: MessagesTimelineRow = {
+  kind: "message",
+  id: "message:queued-brief",
+  createdAt: ago(1),
+  message: {
+    id: MessageId.make("message-queued-brief"),
+    role: "user",
+    text: LATER_TASK.title,
+    turnId: TurnId.make("turn-later"),
+    streaming: false,
+    createdAt: ago(1),
+    updatedAt: ago(1),
+    task: LATER_TASK,
+    taskId: "task-51",
+    queued: true,
+  },
+  receipt: null,
+  aside: true,
+  imageOnly: false,
+  showAssistantMeta: false,
+};
+
+/** Where the harness opens the column: at its top, between two task cards, or at its end. */
+type BarAt = "top" | "middle" | "bottom";
+
 /**
- * A task's conversation as the app lays it out: the column scrolls under the header, the task's
- * card at its start, its bar over the column's top while the card is out of sight — the real
- * watch (`useWatchTaskCard`) and the real rule (`useTaskBarShown`). `?unit=bar&task=taken` (a task
- * a person took, up for review), `&task=automated` (an automated Mate's, asking) or `&task=two`
- * (a second task taken later in the same conversation), `&scrolled` to open at the
- * conversation's end, the cards scrolled away.
+ * A task's conversation as the app lays it out: the column scrolls under the header, a task's card
+ * at the start of its turn, the bar over the column's top naming the task the real rule picks
+ * (`taskBarCard`) from where the cards stand against the view, measured here as the timeline reads
+ * them on each scroll. `?unit=bar&task=taken` (a task a person took, up for review),
+ * `&task=automated` (an automated Mate's, asking), `&task=two` (a second task taken later in the
+ * same conversation) or `&task=queued` (a second task taken while the Mate is on the first: its
+ * brief the pending message, no card yet); `&at=top|middle|bottom` (`&scrolled`: bottom) opens it
+ * at its start, between the two cards, or at its end.
  */
 export function TaskBarColumn({
   kind,
-  scrolled,
+  at,
 }: {
-  readonly kind: "taken" | "automated" | "two";
-  readonly scrolled: boolean;
+  readonly kind: "taken" | "automated" | "two" | "queued";
+  readonly at: BarAt;
 }) {
   const taken = kind !== "automated";
   const task = taken ? TAKEN_TASK : TASK;
@@ -407,31 +430,45 @@ export function TaskBarColumn({
   const acts: TaskActs = taken
     ? { board: ON_BOARD("task-50"), onDone: nothing, onRelease: nothing }
     : { board: ON_BOARD("task-31"), onStop: nothing };
-  const key = taskCardKey({
-    environmentId: "environment-local",
-    conversationId: `harness-${kind}`,
-    taskId: session.taskId,
-    source: task,
-  });
-  const watch = useWatchTaskCard(key);
-  const shown = useTaskBarShown(key);
-  // `two`: a second task the person took later in the same conversation, at work.
-  const laterKey = taskCardKey({
-    environmentId: "environment-local",
-    conversationId: `harness-${kind}`,
-    taskId: "task-51",
-    source: LATER_TASK,
-  });
-  const watchLater = useWatchTaskCard(laterKey);
-  const laterShown = useTaskBarShown(laterKey) && kind === "two";
   const laterActs: TaskActs = { board: ON_BOARD("task-51"), onDone: nothing, onRelease: nothing };
   const scroller = useRef<HTMLDivElement>(null);
+  const first = useRef<HTMLDivElement>(null);
+  const second = useRef<HTMLDivElement>(null);
+  const [named, setNamed] = useState<"first" | "second" | null>(null);
+  const read = useCallback(() => {
+    const view = scroller.current;
+    if (view === null) return;
+    const places = [
+      { key: "first", card: first.current },
+      { key: "second", card: second.current },
+    ].flatMap(({ key, card }) =>
+      card === null
+        ? []
+        : [{ key, top: card.offsetTop, bottom: card.offsetTop + card.offsetHeight }],
+    );
+    const picked = taskBarCard(places, {
+      top: view.scrollTop,
+      bottom: view.scrollTop + view.clientHeight,
+    });
+    setNamed(picked === "first" || picked === "second" ? picked : null);
+  }, []);
   useLayoutEffect(() => {
-    if (scrolled && scroller.current !== null)
-      scroller.current.scrollTop = scroller.current.scrollHeight;
-  }, [scrolled]);
+    const view = scroller.current;
+    if (view === null) return;
+    if (at === "bottom") view.scrollTop = view.scrollHeight;
+    // Between the cards: the first one just above the view, the second below it.
+    if (at === "middle" && first.current !== null)
+      view.scrollTop = first.current.offsetTop + first.current.offsetHeight + 40;
+    read();
+  }, [at, read]);
   const rows = taken
-    ? [...NORMAL_ROWS, ...again(NORMAL_ROWS, "2"), ...again(NORMAL_ROWS, "3")]
+    ? [
+        ...NORMAL_ROWS,
+        ...again(NORMAL_ROWS, "2"),
+        ...again(NORMAL_ROWS, "3"),
+        // Two tasks' cards stand more than a view apart.
+        ...(kind === "two" ? again(NORMAL_ROWS, "3b") : []),
+      ]
     : [...ROWS, ...again(ROWS, "2")];
   return (
     <Standins>
@@ -441,28 +478,32 @@ export function TaskBarColumn({
           <div className="h-13 shrink-0 border-b border-border bg-toolbar" />
           <div className="relative flex min-h-0 flex-1 flex-col">
             <div
-              className="scrollbar-gutter-both min-h-0 flex-1 overflow-y-auto px-3 pt-6 pb-24 sm:px-5"
+              className="scrollbar-gutter-both relative min-h-0 flex-1 overflow-y-auto px-3 pt-6 pb-24 sm:px-5"
               data-harness={`bar-${kind}`}
+              onScroll={read}
               ref={scroller}
             >
               <div className="mx-auto w-full max-w-3xl">
-                <MateTaskCardView
-                  acts={acts}
-                  cardRef={watch}
-                  origin={{ words: taken ? "Put on board by Rhea" : "Put on board by you" }}
-                  session={session}
-                  task={task}
-                  text={task.title}
-                />
+                <div ref={first}>
+                  <MateTaskCardView
+                    acts={acts}
+                    origin={{ words: taken ? "Put on board by Rhea" : "Put on board by you" }}
+                    session={kind === "queued" ? { ...session, status: "working" } : session}
+                    task={task}
+                    text={task.title}
+                  />
+                </div>
                 {spaced(rows, TASK_ASK).map((row) => (
                   <TimelineRowContent key={row.id} row={row} />
                 ))}
+                {kind === "queued" ? (
+                  <TimelineRowContent row={{ ...QUEUED_BRIEF, gap: "part" }} />
+                ) : null}
                 {kind === "two" ? (
                   <>
-                    <div className="pt-16">
+                    <div className="pt-16" ref={second}>
                       <MateTaskCardView
                         acts={laterActs}
-                        cardRef={watchLater}
                         origin={{ words: "Put on board by you" }}
                         session={LATER_SESSION}
                         task={LATER_TASK}
@@ -483,16 +524,14 @@ export function TaskBarColumn({
                 ) : null}
               </div>
             </div>
-            {/* The newest live task out of sight leads; how many more stand behind it. */}
-            {laterShown ? (
+            {named === "second" ? (
+              <MateTaskBarView acts={laterActs} session={LATER_SESSION} task={LATER_TASK} />
+            ) : named === "first" ? (
               <MateTaskBarView
-                acts={laterActs}
-                more={shown ? 1 : 0}
-                session={LATER_SESSION}
-                task={LATER_TASK}
+                acts={acts}
+                session={kind === "queued" ? { ...session, status: "working" } : session}
+                task={task}
               />
-            ) : shown ? (
-              <MateTaskBarView acts={acts} session={session} task={task} />
             ) : null}
           </div>
         </div>

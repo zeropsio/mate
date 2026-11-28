@@ -27,7 +27,7 @@ import {
   WebhookIcon,
 } from "lucide-react";
 import { Link } from "@tanstack/react-router";
-import { useCallback, useEffect, useLayoutEffect, useState, type ReactNode, type Ref } from "react";
+import { useCallback, useState, type ReactNode } from "react";
 
 import {
   pullRequestName,
@@ -49,7 +49,7 @@ import {
   putOrigin,
   TAKEN_TASK_PRESSES,
 } from "./projectAutomation/taskBoard.logic";
-import { taskCardKey, useTaskCardSight, useWatchTaskCard } from "./taskCardSight";
+import { taskBarScope, taskCardKey, useTaskBarCard } from "./taskCardSight";
 import {
   taskMessageOrigin,
   taskMessageWords,
@@ -274,12 +274,13 @@ export function TaskStanding({
 }
 
 /**
- * A conversation's tasks over the top of its column: the live ones (any not Done) whose card is out
- * of sight (`taskCardSight`), the newest drawn whole — where it came from as a mark, its title,
- * where it stands and its presses, the card's own (`TaskStanding`) — and how many more stand
- * behind it. It overlays the timeline on the page's ground and moves nothing in it; it fades and
- * rises in, and is gone again once the card is back. A refusal of a task's stop is said here,
- * once: the bar's watch stands for every task of the conversation, its card mounted or not.
+ * A conversation's task over the top of its column, while no task card is in view: the task whose
+ * card stands nearest above what is read (`taskBarCard`, as the timeline says it), while that task
+ * is live (any not Done) — where it came from as a mark, its title, where it stands and its
+ * presses, the card's own (`TaskStanding`). It overlays the timeline on the page's ground and moves
+ * nothing in it; it fades and rises in, and is gone again once a card is in view. A refusal of a
+ * task's stop is said here, once: the bar's watch stands for every task of the conversation, its
+ * card mounted or not.
  */
 export function MateTaskBar({
   tasks,
@@ -291,71 +292,35 @@ export function MateTaskBar({
   readonly environmentId: EnvironmentId;
   readonly conversationId: string;
 }) {
-  // Which tasks' bars stand, by their card's key, as each task's watch says it.
-  const [standing, setStanding] = useState<ReadonlyMap<string, boolean>>(() => new Map());
-  const report = useCallback((key: string, stands: boolean) => {
-    setStanding((before) =>
-      (before.get(key) ?? false) === stands ? before : new Map(before).set(key, stands),
+  const named = useTaskBarCard(taskBarScope(environmentId, conversationId));
+  return tasks.map((task) => {
+    const key = taskCardKey({ environmentId, conversationId, ...task });
+    return (
+      <TaskBarWatch
+        acts={{ environmentId, conversationId, task }}
+        key={key}
+        named={key === named}
+      />
     );
-  }, []);
-  const keys = tasks.map((task) => taskCardKey({ environmentId, conversationId, ...task }));
-  const stand = keys.filter((key) => standing.get(key) === true);
-  const lead = stand.at(-1);
-  return tasks.map((task, index) => (
-    <TaskBarWatch
-      acts={{ environmentId, conversationId, task }}
-      cardKey={keys[index]!}
-      key={keys[index]}
-      lead={keys[index] === lead}
-      more={stand.length - 1}
-      onStands={report}
-    />
-  ));
+  });
 }
 
-/** One task's watch: whether its bar stands, and the bar itself while it leads. */
+/** One task's watch: its session read (and its stop's refusal said), and its bar while named. */
 function TaskBarWatch({
   acts: { task, environmentId, conversationId },
-  cardKey,
-  lead,
-  more,
-  onStands,
+  named,
 }: {
   readonly acts: {
     readonly task: ConversationTask;
     readonly environmentId: EnvironmentId;
     readonly conversationId: string;
   };
-  readonly cardKey: string;
-  readonly lead: boolean;
-  readonly more: number;
-  readonly onStands: (key: string, stands: boolean) => void;
+  readonly named: boolean;
 }) {
   const { session, acts } = useTaskActs(task, environmentId, conversationId, true);
-  const shown = useTaskBarShown(cardKey);
   const { status } = session;
-  const stands = shown && status !== null && laneOf(status) !== "done";
-  // Said before paint, so the lead changes in the same frame as what it leads.
-  useLayoutEffect(() => {
-    onStands(cardKey, stands);
-  }, [cardKey, onStands, stands]);
-  useLayoutEffect(() => () => onStands(cardKey, false), [cardKey, onStands]);
-  if (!lead || !stands) return null;
-  return <MateTaskBarView acts={acts} more={more} session={session} task={task.source} />;
-}
-
-/**
- * Whether the bar of the task card `key` stands: while the card is out of sight, and while no card
- * of it is mounted once the list had its first frame (the list let it go, scrolled far away).
- */
-export function useTaskBarShown(key: string): boolean {
-  const inSight = useTaskCardSight(key);
-  const [settled, setSettled] = useState<string | null>(null);
-  useEffect(() => {
-    const frame = requestAnimationFrame(() => setSettled(key));
-    return () => cancelAnimationFrame(frame);
-  }, [key]);
-  return inSight === false || (inSight === undefined && settled === key);
+  if (!named || status === null || laneOf(status) === "done") return null;
+  return <MateTaskBarView acts={acts} session={session} task={task.source} />;
 }
 
 /** The bar itself, over the top of the conversation's column, on the cards' edges. */
@@ -363,13 +328,10 @@ export function MateTaskBarView({
   task,
   session = NOT_KNOWN,
   acts = NO_ACTS,
-  more = 0,
 }: {
   readonly task: MateTaskSource;
   readonly session?: TaskSession;
   readonly acts?: TaskActs;
-  /** How many more live tasks' cards are out of sight behind it. */
-  readonly more?: number;
 }) {
   return (
     // The timeline's own gutters, so the bar stands on the cards' edges.
@@ -382,16 +344,6 @@ export function MateTaskBarView({
           <div className="flex min-h-11 min-w-0 items-center gap-2 py-1.5 ps-3.75 pe-2 text-line max-sm:ps-2.75">
             <SourceMark source={task} />
             <span className="min-w-0 truncate font-medium text-foreground">{task.title}</span>
-            {more > 0 ? (
-              <Text
-                aria-label={`and ${String(more)} more ${more === 1 ? "task" : "tasks"}`}
-                className="shrink-0 tabular-nums"
-                render={<span />}
-                variant="meta"
-              >
-                +{more}
-              </Text>
-            ) : null}
             <TaskStanding acts={acts} session={session} />
           </div>
         </Card>
@@ -432,10 +384,6 @@ export function MateTaskCard({
     conversationId,
   );
   const origin = usePutOrigin(task);
-  // Watched while mounted: its bar stands in for it once it scrolled away (`MateTaskBar`).
-  const watch = useWatchTaskCard(
-    taskCardKey({ environmentId, conversationId, taskId, source: task }),
-  );
   const openChange =
     onOpenChange === undefined || appId === null || session.change === null
       ? undefined
@@ -443,7 +391,6 @@ export function MateTaskCard({
   return (
     <MateTaskCardView
       acts={acts}
-      cardRef={watch}
       origin={origin}
       session={session}
       task={task}
@@ -494,13 +441,11 @@ export function MateTaskCardView({
   text = "",
   session = NOT_KNOWN,
   acts = NO_ACTS,
-  cardRef,
   onOpenChange,
 }: {
   readonly task: MateTaskSource;
   /** Its presses, at its foot beside where it stands (`TaskStanding`). */
   readonly acts?: TaskActs;
-  readonly cardRef?: Ref<HTMLDivElement> | undefined;
   /** Where it came from in the reader's words, a Put on board's (`usePutOrigin`); else its source's. */
   readonly origin?: TaskCardOrigin | undefined;
   readonly text?: string;
@@ -523,7 +468,7 @@ export function MateTaskCardView({
     return () => observer.disconnect();
   }, []);
   return (
-    <Card data-zerops-surface="mate-task-card" ref={cardRef} render={<article />}>
+    <Card data-zerops-surface="mate-task-card" render={<article />}>
       {/* Its words 16 px inside its edge, on the run card's inset. */}
       <div className="flex flex-col gap-1.5 px-3.75 pt-3.5 pb-3 max-sm:px-2.75">
         <Text className="flex min-w-0 items-center gap-2" render={<div />} variant="remark">

@@ -91,6 +91,7 @@ import { useTimelineProposals } from "./useTimelineProposals";
 import { useEarlierTurnsAnchor } from "./useEarlierTurnsAnchor";
 import { useOpenedIntoView } from "./useOpenedIntoView";
 import { useTaskCardReveal } from "./taskCardReveal";
+import { setTaskBarCard, taskBarScope, taskCardKey } from "../zerops/taskCardSight";
 import { useRememberPosition } from "./useRememberPosition";
 import { useAskRoom } from "./useAskRoom";
 import { useStableRows } from "./useStableRows";
@@ -657,6 +658,35 @@ export const MessagesTimeline = memo(function MessagesTimeline({
     followingEndRef,
   );
 
+  // The conversation's task cards, by row, for the bar over its column (`taskBarCard`).
+  const taskBar = useMemo(() => {
+    if (timelineThread === null) return null;
+    const { environmentId, threadId } = timelineThread;
+    const cards = rows.flatMap((row, index) =>
+      row.kind === "task-ask"
+        ? [
+            {
+              index,
+              key: taskCardKey({
+                environmentId,
+                conversationId: threadId,
+                taskId: row.taskId,
+                source: row.source,
+              }),
+            },
+          ]
+        : [],
+    );
+    return { scope: taskBarScope(environmentId, threadId), cards };
+  }, [rows, timelineThread]);
+  const taskBarScopeKey = taskBar?.scope;
+  useEffect(
+    () => () => {
+      if (taskBarScopeKey !== undefined) setTaskBarCard(taskBarScopeKey, null);
+    },
+    [taskBarScopeKey],
+  );
+
   const handleScroll = useTimelineScrollReading({
     listRef,
     motion,
@@ -668,6 +698,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
     minimapItems,
     minimapStripMap,
     setMinimapCurrentIndex,
+    taskBar,
   });
 
   useEffect(() => {

@@ -9,7 +9,8 @@
  * `?settle=landed` draw the sources besides GitHub while read and once read, as an unconnected
  * organization's: their sections stand at the same tops in both. `?unit=column` draws a task
  * conversation's column, its rows in the timeline's own frame (`taskColumnHarness`); `?unit=bar`
- * (`&task=taken|automated`, `&scrolled`) a task's conversation with its card and its bar.
+ * (`&task=taken|automated|two|queued`, `&at=top|middle|bottom`) a task's conversation with its cards
+ * and its bar.
  *
  * Fixtures only. Nothing here ships — `design-automated.html` is not `index.html`, and no route
  * imports this module.
@@ -610,14 +611,22 @@ function Page() {
   if (unit === "bar")
     return (
       <TaskBarColumn
+        at={
+          params.get("at") === "middle"
+            ? "middle"
+            : params.has("scrolled") || params.get("at") === "bottom"
+              ? "bottom"
+              : "top"
+        }
         kind={
           params.get("task") === "automated"
             ? "automated"
             : params.get("task") === "two"
               ? "two"
-              : "taken"
+              : params.get("task") === "queued"
+                ? "queued"
+                : "taken"
         }
-        scrolled={params.has("scrolled")}
       />
     );
   return settle === null ? <Harness /> : <Settle landed={settle === "landed"} />;
