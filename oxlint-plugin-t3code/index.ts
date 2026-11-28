@@ -33,6 +33,7 @@ import preferMarks from "./rules/prefer-marks.ts";
 import preferMeter from "./rules/prefer-meter.ts";
 import pageTitleIsPageHeader from "./rules/page-title-is-page-header.ts";
 import kitModuleShown from "./rules/kit-module-shown.ts";
+import surfaceInFlow from "./rules/surface-in-flow.ts";
 import preferText from "./rules/prefer-text.ts";
 import noSizedSlotIcon from "./rules/no-sized-slot-icon.ts";
 import noHandDrawnBox from "./rules/no-hand-drawn-box.ts";
@@ -95,6 +96,7 @@ export default definePlugin({
     "prefer-meter": preferMeter,
     "page-title-is-page-header": pageTitleIsPageHeader,
     "kit-module-shown": kitModuleShown,
+    "surface-in-flow": surfaceInFlow,
     "prefer-text": preferText,
     "no-sized-slot-icon": noSizedSlotIcon,
     "no-hand-drawn-box": noHandDrawnBox,

@@ -7,3 +7,5 @@ next: GA7
 - GA5 — a failed stage reports its first actionable error
 - GA6 — a diff touching a design harness page builds the web client with the harness beside it, as prod does
 - GA+1 — Every kit module is imported by a section and a playground; breaks: a component ships without a specimen or playground.
+- GA+2 — A flow reaches every surface and names every route surface directly; breaks: a page is counted because a flow shows one of its parts.
+- GA+4 — a guard whose answer reads other files is not reused when one of them changed; breaks: a flow is deleted and its surface still counts as shown

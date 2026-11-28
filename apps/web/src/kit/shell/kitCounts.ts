@@ -119,6 +119,12 @@ export const KIT_GUARDS = [
     line: "A kit module with no section or no playground on this page",
   },
   {
+    rule: "surface-in-flow",
+    area: "The look",
+    name: "Surfaces without a flow",
+    line: "A surface of the product that no flow draws",
+  },
+  {
     rule: "no-infinite-motion",
     area: "Motion",
     name: "Endless motion",

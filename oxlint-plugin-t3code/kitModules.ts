@@ -6,6 +6,8 @@ import { parseSync } from "oxc-parser";
 import { isPlainStringLiteral } from "./zoneSource.ts";
 
 export const WEB_SOURCE = "apps/web/src/";
+export const DESIGN_SOURCE = `${WEB_SOURCE}design/`;
+export const KIT_MODULES = `${WEB_SOURCE}components/ui/`;
 export const KIT_SECTIONS = `${WEB_SOURCE}kit/sections/`;
 export const KIT_PLAYGROUNDS = `${WEB_SOURCE}kit/playground/`;
 
@@ -13,7 +15,10 @@ export const webSourcePath = (filename: string): string | undefined =>
   /(?:^|\/)(apps\/web\/src\/.+)$/u.exec(filename.replaceAll("\\", "/"))?.[1];
 
 export const isKitModule = (path: string): boolean =>
-  path.startsWith(`${WEB_SOURCE}components/ui/`) && path.endsWith(".tsx");
+  path.startsWith(KIT_MODULES) && path.endsWith(".tsx");
+
+export const isSurfaceModule = (path: string): boolean =>
+  path.startsWith(`${WEB_SOURCE}components/`) && path.endsWith(".tsx") && !isKitModule(path);
 
 const extensions = [".mjs", ".js", ".mts", ".ts", ".jsx", ".tsx"];
 
@@ -22,14 +27,15 @@ export interface WebModuleGraph {
   readonly importsOf: (path: string) => ReadonlyArray<string>;
 }
 
+export const webModulePaths = (root: string): ReadonlyArray<string> =>
+  NodeFS.readdirSync(NodePath.join(root, WEB_SOURCE), { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile() && extensions.includes(NodePath.extname(entry.name)))
+    .map((entry) =>
+      NodePath.relative(root, NodePath.join(entry.parentPath, entry.name)).replaceAll("\\", "/"),
+    );
+
 function readWebModuleGraph(root: string): WebModuleGraph {
-  const paths = new Set(
-    NodeFS.readdirSync(NodePath.join(root, WEB_SOURCE), { recursive: true, withFileTypes: true })
-      .filter((entry) => entry.isFile() && extensions.includes(NodePath.extname(entry.name)))
-      .map((entry) =>
-        NodePath.relative(root, NodePath.join(entry.parentPath, entry.name)).replaceAll("\\", "/"),
-      ),
-  );
+  const paths = new Set(webModulePaths(root));
   const imports = new Map<string, ReadonlyArray<string>>();
 
   const resolve = (from: string, specifier: string) => {

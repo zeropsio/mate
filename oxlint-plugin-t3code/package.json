@@ -6,6 +6,7 @@
     "./exceptions": "./exceptions.ts",
     "./kitModules": "./kitModules.ts",
     "./rules/kit-module-shown": "./rules/kit-module-shown.ts",
+    "./rules/surface-in-flow": "./rules/surface-in-flow.ts",
     "./zoneSource": "./zoneSource.ts"
   },
   "scripts": {
