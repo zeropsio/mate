@@ -20,10 +20,11 @@ import { useRouter } from "@tanstack/react-router";
 import { useEffect, useState, type ReactNode } from "react";
 
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "~/components/ui/alert";
-import { Button } from "~/components/ui/button";
+import { Button, InlineButton } from "~/components/ui/button";
 import { buildThreadRouteParams } from "~/threadRoutes";
 import { useOfficialHq } from "~/zerops/accountHq";
 import { useAccountDataOptional } from "~/zerops/accountData";
+import { pullRequestName } from "~/zerops/automatedMate.logic";
 import { useChangeReviewPress } from "~/zerops/changeActs";
 import { changeSeenKey, markChangeSeen } from "~/zerops/changeSeen";
 import { useOpenDraft } from "~/zerops/openInMatePanel";
@@ -281,7 +282,6 @@ function AdmittedChangeReview({
       : null,
   );
   const runRef = run.threadRef;
-  const now = useNowMs();
   const board = useAppTaskSource("hqAppTasks", target.groupId).read.setting;
   const task = taskOfChange(board.state === "known" ? board.held : null, link);
   const taskRoute = {
@@ -321,7 +321,6 @@ function AdmittedChangeReview({
       mateName={mateName}
       mateOwnerId={mateOwner?.userId}
       nameOf={nameOf}
-      now={now}
       onOpenDraft={
         targets.draft.kind === "openable" && targets.draft.state === "running" && look.draft
           ? () => {
@@ -510,7 +509,6 @@ export interface ChangeReviewViewProps {
   readonly back?: ReviewButton | undefined;
 }
 
-const NO_PRESS = () => {};
 const NAME_UNKNOWN = () => undefined;
 const DIFF_READING = () => ({ kind: "reading" }) as const;
 const NO_COMMITS = { kind: "reading" } as const;
@@ -520,9 +518,10 @@ export function ChangeReviewView({
   frame = "dialog",
   mateName = "Mate",
   nameOf = NAME_UNKNOWN,
-  now = Date.now(),
   ...props
 }: ChangeReviewViewProps) {
+  const clock = useNowMs(props.now === undefined && detail !== undefined);
+  const now = props.now ?? clock;
   const [confirmation, setConfirmation] = useState<WriteAction | null>(null);
   const [initialConfirm, setInitialConfirm] = useState(props.confirmsDrop === true);
   const description = useReviewFold(true);
@@ -579,6 +578,12 @@ export function ChangeReviewView({
   const readout = props.files?.readout ?? changeReadoutOfRecord(change, detail.review);
   const repoAt = props.code;
   const pr = change.pullRequest;
+  const github =
+    pr === undefined ? undefined : (
+      <InlineButton render={<a href={pr.url} rel="noreferrer" target="_blank" />}>
+        {pullRequestName(pr)} on GitHub
+      </InlineButton>
+    );
   const label = look.draft ? "Draft" : "Change";
   const fileCount = !readout.filesKnown
     ? undefined
@@ -596,13 +601,7 @@ export function ChangeReviewView({
     <ZeropsReviewSurface
       back={props.back}
       consequence=""
-      elsewhere={
-        pr === undefined ? undefined : (
-          <a href={pr.url} rel="noreferrer" target="_blank">
-            PR #{pr.number} on GitHub
-          </a>
-        )
-      }
+      elsewhere={github}
       face={props.face}
       frame={frame}
       kind="change"
@@ -661,15 +660,7 @@ export function ChangeReviewView({
             <AlertDescription>
               {look.draft ? "The draft ends." : "The change ends for everyone."} Its branch stays in{" "}
               {mateName}'s code.
-              {pr?.state === "open" ? (
-                <>
-                  {" "}
-                  <a href={pr.url} rel="noreferrer" target="_blank">
-                    PR #{pr.number} on GitHub
-                  </a>{" "}
-                  closes.
-                </>
-              ) : null}
+              {pr?.state === "open" ? <> {github} closes.</> : null}
             </AlertDescription>
             <AlertAction>
               <Button
@@ -957,11 +948,12 @@ function BuildChecks({ parts }: { readonly parts: ReadonlyArray<ReviewBuildPart>
         <div key={name}>
           <dt className="font-medium">{name}</dt>
           <dd className="text-muted-foreground">
-            {steps.map(({ phase, state }, index) => (
-              <div key={`${phase}/${index}`}>
-                {BUILD_PHASE_WORDS[phase]} · {state === "started" ? "in progress" : state}
-              </div>
-            ))}
+            {steps
+              .map(
+                ({ phase, state }) =>
+                  `${BUILD_PHASE_WORDS[phase]} · ${state === "started" ? "in progress" : state}`,
+              )
+              .join(" / ")}
             {result === undefined ? null : (
               <div>
                 {result.outcome === "ok"

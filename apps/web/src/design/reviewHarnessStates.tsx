@@ -807,7 +807,13 @@ function Change({
       pictures={HARNESS_PICTURES}
       reading={readout.kind === "reading"}
       remarks={remarksOf(conversation)}
-      task={boardTask === undefined ? undefined : <a href={boardTask.href}>{boardTask.title}</a>}
+      task={
+        boardTask === undefined ? undefined : (
+          <Button size="sm" variant="link" render={<a href={boardTask.href} />}>
+            {boardTask.title}
+          </Button>
+        )
+      }
       titleId={titleId}
       trail={frame === "page" ? HARNESS_TRAIL : undefined}
       viewerId="u-ada"

@@ -927,12 +927,14 @@ export function useReviewFold(initiallyOpen = false): ReviewFoldState & {
   };
 }
 
+const NO_PREVIEW_LINKS: ReadonlyArray<{ readonly service: string; readonly url: string }> = [];
+
 /** "Try it": the app's stage and, while the change is open, its draft. */
 export function ReviewTry({
   draft,
   mateName,
   onOpenDraft,
-  builds = [],
+  builds = NO_PREVIEW_LINKS,
 }: {
   readonly draft: DraftLook;
   /** The change's Mate, as the review names it. */
