@@ -20,7 +20,6 @@ import type {
   OrgAiKeysRead,
   TaskSourceSettingValue,
 } from "@t3tools/client-runtime/data";
-import { mateStandingRows } from "@t3tools/client-runtime/zerops";
 import {
   navigationStandingLiteral,
   standingLiterals,
@@ -62,6 +61,7 @@ import { MateFace } from "~/components/zerops/primitives";
 import { HeaderReviewDoor } from "~/components/zerops/SidebarProjectReview";
 import { mateHeaderReview } from "~/components/zerops/SidebarProjectReview.logic";
 import type { TaskSession } from "~/zerops/taskSession.logic";
+import { standingFixture } from "./mateStandingFixtures";
 import { BarFrame, TaskBarColumn, TaskColumn } from "./taskColumnHarness";
 import "../index.css";
 
@@ -235,8 +235,10 @@ function Panel({ title, children }: { readonly title: string; readonly children:
 
 const RAYA = { name: "Raya", tint: "amber", shape: "clover" } as const;
 
-const RAYA_CHANGES = mateStandingRows(
-  [
+const RAYA_CHANGES = standingFixture({
+  label: "Raya's changes",
+  mateName: RAYA.name,
+  changes: [
     navigationStandingLiteral(7, "Show the tea's origin", standingLiterals.mergeableAuthor),
     navigationStandingLiteral(
       8,
@@ -244,8 +246,7 @@ const RAYA_CHANGES = mateStandingRows(
       standingLiterals.mergeableAuthor,
     ),
   ],
-  { mateName: RAYA.name, userId: "u-dana", person: () => undefined },
-);
+}).rows;
 
 const UP_FOR_REVIEW: TaskSession = {
   status: "review",
