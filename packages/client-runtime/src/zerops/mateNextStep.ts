@@ -9,6 +9,7 @@ import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
 import type { ConversationWorkingOn } from "@t3tools/contracts";
 import type { StopBuildPin } from "@t3tools/shared/hqChanges";
 import type { HqPullRequest } from "@t3tools/shared/hqGithub";
+import type { ServiceStatusToneId } from "@t3tools/shared/brand";
 
 import { changeActBusy, changeActWords, worksOnChange, type ChangeAct } from "./changeAct.ts";
 import { changeTheirs, type ChangeStanding, type ChangeStandingRead } from "./changeStanding.ts";
@@ -67,26 +68,27 @@ export interface StandingReader {
   readonly clock: (iso: string) => string;
 }
 
-type ChangeStandingFacts = Pick<
-  MateFlowChange,
-  | "repo"
-  | "number"
-  | "title"
-  | "standing"
-  | "may"
-  | "asks"
-  | "authorUserId"
-  | "pullRequest"
-  | "previewBuild"
-  | "conflictPaths"
-  | "asked"
-  | "mergeCandidates"
-  | "checksGivenUp"
-  | "acceptedVersion"
->;
+type ChangeStandingFacts = Pick<MateFlowChange, "repo" | "number" | "title"> & {
+  readonly [
+    Field in
+      | "standing"
+      | "may"
+      | "asks"
+      | "authorUserId"
+      | "pullRequest"
+      | "previewBuild"
+      | "conflictPaths"
+      | "asked"
+      | "mergeCandidates"
+      | "checksGivenUp"
+      | "acceptedVersion"
+  ]?: MateFlowChange[Field] | undefined;
+};
 
 /** The code changes that HQ includes in the reader's Waiting on you. */
-export function changeWaitsOnViewer(change: ChangeStandingFacts): boolean {
+export function changeWaitsOnViewer(
+  change: Pick<ChangeStandingFacts, "repo" | "standing" | "may" | "asks">,
+): boolean {
   return change.repo !== RECIPE_REPO && standingRow(change)?.tone === "asks";
 }
 
@@ -96,6 +98,42 @@ export interface ChangeStandingLine extends StandingRow {
   readonly title: string;
   readonly words?: string | undefined;
   readonly button?: RowButton | undefined;
+}
+
+const unnamedReader: StandingReader = {
+  mateName: "Its Mate",
+  person: () => undefined,
+  clock: (iso) => iso,
+};
+
+/** The same row when a surface reads a change through the application flow. */
+export function flowStandingLine(
+  pull: FlowPullRequest,
+  reader: StandingReader = unnamedReader,
+): ChangeStandingLine | undefined {
+  return changeStandingLine({ ...pull, repo: pull.repository }, reader);
+}
+
+/** The status colour for a compact change line. */
+export function changeLineTone(row: StandingRow | undefined): ServiceStatusToneId {
+  const phrase = row?.phraseKey;
+  if (phrase === undefined || phrase === null) return "off";
+  if (phrase.startsWith("merged-")) return "ok";
+  if (
+    phrase.startsWith("accepting-") ||
+    phrase.startsWith("merging-") ||
+    phrase === "sending-pending"
+  )
+    return "busy";
+  if (
+    phrase === "failed" ||
+    phrase === "rebuild-failed" ||
+    phrase === "conflict" ||
+    phrase === "github-wait-checks" ||
+    phrase.startsWith("blocked-")
+  )
+    return "attention";
+  return "off";
 }
 
 function standingButton(row: StandingRow, words: StandingWords | undefined): RowButton {
@@ -531,6 +569,16 @@ function standingWords(
         summary: "merging",
         button: null,
       };
+    case "merged-in-mate":
+      return { title: "Merged", detail: "" };
+    case "merged-on-github":
+      return { title: "Merged on GitHub", detail: "" };
+    case "merged-as-part-of":
+      return { title: "Merged as part of another change", detail: "" };
+    case "dropped-in-mate":
+      return { title: "Dropped", detail: "" };
+    case "dropped-on-github":
+      return { title: "Dropped on GitHub", detail: "" };
     default:
       return { title: change.title, detail: "" };
   }
