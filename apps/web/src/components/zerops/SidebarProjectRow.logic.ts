@@ -64,7 +64,7 @@ export function groupMateOrder<M extends GroupMate>(mates: ReadonlyArray<M>): Re
 
 /**
  * The rows' order as drawn, `drawn` the last: while `held` — the pointer over the list — a row
- * keeps its place, so a press lands on the row it was aimed at (Aleš, 2026-10-27: aiming at Jago
+ * keeps its place, so a press lands on the row it was aimed at (the owner, 2026-10-27: aiming at Jago
  * opened Dara). A row that leaves still leaves, and one that comes in stands after the row it
  * follows in `next`; only a new ranking waits, until nothing is held.
  */

@@ -274,13 +274,13 @@ const FOOTER_ISSUE: MateTaskSource = {
 /** A task put on the Board that Raya finished: done, with its change waiting in Review. */
 const BANNER_TASK: MateTaskSource = {
   kind: "board",
-  putBy: "u-ales",
+  putBy: "u-dana",
   title: "Pick a number for the welcome banner",
 };
 const DONE_TASK: TaskSession = { ...UP_FOR_REVIEW, status: "done", taskId: "task-31" };
 
 /** Who reads the harness: their own answer says You. */
-const VIEWER = ["Ales Rechtorik"];
+const VIEWER = ["Dana Novak"];
 const IDA_COMMENT = {
   id: "c1",
   from: "comment",
@@ -288,7 +288,7 @@ const IDA_COMMENT = {
   text: "Keep the old rounding for invoices, only the cart total changes.",
 } as const;
 /** The reader's own answer, given on the Board's panel of the task. */
-const OWN_ANSWER = { id: "c2", from: "reply", author: "Ales Rechtorik", text: "2" } as const;
+const OWN_ANSWER = { id: "c2", from: "reply", author: "Dana Novak", text: "2" } as const;
 
 /** The conversation's app bar as far as its Mate's line goes: face, name, then what follows it. */
 function AppBar({ children }: { readonly children: ReactNode }) {

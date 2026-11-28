@@ -11,7 +11,7 @@ const run = (state: CrewRun["state"], ask: string | undefined = KEY): CrewRun =>
   state,
   reason: null,
   reasonDetail: null,
-  startedBy: "u-ales",
+  startedBy: "u-dana",
   startedAt: STARTED,
   ...(ask === undefined ? {} : { ask }),
   elapsedMs: 0,
@@ -87,7 +87,7 @@ const crew = (
 const NOBODY: ReadonlySet<string> = new Set();
 
 // witness: apps/web/src/components/ask/crewRunLine.logic.ts | (candidate) => WAITS.has(candidate.kind) || BROKE.has(candidate.kind), → (candidate) => BROKE.has(candidate.kind),
-it("AK+1: A crew run card whose run is on stands on what waits on the person first — the lead's plan waiting for Start by its proposed tasks, a crewmate's question, what broke — then on who works and on which of the run's own tasks, and an ended run on how it ended and what of it landed; a run the card did not start stands on nothing; breaks: the line says the crew is at work while the lead holds for the person's Start, or counts another run's tasks", () => {
+it("AK7: A crew run card whose run is on stands on what waits on the person first — the lead's plan waiting for Start by its proposed tasks, a crewmate's question, what broke — then on who works and on which of the run's own tasks, and an ended run on how it ended and what of it landed; a run the card did not start stands on nothing; breaks: the line says the crew is at work while the lead holds for the person's Start, or counts another run's tasks", () => {
   const at = (
     state: CrewRun["state"],
     tasks: ReadonlyArray<CrewTask>,

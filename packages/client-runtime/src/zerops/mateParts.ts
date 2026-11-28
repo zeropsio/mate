@@ -3,7 +3,7 @@
  * conversation header's Sites, the Mate rows on the overview and a project's page, and the Browser
  * page. Each part is a piece of the application — its dev entries (where the Mate works on it) and
  * its stage (the stage half of its pair, which runs a Review build) — each by its service's
- * real hostname: a surface never names a service anything else (Aleš, 2026-10-29).
+ * real hostname: a surface never names a service anything else (the owner, 2026-10-29).
  *
  * - **Parts** come from `servicePairs` — the tier, zcp's envelope, the stem — with one override: a
  *   preview a dev pool serves is that pool's, whatever repository holder the tier names as its dev

@@ -5,7 +5,7 @@
  *
  * Sites is addresses: the places a person opens to follow along. Shared environments keep their
  * own sections. Under each Mate, one row per service by its real hostname, as production's and a
- * stage's are (Aleš, 2026-10-29): each part's ordinary dev service then its stage; then the Mate's
+ * stage's are (the owner, 2026-10-29): each part's ordinary dev service then its stage; then the Mate's
  * other addresses. A pool workspace is live only while its lease is held and is not an app address. A
  * service with nothing to open is its hostname, muted, its tooltip saying why. A dev on several
  * addresses is a row per address. A pool's per-slot routes are never a workspace's address, and no
@@ -341,7 +341,7 @@ export const readsLeases = (mate: Pick<SitesMateFacts, "pools">): boolean =>
  * A Mate's addresses: its parts' services (`mateParts`, the one reader every surface shows them
  * from), each ordinary dev then its stage, then every other public service. Never the control plane.
  * `undefined` while its routes are unread — never none before the answer. Sites is addresses only
- * (Aleš, 2026-10-27).
+ * (the owner, 2026-10-27).
  */
 export function mateLinks(mate: SitesMateFacts): SitesMateAddresses | undefined {
   if (mate.routes === undefined) return undefined;

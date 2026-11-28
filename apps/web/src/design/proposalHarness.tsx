@@ -198,7 +198,7 @@ function McpCard(card: (typeof MCP_CARDS)[number]) {
         title: card.proposal.params.server.title,
         signsIn: auth === "oauth" || auth === "oauth-app",
         keyed: card.proposal.params.credentials.length > 0,
-        by: "Aleš",
+        by: "Ada",
         at: "15:20",
       })}
       mateFace={<MateFace size={24} state="needs" tint="sky" />}
@@ -528,7 +528,7 @@ function Card(card: (typeof CARDS)[number]) {
       approveBlocked={card.approveBlocked}
       chiefTarget={card.chiefTarget}
       decidedAt={stage === "open" ? null : "15:02"}
-      decidedBy={stage === "open" ? null : "Aleš"}
+      decidedBy={stage === "open" ? null : "Ada"}
       domainState={card.domainState}
       domainRecords={card.domainRecords}
       doneWords={card.doneWords}
@@ -623,7 +623,7 @@ function Reveal(fixture: (typeof REVEALS)[number]) {
   const state = revealAskState({
     phase,
     decision,
-    by: decision === undefined ? null : "Aleš",
+    by: decision === undefined ? null : "Ada",
     at: decision === undefined ? null : "15:32",
     authority: fixture.authority ?? MAY,
   });

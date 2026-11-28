@@ -325,7 +325,7 @@ it("PJ162: A crewmate's conversation names the person who cleared it on that lin
 });
 
 // witness: packages/client-runtime/src/data/projections/mateEngine.ts | return taken === null || taken < item.at ? item.at : taken; → return item.at;
-it("PJ+1: A person's message stands in the story where its agent took it: one that waited behind a run under that run's end, one steered or taken at once where it was sent, one still waiting nowhere yet; breaks: a message queued behind a run is drawn above that run's answer", () => {
+it("PJ166: A person's message stands in the story where its agent took it: one that waited behind a run under that run's end, one steered or taken at once where it was sent, one still waiting nowhere yet; breaks: a message queued behind a run is drawn above that run's answer", () => {
   const sent = 1_000;
   const cases = [
     { delivery: { state: "delivered", at: 9_000 }, storyAt: 9_000 },

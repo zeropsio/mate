@@ -358,7 +358,7 @@ function said(id: number, author: string, body: string, minutes: number): HqChan
 const TALK: ReadonlyArray<HqChangeComment> = [
   said(
     1,
-    "u-ales",
+    "u-ada",
     "Does the page still load when the database is down? That is when I'd open it.",
     95,
   ),
@@ -375,7 +375,7 @@ const LONG_TALK: ReadonlyArray<HqChangeComment> = Array.from({ length: 9 }, (_, 
   index % 2 === 0
     ? said(
         index + 1,
-        "u-ales",
+        "u-ada",
         `Round ${String(index / 2 + 1)}: the cards still jump on a phone.`,
         400 - index * 40,
       )
@@ -396,7 +396,7 @@ function comments(state: ChangeDiscussion["state"]): ChangeDiscussion {
 
 /** The organization's members by their Zerops user id. */
 const MEMBERS = new Map([
-  ["u-ales", "Aleš"],
+  ["u-ada", "Ada"],
   ["u-wren", "Wren"],
 ]);
 
@@ -406,7 +406,7 @@ function remarksOf(conversation: ChangeDiscussion) {
         comments: conversation.state.comments,
         nameOf: (userId) => MEMBERS.get(userId),
         mateNameOf: () => NOVA.name,
-        me: "u-ales",
+        me: "u-ada",
       })
     : [];
 }

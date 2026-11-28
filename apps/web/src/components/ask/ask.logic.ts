@@ -105,14 +105,14 @@ export function namesWords(names: ReadonlyArray<string>): string {
 }
 
 /**
- * A settled line with who and when, as much as the source records: "Restarted api · Aleš, 15:02".
+ * A settled line with who and when, as much as the source records: "Restarted api · Dana, 15:02".
  */
 export function answeredWords(words: string, by: string | null, at: string | null): string {
   const when = [by, at].filter((part): part is string => part !== null).join(", ");
   return when === "" ? words : `${words} · ${when}`;
 }
 
-/** "Not now · Aleš, 15:04": who said it and when, as much as the source records. */
+/** "Not now · Dana, 15:04": who said it and when, as much as the source records. */
 export function notNowWords(by: string | null, at: string | null): string {
   return answeredWords(NOT_NOW, by, at);
 }

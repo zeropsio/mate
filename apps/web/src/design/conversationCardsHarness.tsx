@@ -76,13 +76,13 @@ function Beat(props: { readonly caption: string; readonly children: ReactNode })
 
 const OPAL_TASK: MateTaskSource = {
   kind: "board",
-  putBy: "u-ales",
+  putBy: "u-dana",
   title: "Show the number of entries in the page title",
 };
 const OPAL_ASK =
   "Show the number of entries in the page title, e.g. 'Guestbook (3)'. Hand it to your crew.";
 const OPAL_ACTS = {
-  board: { groupId: "crewtestr", taskId: "f59e6573" },
+  board: { groupId: "guestbook", taskId: "f59e6573" },
   onDone: NOTHING,
   onRelease: NOTHING,
 } as const;
@@ -104,7 +104,7 @@ const OPAL_IN_REVIEW: TaskSession = {
 
 const MIRA_TASK: MateTaskSource = {
   kind: "board",
-  putBy: "u-ales",
+  putBy: "u-dana",
   title: "Let visitors sign up for the tea newsletter from the footer",
 };
 const MIRA_ASK =
@@ -115,7 +115,7 @@ const CREW_RUN_ASK = parseCrewRunAsk(
   JSON.stringify({
     title: "Run the crew on the entry count in the page title",
     why: "You asked for this to go to the crew, and it's a small change in one place on the guestbook page.",
-    goal: 'Show how many entries the guestbook holds in the browser tab\'s page title, for example "Guestbook (3)", so a visitor can see at a glance how busy it is. The title is set in `renderPage` in `src/app.ts`, which today writes a fixed `<title>crewtestr guestbook</title>`. […]\n\n## Binding decisions\n- The title reads exactly `Guestbook (N)`, where N is the total number of entries. […]',
+    goal: 'Show how many entries the guestbook holds in the browser tab\'s page title, for example "Guestbook (3)", so a visitor can see at a glance how busy it is. The title is set in `renderPage` in `src/app.ts`, which today writes a fixed `<title>guestbook guestbook</title>`. […]\n\n## Binding decisions\n- The title reads exactly `Guestbook (N)`, where N is the total number of entries. […]',
   }),
 )!;
 
@@ -148,7 +148,7 @@ const runOf = (state: CrewRun["state"], ask: string | null): CrewRun => ({
   state,
   reason: null,
   reasonDetail: null,
-  startedBy: "u-ales",
+  startedBy: "u-dana",
   startedAt: "2026-11-27T18:00:00.000Z",
   ...(ask === null ? {} : { ask }),
   elapsedMs: 13 * 60_000,
@@ -325,7 +325,7 @@ function Moment20() {
 
 // ── 12: two vault asks, two wakes, two answers ──────────────────────────────────────────────
 
-const ALES = { by: { kind: "person", subject: "u-ales" }, at: VAULT_FIXTURE_NOW } as const;
+const DANA = { by: { kind: "person", subject: "u-dana" }, at: VAULT_FIXTURE_NOW } as const;
 
 const TEST_EMAIL: VaultAskModel = {
   key: "TEST_EMAIL",
@@ -361,12 +361,12 @@ function Vault({ ask, saved }: { readonly ask: VaultAskModel; readonly saved: bo
       view={vaultAskView({
         ask,
         mateName: "Flo",
-        record: saved ? { state: "saved", answer: ALES } : { state: "open", answer: null },
+        record: saved ? { state: "saved", answer: DANA } : { state: "open", answer: null },
         vault,
         matesOwn: vaultAskIsMates(VAULT_MATE_FIXTURE, ask),
         pending: null,
         refusal: null,
-        nameOf: (subject) => (subject === "u-ales" ? "Aleš" : undefined),
+        nameOf: (subject) => (subject === "u-dana" ? "Dana" : undefined),
         clock: () => "15:11",
       })}
     />
@@ -426,7 +426,7 @@ function Mirror({ done }: { readonly done: boolean }) {
         remote: done ? MIRROR_REMOTE : null,
         refused: null,
         mateName: "Jago",
-        by: done ? "Aleš" : null,
+        by: done ? "Dana" : null,
         at: done ? "12:20" : null,
       })}
     />
@@ -675,8 +675,8 @@ function Moment15() {
 
 // ── 16: a question answered elsewhere ──────────────────────────────────────────────────────
 
-const RAYA_TASK: MateTaskSource = { kind: "board", putBy: "u-ales", title: "Ask check" };
-const BLUE = { id: "m-blue", from: "reply", author: "Ales Rechtorik", text: "Blue" } as const;
+const RAYA_TASK: MateTaskSource = { kind: "board", putBy: "u-dana", title: "Ask check" };
+const BLUE = { id: "m-blue", from: "reply", author: "Dana Novak", text: "Blue" } as const;
 
 function Moment16() {
   return (
@@ -699,7 +699,7 @@ function Moment16() {
           <MateTaskMessageRowView
             board={{ groupId: "tea-shop", taskId: "task-ask-check" }}
             message={BLUE}
-            origin={taskMessageOrigin(BLUE, RAYA_TASK, ["Ales Rechtorik"])}
+            origin={taskMessageOrigin(BLUE, RAYA_TASK, ["Dana Novak"])}
           />
         </div>
       </Beat>
@@ -737,7 +737,7 @@ const boardTask = (patch: Partial<HqAppTask>): HqAppTask => ({
   change: null,
   pullRequest: null,
   link: null,
-  source: { kind: "board", putBy: "u-ales", title: patch.title ?? "" },
+  source: { kind: "board", putBy: "u-dana", title: patch.title ?? "" },
   brief: "",
   taker: null,
   ...patch,
@@ -746,8 +746,8 @@ const boardTask = (patch: Partial<HqAppTask>): HqAppTask => ({
 /** The tasks as the card follows them, read from the whole Board, in the reader's words. */
 function boardRows(records: ReadonlyArray<HqAppTask>): ReadonlyArray<BoardRow> {
   const lanes = boardOf(records, NOW, {
-    viewerId: "u-ales",
-    personName: () => "Aleš",
+    viewerId: "u-dana",
+    personName: () => "Dana",
     mateName: () => undefined,
   }).lanes;
   const all = Object.values(lanes).flat();
@@ -767,7 +767,7 @@ function BoardPut({ put }: { readonly put: boolean }) {
     : boardAskState(OPEN_ASK);
   return (
     <BoardAskCardView
-      appName="crewtestr"
+      appName="guestbook"
       brief={RELATIVE_BRIEF}
       editable={!put}
       mateName="Opal"
@@ -872,17 +872,17 @@ const MOMENTS: Readonly<
 > = {
   m20: {
     title: "20 · A Board task taken into a conversation, built by the crew",
-    line: "Opal d487a1c9 R1–R2; Mira 848d14b4 R1",
+    line: "Opal R1–R2; Mira R1",
     view: Moment20,
   },
   m12: {
     title: "12 · Two vault asks, two wakes, two answers",
-    line: "Flo c1602c76 R4–R6",
+    line: "Flo R4–R6",
     view: Moment12,
   },
   m13: {
     title: "13 · A mirror ask and the drift it uncovers",
-    line: "Jago 2150a909 R6–R7",
+    line: "Jago R6–R7",
     view: Moment13,
   },
   m7: {
@@ -897,12 +897,12 @@ const MOMENTS: Readonly<
   },
   m11: {
     title: "11 · A setup run stuck for days on one question",
-    line: "Dax cade56ae R1–R2",
+    line: "Dax R1–R2",
     view: Moment11,
   },
   m14: {
     title: "14 · A Board plan and a Board put",
-    line: "Mira 6ed5665e R13–R14; Opal f02f4a0b R14–R15",
+    line: "Mira R13–R14; Opal R14–R15",
     view: Moment14,
   },
   m15: {
@@ -917,7 +917,7 @@ const MOMENTS: Readonly<
   },
   m6: {
     title: "6 · A crew: proposed, run, held, reported",
-    line: "Opal f02f4a0b R4–R6, lead crew-main-ines-1 R1–R3, builder crew-main-theo-1 R1",
+    line: "Opal R4–R6, lead crew-main-ines-1 R1–R3, builder crew-main-theo-1 R1",
     view: Moment6,
   },
 };

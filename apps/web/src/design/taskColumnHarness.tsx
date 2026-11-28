@@ -36,7 +36,7 @@ const TURN = TurnId.make("turn-question");
 
 const TASK: MateTaskSource = {
   kind: "board",
-  putBy: "u-ales",
+  putBy: "u-dana",
   title: "Pick a number for the welcome banner",
 };
 
@@ -135,7 +135,7 @@ const ROWS = spaced(
       kind: "task-message",
       id: "task-message:answer",
       createdAt: ago(2),
-      message: { id: "m1", from: "reply", author: "Ales Rechtorik", text: "2" },
+      message: { id: "m1", from: "reply", author: "Dana Novak", text: "2" },
       taskId: "task-31",
       source: TASK,
     },
@@ -367,7 +367,7 @@ const ON_BOARD = (taskId: string) => ({ groupId: "nebius-demo", taskId });
 /** A second task the person took later, in the same long conversation. */
 const LATER_TASK: MateTaskSource = {
   kind: "board",
-  putBy: "u-ales",
+  putBy: "u-dana",
   title: "Show the newest entries first",
 };
 const LATER_SESSION: TaskSession = {

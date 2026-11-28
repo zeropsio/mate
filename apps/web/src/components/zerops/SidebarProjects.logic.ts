@@ -124,7 +124,7 @@ export function openMateReveal(input: {
  * not found). It opens unless the menu already drew it folded (`paintedFolded`: the conversation
  * open when it did; `undefined` where it did not): a reload's Mate, found seconds after the menu
  * stood, leaves its project as it was drawn, its row marking the conversation, so no row below it
- * moves under a pointer (Aleš, 2026-10-27: aiming at Jago opened Dara). A conversation opened after
+ * moves under a pointer (the owner, 2026-10-27: aiming at Jago opened Dara). A conversation opened after
  * that draw opens its project, as the person asked for it.
  */
 export function opensOpenProject(input: {

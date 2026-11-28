@@ -204,8 +204,8 @@ const CAN_SET = ["Petr", "Jana"];
 const APPROVE: Readonly<Record<ApproveState, AskState>> = {
   waiting: { kind: "waiting" },
   working: { kind: "working", words: "Setting on production…", pressed: "main" },
-  done: { kind: "done", words: "Set on production by Aleš · api restarted at 15:02", told: null },
-  notNow: { kind: "notNow", words: "Not now · Aleš, 15:04" },
+  done: { kind: "done", words: "Set on production by Ada · api restarted at 15:02", told: null },
+  notNow: { kind: "notNow", words: "Not now · Ada, 15:04" },
   failed: {
     kind: "failed",
     words: "Zerops refused: api is mid-deploy. Try again when it finishes.",
@@ -276,7 +276,7 @@ const asked = (over: Partial<VaultAskModel> = {}): VaultAskModel => ({
   askedAt: new Date(VAULT_FIXTURE_NOW - 5 * 60_000).toISOString(),
   ...over,
 });
-const ALES = { by: { kind: "person", subject: "user-ales" }, at: VAULT_FIXTURE_NOW } as const;
+const ADA = { by: { kind: "person", subject: "user-ada" }, at: VAULT_FIXTURE_NOW } as const;
 
 function provideSource(state: ProvideState): VaultAskSource {
   const ask =
@@ -290,15 +290,15 @@ function provideSource(state: ProvideState): VaultAskSource {
     mateName: MATE,
     record:
       state === "done"
-        ? { state: "saved", answer: ALES }
+        ? { state: "saved", answer: ADA }
         : state === "notNow"
-          ? { state: "declined", answer: ALES }
+          ? { state: "declined", answer: ADA }
           : { state: "open", answer: null },
     vault: vaultAskState(VAULT_FIXTURE, ask),
     matesOwn: false,
     pending: state === "working" ? "save" : null,
     refusal: state === "failed" ? "Zerops refused it: the key exists already." : null,
-    nameOf: (subject) => (subject === "user-ales" ? "Aleš" : undefined),
+    nameOf: (subject) => (subject === "user-ada" ? "Ada" : undefined),
     clock: () => "15:11",
   };
 }
@@ -403,12 +403,12 @@ function ownSource(state: OwnState, ask: VaultAskModel): VaultAskSource {
   return {
     ask,
     mateName: OWN_MATE,
-    record: state === "done" ? { state: "saved", answer: ALES } : { state: "open", answer: null },
+    record: state === "done" ? { state: "saved", answer: ADA } : { state: "open", answer: null },
     vault: vaultAskState(VAULT_MATE_FIXTURE, ask),
     matesOwn: vaultAskIsMates(VAULT_MATE_FIXTURE, ask),
     pending: state === "working" ? "save" : null,
     refusal: null,
-    nameOf: (subject) => (subject === "user-ales" ? "Aleš" : undefined),
+    nameOf: (subject) => (subject === "user-ada" ? "Ada" : undefined),
     clock: () => "15:11",
   };
 }
@@ -513,9 +513,9 @@ function elsewhereSource(
     mateName: MATE,
     record:
       state === "done"
-        ? { state: "saved", answer: ALES }
+        ? { state: "saved", answer: ADA }
         : state === "notNow"
-          ? { state: "declined", answer: ALES }
+          ? { state: "declined", answer: ADA }
           : { state: "open", answer: null },
     // The restart that failed came after the save: the value is in Production already.
     vault: state === "failed" ? SAVED_IN_PRODUCTION : vaultAskState(VAULT_FIXTURE, ask),
@@ -525,7 +525,7 @@ function elsewhereSource(
       state === "failed"
         ? "It's saved in Production, but app didn't restart: the service is busy with another process."
         : null,
-    nameOf: (subject) => (subject === "user-ales" ? "Aleš" : undefined),
+    nameOf: (subject) => (subject === "user-ada" ? "Ada" : undefined),
     clock: () => "15:11",
     readOnly: state === "readOnly" ? "Only someone who can change Production can add it." : null,
   };
@@ -685,7 +685,7 @@ function Connect({ density }: { readonly density: AskDensity }) {
               label: "Sign in to Linear",
               detail: `as you; ${MATE} uses your access`,
               state: state === "done" ? "done" : added ? "now" : "next",
-              end: state === "done" ? "Signed in as Aleš" : undefined,
+              end: state === "done" ? "Signed in as Ada" : undefined,
             },
           ]}
         />
@@ -718,7 +718,7 @@ const REVEAL: Readonly<Record<RevealState, AskState>> = {
   waiting: { kind: "waiting" },
   confirm: { kind: "working", words: "Confirm on your signed-in device to reveal.", pressed: null },
   revealed: { kind: "done", words: "Only on your screen · recorded at HQ", told: null },
-  hidden: { kind: "done", words: "Revealed to Aleš at 15:32 · hidden again", told: null },
+  hidden: { kind: "done", words: "Revealed to Ada at 15:32 · hidden again", told: null },
   othersToAnswer: {
     kind: "othersToAnswer",
     words: authorityWords("Only people with production access can reveal this.", CAN_REVEAL),
@@ -792,7 +792,7 @@ function Choose({ density }: { readonly density: AskDensity }) {
         ask={ORIGIN}
         github={{
           apps: MIRROR_APPS,
-          viewerId: "u-ales",
+          viewerId: "u-ada",
           organization: "Acme",
           repos: [],
           rules: undefined,
@@ -813,7 +813,7 @@ function Choose({ density }: { readonly density: AskDensity }) {
           connected: false,
           url: ORIGIN.url,
           mateName: MATE,
-          by: state === "connected" || state === "declined" ? "Aleš" : null,
+          by: state === "connected" || state === "declined" ? "Ada" : null,
           at: state === "connected" || state === "declined" ? "15:44" : null,
         })}
       />
@@ -865,7 +865,7 @@ const MIRROR_APPS: GitMirrorApps = {
       account: "acme",
       accountType: "Organization",
       standing: "accepted",
-      addedBy: "u-ales",
+      addedBy: "u-ada",
       manageUrl: "https://github.com/organizations/acme/settings/installations/7001",
       createsRepositories: false,
       repositories: [
@@ -894,7 +894,7 @@ const MIRROR_APPS: GitMirrorApps = {
     },
   ],
 };
-const PEOPLE: Readonly<Record<string, string>> = { "u-ales": "Aleš", "u-dana": "Dana K." };
+const PEOPLE: Readonly<Record<string, string>> = { "u-ada": "Ada", "u-dana": "Dana K." };
 
 /**
  * An organization whose only GitHub app is a teammate's own (a personal account owns it), installed
@@ -1044,7 +1044,7 @@ function Mirror({ density }: { readonly density: AskDensity }) {
               repo={MIRROR.repo}
               returned={null}
               usedApps={[]}
-              viewerId="u-ales"
+              viewerId="u-ada"
             />
           )
         }
@@ -1069,7 +1069,7 @@ function Mirror({ density }: { readonly density: AskDensity }) {
               ? "Only an Owner or Admin can connect a repository to GitHub here."
               : null,
           mateName: MATE,
-          by: answered ? "Aleš" : null,
+          by: answered ? "Ada" : null,
           at: answered ? "12:20" : null,
         })}
       />
@@ -1096,10 +1096,10 @@ const SCOPE: Readonly<Record<ScopeState, AskState>> = {
   done: {
     kind: "done",
     words:
-      "Added for the organization by Aleš · each Mate shows it under MCP, waiting for its sign-in",
+      "Added for the organization by Ada · each Mate shows it under MCP, waiting for its sign-in",
     told: null,
   },
-  narrowed: { kind: "done", words: `Added for ${MATE} only by Aleš`, told: null },
+  narrowed: { kind: "done", words: `Added for ${MATE} only by Ada`, told: null },
 };
 
 function OrganizationScope({ density }: { readonly density: AskDensity }) {
@@ -1350,7 +1350,7 @@ const crewRunOf = (state: CrewRunState) =>
         state: state === "over" ? "finished" : "running",
         reason: null,
         reasonDetail: null,
-        startedBy: "user-ales",
+        startedBy: "user-ada",
         startedAt: "2026-11-27T18:00:00.000Z",
         ...(state === "other" ? {} : { ask: CREW_RUN_ASK.key }),
         elapsedMs: 0,

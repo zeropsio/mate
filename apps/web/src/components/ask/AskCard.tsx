@@ -604,7 +604,7 @@ export interface AskStep {
   /** A quiet word beside it: an address, whose access it uses. */
   readonly detail?: ReactNode;
   readonly state: "done" | "now" | "next";
-  /** What it came to, at its end: "Added", "Signed in as Aleš". */
+  /** What it came to, at its end: "Added", "Signed in as Dana". */
   readonly end?: string | undefined;
 }
 

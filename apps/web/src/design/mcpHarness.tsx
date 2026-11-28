@@ -270,7 +270,7 @@ function Tab() {
           <ObserveLineBody
             authorize={noop}
             available
-            personName={() => "Aleš"}
+            personName={() => "Dana"}
             press={null}
             state={{
               metadata: {

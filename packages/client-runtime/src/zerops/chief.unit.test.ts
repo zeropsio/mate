@@ -20,8 +20,8 @@ it("ZV86: A Chief's empty conversation asks about the organization by its name, 
 
 // witness: packages/client-runtime/src/zerops/chief.ts | person?.fullName?.trim().split(/\s+/u)[0] || → person?.fullName?.trim() ||
 it("ZV87: A new Chief's application is named after the person's first name, else the first word of their full name, else their address's name, and Chief alone with nobody known; its Mate is called Chief", () => {
-  expect(chiefNames({ firstName: "Aleš", fullName: "Aleš R", email: "a@x.io" })).toEqual({
-    name: "Chief · Aleš",
+  expect(chiefNames({ firstName: "Dana", fullName: "Dana R", email: "a@x.io" })).toEqual({
+    name: "Chief · Dana",
     botName: "Chief",
   });
   expect(chiefNames({ fullName: "Jan Novak", email: "j@x.io" })).toEqual({

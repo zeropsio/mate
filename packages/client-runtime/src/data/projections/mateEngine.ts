@@ -1679,7 +1679,7 @@ export function engineCardPagingOf(
     // unless its last run's newest lines are held — a run with no span, held whole as it came
     // (any run that started after the conversation opened), live or settled, or a run's whose
     // span holds its end — when it reaches its end. From its start, a live card whose earlier run
-    // was not read yet held none of its work (Filip's card, Aleš, 2026-10-25), and lost what it
+    // was not read yet held none of its work (Filip's card, the owner, 2026-10-25), and lost what it
     // held as its live run settled.
     const members = runs.filter((member) => cardOf(member.id) === card);
     const last = members.at(-1);

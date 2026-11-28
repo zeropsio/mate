@@ -72,7 +72,7 @@ it("ZV219: A conversation's own changes are each one its runs pushed or a finish
 });
 
 // witness: packages/client-runtime/src/zerops/model/handedChange.ts | return typeof error === "string" && error.trim() !== "" ? error.trim() : null; → return null;
-it("ZV+1: A change HQ refused to open or describe is said in HQ's own words, and a change that opened, or any other call, says none; breaks: a refused change open stands only inside the Mate's work while its reply never mentions it", () => {
+it("ZV224: A change HQ refused to open or describe is said in HQ's own words, and a change that opened, or any other call, says none; breaks: a refused change open stands only inside the Mate's work while its reply never mentions it", () => {
   const refusal =
     'Nothing was opened for "costlocker": this Mate already holds, in "botdev", as many open changes as HQ keeps a Mate there: #37, #39, #40, #41, #42.';
   const call = (fields: Partial<Parameters<typeof refusedChangeOfCall>[0]>) =>
