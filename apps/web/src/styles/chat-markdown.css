@@ -230,6 +230,13 @@
   display: inline-block;
 }
 
+/* A picture keeps an edge of its own: a dark screenshot on the dark page (a white one on the
+   light) stood as an empty hole in the answer. A hairline of the words' ink, inside its box. */
+.chat-markdown [data-markdown-image-opener] img {
+  outline: 1px solid color-mix(in srgb, currentcolor 14%, transparent);
+  outline-offset: -1px;
+}
+
 /* p25/links */
 /* A link in an answer is part of its sentence: the sentence's ink, told apart
    by a quiet rule under its words that inks in under a pointer or a focus. It

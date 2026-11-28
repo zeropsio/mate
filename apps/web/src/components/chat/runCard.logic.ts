@@ -656,7 +656,9 @@ export type NowLine =
       readonly kind: "worked";
       readonly words: string;
       readonly effort: string | null;
-      /** Its grey line over its words: what its time went to, and to whom it answered (`workedMeta`). */
+      /** Whose run it was, leading its line: absent where the line's words name it themselves. */
+      readonly name?: string;
+      /** After the name: what its time went to, and to whom it answered (`workedMeta`). */
       readonly meta: string;
     };
 
@@ -711,16 +713,14 @@ export function workedWords(speaker: string, status: RunStatus): string {
 }
 
 /**
- * A run that is over, as the grey line over its words: what its time went to ("Worked 27s",
- * "Wrote 4s"), so the line says what opens under it, else how it ended ("Stopped after 45s",
- * "Didn't start", "Worked 1m · until your message"). The conversation's own Mate is not named: a
- * run that answered another Mate says to whom ("Answered Fia · worked 36s").
+ * A run that is over, on its Mate's line after the name: what its time went to ("worked 27s",
+ * "wrote 4s"), so the line says what opens under it, else how it ended ("stopped after 45s",
+ * "didn't start", "worked 1m · until your message"). A run that answered another Mate says to
+ * whom ("answered Fia · worked 36s").
  */
 export function workedMeta(status: RunStatus): string {
   const how = workedHow(status);
-  return status.answerTo === undefined
-    ? `${how.charAt(0).toUpperCase()}${how.slice(1)}`
-    : `Answered ${status.answerTo} · ${how}`;
+  return status.answerTo === undefined ? how : `answered ${status.answerTo} · ${how}`;
 }
 
 function workedHow(status: RunStatus): string {
@@ -758,6 +758,7 @@ export function nowLineOf(input: {
       kind: "worked",
       words: workedWords(input.speaker, status),
       effort: input.effort,
+      name: input.speaker,
       meta: workedMeta(status),
     };
   }

@@ -12,7 +12,7 @@
 import { useImageIntent } from "~/assets/MateImages";
 import { AssetImage, ImageUnavailable } from "~/assets/AssetImage";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
-import { ArrowUpRightIcon, BoxIcon, GitPullRequestIcon } from "lucide-react";
+import { ArrowUpRightIcon, GitPullRequestIcon } from "lucide-react";
 import {
   useContext,
   useEffect,
@@ -48,11 +48,12 @@ import { publishStripFiles } from "./resultStripFiles";
 import { TimelineRowCtx, type TimelineRowSharedState } from "./timelineContext";
 import { Button, InlineButton } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
+import { Dot } from "~/components/ui/dot";
 import { PictureFrame } from "~/components/ui/picture-frame";
 import { Text } from "~/components/ui/text";
 import { cn } from "~/lib/utils";
 import type { TimestampFormat } from "@t3tools/contracts/settings";
-import { NoteLine } from "./ConversationRows";
+import { NoteLine, WrongWords } from "./ConversationRows";
 import { LineMark } from "./LineMark";
 import { TEXT_EDGE_OUT } from "./runTray";
 
@@ -99,9 +100,26 @@ function WrongLine({ row, mate }: { readonly row: ResultRow; readonly mate: Mate
   const why = rowWhy(row, timeline?.timestampFormat ?? "locale");
   return (
     // One sentence: what it is, how it stands, why; then what to do about it.
-    <NoteLine data-result-row={row.group}>
-      {row.title}
-      {said === "" ? null : ` ${said.charAt(0).toLowerCase()}${said.slice(1)}`}
+    <NoteLine
+      data-result-row={row.group}
+      // Broken wears the warning; something that only waits on the reader, its amber dot.
+      mark={
+        row.tone === "attention" ? (
+          <LineMark>
+            <Dot tone="warning" />
+          </LineMark>
+        ) : undefined
+      }
+    >
+      <span className="font-medium text-foreground">{row.title}</span>
+      {said === "" ? null : row.tone === "attention" ? (
+        ` ${said.charAt(0).toLowerCase()}${said.slice(1)}`
+      ) : (
+        <>
+          {" "}
+          <WrongWords>{`${said.charAt(0).toLowerCase()}${said.slice(1)}`}</WrongWords>
+        </>
+      )}
       {why === null ? null : `: ${why}`}
       {row.action?.kind === "fix" ? (
         <>
@@ -124,11 +142,12 @@ function RunsLine({ row }: { readonly row: ResultRow }) {
       render={<p />}
       variant="remark"
     >
+      {/* Its state as a colour: green runs, grey rests. */}
       <LineMark>
-        <BoxIcon />
+        <Dot tone={row.tone === "ok" ? "success" : "neutral"} />
       </LineMark>
       <span className="min-w-0 wrap-break-word">
-        <span className="text-foreground">{row.title}</span>
+        <span className="font-medium text-foreground">{row.title}</span>
         {said === "" ? null : ` · ${said}`}
         <OpenLink row={row} />
       </span>

@@ -206,9 +206,17 @@ function NowWords({ line }: { readonly line: NowLineModel }) {
       );
     case "working":
       return <span className={RUN_NOW_VERB}>Working</span>;
-    // Over, it is one grey line: what its time went to; what it came to opens with its work.
+    // Over, it is its Mate's line: who, then what its time went to; what it came to opens with
+    // its work. Every voice in a conversation leads its turn the same way: a face and a name.
     case "worked":
-      return <span className="text-muted-foreground tabular-nums">{line.meta}</span>;
+      return (
+        <>
+          {line.name === undefined ? null : (
+            <span className="me-1.5 font-medium text-foreground">{line.name}</span>
+          )}
+          <span className="text-muted-foreground tabular-nums">{line.meta}</span>
+        </>
+      );
   }
 }
 

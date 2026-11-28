@@ -2,6 +2,7 @@ import {
   codexFeedbackNotice,
   type CodexFeedbackSubmission,
 } from "@t3tools/client-runtime/state/threads";
+import { MessageSquareIcon } from "lucide-react";
 
 import { writeTextToClipboard } from "../../hooks/useCopyToClipboard";
 import { toastManager } from "~/lib/toasts";
@@ -16,6 +17,7 @@ export function feedbackNotice(
   if (!notice) return null;
   return {
     id: `feedback:${submission.id}`,
+    icon: <MessageSquareIcon />,
     words: (
       <>
         <strong>{notice.title}</strong>

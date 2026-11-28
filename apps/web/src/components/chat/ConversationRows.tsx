@@ -78,16 +78,36 @@ export function NoteMark() {
  */
 export function NoteLine({
   children,
+  mark,
   ...marks
 }: {
   readonly children: ReactNode;
+  /** Its mark where it is not the warning: a state's dot for something that waits. */
+  readonly mark?: ReactNode;
 } & Record<`data-${string}`, string | undefined>) {
   return (
     <Text {...marks} className="flex min-w-0 items-start gap-2" render={<p />} variant="remark">
-      <NoteMark />
+      {mark ?? <NoteMark />}
       <span className="min-w-0 wrap-break-word">{children}</span>
     </Text>
   );
+}
+
+/**
+ * A failure's words as a headline and its reason: up to the first colon the headline, in the
+ * failed ink ("Didn't start"), the rest read as any line, so a long reason is not a red paragraph
+ * and the eye finds what failed first. Words with no colon are all headline.
+ */
+export function failureParts(words: string): { readonly head: string; readonly rest: string } {
+  const at = words.indexOf(": ");
+  return at === -1
+    ? { head: words, rest: "" }
+    : { head: words.slice(0, at), rest: words.slice(at + 2) };
+}
+
+/** What went wrong, in the failed ink and the weight of a name: the head of a failure's line. */
+export function WrongWords({ children }: { readonly children: ReactNode }) {
+  return <span className="font-medium text-status-failed-text">{children}</span>;
 }
 
 function elapsedSince(since: string, leftOutMs: number, standingSince: string | null): string {
@@ -278,24 +298,16 @@ export function Seam({
             : row.seam === "new"
               ? `New since ${formatDayAwareTimestamp(row.createdAt, timestampFormat)}`
               : formatDayAwareTimestamp(row.createdAt, timestampFormat);
-  // Where what is new begins is the one line drawn across the column: it marks a place. A day, a
-  // quiet hour, another agent are said as a centred grey line, with space doing what rules did.
-  if (row.seam === "new") {
-    return (
-      <Separator aria-label={label} data-seam={row.seam} tone="info">
-        {label}
-      </Separator>
-    );
-  }
+  // A seam parts the conversation: a rule across the column with its words in it, so a new day
+  // reads as a break and never as one more grey line. Where what is new begins is the blue one.
   return (
-    <Text
-      className="flex min-w-0 justify-center"
+    <Separator
+      aria-label={label}
       data-seam={row.seam}
-      render={<p />}
-      variant="remark"
+      tone={row.seam === "new" ? "info" : "default"}
     >
       {label}
-    </Text>
+    </Separator>
   );
 }
 
@@ -471,9 +483,11 @@ export function EventLine({
                 ? ""
                 : ` in ${formatWorkDuration(Math.max(0, Date.parse(event.lastAt) - Date.parse(at)))}`
             }`;
+      const { head, rest } = failureParts(event.words);
       return (
         <NoteLine data-conversation-event="failed">
-          {event.words}
+          <WrongWords>{head}</WrongWords>
+          {rest === "" ? null : ` ${rest}`}
           {repeated === null ? null : ` · ${repeated}`}
           {event.next === undefined ? null : ` ${event.next}`}
         </NoteLine>
@@ -530,6 +544,8 @@ export function EventLine({
  */
 export interface ConversationNotice {
   readonly id: string;
+  /** Its mark: what kind of thing happened. */
+  readonly icon: ReactNode;
   /** What happened, on one line; its key words in `<strong>`. */
   readonly words: ReactNode;
   /** What more it says, under its line: a command's whole answer. */
@@ -582,11 +598,9 @@ export function NoticeLine({ notice }: { readonly notice: ConversationNotice }) 
           notice.failed ? "items-start py-1.5" : "items-center",
         )}
       >
-        {notice.failed ? (
-          <span className="me-2 flex h-5 shrink-0 items-start">
-            <NoteMark />
-          </span>
-        ) : null}
+        <span className="me-2 flex h-5 shrink-0 items-start">
+          {notice.failed ? <NoteMark /> : <LineMark>{notice.icon}</LineMark>}
+        </span>
         {notice.failed ? (
           <span className="max-h-20 min-w-0 flex-1 overflow-y-auto whitespace-pre-wrap wrap-break-word">
             {notice.words}
