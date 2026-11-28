@@ -420,6 +420,7 @@ export const CREW_CARD_KINDS = [
   "nudge",
   "claim-start",
   "claim-release",
+  "run-end",
 ] as const;
 
 /** Something a card names that a client can open. */
@@ -438,8 +439,29 @@ export const CrewCardLink = forwardCompatibleUnion({
 });
 export type CrewCardLink = typeof CrewCardLink.Type;
 
+const CrewRunHolding = Schema.Struct({ task: Schema.String, copy: Schema.NullOr(Schema.String) });
+
+/** The crew's end decision, carried by its report to the Mate that started the run. */
+export const CrewRunEnd = Schema.Union([
+  Schema.Struct({
+    kind: Schema.Literal("draft"),
+    branch: TrimmedNonEmptyString,
+    head: TrimmedNonEmptyString,
+    holding: Schema.Array(CrewRunHolding),
+  }),
+  Schema.Struct({ kind: Schema.Literal("no-draft") }),
+  Schema.Struct({ kind: Schema.Literal("not-finished"), holding: Schema.Array(CrewRunHolding) }),
+]);
+export type CrewRunEnd = typeof CrewRunEnd.Type;
+
+export const CrewRunEndReceipt = Schema.Struct({
+  end: CrewRunEnd,
+  landed: Schema.Array(Schema.String),
+});
+export type CrewRunEndReceipt = typeof CrewRunEndReceipt.Type;
+
 /**
- * A crew card: what the crew sent a crewmate (or the lead) as a turn, typed on its `note` item so
+ * A crew card: what the crew sent a conversation as a turn, typed on its `note` item so
  * a client draws it without reading the words the agent got.
  */
 export const CrewCard = Schema.Struct({
@@ -458,6 +480,8 @@ export const CrewCard = Schema.Struct({
   /** The task's *Done when*; `null` when it has none, or the card is not a task's first. */
   doneWhen: Schema.NullOr(Schema.String),
   links: Schema.Array(CrewCardLink),
+  /** A run's end report uses the same note as a task card. */
+  runEnd: Schema.optionalKey(CrewRunEndReceipt),
 });
 export type CrewCard = typeof CrewCard.Type;
 

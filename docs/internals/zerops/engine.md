@@ -37,3 +37,7 @@ settle an outcome. Store the context given to the agent without storing vault se
 The provider bridge translates runtime evidence into engine terms. Missing provider evidence
 stays unknown. New wire members require forward-compatible readers and an explicit protocol
 compatibility boundary.
+
+The crew owns the record of what its lead landed. Its end receipt names a Draft only when one
+branch head contains every landing in the piece. The Mate's conversation uses that branch and head
+to describe the Draft through zcp. HQ owns the Draft's standing and the author's Accept.
