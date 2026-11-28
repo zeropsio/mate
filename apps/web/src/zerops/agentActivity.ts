@@ -31,13 +31,7 @@ import {
   candidateContainerRuns,
   type ZeropsCandidate,
 } from "@t3tools/client-runtime/zerops/candidates";
-import {
-  mateNextStep,
-  matePose,
-  type ChangeStandingRead,
-  type FlowPullRequest,
-  type MatePoseFacts,
-} from "@t3tools/client-runtime/zerops";
+import { matePose, type MatePoseFacts } from "@t3tools/client-runtime/zerops";
 import {
   MATE_ANSWER_WAIT_MS,
   ThreadId,
@@ -285,17 +279,8 @@ export function mateBirthFace(failed: boolean): MateMarkState {
  * The face a Mate wears for the viewer — the one rule of "waits on you", on every surface that
  * draws it (a row's face and amber dot, a folded heading, the waiting stack, the projects pages):
  *
- * | whose Mate            | its question waits | its change waits (`mateReviewWaits`) |
- * | --------------------- | ------------------ | ------------------------------------ |
- * | the viewer's own      | needs you          | needs you, unless at work            |
- * | another's, or nobody's | at rest            | at rest                              |
- *
- * Own is HQ saying it waits on the viewer, who signed its agent in (`waitsOnViewer`). Another's Mate waits on its
- * owner, not on the viewer: it claims nothing of them here, though its change stays on its row
- * with its press, which says whose it is to give (`changeStanding`): Review for a person who merges
- * in its application, Ask to merge for one who does not. A change its person already asked the
- * people who merge for waits on them, not on its person (`mateReviewCount`). At work, the work
- * shows; the review still waits under it.
+ * A question follows who owns the Mate. A change's own row follows HQ's standing. The face
+ * keeps the Mate's work visible while it runs.
  */
 function mateFaceAwaitingReview(
   face: MateMarkState,
@@ -311,55 +296,6 @@ function mateFaceAwaitingReview(
   if (paused && face === "sleep") return face;
   if (!mine) return face === "needs" ? "idle" : face;
   return reviewWaits && face !== "working" ? "needs" : face;
-}
-
-/**
- * Whether a Mate's own change waits on the person's review: the composer's top's rule
- * (`mateNextStep`), on a project flow HQ answered — the one reading of it for every surface
- * that draws the Mate's face.
- */
-export function mateReviewWaits(
-  flow:
-    | {
-        readonly pullRequests: ReadonlyArray<FlowPullRequest>;
-        /** Absent reads as answered. */
-        readonly changesKnown?: boolean | undefined;
-      }
-    | undefined,
-  mateProjectId: string,
-  standingOf?: MateChangeStandingOf,
-): boolean {
-  return mateReviewCount(flow, mateProjectId, standingOf) > 0;
-}
-
-/** Where a Mate's change stands for the person looking (`useChangeStandingOf`, by its application). */
-export type MateChangeStandingOf = (pull: FlowPullRequest) => ChangeStandingRead;
-
-/**
- * How many of a Mate's own changes wait on the person's review, by the same rule
- * (`mateNextStep`'s `waiting`): an automated Mate holds one per task, several at once; 0 before HQ
- * answered. A change the strip lists that does not merge waits on the Mate or HQ: it counts none,
- * and neither does one the person already asked the people who merge for (`standingOf`).
- */
-export function mateReviewCount(
-  flow:
-    | {
-        readonly pullRequests: ReadonlyArray<FlowPullRequest>;
-        /** Absent reads as answered. */
-        readonly changesKnown?: boolean | undefined;
-      }
-    | undefined,
-  mateProjectId: string,
-  standingOf?: MateChangeStandingOf,
-): number {
-  if (flow === undefined || flow.changesKnown === false) return 0;
-  const step = mateNextStep({
-    pullRequests: flow.pullRequests,
-    mateProjectId,
-    mateName: undefined,
-    standingOf,
-  });
-  return step.kind === "review" ? step.waiting : 0;
 }
 
 /**
