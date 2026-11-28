@@ -27,9 +27,8 @@
  * @module projectAttention
  */
 
-import { pullRequestBlocked } from "./gitTab.ts";
-import { recipeProposalRedone, type FlowPullRequest } from "./projectFlow.ts";
-import { REVIEW_LABEL } from "./reviewVerdict.ts";
+import type { FlowPullRequest } from "./projectFlow.ts";
+import { flowStandingLine } from "./mateNextStep.ts";
 
 export type ProjectAttentionKind =
   | "mate-waiting"
@@ -115,26 +114,22 @@ export function projectAttention(
   }
 
   for (const pull of input.pullRequests) {
-    // Its Mate gone, nobody can be asked: its review closes it or hands it to another Mate.
-    if (pull.mateGone === true) {
-      items.push({
-        kind: "change-blocked",
-        text: `#${String(pull.number)}'s Mate is gone`,
-        verb: REVIEW_LABEL,
-        target: { kind: "change", repository: pull.repository, number: pull.number },
-      });
-      continue;
-    }
-    // Its Mate composes it again from main by itself: nobody is asked.
-    if (recipeProposalRedone(pull)) continue;
-    const blocked = pullRequestBlocked(pull);
-    // Checks merely running are not waiting on anybody: waiting is correct.
-    if (blocked === null || blocked.ask === undefined) continue;
     const mate = input.mateNames.get(pull.mateProjectId);
+    const row = flowStandingLine(pull);
+    if (row?.tone !== "asks" || row.words === undefined) continue;
+    const verb =
+      row.phraseKey === "conflict"
+        ? mate === undefined
+          ? "Ask the Mate"
+          : `Ask ${mate}`
+        : row.phraseKey === "blocked-not-your-mate"
+          ? row.button
+          : undefined;
+    if (verb === undefined) continue;
     items.push({
       kind: "change-blocked",
-      text: `#${String(pull.number)} ${blocked.word.toLocaleLowerCase()}`,
-      verb: mate === undefined ? "Ask the Mate" : `Ask ${mate}`,
+      text: `#${String(pull.number)} ${row.words}`,
+      verb,
       target: { kind: "change", repository: pull.repository, number: pull.number },
     });
   }

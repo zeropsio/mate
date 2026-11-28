@@ -57,7 +57,6 @@ import {
   stopView,
   deploymentReadFailed,
 } from "./flow/deployment.ts";
-import { pullRequestBlocked, type PullRequestBlocked } from "./gitTab.ts";
 import type { GroupEnvironmentTier } from "./groupEnvironments.ts";
 import type { ZeropsMateFace } from "./groups.ts";
 import type { DeployedVersion, EnvironmentRow, GroupRowTone } from "./groupRows.ts";
@@ -69,15 +68,11 @@ import {
   projectAttention,
   type ProjectAttentionItem,
 } from "./projectAttention.ts";
-import {
-  changeShowsReview,
-  changeState,
-  type ChangeState,
-  type FlowPullRequest,
-} from "./projectFlow.ts";
+import type { FlowPullRequest } from "./projectFlow.ts";
+import { standingRow } from "./standingTable.ts";
 import { isPlatformSubdomain, type ZeropsPublicRoute } from "./publicRoutes.ts";
 import { shortCommit, type ReleaseGate } from "./release.ts";
-import { REVIEW_LABEL, REVIEW_RELEASE_LABEL, waitsForGithub } from "./reviewVerdict.ts";
+import { REVIEW_LABEL, REVIEW_RELEASE_LABEL } from "./reviewVerdict.ts";
 import type { MatePart } from "./mateParts.ts";
 import { firstDeploy, stopImport, type FirstDeploy, type PlatformService } from "./stopComing.ts";
 import type { GitDelivery } from "./gitDelivery.ts";
@@ -184,15 +179,6 @@ export interface GroupFlowInput {
    * at most one production, so it stands only while there is no production here.
    */
   readonly outside?: Pick<HqOutsideEnvironment, "target"> | undefined;
-}
-
-/** An open pull request, with what is stopping it and the one word for where it stands. */
-export interface GroupFlowPullRequest {
-  readonly pull: FlowPullRequest;
-  readonly blocked: PullRequestBlocked | null;
-  readonly state: ChangeState | undefined;
-  /** It shows its *Review* where it is listed (`changeShowsReview`). */
-  readonly review: boolean;
 }
 
 export interface GroupFlowMain {
@@ -305,7 +291,7 @@ export interface GroupFlow {
   /** The listed Mates, then the ones being created (`coming`). */
   readonly mates: ReadonlyArray<GroupFlowMate>;
   /** Every open change, code and recipe, newest first. */
-  readonly pullRequests: ReadonlyArray<GroupFlowPullRequest>;
+  readonly pullRequests: ReadonlyArray<{ readonly pull: FlowPullRequest }>;
   readonly main: GroupFlowMain;
   /** Zero or more (D16), in the order the project holds them. */
   readonly stages: ReadonlyArray<GroupFlowStop>;
@@ -340,20 +326,6 @@ function byNewest(left: FlowPullRequest, right: FlowPullRequest): number {
   return (right.updatedAt ?? "").localeCompare(left.updatedAt ?? "") || right.number - left.number;
 }
 
-function flowPullRequestOf(
-  pull: FlowPullRequest,
-  mate: GroupFlowMate | undefined,
-  now: number | undefined,
-): GroupFlowPullRequest {
-  return {
-    pull,
-    blocked: pullRequestBlocked(pull),
-    state: changeState(pull, now),
-    review: changeShowsReview(pull, mate),
-  };
-}
-
-/** What a stop runs and how it went, by the rules `stopView` draws the page with (`runningVersion`, `runningTone`). */
 function stopOf(input: GroupFlowStopInput): GroupFlowStop {
   const { deployment, row } = input;
   if (row?.target?.kind === "git")
@@ -566,7 +538,6 @@ function releaseAllowed(input: GroupFlowInput): boolean {
 /** The one step, worst first; `projectAttention` decides every kind it has. */
 function nextStepOf(
   input: GroupFlowInput,
-  pullRequests: ReadonlyArray<GroupFlowPullRequest>,
   stages: ReadonlyArray<GroupFlowStop>,
   production: GroupFlowProduction,
 ): GroupNextStep {
@@ -606,10 +577,10 @@ function nextStepOf(
   const failed = first("deploy-failed");
   if (failed !== undefined) return fromAttention("fix-deploy", failed);
 
-  const mergeable = pullRequests.find(
-    (entry) =>
-      entry.review && entry.pull.mergeability === "mergeable" && !waitsForGithub(entry.pull),
-  )?.pull;
+  const mergeable = input.pullRequests.find((pull) => {
+    const row = standingRow(pull);
+    return row?.phraseKey === "mergeable" && row.tone === "asks" && row.presses.includes("merge");
+  });
   if (mergeable !== undefined)
     return {
       kind: "merge",
@@ -651,12 +622,7 @@ function fromAttention(kind: GroupNextStepKind, item: ProjectAttentionItem): Gro
 }
 
 /** One project's flow, from what the surfaces already read for it. */
-export function groupFlow(input: GroupFlowInput, now?: number): GroupFlow {
-  const open = [...input.pullRequests].sort(byNewest);
-  const mates = new Map(input.mates.map((mate) => [mate.projectId, mate] as const));
-  const pullRequests = open.map((pull) =>
-    flowPullRequestOf(pull, mates.get(pull.mateProjectId), now),
-  );
+export function groupFlow(input: GroupFlowInput): GroupFlow {
   const landedCode = input.merged.some((pull) => pull.kind === "code");
   const main: GroupFlowMain = {
     head: input.mainHead === undefined ? undefined : shortCommit(input.mainHead),
@@ -697,13 +663,13 @@ export function groupFlow(input: GroupFlowInput, now?: number): GroupFlow {
   return {
     groupId: input.groupId,
     mates: [...input.mates, ...comingMates],
-    pullRequests,
+    pullRequests: [...input.pullRequests].sort(byNewest).map((pull) => ({ pull })),
     main,
     stages,
     creatingStages: pending.filter((entry) => entry.kind === "stage"),
     production,
     unreadStages: unreadPlaces(input).stages,
-    nextStep: nextStepOf(input, pullRequests, stages, production),
+    nextStep: nextStepOf(input, stages, production),
   };
 }
 
