@@ -1,18 +1,11 @@
-import type { HqRemoteProbe } from "@t3tools/shared/hqChanges";
-import type { HqChatLink } from "@t3tools/shared/hqChatLinks";
-import { captureAccountLifetime } from "./accountLifetime";
-import { platformMembership, readsOfState } from "@t3tools/client-runtime/data";
 /**
- * The account's operations: one coordinator per account store and session client, with Zerops
- * and the organization's official HQ wired as the owners of their kinds. A verb submits an intent here and reads where it stands through
- * the operation's progress projection; it never calls the platform itself.
+ * The account's operation coordinator. A verb submits an intent here and reads its progress
+ * through the store. Each operation kind names the executor that takes it.
  */
 import {
   creationSteps,
-  accountReadsAtom,
   makeOperations,
-  makeHqExecutor,
-  makeZeropsExecutor,
+  readsOfState,
   recordedEnvironment,
   runToEnd,
   type RunToEnd,
@@ -21,22 +14,26 @@ import {
   operationResult,
   type AccountStore,
   type CreationRead,
-  type DetailDemand,
+  type HqGitCandidateIntent,
   type OperationEnd,
+  type OperationExecutor,
   type OperationProgress,
   type Operations,
-  type HqGitCandidateIntent,
+  type makeHqExecutor,
 } from "@t3tools/client-runtime/data";
+import type { HqChatLink } from "@t3tools/shared/hqChatLinks";
+import type { HqRemoteProbe } from "@t3tools/shared/hqChanges";
 import * as Effect from "effect/Effect";
 import type { AtomRegistry } from "effect/reactivity";
 import { createContext, useContext } from "react";
 
 import { randomUUID } from "~/lib/utils";
 
-import { hqProjectIdOf, hqWritesOf } from "./hqWrites";
-import type { ZeropsSessionValue } from "./ZeropsSessionProvider";
-
-type SessionClient = ZeropsSessionValue["client"];
+export interface AccountOperationExecutors {
+  readonly hq: OperationExecutor &
+    Pick<ReturnType<typeof makeHqExecutor>, "submitGitCandidate" | "submitChatLink">;
+  readonly zerops: OperationExecutor;
+}
 
 export interface AccountOperations {
   /** Records and sends one intent; resolves with where it stands once its owner has answered. */
@@ -92,47 +89,15 @@ export const HQ_UNFOLLOWED = "HQ isn't answering. HQ may have taken it anyway.";
 /** What a wait on HQ's navigation says once HQ's link observes nothing more. */
 const HQ_UNOBSERVED = "HQ isn't answering.";
 
-const coordinators = new WeakMap<AccountStore, WeakMap<SessionClient, AccountOperations>>();
-
 export function accountOperations(
   store: AccountStore,
   registry: AtomRegistry.AtomRegistry,
-  client: SessionClient,
-  demandDetail: (demand: DetailDemand) => () => void,
-  revalidate: (demand: DetailDemand) => void,
-  readDetail: (demand: DetailDemand) => Promise<boolean>,
+  executors: AccountOperationExecutors,
 ): AccountOperations {
-  let byClient = coordinators.get(store);
-  if (byClient === undefined) {
-    byClient = new WeakMap();
-    coordinators.set(store, byClient);
-  }
-  const held = byClient.get(client);
-  if (held !== undefined) return held;
-  // A browser without Web Locks has its project record writes serialized within the page only.
-  const hqExecutor = makeHqExecutor({
-    apiOf: hqWritesOf,
-    active: captureAccountLifetime(),
-    hqProjectIdOf,
-    gitStore: store,
-    store,
-  });
+  const hqExecutor = executors.hq;
   const operations = makeOperations({
     store,
-    executors: {
-      hq: hqExecutor,
-      zerops: makeZeropsExecutor({
-        client,
-        viewerOf: (orgId) => platformMembership.derive(readsOfState(store.state()), orgId).viewer,
-        active: captureAccountLifetime(),
-        readDetail,
-        store,
-        demandDetail,
-        revalidate: (orgId, demand) => {
-          if (registry.get(accountReadsAtom)?.orgId === orgId) revalidate(demand);
-        },
-      }),
-    },
+    executors,
     makeId: randomUUID,
   });
   const runStep = runToEnd({ operations, store, registry });
@@ -171,7 +136,7 @@ export function accountOperations(
       );
       if (ended) cancel();
     });
-  const made: AccountOperations = {
+  return {
     readProgress: (requestId) => registry.get(store.data.project(operationProgress, requestId)),
     untilEnd,
     untilEnvironment,
@@ -219,8 +184,6 @@ export function accountOperations(
       };
     },
   };
-  byClient.set(client, made);
-  return made;
 }
 
 /** The mounted account's operations, which its data mount builds over the store it owns. */
