@@ -59,7 +59,6 @@ import {
   lineMotion,
   lineStage,
   mateChats,
-  mateWorks,
   sameLineStage,
   type CrewRoom,
   type LineChats,
@@ -812,20 +811,6 @@ export function ConversationStrip({
       renameField={renameField}
       trailing={trailing}
     />
-  );
-}
-
-/** Whether the Mate living in `environmentId` is at work in any of its chats (`mateWorks`). */
-export function useMateWorks(environmentId: EnvironmentId): boolean {
-  const shells = useThreadShells();
-  const activityByThread = useAtomValue(environmentActivitiesAtom(environmentId));
-  return useMemo(
-    () =>
-      mateWorks(
-        mateChats(shells.filter((thread) => thread.environmentId === environmentId)),
-        activityByThread,
-      ),
-    [environmentId, shells, activityByThread],
   );
 }
 

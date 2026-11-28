@@ -27,7 +27,6 @@ import { Loading } from "~/components/ui/loading";
 import {
   ReviewContext,
   ReviewQueueContext,
-  ReviewShownContext,
   reviewTargetKey,
   type OpenReview,
   type ReviewQueueControl,
@@ -158,9 +157,7 @@ export function ZeropsReviewProvider({ children }: { readonly children: ReactNod
   // without its entrance.
   return (
     <ReviewContext.Provider value={openReview}>
-      <ReviewShownContext.Provider value={open && shown !== null}>
-        {children}
-      </ReviewShownContext.Provider>
+      {children}
       <ZeropsReviewDialog
         from={shown?.from ?? null}
         labelledBy={titleId}

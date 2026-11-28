@@ -52,8 +52,6 @@ export interface ProjectReviewItem {
   readonly mine: boolean;
   /** The Mate it is of, by its Zerops project: its row marks it after its name. */
   readonly mateProjectId?: string | undefined;
-  /** A change's head as HQ gave it: what its Mate fixing it is about (`worksOnChange`). */
-  readonly head?: string | undefined;
   /**
    * Its Mate still works (`changeShowsReview`): it asks for no review yet, and its mark stays,
    * quieter, so the change is always findable.
@@ -127,7 +125,6 @@ export function changeReviewItem(input: {
     label: several ? `${pull.repository} ${number}` : number,
     mine: input.mine,
     mateProjectId: pull.mateProjectId,
-    ...(pull.headSha === undefined ? {} : { head: pull.headSha }),
     ...(pull.buildsOn === undefined ? {} : { buildsOn: pull.buildsOn }),
   };
 }

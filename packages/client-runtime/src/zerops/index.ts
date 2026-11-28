@@ -397,7 +397,6 @@ export {
   changeActOf,
   changeActStands,
   changeActWords,
-  worksOnChange,
   type ChangeAct,
   type ChangeFacts,
   type ChangeVerbRead,
