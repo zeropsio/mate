@@ -1363,12 +1363,16 @@ export const ConversationUnarchived = event("ConversationUnarchived", { by: Prin
  */
 export const MateAnswerHeard = event("MateAnswerHeard", { messageId: Schema.String });
 /**
- * The pool container the conversation's agent leased (zcp's `zerops_lease`): the person's views of
- * the conversation's work (Git tab, diff, terminal) show it from now on; its sessions stay where
- * they open. Only its first lease binds it.
+ * A pool container the conversation's agent leased (zcp's `zerops_lease`), bound to it with the
+ * task whose run acquired it (`taskId`; absent: no taken task's run did): a change opened on its
+ * branch is that task's. The first lease still bound is the one the person's views of its work
+ * (Git tab, diff, terminal) show; its sessions stay where they open.
  */
-export const LeaseBound = event("LeaseBound", { lease: ThreadLease });
-/** The conversation's lease ended: released, lost, or no longer held. */
+export const LeaseBound = event("LeaseBound", {
+  lease: ThreadLease,
+  taskId: Schema.optionalKey(Schema.String),
+});
+/** One of the conversation's leases ended: released, lost, or no longer held. */
 export const LeaseUnbound = event("LeaseUnbound", { alias: LeaseAlias });
 /**
  * What zcp answered when an archived conversation's branch was given back (`zcp lease release`,

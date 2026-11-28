@@ -1,5 +1,7 @@
 /**
- * Releasing the conversation's lease.
+ * The conversation's leases: every pool container its agent leases binds it, with the task whose
+ * run acquired it, until the lease ends; the first still bound is the one it works on
+ * (`workingLease`), which an archive gives back.
  *
  * @module engine/domain/decide.lease
  */
@@ -12,16 +14,33 @@ import {
   TrimmedNonEmptyString,
 } from "@t3tools/contracts";
 
+import type { Command } from "./command.ts";
 import type { StepBuilder } from "./decide.step.ts";
+import { taskUnderWay } from "./decide.taskChange.ts";
+import { workingLease } from "./state.ts";
+
+/**
+ * A lease binds the conversation with its task: the one it carries over from its group's lease
+ * that ended (`task`), else the task of the run under way, which acquired it. A lease already
+ * bound under its alias binds nothing again.
+ */
+export const bindLease = (
+  b: StepBuilder,
+  command: Extract<Command, { readonly _tag: "BindLease" }>,
+): void => {
+  if (b.state.leases.some(({ lease }) => lease.alias === command.lease.alias)) return;
+  const taskId = command.task === undefined ? taskUnderWay(b) : command.task;
+  b.emit({ _tag: "LeaseBound", lease: command.lease, ...(taskId === null ? {} : { taskId }) });
+};
 
 /**
  * Archiving is the person's word that the conversation's work is done: the branch of the lease it
- * is bound to goes back to its pool. zcp releases it only with nothing unsaved there (it never
+ * works on goes back to its pool. zcp releases it only with nothing unsaved there (it never
  * forces), so a refusal keeps the binding and nothing is lost. A lease of no branch is kept: zcp
  * releases a branch, never one container.
  */
 export const askLeaseRelease = (b: StepBuilder): void => {
-  const lease = b.state.lease;
+  const lease = workingLease(b.state);
   if (lease === null || lease.branch === null) return;
   // One release at a time: archived again before it started, the one asked still runs.
   if (Object.values(b.state.effects).some((effect) => effect.kind === "lease.release")) return;
@@ -52,7 +71,7 @@ const decodeLeaseReleaseValue = Schema.decodeUnknownOption(
 /**
  * The release's receipt; a release that went unbinds the conversation from the lease it named. An
  * outcome the handler never gave (the worker gave up on it) is a release not made, of the lease the
- * conversation is bound to; with none bound, the outcome alone records it.
+ * conversation works on; with none bound, the outcome alone records it.
  */
 export const leaseReleaseSettled = (b: StepBuilder, outcome: EffectOutcome): void => {
   const value = outcome.kind === "ok" ? decodeLeaseReleaseValue(outcome.value) : Option.none();
@@ -64,12 +83,12 @@ export const leaseReleaseSettled = (b: StepBuilder, outcome: EffectOutcome): voi
       result.outcome === "released" ||
       (result.outcome === "failed" &&
         result.released?.some((lease) => lease.lease === alias) === true);
-    if (went && b.state.lease?.alias === alias) {
+    if (went && b.state.leases.some(({ lease }) => lease.alias === alias)) {
       b.emit({ _tag: "LeaseUnbound", alias });
     }
     return;
   }
-  const lease = b.state.lease;
+  const lease = workingLease(b.state);
   if (lease === null || lease.branch === null) return;
   const reason =
     outcome.kind === "failed" || outcome.kind === "cut"

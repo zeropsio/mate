@@ -1,6 +1,7 @@
 /**
  * Decides which conversations to unbind and bind, in order, from what a successful call says
- * about zcp's leases.
+ * about zcp's leases. A conversation is bound to every lease its agent acquires, each with the
+ * task whose run acquired it, which the conversation's record decides.
  */
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -20,14 +21,20 @@ import {
  * (`BindLease`, `UnbindLease`).
  */
 export type LeaseChange =
-  | { readonly _tag: "BindLease"; readonly lease: ThreadLease }
-  /** The lease the conversation is bound to ended: released, lost, gone, or taken again. */
+  /**
+   * A lease the conversation's agent acquired (no `task`: the record binds it with the task of the
+   * run under way), or the next of its group after one of its leases ended, with that one's task.
+   */
+  | { readonly _tag: "BindLease"; readonly lease: ThreadLease; readonly task?: string | null }
+  /** A lease the conversation is bound to ended: released, lost, gone, or taken again. */
   | { readonly _tag: "UnbindLease"; readonly ended: string };
 
-/** A conversation bound to a lease, as its record holds it. */
+/** A conversation bound to a lease, as its record holds it: one binding per lease. */
 export interface LeaseBinding {
   readonly conversation: ThreadId;
   readonly alias: string;
+  /** The task whose run acquired the lease; `null`: none. */
+  readonly taskId: string | null;
   /**
    * The lease's branch (null: none) and repository (none where zcp named none): the group whose
    * other leases the conversation is bound to next.
@@ -250,16 +257,15 @@ export const leaseFactsOf = (
 
 /**
  * The lease changes the facts say to the conversations bound now, in the order they apply: every
- * conversation whose lease ended is unbound first — released, no longer held, acquired again by
+ * binding whose lease ended is unbound first — released, no longer held, acquired again by
  * another, or read under its alias acquired at another time (a pool hands a released container out
  * again under the same alias, so the alias alone never says whose lease it is: the binding is the
- * conversation's that acquired it) — then each is
- * bound to the earliest-acquired lease of its repository and branch this call read still held, if
- * any (a branch spanning several app parts holds one lease per part's pool, and its conversation
- * goes on showing the others; another app's lease of the same branch is another group), never one
- * another conversation acquired in this call; then the
- * conversation that acquired one is bound, which takes it only while it has no lease, and which
- * its own acquire binds rather than its branch's.
+ * conversation's that acquired it) — then its conversation is bound, with the ended lease's task,
+ * to the earliest-acquired lease of its repository and branch this call read still held, if any (a
+ * branch spanning several app parts holds one lease per part's pool, and its conversation goes on
+ * showing the others; another app's lease of the same branch is another group), never one another
+ * conversation acquired in this call, nor one its own acquire in this call binds; then the
+ * conversation that acquired one is bound to it, beside the leases it holds.
  */
 export const leaseChangesFor = (
   facts: LeaseFacts,
@@ -289,7 +295,6 @@ export const leaseChangesFor = (
       acquiredByAnother(binding.alias, binding.conversation),
   );
   const boundNext = (binding: LeaseBinding): ThreadLease | undefined => {
-    if (acquired !== undefined && binding.conversation === acquired.by) return undefined;
     const earliest = (facts.read ?? [])
       .filter(
         (lease) =>
@@ -297,7 +302,7 @@ export const leaseChangesFor = (
           isZeropsLeaseHeld(lease.state) &&
           sameZeropsLeaseGroup(binding, lease) &&
           !facts.released.includes(lease.alias) &&
-          !acquiredByAnother(lease.alias, binding.conversation),
+          acquired?.aliases.includes(lease.alias) !== true,
       )
       .reduce<ZeropsLease | undefined>(
         (best, lease) =>
@@ -316,7 +321,12 @@ export const leaseChangesFor = (
       const lease = boundNext(binding);
       return lease === undefined
         ? []
-        : [{ conversation: binding.conversation, change: { _tag: "BindLease", lease } as const }];
+        : [
+            {
+              conversation: binding.conversation,
+              change: { _tag: "BindLease", lease, task: binding.taskId } as const,
+            },
+          ];
     }),
     ...(acquired === undefined || by === undefined
       ? []

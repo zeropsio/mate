@@ -26,6 +26,8 @@ const s1 = SessionId.make("s1");
 
 const webpool3: ThreadLease = { alias: "webpool-3", pool: "webpool", branch: "feat-x" };
 const webpool4: ThreadLease = { alias: "webpool-4", pool: "webpool", branch: "feat-y" };
+const webpool5: ThreadLease = { alias: "webpool-5", pool: "webpool", branch: "feat-z" };
+const webpool6: ThreadLease = { alias: "webpool-6", pool: "webpool", branch: "feat-w" };
 
 interface Scene {
   readonly state: ConversationState;
@@ -113,24 +115,82 @@ const settled = (scene: Scene, value: unknown): Command => ({
 const receipt = (scene: Scene) =>
   scene.events.find((event) => event._tag === "LeaseReleaseSettled");
 
-// witness: apps/server/src/engine/domain/decide.ts | if (b.state.lease === null) b.emit({ _tag: "LeaseBound" → b.emit({ _tag: "LeaseBound"
-it("ED5: The first lease a conversation's agent acquires binds the conversation, and a second acquire binds nothing", () => {
-  expect(play([bind(webpool3)]).state.lease).toEqual(webpool3);
-  const second = play([bind(webpool3), bind(webpool4)]);
-  expect(second.decision._tag).toBe("Accept");
-  expect(second.events).toEqual([]);
-  expect(second.state.lease).toEqual(webpool3);
+/** A brief of a task the person took from the Board. */
+const brief = (taskId: string): Command => ({
+  _tag: "Send",
+  text: "Cache the menu.",
+  taskId,
+  task: {
+    kind: "conversation",
+    putBy: "ben",
+    mateProjectId: "mate-ben",
+    conversationId: "ben-chat",
+    title: "Cache the menu",
+  },
+});
+/** The agent started a turn of its own after `run` ended, reporting on its work. */
+const ownTurn = (run: number): Command =>
+  signal({
+    kind: "turn-started",
+    turn: "own" as TurnHandle,
+    origin: "self",
+    providerTurnId: "own-1",
+    reportsOn: r(run),
+  });
+
+// witness: apps/server/src/engine/domain/decide.lease.ts | const taskId = command.task === undefined ? taskUnderWay(b) : command.task; → const taskId = command.task === undefined ? null : command.task;
+it("ED154: Every lease the conversation's agent acquires binds the conversation beside the ones it holds, each with the task whose run acquired it — the taken brief of the run under way, or of the run the agent's own turn carries on — and none while no taken task's run is under way; a lease bound already binds nothing again; breaks: a lease the agent acquires for a second task is ignored and that task's change is never linked to it", () => {
+  const working = play([
+    bind(webpool3),
+    brief("task-7"),
+    prepared(1),
+    opened(1),
+    sent(1),
+    bind(webpool4),
+    ended(1),
+    ownTurn(1),
+    bind(webpool5),
+    signal({
+      kind: "turn-ended",
+      turn: "own" as TurnHandle,
+      outcome: { kind: "completed" },
+      source: "agent",
+    }),
+    bind(webpool6),
+  ]);
+  const again = playFrom(working, bind(webpool4));
+  expect({ leases: working.state.leases, again: again.events }).toEqual({
+    leases: [
+      { lease: webpool3, taskId: null },
+      { lease: webpool4, taskId: "task-7" },
+      { lease: webpool5, taskId: "task-7" },
+      { lease: webpool6, taskId: null },
+    ],
+    again: [],
+  });
 });
 
-// witness: apps/server/src/engine/domain/decide.ts | if (bound !== null && bound.alias === command.ended) { → if (bound !== null) {
+// witness: apps/server/src/engine/domain/decide.ts | if (b.state.leases.some(({ lease }) => lease.alias === command.ended)) { → if (b.state.leases.length > 0) {
 it("ED6: A release of its own lease unbinds the conversation; a release of another lease does not", () => {
   const other = play([bind(webpool3), released("webpool-4")]);
   expect(other.events).toEqual([]);
-  expect(other.state.lease).toEqual(webpool3);
-  expect(play([bind(webpool3), released("webpool-3")]).state.lease).toBeNull();
+  expect(other.state.leases).toEqual([{ lease: webpool3, taskId: null }]);
+  expect(play([bind(webpool3), released("webpool-3")]).state.leases).toEqual([]);
 });
 
-// witness: apps/server/src/engine/domain/evolve.ts | return { ...state, lease: event.lease }; → return { ...state, lease: event.lease, lastNativeRef: null };
+// witness: apps/server/src/engine/domain/state.ts | state.leases[0]?.lease ?? null; → state.leases.at(-1)?.lease ?? null;
+it("ED155: The lease a conversation works on is the first of its leases still bound: an archive gives back its branch, and once it ends the next lease bound takes its place; breaks: archiving gives back the branch of a side container instead of the conversation's own work", () => {
+  const payloads = (scene: Scene) => releaseOf(scene).map((effect) => effect.payload);
+  expect({
+    first: payloads(play([bind(webpool3), bind(webpool4), archive])),
+    next: payloads(play([bind(webpool3), bind(webpool4), released("webpool-3"), archive])),
+  }).toEqual({
+    first: [{ alias: "webpool-3", branch: "feat-x" }],
+    next: [{ alias: "webpool-4", branch: "feat-y" }],
+  });
+});
+
+// witness: apps/server/src/engine/domain/evolve.ts | return { ...state, leases: [...kept, → return { ...state, lastNativeRef: null, leases: [...kept,
 it("ED7: A lease bound or unbound between sessions keeps the agent's conversation where it works: the next session resumes it and names no lease", () => {
   // zcp keeps its state in the session's working directory: a lease never moves the agent's sessions.
   const nextOpen = (before: ReadonlyArray<Command>, after: ReadonlyArray<Command>) =>
@@ -190,16 +250,16 @@ it("ED9: A release zcp made unbinds the conversation and records the receipt", (
   const result = { outcome: "released", leases: [{ lease: "webpool-3", outcome: "kept-warm" }] };
   const scene = playFrom(asked, settled(asked, { alias: "webpool-3", branch: "feat-x", result }));
   expect(receipt(scene)).toMatchObject({ alias: "webpool-3", branch: "feat-x", result });
-  expect(scene.state.lease).toBeNull();
+  expect(scene.state.leases).toEqual([]);
 });
 
-// witness: apps/server/src/engine/domain/decide.lease.ts | if (went && b.state.lease?.alias === alias) { → if (b.state.lease?.alias === alias) {
+// witness: apps/server/src/engine/domain/decide.lease.ts | if (went && b.state.leases.some(({ lease }) => lease.alias === alias)) { → if (b.state.leases.some(({ lease }) => lease.alias === alias)) {
 it("ED10: A release zcp refused, failed or withdrew keeps the binding and records only the receipt", () => {
   const settle = (result: unknown) => {
     const asked = play([bind(webpool3), archive]);
     const scene = playFrom(asked, settled(asked, { alias: "webpool-3", branch: "feat-x", result }));
     expect(receipt(scene)).toMatchObject({ result });
-    expect(scene.state.lease).toEqual(webpool3);
+    expect(scene.state.leases).toEqual([{ lease: webpool3, taskId: null }]);
   };
   settle({
     outcome: "refused",
@@ -221,8 +281,8 @@ it("ED11: A release zcp made only in part unbinds only what went", () => {
     };
     const scene = playFrom(asked, settled(asked, { alias: "webpool-3", branch: "feat-x", result }));
     expect(receipt(scene)).toMatchObject({ result });
-    return scene.state.lease;
+    return scene.state.leases.map(({ lease }) => lease);
   };
-  expect(partly(["webpool-3", "apipool-1"])).toBeNull();
-  expect(partly(["apipool-1"])).toEqual(webpool3);
+  expect(partly(["webpool-3", "apipool-1"])).toEqual([]);
+  expect(partly(["apipool-1"])).toEqual([webpool3]);
 });

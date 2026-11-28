@@ -48,9 +48,10 @@ export const KEPT_ENDED_RUNS = 16;
  * 23 drops the history import's progress. 24 keeps closed items by run. 25 refolds notices with
  * their failure sources after the stored events have been brought to the current shape. 26 keeps
  * every task taken into it (`takenTasks`), not only its first. 27 keeps the task in hand apart
- * from them (`taskInHand`): the task whose brief the agent got last.
+ * from them (`taskInHand`): the task whose brief the agent got last. 28 keeps every lease bound to
+ * it, each with the task whose run acquired it (`leases`), and no task in hand.
  */
-export const STATE_VERSION = 27;
+export const STATE_VERSION = 28;
 
 export interface RunRecord {
   readonly id: RunId;
@@ -293,8 +294,11 @@ export interface ConversationState {
   readonly runtimeMode: RuntimeMode | null;
   /** The interaction mode of the person's latest message; null before one. */
   readonly interactionMode: ProviderInteractionMode | null;
-  /** The pool container the agent leased, which the person's views show; null: none. */
-  readonly lease: ThreadLease | null;
+  /**
+   * Every pool container the agent leased that is still bound to it, in the order they were bound,
+   * each with the task whose run acquired it: the first is the one it works on (`workingLease`).
+   */
+  readonly leases: ReadonlyArray<BoundLease>;
   /**
    * The generation of the conversation's provider thread: bumped when the conversation moves to
    * another instance or driver, whose saved resume state does not carry over, so its next session
@@ -362,13 +366,6 @@ export interface ConversationState {
    */
   readonly takenTasks: ReadonlyArray<string>;
   /**
-   * The task in hand: the task of the brief the agent got last (its own turn started, or it went
-   * into a turn under way), which a change the conversation opens is linked to (`task.change`). A
-   * brief queued behind another task's turn is not in hand yet: that turn's change is its own
-   * task's. `null` until a brief reached the agent.
-   */
-  readonly taskInHand: string | null;
-  /**
    * A usage limit holds the queue until then; `"unknown"` until a probe or a known reset ends it,
    * or the person writes again.
    */
@@ -408,7 +405,7 @@ export const initialState = (conversationId: ConversationId): ConversationState 
   model: null,
   runtimeMode: null,
   interactionMode: null,
-  lease: null,
+  leases: [],
   threadGeneration: 1,
   nextRunOrdinal: 1,
   runs: {},
@@ -430,7 +427,6 @@ export const initialState = (conversationId: ConversationId): ConversationState 
   lastNativeRef: null,
   sessionTask: null,
   takenTasks: [],
-  taskInHand: null,
   pausedUntil: null,
   usageLimit: null,
   usageProbeMs: null,
@@ -446,6 +442,23 @@ export const initialState = (conversationId: ConversationId): ConversationState 
 
 export const activeRun = (state: ConversationState): RunRecord | undefined =>
   state.activeRunId === null ? undefined : state.runs[state.activeRunId];
+
+/**
+ * A lease bound to the conversation, with the task whose run acquired it (a taken task's brief,
+ * the run it joins included); `null`: no taken task's run did. A change opened on its branch is
+ * that task's (`task.change`).
+ */
+export interface BoundLease {
+  readonly lease: ThreadLease;
+  readonly taskId: string | null;
+}
+
+/**
+ * The lease the conversation works on: the first of its leases still bound, which the person's
+ * views show, the agent is told it works in, and an archive gives back; null: none.
+ */
+export const workingLease = (state: ConversationState): ThreadLease | null =>
+  state.leases[0]?.lease ?? null;
 
 /** A short digest of a body's content: a signal delivered again carries the same one. */
 export const contentDigest = (value: unknown): string => {

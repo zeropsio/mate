@@ -81,7 +81,7 @@ const said = (
 
 /**
  * A taken task's brief, in a conversation that is not the Mate's tasks one, takes the task into it,
- * last of `takenTasks`, where a second Take of it moves it (`inHand`).
+ * last of `takenTasks`, where a second Take of it moves it.
  */
 const takenInto = (
   state: ConversationState,
@@ -89,28 +89,8 @@ const takenInto = (
 ): ConversationState => {
   const taskId = body.taskId;
   if (taskId === undefined || isMateTaskConversation(state.conversationId)) return state;
-  const listed =
-    state.takenTasks.at(-1) === taskId
-      ? state
-      : { ...state, takenTasks: [...state.takenTasks.filter((id) => id !== taskId), taskId] };
-  return inHand(listed, body);
-};
-
-/**
- * A taken task's brief that reached the agent (`delivered` as its own turn started, or `steered`
- * into a turn under way) brings its task in hand. One queued behind another task's turn leaves
- * that task in hand: the change that turn opens is its own.
- */
-const inHand = (
-  state: ConversationState,
-  body: Extract<ItemBody, { kind: "person" }>,
-): ConversationState => {
-  const taskId = body.taskId;
-  if (taskId === undefined || state.taskInHand === taskId) return state;
-  if (isMateTaskConversation(state.conversationId)) return state;
-  return body.delivery.state === "delivered" || body.delivery.state === "steered"
-    ? { ...state, taskInHand: taskId }
-    : state;
+  if (state.takenTasks.at(-1) === taskId) return state;
+  return { ...state, takenTasks: [...state.takenTasks.filter((id) => id !== taskId), taskId] };
 };
 
 /** What a question asked by message asks, by question id: its answer's message names each. */
@@ -371,16 +351,12 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
     case "ItemUpdated": {
       const item = state.items[event.itemId];
       const body = event.body;
-      // A brief's delivery moves on as its turn starts: its task comes in hand.
       const touched =
         body.kind === "person"
-          ? inHand(
-              withRun(state, event.runId, (run) =>
-                run.trigger.kind === "person" && run.trigger.itemId === event.itemId
-                  ? { ...run, personBody: body }
-                  : run,
-              ),
-              body,
+          ? withRun(state, event.runId, (run) =>
+              run.trigger.kind === "person" && run.trigger.itemId === event.itemId
+                ? { ...run, personBody: body }
+                : run,
             )
           : touch(said(state, event.runId, item?.by, body), event.runId, event.at);
       if (item !== undefined) {
@@ -657,10 +633,14 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
       return { ...state, archived: false };
     case "MateAnswerHeard":
       return { ...state, ...answerHeard(state, event.messageId) };
-    case "LeaseBound":
-      return { ...state, lease: event.lease };
+    case "LeaseBound": {
+      const kept = state.leases.filter(({ lease }) => lease.alias !== event.lease.alias);
+      return { ...state, leases: [...kept, { lease: event.lease, taskId: event.taskId ?? null }] };
+    }
     case "LeaseUnbound":
-      return state.lease?.alias === event.alias ? { ...state, lease: null } : state;
+      return state.leases.some(({ lease }) => lease.alias === event.alias)
+        ? { ...state, leases: state.leases.filter(({ lease }) => lease.alias !== event.alias) }
+        : state;
     case "LeaseReleaseSettled":
       // A receipt only: a release that went unbinds the conversation by its own `LeaseUnbound`.
       return state;

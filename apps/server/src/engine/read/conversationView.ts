@@ -36,6 +36,7 @@ import { userAskOf } from "@t3tools/shared/userAsk";
 import { Conversations } from "../Conversations.ts";
 import { isUsageWake } from "../domain/evolve.ts";
 import type { AwaitedAnswer } from "../domain/mateAsks.ts";
+import { workingLease } from "../domain/state.ts";
 
 /** How many of the person's newest messages the last ask looks through: past this many commands
  * in a row it is none. */
@@ -391,7 +392,7 @@ export const readConversationView = (conversationId: ConversationId) =>
       seq: head.head_seq,
       agent: state.agent,
       runtimeMode: state.runtimeMode,
-      lease: state.lease,
+      lease: workingLease(state),
       archived: state.archived,
       createdAt: first?.at ?? head.updated_at,
       updatedAt: head.updated_at,
@@ -456,18 +457,22 @@ const conversationIds = Effect.gen(function* () {
   return rows.map((row) => ConversationId.make(row.conversation_id));
 });
 
-/** Every conversation bound to a lease, and whether every conversation's record was read. */
+/**
+ * Every lease bound to a conversation, with the task whose run acquired it, and whether every
+ * conversation's record was read.
+ */
 export interface ConversationLeases {
   readonly leases: ReadonlyArray<{
     readonly conversationId: ConversationId;
     readonly lease: ThreadLease;
+    readonly taskId: string | null;
   }>;
   /** False when a record could not be read: what it holds is not known, never none. */
   readonly complete: boolean;
 }
 
 /**
- * The lease each conversation the engine holds a record of is bound to, from its record alone —
+ * The leases each conversation the engine holds a record of is bound to, from its record alone —
  * never its view, which reads its runs, requests and items besides. One whose record cannot be
  * read is logged and leaves the list incomplete; the next read tries it again.
  */
@@ -476,8 +481,8 @@ export const readConversationLeases = Effect.gen(function* () {
   const leases: Array<ConversationLeases["leases"][number]> = [];
   let complete = true;
   for (const conversationId of yield* conversationIds) {
-    const lease = yield* conversations.state(conversationId).pipe(
-      Effect.map((state) => ({ held: state.lease })),
+    const bound = yield* conversations.state(conversationId).pipe(
+      Effect.map((state) => state.leases),
       Effect.catchCause((cause) =>
         Effect.logWarning("Mate engine: a conversation's record could not be read", {
           conversationId,
@@ -485,8 +490,8 @@ export const readConversationLeases = Effect.gen(function* () {
         }).pipe(Effect.as(undefined)),
       ),
     );
-    if (lease === undefined) complete = false;
-    else if (lease.held != null) leases.push({ conversationId, lease: lease.held });
+    if (bound === undefined) complete = false;
+    else for (const { lease, taskId } of bound) leases.push({ conversationId, lease, taskId });
   }
   return { leases, complete } satisfies ConversationLeases;
 });

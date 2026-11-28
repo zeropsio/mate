@@ -21,8 +21,8 @@
  * envelope. A file read replaces the lease set, while a later envelope can
  * enrich only leases still present. These are observations, not liveness; a copy's state
  * (`copyState`) is zcp's own, its one writer's, carried as written and never derived here.
- * Which lease a conversation works in is the conversation's own fact: its
- * agent acquiring a lease (`zerops_lease`) binds that
+ * Which leases a conversation is bound to is the conversation's own fact: each
+ * lease its agent acquires (`zerops_lease`) binds that
  * conversation's record (`recordLease`) — the first lease a group acquire lists,
  * and never one it says zcp already held (`reused`) — and any call that releases
  * a lease, acquires it again, or reads it no longer held unbinds every other
@@ -595,7 +595,7 @@ export const make = (options: ZeropsLifecycleOptions) =>
         for (const { conversation, change } of changes) {
           const key =
             change._tag === "BindLease"
-              ? `lease:${source}:bind`
+              ? `lease:${source}:bind:${change.lease.alias}`
               : `lease:${source}:unbind:${conversation}`;
           yield* (options.recordLease?.(conversation, change, key) ?? Effect.void).pipe(
             Effect.catchCause((cause) =>

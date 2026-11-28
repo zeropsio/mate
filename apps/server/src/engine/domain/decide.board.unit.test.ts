@@ -127,11 +127,34 @@ const TAKEN = {
   },
 } as const;
 
-/** A change kiln#`number` the agent opened on session s1. */
-const changeOpened = (number: number): Command => ({
+const HQ_ADDRESS = "https://hq.example.zerops.app";
+
+/** A change kiln#`number` on `branch` the agent opened in the turn of the conversation's `ordinal`th run. */
+const changeOpened = (
+  conversation: ConversationId,
+  ordinal: number,
+  number: number,
+  branch = "menu-cache",
+): Command => ({
   _tag: "ProviderSignals",
   sessionId: s1,
-  signals: [{ kind: "change-opened", repo: "kiln", number }],
+  signals: [
+    {
+      kind: "change-opened",
+      turn: runId(conversation, ordinal) as string as TurnHandle,
+      hq: HQ_ADDRESS,
+      appId: "app-1",
+      repo: "kiln",
+      number,
+      branch,
+    },
+  ],
+});
+
+/** A lease of `branch` the agent acquired, of kiln's repository in HQ unless `repo` names another. */
+const leased = (alias: string, branch: string, repo = "kiln"): Command => ({
+  _tag: "BindLease",
+  lease: { alias, pool: "webpool", branch, repo: `${HQ_ADDRESS}/git/acme/app-1/${repo}` },
 });
 
 /** A brief of the person's Take of `taskId` from the Board. */
@@ -156,7 +179,7 @@ const opening = (conversation: ConversationId, first: Command, rest: ReadonlyArr
       capabilities: { steer: false },
     }),
     settled(r1, "provider.send", { providerTurnId: "t1" }),
-    changeOpened(4),
+    changeOpened(conversation, 1, 4),
     ...rest,
   ]);
 };
@@ -184,27 +207,88 @@ const started = (conversation: ConversationId, ordinal: number): ReadonlyArray<C
   return [settled(run, "run.prepare"), settled(run, "provider.send", { providerTurnId: "t2" })];
 };
 
-// witness: apps/server/src/engine/domain/evolve.ts | return body.delivery.state === "delivered" || body.delivery.state === "steered" → return body.delivery.state !== "refused"
-it("ED147: A change a conversation opens is linked to the task in hand, the task whose brief the agent got last, never to one whose brief still waits behind the turn that opened it, and a conversation no task was taken into links none; breaks: a change made for one task is attached to the task queued behind it and ends it when it merges, or a person's taken task never ends when its change merges", () => {
+// witness: apps/server/src/engine/domain/decide.taskChange.ts | const taskId = held?.taskId ?? taskOfRun(b, runOfTurn(b.state, change.turn)); → const taskId = taskOfRun(b, runOfTurn(b.state, change.turn));
+it("ED156: A change opened on the repository and branch of a lease bound to the conversation with a task is linked to that task, the task whose run acquired the lease, whichever task's turn opens it; breaks: a change made for one task, opened after the next task's brief arrived, is attached to the next task and ends it when it merges", () => {
   const chat = ConversationId.make("ana-chat");
   const taken = opening(
     chat,
     { _tag: "Send", text: "The menu reads every visit; cache it.", ...TAKEN },
-    [take("task-8"), changeOpened(5), turnEnded(chat, 1), ...started(chat, 2), changeOpened(6)],
-  );
-  const plain = opening(
-    ConversationId.make("ben-chat"),
-    { _tag: "Send", text: "Cache the menu." },
-    [changeOpened(5)],
-  );
-  expect({ taken: links(taken.effects), plain: links(plain.effects) }).toEqual({
-    taken: [
-      { taskId: "task-7", repo: "kiln", number: 4 },
-      { taskId: "task-7", repo: "kiln", number: 5 },
-      { taskId: "task-8", repo: "kiln", number: 6 },
+    [
+      leased("webpool-3", "feat-x"),
+      take("task-8"),
+      turnEnded(chat, 1),
+      ...started(chat, 2),
+      changeOpened(chat, 2, 5, "feat-x"),
+      leased("webpool-4", "feat-y"),
+      changeOpened(chat, 2, 6, "feat-y"),
     ],
-    plain: [],
-  });
+  );
+  expect(links(taken.effects)).toEqual([
+    { taskId: "task-7", repo: "kiln", number: 4 },
+    { taskId: "task-7", repo: "kiln", number: 5 },
+    { taskId: "task-8", repo: "kiln", number: 6 },
+  ]);
+});
+
+// witness: apps/server/src/engine/domain/decide.taskChange.ts | at = at.joins === null ? undefined : b.state.runs[at.joins]; → at = undefined;
+it("ED157: A change no lease bound to the conversation gives a task — work on a dev pair, another repository's lease of its branch, or a lease no taken task's run acquired — is linked to the task of the run whose turn opened it: its taken brief, or that of the run the agent's own turn carries on, never a brief waiting behind that turn; a run no taken brief started, such as the person's follow-up, links none; breaks: a person's Take on their main Mate, working on its dev pair, never ends when its change merges", () => {
+  const chat = ConversationId.make("ana-chat");
+  const own = "own" as TurnHandle;
+  const scene = opening(
+    chat,
+    { _tag: "Send", text: "The menu reads every visit; cache it.", ...TAKEN },
+    [
+      take("task-8"),
+      changeOpened(chat, 1, 5),
+      turnEnded(chat, 1),
+      // Bound while no run is under way: no task's run acquired it.
+      leased("webpool-2", "pair-work"),
+      ...started(chat, 2),
+      leased("webpool-3", "feat-x", "other"),
+      changeOpened(chat, 2, 6, "feat-x"),
+      changeOpened(chat, 2, 7, "pair-work"),
+      turnEnded(chat, 2),
+      {
+        _tag: "ProviderSignals",
+        sessionId: s1,
+        signals: [
+          {
+            kind: "turn-started",
+            turn: own,
+            origin: "self",
+            providerTurnId: "t3",
+            reportsOn: runId(chat, 2),
+          },
+        ],
+      },
+      {
+        _tag: "ProviderSignals",
+        sessionId: s1,
+        signals: [
+          {
+            kind: "change-opened",
+            turn: own,
+            hq: HQ_ADDRESS,
+            appId: "app-1",
+            repo: "kiln",
+            number: 8,
+            branch: "menu-cache",
+          },
+          { kind: "turn-ended", turn: own, outcome: { kind: "completed" }, source: "agent" },
+        ],
+      },
+      { _tag: "Send", text: "Also the footer." },
+      ...started(chat, 4),
+      changeOpened(chat, 4, 9),
+    ],
+  );
+  expect(links(scene.effects)).toEqual([
+    { taskId: "task-7", repo: "kiln", number: 4 },
+    { taskId: "task-7", repo: "kiln", number: 5 },
+    { taskId: "task-8", repo: "kiln", number: 6 },
+    { taskId: "task-8", repo: "kiln", number: 7 },
+    { taskId: "task-8", repo: "kiln", number: 8 },
+  ]);
 });
 
 const starts = (effects: ReadonlyArray<EffectDraft>) =>
@@ -234,7 +318,7 @@ it("ED153: HQ is told a taken task's start, in its conversation, when its brief 
   });
 });
 
-// witness: apps/server/src/engine/domain/evolve.ts | : { ...state, takenTasks: [...state.takenTasks.filter((id) => id !== taskId), taskId] }; → : { ...state, takenTasks: [...state.takenTasks, taskId] };
+// witness: apps/server/src/engine/domain/evolve.ts | return { ...state, takenTasks: [...state.takenTasks.filter((id) => id !== taskId), taskId] }; → return { ...state, takenTasks: [...state.takenTasks, taskId] };
 it("ED151: A task taken into a conversation under way joins the tasks taken into it from the Take on, queued or not, and a task taken into it again comes last, listed once; breaks: a Take into the Mate's main conversation is refused, a queued Take is stranded, or a task taken twice stands twice on its conversation's row", () => {
   const chat = opening(ConversationId.make("ana-chat"), { _tag: "Send", text: "Cache the menu." }, [
     take("task-7"),
@@ -247,8 +331,8 @@ it("ED151: A task taken into a conversation under way joins the tasks taken into
   });
 });
 
-// witness: packages/shared/src/hqChanges.ts | if (matched === null || Number(matched[2]) !== number) return null; → if (matched === null) return null;
-it("ED148: A change the agent opened is read off zcp's `open-change` answer as the repository its address names and the number it answers, only where both agree; any other answer or tool names no change", () => {
+// witness: packages/shared/src/hqChanges.ts | if (matched === null || Number(matched[3]) !== number) return null; → if (matched === null) return null;
+it("ED148: A change the agent opened is read off zcp's `open-change` answer as the HQ, application and repository its address names and the number it answers, only where both agree, with the branch it names; any other answer or tool names no change", () => {
   const opened = (pullRequest: unknown, pullRequestUrl: unknown) => ({
     service: "appdev",
     branch: "menu-cache",
@@ -258,9 +342,18 @@ it("ED148: A change the agent opened is read off zcp's `open-change` answer as t
     message: "Change #4 is open.",
   });
   const HQ = "https://hq.example.invalid/changes/app-1";
+  const change = { hq: "https://hq.example.invalid", appId: "app-1", number: 4 };
+  const { branch: _branch, ...unbranched } = opened(4, `${HQ}/kiln/4`);
   const rows: ReadonlyArray<readonly [ItemBody, unknown]> = [
-    [zcpCall(opened(4, `${HQ}/kiln/4`), "zerops_workflow"), { repo: "kiln", number: 4 }],
-    [zcpCall(opened(4, `${HQ}/kiln%20two/4`), "zerops_workflow"), { repo: "kiln two", number: 4 }],
+    [
+      zcpCall(opened(4, `${HQ}/kiln/4`), "zerops_workflow"),
+      { ...change, repo: "kiln", branch: "menu-cache" },
+    ],
+    [
+      zcpCall(opened(4, `${HQ}/kiln%20two/4`), "zerops_workflow"),
+      { ...change, repo: "kiln two", branch: "menu-cache" },
+    ],
+    [zcpCall(unbranched, "zerops_workflow"), { ...change, repo: "kiln" }],
     [zcpCall(opened(4, `${HQ}/kiln/5`), "zerops_workflow"), null],
     [zcpCall(opened(4, "https://hq.example.invalid/apps/app-1"), "zerops_workflow"), null],
     [zcpCall(opened("4", `${HQ}/kiln/4`), "zerops_workflow"), null],
@@ -279,7 +372,16 @@ it("ED149: Only the agent's `open-change` call links a change to a taken task: i
   };
   const body = zcpCall(answer, "zerops_workflow");
   const rows: ReadonlyArray<readonly [unknown, unknown]> = [
-    [{ action: "open-change" }, { repo: "kiln", number: 4 }],
+    [
+      { action: "open-change" },
+      {
+        hq: "https://hq.example.invalid",
+        appId: "app-1",
+        repo: "kiln",
+        number: 4,
+        branch: "menu-cache",
+      },
+    ],
     [{ action: "describe-change" }, null],
     [{ action: "update-change" }, null],
     [{}, null],

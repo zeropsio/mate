@@ -187,11 +187,14 @@ const withConversations = <A, E>(
   Effect.scoped(
     Effect.gen(function* () {
       const repository = yield* ZeropsThreadLifecycle.ZeropsThreadLifecycleRepository;
-      const records = yield* Ref.make<Readonly<Record<string, ThreadLease>>>({});
+      // Each conversation's record: every lease bound to it, the one it works on first.
+      const records = yield* Ref.make<Readonly<Record<string, ReadonlyArray<ThreadLease>>>>({});
       const changedCheckouts = yield* Ref.make<ReadonlyArray<CheckoutTold>>([]);
       const boundAliases = Effect.map(Ref.get(records), (all) =>
         Object.fromEntries(
-          Object.entries(all).map(([conversation, { alias }]) => [conversation, alias]),
+          Object.entries(all).flatMap(([conversation, [working]]) =>
+            working === undefined ? [] : [[conversation, working.alias]],
+          ),
         ),
       );
       const lifecycle = yield* ZeropsLifecycle.make({
@@ -201,23 +204,29 @@ const withConversations = <A, E>(
         ...(readCopies === undefined ? {} : { readCopies }),
         threadOwner: conversationOfThread,
         leaseBindings: Effect.map(Ref.get(records), (all) => ({
-          bindings: Object.entries(all).map(
-            ([conversation, { alias, branch, repo, acquiredAt }]) => ({
+          bindings: Object.entries(all).flatMap(([conversation, leases]) =>
+            leases.map(({ alias, branch, repo, acquiredAt }) => ({
               conversation: conversation as ThreadId,
               alias,
+              taskId: null,
               branch,
               repo,
               acquiredAt,
-            }),
+            })),
           ),
           complete: true,
         })),
         recordLease: (conversation, change: LeaseChange) =>
           Ref.update(records, (all) => {
-            const { [conversation]: held, ...others } = all;
-            if (change._tag === "BindLease")
-              return held === undefined ? { ...all, [conversation]: change.lease } : all;
-            return held?.alias === change.ended ? others : all;
+            const held = all[conversation] ?? [];
+            const kept =
+              change._tag === "BindLease"
+                ? held.some(({ alias }) => alias === change.lease.alias)
+                  ? held
+                  : [...held, change.lease]
+                : held.filter(({ alias }) => alias !== change.ended);
+            const { [conversation]: _held, ...others } = all;
+            return kept.length === 0 ? others : { ...others, [conversation]: kept };
           }),
         checkoutChanged: (alias) =>
           Effect.flatMap(boundAliases, (bound) =>
@@ -795,9 +804,9 @@ it.effect(
     }),
 );
 
-// witness: apps/server/src/zerops/ZeropsLifecycle.ts | ? `lease:${source}:bind` → ? `lease:${conversation}:bind`
+// witness: apps/server/src/zerops/ZeropsLifecycle.ts | ? `lease:${source}:bind:${change.lease.alias}` → ? `lease:${source}:bind`
 it.effect(
-  "CD60: An acquire's binding is recorded under a key of that call's own, so the same call read twice gives one key and another call another",
+  "CD60: A binding is recorded under a key of its call and its lease, so the same call read twice gives one key, and another call, or another lease the same call binds the conversation to, another",
   () =>
     Effect.scoped(
       Effect.gen(function* () {
@@ -807,6 +816,20 @@ it.effect(
           toolEvents: Stream.empty as Stream.Stream<SpiEvent>,
           repository,
           threadOwner: conversationOfThread,
+          // The conversation holds webpool-3 of feat-x.
+          leaseBindings: Effect.succeed({
+            bindings: [
+              {
+                conversation: CONVERSATION as string as ThreadId,
+                alias: "webpool-3",
+                taskId: null,
+                branch: "feat-x",
+                repo: undefined,
+                acquiredAt: undefined,
+              },
+            ],
+            complete: true,
+          }),
           recordLease: (_conversation, change, key) =>
             Effect.sync(() => {
               recorded.push({ change, key });
@@ -816,6 +839,15 @@ it.effect(
         yield* lifecycle.ingest(event);
         yield* lifecycle.ingest(event);
         yield* lifecycle.ingest(acquire("webpool-4", [lease("webpool-3"), lease("webpool-4")]));
+        // One call ends webpool-3, which rebinds the conversation to webpool-5 of its branch, and
+        // acquires webpool-6 for another: two bindings of one conversation in one call.
+        yield* lifecycle.ingest(
+          acquire(
+            "webpool-6",
+            [lease("webpool-3", "lost"), lease("webpool-5"), lease("webpool-6", "held", "feat-y")],
+            "feat-y",
+          ),
+        );
         expect(recorded.map(({ change }) => change)).toContainEqual({
           _tag: "BindLease",
           lease: { alias: "webpool-3", pool: "webpool", branch: "feat-x" },
@@ -823,9 +855,10 @@ it.effect(
         const keys = recorded
           .filter(({ change }) => change._tag === "BindLease")
           .map(({ key }) => key);
-        expect(keys).toHaveLength(3);
+        expect(keys).toHaveLength(5);
         expect(keys[1], "the same call read twice gives one key").toBe(keys[0]);
         expect(keys[2], "another call another").not.toBe(keys[0]);
+        expect(keys[4], "another lease of the same call another").not.toBe(keys[3]);
       }),
     ).pipe(Effect.provide(persistence)),
 );

@@ -58,7 +58,7 @@ next: CD96
 - CD57 — A held lease keeps its dev servers, last activity and unsaved work through calls that did not read them, a status that could not read its checkout clears nothing, and a newer read of its checkout replaces activity and unsaved work together
 - CD58 — A lease shows the dev-server read zcp stamped latest, whichever call carried it last, and a read with no stamp is older than one with a stamp
 - CD59 — A lease that ended, left zcp's leases or was acquired again at another time starts unread: no dev servers, activity or unsaved work from before
-- CD60 — An acquire's binding is recorded under a key of that call's own, so the same call read twice gives one key and another call another
+- CD60 — A binding is recorded under a key of its call and its lease, so the same call read twice gives one key, and another call, or another lease the same call binds the conversation to, another
 - CD61 — Every read of zcp's leases tells the repository source which mounts are leases, and a restart tells it the last stored read before any call
 - CD62 — A lease released, acquired again or read lost has its checkout told changed each time, once its bindings moved, and a read that says nothing new tells nothing
 - CD63 — A start sweeps the removed workspace capture's snapshot refs in each service checkout a Mate reaches, and never in a pool container a thread's agent leased, whether zcp's leases named it or only its name says so

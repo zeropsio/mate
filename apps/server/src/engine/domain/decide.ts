@@ -28,7 +28,7 @@ import { armWake, wakeFired } from "./decide.wakes.ts";
 import { limitGone, tryPastLimit } from "./decide.usage.ts";
 import { send, stop } from "./decide.send.ts";
 import { answer, dismiss } from "./decide.questions.ts";
-import { askLeaseRelease } from "./decide.lease.ts";
+import { askLeaseRelease, bindLease } from "./decide.lease.ts";
 import { effectSettled } from "./decide.effects.ts";
 import { signals } from "./decide.signals.ts";
 import { recovered } from "./decide.restart.ts";
@@ -128,16 +128,12 @@ const handle = (b: StepBuilder, command: Command): void => {
         },
       });
     case "BindLease":
-      // Its first lease is where it works: another the agent acquires is only a container it uses.
-      if (b.state.lease === null) b.emit({ _tag: "LeaseBound", lease: command.lease });
-      return;
-    case "UnbindLease": {
-      const bound = b.state.lease;
-      if (bound !== null && bound.alias === command.ended) {
-        b.emit({ _tag: "LeaseUnbound", alias: bound.alias });
+      return bindLease(b, command);
+    case "UnbindLease":
+      if (b.state.leases.some(({ lease }) => lease.alias === command.ended)) {
+        b.emit({ _tag: "LeaseUnbound", alias: command.ended });
       }
       return;
-    }
     case "ArmWake":
       return armWake(b, command);
     case "CancelWake":

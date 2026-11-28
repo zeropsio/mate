@@ -402,7 +402,7 @@ export const makeToCore = (options: ToCoreOptions = {}): ToCore => {
             body,
             item.body.kind === "tool" ? item.body.call?.arguments : undefined,
           );
-          if (opened !== null) signals.push({ kind: "change-opened", ...opened });
+          if (opened !== null) signals.push({ kind: "change-opened", turn: item.turn, ...opened });
           if (images !== undefined) pictures.push({ key: signal.item, images });
           live.push({ _tag: "Settle", key: signal.item });
           // The record holds it now: its text and state are let go.

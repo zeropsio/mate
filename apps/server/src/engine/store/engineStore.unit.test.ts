@@ -296,7 +296,7 @@ it.effect(
     }).pipe(Effect.provide(sqliteWithEngineTables)),
 );
 
-// witness: apps/server/src/engine/store/EngineStore.ts | jsonText({ v: domain.stateVersion, state: next }) → jsonText({ v: domain.stateVersion, state: { ...next, lease: undefined } })
+// witness: apps/server/src/engine/store/EngineStore.ts | jsonText({ v: domain.stateVersion, state: next }) → jsonText({ v: domain.stateVersion, state: { ...next, leases: undefined } })
 it.effect(
   "ES6: A conversation loads from its snapshot and the events after it to the same state as a fold of its whole record, its lease included; breaks: after a restart the conversation is not the one its record holds",
   () =>
@@ -322,14 +322,17 @@ it.effect(
         }
       }
       const loaded = compared.map((each) => each.loaded);
-      expect({ tailFolds: tailFolds > 0, lease: state.lease, loaded, loadedAgain: loaded }).toEqual(
-        {
-          tailFolds: true,
-          lease,
-          loaded: compared.map((each) => each.folded),
-          loadedAgain: compared.map((each) => each.actor),
-        },
-      );
+      expect({
+        tailFolds: tailFolds > 0,
+        leases: state.leases,
+        loaded,
+        loadedAgain: loaded,
+      }).toEqual({
+        tailFolds: true,
+        leases: [{ lease, taskId: null }],
+        loaded: compared.map((each) => each.folded),
+        loadedAgain: compared.map((each) => each.actor),
+      });
     }).pipe(Effect.provide(sqliteWithEngineTables)),
 );
 
@@ -345,7 +348,7 @@ it.effect(
         ...runCycle(1),
       ]);
       // An older build's snapshot at the head: it knew no lease.
-      const { lease: _lease, ...older } = state;
+      const { leases: _leases, ...older } = state;
       yield* sql`
         UPDATE engine_conversation
         SET snapshot_json = ${JSON.stringify({ v: STATE_VERSION - 1, state: older })},
@@ -353,8 +356,8 @@ it.effect(
         WHERE conversation_id = ${conversation}
       `;
       const loaded = yield* (yield* makeEngineStore()).load(conversation);
-      expect({ lease: loaded.lease, loaded }).toEqual({
-        lease,
+      expect({ leases: loaded.leases, loaded }).toEqual({
+        leases: [{ lease, taskId: null }],
         loaded: fold(initialState(conversation), yield* store.events(conversation, 0)),
       });
     }).pipe(Effect.provide(sqliteWithEngineTables)),

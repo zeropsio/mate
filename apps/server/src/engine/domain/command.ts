@@ -180,10 +180,18 @@ export type ProviderSignal =
       readonly how: "connected" | "withdrawn";
     }
   | {
-      /** zcp answered a change open in HQ to the agent's `open-change`: its repository and number. */
+      /**
+       * zcp answered a change open in HQ to the agent's `open-change`, on the turn whose call opened
+       * it: its application, repository and number, the HQ its address is at, and its branch where
+       * zcp named one.
+       */
       readonly kind: "change-opened";
+      readonly turn: TurnHandle;
+      readonly hq: string;
+      readonly appId: string;
       readonly repo: string;
       readonly number: number;
+      readonly branch?: string;
     }
   | {
       readonly kind: "turn-ended";
@@ -359,8 +367,12 @@ export type Command =
     }
   | { readonly _tag: "Archive" }
   | { readonly _tag: "Unarchive" }
-  /** The agent leased a pool container: the conversation is bound to it, unless it has a lease. */
-  | { readonly _tag: "BindLease"; readonly lease: ThreadLease }
+  /**
+   * A pool container the conversation is bound to: one its agent leased, or the next lease of the
+   * group of one of its leases that ended, which carries that lease's task (`task`, `null`: none);
+   * absent, the task is the run under way's (`taskUnderWay`).
+   */
+  | { readonly _tag: "BindLease"; readonly lease: ThreadLease; readonly task?: string | null }
   /**
    * The Zerops side's: the answer to a message this conversation sent another Mate was settled
    * where it did not open here (`MateAnswerHeard`); nothing where it no longer waits on it.
@@ -378,7 +390,7 @@ export type Command =
     }
   /**
    * A lease ended — released, lost, no longer held, or acquired again by another conversation: the
-   * conversation's is unbound when it is `ended`.
+   * conversation is unbound from it when it is one of its leases.
    */
   | { readonly _tag: "UnbindLease"; readonly ended: string }
   | {
