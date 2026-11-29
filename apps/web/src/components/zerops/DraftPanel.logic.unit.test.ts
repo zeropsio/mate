@@ -1,5 +1,10 @@
 import { expect, it } from "vite-plus/test";
-import { draftPane, draftPaneHandover, type DraftPaneState } from "./DraftPanel.logic.ts";
+import {
+  draftPane,
+  draftPaneFace,
+  draftPaneHandover,
+  type DraftPaneState,
+} from "./DraftPanel.logic.ts";
 
 // witness: apps/web/src/components/zerops/DraftPanel.logic.ts | if (state.invalidated === true) return { kind: "ended" }; → if (false) return { kind: "ended" };
 it("MN123: Opening a draft holds one request per act and shows only zcp's answer; an ended draft returns to availability instead of keeping its frame; breaks: a late answer shows an old copy or two openings overlap.", () => {
@@ -44,6 +49,22 @@ it("MN123: Opening a draft holds one request per act and shows only zcp's answer
       answer: { status: "running", url: "https://draft.example" },
     }),
   ).toEqual({ kind: "ended" });
+});
+
+// witness: apps/web/src/components/zerops/DraftPanel.logic.ts | look.kind === "accepted" && acceptedVersion !== undefined → look.kind === "dropped" && acceptedVersion !== undefined
+it("MN+15: A retained Draft pane opens its Accepted version for review and drops the old frame when the Draft ends.", () => {
+  const state: DraftPaneState = {
+    kind: "showing",
+    copy: { kind: "service", hostname: "appdev", branch: "feature" },
+    url: "https://draft.example",
+  };
+  expect(draftPaneFace({ kind: "accepted" }, state, "Wren", 3)).toMatchObject({
+    frame: undefined,
+    acceptedVersion: 3,
+    reload: false,
+  });
+  expect(draftPaneFace({ kind: "accepted" }, state, "Wren").acceptedVersion).toBeUndefined();
+  expect(draftPaneFace({ kind: "dropped" }, state, "Wren", 3).acceptedVersion).toBeUndefined();
 });
 
 // witness: apps/web/src/components/zerops/DraftPanel.logic.ts | return look.kind === "accepted" ? app[0] : undefined; → return look.kind === "dropped" ? app[0] : undefined;

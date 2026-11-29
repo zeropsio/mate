@@ -2,17 +2,22 @@ import type { HqChange, HqPreview } from "@t3tools/shared/hqChanges";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 import { standingRow } from "./standingTable.ts";
 
-/** The version a stage runs, as its Mate's last envelope read it. */
-export interface YourAppVersion {
-  readonly commit: string | undefined;
-  readonly at: string;
-}
-
 export interface YourAppHas {
   readonly phraseKey: "preview-version";
   readonly title?: string;
   readonly at?: string;
   readonly version: number;
+}
+
+interface PlacedVersion extends YourAppHas {
+  readonly change: {
+    readonly repo: string;
+    readonly number: number;
+    readonly disposition: "not-merged" | "merged" | "dropped" | undefined;
+    readonly mainMoved: boolean;
+    readonly earlierVersions: boolean;
+    readonly build: HqChange["previewBuild"];
+  };
 }
 
 export interface YourAppRead {
@@ -27,7 +32,7 @@ export function yourAppHas(
     readonly mateProjectId: string;
     readonly part: string;
   },
-): YourAppHas | undefined {
+): PlacedVersion | undefined {
   const preview = input.preview?.find((answer) => answer.part === input.part);
   const row = standingRow(preview);
   if (
@@ -41,18 +46,43 @@ export function yourAppHas(
     change.repo === preview.repo &&
     change.number === preview.number &&
     change.mateProjectId === input.mateProjectId;
-  const listed = input.changes?.find(matches)?.acceptedVersion;
+  const listed = input.changes?.find(matches);
   const held = input.history?.find(matches);
+  const record = listed ?? held;
+  const current = listed?.acceptedVersion;
   const latest = held?.acceptedVersion;
   const version =
-    listed?.number === preview.version
-      ? listed
+    current?.number === preview.version
+      ? current
       : latest?.number === preview.version
         ? latest
         : held?.versions?.find((candidate) => candidate.number === preview.version);
+  const standing = record?.standing?.change;
+  const disposition =
+    record?.state === "merged"
+      ? "merged"
+      : record?.state === "closed"
+        ? "dropped"
+        : record?.state === "open"
+          ? "not-merged"
+          : undefined;
+  const build = record?.previewBuild;
   return {
     phraseKey: row.phraseKey,
     version: preview.version,
     ...(version === undefined ? {} : { title: version.title, at: version.acceptedAt }),
+    change: {
+      repo: preview.repo,
+      number: preview.number,
+      disposition,
+      mainMoved:
+        record?.acceptedVersion?.number === preview.version &&
+        standing?.kind === "mergeable" &&
+        standing.notes?.includes("main moved") === true,
+      earlierVersions:
+        record?.may?.includes("review") === true &&
+        Math.max(preview.version, record.acceptedVersion?.number ?? 0) > 1,
+      build: build?.version === preview.version ? build : undefined,
+    },
   };
 }

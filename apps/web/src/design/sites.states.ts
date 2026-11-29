@@ -13,5 +13,12 @@ export default {
     { id: "no-address", label: "No address anywhere yet" },
     { id: "version", label: "Your app version" },
     { id: "all-sites-with-drafts", label: "All sites with three open Drafts" },
+    { id: "D-all", label: "Draft, Preview, Stage and Production" },
+    { id: "D-freed", label: "Draft freed at Accept" },
+    { id: "D-unsaved", label: "Draft with unsaved work" },
+    { id: "D-birth", label: "First build on Preview" },
+    { id: "D-unpassed", label: "Unpassed build on Preview" },
+    { id: "D-rebuilt", label: "Accepted version rebuilt" },
+    { id: "D-building", label: "Preview build in progress" },
   ],
 } as const;

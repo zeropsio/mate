@@ -15,6 +15,7 @@ export type { ZeropsProject } from "./api/project.ts";
 export type { ZeropsService } from "./api/service.ts";
 
 export { mateContainerOf } from "./containerAddress.ts";
+export { buildProgress, type BuildProgressStep } from "./buildProgress.ts";
 
 export {
   resolveActiveZeropsOrganization,

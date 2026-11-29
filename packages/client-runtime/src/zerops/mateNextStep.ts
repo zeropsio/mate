@@ -10,6 +10,7 @@ import type { ChangeVersionPin, StopBuildPin } from "@t3tools/shared/hqChanges";
 import type { HqPullRequest } from "@t3tools/shared/hqGithub";
 import type { ServiceStatusToneId } from "@t3tools/shared/brand";
 
+import { buildProgress } from "./buildProgress.ts";
 import type { FlowPullRequest, MateFlowChange } from "./projectFlow.ts";
 import { askMateLabel } from "./changeAct.ts";
 import { isBrowsableUrl } from "./mateParts.ts";
@@ -456,8 +457,8 @@ function standingWords(
         summary: "could not go on the Preview",
       };
     case "accepting-building": {
-      const steps = change.previewBuild?.steps ?? [];
-      const active = steps.findLast((step) => step.state === "started");
+      const steps = buildProgress(change.previewBuild?.steps);
+      const active = steps.find((step) => step.state === "started");
       const alreadyBuilt =
         active?.phase === "health" &&
         !steps.some((step) => step.phase === "build" && step.state === "started");

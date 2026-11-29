@@ -11,6 +11,7 @@ import { useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { connectionAtomRuntime } from "~/connection/runtime";
 import { useRightPanelStore, type RightPanelSurface } from "~/rightPanelStore";
 import { useMateNames, useProjectFlows } from "~/zerops/projectFlows";
+import { useOpenReview } from "~/zerops/review";
 import { Button } from "~/components/ui/button";
 import { PanelBar } from "~/components/ui/panel-bar";
 import { Text } from "~/components/ui/text";
@@ -36,13 +37,16 @@ export function DraftPaneView({
   face,
   onReload,
   onRetry,
+  onViewAccepted,
 }: {
   readonly title: string;
   readonly face: DraftPaneFace;
   readonly onReload: () => void;
   readonly onRetry: () => void;
+  readonly onViewAccepted?: (version: number, from: HTMLElement) => void;
 }) {
   const frame = face.frame;
+  const acceptedVersion = face.acceptedVersion;
   const sandbox =
     "allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads" +
     (frame !== undefined &&
@@ -95,6 +99,15 @@ export function DraftPaneView({
               Try again
             </Button>
           ) : null}
+          {acceptedVersion !== undefined && onViewAccepted !== undefined ? (
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={(event) => onViewAccepted(acceptedVersion, event.currentTarget)}
+            >
+              View accepted version
+            </Button>
+          ) : null}
         </div>
       )}
     </section>
@@ -109,7 +122,6 @@ function LoadedDraft({
 }: {
   readonly surface: DraftSurface;
   readonly threadRef: ScopedThreadRef;
-  /** The pane is the one shown: only then does it hand over to Your app. */
   readonly active: boolean;
   readonly pull: NonNullable<ReturnType<typeof useDraftChange>["pull"]>;
 }) {
@@ -127,7 +139,7 @@ function LoadedDraft({
     pull.branch,
   );
   const mateName = useMateNames().get(pull.mateProjectId) ?? "the Mate";
-  // A draft in the app now is no draft to show: its pane becomes Your app.
+  const openReview = useOpenReview();
   const handover = active ? draftPaneHandover(draft, app) : undefined;
   useEffect(() => {
     if (handover === undefined) return;
@@ -135,6 +147,10 @@ function LoadedDraft({
     panel.openService(threadRef, handover.service, handover.url);
     panel.closeSurface(threadRef, surface.id);
   }, [handover, surface.id, threadRef]);
+  const acceptedVersion =
+    handover === undefined && pull.may?.includes("review")
+      ? pull.acceptedVersion?.number
+      : undefined;
   const registry = Option.getOrUndefined(AsyncResult.value(useAtomValue(registryAtom)));
   const [state, dispatch] = useReducer(draftPane, { kind: "idle" });
   const mountHandled = useRef(false);
@@ -177,7 +193,18 @@ function LoadedDraft({
   return (
     <DraftPaneView
       title={pull.title}
-      face={draftPaneFace(draft, state, mateName)}
+      face={draftPaneFace(draft, state, mateName, acceptedVersion)}
+      onViewAccepted={(version, from) => {
+        openReview(
+          {
+            kind: "change",
+            groupId: surface.groupId,
+            repository: surface.repository,
+            number: surface.number,
+          },
+          { from, version },
+        );
+      }}
       onReload={() => {
         if (draft.kind === "openable") dispatch({ type: "reload", copy: draft.copy });
       }}

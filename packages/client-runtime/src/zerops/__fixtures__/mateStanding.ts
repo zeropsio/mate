@@ -10,6 +10,12 @@ import {
   theoStandingLiterals,
 } from "../standingLiterals.ts";
 
+export {
+  sitesCopyLiterals,
+  sitesDraftLiterals,
+  sitesStandingLiterals,
+} from "../standingLiterals.ts";
+
 type FixtureChange = HqNavigationChange & {
   readonly authorUserId?: string;
   readonly conflictPaths?: ReadonlyArray<string>;

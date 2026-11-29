@@ -84,6 +84,8 @@ interface ShownReview {
   readonly from: HTMLElement | null;
   /** The changes reviewed together, where it was opened on several (`OpenReviewOptions.queue`). */
   readonly queue?: ReviewQueue | undefined;
+  readonly version?: number | undefined;
+  readonly openFold?: "versions" | undefined;
 }
 
 export function ZeropsReviewProvider({ children }: { readonly children: ReactNode }) {
@@ -98,6 +100,11 @@ export function ZeropsReviewProvider({ children }: { readonly children: ReactNod
     setShown((current) => {
       const from = options?.from ?? null;
       const queue = options?.queue;
+      if (
+        target.kind === "change" &&
+        (options?.version !== undefined || options?.openFold !== undefined)
+      )
+        return { target, from, version: options.version, openFold: options.openFold };
       if (queue !== undefined && queue.length > 0 && target.kind === "change") {
         return { target, from, queue: reviewQueueWith(reviewQueueStart(queue), { at: target }) };
       }
@@ -188,7 +195,15 @@ function ReviewBody({
   const body = (() => {
     switch (target.kind) {
       case "change":
-        return <ZeropsChangeReview onClose={close} target={target} titleId={titleId} />;
+        return (
+          <ZeropsChangeReview
+            initialVersion={shown.version}
+            openFold={shown.openFold}
+            onClose={close}
+            target={target}
+            titleId={titleId}
+          />
+        );
       case "release":
       case "rollback":
         return <ZeropsReleaseReview onClose={close} target={target} titleId={titleId} />;
@@ -199,7 +214,10 @@ function ReviewBody({
   return (
     // Keyed by what it shows, so another review starts from its own state. A link into the Git
     // browser leaves the dialog: it closes as the page goes.
-    <LeaveForGitContext value={close} key={reviewTargetKey(target)}>
+    <LeaveForGitContext
+      value={close}
+      key={JSON.stringify([reviewTargetKey(target), shown.version, shown.openFold])}
+    >
       <div className="contents">
         <Suspense
           fallback={

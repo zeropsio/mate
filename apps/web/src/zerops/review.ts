@@ -39,6 +39,9 @@ export type ReviewTarget =
 export interface OpenReviewOptions {
   /** What was pressed: the review opens from it, and focus returns to it. */
   readonly from?: HTMLElement | null | undefined;
+  /** The change review can open directly on a version or its Versions fold. */
+  readonly version?: number | undefined;
+  readonly openFold?: "versions" | undefined;
   /**
    * Several changes waiting for the same person, reviewed together in this order
    * (`reviewQueueOrder`): the review opens on `target` and steps through them.

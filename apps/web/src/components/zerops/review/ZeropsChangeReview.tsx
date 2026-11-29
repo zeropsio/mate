@@ -87,6 +87,8 @@ interface ChangeReviewProps {
   readonly titleId: string | undefined;
   readonly onClose: () => void;
   readonly back?: ReviewButton | undefined;
+  readonly initialVersion?: number | undefined;
+  readonly openFold?: "versions" | undefined;
 }
 
 export function ZeropsChangeReview(props: ChangeReviewProps) {
@@ -99,9 +101,14 @@ export function ZeropsChangeReview(props: ChangeReviewProps) {
   );
 }
 
-function LinkedChangeReview({ target, frame = "dialog", ...props }: ChangeReviewProps) {
+function LinkedChangeReview({
+  target,
+  frame = "dialog",
+  initialVersion,
+  ...props
+}: ChangeReviewProps) {
   const router = useRouter();
-  const [version, setVersion] = useState<number | undefined>();
+  const [version, setVersion] = useState(initialVersion);
   const [cursor, setCursor] = useState<string | undefined>();
   const link = { appId: target.groupId, repo: target.repository, number: target.number };
   const { read, readAgain, mateTier, openChanges } = useChangeReviewRead(link, version);
@@ -1013,10 +1020,7 @@ function BuildChecks({ parts }: { readonly parts: ReadonlyArray<PreviewBuildPart
           <dt className="font-medium">{name}</dt>
           <dd className="text-muted-foreground">
             {steps
-              .map(
-                ({ phase, state }) =>
-                  `${BUILD_PHASE_WORDS[phase]} · ${state === "started" ? "in progress" : state}`,
-              )
+              .map(({ phase, state }) => `${BUILD_PHASE_WORDS[phase]} · ${BUILD_STEP_WORDS[state]}`)
               .join(" / ")}
             {result === undefined ? null : (
               <div>
@@ -1033,6 +1037,13 @@ function BuildChecks({ parts }: { readonly parts: ReadonlyArray<PreviewBuildPart
     </dl>
   );
 }
+
+const BUILD_STEP_WORDS = {
+  started: "in progress",
+  passed: "passed",
+  failed: "failed",
+  queued: "not reached",
+} as const;
 
 function reviewAge(at: string | undefined, now: number): string | undefined {
   const age = historyAge(at, now);

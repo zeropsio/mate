@@ -1,5 +1,6 @@
 import type { ZeropsLease } from "@t3tools/contracts";
 import type { ChangeLink, HqChange, HqPreview } from "@t3tools/shared/hqChanges";
+import { buildProgress, type BuildProgressStep } from "./buildProgress.ts";
 import { draftLook, type DraftDisposition, type DraftLook, type DraftState } from "./draftLook.ts";
 import { mateParts } from "./mateParts.ts";
 import type { ZeropsPublicRoute } from "./publicRoutes.ts";
@@ -18,25 +19,27 @@ export interface PartLook {
 
 type PreviewBuild = NonNullable<HqChange["previewBuild"]>;
 type PartResult = NonNullable<PreviewBuild["parts"]>[number];
-type PartStep = NonNullable<PreviewBuild["steps"]>[number];
 
 export interface PreviewBuildPart {
   readonly name: string;
   readonly result?: PartResult;
-  readonly steps: ReadonlyArray<PartStep>;
+  readonly steps: ReadonlyArray<BuildProgressStep>;
 }
 
 /** Parts appear from either report. A terminal result never invents progress steps. */
 export function previewBuildParts(
   build: HqChange["previewBuild"],
 ): ReadonlyArray<PreviewBuildPart> {
-  const parts = new Map<string, { name: string; result?: PartResult; steps: PartStep[] }>();
+  const parts = new Map<
+    string,
+    { name: string; result?: PartResult; steps: BuildProgressStep[] }
+  >();
   const partOf = (name: string) => {
     const part = parts.get(name) ?? { name, steps: [] };
     parts.set(name, part);
     return part;
   };
-  for (const step of build?.steps ?? []) partOf(step.part).steps.push(step);
+  for (const step of buildProgress(build?.steps)) partOf(step.part).steps.push(step);
   for (const result of build?.parts ?? []) partOf(result.part).result = result;
   return [...parts.values()];
 }

@@ -1,8 +1,11 @@
+import type { ZeropsLease } from "@t3tools/contracts";
 import type {
   HqAcceptedChangeStanding,
+  HqChange,
   HqChangePress,
   HqDraftStanding,
   HqPreview,
+  RepoListEntry,
 } from "@t3tools/shared/hqChanges";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 
@@ -218,6 +221,166 @@ export const cutoverChangeLiterals = {
   author: cutoverChange,
   colleague: { ...cutoverChange, ...standingLiterals.rebuildFailedReader },
 };
+
+const sitesAcceptedAt = "2026-11-28T08:15:00+01:00";
+const sitesFailedAt = "2026-11-28T08:40:00+01:00";
+const sitesRebuiltAt = "2026-11-28T10:02:00+01:00";
+const sitesVersion = standingLiterals.previewVersion;
+const sitesChange = {
+  ...navigationStandingLiteral(sitesVersion.number, "Colours", standingLiterals.mergeableReader),
+  mateProjectId: "sprig-wren",
+  updatedAt: sitesAcceptedAt,
+  acceptedVersion: {
+    number: sitesVersion.version,
+    head: "a".repeat(40),
+    title: "Colours",
+    acceptedAt: sitesAcceptedAt,
+  },
+} satisfies HqNavigationChange;
+
+const sitesBuild = {
+  id: "preview-colours",
+  repo: sitesChange.repo,
+  number: sitesChange.number,
+  head: sitesChange.acceptedVersion.head,
+  origin: "accept",
+  state: "building",
+  at: sitesFailedAt,
+  steps: [
+    { part: "web", phase: "deploy", state: "started" },
+    { part: "api", phase: "health", state: "passed" },
+    { part: "web", phase: "build", state: "passed" },
+    { part: "api", phase: "build", state: "passed" },
+    { part: "api", phase: "deploy", state: "passed" },
+  ],
+} satisfies NonNullable<HqChange["previewBuild"]>;
+
+const sitesFailedBuild = {
+  ...sitesBuild,
+  state: "failed",
+  steps: [
+    { part: "web", phase: "deploy", state: "passed" },
+    { part: "api", phase: "health", state: "passed" },
+    { part: "web", phase: "health", state: "failed" },
+    { part: "web", phase: "build", state: "passed" },
+    { part: "api", phase: "build", state: "passed" },
+    { part: "api", phase: "deploy", state: "passed" },
+  ],
+  parts: [
+    {
+      part: "web",
+      stage: "web",
+      setup: "dev",
+      outcome: "failed",
+      phase: "health",
+      appVersionId: "preview-unpassed",
+      probe: { url: "https://preview.sprig.example", at: sitesFailedAt, status: 503 },
+    },
+  ],
+} satisfies NonNullable<HqChange["previewBuild"]>;
+
+const sitesRebuild = {
+  ...sitesBuild,
+  id: "rebuild-colours",
+  origin: "rebuild",
+  version: sitesVersion.version,
+  state: "passed",
+  at: sitesRebuiltAt,
+  steps: [
+    { part: "web", phase: "build", state: "passed" },
+    { part: "web", phase: "deploy", state: "passed" },
+    { part: "web", phase: "health", state: "passed" },
+  ],
+  parts: [{ part: "web", stage: "web", setup: "dev", outcome: "ok" }],
+} satisfies NonNullable<HqChange["previewBuild"]>;
+
+const sitesNextVersion = { ...sitesVersion, version: 4 } as const;
+const sitesNextChange = {
+  ...sitesChange,
+  title: "Layout",
+  acceptedVersion: {
+    number: sitesNextVersion.version,
+    head: "b".repeat(40),
+    title: "Layout",
+    acceptedAt: sitesRebuiltAt,
+  },
+} satisfies HqNavigationChange;
+
+export const sitesStandingLiterals = {
+  version: { preview: sitesVersion, change: sitesChange },
+  next: { preview: sitesNextVersion, change: sitesNextChange },
+  birth: { preview: standingLiterals.previewBirth, change: sitesChange },
+  work: { preview: standingLiterals.previewWork, change: sitesChange },
+  unknown: { preview: standingLiterals.previewUnknown, change: sitesChange },
+  building: {
+    preview: sitesVersion,
+    change: { ...sitesChange, ...standingLiterals.acceptingBuilding, previewBuild: sitesBuild },
+  },
+  unpassed: {
+    preview: standingLiterals.previewUnpassed,
+    change: { ...sitesChange, ...standingLiterals.failed, previewBuild: sitesFailedBuild },
+  },
+  rebuilt: {
+    preview: sitesVersion,
+    change: { ...sitesChange, previewBuild: sitesRebuild },
+  },
+} satisfies Record<string, { readonly preview: HqPreview; readonly change: HqNavigationChange }>;
+
+const sitesRepo = {
+  name: "dev",
+  url: "https://hq.example/git/team/sprig/dev.git",
+  mainHead: null,
+  updatedAt: sitesAcceptedAt,
+} satisfies RepoListEntry;
+
+const sitesDraftChange = {
+  appId: "sprig",
+  mateProjectId: sitesChange.mateProjectId,
+  repo: sitesRepo.name,
+  number: 8,
+  branch: "feature/extra-page",
+  title: "An extra page",
+  body: "",
+  state: "open",
+  head: null,
+  mergedSha: null,
+  landedHead: null,
+  openedAt: sitesAcceptedAt,
+  mergedAt: null,
+  closedAt: null,
+  updatedAt: sitesAcceptedAt,
+  mergeability: "unknown",
+  behind: false,
+  comments: 0,
+  ...standingLiterals.working,
+} satisfies HqChange;
+
+export const sitesDraftLiterals = { repo: sitesRepo, change: sitesDraftChange };
+
+const sitesDraft = {
+  alias: "dev-1",
+  pool: "dev",
+  part: "web",
+  stage: "web",
+  branch: sitesDraftChange.branch,
+  repo: sitesRepo.url,
+  acquiredAt: sitesAcceptedAt,
+  state: "held",
+  devServers: [
+    {
+      name: "web",
+      status: "running",
+      url: "https://draft.sprig.example",
+      readAt: sitesAcceptedAt,
+    },
+  ],
+} satisfies ZeropsLease;
+
+export const sitesCopyLiterals = {
+  running: [sitesDraft],
+  freed: [],
+  unsaved: [{ ...sitesDraft, unsaved: { fileCount: 1, unpushedCommits: 0 } }],
+} satisfies Record<string, ReadonlyArray<ZeropsLease>>;
 
 /** Change answers only, as they would arrive on the chat's navigation scope. */
 export const navigationStandingLiterals = Object.entries(standingLiterals).flatMap(

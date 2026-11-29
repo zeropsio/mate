@@ -25,7 +25,7 @@ import { chatStandingRow } from "../chat/runResult.logic";
 import { overviewStandingRows } from "./projects/projectsPageRows";
 import { mateHeaderReview, menuStandingItem, reviewMarkOf } from "./SidebarProjectReview.logic";
 import { mateDraftLine } from "./SidebarMateRow.logic";
-import { mateLinks } from "./SidebarProjectSites.logic";
+import { mateSitesRows } from "./SidebarProjectSites.logic";
 import { lineMarkOf } from "./system/projectLine.logic";
 
 const groupId = "app";
@@ -186,7 +186,7 @@ it("MN181: Each reader surface shows an HQ Draft with View and no author presses
   const pill = mateHeaderReview(standing, reader.mateName);
   const strip = mateStandingStrip(standing, reader.mateName);
   const menu = menuItem(change, [change])!;
-  const site = mateLinks({
+  const site = mateSitesRows({
     projectId: "mate",
     name: "Wren",
     owner: "Dana",
@@ -222,7 +222,7 @@ it("MN181: Each reader surface shows an HQ Draft with View and no author presses
   for (const door of doors) {
     expect(door).toMatchObject({ number: change.number, title: change.title, button: "View" });
   }
-  expect(site?.draft).toBe(true);
+  expect(site?.kind).toBe("draft");
   expect(chatStandingRow(change, groupId, reader)).toMatchObject({
     action: { label: "View", target: { repository: change.repo, number: change.number } },
     presses: [],

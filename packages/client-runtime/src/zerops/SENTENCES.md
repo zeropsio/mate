@@ -185,3 +185,5 @@ next: ZV248
 - ZV245 — A Draft names the person who can Accept it or who stopped it for each reader; breaks: a colleague is told they stopped the author's Draft
 - ZV246 — A successful draft open settles earlier open refusals for that branch and target in its turn; breaks: a ready draft is shown as failed
 - ZV247 — A failed Draft's strip names its Mate when the chat holds a notice for that build; breaks: the author misses a delivered notice or sees a retry credited with an earlier build's notice
+- ZV+13 — Preview build steps follow HQ's part order and the build, deploy, health order within each part.
+- ZV+14 — A Preview build marks its first failed step and shows no later step as done.

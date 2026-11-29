@@ -53,6 +53,7 @@ export interface DraftPaneFace {
   readonly line: string | undefined;
   readonly reload: boolean;
   readonly retry: boolean;
+  readonly acceptedVersion?: number;
 }
 
 const OPENING = "Opening the draft…";
@@ -62,6 +63,7 @@ export function draftPaneFace(
   look: DraftLook,
   state: DraftPaneState,
   mateName: string,
+  acceptedVersion?: number,
 ): DraftPaneFace {
   if (look.kind !== "openable")
     return {
@@ -71,6 +73,7 @@ export function draftPaneFace(
       line: draftAbsentLine(look, mateName),
       reload: false,
       retry: false,
+      ...(look.kind === "accepted" && acceptedVersion !== undefined ? { acceptedVersion } : {}),
     };
   const face = (line: string | undefined, frame?: string) => ({
     notInApp: true,
@@ -116,9 +119,7 @@ export function unheldDraftFace(read: LinkedChangeState): DraftPaneFace {
   };
 }
 
-/**
- * When the draft is accepted, its pane can open Your app at the first stage of its part.
- */
+/** When the draft is accepted, its pane can open Your app at the first stage of its part. */
 export function draftPaneHandover(
   look: DraftLook,
   app: PartLook["app"],

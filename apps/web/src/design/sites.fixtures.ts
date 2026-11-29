@@ -1,12 +1,17 @@
 import type { ZeropsPublicRoute } from "@t3tools/client-runtime/zerops";
 import type { RunningLine } from "@t3tools/client-runtime/zerops/activity/runningNow";
 import {
+  sitesCopyLiterals,
+  sitesDraftLiterals,
+  sitesStandingLiterals,
+} from "@t3tools/client-runtime/zerops/__fixtures__/mateStanding";
+import {
   EnvironmentId,
   ZeropsUserId,
   type ZeropsLease,
   type ZeropsStateEnvelope,
 } from "@t3tools/contracts";
-import type { HqChange, HqPreview, RepoListEntry } from "@t3tools/shared/hqChanges";
+import type { HqPreview } from "@t3tools/shared/hqChanges";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 import type { ComponentProps } from "react";
 
@@ -92,6 +97,10 @@ function mate(
 }
 
 type SitesProps = ComponentProps<typeof SitesPanel>;
+type Commit = NonNullable<FlowEvidence["account"]>["commits"][number];
+type Baseline = Extract<Commit, { kind: "baseline-commit" }>;
+
+const ORG = "sites-fixture";
 
 const viewer: FlowEvidence["viewer"] = {
   user: { id: ZeropsUserId.make("sites-viewer"), email: "reviewer@example.com" },
@@ -107,19 +116,19 @@ function fixture(
     stages,
     mates = [],
     line,
-    answering = false,
+    answering,
   }: Partial<Pick<SitesProps, "production" | "stages" | "mates" | "line" | "answering">>,
   evidence?: Omit<FlowEvidence, "viewer">,
 ): EvidenceFixture<SitesProps> {
   return {
     kind: "evidence",
     props: {
-      answering,
       groupId,
       projectName,
       production,
       stages,
       mates,
+      answering,
       line,
       panelMates: mates,
       query: "",
@@ -133,92 +142,13 @@ function fixture(
   };
 }
 
-const VERSION_MATE = mate("sprig", "Elli", ["olive", "clover"], {
-  routes: [route("appstage", "appstage.sprig.example")],
-  hostnames: ["apppool", "appstage"],
-  pools: ["apppool"],
+const VERSION_MATE = mate("sprig", "Wren", ["olive", "clover"], {
+  routes: [route("web", "preview.sprig.example")],
+  hostnames: ["dev", "web"],
+  pools: ["dev"],
 });
-const VERSION_ENVIRONMENT = EnvironmentId.make("env-sprig-elli");
-const VERSION_AT = "2026-11-28T08:15:00.000Z";
-const SITE_PREVIEW = {
-  kind: "version",
-  repo: "apppool",
-  part: "appstage",
-  number: 7,
-  version: 3,
-} satisfies HqPreview;
-const SITE_CHANGE = {
-  repo: SITE_PREVIEW.repo,
-  number: SITE_PREVIEW.number,
-  mateProjectId: VERSION_MATE.candidate.project.id,
-  title: "Colours",
-  state: "open",
-  hasHead: true,
-  updatedAt: VERSION_AT,
-  standing: { draft: null, change: { kind: "mergeable" } },
-  may: ["review"],
-  asks: false,
-  acceptedVersion: {
-    number: SITE_PREVIEW.version,
-    head: "a".repeat(40),
-    title: "Colours",
-    acceptedAt: VERSION_AT,
-  },
-} satisfies HqNavigationChange;
-
-const SITE_REPO = {
-  name: "apppool",
-  url: "https://hq.example/git/team/sprig/apppool.git",
-  mainHead: null,
-  updatedAt: VERSION_AT,
-} satisfies RepoListEntry;
-
-const SITE_DRAFT = {
-  appId: "sprig",
-  mateProjectId: VERSION_MATE.candidate.project.id,
-  repo: SITE_REPO.name,
-  number: 8,
-  branch: "feature/extra-page",
-  title: "An extra page",
-  body: "",
-  state: "open",
-  head: null,
-  mergedSha: null,
-  landedHead: null,
-  openedAt: VERSION_AT,
-  mergedAt: null,
-  closedAt: null,
-  updatedAt: VERSION_AT,
-  mergeability: "unknown",
-  behind: false,
-  comments: 0,
-  standing: { draft: { kind: "working" }, change: null },
-  may: [],
-  asks: false,
-} satisfies HqChange;
-
-const SITE_DRAFTS = [
-  SITE_DRAFT,
-  { ...SITE_DRAFT, number: 9, branch: "feature/filter", title: "Filter the results" },
-  { ...SITE_DRAFT, number: 10, branch: "feature/quick-add", title: "Add a shortcut" },
-];
-
-const draftLeases = SITE_DRAFTS.map((draft, index): ZeropsLease => ({
-  alias: `apppool-${index + 1}`,
-  pool: SITE_REPO.name,
-  branch: draft.branch,
-  repo: SITE_REPO.url,
-  acquiredAt: VERSION_AT,
-  state: "held",
-  devServers: [
-    {
-      name: "web",
-      url: `https://draft-${draft.number}.sprig.example`,
-      status: "running",
-      readAt: VERSION_AT,
-    },
-  ],
-}));
+const VERSION_ENVIRONMENT = EnvironmentId.make("env-sprig-wren");
+const VERSION_AT = sitesStandingLiterals.version.change.updatedAt;
 
 const envelope = {
   phase: "idle",
@@ -230,15 +160,15 @@ const envelope = {
     {
       status: "ACTIVE",
       bootstrapped: true,
-      hostname: "apppool",
+      hostname: "dev",
       typeVersion: "swarm@1",
       runtimeClass: "pool",
-      stages: [{ hostname: "appstage" }],
+      stages: [{ hostname: "web" }],
     },
     {
       status: "ACTIVE",
       bootstrapped: true,
-      hostname: "appstage",
+      hostname: "web",
       typeVersion: "bun@1.3",
       runtimeClass: "dynamic",
     },
@@ -247,96 +177,91 @@ const envelope = {
 
 // The copy feed pairs the workspace and stage. HQ reports the version on that stage.
 const copyId = encodeURIComponent(JSON.stringify([VERSION_ENVIRONMENT, {}]));
+const STAGE = { id: "p-stage", name: "stage", host: "stage.sprig.example" };
+const PRODUCTION = { id: "p-production", name: "production", host: "sprig.example" };
+const zeropsRevision = { kind: "zerops", version: 1 } as const;
 const hqRevision = { kind: "hq", incarnation: "fixture", revision: 1 } as const;
-type Baseline = Extract<
-  NonNullable<FlowEvidence["account"]>["commits"][number],
-  { kind: "baseline-commit" }
->;
-
-const draftDetail = {
-  kind: "baseline-commit",
-  scope: "hq:sites-fixture:hq-app-detail:sprig",
-  generation: 0,
-  via: "hq-stream",
-  members: ["sprig/repos", "sprig/changes"],
-  rows: [
+const allDrafts = [
+  sitesDraftLiterals.change,
+  {
+    ...sitesDraftLiterals.change,
+    number: 9,
+    branch: "feature/filter",
+    title: "Filter the results",
+  },
+  {
+    ...sitesDraftLiterals.change,
+    number: 10,
+    branch: "feature/quick-add",
+    title: "Add a shortcut",
+  },
+];
+const draftLeases = allDrafts.map((draft, index): ZeropsLease => ({
+  ...sitesCopyLiterals.running[0]!,
+  alias: `dev-${index + 1}`,
+  branch: draft.branch,
+  devServers: [
     {
-      family: "hqAppDetail",
-      id: "sprig/repos",
-      value: { kind: "repos", value: [SITE_REPO] },
-      revision: hqRevision,
-    },
-    {
-      family: "hqAppDetail",
-      id: "sprig/changes",
-      value: { kind: "changes", value: SITE_DRAFTS },
-      revision: hqRevision,
+      name: "web",
+      url: `https://draft-${draft.number}.sprig.example`,
+      status: "running",
+      readAt: VERSION_AT,
     },
   ],
-} satisfies Baseline;
+}));
 
-const stageProjectId = "p-sprig-stage";
-const stageServiceId = "stage-app";
-const stageRoute = route("app", "stage.sprig.example");
-
-function stageSnapshot(
-  listing: "projects" | "services" | "routings",
-  row: Baseline["rows"][number],
+function zeropsBaseline(
+  scope: "projects" | "services" | "routings",
+  rows: Baseline["rows"],
 ): Baseline {
   return {
     kind: "baseline-commit",
-    scope: `zerops:sites-fixture:${listing}`,
+    scope: `zerops:${ORG}:${scope}`,
     generation: 0,
-    via: "zerops-read",
-    members: [row.id],
-    rows: [row],
+    via: "zerops-realtime",
+    members: rows.map(({ id }) => id),
+    rows,
   };
 }
 
-const stageRevision = { kind: "zerops", version: 1 } as const;
-const stagePublicAccess = [
-  stageSnapshot("projects", {
-    family: "project",
-    id: stageProjectId,
-    value: { id: stageProjectId, name: "Sprig stage", clientId: "sites-fixture", status: "ACTIVE" },
-    revision: stageRevision,
-  }),
-  stageSnapshot("services", {
-    family: "service",
-    id: stageServiceId,
-    value: {
-      id: stageServiceId,
-      projectId: stageProjectId,
-      name: stageRoute.service,
-      status: "ACTIVE",
-      ports: [{ port: stageRoute.port, scheme: "http" }],
-    },
-    revision: stageRevision,
-  }),
-  stageSnapshot("routings", {
-    family: "publicRouting",
-    id: "sprig-stage-route",
-    value: {
-      projectId: stageProjectId,
-      sslEnabled: true,
-      domains: [{ domainName: stageRoute.host, sslStatus: "ACTIVE" }],
-      locations: [{ serviceStackId: stageServiceId, path: "/", port: stageRoute.port }],
-    },
-    revision: stageRevision,
-  }),
-];
-
-const versionFixture = (withDraftsAndStage: boolean) =>
-  fixture(
+function versionFixture(
+  { preview, change }: { readonly preview: HqPreview; readonly change: HqNavigationChange },
+  leases: ReadonlyArray<ZeropsLease>,
+  places = false,
+  activeVersionId?: string,
+  listAllDrafts = false,
+): EvidenceFixture<SitesProps> {
+  const appPlaces = listAllDrafts ? [STAGE] : places ? [STAGE, PRODUCTION] : [];
+  const projects = [
+    VERSION_MATE.candidate.project,
+    ...appPlaces.map(({ id, name }) => ({ id, name, status: "ACTIVE", tagList: [] })),
+  ];
+  const services = activeVersionId === undefined ? appPlaces : projects;
+  return fixture(
     "sprig",
     "Sprig",
     {
       mates: [VERSION_MATE],
-      ...(withDraftsAndStage
+      answering: listAllDrafts,
+      ...(appPlaces.includes(STAGE)
         ? {
-            answering: true,
             stages: () => ({
-              stops: [stop({ name: "stage", projectId: stageProjectId, routes: [stageRoute] })],
+              stops: [
+                stop({ name: STAGE.name, projectId: STAGE.id, routes: [route("web", STAGE.host)] }),
+              ],
+            }),
+          }
+        : {}),
+      ...(appPlaces.includes(PRODUCTION)
+        ? {
+            production: () => ({
+              stops: [
+                stop({
+                  name: PRODUCTION.name,
+                  projectId: PRODUCTION.id,
+                  routes: [route("web", PRODUCTION.host)],
+                }),
+              ],
             }),
           }
         : {}),
@@ -354,15 +279,81 @@ const versionFixture = (withDraftsAndStage: boolean) =>
               shape: VERSION_MATE.shape,
               project: "Sprig",
               groupId: "sprig",
-              projectUrl: "https://app.zerops.io/project/sprig-elli",
+              projectUrl: "https://app.zerops.io/project/sprig-wren",
               connected: true,
             },
           ],
         ]),
       },
       account: {
-        orgId: "sites-fixture",
+        orgId: ORG,
         commits: [
+          zeropsBaseline(
+            "projects",
+            projects.map((project) => ({
+              family: "project",
+              id: project.id,
+              value: { ...project, clientId: ORG },
+              revision: zeropsRevision,
+            })),
+          ),
+          zeropsBaseline(
+            "services",
+            services.map(({ id: projectId }) => ({
+              family: "service",
+              id: `${projectId}-web`,
+              value: {
+                id: `${projectId}-web`,
+                name: "web",
+                status: "ACTIVE",
+                projectId,
+                ports: [{ port: 80, scheme: "http" }],
+                ...(projectId === envelope.project.id && activeVersionId !== undefined
+                  ? { activeAppVersion: { id: activeVersionId } }
+                  : {}),
+              },
+              revision: zeropsRevision,
+            })),
+          ),
+          zeropsBaseline(
+            "routings",
+            appPlaces.map(({ id: projectId, host }) => ({
+              family: "publicRouting",
+              id: `${projectId}-routing`,
+              value: {
+                projectId,
+                isEditable: true,
+                sslEnabled: true,
+                domains: [{ domainName: host, sslStatus: "ACTIVE" }],
+                locations: [{ path: "/", port: 80, serviceStackId: `${projectId}-web` }],
+              },
+              revision: zeropsRevision,
+            })),
+          ),
+          {
+            kind: "baseline-commit",
+            scope: "hq:sites-fixture:hq-app-detail:sprig",
+            generation: 0,
+            via: "hq-stream",
+            members: ["sprig/repos", "sprig/changes"],
+            rows: [
+              {
+                family: "hqAppDetail",
+                id: "sprig/repos",
+                value: { kind: "repos", value: [sitesDraftLiterals.repo] },
+                revision: hqRevision,
+              },
+              {
+                family: "hqAppDetail",
+                id: "sprig/changes",
+                value: {
+                  kind: "changes",
+                  value: listAllDrafts ? allDrafts : [sitesDraftLiterals.change],
+                },
+                revision: hqRevision,
+              },
+            ],
+          },
           {
             kind: "baseline-commit",
             scope: `mate:mateCopies-${copyId}:mateCopies`,
@@ -374,10 +365,7 @@ const versionFixture = (withDraftsAndStage: boolean) =>
                 family: "mateCopies",
                 id: copyId,
                 value: {
-                  snapshot: {
-                    services: envelope.services,
-                    leases: withDraftsAndStage ? draftLeases : envelope.leases,
-                  },
+                  snapshot: { services: envelope.services, leases },
                   observedAtMs: Date.parse(envelope.generated),
                 },
                 revision: { kind: "mate-link", sequence: 1 },
@@ -398,9 +386,9 @@ const versionFixture = (withDraftsAndStage: boolean) =>
                   id: "sprig",
                   name: "Sprig",
                   projectIds: [envelope.project.id],
-                  changes: [SITE_CHANGE],
+                  changes: [change],
                 },
-                revision: hqRevision,
+                revision: { kind: "hq", incarnation: "fixture", revision: 1 },
               },
             ],
           },
@@ -423,18 +411,18 @@ const versionFixture = (withDraftsAndStage: boolean) =>
                     madeBy: null,
                     standupRequestedBy: null,
                     bornAt: VERSION_AT,
-                    preview: [SITE_PREVIEW],
+                    preview: [preview],
                   },
                 },
-                revision: hqRevision,
+                revision: { kind: "hq", incarnation: "fixture", revision: 1 },
               },
             ],
           },
-          ...(withDraftsAndStage ? [draftDetail, ...stagePublicAccess] : []),
         ],
       },
     },
   );
+}
 
 const DOWN: ProductionChip = { label: "prod", state: "down", version: "v2.3.0" };
 
@@ -662,6 +650,24 @@ export const sitesFixtures = {
   "no-address": fixture("fern", "Fernway", {
     mates: [mate("fern", "Pip", ["olive", "clover"], { routes: [] })],
   }),
-  version: versionFixture(false),
-  "all-sites-with-drafts": versionFixture(true),
+  version: versionFixture(sitesStandingLiterals.version, sitesCopyLiterals.freed),
+  "all-sites-with-drafts": versionFixture(
+    sitesStandingLiterals.version,
+    draftLeases,
+    false,
+    undefined,
+    true,
+  ),
+  "D-all": versionFixture(sitesStandingLiterals.version, sitesCopyLiterals.running, true),
+  "D-freed": versionFixture(sitesStandingLiterals.version, sitesCopyLiterals.freed, true),
+  "D-unsaved": versionFixture(sitesStandingLiterals.version, sitesCopyLiterals.unsaved, true),
+  "D-birth": versionFixture(sitesStandingLiterals.birth, sitesCopyLiterals.freed, true),
+  "D-unpassed": versionFixture(
+    sitesStandingLiterals.unpassed,
+    sitesCopyLiterals.freed,
+    true,
+    sitesStandingLiterals.unpassed.change.previewBuild.parts[0]?.appVersionId,
+  ),
+  "D-rebuilt": versionFixture(sitesStandingLiterals.rebuilt, sitesCopyLiterals.freed, true),
+  "D-building": versionFixture(sitesStandingLiterals.building, sitesCopyLiterals.running, true),
 };

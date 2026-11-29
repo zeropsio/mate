@@ -22,7 +22,7 @@ import { useHqAppDetail, useHqAppDetailHold } from "~/zerops/useHqAppDetail";
  *
  * What it says is `SidebarProjectSites.logic.ts`'s; this draws it.
  */
-import type { ZeropsPublicRoute } from "@t3tools/client-runtime/zerops";
+import type { BuildProgressStep, ZeropsPublicRoute } from "@t3tools/client-runtime/zerops";
 import { zeropsProjectUrl } from "@t3tools/client-runtime/zerops/gui";
 import {
   ArrowUpRightIcon,
@@ -51,6 +51,7 @@ import {
 } from "react";
 
 import { isMacPlatform } from "~/lib/utils";
+import { formatShortTimestamp } from "~/timestampFormat";
 import { useAddressesSheet } from "~/zerops/addressesSheet";
 import { OpenInMatePanelContext } from "~/zerops/openInMatePanel";
 import type { FixProblem } from "~/zerops/fixRequest";
@@ -58,7 +59,8 @@ import { usePublicAccess } from "~/zerops/usePublicAccess";
 import type { ZeropsMateOwner } from "~/zerops/useZeropsMateOwners";
 import { useRunningNow } from "~/zerops/activity/useRunningNow";
 import { useLacksOwnDomain } from "~/zerops/ownDomain";
-import { useAccountOrgId } from "~/zerops/ZeropsAccountData";
+import { useAccountOrgId, useProjectsServiceValues } from "~/zerops/ZeropsAccountData";
+import { useOpenReview } from "~/zerops/review";
 import { useMatesLeases } from "~/zerops/useMatesLeases";
 import { usePreviewStandingRead } from "~/zerops/usePreviewStandingRead";
 import { usePutLiveStanding } from "~/zerops/putLive";
@@ -75,7 +77,7 @@ import { SectionHeader } from "../ui/section";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { ZeropsMark } from "../ZeropsMark";
 import { mateAddressOpenTarget } from "./MateAddresses.logic";
-import { MateFace } from "./primitives";
+import { MateFace, ProcessSteps } from "./primitives";
 import { useHeadingLine } from "./SidebarHeadingLine";
 import type { HeadingLineInput } from "./SidebarHeadingLine.logic";
 import { MateOwnerMark } from "./MateOwnerMark";
@@ -85,12 +87,12 @@ import type { ChipMenuModel, ChipMenuStop, ProductionChip } from "./SidebarProdu
 import {
   filterSites,
   productionUrl,
-  projectSitesSections,
   applicationSetupOf,
   projectSitesStatus,
   readsLeases,
   sitesHoldNothing,
   sitesLinkCount,
+  sitesRows,
   type SitesLink,
   type SitesMateFacts,
   type SitesService,
@@ -100,7 +102,6 @@ import {
 import { StopPublicAccessStatus } from "./StopPublicAccess";
 import { StopReadAgain } from "./StopReadAgain";
 import { RealName } from "~/components/ui/real-name";
-import { YourAppVersionWords } from "./YourAppVersionWords";
 import { Text } from "~/components/ui/text";
 
 /** One of the project's Mates, as its section and the fix list it. */
@@ -207,7 +208,7 @@ export function ProjectSites(
 
   // What the doors say needs no moment: addresses do not age.
   const restingMates = mates.map((mate) => factsOf(mate));
-  const atRest = projectSitesSections({
+  const atRest = sitesRows({
     production: production?.(0),
     productionUnread: false,
     stages: stages?.(0),
@@ -480,6 +481,8 @@ export function SitesPanel({
   // A Draft address needs HQ's recorded branch and the Mate's matching copy.
   useHqAppDetailHold(mates.length === 0 ? [] : [groupId]);
   const preview = usePreviewStandingRead(groupId);
+  const services = useProjectsServiceValues(mates.map((mate) => mate.candidate.project.id));
+  const openReview = useOpenReview();
   const mateFacts = mates.map((mate): SitesMateFacts => ({
     ...factsOf(mate),
     repositories: preview.repositories,
@@ -491,7 +494,7 @@ export function SitesPanel({
     },
   }));
   const leases = useMatesLeases(mateFacts.filter(readsLeases));
-  const sections = projectSitesSections({
+  const sections = sitesRows({
     answering,
     production: prod,
     productionUnread: prod === undefined && line?.production !== undefined,
@@ -499,7 +502,15 @@ export function SitesPanel({
     unreadStages: stg === undefined ? (line?.stages.map((stage) => stage.name) ?? []) : [],
     placeRoutes: (stop) =>
       (stop.projectId === undefined ? undefined : bound.get(stop.projectId)) ?? stop.routes,
-    mates: mateFacts.map((mate) => ({ ...mate, ...leases[mate.projectId] })),
+    mates: mateFacts.map((mate) => ({
+      ...mate,
+      ...leases[mate.projectId],
+      activeVersions: new Map(
+        services[mate.projectId]?.flatMap(({ name, activeAppVersion }) =>
+          activeAppVersion == null ? [] : [[name, activeAppVersion] as const],
+        ),
+      ),
+    })),
   });
   const filtering = query.trim() !== "";
   const visible = filterSites(sections, query);
@@ -731,9 +742,17 @@ export function SitesPanel({
                     title={section.title}
                   />
                   <SitesServices
+                    mateName={section.title}
                     copied={copied}
                     onCopy={copy}
                     onPreview={preview}
+                    onEarlierVersions={(change, from) => {
+                      onClose();
+                      openReview(
+                        { kind: "change", groupId, repository: change.repo, number: change.number },
+                        { from, openFold: "versions" },
+                      );
+                    }}
                     services={
                       filtering ? (shown?.kind === "mate" ? shown.services : []) : section.services
                     }
@@ -1281,15 +1300,22 @@ function RowButtons({
  * A service with nothing to open gives the reason in place of its address.
  */
 function SitesServices({
+  mateName,
   services,
   copied,
   onCopy,
   onPreview,
+  onEarlierVersions,
 }: {
+  readonly mateName: string;
   readonly services: ReadonlyArray<SitesService>;
   readonly copied: string | undefined;
   readonly onCopy: (link: CopiedLink) => void;
   readonly onPreview: Preview | undefined;
+  readonly onEarlierVersions: (
+    change: { readonly repo: string; readonly number: number },
+    from: HTMLElement,
+  ) => void;
 }) {
   return services.map((row) => {
     const { url } = row;
@@ -1326,9 +1352,11 @@ function SitesServices({
       );
     const done = copied === row.key;
     const host = row.host ?? url;
+    const showLabel =
+      row.kind !== "preview" || (row.standing.kind !== "unknown" && row.standing.kind !== "work");
     const link = {
       href: url,
-      view: row.draft,
+      view: row.kind === "draft",
       onCopyKey: () => {
         onCopy({ key: row.key, url });
       },
@@ -1338,51 +1366,133 @@ function SitesServices({
           : () => {
               onPreview(row.service, url);
             },
-      line: row.yourApp === true ? host : undefined,
-      title:
-        row.yourApp === true ? (
-          <span className="flex min-w-0">
-            <span className="flex-none font-medium text-foreground">{row.label}</span>
-            {row.has === undefined ? null : (
-              <span className="flex min-w-0 font-normal text-muted-foreground">
-                <YourAppVersionWords has={row.has} />
-              </span>
-            )}
-          </span>
-        ) : row.draft === true ? (
-          <span className="flex min-w-0 items-baseline gap-2">
-            <span className="shrink-0 font-medium">{row.label}</span>
-            <span className="truncate font-normal text-muted-foreground">{host}</span>
-          </span>
-        ) : (
-          <>
+      title: (
+        <>
+          {showLabel ? (
             <span className="me-2 inline-block max-w-[45%] truncate align-top font-medium text-foreground">
               <RealName>{row.label}</RealName>
             </span>
-            <span className="font-normal text-muted-foreground">{host}</span>
-          </>
-        ),
+          ) : null}
+          <span className="font-normal text-muted-foreground">{host}</span>
+        </>
+      ),
     };
     return (
-      <div
-        className="group/link relative"
-        data-copied={done ? "" : undefined}
-        data-zerops-surface="sidebar-project-sites-service"
-        key={row.key}
-      >
-        <SitesLinkRow {...link} />
-        <RowButtons
-          done={done}
-          host={host}
-          href={url}
-          inPanel={onPreview !== undefined}
-          onCopy={() => {
-            onCopy({ key: row.key, url });
-          }}
-        />
+      <div data-sites-row={row.kind} key={row.key}>
+        <div
+          className="group/link relative"
+          data-copied={done ? "" : undefined}
+          data-zerops-surface="sidebar-project-sites-service"
+        >
+          <SitesLinkRow {...link} />
+          <RowButtons
+            done={done}
+            host={host}
+            href={url}
+            inPanel={onPreview !== undefined}
+            onCopy={() => {
+              onCopy({ key: row.key, url });
+            }}
+          />
+        </div>
+        {row.kind === "draft" ? (
+          <div className="ms-7 pb-1.5">
+            <Text render={<p />} variant="meta">
+              temporary address · only while the Mate works on it
+            </Text>
+            {row.unsaved ? (
+              <Text render={<p />} variant="meta">
+                New work is still open on {mateName}.
+              </Text>
+            ) : null}
+          </div>
+        ) : row.kind === "preview" ? (
+          <SitesPreviewDetails row={row} onEarlierVersions={onEarlierVersions} />
+        ) : null}
       </div>
     );
   });
+}
+
+const previewTime = (at: string) => formatShortTimestamp(at, "24-hour");
+const buildPhase = { build: "Build", deploy: "Deploy", health: "Health check" } as const;
+const processState = {
+  started: { state: "running", stateLabel: "Running" },
+  passed: { state: "done", stateLabel: "Done" },
+  failed: { state: "failed", stateLabel: "Failed" },
+  queued: { state: "queued", stateLabel: "Not reached" },
+} as const satisfies Record<
+  BuildProgressStep["state"],
+  Pick<ComponentProps<typeof ProcessSteps>["steps"][number], "state" | "stateLabel">
+>;
+
+function SitesPreviewDetails({
+  row: { standing, progress },
+  onEarlierVersions,
+}: {
+  readonly row: Extract<SitesService, { kind: "preview" }>;
+  readonly onEarlierVersions: Parameters<typeof SitesServices>[0]["onEarlierVersions"];
+}) {
+  const version = standing.kind === "version" ? standing.has : undefined;
+  const change = version?.change;
+  const words =
+    version !== undefined
+      ? [
+          version.title ?? `Version ${version.version}`,
+          version.at === undefined ? undefined : `accepted ${previewTime(version.at)}`,
+          change?.disposition === "not-merged" ? "not merged" : change?.disposition,
+          standing.kind !== "version" || standing.rebuiltAt === undefined
+            ? undefined
+            : `rebuilt ${previewTime(standing.rebuiltAt)}`,
+        ]
+      : standing.kind === "birth"
+        ? ["main as first built"]
+        : standing.kind === "unpassed"
+          ? [
+              "a version that did not pass",
+              standing.at === undefined ? undefined : previewTime(standing.at),
+            ]
+          : [];
+  if (words.length === 0 && progress === undefined) return null;
+  return (
+    <div className="ms-7 pb-1.5" data-sites-standing={standing.kind}>
+      {words.length === 0 ? null : (
+        <Text render={<p />} variant="meta">
+          {words.filter(Boolean).join(" · ")}
+        </Text>
+      )}
+      {change?.mainMoved === true || change?.earlierVersions === true ? (
+        <div className="flex flex-wrap items-center gap-x-2">
+          {change.mainMoved ? <Text variant="meta">Main has newer changes</Text> : null}
+          {change.earlierVersions ? (
+            <Button
+              data-sites-nav=""
+              size="xs"
+              variant="link"
+              onClick={(event) => onEarlierVersions(change, event.currentTarget)}
+            >
+              Earlier versions
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
+      {progress === undefined ? null : progress.steps.length > 0 ? (
+        <ProcessSteps
+          aria-label="Preview build steps"
+          density="compact"
+          steps={progress.steps.map((step) => ({
+            id: `${step.part}:${step.phase}`,
+            label: `${step.part} · ${buildPhase[step.phase]}`,
+            ...processState[step.state],
+          }))}
+        />
+      ) : progress.state === "queued" || progress.state === "building" ? (
+        <Text render={<p />} variant="meta">
+          {progress.state === "queued" ? "Preview build queued" : "Building Preview"}
+        </Text>
+      ) : null}
+    </div>
+  );
 }
 
 /**

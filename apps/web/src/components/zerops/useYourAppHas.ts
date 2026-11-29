@@ -1,6 +1,6 @@
 /**
  * What Your app has, for its pane's header: the change Sites says each of the Mate's stages has
- * (`mateLinks`, `yourAppHas`), from the same reads, by the stage's hostname.
+ * (`mateSitesRows`, `yourAppHas`), from the same reads, by the stage's hostname.
  */
 import type { YourAppHas } from "@t3tools/client-runtime/zerops/yourAppHas";
 import { heldCandidates } from "@t3tools/client-runtime/zerops/projections";
@@ -8,7 +8,7 @@ import { useMemo } from "react";
 import { usePreviewStandingRead } from "~/zerops/usePreviewStandingRead";
 import { useMatesLeases } from "~/zerops/useMatesLeases";
 import { useZeropsDetailCandidates } from "~/zerops/useZeropsCandidates";
-import { mateLinks } from "./SidebarProjectSites.logic";
+import { mateSitesRows } from "./SidebarProjectSites.logic";
 
 const NONE: ReadonlyArray<string> = [];
 const NOTHING: ReadonlyMap<string, YourAppHas> = new Map();
@@ -31,7 +31,7 @@ export function useYourAppHas(
   const copies = useMatesLeases(pooled ? [{ projectId }] : [])[projectId ?? ""];
   return useMemo(() => {
     if (projectId === undefined) return NOTHING;
-    const links = mateLinks({
+    const links = mateSitesRows({
       projectId,
       name: "",
       owner: undefined,
@@ -46,7 +46,11 @@ export function useYourAppHas(
     });
     return new Map(
       (links?.services ?? []).flatMap((entry) =>
-        entry.yourApp === true && entry.has !== undefined ? [[entry.service, entry.has]] : [],
+        entry.kind === "preview" &&
+        entry.standing.kind === "version" &&
+        entry.standing.has !== undefined
+          ? [[entry.service, entry.standing.has]]
+          : [],
       ),
     );
   }, [changes, copies, history, preview, projectId, row]);

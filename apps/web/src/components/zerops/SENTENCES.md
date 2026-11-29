@@ -175,3 +175,12 @@ next: MN191
 - MN188 — The chat pill counts all and only the rows HQ says ask this reader and lists them in strip order; breaks: a quiet merger's Review adds to the pill count
 - MN189 — Both application Sites doors list and count the same Preview, open Draft and shared environment addresses; breaks: an open Draft's address is missing from All sites.
 - MN190 — A delivered conflict notice settles when HQ says its change merged or was dropped; breaks: a merged change still looks like an open conflict
+- MN+7 — Sites distinguishes an unmerged, merged and dropped change on the Preview.
+- MN+8 — A Mate's first Preview build has its own place standing.
+- MN+9 — Sites makes no Accepted version out of a Preview built from work.
+- MN+10 — An unpassed Preview can show only the failure recorded for the active deploy of that part.
+- MN+11 — An unknown or absent Preview answer leaves an address with no standing detail.
+- MN+12 — Sites removes a freed Draft address and keeps the Preview and other places.
+- MN+13 — Unsaved files or unpushed commits keep the running Draft in Sites.
+- MN+14 — Accepting a new version moves just the Preview row.
+- MN+15 — A retained Draft pane opens its Accepted version for review and drops the old frame when the Draft ends.
