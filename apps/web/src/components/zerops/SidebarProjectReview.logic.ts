@@ -13,6 +13,7 @@ import {
   type MateStandingLine,
   REVIEW_LABEL,
   type ChangeStandingLine,
+  type MateWorkRows,
   type StandingReader,
 } from "@t3tools/client-runtime/zerops";
 
@@ -132,28 +133,45 @@ export function reviewItemByline(item: ProjectReviewItem): string {
   return parts.join(" · ");
 }
 
+export interface HeaderInventory {
+  readonly rows: MateWorkRows["notDraftYet"];
+  readonly mateName: string;
+  readonly lastSeen: string | null;
+}
+
 export interface MateHeaderReview {
   readonly rows: ReadonlyArray<MateStandingLine>;
+  readonly inventory: HeaderInventory | undefined;
+  readonly opensList: boolean;
   readonly word: "Review" | "View";
   readonly quiet: boolean;
   readonly count: number | undefined;
   readonly label: string;
 }
 
-/** The header keeps the strip's order and counts HQ's asks, or all rows when nobody is asked. */
+/** Inventory opens a list. The count follows HQ's asks or, when quiet, the standing rows. */
 export function mateHeaderReview(
   rows: ReadonlyArray<MateStandingLine>,
   mateName: string,
+  inventory?: HeaderInventory,
 ): MateHeaderReview | undefined {
   const [first] = rows;
-  if (first === undefined) return undefined;
+  if (first === undefined && inventory === undefined) return undefined;
   const asking = rows.filter((row) => row.asks).length;
   const quiet = asking === 0;
   const word = quiet ? "View" : "Review";
   const count = countPast(quiet ? rows.length : asking);
-  const label =
-    rows.length === 1 ? `${word} ${first.title}` : `${word} ${mateName}'s drafts and changes`;
-  return { rows, word, quiet, count, label };
+  const subject =
+    rows.length > 1 ? `${mateName}'s drafts and changes` : (first?.title ?? `${mateName}'s work`);
+  return {
+    rows,
+    inventory,
+    opensList: rows.length > 1 || inventory !== undefined,
+    word,
+    quiet,
+    count,
+    label: `${word} ${subject}`,
+  };
 }
 
 /** What the Review tag says to somebody who cannot see it. */

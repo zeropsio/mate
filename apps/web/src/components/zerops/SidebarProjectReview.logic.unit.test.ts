@@ -3,10 +3,12 @@ import {
   mateDot,
   mateStandingRows,
   mateStandingStrip,
+  mateWorkRows,
   mostUrgentStanding,
 } from "@t3tools/client-runtime/zerops";
 import {
   baseStandingLiterals,
+  mateWorkLiterals,
   menuStandingLiterals,
   navigationOfOverviewLiteral,
   navigationStandingLiterals,
@@ -52,6 +54,34 @@ it("MN188: The chat pill counts all and only the rows HQ says ask this reader an
     expect(pill?.rows.map((row) => [row.number, row.button])).toEqual(
       strip.rows.map((row) => [row.number, row.button]),
     );
+  }
+});
+
+// witness: apps/web/src/components/zerops/SidebarProjectReview.logic.ts | if (first === undefined && inventory === undefined) return undefined; → if (first === undefined) return undefined;
+it("MN238: Work without a draft opens the chat pill's list and contributes no count; breaks: the pill disappears when inventory is the only work", () => {
+  const [asking, quiet] = mateWorkLiterals.listChanges;
+  const { notDraftYet, lastSeen } = mateWorkRows(mateWorkLiterals.list, [], true);
+  const inventory = { rows: notDraftYet, mateName: reader.mateName, lastSeen };
+  const cases = [
+    { changes: [], inventory: undefined, expected: undefined },
+    { changes: [], inventory, expected: { word: "View", quiet: true } },
+    { changes: [asking], inventory, expected: { word: "Review", quiet: false } },
+    { changes: [quiet], inventory, expected: { word: "View", quiet: true } },
+  ];
+  for (const input of cases) {
+    const rows = mateStandingRows(input.changes, reader);
+    const pill = mateHeaderReview(rows, reader.mateName, input.inventory);
+    if (input.expected === undefined) {
+      expect(pill).toBeUndefined();
+    } else {
+      expect(pill).toMatchObject({
+        ...input.expected,
+        count: undefined,
+        opensList: true,
+        rows,
+        inventory,
+      });
+    }
   }
 });
 

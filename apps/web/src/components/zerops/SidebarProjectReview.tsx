@@ -6,7 +6,7 @@
  * The tags sit inside the row but never inside its button: a press, a pointer down or a key on
  * them (or in their popover, which React bubbles through them) never reaches the row.
  */
-import { mateWorkLine, type MateWorkRows } from "@t3tools/client-runtime/zerops";
+import { mateWorkLine } from "@t3tools/client-runtime/zerops";
 import {
   ArrowUpRightIcon,
   GitMergeIcon,
@@ -56,6 +56,7 @@ import {
   reviewPopoverTitle,
   reviewTagOf,
   reviewTogether,
+  type HeaderInventory,
   type MateHeaderReview,
   type ProjectReviewItem,
   type ReleaseWaiting,
@@ -238,13 +239,11 @@ export function HeaderReviewDoor({
   groupId,
   review,
   release,
-  inventory,
 }: {
   readonly defaultOpen?: boolean;
   readonly groupId: string;
   readonly review: MateHeaderReview | undefined;
   readonly release?: ReleaseWaiting | undefined;
-  readonly inventory?: HeaderInventory | undefined;
 }): ReactNode {
   if (review === undefined && release === undefined) return null;
   const quiet = (review?.quiet ?? true) && (release === undefined || release.quiet === true);
@@ -257,12 +256,7 @@ export function HeaderReviewDoor({
         onPointerDown={stopPress}
       >
         {review === undefined ? null : (
-          <MateReviewTag
-            defaultOpen={defaultOpen}
-            groupId={groupId}
-            inventory={inventory}
-            review={review}
-          />
+          <MateReviewTag defaultOpen={defaultOpen} groupId={groupId} review={review} />
         )}
         {release === undefined ? null : (
           <ReleaseTag groupId={groupId} phase="rest" release={release} />
@@ -272,15 +266,17 @@ export function HeaderReviewDoor({
   );
 }
 
-interface HeaderInventory {
-  readonly rows: MateWorkRows["notDraftYet"];
-  readonly mateName: string;
-  readonly lastSeen: string | null;
-}
-
-function InventoryList({ rows, mateName, lastSeen }: HeaderInventory) {
+function InventoryList({
+  rows,
+  mateName,
+  lastSeen,
+  separated,
+}: HeaderInventory & { readonly separated: boolean }) {
   return (
-    <div className="mt-2 border-rule border-t pt-2" data-mate-work-list="">
+    <div
+      className={separated ? "mt-2 border-rule border-t pt-2" : undefined}
+      data-mate-work-list=""
+    >
       <Section
         aria-label="Not a draft yet"
         level={3}
@@ -321,12 +317,10 @@ function MateReviewTag({
   defaultOpen,
   groupId,
   review,
-  inventory,
 }: {
   readonly defaultOpen: boolean;
   readonly groupId: string;
   readonly review: MateHeaderReview;
-  readonly inventory: HeaderInventory | undefined;
 }) {
   const openReview = useOpenReview();
   const [open, setOpen] = useState(defaultOpen);
@@ -339,8 +333,8 @@ function MateReviewTag({
     number: row.number,
   });
   const [first] = review.rows;
-  const hasList = review.rows.length > 1 || inventory !== undefined;
-  if (open && !hasList) setOpen(false);
+  const { inventory, opensList } = review;
+  if (open && !opensList) setOpen(false);
   const press = (
     <Button
       aria-label={review.label}
@@ -350,7 +344,7 @@ function MateReviewTag({
       data-zerops-changes={review.rows.map(changeRowKey).join(" ")}
       data-zerops-surface="sidebar-project-review"
       onClick={
-        hasList || first === undefined
+        opensList || first === undefined
           ? undefined
           : (event) => openReview(target(first), { from: event.currentTarget })
       }
@@ -362,7 +356,7 @@ function MateReviewTag({
       </span>
     </Button>
   );
-  if (!hasList) return press;
+  if (!opensList) return press;
   return (
     <Popover
       open={open}
@@ -381,15 +375,19 @@ function MateReviewTag({
         padding="compact"
         width="xl"
       >
-        <MateStandingList
-          rows={review.rows}
-          onOpen={(row, from) => {
-            openingReview.current = true;
-            setOpen(false);
-            openReview(target(row), { from: button.current ?? from });
-          }}
-        />
-        {inventory === undefined ? null : <InventoryList {...inventory} />}
+        {first === undefined ? null : (
+          <MateStandingList
+            rows={review.rows}
+            onOpen={(row, from) => {
+              openingReview.current = true;
+              setOpen(false);
+              openReview(target(row), { from: button.current ?? from });
+            }}
+          />
+        )}
+        {inventory === undefined ? null : (
+          <InventoryList {...inventory} separated={first !== undefined} />
+        )}
       </PopoverPopup>
     </Popover>
   );

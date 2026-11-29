@@ -290,18 +290,19 @@ function Harness() {
           <MateFace size={24} state="idle" tint="olive" />
           <span className="ms-2 font-medium">{mateName}</span>
           <HeaderReviewDoor
-            defaultOpen={fixture !== undefined}
+            defaultOpen={fixture !== undefined && ONLY_STATE !== "P-inventory-only"}
             groupId="app"
-            inventory={
+            review={mateHeaderReview(
+              rows,
+              mateName,
               fixture === undefined
                 ? undefined
                 : {
                     rows: inventory.notDraftYet,
                     mateName,
                     lastSeen: inventory.lastSeen?.slice(11, 16) ?? null,
-                  }
-            }
-            review={mateHeaderReview(rows, mateName)}
+                  },
+            )}
           />
         </div>
         {ONLY_STATE === "P-colleague" && strip !== undefined ? (
