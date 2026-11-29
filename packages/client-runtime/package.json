@@ -567,6 +567,10 @@
       "types": "./src/zerops/__fixtures__/changeNotices.ts",
       "default": "./src/zerops/__fixtures__/changeNotices.ts"
     },
+    "./zerops/__fixtures__/overviewStanding": {
+      "types": "./src/zerops/__fixtures__/overviewStanding.ts",
+      "default": "./src/zerops/__fixtures__/overviewStanding.ts"
+    },
     "./zerops/publicRoutes": {
       "types": "./src/zerops/publicRoutes.ts",
       "default": "./src/zerops/publicRoutes.ts"
