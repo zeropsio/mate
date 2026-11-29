@@ -1,10 +1,14 @@
 import { assert, expect, it } from "@effect/vitest";
+import { ChangeMetadataResponse } from "@t3tools/shared/hqChanges";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
+import * as Schema from "effect/Schema";
 import * as TestClock from "effect/testing/TestClock";
 import { AtomRegistry } from "effect/reactivity";
 import {
   APPLICATION_DETAIL,
+  CHANGE_LINK,
   DRAFT_CHANGE,
   INCARNATION,
   LATER_DRAFT_CHANGE,
@@ -15,21 +19,24 @@ import { gitEnvironment, gitRemote, hqFixtureWire } from "../__fixtures__/hqWire
 import { recorded } from "../__fixtures__/recorded.ts";
 import { settle } from "../__fixtures__/zeropsWire.ts";
 import { hqAppDetailScope } from "../families/hqAppDetail.ts";
+import { changeReadOwner } from "../families/hqChangeRead.ts";
 import { hqMateScope } from "../families/hqMate.ts";
 import { hqAppsScope, placementsScope } from "../families/hqNavigation.ts";
 import type { Family } from "../model.ts";
+import { hqChangeMetadata } from "../projections/hqChangeMetadata.ts";
 import { hqNavigation } from "../projections/hqNavigation.ts";
 import { streamOf } from "../reducer.ts";
 import { makeAccountStore, readsOfState } from "../store.ts";
 import { STREAM_POLICY } from "../streamMachine.ts";
 import { superviseLink } from "../supervisor.ts";
-import { classifyHqClose, hqNavigationLink } from "./hq.ts";
+import { classifyHqClose, hqNavigationLink, type HqWire } from "./hq.ts";
+import { standingLiterals } from "../../zerops/standingLiterals.ts";
 
-const opened = (orgId: string) =>
+const opened = (orgId: string, reads: Pick<HqWire, "metadata"> = {}) =>
   Effect.gen(function* () {
     const store = makeAccountStore(AtomRegistry.make());
     const fixture = hqFixtureWire();
-    const link = hqNavigationLink({ orgId, wire: fixture.wire, store });
+    const link = hqNavigationLink({ orgId, wire: { ...fixture.wire, ...reads }, store });
     const supervisor = yield* superviseLink({ ...link, store, repairSession: Effect.void });
     const fiber = yield* Effect.forkChild(supervisor.run);
     yield* settle;
@@ -49,6 +56,107 @@ const draftsOf = (store: ReturnType<typeof makeAccountStore>) => {
   const fact = readsOfState(store.state()).fact("hqAppDetail", "shop/changes");
   return fact.kind === "known" && fact.value.kind === "changes" ? fact.value.value : undefined;
 };
+
+// witness: packages/client-runtime/src/data/adapters/hq.ts | phase === "baselining" && scopeSpec(scope).family === "hqChangeMetadata" → phase === "baselining" && scopeSpec(scope).family === "hqChangeCommits"
+it.effect(
+  "AD+4: An open change read follows a second Accept even when an earlier read is in flight; breaks: the review never shows version two or offers Merge",
+  () =>
+    Effect.gen(function* () {
+      const first = {
+        number: 1,
+        title: "Add checkout",
+        head: "a".repeat(40),
+        acceptedAt: DRAFT_CHANGE.openedAt,
+      };
+      const second = {
+        number: 2,
+        title: DRAFT_CHANGE.title,
+        head: DRAFT_CHANGE.head,
+        acceptedAt: "2026-11-28T11:00:00Z",
+      };
+      const acceptedVersion = (summary: typeof first, body: string, text: string) => ({
+        ...summary,
+        body,
+        text,
+        main: "c".repeat(40),
+        builtTree: "d".repeat(40),
+        buildId: `build-${summary.number}`,
+        latestBuildId: `build-${summary.number}`,
+        snapshot: { services: [], vaultDigest: "vault" },
+        headRef: `refs/accepted/${summary.number}`,
+        builtRef: `refs/accepted/${summary.number}/built`,
+      });
+      const draft = {
+        ...DRAFT_CHANGE,
+        ...standingLiterals.newerWorkAuthor,
+        acceptedVersion: acceptedVersion(first, "First checkout", "text-1"),
+        versions: [first],
+      };
+      const { branch: _branch, revision: _revision, ...published } = draft;
+      const accepted = {
+        ...published,
+        ...standingLiterals.mergeableAuthor,
+        acceptedVersion: acceptedVersion(second, DRAFT_CHANGE.body, DRAFT_CHANGE.revision.text),
+        updatedAt: second.acceptedAt,
+        versions: [second, first],
+      };
+      const decode = Schema.decodeUnknownEffect(ChangeMetadataResponse);
+      const answer = (change: typeof draft | typeof accepted) =>
+        decode({
+          change,
+          review: {
+            mergeBase: null,
+            files: [],
+            filesTruncated: false,
+            conflictPaths: [],
+            commits: [],
+            commitsTruncated: false,
+          },
+        });
+      const oldAnswer = yield* answer(draft);
+      let metadata: Effect.Effect<ChangeMetadataResponse> = Effect.succeed(oldAnswer);
+      const orgId = "org";
+      const owner = changeReadOwner({ link: CHANGE_LINK });
+      const demand = { family: "hqChangeMetadata", ownerId: owner } as const;
+      const { store, fixture, link } = yield* opened(orgId, { metadata: () => metadata });
+      const release = link.demandDetail(demand);
+      const read = () => hqChangeMetadata.derive(readsOfState(store.state()), { orgId, owner });
+      yield* settle;
+      yield* fixture.send(scopeReady(NAVIGATION));
+      yield* fixture.send(draftFrame([draft]));
+      yield* fixture.send(scopeReady(APPLICATION_DETAIL));
+      yield* settle;
+      expect(read()).toMatchObject({ kind: "read", detail: { change: { versions: [first] } } });
+
+      const started = yield* Deferred.make<void>();
+      const older = yield* Deferred.make<ChangeMetadataResponse>();
+      metadata = Effect.andThen(Deferred.succeed(started, undefined), Deferred.await(older));
+      link.retryDetail(demand);
+      yield* Deferred.await(started);
+
+      const acceptedAnswer = yield* answer(accepted);
+      metadata = Effect.succeed(acceptedAnswer);
+      yield* fixture.send(draftFrame([accepted], 2));
+      yield* settle;
+      yield* Deferred.succeed(older, oldAnswer);
+      yield* settle;
+      expect(read()).toMatchObject({
+        kind: "read",
+        refreshing: false,
+        detail: {
+          change: {
+            body: DRAFT_CHANGE.body,
+            standing: { draft: null, change: { kind: "mergeable" } },
+            may: ["review", "merge", "drop"],
+            acceptedVersion: { number: 2 },
+            versions: [second, first],
+          },
+        },
+      });
+      release();
+      link.stop();
+    }),
+);
 
 // witness: packages/shared/src/hqChanges.ts | ? { ...change, may: [], asks: false } → ? change
 it.effect(

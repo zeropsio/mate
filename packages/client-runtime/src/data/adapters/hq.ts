@@ -31,7 +31,12 @@ import {
 } from "@t3tools/shared/hqStream";
 import { accessEnded } from "../../zerops/hq/accessEnded.ts";
 import { makeHqPictureReads } from "./hqPictures.ts";
-import type { AttachmentLink, CompareQuery, CompareResponse } from "@t3tools/shared/hqChanges";
+import type {
+  AttachmentLink,
+  CompareQuery,
+  CompareResponse,
+  HqChange,
+} from "@t3tools/shared/hqChanges";
 import * as Clock from "effect/Clock";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -44,6 +49,8 @@ import type * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 
 import { detailScopeOf, makeDetailDemands, type DetailDemand } from "../demand.ts";
+import { hqAppDetailScope } from "../families/hqAppDetail.ts";
+import { changeReadId, changeReadRequest } from "../families/hqChangeRead.ts";
 import {
   decodeHqProtocol,
   HQ_PROTOCOL_MISMATCH,
@@ -55,6 +62,7 @@ import { hqMateFamily } from "../families/hqMate.ts";
 import { placementsScope, type PlacementValue } from "../families/hqNavigation.ts";
 import { scopeOf, type AnyFamilySpec, type ScopeOwner } from "../families/spec.ts";
 import { factKey, linkKeys, type LinkKey, type Revision, type ScopeKey } from "../model.ts";
+import { sameValue } from "../projections/equal.ts";
 import { streamOf, type DeliveryScope, type RemovalInput, type Row } from "../reducer.ts";
 import { readsOfState, type AccountStore } from "../store.ts";
 import type { StreamEvent, StreamFault } from "../streamMachine.ts";
@@ -255,12 +263,15 @@ export function hqNavigationLink(options: {
   };
   /** The cursor last committed of each HQ scope, by `hqScopeKey`, across segments and attempts. */
   const cursors = new Map<string, HqCursor>();
+  /** Scopes whose next read must start afresh. */
+  const refresh = new Set<ScopeKey>();
   const demands = makeDetailDemands({
     // A demanded scope's riders are demanded with it: their records come on its wire.
     demanded: (scope, demanded) =>
       Effect.runSync(
         Effect.map(Clock.currentTimeMillis, (now) => {
           if (!demanded) {
+            refresh.delete(scope);
             const fed = fedBy(scope);
             store.dispatch({ kind: "release", scopes: fed, now });
             // What the release forgot is no longer held: the next hold asks HQ for it whole,
@@ -389,12 +400,53 @@ export function hqNavigationLink(options: {
     readingNavigation.clear();
   };
   let requests = 0;
-  /**
-   * The scopes to ask again on a new registration in the attempt under way, if one is: the
-   * person's try again, or their access moving.
-   */
-  const refresh = new Set<ScopeKey>();
   let wakeAttempt: (() => void) | null = null;
+  const refreshDetail = (scope: ScopeKey, now: number, retry: "manual-retry" | "input-changed") => {
+    refresh.add(scope);
+    const { phase } = streamOf(store.state(), scope);
+    // A change answer begun before the notice cannot answer it. Supersede that generation
+    // before its response can commit and consume the refresh.
+    const reading = phase === "baselining" && scopeSpec(scope).family === "hqChangeMetadata";
+    store.dispatch({
+      kind: "stream",
+      key: scope,
+      now,
+      event: { kind: reading ? "attempt" : phase === "live" ? "revalidate" : retry },
+    });
+    wakeAttempt?.();
+  };
+
+  const appChanges = (appId: string) => {
+    const fact = readsOfState(store.state()).fact("hqAppDetail", `${appId}/changes`);
+    return fact.kind === "known" && fact.value.kind === "changes" ? fact.value.value : undefined;
+  };
+  const followChanges = (
+    appId: string,
+    before: ReadonlyArray<HqChange> | undefined,
+    after: ReadonlyArray<HqChange> | undefined,
+    now: number,
+  ) => {
+    const read = readsOfState(store.state());
+    for (const scope of demands.scopes()) {
+      if (scopeSpec(scope).family !== "hqChangeMetadata") continue;
+      const owner = scope.split(":").slice(3).join(":");
+      const request = changeReadRequest(owner);
+      if (request === null || request.link.appId !== appId) continue;
+      const { repo, number } = request.link;
+      const matches = (change: HqChange) => change.repo === repo && change.number === number;
+      const next = after?.find(matches);
+      if (sameValue(before?.find(matches), next)) continue;
+
+      // HQ can replace a visible Draft with an Accepted version or omit it when access ends.
+      // Discard the old private detail in the same publication as that change.
+      if (request.snapshot?.version === undefined && next?.revision === undefined) {
+        const held = read.fact("hqChangeMetadata", changeReadId(orgId, owner));
+        if (held.kind === "known" && held.value.change.revision !== undefined)
+          store.dispatch({ kind: "forget", scopes: [scope] });
+      }
+      refreshDetail(scope, now, "input-changed");
+    }
+  };
   /**
    * The scopes HQ refused, by key: asked again with `retry`, by the person, an access change or
    * HQ placing the Mate.
@@ -580,6 +632,8 @@ export function hqNavigationLink(options: {
               return id === null ? [] : [{ family: spec.family, id }];
             }),
           );
+          const appId = message.scope.kind === "app-detail" ? message.scope.appId : null;
+          const before = appId === null ? undefined : appChanges(appId);
           store.dispatch({
             kind: "delivery",
             via: "hq-stream",
@@ -589,6 +643,11 @@ export function hqNavigationLink(options: {
             removals,
           });
           cursors.set(scopeKey, { incarnation: message.incarnation, revision: message.revision });
+          if (appId !== null) {
+            const after = appChanges(appId);
+            if (before !== after)
+              followChanges(appId, before, after, yield* Clock.currentTimeMillis);
+          }
         });
 
       /**
@@ -1073,20 +1132,8 @@ export function hqNavigationLink(options: {
       }),
     retryDetail: (demand) => {
       const scope = detailScopeOf(orgId, demand);
-      refresh.add(scope);
       void Effect.runFork(
-        Effect.gen(function* () {
-          const now = yield* Clock.currentTimeMillis;
-          store.dispatch({
-            kind: "stream",
-            key: scope,
-            now,
-            event: {
-              kind: streamOf(store.state(), scope).phase === "live" ? "revalidate" : "manual-retry",
-            },
-          });
-          wakeAttempt?.();
-        }),
+        Effect.map(Clock.currentTimeMillis, (now) => refreshDetail(scope, now, "manual-retry")),
       );
     },
     accessChanged: (projects) => {
@@ -1128,7 +1175,18 @@ export function hqNavigationLink(options: {
       }
       wakeAttempt?.();
     },
-    demandDetail: (demand) => (stopped ? () => {} : demands.hold(detailScopeOf(orgId, demand))),
+    demandDetail: (demand) => {
+      if (stopped) return () => {};
+      const release = demands.hold(detailScopeOf(orgId, demand));
+      const change =
+        demand.family === "hqChangeMetadata" ? changeReadRequest(demand.ownerId) : null;
+      if (change === null) return release;
+      const releaseApp = demands.hold(hqAppDetailScope(orgId, change.link.appId));
+      return () => {
+        release();
+        releaseApp();
+      };
+    },
     moveOffers: (projectId) =>
       ask<HqMoveOffers>("move-offers", (requestId) => ({
         type: "move-offers" as const,

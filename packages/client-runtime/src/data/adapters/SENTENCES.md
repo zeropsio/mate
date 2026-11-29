@@ -97,3 +97,4 @@ next: AD96
 - AD+1 — An unknown standing remains readable as unknown with no presses or Waiting on you entry; breaks: a later Core can offer a press the page does not understand
 - AD+2 — An old HQ frame arriving after an account switch cannot install the earlier account's draft; breaks: switching accounts reveals another person's private change
 - AD+3 — A Core on either side of protocol 2 shows the update requirement and admits no change values; breaks: a page reads a draft from a wire it cannot interpret
+- AD+4 — An open change read follows a second Accept even when an earlier read is in flight; breaks: the review never shows version two or offers Merge

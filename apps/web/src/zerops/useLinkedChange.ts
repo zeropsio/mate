@@ -8,9 +8,8 @@ import { Atom } from "effect/reactivity";
  * yet, would leave its page answering "This change is not open any more" — a worse destination
  * than the link itself (the owner, 2026-09-19).
  *
- * So the one change asked for is read from HQ, and only that one: no listing, no poll — one read
- * on open, with each answer published at once. Only Read again asks another time. A change the
- * flow already has never gets here. Nothing is read until the organization's official HQ is known.
+ * Its held metadata read follows the change's events and publishes each answer at once.
+ * A change the flow already has never gets here.
  */
 import { flowChange, type FlowPullRequest } from "@t3tools/client-runtime/zerops";
 import { changeReadOwner, hqChangeMetadata } from "@t3tools/client-runtime/data";
@@ -36,7 +35,6 @@ export function useLinkedChange(
   const owner = link === null ? null : changeReadOwner({ link });
   const address = hq?.address ?? null;
   useDetailDemand("hqChangeMetadata", undefined, owner);
-  useDetailDemand("hqAppDetail", undefined, link?.appId ?? null);
   const read = useProjection(
     hqChangeMetadata,
     owner === null || account?.orgId == null ? null : { orgId: account.orgId, owner },
