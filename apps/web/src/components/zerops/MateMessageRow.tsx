@@ -34,7 +34,7 @@ import {
   type ServerProviderSkill,
 } from "@t3tools/contracts";
 import { Atom } from "effect/reactivity";
-import { ChevronDownIcon, SendIcon, XIcon } from "lucide-react";
+import { CheckIcon, ChevronDownIcon, SendIcon, XIcon } from "lucide-react";
 import { createContext, type ReactNode, use, useCallback, useMemo, useState } from "react";
 
 import { mateActivityAtom } from "../../zerops/mateActivityAtoms";
@@ -128,6 +128,18 @@ function NoticeMessageRow({
   );
   const title = useAtomValue(titleAtom);
   const [open, setOpen] = useState(false);
+  if (item.settled !== undefined)
+    return (
+      <SpeakerTurn
+        face={
+          <EventBadge tone="neutral">
+            <CheckIcon />
+          </EventBadge>
+        }
+        name={mateMessageNoticeHeading(item.about, title, item.settled)}
+        surface="mate-message"
+      />
+    );
   // HQ's notice opens the Mate's next turn as a person's message would: a speaker row, its mark a
   // badge in the failed tone on the faces' axis, what happened on its name line and what the Mate
   // does about it after, the words HQ told the Mate folded under that line.

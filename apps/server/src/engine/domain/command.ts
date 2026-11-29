@@ -28,6 +28,7 @@ import type {
   KnownEngineEvent,
   MateMessageFrom,
   MateMessageItem,
+  MateSettledConflictNoticeItem,
   MateTaskMessage,
   MateTaskSource,
   MessageAbout,
@@ -378,6 +379,11 @@ export type Command =
    * where it did not open here (`MateAnswerHeard`); nothing where it no longer waits on it.
    */
   | { readonly _tag: "ForgetMateAnswer"; readonly messageId: string }
+  /** Records a settled conflict notice as a conversation item without a run. */
+  | {
+      readonly _tag: "RecordSettledConflictNotice";
+      readonly item: MateSettledConflictNoticeItem;
+    }
   /**
    * The Zerops side's: the note that went back as the answer to another Mate's message, and that
    * Mate: a `mate.answer` marker, so every client draws the note as addressed to it.

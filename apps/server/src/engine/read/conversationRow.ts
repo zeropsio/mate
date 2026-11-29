@@ -242,7 +242,7 @@ const answerOf = (view: ConversationView): ConversationView["lastAgent"] =>
  */
 export const attributedLine = (line: string, from: MateMessageItem | undefined): string => {
   if (from === undefined) return line;
-  if (from.kind === "notice") return mateMessageNoticeHeading(from.about);
+  if (from.kind === "notice") return mateMessageNoticeHeading(from.about, undefined, from.settled);
   const name = mateMessageSenderName(from.from);
   return from.kind === "answer" ? `${name} answered: ${line}` : `${name}: ${line}`;
 };
@@ -257,7 +257,8 @@ const taskTitleOf = (task: ItemTaskSource | undefined): string | null =>
     : null;
 
 const saidLineOf = (said: NonNullable<ConversationView["latestAsk"]>): string | null => {
-  if (said.mateMessage?.kind === "notice") return mateMessageNoticeHeading(said.mateMessage.about);
+  if (said.mateMessage?.kind === "notice")
+    return mateMessageNoticeHeading(said.mateMessage.about, undefined, said.mateMessage.settled);
   const task = taskTitleOf(said.task);
   if (task !== null) return task;
   const line = subjectOf(said);
