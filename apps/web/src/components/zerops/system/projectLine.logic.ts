@@ -104,6 +104,8 @@ export interface ProjectLineView {
   readonly stations: ReadonlyArray<LineStation>;
   /** One between each two stations, in order. */
   readonly segments: ReadonlyArray<LineSegment>;
+  /** Explain the marks in the picture, with these words for a dashed bead. */
+  readonly legend?: { readonly work: string | undefined };
 }
 
 /** Work a Mate has that is not a change yet: uncommitted or unpushed. */

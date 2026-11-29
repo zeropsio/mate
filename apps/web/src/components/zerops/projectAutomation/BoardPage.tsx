@@ -98,6 +98,7 @@ export function BoardPage({
             name: member.placement.name ?? face?.name ?? "Mate",
             tint: face?.tint,
             shape: face?.shape,
+            mine: member.placement.person?.mine,
             owner: member.placement.person?.mine
               ? undefined
               : (member.placement.person?.ownerUserId ?? undefined),

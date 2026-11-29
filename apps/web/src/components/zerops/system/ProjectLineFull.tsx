@@ -51,6 +51,7 @@ import {
   type LineSide,
   type LineStationFull,
   type ProjectLineFullView,
+  type ProjectLineView,
 } from "./projectLine.logic";
 
 /** What the line in full acts on: its verbs, and what its stations open. */
@@ -281,17 +282,17 @@ function ProductionFoot({ station }: { readonly station: LineStationFull }) {
 /**
  * What a bead's marks mean, at the line's foot: only the marks the line draws now — the ring of a
  * change that waits on the person, the mark of a stuck one, work that is no change yet (a Mate's
- * own line reads its checkout) — after a plain bead to tell them from. A line of plain beads
- * alone has no legend: its rows under it wear the same beads and name them.
+ * own line reads its checkout) — after a plain bead to tell them from. The full line's rows
+ * name plain beads on their own. The Board's picture explains those beads in the legend too.
  */
 export function LineLegend({
   beads,
   band,
-  drafts = false,
+  legend,
 }: {
   readonly beads: ReadonlyArray<LineBead>;
   readonly band: boolean;
-  readonly drafts?: boolean;
+  readonly legend?: ProjectLineView["legend"];
 }) {
   const tint = beads.find((bead) => bead.tint !== undefined)?.tint;
   const drawn = (mark: LineBead["mark"]) => beads.some((bead) => bead.mark === mark);
@@ -299,10 +300,10 @@ export function LineLegend({
     ...(drawn("waits") ? [{ mark: "waits" as const, words: "waits on you" }] : []),
     ...(drawn("stuck") ? [{ mark: "stuck" as const, words: "stuck, its Mate’s to fix" }] : []),
     ...(drawn("work")
-      ? [{ mark: "work" as const, words: drafts ? "a draft" : "work not yet a change" }]
+      ? [{ mark: "work" as const, words: legend?.work ?? "work not yet a change" }]
       : []),
   ];
-  if (marked.length === 0) return null;
+  if (beads.length === 0 || (marked.length === 0 && legend === undefined)) return null;
   const keys = [{ mark: undefined, words: "a change, in its Mate’s colour" }, ...marked];
   return (
     <ul

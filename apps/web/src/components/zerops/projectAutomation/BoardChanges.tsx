@@ -42,7 +42,6 @@ export function BoardChangeStrip({ changes }: { readonly changes: BoardChangesVi
   return (
     <Card>
       <ProjectLine
-        draftLegend
         held={changes.sections.track === undefined && changes.failure === undefined}
         onOpenChange={changes.onOpenChange}
         view={changes.line}

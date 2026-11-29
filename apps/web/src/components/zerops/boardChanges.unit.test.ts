@@ -1,4 +1,4 @@
-import { flowChange, mateStandingRows } from "@t3tools/client-runtime/zerops";
+import { flowChange } from "@t3tools/client-runtime/zerops";
 import {
   mateWorkLiterals,
   overviewStandingLiterals as literals,
@@ -7,7 +7,6 @@ import type { HqChange } from "@t3tools/shared/hqChanges";
 import type { HqAppTask } from "@t3tools/shared/hqIntake";
 import { expect, it } from "vite-plus/test";
 
-import { mateHeaderReview } from "./SidebarProjectReview.logic";
 import {
   boardChangesLine,
   boardTaskList,
@@ -26,7 +25,7 @@ const read = (
   overviewSections({
     changeReadFailed: failed,
     changes: changes?.map((change) => flowChange(change, "https://hq.example")),
-    mates,
+    mates: mates.map((mate) => ({ ...mate, mine: mate.owner === userId })),
     workReports,
     reader: { userId, person: () => undefined, clock: (at) => at },
   });
@@ -234,43 +233,56 @@ it("MN211: A shared Draft is counted for each reader and offers View to a collea
   });
 });
 
-// witness: apps/web/src/components/zerops/projectAutomation/boardChanges.logic.ts | const drafts = track.drafts + inventory.reduce((total, { rows }) => total + rows.beads, 0); → const drafts = track.drafts;
-it("MN216: The author and a colleague each count reported inventory beside the same Draft without adding to the pill or the open-change counts; breaks: the overview draws an inventory bead and undercounts drafts", () => {
-  const workReports = { wren: { work: mateWorkLiterals.footer, linked: true } };
-  const segment = (track: ReturnType<typeof read>["track"]) =>
-    boardChangesLine(track, undefined, (id) => {
-      const mate = mates.find(({ projectId }) => projectId === id);
-      return mate === undefined ? undefined : { name: mate.name, tint: "sky" };
-    }).segments[0];
+// witness: apps/web/src/components/zerops/projectAutomation/boardChanges.logic.ts | matesById.get(projectId)?.mine === true → matesById.has(projectId)
+it("MN218: The Board counts Draft rows for every reader and separately counts work without a Draft for its Mate's owner", () => {
+  const workReports = { wren: { work: mateWorkLiterals.list, linked: true } };
   const cases = [
-    { changes: literals.author, userId: "dana", waits: 1, mark: "waits" },
-    { changes: literals.colleague, userId: "lee", waits: 0, mark: undefined },
+    {
+      userId: "dana",
+      changes: [literals.author[0]],
+      caption: "1 draft · 2 not a draft yet",
+      beads: [undefined, undefined, 26],
+      waiting: [26],
+      inReview: [],
+    },
+    {
+      userId: "lee",
+      changes: [literals.colleague[0]],
+      caption: "1 draft",
+      beads: [26],
+      waiting: [],
+      inReview: [26],
+    },
+    {
+      userId: "dana",
+      changes: [],
+      caption: "2 not a draft yet",
+      beads: [undefined, undefined],
+      waiting: [],
+      inReview: [],
+    },
+    {
+      userId: "lee",
+      changes: [],
+      caption: "Nothing waits for review",
+      beads: [],
+      waiting: [],
+      inReview: [],
+    },
   ];
-  for (const { changes, userId, waits, mark } of cases) {
-    const [draft, accepted] = changes;
-    const { track } = read(changes, userId, false, workReports);
-    const line = segment(track);
-    expect(track).toMatchObject({ open: 1, waits, stuck: 0, drafts: 1 });
-    expect(line?.beads.map((bead) => [bead.mark, bead.pull?.number])).toEqual([
-      ["work", undefined],
-      ["work", draft.number],
-      [mark, accepted.number],
-    ]);
-    expect(Number.parseInt(line?.caption.at(-1)?.text ?? "", 10)).toBe(2);
+  for (const scenario of cases) {
+    const { track, waiting, inReview } = read(
+      scenario.changes,
+      scenario.userId,
+      false,
+      workReports,
+    );
+    const [line] = boardChangesLine(track, undefined, () => undefined).segments;
+    expect(line?.caption.map(({ text }) => text).join("")).toBe(scenario.caption);
+    expect(line?.beads.map(({ mark, pull }) => [mark, pull?.number])).toEqual(
+      scenario.beads.map((number) => ["work", number]),
+    );
+    expect(numbers(waiting.rows)).toEqual(scenario.waiting);
+    expect(numbers(inReview.rows)).toEqual(scenario.inReview);
   }
-
-  const empty = segment(read([]).track);
-  expect(empty?.beads).toEqual([]);
-  expect(empty?.caption).toHaveLength(1);
-  expect(Number.parseInt(empty?.caption[0]?.text ?? "", 10)).toBeNaN();
-
-  const reader = { mateName: "Wren", person: () => undefined, clock: (at: string) => at };
-  const { twoBranchChanges, listChanges } = mateWorkLiterals;
-  const rows = mateStandingRows([...twoBranchChanges, listChanges[1]], reader);
-  const pill = mateHeaderReview(rows, reader.mateName);
-  expect(pill?.rows.map(({ number, button }) => [number, button])).toEqual([
-    [twoBranchChanges[0].number, "Review"],
-    [listChanges[1].number, "View"],
-  ]);
-  expect(pill).toMatchObject({ word: "Review", count: undefined });
 });

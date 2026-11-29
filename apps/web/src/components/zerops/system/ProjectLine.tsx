@@ -76,8 +76,6 @@ interface ProjectLineProps {
   readonly onShowGroup?: ShowLineGroup;
   readonly surface?: "page" | "panel" | undefined;
   readonly full?: ProjectLineFullDoor | undefined;
-  /** Explain the work marks on a Board, where a dashed mark is a Draft. */
-  readonly draftLegend?: boolean;
 }
 
 const UNREAD: ProjectLineView = { stations: [], segments: [] };
@@ -110,7 +108,6 @@ export function ProjectLine({
   onShowGroup,
   surface = "page",
   full,
-  draftLegend = false,
 }: ProjectLineProps) {
   const here = full?.kind === "here" ? full : undefined;
   const open = here?.open === true;
@@ -175,8 +172,8 @@ export function ProjectLine({
           ) : null}
         </div>
       )}
-      {draftLegend && !held && view !== undefined ? (
-        <LineLegend band={band} beads={view.segments[0]?.beads ?? []} drafts />
+      {view?.legend !== undefined && !held ? (
+        <LineLegend band={band} beads={view.segments[0]?.beads ?? []} legend={view.legend} />
       ) : null}
       {full === undefined ? null : (
         // The way to the line in full, in the card's corner, whichever of the two shows. Where it

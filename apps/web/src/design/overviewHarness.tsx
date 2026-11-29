@@ -1461,6 +1461,8 @@ interface BoardState {
   readonly workReports?: Parameters<typeof overviewSections>[0]["workReports"];
 }
 
+const boardWorkReports = { wren: { work: mateWorkLiterals.list, linked: true } };
+
 const boardStates: Readonly<Record<string, BoardState>> = {
   "O-mateweb": { userId: "dana", changes: boardLiteral.readers.author },
   "O-mateweb-bex": { userId: "sam", changes: boardLiteral.readers.conflictAuthor },
@@ -1473,9 +1475,9 @@ const boardStates: Readonly<Record<string, BoardState>> = {
   "O-author": {
     userId: "dana",
     changes: boardLiteral.author,
-    workReports: { wren: { work: mateWorkLiterals.footer, linked: true } },
+    workReports: boardWorkReports,
   },
-  "O-colleague": { userId: "lee", changes: boardLiteral.colleague },
+  "O-colleague": { userId: "lee", changes: boardLiteral.colleague, workReports: boardWorkReports },
 };
 
 function boardChangesState(state: string | null): BoardState | undefined {
@@ -1493,12 +1495,16 @@ function BoardChangesFixture({
 }) {
   const { userId } = state;
   const person = (id: string) => boardPeople.get(id);
-  const mates = boardLiteral.mates.map((mate, index) => ({
-    ...mate,
-    owner: mate.owner === userId ? undefined : mate.owner,
-    tint: boardTints[index],
-    canOpen: true,
-  }));
+  const mates = boardLiteral.mates.map((mate, index) => {
+    const mine = mate.owner === userId;
+    return {
+      ...mate,
+      mine,
+      owner: mine ? undefined : mate.owner,
+      tint: boardTints[index],
+      canOpen: true,
+    };
+  });
   const sections = overviewSections({
     changeReadFailed: failed,
     changes: unread

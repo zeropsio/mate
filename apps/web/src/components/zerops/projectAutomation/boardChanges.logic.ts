@@ -37,6 +37,12 @@ interface BoardBead {
   readonly words: string | undefined;
 }
 
+interface BoardLineMate {
+  readonly projectId: string;
+  readonly name: string;
+  readonly mine?: boolean | undefined;
+}
+
 const beadOrder = { draft: 0, solid: 1, stuck: 2, waits: 3 } satisfies Record<BeadKind, number>;
 
 function isStuck(pull: FlowPullRequest) {
@@ -51,9 +57,7 @@ function isStuck(pull: FlowPullRequest) {
 }
 
 /** What HQ's change page puts before main on this reader's Board. */
-export function overviewSections<
-  Mate extends { readonly projectId: string; readonly name: string },
->(input: {
+export function overviewSections<Mate extends BoardLineMate>(input: {
   readonly changes: ReadonlyArray<FlowPullRequest> | undefined;
   readonly mates: ReadonlyArray<Mate> | undefined;
   readonly reader: Omit<StandingReader, "mateName">;
@@ -62,9 +66,12 @@ export function overviewSections<
     | Readonly<Record<string, { readonly work: HqMateWork; readonly linked: boolean }>>
     | undefined;
 }) {
-  const mateNames = new Map(input.mates?.map(({ projectId, name }) => [projectId, name]));
+  const matesById = new Map(input.mates?.map((mate) => [mate.projectId, mate]));
   const read = (input.changes ?? []).flatMap((pull) => {
-    const reader = { ...input.reader, mateName: mateNames.get(pull.mateProjectId) ?? "Its Mate" };
+    const reader = {
+      ...input.reader,
+      mateName: matesById.get(pull.mateProjectId)?.name ?? "Its Mate",
+    };
     const line = flowStandingLine(pull, reader);
     return line === undefined || pull.standing === undefined
       ? []
@@ -144,7 +151,11 @@ export function overviewSections<
     };
   });
   const trackKnown = complete && (!input.changeReadFailed || beads.length > 0);
-  const reports = trackKnown ? Object.entries(input.workReports ?? {}) : [];
+  const reports = trackKnown
+    ? Object.entries(input.workReports ?? {}).filter(
+        ([projectId]) => matesById.get(projectId)?.mine === true,
+      )
+    : [];
   const changesByMate =
     reports.length > 0 ? Map.groupBy(input.changes ?? [], (pull) => pull.mateProjectId) : undefined;
   const inventory = reports.map(([projectId, { work, linked }]) => ({
@@ -178,9 +189,9 @@ export function overviewSections<
   };
 }
 
-export type BoardChangeOverview<
-  Mate extends { readonly projectId: string; readonly name: string },
-> = ReturnType<typeof overviewSections<Mate>>;
+export type BoardChangeOverview<Mate extends BoardLineMate> = ReturnType<
+  typeof overviewSections<Mate>
+>;
 
 type BoardWorkTrack = NonNullable<BoardChangeOverview<never>["track"]>;
 
@@ -198,6 +209,7 @@ export function boardChangesLine(
   ];
   const inventory = track?.inventory ?? [];
   const counts: LineWord[] = [];
+  const workLegend: string[] = [];
   if (track !== undefined) {
     if (track.open > 0) counts.push({ text: `${track.open} open` });
     if (track.waits > 0)
@@ -206,8 +218,16 @@ export function boardChangesLine(
         tone: "info",
       });
     if (track.stuck > 0) counts.push({ text: `${track.stuck} stuck`, tone: "warning" });
-    const drafts = track.drafts + inventory.reduce((total, { rows }) => total + rows.beads, 0);
-    if (drafts > 0) counts.push({ text: `${drafts} ${drafts === 1 ? "draft" : "drafts"}` });
+    const { drafts } = track;
+    if (drafts > 0) {
+      counts.push({ text: `${drafts} ${drafts === 1 ? "draft" : "drafts"}` });
+      workLegend.push("a draft");
+    }
+    const notDraftYet = inventory.reduce((total, { rows }) => total + rows.beads, 0);
+    if (notDraftYet > 0) {
+      counts.push({ text: `${notDraftYet} not a draft yet` });
+      workLegend.push("work that is not a draft yet");
+    }
   }
   const caption = counts.flatMap((word, index) => (index === 0 ? [word] : [{ text: " · " }, word]));
   if (track !== undefined && counts.length === 0)
@@ -271,7 +291,7 @@ export function boardChangesLine(
     stations.push({ kind: "production", name: "Production", node: "solid" });
     segments.push(emptySegment("release"));
   }
-  return { stations, segments };
+  return { stations, segments, legend: { work: workLegend.join(" or ") || undefined } };
 }
 
 /** Review tasks whose change has a lane row remain linkable by task id. */
