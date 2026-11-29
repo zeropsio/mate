@@ -406,7 +406,11 @@ export const CHANGE_KIT_STATES: ReadonlyArray<ChangeKitStateEntry> = [
   { id: "B-conversation", label: "Conversation", answer: B.mergeableReader },
 ];
 
-const KIT_TIMES = [minutesAgo(12), minutesAgo(15 * 60), minutesAgo(7 * 24 * 60)];
+const KIT_TIMES = [
+  "2026-11-29T08:15:00+01:00",
+  "2026-11-28T17:40:00+01:00",
+  "2026-11-21T08:15:00+01:00",
+] as const;
 const KIT_VERSIONS = KIT_TIMES.map((acceptedAt, index) => ({
   number: 3 - index,
   title: "Colours",
@@ -447,7 +451,7 @@ const WEB_PREVIEW_BUILD = {
   head: HEAD,
   origin: "accept",
   state: "building",
-  at: KIT_TIMES[0]!,
+  at: KIT_TIMES[0],
   steps: [
     { part: "web", phase: "build", state: "passed" },
     { part: "web", phase: "deploy", state: "passed" },

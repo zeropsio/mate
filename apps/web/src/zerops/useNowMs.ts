@@ -12,14 +12,26 @@
  * as *local* — which in Prague would put every age two hours out. The `Z` is
  * not decoration.
  */
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+} from "react";
 
 import { useNowMinute } from "~/hooks/useNowMinute";
 import { secondSnapshot, subscribeSecond } from "~/lib/secondTicker";
 
+/** A frame rendering recorded evidence can supply the instant it represents. */
+export const FixedNowContext = createContext<number | undefined>(undefined);
+
 /** `active: false` reads the clock without following it: nothing re-renders on its tick. */
 export function useNowMs(active = true): number {
-  return Date.parse(`${useNowMinute(active)}:00Z`);
+  const fixedNow = useContext(FixedNowContext);
+  const minute = useNowMinute(active && fixedNow === undefined);
+  return fixedNow ?? Date.parse(`${minute}:00Z`);
 }
 
 /**
@@ -29,15 +41,17 @@ export function useNowMs(active = true): number {
  * render working from an older second. Inactive surfaces retain their snapshot without a timer.
  */
 export function useSecondsNowMs(active: boolean): number {
+  const fixedNow = useContext(FixedNowContext);
+  const followsWallClock = active && fixedNow === undefined;
   const clock = useMemo(() => {
-    const initialNow = Date.now();
+    const initialNow = fixedNow ?? Date.now();
     const initialSnapshot = () => initialNow;
     return {
-      subscribe: active ? subscribeSecond : () => () => {},
-      snapshot: active ? secondSnapshot : initialSnapshot,
+      subscribe: followsWallClock ? subscribeSecond : () => () => {},
+      snapshot: followsWallClock ? secondSnapshot : initialSnapshot,
       serverSnapshot: initialSnapshot,
     };
-  }, [active]);
+  }, [fixedNow, followsWallClock]);
   return useSyncExternalStore(clock.subscribe, clock.snapshot, clock.serverSnapshot);
 }
 

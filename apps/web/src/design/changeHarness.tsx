@@ -26,6 +26,7 @@ import { createRoot } from "react-dom/client";
 import type { AppRouter } from "~/router";
 import { RegistryContext } from "@effect/atom-react";
 import { emptyInventoryRegistry } from "./harnessKit";
+import { FixedNowContext } from "~/zerops/useNowMs";
 
 import { SidebarProvider } from "~/components/ui/sidebar";
 import {
@@ -38,6 +39,7 @@ import {
   ReviewPageStage,
   ReviewStage,
 } from "./reviewHarnessStates";
+import { NOW } from "./time.fixtures";
 import "../index.css";
 
 const STATE = new URLSearchParams(location.search).get("state");
@@ -122,7 +124,9 @@ const host = document.getElementById("design");
 if (host) {
   createRoot(host).render(
     <StrictMode>
-      <RouterProvider router={router} />
+      <FixedNowContext value={NOW}>
+        <RouterProvider router={router} />
+      </FixedNowContext>
     </StrictMode>,
   );
 }

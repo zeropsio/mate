@@ -45,8 +45,11 @@ import type { ZeropsMateDirectory } from "~/zerops/mateIdentities";
 import { OpenInMatePanelContext } from "~/zerops/openInMatePanel";
 import { ZeropsSessionContext } from "~/zerops/sessionContext";
 import { allCandidateListingAtom } from "~/zerops/useZeropsCandidates";
+import { FixedNowContext } from "~/zerops/useNowMs";
 import { zeropsMatesAtom } from "~/zerops/useZeropsMates";
 import type { ZeropsSessionValue } from "~/zerops/ZeropsSessionProvider";
+
+import { NOW } from "./time.fixtures";
 
 interface FlowState<Id extends string> {
   readonly id: Id;
@@ -288,10 +291,14 @@ function withRouter(view: ReactElement, route: FlowRoute | undefined): ReactElem
     history: createMemoryHistory({ initialEntries: [route?.entry ?? "/"] }),
   });
   // Views without a route match also render synchronously for in-process readers.
-  return route === undefined ? (
-    <RouterContextProvider router={router}>{view}</RouterContextProvider>
-  ) : (
-    <RouterProvider router={router} />
+  return (
+    <FixedNowContext value={NOW}>
+      {route === undefined ? (
+        <RouterContextProvider router={router}>{view}</RouterContextProvider>
+      ) : (
+        <RouterProvider router={router} />
+      )}
+    </FixedNowContext>
   );
 }
 

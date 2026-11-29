@@ -116,6 +116,7 @@ import {
 import type { SharedBirth } from "@t3tools/client-runtime/data";
 import { ASK_TO_ADD_MATES, ASK_TO_CREATE_PROJECTS } from "~/zerops/addMateDoor";
 import { sharedBirthPresentation } from "~/zerops/sharedBirths";
+import { FixedNowContext } from "~/zerops/useNowMs";
 
 import { BoardPageView } from "~/components/zerops/projectAutomation/BoardPage";
 import {
@@ -2079,6 +2080,8 @@ const router = createRouter({
 Object.assign(window, { __overviewRouter: router });
 createRoot(document.getElementById("design")!).render(
   <StrictMode>
-    <RouterProvider router={router} />
+    <FixedNowContext value={NOW}>
+      <RouterProvider router={router} />
+    </FixedNowContext>
   </StrictMode>,
 );
