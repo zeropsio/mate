@@ -3,6 +3,7 @@ import { expect, it } from "vite-plus/test";
 import { composerStandingStates } from "./__fixtures__/mateStanding.ts";
 import {
   changeStandingLine,
+  changeStandingWords,
   changeWaitsOnViewer,
   mateStandingRows,
   mateStandingStrip,
@@ -19,6 +20,35 @@ const reader = {
   person: () => undefined,
   clock: (iso: string) => iso.slice(11, 16),
 };
+
+// witness: packages/client-runtime/src/zerops/mateNextStep.ts | stopped: authorId == null ? "It was stopped." : `${authorSubject} stopped it.`, → stopped: "You stopped it.",
+it("ZV+18: A Draft names the person who can Accept it or who stopped it for each reader; breaks: a colleague is told they stopped the author's Draft", () => {
+  const cases = [
+    [standingLiterals.ready, "dana", "ready", "Accept puts this version on the Preview."],
+    [
+      { ...standingLiterals.ready, asks: false, may: [] },
+      "ada",
+      "ready",
+      "Dana's Accept puts this version on the Preview.",
+    ],
+    [standingLiterals.readyStopped, "dana", "stopped", "You stopped it."],
+    [
+      { ...standingLiterals.readyStopped, asks: false, may: [] },
+      "ada",
+      "stopped",
+      "Dana stopped it.",
+    ],
+  ] as const;
+  for (const [answer, userId, state, sentence] of cases) {
+    const change = { ...answer, authorUserId: "dana" };
+    const words = changeStandingWords(change, standingRow(change), {
+      userId,
+      person: (id) => (id === "dana" ? "Dana" : "Ada"),
+    });
+    expect(words[state]).toBe(sentence);
+    expect(words.draftLabel).toBe("Draft");
+  }
+});
 
 // witness: packages/client-runtime/src/zerops/mateNextStep.ts | row.presses.length > 0 || (row.draft && row.phraseKey !== "unknown") → row.presses.length > 0
 it("ZV+1: A Draft keeps its title and standing for every reader HQ answers, with View and no presses for a colleague; breaks: a colleague loses the Draft or can accept it", () => {

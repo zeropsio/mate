@@ -30,7 +30,7 @@ export function ZeropsGitChangeRow({
       line={
         <span className="flex items-center gap-1.5">
           <span>{line}</span>
-          <span>· {changeKindTag(pull)}</span>
+          <span>· {standing?.draftLabel ?? changeKindTag(pull)}</span>
           {standing?.words === undefined ? null : (
             <>
               <Dot tone={STATUS_BADGE_TONE[changeLineTone(standing)]} />

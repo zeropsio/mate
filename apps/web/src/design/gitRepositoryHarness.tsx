@@ -7,7 +7,10 @@ import {
   type CodeStanding,
 } from "@t3tools/client-runtime/zerops";
 import type { GitHomeAbout } from "@t3tools/shared/hqGitBrowse/home";
-import { standingLiterals } from "@t3tools/client-runtime/zerops/standingLiterals";
+import {
+  readyDraftReader,
+  standingLiterals,
+} from "@t3tools/client-runtime/zerops/standingLiterals";
 import type { GitTreeEntry } from "@t3tools/shared/hqGitBrowse/tree";
 import { BookOpenIcon, ChevronDownIcon, GitBranchIcon } from "lucide-react";
 import { GitHubIcon } from "~/components/Icons";
@@ -83,7 +86,7 @@ const apps = gitOverview({
         baseBranch: "main",
         line: "",
         updatedAt: ago(number),
-        ...standingLiterals.mergeableAuthor,
+        ...(number === 1 ? standingLiterals.mergeableAuthor : readyDraftReader),
       })),
     },
   ],

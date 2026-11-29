@@ -6,6 +6,7 @@ import {
   historyAge,
   askMateLabel,
   changeReviewActions,
+  changeStandingWords,
   previewNotYetWords,
   reviewChangeVersion,
   type ChangeRemark,
@@ -608,11 +609,13 @@ export function ChangeReviewView({
   const actions = changeReviewActions(change, look, props.mateOwnerId);
   const parts = previewBuildParts(change.previewBuild);
   const writes = actions.flatMap((action) => (action.press === "review" ? [] : [action]));
-  const authorName = change.authorUserId == null ? undefined : nameOf(change.authorUserId);
-  const isAuthor = change.authorUserId != null && change.authorUserId === props.viewerId;
-  const copy = standingWords(change, look, {
-    authorName,
-    isAuthor,
+  const readerWords = changeStandingWords(change, look.row, {
+    userId: props.viewerId,
+    person: nameOf,
+  });
+  const { authorName, draftFor, isAuthor } = readerWords;
+  const copy = sheetStandingWords(change, look, {
+    readerWords,
     mateName,
     now,
     nameOf,
@@ -621,7 +624,6 @@ export function ChangeReviewView({
     parts,
     delivery: props.delivery,
   });
-  const draftAsks = draftReviewAsk(look, authorName);
   const moved = props.operation?.moved === true;
   const offeredDrop = writes.find((action) => action.press === "drop");
   const drop =
@@ -639,7 +641,7 @@ export function ChangeReviewView({
         {pullRequestName(pr)} on GitHub
       </InlineButton>
     );
-  const label = look.draft ? "Draft" : "Change";
+  const label = look.draft ? (readerWords.draftLabel ?? "Draft") : "Change";
   const fileCount = !readout.filesKnown
     ? undefined
     : `${readout.files.length}${readout.filesCut ? "+" : ""} ${readout.files.length === 1 ? "file" : "files"}`;
@@ -673,9 +675,9 @@ export function ChangeReviewView({
         tone: moved ? "attention" : (copy.tone ?? "quiet"),
         title: moved
           ? `${mateName} changed this since you opened it`
-          : draftAsks === undefined
+          : draftFor === undefined || !look.draft
             ? copy.title
-            : `Draft · only ${draftAsks} is asked`,
+            : `Draft · only ${draftFor} is asked`,
         why: moved
           ? props.operation?.movedPress === undefined || props.operation.movedPress === "accept"
             ? "Nothing was accepted."
@@ -1038,65 +1040,53 @@ function reviewAge(at: string | undefined, now: number): string | undefined {
   return age.endsWith("m") ? `${age.slice(0, -1)} min ago` : `${age} ago`;
 }
 
-export function draftReviewAsk(look: ChangeReviewLook, authorName: string | undefined) {
-  return look.draft &&
-    look.row?.draft &&
-    look.row.phraseKey !== "unknown" &&
-    look.row.presses.length === 0
-    ? (authorName ?? "the author")
-    : undefined;
-}
-
-function standingWords(
+function sheetStandingWords(
   change: HqChange,
   look: ChangeReviewLook,
   {
-    authorName,
     conflictCount,
     delivery,
-    isAuthor,
     mateName,
     mateOwnerId,
     nameOf,
     now,
     parts,
+    readerWords,
   }: {
-    readonly authorName: string | undefined;
     readonly conflictCount: number;
     readonly delivery: ChangeReviewViewProps["delivery"];
-    readonly isAuthor: boolean;
     readonly mateName: string;
     readonly mateOwnerId: string | undefined;
     readonly nameOf: NonNullable<ChangeReviewViewProps["nameOf"]>;
     readonly now: number;
     readonly parts: ReadonlyArray<PreviewBuildPart>;
+    readonly readerWords: ReturnType<typeof changeStandingWords>;
   },
 ): StandingWords {
+  const { authorName, authorInSentence, authorSubject, accept, ready, stopped } = readerWords;
   const key = look.row?.phraseKey;
   const acceptedAt = change.acceptedVersion?.acceptedAt;
   const acceptedTime = acceptedAt === undefined ? undefined : CLOCK.format(new Date(acceptedAt));
   const stepLine = buildSteps(parts);
   const failure = failedParts(parts);
   const failureLine = failure !== "" ? `${failure} ` : "";
-  const readyBody =
-    change.mergeRoute?.via === "github"
-      ? "Accept puts this version on the Preview. If it passes there, it becomes a change and Mate opens its PR on GitHub."
-      : "Accept puts this version on the Preview. If it passes there, it becomes a change.";
   if ((key === "ready" || key === "working") && change.standing?.change?.kind === "newer-work") {
     return {
-      title: "New work since you accepted it",
-      body: `The change still has the version you accepted${acceptedTime === undefined ? "" : ` at ${acceptedTime}`}. ${key === "ready" ? "Accept offers this version instead." : `${mateName} has not described the new work yet.`}`,
+      title: `New work since ${authorInSentence} accepted it`,
+      body: `The change still has the version ${authorInSentence} accepted${acceptedTime === undefined ? "" : ` at ${acceptedTime}`}. ${key === "ready" ? `${accept} offers this version instead.` : `${mateName} has not described the new work yet.`}`,
     };
   }
   switch (key) {
     case "working":
       return { title: "Draft", body: `${mateName} has not described this work yet.` };
     case "ready":
+    case "ready-first-version":
+    case "ready-built-while-working":
     case "ready-after-failure":
     case "ready-could-not-build":
       return {
         title: look.row?.tone === "asks" ? "Draft · only you are asked" : "Draft",
-        body: readyBody,
+        body: `${ready} If it passes there, it becomes a change${change.mergeRoute?.via === "github" ? " and Mate opens its PR on GitHub" : ""}.`,
       };
     case "accepting-building":
       return { title: "On its way to the Preview", body: stepLine, tone: "busy" };
@@ -1121,7 +1111,7 @@ function standingWords(
     case "failed":
       return {
         title: "Did not pass on the Preview",
-        body: `${failureLine}This version did not become a change.${acceptedAt === undefined ? "" : " The change still has the version you accepted before."}`,
+        body: `${failureLine}This version did not become a change.${acceptedAt === undefined ? "" : ` The change still has the version ${authorInSentence} accepted before.`}`,
         tone: "failed",
       };
     case "blocked-not-your-mate": {
@@ -1137,7 +1127,7 @@ function standingWords(
     case "ready-stopped":
       return {
         title: "Stopped",
-        body: "You stopped it. It changed nothing others see. A build that already started may still finish, so the Preview may show part of it.",
+        body: `${stopped} It changed nothing others see. A build that already started may still finish, so the Preview may show part of it.`,
       };
     case "sending-pending":
     case "sending-behind":
@@ -1169,16 +1159,13 @@ function standingWords(
             who +
             (asked === undefined
               ? ""
-              : ` ${isAuthor ? "You" : (authorName ?? "The author")} asked ${asked}${ago === undefined ? "" : ` ${ago}`}.`),
+              : ` ${authorSubject} asked ${asked}${ago === undefined ? "" : ` ${ago}`}.`),
         };
       }
       const changeSide = change.standing?.change;
       const notes = changeSide?.kind === "mergeable" ? changeSide.notes : undefined;
       const at = reviewAge(acceptedAt, now);
-      const accepted =
-        at === undefined
-          ? ""
-          : `${isAuthor ? "You accepted" : authorName === undefined ? "Accepted" : `${authorName} accepted`} this version ${at}. `;
+      const accepted = at === undefined ? "" : `${authorSubject} accepted this version ${at}. `;
       const main = notes?.includes("main moved") ? " Main has changed since this was built." : "";
       const tested =
         change.previewBuild?.state === "passed" &&
@@ -1228,7 +1215,7 @@ function standingWords(
       };
     }
     case "preview-not-yet": {
-      const { title, detail } = previewNotYetWords(mateName);
+      const { title, detail } = previewNotYetWords(mateName, accept);
       return { title, body: detail, tone: look.row?.tone === "asks" ? "asks" : "quiet" };
     }
     case "rebuild-failed":
@@ -1283,8 +1270,8 @@ function standingWords(
     case null:
       if (change.previewBuild?.origin === "rebuild")
         return { title: "On its way to the Preview", body: stepLine, tone: "busy" };
-      return { title: "Change", body: "" };
+      return { title: readerWords.draftLabel ?? "Change", body: "" };
     default:
-      return { title: "Change", body: "" };
+      return { title: readerWords.draftLabel ?? "Change", body: "" };
   }
 }

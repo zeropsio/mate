@@ -332,6 +332,11 @@ export const CHANGE_KIT_STATES: ReadonlyArray<ChangeKitStateEntry> = [
   { id: "B-failed", label: "Preview failed", answer: B.failed },
   { id: "B-not-your-mate", label: "Mate handed over", answer: B.blockedNotYourMate },
   { id: "B-stopped", label: "Stopped", answer: B.readyStopped },
+  {
+    id: "B-stopped-other",
+    label: "Colleague reads a stopped Draft",
+    answer: { ...readyDraftReader, standing: B.readyStopped.standing },
+  },
   { id: "B-sending", label: "Sending to GitHub", answer: B.sendingPending },
   { id: "B-mergeable", label: "Ready to merge", answer: B.mergeableOtherMerger },
   { id: "B-mergeable-other", label: "Waiting for a merge", answer: B.mergeableAuthorMayAsk },
@@ -451,6 +456,7 @@ export function ChangeKitState({ state }: { readonly state: ChangeKitStateEntry 
     id === "B-versions" ||
     id === "B-conversation" ||
     id === "B-draft-other" ||
+    id === "B-stopped-other" ||
     id === "B-conflict-other" ||
     id === "B-newer-work-other" ||
     id === "B-preview-not-yet-colleague" ||
