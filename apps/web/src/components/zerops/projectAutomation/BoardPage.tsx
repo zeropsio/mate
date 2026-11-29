@@ -21,6 +21,7 @@ import { menuTreeAtom } from "~/zerops/menuRows";
 import { useHqAddress, useProjectFlows } from "~/zerops/projectFlows";
 import { useOpenReview } from "~/zerops/review";
 import { useHqAppDetail } from "~/zerops/useHqAppDetail";
+import { useHqAppMateWork } from "~/zerops/useZeropsMateNextStep";
 import { useHqPersonNames } from "~/zerops/useZeropsMateOwners";
 import { useZeropsSession } from "~/zerops/ZeropsSessionProvider";
 import { cn } from "~/lib/utils";
@@ -75,6 +76,7 @@ export function BoardPage({
   const { board, pool, onOpenMate, addMate } = useAppBoard(groupId);
   const view: BoardView = { ...board, selected: task, onPick: (id) => onTask(id) };
   const detail = useHqAppDetail(groupId);
+  const workReports = useHqAppMateWork(groupId);
   const address = useHqAddress();
   const { user, activeOrganization } = useZeropsSession();
   const person = useHqPersonNames(activeOrganization?.id);
@@ -112,13 +114,14 @@ export function BoardPage({
         changeReadFailed: failure !== undefined,
         changes: detail.changes?.map((change) => flowChange(change, address)),
         mates,
+        workReports,
         reader: {
           userId: user?.id,
           person,
           clock: (at) => formatShortTimestamp(at, timestampFormat),
         },
       }),
-    [address, detail.changes, failure, mates, person, timestampFormat, user?.id],
+    [address, detail.changes, failure, mates, person, timestampFormat, user?.id, workReports],
   );
   const production = flow?.environments.find(({ tier }) => tier === "production");
   const stage =

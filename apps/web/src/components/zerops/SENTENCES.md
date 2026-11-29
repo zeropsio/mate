@@ -200,3 +200,4 @@ next: MN216
 - MN213 — The Preview's version names its change's base and the accepted work excluded from it; breaks: the Sites row hides a change the Preview leaves out
 - MN214 — The application's menu count equals the overview's Waiting on you for the same reader across Mates
 - MN215 — An open Draft takes the same Mate line for a colleague without asking them
+- MN+19 — The author and a colleague each count reported inventory beside the same Draft without adding to the pill or the open-change counts; breaks: the overview draws an inventory bead and undercounts drafts

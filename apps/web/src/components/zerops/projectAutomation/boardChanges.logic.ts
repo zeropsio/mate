@@ -1,5 +1,7 @@
 import {
   flowStandingLine,
+  mateWorkLine,
+  mateWorkRows,
   mostUrgentStanding,
   type ChangeStandingLine,
   type FlowPullRequest,
@@ -7,10 +9,12 @@ import {
 } from "@t3tools/client-runtime/zerops";
 
 import type { MateTintId } from "@t3tools/shared/brand";
+import type { HqMateWork } from "@t3tools/shared/hqStream";
 
 import { changeRowLine } from "../system/ChangeRow.logic";
 import {
   lineChangeKey,
+  type LineBead,
   type LineSegment,
   type LineStation,
   type LineWord,
@@ -54,6 +58,9 @@ export function overviewSections<
   readonly mates: ReadonlyArray<Mate> | undefined;
   readonly reader: Omit<StandingReader, "mateName">;
   readonly changeReadFailed?: boolean;
+  readonly workReports?:
+    | Readonly<Record<string, { readonly work: HqMateWork; readonly linked: boolean }>>
+    | undefined;
 }) {
   const mateNames = new Map(input.mates?.map(({ projectId, name }) => [projectId, name]));
   const read = (input.changes ?? []).flatMap((pull) => {
@@ -136,20 +143,36 @@ export function overviewSections<
       standing: mostUrgentStanding(activeByMate.get(mate.projectId) ?? [], quiet),
     };
   });
+  const trackKnown = complete && (!input.changeReadFailed || beads.length > 0);
+  const reports = trackKnown ? Object.entries(input.workReports ?? {}) : [];
+  const changesByMate =
+    reports.length > 0 ? Map.groupBy(input.changes ?? [], (pull) => pull.mateProjectId) : undefined;
+  const inventory = reports.map(([projectId, { work, linked }]) => ({
+    projectId,
+    rows: mateWorkRows(
+      work,
+      (changesByMate?.get(projectId) ?? []).map(({ repository, title, branch }) => ({
+        repo: repository,
+        title,
+        branch,
+      })),
+      linked,
+    ),
+  }));
   return {
     waiting: { count: waiting.length, rows: waiting },
-    track:
-      complete && (!input.changeReadFailed || beads.length > 0)
-        ? {
-            open: openCount,
-            waits: waitsCount,
-            stuck: stuckCount,
-            drafts: draftCount,
-            beads: beads
-              .reverse()
-              .sort((left, right) => beadOrder[left.kind] - beadOrder[right.kind]),
-          }
-        : undefined,
+    track: trackKnown
+      ? {
+          open: openCount,
+          waits: waitsCount,
+          stuck: stuckCount,
+          drafts: draftCount,
+          inventory,
+          beads: beads
+            .reverse()
+            .sort((left, right) => beadOrder[left.kind] - beadOrder[right.kind]),
+        }
+      : undefined,
     inReview: { count: inReview.length, rows: inReview },
     mates: mates === undefined ? undefined : { count: mates.length, rows: mates },
   };
@@ -173,6 +196,7 @@ export function boardChangesLine(
     { kind: "mates", name: "Mates' work", node: "solid" },
     { kind: "main", name: "main", node: "solid" },
   ];
+  const inventory = track?.inventory ?? [];
   const counts: LineWord[] = [];
   if (track !== undefined) {
     if (track.open > 0) counts.push({ text: `${track.open} open` });
@@ -182,8 +206,8 @@ export function boardChangesLine(
         tone: "info",
       });
     if (track.stuck > 0) counts.push({ text: `${track.stuck} stuck`, tone: "warning" });
-    if (track.drafts > 0)
-      counts.push({ text: `${track.drafts} ${track.drafts === 1 ? "draft" : "drafts"}` });
+    const drafts = track.drafts + inventory.reduce((total, { rows }) => total + rows.beads, 0);
+    if (drafts > 0) counts.push({ text: `${drafts} ${drafts === 1 ? "draft" : "drafts"}` });
   }
   const caption = counts.flatMap((word, index) => (index === 0 ? [word] : [{ text: " · " }, word]));
   if (track !== undefined && counts.length === 0)
@@ -192,18 +216,34 @@ export function boardChangesLine(
     {
       key: "work",
       track: "solid",
-      beads: (track?.beads ?? []).map(({ key, kind, pull, words }) => {
-        const mate = mateOf(pull.mateProjectId);
-        const mark = kind === "solid" ? undefined : kind === "draft" ? "work" : kind;
-        return {
-          key,
-          tint: mate?.tint,
-          mark,
-          title: pull.title,
-          line: words === undefined ? (mate?.name ?? "") : changeRowLine(mate?.name, words),
-          pull,
-        };
-      }),
+      beads: [
+        ...inventory.flatMap(({ projectId, rows }) => {
+          const mate = mateOf(projectId);
+          return rows.notDraftYet.map<LineBead>((row) => {
+            const { title, detail } = mateWorkLine(row, mate?.name ?? "Mate");
+            return {
+              key: `work:${projectId}:${row.key}`,
+              tint: mate?.tint,
+              mark: "work",
+              title,
+              line: detail,
+              pull: undefined,
+            };
+          });
+        }),
+        ...(track?.beads ?? []).map<LineBead>(({ key, kind, pull, words }) => {
+          const mate = mateOf(pull.mateProjectId);
+          const mark = kind === "solid" ? undefined : kind === "draft" ? "work" : kind;
+          return {
+            key,
+            tint: mate?.tint,
+            mark,
+            title: pull.title,
+            line: words === undefined ? (mate?.name ?? "") : changeRowLine(mate?.name, words),
+            pull,
+          };
+        }),
+      ],
       more: 0,
       caption,
       short: counts.slice(0, 1),

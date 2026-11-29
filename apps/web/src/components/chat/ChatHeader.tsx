@@ -313,7 +313,11 @@ export const ChatHeader = memo(function ChatHeader({
   const headerSites = useProjectSitesOfGroup(
     projectPage?.kind === "page" ? projectPage.groupId : undefined,
   );
-  const { groupId: reviewGroupId, rows: standingRows } = useZeropsMateStanding(mate);
+  const {
+    groupId: reviewGroupId,
+    rows: standingRows,
+    inventory,
+  } = useZeropsMateStanding(mate, "pill");
   const headerReview = mate === undefined ? undefined : mateHeaderReview(standingRows, mate.name);
   const headerRelease = useProjectReviewOf(
     mate?.chief === true ? undefined : mate?.projectId,
@@ -698,6 +702,7 @@ export const ChatHeader = memo(function ChatHeader({
                 ) : (
                   <HeaderReviewDoor
                     groupId={reviewGroupId}
+                    inventory={inventory}
                     release={headerRelease}
                     review={headerReview}
                   />

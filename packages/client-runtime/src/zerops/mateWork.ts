@@ -3,6 +3,7 @@ import type { HqMateWork } from "@t3tools/shared/hqStream";
 import { mateStandingRows, type MateStandingLine, type StandingReader } from "./mateNextStep.ts";
 import { isBrowsableUrl } from "./mateParts.ts";
 import type { MateFlowChange } from "./projectFlow.ts";
+import { standingRow } from "./standingTable.ts";
 
 type WorkLine = HqMateWork["lines"][number];
 type WorkChange = Pick<MateFlowChange, "repo" | "title"> & { readonly branch?: string | undefined };
@@ -128,8 +129,9 @@ export function mateWorkStandingRows(
   const rows = mateStandingRows(changes, reader);
   if (work.writersByChange.size === 0) return rows;
   const working = changes.flatMap((change): ReadonlyArray<MateStandingLine> => {
+    if (change.heldBy !== undefined) return [];
     const writers = work.writersByChange.get(change.repo)?.get(change.number);
-    if (change.standing?.draft?.kind !== "working" || writers === undefined) return [];
+    if (writers === undefined || standingRow(change)?.phraseKey !== "working") return [];
     const { crewmates } = writers;
     const words =
       crewmates === 0
@@ -157,7 +159,10 @@ export function mateWorkStandingRows(
         : row,
     ),
     ...working,
-  ];
+  ].sort(
+    (left, right) =>
+      Number(right.asks) - Number(left.asks) || Number(right.busy) - Number(left.busy),
+  );
 }
 
 /** The same inventory line in the pill and in a bead's detail. */

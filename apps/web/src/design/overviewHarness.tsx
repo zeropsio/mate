@@ -27,6 +27,7 @@ import {
 import { mateParts } from "@t3tools/client-runtime/zerops/mateParts";
 import {
   cutoverChangeLiterals,
+  mateWorkLiterals,
   navigationStandingLiteral,
   overviewStandingLiterals as boardLiteral,
   readyDraftReader,
@@ -1457,6 +1458,7 @@ interface BoardState {
   readonly userId: string;
   readonly changes: ReadonlyArray<HqChange>;
   readonly stage?: string;
+  readonly workReports?: Parameters<typeof overviewSections>[0]["workReports"];
 }
 
 const boardStates: Readonly<Record<string, BoardState>> = {
@@ -1468,7 +1470,11 @@ const boardStates: Readonly<Record<string, BoardState>> = {
   "O-empty": { userId: "lee", changes: boardLiteral.empty },
   "O-stage": { userId: "dana", changes: boardLiteral.readers.author, stage: "Stage" },
   "O-legend": { userId: "dana", changes: boardLiteral.legend },
-  "O-author": { userId: "dana", changes: boardLiteral.author },
+  "O-author": {
+    userId: "dana",
+    changes: boardLiteral.author,
+    workReports: { wren: { work: mateWorkLiterals.footer, linked: true } },
+  },
   "O-colleague": { userId: "lee", changes: boardLiteral.colleague },
 };
 
@@ -1499,6 +1505,7 @@ function BoardChangesFixture({
       ? undefined
       : state.changes.map((change) => flowChange(change, "https://hq.example")),
     mates,
+    workReports: state.workReports,
     reader: { userId, person, clock: (at) => at },
   });
   const trail = usePageTrail({

@@ -1,19 +1,33 @@
-import { flowChange } from "@t3tools/client-runtime/zerops";
-import { overviewStandingLiterals as literals } from "@t3tools/client-runtime/zerops/standingLiterals";
+import { flowChange, mateStandingRows } from "@t3tools/client-runtime/zerops";
+import {
+  mateWorkLiterals,
+  overviewStandingLiterals as literals,
+} from "@t3tools/client-runtime/zerops/standingLiterals";
 import type { HqChange } from "@t3tools/shared/hqChanges";
 import type { HqAppTask } from "@t3tools/shared/hqIntake";
 import { expect, it } from "vite-plus/test";
 
-import { boardTaskList, overviewSections } from "./projectAutomation/boardChanges.logic";
+import { mateHeaderReview } from "./SidebarProjectReview.logic";
+import {
+  boardChangesLine,
+  boardTaskList,
+  overviewSections,
+} from "./projectAutomation/boardChanges.logic";
 import type { BoardView } from "./projectAutomation/boardView";
 import { boardOf } from "./projectAutomation/taskBoard.logic";
 
 const { mates } = literals;
-const read = (changes: ReadonlyArray<HqChange> | undefined, userId = "dana", failed = false) =>
+const read = (
+  changes: ReadonlyArray<HqChange> | undefined,
+  userId = "dana",
+  failed = false,
+  workReports?: Parameters<typeof overviewSections>[0]["workReports"],
+) =>
   overviewSections({
     changeReadFailed: failed,
     changes: changes?.map((change) => flowChange(change, "https://hq.example")),
     mates,
+    workReports,
     reader: { userId, person: () => undefined, clock: (at) => at },
   });
 const numbers = (rows: ReturnType<typeof read>["waiting"]["rows"]) =>
@@ -218,4 +232,45 @@ it("MN211: A shared Draft is counted for each reader and offers View to a collea
     quiet: false,
     standing: { key: "ready", count: 1 },
   });
+});
+
+// witness: apps/web/src/components/zerops/projectAutomation/boardChanges.logic.ts | const drafts = track.drafts + inventory.reduce((total, { rows }) => total + rows.beads, 0); → const drafts = track.drafts;
+it("MN+19: The author and a colleague each count reported inventory beside the same Draft without adding to the pill or the open-change counts; breaks: the overview draws an inventory bead and undercounts drafts", () => {
+  const workReports = { wren: { work: mateWorkLiterals.footer, linked: true } };
+  const segment = (track: ReturnType<typeof read>["track"]) =>
+    boardChangesLine(track, undefined, (id) => {
+      const mate = mates.find(({ projectId }) => projectId === id);
+      return mate === undefined ? undefined : { name: mate.name, tint: "sky" };
+    }).segments[0];
+  const cases = [
+    { changes: literals.author, userId: "dana", waits: 1, mark: "waits" },
+    { changes: literals.colleague, userId: "lee", waits: 0, mark: undefined },
+  ];
+  for (const { changes, userId, waits, mark } of cases) {
+    const [draft, accepted] = changes;
+    const { track } = read(changes, userId, false, workReports);
+    const line = segment(track);
+    expect(track).toMatchObject({ open: 1, waits, stuck: 0, drafts: 1 });
+    expect(line?.beads.map((bead) => [bead.mark, bead.pull?.number])).toEqual([
+      ["work", undefined],
+      ["work", draft.number],
+      [mark, accepted.number],
+    ]);
+    expect(Number.parseInt(line?.caption.at(-1)?.text ?? "", 10)).toBe(2);
+  }
+
+  const empty = segment(read([]).track);
+  expect(empty?.beads).toEqual([]);
+  expect(empty?.caption).toHaveLength(1);
+  expect(Number.parseInt(empty?.caption[0]?.text ?? "", 10)).toBeNaN();
+
+  const reader = { mateName: "Wren", person: () => undefined, clock: (at: string) => at };
+  const { twoBranchChanges, listChanges } = mateWorkLiterals;
+  const rows = mateStandingRows([...twoBranchChanges, listChanges[1]], reader);
+  const pill = mateHeaderReview(rows, reader.mateName);
+  expect(pill?.rows.map(({ number, button }) => [number, button])).toEqual([
+    [twoBranchChanges[0].number, "Review"],
+    [listChanges[1].number, "View"],
+  ]);
+  expect(pill).toMatchObject({ word: "Review", count: undefined });
 });

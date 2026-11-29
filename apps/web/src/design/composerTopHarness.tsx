@@ -4,7 +4,12 @@
  * more"), and what it asks: an approval, a question and a vault value.
  * The individual HQ states use `?state=` on `/design-composer-top.html`.
  */
-import { type MateStandingStrip } from "@t3tools/client-runtime/zerops";
+import {
+  mateStandingStrip,
+  mateWorkRows,
+  mateWorkStandingRows,
+  type MateStandingStrip,
+} from "@t3tools/client-runtime/zerops";
 import {
   composerStandingStates,
   standingFixture,
@@ -218,7 +223,7 @@ function Composer({
 
 function Harness() {
   const twoBranches = ONLY_STATE === "S-two-branches";
-  const scenario = twoBranches
+  const scenario: Parameters<typeof standingFixture>[0] | undefined = twoBranches
     ? { label: "Two branches", changes: mateWorkLiterals.twoBranchChanges }
     : ONLY_STATE === null
       ? undefined
@@ -229,6 +234,16 @@ function Harness() {
       scenario.viewerUserId === undefined
         ? undefined
         : colleagueMateReadOnly({ mateName, ownerName });
+    const shown = twoBranches
+      ? mateStandingStrip(
+          mateWorkStandingRows(
+            mateWorkLiterals.twoBranchChanges,
+            { mateName, person: () => undefined, clock: (at) => at.slice(11, 16) },
+            mateWorkRows(mateWorkLiterals.twoBranches, mateWorkLiterals.twoBranchChanges, true),
+          ),
+          mateName,
+        )
+      : strip;
     return (
       <TooltipProvider>
         <div
@@ -246,7 +261,7 @@ function Harness() {
             name={scenario.label}
             readOnly={readOnly}
             state={ONLY_STATE ?? ""}
-            top={fixtureStrip(strip)}
+            top={fixtureStrip(shown)}
           />
         </div>
       </TooltipProvider>

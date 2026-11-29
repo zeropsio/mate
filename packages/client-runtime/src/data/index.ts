@@ -13,6 +13,7 @@ export {
 export { makeMateAttentionWire } from "./adapters/mateAttention.ts";
 export { makeHqWire } from "./adapters/hqWire.ts";
 export {
+  hqAppMateWork,
   hqEnvironmentOffers,
   hqNavigation,
   hqNavigationAnswered,

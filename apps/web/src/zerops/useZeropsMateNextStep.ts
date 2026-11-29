@@ -1,6 +1,16 @@
 import { useAtomValue } from "@effect/atom-react";
-import { accountReadsAtom, shownHqAppChangesAtom } from "@t3tools/client-runtime/data";
-import { mateStandingRows, type MateStandingLine } from "@t3tools/client-runtime/zerops";
+import {
+  accountReadsAtom,
+  hqAppMateWork,
+  shownHqAppChangesAtom,
+} from "@t3tools/client-runtime/data";
+import {
+  mateStandingRows,
+  mateWorkRows,
+  mateWorkStandingRows,
+  type MateStandingLine,
+  type StandingReader,
+} from "@t3tools/client-runtime/zerops";
 import { flowMateChanges } from "@t3tools/client-runtime/zerops/projectFlow";
 import { Atom } from "effect/reactivity";
 import { useMemo } from "react";
@@ -13,10 +23,28 @@ import { useZeropsSessionOptional } from "./sessionContext";
 import { useHqAppDetails } from "./useHqAppDetail";
 import { useHqPersonNames, useHqProjectPerson } from "./useZeropsMateOwners";
 
+const NO_REPORTS: ReturnType<typeof hqAppMateWork.derive> = {};
 const NO_ROWS: ReadonlyArray<MateStandingLine> = [];
 
+/** Read the reports already delivered on the application's placements. */
+export function useHqAppMateWork(groupId: string | undefined) {
+  const reports = useMemo(
+    () =>
+      Atom.make((get) => {
+        const account = get(accountReadsAtom);
+        if (groupId === undefined || account?.orgId == null) return NO_REPORTS;
+        return get(account.data.project(hqAppMateWork, { orgId: account.orgId, appId: groupId }));
+      }),
+    [groupId],
+  );
+  return useAtomValue(reports);
+}
+
 /** The chat's two doors read one Mate's admitted rows from the mounted account. */
-export function useZeropsMateStanding(mate: ZeropsMateIdentity | undefined) {
+export function useZeropsMateStanding(
+  mate: ZeropsMateIdentity | undefined,
+  surface: "strip" | "pill" = "strip",
+) {
   const session = useZeropsSessionOptional();
   const userId = session?.user?.id;
   const account = useAccountDataOptional();
@@ -45,6 +73,7 @@ export function useZeropsMateStanding(mate: ZeropsMateIdentity | undefined) {
     [groupId, data, orgId],
   );
   const changes = useAtomValue(changesAtom);
+  const report = useHqAppMateWork(groupId)[projectId ?? ""];
   const appIds = useMemo(() => (groupId === undefined ? [] : [groupId]), [groupId]);
   const detail = useHqAppDetails(appIds)[groupId ?? ""]?.changes;
   const owner = useHqProjectPerson(projectId ?? "")?.owner;
@@ -52,18 +81,52 @@ export function useZeropsMateStanding(mate: ZeropsMateIdentity | undefined) {
   const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
   const mateName = mate?.name;
   const ownerName = owner?.called;
-  const rows = useMemo(() => {
-    if (changes === undefined || projectId === undefined || mateName === undefined) return NO_ROWS;
-    return mateStandingRows(flowMateChanges(changes, projectId, detail), {
+  const { rows, inventory } = useMemo(() => {
+    if (projectId === undefined || mateName === undefined)
+      return { rows: NO_ROWS, inventory: undefined };
+    const clock = (iso: string) => formatShortTimestamp(iso, timestampFormat);
+    const reader: StandingReader = {
       mateName,
       ownerName,
       userId,
       person,
-      clock: (iso) => formatShortTimestamp(iso, timestampFormat),
+      clock,
       relatedChange: (repo, number) =>
         detail?.find((change) => change.repo === repo && change.number === number) ??
-        changes.find((change) => change.repo === repo && change.number === number),
-    });
-  }, [changes, detail, mateName, ownerName, person, projectId, timestampFormat, userId]);
-  return { groupId, orgId, rows };
+        changes?.find((change) => change.repo === repo && change.number === number),
+    };
+    const mateChanges = flowMateChanges(changes, projectId, detail);
+    const work = mateWorkRows(
+      report?.work,
+      detail?.filter((change) => change.mateProjectId === projectId) ?? mateChanges,
+      report?.linked === true,
+    );
+    return {
+      rows:
+        surface === "pill"
+          ? mateStandingRows(mateChanges, reader)
+          : mateWorkStandingRows(mateChanges, reader, work),
+      inventory:
+        surface === "pill" && work.notDraftYet.length > 0
+          ? {
+              rows: work.notDraftYet,
+              mateName,
+              lastSeen: work.lastSeen === null ? null : clock(work.lastSeen),
+            }
+          : undefined,
+    };
+  }, [
+    changes,
+    detail,
+    mateName,
+    ownerName,
+    person,
+    projectId,
+    report?.work,
+    report?.linked,
+    surface,
+    timestampFormat,
+    userId,
+  ]);
+  return { groupId, orgId, rows, inventory };
 }

@@ -6,7 +6,14 @@
  * The tags sit inside the row but never inside its button: a press, a pointer down or a key on
  * them (or in their popover, which React bubbles through them) never reaches the row.
  */
-import { GitMergeIcon, GitPullRequestIcon, RocketIcon, UsersIcon } from "lucide-react";
+import { mateWorkLine, type MateWorkRows } from "@t3tools/client-runtime/zerops";
+import {
+  ArrowUpRightIcon,
+  GitMergeIcon,
+  GitPullRequestIcon,
+  RocketIcon,
+  UsersIcon,
+} from "lucide-react";
 import {
   useEffect,
   useId,
@@ -24,10 +31,10 @@ import { usePutLiveStanding } from "~/zerops/putLive";
 import { putLiveMark } from "~/zerops/putLive.logic";
 import { useOpenReview } from "~/zerops/review";
 import { Badge } from "../ui/badge";
-import { Button } from "../ui/button";
+import { Button, InlineButton } from "../ui/button";
 import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
 import { Row } from "../ui/row";
-import { SectionHeader } from "../ui/section";
+import { Section, SectionHeader } from "../ui/section";
 import { Spinner } from "../ui/spinner";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { cn } from "~/lib/utils";
@@ -229,10 +236,12 @@ export function HeaderReviewDoor({
   groupId,
   review,
   release,
+  inventory,
 }: {
   readonly groupId: string;
   readonly review: MateHeaderReview | undefined;
   readonly release?: ReleaseWaiting | undefined;
+  readonly inventory?: HeaderInventory | undefined;
 }): ReactNode {
   if (review === undefined && release === undefined) return null;
   const quiet = (review?.quiet ?? true) && (release === undefined || release.quiet === true);
@@ -244,7 +253,9 @@ export function HeaderReviewDoor({
         onKeyDown={stopKeys}
         onPointerDown={stopPress}
       >
-        {review === undefined ? null : <MateReviewTag groupId={groupId} review={review} />}
+        {review === undefined ? null : (
+          <MateReviewTag groupId={groupId} inventory={inventory} review={review} />
+        )}
         {release === undefined ? null : (
           <ReleaseTag groupId={groupId} phase="rest" release={release} />
         )}
@@ -253,12 +264,54 @@ export function HeaderReviewDoor({
   );
 }
 
+interface HeaderInventory {
+  readonly rows: MateWorkRows["notDraftYet"];
+  readonly mateName: string;
+  readonly lastSeen: string | null;
+}
+
+function InventoryList({ rows, mateName, lastSeen }: HeaderInventory) {
+  return (
+    <div className="mt-2 border-rule border-t pt-2" data-mate-work-list="">
+      <Section
+        aria-label="Not a draft yet"
+        level={3}
+        line={lastSeen === null ? undefined : `last seen ${lastSeen} · ${mateName} is offline`}
+        size="panel"
+        title="Not a draft yet"
+      >
+        <ul className="grid gap-y-1">
+          {rows.map((row) => {
+            const { title, detail } = mateWorkLine(row, mateName);
+            return (
+              <li className="min-w-0 wrap-anywhere text-line text-muted-foreground" key={row.key}>
+                {row.address === undefined ? (
+                  <span className="text-foreground">{title}</span>
+                ) : (
+                  <InlineButton render={<a href={row.address} rel="noreferrer" target="_blank" />}>
+                    {title}
+                    <ArrowUpRightIcon aria-hidden />
+                  </InlineButton>
+                )}
+                {" · "}
+                {detail}
+              </li>
+            );
+          })}
+        </ul>
+      </Section>
+    </div>
+  );
+}
+
 function MateReviewTag({
   groupId,
   review,
+  inventory,
 }: {
   readonly groupId: string;
   readonly review: MateHeaderReview;
+  readonly inventory: HeaderInventory | undefined;
 }) {
   const openReview = useOpenReview();
   const [open, setOpen] = useState(false);
@@ -271,8 +324,8 @@ function MateReviewTag({
     number: row.number,
   });
   const [first] = review.rows;
-  const several = review.rows.length > 1;
-  if (open && !several) setOpen(false);
+  const hasList = review.rows.length > 1 || inventory !== undefined;
+  if (open && !hasList) setOpen(false);
   const press = (
     <Button
       aria-label={review.label}
@@ -282,7 +335,7 @@ function MateReviewTag({
       data-zerops-changes={review.rows.map(changeRowKey).join(" ")}
       data-zerops-surface="sidebar-project-review"
       onClick={
-        several || first === undefined
+        hasList || first === undefined
           ? undefined
           : (event) => openReview(target(first), { from: event.currentTarget })
       }
@@ -294,7 +347,7 @@ function MateReviewTag({
       </span>
     </Button>
   );
-  if (!several) return press;
+  if (!hasList) return press;
   return (
     <Popover
       open={open}
@@ -321,6 +374,7 @@ function MateReviewTag({
             openReview(target(row), { from: button.current ?? from });
           }}
         />
+        {inventory === undefined ? null : <InventoryList {...inventory} />}
       </PopoverPopup>
     </Popover>
   );

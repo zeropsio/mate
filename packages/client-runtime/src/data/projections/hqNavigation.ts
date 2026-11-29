@@ -9,7 +9,7 @@
  * @module data/projections/hqNavigation
  */
 import { HQ_OFFER_SET_UP_MATE, type HqOffers } from "@t3tools/shared/hqOffers";
-import type { HqNavigationEnvironment } from "@t3tools/shared/hqStream";
+import type { HqMateWork, HqNavigationEnvironment } from "@t3tools/shared/hqStream";
 import {
   applicationOffers,
   environmentOffers,
@@ -49,6 +49,7 @@ import {
 import { scopeFreshness, scopeSlow } from "./freshness.ts";
 import type { ScopeFreshness } from "../../zerops/scopeFreshness.ts";
 import { hqLinkOf, type HqLink } from "./hqLink.ts";
+import { hqMateLink } from "./hqMates.ts";
 import type { RosterRead } from "./projects.ts";
 
 export type HqNavigationPeople = Readonly<
@@ -92,6 +93,31 @@ export const hqNavigation = {
   derive: (read, orgId) => navigationOf(read, orgId, true),
   equals: sameValue,
 } satisfies Projection<string, HqDeliveryNavigationRead>;
+
+/** Work reports on the application's visible placements, with HQ's word on each Mate's link. */
+export const hqAppMateWork: Projection<
+  { readonly orgId: string; readonly appId: string },
+  Readonly<Record<string, { readonly work: HqMateWork; readonly linked: boolean }>>
+> = {
+  name: "hqAppMateWork",
+  keyOf: ({ orgId, appId }) => `${orgId}/${appId}`,
+  derive: (read, { orgId, appId }) => {
+    const app = read.fact("hqApp", appId);
+    if (app.kind !== "known") return {};
+    const projects = new Set(app.value.projectIds);
+    return Object.fromEntries(
+      listed(read, "placement", placementsScope(orgId)).flatMap(({ id, value }) => {
+        if (app.value.projectIds === undefined ? value.appId !== appId : !projects.has(id))
+          return [];
+        const work = value.mate?.work;
+        if (work === undefined) return [];
+        const linked = hqMateLink.derive(read, { orgId, projectId: id }) === "live";
+        return [[id, { work, linked }]];
+      }),
+    );
+  },
+  equals: sameValue,
+};
 
 /**
  * What the person may do with one of an application's environments: a Zerops one as the structure
