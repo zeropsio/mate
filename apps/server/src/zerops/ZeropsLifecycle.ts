@@ -582,7 +582,12 @@ export const make = (options: ZeropsLifecycleOptions) =>
                 readChanged,
                 renewed,
                 checkpoint,
-                owner === undefined ? undefined : threadId,
+                owner === undefined
+                  ? undefined
+                  : {
+                      conversation: threadId,
+                      ...(event.turnId === undefined ? {} : { providerTurnId: event.turnId }),
+                    },
               );
         }),
       );
@@ -596,7 +601,8 @@ export const make = (options: ZeropsLifecycleOptions) =>
           (facts.held === undefined &&
             facts.released.length === 0 &&
             facts.renewed.length === 0 &&
-            facts.acquired === undefined)
+            facts.acquired === undefined &&
+            facts.reused === undefined)
         ) {
           return;
         }
@@ -606,9 +612,11 @@ export const make = (options: ZeropsLifecycleOptions) =>
         const changes = leaseChangesFor(facts, bindings);
         for (const { conversation, change } of changes) {
           const key =
-            change._tag === "BindLease"
-              ? `lease:${source}:bind:${change.lease.alias}`
-              : `lease:${source}:unbind:${conversation}`;
+            change._tag === "LeaseReused"
+              ? `lease:${source}:reused`
+              : change._tag === "BindLease"
+                ? `lease:${source}:bind:${change.lease.alias}`
+                : `lease:${source}:unbind:${conversation}`;
           yield* (options.recordLease?.(conversation, change, key) ?? Effect.void).pipe(
             Effect.catchCause((cause) =>
               Effect.logWarning("Could not record a Zerops lease change", {

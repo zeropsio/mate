@@ -218,6 +218,7 @@ const withConversations = <A, E>(
         })),
         recordLease: (conversation, change: LeaseChange) =>
           Ref.update(records, (all) => {
+            if (change._tag === "LeaseReused") return all;
             const held = all[conversation] ?? [];
             const kept =
               change._tag === "BindLease"

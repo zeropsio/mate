@@ -8,6 +8,9 @@ import {
   effectId as deriveEffectId,
   type CommandResult,
   type EffectId,
+  type ItemActor,
+  type ItemBody,
+  ItemId,
   type Principal,
   type RejectionReason,
   type RunId,
@@ -79,6 +82,12 @@ export class StepBuilder {
     const [event] = stampEvents(this.state.headSeq, this.envelope, [draft], this.now);
     this.events.push(draft);
     this.state = evolve(this.state, event!);
+  }
+
+  recordClosedItem(body: ItemBody, runId: RunId | null, by: ItemActor = ENGINE_ACTOR): void {
+    const itemId = ItemId.make(`${this.state.conversationId}/b/${this.state.headSeq + 1}`);
+    this.emit({ _tag: "ItemOpened", runId, itemId, key: null, by, body });
+    this.emit({ _tag: "ItemClosed", runId, itemId, body });
   }
 
   effect(

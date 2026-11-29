@@ -26,7 +26,7 @@ import {
   markStarted,
   recordLoose,
 } from "./decide.runs.ts";
-import { leaseReleaseSettled } from "./decide.lease.ts";
+import { leaseReleaseSettled, leaseTaskSettled } from "./decide.lease.ts";
 
 /** What a `session.open` effect settles with. */
 export interface SessionOpenedValue {
@@ -64,13 +64,9 @@ export const effectSettled = (b: StepBuilder, id: EffectId, outcome: EffectOutco
   const closing = b.state.closing?.effectId === id ? b.state.closing : null;
   b.emit({ _tag: "EffectOutcomeRecorded", effectId: id, kind: effect.kind, outcome });
   if (effect.kind === "lease.release") return leaseReleaseSettled(b, outcome);
+  if (effect.kind === "lease.task") return leaseTaskSettled(b, effect.runId, outcome);
   // The receipt is its outcome, recorded above. Nothing in the conversation waits on it.
-  if (
-    effect.kind === "lease.task" ||
-    effect.kind === "task.started" ||
-    effect.kind === "run-version.stop-origin"
-  )
-    return;
+  if (effect.kind === "task.started" || effect.kind === "run-version.stop-origin") return;
   const failure =
     outcome.kind === "ok"
       ? null

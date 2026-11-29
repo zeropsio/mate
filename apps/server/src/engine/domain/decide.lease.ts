@@ -10,17 +10,50 @@ import {
   type EffectOutcome,
   LeaseAlias,
   LeaseReleaseResult,
+  LeaseTaskRefusal,
+  type RunId,
   TrimmedNonEmptyString,
 } from "@t3tools/contracts";
 
 import type { Command } from "./command.ts";
-import type { StepBuilder } from "./decide.step.ts";
-import { taskUnderWay } from "./decide.taskChange.ts";
-import { workingLease } from "./state.ts";
+import { isLive, type StepBuilder } from "./decide.step.ts";
+import { activeRun, workingLease, type ConversationState, type RunRecord } from "./state.ts";
+
+/** A named acquire can finish after another run has started. */
+const acquiringRun = (state: ConversationState, providerTurnId: string | undefined) => {
+  if (providerTurnId !== undefined) {
+    return Object.values(state.runs).findLast((run) => run.providerTurnId === providerTurnId);
+  }
+  const run = activeRun(state);
+  return run !== undefined && isLive(run) ? run : undefined;
+};
+
+const recordChangeRefusal = (b: StepBuilder, runId: RunId | null, reason: string) => {
+  b.recordClosedItem({ kind: "marker", marker: { kind: "change.refused", reason } }, runId);
+};
+
+const refuseOtherTask = (
+  b: StepBuilder,
+  run: RunRecord | undefined,
+  heldTasks: ReadonlyArray<string> | undefined,
+): boolean => {
+  if (run === undefined || run.taskId === null) return false;
+  const other = heldTasks?.find((taskId) => taskId !== run.taskId);
+  if (other === undefined) return false;
+  recordChangeRefusal(b, run.id, `This work went onto the branch of task ${other}.`);
+  return true;
+};
+
+export const reuseLease = (
+  b: StepBuilder,
+  command: Extract<Command, { readonly _tag: "LeaseReused" }>,
+): void => {
+  refuseOtherTask(b, acquiringRun(b.state, command.providerTurnId), command.heldTasks);
+};
 
 /**
  * A lease binds the conversation with its task: the one it carries over from its group's lease
- * that ended (`task`), else the task of the run under way, which acquired it. A lease already
+ * that ended (`task`), else the task of the run that acquired it. A lease already
  * bound under its alias binds nothing again.
  */
 export const bindLease = (
@@ -28,14 +61,23 @@ export const bindLease = (
   command: Extract<Command, { readonly _tag: "BindLease" }>,
 ): void => {
   if (b.state.leases.some(({ lease }) => lease.alias === command.lease.alias)) return;
-  const taskId = command.task === undefined ? taskUnderWay(b) : command.task;
+  const run =
+    command.task === undefined ? acquiringRun(b.state, command.providerTurnId) : undefined;
+  if (refuseOtherTask(b, run, command.heldTasks)) return;
+  const taskId = command.task === undefined ? (run?.taskId ?? null) : command.task;
   b.emit({ _tag: "LeaseBound", lease: command.lease, ...(taskId === null ? {} : { taskId }) });
   if (taskId === null) return;
   const { alias, acquiredAt } = command.lease;
-  b.effect("lease.task", `${b.state.conversationId}/lease/${alias}`, b.state.headSeq, null, {
-    leaseId: acquiredAt === undefined ? null : `${alias}/${acquiredAt}`,
-    taskId,
-  } satisfies LeaseTaskPayload);
+  b.effect(
+    "lease.task",
+    `${b.state.conversationId}/lease/${alias}`,
+    b.state.headSeq,
+    run?.id ?? null,
+    {
+      leaseId: acquiredAt === undefined ? null : `${alias}/${acquiredAt}`,
+      taskId,
+    } satisfies LeaseTaskPayload,
+  );
 };
 
 /** The task and the identity of the holding zcp should tell it to. */
@@ -43,6 +85,26 @@ export interface LeaseTaskPayload {
   readonly leaseId: string | null;
   readonly taskId: string;
 }
+
+const decodeLeaseTaskRefusal = Schema.decodeUnknownOption(
+  Schema.Struct({
+    result: Schema.Struct({ outcome: Schema.Literal("refused"), code: LeaseTaskRefusal }),
+  }),
+);
+
+/** A refusal is filed on the run that acquired the lease and never ends that run. */
+export const leaseTaskSettled = (b: StepBuilder, runId: RunId | null, outcome: EffectOutcome) => {
+  if (outcome.kind !== "ok") return;
+  const answer = Option.getOrUndefined(decodeLeaseTaskRefusal(outcome.value));
+  if (answer === undefined) return;
+  recordChangeRefusal(
+    b,
+    runId,
+    answer.result.code === "task_differs"
+      ? "This lease already belongs to another task."
+      : "zcp could not find the lease for this task.",
+  );
+};
 
 /**
  * Archiving is the person's word that the conversation's work is done: the branch of the lease it

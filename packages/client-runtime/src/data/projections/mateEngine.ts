@@ -551,6 +551,8 @@ function workActivities(
 export const HISTORY_CUT_KIND = "history.cut";
 /** The activity kind of the line where another agent took the conversation over. */
 export const AGENT_SWITCHED_KIND = "agent.switched";
+/** A Draft could not take the task of the run working on it. */
+export const CHANGE_REFUSED_KIND = "change.refused";
 
 function markerActivity(
   item: Extract<Item, { kind: "marker" }>,
@@ -608,6 +610,10 @@ function markerActivity(
       return marker.reason === undefined
         ? null
         : activity(item.id, "runtime.note", marker.reason, {}, card, item.at, item.seq);
+    case CHANGE_REFUSED_KIND:
+      return marker.reason === undefined
+        ? null
+        : activity(item.id, marker.kind, marker.reason, {}, card, item.at, item.seq, "error");
     case "crew.seam": {
       const seam = marker.seam;
       if (seam === undefined || seam.seam === "unknown") return null;

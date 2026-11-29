@@ -237,6 +237,7 @@ it.effect(
         "ProviderSignals",
         "Recovered",
         "BindLease",
+        "LeaseReused",
         "UnbindLease",
       ] as const) {
         const admission = yield* makeUpdateAdmission;

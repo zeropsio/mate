@@ -16,7 +16,15 @@ const changes = (
   bindings: ReadonlyArray<LeaseBinding>,
   owner: ThreadId,
   renewed: ReadonlyArray<string> = [],
-) => leaseChangesFor(leaseFactsOf(call, text, read, true, renewed, undefined, owner), bindings);
+  providerTurnId?: string,
+) =>
+  leaseChangesFor(
+    leaseFactsOf(call, text, read, true, renewed, undefined, {
+      conversation: owner,
+      ...(providerTurnId === undefined ? {} : { providerTurnId }),
+    }),
+    bindings,
+  );
 
 const ada = ThreadId.make("ada");
 const bob = ThreadId.make("bob");
@@ -80,6 +88,46 @@ const adaOnWeb: LeaseBinding = {
 
 const WEB = "https://hq.example.zerops.app/git/acme/web";
 const API = "https://hq.example.zerops.app/git/acme/api";
+
+// witness: apps/server/src/zerops/lease/leaseBinding.ts | reused.some((lease) => holds(binding, lease)) → false
+it("LB14: An acquire carries the tasks of the exact holdings it reused and of the held siblings in its branch to the acquiring turn.", () => {
+  const old = { ...web3, acquiredAt: "2026-10-23T12:00:00Z" };
+  const task = "task-7";
+  const binding = { ...adaOnWeb, taskId: task, acquiredAt: old.acquiredAt };
+  const next = { ...hq2, repo: WEB, acquiredAt: "2026-10-23T12:00:01Z" };
+  const reused = { ...old, reused: true };
+  const origin = { providerTurnId: "turn-8" };
+  const heldTasks = [task];
+  const reusedChange = { conversation: bob, change: { _tag: "LeaseReused", heldTasks, ...origin } };
+  const boundChange = {
+    conversation: bob,
+    change: {
+      _tag: "BindLease",
+      lease: {
+        alias: next.alias,
+        pool: next.pool,
+        branch: next.branch,
+        repo: WEB,
+        acquiredAt: next.acquiredAt,
+      },
+      heldTasks,
+      ...origin,
+    },
+  };
+  const cases = [
+    { leases: [reused], bindings: [binding], want: [reusedChange] },
+    { leases: [{ ...reused, task }], bindings: [], want: [reusedChange] },
+    { leases: [{ ...reused, acquiredAt: next.acquiredAt }], bindings: [binding], want: [] },
+    { leases: [reused, next], bindings: [binding], want: [boundChange] },
+    { leases: [next], bindings: [{ ...binding, repo: WEB }], want: [boundChange] },
+  ];
+  for (const { leases, bindings, want } of cases) {
+    expect(
+      changes(acquireGroup, JSON.stringify({ leases }), undefined, bindings, bob, [], "turn-8"),
+    ).toEqual(want);
+  }
+});
+
 const adasWeb: ZeropsLease = {
   alias: "webpool-2",
   pool: "webpool",

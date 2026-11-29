@@ -1,4 +1,4 @@
-next: ED158
+next: ED166
 
 - ED1 — An origin ask is closed without the person's answer, and the agent hears nothing, once zcp says its repository's address already is an origin in HQ or the Mate withdraws it; another repository's ask of that address and an ask of another address stay open
 - ED2 — An origin asked again for the same repository supersedes the earlier ask, never another repository's
@@ -143,9 +143,11 @@ next: ED158
 - ED151 — A task taken into a conversation under way joins the tasks taken into it from the Take on, queued or not, and a task taken into it again comes last, listed once; breaks: a Take into the Mate's main conversation is refused, a queued Take is stranded, or a task taken twice stands twice on its conversation's row
 - ED152 — A taken task's brief never goes into a turn under way: it waits for a turn the agent starts itself, or one asleep on a dismissed question, to end, first in line, and starts its own run; breaks: a Board task's brief is read at the agent's next step inside another task's turn, and both tasks' work lands in one run
 - ED153 — HQ is told a taken task's start, in its conversation, when its brief reaches the agent, never while it waits behind the turn under way; a message no task was taken with, and a task's brief in the Mate's tasks conversation, tell none; breaks: the Board says a task waiting in line is in progress, or a pool task is told started by a person's Take
-- ED+1 — A task run starts without a branch preface until its task has a lease. Its preface then selects the task's lease, including on a continuation after the brief's run leaves state. A run without a task uses the conversation's first lease.
-- ED+2 — An automated Mate binds the lease with the task whose run acquired it and tells zcp that task.
-- ED+3 — A new task-bound lease queues one replay-safe tell with the holding's exact ID.
-- ED+4 — A lease bound without a task queues no tell, even when it succeeds an untasked lease during a task run.
-- ED+5 — The next lease in a group tells zcp the task of the earlier lease using the new holding's ID.
-- ED+6 — A repeated binding of the same lease queues no second tell.
+- ED158 — A task run starts without a branch preface until its task has a lease. Its preface then selects the task's lease, including on a continuation after the brief's run leaves state. A run without a task uses the conversation's first lease.
+- ED159 — An automated Mate binds the lease with the task whose run acquired it and tells zcp that task.
+- ED160 — A new task-bound lease queues one replay-safe tell with the holding's exact ID.
+- ED161 — A lease bound without a task queues no tell, even when it succeeds an untasked lease during a task run.
+- ED162 — The next lease in a group tells zcp the task of the earlier lease using the new holding's ID.
+- ED163 — A repeated binding of the same lease queues no second tell.
+- ED164 — A task acquiring another task's branch records a change refusal on its own run and queues no tell or binding, even when the group gained a lease or the run has since ended.
+- ED165 — A final zcp lease task refusal keeps its receipt and says why on the acquiring run without ending the run or asking another effect.

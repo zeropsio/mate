@@ -22,6 +22,7 @@ const allowedDuringUpdate = (tag: CommandTag): boolean => {
     case "ProviderSignals":
     case "Recovered":
     case "BindLease":
+    case "LeaseReused":
     case "UnbindLease":
     // A taken notice's settlement, an answer heard elsewhere, or the mark on one sent.
     case "RecordSettledConflictNotice":

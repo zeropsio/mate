@@ -30,7 +30,7 @@ import { armWake, wakeFired } from "./decide.wakes.ts";
 import { limitGone, tryPastLimit } from "./decide.usage.ts";
 import { send, stop } from "./decide.send.ts";
 import { answer, dismiss } from "./decide.questions.ts";
-import { askLeaseRelease, bindLease } from "./decide.lease.ts";
+import { askLeaseRelease, bindLease, reuseLease } from "./decide.lease.ts";
 import { effectSettled } from "./decide.effects.ts";
 import { signals } from "./decide.signals.ts";
 import { recovered } from "./decide.restart.ts";
@@ -146,6 +146,8 @@ const handle = (b: StepBuilder, command: Command): void => {
       });
     case "BindLease":
       return bindLease(b, command);
+    case "LeaseReused":
+      return reuseLease(b, command);
     case "UnbindLease":
       if (b.state.leases.some(({ lease }) => lease.alias === command.ended)) {
         b.emit({ _tag: "LeaseUnbound", alias: command.ended });

@@ -2,7 +2,7 @@
  * What enters a conversation's actor, and what `decide` makes of it.
  *
  * People send `Send`, `Stop`, `Answer`, `Dismiss`, `Steer`, `SwitchModel`, `SetRuntimeMode`,
- * `ChooseAgent`, `Archive`, `Unarchive`; the Zerops side tells `BindLease` and `UnbindLease`
+ * `ChooseAgent`, `Archive`, `Unarchive`; the Zerops side tells `BindLease`, `LeaseReused` and `UnbindLease`
  * from its agent's `zerops_lease` results; the engine's own fibers tell `WakeFired` (scheduler), `EffectSettled` (worker), `ProviderSignals`
  * (the pump, boundaries only) and `Recovered` (boot). Every input carries a command id: a client's,
  * or one derived from its cause (`ids.ts`).
@@ -357,9 +357,21 @@ export type Command =
   /**
    * A pool container the conversation is bound to: one its agent leased, or the next lease of the
    * group of one of its leases that ended, which carries that lease's task (`task`, `null`: none);
-   * absent, the task is the run under way's (`taskUnderWay`).
+   * absent, the task is the acquiring run's. `heldTasks` names tasks already working on its branch.
    */
-  | { readonly _tag: "BindLease"; readonly lease: ThreadLease; readonly task?: string | null }
+  | {
+      readonly _tag: "BindLease";
+      readonly lease: ThreadLease;
+      readonly task?: string | null;
+      readonly providerTurnId?: string;
+      readonly heldTasks?: ReadonlyArray<string>;
+    }
+  /** The agent acquired a branch whose leases zcp already held. */
+  | {
+      readonly _tag: "LeaseReused";
+      readonly heldTasks: ReadonlyArray<string>;
+      readonly providerTurnId?: string;
+    }
   /**
    * The Zerops side's: the answer to a message this conversation sent another Mate was settled
    * where it did not open here (`MateAnswerHeard`); nothing where it no longer waits on it.

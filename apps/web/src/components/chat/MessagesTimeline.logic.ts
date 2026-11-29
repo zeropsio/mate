@@ -7,7 +7,11 @@ import {
   type MateLimit,
 } from "@t3tools/client-runtime/data";
 import { isUsageLimitError } from "@t3tools/client-runtime/data";
-import { AGENT_SWITCHED_KIND, HISTORY_CUT_KIND } from "@t3tools/client-runtime/data";
+import {
+  AGENT_SWITCHED_KIND,
+  CHANGE_REFUSED_KIND,
+  HISTORY_CUT_KIND,
+} from "@t3tools/client-runtime/data";
 import type { MateTintId } from "@t3tools/shared/brand";
 import { sameValue } from "../../lib/sameValue";
 import {
@@ -1888,6 +1892,23 @@ function isErrorEntry(entry: TimelineEntry): boolean {
   );
 }
 
+function changeRefusalRow(entry: TimelineEntry): MessagesTimelineRowBody | null {
+  const words =
+    entry.kind === "operation" && entry.operation.changeRefused !== undefined
+      ? `Didn't open the change: ${entry.operation.changeRefused}`
+      : entry.kind === "work" && entry.entry.sourceActivityKind === CHANGE_REFUSED_KIND
+        ? entry.entry.label
+        : undefined;
+  return words === undefined
+    ? null
+    : {
+        kind: "event",
+        id: `refused:${entry.id}`,
+        createdAt: entry.createdAt,
+        event: { type: "failed", words },
+      };
+}
+
 function isTaskActivityKind(kind: string | undefined): boolean {
   return kind !== undefined && kind.startsWith("task.");
 }
@@ -2334,7 +2355,7 @@ function stretchRecord(input: {
           }
           break;
         }
-        if (work.interruption !== undefined) {
+        if (work.interruption !== undefined || work.sourceActivityKind === CHANGE_REFUSED_KIND) {
           break;
         } else if (work.crewSeam !== undefined) {
           // A session starting afresh is the engine's housekeeping: nothing to read.
@@ -4064,19 +4085,10 @@ export function deriveMessagesTimelineRows(input: {
         ...(result === null ? {} : { report: result }),
       });
     }
-    // A change HQ refused to open is said once, under the answer, in HQ's words: the Mate's
-    // words may never mention it (the refusal stood only in its work).
+    // Refusals about a change stand once under the answer, even if the Mate says nothing of them.
     for (const entry of turn.stretches.flatMap((stretch) => stretch.entries)) {
-      if (entry.kind !== "operation" || entry.operation.changeRefused === undefined) continue;
-      rows.push({
-        kind: "event",
-        id: `refused:${entry.id}`,
-        createdAt: entry.createdAt,
-        event: {
-          type: "failed",
-          words: `Didn't open the change: ${entry.operation.changeRefused}`,
-        },
-      });
+      const refusal = changeRefusalRow(entry);
+      if (refusal !== null) rows.push(refusal);
     }
     // What it asked the person for follows its words: the person answers it there.
     for (const item of items) {
@@ -4183,7 +4195,10 @@ export function deriveMessagesTimelineRows(input: {
           entry.kind === "change-notice" ||
           entry.kind === "release-ended",
       );
-      if (isUserMessageEntry(entry)) {
+      const refusal = entry.kind === "work" ? changeRefusalRow(entry) : null;
+      if (refusal !== null) {
+        rows.push(refusal);
+      } else if (isUserMessageEntry(entry)) {
         const person = personRow(entry, index, false);
         if (person !== null) rows.push(person);
       } else if (entry.kind === "message" && entry.message.role === "assistant") {

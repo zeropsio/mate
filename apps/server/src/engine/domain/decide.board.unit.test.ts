@@ -189,11 +189,14 @@ const turnEnded = (conversation: ConversationId, ordinal: number): Command => ({
 /** The conversation's `ordinal`th run, queued behind the one before, admitted and started. */
 const started = (conversation: ConversationId, ordinal: number): ReadonlyArray<Command> => {
   const run = runId(conversation, ordinal);
-  return [settled(run, "run.prepare"), settled(run, "provider.send", { providerTurnId: "t2" })];
+  return [
+    settled(run, "run.prepare"),
+    settled(run, "provider.send", { providerTurnId: `t${ordinal}` }),
+  ];
 };
 
 // witness: apps/server/src/engine/domain/state.ts | : (state.leases.find(({ taskId }) => taskId === run.taskId)?.lease ?? null); → : workingLease(state);
-it("ED+1: A task run starts without a branch preface until its task has a lease. Its preface then selects the task's lease, including on a continuation after the brief's run leaves state. A run without a task uses the conversation's first lease.", () => {
+it("ED158: A task run starts without a branch preface until its task has a lease. Its preface then selects the task's lease, including on a continuation after the brief's run leaves state. A run without a task uses the conversation's first lease.", () => {
   const chat = ConversationId.make("ana-chat");
   const withA = [leased("webpool-3", "feat-x"), turnEnded(chat, 1)];
   const firstB = [...withA, take("task-8")];
@@ -258,8 +261,8 @@ it("ED+1: A task run starts without a branch preface until its task has a lease.
 const leaseTasks = (effects: ReadonlyArray<EffectDraft>) =>
   effects.filter((effect) => effect.kind === "lease.task");
 
-// witness: apps/server/src/engine/domain/decide.taskChange.ts | const run = activeRun(b.state); → const run = isMateTaskConversation(b.state.conversationId) ? undefined : activeRun(b.state);
-it("ED+2: An automated Mate binds the lease with the task whose run acquired it and tells zcp that task.", () => {
+// witness: apps/server/src/engine/domain/decide.lease.ts | return run !== undefined && isLive(run) ? run : undefined; → return run !== undefined && isLive(run) && String(state.conversationId) !== "tasks" ? run : undefined;
+it("ED159: An automated Mate binds the lease with the task whose run acquired it and tells zcp that task.", () => {
   const chat = ConversationId.make("tasks");
   const taskId = "task-8";
   const { state, effects } = atWork(chat, take(taskId), [leased("webpool-4", "feat-y")], {
@@ -273,7 +276,7 @@ it("ED+2: An automated Mate binds the lease with the task whose run acquired it 
 });
 
 // witness: apps/server/src/engine/domain/decide.lease.ts | leaseId: acquiredAt === undefined ? null : `${alias}/${acquiredAt}`, → leaseId: alias,
-it("ED+3: A new task-bound lease queues one replay-safe tell with the holding's exact ID.", () => {
+it("ED160: A new task-bound lease queues one replay-safe tell with the holding's exact ID.", () => {
   const { effects } = atWork(ConversationId.make("ana-chat"), take("task-7"), [
     leased("webpool-3", "feat-x"),
   ]);
@@ -286,8 +289,8 @@ it("ED+3: A new task-bound lease queues one replay-safe tell with the holding's 
   ]);
 });
 
-// witness: apps/server/src/engine/domain/decide.lease.ts | const taskId = command.task === undefined ? taskUnderWay(b) : command.task; → const taskId = command.task ?? taskUnderWay(b);
-it("ED+4: A lease bound without a task queues no tell, even when it succeeds an untasked lease during a task run.", () => {
+// witness: apps/server/src/engine/domain/decide.lease.ts | const taskId = command.task === undefined ? (run?.taskId ?? null) : command.task; → const taskId = command.task ?? acquiringRun(b.state, command.providerTurnId)?.taskId ?? null;
+it("ED161: A lease bound without a task queues no tell, even when it succeeds an untasked lease during a task run.", () => {
   const chat = ConversationId.make("ana-chat");
   const rows = [
     {
@@ -303,8 +306,8 @@ it("ED+4: A lease bound without a task queues no tell, even when it succeeds an 
   }
 });
 
-// witness: apps/server/src/engine/domain/decide.lease.ts | const taskId = command.task === undefined ? taskUnderWay(b) : command.task; → const taskId = taskUnderWay(b);
-it("ED+5: The next lease in a group tells zcp the task of the earlier lease using the new holding's ID.", () => {
+// witness: apps/server/src/engine/domain/decide.lease.ts | const taskId = command.task === undefined ? (run?.taskId ?? null) : command.task; → const taskId = acquiringRun(b.state, command.providerTurnId)?.taskId ?? null;
+it("ED162: The next lease in a group tells zcp the task of the earlier lease using the new holding's ID.", () => {
   const chat = ConversationId.make("ana-chat");
   const { effects } = atWork(chat, take("task-7"), [
     leased("webpool-3", "feat-x"),
@@ -321,7 +324,7 @@ it("ED+5: The next lease in a group tells zcp the task of the earlier lease usin
 });
 
 // witness: apps/server/src/engine/domain/decide.lease.ts | if (b.state.leases.some(({ lease }) => lease.alias === command.lease.alias)) return; → if (b.state.leases.some(({ lease }) => lease === command.lease)) return;
-it("ED+6: A repeated binding of the same lease queues no second tell.", () => {
+it("ED163: A repeated binding of the same lease queues no second tell.", () => {
   const chat = ConversationId.make("ana-chat");
   const { effects, state } = atWork(chat, take("task-7"), [
     leased("webpool-3", "feat-x"),
@@ -334,6 +337,92 @@ it("ED+6: A repeated binding of the same lease queues no second tell.", () => {
     { leaseId: "webpool-3/2026-11-28T08:42:00.123456789Z", taskId: "task-7" },
   ]);
   expect(state.leases).toMatchObject([{ taskId: "task-7" }]);
+});
+
+// witness: apps/server/src/engine/domain/decide.lease.ts | run.providerTurnId === providerTurnId → run.id === state.activeRunId
+it("ED164: A task acquiring another task's branch records a change refusal on its own run and queues no tell or binding, even when the group gained a lease or the run has since ended.", () => {
+  const chat = ConversationId.make("ana-chat");
+  const { state } = atWork(chat, take("task-7"), [
+    leased("webpool-3", "feat-x"),
+    turnEnded(chat, 1),
+    take("task-8"),
+    ...started(chat, 2),
+    turnEnded(chat, 2),
+    { _tag: "Send", text: "Read the notes." },
+    ...started(chat, 3),
+  ]);
+  const heldTasks = ["task-7"];
+  const cases = [
+    { command: { _tag: "LeaseReused", heldTasks, providerTurnId: "t2" }, refused: true },
+    {
+      command: { ...leased("apipool-1", "feat-x"), heldTasks, providerTurnId: "t2" },
+      refused: true,
+    },
+    { command: { _tag: "LeaseReused", heldTasks, providerTurnId: "t1" }, refused: false },
+    { command: { _tag: "LeaseReused", heldTasks, providerTurnId: "t3" }, refused: false },
+  ] satisfies ReadonlyArray<{ readonly command: Command; readonly refused: boolean }>;
+  for (const { command, refused } of cases) {
+    const decision = decide(
+      state,
+      { command, commandId: CommandId.make("acquire"), conversationId: chat, principal: ana },
+      T0 + 100,
+    );
+    if (decision._tag === "Reject") throw new Error("The acquisition observation was rejected");
+    expect(decision.step.effects).toEqual([]);
+    if (!refused) {
+      expect(decision.step.events).toEqual([]);
+      continue;
+    }
+    expect(decision.step.events.map(({ _tag }) => _tag)).toEqual(["ItemOpened", "ItemClosed"]);
+    expect(decision.step.events[1]).toMatchObject({
+      runId: runId(chat, 2),
+      body: {
+        kind: "marker",
+        marker: { kind: "change.refused", reason: expect.stringContaining("task-7") },
+      },
+    });
+  }
+});
+
+// witness: apps/server/src/engine/domain/decide.effects.ts | return leaseTaskSettled(b, effect.runId, outcome); → return leaseTaskSettled(b, b.state.activeRunId, outcome);
+it("ED165: A final zcp lease task refusal keeps its receipt and says why on the acquiring run without ending the run or asking another effect.", () => {
+  const chat = ConversationId.make("ana-chat");
+  const { state, effects } = atWork(chat, take("task-7"), [
+    leased("webpool-3", "feat-x"),
+    turnEnded(chat, 1),
+    take("task-8"),
+    ...started(chat, 2),
+  ]);
+  const [tell] = leaseTasks(effects);
+  if (tell === undefined) throw new Error("The binding did not ask for a tell");
+  for (const [code, words] of [
+    ["task_differs", "This lease already belongs to another task."],
+    ["lease_not_found", "zcp could not find the lease for this task."],
+  ] as const) {
+    const outcome = { kind: "ok", value: { result: { outcome: "refused", code } } } as const;
+    const decision = decide(
+      state,
+      {
+        command: { _tag: "EffectSettled", effectId: tell.effectId, outcome },
+        commandId: CommandId.make("tell-settled"),
+        conversationId: chat,
+        principal: { kind: "engine" },
+      },
+      T0 + 100,
+    );
+    if (decision._tag === "Reject") throw new Error("The effect outcome was rejected");
+    expect(decision.step.effects).toEqual([]);
+    expect(decision.step.events.map(({ _tag }) => _tag)).toEqual([
+      "EffectOutcomeRecorded",
+      "ItemOpened",
+      "ItemClosed",
+    ]);
+    expect(decision.step.events[0]).toMatchObject({ kind: "lease.task", outcome });
+    expect(decision.step.events[2]).toMatchObject({
+      runId: runId(chat, 1),
+      body: { kind: "marker", marker: { kind: "change.refused", reason: words } },
+    });
+  }
 });
 
 const starts = (effects: ReadonlyArray<EffectDraft>) =>

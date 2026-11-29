@@ -6,8 +6,8 @@
  */
 import { isMateTaskConversation } from "@t3tools/contracts";
 
-import { activeRun, type RunRecord } from "./state.ts";
-import { isLive, type StepBuilder } from "./decide.step.ts";
+import type { RunRecord } from "./state.ts";
+import type { StepBuilder } from "./decide.step.ts";
 
 /** What a `task.started` effect tells HQ: `taskId`'s brief reached the agent in `conversationId`. */
 export interface TaskStartedPayload {
@@ -27,12 +27,6 @@ export const takenBrief = (
   body?.taskId === undefined || isMateTaskConversation(b.state.conversationId)
     ? undefined
     : body.taskId;
-
-/** The task of the run under way, which a lease its agent acquires now is bound with. */
-export const taskUnderWay = (b: StepBuilder): string | null => {
-  const run = activeRun(b.state);
-  return run !== undefined && isLive(run) ? run.taskId : null;
-};
 
 /**
  * A run carrying a taken task's brief started: the brief reached the agent, and HQ is told the

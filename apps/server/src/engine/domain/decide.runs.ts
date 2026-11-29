@@ -18,7 +18,6 @@ import {
   type RunTrigger,
   type TurnHandle,
   isCardAsk,
-  ItemId,
 } from "@t3tools/contracts";
 
 import type { EventDraft } from "./command.ts";
@@ -261,9 +260,7 @@ export const rotate = (
 
 /** An item of the conversation's own, under no run, closed as it opens. */
 export const recordLoose = (b: StepBuilder, body: ItemBody, by: ItemActor = ENGINE_ACTOR): void => {
-  const id = ItemId.make(`${b.state.conversationId}/b/${b.state.headSeq + 1}`);
-  b.emit({ _tag: "ItemOpened", runId: null, itemId: id, key: null, by, body });
-  b.emit({ _tag: "ItemClosed", runId: null, itemId: id, body });
+  b.recordClosedItem(body, null, by);
 };
 
 /** The admitted run sends now, if nothing holds it any more. */
