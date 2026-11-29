@@ -103,6 +103,7 @@ import {
   BUILD_PHASE_WORDS,
   changeSheetVerdict,
   failedParts,
+  reviewRunTarget,
   versionTime,
   type ChangeReviewDelivery,
   type RelatedChange,
@@ -600,7 +601,8 @@ function useReviewVersionRuns({
   const ofThisMate = viewerId !== undefined && viewerId === ownerId;
   const route = useParams({ strict: false, select: resolveThreadRouteRef });
   const shells = useThreadShells();
-  const repo = address === undefined ? undefined : repoUrl(address, change.appId, change.repo);
+  const checkoutUrl =
+    address === undefined ? undefined : repoUrl(address, change.appId, change.repo);
   const thread = useMemo(
     () =>
       environmentId === undefined || !ofThisMate
@@ -611,9 +613,17 @@ function useReviewVersionRuns({
             ),
             route?.environmentId === environmentId ? route.threadId : undefined,
             change.branch,
-            repo,
+            checkoutUrl,
           ),
-    [change.branch, environmentId, ofThisMate, repo, route?.environmentId, route?.threadId, shells],
+    [
+      change.branch,
+      checkoutUrl,
+      environmentId,
+      ofThisMate,
+      route?.environmentId,
+      route?.threadId,
+      shells,
+    ],
   );
   const active = runs ?? NO_RUNS;
   const [selected, setSelected] = useState<VersionSummary>();
@@ -630,7 +640,7 @@ function useReviewVersionRuns({
   const reads = useRunVersionReads(requests);
   const isEligible = supported && runs !== undefined;
   const canStart =
-    ofThisMate && commands !== undefined && repo !== undefined && thread !== undefined;
+    ofThisMate && commands !== undefined && checkoutUrl !== undefined && thread !== undefined;
   const controls: ReviewVersionRuns = {
     offer: (number) => {
       const published = active.find(
@@ -713,7 +723,7 @@ function useReviewVersionRuns({
     dialog:
       selected === undefined ||
       commands === undefined ||
-      repo === undefined ||
+      checkoutUrl === undefined ||
       thread === undefined ||
       environmentId === undefined ||
       viewerId === undefined ||
@@ -730,7 +740,6 @@ function useReviewVersionRuns({
           origin={ConversationId.make(thread.id)}
           owner={viewerId}
           problem={problem}
-          repo={repo}
           runs={runs}
           summary={selected}
           version={version}
@@ -750,7 +759,6 @@ function LiveVersionRun({
   origin,
   owner,
   problem,
-  repo,
   runs,
   summary,
   version,
@@ -765,7 +773,6 @@ function LiveVersionRun({
   readonly origin: ConversationId;
   readonly owner: ZeropsUserId;
   readonly problem: string | undefined;
-  readonly repo: string;
   readonly runs: ReadonlyArray<ZeropsVersionRun> | undefined;
   readonly summary: VersionSummary;
   readonly version: AcceptedRunVersion | undefined;
@@ -774,8 +781,8 @@ function LiveVersionRun({
   const submitted = useRef<RunDialog>(undefined);
   const [stopFailure, setStopFailure] = useState<string>();
   const { services } = useProjectServices(change.mateProjectId);
-  const builtRef = version?.builtRef;
-  const builtTree = version?.builtTree ?? undefined;
+  const target = reviewRunTarget(change, version);
+  const { repo, builtRef, builtTree } = target ?? {};
   const checking = state.kind === "confirm" && state.check === undefined;
   useEffect(() => {
     if (!checking) return;
@@ -783,7 +790,7 @@ function LiveVersionRun({
       dispatch({ kind: "unavailable", reason: problem });
       return;
     }
-    if (builtRef === undefined || builtTree === undefined) return;
+    if (repo === undefined || builtRef === undefined || builtTree === undefined) return;
     let reading = true;
     void commands.check(environmentId, { repo, builtRef, builtTree }).then((answer) => {
       if (!reading) return;
@@ -875,8 +882,7 @@ function LiveVersionRun({
         if (
           state.kind !== "confirm" ||
           state.check === undefined ||
-          version === undefined ||
-          builtTree === undefined ||
+          target === undefined ||
           submitted.current === state
         )
           return;
@@ -884,9 +890,9 @@ function LiveVersionRun({
         const request = randomUUID();
         const press = {
           request,
-          change: change.number,
-          version: version.number,
-          builtTree,
+          change: target.change,
+          version: target.version,
+          builtTree: target.builtTree,
           person: owner,
           origin,
           before: liveRuns.map(({ id }) => id),
@@ -894,11 +900,7 @@ function LiveVersionRun({
         dispatch({ kind: "run", press });
         void commands
           .start(environmentId, owner, {
-            repo,
-            change: change.number,
-            version: version.number,
-            builtRef: version.builtRef,
-            builtTree,
+            ...target,
             conversationId: origin,
             request,
             ...(replace === undefined ? {} : { replace }),

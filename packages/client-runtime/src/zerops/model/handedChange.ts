@@ -68,7 +68,7 @@ export function refusedChangeOfCall(
   return {
     class: readString(answer?.class),
     apiCode: readString(answer?.apiCode),
-    error,
+    error: readString(answer?.diagnostic)?.trim() || error,
     suggestion: readString(answer?.suggestion),
   };
 }

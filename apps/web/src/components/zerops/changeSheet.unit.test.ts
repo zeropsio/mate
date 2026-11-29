@@ -6,9 +6,23 @@ import {
   cutoverPreviewBuild,
   standingLiterals as S,
 } from "@t3tools/client-runtime/zerops/standingLiterals";
+import { runVersionLiterals } from "@t3tools/client-runtime/zerops/__fixtures__/mateStanding";
 import type { ChangeLink } from "@t3tools/shared/hqChanges";
 import { expect, it } from "vite-plus/test";
-import { changeSheetVerdict } from "./review/ZeropsChangeReview.logic";
+import { changeSheetVerdict, reviewRunTarget } from "./review/ZeropsChangeReview.logic";
+
+// witness: apps/web/src/components/zerops/review/ZeropsChangeReview.logic.ts | repo: change.repo, → repo: change.title,
+it("MN248: The version check and run address the selected change's repository and its accepted tree", () => {
+  const { change, version } = runVersionLiterals;
+  expect(reviewRunTarget({ ...change, repo: "appdev" }, version)).toEqual({
+    repo: "appdev",
+    change: change.number,
+    version: version.number,
+    builtRef: version.builtRef,
+    builtTree: version.builtTree,
+  });
+  expect(reviewRunTarget(change, { ...version, builtTree: null })).toBeUndefined();
+});
 
 // witness: apps/web/src/components/zerops/review/ZeropsChangeReview.logic.ts | look.row?.phraseKey === "preview-not-yet" && firstAccept !== undefined → false
 it("MN224: A sheet that offers Accept calls its work a draft and a blocked one opens its base", () => {
@@ -169,7 +183,7 @@ it("MN243: The sheet's primary Accept is the first Accept HQ offers, and plain A
 });
 
 // witness: apps/web/src/components/zerops/review/ZeropsChangeReview.logic.ts | const writes = actions.filter((action) => action.press !== "review"); → const writes = watching ? [] : actions.filter((action) => action.press !== "review");
-it("MN+1: A watcher gets the change presses HQ offers even when they cannot write in the conversation", () => {
+it("MN244: A watcher gets the change presses HQ offers even when they cannot write in the conversation", () => {
   for (const [answer, expected] of [
     [S.mergeableOtherMerger, ["merge", "drop"]],
     [S.mergeableReader, []],

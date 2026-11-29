@@ -260,7 +260,7 @@ it("ZV233: The composer shows HQ's visible standing for each change and clears t
 });
 
 // witness: packages/client-runtime/src/zerops/mateNextStep.ts | if (working && open.length < 2 && crewmates === undefined) return []; → if (working && crewmates === undefined) return [];
-it("ZV+2: Two open working Drafts offer View in both the pill and the strip without asking for review", () => {
+it("ZV367: Two open working Drafts offer View in both the pill and the strip without asking for review", () => {
   const changes = mateWorkLiterals.workingDrafts;
   for (const surface of ["pill", "strip"] as const) {
     const rows = mateStandingRows(changes, reader, surface);

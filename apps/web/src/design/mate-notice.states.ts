@@ -5,6 +5,8 @@ export default {
     { id: "N-mate", label: "Conflict repair notice" },
     { id: "N-settled", label: "Conflict notice after a merge" },
     { id: "N-dropped", label: "Conflict notice after a drop" },
+    { id: "N-repair-dropped", label: "Dropped after a conflict notice" },
+    { id: "N-repair-merged", label: "Merged after a conflict notice" },
     { id: "N-accepted", label: "Accepted on the Preview" },
     { id: "N-asked", label: "Asked to merge" },
     { id: "N-new-version", label: "New version on the Preview" },

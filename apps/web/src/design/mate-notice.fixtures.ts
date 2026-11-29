@@ -1,4 +1,5 @@
 import { EnvironmentId, MessageId } from "@t3tools/contracts";
+import type { ChangeNoticeRow } from "@t3tools/client-runtime/zerops";
 import { changeNoticeFixtures } from "@t3tools/client-runtime/zerops/__fixtures__/changeNotices";
 import type { HqChange } from "@t3tools/shared/hqChanges";
 import type { ComponentProps } from "react";
@@ -138,13 +139,16 @@ const names = [
   ]),
 ];
 
-function timelineFixture(entry: TimelineEntry, commits: ReadonlyArray<Commit>) {
+function timelineFixture(
+  timelineEntries: TimelineProps["timelineEntries"],
+  commits: ReadonlyArray<Commit>,
+) {
   return {
     kind: "evidence",
     route: { path: "/conversation", entry: "/conversation" },
     props: {
       listRef: { current: null },
-      timelineEntries: [entry],
+      timelineEntries,
       routeThreadKey: "design-mate-notice",
       activeThreadEnvironmentId: environmentId,
       isWorking: false,
@@ -187,10 +191,14 @@ function timelineFixture(entry: TimelineEntry, commits: ReadonlyArray<Commit>) {
   } satisfies EvidenceFixture<TimelineProps>;
 }
 
-export function noticeWithChange(change: HqChange) {
+function lifecycleEntry(event: ChangeNoticeRow): TimelineEntry {
+  return { kind: "change-notice", id: event.key, createdAt: event.at, event };
+}
+
+export function noticeWithChange(change: HqChange, ending?: ChangeNoticeRow) {
   const messageId = MessageId.make(repairNotice.item.id);
   const id = `${appId}/changes`;
-  return timelineFixture(
+  const entries: TimelineEntry[] = [
     {
       kind: "message",
       id: messageId,
@@ -206,23 +214,34 @@ export function noticeWithChange(change: HqChange) {
         streaming: false,
       },
     },
-    [
-      baseline(`hq:${orgId}:hq-app-detail:${appId}`, [
-        {
-          family: "hqAppDetail",
-          id,
-          revision: hqRevision,
-          value: { kind: "changes", value: [change] },
-        },
-      ]),
-    ],
-  );
+  ];
+  if (ending !== undefined) entries.push(lifecycleEntry(ending));
+  return timelineFixture(entries, [
+    baseline(`hq:${orgId}:hq-app-detail:${appId}`, [
+      {
+        family: "hqAppDetail",
+        id,
+        revision: hqRevision,
+        value: { kind: "changes", value: [change] },
+      },
+    ]),
+  ]);
 }
 
+export const droppedRepair = noticeWithChange(noticeChanges.dropped, {
+  key: "app:web#6:closed",
+  at: settledAt,
+  changeRef: { appId, repo, number, title: conflictingChange.title },
+  phraseKey: "dropped-in-mate",
+});
+
+export const mergedRepair = noticeWithChange(noticeChanges.merged, {
+  key: "app:web#6:merged",
+  at: settledAt,
+  changeRef: { appId, repo, number, title: conflictingChange.title },
+  phraseKey: "merged-in-mate",
+});
+
 export function changeNotice(n: keyof typeof changeNoticeFixtures) {
-  const event = changeNoticeFixtures[n];
-  return timelineFixture(
-    { kind: "change-notice", id: event.key, createdAt: event.at, event },
-    names,
-  );
+  return timelineFixture([lifecycleEntry(changeNoticeFixtures[n])], names);
 }

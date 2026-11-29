@@ -1,4 +1,4 @@
-next: MN244
+next: MN250
 
 - MN170 — The inventory and a render of its projects read the account's listing synchronously; breaks: a Kit state has no projects without mounting the product.
 - MN171 — Without a selected organization, the account inventory is null and a screen that requires it throws; breaks: a signed-out screen can read another organization's inventory.
@@ -223,7 +223,9 @@ next: MN244
 - MN241 — Where a project's 30 days of spend went is said as production's compute, the stages', and the Mates' with every model token, adding up to the figure, a part the project lacks unnamed and nothing while production's or the stages' compute is unread; breaks: the parts under the Spend chart add up to more or less than its figure, or name a stage the project does not have
 - MN242 — The review dialog shows the newest three of five or more comments until the reader opens the earlier ones, and the change page shows all comments; breaks: a long conversation pushes the sheet's presses out of the dialog
 - MN243 — The sheet's primary Accept is the first Accept HQ offers, and plain Accept reads Accept only where Accept and merge comes first; breaks: the primary button and Accept only invert against HQ's order
-- MN+1 — A watcher gets the change presses HQ offers even when they cannot write in the conversation
-- MN+2 — A Git branch recheck offers Review release only to a reader HQ allows to release
-- MN+3 — Sites keeps the Preview HQ names when the Mate has no local part pair yet
-- MN+4 — Sites keeps a declared Stage visible while its addresses are unread or empty
+- MN244 — A watcher gets the change presses HQ offers even when they cannot write in the conversation
+- MN245 — A Git branch recheck offers Review release only to a reader HQ allows to release
+- MN246 — Sites keeps the Preview HQ names when the Mate has no local part pair yet
+- MN247 — Sites keeps a declared Stage visible while its addresses are unread or empty
+- MN248 — The version check and run address the selected change's repository and its accepted tree
+- MN249 — A Merge or Drop in the transcript also settles the repair notice for that exact change in one row

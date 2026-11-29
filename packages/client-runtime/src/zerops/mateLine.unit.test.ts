@@ -107,7 +107,7 @@ it("ZV297: The Mate line counts each ready draft or mergeable change once in the
 });
 
 // witness: packages/client-runtime/src/zerops/mateLine.ts | standing?.change?.kind === "mergeable" && may?.includes("merge") → standing?.change?.kind === "mergeable" && may?.includes("ask")
-it("ZV+1: HQ's quiet merger gets Ready to merge and Review while a reader sees who can merge and gets View", () => {
+it("ZV366: HQ's quiet merger gets Ready to merge and Review while a reader sees who can merge and gets View", () => {
   const names = new Map([
     ["dana", "Dana"],
     ["ada", "Ada"],

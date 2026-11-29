@@ -7,11 +7,24 @@ import {
   historyAge,
   mateWasToldOfPreviewFailure,
   previewNotYetWords,
+  type AcceptedRunVersion,
 } from "@t3tools/client-runtime/zerops";
 import type { ChangeReviewLook } from "@t3tools/client-runtime/zerops/draftLook";
 import type { PreviewBuildPart } from "@t3tools/client-runtime/zerops/partLook";
 import { notMergedReasonWords } from "@t3tools/client-runtime/zerops/standingTable";
 import type { HqChange } from "@t3tools/shared/hqChanges";
+
+/** The check and the launch address the same frozen tree in HQ's named repository. */
+export function reviewRunTarget(change: HqChange, version: AcceptedRunVersion | undefined) {
+  if (version?.builtTree == null) return undefined;
+  return {
+    repo: change.repo,
+    change: change.number,
+    version: version.number,
+    builtRef: version.builtRef,
+    builtTree: version.builtTree,
+  };
+}
 
 export interface RelatedChange {
   readonly title: string;

@@ -2,6 +2,8 @@ import { expect, it } from "vite-plus/test";
 import type { HqChange } from "@t3tools/shared/hqChanges";
 import { HqNavigationChange } from "@t3tools/shared/hqStream";
 import { Schema } from "effect";
+import { droppedRepair, mergedRepair } from "~/design/mate-notice.fixtures";
+import type { TimelineEntry } from "~/session-logic";
 import {
   changeNoticeRows,
   changeReviewActions,
@@ -31,6 +33,41 @@ import { lineMarkOf } from "./system/projectLine.logic";
 
 const groupId = "app";
 const reader = { mateName: "Wren", person: () => undefined, clock: (at: string) => at };
+
+// witness: apps/web/src/components/chat/MessagesTimeline.logic.ts | if (endedChanges.has(changeRoutePath(appId, repo, number))) return null; → if (endedChanges.has(changeRoutePath(appId, repo, number)) && fromMate.settled !== undefined) return null;
+it("MN249: A Merge or Drop in the transcript also settles the repair notice for that exact change in one row", () => {
+  const visible = (timelineEntries: ReadonlyArray<TimelineEntry>) =>
+    deriveMessagesTimelineRows({
+      timelineEntries,
+      isWorking: false,
+      activeTurnStartedAt: null,
+    }).flatMap((row) =>
+      row.kind === "mate-message"
+        ? [row.id]
+        : row.kind === "event" && row.event.type === "change-notice"
+          ? [row.event.event.key]
+          : [],
+    );
+
+  for (const { props } of [droppedRepair, mergedRepair]) {
+    const [repair, ending] = props.timelineEntries;
+    if (repair?.kind !== "message" || ending?.kind !== "change-notice")
+      throw new Error("Expected a repair and its change outcome");
+    expect(visible([repair, ending])).toEqual([ending.event.key]);
+    expect(visible([repair])).toEqual([repair.id]);
+    for (const other of [{ appId: "another-app" }, { repo: "another-repo" }, { number: 7 }]) {
+      expect(
+        visible([
+          repair,
+          {
+            ...ending,
+            event: { ...ending.event, changeRef: { ...ending.event.changeRef, ...other } },
+          },
+        ]),
+      ).toEqual([repair.id, ending.event.key]);
+    }
+  }
+});
 
 function menuItem(
   change: (typeof navigationStandingLiterals)[number],

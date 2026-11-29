@@ -1,5 +1,11 @@
 import { MessagesTimeline } from "~/components/chat/MessagesTimeline";
-import { changeNotice, noticeChanges, noticeWithChange } from "./mate-notice.fixtures";
+import {
+  changeNotice,
+  droppedRepair,
+  mergedRepair,
+  noticeChanges,
+  noticeWithChange,
+} from "./mate-notice.fixtures";
 import states from "./mate-notice.states";
 import { defineFlow } from "./mount";
 
@@ -10,6 +16,8 @@ export default defineFlow(states, {
     "N-mate": noticeWithChange(noticeChanges.conflict),
     "N-settled": noticeWithChange(noticeChanges.merged),
     "N-dropped": noticeWithChange(noticeChanges.dropped),
+    "N-repair-dropped": droppedRepair,
+    "N-repair-merged": mergedRepair,
     "N-accepted": changeNotice("accepted"),
     "N-asked": changeNotice("asked"),
     "N-new-version": changeNotice("newVersion"),

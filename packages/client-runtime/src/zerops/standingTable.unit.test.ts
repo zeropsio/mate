@@ -144,7 +144,7 @@ it("ZV335: A numbered reference says Draft for the displayed draft and Change fo
 });
 
 // witness: packages/client-runtime/src/zerops/standingTable.ts | !accepted && (draft || droppedDraft) → draft || droppedDraft
-it("ZV+4: An Accepted change with a newer revision stays a numbered Change while its Draft still supplies the review standing", () => {
+it("ZV369: An Accepted change with a newer revision stays a numbered Change while its Draft still supplies the review standing", () => {
   const row = standingRow(standingLiterals.newerWorkAuthor);
   expect(row).toMatchObject({ draft: true, workKind: "change", phraseKey: "ready" });
   expect(changeNumberLabel(12, row)).toBe("Change #12");

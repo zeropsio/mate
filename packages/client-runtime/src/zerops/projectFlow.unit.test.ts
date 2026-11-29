@@ -42,7 +42,7 @@ it("ZV234: A ready draft keeps its Review while the same Mate writes another bra
 });
 
 // witness: packages/client-runtime/src/zerops/projectFlow.ts | Date.parse(record.updatedAt) >= Date.parse(change.updatedAt) → Date.parse(record.updatedAt) < Date.parse(change.updatedAt)
-it("ZV+3: An HQ-confirmed Drop removes a Draft from review and records its Dropped notice while navigation still lists it", () => {
+it("ZV368: An HQ-confirmed Drop removes a Draft from review and records its Dropped notice while navigation still lists it", () => {
   const {
     acceptedVersion: _version,
     versions: _versions,

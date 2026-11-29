@@ -13,6 +13,7 @@ import {
   HISTORY_CUT_KIND,
 } from "@t3tools/client-runtime/data";
 import type { MateTintId } from "@t3tools/shared/brand";
+import { changeRoutePath } from "@t3tools/shared/hqChanges";
 import { sameValue } from "../../lib/sameValue";
 import {
   batchesByTiming,
@@ -3209,7 +3210,19 @@ export function deriveMessagesTimelineRows(input: {
   }
   // One row per Mate's message: an earlier send of it the conversation took back draws none.
   const lastOfMateMessage = new Map<string, string>();
+  const endedChanges = new Set<string>();
   for (const entry of input.timelineEntries) {
+    if (entry.kind === "change-notice") {
+      const { changeRef, phraseKey } = entry.event;
+      if (
+        phraseKey.startsWith("merged-") ||
+        phraseKey === "dropped-in-mate" ||
+        phraseKey === "closed-on-github" ||
+        phraseKey === "your-change-closed-on-github"
+      ) {
+        endedChanges.add(changeRoutePath(changeRef.appId, changeRef.repo, changeRef.number));
+      }
+    }
     const fromMate = entry.kind === "message" ? entry.message.mateMessage : undefined;
     if (fromMate !== undefined) lastOfMateMessage.set(fromMate.id, entry.id);
   }
@@ -3239,6 +3252,11 @@ export function deriveMessagesTimelineRows(input: {
     const fromMate = entry.message.mateMessage;
     if (fromMate !== undefined) {
       if (lastOfMateMessage.get(fromMate.id) !== entry.id) return null;
+      // The lifecycle row already tells how the change ended.
+      if (fromMate.kind === "notice" && "conflict" in fromMate.about) {
+        const { appId, repo, number } = fromMate.about;
+        if (endedChanges.has(changeRoutePath(appId, repo, number))) return null;
+      }
       return {
         kind: "mate-message",
         id: entry.id,

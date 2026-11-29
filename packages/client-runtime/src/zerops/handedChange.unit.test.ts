@@ -66,6 +66,23 @@ const callEntry = (
   },
 });
 
+// witness: packages/client-runtime/src/zerops/model/handedChange.ts | error: readString(answer?.diagnostic)?.trim() || error, → error,
+it("ZV370: A failed Preview check keeps the source error for the Mate's draft repair", () => {
+  const diagnostic = "Read Mate state: invalid Preview part";
+  const refusal = refusedChangeOfCall({
+    toolName: "zerops_workflow",
+    input: { action: "describe-change" },
+    status: "failed",
+    resultText: JSON.stringify({
+      code: "PREREQUISITE_MISSING",
+      class: "refused",
+      error: "Your Mate couldn't check this draft's Preview.",
+      diagnostic,
+    }),
+  });
+  expect(refusal?.error).toEqual(diagnostic);
+});
+
 // witness: packages/client-runtime/src/zerops/model/handedChange.ts | completed: entry.call.status === "completed", → completed: entry.call.status !== "completed",
 it("ZV219: A conversation's own changes are each one its runs pushed or a finished zcp handover named, though no message links it, and never one a call is still opening or closes; breaks: the conversation leaves out a change named by a finished handover", () => {
   expect([

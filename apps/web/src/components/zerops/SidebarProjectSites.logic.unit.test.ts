@@ -323,7 +323,7 @@ it("MN195: An unknown or absent Preview answer leaves an address with no standin
 });
 
 // witness: apps/web/src/components/zerops/SidebarProjectSites.logic.ts | previewParts: mate.yourApp?.preview, → previewParts: undefined,
-it("MN+3: Sites keeps the Preview HQ names when the Mate has no local part pair yet", () => {
+it("MN246: Sites keeps the Preview HQ names when the Mate has no local part pair yet", () => {
   const { preview } = rows(L.version, {
     hostnames: [L.version.preview.part],
     routes: [previewRoute],
@@ -339,7 +339,7 @@ it("MN+3: Sites keeps the Preview HQ names when the Mate has no local part pair 
 });
 
 // witness: apps/web/src/components/zerops/SidebarProjectSites.logic.ts | if (input.answering && kind === "production" && stop.routes.length === 0) return []; → if (input.answering && stop.routes.length === 0) return [];
-it("MN+4: Sites keeps a declared Stage visible while its addresses are unread or empty", () => {
+it("MN247: Sites keeps a declared Stage visible while its addresses are unread or empty", () => {
   const base = {
     answering: true,
     production: undefined,
