@@ -246,12 +246,22 @@ const answerOf = (view: ConversationView): ConversationView["lastAgent"] =>
     : view.lastAgent;
 
 /**
+ * A notice's line as this server can keep it true: a conflict notice names its change's standing
+ * only once its receipt settled it (those words only move forward); before, it says only that the
+ * notice came, as the change's standing is HQ's and may have moved since.
+ */
+const noticeLineOf = (notice: Extract<MateMessageItem, { kind: "notice" }>): string =>
+  "conflict" in notice.about && notice.settled === undefined
+    ? `Conflict notice for #${notice.about.number}`
+    : mateMessageNoticeHeading(notice.about, undefined, notice.settled);
+
+/**
  * An ask's line as whoever made it said it: the person's as they wrote it, another Mate's message
  * as "<Mate>: …", and an answer that woke the asker as "<Mate> answered: …".
  */
 export const attributedLine = (line: string, from: MateMessageItem | undefined): string => {
   if (from === undefined) return line;
-  if (from.kind === "notice") return mateMessageNoticeHeading(from.about, undefined, from.settled);
+  if (from.kind === "notice") return noticeLineOf(from);
   const name = mateMessageSenderName(from.from);
   return from.kind === "answer" ? `${name} answered: ${line}` : `${name}: ${line}`;
 };
@@ -266,8 +276,7 @@ const taskTitleOf = (task: ItemTaskSource | undefined): string | null =>
     : null;
 
 const saidLineOf = (said: NonNullable<ConversationView["latestAsk"]>): string | null => {
-  if (said.mateMessage?.kind === "notice")
-    return mateMessageNoticeHeading(said.mateMessage.about, undefined, said.mateMessage.settled);
+  if (said.mateMessage?.kind === "notice") return noticeLineOf(said.mateMessage);
   const task = taskTitleOf(said.task);
   if (task !== null) return task;
   const line = subjectOf(said);

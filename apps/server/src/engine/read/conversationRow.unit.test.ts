@@ -1,8 +1,16 @@
-import { ConversationId, ConversationRow, RequestId, runId, type RunEnd } from "@t3tools/contracts";
+import {
+  ConversationId,
+  ConversationRow,
+  mateMessageNoticeHeading,
+  type MateMessageItem,
+  RequestId,
+  runId,
+  type RunEnd,
+} from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
 import { expect, it } from "vite-plus/test";
 
-import { conversationRowOf, restartLine } from "./conversationRow.ts";
+import { attributedLine, conversationRowOf, restartLine } from "./conversationRow.ts";
 import type { ConversationView, ViewRequest, ViewRun } from "./conversationView.ts";
 
 const c = ConversationId.make("mate");
@@ -593,4 +601,39 @@ it("RS29: A row whose latest ask is a task's brief is named by that task's title
     },
     typed: { subject: "Deploy the api", subjectTask: undefined },
   });
+});
+
+// witness: apps/server/src/engine/read/conversationRow.ts | "conflict" in notice.about && notice.settled === undefined → false
+it("RS+1: A conflict notice's row says the notice came and names a change's standing only once its receipt is settled; breaks: the menu says a change conflicts with main after it was merged", () => {
+  const change = { appId: "app-1", repo: "acme/shop", number: 7, branch: "mate/x", head: "abc" };
+  const conflict = { ...change, conflict: { version: 2, paths: ["src/a.ts"] } };
+  const check = { ...change, failed: ["github"] as const };
+  type Notice = Extract<MateMessageItem, { kind: "notice" }>;
+  const notice = (about: Notice["about"], settled?: Notice["settled"]): Notice => ({
+    id: "n1",
+    kind: "notice",
+    about,
+    ...(settled === undefined ? {} : { settled }),
+  });
+  const lines = (item: MateMessageItem) => ({
+    said: conversationRowOf(
+      view({ latestAsk: { text: "Fix the conflict", at: 100, mateMessage: item } }),
+      revision,
+    ).subject,
+    attributed: attributedLine("Fix the conflict", item),
+  });
+  const unsettled = lines(notice(conflict));
+  expect(unsettled.said).toBe(unsettled.attributed);
+  expect(unsettled.said).toContain(`#${conflict.number}`);
+  expect(unsettled.said).not.toBe(mateMessageNoticeHeading(conflict));
+
+  for (const item of [
+    notice(conflict, "merged"),
+    notice(conflict, "closed"),
+    notice(conflict, "obsolete"),
+    notice(check),
+  ]) {
+    const heading = mateMessageNoticeHeading(item.about, undefined, item.settled);
+    expect(lines(item)).toEqual({ said: heading, attributed: heading });
+  }
 });
