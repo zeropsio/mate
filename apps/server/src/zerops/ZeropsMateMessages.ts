@@ -21,8 +21,9 @@
  *   the engine queues the message behind it, so it starts the next run and every driver gets it as
  *   a turn of its own, whether or not it queues words behind a turn itself.
  * - **Settled:** a conflict notice reads its Accepted version's current standing from HQ before
- *   delivery. If it no longer applies, the same delivery receipt records a closed item with no
- *   run. If HQ cannot say, the taken message waits for standing.
+ *   delivery and when standing or its conversation moves while its run is queued. If the notice
+ *   no longer applies, delivery records a closed item without a run, or Stop settles the queued
+ *   run's item in place. If HQ cannot say, the message waits or keeps its place in the queue.
  * - **Admitted for the owner:** the run is for the principal `mate`, with the owner HQ named when
  *   the Mate took the message. `ZeropsTurnAdmission.admitRun` admits that owner's personal login
  *   and admits the conversation's OpenCode instance for a conflict notice kept on the author's
@@ -59,6 +60,7 @@ import {
   ConversationId,
   type ItemId,
   MATE_MESSAGE_ANSWER_MAX,
+  type MateConflictNotice,
   type MateMessage,
   type MateMessageEnd,
   type MateMessageFrom,
@@ -127,7 +129,7 @@ export interface MessageLink {
   readonly receive: (message: MateMessage) => Effect.Effect<void>;
   /** HQ's `message-ack`: the end it recorded is told no more. */
   readonly ack: (id: string) => Effect.Effect<void>;
-  /** A new HQ state can resolve a taken conflict notice that was waiting for standing. */
+  /** A new HQ state can resolve a conflict notice waiting for standing or its queued run. */
   readonly standingChanged: Effect.Effect<void>;
   /** Once the link applied HQ's `signers`: every end HQ has not acknowledged, then each new one. */
   readonly run: Effect.Effect<never>;
@@ -230,6 +232,47 @@ const endedUp = (id: string, entry: MessageEntry): EndedUp | undefined =>
         ...(entry.words === undefined ? {} : { words: entry.words }),
       };
 
+const principalOf = (id: string, ownerUserId: string): Principal => ({
+  kind: "mate",
+  messageId: id,
+  ownerUserId,
+});
+
+type MessageRun = NonNullable<Effect.Success<ReturnType<MateEngine["Service"]["runOf"]>>>;
+type ReadConflictDelivery = (
+  id: string,
+  about: MateConflictNotice,
+) => Effect.Effect<ReturnType<typeof conflictNoticeDelivery>>;
+
+/** A conflict notice only owns its own queued run. The actor guards the Stop at commit. */
+export const stopSettledConflictNotice = Effect.fnUntraced(function* (
+  message: MateMessage | undefined,
+  ownerUserId: string,
+  view: Pick<ConversationView, "conversationId" | "seq" | "queued">,
+  run: Pick<MessageRun, "runId" | "message">,
+  read: ReadConflictDelivery,
+  deliver: MateEngine["Service"]["deliver"],
+) {
+  if (
+    message?.kind !== "notice" ||
+    !("conflict" in message.about) ||
+    run.message?.opened !== true ||
+    run.message.reached ||
+    !view.queued.some((queued) => queued.id === run.runId)
+  )
+    return false;
+  const verdict = yield* read(message.id, message.about);
+  if (typeof verdict === "string") return false;
+  // A refusal on an advanced run belongs to this view. If it is requeued, a newer view may stop it.
+  const result = yield* deliver(
+    view.conversationId,
+    { _tag: "Stop", runId: run.runId, settledConflict: verdict },
+    CommandId.make(`mate-message-settle:${message.id}:${view.seq}`),
+    principalOf(message.id, ownerUserId),
+  );
+  return result._tag === "Accepted";
+});
+
 export const make = Effect.gen(function* () {
   const engine = yield* MateEngine;
   const ledger = yield* ZeropsMateMessageLedger;
@@ -247,6 +290,12 @@ export const make = Effect.gen(function* () {
   const crypto = yield* SecureRandom.SecureRandom;
   const readConflictStanding = yield* makeConflictNoticeRead;
   let linkedMate = Effect.succeed(Option.none<LinkedMate>());
+  const conflictDelivery: ReadConflictDelivery = Effect.fnUntraced(function* (id, about) {
+    const standing = Option.isSome(yield* linkedMate)
+      ? yield* readConflictStanding(about)
+      : undefined;
+    return conflictNoticeDelivery(id, about, standing, Option.getOrUndefined(yield* linkedMate));
+  });
   // Each end as it is kept, for every link that tells them.
   const ends = yield* PubSub.unbounded<EndedUp>();
   // Something a message may hang on moved: a burst is looked at once, by one fiber.
@@ -265,12 +314,6 @@ export const make = Effect.gen(function* () {
   const waitSaid = new Map<string, "sign-in" | "stand-up" | "provider" | "standing">();
   // A selected login's provider snapshot can arrive after its sign-in is admitted.
   const providerWait = new Map<string, string>();
-
-  const principalOf = (id: string, ownerUserId: string): Principal => ({
-    kind: "mate",
-    messageId: id,
-    ownerUserId,
-  });
 
   /**
    * Marks the note that goes back as the answer to an ask, so every client draws it as addressed to
@@ -611,15 +654,7 @@ export const make = Effect.gen(function* () {
       const { view, askedFrom } = found;
       let settledConflict: MateSettledConflictNoticeItem | undefined;
       if (message.kind === "notice" && "conflict" in message.about) {
-        const standing = Option.isSome(yield* linkedMate)
-          ? yield* readConflictStanding(message.about)
-          : undefined;
-        const verdict = conflictNoticeDelivery(
-          id,
-          message.about,
-          standing,
-          Option.getOrUndefined(yield* linkedMate),
-        );
+        const verdict = yield* conflictDelivery(id, message.about);
         if (verdict === "wait") return yield* sayWait(id, "standing", "HQ has no current standing");
         if (verdict !== "run") settledConflict = verdict;
       }
@@ -768,8 +803,12 @@ export const make = Effect.gen(function* () {
         // Its owner moved before its run started: it is not theirs to run any more. A run its
         // person's answer started is theirs.
         const now = yield* owner.owner;
-        const queued = view.queued.some((queuedRun) => queuedRun.id === run.runId);
-        if (now !== undefined && now !== ownerUserId && queued && run.principal.kind === "mate") {
+        if (
+          now !== undefined &&
+          now !== ownerUserId &&
+          run.principal.kind === "mate" &&
+          view.queued.some((queued) => queued.id === run.runId)
+        ) {
           yield* engine.deliver(
             conversationId,
             { _tag: "Stop", runId: run.runId },
@@ -778,6 +817,17 @@ export const make = Effect.gen(function* () {
           );
           return yield* settle(id, "declined");
         }
+        if (
+          yield* stopSettledConflictNotice(
+            entry.message,
+            ownerUserId,
+            view,
+            run,
+            conflictDelivery,
+            engine.deliver,
+          )
+        )
+          return yield* settle(id, "stopped");
       }
       if (
         entry.message?.kind === "notice" &&
@@ -886,8 +936,8 @@ export const make = Effect.gen(function* () {
   /**
    * The messages not ended yet, each looked at only where something it hangs on moved: a waiting
    * one's admission is asked again only once a login, a signer, its owner or its conversation
-   * moved, and once per login for the message in a look; a sent one's run only once its conversation's
-   * record moved. Nothing is read while no message is open.
+   * moved, and once per login for the message in a look. A sent notice also follows the facts
+   * it still needs: a check's admission or a queued conflict's standing.
    */
   const look = Effect.gen(function* () {
     const all = everything;
@@ -927,18 +977,19 @@ export const make = Effect.gen(function* () {
         if (automated || message === undefined || ownerUserId === undefined)
           return settle(id, "declined");
         const admit = (instanceId: string) => admitted(instanceId, id, ownerUserId);
+        const conflict = message.kind === "notice" && "conflict" in message.about;
+        const conflictMoved = conflict && conflictStandingDue;
         if (entry.conversationId !== undefined)
           return all ||
             conversations.has(entry.conversationId) ||
-            (message.kind === "notice" && admissionDue)
+            conflictMoved ||
+            (message.kind === "notice" && !conflict && admissionDue)
             ? follow(id, entry, entry.conversationId, ownerUserId, admit)
             : Effect.void;
         // HQ names another owner while it waits: not theirs to run.
         if (now !== undefined && now !== ownerUserId) return settle(id, "declined");
         const place = entry.target ?? (message.kind === "notice" ? undefined : mainSeen);
         const placeMoved = place === undefined ? conversations.size > 0 : conversations.has(place);
-        const conflictMoved =
-          conflictStandingDue && message.kind === "notice" && "conflict" in message.about;
         return admissionDue || placeMoved || conflictMoved
           ? start(id, entry, message, ownerUserId, admit)
           : Effect.void;

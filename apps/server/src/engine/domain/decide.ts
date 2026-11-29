@@ -17,7 +17,11 @@
  *
  * @module engine/domain/decide
  */
-import { mateMessageNoticeHeading } from "@t3tools/contracts";
+import {
+  type CommandId,
+  type MateSettledConflictNoticeItem,
+  mateMessageNoticeHeading,
+} from "@t3tools/contracts";
 
 import type { Command, Decision, Envelope } from "./command.ts";
 import type { ConversationState } from "./state.ts";
@@ -63,12 +67,43 @@ export const decide = (state: ConversationState, envelope: Envelope, now: number
   };
 };
 
+const settledConflictBody = (
+  b: StepBuilder,
+  item: MateSettledConflictNoticeItem,
+  sendId: CommandId = b.envelope.commandId,
+) =>
+  ({
+    kind: "person",
+    text: mateMessageNoticeHeading(item.about, undefined, item.settled),
+    attachments: [],
+    sendId,
+    mateMessage: item,
+    delivery: { state: "delivered", at: b.now },
+  }) as const;
+
 const handle = (b: StepBuilder, command: Command): void => {
   switch (command._tag) {
     case "Send":
       return send(b, command);
-    case "Stop":
+    case "Stop": {
+      if (command.settledConflict !== undefined) {
+        const run = b.state.runs[command.runId];
+        // HQ's read can finish after the queue moved. Only the actor can apply this Stop safely.
+        if (run?.state !== "queued") throw new Rejected("run-not-running");
+        if (
+          run.trigger.kind !== "person" ||
+          run.personBody?.mateMessage?.id !== command.settledConflict.id
+        )
+          throw new Rejected("unknown-run");
+        b.emit({
+          _tag: "ItemUpdated",
+          runId: run.id,
+          itemId: run.trigger.itemId,
+          body: settledConflictBody(b, command.settledConflict, run.personBody.sendId),
+        });
+      }
       return stop(b, command.runId);
+    }
     case "Continue":
       return tryPastLimit(b, "the person asked to continue");
     case "ProviderUsage":
@@ -124,18 +159,10 @@ const handle = (b: StepBuilder, command: Command): void => {
       return;
     case "RecordSettledConflictNotice":
       if (b.state.archived) throw new Rejected("archived");
-      return recordLoose(
-        b,
-        {
-          kind: "person",
-          text: mateMessageNoticeHeading(command.item.about, undefined, command.item.settled),
-          attachments: [],
-          sendId: b.envelope.commandId,
-          mateMessage: command.item,
-          delivery: { state: "delivered", at: b.now },
-        },
-        { kind: "person", principal: b.envelope.principal },
-      );
+      return recordLoose(b, settledConflictBody(b, command.item), {
+        kind: "person",
+        principal: b.envelope.principal,
+      });
     case "MarkMateAnswer":
       return recordLoose(b, {
         kind: "marker",
