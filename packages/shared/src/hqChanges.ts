@@ -248,7 +248,11 @@ const HqPreviewBuild = Schema.Struct({
   number: ChangeNumber,
   head: Sha,
   main: Schema.optionalKey(Sha),
-  origin: Schema.Literals(["accept", "rebuild"]),
+  origin: Schema.Literals(["accept", "rebuild", "work"]),
+  trigger: Schema.optionalKey(
+    Schema.Literals(["first_version", "setup_files", "parts_changed", "pair_missing", "asked"]),
+  ),
+  alreadyBuilt: Schema.optionalKey(Schema.Literal(true)),
   version: Schema.optionalKey(HqAcceptedVersionNumber),
   state: HqPreviewBuildState,
   wait: Schema.optionalKey(BuildWait),

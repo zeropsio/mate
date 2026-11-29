@@ -20,7 +20,8 @@ import {
 import { crewFromAsk } from "./crewTemplates.ts";
 import { boardPutRequestId, boardTaskOf, HqAppTasksView, type HqAppTask } from "./hqIntake.ts";
 import { hqOffer } from "./hqOffers.ts";
-import { leaseMayBeOf } from "./hqChanges.ts";
+import { HqPreview, leaseMayBeOf } from "./hqChanges.ts";
+import { HqAppDetailFields } from "./hqStream.ts";
 import { KeyLinkDown, readLinkUp } from "./mateLink.ts";
 import { standsInForSignIn } from "./openCodeKeyProviders.ts";
 import { conversationOfBranch, type ZeropsConversationCandidate } from "./primaryConversation.ts";
@@ -916,4 +917,73 @@ it("SH24: A Board read whose task history holds a moment of a kind this client d
     undefined,
     "answered",
   ]);
+});
+
+// witness: packages/shared/src/hqChanges.ts | origin: Schema.Literals(["accept", "rebuild", "work"]), → origin: Schema.Literals(["accept", "rebuild"]),
+it("SH+1: The application change list and Preview places keep HQ's work builds, already-built Accepts and ready notes; breaks: reporting a work build blanks the change list", () => {
+  const head = "a".repeat(40);
+  const at = "2026-01-15T08:15:00.000Z";
+  const change = {
+    appId: "app",
+    repo: "web",
+    mateProjectId: "mate",
+    title: "Colours",
+    body: "Adjust the colours.",
+    state: "open",
+    head,
+    mergedSha: null,
+    landedHead: null,
+    openedAt: at,
+    mergedAt: null,
+    closedAt: null,
+    updatedAt: at,
+    mergeability: "clean",
+    behind: false,
+    comments: 0,
+    versions: [],
+  };
+  const build = { repo: change.repo, head, main: "b".repeat(40), at };
+  const changes = [
+    {
+      ...change,
+      number: 1,
+      standing: { draft: { kind: "ready", note: "first version" }, change: null },
+      previewBuild: {
+        ...build,
+        id: "work",
+        number: 1,
+        origin: "work",
+        trigger: "first_version",
+        state: "passed",
+      },
+    },
+    {
+      ...change,
+      number: 2,
+      standing: { draft: { kind: "accepting", reason: "building" }, change: null },
+      previewBuild: {
+        ...build,
+        id: "accept",
+        number: 2,
+        origin: "accept",
+        alreadyBuilt: true,
+        state: "building",
+      },
+    },
+    {
+      ...change,
+      number: 3,
+      standing: { draft: { kind: "ready", note: "built while working" }, change: null },
+    },
+  ];
+  const work = { repo: change.repo, part: "web", kind: "work" };
+  const places = [
+    { ...work, number: 1 },
+    { ...work, part: "api" },
+  ];
+
+  expect(
+    Option.getOrUndefined(Schema.decodeUnknownOption(HqAppDetailFields.changes)(changes)),
+  ).toEqual(changes);
+  expect(Schema.decodeUnknownSync(Schema.Array(HqPreview))(places)).toEqual(places);
 });
