@@ -22,10 +22,11 @@ import { REVIEW_ALL_LABEL } from "~/zerops/reviewQueue.logic";
 import { useZeropsMateStanding } from "~/zerops/useZeropsMateNextStep";
 import { useZeropsMateDirectory } from "~/zerops/useZeropsMates";
 import { zeropsMateAt } from "~/zerops/mateIdentities";
-import { writeTrouble } from "~/zerops/zeropsWrite";
+import { writeTrouble, type ZeropsWrite } from "~/zerops/zeropsWrite";
 import { MateFace } from "./primitives";
 
 type OpenLine = (line: MateStandingLine, from: HTMLElement) => void;
+type AskMate = (row: MateStandingLine) => Promise<void>;
 
 function GitHubLink({
   github,
@@ -46,10 +47,12 @@ function GitHubLink({
 export function MateStandingList({
   rows,
   onOpen,
+  onAskMate,
   subdued = false,
 }: {
   readonly rows: ReadonlyArray<MateStandingLine>;
   readonly onOpen: OpenLine;
+  readonly onAskMate?: AskMate | undefined;
   readonly subdued?: boolean;
 }) {
   return (
@@ -75,20 +78,35 @@ export function MateStandingList({
               <p className="text-muted-foreground text-line leading-4.5">{row.words.listDetail}</p>
             )}
           </div>
-          <Button
-            onClick={(event) => onOpen(row, event.currentTarget)}
-            size="xs"
-            variant={!subdued && row.asks ? "link" : "ghost"}
-          >
-            {row.button}
-          </Button>
+          <div className="flex items-center gap-1">
+            {row.askMate === undefined || onAskMate === undefined ? null : (
+              <StandingPressButton
+                key={row.askMate.expectedVersion}
+                label={row.askMate.label}
+                send={() => onAskMate(row)}
+              />
+            )}
+            <Button
+              onClick={(event) => onOpen(row, event.currentTarget)}
+              size="xs"
+              variant={!subdued && row.asks ? "link" : "ghost"}
+            >
+              {row.button}
+            </Button>
+          </div>
         </li>
       ))}
     </ul>
   );
 }
 
-function StopButton({ send }: { readonly send: (() => Promise<void>) | undefined }) {
+function StandingPressButton({
+  label,
+  send,
+}: {
+  readonly label: string;
+  readonly send: (() => Promise<void>) | undefined;
+}) {
   const [busy, setBusy] = useState(false);
   return (
     <Button
@@ -101,7 +119,7 @@ function StopButton({ send }: { readonly send: (() => Promise<void>) | undefined
       size="xs"
       variant="secondary"
     >
-      Stop
+      {label}
     </Button>
   );
 }
@@ -113,6 +131,7 @@ export function ZeropsNextStepStrip({
   onOpen,
   onReviewAll,
   onStop,
+  onAskMate,
   onDismiss,
 }: {
   readonly strip: MateStandingStrip;
@@ -121,6 +140,7 @@ export function ZeropsNextStepStrip({
   readonly onOpen: OpenLine;
   readonly onReviewAll?: (rows: ReadonlyArray<MateStandingLine>, from: HTMLElement) => void;
   readonly onStop?: ((row: MateStandingLine) => Promise<void>) | undefined;
+  readonly onAskMate?: AskMate | undefined;
   readonly onDismiss?: () => void;
 }) {
   const asking = strip.asking.length > 0;
@@ -172,9 +192,20 @@ export function ZeropsNextStepStrip({
         >
           {REVIEW_ALL_LABEL}
         </Button>
+      ) : strip.lead.askMate !== undefined && !several ? (
+        <StandingPressButton
+          key={JSON.stringify([
+            strip.lead.repository,
+            strip.lead.number,
+            strip.lead.askMate.expectedVersion,
+          ])}
+          label={strip.lead.askMate.label}
+          send={onAskMate === undefined ? undefined : () => onAskMate(strip.lead)}
+        />
       ) : strip.button === "Stop" ? (
-        <StopButton
+        <StandingPressButton
           key={strip.lead.stop?.buildId}
+          label="Stop"
           send={onStop === undefined ? undefined : () => onStop(strip.lead)}
         />
       ) : strip.button === undefined ? (
@@ -205,7 +236,12 @@ export function ZeropsNextStepStrip({
       </Tooltip>
       {several ? (
         <div className="col-start-2 col-end-4">
-          <MateStandingList rows={strip.lines} onOpen={onOpen} subdued={reviewAll} />
+          <MateStandingList
+            rows={strip.lines}
+            onOpen={onOpen}
+            onAskMate={onAskMate}
+            subdued={reviewAll}
+          />
         </div>
       ) : null}
       {strip.more > 0 ? (
@@ -218,6 +254,7 @@ export function ZeropsNextStepStrip({
               <PopoverTitle className="sr-only">{strip.title}</PopoverTitle>
               <MateStandingList
                 rows={strip.rows}
+                onAskMate={onAskMate}
                 onOpen={(line, from) => {
                   setMoreOpen(false);
                   onOpen(line, more.current ?? from);
@@ -264,7 +301,14 @@ export function useZeropsNextStepStrip(
   const threadKey = scopedThreadKey(threadRef);
   const key = JSON.stringify([
     groupId,
-    rows.map((row) => [row.repository, row.number, row.phraseKey, row.asks, row.button]),
+    rows.map((row) => [
+      row.repository,
+      row.number,
+      row.phraseKey,
+      row.asks,
+      row.button,
+      ...(row.askMate === undefined ? [] : [row.askMate.expectedVersion]),
+    ]),
   ]);
   if (dismissedComposerReview(threadKey) === key) return null;
 
@@ -274,6 +318,29 @@ export function useZeropsNextStepStrip(
     repository: row.repository,
     number: row.number,
   });
+  const link = (row: MateStandingLine) => ({
+    appId: groupId,
+    repo: row.repository,
+    number: row.number,
+  });
+  const sendPress = async (
+    write: Extract<ZeropsWrite, { kind: "stop-preview-build" | "ask-mate" }>,
+    title: string,
+    refusals?: Readonly<Record<string, string>>,
+  ) => {
+    if (operations === null || orgId === null) return;
+    try {
+      const { progress, evidence } = await operations.submit({ ...write, orgId });
+      const words =
+        progress.stage === "refused" && progress.code !== undefined
+          ? refusals?.[progress.code]
+          : undefined;
+      const trouble = words ?? writeTrouble(progress, evidence);
+      if (trouble !== null) toastManager.add({ type: "error", title, description: trouble });
+    } catch {
+      toastManager.add({ type: "error", title });
+    }
+  };
   return (
     <ZeropsNextStepStrip
       onDismiss={() => {
@@ -290,27 +357,22 @@ export function useZeropsNextStepStrip(
           ? undefined
           : async (row) => {
               if (row.stop === undefined) return;
-              try {
-                const { progress, evidence } = await operations.submit({
-                  kind: "stop-preview-build",
-                  orgId,
-                  link: { appId: groupId, repo: row.repository, number: row.number },
-                  ...row.stop,
-                });
-                const words =
-                  progress.stage === "refused" && progress.code !== undefined
-                    ? stopRefusals[progress.code]
-                    : undefined;
-                const trouble = words ?? writeTrouble(progress, evidence);
-                if (trouble !== null)
-                  toastManager.add({
-                    type: "error",
-                    title: "Could not stop",
-                    description: trouble,
-                  });
-              } catch {
-                toastManager.add({ type: "error", title: "Could not stop" });
-              }
+              await sendPress(
+                { kind: "stop-preview-build", link: link(row), ...row.stop },
+                "Could not stop",
+                stopRefusals,
+              );
+            }
+      }
+      onAskMate={
+        operations === null || orgId === null
+          ? undefined
+          : async (row) => {
+              if (row.askMate === undefined) return;
+              await sendPress(
+                { kind: "ask-mate", link: link(row), expectedVersion: row.askMate.expectedVersion },
+                `Could not ask ${mate.name}`,
+              );
             }
       }
       shape={mate.shape}

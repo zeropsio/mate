@@ -3,6 +3,8 @@ import type { ChangeReviewLook } from "./draftLook.ts";
 
 import type { OperationProgress } from "./operationProgress.ts";
 
+export const askMateLabel = (mateName: string) => `Ask ${mateName} to merge main into it` as const;
+
 /** Pin each offered write to the Draft, Accepted version or setup head on screen. */
 function reviewWrite(
   press: HqChangePress,
@@ -59,6 +61,8 @@ function reviewWrite(
       return version === undefined
         ? undefined
         : { kind: "take-back-version-merge-ask" as const, ...version };
+    case "ask-mate":
+      return version === undefined ? undefined : { kind: "ask-mate" as const, ...version };
     case "drop": {
       const kind = "close-reviewed-change" as const;
       if (change.acceptedVersion !== undefined) {

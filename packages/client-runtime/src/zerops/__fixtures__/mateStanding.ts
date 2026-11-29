@@ -92,7 +92,10 @@ const draft = colours(hq.ready);
 const colleagueDraft = colours(readyDraftReader);
 const colleagueLayout = colours(readyDraftReader, { number: 2, title: "Layout" });
 const accepting = colours(hq.acceptingBuilding, { revision, previewBuild: build });
-const conflict = colours(hq.conflictAuthor, { conflictPaths: ["palette.css", "header.css"] });
+const conflict = colours(hq.conflictAuthor, {
+  acceptedVersion: version,
+  conflictPaths: ["palette.css", "header.css"],
+});
 const footer = {
   ...navigationStandingLiteral(2, "Footer", hq.mergeableAuthor),
   pullRequest: { ...github, checks: "passing" } as const,
@@ -101,7 +104,11 @@ const layout = {
   ...navigationStandingLiteral(3, "Layout", hq.mergeableAuthorHasAsked),
   asked,
 };
-const search = navigationStandingLiteral(4, "Search box", hq.conflictAuthor);
+const search = {
+  ...navigationStandingLiteral(4, "Search box", hq.conflictAuthor),
+  acceptedVersion: version,
+  conflictPaths: ["search.ts"],
+};
 const namedMerger = colours(hq.mergeableMergerAsked, { asked });
 
 function one(label: string, change: FixtureChange, reader?: string): Scenario {
@@ -150,6 +157,7 @@ export const composerStandingStates: Readonly<Record<string, Scenario>> = {
     colours(hq.githubWaitReview, { pullRequest: github }),
   ),
   "S-conflict": one("Author sees a conflict", conflict),
+  "S-conflict-told": one("Mate was told about the conflict", { ...conflict, ...hq.conflictTold }),
   "S-conflict-other": one(
     "Colleague sees a conflict",
     { ...conflict, ...hq.conflictReader },

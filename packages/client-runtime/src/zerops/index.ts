@@ -384,6 +384,7 @@ export {
   type FlowVerb,
 } from "./projectFlow.ts";
 export {
+  askMateLabel,
   changeReviewActions,
   changeReviewReceipt,
   reviewChangeVersion,

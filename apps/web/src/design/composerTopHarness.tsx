@@ -272,6 +272,7 @@ function fixtureStrip(strip: MateStandingStrip | undefined) {
   if (strip === undefined) return null;
   return (
     <ZeropsNextStepStrip
+      onAskMate={nothing}
       onOpen={nothing}
       onDismiss={nothing}
       onReviewAll={nothing}

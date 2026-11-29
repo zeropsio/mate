@@ -179,7 +179,8 @@ it("ZV+15: The review keeps the standing, versions and ordered presses HQ answer
     [L.mergeableMainMoved, "mergeable", "asks", ["review", "rebuild", "merge", "drop"]],
     [L.githubWaitChecks, "github-wait-checks", "quiet", ["review", "drop"]],
     [L.githubWaitReview, "github-wait-review", "quiet", ["review", "drop"]],
-    [L.conflictAuthor, "conflict", "asks", ["review", "drop"]],
+    [L.conflictAuthor, "conflict", "asks", ["review", "ask-mate", "drop"]],
+    [L.conflictTold, "conflict", "asks", ["review", "drop"]],
     [L.conflictMerger, "conflict", "quiet", ["review", "drop"]],
     [L.conflictReader, "conflict", "quiet", ["review"]],
     [L.rebuildFailedAuthor, "rebuild-failed", "asks", ["review", "rebuild", "drop"]],
@@ -230,6 +231,16 @@ it("ZV+15: The review keeps the standing, versions and ordered presses HQ answer
     expect(look.versions).toEqual(versions);
     const actions = changeReviewActions(record, look, "sam");
     expect([...new Set(actions.map(({ press }) => press))]).toEqual(presses);
+    if (answer === L.conflictAuthor) {
+      expect(actions.find(({ press }) => press === "ask-mate")).toEqual({
+        press: "ask-mate",
+        write: {
+          kind: "ask-mate",
+          expectedVersion: accepted.number,
+          link: { appId: change.appId, repo: change.repo, number: change.number },
+        },
+      });
+    }
     const accept = actions.find(({ press }) => press === "accept");
     if (accept !== undefined) {
       expect(accept).toMatchObject({

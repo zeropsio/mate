@@ -337,6 +337,8 @@ export const CHANGE_KIT_STATES: ReadonlyArray<ChangeKitStateEntry> = [
   { id: "B-mergeable-other", label: "Waiting for a merge", answer: B.mergeableAuthorMayAsk },
   { id: "B-github-wait", label: "Waiting for GitHub", answer: B.githubWaitChecks },
   { id: "B-conflict", label: "Conflicts with main", answer: B.conflictAuthor },
+  { id: "B-conflict-told", label: "Mate was told about the conflict", answer: B.conflictTold },
+  { id: "B-conflict-other", label: "Colleague sees a conflict", answer: B.conflictReader },
   { id: "B-rebuild-failed", label: "Rebuild failed", answer: B.rebuildFailedAuthor },
   {
     id: "B-preview-not-yet",
@@ -449,6 +451,7 @@ export function ChangeKitState({ state }: { readonly state: ChangeKitStateEntry 
     id === "B-versions" ||
     id === "B-conversation" ||
     id === "B-draft-other" ||
+    id === "B-conflict-other" ||
     id === "B-newer-work-other" ||
     id === "B-preview-not-yet-colleague" ||
     id === "B-mergeable"
@@ -507,7 +510,8 @@ export function ChangeKitState({ state }: { readonly state: ChangeKitStateEntry 
       filesTruncated: false,
       commits: commits(3),
       commitsTruncated: false,
-      conflictPaths: id === "B-conflict" ? ["web/index.ts", "web/theme.ts"] : [],
+      conflictPaths:
+        answer.standing.change?.kind === "conflict" ? ["web/index.ts", "web/theme.ts"] : [],
     },
   };
   const kitComments = [

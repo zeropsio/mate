@@ -4,6 +4,7 @@ import {
   changeReadoutOfRecord,
   changeRemarks,
   historyAge,
+  askMateLabel,
   changeReviewActions,
   previewNotYetWords,
   reviewChangeVersion,
@@ -760,7 +761,7 @@ export function ChangeReviewView({
                   action.press === "accept" || action.press === "merge" ? "primary" : "secondary"
                 }
               >
-                {actionWords(action, look, change, nameOf)}
+                {actionWords(action, look, change, nameOf, mateName)}
               </Button>
             ))}
             {refused === undefined ? null : (
@@ -933,6 +934,7 @@ function actionWords(
   look: ChangeReviewLook,
   change: HqChange,
   nameOf: NonNullable<ChangeReviewViewProps["nameOf"]>,
+  mateName: string,
 ): string {
   switch (action.press) {
     case "accept":
@@ -952,6 +954,8 @@ function actionWords(
     }
     case "take-back":
       return "Take it back";
+    case "ask-mate":
+      return askMateLabel(mateName);
     case "drop":
       return "Drop it";
     case "hand-author": {
@@ -1117,7 +1121,7 @@ function standingWords(
     case "failed":
       return {
         title: "Did not pass on the Preview",
-        body: `${failureLine}This version did not become a change. ${acceptedAt === undefined ? "" : "The change still has the version you accepted before. "}${mateName} was told.`,
+        body: `${failureLine}This version did not become a change.${acceptedAt === undefined ? "" : " The change still has the version you accepted before."}`,
         tone: "failed",
       };
     case "blocked-not-your-mate": {
@@ -1209,16 +1213,20 @@ function standingWords(
         title: "A review is required on GitHub",
         body: "It can merge once GitHub allows it.",
       };
-    case "conflict":
+    case "conflict": {
+      const standing = change.standing?.change;
+      const told = standing?.kind === "conflict" && standing.mateAsked === true;
       return {
         title: "Conflicts with main",
         body:
           (conflictCount === 0
             ? ""
             : `${conflictCount} ${conflictCount === 1 ? "file" : "files"}. `) +
-          `${mateName} needs to merge main into it. That creates a new version to accept.`,
+          (told ? `${mateName} was told. ` : "") +
+          "Merging main creates a new version to accept.",
         tone: "attention",
       };
+    }
     case "preview-not-yet": {
       const { title, detail } = previewNotYetWords(mateName);
       return { title, body: detail, tone: look.row?.tone === "asks" ? "asks" : "quiet" };
