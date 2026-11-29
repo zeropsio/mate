@@ -65,7 +65,7 @@ export function BoardChangeLane({
 }) {
   const { count, rows } = changes.sections[lane];
   if (count === 0) return null;
-  const title = lane === "waiting" ? "For you" : "In review";
+  const title = lane === "waiting" ? "Waiting on you" : "Not on main yet";
   const id = `board-changes-${lane}`;
   const mateNames = new Map(
     changes.sections.mates?.rows.map(({ mate }) => [mate.projectId, mate.name]),

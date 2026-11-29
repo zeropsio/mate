@@ -52,7 +52,7 @@ it("MN200: The same open changes have one waiting or stuck bead per reader", () 
 });
 
 // witness: apps/web/src/components/zerops/projectAutomation/boardChanges.logic.ts | } else if (accepted) { → } if (accepted) {
-it("MN201: Each item asking this reader appears once and contributes one For you row", () => {
+it("MN201: Each item asking this reader appears once and contributes one Waiting on you row", () => {
   for (const { id, changes, waiting: expected } of readers) {
     const { waiting, inReview } = read(changes, id);
     expect(waiting.count).toBe(expected.length);
@@ -162,7 +162,7 @@ it("MN206: Review is the press on the requested merger's waiting row and the oth
 });
 
 // witness: apps/web/src/components/zerops/projectAutomation/boardChanges.logic.ts | const inReview = [...open, ...drafts] → const inReview = [...drafts, ...open]
-it("MN207: In review lists open changes newest first followed by visible Drafts", () => {
+it("MN207: Not on main yet lists open changes newest first followed by visible Drafts", () => {
   const { inReview } = read(literals.legend);
   expect(inReview.count).toBe(3);
   expect(numbers(inReview.rows)).toEqual([24, 23, 27]);
