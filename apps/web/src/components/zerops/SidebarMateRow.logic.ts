@@ -1226,46 +1226,6 @@ export function changesInReview(count: number): string {
   return `${String(count)} changes open`;
 }
 
-/** The menu and the application overview say the same standing in the same words. */
-export function mateLineWords(standing: MateLineStanding, person?: string): string {
-  switch (standing.key) {
-    case "failed":
-      return "Did not pass on the Preview";
-    case "rule-stopped":
-      return "Automatic accept stopped";
-    case "not-merged":
-      return "Was not merged";
-    case "rebuild-failed":
-      return "Did not pass on the current main";
-    case "ready":
-      return standing.count === 1
-        ? "Draft ready"
-        : `${String(standing.count)} drafts ${standing.asks ? "for you" : "ready"}`;
-    case "mergeable":
-      return standing.count === 1
-        ? "Ready to merge"
-        : `${String(standing.count)} changes ready to merge`;
-    case "conflict":
-      return "Conflicts with main";
-    case "blocked":
-      return standing.asks ? "Needs you" : "Draft blocked";
-    case "newer-work":
-      return "New version ready";
-    case "accepting":
-      return "On its way to the Preview";
-    case "merging":
-      return "Merging";
-    case "waits-for-person":
-      return `Waits for ${person ?? "a merger"}`;
-    case "waits-for-merge":
-      return "Waits for a merger";
-    case "waits-for-checks":
-      return "Waits for GitHub’s checks";
-    case "waits-for-github-review":
-      return "Waits for a review on GitHub";
-  }
-}
-
 /**
  * An automated Mate's line where it says nothing of its own: at work, the task it is on; at rest
  * on a task it asked a person about, that it waits for them — in ink, the question is theirs to

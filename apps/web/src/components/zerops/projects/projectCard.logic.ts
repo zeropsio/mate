@@ -28,6 +28,7 @@ import {
   type GroupFlowProduction,
   type GroupFlowStop,
   type RecipeReach,
+  mateLineWords,
 } from "@t3tools/client-runtime/zerops";
 import { UNREAD_ENVIRONMENT_LINE } from "@t3tools/client-runtime/zerops/hq";
 import type { ThreadStatusKind } from "@t3tools/shared/threadStatus";
@@ -40,7 +41,6 @@ import {
   type ProductionChip,
 } from "../SidebarProductionChip.logic";
 import {
-  mateLineWords,
   changesInReview,
   type MateRowAskLine,
   type MateRowReply,

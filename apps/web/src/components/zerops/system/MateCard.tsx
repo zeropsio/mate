@@ -13,7 +13,7 @@
  * the top right arrow"; a door is worded, never a bare icon. 2026-11-29: "they can be more
  * compact".
  */
-import { mateDot, type MateLineStanding } from "@t3tools/client-runtime/zerops";
+import { mateDot, mateLineWords, type MateLineStanding } from "@t3tools/client-runtime/zerops";
 import { GitPullRequestIcon, PlusIcon } from "lucide-react";
 import { cloneElement, type ComponentProps, type ReactElement, type ReactNode } from "react";
 
@@ -23,7 +23,6 @@ import { Text } from "~/components/ui/text";
 import { cn } from "~/lib/utils";
 
 import { drawn } from "../projects/flowSteps";
-import { mateLineWords } from "../SidebarMateRow.logic";
 import type { MateRowProps } from "./MateRow";
 
 /** The grid of a project's Mates: `MateCard`s, `ComingMateCard`s, then its `AddMateCard`. */

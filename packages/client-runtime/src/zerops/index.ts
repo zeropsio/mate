@@ -401,7 +401,7 @@ export {
   reviewChangeVersion,
   type ReviewAction,
 } from "./changeAct.ts";
-export { mateDot, mostUrgentStanding, type MateLineStanding } from "./mateLine.ts";
+export { mateDot, mateLineWords, mostUrgentStanding, type MateLineStanding } from "./mateLine.ts";
 export {
   baseNote,
   baseNoteLines,

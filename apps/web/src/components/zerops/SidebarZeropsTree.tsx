@@ -154,7 +154,7 @@ import {
 
 import { cn } from "~/lib/utils";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
-import { changeStandingLine } from "@t3tools/client-runtime/zerops";
+import { changeStandingLine, mateLineWords } from "@t3tools/client-runtime/zerops";
 import { formatShortTimestamp, formatUpcomingTimestamp } from "~/timestampFormat";
 import { useComposerDraftStore } from "~/composerDraftStore";
 import { useChangedSinceShown } from "~/hooks/useChangedSinceShown";
@@ -339,7 +339,6 @@ import {
   mateRowSecond,
   mateRowTime,
   mateAutomation,
-  mateLineWords,
   pendingBornLine,
   type MateRowAskLine,
   type MateRowReply,
