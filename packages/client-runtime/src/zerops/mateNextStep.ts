@@ -85,6 +85,7 @@ export interface ChangeStandingLine extends StandingRow {
   readonly repository: string;
   readonly number: number;
   readonly title: string;
+  readonly draftLabel: "Draft" | undefined;
   readonly words?: string | undefined;
   readonly detail?: string | undefined;
   readonly button?: RowButton | undefined;
@@ -96,11 +97,40 @@ const unnamedReader: StandingReader = {
   clock: (iso) => iso,
 };
 
+/** Actor and Draft words shared by the sheet and the compact standing rows. */
+export function changeStandingWords(
+  change: Pick<ChangeStandingFacts, "authorUserId" | "asks">,
+  row: StandingRow | undefined,
+  reader: Pick<StandingReader, "userId" | "person">,
+) {
+  const authorId = change.authorUserId;
+  const authorName = authorId == null ? undefined : reader.person(authorId);
+  const isAuthor = authorId != null && authorId === reader.userId;
+  const authorSubject = isAuthor ? "You" : (authorName ?? "The author");
+  const authorInSentence = isAuthor ? "you" : (authorName ?? "the author");
+  const accept = change.asks === true ? "Accept" : `${authorName ?? "The author"}'s Accept`;
+  return {
+    authorName,
+    isAuthor,
+    authorSubject,
+    authorInSentence,
+    accept,
+    ready: `${accept} puts this version on the Preview.`,
+    // HQ admits the Draft's author to Stop its Accept build.
+    stopped: authorId == null ? "It was stopped." : `${authorSubject} stopped it.`,
+    draftLabel: row?.draft === true ? ("Draft" as const) : undefined,
+    draftFor:
+      row?.draft === true && row.phraseKey !== "unknown" && row.presses.length === 0
+        ? (authorName ?? "its author")
+        : undefined,
+  };
+}
+
 /** The standing of an imported change whose accepted version has never been on the Preview. */
-export function previewNotYetWords(mateName: string) {
+export function previewNotYetWords(mateName: string, accept: string) {
   return {
     title: "Not on the Preview yet",
-    detail: `${mateName} built it before the Preview existed. Accept puts it there.`,
+    detail: `${mateName} built it before the Preview existed. ${accept} puts it there.`,
   };
 }
 
@@ -155,12 +185,14 @@ export function changeStandingLine(
   const row = standingRow(change);
   if (row === undefined) return undefined;
   const github = change.pullRequest;
+  const readerWords = changeStandingWords(change, row, reader);
   const words =
     row.phraseKey === null
       ? undefined
       : standingWords(
           change,
           reader,
+          readerWords,
           row.phraseKey,
           row.tone === "asks",
           row.presses.includes("ask"),
@@ -171,6 +203,7 @@ export function changeStandingLine(
     repository: change.repo,
     number: change.number,
     title: change.title,
+    draftLabel: readerWords.draftLabel,
     words:
       row.phraseKey === "unknown"
         ? "Change status unknown"
@@ -203,12 +236,17 @@ export function mateStandingRows(
             expectedText: change.revision.text,
           }
         : undefined;
-    const words = standingWords(change, reader, phraseKey, asks, presses.includes("ask"), link);
-    const draftFor =
-      row.draft && presses.length === 0
-        ? ((change.authorUserId == null ? undefined : reader.person(change.authorUserId)) ??
-          "its author")
-        : undefined;
+    const readerWords = changeStandingWords(change, row, reader);
+    const words = standingWords(
+      change,
+      reader,
+      readerWords,
+      phraseKey,
+      asks,
+      presses.includes("ask"),
+      link,
+    );
+    const { draftFor } = readerWords;
     const line: MateStandingLine = {
       repository: change.repo,
       number: change.number,
@@ -341,6 +379,7 @@ function buildFailure(change: Pick<ChangeStandingFacts, "previewBuild">): string
 function standingWords(
   change: ChangeStandingFacts,
   reader: StandingReader,
+  readerWords: ReturnType<typeof changeStandingWords>,
   phrase: StandingPhraseKey,
   asks: boolean,
   mayAsk: boolean,
@@ -349,9 +388,8 @@ function standingWords(
   const label = `"${change.title}"`;
   const { mateName } = reader;
   const authorId = change.authorUserId;
-  const author = authorId == null ? undefined : reader.person(authorId);
-  const someoneElses =
-    authorId != null && reader.userId !== undefined && authorId !== reader.userId;
+  const { authorName: author, authorInSentence } = readerWords;
+  const someoneElses = authorId != null && reader.userId !== undefined && !readerWords.isAuthor;
   const named = author === undefined ? "The change" : `${author}'s change`;
   const preview = { title: `${label} is on the Preview`, detail: "" };
   const accepting = {
@@ -371,12 +409,9 @@ function standingWords(
       phrase === "ready-built-while-working")
   ) {
     return {
-      title: `New work since you accepted ${label}`,
-      detail:
-        change.may?.length === 0
-          ? "The change still has the accepted version"
-          : "The change still has the version you accepted",
-      summary: "new work since you accepted it",
+      title: `New work since ${authorInSentence} accepted ${label}`,
+      detail: `The change still has the version ${authorInSentence} accepted`,
+      summary: "has newer work",
     };
   }
 
@@ -394,7 +429,7 @@ function standingWords(
     case "ready-stopped":
       return {
         title: "Draft ready",
-        detail: `${change.title} · ${change.may?.length === 0 ? "it was stopped" : "you stopped it"}`,
+        detail: `${change.title} · ${readerWords.stopped}`,
         summary: "stopped",
       };
     case "ready-could-not-build":
@@ -543,8 +578,7 @@ function standingWords(
     }
     case "github-wait-checks": {
       const failed = change.pullRequest?.checks === "failing";
-      const handoff =
-        change.checksGivenUp != null && authorId != null && authorId === reader.userId;
+      const handoff = change.checksGivenUp != null && readerWords.isAuthor;
       return failed
         ? {
             title: `GitHub's checks failed on ${label}`,
@@ -584,7 +618,7 @@ function standingWords(
       };
     }
     case "preview-not-yet": {
-      const words = previewNotYetWords(mateName);
+      const words = previewNotYetWords(mateName, readerWords.accept);
       return { ...words, summary: words.title, listDetail: words.detail };
     }
     case "rebuild-failed":

@@ -4,6 +4,7 @@ import { HqNavigationChange } from "@t3tools/shared/hqStream";
 import { Schema } from "effect";
 import {
   changeReviewActions,
+  changeStandingWords,
   mateStandingRows,
   mateStandingStrip,
 } from "@t3tools/client-runtime/zerops";
@@ -25,7 +26,6 @@ import { overviewStandingRows } from "./projects/projectsPageRows";
 import { mateHeaderReview, menuStandingItem, reviewMarkOf } from "./SidebarProjectReview.logic";
 import { mateDraftLine } from "./SidebarMateRow.logic";
 import { mateLinks } from "./SidebarProjectSites.logic";
-import { draftReviewAsk } from "./review/ZeropsChangeReview";
 import { lineMarkOf } from "./system/projectLine.logic";
 
 const groupId = "app";
@@ -238,6 +238,6 @@ it("MN+1: Each reader surface shows an HQ Draft with View and no author presses 
   ).toBe("work");
   const look = changeReviewLook(detail, undefined);
   expect(look).toMatchObject({ body: author.body, title: author.title, draft: true });
-  expect(draftReviewAsk(look, "Dana")).toBe("Dana");
+  expect(changeStandingWords(detail, look.row, { ...named, userId: "ada" }).draftFor).toBe("Dana");
   expect(changeReviewActions(detail, look, "dana")).toEqual([]);
 });
