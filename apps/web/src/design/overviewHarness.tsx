@@ -374,10 +374,8 @@ const STUCK_BIRTH: SharedBirth = {
   },
 };
 
-const standingProject = "postcards";
+const standingProject = { groupId: "postcards", name: "Postcards", repo: "web" };
 const standingMate = "mate";
-const automatedReview =
-  standingState === "O-automated" ? taskStandingLiterals.mergeableMerger : null;
 const overviewStandingStates: Readonly<
   Record<string, ReadonlyArray<ReturnType<typeof navigationStandingLiteral>> | undefined>
 > = {
@@ -671,42 +669,32 @@ const DEFAULT_PROJECTS: ReadonlyArray<Project> = [
 ];
 
 const PROJECTS =
-  automatedReview !== null
-    ? [
+  standingChanges === undefined
+    ? DEFAULT_PROJECTS
+    : [
         project({
-          id: standingProject,
-          name: "Postcards",
-          mates: [mate(automatedReview.mateProjectId, "Pax", "sky", { automated: true })],
+          id: standingProject.groupId,
+          name: standingProject.name,
+          mates: [mate(standingMate, "Wren", "sky")],
           production: { kind: "absent" },
-          pullRequests: [{ pull: flowChange(automatedReview, "https://hq.example") }],
+          ...(standingState === "O-colleague"
+            ? {
+                pullRequests: standingChanges.map(
+                  ({ repo, number, title, standing, may, asks }) => ({
+                    pull: {
+                      ...change(number, title, standingMate),
+                      repository: repo,
+                      line: `${repo} #${number}`,
+                      standing,
+                      may,
+                      asks,
+                    },
+                  }),
+                ),
+              }
+            : {}),
         }),
-      ]
-    : standingChanges === undefined
-      ? DEFAULT_PROJECTS
-      : [
-          project({
-            id: standingProject,
-            name: "Postcards",
-            mates: [mate(standingMate, "Wren", "sky")],
-            production: { kind: "absent" },
-            ...(standingState === "O-colleague"
-              ? {
-                  pullRequests: standingChanges.map(
-                    ({ repo, number, title, standing, may, asks }) => ({
-                      pull: {
-                        ...change(number, title, standingMate),
-                        repository: repo,
-                        line: `${repo} #${number}`,
-                        standing,
-                        may,
-                        asks,
-                      },
-                    }),
-                  ),
-                }
-              : {}),
-          }),
-        ];
+      ];
 
 /** A change waiting for the viewer's review, as the flow lists it. */
 function toReview(number: number, title: string, mateProjectId: string) {
@@ -1382,8 +1370,7 @@ const ALL_WAITS: ReadonlyArray<WaitingItem> = [
 
 /** `?page=tea` (or another project's id) opens on that project's own page instead. */
 const FIRST_PAGE =
-  params.get("page") ??
-  (standingState === "O-colleague" || automatedReview !== null ? standingProject : null);
+  params.get("page") ?? (standingState === "O-colleague" ? standingProject.groupId : null);
 // `&picture=full`: the page arrives with the line of its changes in full, as this device left it.
 if (FIRST_PAGE !== null && params.get("picture") === "full")
   useUiStateStore.setState({ projectLineFullById: { [FIRST_PAGE]: true } });
@@ -1453,10 +1440,16 @@ function harnessVault(place: PlaceVault) {
   );
 }
 
+const automatedChange = taskStandingLiterals.mergeableMerger;
+const boardMates = [
+  ...boardLiteral.mates,
+  { projectId: automatedChange.mateProjectId, name: "Pax", owner: null },
+];
 const boardTints: Readonly<Record<string, MateTintId>> = {
   wren: "sky",
   finch: "rose",
   lark: "olive",
+  [automatedChange.mateProjectId]: "sky",
 };
 const boardPeople = new Map([
   ["dana", "Dana"],
@@ -1488,6 +1481,10 @@ const boardStates: Readonly<Record<string, BoardState>> = {
   "O-mateweb-other": { userId: "lee", changes: boardLiteral.readers.colleague },
   "O-merger": { userId: "ada", changes: boardLiteral.merger },
   "O-stuck": { userId: "lee", changes: boardLiteral.stuck },
+  "O-automated": {
+    userId: "lee",
+    changes: [{ ...automatedChange, appId: standingProject.groupId, repo: standingProject.repo }],
+  },
   "O-empty": { userId: "lee", changes: boardLiteral.empty },
   "O-stage": { userId: "dana", changes: boardLiteral.readers.author, stage: "Stage" },
   "O-legend": { userId: "dana", changes: boardLiteral.legend },
@@ -1515,7 +1512,7 @@ function BoardChangesFixture({
   const { userId } = state;
   const person = (id: string) => boardPeople.get(id);
   const mateOf = (projectId: string) => {
-    const mate = boardLiteral.mates.find((mate) => mate.projectId === projectId);
+    const mate = boardMates.find((mate) => mate.projectId === projectId);
     return mate === undefined
       ? undefined
       : { name: mate.name, mine: mate.owner === userId, tint: boardTints[projectId] };
@@ -1529,10 +1526,7 @@ function BoardChangesFixture({
     workReports: state.workReports,
     reader: { userId, person, clock: (at) => at },
   });
-  const trail = usePageTrail({
-    project: { groupId: "postcards", name: "Postcards" },
-    here: "Board",
-  });
+  const trail = usePageTrail({ project: standingProject, here: "Board" });
   return (
     <Page width="full">
       <BoardPageView
@@ -1621,7 +1615,7 @@ function HarnessPage() {
     <div
       className="flex h-dvh bg-background text-foreground"
       data-kit-state={
-        WORKS_CANNOT_CREATE || standingChanges !== undefined || automatedReview !== null
+        WORKS_CANNOT_CREATE || standingChanges !== undefined
           ? `overview/${standingState}`
           : undefined
       }
@@ -1894,7 +1888,10 @@ function HarnessPage() {
                         time={time}
                       />
                       {entry.id === standingMate ? (
-                        <OverviewStandingRows groupId={standingProject} rows={standingRows} />
+                        <OverviewStandingRows
+                          groupId={standingProject.groupId}
+                          rows={standingRows}
+                        />
                       ) : null}
                     </>
                   );
