@@ -1148,6 +1148,10 @@ export const taskStandingLiterals = {
     ...automatedMate,
     ...draft({ kind: "ready", note: "first version" }, acceptAndDrop, true),
   },
+  automaticOff: {
+    ...automatedMate,
+    ...draft({ kind: "ready" }, acceptAndDrop, true),
+  },
   withoutTask: { ...colours, ...standingLiterals.mergeableWithRule },
   taken: { ...colours, task: issueTask },
 } as const;

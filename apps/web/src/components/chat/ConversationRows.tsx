@@ -1,5 +1,6 @@
 import { mateNoticeVoice } from "~/zerops/mateNoticeVoice";
 import { useRecordedPerson } from "~/zerops/useZeropsMateOwners";
+import { useZeropsReviewMates } from "~/zerops/useZeropsReviewMates";
 import { MateConnectionState } from "../zerops/ZeropsMateEmptyState";
 import { NO_MATE_LIMIT, type MateLimit } from "@t3tools/client-runtime/data";
 /**
@@ -29,6 +30,7 @@ import {
   ClockIcon,
   GitMergeIcon,
   GitPullRequestIcon,
+  MessageSquareIcon,
   Minimize2Icon,
   PauseIcon,
   PlayIcon,
@@ -464,6 +466,20 @@ function NoticePerson({
   return person ?? fallback;
 }
 
+function CommentedNoticeWords({
+  notice,
+  title,
+}: {
+  readonly notice: Extract<ChangeNoticeRow, { phraseKey: "commented" }>;
+  readonly title: string;
+}) {
+  const person = useRecordedPerson(notice.personId ?? "");
+  const mates = useZeropsReviewMates(notice.changeRef.appId);
+  const by = notice.personId === null ? "GitHub" : person === "you" ? "You" : (person ?? "Someone");
+  const mate = mates.get(notice.toldMateProjectId)?.name ?? "Mate";
+  return `${by} commented on ${title} · ${mate} was told`;
+}
+
 const mergeEndWords = {
   conflict: "It conflicts with main.",
   refused: "The merge was refused.",
@@ -495,6 +511,7 @@ const changeNoticeIcons = {
   "your-change-closed-on-github": XIcon,
   "not-merged": XIcon,
   "automatic-merge-ended": XIcon,
+  commented: MessageSquareIcon,
 } satisfies Record<ChangeNoticeRow["phraseKey"], typeof CheckIcon>;
 
 export function ChangeNoticeWords({
@@ -533,6 +550,8 @@ export function ChangeNoticeWords({
       return `Accepted by your setting · ${title}`;
     case "accepted-by-rule":
       return `Accepted by rule · ${title}`;
+    case "commented":
+      return <CommentedNoticeWords notice={notice} title={title} />;
     case "asked-by-you":
       return (
         <>

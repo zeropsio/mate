@@ -1,8 +1,15 @@
 import { expect, it } from "vite-plus/test";
 import * as Schema from "effect/Schema";
-import { HqChange } from "@t3tools/shared/hqChanges";
+import { HqChange, HqChangeComment } from "@t3tools/shared/hqChanges";
+import { conversationRows } from "./changeConversation.ts";
 import { changeNoticeRows } from "./changeNotices.ts";
-import { changeNoticeLiterals as N, standingLiterals as L } from "./standingLiterals.ts";
+import {
+  changeNoticeLiterals as N,
+  discussionLiterals as D,
+  standingLiterals as L,
+  taskStandingLiterals as T,
+} from "./standingLiterals.ts";
+import { standingRow } from "./standingTable.ts";
 
 const acceptance = { key: "app:web#1:accepted:1", phraseKey: "accepted" } as const;
 
@@ -181,4 +188,259 @@ it("ZV287: Every reader sees a pull request open and update for published Accept
       changeNoticeRows([{ ...N.pullUpdated, ...L.sendingPending }], "mate", reader),
     ).toMatchObject([acceptance, opened, later]);
   }
+});
+
+function standingWithSource(source: NonNullable<HqChange["task"]>["source"]) {
+  return standingRow({ ...T.mergeableMerger, task: { ...T.mergeableMerger.task, source } });
+}
+
+// witness: packages/client-runtime/src/zerops/standingTable.ts | const tone = kind === undefined || withoutTone.has(kind) ? "none" : asks ? "asks" : "quiet"; → const tone = kind === undefined || withoutTone.has(kind) ? "none" : asks && !(kind === "mergeable" && task) ? "asks" : "quiet";
+it("ZV+25: HQ asks the merger to review an automated Mate's accepted task; breaks: the accepted task disappears from the merger's waiting list.", () => {
+  expect(standingRow(T.mergeableMerger)).toMatchObject({
+    phraseKey: "mergeable",
+    noteKey: "accepted-by-rule",
+    tone: "asks",
+    presses: ["review", "merge", "drop"],
+  });
+});
+
+// witness: packages/client-runtime/src/zerops/standingTable.ts | const tone = kind === undefined || withoutTone.has(kind) ? "none" : asks ? "asks" : "quiet"; → const tone = kind === undefined || withoutTone.has(kind) ? "none" : asks || (kind === "mergeable" && task) ? "asks" : "quiet";
+it("ZV+26: An automated Mate's accepted task stays quiet when HQ does not ask the reader; breaks: every teammate gets a merger's waiting row.", () => {
+  expect(standingRow(T.mergeableReader)).toMatchObject({ tone: "quiet", presses: ["review"] });
+});
+
+// witness: packages/client-runtime/src/zerops/standingTable.ts | presses: may, → presses: kind === "rule-stopped" && task ? may.filter((press) => press !== "try-again") : may,
+it("ZV+27: A rule-stopped automated draft keeps HQ's Try again before Accept and Drop; breaks: the merger loses the recovery press.", () => {
+  expect(standingRow(T.ruleStopped)).toMatchObject({
+    phraseKey: "rule-stopped",
+    tone: "asks",
+    presses: ["try-again", "accept", "drop"],
+  });
+});
+
+// witness: packages/client-runtime/src/zerops/standingTable.ts | presses: may, → presses: kind === "ready" && task ? may.filter((press) => press !== "accept") : may,
+it("ZV+28: An automated Mate's first draft or one with automation Off waits with HQ's Accept and Drop; breaks: a merger cannot accept the draft when the rule cannot.", () => {
+  expect(standingRow(T.firstVersion)).toMatchObject({
+    phraseKey: "ready-first-version",
+    tone: "asks",
+    presses: ["accept", "drop"],
+  });
+  expect(standingRow(T.automaticOff)).toMatchObject({
+    phraseKey: "ready",
+    tone: "asks",
+    presses: ["accept", "drop"],
+  });
+});
+
+// witness: packages/client-runtime/src/zerops/standingTable.ts | `GitHub issue #${source.number}` → `GitHub issue ${source.repo}`
+it("ZV+29: An accepted GitHub task names its issue number on the rule line; breaks: a merger cannot identify the issue the change answers.", () => {
+  const row = standingRow(Schema.decodeUnknownSync(HqChange)(T.mergeableMerger));
+  expect(row?.noteWords).toContain("GitHub");
+  expect(row?.noteWords).toContain("#12");
+});
+
+// witness: packages/client-runtime/src/zerops/standingTable.ts | if (source.kind === "unknown") return undefined; → if (source.kind === "unknown" || source.kind === "slack-thread") return undefined;
+it("ZV+30: A Slack task's rule line identifies the thread's channel; breaks: a merger cannot identify where the task came from.", () => {
+  const note = standingWithSource({
+    kind: "slack-thread",
+    title: "Improve contrast",
+    workspace: "Studio",
+    channel: "bugs",
+    url: "https://example.org/slack",
+    author: null,
+  })?.noteWords;
+  expect(note).toContain("#bugs");
+  expect(note).toContain("Slack");
+});
+
+// witness: packages/client-runtime/src/zerops/standingTable.ts | if (source.kind === "unknown") return undefined; → if (source.kind === "unknown" || source.kind === "discord-thread") return undefined;
+it("ZV+31: A Discord task's rule line identifies the thread's channel; breaks: a merger cannot identify where the task came from.", () => {
+  const note = standingWithSource({
+    kind: "discord-thread",
+    title: "Improve contrast",
+    server: "Studio",
+    channel: "review",
+    url: "https://example.org/discord",
+    author: null,
+  })?.noteWords;
+  expect(note).toContain("#review");
+  expect(note).toContain("Discord");
+});
+
+// witness: packages/client-runtime/src/zerops/standingTable.ts | if (source.kind === "unknown") return undefined; → if (source.kind === "unknown" || source.kind === "webhook") return undefined;
+it("ZV+32: A webhook task's rule line identifies the configured name; breaks: a merger cannot identify where the task came from.", () => {
+  const note = standingWithSource({
+    kind: "webhook",
+    title: "Improve contrast",
+    name: "Sentry",
+    url: null,
+    author: null,
+  })?.noteWords;
+  expect(note).toContain("Sentry");
+});
+
+// witness: packages/client-runtime/src/zerops/standingTable.ts | if (source.kind === "unknown") return undefined; → if (source.kind === "unknown" || source.kind === "schedule") return undefined;
+it("ZV+33: A schedule task's rule line identifies the configured name; breaks: a merger cannot identify where the task came from.", () => {
+  const note = standingWithSource({
+    kind: "schedule",
+    title: "Improve contrast",
+    name: "Weekly audit",
+  })?.noteWords;
+  expect(note).toContain("Weekly audit");
+});
+
+// witness: packages/client-runtime/src/zerops/standingTable.ts | if (source.kind === "unknown") return undefined; → if (source.kind === "unknown" || source.kind === "conversation") return undefined;
+it("ZV+34: A conversation task's rule line identifies its source kind; breaks: a merger cannot identify where the task came from.", () => {
+  const note = standingWithSource({
+    kind: "conversation",
+    title: "Improve contrast",
+    putBy: "sam",
+    mateProjectId: "wren",
+    conversationId: "thread-1",
+  })?.noteWords;
+  expect(note).toContain("conversation");
+});
+
+// witness: packages/client-runtime/src/zerops/standingTable.ts | if (source.kind === "unknown") return undefined; → if (source.kind === "unknown" || source.kind === "board") return undefined;
+it("ZV+35: A Board task's rule line identifies its source kind; breaks: a merger cannot identify where the task came from.", () => {
+  const note = standingWithSource({
+    kind: "board",
+    title: "Improve contrast",
+    putBy: "sam",
+  })?.noteWords;
+  expect(note).toContain("Board");
+});
+
+// witness: packages/client-runtime/src/zerops/standingTable.ts | if (source.kind === "unknown") return undefined; → if (source.kind === "unknown") return source.kind;
+it("ZV+36: An unfamiliar task source keeps the normal ready-to-merge row without source wording; breaks: a new source kind leaves the merger without a row.", () => {
+  const unknown = {
+    ...T.mergeableMerger,
+    task: { ...T.mergeableMerger.task, source: { kind: "other" } },
+  };
+  const row = standingRow(Schema.decodeUnknownSync(HqChange)(unknown));
+  expect(row).toMatchObject({
+    phraseKey: "mergeable",
+    tone: "asks",
+    presses: ["review", "merge", "drop"],
+  });
+  expect(row?.noteWords).toBeUndefined();
+});
+
+// witness: packages/client-runtime/src/zerops/standingTable.ts | note === "accepted-by-rule" && task ? changeTaskSourceWords(task.source) : undefined; → task ? changeTaskSourceWords(task.source) : undefined;
+it("ZV+37: A person who takes a task keeps their ordinary change standing and an older HQ answer needs no task source; breaks: the task link falsely credits the rule.", () => {
+  expect(standingRow(T.taken)).toEqual(standingRow({ ...T.taken, task: undefined }));
+  expect(standingRow(T.withoutTask)).toMatchObject({
+    phraseKey: "mergeable",
+    noteKey: "accepted-by-rule",
+  });
+  expect(standingRow(T.withoutTask)?.noteWords).toBeUndefined();
+});
+
+const names = {
+  nameOf: (id: string) =>
+    new Map([
+      ["dana", "Dana"],
+      ["sam", "Sam R."],
+    ]).get(id),
+  mateNameOf: (id: string) =>
+    new Map([
+      ["wren", "Wren"],
+      ["pax", "Pax"],
+    ]).get(id),
+};
+
+// witness: packages/client-runtime/src/zerops/changeConversation.ts | mate: mateName(told.mateProjectId) → mate: mateName(change.mateProjectId)
+it("ZV+38: A comment names the Mate HQ told, even if the change moves to a different Mate; breaks: the fold credits the wrong handoff.", () => {
+  const comment = Schema.decodeUnknownSync(HqChangeComment)(D.toldComment);
+  for (const userId of ["dana", "sam"]) {
+    const { rows } = conversationRows(
+      [comment],
+      { ...names, userId },
+      { ...D.change, mateProjectId: "pax" },
+    );
+    expect(rows[0]).toMatchObject({ by: "Sam R.", told: { mate: "Wren" } });
+  }
+});
+
+// witness: packages/client-runtime/src/zerops/changeConversation.ts | told === undefined ? {} : { told: { mate: mateName(told.mateProjectId) } } → told === undefined && authorUserId === null ? {} : { told: { mate: mateName(told?.mateProjectId ?? change.mateProjectId) } }
+it("ZV+39: A colleague's comment without a handoff has no told Mate; breaks: the fold claims delivery before HQ hands over the words.", () => {
+  const { rows } = conversationRows([D.pendingComment], { ...names, userId: "dana" }, D.change);
+  expect(rows[0]?.told).toBeUndefined();
+});
+
+// witness: packages/client-runtime/src/zerops/changeConversation.ts | told === undefined ? {} : { told: { mate: mateName(told.mateProjectId) } } → told === undefined && authorMateProjectId === null ? {} : { told: { mate: mateName(told?.mateProjectId ?? change.mateProjectId) } }
+it("ZV+40: A Mate reply is credited to that Mate without a handoff; breaks: the Mate's own speech is presented as a message sent to it.", () => {
+  const { rows } = conversationRows([D.mateReply], { ...names, userId: "sam" }, D.change);
+  expect(rows[0]?.by).toBe("Wren");
+  expect(rows[0]?.told).toBeUndefined();
+});
+
+// witness: packages/client-runtime/src/zerops/changeConversation.ts | authorUserId == null || authorUserId === reader.userId → authorUserId == null || authorUserId !== reader.userId
+it("ZV+41: A colleague's comment field names the author and the Mate; breaks: the comment leaves the colleague unaware that the author reads it.", () => {
+  expect(conversationRows([], { ...names, userId: "sam" }, D.change).field.to).toEqual([
+    "Dana",
+    "Wren",
+  ]);
+});
+
+// witness: packages/client-runtime/src/zerops/changeConversation.ts | authorUserId === reader.userId → authorUserId === undefined
+it("ZV+42: The author addresses their Mate; breaks: the comment field says the author is writing to themselves.", () => {
+  expect(conversationRows([], { ...names, userId: "dana" }, D.change).field.to).toEqual(["Wren"]);
+});
+
+// witness: packages/client-runtime/src/zerops/changeConversation.ts | authorUserId == null || authorUserId === reader.userId → authorUserId === reader.userId
+it("ZV+43: An automated Mate's comment field names that Mate alone; breaks: the field adds a person to a change with no human author.", () => {
+  expect(conversationRows([], { ...names, userId: "sam" }, T.mergeableMerger).field.to).toEqual([
+    "Pax",
+  ]);
+});
+
+// witness: packages/client-runtime/src/zerops/changeConversation.ts | const rows = comments.map → const rows = comments.filter((comment) => reader.userId === change.authorUserId || comment.authorMateProjectId === null).map
+it("ZV+44: Authors and colleagues read the same HQ conversation in order, including the Mate's reply; breaks: a colleague cannot read the response to their comment.", () => {
+  for (const userId of ["dana", "sam"]) {
+    const { rows } = conversationRows(D.comments, { ...names, userId }, D.change);
+    expect(rows.map((row) => row.comment)).toEqual(D.comments);
+  }
+});
+
+const isCommented = (row: ReturnType<typeof changeNoticeRows>[number]) =>
+  row.phraseKey === "commented";
+
+// witness: packages/client-runtime/src/zerops/changeNotices.ts | if (comment.told === undefined) continue; → if (comment.told === undefined || readerId === comment.authorUserId) continue;
+it("ZV+45: The comment notice appears for the author, the commenter and other readers once HQ tells the Mate; breaks: a teammate misses the handoff or sees it before it happens.", () => {
+  for (const reader of ["dana", "sam", "ada"]) {
+    expect(
+      changeNoticeRows([D.change], "wren", reader, () => [D.pendingComment, D.mateReply]).filter(
+        isCommented,
+      ),
+    ).toEqual([]);
+    expect(
+      changeNoticeRows([D.change], "wren", reader, () => D.comments).filter(isCommented),
+    ).toMatchObject([
+      {
+        phraseKey: "commented",
+        at: D.toldComment.told.at,
+        personId: "sam",
+        toldMateProjectId: "wren",
+      },
+    ]);
+  }
+});
+
+// witness: packages/client-runtime/src/zerops/changeNotices.ts | `comment:${comment.id}` → `comment:${comment.told.mateProjectId}`
+it("ZV+46: Each delivered comment introduces one shared notice key across replays; breaks: a second comment is swallowed or every replay repeats the first.", () => {
+  const next = {
+    ...D.toldComment,
+    id: "another-comment",
+    told: { ...D.toldComment.told, at: "2026-01-15T08:15:00.000Z" },
+  };
+  const first = changeNoticeRows([D.change], "wren", "dana", () => D.comments).filter(isCommented);
+  const replay = changeNoticeRows([D.change, D.change], "wren", "dana", () => [
+    ...D.comments,
+    next,
+  ]).filter(isCommented);
+  expect(replay.map((row) => row.key)).toEqual([
+    first[0]?.key,
+    "app:web#1:comment:another-comment",
+  ]);
 });

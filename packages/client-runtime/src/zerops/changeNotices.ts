@@ -1,4 +1,4 @@
-import type { ChangeLink, HqChange } from "@t3tools/shared/hqChanges";
+import type { ChangeLink, HqChange, HqChangeComment } from "@t3tools/shared/hqChanges";
 import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
 
 type MergeHint =
@@ -43,6 +43,11 @@ type NoticePhrase =
   | { readonly phraseKey: "closed-on-github"; readonly authorId: string | null }
   | { readonly phraseKey: "your-change-closed-on-github" }
   | {
+      readonly phraseKey: "commented";
+      readonly personId: string | null;
+      readonly toldMateProjectId: string;
+    }
+  | {
       readonly phraseKey: "not-merged" | "automatic-merge-ended";
       readonly reasonKey?: MergeEndReason | undefined;
     };
@@ -67,20 +72,17 @@ export function changeNoticeRows(
   changes: ReadonlyArray<HqChange> | undefined,
   mateProjectId: string,
   readerId: string,
+  commentsOf?: (link: ChangeLink) => ReadonlyArray<HqChangeComment> | undefined,
 ): ReadonlyArray<ChangeNoticeRow> {
   const rows = new Map<string, ChangeNoticeRow>();
   for (const change of changes ?? []) {
     if (change.mateProjectId !== mateProjectId || change.repo === RECIPE_REPO) continue;
     const { standing, appId, repo, number, title, merge, acceptedVersion, asked, pullRequest } =
       change;
-    if (!standing || standing.draft?.kind === "unknown" || standing.change?.kind === "unknown")
-      continue;
-
     const changeRef = { appId, repo, number };
     const prefix = `${appId}:${repo}#${number}`;
     const authorId = change.authorUserId ?? null;
     const author = authorId === readerId;
-    const accepted = standing.change;
     const put = (fact: string, at: string, phrase: NoticePhrase, factTitle = title) => {
       const key = `${prefix}:${fact}`;
       // A replay without the rule note cannot replace explicit evidence of who acted.
@@ -94,6 +96,19 @@ export function changeNoticeRows(
       if (previous !== undefined && phrase.phraseKey === "merged-in-mate") return;
       rows.set(key, { ...phrase, key, at, changeRef: { ...changeRef, title: factTitle } });
     };
+
+    for (const comment of commentsOf?.(changeRef) ?? []) {
+      if (comment.told === undefined) continue;
+      put(`comment:${comment.id}`, comment.told.at, {
+        phraseKey: "commented",
+        personId: comment.authorUserId,
+        toldMateProjectId: comment.told.mateProjectId,
+      });
+    }
+
+    if (!standing || standing.draft?.kind === "unknown" || standing.change?.kind === "unknown")
+      continue;
+    const accepted = standing.change;
 
     const versions = [...(change.versions ?? []), ...(acceptedVersion ? [acceptedVersion] : [])];
     for (const version of versions) {

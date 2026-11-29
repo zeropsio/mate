@@ -272,3 +272,25 @@ next: ZV336
 - ZV333 — The Mate's start question is visible to readers and only its owner can Answer; breaks: colleagues cannot see the question or are offered a press into the Mate's chat
 - ZV334 — A branch with a start and no change says if it started on main, on a pinned base or leaving other work out; breaks: the start stays after the branch has its own change
 - ZV335 — A numbered reference says Draft for the displayed draft and Change for the accepted row; breaks: a draft is called a change before Accept
+- ZV+25 — HQ asks the merger to review an automated Mate's accepted task; breaks: the accepted task disappears from the merger's waiting list.
+- ZV+26 — An automated Mate's accepted task stays quiet when HQ does not ask the reader; breaks: every teammate gets a merger's waiting row.
+- ZV+27 — A rule-stopped automated draft keeps HQ's Try again before Accept and Drop; breaks: the merger loses the recovery press.
+- ZV+28 — An automated Mate's first draft or one with automation Off waits with HQ's Accept and Drop; breaks: a merger cannot accept the draft when the rule cannot.
+- ZV+29 — An accepted GitHub task names its issue number on the rule line; breaks: a merger cannot identify the issue the change answers.
+- ZV+30 — A Slack task's rule line identifies the thread's channel; breaks: a merger cannot identify where the task came from.
+- ZV+31 — A Discord task's rule line identifies the thread's channel; breaks: a merger cannot identify where the task came from.
+- ZV+32 — A webhook task's rule line identifies the configured name; breaks: a merger cannot identify where the task came from.
+- ZV+33 — A schedule task's rule line identifies the configured name; breaks: a merger cannot identify where the task came from.
+- ZV+34 — A conversation task's rule line identifies its source kind; breaks: a merger cannot identify where the task came from.
+- ZV+35 — A Board task's rule line identifies its source kind; breaks: a merger cannot identify where the task came from.
+- ZV+36 — An unfamiliar task source keeps the normal ready-to-merge row without source wording; breaks: a new source kind leaves the merger without a row.
+- ZV+37 — A person who takes a task keeps their ordinary change standing and an older HQ answer needs no task source; breaks: the task link falsely credits the rule.
+- ZV+38 — A comment names the Mate HQ told, even if the change moves to a different Mate; breaks: the fold credits the wrong handoff.
+- ZV+39 — A colleague's comment without a handoff has no told Mate; breaks: the fold claims delivery before HQ hands over the words.
+- ZV+40 — A Mate reply is credited to that Mate without a handoff; breaks: the Mate's own speech is presented as a message sent to it.
+- ZV+41 — A colleague's comment field names the author and the Mate; breaks: the comment leaves the colleague unaware that the author reads it.
+- ZV+42 — The author addresses their Mate; breaks: the comment field says the author is writing to themselves.
+- ZV+43 — An automated Mate's comment field names that Mate alone; breaks: the field adds a person to a change with no human author.
+- ZV+44 — Authors and colleagues read the same HQ conversation in order, including the Mate's reply; breaks: a colleague cannot read the response to their comment.
+- ZV+45 — The comment notice appears for the author, the commenter and other readers once HQ tells the Mate; breaks: a teammate misses the handoff or sees it before it happens.
+- ZV+46 — Each delivered comment introduces one shared notice key across replays; breaks: a second comment is swallowed or every replay repeats the first.

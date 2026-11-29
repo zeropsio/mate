@@ -7,6 +7,7 @@ import type {
   HqNotMergedReason,
   HqPreview,
 } from "@t3tools/shared/hqChanges";
+import { mateTaskSourceLabel } from "@t3tools/contracts";
 
 import { blockingHolds } from "./baseNote.ts";
 
@@ -24,6 +25,7 @@ type StandingAnswer = {
   readonly previewBuild?: PreviewBuildEvidence | undefined;
   readonly base?: HqChange["base"] | undefined;
   readonly holds?: HqChange["holds"] | undefined;
+  readonly task?: HqChange["task"];
 };
 
 type ItemStanding = HqDraftStanding | HqAcceptedChangeStanding | AskStanding;
@@ -159,9 +161,17 @@ function itemNote(item: ItemStanding | null) {
   return undefined;
 }
 
+function changeTaskSourceWords(source: NonNullable<HqChange["task"]>["source"]) {
+  if (source.kind === "unknown") return undefined;
+  return source.kind === "github-issue"
+    ? `GitHub issue #${source.number}`
+    : mateTaskSourceLabel(source);
+}
+
 export interface StandingRow {
   readonly phraseKey: StandingPhraseKey | null;
   readonly noteKey?: Exclude<ReturnType<typeof itemNote>, undefined>;
+  readonly noteWords?: string;
   readonly tone: "asks" | "quiet" | "none";
   readonly presses: ReadonlyArray<HqChangePress>;
   readonly draft: boolean;
@@ -247,18 +257,21 @@ export function standingRow(
     };
   }
 
-  const { standing, may, asks, previewBuild } = value;
+  const { standing, may, asks, previewBuild, task } = value;
   if (standing === undefined || may === undefined || asks === undefined) return undefined;
   const item = "draft" in standing ? (standing.draft ?? standing.change) : standing;
   const kind = item?.kind;
   const tone = kind === undefined || withoutTone.has(kind) ? "none" : asks ? "asks" : "quiet";
   const note = itemNote(item);
+  const source =
+    note === "accepted-by-rule" && task ? changeTaskSourceWords(task.source) : undefined;
 
   // The HQ decoder clears may when either standing is unknown.
   const phraseKey = item === null ? null : itemPhrase(item, previewBuild);
   const companions = basePresses(phraseKey, value, mayAskMate && may.length > 0);
   return {
     ...(note === undefined ? {} : { noteKey: note }),
+    ...(source === undefined ? {} : { noteWords: `Accepted by rule · task from ${source}` }),
     phraseKey,
     tone,
     presses: may,

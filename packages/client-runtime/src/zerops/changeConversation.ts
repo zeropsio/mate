@@ -16,7 +16,49 @@
  * about how any of it is drawn (R5).
  */
 
-import type { HqChangeComment } from "@t3tools/shared/hqChanges";
+import type { HqChange, HqChangeComment } from "@t3tools/shared/hqChanges";
+
+export interface ConversationReader {
+  readonly userId: string | undefined;
+  readonly nameOf: (userId: string) => string | undefined;
+  readonly mateNameOf: (projectId: string) => string | undefined;
+}
+
+export interface ConversationRow {
+  readonly comment: HqChangeComment;
+  readonly by: string;
+  readonly told?: { readonly mate: string };
+}
+
+/** The discussion HQ admitted, in its order, and the people the comment box names. */
+export function conversationRows(
+  comments: ReadonlyArray<HqChangeComment>,
+  reader: ConversationReader,
+  change: Pick<HqChange, "authorUserId" | "mateProjectId">,
+) {
+  const mateName = (id: string) => reader.mateNameOf(id) ?? "Mate";
+  const rows = comments.map((comment): ConversationRow => {
+    const { authorUserId, authorMateProjectId, told } = comment;
+    const by =
+      authorUserId !== null
+        ? (reader.nameOf(authorUserId) ?? "Somebody")
+        : authorMateProjectId !== null
+          ? mateName(authorMateProjectId)
+          : "GitHub";
+    return {
+      comment,
+      by,
+      ...(told === undefined ? {} : { told: { mate: mateName(told.mateProjectId) } }),
+    };
+  });
+  const { authorUserId, mateProjectId } = change;
+  const mate = mateName(mateProjectId);
+  const to =
+    authorUserId == null || authorUserId === reader.userId
+      ? ([mate] as const)
+      : ([reader.nameOf(authorUserId) ?? "the author", mate] as const);
+  return { rows, field: { to } };
+}
 
 /** One turn in a change's conversation, named rather than logged-in-as. */
 export interface ChangeRemark {
