@@ -12,7 +12,10 @@ import { blockingHolds } from "./baseNote.ts";
 
 type AskStanding = { readonly kind: "question" | "running" };
 
-type PreviewBuildEvidence = Pick<NonNullable<HqChange["previewBuild"]>, "state" | "reason">;
+type PreviewBuildEvidence = Pick<
+  NonNullable<HqChange["previewBuild"]>,
+  "state" | "reason" | "alreadyBuilt"
+>;
 
 type StandingAnswer = {
   readonly standing?: HqChangeStanding | AskStanding | undefined;
@@ -40,10 +43,7 @@ const readyPhrases = {
   "after failure": "ready-after-failure",
   stopped: "ready-stopped",
   "could not build": "ready-could-not-build",
-} as const satisfies Record<
-  NonNullable<Extract<HqDraftStanding, { kind: "ready" }>["note"]>,
-  string
->;
+} as const;
 
 const notMergedPhrases = {
   conflict: "not-merged-conflict",
@@ -86,13 +86,19 @@ const previewPhrases = {
 function itemPhrase(standing: ItemStanding, build: PreviewBuildEvidence | undefined) {
   switch (standing.kind) {
     case "accepting":
-      return standing.reason === "waiting"
-        ? (`accepting-waiting-${standing.wait}` as const)
-        : (`accepting-${standing.reason}` as const);
+      if (standing.reason === "waiting") return `accepting-waiting-${standing.wait}` as const;
+      if (standing.reason === "building" && build?.alreadyBuilt === true)
+        return "accepting-already-built";
+      return `accepting-${standing.reason}` as const;
     case "blocked":
       return blockedPhrases[standing.reason];
-    case "ready":
-      return standing.note === undefined ? "ready" : readyPhrases[standing.note];
+    case "ready": {
+      const { note } = standing;
+      if (note === undefined) return "ready";
+      return Object.hasOwn(readyPhrases, note)
+        ? readyPhrases[note as keyof typeof readyPhrases]
+        : "ready";
+    }
     case "merged":
       return mergedPhrases[standing.reason];
     case "dropped":

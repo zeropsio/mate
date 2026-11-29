@@ -38,6 +38,8 @@ const review = ["review"] as const;
 const reviewAndDrop = ["review", "drop"] as const;
 const reviewMergeAndDrop = ["review", "merge", "drop"] as const;
 const mergeable = { kind: "mergeable" } as const;
+const firstVersion = { kind: "ready", note: "first version" } as const;
+const builtWhileWorking = { kind: "ready", note: "built while working" } as const;
 
 export const cutoverPreviewBuild = {
   id: "preview-1",
@@ -89,12 +91,8 @@ export const standingLiterals = {
   ready: draft({ kind: "ready" }, acceptAndDrop, true),
   readyAcceptFirst: draft({ kind: "ready" }, ["accept", "accept-merge", "drop"], true),
   readyMergeFirst: draft({ kind: "ready" }, ["accept-merge", "accept", "drop"], true),
-  readyFirstVersion: draft({ kind: "ready", note: "first version" }, acceptAndDrop, true),
-  readyBuiltWhileWorking: draft(
-    { kind: "ready", note: "built while working" },
-    acceptAndDrop,
-    true,
-  ),
+  readyFirstVersion: draft(firstVersion, acceptAndDrop, true),
+  readyBuiltWhileWorking: draft(builtWhileWorking, acceptAndDrop, true),
   readyAfterFailure: draft({ kind: "ready", note: "after failure" }, acceptAndDrop, true),
   readyStopped: draft({ kind: "ready", note: "stopped" }, acceptAndDrop, true),
   readyCouldNotBuild: draft({ kind: "ready", note: "could not build" }, acceptAndDrop, true),
@@ -202,18 +200,29 @@ export const standingLiterals = {
     number: 7,
     version: 3,
   } satisfies HqPreview,
-  previewWork: { repo: "web", part: "web", kind: "work", number: 7 } satisfies HqPreview,
+  previewWork: { repo: "web", part: "web", kind: "work", number: 8 } satisfies HqPreview,
   previewUnpassed: { repo: "web", part: "web", kind: "unpassed" } satisfies HqPreview,
   previewUnknown: { repo: "web", part: "web", kind: "unknown" } satisfies HqPreview,
 } as const;
 
 export const readyDraftReader = draft({ kind: "ready" }, [], false);
 
+export const readyNoteColleagueLiterals = {
+  readyFirstVersionColleague: draft(firstVersion, [], false),
+  readyBuiltWhileWorkingColleague: draft(builtWhileWorking, [], false),
+} as const;
+
 export const newerDraftReader = {
   standing: standingLiterals.newerWorkAuthor.standing,
   may: [],
   asks: false,
 } as const;
+
+export const unknownReadyNoteLiteral = draft(
+  { kind: "ready", note: "a later note" },
+  acceptAndDrop,
+  true,
+);
 
 /** An HQ navigation record with the standing supplied by its case. */
 export function navigationStandingLiteral(
@@ -384,6 +393,15 @@ const sitesBuild = {
   ],
 } satisfies NonNullable<HqChange["previewBuild"]>;
 
+export const acceptingAlreadyBuiltLiteral = {
+  ...standingLiterals.acceptingBuilding,
+  previewBuild: {
+    ...sitesBuild,
+    alreadyBuilt: true,
+    steps: [{ part: "web", phase: "health", state: "started" }],
+  },
+} as const;
+
 const sitesFailedBuild = {
   ...sitesBuild,
   state: "failed",
@@ -435,6 +453,46 @@ const sitesNextChange = {
   },
 } satisfies HqNavigationChange;
 
+const sitesWorkPreview = standingLiterals.previewWork;
+const sitesWorkBuild = {
+  ...sitesBuild,
+  id: "work-colours",
+  number: sitesWorkPreview.number,
+  main: "b".repeat(40),
+  origin: "work",
+  trigger: "setup_files",
+} as const;
+const sitesWorkChange = {
+  appId: "sprig",
+  repo: sitesWorkPreview.repo,
+  number: sitesWorkPreview.number,
+  mateProjectId: sitesChange.mateProjectId,
+  authorUserId: "dana",
+  branch: "colours",
+  title: "Colours",
+  body: "Use the same colours in the web app and in email.",
+  state: "open",
+  head: sitesWorkBuild.head,
+  hasHead: true,
+  mergedSha: null,
+  landedHead: null,
+  openedAt: sitesAcceptedAt,
+  mergedAt: null,
+  closedAt: null,
+  updatedAt: sitesFailedAt,
+  mergeability: "clean",
+  behind: false,
+  comments: 0,
+  revision: { head: sitesWorkBuild.head, text: "colours", state: "ready" },
+  versions: [],
+  ...standingLiterals.readyBuiltWhileWorking,
+  previewBuild: {
+    ...sitesWorkBuild,
+    state: "passed",
+    steps: sitesBuild.steps.map((step) => ({ ...step, state: "passed" as const })),
+  },
+} satisfies HqChange & HqNavigationChange;
+
 export const sitesStandingLiterals = {
   version: { preview: sitesVersion, change: sitesChange },
   builtOn: {
@@ -465,7 +523,34 @@ export const sitesStandingLiterals = {
   },
   next: { preview: sitesNextVersion, change: sitesNextChange },
   birth: { preview: standingLiterals.previewBirth, change: sitesChange },
-  work: { preview: standingLiterals.previewWork, change: sitesChange },
+  work: { preview: sitesWorkPreview, change: sitesWorkChange },
+  workColleague: {
+    preview: sitesWorkPreview,
+    change: { ...sitesWorkChange, ...readyNoteColleagueLiterals.readyBuiltWhileWorkingColleague },
+  },
+  workBuilding: {
+    preview: standingLiterals.previewBirth,
+    change: {
+      ...sitesWorkChange,
+      ...standingLiterals.working,
+      revision: { ...sitesWorkChange.revision, state: "working" },
+      previewBuild: sitesWorkBuild,
+    },
+  },
+  workFailed: {
+    preview: standingLiterals.previewUnpassed,
+    change: {
+      ...sitesWorkChange,
+      ...standingLiterals.working,
+      revision: { ...sitesWorkChange.revision, state: "working" },
+      previewBuild: {
+        ...sitesWorkBuild,
+        state: "failed",
+        steps: sitesFailedBuild.steps,
+        parts: sitesFailedBuild.parts,
+      },
+    },
+  },
   unknown: { preview: standingLiterals.previewUnknown, change: sitesChange },
   building: {
     preview: sitesVersion,

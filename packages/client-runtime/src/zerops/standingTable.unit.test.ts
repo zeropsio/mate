@@ -7,12 +7,16 @@ import type {
 import { expect, expectTypeOf, it } from "vite-plus/test";
 import { changeLineTone } from "./mateNextStep.ts";
 import {
+  acceptingAlreadyBuiltLiteral,
   baseStandingLiterals as B,
   cutoverPreviewBuild,
-  standingLiterals,
+  readyNoteColleagueLiterals,
+  standingLiterals as baseLiterals,
+  unknownReadyNoteLiteral,
 } from "./standingLiterals.ts";
 import { standingRow } from "./standingTable.ts";
 
+const standingLiterals = { ...baseLiterals, ...readyNoteColleagueLiterals };
 type LiteralName = keyof typeof standingLiterals;
 type Literal = (typeof standingLiterals)[LiteralName];
 type ChangeLiteral = Extract<Literal, { readonly standing: HqChangeStanding }>;
@@ -36,7 +40,9 @@ const phrases = {
   readyAcceptFirst: "ready",
   readyMergeFirst: "ready",
   readyFirstVersion: "ready-first-version",
+  readyFirstVersionColleague: "ready-first-version",
   readyBuiltWhileWorking: "ready-built-while-working",
+  readyBuiltWhileWorkingColleague: "ready-built-while-working",
   readyAfterFailure: "ready-after-failure",
   readyStopped: "ready-stopped",
   readyCouldNotBuild: "ready-could-not-build",
@@ -304,5 +310,25 @@ it("ZV312: A newer accepted base version offers to bring it in alongside HQ's or
     draft: true,
     tone: "asks",
     presses: ["accept", "drop"],
+  });
+});
+
+// witness: packages/client-runtime/src/zerops/standingTable.ts | : "ready"; → : "ready-stopped";
+it("ZV+15: A ready Draft with an unfamiliar note keeps the plain ready row and its offers; breaks: a note from a newer HQ blanks a Draft", () => {
+  expect(standingRow(unknownReadyNoteLiteral)).toEqual({
+    phraseKey: "ready",
+    tone: "asks",
+    presses: ["accept", "drop"],
+    draft: true,
+  });
+});
+
+// witness: packages/client-runtime/src/zerops/standingTable.ts | build?.alreadyBuilt === true → build?.alreadyBuilt !== true
+it("ZV+16: Accepting an already-built Draft uses HQ's check-only phrase and keeps Stop in the offered order; breaks: the composer calls a check a fresh build", () => {
+  expect(standingRow(acceptingAlreadyBuiltLiteral)).toEqual({
+    phraseKey: "accepting-already-built",
+    tone: "quiet",
+    presses: ["stop", "drop"],
+    draft: true,
   });
 });

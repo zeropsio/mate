@@ -266,3 +266,5 @@ next: ZV330
 - ZV327 — Copies and branches keep their kind and counts with writers first and ties by branch
 - ZV328 — An offline Mate keeps rows with unsaved files or unpushed commits in unsaved-count and branch order without naming writers
 - ZV329 — Live writers count only on their joined draft and leave another draft ready for Review
+- ZV+15 — A ready Draft with an unfamiliar note keeps the plain ready row and its offers; breaks: a note from a newer HQ blanks a Draft
+- ZV+16 — Accepting an already-built Draft uses HQ's check-only phrase and keeps Stop in the offered order; breaks: the composer calls a check a fresh build

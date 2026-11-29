@@ -327,15 +327,7 @@ export const HqDraftStanding = Schema.Union([
   }),
   Schema.Struct({
     kind: Schema.Literal("ready"),
-    note: Schema.optionalKey(
-      Schema.Literals([
-        "first version",
-        "built while working",
-        "after failure",
-        "stopped",
-        "could not build",
-      ]),
-    ),
+    note: Schema.optionalKey(Schema.String),
   }),
   UnrecognizedStanding,
 ]);

@@ -975,6 +975,13 @@ it("SH+1: The application change list and Preview places keep HQ's work builds, 
       number: 3,
       standing: { draft: { kind: "ready", note: "built while working" }, change: null },
     },
+    {
+      ...change,
+      number: 4,
+      standing: { draft: { kind: "ready", note: "a later note" }, change: null },
+      may: ["accept", "drop"],
+      asks: true,
+    },
   ];
   const work = { repo: change.repo, part: "web", kind: "work" };
   const places = [
