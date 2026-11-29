@@ -862,7 +862,7 @@ it("CD92: A person's message to a reader closes once the reader reports and is f
 });
 
 // witness: apps/server/src/zerops/crew/engine/decide.presses.ts | , whileSettingUp: true →
-it("CD+1: Starting a new crew from its card starts the lead on the saved goal under the chosen limits while the builders' copies are made. The run names the card and its conversation, and approved work waits for its copy. Breaks: the setup applies but sits idle until a second chat request", () => {
+it("CD100: Starting a new crew from its card starts the lead on the saved goal under the chosen limits while the builders' copies are made. The run names the card and its conversation, and approved work waits for its copy. Breaks: the setup applies but sits idle until a second chat request", () => {
   const w = new CrewWorld();
   const definition = { ...home(lead(), writer("backend")), ask: "game-card" };
   const options = { ...OPTIONS, budgetUsd: 5, timeLimitHours: 8, leadMayStart: true } as const;

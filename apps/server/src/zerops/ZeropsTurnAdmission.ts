@@ -266,9 +266,7 @@ export const make = Effect.gen(function* () {
       : undefined;
     const organizationKeyOnly = principal.kind === "task" || (yield* automation.automated);
     const mateMessage =
-      principal.kind === "mate" && target.kind === "opencode"
-        ? (yield* messages.entry(principal.messageId))?.message
-        : undefined;
+      principal.kind === "mate" ? (yield* messages.entry(principal.messageId))?.message : undefined;
     const verdict = admissionVerdict({
       principal,
       target,

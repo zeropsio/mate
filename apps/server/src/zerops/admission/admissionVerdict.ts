@@ -40,7 +40,7 @@ export interface AdmissionFacts {
   readonly organizationKeyOnly: boolean;
   /** HQ's standing of a crew turn's starter; read only where `asksStanding` holds; `undefined`: HQ could not say. */
   readonly standing: SignerStanding | undefined;
-  /** The message the Mate took from HQ, read by id for a run on OpenCode. */
+  /** The message the Mate took from HQ, read by id for a message run. */
   readonly mateMessage?: MateMessage | undefined;
 }
 
@@ -217,14 +217,14 @@ export function admissionVerdict({
     };
   }
 
-  // HQ keeps a conflict notice on the author's own press. It can use the
-  // conversation's configured OpenCode instance without a personal sign-in.
-  const conflictOnOpenCode =
-    target.kind === "opencode" &&
+  // HQ keeps a conflict notice on the author's own press. It can run on
+  // OpenCode or on an agent the project authorizes with a token.
+  const conflictWithoutSignIn =
+    (target.kind === "opencode" || (target.kind === "agent" && target.token)) &&
     mateMessage?.kind === "notice" &&
     "conflict" in mateMessage.about &&
     !organizationKeyOnly;
-  if (principal.kind === "mate" && !signedByPrincipal(target) && !conflictOnOpenCode) {
+  if (principal.kind === "mate" && !signedByPrincipal(target) && !conflictWithoutSignIn) {
     return {
       _tag: "Refuse",
       kind: "owner-sign-in",
