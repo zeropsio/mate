@@ -80,11 +80,11 @@ export function changeRefusalNotice(
 ) {
   const cause =
     failureClass === "refused"
-      ? `${mateName} couldn't hand the change over as it is.`
+      ? `${mateName} couldn't get the draft ready for review.`
       : failureClass === "unreachable"
-        ? `${mateName} couldn't reach HQ to hand the change over.`
-        : `${mateName} couldn't hand the change over.`;
-  return { title: "Didn't open the change", cause, press: `Ask ${mateName} to fix it` };
+        ? `${mateName} couldn't reach HQ to prepare the draft.`
+        : `${mateName} couldn't prepare the draft.`;
+  return { title: "Draft needs attention", cause, press: `Ask ${mateName} to fix it` };
 }
 
 /** A retry names the same branch and service in the same turn. A service alone can move branches. */

@@ -322,6 +322,42 @@ it("MN195: An unknown or absent Preview answer leaves an address with no standin
   ).toBeUndefined();
 });
 
+// witness: apps/web/src/components/zerops/SidebarProjectSites.logic.ts | previewParts: mate.yourApp?.preview, → previewParts: undefined,
+it("MN+3: Sites keeps the Preview HQ names when the Mate has no local part pair yet", () => {
+  const { preview } = rows(L.version, {
+    hostnames: [L.version.preview.part],
+    routes: [previewRoute],
+    pools: [],
+    poolPairs: [],
+    leases: [],
+  });
+  expect(preview).toMatchObject({
+    label: "Preview",
+    url: previewRoute.url,
+    standing: { kind: "version", has: { version: L.version.preview.version } },
+  });
+});
+
+// witness: apps/web/src/components/zerops/SidebarProjectSites.logic.ts | if (input.answering && kind === "production" && stop.routes.length === 0) return []; → if (input.answering && stop.routes.length === 0) return [];
+it("MN+4: Sites keeps a declared Stage visible while its addresses are unread or empty", () => {
+  const base = {
+    answering: true,
+    production: undefined,
+    productionUnread: false,
+    stages: undefined,
+    unreadStages: ["Stage"],
+    placeRoutes: () => [],
+    mates: [],
+  };
+  expect(sitesRows(base)).toMatchObject([{ kind: "place", title: "Stage", links: undefined }]);
+  expect(
+    sitesRows({
+      ...base,
+      stages: { stops: [{ ...stop("Stage", "stage.sprig.example"), routes: [], empty: true }] },
+    }),
+  ).toMatchObject([{ kind: "place", title: "Stage", links: [] }]);
+});
+
 // witness: packages/client-runtime/src/zerops/mateParts.ts | servers.find((server) => server.status === "running") → servers.find((server) => server.status !== "starting")
 it("MN196: Sites removes a freed Draft address and keeps the Preview and other places; breaks: a stopped Draft's address stays in Sites", () => {
   const running = rows(L.version);

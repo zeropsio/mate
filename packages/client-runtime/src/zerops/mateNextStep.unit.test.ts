@@ -20,6 +20,7 @@ import {
 import {
   navigationStandingLiteral,
   navigationStandingLiterals,
+  mateWorkLiterals,
   standingLiterals,
   taskStandingLiterals,
 } from "./standingLiterals.ts";
@@ -56,11 +57,18 @@ it("ZV365: A task's note joins a change's standing words and never replaces them
       { github, after: " · Accepted by rule · checks failed" },
     ],
     [
-      "colleague",
-      { ...author, asks: false, may: standingLiterals.mergeableReader.may },
+      "colleague who may merge",
+      { ...author, asks: false, may: standingLiterals.mergeableOtherMerger.may },
       "ada",
       ready,
       "Colours · accepted by rule",
+    ],
+    [
+      "review-only colleague",
+      { ...author, asks: false, may: standingLiterals.mergeableReader.may },
+      "ada",
+      ready,
+      "Accepted by rule · a merger can merge it",
     ],
     ["asked merger", { ...author, asked }, "ada", ready, "Colours · accepted by rule"],
     [
@@ -226,7 +234,7 @@ it("ZV228: A colleague's Draft adds nothing to Waiting on you or the count behin
   }
 });
 
-// witness: packages/client-runtime/src/zerops/mateNextStep.ts | if (row === undefined || row.tone === "none" || row.phraseKey === null) return []; → if (row === undefined || row.phraseKey === null) return [];
+// witness: packages/client-runtime/src/zerops/mateNextStep.ts | if (working && open.length < 2 && crewmates === undefined) return []; → if (working && open.length < 1 && crewmates === undefined) return [];
 it("ZV233: The composer shows HQ's visible standing for each change and clears the strip when HQ gives no standing; breaks: a working draft or last account's row stays on screen", () => {
   for (const change of navigationStandingLiterals) {
     const hq = standingRow(change);
@@ -248,6 +256,19 @@ it("ZV233: The composer shows HQ's visible standing for each change and clears t
       asks: false,
     });
     expect(mateStandingStrip(mateStandingRows([unread], reader), reader.mateName)).toBeUndefined();
+  }
+});
+
+// witness: packages/client-runtime/src/zerops/mateNextStep.ts | if (working && open.length < 2 && crewmates === undefined) return []; → if (working && crewmates === undefined) return [];
+it("ZV+2: Two open working Drafts offer View in both the pill and the strip without asking for review", () => {
+  const changes = mateWorkLiterals.workingDrafts;
+  for (const surface of ["pill", "strip"] as const) {
+    const rows = mateStandingRows(changes, reader, surface);
+    expect(rows.map(({ number, kind, asks, button }) => [number, kind, asks, button])).toEqual([
+      [2, "draft", false, "View"],
+      [1, "draft", false, "View"],
+    ]);
+    expect(mateStandingStrip(rows, reader.mateName)?.asking).toEqual([]);
   }
 });
 

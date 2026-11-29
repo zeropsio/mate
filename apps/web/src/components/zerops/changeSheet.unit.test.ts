@@ -10,7 +10,7 @@ import type { ChangeLink } from "@t3tools/shared/hqChanges";
 import { expect, it } from "vite-plus/test";
 import { changeSheetVerdict } from "./review/ZeropsChangeReview.logic";
 
-// witness: apps/web/src/components/zerops/review/ZeropsChangeReview.logic.ts | look.draft || firstAccept !== undefined → look.draft
+// witness: apps/web/src/components/zerops/review/ZeropsChangeReview.logic.ts | look.row?.phraseKey === "preview-not-yet" && firstAccept !== undefined → false
 it("MN224: A sheet that offers Accept calls its work a draft and a blocked one opens its base", () => {
   const { acceptedVersion, versions: _versions, ...record } = changeNoticeLiterals.accepted;
   const { base, number, title } = B.baseNotAccepted;
@@ -165,5 +165,25 @@ it("MN243: The sheet's primary Accept is the first Accept HQ offers, and plain A
       first,
       label,
     ]);
+  }
+});
+
+// witness: apps/web/src/components/zerops/review/ZeropsChangeReview.logic.ts | const writes = actions.filter((action) => action.press !== "review"); → const writes = watching ? [] : actions.filter((action) => action.press !== "review");
+it("MN+1: A watcher gets the change presses HQ offers even when they cannot write in the conversation", () => {
+  for (const [answer, expected] of [
+    [S.mergeableOtherMerger, ["merge", "drop"]],
+    [S.mergeableReader, []],
+  ] as const) {
+    const change = { ...changeNoticeLiterals.accepted, ...answer };
+    const sheet = changeSheetVerdict(change, changeReviewLook(change, undefined, false), {
+      canViewBase: false,
+      conflictCount: 0,
+      mateName: "Wren",
+      nameOf: () => undefined,
+      now: Date.parse(change.updatedAt),
+      parts: [],
+      watching: true,
+    });
+    expect(sheet.writes.map(({ press }) => press)).toEqual(expected);
   }
 });

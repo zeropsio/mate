@@ -365,6 +365,7 @@ export function mateSitesRows(mate: SitesMateFacts): SitesMateAddresses | undefi
           controlPlane: mate.controlPlane,
           pools: mate.pools,
           poolPairs: mate.poolPairs,
+          previewParts: mate.yourApp?.preview,
           standIns: mate.standIns,
           leases: mate.leases,
         });
@@ -389,7 +390,10 @@ export function mateSitesRows(mate: SitesMateFacts): SitesMateAddresses | undefi
     }
   };
   for (const part of parts) {
-    const dev = part.dev.length === 0 && !part.pooled ? [devPlaceholder(part)] : part.dev;
+    const dev =
+      part.dev.length === 0 && !part.pooled && part.devService !== part.preview?.service
+        ? [devPlaceholder(part)]
+        : part.dev;
     for (const { otherAddresses, ...entry } of dev) {
       const lease = leasesByAlias.get(entry.service);
       const draft =
@@ -680,8 +684,7 @@ export function sitesRows(input: {
     return true;
   };
   const place = (stop: ChipMenuStop, kind: "production" | "stage"): ReadonlyArray<SitesSection> => {
-    // A listed address gives the section a place while it reads its current public access.
-    if (input.answering && stop.routes.length === 0) return [];
+    if (input.answering && kind === "production" && stop.routes.length === 0) return [];
     const quiet = stop.git === undefined && stop.empty === true;
     const routes = stop.git === undefined && !quiet ? input.placeRoutes(stop) : [];
     const links = placeLinks(routes).filter(unseen);
@@ -711,12 +714,11 @@ export function sitesRows(input: {
     stop: undefined,
     links: undefined,
   });
-  const unreadStages = input.answering ? [] : input.unreadStages;
   const places: Array<SitesSection> = [
     ...(input.production?.stops.flatMap((stop) => place(stop, "production")) ??
       (input.productionUnread && !input.answering ? [unread("production", "production")] : [])),
     ...(input.stages?.stops.flatMap((stop) => place(stop, "stage")) ??
-      unreadStages.map((name) => unread(name, "stage"))),
+      input.unreadStages.map((name) => unread(name, "stage"))),
   ];
   const mates = input.mates.flatMap((mate): ReadonlyArray<SitesSection> => {
     const addresses = mateSitesRows(mate);

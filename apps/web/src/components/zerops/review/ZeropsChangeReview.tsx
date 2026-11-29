@@ -516,9 +516,9 @@ function AdmittedChangeReview({
               });
             }
       }
-      onPress={watching ? undefined : operation.press}
+      onPress={operation.press}
       onReadAgain={operation.reread}
-      onRetry={watching ? undefined : operation.retry}
+      onRetry={operation.retry}
       onRetryCommits={commits.retry}
       onSelect={onSelect}
       operation={operation}

@@ -1015,6 +1015,7 @@ export const mateWorkLiterals = {
     { ...searchBox, ...standingLiterals.mergedInMate, state: "merged" },
   ],
   twoBranchChanges: [coloursReady, searchBox],
+  workingDrafts: [navigationStandingLiteral(1, "First page", standingLiterals.working), searchBox],
 } as const satisfies {
   readonly mate: Omit<typeof HqNavigationMate.Type, "work">;
   readonly footer: HqMateWork;
@@ -1023,6 +1024,7 @@ export const mateWorkLiterals = {
   readonly twoBranches: HqMateWork;
   readonly listChanges: ReadonlyArray<HqNavigationChange>;
   readonly twoBranchChanges: ReadonlyArray<HqNavigationChange>;
+  readonly workingDrafts: ReadonlyArray<HqNavigationChange>;
 };
 
 function overviewChange(

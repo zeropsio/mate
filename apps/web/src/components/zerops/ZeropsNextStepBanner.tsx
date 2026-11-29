@@ -403,6 +403,7 @@ export function useZeropsNextStepStrip(
     readonly lease: CheckoutLease | undefined;
     readonly clock: (iso: string) => string;
   },
+  watching: boolean,
 ): ReactNode {
   const mates = useZeropsMateDirectory();
   const at = threadRef === null ? undefined : zeropsMateAt(mates, threadRef.environmentId);
@@ -482,14 +483,14 @@ export function useZeropsNextStepStrip(
     threadRef === null ||
     mate === undefined ||
     groupId === undefined ||
-    pending.question ||
-    pending.approval
+    (!watching && (pending.question || pending.approval))
   )
     return null;
 
   const strip = mateStandingStrip(rows, mate.name, messages);
   if (strip === undefined) return null;
   if (
+    !watching &&
     boxesInView &&
     !rows.some((row) => row.busy || row.stop !== undefined || row.askMate !== undefined)
   )

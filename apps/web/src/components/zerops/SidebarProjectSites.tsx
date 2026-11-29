@@ -456,7 +456,7 @@ export function SitesPanel({
   readonly onQuery: (query: string) => void;
   /** The section the tag spoke of: scrolled into view and lit as the popover opens. */
   readonly focusSection: string | undefined;
-  /** The application's address list, which leaves out places and services without addresses. */
+  /** The application's address list, which also names each declared Stage. */
   readonly answering?: boolean | undefined;
   readonly onAskToFix: ProjectSitesInput["onAskToFix"];
   readonly onOpenStop: ProjectSitesInput["onOpenStop"];

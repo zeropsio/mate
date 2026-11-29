@@ -157,7 +157,7 @@ it("ZV360: A failed change handover explains its failure class and offers a fix 
         error: "The Mate holds too many changes.",
         suggestion: "Find an open change for this branch.",
       },
-      "Nova couldn't hand the change over as it is.",
+      "Nova couldn't get the draft ready for review.",
     ],
     [
       {
@@ -165,19 +165,19 @@ it("ZV360: A failed change handover explains its failure class and offers a fix 
         class: "refused",
         error: "The Mate's state has no Preview build facts for this repository.",
       },
-      "Nova couldn't hand the change over as it is.",
+      "Nova couldn't get the draft ready for review.",
     ],
     [
       { code: "API_ERROR", class: "unreachable", error: "HQ request timed out." },
-      "Nova couldn't reach HQ to hand the change over.",
+      "Nova couldn't reach HQ to prepare the draft.",
     ],
     [
       { code: "INTERNAL_ERROR", class: "failed", error: "Could not read the draft head." },
-      "Nova couldn't hand the change over.",
+      "Nova couldn't prepare the draft.",
     ],
     [
       { code: "INTERNAL_ERROR", error: "Git exited with status 128." },
-      "Nova couldn't hand the change over.",
+      "Nova couldn't prepare the draft.",
     ],
   ] as const;
   for (const [{ code, ...diagnostic }, cause] of answers) {
@@ -189,7 +189,7 @@ it("ZV360: A failed change handover explains its failure class and offers a fix 
     });
     expect(refusal).toMatchObject(diagnostic);
     const notice = changeRefusalNotice(refusal!, "Nova");
-    expect(notice).toEqual({ title: "Didn't open the change", cause, press: "Ask Nova to fix it" });
+    expect(notice).toEqual({ title: "Draft needs attention", cause, press: "Ask Nova to fix it" });
     expect(JSON.stringify(notice)).not.toContain(diagnostic.error);
   }
 });

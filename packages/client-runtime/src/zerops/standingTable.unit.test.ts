@@ -131,17 +131,23 @@ const withoutTone = new Set<LiteralName>([
   "previewUnknown",
 ]);
 
-// witness: packages/client-runtime/src/zerops/standingTable.ts | return `${row.draft ? "Draft" : "Change"} ${label}`; → return `Change ${label}`;
+// witness: packages/client-runtime/src/zerops/standingTable.ts | return `${row.workKind === "draft" ? "Draft" : "Change"} ${label}`; → return `Change ${label}`;
 it("ZV335: A numbered reference says Draft for the displayed draft and Change for the accepted row; breaks: a draft is called a change before Accept", () => {
   const cases = [
     [standingLiterals.ready, "Draft #10"],
     [standingLiterals.mergeableMergerAsked, "Change #10"],
-    [standingLiterals.newerWorkAuthor, "Draft #10"],
     [undefined, "#10"],
   ] as const;
   for (const [answer, label] of cases) {
     expect(changeNumberLabel(10, standingRow(answer))).toBe(label);
   }
+});
+
+// witness: packages/client-runtime/src/zerops/standingTable.ts | !accepted && (draft || droppedDraft) → draft || droppedDraft
+it("ZV+4: An Accepted change with a newer revision stays a numbered Change while its Draft still supplies the review standing", () => {
+  const row = standingRow(standingLiterals.newerWorkAuthor);
+  expect(row).toMatchObject({ draft: true, workKind: "change", phraseKey: "ready" });
+  expect(changeNumberLabel(12, row)).toBe("Change #12");
 });
 
 // witness: packages/client-runtime/src/zerops/standingTable.ts | stopped: "ready-stopped" → stopped: "ready-after-failure"
@@ -211,7 +217,7 @@ it("ZV244: A change brought over before the Preview is waiting for its author an
   ] as const;
   for (const [answer, previewBuild, phraseKey, tone, status] of cases) {
     const row = standingRow({ ...answer, previewBuild });
-    expect(row).toEqual({ phraseKey, tone, presses: answer.may, draft: false });
+    expect(row).toEqual({ phraseKey, tone, presses: answer.may, draft: false, workKind: "change" });
     expect(changeLineTone(row)).toBe(status);
   }
 });
@@ -231,6 +237,7 @@ it("ZV279: An unrecognized reason keeps the not-merged row and only HQ's presses
     tone: "asks",
     presses: ["review", "drop"],
     draft: false,
+    workKind: "change",
   });
 });
 
@@ -244,6 +251,7 @@ it("ZV308: A change waiting to merge behind its base offers View of the base to 
     expect(standingRow(answer, mayAskMate)).toEqual({
       phraseKey: "base-first",
       draft: false,
+      workKind: "change",
       tone: "quiet",
       presses,
       basePresses: [{ kind: "view-base", number: B.layout.number }],
@@ -256,12 +264,14 @@ it("ZV309: A draft on a base still waiting to be accepted has no repair or Accep
   expect(standingRow(B.baseNotAccepted, true)).toEqual({
     phraseKey: "blocked-base-not-accepted",
     draft: true,
+    workKind: "draft",
     tone: "asks",
     presses: ["drop"],
   });
   expect(standingRow(B.baseNotAcceptedReader)).toEqual({
     phraseKey: "blocked-base-not-accepted",
     draft: true,
+    workKind: "draft",
     tone: "quiet",
     presses: [],
   });
@@ -279,6 +289,7 @@ it("ZV310: A dropped base offers its Mate's reader both ways to repair the child
     expect(standingRow(answer, mayAskMate)).toEqual({
       phraseKey,
       draft: phraseKey === "blocked-base-dropped",
+      workKind: phraseKey === "blocked-base-dropped" ? "draft" : "change",
       tone,
       presses,
       ...(mayAskMate
@@ -298,6 +309,7 @@ it("ZV311: A blocked draft holding other work offers a choice about the unadmitt
   expect(standingRow(B.holdsOtherWork, true)).toEqual({
     phraseKey: "blocked-holds-other-work",
     draft: true,
+    workKind: "draft",
     tone: "asks",
     presses: ["drop"],
     basePresses: [
@@ -308,6 +320,7 @@ it("ZV311: A blocked draft holding other work offers a choice about the unadmitt
   expect(standingRow(B.holdsOtherWorkReader, true)).toEqual({
     phraseKey: "blocked-holds-other-work",
     draft: true,
+    workKind: "draft",
     tone: "quiet",
     presses: [],
   });
@@ -318,6 +331,7 @@ it("ZV312: A newer accepted base version offers to bring it in alongside HQ's or
   expect(standingRow(B.baseNewer, true)).toEqual({
     phraseKey: "ready",
     draft: true,
+    workKind: "draft",
     tone: "asks",
     presses: ["accept", "drop"],
     basePresses: [{ kind: "bring-base-in", number: B.layout.number }],
@@ -325,6 +339,7 @@ it("ZV312: A newer accepted base version offers to bring it in alongside HQ's or
   expect(standingRow(B.baseNewer)).toEqual({
     phraseKey: "ready",
     draft: true,
+    workKind: "draft",
     tone: "asks",
     presses: ["accept", "drop"],
   });
@@ -337,6 +352,7 @@ it("ZV330: A ready Draft with an unfamiliar note keeps the plain ready row and i
     tone: "asks",
     presses: ["accept", "drop"],
     draft: true,
+    workKind: "draft",
   });
 });
 
@@ -347,6 +363,7 @@ it("ZV331: Accepting an already-built Draft uses HQ's check-only phrase and keep
     tone: "quiet",
     presses: ["stop", "drop"],
     draft: true,
+    workKind: "draft",
   });
 });
 

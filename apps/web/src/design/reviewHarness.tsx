@@ -265,6 +265,12 @@ const workStates: Readonly<
     changes: [],
     linked: true,
   },
+  "P-working-drafts": {
+    label: "Two working drafts",
+    work: mateWorkLiterals.footer,
+    changes: mateWorkLiterals.workingDrafts,
+    linked: true,
+  },
   "P-list-offline": {
     label: "Work last seen",
     work: mateWorkLiterals.offline,

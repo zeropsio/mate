@@ -258,11 +258,18 @@ function Harness() {
     );
   }
   const twoBranches = ONLY_STATE === "S-two-branches";
-  const scenario: Parameters<typeof standingFixture>[0] | undefined = twoBranches
-    ? { label: "Two branches", changes: mateWorkLiterals.twoBranchChanges }
-    : ONLY_STATE === null
-      ? undefined
-      : composerStandingStates[ONLY_STATE];
+  const workingDrafts = ONLY_STATE === "S-two-working-drafts";
+  const scenario: Parameters<typeof standingFixture>[0] | undefined =
+    twoBranches || workingDrafts
+      ? {
+          label: "Two branches",
+          changes: workingDrafts
+            ? mateWorkLiterals.workingDrafts
+            : mateWorkLiterals.twoBranchChanges,
+        }
+      : ONLY_STATE === null
+        ? undefined
+        : composerStandingStates[ONLY_STATE];
   if (scenario !== undefined) {
     const { mateName, ownerName, rows, strip } = standingFixture(scenario);
     // The reader is not its owner: they read along as the product's footer has them.

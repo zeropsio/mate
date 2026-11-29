@@ -5,7 +5,7 @@ import { ConversationWatchContext } from "./conversationWatch";
 
 type WatcherFooter = Pick<
   ComponentProps<typeof ZeropsReadOnlyConversationFooter>,
-  "environmentId" | "pendingApprovals" | "pendingUserInputs"
+  "environmentId" | "change" | "pendingApprovals" | "pendingUserInputs"
 > & {
   readonly mateName: string | undefined;
   readonly ownerName: string | undefined;
@@ -32,6 +32,7 @@ export function ConversationTranscript({
           data-watcher-footer
         >
           <ZeropsReadOnlyConversationFooter
+            change={watcher.change}
             environmentId={watcher.environmentId}
             pendingApprovals={watcher.pendingApprovals}
             pendingUserInputs={watcher.pendingUserInputs}

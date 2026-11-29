@@ -76,6 +76,10 @@ function firstStanding<Key extends string>(
 function markedStanding(answers: ReadonlyArray<MateStanding>): MarkedStanding | undefined {
   const standing = firstStanding(answers, urgency);
   if (standing !== undefined) return standing;
+  const mergeable = answers.filter(
+    ({ standing, may }) => standing?.change?.kind === "mergeable" && may?.includes("merge"),
+  );
+  if (mergeable.length > 0) return { key: "mergeable", count: mergeable.length, asks: false };
   const waits = answers.flatMap((change) => waitingFor(change) ?? []);
   const [first] = waits;
   if (first === undefined) return undefined;

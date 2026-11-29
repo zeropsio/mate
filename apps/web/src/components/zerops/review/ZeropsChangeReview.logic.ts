@@ -121,7 +121,7 @@ export function changeSheetVerdict(
   },
 ) {
   const actions = changeReviewActions(change, look, mateOwnerId);
-  const writes = watching ? [] : actions.filter((action) => action.press !== "review");
+  const writes = actions.filter((action) => action.press !== "review");
   const firstAccept = writes.find(
     ({ press }) => press === "accept" || press === "accept-merge",
   )?.press;
@@ -131,8 +131,10 @@ export function changeSheetVerdict(
       : look.row?.phraseKey === "failed" && !writes.some(({ press }) => press === "accept-merge")
         ? "Accept again"
         : "Accept";
-  // Imported work can have an accepted record and still need its first Accept on the Preview.
-  const work = look.draft || firstAccept !== undefined ? "draft" : "change";
+  const work =
+    look.row?.phraseKey === "preview-not-yet" && firstAccept !== undefined
+      ? "draft"
+      : (look.row?.workKind ?? (look.draft ? "draft" : "change"));
   const readerWords = changeStandingWords(change, look.row, { userId: viewerId, person: nameOf });
   const { authorName, authorInSentence, authorSubject, accept, ready, stopped, draftFor } =
     readerWords;

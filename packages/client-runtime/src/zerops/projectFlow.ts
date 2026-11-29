@@ -343,7 +343,7 @@ export type MateFlowChange = HqNavigationChange & {
   readonly task?: HqChange["task"];
 };
 
-/** Navigation owns the chat's rows. Held detail names their task and author. */
+/** Navigation supplies the chat's rows. Held detail also records a Drop before navigation catches up. */
 export function flowMateChanges(
   changes: ReadonlyArray<HqNavigationChange> | undefined,
   mateProjectId: string,
@@ -351,19 +351,27 @@ export function flowMateChanges(
 ): ReadonlyArray<MateFlowChange> {
   return (changes ?? [])
     .filter((change) => change.mateProjectId === mateProjectId && change.repo !== RECIPE_REPO)
-    .map((change) => {
+    .flatMap((change) => {
       const record = detail?.find(
         (row) => row.repo === change.repo && row.number === change.number,
       );
+      if (
+        record?.state === "closed" &&
+        record.closedByMate === true &&
+        Date.parse(record.updatedAt) >= Date.parse(change.updatedAt)
+      )
+        return [];
       const author = record?.updatedAt === change.updatedAt ? record.authorUserId : undefined;
       const task = record?.task;
       return author === undefined && task === undefined
-        ? change
-        : {
-            ...change,
-            ...(author === undefined ? {} : { authorUserId: author }),
-            ...(task === undefined ? {} : { task }),
-          };
+        ? [change]
+        : [
+            {
+              ...change,
+              ...(author === undefined ? {} : { authorUserId: author }),
+              ...(task === undefined ? {} : { task }),
+            },
+          ];
     });
 }
 

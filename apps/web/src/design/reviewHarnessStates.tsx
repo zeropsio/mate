@@ -393,6 +393,11 @@ export const CHANGE_KIT_STATES: ReadonlyArray<ChangeKitStateEntry> = [
   { id: "B-merging", label: "Merging", answer: B.mergingClaimed },
   { id: "B-merged", label: "Merged", answer: B.mergedInMate },
   { id: "B-dropped", label: "Dropped", answer: B.droppedInMate },
+  {
+    id: "B-dropped-draft",
+    label: "Dropped before acceptance",
+    answer: { standing: { draft: null, change: null }, may: [], asks: false },
+  },
   { id: "B-moved", label: "The draft moved", answer: B.ready },
   { id: "B-drop-draft", label: "Drop a draft", answer: B.ready },
   { id: "B-drop-change", label: "Drop a change", answer: B.mergeableAuthor },
@@ -595,7 +600,9 @@ export function ChangeKitState({ state }: { readonly state: ChangeKitStateEntry 
       ...(pullRequest === undefined ? {} : { pullRequest, mergeRoute: { via: "github" } as const }),
       ...(id === "B-mergeable-other" ? { mergeCandidates: ["u-ada", "u-sam"] } : {}),
       ...(id === "B-merged" ? { state: "merged" as const, mergedAt: minutesAgo(2) } : {}),
-      ...(id === "B-dropped" ? { state: "closed" as const, closedByMate: true as const } : {}),
+      ...(id === "B-dropped" || id === "B-dropped-draft"
+        ? { state: "closed" as const, closedByMate: true as const, closedAt: minutesAgo(2) }
+        : {}),
     },
     review: {
       mergeBase: BASE,
@@ -669,6 +676,7 @@ export function ChangeKitState({ state }: { readonly state: ChangeKitStateEntry 
               : undefined
           }
           viewerId={viewerId}
+          watching={id === "B-mergeable"}
         />
       </ReviewStage>
       {runVersion === undefined ? null : (

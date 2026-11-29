@@ -27,6 +27,9 @@ type StandingAnswer = {
   readonly base?: HqChange["base"] | undefined;
   readonly holds?: HqChange["holds"] | undefined;
   readonly task?: HqChange["task"];
+  readonly acceptedVersion?: Pick<NonNullable<HqChange["acceptedVersion"]>, "number"> | undefined;
+  readonly state?: HqChange["state"] | undefined;
+  readonly closedByMate?: true | undefined;
 };
 
 type ItemStanding = HqDraftStanding | HqAcceptedChangeStanding | AskStanding;
@@ -176,6 +179,8 @@ export interface StandingRow {
   readonly tone: "asks" | "quiet" | "none";
   readonly presses: ReadonlyArray<HqChangePress>;
   readonly draft: boolean;
+  /** The numbered work behind the displayed standing, where the row represents work. */
+  readonly workKind?: "draft" | "change";
   readonly basePresses?: ReadonlyArray<ChangeBasePress>;
 }
 
@@ -183,7 +188,7 @@ export interface StandingRow {
 export function changeNumberLabel(number: number, row: StandingRow | undefined): string {
   const label = `#${number}`;
   if (row === undefined) return label;
-  return `${row.draft ? "Draft" : "Change"} ${label}`;
+  return `${row.workKind === "draft" ? "Draft" : "Change"} ${label}`;
 }
 
 export type ChangeBaseRepair = {
@@ -260,14 +265,23 @@ export function standingRow(
 
   const { standing, may, asks, previewBuild, task } = value;
   if (standing === undefined || may === undefined || asks === undefined) return undefined;
+  const draft = "draft" in standing && standing.draft !== null;
+  const accepted =
+    value.acceptedVersion !== undefined || ("change" in standing && standing.change !== null);
   const item = "draft" in standing ? (standing.draft ?? standing.change) : standing;
+  const droppedDraft =
+    item === null && value.state === "closed" && value.closedByMate === true && !accepted;
   const kind = item?.kind;
   const tone = kind === undefined || withoutTone.has(kind) ? "none" : asks ? "asks" : "quiet";
   const note = itemNote(item);
   const source = kind === "mergeable" && task ? changeTaskSourceWords(task.source) : undefined;
 
   // The HQ decoder clears may when either standing is unknown.
-  const phraseKey = item === null ? null : itemPhrase(item, previewBuild);
+  const phraseKey = droppedDraft
+    ? "dropped-in-mate"
+    : item === null
+      ? null
+      : itemPhrase(item, previewBuild);
   const companions = basePresses(phraseKey, value, mayAskMate && may.length > 0);
   return {
     ...(note === undefined ? {} : { noteKey: note }),
@@ -275,7 +289,8 @@ export function standingRow(
     phraseKey,
     tone,
     presses: may,
-    draft: "draft" in standing && standing.draft !== null,
+    draft,
+    workKind: !accepted && (draft || droppedDraft) ? "draft" : "change",
     ...(companions.length === 0 ? {} : { basePresses: companions }),
   };
 }

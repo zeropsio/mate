@@ -4350,6 +4350,7 @@ function ConversationView(props: ChatViewProps) {
       lease: mateLeases[0],
       clock: (iso) => formatShortTimestamp(iso, timestampFormat),
     },
+    watching,
   );
   const composerTop = threadDetailLoading && !pendingStart ? null : nextStepStrip;
   // Typing here while the Mate works in another of its chats, Send's hover says so
@@ -7542,6 +7543,7 @@ function ConversationView(props: ChatViewProps) {
                   watching
                     ? {
                         environmentId,
+                        change: composerTop,
                         mateName: pageMateName,
                         ownerName:
                           admissionOwner?.isViewer === false ? admissionOwner.called : undefined,

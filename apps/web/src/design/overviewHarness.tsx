@@ -28,6 +28,7 @@ import { mateParts } from "@t3tools/client-runtime/zerops/mateParts";
 import { standingRow } from "@t3tools/client-runtime/zerops/standingTable";
 import {
   cutoverChangeLiterals,
+  cutoverPreviewBuild,
   mateWorkLiterals,
   navigationStandingLiteral,
   overviewStandingLiterals as boardLiteral,
@@ -36,7 +37,6 @@ import {
 } from "@t3tools/client-runtime/zerops/standingLiterals";
 import { MATE_SHAPE_OF_TINT, type MateMarkState, type MateTintId } from "@t3tools/shared/brand";
 import type { HqChange } from "@t3tools/shared/hqChanges";
-import type { HqAppTask } from "@t3tools/shared/hqIntake";
 import type { ThreadStatusKind } from "@t3tools/shared/threadStatus";
 import {
   createMemoryHistory,
@@ -1446,11 +1446,15 @@ const automatedChange = taskStandingLiterals.mergeableMerger;
 const boardMates = [
   ...boardLiteral.mates,
   { projectId: automatedChange.mateProjectId, name: "Pax", owner: null },
+  { projectId: "r2-d2", name: "R2-D2", owner: "karlos-two" },
+  { projectId: "junior", name: "Junior", owner: "bex-reader" },
 ];
 const boardTints: Readonly<Record<string, MateTintId>> = {
   wren: "sky",
   finch: "rose",
   lark: "olive",
+  "r2-d2": "sky",
+  junior: "olive",
   [automatedChange.mateProjectId]: "sky",
 };
 const boardPeople = new Map([
@@ -1459,43 +1463,85 @@ const boardPeople = new Map([
   ["sam", "Sam R."],
   ["ari", "Ari"],
   ["lee", "Lee"],
+  ["karlos-two", "Karlos Two"],
 ]);
 const boardNoop = () => {};
-const colourQuestion: HqAppTask = {
-  id: "colour-question",
-  title: "Choose the summary accent",
-  label: "Board",
-  url: null,
-  state: "waiting",
-  mate: { projectId: "wren", name: "Wren" },
-  requestedBy: null,
-  createdAt: ago(30),
-  startedAt: ago(20),
-  endedAt: null,
-  spentUsd: null,
-  workedMs: null,
-  detail: "Should the summary use the project colour?",
-  change: null,
-  pullRequest: null,
-  link: null,
-  source: { kind: "board", putBy: "dana", title: "Choose the summary accent" },
-};
-const layoutTask: HqAppTask = {
-  ...colourQuestion,
-  id: "layout-task",
-  title: "Update the Overview layout",
-  state: "done",
-  mate: { projectId: "lark", name: "Lark" },
-  endedAt: ago(6),
-  detail: null,
-  change: { repo: "web", number: 24 },
-  source: { kind: "board", putBy: "sam", title: "Update the Overview layout" },
-};
+
+const mateWebProject = { groupId: "mate-web", name: "Mate Web", repo: "mate" };
+const mateWebUpdatedAt = ago(6 * 60);
+const mateWebChanges = [
+  {
+    number: 69,
+    pullRequest: 579,
+    title: "Thinking steps end on whole lines; design kit pages scroll",
+    mateProjectId: "r2-d2",
+    authorUserId: "karlos-two",
+    at: ago(48 * 60),
+    answer: standingLiterals.rebuildFailedReader,
+    authorAnswer: standingLiterals.rebuildFailedAuthor,
+  },
+  {
+    number: 72,
+    pullRequest: 582,
+    title: "Sidebar and project setup layout tweaks",
+    mateProjectId: "junior",
+    authorUserId: "bex-reader",
+    at: ago(34 * 60),
+    answer: standingLiterals.conflictReader,
+    authorAnswer: standingLiterals.conflictAuthor,
+  },
+] as const;
+
+function mateWebBoard(userId: string): BoardState {
+  const template = boardLiteral.readers.author[0]!;
+  return {
+    project: mateWebProject,
+    userId,
+    changes: mateWebChanges.map((record) => ({
+      ...template,
+      ...(userId === record.authorUserId ? record.authorAnswer : record.answer),
+      appId: mateWebProject.groupId,
+      repo: mateWebProject.repo,
+      number: record.number,
+      title: record.title,
+      mateProjectId: record.mateProjectId,
+      authorUserId: record.authorUserId,
+      openedAt: record.at,
+      updatedAt: mateWebUpdatedAt,
+      ...(template.acceptedVersion === undefined
+        ? {}
+        : {
+            acceptedVersion: {
+              ...template.acceptedVersion,
+              title: record.title,
+              acceptedAt: record.at,
+            },
+          }),
+      ...(record.number === 69
+        ? {
+            previewBuild: {
+              ...cutoverPreviewBuild,
+              appId: mateWebProject.groupId,
+              repo: mateWebProject.repo,
+              number: record.number,
+              state: "failed",
+              reason: "A part did not answer",
+            },
+          }
+        : {}),
+      pullRequest: {
+        number: record.pullRequest,
+        url: `https://github.com/zeropsio/mate/pull/${record.pullRequest}`,
+        state: "open",
+      },
+    })),
+  };
+}
 
 interface BoardState {
   readonly userId: string;
+  readonly project?: typeof standingProject;
   readonly changes: ReadonlyArray<HqChange>;
-  readonly tasks?: ReadonlyArray<HqAppTask>;
   readonly stage?: string;
   readonly workReports?: Parameters<typeof overviewSections>[0]["workReports"];
 }
@@ -1503,13 +1549,9 @@ interface BoardState {
 const boardWorkReports = { wren: { work: mateWorkLiterals.list, linked: true } };
 
 const boardStates: Readonly<Record<string, BoardState>> = {
-  "O-mateweb": {
-    userId: "dana",
-    changes: boardLiteral.readers.author,
-    tasks: [colourQuestion, layoutTask],
-  },
-  "O-mateweb-bex": { userId: "sam", changes: boardLiteral.readers.conflictAuthor },
-  "O-mateweb-other": { userId: "lee", changes: boardLiteral.readers.colleague },
+  "O-mateweb": mateWebBoard("karlos-two"),
+  "O-mateweb-bex": mateWebBoard("bex-reader"),
+  "O-mateweb-other": mateWebBoard("lee"),
   "O-merger": { userId: "ada", changes: boardLiteral.merger },
   "O-stuck": { userId: "lee", changes: boardLiteral.stuck },
   "O-automated": {
@@ -1532,7 +1574,7 @@ const boardStates: Readonly<Record<string, BoardState>> = {
 
 function boardChangesState(state: string | null): BoardState | undefined {
   const board = state === null ? undefined : boardStates[state];
-  if (board === undefined) return undefined;
+  if (board === undefined || board.project !== undefined) return board;
   // The shared standing cases use fixed timestamps. Give the displayed changes a recent history.
   const changes = board.changes
     .toSorted((left, right) => right.number - left.number)
@@ -1569,7 +1611,12 @@ function BoardChangesFixture({
     const mate = boardMates.find((mate) => mate.projectId === projectId);
     return mate === undefined
       ? undefined
-      : { name: mate.name, mine: mate.owner === userId, tint: boardTints[projectId] };
+      : {
+          name: mate.name,
+          mine: mate.owner === userId,
+          tint: boardTints[projectId],
+          shape: MATE_SHAPE_OF_TINT[boardTints[projectId] ?? "sky"],
+        };
   };
   const sections = overviewSections({
     changeReadFailed: failed,
@@ -1581,7 +1628,7 @@ function BoardChangesFixture({
     reader: { userId, person, clock: (at) => at },
   });
   const board: BoardView = {
-    read: { state: "known", board: boardOf(state.tasks ?? [], NOW, { viewerId: userId }) },
+    read: { state: "known", board: boardOf([], NOW, { viewerId: userId }) },
     spend: null,
     onReadAgain: boardNoop,
     onOpen: boardNoop,
@@ -1597,7 +1644,7 @@ function BoardChangesFixture({
     mateOf,
     onOpenChange: boardNoop,
   };
-  const trail = usePageTrail({ project: standingProject, here: "Board" });
+  const trail = usePageTrail({ project: state.project ?? standingProject, here: "Board" });
   return (
     <Page width="full">
       <BoardPageView

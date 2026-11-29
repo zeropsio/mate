@@ -1,5 +1,6 @@
 import type { ChangeLink, HqChange, HqChangeComment } from "@t3tools/shared/hqChanges";
 import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
+import { standingRow } from "./standingTable.ts";
 
 type MergeHint =
   | { readonly kind: "ready" }
@@ -213,11 +214,15 @@ export function changeNoticeRows(
         put("merged", mergedAt, { phraseKey: "merged-in-mate" });
       }
     }
-    if (accepted?.kind === "dropped" && change.closedAt !== null) {
+    const dropped = standingRow(change)?.phraseKey;
+    if (
+      (dropped === "dropped-in-mate" || dropped === "dropped-on-github") &&
+      change.closedAt !== null
+    ) {
       put(
         "closed",
         change.closedAt,
-        accepted.reason === "in Mate"
+        dropped === "dropped-in-mate"
           ? { phraseKey: "dropped-in-mate" }
           : author
             ? { phraseKey: "your-change-closed-on-github" }

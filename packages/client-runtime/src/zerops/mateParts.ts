@@ -114,6 +114,10 @@ export interface MatePartsInput {
   readonly pools?: ReadonlyArray<string> | undefined;
   /** The pairs its envelope keys by a dev pool (`poolPairsIn`). */
   readonly poolPairs?: ReadonlyArray<PoolPair> | undefined;
+  /** Preview services HQ names for the Mate, including ones without a local pair yet. */
+  readonly previewParts?:
+    | ReadonlyArray<{ readonly repo: string; readonly part: string }>
+    | undefined;
   /**
    * The services its envelope marks as a repository's stand-in (`standIn`, `standInsOf`): while
    * a pool stands, a holder keeps the code and runs nothing, so its routes open nothing.
@@ -351,12 +355,24 @@ export function mateParts(input: MatePartsInput): MateParts {
       previewsOf.set(dev, [...(previewsOf.get(dev) ?? []), preview.hostname]);
     }
 
+  if (input.previewParts?.length) {
+    const paired = new Set([...previewsOf.values()].flat());
+    for (const { repo, part } of input.previewParts) {
+      if (!held.has(part) || paired.has(part)) continue;
+      const dev = servingPool(part) ?? repo;
+      previewsOf.set(dev, [...(previewsOf.get(dev) ?? []), part]);
+      paired.add(part);
+    }
+  }
+
   const used = new Set<string>();
   const parts: Array<MatePart> = [];
   for (const [dev, previews] of previewsOf) {
     used.add(dev);
     for (const preview of previews) used.add(preview);
-    const devEntries = devOf(dev, routesOf(previews[0] ?? "")[0]?.port);
+    const devEntries = previews.includes(dev)
+      ? []
+      : devOf(dev, routesOf(previews[0] ?? "")[0]?.port);
     // Several previews of one dev are several parts of one codebase.
     for (const preview of previews)
       parts.push({

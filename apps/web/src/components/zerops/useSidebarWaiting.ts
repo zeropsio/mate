@@ -246,6 +246,7 @@ export function useOfferedReleases(): ReadonlyArray<WaitingRelease> {
           releaseOffered({
             allowed: release.gate.allowed,
             recheck: release.git?.delivery?.recheck,
+            mayRelease: release.permission?.allowed,
             putLive: applicationOperations.get(project.id),
           })
           ? [

@@ -98,6 +98,7 @@ type ChangeStandingFacts = Pick<MateFlowChange, "repo" | "number" | "title"> & {
       | "mergeCandidates"
       | "checksGivenUp"
       | "acceptedVersion"
+      | "state"
       | "base"
       | "holds"
       | "task"
@@ -150,9 +151,13 @@ export function changeStandingWords(
     ready: `${accept} puts this version on the Preview.`,
     // HQ admits the Draft's author to Stop its Accept build.
     stopped: authorId == null ? "It was stopped." : `${authorSubject} stopped it.`,
-    draftLabel: row?.draft === true ? ("Draft" as const) : undefined,
+    draftLabel: row?.workKind === "draft" ? ("Draft" as const) : undefined,
     draftFor:
-      row?.draft === true && row.phraseKey !== "unknown" && row.presses.length === 0
+      row?.workKind === "draft" &&
+      row.draft &&
+      row.phraseKey !== "unknown" &&
+      row.phraseKey !== "working" &&
+      row.presses.length === 0
         ? (authorName ?? "its author")
         : undefined,
   };
@@ -253,11 +258,20 @@ export function mateStandingRows(
   changes: ReadonlyArray<MateFlowChange>,
   reader: StandingReader,
   surface: "pill" | "strip" = "pill",
+  crewmatesFor?: (change: MateFlowChange) => number | undefined,
 ): ReadonlyArray<MateStandingLine> {
-  const lines = changes.flatMap((change) => {
+  const open = changes.flatMap((change) => {
     if (change.heldBy !== undefined && change.standing?.draft != null) return [];
     const row = standingRow(change);
-    if (row === undefined || row.tone === "none" || row.phraseKey === null) return [];
+    return row?.workKind === undefined || (row.tone === "none" && row.phraseKey !== "working")
+      ? []
+      : [{ change, row, kind: row.workKind }];
+  });
+  const lines = open.flatMap(({ change, row, kind }) => {
+    if (row.phraseKey === null) return [];
+    const working = row.phraseKey === "working";
+    const crewmates = working ? crewmatesFor?.(change) : undefined;
+    if (working && open.length < 2 && crewmates === undefined) return [];
     const { phraseKey, presses } = row;
     const asks = row.tone === "asks";
     const github = change.pullRequest;
@@ -274,7 +288,9 @@ export function mateStandingRows(
         : undefined;
     const waitingVersion = presses.includes("not-now") ? change.acceptedVersion?.number : undefined;
     const readerWords = changeStandingWords(change, row, reader);
-    const words = standingWords(change, { reader, readerWords, github: link, row, surface });
+    const words = working
+      ? standingWords(change, { crewmates: crewmates ?? 0 })
+      : standingWords(change, { reader, readerWords, github: link, row, surface });
     const { draftFor } = readerWords;
     const title = displayChangeTitle(change);
     const titleOf = (number: number) =>
@@ -286,11 +302,12 @@ export function mateStandingRows(
       repository: change.repo,
       number: change.number,
       title,
-      kind: row.draft ? "draft" : "change",
+      kind,
       phraseKey,
       asks,
       ...(draftFor === undefined ? {} : { draftFor }),
       busy:
+        crewmates !== undefined ||
         phraseKey.startsWith("accepting-") ||
         phraseKey.startsWith("sending-") ||
         phraseKey.startsWith("merging-"),
@@ -731,11 +748,12 @@ export function standingWords(
       const summary = `ready to merge${acceptedSuffix}${task}`;
       const titleDetail = `${changeTitle}${acceptedSuffix}${task}`;
       const recipient = change.asked?.userId;
+      const mayMerge = presses.includes("merge");
       const candidates = change.mergeCandidates ?? [];
       const waitingOn = recipient ?? (candidates.length === 1 ? candidates[0] : undefined);
       const waitingOnName = waitingOn === undefined ? undefined : reader.person(waitingOn);
-      if (mayAsk && recipient === undefined) {
-        const names = candidates.map(reader.person);
+      if ((mayAsk && recipient === undefined) || (!mayMerge && someoneElses)) {
+        const names = (recipient === undefined ? candidates : [recipient]).map(reader.person);
         const people =
           names.length > 0 && names.every((name) => name !== undefined)
             ? new Intl.ListFormat("en", { type: "disjunction" }).format(names)
@@ -744,7 +762,7 @@ export function standingWords(
           ...preview,
           detail: `${acceptedByRule ? "Accepted by rule" : "It is a change now"} · ${people} can merge it${task}`,
           summary,
-          button: ASK_TO_MERGE,
+          button: mayAsk && recipient === undefined ? ASK_TO_MERGE : "View",
         };
       }
       if (recipient !== undefined && recipient === reader.userId && asks) {
@@ -757,7 +775,7 @@ export function standingWords(
           namedAsk,
         };
       }
-      if (!asks && (mayAsk || (someoneElses === false && waitingOn !== undefined))) {
+      if (!mayMerge) {
         const merger = waitingOnName ?? "a merger";
         return {
           ...preview,

@@ -210,15 +210,20 @@ export function waitingKindOf(input: {
 
 /**
  * Whether a project's next release is offered — the one gate every surface asks: the flow's gate
- * allows it, or the review would check a refused branch again (`GitDelivery.recheck`), and no Put
- * it live run is making the production it would release.
+ * allows it, or the review would check a refused branch again for a reader HQ allows to release.
+ * Put it live already owns the first release of the production it is making.
  */
 export function releaseOffered(input: {
   readonly allowed: boolean | undefined;
   readonly recheck?: boolean | undefined;
+  readonly mayRelease: boolean | undefined;
   readonly putLive: Parameters<typeof putLiveHoldsRelease>[0];
 }): boolean {
-  return (input.allowed === true || input.recheck === true) && !putLiveHoldsRelease(input.putLive);
+  return (
+    input.mayRelease === true &&
+    (input.allowed === true || input.recheck === true) &&
+    !putLiveHoldsRelease(input.putLive)
+  );
 }
 
 /** What of a Mate's row activity says whether, and how, it waits on the viewer. */

@@ -5,7 +5,9 @@ import {
   menuStandingLiterals,
   overviewStandingLiterals,
   standingLiterals as standing,
+  navigationStandingLiteral,
 } from "./standingLiterals.ts";
+import { mateStandingRows } from "./mateNextStep.ts";
 
 // witness: packages/client-runtime/src/zerops/mateLine.ts | standing?.draft?.kind === "failed" → standing?.draft?.kind === "working"
 it("ZV288: A failed draft takes the Mate line before a ready draft", () => {
@@ -102,6 +104,38 @@ it("ZV297: The Mate line counts each ready draft or mergeable change once in the
       standing.mergeableWithChecks,
     ]),
   ).toMatchObject({ key: "mergeable", count: 2 });
+});
+
+// witness: packages/client-runtime/src/zerops/mateLine.ts | standing?.change?.kind === "mergeable" && may?.includes("merge") → standing?.change?.kind === "mergeable" && may?.includes("ask")
+it("ZV+1: HQ's quiet merger gets Ready to merge and Review while a reader sees who can merge and gets View", () => {
+  const names = new Map([
+    ["dana", "Dana"],
+    ["ada", "Ada"],
+  ]);
+  const reader = {
+    mateName: "Wren",
+    userId: "sam",
+    person: (id: string) => names.get(id),
+    clock: (at: string) => at,
+  };
+  const change = {
+    ...navigationStandingLiteral(1, "Colours", standing.mergeableOtherMerger),
+    authorUserId: "dana",
+    mergeCandidates: ["ada"],
+  };
+  const readOnly = { ...change, ...standing.mergeableReader };
+  expect(mostUrgentStanding([change])).toEqual({ key: "mergeable", count: 1, asks: false });
+  expect(mostUrgentStanding([readOnly])).toMatchObject({ key: "waits-for-person", userId: "ada" });
+  expect(mateStandingRows([change], reader)[0]).toMatchObject({
+    asks: false,
+    button: "Review",
+    words: { title: "Dana's change is ready to merge" },
+  });
+  expect(mateStandingRows([readOnly], reader)[0]).toMatchObject({
+    asks: false,
+    button: "View",
+    words: { detail: "It is a change now · Ada can merge it" },
+  });
 });
 
 // witness: packages/client-runtime/src/zerops/mateLine.ts | if (quiet) return undefined; → if (quiet && changes.length === 1) return undefined;

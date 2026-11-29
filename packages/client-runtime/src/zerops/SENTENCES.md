@@ -302,3 +302,7 @@ next: ZV366
 - ZV363 — A merged change is live where any production runs it, waits where every production says it does not, and is final where HQ names no production for it (none Mate delivers to), and says no more where a release with no history comes first; a task stands as the least of its changes, merged where the read failed, and unknown until HQ was asked about each; breaks: work one production runs reads as waiting, or a change nobody can place is called live or waiting
 - ZV364 — Where merged changes stand is asked of HQ at most fifty changes a read, and the answers come back as one list; breaks: a Board with many merged tasks is refused for asking too many at once
 - ZV365 — A task's note joins a change's standing words and never replaces them; breaks: a change ready to merge reads only where its task came from
+- ZV+1 — HQ's quiet merger gets Ready to merge and Review while a reader sees who can merge and gets View
+- ZV+2 — Two open working Drafts offer View in both the pill and the strip without asking for review
+- ZV+3 — An HQ-confirmed Drop removes a Draft from review and records its Dropped notice while navigation still lists it
+- ZV+4 — An Accepted change with a newer revision stays a numbered Change while its Draft still supplies the review standing

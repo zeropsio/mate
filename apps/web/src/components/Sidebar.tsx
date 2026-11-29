@@ -311,6 +311,7 @@ export default function Sidebar() {
         releaseOffered: releaseOffered({
           allowed: flow.release.gate.allowed,
           recheck: flow.release.git?.delivery?.recheck,
+          mayRelease: flow.release.permission?.allowed,
           putLive: applicationOperations.get(groupId),
         }),
         // What a release would put in front of people: the count the
