@@ -130,7 +130,7 @@ it("LB14: An acquire carries the tasks of the exact holdings it reused and of th
 });
 
 // witness: apps/server/src/zerops/lease/leaseBinding.ts | bindings.find((binding) => binding.taskId === taskId && binding.taskTitle !== null) → bindings.find((binding) => binding.taskTitle !== null)
-it("LB+1: A task an acquire finds on its branch carries the title of the conversation bound to that task, and a task no conversation here is bound to carries none; breaks: the refusal names another task by the wrong title", () => {
+it("LB15: A task an acquire finds on its branch carries the title of the conversation bound to that task, and a task no conversation here is bound to carries none; breaks: the refusal names another task by the wrong title", () => {
   const old = { ...web3, acquiredAt: "2026-10-23T12:00:00Z" };
   const binding = {
     ...adaOnWeb,

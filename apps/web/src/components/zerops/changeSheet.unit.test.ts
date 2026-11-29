@@ -139,7 +139,7 @@ it("MN224: A sheet that offers Accept calls its work a draft and a blocked one o
 });
 
 // witness: apps/web/src/components/zerops/review/ZeropsChangeReview.logic.ts | firstAccept === "accept-merge" → firstAccept === "accept"
-it("MN+1: The sheet's primary Accept is the first Accept HQ offers, and plain Accept reads Accept only where Accept and merge comes first; breaks: the primary button and Accept only invert against HQ's order", () => {
+it("MN243: The sheet's primary Accept is the first Accept HQ offers, and plain Accept reads Accept only where Accept and merge comes first; breaks: the primary button and Accept only invert against HQ's order", () => {
   const { acceptedVersion, versions: _versions, ...record } = changeNoticeLiterals.accepted;
   const draft = {
     ...record,

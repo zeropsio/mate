@@ -31,7 +31,6 @@ import {
   mateWorkLiterals,
   navigationStandingLiteral,
   overviewStandingLiterals as boardLiteral,
-  readyDraftReader,
   standingLiterals,
   taskStandingLiterals,
 } from "@t3tools/client-runtime/zerops/standingLiterals";
@@ -380,11 +379,6 @@ const standingMate = "mate";
 const overviewStandingStates: Readonly<
   Record<string, ReadonlyArray<ReturnType<typeof navigationStandingLiteral>> | undefined>
 > = {
-  "O-author": [
-    navigationStandingLiteral(2, "Colours", standingLiterals.ready),
-    navigationStandingLiteral(1, "Layout", standingLiterals.mergeableAuthor),
-  ],
-  "O-colleague": [navigationStandingLiteral(1, "Colours", readyDraftReader)],
   "O-preview-not-yet": [cutoverChangeLiterals.author],
   "O-preview-not-yet-colleague": [cutoverChangeLiterals.colleague],
 };
@@ -693,22 +687,6 @@ const PROJECTS =
           name: standingProject.name,
           mates: [mate(standingMate, "Wren", "sky")],
           production: { kind: "absent" },
-          ...(standingState === "O-colleague"
-            ? {
-                pullRequests: standingChanges.map(
-                  ({ repo, number, title, standing, may, asks }) => ({
-                    pull: {
-                      ...change(number, title, standingMate),
-                      repository: repo,
-                      line: `${repo} #${number}`,
-                      standing,
-                      may,
-                      asks,
-                    },
-                  }),
-                ),
-              }
-            : {}),
         }),
       ];
 
@@ -1310,8 +1288,7 @@ for (const { entry } of PROJECTS) {
     production.kind === "outside" ? production.address : null,
   );
 }
-const overviewViewer =
-  standingState === "O-colleague" || standingState === "O-preview-not-yet-colleague" ? INES : NOVA;
+const overviewViewer = standingState === "O-preview-not-yet-colleague" ? INES : NOVA;
 const mineOf = (entry: Mate) => entry.owner === overviewViewer;
 
 /**
@@ -1398,8 +1375,7 @@ const ALL_WAITS: ReadonlyArray<WaitingItem> = [
 ];
 
 /** `?page=tea` (or another project's id) opens on that project's own page instead. */
-const FIRST_PAGE =
-  params.get("page") ?? (standingState === "O-colleague" ? standingProject.groupId : null);
+const FIRST_PAGE = params.get("page");
 
 /**
  * Which of the three pages the harness's router is on: the page its matches hold, which the

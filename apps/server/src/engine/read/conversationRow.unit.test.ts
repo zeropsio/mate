@@ -604,7 +604,7 @@ it("RS29: A row whose latest ask is a task's brief is named by that task's title
 });
 
 // witness: apps/server/src/engine/read/conversationRow.ts | "conflict" in notice.about && notice.settled === undefined → false
-it("RS+1: A conflict notice's row says the notice came and names a change's standing only once its receipt is settled; breaks: the menu says a change conflicts with main after it was merged", () => {
+it("RS31: A conflict notice's row says the notice came and names a change's standing only once its receipt is settled; breaks: the menu says a change conflicts with main after it was merged", () => {
   const change = { appId: "app-1", repo: "acme/shop", number: 7, branch: "mate/x", head: "abc" };
   const conflict = { ...change, conflict: { version: 2, paths: ["src/a.ts"] } };
   const check = { ...change, failed: ["github"] as const };
