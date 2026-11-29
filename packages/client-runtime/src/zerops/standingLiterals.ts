@@ -767,7 +767,7 @@ const layout = overviewChange(24, "Layout", standingLiterals.conflictReader, {
   mergeability: "conflict",
   pullRequest: { number: 24, url: "https://github.example/postcards/web/pull/24", state: "open" },
 });
-const footer = overviewChange(26, "Footer", standingLiterals.ready, { head: null });
+const footer = overviewChange(26, "Footer", standingLiterals.ready);
 const draftWhileWorking = overviewChange(27, "Links", standingLiterals.working);
 const spacing = overviewChange(23, "Spacing", standingLiterals.mergeableReader, {
   mateProjectId: "finch",
@@ -789,6 +789,13 @@ const settled = [
   }),
   overviewChange(20, "Heading", standingLiterals.droppedInMate, { state: "closed" }),
 ];
+const overviewDraft = { ...footer, title: "Colours" };
+const overviewAccepted = {
+  ...colours,
+  title: "Layout",
+  acceptedVersion: overviewVersion("Layout"),
+};
+const newerWork = { ...colours, ...standingLiterals.newerWorkAuthor };
 
 /** The same application's HQ page as its readers see it, shared by the overview and its cases. */
 export const overviewStandingLiterals = {
@@ -821,20 +828,13 @@ export const overviewStandingLiterals = {
   empty: settled,
   legend: [spacing, colours, layout, draftWhileWorking],
   drafts: [colours, footer, { ...draftWhileWorking, ...standingLiterals.ready }],
-  author: [
-    { ...footer, title: "Colours" },
-    { ...colours, title: "Layout", acceptedVersion: overviewVersion("Layout") },
-  ],
+  author: [overviewDraft, overviewAccepted],
   colleague: [
-    { ...footer, title: "Colours", ...readyDraftReader },
-    {
-      ...colours,
-      title: "Layout",
-      acceptedVersion: overviewVersion("Layout"),
-      ...standingLiterals.mergeableReader,
-    },
+    { ...overviewDraft, ...readyDraftReader },
+    { ...overviewAccepted, ...standingLiterals.mergeableReader },
   ],
-  newerWork: [{ ...colours, ...standingLiterals.newerWorkAuthor }],
+  newerWork: [newerWork],
+  newerWorkColleague: [{ ...newerWork, ...newerDraftReader }],
   rebuilding: [{ ...colours, ...standingLiterals.rebuilding }],
   stuckBranches: [
     { ...colours, ...standingLiterals.sendingDiverged },

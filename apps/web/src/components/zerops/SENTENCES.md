@@ -1,4 +1,4 @@
-next: MN211
+next: MN212
 
 - MN170 — The inventory and a render of its projects read the account's listing synchronously; breaks: a Kit state has no projects without mounting the product.
 - MN171 — Without a selected organization, the account inventory is null and a screen that requires it throws; breaks: a signed-out screen can read another organization's inventory.
@@ -195,3 +195,4 @@ next: MN211
 - MN208 — An accepted change with a newer draft has separate beads and a single waiting row
 - MN209 — A Rebuild keeps its accepted change in open while HQ withholds its standing
 - MN210 — Failed GitHub checks and failed Rebuilds draw stuck beads for the reader they do not ask
+- MN211 — A shared Draft is counted for each reader and offers View to a colleague with no HQ presses

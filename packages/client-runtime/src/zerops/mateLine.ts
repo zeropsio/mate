@@ -11,7 +11,10 @@ const urgency = [
   ["mergeable", ({ standing, asks }) => standing?.change?.kind === "mergeable" && asks === true],
   ["conflict", ({ standing }) => standing?.change?.kind === "conflict"],
   ["blocked", ({ standing }) => standing?.draft?.kind === "blocked"],
-  ["newer-work", ({ standing, asks }) => standing?.change?.kind === "newer-work" && asks === true],
+  [
+    "newer-work",
+    (item) => item.standing?.change?.kind === "newer-work" && item.standing.draft?.kind === "ready",
+  ],
   ["accepting", ({ standing }) => standing?.draft?.kind === "accepting"],
   ["merging", ({ standing }) => standing?.change?.kind === "merging"],
 ] as const satisfies ReadonlyArray<readonly [string, (change: MateStanding) => boolean]>;

@@ -42,7 +42,7 @@ it("ZV292: A blocked draft takes the Mate line before newer work ready to accept
   );
 });
 
-// witness: packages/client-runtime/src/zerops/mateLine.ts | standing?.change?.kind === "newer-work" && asks === true → standing?.change?.kind === "newer-work" && asks === false
+// witness: packages/client-runtime/src/zerops/mateLine.ts | item.standing.draft?.kind === "ready" → item.standing.draft?.kind === "working"
 it("ZV293: A described newer revision takes the Mate line before an accepting draft", () => {
   const answer = { key: "newer-work", count: 1 };
   expect(mostUrgentStanding([standing.newerWorkAuthor])).toEqual(answer);
@@ -94,8 +94,11 @@ it("ZV298: An already listed wait leaves its Mate card quiet", () => {
   expect(mostUrgentStanding([standing.ready, standing.failed], true)).toBeUndefined();
 });
 
-// witness: packages/client-runtime/src/zerops/mateLine.ts | standing?.change?.kind === "newer-work" && asks === true → standing?.change?.kind === "newer-work" && asks !== undefined
-it("ZV299: A colleague sees no draft line for newer work or a quiet Draft-free standing", () => {
+// witness: packages/client-runtime/src/zerops/mateLine.ts | item.standing.draft?.kind === "ready" → item.standing.draft?.kind === "ready" && item.asks === true
+it("ZV300: A described newer Draft has the same Mate line for its author and a colleague", () => {
+  const answer = { key: "newer-work", count: 1 };
+  expect(mostUrgentStanding(overviewStandingLiterals.newerWork)).toEqual(answer);
+  expect(mostUrgentStanding(overviewStandingLiterals.newerWorkColleague)).toEqual(answer);
   expect(mostUrgentStanding([standing.newerWorkReader])).toBeUndefined();
   expect(mostUrgentStanding([standing.newerWorkAuthorWorking])).toBeUndefined();
 });

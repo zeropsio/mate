@@ -213,12 +213,14 @@ export function ChangeRow(props: ChangeRowProps) {
     );
   const act = review ? (
     <span className={cn(ACT, ledger && ACT_LEDGER)}>
-      {/* The row is the press; its verb wears the one Review look. */}
+      {/* The row is the press. Review uses the stronger look when it asks the reader. */}
       <Button
         data-zerops-surface="card-change-review"
         render={<span />}
         size="xs"
-        variant={props.reviewAction != null || standing?.tone === "asks" ? "secondary" : "ghost"}
+        variant={
+          props.reviewAction === "Review" || standing?.tone === "asks" ? "secondary" : "ghost"
+        }
       >
         {button}
       </Button>

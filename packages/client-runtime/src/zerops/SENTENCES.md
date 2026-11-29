@@ -1,4 +1,4 @@
-next: ZV300
+next: ZV301
 
 - ZV1 — An agent's login is the viewer's only when the person on record as signing it in is the viewer; anybody else's sign-in makes it somebody else's
 - ZV2 — A login with no sign-in on record, or read by a viewer nobody can name, is nobody's to run and never said to be somebody else's
@@ -236,4 +236,4 @@ next: ZV300
 - ZV296 — A quiet mergeable change names the merger HQ records, and a change waiting on checks names GitHub
 - ZV297 — The Mate line counts each ready draft once without counting a build still accepting
 - ZV298 — An already listed wait leaves its Mate card quiet
-- ZV299 — A colleague sees no draft line for newer work or a quiet Draft-free standing
+- ZV300 — A described newer Draft has the same Mate line for its author and a colleague

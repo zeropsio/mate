@@ -53,10 +53,7 @@ function mateLineWords(
     case "failed":
       return { text: "Did not pass on the Preview", tone: "failed" };
     case "ready":
-      return {
-        text: standing.count === 1 ? "Draft ready" : `${standing.count} drafts for you`,
-        tone: "attention",
-      };
+      return { text: standing.count === 1 ? "Draft ready" : `${standing.count} drafts` };
     case "mergeable":
       return {
         text: standing.count === 1 ? "Ready to merge" : `${standing.count} changes ready to merge`,
@@ -65,9 +62,9 @@ function mateLineWords(
     case "conflict":
       return { text: "Conflicts with main", tone: "attention" };
     case "blocked":
-      return { text: "Needs you", tone: "attention" };
+      return { text: "Draft blocked" };
     case "newer-work":
-      return { text: "New version ready", tone: "attention" };
+      return { text: "New version ready" };
     case "accepting":
       return { text: "On its way to the Preview" };
     case "merging":

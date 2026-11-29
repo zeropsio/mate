@@ -98,17 +98,6 @@ it("MN204: An admitted Draft draws a dashed bead and a waiting ring is specific 
     [24, "stuck"],
   ]);
   expect(colleague).toMatchObject({ waits: 0, drafts: 0 });
-
-  const admitted = read(literals.colleague, "lee");
-  expect(mark(admitted.track)).toEqual([
-    [26, "draft"],
-    [25, "solid"],
-  ]);
-  expect(admitted.track).toMatchObject({ open: 1, waits: 0, drafts: 1 });
-  expect(numbers(admitted.inReview.rows)).toEqual([25, 26]);
-  expect(admitted.mates?.rows.find(({ mate }) => mate.projectId === "wren")?.standing?.key).toBe(
-    "ready",
-  );
 });
 
 // witness: apps/web/src/components/zerops/projectAutomation/boardChanges.logic.ts | !row.changeKeys?.some((key) => keys.has(key)) → row.changeKeys?.some((key) => keys.has(key))
@@ -151,7 +140,7 @@ it("MN205: A task whose change has a lane row keeps its deep link and does not a
   expect(board.lanes.review.map((row) => row.id)).toEqual(["postcards-task", "other-repo"]);
 });
 
-// witness: apps/web/src/components/zerops/projectAutomation/boardChanges.logic.ts | press: asks ? (line.button ?? null) : null → press: null
+// witness: apps/web/src/components/zerops/projectAutomation/boardChanges.logic.ts | asks || (line.draft && line.presses.length === 0) → line.draft && line.presses.length === 0
 it("MN206: Review is the press on the requested merger's waiting row and the other change opens from the open section", () => {
   const { waiting, inReview } = read(literals.merger, "ada");
   expect(waiting.rows.map(({ pull, press }) => [pull.number, press])).toEqual([[25, "Review"]]);
@@ -175,6 +164,15 @@ it("MN208: An accepted change with a newer draft has separate beads and a single
   ]);
   expect(numbers(waiting.rows)).toEqual([25]);
   expect(inReview.rows).toEqual([]);
+
+  const colleague = read(literals.newerWorkColleague, "lee");
+  expect(colleague.track).toMatchObject({ open: 1, waits: 0, stuck: 0, drafts: 1 });
+  expect(colleague.track?.beads.map(({ key, kind }) => [key, kind])).toEqual([
+    ["web#25:draft", "draft"],
+    ["web#25", "solid"],
+  ]);
+  expect(colleague.waiting.rows).toEqual([]);
+  expect(numbers(colleague.inReview.rows)).toEqual([25]);
 });
 
 // witness: apps/web/src/components/zerops/projectAutomation/boardChanges.logic.ts | const accepted = change !== null || pull.acceptedVersion !== undefined; → const accepted = change !== null;
@@ -193,4 +191,31 @@ it("MN210: Failed GitHub checks and failed Rebuilds draw stuck beads for the rea
   expect(waiting.count).toBe(0);
   const branches = read(literals.stuckBranches, "lee");
   expect(branches.track).toMatchObject({ open: 2, waits: 0, stuck: 2 });
+});
+
+// witness: apps/web/src/components/zerops/projectAutomation/boardChanges.logic.ts | asks || (line.draft && line.presses.length === 0) → asks
+it("MN211: A shared Draft is counted for each reader and offers View to a colleague with no HQ presses", () => {
+  const author = read(literals.author);
+  const colleague = read(literals.colleague, "lee");
+  const cases = [
+    { track: author.track, waits: 1, accepted: "waits" },
+    { track: colleague.track, waits: 0, accepted: "solid" },
+  ];
+  for (const { track, waits, accepted } of cases) {
+    expect(track).toMatchObject({ open: 1, waits, stuck: 0, drafts: 1 });
+    expect(track?.beads.map(({ pull, kind }) => [pull.number, kind])).toEqual([
+      [26, "draft"],
+      [25, accepted],
+    ]);
+  }
+  expect(numbers(author.waiting.rows)).toEqual([26, 25]);
+  expect(colleague.waiting).toEqual({ count: 0, rows: [] });
+  expect(colleague.inReview.rows.map(({ pull, press }) => [pull.number, press])).toEqual([
+    [25, null],
+    [26, "View"],
+  ]);
+  expect(colleague.mates?.rows.find(({ mate }) => mate.projectId === "wren")).toMatchObject({
+    quiet: false,
+    standing: { key: "ready", count: 1 },
+  });
 });

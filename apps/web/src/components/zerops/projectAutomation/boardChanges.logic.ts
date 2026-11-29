@@ -92,7 +92,9 @@ export function overviewSections<
       const key = lineChangeKey(pull);
       const asks = line.tone === "asks";
       const words = line.namedAsk ?? line.words;
-      const row: BoardChangeRow = { pull, words, press: asks ? (line.button ?? null) : null };
+      const press =
+        asks || (line.draft && line.presses.length === 0) ? (line.button ?? null) : null;
+      const row: BoardChangeRow = { pull, words, press };
       if (asks) {
         waiting.push(row);
         quietMates.add(pull.mateProjectId);
