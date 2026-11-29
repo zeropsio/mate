@@ -1358,7 +1358,10 @@ export function rowGap(
       ? "turn-seam"
       : turnAfter(previous);
   }
-  if (previous.kind === "seam" || previous.kind === "crew-seam")
+  // What follows a rule is a part of what the rule opens. A crew's event line is no rule: a
+  // task's heading after it keeps its chapter's air, as after any event.
+  if (previous.kind === "seam") return isMateProse(row) ? "part-words" : "part";
+  if (previous.kind === "crew-seam" && row.kind !== "crew-card")
     return isMateProse(row) ? "part-words" : "part";
   if (isPersonRow(row)) {
     if (isPersonRow(previous)) return "tight";

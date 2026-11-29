@@ -42,7 +42,7 @@ import {
 import { WorkingTimelineRow, OutcomeTimelineRow } from "./TimelineWorkingRows";
 import { WorkGroupSection } from "./TimelineWorkEntries";
 import type { MessagesTimelineRow as TimelineRow } from "./MessagesTimeline.logic";
-import { isRestartRow, type CardSlice, type RowGap } from "./MessagesTimeline.logic";
+import type { CardSlice, RowGap } from "./MessagesTimeline.logic";
 import { prefersReducedMotion } from "~/lib/reducedMotion";
 import { cn } from "~/lib/utils";
 import { isMateStandUpAsk } from "~/zerops/mateStandUp";
@@ -95,7 +95,6 @@ function rowInset(row: TimelineRow): string {
   if (
     row.kind === "queued-message" ||
     row.kind === "seam" ||
-    (row.kind === "crew-seam" && !isRestartRow(row)) ||
     row.kind === "after-work" ||
     // A named voice and the wait for its answer, a task's heading and what is said of it after,
     // what the Mate asks of the person, a crewmate's task, a plan: each sets its own edge.

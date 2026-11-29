@@ -11,6 +11,7 @@
  */
 import {
   CREW_PREVIOUS_STINT_LINK,
+  CREW_TASK_WORD,
   crewClearedWord,
   crewClosedWord,
   crewWentInWord,
@@ -23,15 +24,17 @@ import type {
   Crewmate,
   ThreadId,
 } from "@t3tools/contracts";
-import { createContext, use, useMemo, type ComponentProps } from "react";
+import { CircleCheckIcon, GitMergeIcon, RotateCcwIcon, SaveIcon, UsersIcon } from "lucide-react";
+import { createContext, use, useMemo, type ComponentProps, type ReactNode } from "react";
 
 import { cn } from "~/lib/utils";
 import { TEXT_EDGE } from "../../chat/runTray";
 import type { CrewCard } from "../../chat/conversation.logic";
 import { crewTaskCardModel } from "./CrewTaskCard.logic";
-import { CrewRestartLine, CrewSeamLine } from "./CrewSeamLine";
+import { CrewEventLine, CrewSeamLine } from "./CrewSeamLine";
 import { useRecordedPerson } from "~/zerops/useZeropsMateOwners";
 import { Text } from "~/components/ui/text";
+import { ChapterCaption } from "../MateTaskCard";
 
 export interface CrewTimeline {
   /** The timeline row of the stint's first card, while the conversation is loaded from its start. */
@@ -66,6 +69,8 @@ export function CrewTaskCard({ id, card }: { readonly id: string; readonly card:
   const model = useMemo(() => crewTaskCardModel(card, tasks), [card, tasks]);
   const origin = crew !== null && crew.firstCardId === id ? crew.origin : null;
   const previous = origin?.previousThreadId ?? null;
+  // The heading already says a brief that only repeats it.
+  const brief = model.text.trim() === model.heading.trim() ? "" : model.text.trim();
   return (
     <div className="flex flex-col gap-3">
       {origin === null ? null : (
@@ -79,22 +84,35 @@ export function CrewTaskCard({ id, card }: { readonly id: string; readonly card:
         />
       )}
       {/* A crewmate's task heads its chapter as a task heads one in the Mate's conversation: a
-          heading on the text edge, what it asks under it, never a box (a box is what waits on the
-          reader). */}
-      <div className={cn(TEXT_EDGE, "grid min-w-0 gap-1")} data-crew-task-card>
-        <Text className="min-w-0" render={<h3 />} variant="title">
+          heading on the text edge and its caption, what it asks folded behind "Brief" — never a
+          box (a box is what waits on the reader), never a wall of the lead's words over the work. */}
+      <div className="grid min-w-0" data-crew-task-card>
+        <Text className={cn(TEXT_EDGE, "min-w-0")} render={<h3 />} variant="title">
           {model.heading}
         </Text>
-        {model.text.length === 0 || model.text.trim() === model.heading.trim() ? null : (
-          <Text className="whitespace-pre-wrap" render={<p />} variant="remark">
-            {model.text}
-          </Text>
-        )}
-        {model.doneWhen === null ? null : (
-          <Text render={<p />} variant="remark">
-            <span className="font-medium text-foreground">Done when:</span> {model.doneWhen}
-          </Text>
-        )}
+        <ChapterCaption
+          mark={<UsersIcon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />}
+          words={CREW_TASK_WORD}
+        >
+          {brief === "" && model.doneWhen === null ? null : (
+            <>
+              {brief === "" ? null : (
+                <Text
+                  className="min-w-0 break-words whitespace-pre-wrap"
+                  render={<p />}
+                  variant="description"
+                >
+                  {brief}
+                </Text>
+              )}
+              {model.doneWhen === null ? null : (
+                <Text render={<p />} variant="description">
+                  <span className="font-medium text-foreground">Done when:</span> {model.doneWhen}
+                </Text>
+              )}
+            </>
+          )}
+        </ChapterCaption>
       </div>
     </div>
   );
@@ -123,22 +141,36 @@ export function CrewSeamActivity({
     previous === null || crew === null
       ? undefined
       : { label: CREW_PREVIOUS_STINT_LINK, onOpen: () => crew.onOpenThread(previous) };
+  const mark = <CrewSeamMark seam={seam.seam} />;
   if (seam.seam === "stint" && seam.by !== undefined) {
-    return <CrewClearedLine asEvent={asEvent} by={seam.by} link={link} words={words} />;
+    return <CrewClearedLine asEvent={asEvent} by={seam.by} link={link} mark={mark} words={words} />;
   }
-  if (asEvent && seam.seam === "stint") return <CrewRestartLine link={link} text={words} />;
-  return (
-    <CrewSeamLine
-      link={link}
-      text={
-        seam.seam === "landed"
-          ? crewWentInWord(titleOf(seam.taskId), mateName)
-          : seam.seam === "closed"
-            ? crewClosedWord(titleOf(seam.taskId), mateName)
-            : words
-      }
-    />
+  const text =
+    seam.seam === "landed"
+      ? crewWentInWord(titleOf(seam.taskId), mateName)
+      : seam.seam === "closed"
+        ? crewClosedWord(titleOf(seam.taskId), mateName)
+        : words;
+  return asEvent ? (
+    <CrewEventLine link={link} mark={mark} text={text} />
+  ) : (
+    <CrewSeamLine link={link} text={text} />
   );
+}
+
+/** What kind of thing happened to the crewmate's work, as its event line's mark. */
+function CrewSeamMark({ seam }: { readonly seam: CrewSeam["seam"] }) {
+  switch (seam) {
+    case "landed":
+      return <GitMergeIcon className="text-status-ok" />;
+    case "closed":
+      return <CircleCheckIcon />;
+    case "saved":
+    case "swept":
+      return <SaveIcon />;
+    case "stint":
+      return <RotateCcwIcon />;
+  }
 }
 
 /**
@@ -149,17 +181,19 @@ function CrewClearedLine({
   by,
   words,
   link,
+  mark,
   asEvent,
 }: {
   readonly by: string;
   readonly words: string;
   readonly link: ComponentProps<typeof CrewSeamLine>["link"];
+  readonly mark: ReactNode;
   readonly asEvent: boolean;
 }) {
   const clearedBy = useRecordedPerson(by);
   const text = clearedBy === null ? words : crewClearedWord(clearedBy);
   return asEvent ? (
-    <CrewRestartLine link={link} text={text} />
+    <CrewEventLine link={link} mark={mark} text={text} />
   ) : (
     <CrewSeamLine link={link} text={text} />
   );

@@ -568,12 +568,10 @@ export function TaskChapterView({
   readonly onOpenChange?: () => void;
 }) {
   const said = taskAskBeyondTitle(task.title, text);
-  const [open, setOpen] = useState(false);
   const facts = [
     session.workedMs === null ? null : `Worked ${workedWords(session.workedMs)}`,
     session.spentUsd === null ? null : spentWords(session.spentUsd),
   ].filter((fact): fact is string => fact !== null);
-  const foldable = said !== "" || facts.length > 0;
   return (
     // A chapter is a section of the conversation: the room over its heading parts it from what
     // came before (`rowGap`), and the heading hugs the work under it.
@@ -586,49 +584,76 @@ export function TaskChapterView({
           session={session}
           task={task}
         />
-        <Text
-          className={cn(TEXT_EDGE, "flex min-w-0 items-center gap-1.5 pt-0.5")}
-          render={<div />}
-          variant="remark"
+        <ChapterCaption
+          // Where it came from, as its mark: a Board task, an issue, a hook tell apart at a glance.
+          mark={<SourceMark source={task} />}
+          words={origin?.words ?? mateTaskCardSource(task)}
         >
-          {/* Where it came from, as its mark: a Board task, an issue, a hook tell apart at a glance. */}
-          <SourceMark source={task} />
-          <span className="min-w-0 truncate">{origin?.words ?? mateTaskCardSource(task)}</span>
-          {foldable ? <span aria-hidden="true">·</span> : null}
-          {foldable ? (
-            <InlineButton
-              aria-expanded={open}
-              onClick={() => setOpen((value) => !value)}
-              tone="muted"
-            >
-              Brief
-              <ChevronDownIcon
-                aria-hidden="true"
-                className={open ? "ms-0.5 rotate-180" : "ms-0.5"}
-              />
-            </InlineButton>
-          ) : null}
-        </Text>
-        {open ? (
-          <div className={cn(TEXT_EDGE, "grid min-w-0 gap-2 pt-3 pb-1")}>
-            {said === "" ? null : (
-              <Text
-                className="min-w-0 break-words whitespace-pre-wrap"
-                render={<p />}
-                variant="description"
-              >
-                {said}
-              </Text>
-            )}
-            {facts.length === 0 ? null : (
-              <Text render={<p />} variant="meta" data-zerops-surface="mate-task-facts">
-                {facts.join(" · ")}
-              </Text>
-            )}
-          </div>
-        ) : null}
+          {said === "" && facts.length === 0 ? null : (
+            <>
+              {said === "" ? null : (
+                <Text
+                  className="min-w-0 break-words whitespace-pre-wrap"
+                  render={<p />}
+                  variant="description"
+                >
+                  {said}
+                </Text>
+              )}
+              {facts.length === 0 ? null : (
+                <Text render={<p />} variant="meta" data-zerops-surface="mate-task-facts">
+                  {facts.join(" · ")}
+                </Text>
+              )}
+            </>
+          )}
+        </ChapterCaption>
       </div>
     </article>
+  );
+}
+
+/**
+ * A chapter's caption, under its heading: where the task came from, by its mark, and "Brief" —
+ * what was asked beyond the title (`children`), folded under it. Nothing to fold: no "Brief".
+ */
+export function ChapterCaption({
+  mark,
+  words,
+  children,
+}: {
+  readonly mark: ReactNode;
+  readonly words: string;
+  /** The brief; `null` where the heading says all of it. */
+  readonly children: ReactNode;
+}) {
+  const [open, setOpen] = useState(false);
+  const foldable = children !== null;
+  return (
+    <>
+      <Text
+        className={cn(TEXT_EDGE, "flex min-w-0 items-center gap-1.5 pt-0.5")}
+        render={<div />}
+        variant="remark"
+      >
+        {mark}
+        <span className="min-w-0 truncate">{words}</span>
+        {foldable ? <span aria-hidden="true">·</span> : null}
+        {foldable ? (
+          <InlineButton
+            aria-expanded={open}
+            onClick={() => setOpen((value) => !value)}
+            tone="muted"
+          >
+            Brief
+            <ChevronDownIcon aria-hidden="true" className={open ? "ms-0.5 rotate-180" : "ms-0.5"} />
+          </InlineButton>
+        ) : null}
+      </Text>
+      {open ? (
+        <div className={cn(TEXT_EDGE, "grid min-w-0 gap-2 pt-3 pb-1")}>{children}</div>
+      ) : null}
+    </>
   );
 }
 

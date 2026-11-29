@@ -1261,6 +1261,9 @@ export function crewSessionWord(reason: string | undefined): string {
 export const CREW_NEW_STINT_WORD = "New conversation";
 export const CREW_PREVIOUS_STINT_LINK = "previous conversation";
 
+/** What a task in a crewmate's chat is, under its heading, where a Mate's task says where it came from. */
+export const CREW_TASK_WORD = "Crew task";
+
 /** Whether a dev service reaches a database (a job's *Service*); `null` is unknown, never "no". */
 export function crewDevHostDatabaseWord(database: boolean | null): string {
   if (database === null) return "Database unknown";
