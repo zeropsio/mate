@@ -1,0 +1,139 @@
+import { actOnBasePress } from "@t3tools/client-runtime/zerops";
+import { changeReviewLook } from "@t3tools/client-runtime/zerops/draftLook";
+import {
+  baseStandingLiterals as B,
+  changeNoticeLiterals,
+  cutoverPreviewBuild,
+  standingLiterals as S,
+} from "@t3tools/client-runtime/zerops/standingLiterals";
+import type { ChangeLink } from "@t3tools/shared/hqChanges";
+import { expect, it } from "vite-plus/test";
+import { changeSheetVerdict } from "./review/ZeropsChangeReview.logic";
+
+// witness: apps/web/src/components/zerops/review/ZeropsChangeReview.logic.ts | look.draft || firstAccept !== undefined → look.draft
+it("MN224: A sheet that offers Accept calls its work a draft and a blocked one opens its base", () => {
+  const { acceptedVersion, versions: _versions, ...record } = changeNoticeLiterals.accepted;
+  const { base, number, title } = B.baseNotAccepted;
+  const draft = {
+    ...record,
+    number,
+    title,
+    base,
+    revision: { head: acceptedVersion.head, text: "draft-text", state: "ready" },
+  } as const;
+  const blocked = { ...draft, ...S.blockedBaseNotAccepted };
+  const blockedReader = { ...blocked, asks: false, may: [] };
+  const cutover = { ...record, acceptedVersion, previewBuild: cutoverPreviewBuild };
+  const baseLink = { appId: "app", repo: "web", number: 6 };
+  const repairs = ["keep-base-work", "take-out-base-work", "drop"] as const;
+  const rows = [
+    {
+      change: blocked,
+      phrase: "blocked-base-not-accepted",
+      author: true,
+      baseVisible: true,
+      heading: "Draft",
+      work: undefined,
+      presses: ["view-base", "drop"],
+      opens: [baseLink],
+    },
+    {
+      change: blockedReader,
+      phrase: "blocked-base-not-accepted",
+      author: false,
+      baseVisible: true,
+      heading: "Draft",
+      work: undefined,
+      presses: ["view-base"],
+      opens: [baseLink],
+    },
+    {
+      change: blockedReader,
+      phrase: "blocked-base-not-accepted",
+      author: false,
+      baseVisible: false,
+      heading: "Draft",
+      work: undefined,
+      presses: [],
+      opens: [],
+    },
+    {
+      change: { ...draft, ...S.blockedBaseDropped },
+      phrase: "blocked-base-dropped",
+      author: true,
+      baseVisible: true,
+      heading: "Draft",
+      work: "draft",
+      presses: repairs,
+      opens: [],
+    },
+    {
+      change: { ...record, number, title, base, ...S.baseDropped, acceptedVersion },
+      phrase: "base-dropped",
+      author: true,
+      baseVisible: true,
+      heading: "Change",
+      work: "change",
+      presses: repairs,
+      opens: [],
+    },
+    {
+      change: { ...cutover, ...S.rebuildFailedAcceptAgain },
+      phrase: "preview-not-yet",
+      author: true,
+      baseVisible: false,
+      heading: "Draft",
+      work: "draft",
+      presses: ["accept", "drop"],
+      opens: [],
+    },
+    {
+      change: { ...cutover, ...S.rebuildFailedReader },
+      phrase: "preview-not-yet",
+      author: false,
+      baseVisible: false,
+      heading: "Change",
+      work: "change",
+      presses: [],
+      opens: [],
+    },
+  ] as const;
+
+  for (const row of rows) {
+    const relatedChange = (number: number) =>
+      row.baseVisible && number === B.layout.number ? B.layout : undefined;
+    const look = changeReviewLook(row.change, undefined, row.author);
+    expect(look.row?.phraseKey).toBe(row.phrase);
+    const sheet = changeSheetVerdict(row.change, look, {
+      canViewBase: true,
+      conflictCount: 0,
+      mateName: "Wren",
+      nameOf: () => "Dana",
+      now: Date.parse("2026-01-15T08:30:00Z"),
+      parts: [],
+      relatedChange,
+      viewerId: row.author ? "dana" : "sam",
+    });
+    expect(sheet.kindLabel, row.phrase).toBe(row.heading);
+    expect(sheet.body.match(/\b(?:draft|change)\b/u)?.[0], row.phrase).toBe(row.work);
+    expect([
+      ...sheet.basePresses.map(({ press }) => press.kind),
+      ...sheet.writes.map(({ press }) => press),
+    ]).toEqual(row.presses);
+
+    const opened: ChangeLink[] = [];
+    for (const { press } of sheet.basePresses) {
+      if (press.kind !== "view-base") continue;
+      actOnBasePress(row.change, press, {
+        mate: "Wren",
+        title: look.title,
+        titleOf: (number) => relatedChange(number)?.title,
+        view: (link) => opened.push(link),
+        askMate: () => {
+          throw new Error("Reviewing a base should only open its sheet");
+        },
+      });
+    }
+    expect(opened).toEqual(row.opens);
+  }
+});

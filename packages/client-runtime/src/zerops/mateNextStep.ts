@@ -165,10 +165,10 @@ export function changeStandingWords(
 }
 
 /** The standing of an imported change whose accepted version has never been on the Preview. */
-export function previewNotYetWords(mateName: string, accept: string) {
+export function previewNotYetWords(mateName: string, accept: string, work?: "draft" | "change") {
   return {
     title: "Not on the Preview yet",
-    detail: `${mateName} built it before the Preview existed. ${accept} puts it there.`,
+    detail: `${mateName} built ${work === undefined ? "it" : `this ${work}`} before the Preview existed. ${accept} puts it there.`,
   };
 }
 

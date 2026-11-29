@@ -32,6 +32,7 @@ import { type HqJob, mergeLimitWords } from "@t3tools/client-runtime/zerops/hq";
 import type { CrewTask } from "@t3tools/contracts";
 import type {
   ChangeCommit,
+  ChangeLink,
   ChangeMetadataResponse,
   HqChange,
   HqChangeComment,
@@ -346,6 +347,11 @@ export const CHANGE_KIT_STATES: ReadonlyArray<ChangeKitStateEntry> = [
   },
   { id: "B-sending", label: "Sending to GitHub", answer: B.sendingPending },
   { id: "B-mergeable", label: "Ready to merge", answer: B.mergeableOtherMerger },
+  {
+    id: "B-main-moved",
+    label: "Main changed since the build",
+    answer: { ...B.mergeableOtherMerger, standing: B.mergeableMainMoved.standing },
+  },
   { id: "B-mergeable-other", label: "Waiting for a merge", answer: B.mergeableAuthorMayAsk },
   { id: "B-github-wait", label: "Waiting for GitHub", answer: B.githubWaitChecks },
   { id: "B-merge-waits", label: "Merges when ready", answer: B.mergeWaitsChecks },
@@ -458,6 +464,7 @@ function kitPreviewBuild(id: string): HqChange["previewBuild"] {
         ],
       };
     case "B-mergeable":
+    case "B-main-moved":
       return {
         ...WEB_PREVIEW_BUILD,
         state: "passed",
@@ -470,7 +477,14 @@ function kitPreviewBuild(id: string): HqChange["previewBuild"] {
 }
 
 export function ChangeKitState({ state }: { readonly state: ChangeKitStateEntry }) {
-  const { answer, id, cutover } = state;
+  const { id, cutover } = state;
+  const [openedBase, setOpenedBase] = useState<ChangeLink>();
+  const layout = baseStandingLiterals.layout;
+  const showingBase =
+    openedBase?.appId === KIT_LINK.appId &&
+    openedBase.repo === layout.repo &&
+    openedBase.number === layout.number;
+  const answer = showingBase ? { ...B.ready, title: layout.title } : state.answer;
   const discussion = id === "B-conversation" ? discussionLiterals : undefined;
   const viewerId =
     discussion?.toldComment.authorUserId ??
@@ -480,14 +494,16 @@ export function ChangeKitState({ state }: { readonly state: ChangeKitStateEntry 
     id === "B-conflict-other" ||
     id === "B-newer-work-other" ||
     id === "B-preview-not-yet-colleague" ||
-    id === "B-mergeable"
+    id === "B-mergeable" ||
+    id === "B-main-moved"
       ? "u-ada"
       : "u-dana");
   const hasDraft = answer.standing.draft != null;
   const hasVersion = answer.standing.change != null;
   const title = answer.title ?? "Colours";
-  const body =
-    answer.title === undefined
+  const body = showingBase
+    ? "Set the layout shared by the page and its footer."
+    : answer.title === undefined
       ? "Use the same colours in the web app and in email."
       : "Add contact details to the footer.";
   const pullRequest =
@@ -518,6 +534,7 @@ export function ChangeKitState({ state }: { readonly state: ChangeKitStateEntry 
       ...record,
       ...KIT_LINK,
       ...answer,
+      ...(showingBase ? { number: layout.number } : {}),
       title,
       body,
       authorUserId: "u-dana",
@@ -562,6 +579,7 @@ export function ChangeKitState({ state }: { readonly state: ChangeKitStateEntry 
     <div data-kit-state={`change/${id}`}>
       <ReviewStage label={`${id} · ${state.label}`}>
         <ChangeReviewView
+          key={value.change.number}
           commentable
           comments={comments({ kind: "read", comments: kitComments })}
           commits={{ kind: "read", value: commits(3) }}
@@ -576,13 +594,11 @@ export function ChangeKitState({ state }: { readonly state: ChangeKitStateEntry 
             ) : undefined
           }
           nameOf={(userId) => KIT_NAMES.get(userId)}
-          relatedChange={(number) =>
-            baseStandingLiterals.layout.number === number ? baseStandingLiterals.layout : undefined
-          }
+          relatedChange={(number) => (layout.number === number ? layout : undefined)}
           onAskMate={answer?.title === undefined ? undefined : noop}
-          onViewBase={noop}
+          onViewBase={id === "B-blocked-base" ? setOpenedBase : noop}
           now={KIT_NOW.getTime()}
-          onClose={noop}
+          onClose={showingBase ? () => setOpenedBase(undefined) : noop}
           onOpenDraft={hasDraft ? noop : undefined}
           onReadAgain={noop}
           onSelect={noop}
