@@ -1,9 +1,9 @@
 /**
- * One-use HQ tickets admit a connection at the role HQ read for its person, or extend one already
+ * One-use HQ tickets give a connection its admission, or extend one already
  * open; a ticket never becomes a session.
  */
 import type { ZeropsUserId } from "@t3tools/contracts";
-import type { KeyLinkDown, MateTicketRole } from "@t3tools/shared/mateLink";
+import type { MateTicketRole, TicketDown } from "@t3tools/shared/mateLink";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -11,7 +11,15 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
-export type TicketFrame = Extract<KeyLinkDown, { readonly type: "ticket" }>;
+export type TicketFrame = typeof TicketDown.Type;
+export type TicketAdmission =
+  | { readonly entry: "operates"; readonly role: MateTicketRole }
+  | { readonly entry: "watches" };
+
+function ticketAdmission(frame: TicketFrame): TicketAdmission | undefined {
+  if (frame.type === "watch-ticket") return { entry: frame.entry };
+  return frame.role === undefined ? undefined : { entry: "operates", role: frame.role };
+}
 export interface TicketIdentity {
   readonly ticket: string;
   readonly userId: ZeropsUserId;
@@ -30,8 +38,8 @@ export interface ConsumedTicket {
   readonly heardAtMs: number;
   /** How long a connection opened or extended with it may stay open. */
   readonly grantSeconds: number;
-  /** The role HQ read for its person at issue; none where Zerops did not answer HQ. */
-  readonly role?: MateTicketRole;
+  /** Admission HQ proved at issue; absent for an extension without fresh standing. */
+  readonly admission: TicketAdmission | undefined;
 }
 
 export class ZeropsTicketDoor extends Context.Service<
@@ -54,7 +62,7 @@ interface HeldTicket {
   readonly heardAtMs: number;
   readonly live: AdmissionLive;
   readonly grantSeconds: number;
-  readonly role: MateTicketRole | undefined;
+  readonly admission: TicketAdmission | undefined;
   used: boolean;
 }
 
@@ -79,7 +87,7 @@ export const make = Effect.sync(() => {
           heardAtMs: now,
           live,
           grantSeconds: frame.grantSeconds,
-          role: frame.role,
+          admission: ticketAdmission(frame),
           used: false,
         });
     }),
@@ -96,7 +104,7 @@ export const make = Effect.sync(() => {
         live: held.live,
         heardAtMs: held.heardAtMs,
         grantSeconds: held.grantSeconds,
-        ...(held.role === undefined ? {} : { role: held.role }),
+        admission: held.admission,
       });
     }),
     heldSessions: (now) =>

@@ -674,6 +674,7 @@ export function ConversationStripView({
 
 interface ConversationStripProps {
   readonly environmentId: EnvironmentId;
+  readonly watching?: boolean;
   /** The chat on screen; `null` for one being started. */
   readonly currentThreadId: ThreadId | null;
   /** The chat on screen, when it is a crewmate's: whose, and its title. */
@@ -699,6 +700,7 @@ interface ConversationStripProps {
  */
 export function ConversationStrip({
   environmentId,
+  watching = false,
   currentThreadId,
   crewChat,
   subject,
@@ -786,14 +788,15 @@ export function ConversationStrip({
     crewChatOpen: crewChat !== null,
     subject,
   });
+  const shownChats = lineChats(chats, currentThreadId, activityByThread);
   return (
     // Another Mate's line is a line of its own: it is drawn anew, never travelled into.
     <ConversationStripView
-      chats={lineChats(chats, currentThreadId, activityByThread)}
+      chats={watching && shownChats !== null ? { ...shownChats, close: null } : shownChats}
       crew={crew}
       key={environmentId}
       renderCrewmateMenu={(crewmate) =>
-        !crewmate.known ? null : (
+        watching || !crewmate.known ? null : (
           <CrewmateMenu
             environmentId={environmentId}
             handle={crewmate.handle}

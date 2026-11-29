@@ -1,4 +1,5 @@
 import { usePlatformCapabilities } from "../zerops/usePlatformCapabilities";
+import { useMateConversationOffers } from "../zerops/useMateReadOnly";
 import { useBranchAdvice } from "./useBranchAdvice";
 import { isUsageLimitError } from "@t3tools/client-runtime/data";
 import { zeropsCommands } from "../state/zeropsCommands";
@@ -434,8 +435,7 @@ import { useZeropsAgentSignInDialog } from "~/components/zerops/useZeropsAgentSi
 import { ExpandedImageDialog } from "./chat/ExpandedImageDialog";
 import { PullRequestThreadDialog } from "./PullRequestThreadDialog";
 import { type TimelinePersonInput } from "./chat/useTimelinePersonInput";
-import { KeptTimelines } from "./chat/KeptTimelines";
-import { OpenMateProvider } from "./zerops/MateMessageRow";
+import { ConversationTranscript } from "./chat/ConversationTranscript";
 import { useStableHandlers } from "../hooks/useStableHandlers";
 import {
   ConversationOpeningArrival,
@@ -702,6 +702,10 @@ function ConversationView(props: ChatViewProps) {
     reserveTitleBarControlInset = true,
     forceExpandedMobileComposer = false,
   } = props;
+  const admissionProject = useEnvironmentProjectRef(environmentId);
+  const admissionPeople = useHqProjectPerson(admissionProject?.projectId ?? "");
+  const conversationOffers = useMateConversationOffers(environmentId, admissionPeople?.entry);
+  const watching = conversationOffers.read && !conversationOffers.write;
   const draftId = routeKind === "draft" ? props.draftId : null;
   const threadSyncPhase = routeKind === "server" ? (props.threadSyncPhase ?? null) : null;
   // Opening a running thread resyncs for a few frames. Show the sync pill only
@@ -1277,7 +1281,7 @@ function ConversationView(props: ChatViewProps) {
     () => [...new Set([...activeKnownTerminalIds, ...panelTerminalIds])],
     [activeKnownTerminalIds, panelTerminalIds],
   );
-  const rightPanelOpen = rightPanelState.isOpen;
+  const rightPanelOpen = !watching && rightPanelState.isOpen;
   const canMaximizeRightPanel = rightPanelOpen && !shouldUseRightPanelSheet;
   const rightPanelMaximized =
     canMaximizeRightPanel && maximizedRightPanelThreadKey === routeThreadKey;
@@ -2376,10 +2380,7 @@ function ConversationView(props: ChatViewProps) {
     admissionMate.kind === "mate" ? admissionMate.mate : undefined,
   );
   const pageMateName = admissionMate.kind === "mate" ? admissionMate.mate.name : undefined;
-  // Its descriptor places a new Mate before HQ's overview can name its environment.
-  const admissionProject = useEnvironmentProjectRef(environmentId);
   const nativeCapabilities = usePlatformCapabilities(environmentId);
-  const admissionPeople = useHqProjectPerson(admissionProject?.projectId ?? "");
   const admissionOwner =
     zeropsViewerSubject === undefined
       ? undefined
@@ -2405,7 +2406,7 @@ function ConversationView(props: ChatViewProps) {
   }, [composerDraftTarget, composerRef, engineCards, setComposerDraftPrompt]);
   const admission = agentAdmission({
     environmentId,
-    operate: admissionProject === null ? undefined : nativeCapabilities.operate,
+    operate: watching ? false : admissionProject === null ? undefined : nativeCapabilities.operate,
     instanceId: activeProviderInstanceId ?? activeThread?.modelSelection.instanceId,
     viewerSubject: zeropsViewerSubject,
     read: zeropsAgentAuthRead,
@@ -2453,7 +2454,7 @@ function ConversationView(props: ChatViewProps) {
       admission.footer === "held" && (activeThread?.messages.length ?? 0) > 0
         ? composerOverlayHeight
         : 0,
-    readAlong: colleagueReadOnly !== null,
+    readAlong: watching || colleagueReadOnly !== null,
   });
   // Kept as it is derived, in the render that derived it: kept after the commit, every switch drew
   // the conversation a second time in its first frame to store a room nobody had asked for.
@@ -3182,7 +3183,7 @@ function ConversationView(props: ChatViewProps) {
     openProviderSetup,
     zeropsSignInDialog,
   ]);
-  const zeropsFooter = admission.footer;
+  const zeropsFooter = watching ? "read-only" : admission.footer;
   // Who writes here is read after the messages: the conversation's fill holds a moment for it,
   // so the composer comes in with the conversation (`useFillFact`). No box stands ahead of it:
   // an empty one stood for as long as a slow Mate took to open, and went before the composer came.
@@ -4323,7 +4324,7 @@ function ConversationView(props: ChatViewProps) {
   const pendingStart = activeThreadShell?.pendingAsk === "start";
   const activeStart = pendingStart ? startAsks.findLast((ask) => ask.state === "open") : undefined;
   const startUnavailable =
-    admissionOwner?.isViewer !== true
+    watching || admissionOwner?.isViewer !== true
       ? "Waiting for the Mate’s owner"
       : admission.readOnly
         ? (admission.sendBlockReason ?? MATE_READ_ACCESS_LINE)
@@ -4654,10 +4655,10 @@ function ConversationView(props: ChatViewProps) {
     const isUrgentSystemItem = (item: ComposerBannerStackItem) =>
       item.urgent === true || item.variant === "error" || item.variant === "warning";
     const urgentSystemItems = systemComposerBannerItems.filter(isUrgentSystemItem);
-    if (colleagueReadOnly !== null) return urgentSystemItems;
+    if (watching || colleagueReadOnly !== null) return urgentSystemItems;
     const calmSystemItems = systemComposerBannerItems.filter((item) => !isUrgentSystemItem(item));
     return [...urgentSystemItems, ...calmSystemItems];
-  }, [colleagueReadOnly, systemComposerBannerItems]);
+  }, [colleagueReadOnly, systemComposerBannerItems, watching]);
   // What happened that the person may still act on: quiet rows at the conversation's end, in the
   // order they come (S6). A colleague's conversation is read, not run, and says none of them.
   const crewNextNotice = useMemo(() => crewNextConversationNotice(crewNotices), [crewNotices]);
@@ -4703,7 +4704,8 @@ function ConversationView(props: ChatViewProps) {
   const strandedTakes = useStrandedTakesHere(environmentId);
   const strandedTakeNotices = useMemo(() => strandedTakes.map(strandedTakeNotice), [strandedTakes]);
   const conversationNotices = useMemo<ReadonlyArray<ConversationNotice>>(() => {
-    if (colleagueReadOnly !== null || threadDetailLoading) return EMPTY_CONVERSATION_NOTICES;
+    if (watching || colleagueReadOnly !== null || threadDetailLoading)
+      return EMPTY_CONVERSATION_NOTICES;
     const notices = [
       setupFailedNoticeItem,
       ...strandedTakeNotices,
@@ -4717,6 +4719,7 @@ function ConversationView(props: ChatViewProps) {
   }, [
     branchChangedNoticeItem,
     colleagueReadOnly,
+    watching,
     crewNextNotice,
     feedbackNotices,
     resumeCompactionNoticeItem,
@@ -4850,6 +4853,7 @@ function ConversationView(props: ChatViewProps) {
         context: shortcutContext,
       });
       if (!command) return;
+      if (watching) return;
 
       if (command === "thread.undo") {
         // Only claim the chord when there is an Undo to run; otherwise the
@@ -5016,6 +5020,7 @@ function ConversationView(props: ChatViewProps) {
     addTerminalSurface,
     activeThreadRef,
     canInterruptRunningThread,
+    watching,
     composerBackgroundWork,
     activeThreadKey,
     terminalUiState.terminalOpen,
@@ -7032,10 +7037,10 @@ function ConversationView(props: ChatViewProps) {
   const rightPanelCoversHeader = shouldUseRightPanelSheet && isMobileViewport;
   const panelToggleControls = (
     <PanelLayoutControls
-      terminalAvailable={activeProject !== null}
+      terminalAvailable={!watching && activeProject !== null}
       terminalOpen={terminalUiState.terminalOpen}
       terminalShortcutLabel={shortcutLabelForCommand(keybindings, "terminal.toggle")}
-      rightPanelAvailable={activeProject !== null}
+      rightPanelAvailable={!watching && activeProject !== null}
       rightPanelOpen={rightPanelOpen}
       rightPanelShortcutLabel={shortcutLabelForCommand(keybindings, "rightPanel.toggle")}
       // Suppressed while the Agents surface is visible: the roster itself is
@@ -7379,6 +7384,7 @@ function ConversationView(props: ChatViewProps) {
               toggle and its actions stand where they stood as the sheet comes and goes. */}
           {!rightPanelOpen || rightPanelCoversHeader ? panelLayoutControls : null}
           <ChatHeader
+            watching={watching}
             activeThreadEnvironmentId={activeThread.environmentId}
             activeThreadId={activeThread.id}
             activeThreadTitle={activeThread.title}
@@ -7397,7 +7403,9 @@ function ConversationView(props: ChatViewProps) {
             availableEditors={availableEditors}
             rightPanelOpen={rightPanelOpen && !rightPanelCoversHeader}
             terminalOpen={terminalUiState.terminalOpen}
-            onToggleTerminal={activeProject !== null ? toggleTerminalVisibility : undefined}
+            onToggleTerminal={
+              !watching && activeProject !== null ? toggleTerminalVisibility : undefined
+            }
             onNewThreadInProject={handleNewThreadInActiveProject}
             onStartFresh={handed.startFreshConversation}
             onEditCrewmateJob={handed.editCrewmateJob}
@@ -7411,7 +7419,7 @@ function ConversationView(props: ChatViewProps) {
             onDeleteProjectScript={deleteProjectScript}
           />
         </WorkspacePageHeader>
-        {zeropsSignInDialog.dialog}
+        {watching ? null : zeropsSignInDialog.dialog}
 
         {/* Main content area with optional plan sidebar */}
         <div className="flex min-h-0 min-w-0 flex-1">
@@ -7419,146 +7427,162 @@ function ConversationView(props: ChatViewProps) {
           <div
             className="relative flex min-h-0 min-w-0 flex-1 flex-col"
             data-chat-workspace-drop-target="true"
-            onDragEnter={workspaceFileDropHandlers.onDragEnter}
-            onDragOver={workspaceFileDropHandlers.onDragOver}
-            onDragLeave={workspaceFileDropHandlers.onDragLeave}
-            onDrop={workspaceFileDropHandlers.onDrop}
+            onDragEnter={watching ? undefined : workspaceFileDropHandlers.onDragEnter}
+            onDragOver={watching ? undefined : workspaceFileDropHandlers.onDragOver}
+            onDragLeave={watching ? undefined : workspaceFileDropHandlers.onDragLeave}
+            onDrop={watching ? undefined : workspaceFileDropHandlers.onDrop}
           >
-            <WorkspaceFileDropOverlay shown={isWorkspaceFileDragActive} />
+            <WorkspaceFileDropOverlay shown={!watching && isWorkspaceFileDragActive} />
             {/* Its open asks to connect a repository to GitHub, drawn or not. */}
-            <MirrorAskWatch threadRef={routeKind === "server" ? routeThreadRef : null} />
-            {/* Messages Wrapper */}
-            <div className="relative flex min-h-0 flex-1 flex-col">
-              {/* Messages — LegendList handles virtualization and scrolling
-                  internally. A switch between Mates is at once: the list is
-                  the next conversation's own from the press. One seen a
-                  moment ago is kept, hidden, and shows its rows in place;
-                  another's come in as they are placed. */}
-              <OpenMateProvider>
-                <KeptTimelines
-                  open={routeThreadKey}
-                  warm={warmTimelineAsk}
-                  insetMeasured={timelineInsetMeasured}
-                  insetRemembered={rememberedInset !== undefined}
-                  crewTimeline={crewTimeline}
-                  timeline={{
-                    agentPanelModel,
-                    onOpenAgents: addAgentsSurface,
-                    working: dockModel,
-                    afterTurnWork: activeBackgroundLiveness,
-                    endNotice,
-                    onDismissEndNotice: dismissEndNotice,
-                    liveJobs,
-                    isWorking,
-                    workingStepLabel,
-                    isCompacting,
-                    originAsks,
-                    mirrorAsks,
-                    startAsks,
-                    startAsk: startReading,
-                    boardAsks,
-                    isStopping,
-                    activeTurnStartedAt: activeWorkStartedAt,
-                    listRef: legendListRef,
-                    timelineEntries: conversationEntries,
-                    latestTurn: activeLatestTurn,
-                    runningTurnId: activeRunningTurnId,
-                    activeThreadEnvironmentId: activeThread.environmentId,
-                    routeThreadKey,
-                    keepsDraftMessage:
-                      draftArrival.fromItsDraft ||
-                      (routeKind === "draft" &&
-                        timelineMessages.some((message) => message.role === "user")),
-                    provider:
-                      activeThread.session?.providerName ??
-                      conversationProviderStatus?.driver ??
-                      null,
-                    ...(activeProject ? { onRunShellCommand: runShellCommand } : {}),
-                    onImageExpand: onExpandTimelineImage,
-                    markdownCwd: gitCwd ?? undefined,
-                    resolvedTheme,
-                    timestampFormat,
-                    workspaceRoot: gitCwd ?? undefined,
-                    skills: activeProviderStatus
-                      ? resolveProviderSkillsForCwd(activeProviderStatus, gitCwd)
-                      : EMPTY_PROVIDER_SKILLS,
-                    anchorMessageId: timelineAnchorMessageId,
-                    onAnchorReady: onTimelineAnchorReady,
-                    contentInsetEndAdjustment: zeropsArrivalHoldsComposer ? 0 : timelineInsetEnd,
-                    askRoomEnd: zeropsArrivalHoldsComposer ? 0 : composerAskRoom,
-                    liveFollowEnabled: timelineLiveFollowEnabled,
-                    onIsAtEndChange,
-                    onPersonInput: onTimelinePersonInput,
-                    onManualNavigation: cancelTimelineLiveFollowForUserNavigation,
-                    cancelPositionRestoreRef,
-                    hideEmptyPlaceholder:
-                      isDraftHeroState ||
-                      threadDetailLoading ||
-                      conversationContentPending({
-                        messageCount: activeThread?.messages.length ?? 0,
-                        shell: activeThreadShell ?? null,
-                      }),
-                    loading: threadDetailLoading && !isDraftHeroState,
-                    syncing: threadSyncPhase !== null || threadDetailLoading,
-                    queuedMessages,
-                    notices: noticesOverComposer ? EMPTY_CONVERSATION_NOTICES : conversationNotices,
-                    usagePause: activeThreadShell?.usagePause ?? null,
-                    limit,
-                    away: mateAway,
-                    interruption: activeServerThread?.session?.interruption ?? null,
-                    onRestartContinue:
-                      isWorking || isSendBusy || queueBlockedByPendingRequest || !admission.canSend
-                        ? null
-                        : handed.restartContinue,
-                    onUsageContinue:
-                      isWorking || isSendBusy || queueBlockedByPendingRequest
-                        ? null
-                        : handed.usageContinue,
-                    usageContinueTries: engineConversation,
-                    onWithdrawHeldMessage: engineConversation ? handed.withdrawHeldMessage : null,
-                    asker: mateAsker(admissionOwner),
-                    onSteerQueuedMessage,
-                    queueBlockedByAnswer: queueBlockedByPendingRequest,
-                    automatedTask: activeThreadTask,
-                    steerQueuedMessageShortcutLabel: shortcutLabelForCommand(
-                      keybindings,
-                      "thread.steerQueuedMessage",
-                      { context: { terminalFocus: false } },
-                    ),
-                    onRemoveQueuedMessage,
-                    topFadeEnabled: true,
-                    loadEarlier: loadEarlierTurns,
-                    flowRead,
-                  }}
-                />
-              </OpenMateProvider>
-
-              {/* The conversation's live tasks over the column's top once their cards scrolled
+            <MirrorAskWatch
+              threadRef={!watching && routeKind === "server" ? routeThreadRef : null}
+            />
+            <ConversationTranscript
+              timeline={{
+                open: routeThreadKey,
+                warm: warmTimelineAsk,
+                insetMeasured: watching || timelineInsetMeasured,
+                insetRemembered: watching || rememberedInset !== undefined,
+                crewTimeline,
+                timeline: {
+                  agentPanelModel,
+                  onOpenAgents: watching ? undefined : addAgentsSurface,
+                  working: dockModel,
+                  afterTurnWork: activeBackgroundLiveness,
+                  endNotice,
+                  onDismissEndNotice: watching ? undefined : dismissEndNotice,
+                  liveJobs,
+                  isWorking,
+                  workingStepLabel,
+                  isCompacting,
+                  originAsks,
+                  mirrorAsks,
+                  startAsks,
+                  startAsk: startReading,
+                  boardAsks,
+                  isStopping,
+                  activeTurnStartedAt: activeWorkStartedAt,
+                  listRef: legendListRef,
+                  timelineEntries: conversationEntries,
+                  latestTurn: activeLatestTurn,
+                  runningTurnId: activeRunningTurnId,
+                  activeThreadEnvironmentId: activeThread.environmentId,
+                  routeThreadKey,
+                  keepsDraftMessage:
+                    draftArrival.fromItsDraft ||
+                    (routeKind === "draft" &&
+                      timelineMessages.some((message) => message.role === "user")),
+                  provider:
+                    activeThread.session?.providerName ??
+                    conversationProviderStatus?.driver ??
+                    null,
+                  ...(!watching && activeProject ? { onRunShellCommand: runShellCommand } : {}),
+                  onImageExpand: onExpandTimelineImage,
+                  markdownCwd: gitCwd ?? undefined,
+                  resolvedTheme,
+                  timestampFormat,
+                  workspaceRoot: gitCwd ?? undefined,
+                  skills: activeProviderStatus
+                    ? resolveProviderSkillsForCwd(activeProviderStatus, gitCwd)
+                    : EMPTY_PROVIDER_SKILLS,
+                  anchorMessageId: timelineAnchorMessageId,
+                  onAnchorReady: onTimelineAnchorReady,
+                  contentInsetEndAdjustment:
+                    watching || zeropsArrivalHoldsComposer ? 0 : timelineInsetEnd,
+                  askRoomEnd: watching || zeropsArrivalHoldsComposer ? 0 : composerAskRoom,
+                  liveFollowEnabled: timelineLiveFollowEnabled,
+                  onIsAtEndChange,
+                  onPersonInput: onTimelinePersonInput,
+                  onManualNavigation: cancelTimelineLiveFollowForUserNavigation,
+                  cancelPositionRestoreRef,
+                  hideEmptyPlaceholder:
+                    isDraftHeroState ||
+                    threadDetailLoading ||
+                    conversationContentPending({
+                      messageCount: activeThread?.messages.length ?? 0,
+                      shell: activeThreadShell ?? null,
+                    }),
+                  loading: threadDetailLoading && !isDraftHeroState,
+                  syncing: threadSyncPhase !== null || threadDetailLoading,
+                  queuedMessages,
+                  notices: noticesOverComposer ? EMPTY_CONVERSATION_NOTICES : conversationNotices,
+                  usagePause: activeThreadShell?.usagePause ?? null,
+                  limit,
+                  away: mateAway,
+                  interruption: activeServerThread?.session?.interruption ?? null,
+                  onRestartContinue:
+                    watching ||
+                    isWorking ||
+                    isSendBusy ||
+                    queueBlockedByPendingRequest ||
+                    !admission.canSend
+                      ? null
+                      : handed.restartContinue,
+                  onUsageContinue:
+                    watching || isWorking || isSendBusy || queueBlockedByPendingRequest
+                      ? null
+                      : handed.usageContinue,
+                  usageContinueTries: engineConversation,
+                  onWithdrawHeldMessage:
+                    !watching && engineConversation ? handed.withdrawHeldMessage : null,
+                  asker: mateAsker(admissionOwner),
+                  onSteerQueuedMessage: watching ? undefined : onSteerQueuedMessage,
+                  queueBlockedByAnswer: queueBlockedByPendingRequest,
+                  automatedTask: activeThreadTask,
+                  steerQueuedMessageShortcutLabel: shortcutLabelForCommand(
+                    keybindings,
+                    "thread.steerQueuedMessage",
+                    { context: { terminalFocus: false } },
+                  ),
+                  onRemoveQueuedMessage: watching ? undefined : onRemoveQueuedMessage,
+                  topFadeEnabled: true,
+                  loadEarlier: loadEarlierTurns,
+                  flowRead,
+                },
+              }}
+              watcher={
+                watching
+                  ? {
+                      environmentId,
+                      mateName: pageMateName,
+                      ownerName:
+                        admissionOwner?.isViewer === false ? admissionOwner.called : undefined,
+                      pendingApprovals,
+                      pendingUserInputs,
+                    }
+                  : undefined
+              }
+              overlay={
+                <>
+                  {/* The conversation's live tasks over the column's top once their cards scrolled
                   away, keyed by the conversation so one never shows another's. */}
-              {activeThreadTasks.length > 0 &&
-              isServerThread &&
-              activeThreadEnvironmentId !== null ? (
-                <MateTaskBar
-                  conversationId={activeThread.id}
-                  environmentId={activeThreadEnvironmentId}
-                  key={routeThreadKey}
-                  tasks={activeThreadTasks}
-                />
-              ) : null}
+                  {activeThreadTasks.length > 0 &&
+                  isServerThread &&
+                  activeThreadEnvironmentId !== null ? (
+                    <MateTaskBar
+                      conversationId={activeThread.id}
+                      environmentId={activeThreadEnvironmentId}
+                      key={routeThreadKey}
+                      tasks={activeThreadTasks}
+                    />
+                  ) : null}
 
-              <ScrollToEndButton
-                showScrollToBottom={showScrollToBottom}
-                composerOverlayHeight={composerOverlayHeight}
-                onJumpToLatest={() => {
-                  if (nextTimelineFollow(false, { type: "jump-to-latest" })) scrollToEnd(true);
-                }}
-              />
-            </div>
+                  <ScrollToEndButton
+                    showScrollToBottom={showScrollToBottom}
+                    composerOverlayHeight={watching ? 0 : composerOverlayHeight}
+                    onJumpToLatest={() => {
+                      if (nextTimelineFollow(false, { type: "jump-to-latest" })) scrollToEnd(true);
+                    }}
+                  />
+                </>
+              }
+            />
 
             {/* Input bar — centered hero while a draft has no messages, docked at the bottom otherwise */}
             <ConversationOpeningWaits
               as="div"
               foot
+              shown={!watching}
               ref={setComposerOverlayElement}
               data-conversation-footer=""
               data-chat-composer-overlay="true"
@@ -7618,14 +7642,14 @@ function ConversationView(props: ChatViewProps) {
                         </div>
                       ) : null}
                       {/* What stands above the composer is read after the conversation (a notice of
-                          the Mate's health or link, a lead's plan): it stands over the
-                          conversation's end, as an ask does, and never moves it
-                          (`data-over-conversation`, read where the footer is measured). */}
+                        the Mate's health or link, a lead's plan): it stands over the
+                        conversation's end, as an ask does, and never moves it
+                        (`data-over-conversation`, read where the footer is measured). */}
                       <div data-over-conversation="">
                         <ComposerBannerStack className="relative z-0" items={composerBannerItems} />
                       </div>
                       {/* The lead's plan waits above its composer, where its
-                          answer ends (PRD §4.6). */}
+                        answer ends (PRD §4.6). */}
                       {activeCrewmate?.crewmate.kind === "lead" &&
                       activeCrewmate.crewmate.currentThreadId === threadId ? (
                         <div className="mx-auto w-full max-w-3xl pb-2" data-over-conversation="">
@@ -7853,7 +7877,7 @@ function ConversationView(props: ChatViewProps) {
                           className="relative z-0"
                         >
                           {/* Drawn in the held room too, unseen with it, so the composer's
-                              arrival keeps the page where it stands. */}
+                            arrival keeps the page where it stands. */}
                           {showComposerContextStrip && zeropsFooter !== "read-only" && (
                             <div className="pointer-events-auto">
                               <BranchToolbar
@@ -7898,7 +7922,7 @@ function ConversationView(props: ChatViewProps) {
             </ConversationOpeningWaits>
 
             <BranchRestoreConfirmDialog
-              open={branchRestoreConfirmOpen}
+              open={!watching && branchRestoreConfirmOpen}
               onOpenChange={setBranchRestoreConfirmOpen}
               threadBranch={localCheckoutBranchMismatch?.threadBranch ?? ""}
               onConfirm={() => {
@@ -7907,7 +7931,7 @@ function ConversationView(props: ChatViewProps) {
               }}
             />
 
-            {pullRequestDialogState ? (
+            {!watching && pullRequestDialogState ? (
               <PullRequestThreadDialog
                 key={pullRequestDialogState.key}
                 open
@@ -7928,24 +7952,26 @@ function ConversationView(props: ChatViewProps) {
         </div>
         {/* end horizontal flex container */}
 
-        {mountedTerminalThreadRefs.map(({ key: mountedThreadKey, threadRef: mountedThreadRef }) => (
-          <PersistentThreadTerminalDrawer
-            key={mountedThreadKey}
-            threadRef={mountedThreadRef}
-            threadId={mountedThreadRef.threadId}
-            visible={mountedThreadKey === activeThreadKey && terminalUiState.terminalOpen}
-            launchContext={
-              mountedThreadKey === activeThreadKey ? (activeTerminalLaunchContext ?? null) : null
-            }
-            focusRequestId={mountedThreadKey === activeThreadKey ? terminalFocusRequestId : 0}
-            splitShortcutLabel={splitTerminalShortcutLabel ?? undefined}
-            splitVerticalShortcutLabel={splitTerminalVerticalShortcutLabel ?? undefined}
-            newShortcutLabel={newTerminalShortcutLabel ?? undefined}
-            closeShortcutLabel={closeTerminalShortcutLabel ?? undefined}
-            keybindings={keybindings}
-            onAddTerminalContext={addTerminalContextToDraft}
-          />
-        ))}
+        {mountedTerminalThreadRefs
+          .filter(({ threadRef }) => !watching || threadRef.environmentId !== environmentId)
+          .map(({ key: mountedThreadKey, threadRef: mountedThreadRef }) => (
+            <PersistentThreadTerminalDrawer
+              key={mountedThreadKey}
+              threadRef={mountedThreadRef}
+              threadId={mountedThreadRef.threadId}
+              visible={mountedThreadKey === activeThreadKey && terminalUiState.terminalOpen}
+              launchContext={
+                mountedThreadKey === activeThreadKey ? (activeTerminalLaunchContext ?? null) : null
+              }
+              focusRequestId={mountedThreadKey === activeThreadKey ? terminalFocusRequestId : 0}
+              splitShortcutLabel={splitTerminalShortcutLabel ?? undefined}
+              splitVerticalShortcutLabel={splitTerminalVerticalShortcutLabel ?? undefined}
+              newShortcutLabel={newTerminalShortcutLabel ?? undefined}
+              closeShortcutLabel={closeTerminalShortcutLabel ?? undefined}
+              keybindings={keybindings}
+              onAddTerminalContext={addTerminalContextToDraft}
+            />
+          ))}
       </div>
 
       {!shouldUseRightPanelSheet && rightPanelOpen && activeThreadRef ? (

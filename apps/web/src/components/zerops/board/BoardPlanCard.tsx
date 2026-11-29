@@ -8,7 +8,8 @@
  * `BoardAskCardContainer` reads its sources.
  */
 import { BOARD_BRIEF_MAX, BOARD_TITLE_MAX } from "@t3tools/shared/hqIntake";
-import { useState } from "react";
+import { use, useState } from "react";
+import { ConversationWatchContext } from "~/components/chat/conversationWatch";
 
 import { AskCard, AskFooter } from "../../ask/AskCard";
 import { NOT_NOW, type AskState } from "../../ask/ask.logic";
@@ -37,7 +38,7 @@ export function BoardPlanCardView({
   mateName,
   tasks,
   state,
-  editable,
+  editable: mayEdit,
   ready,
   onTitle,
   onBrief,
@@ -65,6 +66,8 @@ export function BoardPlanCardView({
    */
   readonly put: boolean;
 }) {
+  const watching = use(ConversationWatchContext);
+  const editable = mayEdit && !watching;
   const held = state.kind === "working";
   // Its fields open at Edit, and stand open where the put failed before HQ took it.
   const [editing, setEditing] = useState(false);

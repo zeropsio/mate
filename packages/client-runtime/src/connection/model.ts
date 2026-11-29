@@ -169,8 +169,12 @@ export type PreparedHttpAuthorization =
  */
 export interface ConnectionGrant {
   readonly seconds: number;
+  readonly entry?: import("@t3tools/shared/hqStream").HqMateAdmission;
   readonly ask: Effect.Effect<
-    { readonly ticket: string; readonly grantSeconds: number },
+    Pick<
+      import("../platform/capabilities.ts").IssuedMateTicket,
+      "ticket" | "grantSeconds" | "entry"
+    >,
     ConnectionAttemptError
   >;
 }

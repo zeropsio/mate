@@ -98,3 +98,4 @@ next: AD100
 - AD97 — An old HQ frame arriving after an account switch cannot install the earlier account's draft; breaks: switching accounts reveals another person's private change
 - AD98 — A Core on either side of protocol 2 shows the update requirement and admits no change values; breaks: a page reads a draft from a wire it cannot interpret
 - AD99 — An open change read follows a second Accept even when an earlier read is in flight; breaks: the review never shows version two or offers Merge
+- AD+1 — One unreadable Mate entry leaves other placements readable, including a watcher, and leaves the affected project's other facts readable

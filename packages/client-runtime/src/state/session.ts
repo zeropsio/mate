@@ -1,4 +1,5 @@
 import type { EnvironmentId, ServerConfig } from "@t3tools/contracts";
+import type { HqMateAdmission } from "@t3tools/shared/hqStream";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";
@@ -118,5 +119,22 @@ export function createPreparedConnectionAtoms<R, E>(
       ),
     ),
   );
-  return { preparedConnectionAtom, preparedConnectionValueAtom };
+  const mateEntryAtom = Atom.family((environmentId: EnvironmentId) =>
+    runtime.atom(
+      followStreamInEnvironment(
+        environmentId,
+        Stream.unwrap(
+          Effect.map(EnvironmentSupervisor, (supervisor) =>
+            SubscriptionRef.changes(supervisor.session).pipe(
+              Stream.switchMap(
+                (session) => Option.getOrUndefined(session)?.mateEntry ?? Stream.succeed(undefined),
+              ),
+            ),
+          ),
+        ),
+      ),
+      { initialValue: undefined as HqMateAdmission | undefined },
+    ),
+  );
+  return { preparedConnectionAtom, preparedConnectionValueAtom, mateEntryAtom };
 }

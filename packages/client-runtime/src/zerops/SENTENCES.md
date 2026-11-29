@@ -294,3 +294,4 @@ next: ZV358
 - ZV355 — Authors and colleagues read the same HQ conversation in order, including the Mate's reply; breaks: a colleague cannot read the response to their comment.
 - ZV356 — The comment notice appears for the author, the commenter and other readers once HQ tells the Mate; breaks: a teammate misses the handoff or sees it before it happens.
 - ZV357 — Each delivered comment introduces one shared notice key across replays; breaks: a second comment is swallowed or every replay repeats the first.
+- ZV+1 — Mate entry offers operators reading live work and writing, watchers reading and live work, and no offers when entry is refused or unknown

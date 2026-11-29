@@ -25,7 +25,8 @@ import {
   UserRoundIcon,
   UsersIcon,
 } from "lucide-react";
-import { Children, type ComponentType, type ReactNode, useState } from "react";
+import { Children, type ComponentType, type ReactNode, use, useState } from "react";
+import { ConversationWatchContext } from "../chat/conversationWatch";
 
 import { Badge } from "../ui/badge";
 import { Button, InlineButton } from "../ui/button";
@@ -402,7 +403,16 @@ export interface AskFooterProps {
  * paints is placed.
  */
 export function AskFooter(props: AskFooterProps) {
-  const { state, density } = props;
+  const watching = use(ConversationWatchContext);
+  const { density } = props;
+  const state: AskState = !watching
+    ? props.state
+    : props.state.kind === "waiting"
+      ? { kind: "othersToAnswer", words: "Waiting for a project operator" }
+      : props.state.kind === "working"
+        ? { ...props.state, pressed: null }
+        : props.state;
+  const action = watching ? undefined : props.action;
   const size = density === "compact" ? "sm" : "md";
   const pressing = state.kind === "waiting" || (state.kind === "working" && state.pressed !== null);
   const face = pressing ? "presses" : state.kind;
@@ -421,7 +431,7 @@ export function AskFooter(props: AskFooterProps) {
     // The line that stands where the card stood: what became of it, and its one way on.
     <div className="flex min-w-0 items-center gap-x-3">
       <span className="min-w-0 truncate">{state.words}</span>
-      {props.action === undefined ? null : <span className="shrink-0">{props.action}</span>}
+      {action === undefined ? null : <span className="shrink-0">{action}</span>}
     </div>
   ) : (
     <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
@@ -433,7 +443,7 @@ export function AskFooter(props: AskFooterProps) {
           </Text>
         ) : null}
       </div>
-      {props.action}
+      {action}
     </div>
   );
   return (

@@ -82,6 +82,7 @@ import {
 } from "~/zerops/useRunVersion";
 import { useChangeDiscussion, type ChangeDiscussion } from "~/zerops/useChangeDiscussion";
 import { useChangeOffers } from "~/zerops/useChangeOffers";
+import { useMateConversationOffers } from "~/zerops/useMateReadOnly";
 import { useNowMs } from "~/zerops/useNowMs";
 import { useHqPictureSource, type ChangePictureSource } from "~/zerops/useProjectedHqPicture";
 import { askMateThread, useAskMate } from "~/zerops/useAskMate";
@@ -251,7 +252,11 @@ function AdmittedChangeReview({
     (read) => read.structure?.apps.find((app) => app.id === change.appId)?.draftMode?.hint === true,
   );
   const hqLive = useAtomValue(shownHqNavigationAtom, (read) => read.link.kind === "live");
-  const showHint = hint && look.draft && change.standing?.draft?.kind === "ready";
+  const person = useHqProjectPerson(change.mateProjectId);
+  const runSource = useRunVersionSource(change.mateProjectId);
+  const conversation = useMateConversationOffers(runSource.environmentId ?? null, person?.entry);
+  const watching = conversation.read && !conversation.write;
+  const showHint = !watching && hint && look.draft && change.standing?.draft?.kind === "ready";
   useEffect(() => {
     if (!hqLive || !showHint || orgId == null || operations === null) return;
     const seen = draftModeHintWrite({ orgId, appId: change.appId }, showHint);
@@ -263,12 +268,12 @@ function AdmittedChangeReview({
   const nameOf = useHqPersonNames(session?.activeOrganization?.id);
   const mates = useZeropsReviewMates(change.appId);
   const mate = mates.get(change.mateProjectId);
-  const person = useHqProjectPerson(change.mateProjectId);
   const mateOwner = person?.owner;
   const mateName = mate?.name ?? "Mate";
   const versionRuns = useReviewVersionRuns({
     change,
-    viewerId,
+    source: runSource,
+    viewerId: watching ? undefined : viewerId,
     ownerId: mateOwner?.userId,
     mateName,
     address: hqAddress,
@@ -416,7 +421,7 @@ function AdmittedChangeReview({
   const reviewView = (
     <ChangeReviewView
       {...props}
-      commentable={offers?.comment === true}
+      commentable={!watching && offers?.comment === true}
       commentUnavailable={!hqLive}
       comments={comments}
       commits={shownCommits}
@@ -456,7 +461,7 @@ function AdmittedChangeReview({
         return changes?.find(matches) ?? listed?.find(matches);
       }}
       onAskMate={
-        person?.mine === true && change.mateGone !== true
+        !watching && person?.mine === true && change.mateGone !== true
           ? (mateProjectId, prompt, subject) =>
               askMate(mateProjectId, prompt, {
                 branch: change.branch,
@@ -507,9 +512,9 @@ function AdmittedChangeReview({
               });
             }
       }
-      onPress={operation.press}
+      onPress={watching ? undefined : operation.press}
       onReadAgain={operation.reread}
-      onRetry={operation.retry}
+      onRetry={watching ? undefined : operation.retry}
       onRetryCommits={commits.retry}
       onSelect={onSelect}
       operation={operation}
@@ -546,6 +551,7 @@ function AdmittedChangeReview({
         )
       }
       viewerId={viewerId}
+      watching={watching}
       code={code}
     />
   );
@@ -568,18 +574,20 @@ interface ReviewVersionRuns {
 
 function useReviewVersionRuns({
   change,
+  source,
   viewerId,
   ownerId,
   mateName,
   address,
 }: {
   readonly change: HqChange;
+  readonly source: ReturnType<typeof useRunVersionSource>;
   readonly viewerId: ZeropsUserId | undefined;
   readonly ownerId: string | undefined;
   readonly mateName: string;
   readonly address: string | undefined;
 }) {
-  const { environmentId, supported, runs } = useRunVersionSource(change.mateProjectId);
+  const { environmentId, supported, runs } = source;
   const commands = useRunVersionCommands();
   const ofThisMate = viewerId !== undefined && viewerId === ownerId;
   const route = useParams({ strict: false, select: resolveThreadRouteRef });
@@ -992,6 +1000,7 @@ type RelatedChange = {
 
 export interface ChangeReviewViewProps {
   readonly detail?: ChangeMetadataResponse | undefined;
+  readonly watching?: boolean;
   readonly frame?: ReviewFrame | undefined;
   readonly trail?: ReactNode;
   readonly reading?: boolean | undefined;
@@ -1117,7 +1126,12 @@ export function ChangeReviewView({
     runVersion === undefined ? null : (props.versionRuns?.offer(runVersion.number) ?? null);
   const actions = changeReviewActions(change, look, props.mateOwnerId);
   const parts = previewBuildParts(change.previewBuild);
-  const writes = actions.flatMap((action) => (action.press === "review" ? [] : [action]));
+  const writes = props.watching
+    ? []
+    : actions.flatMap((action) => (action.press === "review" ? [] : [action]));
+  const basePresses = look.row?.basePresses?.filter(
+    (press) => !props.watching || press.kind === "view-base",
+  );
   const firstAccept = writes.find(
     ({ press }) => press === "accept" || press === "accept-merge",
   )?.press;
@@ -1258,7 +1272,10 @@ export function ChangeReviewView({
         )
       }
       answers={
-        writes.length === 0 && refused === undefined && !moved ? undefined : moved ? (
+        writes.length === 0 &&
+        (!props.watching || !basePresses?.length) &&
+        refused === undefined &&
+        !moved ? undefined : moved ? (
           <Button onClick={props.onReadAgain}>Show the new version</Button>
         ) : drop != null ? (
           <Alert surface="tint" variant="warning">
@@ -1293,7 +1310,7 @@ export function ChangeReviewView({
           </Alert>
         ) : (
           <>
-            {look.row?.basePresses?.map((press, index) => {
+            {basePresses?.map((press, index) => {
               const viewing = press.kind === "view-base";
               const related =
                 press.number === undefined ? "its base" : changeReference(press.number, titleOf);

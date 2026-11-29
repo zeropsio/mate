@@ -46,7 +46,7 @@ it.effect(
         userId: "jan",
         sessionId: "hq-session",
       });
-      expect(consumed?.role).toBeUndefined();
+      expect(consumed?.admission).toBeUndefined();
       expect(Option.isNone(yield* door.consume({ ticket: "hq-ticket" }))).toBe(true);
     }),
 );

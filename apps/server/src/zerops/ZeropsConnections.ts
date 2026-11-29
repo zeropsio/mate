@@ -1,7 +1,6 @@
 /**
- * Live sockets are the sessions. HQ decides who enters: its ticket names the person's role on the
- * Mate's project as HQ read it at Zerops, and a connection opens at that role and keeps it until a
- * later ticket on the same connection names another. A ticket also needs the admission of the key
+ * Live sockets are the sessions. HQ's ticket admits the person to operate or watch, and a
+ * connection keeps its admission until a later ticket names another. A ticket also needs the admission of the key
  * it came under to be live (`ZeropsHqLink`'s verdict, read with it): once that key is refused,
  * everyone's connections and tickets end. HQ ends a person's connections when their standing
  * changes, by closing their sessions (`close-session`).
@@ -19,6 +18,7 @@ import type { MateTicketRole } from "@t3tools/shared/mateLink";
 import * as Clock from "effect/Clock";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Context from "effect/Context";
+import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -27,22 +27,30 @@ import * as PubSub from "effect/PubSub";
 import * as Queue from "effect/Queue";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
-import { type AdmissionLive, type TicketFrame, ZeropsTicketDoor } from "./ZeropsTicketDoor.ts";
+import {
+  type AdmissionLive,
+  type TicketAdmission,
+  type TicketFrame,
+  ZeropsTicketDoor,
+} from "./ZeropsTicketDoor.ts";
 
 export interface ConnectionIdentity {
   readonly ticket: string;
   readonly connectionId: string;
   readonly userId: ZeropsUserId;
   readonly sessionId: string;
-  readonly role: MateTicketRole;
+  readonly admission: TicketAdmission;
+  /** Ends a stream that requires operating admission when this connection becomes a watcher. */
+  readonly operatingEnded: Effect.Effect<void> | undefined;
 }
 interface ConnectionInput {
   readonly connectionId: string;
   readonly id: string;
   readonly userId: ZeropsUserId;
   readonly sessionId: string;
-  /** The role the last ticket that named one gave it: what authorization reads. */
-  role: MateTicketRole;
+  /** What the last ticket that named an admission gave it: what authorization reads. */
+  admission: TicketAdmission;
+  operatingEnd: Deferred.Deferred<void> | undefined;
   /** When its grant runs out: the opening or last extending ticket's heard time plus its grant. */
   deadlineMs: number;
   readonly close: Effect.Effect<void>;
@@ -80,14 +88,14 @@ export class ZeropsConnections extends Context.Service<
     ) => Effect.Effect<Effect.Effect<TicketAnswer>>;
     /**
      * Opens a connection for the socket whose first frame presents a held, unused, unexpired
-     * ticket that names a role and a grant, at that role, until the grant counted from when the
+     * ticket that names an admission and a grant, until the grant counted from when the
      * Mate heard the ticket; a ticket without both opens nothing.
      */
     readonly admit: (
       firstFrame: unknown,
       close: Effect.Effect<void>,
     ) => Effect.Effect<Option.Option<ConnectionIdentity>>;
-    /** The open connection `id` and the role it holds now. */
+    /** The open connection `id` and the admission it holds now. */
     readonly current: (id: string) => Effect.Effect<Option.Option<ConnectionIdentity>>;
     /**
      * Presents a fresh ticket on the open connection `connectionId`: the whole seconds it may now
@@ -96,8 +104,8 @@ export class ZeropsConnections extends Context.Service<
      * under a still-live admission, and leaves at least a second of its `grantSeconds`:
      * the connection's deadline becomes `grantSeconds` after the Mate heard the ticket, and the
      * answer counts from now to it. The same session, not only the same person: a session's end
-     * closes its connections, and another's ticket would outlive it. A ticket that names a role
-     * sets the connection's role; one without leaves it as it is. A refused one changes nothing.
+     * closes its connections, and another's ticket would outlive it. A ticket that names an admission
+     * sets the connection's admission; one without leaves it as it is. A refused one changes nothing.
      */
     readonly extend: (connectionId: string, ticket: string) => Effect.Effect<Option.Option<number>>;
     /**
@@ -158,18 +166,20 @@ export const make = Effect.gen(function* () {
   /** Wakes the deadline fiber to re-read the deadlines and the link; one wake covers many. */
   const wake = yield* Queue.dropping<void>(1);
   const rearm = Queue.offer(wake, undefined);
+  const identityOf = (connection: ConnectionInput): ConnectionIdentity => ({
+    ticket: connection.id,
+    connectionId: connection.connectionId,
+    userId: connection.userId,
+    sessionId: connection.sessionId,
+    admission: connection.admission,
+    operatingEnded: connection.operatingEnd && Deferred.await(connection.operatingEnd),
+  });
   const current = (id: string) =>
     Effect.sync(() => {
       const connection = connections.get(id);
       return connection === undefined
         ? Option.none<ConnectionIdentity>()
-        : Option.some<ConnectionIdentity>({
-            ticket: connection.id,
-            connectionId: connection.connectionId,
-            userId: connection.userId,
-            sessionId: connection.sessionId,
-            role: connection.role,
-          });
+        : Option.some(identityOf(connection));
     });
   const remove = Effect.fn("ZeropsConnections.remove")(function* (id: string) {
     const connection = connections.get(id);
@@ -245,26 +255,27 @@ export const make = Effect.gen(function* () {
         const ticket = yield* tickets.consume(firstFrame);
         if (Option.isNone(ticket)) return yield* refuseAdmission;
         const { ticket: id, userId, sessionId } = ticket.value.identity;
-        const { role, grantSeconds, heardAtMs } = ticket.value;
-        // HQ names no role only where Zerops did not answer it: such a ticket extends, never opens.
-        if (role === undefined || connections.has(id)) return yield* refuseAdmission;
+        const { admission, grantSeconds, heardAtMs } = ticket.value;
+        if (admission === undefined || connections.has(id)) return yield* refuseAdmission;
         const connectionId = yield* crypto.uuidV4().pipe(Effect.orDie);
         // Read after the last wait, with no yield before it is registered: a key refused by now
         // ends everyone, whose end waits on this lock and then finds nothing of it to close.
         if (!ticket.value.live()) return yield* refuseAdmission;
-        connections.set(id, {
+        const connection: ConnectionInput = {
           connectionId,
           id,
           userId,
           sessionId,
-          role,
+          admission,
+          operatingEnd: admission.entry === "operates" ? Deferred.makeUnsafe<void>() : undefined,
           deadlineMs: heardAtMs + grantSeconds * 1000,
           close,
-        });
+        };
+        connections.set(id, connection);
         yield* PubSub.publish(changed, undefined);
         yield* rearm;
-        yield* Effect.logInfo("connection admitted", { connectionId, role });
-        return Option.some({ ticket: id, connectionId, userId, sessionId, role });
+        yield* Effect.logInfo("connection admitted", { connectionId, ...admission });
+        return Option.some(identityOf(connection));
       }).pipe(lock.withPermits(1)),
     current,
     extend: (connectionId, ticket) =>
@@ -302,14 +313,23 @@ export const make = Effect.gen(function* () {
           yield* Effect.logInfo("connection extension refused", { connectionId, refused });
           return Option.none<number>();
         }
-        if (consumed.role !== undefined) connection.role = consumed.role;
+        const previousOperatingEnd = connection.operatingEnd;
+        if (consumed.admission !== undefined) {
+          connection.admission = consumed.admission;
+          connection.operatingEnd =
+            consumed.admission.entry === "operates"
+              ? (previousOperatingEnd ?? Deferred.makeUnsafe<void>())
+              : undefined;
+        }
         connection.deadlineMs = deadlineMs;
-        if (consumed.role !== undefined) yield* PubSub.publish(changed, undefined);
+        if (connection.operatingEnd === undefined && previousOperatingEnd !== undefined)
+          yield* Deferred.succeed(previousOperatingEnd, undefined);
+        if (consumed.admission !== undefined) yield* PubSub.publish(changed, undefined);
         yield* rearm;
         yield* Effect.logInfo("connection extended", {
           connectionId,
           grantSeconds: consumed.grantSeconds,
-          role: connection.role,
+          ...connection.admission,
         });
         return Option.some(secondsLeft);
       }).pipe(lock.withPermits(1)),
@@ -325,7 +345,9 @@ export const make = Effect.gen(function* () {
     }),
     counts: lock.withPermits(1)(
       Effect.sync(() => ({
-        roles: Array.from(connections.values(), (connection) => connection.role),
+        roles: Array.from(connections.values()).flatMap(({ admission }) =>
+          admission.entry === "operates" ? [admission.role] : [],
+        ),
         refused: Array.from(refusals, ([code, value]) => ({ code, ...value })),
       })),
     ),

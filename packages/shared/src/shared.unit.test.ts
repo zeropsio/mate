@@ -20,6 +20,7 @@ import {
 import { crewFromAsk } from "./crewTemplates.ts";
 import { boardPutRequestId, boardTaskOf, HqAppTasksView, type HqAppTask } from "./hqIntake.ts";
 import { hqOffer } from "./hqOffers.ts";
+import { HqPersonFacts } from "./hqStream.ts";
 import { HqPreview, leaseMayBeOf } from "./hqChanges.ts";
 import { HqAppDetailFields } from "./hqStream.ts";
 import { KeyLinkDown, readLinkUp } from "./mateLink.ts";
@@ -993,4 +994,16 @@ it("SH27: The application change list and Preview places keep HQ's work builds, 
     Option.getOrUndefined(Schema.decodeUnknownOption(HqAppDetailFields.changes)(changes)),
   ).toEqual(changes);
   expect(Schema.decodeUnknownSync(Schema.Array(HqPreview))(places)).toEqual(places);
+});
+
+// witness: packages/shared/src/hqStream.ts | Schema.Literals(["operates", "watches", "read_only", "none"]) → Schema.Literals(["operates", "read_only", "none"])
+it("SH+1: HQ person facts decode a watcher's entry without replacing it with the old role refusal", () => {
+  const fact = {
+    entry: "watches",
+    mine: false,
+    ownerUserId: "opener",
+    unseen: null,
+    waitsOnViewer: false,
+  };
+  expect(Schema.decodeUnknownSync(HqPersonFacts)(fact)).toEqual(fact);
 });

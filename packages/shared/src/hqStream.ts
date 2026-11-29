@@ -266,6 +266,11 @@ export const hqScopeKey = (scope: HqScope): string => {
   }
 };
 
+export const HqMateEntry = Schema.Literals(["operates", "watches", "read_only", "none"]);
+export type HqMateEntry = typeof HqMateEntry.Type;
+/** An entry that can be given to a live Mate connection. */
+export type HqMateAdmission = Extract<HqMateEntry, "operates" | "watches">;
+
 export const HqPersonFacts = Schema.Struct({
   mine: Schema.Boolean,
   ownerUserId: Schema.NullOr(Schema.String),
@@ -273,7 +278,7 @@ export const HqPersonFacts = Schema.Struct({
   chiefProjectId: Schema.optionalKey(Schema.NullOr(Schema.String)),
   waitsOnViewer: Schema.Boolean,
   /** What the viewer's ticket into a Mate on the project would meet, from their held standing. */
-  entry: Schema.Literals(["operates", "read_only", "none"]),
+  entry: HqMateEntry,
   /** Today's overview does not prove result identities: unknown until source attention arrives. */
   unseen: Schema.NullOr(Schema.Int),
   /** The project is a Chief: the viewer's own, or another person's. */

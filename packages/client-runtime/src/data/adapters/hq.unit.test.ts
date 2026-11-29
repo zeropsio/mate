@@ -57,6 +57,50 @@ const draftsOf = (store: ReturnType<typeof makeAccountStore>) => {
   return fact.kind === "known" && fact.value.kind === "changes" ? fact.value.value : undefined;
 };
 
+// witness: packages/client-runtime/src/data/adapters/hq.ts | yield* Effect.logWarning("HQ sent an unreadable Mate entry", { projectId: id }); → return;
+it.effect(
+  "AD+1: One unreadable Mate entry leaves other placements readable, including a watcher, and leaves the affected project's other facts readable",
+  () =>
+    Effect.gen(function* () {
+      const frame = recorded("scope-reset", "mate-hq/navigation.scope-reset");
+      const project = frame.values.find(({ key }) => key === "project:v2")?.value;
+      assert(typeof project === "object" && project !== null && "person" in project);
+      const person = project.person;
+      assert(typeof person === "object" && person !== null);
+      const { store, fixture, link, fiber } = yield* opened("v9");
+      yield* fixture.send({
+        ...frame,
+        values: [
+          {
+            key: "project:future",
+            value: { ...project, projectId: "future", person: { ...person, entry: "future" } },
+          },
+          ...frame.values,
+          {
+            key: "project:watched",
+            value: { ...project, projectId: "watched", person: { ...person, entry: "watches" } },
+          },
+        ],
+      });
+      yield* settle;
+
+      const reads = readsOfState(store.state());
+      expect(reads.fact("placement", "future")).toMatchObject({
+        value: { projectId: "future", person: { ownerUserId: "v8" } },
+      });
+      const future = reads.fact("placement", "future");
+      expect(future.kind === "known" && future.value.person?.entry).toBeUndefined();
+      expect(reads.fact("placement", "v2")).toMatchObject({
+        value: { person: { entry: "operates" } },
+      });
+      expect(reads.fact("placement", "watched")).toMatchObject({
+        value: { person: { entry: "watches" } },
+      });
+      link.stop();
+      yield* Fiber.interrupt(fiber);
+    }),
+);
+
 // witness: packages/client-runtime/src/data/adapters/hq.ts | phase === "baselining" && scopeSpec(scope).family === "hqChangeMetadata" → phase === "baselining" && scopeSpec(scope).family === "hqChangeCommits"
 it.effect(
   "AD99: An open change read follows a second Accept even when an earlier read is in flight; breaks: the review never shows version two or offers Merge",

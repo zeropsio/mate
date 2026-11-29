@@ -5,7 +5,7 @@
  */
 
 import { effectiveRole, type ZeropsOrgRole } from "@t3tools/shared/zeropsRoles";
-import type { HqPersonFacts } from "@t3tools/shared/hqStream";
+import type { HqMateEntry } from "@t3tools/shared/hqStream";
 import { ZeropsAgentId } from "@t3tools/contracts";
 
 import type { MatePresence } from "@t3tools/shared/hqMates";
@@ -42,14 +42,28 @@ interface MateAccessViewer {
 /** Whether a Mate opens for the person or is only listed to them. */
 export type MateVisibility = "open" | "listed";
 
+const OPERATING_CONVERSATION = { read: true, live: true, write: true } as const;
+const WATCHING_CONVERSATION = { read: true, live: true, write: false } as const;
+const CLOSED_CONVERSATION = { read: false, live: false, write: false } as const;
+
+/** What HQ's entry offers in the Mate's conversation, including when entry is still unknown. */
+export function mateConversationOffers(entry: HqMateEntry | undefined) {
+  switch (entry) {
+    case "operates":
+      return OPERATING_CONVERSATION;
+    case "watches":
+      return WATCHING_CONVERSATION;
+    default:
+      return CLOSED_CONVERSATION;
+  }
+}
+
 /**
- * HQ's verdict on a Mate for the person (`person.entry`): only `operates` opens it. `unknown` while
+ * HQ's verdict on a Mate for the person (`person.entry`). `unknown` while
  * the entry has not arrived: nothing is judged on a guess.
  */
-export const mateEntryVisibility = (
-  entry: HqPersonFacts["entry"] | undefined,
-): MateVisibility | "unknown" =>
-  entry === undefined ? "unknown" : entry === "operates" ? "open" : "listed";
+export const mateEntryVisibility = (entry: HqMateEntry | undefined): MateVisibility | "unknown" =>
+  entry === undefined ? "unknown" : mateConversationOffers(entry).read ? "open" : "listed";
 
 /** The viewer's grant on this project: the one its roles name for them, else their own one. */
 export function viewerProjectGrant(input: {

@@ -117,6 +117,7 @@ interface ChatHeaderProps {
   keybindings: ResolvedKeybindingsConfig;
   availableEditors: ReadonlyArray<EditorId>;
   rightPanelOpen: boolean;
+  watching?: boolean;
   /**
    * The terminal drawer's toggle, where there is a terminal to open: on a phone the header's menu
    * carries it, its own button gone from beside the panel's (`PanelLayoutControls`).
@@ -239,6 +240,7 @@ export const ChatHeader = memo(function ChatHeader({
   keybindings,
   availableEditors,
   rightPanelOpen,
+  watching = false,
   terminalOpen = false,
   onToggleTerminal,
   onNewThreadInProject,
@@ -334,13 +336,15 @@ export const ChatHeader = memo(function ChatHeader({
     [activeThreadId, reviewComes],
   );
   const lead = headerLead(whoLivesHere.kind, { chief: mate?.chief });
-  const showOpenInPicker = shouldShowOpenInPicker({
-    activeProjectName,
-    activeThreadEnvironmentId,
-    primaryEnvironmentId,
-    remoteOpenMode: remoteOpenState.mode,
-    whoLivesHere: whoLivesHere.kind,
-  });
+  const showOpenInPicker =
+    !watching &&
+    shouldShowOpenInPicker({
+      activeProjectName,
+      activeThreadEnvironmentId,
+      primaryEnvironmentId,
+      remoteOpenMode: remoteOpenState.mode,
+      whoLivesHere: whoLivesHere.kind,
+    });
   const activeThreadRef = useMemo(
     () => scopeThreadRef(activeThreadEnvironmentId, activeThreadId),
     [activeThreadEnvironmentId, activeThreadId],
@@ -503,7 +507,7 @@ export const ChatHeader = memo(function ChatHeader({
   );
   const handleHeaderContextMenu = useCallback(
     (event: ReactMouseEvent) => {
-      if (renamingTitle !== null || crewOrigin !== null) return;
+      if (watching || renamingTitle !== null || crewOrigin !== null) return;
       // The right-side controls (git, scripts, open-in) keep their own
       // behavior, and the crew's faces are other conversations; the Mate, the
       // task after it and the line's empty stretch open the thread menu.
@@ -534,6 +538,7 @@ export const ChatHeader = memo(function ChatHeader({
       onOpenProjectSettings,
       openMenu,
       renamingTitle,
+      watching,
     ],
   );
   const handleRenameKeyDown = useCallback(
@@ -551,11 +556,12 @@ export const ChatHeader = memo(function ChatHeader({
   );
   // A Mate's conversation offers no project actions: the Mate runs what the
   // project needs.
-  const showProjectScripts = whoLivesHere.kind === "nobody" && activeProjectScripts !== undefined;
+  const showProjectScripts =
+    !watching && whoLivesHere.kind === "nobody" && activeProjectScripts !== undefined;
   // The header's one menu: upstream's project actions on a narrow header,
   // and a Mate's own start-over wherever the Mate lives — its owner's, as its
   // server rules: a colleague reading along archives nothing.
-  const startsFresh = mate !== undefined && crewOrigin === null && !mateReadOnly;
+  const startsFresh = !watching && mate !== undefined && crewOrigin === null && !mateReadOnly;
   const projectActionsInMenu = actionsCollapsed && (showProjectScripts || showOpenInPicker);
   const projectPageInMenu = phone && projectPage?.kind === "page" ? projectPage : undefined;
   const menuShown =
@@ -583,9 +589,9 @@ export const ChatHeader = memo(function ChatHeader({
     );
   // What the chat is on: renamed in place, and the thread's menu on a click.
   const titleContent =
-    renamingTitle !== null ? (
+    !watching && renamingTitle !== null ? (
       renameInput(false)
-    ) : isServerThread ? (
+    ) : !watching && isServerThread ? (
       <Tooltip>
         <TooltipTrigger
           render={
@@ -672,6 +678,7 @@ export const ChatHeader = memo(function ChatHeader({
           // the chat is about is the Mate's hover, never words on the line.
           <>
             <ConversationStrip
+              watching={watching}
               crewChat={
                 crewOrigin === null
                   ? null
@@ -681,9 +688,9 @@ export const ChatHeader = memo(function ChatHeader({
               environmentId={activeThreadEnvironmentId}
               onEditBrief={onEditBrief}
               onEditJob={onEditCrewmateJob}
-              onRename={isServerThread && crewOrigin === null ? startRename : null}
+              onRename={!watching && isServerThread && crewOrigin === null ? startRename : null}
               renameField={
-                renamingTitle === null ? null : (
+                watching || renamingTitle === null ? null : (
                   <div className="absolute inset-y-0 start-8.5 end-0 flex max-w-96 items-center">
                     {renameInput(true)}
                   </div>
@@ -739,7 +746,7 @@ export const ChatHeader = memo(function ChatHeader({
             {/* The project always leads the header: knowing which project a
             thread lives in is priority zero, and the thread title alone
             doesn't answer it. */}
-            {whoLivesHere.kind === "nobody" && activeProjectName ? (
+            {!watching && whoLivesHere.kind === "nobody" && activeProjectName ? (
               <>
                 <WorkspaceBreadcrumbItem>
                   <Tooltip>

@@ -18,6 +18,7 @@ import {
   useState,
   type ReactElement,
 } from "react";
+import { ConversationWatchContext } from "~/components/chat/conversationWatch";
 
 import type { ObservedKind } from "@t3tools/client-runtime/zerops/activity/attribution";
 import { type BuildLogQuery } from "@t3tools/client-runtime/zerops/activity/buildLog";
@@ -602,6 +603,7 @@ function useReadOperationCard(
   readsLog: boolean,
   threadId: string | null,
 ): OperationCardRegions {
+  const watching = useContext(ConversationWatchContext);
   const operations = useContext(AccountOperationsContext);
   const account = useAccountDataOptional();
   const registry = useContext(RegistryContext);
@@ -640,7 +642,8 @@ function useReadOperationCard(
       ? undefined
       : topology?.services.find((service) => service.hostname === operation.target?.hostname);
   const fields = {
-    ...(reading === undefined ||
+    ...(watching ||
+    reading === undefined ||
     restartService === undefined ||
     operations === null ||
     orgId === null ||

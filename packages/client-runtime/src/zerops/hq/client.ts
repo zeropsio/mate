@@ -735,6 +735,7 @@ export interface HqMateTicket {
   readonly expiresIn: number;
   readonly origin: string;
   readonly grantSeconds: number;
+  readonly entry?: import("@t3tools/shared/hqStream").HqMateAdmission;
 }
 
 export interface RepoGovernanceEntry {

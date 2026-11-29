@@ -17,6 +17,8 @@ import * as Ref from "effect/Ref";
 import * as Schedule from "effect/Schedule";
 import type * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
+import * as SubscriptionRef from "effect/SubscriptionRef";
+import type { HqMateAdmission } from "@t3tools/shared/hqStream";
 import type * as Rpc from "effect/rpc/Rpc";
 import * as RpcClient from "effect/rpc/RpcClient";
 import * as RpcClientError from "effect/rpc/RpcClientError";
@@ -61,6 +63,8 @@ const SOCKET_OPEN = 1;
 
 export interface RpcSession {
   readonly client: WsRpcProtocolClient;
+  /** HQ's entry on this socket, replaced only after the Mate accepts a new grant. */
+  readonly mateEntry?: Stream.Stream<HqMateAdmission | undefined>;
   readonly initialConfig: Effect.Effect<ServerConfig, ConnectionAttemptError>;
   readonly subscribeServerConfig: (
     input: ServerConfigSubscriptionInput,
@@ -364,10 +368,16 @@ export const make = Effect.fn("RpcSessionFactory.make")(function* (
     yield* serverConfigSource.pipe(Effect.forkScoped);
     // A Mate connection's grant is extended from its open on, for as long as the socket lives.
     const grant = connection.grant;
-    if (grant !== undefined) {
+    const mateEntry = grant === undefined ? undefined : yield* SubscriptionRef.make(grant.entry);
+    if (grant !== undefined && mateEntry !== undefined) {
       yield* Deferred.await(connected).pipe(
         Effect.andThen(
-          extendGrant({ environmentId: connection.environmentId, grant, client: protocolClient }),
+          extendGrant({
+            environmentId: connection.environmentId,
+            grant,
+            client: protocolClient,
+            onAdmission: (entry) => SubscriptionRef.set(mateEntry, entry),
+          }),
         ),
         Effect.forkScoped,
       );
@@ -442,6 +452,7 @@ export const make = Effect.fn("RpcSessionFactory.make")(function* (
 
     return {
       client: protocolClient,
+      ...(mateEntry === undefined ? {} : { mateEntry: SubscriptionRef.changes(mateEntry) }),
       initialConfig,
       subscribeServerConfig,
       ready: Deferred.await(connected).pipe(

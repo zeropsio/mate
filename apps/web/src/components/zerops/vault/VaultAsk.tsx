@@ -10,7 +10,8 @@
  */
 import type { VaultScopeRef, VaultWrite } from "@t3tools/client-runtime/data";
 import { CircleAlertIcon } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, use, useState } from "react";
+import { ConversationWatchContext } from "~/components/chat/conversationWatch";
 
 import { NOT_NOW, isProduction } from "../../ask/ask.logic";
 import { AskCard, AskFooter, type AskDensity } from "../../ask/AskCard";
@@ -62,7 +63,8 @@ export function VaultAsk(props: VaultAskProps) {
   const [ownValue, setOwnValue] = useState(false);
   // A random secret is made at the press, in place of the field, until the person types their own.
   const made = ownValue ? null : view.made;
-  const field = view.body.kind === "field" ? view.body : null;
+  const watching = use(ConversationWatchContext);
+  const field = !watching && view.body.kind === "field" ? view.body : null;
 
   const save = async () => {
     if (open === null || working) return;

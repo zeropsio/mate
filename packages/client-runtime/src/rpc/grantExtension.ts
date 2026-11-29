@@ -5,6 +5,7 @@
  * answer is the next grant. One extension at a time, nothing kept beyond the connection's scope.
  */
 import { type EnvironmentId, WS_METHODS } from "@t3tools/contracts";
+import type { HqMateAdmission } from "@t3tools/shared/hqStream";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Result from "effect/Result";
@@ -42,6 +43,7 @@ export const extendGrant = Effect.fnUntraced(function* (input: {
   readonly environmentId: EnvironmentId;
   readonly grant: ConnectionGrant;
   readonly client: WsRpcProtocolClient;
+  readonly onAdmission?: (entry: HqMateAdmission) => Effect.Effect<void>;
 }) {
   let grant: GrantInForce = { since: yield* Clock.currentTimeMillis, seconds: input.grant.seconds };
   let failures = 0;
@@ -64,6 +66,8 @@ export const extendGrant = Effect.fnUntraced(function* (input: {
     // `ZeropsGrantExtensionError` leaves only a reconnect with a new ticket, `EnvironmentAuthorizationError`
     // is a Mate with nothing to extend, and a transport failure is the connection ending.
     if (Result.isFailure(extended)) return;
+    if (asked.success.entry !== undefined)
+      yield* input.onAdmission?.(asked.success.entry) ?? Effect.void;
     grant = { since: askedAt, seconds: extended.success.grantSeconds };
     failures = 0;
     yield* Effect.logInfo("Mate connection grant extended.", {

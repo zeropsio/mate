@@ -1,4 +1,5 @@
-import { memo, useState, useId } from "react";
+import { memo, use, useState, useId } from "react";
+import { ConversationWatchContext } from "~/components/chat/conversationWatch";
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
@@ -48,6 +49,7 @@ export const ProposedPlanCard = memo(function ProposedPlanCard({
   cwd: string | undefined;
   workspaceRoot: string | undefined;
 }) {
+  const watching = use(ConversationWatchContext);
   const [expanded, setExpanded] = useState(false);
   const [isSaveDialogOpen, setIsSaveDialogOpen] = useState(false);
   const [savePath, setSavePath] = useState("");
@@ -170,9 +172,11 @@ export const ProposedPlanCard = memo(function ProposedPlanCard({
                 {isCopied ? "Copied!" : "Copy to clipboard"}
               </MenuItem>
               <MenuItem onClick={handleDownload}>Download as markdown</MenuItem>
-              <MenuItem onClick={openSaveDialog} disabled={!workspaceRoot || isSavingToWorkspace}>
-                Save to workspace
-              </MenuItem>
+              {watching ? null : (
+                <MenuItem onClick={openSaveDialog} disabled={!workspaceRoot || isSavingToWorkspace}>
+                  Save to workspace
+                </MenuItem>
+              )}
             </MenuPopup>
           </Menu>
         </div>
@@ -208,7 +212,7 @@ export const ProposedPlanCard = memo(function ProposedPlanCard({
           ) : null}
         </div>
 
-        <Dialog open={isSaveDialogOpen} onOpenChange={setIsSaveDialogOpen}>
+        <Dialog open={!watching && isSaveDialogOpen} onOpenChange={setIsSaveDialogOpen}>
           <DialogPopup className="max-w-xl">
             <DialogHeader>
               <DialogTitle>Save plan to workspace</DialogTitle>

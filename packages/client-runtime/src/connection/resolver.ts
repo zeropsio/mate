@@ -298,7 +298,11 @@ const makeZeropsMateBroker = Effect.fn("clientRuntime.connection.broker.makeZero
         httpBaseUrl,
         socketUrl,
         firstFrame: encodeTicketFrame({ ticket: issued.ticket }),
-        grant: { seconds: issued.grantSeconds, ask: issuer.extend(mate) },
+        grant: {
+          seconds: issued.grantSeconds,
+          ...(issued.entry === undefined ? {} : { entry: issued.entry }),
+          ask: issuer.extend(mate),
+        },
         httpAuthorization: { _tag: "Bearer", token: issued.ticket },
         target,
       } satisfies PreparedConnection;

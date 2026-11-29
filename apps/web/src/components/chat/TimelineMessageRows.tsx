@@ -1,5 +1,6 @@
 import { AssetImage, ImageUnavailable } from "~/assets/AssetImage";
 import { use, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { ConversationWatchContext } from "~/components/chat/conversationWatch";
 import { takeWordsStood } from "./wordsLanding";
 import { FoldRoom } from "./timelinePanelStand";
 import { CollapsibleUserMessageBody, UserMessageBody } from "./TimelineUserMessageBody";
@@ -60,6 +61,7 @@ export function QueuedMessageTimelineRow({
   row: Extract<TimelineRow, { kind: "queued-message" }>;
 }) {
   const ctx = use(TimelineRowCtx);
+  const watching = use(ConversationWatchContext);
   const { queuedMessage } = row;
   const attachmentCount = queuedMessage.images.length;
   const contextCount = queuedMessage.terminalContexts.length + queuedMessage.reviewComments.length;
@@ -125,59 +127,61 @@ export function QueuedMessageTimelineRow({
               <TooltipPopup side="bottom">{state.line.text}</TooltipPopup>
             </Tooltip>
           )}
-          <div className="ml-auto flex items-center gap-0.5">
-            <Tooltip>
-              <TooltipTrigger
-                render={
-                  <Button
-                    type="button"
-                    size="icon-sm"
-                    variant="ghost"
-                    onPointerDown={(event) => event.preventDefault()}
-                    // Held back while an answer is due, never pressed to do nothing: it says why.
-                    aria-disabled={state.send.disabled ? true : undefined}
-                    onClick={() => {
-                      if (!state.send.disabled) ctx.onSteerQueuedMessage(queuedMessage.id);
-                    }}
-                    aria-label={state.send.label}
-                  />
-                }
-              >
-                {state.send.retry ? (
-                  <RotateCcwIcon className="size-3.5" aria-hidden />
-                ) : (
-                  <ArrowUpIcon className="size-3.5" aria-hidden />
-                )}
-              </TooltipTrigger>
-              <TooltipPopup
-                shortcut={
-                  row.isNext && !state.send.disabled
-                    ? ctx.steerQueuedMessageShortcutLabel
-                    : undefined
-                }
-                side="bottom"
-              >
-                {state.send.label}
-              </TooltipPopup>
-            </Tooltip>
-            <Tooltip>
-              <TooltipTrigger
-                render={
-                  <Button
-                    type="button"
-                    size="icon-sm"
-                    variant="ghost"
-                    onPointerDown={(event) => event.preventDefault()}
-                    onClick={() => ctx.onRemoveQueuedMessage(queuedMessage.id)}
-                    aria-label="Cancel and return to the composer"
-                  />
-                }
-              >
-                <XIcon className="size-3.5" aria-hidden />
-              </TooltipTrigger>
-              <TooltipPopup side="bottom">Cancel and return to the composer</TooltipPopup>
-            </Tooltip>
-          </div>
+          {watching ? null : (
+            <div className="ml-auto flex items-center gap-0.5">
+              <Tooltip>
+                <TooltipTrigger
+                  render={
+                    <Button
+                      type="button"
+                      size="icon-sm"
+                      variant="ghost"
+                      onPointerDown={(event) => event.preventDefault()}
+                      // Held back while an answer is due, never pressed to do nothing: it says why.
+                      aria-disabled={state.send.disabled ? true : undefined}
+                      onClick={() => {
+                        if (!state.send.disabled) ctx.onSteerQueuedMessage(queuedMessage.id);
+                      }}
+                      aria-label={state.send.label}
+                    />
+                  }
+                >
+                  {state.send.retry ? (
+                    <RotateCcwIcon className="size-3.5" aria-hidden />
+                  ) : (
+                    <ArrowUpIcon className="size-3.5" aria-hidden />
+                  )}
+                </TooltipTrigger>
+                <TooltipPopup
+                  shortcut={
+                    row.isNext && !state.send.disabled
+                      ? ctx.steerQueuedMessageShortcutLabel
+                      : undefined
+                  }
+                  side="bottom"
+                >
+                  {state.send.label}
+                </TooltipPopup>
+              </Tooltip>
+              <Tooltip>
+                <TooltipTrigger
+                  render={
+                    <Button
+                      type="button"
+                      size="icon-sm"
+                      variant="ghost"
+                      onPointerDown={(event) => event.preventDefault()}
+                      onClick={() => ctx.onRemoveQueuedMessage(queuedMessage.id)}
+                      aria-label="Cancel and return to the composer"
+                    />
+                  }
+                >
+                  <XIcon className="size-3.5" aria-hidden />
+                </TooltipTrigger>
+                <TooltipPopup side="bottom">Cancel and return to the composer</TooltipPopup>
+              </Tooltip>
+            </div>
+          )}
         </div>
       </MessageBubble>
     </div>

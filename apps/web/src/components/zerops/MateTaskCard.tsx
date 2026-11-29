@@ -27,7 +27,8 @@ import {
   WebhookIcon,
 } from "lucide-react";
 import { Link } from "@tanstack/react-router";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, use, useState } from "react";
+import { ConversationWatchContext } from "~/components/chat/conversationWatch";
 
 import {
   pullRequestName,
@@ -149,12 +150,13 @@ function useTaskActs(
   conversationId: string,
   announce = false,
 ): { readonly session: TaskSession; readonly appId: string | null; readonly acts: TaskActs } {
+  const watching = use(ConversationWatchContext);
   const { session, appId, stop, done, release } = useTaskSession(
     task.source,
     environmentId,
     conversationId,
     task.taskId,
-    announce,
+    !watching && announce,
   );
   return {
     session,
@@ -164,9 +166,9 @@ function useTaskActs(
         appId === null || session.taskId === null
           ? null
           : { groupId: appId, taskId: session.taskId },
-      onStop: stop ?? undefined,
-      onDone: done ?? undefined,
-      onRelease: release ?? undefined,
+      onStop: watching ? undefined : (stop ?? undefined),
+      onDone: watching ? undefined : (done ?? undefined),
+      onRelease: watching ? undefined : (release ?? undefined),
     },
   };
 }
@@ -683,12 +685,13 @@ export function TaskQuestionCard({
   readonly environmentId: EnvironmentId;
   readonly conversationId: string;
 }) {
+  const watching = use(ConversationWatchContext);
   const { session, appId } = useTaskSession(task, environmentId, conversationId, taskId);
   const { status } = session;
   return (
     <TaskQuestionView
       board={
-        appId === null || session.taskId === null
+        watching || appId === null || session.taskId === null
           ? null
           : { groupId: appId, taskId: session.taskId }
       }

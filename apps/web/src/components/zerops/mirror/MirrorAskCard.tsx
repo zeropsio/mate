@@ -6,7 +6,8 @@
  * to the card, where the picker is. Props only: the container reads the engine's record and HQ,
  * and tells the engine how it ended.
  */
-import { type ReactNode, useState } from "react";
+import { type ReactNode, use, useState } from "react";
+import { ConversationWatchContext } from "~/components/chat/conversationWatch";
 
 import { type AskState, NOT_NOW } from "../../ask/ask.logic";
 import { AskCard, type AskDensity, AskFooter } from "../../ask/AskCard";
@@ -41,11 +42,13 @@ interface MirrorAskCardProps {
 }
 
 export function MirrorAskCard(props: MirrorAskCardProps) {
+  const watching = use(ConversationWatchContext);
   const { state, density } = props;
   const size = density === "compact" ? "sm" : "md";
   // In the conversation the picker opens under the card's line at its press, not before.
   const [picking, setPicking] = useState(false);
-  const picker = density === "full" && state.kind === "waiting" && picking ? props.picker : null;
+  const picker =
+    !watching && density === "full" && state.kind === "waiting" && picking ? props.picker : null;
   const action =
     state.kind === "failed" ? (
       <Button onClick={props.onRetry} size={size} variant="secondary">

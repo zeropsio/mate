@@ -1,4 +1,5 @@
 import { memo, use, useMemo, useRef, useState } from "react";
+import { ConversationWatchContext } from "~/components/chat/conversationWatch";
 import { ApprovalRequestId, type StartAnswer } from "@t3tools/contracts";
 import { threadEnvironment } from "~/state/threads";
 import { useAtomCommand } from "~/state/use-atom-command";
@@ -132,6 +133,7 @@ export const StartRequestTimelineRow = memo(function StartRequestTimelineRow({
 }: {
   row: Extract<TimelineRow, { kind: "start-request" }>;
 }) {
+  const watching = use(ConversationWatchContext);
   const { startAsk: reading, threadRef, speaker, timestampFormat } = use(TimelineRowCtx);
   const reply = useAtomCommand(threadEnvironment.respondToUserInput, { reportFailure: false });
   const sent = useRef(false);
@@ -148,7 +150,7 @@ export const StartRequestTimelineRow = memo(function StartRequestTimelineRow({
     [ask.start, changes],
   );
   if (reading === undefined) return null;
-  const unavailable = reading.unavailable;
+  const unavailable = watching ? "Waiting for a project operator" : reading.unavailable;
   const open = ask.state === "open";
   const answer = async (choice: StartAnswer) => {
     if (threadRef === null || sent.current) return;

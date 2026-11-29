@@ -530,7 +530,7 @@ const decodeNamedTask = Schema.decodeUnknownOption(
 );
 /** A frame that names itself a ticket, read past whatever else of it fails. */
 const decodeTicketType = Schema.decodeUnknownOption(
-  Schema.fromJsonString(Schema.Struct({ type: Schema.Literal("ticket") })),
+  Schema.fromJsonString(Schema.Struct({ type: Schema.Literals(["ticket", "watch-ticket"]) })),
 );
 const decodeTicket = Schema.decodeUnknownResult(Schema.fromJsonString(TicketDown));
 const formatIssue = SchemaIssue.makeFormatterStandardSchemaV1();
@@ -948,6 +948,7 @@ export const makeZeropsHqLink = (
           case "message-ack":
             return messages?.ack(frame.id) ?? Effect.void;
           case "ticket":
+          case "watch-ticket":
             // Taken here, in the order heard; answered aside, since the answer waits on the
             // registry's lock, which must not hold back pings, close-session or the frames after
             // it. One under a dead key is not answered: the link ends, and HQ answers it
@@ -988,9 +989,10 @@ export const makeZeropsHqLink = (
        * ticket's is logged by the schema paths that failed.
        */
       const undecoded = (raw: string, error: Schema.SchemaError): Effect.Effect<void> => {
-        if (Option.isSome(decodeTicketType(raw)))
+        const ticketType = Option.getOrUndefined(decodeTicketType(raw));
+        if (ticketType !== undefined)
           return Effect.logWarning("zerops hq link: could not read a ticket HQ sent", {
-            type: "ticket",
+            type: ticketType.type,
             paths: ticketFailurePaths(raw),
           });
         const named = decodeNamedTask(raw);

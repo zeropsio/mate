@@ -159,7 +159,7 @@ function pacedRow(row: MessagesTimelineRow): boolean {
 
 interface MessagesTimelineProps {
   agentPanelModel?: AgentPanelModel;
-  onOpenAgents?: () => void;
+  onOpenAgents?: (() => void) | undefined;
   /** What runs now in the live turn: deploys, helpers, the task list, background tasks. */
   working?: DockModel | null;
   /** The server's word on work that outlived the turn, while it runs on. */
@@ -167,7 +167,7 @@ interface MessagesTimelineProps {
   /** A failure no run shows, as the conversation's last row (`threadErrorNotice`). */
   endNotice?: ThreadEndNotice | null;
   /** Takes that row away, at its quiet ×. */
-  onDismissEndNotice?: () => void;
+  onDismissEndNotice?: (() => void) | undefined;
   /** The background jobs the server holds live, as watched (`useLiveJobs`). */
   liveJobs?: LiveJobs | null;
   isWorking: boolean;
@@ -283,13 +283,13 @@ interface MessagesTimelineProps {
   onWithdrawHeldMessage?: ((runId: string) => void) | null;
   /** Who the person's messages are headed with (`TimelineRowSharedState.asker`). */
   asker?: string | undefined;
-  onSteerQueuedMessage?: (id: string) => void;
+  onSteerQueuedMessage?: ((id: string) => void) | undefined;
   steerQueuedMessageShortcutLabel?: string | null;
   /** A question or an approval waits on the person: the queue waits with it. */
   queueBlockedByAnswer?: boolean;
   /** An automated Mate's current task (`TimelineRowSharedState.automatedTask`). */
   automatedTask?: ConversationTask | null;
-  onRemoveQueuedMessage?: (id: string) => void;
+  onRemoveQueuedMessage?: ((id: string) => void) | undefined;
 }
 
 // ---------------------------------------------------------------------------

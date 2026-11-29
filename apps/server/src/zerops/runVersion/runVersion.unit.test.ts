@@ -319,9 +319,8 @@ it.effect(
     }).pipe(
       Effect.provide(
         rpcScopeAuthorizationLayer(
-          [AuthExecOperateScope, AuthOrchestrationReadScope],
+          { scopes: [AuthExecOperateScope, AuthOrchestrationReadScope], administers: true },
           Effect.succeed("reads-along"),
-          Effect.succeed(true),
         ),
       ),
     ),

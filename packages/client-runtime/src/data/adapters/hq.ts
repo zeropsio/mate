@@ -180,6 +180,12 @@ function hasNavigationChanges(key: string, value: unknown): value is { changes: 
   );
 }
 
+function hasNavigationEntry(value: unknown): boolean {
+  if (typeof value !== "object" || value === null || !("person" in value)) return false;
+  const person = value.person;
+  return typeof person === "object" && person !== null && "entry" in person;
+}
+
 const isChangeDetail = (scope: HqScope, key: string): boolean =>
   scope.kind === "discussion" ||
   (scope.kind === "app-detail" && (key === "changes" || key === "releaseChanges"));
@@ -610,6 +616,13 @@ export function hqNavigationLink(options: {
               const id = spec.hq!.idOf(recordKey, entry.registered.owner);
               if (id === null) continue;
               const decoded = spec.hq!.decode(input, recordKey, entry.registered.owner);
+              if (
+                spec.family === "placement" &&
+                (decoded as PlacementValue | null)?.person?.entry === undefined &&
+                hasNavigationEntry(value)
+              ) {
+                yield* Effect.logWarning("HQ sent an unreadable Mate entry", { projectId: id });
+              }
               // A record this build cannot read changes nothing: its last value stays.
               if (decoded !== null)
                 rows.push({
