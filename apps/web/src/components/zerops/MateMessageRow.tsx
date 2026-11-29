@@ -34,7 +34,7 @@ import {
   type ServerProviderSkill,
 } from "@t3tools/contracts";
 import { Atom } from "effect/reactivity";
-import { ChevronDownIcon, SendIcon, XIcon } from "lucide-react";
+import { CheckIcon, ChevronDownIcon, SendIcon, XIcon } from "lucide-react";
 import { createContext, type ReactNode, use, useCallback, useMemo, useState } from "react";
 
 import { mateActivityAtom } from "../../zerops/mateActivityAtoms";
@@ -128,6 +128,18 @@ function NoticeMessageRow({
   );
   const title = useAtomValue(titleAtom);
   const [open, setOpen] = useState(false);
+  if (item.settled !== undefined)
+    return (
+      <SpeakerTurn
+        face={
+          <EventBadge tone="neutral">
+            <CheckIcon />
+          </EventBadge>
+        }
+        name={mateMessageNoticeHeading(item.about, title, item.settled)}
+        surface="mate-message"
+      />
+    );
   const conflict = "conflict" in item.about ? item.about.conflict : undefined;
   const files = conflict?.paths.join(", ") ?? "";
   const meta =

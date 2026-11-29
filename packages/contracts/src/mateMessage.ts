@@ -1,8 +1,8 @@
 /**
  * Mate messages: a person's Mates write to each other across projects, through HQ. One Mate asks
  * (`ask`); the asked Mate's run ends and HQ makes its answer (`answer`) from it, back to the asker.
- * HQ also sends a notice about a change. Each is worked as a run in the receiving Mate's
- * conversation, using its owner's agent login.
+ * HQ also sends a notice about a change. Messages are worked as runs in the receiving Mate's
+ * conversation, using its owner's agent login. A conflict notice can settle before opening a run.
  *
  * The frames that carry them on the Mate's link are typed in `@t3tools/shared/mateLink`; the
  * contract shared with HQ and zcp is `zeropsio/mate-hq:spec/protocol.md` ("Mate messages").
@@ -67,13 +67,18 @@ const CheckNotice = Schema.Struct({
   failed: Schema.Array(Schema.Literals(["preview-build", "github"])),
   buildId: Schema.optionalKey(Schema.String),
 });
-const ConflictNotice = Schema.Struct({
+export const MateConflictNotice = Schema.Struct({
   ...noticeChangeFields,
   conflict: Schema.Struct({ version: Schema.Int, paths: Schema.Array(Schema.String) }),
 });
+export type MateConflictNotice = typeof MateConflictNotice.Type;
 
 /** The change HQ's notice concerns and what HQ asks the Mate to fix. */
-export const MateMessageAbout = Schema.Union([CheckNotice, ConflictNotice]);
+export const MateMessageAbout = Schema.Union([CheckNotice, MateConflictNotice]);
+
+/** Why a conflict notice closed before opening a run. This is part of the timeline item only. */
+export const MateConflictNoticeSettlement = Schema.Literals(["merged", "closed", "obsolete"]);
+export type MateConflictNoticeSettlement = typeof MateConflictNoticeSettlement.Type;
 
 const peerFields = { kind: Schema.Literals(["ask", "answer"]), from: MateMessageFrom };
 const noticeFields = {
@@ -103,14 +108,23 @@ export const MateMessage = Schema.Union([
 export type MateMessage = typeof MateMessage.Type;
 
 /**
- * What the person-side item of a message's run carries (`ItemBody.person.mateMessage`): shown as
+ * What a message's conversation item carries (`ItemBody.person.mateMessage`): shown as
  * the sending Mate's row or HQ's notice, never as the person's words.
  */
 export const MateMessageItem = Schema.Union([
   Schema.Struct({ ...itemFields, ...peerFields }),
-  Schema.Struct({ ...itemFields, ...noticeFields }),
+  Schema.Struct({
+    ...itemFields,
+    ...noticeFields,
+    settled: Schema.optionalKey(MateConflictNoticeSettlement),
+  }),
 ]);
 export type MateMessageItem = typeof MateMessageItem.Type;
+
+export type MateSettledConflictNoticeItem = Extract<MateMessageItem, { kind: "notice" }> & {
+  readonly about: MateConflictNotice;
+  readonly settled: MateConflictNoticeSettlement;
+};
 
 /**
  * The item a message's run opens with: its id and kind, the notice's change or the sender and
@@ -157,10 +171,14 @@ export const mateMessageSenderName = (from: MateMessageFrom): string => {
 export const mateMessageNoticeHeading = (
   about:
     | Pick<typeof CheckNotice.Type, "number" | "failed">
-    | Pick<typeof ConflictNotice.Type, "number" | "conflict">,
+    | Pick<MateConflictNotice, "number" | "conflict">,
   title?: string,
+  settled?: MateConflictNoticeSettlement,
 ): string => {
   const change = title?.trim() || `#${about.number}`;
+  if (settled === "merged") return `${change} was merged`;
+  if (settled === "closed") return `${change} was closed`;
+  if (settled === "obsolete") return `Conflict notice for ${change} is no longer current`;
   if ("conflict" in about) return `${change} conflicts with main`;
   const previewBuild = about.failed.includes("preview-build");
   const github = about.failed.includes("github");

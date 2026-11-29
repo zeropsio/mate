@@ -564,6 +564,9 @@ export const HqChange = HqChangeRecord.pipe(
 );
 export type HqChange = typeof HqChange.Type;
 
+/** `GET /api/mate/changes?repo=&branch=` reads the Mate's own open change on that branch. */
+export const MateBranchChange = Schema.Struct({ change: Schema.NullOr(HqChange) });
+
 /** A repository HQ keeps for an application, served at `/git/<orgId>/<appId>/<name>.git`. */
 export const HqRepo = Schema.Struct({ appId: Schema.String, name: RepoName });
 export type HqRepo = typeof HqRepo.Type;

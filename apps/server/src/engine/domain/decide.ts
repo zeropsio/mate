@@ -17,6 +17,8 @@
  *
  * @module engine/domain/decide
  */
+import { mateMessageNoticeHeading } from "@t3tools/contracts";
+
 import type { Command, Decision, Envelope } from "./command.ts";
 import type { ConversationState } from "./state.ts";
 import { Rejected, StepBuilder } from "./decide.step.ts";
@@ -119,6 +121,20 @@ const handle = (b: StepBuilder, command: Command): void => {
       )
         b.emit({ _tag: "MateAnswerHeard", messageId: command.messageId });
       return;
+    case "RecordSettledConflictNotice":
+      if (b.state.archived) throw new Rejected("archived");
+      return recordLoose(
+        b,
+        {
+          kind: "person",
+          text: mateMessageNoticeHeading(command.item.about, undefined, command.item.settled),
+          attachments: [],
+          sendId: b.envelope.commandId,
+          mateMessage: command.item,
+          delivery: { state: "delivered", at: b.now },
+        },
+        { kind: "person", principal: b.envelope.principal },
+      );
     case "MarkMateAnswer":
       return recordLoose(b, {
         kind: "marker",
