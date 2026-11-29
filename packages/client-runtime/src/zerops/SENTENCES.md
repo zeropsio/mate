@@ -1,4 +1,4 @@
-next: ZV315
+next: ZV323
 
 - ZV1 — An agent's login is the viewer's only when the person on record as signing it in is the viewer; anybody else's sign-in makes it somebody else's
 - ZV2 — A login with no sign-in on record, or read by a viewer nobody can name, is nobody's to run and never said to be somebody else's
@@ -251,11 +251,11 @@ next: ZV315
 - ZV312 — A newer accepted base version offers to bring it in alongside HQ's ordinary draft presses; breaks: the Mate is asked to choose a new base
 - ZV313 — A base repair sends its chosen instruction once to the change's Mate and View only opens the base; breaks: keeping the base's work sends the take-out instruction
 - ZV314 — The new work setting shows the value HQ holds and stays absent until HQ supplies one; breaks: the page offers a setting an older HQ cannot save
-- ZV+13 — A failed Draft gives a red dot to the author and a colleague even with an unseen reply
-- ZV+14 — A ready Draft asking its author gives amber before an unseen reply
-- ZV+15 — A mergeable change gives amber to the merger HQ asks and stays quiet for a colleague
-- ZV+16 — A conflict gives amber to the author HQ asks and stays quiet for a colleague
-- ZV+17 — A blocked Draft gives amber to the person HQ asks and stays quiet for a colleague
-- ZV+18 — Newer work gives amber to the author HQ asks and stays quiet for a colleague
-- ZV+19 — Accepting, merging and waiting give blue for an unseen reply and otherwise no dot
-- ZV+20 — A Draft awaiting HQ’s reader answer leaves the Mate line without a standing
+- ZV315 — A failed Draft gives a red dot to the author and a colleague even with an unseen reply
+- ZV316 — A ready Draft asking its author gives amber before an unseen reply
+- ZV317 — A mergeable change gives amber to the merger HQ asks and stays quiet for a colleague
+- ZV318 — A conflict gives amber to the author HQ asks and stays quiet for a colleague
+- ZV319 — A blocked Draft gives amber to the person HQ asks and stays quiet for a colleague
+- ZV320 — Newer work gives amber to the author HQ asks and stays quiet for a colleague
+- ZV321 — Accepting, merging and waiting give blue for an unseen reply and otherwise no dot
+- ZV322 — A Draft awaiting HQ’s reader answer leaves the Mate line without a standing

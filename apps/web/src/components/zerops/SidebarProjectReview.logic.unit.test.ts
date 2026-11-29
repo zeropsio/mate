@@ -64,7 +64,7 @@ it("MN212: A combination counts as one draft in the strip and pill even when HQ 
 });
 
 // witness: apps/web/src/components/zerops/SidebarProjectReview.logic.ts | return waiting.count || undefined; → return new Set(waiting.rows.map(({ pull }) => pull.mateProjectId)).size || undefined;
-it("MN+19: The application's menu count equals the overview's Waiting on you for the same reader across Mates", () => {
+it("MN214: The application's menu count equals the overview's Waiting on you for the same reader across Mates", () => {
   const { author, conflictAuthor, colleague } = overviewStandingLiterals.readers;
   const cases = [
     { userId: "dana", answers: author, expected: 1 },
@@ -87,7 +87,7 @@ it("MN+19: The application's menu count equals the overview's Waiting on you for
 });
 
 // witness: packages/client-runtime/src/zerops/mateLine.ts | ({ standing }) => standing?.draft?.kind === "ready" && standing.change?.kind !== "newer-work", → ({ standing, asks }) => asks === true && standing?.draft?.kind === "ready" && standing.change?.kind !== "newer-work",
-it("MN+20: An open Draft takes the same Mate line for a colleague without asking them", () => {
+it("MN215: An open Draft takes the same Mate line for a colleague without asking them", () => {
   const [, authorDraft] = menuStandingLiterals.application;
   const author = navigationOfOverviewLiteral(authorDraft);
   const colleague = navigationOfOverviewLiteral(menuStandingLiterals.colleagueDraft);

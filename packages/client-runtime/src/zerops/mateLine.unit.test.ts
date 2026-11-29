@@ -119,25 +119,25 @@ it("ZV300: A described newer Draft has the same Mate line for its author and a c
 });
 
 // witness: packages/client-runtime/src/zerops/mateLine.ts | if (standing?.key === "failed") return "failed"; → if (standing?.key === "failed" && standing.asks) return "failed";
-it("ZV+13: A failed Draft gives a red dot to the author and a colleague even with an unseen reply", () => {
+it("ZV315: A failed Draft gives a red dot to the author and a colleague even with an unseen reply", () => {
   for (const answer of [standing.failed, menuStandingLiterals.colleague.failed]) {
     expect(mateDot(mostUrgentStanding([answer]), true)).toBe("failed");
   }
 });
 
 // witness: packages/client-runtime/src/zerops/mateLine.ts | new Set(["ready", "mergeable", "conflict", "blocked", "newer-work"]) → new Set(["mergeable", "conflict", "blocked", "newer-work"])
-it("ZV+14: A ready Draft asking its author gives amber before an unseen reply", () => {
+it("ZV316: A ready Draft asking its author gives amber before an unseen reply", () => {
   expect(mateDot(mostUrgentStanding([standing.ready]), true)).toBe("attention");
 });
 
 // witness: packages/client-runtime/src/zerops/mateLine.ts | new Set(["ready", "mergeable", "conflict", "blocked", "newer-work"]) → new Set(["ready", "conflict", "blocked", "newer-work"])
-it("ZV+15: A mergeable change gives amber to the merger HQ asks and stays quiet for a colleague", () => {
+it("ZV317: A mergeable change gives amber to the merger HQ asks and stays quiet for a colleague", () => {
   expect(mateDot(mostUrgentStanding([standing.mergeableMergerAsked]), false)).toBe("attention");
   expect(mateDot(mostUrgentStanding([standing.mergeableOtherMerger]), false)).toBeUndefined();
 });
 
 // witness: packages/client-runtime/src/zerops/mateLine.ts | new Set(["ready", "mergeable", "conflict", "blocked", "newer-work"]) → new Set(["ready", "mergeable", "blocked", "newer-work"])
-it("ZV+16: A conflict gives amber to the author HQ asks and stays quiet for a colleague", () => {
+it("ZV318: A conflict gives amber to the author HQ asks and stays quiet for a colleague", () => {
   expect(mateDot(mostUrgentStanding([standing.conflictAuthor]), false)).toBe("attention");
   const colleague = mostUrgentStanding([standing.conflictReader]);
   expect(colleague?.key).toBe("conflict");
@@ -145,7 +145,7 @@ it("ZV+16: A conflict gives amber to the author HQ asks and stays quiet for a co
 });
 
 // witness: packages/client-runtime/src/zerops/mateLine.ts | new Set(["ready", "mergeable", "conflict", "blocked", "newer-work"]) → new Set(["ready", "mergeable", "conflict", "newer-work"])
-it("ZV+17: A blocked Draft gives amber to the person HQ asks and stays quiet for a colleague", () => {
+it("ZV319: A blocked Draft gives amber to the person HQ asks and stays quiet for a colleague", () => {
   expect(mateDot(mostUrgentStanding([standing.blockedNotYourMate]), false)).toBe("attention");
   const colleague = mostUrgentStanding([menuStandingLiterals.colleague.blocked]);
   expect(colleague?.key).toBe("blocked");
@@ -153,7 +153,7 @@ it("ZV+17: A blocked Draft gives amber to the person HQ asks and stays quiet for
 });
 
 // witness: packages/client-runtime/src/zerops/mateLine.ts | new Set(["ready", "mergeable", "conflict", "blocked", "newer-work"]) → new Set(["ready", "mergeable", "conflict", "blocked"])
-it("ZV+18: Newer work gives amber to the author HQ asks and stays quiet for a colleague", () => {
+it("ZV320: Newer work gives amber to the author HQ asks and stays quiet for a colleague", () => {
   expect(mateDot(mostUrgentStanding([standing.newerWorkAuthor]), false)).toBe("attention");
   const colleague = mostUrgentStanding([menuStandingLiterals.colleague.newerWork]);
   expect(colleague?.key).toBe("newer-work");
@@ -161,7 +161,7 @@ it("ZV+18: Newer work gives amber to the author HQ asks and stays quiet for a co
 });
 
 // witness: packages/client-runtime/src/zerops/mateLine.ts | return unseen ? "unread" : undefined; → return unseen && standing === undefined ? "unread" : undefined;
-it("ZV+19: Accepting, merging and waiting give blue for an unseen reply and otherwise no dot", () => {
+it("ZV321: Accepting, merging and waiting give blue for an unseen reply and otherwise no dot", () => {
   const heron = menuStandingLiterals.rows.find((mate) => mate.projectId === "heron")!;
   for (const changes of [
     [standing.acceptingBuilding],
@@ -176,7 +176,7 @@ it("ZV+19: Accepting, merging and waiting give blue for an unseen reply and othe
 });
 
 // witness: packages/client-runtime/src/zerops/mateLine.ts | const answers = changes.filter((change) => standingRow(change) !== undefined); → const answers = changes.filter((change) => change.standing !== undefined);
-it("ZV+20: A Draft awaiting HQ’s reader answer leaves the Mate line without a standing", () => {
+it("ZV322: A Draft awaiting HQ’s reader answer leaves the Mate line without a standing", () => {
   const { asks: _asks, ...unanswered } = standing.ready;
   expect(mostUrgentStanding([unanswered])).toBeUndefined();
 });

@@ -8,6 +8,7 @@ import {
   changeStandingWords,
   mateStandingRows,
   mateStandingStrip,
+  mostUrgentStanding,
 } from "@t3tools/client-runtime/zerops";
 import { changeReviewLook } from "@t3tools/client-runtime/zerops/draftLook";
 import { flowChange } from "@t3tools/client-runtime/zerops/projectFlow";
@@ -25,7 +26,6 @@ import { deriveMessagesTimelineRows } from "../chat/MessagesTimeline.logic";
 import { chatStandingRow } from "../chat/runResult.logic";
 import { overviewStandingRows } from "./projects/projectsPageRows";
 import { mateHeaderReview, menuStandingItem, reviewMarkOf } from "./SidebarProjectReview.logic";
-import { mateDraftLine } from "./SidebarMateRow.logic";
 import { mateSitesRows } from "./SidebarProjectSites.logic";
 import { lineMarkOf } from "./system/projectLine.logic";
 
@@ -193,7 +193,7 @@ it("MN181: Each reader surface shows an HQ Draft with View and no author presses
     action: { label: "View", target: { repository: change.repo, number: change.number } },
     presses: [],
   });
-  expect(mateDraftLine([overview!])).toBeDefined();
+  expect(mostUrgentStanding([change])?.key).toBe("ready");
   expect(reviewMarkOf([menu], reader.mateName).asks).toBe(false);
   expect(strip).toMatchObject({ asking: [], reviewAll: false, button: "View" });
   expect(

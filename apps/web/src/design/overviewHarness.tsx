@@ -16,6 +16,7 @@
 import {
   flowStandingLine,
   flowChange,
+  mostUrgentStanding,
   type FlowPullRequest,
   type GroupFlow,
   type GroupFlowMate,
@@ -54,7 +55,7 @@ import type { MateRowView } from "~/components/zerops/SidebarMateRow.logic";
 import type { ProductionChip } from "~/components/zerops/SidebarProductionChip.logic";
 import { MateAutomatedMark } from "~/components/zerops/MateAutomatedMark";
 import { MateOwnerMark } from "~/components/zerops/MateOwnerMark";
-import { mateDraftLine, ownerMark } from "~/components/zerops/SidebarMateRow.logic";
+import { ownerMark } from "~/components/zerops/SidebarMateRow.logic";
 import { GitPullRequestIcon } from "lucide-react";
 import { CardMateLiftActions } from "~/components/zerops/projects/ProjectCards";
 import { MateCard } from "~/components/zerops/system/MateCard";
@@ -385,6 +386,7 @@ const overviewStandingStates: Readonly<
   "O-preview-not-yet-colleague": [cutoverChangeLiterals.colleague],
 };
 const standingChanges = standingState === null ? undefined : overviewStandingStates[standingState];
+const standingSummary = mostUrgentStanding(standingChanges ?? []);
 const standingRows = overviewStandingRows(standingChanges, standingMate, {
   mateName: "Wren",
   person: () => undefined,
@@ -1779,8 +1781,6 @@ function HarnessPage() {
                   if (card) {
                     const waits = review !== null;
                     const own = waits && !mineOf(entry);
-                    const draftStanding =
-                      entry.id === standingMate ? mateDraftLine(standingRows) : undefined;
                     const said = own
                       ? cardMateReading({
                           view: entry.view,
@@ -1793,15 +1793,13 @@ function HarnessPage() {
                       <MateCard
                         actions={reading.lift?.kind === "review" ? null : lifted}
                         changes={
-                          draftStanding !== undefined && row?.tone !== "asks"
-                            ? { count: 1, mine: false, says: draftStanding }
-                            : own
-                              ? {
-                                  count: 1,
-                                  mine: row?.tone === "asks",
-                                  ...(row?.words === undefined ? {} : { says: row.words }),
-                                }
-                              : undefined
+                          own
+                            ? {
+                                count: 1,
+                                mine: row?.tone === "asks",
+                                ...(row?.words === undefined ? {} : { says: row.words }),
+                              }
+                            : undefined
                         }
                         doors={
                           <PlaceDoors
@@ -1838,6 +1836,7 @@ function HarnessPage() {
                           ...said,
                           lift: reading.lift?.kind === "review" ? undefined : reading.lift,
                         }}
+                        standing={entry.id === standingMate ? standingSummary : undefined}
                         time={time}
                       />
                     );

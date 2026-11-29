@@ -51,8 +51,10 @@ import {
   accountReadsAtom,
   MENU_LOADING,
   NOT_READ_HQ,
+  shownHqMenuNavigationAtom,
   shownHqNavigationAtom,
 } from "@t3tools/client-runtime/data";
+import { ORG } from "@t3tools/client-runtime/data/fixtures";
 import type { LegendListRef } from "@legendapp/list/react";
 import { EnvironmentId, MessageId, ThreadId, TurnId } from "@t3tools/contracts";
 import { crewmateRoleWords } from "@t3tools/client-runtime/zerops/crew/phrases";
@@ -83,7 +85,9 @@ import { emptyInventoryRegistry } from "./harnessKit";
 import type { AppRouter } from "~/router";
 import { AccountDataContext, type AccountData } from "~/zerops/accountData";
 import { menuTreeAtom } from "~/zerops/menuRows";
+import { ZeropsSessionContext } from "~/zerops/sessionContext";
 import { ZeropsDataContext, type ZeropsDataContextValue } from "~/zerops/zeropsDataContext";
+import type { ZeropsSessionValue } from "~/zerops/ZeropsSessionProvider";
 import "../index.css";
 import { harnessAppearance, harnessFramed } from "./harnessPage";
 
@@ -1170,29 +1174,27 @@ function standingMenu(state: "M-rows" | "M-app") {
         : [],
   );
   const { userId, called } = menuStandingLiterals.person;
-  const registry = emptyInventoryRegistry(
-    AtomRegistry.make({
-      initialValues: [
-        [
-          menuTreeAtom,
-          {
-            ...MENU_LOADING,
-            state: "known",
-            groups: [{ ...app, createdAt: undefined, hiddenEnvironments: [], members: [] }],
-          },
-        ],
-        [
-          shownHqNavigationAtom,
-          {
-            ...NOT_READ_HQ,
-            orgId: "org",
-            read: "read",
-            people: { [userId]: { name: called, called, clientUserId: "member-ada" } },
-          },
-        ],
-      ],
-    }),
-  );
+  const navigation = {
+    ...NOT_READ_HQ,
+    orgId: ORG,
+    read: "read" as const,
+    people: { [userId]: { name: called, called, clientUserId: "member-ada" } },
+  };
+  const seeds = [
+    [
+      menuTreeAtom,
+      {
+        ...MENU_LOADING,
+        state: "known",
+        groups: [{ ...app, createdAt: undefined, hiddenEnvironments: [], members: [] }],
+      },
+    ],
+    [shownHqNavigationAtom, navigation],
+    [shownHqMenuNavigationAtom, navigation],
+  ] as const;
+  const registry = emptyInventoryRegistry(AtomRegistry.make({ initialValues: seeds }));
+  // The memory route can mount after the registry would drop an unused seed.
+  for (const [atom] of seeds) registry.mount<unknown>(atom);
   const reads = registry.get(accountReadsAtom);
   if (reads === null) throw new Error("The menu fixture has no account reads");
   const noOperation = () => {
@@ -1244,17 +1246,29 @@ function standingMenu(state: "M-rows" | "M-app") {
     }),
     history: createMemoryHistory({ initialEntries: ["/"] }),
   }) as unknown as AppRouter;
+  const viewer = {
+    user: { id: "dana" },
+    activeOrganization: null,
+  } as unknown as ZeropsSessionValue;
   return (
-    <RegistryContext value={registry}>
-      <AccountDataContext value={account}>
-        <RouterProvider router={router} />
-      </AccountDataContext>
-    </RegistryContext>
+    <Standins registry={registry}>
+      <ZeropsSessionContext value={viewer}>
+        <AccountDataContext value={account}>
+          <RouterProvider router={router} />
+        </AccountDataContext>
+      </ZeropsSessionContext>
+    </Standins>
   );
 }
 
-/** The markdown's commands ask the account's grant what they may do: stand-ins that answer nothing. */
-function Standins({ children }: { readonly children: ReactNode }) {
+/** The fixture's reads and grant have no live account to ask. */
+function Standins({
+  children,
+  registry = inventoryRegistry,
+}: {
+  readonly children: ReactNode;
+  readonly registry?: AtomRegistry.AtomRegistry;
+}) {
   const data: ZeropsDataContextValue = {
     scope: {} as AccountScope,
     signals: { hidden: () => false, online: () => true, listen: () => () => undefined },
@@ -1267,7 +1281,7 @@ function Standins({ children }: { readonly children: ReactNode }) {
   };
   return (
     <ZeropsDataContext value={data}>
-      <RegistryContext value={inventoryRegistry}>{children}</RegistryContext>
+      <RegistryContext value={registry}>{children}</RegistryContext>
     </ZeropsDataContext>
   );
 }

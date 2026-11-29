@@ -19,7 +19,7 @@ import { mateFailureWords, usageLimitWords } from "../../zerops/noticeWords";
 import { parseScopedThreadKey } from "@t3tools/client-runtime/environment";
 import {
   matePose,
-  type ChangeStandingLine,
+  type MateLineStanding,
   type MateLife,
   type MatePoseFacts,
   type ZeropsGroupPendingMember,
@@ -1011,10 +1011,10 @@ function mateRowState(activity: ZeropsAgentActivity, face: MateMarkState): MateR
  * | a question or a plan for the viewer      | the question, in ink                       |
  * | stopped on an error                      | the error: red if the viewer's, else muted |
  * | at its limit                             | "Paused until 1:00 PM"                     |
- * | its change waits on the viewer           | the change mark and its title, in ink      |
+ * | its change waits on the viewer           | its standing, in ink                       |
  * | nobody signed in                         | the sign-in                                |
  * | an unsent draft                          | *Draft* and its words                      |
- * | a colleague's open change                | "<title> · open", muted                    |
+ * | a change waits on someone else           | its standing, muted                        |
  * | finished, its result unseen               | its last words, in ink                     |
  * | otherwise                                | its last words, muted; else what was asked |
  */
@@ -1060,15 +1060,10 @@ export type MateRowSecond =
     }
   | { readonly kind: "waits-on"; readonly text: string }
   | { readonly kind: "paused"; readonly until: string }
-  /** Its open change by its title; `count` where several wait (`changeLineWords`). */
+  /** The standing selected for this Mate and reader. */
   | {
       readonly kind: "change";
-      readonly title: string;
-      readonly mine: boolean;
-      readonly draft?: true;
-      readonly count?: number;
-      /** Whose press it waits for, after its title (`standingWord`): "Waiting for Ada K.". */
-      readonly says?: string | undefined;
+      readonly standing: MateLineStanding;
     }
   /**
    * An automated Mate's line where it says nothing of its own (`mateAutomatedLine`): the task it is
@@ -1220,29 +1215,38 @@ export function changesInReview(count: number): string {
   return `${String(count)} changes open`;
 }
 
-/** The menu and Mates card say the same standing for the Drafts HQ showed. */
-export function mateDraftLine(rows: ReadonlyArray<ChangeStandingLine>): string | undefined {
-  const drafts = rows.filter(
-    (row) => row.draft && row.phraseKey !== "unknown" && row.phraseKey !== "working",
-  );
-  const [first] = drafts;
-  if (first === undefined) return undefined;
-  if (drafts.length === 1) return first.words ?? "Draft ready";
-  return `${String(drafts.length)} drafts${drafts.every((row) => row.tone === "asks") ? " for you" : ""}`;
-}
-
-/**
- * The line of a Mate's open change: its title — after it "· open" where the change is not the
- * viewer's to merge, as the menu's tag says of it — or, where several wait, how many. Never "in
- * review": nothing says anybody is reading it.
- */
-export function changeLineWords(
-  change: Extract<MateRowSecond, { readonly kind: "change" }>,
-): string {
-  if (change.draft === true) return change.title;
-  if ((change.count ?? 1) > 1) return changesInReview(change.count ?? 1);
-  if (change.says !== undefined) return `${change.title} · ${change.says}`;
-  return change.mine ? change.title : `${change.title} · open`;
+/** The menu and the application overview say the same standing in the same words. */
+export function mateLineWords(standing: MateLineStanding, person?: string): string {
+  switch (standing.key) {
+    case "failed":
+      return "Did not pass on the Preview";
+    case "ready":
+      return standing.count === 1
+        ? "Draft ready"
+        : `${String(standing.count)} drafts ${standing.asks ? "for you" : "ready"}`;
+    case "mergeable":
+      return standing.count === 1
+        ? "Ready to merge"
+        : `${String(standing.count)} changes ready to merge`;
+    case "conflict":
+      return "Conflicts with main";
+    case "blocked":
+      return standing.asks ? "Needs you" : "Draft blocked";
+    case "newer-work":
+      return "New version ready";
+    case "accepting":
+      return "On its way to the Preview";
+    case "merging":
+      return "Merging";
+    case "waits-for-person":
+      return `Waits for ${person ?? "a merger"}`;
+    case "waits-for-merge":
+      return "Waits for a merger";
+    case "waits-for-checks":
+      return "Waits for GitHub’s checks";
+    case "waits-for-github-review":
+      return "Waits for a review on GitHub";
+  }
 }
 
 /**
@@ -1593,20 +1597,7 @@ export function mateRowSecond(input: {
   readonly waitsOn: string | undefined;
   /** It asks something — a question, an approval, a plan — not only that its change waits. */
   readonly asks?: boolean;
-  readonly draftStanding?: string | undefined;
-  /**
-   * Its open change: `mine` where it waits on the viewer's review (`mateReviewWaits`); `count`
-   * where several of its changes wait.
-   */
-  readonly change:
-    | {
-        readonly title: string;
-        readonly mine: boolean;
-        readonly count?: number;
-        /** Whose press it waits for where its application limits who merges (`standingWord`). */
-        readonly says?: string | undefined;
-      }
-    | undefined;
+  readonly change?: MateLineStanding | undefined;
   /**
    * An automated Mate, and the task HQ says it is on: at work, asking, stopped or at its limit it
    * reads as any Mate; where it says nothing of its own, and at rest, its line is the task's
@@ -1616,6 +1607,12 @@ export function mateRowSecond(input: {
   readonly automated?: MateAutomationLine | undefined;
 }): MateRowSecond {
   const { view, askLine, change, automated } = input;
+  const draftChange =
+    change?.key === "failed" ||
+    change?.key === "ready" ||
+    change?.key === "blocked" ||
+    change?.key === "newer-work" ||
+    change?.key === "accepting";
   // A row says an automated Mate at work works, its clock how long.
   const automatedRowLine = (line: MateAutomationLine, state: MateRowState) =>
     mateAutomatedLine(line, state, { saysWorking: true });
@@ -1676,8 +1673,7 @@ export function mateRowSecond(input: {
   }
   if (
     view.state === "needs" &&
-    (input.asks === true ||
-      (automated === undefined && input.change?.mine !== true && input.draftStanding === undefined))
+    (input.asks === true || (automated === undefined && change?.asks !== true && !draftChange))
   ) {
     return said("ink");
   }
@@ -1691,20 +1687,15 @@ export function mateRowSecond(input: {
   if (view.state === "paused" && view.slot.kind === "paused") {
     return { kind: "paused", until: view.slot.until };
   }
-  if (input.draftStanding !== undefined)
-    return { kind: "change", draft: true, title: input.draftStanding, mine: false };
+  if (draftChange) return { kind: "change", standing: change };
   if (automated !== undefined)
     return automated.task === null && restLine !== undefined
       ? restLine
       : automatedRowLine(automated, view.state);
-  const counted = {
-    ...((change?.count ?? 1) > 1 ? { count: change?.count ?? 1 } : {}),
-    ...(change?.says === undefined ? {} : { says: change.says }),
-  };
-  if (change?.mine === true) return { kind: "change", title: change.title, mine: true, ...counted };
+  if (change?.asks === true) return { kind: "change", standing: change };
   if (askLine?.kind === "sign-in") return { kind: "sign-in" };
   if (askLine?.kind === "draft") return { kind: "ask", pending: false };
-  if (change !== undefined) return { kind: "change", title: change.title, mine: false, ...counted };
+  if (change !== undefined) return { kind: "change", standing: change };
   if (restLine !== undefined) return restLine;
   // A result the viewer has not seen is for them: in ink, beside the unread dot.
   return said(view.state === "unread" ? "ink" : "muted");

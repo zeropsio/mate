@@ -38,7 +38,7 @@ import {
   type ProductionChip,
 } from "../SidebarProductionChip.logic";
 import {
-  changeLineWords,
+  mateLineWords,
   changesInReview,
   type MateRowAskLine,
   type MateRowReply,
@@ -787,6 +787,7 @@ export function cardSecondWords(input: {
   readonly second: MateRowSecond;
   readonly reply: MateRowReply;
   readonly askLine: MateRowAskLine;
+  readonly changePerson?: string | undefined;
   /** When a paused Mate picks up again, as the person reads a time. */
   readonly pausedUntil: (at: string) => string;
 }): { readonly text: string | undefined; readonly tone: CardMateReading["tone"] } {
@@ -833,9 +834,10 @@ export function cardSecondWords(input: {
     case "paused":
       return muted(`Paused until ${input.pausedUntil(second.until)}`);
     case "change":
-      return second.mine
-        ? { text: changeLineWords(second), tone: "ink" }
-        : muted(changeLineWords(second));
+      return {
+        text: mateLineWords(second.standing, input.changePerson),
+        tone: second.standing.key === "failed" ? "failed" : second.standing.asks ? "ink" : "muted",
+      };
     case "task":
       return second.on ? { text: second.text, tone: "ink" } : muted(second.text);
     case "ask":

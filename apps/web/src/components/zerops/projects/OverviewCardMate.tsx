@@ -24,6 +24,7 @@ import {
   matePoseOf,
   mateWaitsOnOwner,
   flowStandingLine,
+  mostUrgentStanding,
   readZeropsMembership,
   type FlowPullRequest,
 } from "@t3tools/client-runtime/zerops";
@@ -92,7 +93,6 @@ import {
   mateRowDraft,
   mateRowReading,
   mateRowSecond,
-  mateDraftLine,
   mateAutomation,
   mateRowTime,
   ownerBadge,
@@ -187,7 +187,11 @@ export function OverviewCardMate({
     clock: (at: string) => formatShortTimestamp(at, timestampFormat),
   };
   const standingRows = overviewStandingRows(flow?.changeStandings, projectId, reader);
-  const draftStanding = mateDraftLine(standingRows);
+  const standing = mostUrgentStanding(
+    flow?.changeStandings?.filter((change) => change.mateProjectId === projectId) ?? [],
+    quiet,
+  );
+  const changePerson = standing?.key === "waits-for-person" ? person(standing.userId) : undefined;
   const deletion = mateDeletionOfProject(candidate.project);
   const deleting = mateGoing(deletion);
   const pose = matePoseOf(candidate, nowMs, deleting ? "deleting" : "up");
@@ -323,16 +327,7 @@ export function OverviewCardMate({
       kind: activity?.kind,
     }),
     asks,
-    draftStanding: card ? undefined : draftStanding,
-    change:
-      change === undefined
-        ? undefined
-        : {
-            title: change.title,
-            mine: row?.tone === "asks",
-            ...(inReview > 1 ? { count: inReview } : {}),
-            ...(says === undefined ? {} : { says }),
-          },
+    change: standing,
     automated,
   });
   // Its time: a free automated Mate's, when its last task ended (`mateRowTime`).
@@ -363,6 +358,7 @@ export function OverviewCardMate({
               second,
               reply: view.reply,
               askLine,
+              changePerson,
               pausedUntil: (at) => formatUpcomingTimestamp(at, timestampFormat),
             }),
         });
@@ -479,25 +475,21 @@ export function OverviewCardMate({
     // the change and its Review, once on the page. What only it can answer (a plan, a question,
     // a Start) keeps its buttons.
     const answers = reading.lift?.kind === "review" ? null : write;
-    const standing = view.coming === undefined && !deleting && !outsideHq;
+    const doorsAvailable = view.coming === undefined && !deleting && !outsideHq;
     return (
       <MateCard
         actions={answers ?? containerActions}
         changes={
-          quiet || !standing
+          !doorsAvailable || marked || review === undefined
             ? undefined
-            : draftStanding !== undefined && review?.tone !== "asks"
-              ? { count: 1, mine: false, says: draftStanding }
-              : review === undefined || marked
-                ? undefined
-                : {
-                    count: Math.max(1, inReview),
-                    mine: review.tone === "asks",
-                    ...(says === undefined ? {} : { says }),
-                  }
+            : {
+                count: Math.max(1, inReview),
+                mine: review.tone === "asks",
+                ...(says === undefined ? {} : { says }),
+              }
         }
         doors={
-          standing ? (
+          doorsAvailable ? (
             <PlaceDoors
               look="card"
               name={name}
@@ -515,7 +507,9 @@ export function OverviewCardMate({
         mark={mark}
         name={name}
         onOpen={onOpen}
+        person={person}
         reading={answers === null ? { ...reading, lift: undefined } : reading}
+        standing={containerLine == null && second.kind === "change" ? second.standing : undefined}
         time={stamp}
       />
     );

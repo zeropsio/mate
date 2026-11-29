@@ -12,7 +12,7 @@
  * review done properly, if its even needed on top of some state indicator, given the review
  * requests are in the section below"; "dont think the mate card needs the top right arrow".
  */
-import type { MateLineStanding } from "@t3tools/client-runtime/zerops";
+import { mateDot, type MateLineStanding } from "@t3tools/client-runtime/zerops";
 import { GitPullRequestIcon, PlusIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
@@ -20,6 +20,7 @@ import { Button } from "~/components/ui/button";
 import { cn } from "~/lib/utils";
 
 import { drawn } from "../projects/flowSteps";
+import { mateLineWords } from "../SidebarMateRow.logic";
 import { FaceCard, FaceCardLine, FaceCards } from "./FaceCard";
 import type { MateRowProps } from "./MateRow";
 
@@ -43,41 +44,6 @@ interface MateCardChanges {
 /** How a card says its changes wait: the page's list names them. */
 function changesWaitLine(count: number): string {
   return count === 1 ? "1 change to review" : `${count} changes to review`;
-}
-
-function mateLineWords(
-  standing: MateLineStanding,
-  person: ((userId: string) => string | undefined) | undefined,
-): { readonly text: string; readonly tone?: "failed" | "attention" } {
-  switch (standing.key) {
-    case "failed":
-      return { text: "Did not pass on the Preview", tone: "failed" };
-    case "ready":
-      return { text: standing.count === 1 ? "Draft ready" : `${standing.count} drafts` };
-    case "mergeable":
-      return {
-        text: standing.count === 1 ? "Ready to merge" : `${standing.count} changes ready to merge`,
-        tone: "attention",
-      };
-    case "conflict":
-      return { text: "Conflicts with main", tone: "attention" };
-    case "blocked":
-      return { text: "Draft blocked" };
-    case "newer-work":
-      return { text: "New version ready" };
-    case "accepting":
-      return { text: "On its way to the Preview" };
-    case "merging":
-      return { text: "Merging" };
-    case "waits-for-person":
-      return { text: `Waits for ${person?.(standing.userId) ?? "a merger"}` };
-    case "waits-for-merge":
-      return { text: "Waits for a merger" };
-    case "waits-for-checks":
-      return { text: "Waits for GitHub’s checks" };
-    case "waits-for-github-review":
-      return { text: "Waits for a review on GitHub" };
-  }
 }
 
 /**
@@ -106,7 +72,7 @@ export function MateCard({
   readonly person?: ((userId: string) => string | undefined) | undefined;
 }) {
   const footed = drawn(doors) || drawn(actions);
-  const summary = standing === undefined ? undefined : mateLineWords(standing, person);
+  const tone = mateDot(standing, false);
   return (
     <li className="grid">
       <FaceCard
@@ -135,9 +101,16 @@ export function MateCard({
           </span>
         }
       >
-        {summary !== undefined ? (
-          <FaceCardLine data-zerops-surface="card-mate-changes" lines={2} tone={summary.tone}>
-            {summary.text}
+        {standing !== undefined ? (
+          <FaceCardLine
+            data-zerops-surface="card-mate-changes"
+            lines={2}
+            tone={tone === "unread" ? undefined : tone}
+          >
+            {mateLineWords(
+              standing,
+              standing.key === "waits-for-person" ? person?.(standing.userId) : undefined,
+            )}
           </FaceCardLine>
         ) : changes === undefined ? (
           // Cut after two lines, its whole is the card's press away: its conversation.
