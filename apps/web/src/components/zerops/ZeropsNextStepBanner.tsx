@@ -47,6 +47,8 @@ import type { ScopedThreadRef } from "@t3tools/contracts";
 import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
 import { useNavigate } from "@tanstack/react-router";
 import { CircleCheckIcon, XIcon } from "lucide-react";
+
+import { changeCardId, useAskCardsOnScreen } from "../ask/askReveal";
 import {
   useCallback,
   useEffect,
@@ -629,7 +631,22 @@ export function useZeropsNextStepStrip(
     !pending.working
       ? mergeFarewell(lastStrip, changeActIn(lastActs, lastStrip.target.groupId, lastStrip.target))
       : null;
-  const strip = farewell !== null && dismissed !== composerStripKey(farewell) ? farewell : live;
+  const told = farewell !== null && dismissed !== composerStripKey(farewell) ? farewell : live;
+  // Every change it lists stands as its box in view in the conversation: that box is where it is
+  // reviewed, and the strip gives way to it, as an ask's dock does to its card. A change on its
+  // way (merging, its Mate fixing it, its farewell) stays said here.
+  const listedIds = useMemo(
+    () =>
+      live === null
+        ? []
+        : (live.lines ?? []).length > 0
+          ? (live.lines ?? []).map((line) => changeCardId(line.target))
+          : [changeCardId(live.target)],
+    [live],
+  );
+  const boxesInView = useAskCardsOnScreen(listedIds);
+  const strip =
+    boxesInView && told !== null && told === live && told.act === undefined ? null : told;
   const leavingSoon = strip === farewell && farewell?.act?.kind !== "merging";
   const [leaving, setLeaving] = useState(false);
   if (!leavingSoon && leaving) setLeaving(false);

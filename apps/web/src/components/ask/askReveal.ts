@@ -104,6 +104,25 @@ export function useAskCardOnScreen(askId: string | null): boolean {
   return useOnScreen((state) => askId !== null && state.cards[askId] === true);
 }
 
+/** Whether every one of these cards is in view in the conversation; false for none. */
+export function useAskCardsOnScreen(askIds: ReadonlyArray<string>): boolean {
+  return useOnScreen(
+    (state) => askIds.length > 0 && askIds.every((askId) => state.cards[askId] === true),
+  );
+}
+
+/**
+ * A change's box in the conversation, as what reads whether it is in view names it: the strip
+ * above the composer gives way to it, as an ask's dock does to its card.
+ */
+export function changeCardId(change: {
+  readonly groupId: string;
+  readonly repository: string;
+  readonly number: number;
+}): string {
+  return `change:${change.groupId}/${change.repository}#${String(change.number)}`;
+}
+
 /**
  * The card's side: a ref that says whether at least half of the card is in view. A card just
  * drawn counts as in view until it is measured, so the dock never shows and goes at once.

@@ -55,6 +55,7 @@ import { cn } from "~/lib/utils";
 import type { TimestampFormat } from "@t3tools/contracts/settings";
 import { NoteLine, WrongWords } from "./ConversationRows";
 import { LineMark } from "./LineMark";
+import { changeCardId, useReportAskOnScreen } from "../ask/askReveal";
 import { TEXT_EDGE_OUT } from "./runTray";
 
 type MateOfRun = ResultFacts["mate"];
@@ -174,6 +175,12 @@ function ResultBox({
   const openReview = useOpenReview();
   const previewUrl = useLinkDestination(preview?.url ?? undefined).href ?? null;
   const { action, tryIt, change } = row;
+  // In view, a change's box is where it is reviewed: the strip above the composer gives way.
+  const inView = useReportAskOnScreen(
+    action?.kind === "review" && action.target.kind === "change"
+      ? changeCardId(action.target)
+      : `box:${row.key}`,
+  );
   const sub =
     change === undefined
       ? row.words
@@ -181,7 +188,7 @@ function ResultBox({
           .filter((part) => part != null)
           .join(" · ");
   return (
-    <Card data-result-box={row.mark} variant="flat">
+    <Card data-result-box={row.mark} ref={inView} variant="flat">
       <div
         className={cn(
           "flex min-w-0 flex-wrap items-center gap-x-3.5 gap-y-3 py-3",

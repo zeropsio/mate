@@ -341,9 +341,9 @@ function EventShell({
 }
 
 /**
- * How a production release ended, said into the conversation as a centred grey line, as a day's
- * seam is: nobody here did it, and the Mate's next words follow from it. One line at one height,
- * so it moves nothing as it arrives.
+ * How a production release ended, said into the conversation between two rules, as a day's seam
+ * is: nobody here did it, and the Mate's next words follow from it. One line at one height, so it
+ * moves nothing as it arrives.
  */
 function ReleaseEndedLine({
   event,
@@ -355,36 +355,39 @@ function ReleaseEndedLine({
   readonly timestampFormat: TimestampFormat;
 }) {
   const tag = (name: string) => <Text variant="code">{name}</Text>;
+  const live = event.outcome === "live";
   return (
-    <Text
-      className="flex min-w-0 items-center justify-center gap-1.5"
-      render={<div />}
-      variant="remark"
+    // A release is a break in the conversation, as a day is: a rule across the column, its words
+    // and its mark in it.
+    <Separator
+      aria-label={live ? `${event.tag} is live` : `Release ${event.tag} didn't go live`}
       data-conversation-event="release"
       data-release-outcome={event.outcome}
     >
-      {event.outcome === "live" ? (
-        <LineMark>
-          <RocketIcon className="text-status-ok" />
-        </LineMark>
-      ) : (
-        <NoteMark />
-      )}
       <Tooltip>
-        <TooltipTrigger render={<span className="min-w-0 truncate" />}>
-          {event.outcome === "live" ? (
-            <>{tag(event.tag)} is live</>
+        <TooltipTrigger render={<span className="flex min-w-0 items-center gap-1.5" />}>
+          {live ? (
+            <LineMark>
+              <RocketIcon className="text-status-ok" />
+            </LineMark>
           ) : (
-            <>
-              Release {tag(event.tag)} didn't go live
-              {event.cause === undefined ? null : `: ${event.cause}`}
-              {event.stillRuns === undefined ? null : <> · {tag(event.stillRuns)} still runs</>}
-            </>
+            <NoteMark />
           )}
+          <span className="min-w-0 truncate">
+            {live ? (
+              <>{tag(event.tag)} is live</>
+            ) : (
+              <>
+                Release {tag(event.tag)} didn't go live
+                {event.cause === undefined ? null : `: ${event.cause}`}
+                {event.stillRuns === undefined ? null : <> · {tag(event.stillRuns)} still runs</>}
+              </>
+            )}
+          </span>
         </TooltipTrigger>
         <TooltipPopup side="top">{formatChatTimestampTooltip(at, timestampFormat)}</TooltipPopup>
       </Tooltip>
-    </Text>
+    </Separator>
   );
 }
 

@@ -56,6 +56,12 @@
  * `index.html`, and no route imports this module.
  */
 import {
+  createMemoryHistory,
+  createRootRoute,
+  createRouter,
+  RouterProvider,
+} from "@tanstack/react-router";
+import {
   StrictMode,
   useCallback,
   useEffect,
@@ -2414,13 +2420,20 @@ function Standins({ children }: { readonly children: ReactNode }) {
 
 rememberLeftMidRead(`${ENVIRONMENT}:live-0`);
 
+// The timeline reads the address (a task's card to show): it needs a router; nothing here
+// navigates.
+const router = createRouter({
+  routeTree: createRootRoute({ component: Harness }),
+  history: createMemoryHistory({ initialEntries: ["/"] }),
+});
+
 const host = document.getElementById("design");
 if (host) {
   createRoot(host).render(
     <StrictMode>
       <Standins>
         <HandedOperationCardContext value={handedOperationCard}>
-          <Harness />
+          <RouterProvider router={router} />
         </HandedOperationCardContext>
       </Standins>
     </StrictMode>,
