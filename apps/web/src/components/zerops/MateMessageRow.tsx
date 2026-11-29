@@ -127,21 +127,28 @@ function NoticeMessageRow({
   );
   const title = useAtomValue(titleAtom);
   const [open, setOpen] = useState(false);
-  // HQ's notice opens the Mate's next turn as a grey line with the one mark of bad news: what
-  // happened and what the Mate does about it, the words HQ told the Mate folded under that line.
+  const conflict = "conflict" in item.about ? item.about.conflict : undefined;
+  const files = conflict?.paths.join(", ") ?? "";
+  const meta =
+    conflict === undefined
+      ? noticePersonSentence(mateName)
+      : `${files === "" || open ? "" : `${files} · `}${mateName} was asked to merge main into it.`;
+  // The notice opens the Mate's next turn with its heading and the work HQ asked it to do.
+  // The notice's full words fold under that line.
   return (
     <SpeakerTurn
       face={<NoteMark />}
-      meta={
-        "conflict" in item.about
-          ? `${mateName} was asked to merge main into it.`
-          : noticePersonSentence(mateName)
-      }
+      meta={meta}
       name={mateMessageNoticeHeading(item.about, title)}
       quiet
       surface="mate-message"
       toggle={{ open, onToggle: () => setOpen((shown) => !shown) }}
     >
+      {files === "" ? null : (
+        <Text className="mb-1.5 wrap-anywhere" render={<p />} variant="code">
+          {files}
+        </Text>
+      )}
       <ChatMarkdown
         cwd={markdownCwd}
         skills={skills}
