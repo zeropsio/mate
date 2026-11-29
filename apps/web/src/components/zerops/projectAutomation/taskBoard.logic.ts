@@ -1,10 +1,11 @@
 /**
- * An application's Board, in words: its tasks in five lanes. For you holds tasks that ask a person
- * or whose need ended without its work. In progress holds work a pool Mate has or a person took.
- * In review holds work with a change waiting. Queued is by place, then the tasks that wait for
- * others, saying for which. Done holds ended tasks. Each row says where the task came from, who
- * has it, its state (`taskStatus`), how long it worked and what it cost, and where it opens.
- * The Board also shows the pool and the organization's spend this month against its budget.
+ * An application's Board, in words. One box holds what waits on the reader (`boardBox`): its Mates'
+ * questions, the changes that ask them, and the next release. Under it the lanes: In progress, Up
+ * for review, Queued (by place, then the tasks that wait for others), then what ended — On main,
+ * Live or Merged, and Done. A task and the change it became are one row. Every row says one line
+ * under its title (`rowLine`, `changeLine`): who, its change's number, and where it stands. The
+ * Board's head names its automated Mates, which are free, and the organization's spend this month
+ * against its budget (`crewLine`).
  */
 import { DEFAULT_HOSTED_APP_URL } from "@t3tools/shared/connectAuth";
 import { changeRoutePath } from "@t3tools/shared/hqChanges";
@@ -81,18 +82,18 @@ export type Lane =
   | "done";
 
 /**
- * The lanes in the order the Board draws them: what waits for the reader first, then what is under
- * way and what waits for their review, then what is next in line, then what ended: merged and
- * waiting for production (`main`, whose head offers the next release), live in production, merged
- * where the application has no production Mate delivers to (`final`: the merge is the last step
- * Mate confirms, so an application shows Live or Merged as its last lane, never both), or any other
- * way (Done, a merged task whose production says nothing more among them). The merged, live and
- * final lanes take their names from the words their statuses say.
+ * The lanes in the order the Board draws them: what waits for the reader first (its box, never a
+ * lane of its own), then what is under way and what is up for review, then what is next in line,
+ * then what ended: merged and waiting for production (`main`), live in production, merged where the
+ * application has no production Mate delivers to (`final`: the merge is the last step Mate
+ * confirms, so an application shows Live or Merged as its last lane, never both), or any other way
+ * (Done, a merged task whose production says nothing more among them). Each lane takes its name
+ * from the words its statuses say.
  */
 export const LANES: ReadonlyArray<{ readonly id: Lane; readonly name: string }> = [
-  { id: "waiting", name: "For you" },
+  { id: "waiting", name: TASK_STATUS_WORDS.waiting },
   { id: "progress", name: "In progress" },
-  { id: "review", name: "In review" },
+  { id: "review", name: TASK_STATUS_WORDS.review },
   { id: "queued", name: "Queued" },
   { id: "main", name: TASK_STATUS_WORDS.unreleased },
   { id: "live", name: TASK_STATUS_WORDS.live },
@@ -215,6 +216,11 @@ export interface BoardRow {
    * empty where not known.
    */
   readonly time: string;
+  /**
+   * Its row's end while no press is due: how long it has been queued or held, or since it ended,
+   * short ("4m", "3h", "2d"); empty where not known.
+   */
+  readonly age: string;
   /** How long its pool Mate reports it worked ("9m"), which is not how long it has had it; `null`: none. */
   readonly worked: string | null;
   readonly cost: string;
@@ -227,6 +233,8 @@ export interface BoardRow {
   readonly briefQueued: boolean;
   /** HQ's identities of the task's linked changes, including where its door links to GitHub. */
   readonly changeKeys?: ReadonlyArray<string> | undefined;
+  /** Merged and waiting for production, its changes run on the stage, as HQ's positions say. */
+  readonly onStage?: boolean | undefined;
   /** Its pull request on GitHub, else its change in Mate; `null` where it made none. */
   readonly change: {
     readonly label: string;
@@ -381,6 +389,8 @@ export interface BoardContext {
    * none given: merged, claiming nothing about production.
    */
   readonly released?: (task: HqAppTask) => ReleaseStanding | undefined;
+  /** Whether every change of a merged task runs on the stage (`useStageStanding`). */
+  readonly onStage?: (task: HqAppTask) => boolean;
   /** Whether HQ holds a Mate, by its project, on its open change (`heldOnItsChange`). */
   readonly held?: (projectId: string) => boolean;
   /** The reader's Zerops user id: a task they put or took says "you". */
@@ -578,6 +588,7 @@ export function boardOf(
           : // How long its holder has had it, on the history's clock: since a person took it, or
             // since HQ handed it to a pool Mate.
             shortAge((holder?.kind === "person" ? task.takenAt : task.startedAt) ?? null, nowMs);
+    const age = isEndedLane(lane) ? shortAge(task.endedAt, nowMs) : time;
     const holderName = holder?.kind === "person" ? holder.mate : (holder?.name ?? null);
     const carried = context.takenConversation?.(task.id);
     // Done with its change open: a Mate HQ holds waits for it while navigation still names it.
@@ -604,6 +615,7 @@ export function boardOf(
       asks: lane === "waiting" && broken.length === 0 ? askedOf(task, context) : null,
       who: whoWords(holderName, time),
       time: time === "—" ? "" : time,
+      age: age === "—" ? "" : age,
       // A pool Mate's own count of the minutes it worked, which its panel says as such.
       worked: holder?.kind === "pool" && workedMs != null ? workedWords(workedMs) : null,
       // Nothing spent while queued; a person's own Mate spends their subscription, never the
@@ -616,6 +628,7 @@ export function boardOf(
       briefQueued: nextOnItsMate(task),
       change,
       ...(changeKeys.length === 0 ? {} : { changeKeys }),
+      ...(lane === "main" && context.onStage?.(task) === true ? { onStage: true } : {}),
       why: task.state === "failed" || task.state === "stopped" ? task.detail : null,
       // A task whose need broke asks nothing: it waits on its putter to drop the need or stop it.
       question: lane === "waiting" && broken.length === 0 ? task.detail : null,
@@ -648,36 +661,78 @@ export function boardOf(
   };
 }
 
+/** A change on the Board: HQ's standing of it, and the task it became where the Board holds it. */
+export interface BoardChangeItem {
+  readonly kind: "change";
+  readonly key: string;
+  readonly change: BoardChangeRow;
+  readonly task: BoardRow | null;
+}
+
+/** One row of a lane: a task, or a change with the task it became. */
+export type BoardItem =
+  | { readonly kind: "task"; readonly key: string; readonly row: BoardRow }
+  | BoardChangeItem;
+
+const taskItem = (row: BoardRow): BoardItem => ({ kind: "task", key: row.id, row });
+
+/** What On main says under its heading: what its rows have in common. */
+export const MAIN_LANE_NOTE = "Merged, not released yet.";
+
 /**
- * The Board's rows by lane, with changes above tasks. A listed change represents its review task.
- * An ended lane shows its latest few (`Board.shown`) until the reader opens it (`opened`). While
- * the Board reads, each lane holds the rows navigation says will land, and the merged lane is
- * unnamed: which of On main, Live or Merged its tasks stand in is HQ's positions answer.
+ * The task a change became, among the tasks still open: the one HQ names on the change, else the
+ * one that names the change among its own.
+ */
+function taskOfChange(change: BoardChangeRow, open: ReadonlyArray<BoardRow>): BoardRow | null {
+  const id = change.pull.task?.id;
+  const key = lineChangeKey(change.pull);
+  return (
+    open.find((row) => row.id === id) ??
+    open.find((row) => row.changeKeys?.includes(key) === true) ??
+    null
+  );
+}
+
+/**
+ * The Board as its page draws it. The box (`box`): its Mates' questions and needs that broke, then
+ * the changes that ask the reader. Then the lanes, each with its rows: a change and the task it
+ * became one row, the task leaving the lane it stood in; Up for review the changes open that ask
+ * nobody first. An ended lane shows its latest few (`Board.shown`) until the reader opens it
+ * (`opened`); Live and Merged count the ones that merged this week. While the Board reads, the box
+ * and each lane hold the rows navigation says will land, and the merged lane is unnamed: which of
+ * On main, Live or Merged its tasks stand in is HQ's positions answer.
  */
 export function boardLanes(
   read: BoardView["read"],
   sections: Pick<BoardChangeOverview, "waiting" | "inReview"> | undefined,
   opened: ReadonlySet<Lane>,
 ) {
-  const waiting = sections?.waiting ?? [];
-  const review = sections?.inReview ?? [];
-  const changesByLane: Partial<Record<Lane, ReadonlyArray<BoardChangeRow>>> = { waiting, review };
-  const keys = new Set([...waiting, ...review].map(({ pull }) => lineChangeKey(pull)));
-  return LANES.flatMap((lane) => {
-    const changes = changesByLane[lane.id] ?? [];
-    const tasks = read.state === "known" ? read.board.lanes[lane.id] : [];
-    const listed =
-      lane.id === "review" && keys.size > 0
-        ? tasks.filter((row) => !row.changeKeys?.some((key) => keys.has(key)))
-        : tasks;
-    const count = changes.length + listed.length;
+  const lanes = read.state === "known" ? read.board.lanes : undefined;
+  const open = lanes === undefined ? [] : [...lanes.progress, ...lanes.review];
+  const absorbed = new Set<string>();
+  const changeItem = (change: BoardChangeRow): BoardChangeItem => {
+    const task = taskOfChange(change, open);
+    if (task !== null) absorbed.add(task.id);
+    return { kind: "change", key: lineChangeKey(change.pull), change, task };
+  };
+  const asks = (sections?.waiting ?? []).map(changeItem);
+  const review = (sections?.inReview ?? []).map(changeItem);
+  const box = {
+    items: [...(lanes?.waiting ?? []).map(taskItem), ...asks],
+    placeholders: read.state === "reading" ? read.predicted.waiting : 0,
+  };
+  const listed = LANES.flatMap((lane) => {
+    if (lane.id === "waiting") return [];
+    const tasks = (lanes?.[lane.id] ?? []).filter((row) => !absorbed.has(row.id));
+    const items = lane.id === "review" ? [...review, ...tasks.map(taskItem)] : tasks.map(taskItem);
     const placeholders = read.state === "reading" ? read.predicted[lane.id] : 0;
-    if (count === 0 && placeholders === 0) return [];
+    if (items.length === 0 && placeholders === 0) return [];
     const fold =
       read.state === "known" && isEndedLane(lane.id)
         ? read.board.shown[lane.id as keyof Board["shown"]]
         : null;
-    const more = fold !== null && listed.length > fold;
+    const more = fold !== null && items.length > fold;
+    const weekly = lane.id === "live" || lane.id === "final";
     const predictedMore =
       read.state !== "reading"
         ? undefined
@@ -691,23 +746,31 @@ export function boardLanes(
     return [
       {
         ...lane,
-        attention: lane.id === "waiting",
         named: !(read.state === "reading" && lane.id === "main"),
-        changes,
-        tasks: more && !opened.has(lane.id) ? listed.slice(0, fold) : listed,
-        count,
+        // Live and Merged say how many merged this week while they hold earlier ones too.
+        count:
+          weekly && more && fold !== null
+            ? `${String(fold)} this week`
+            : items.length === 0
+              ? undefined
+              : String(items.length),
+        note: lane.id === "main" ? MAIN_LANE_NOTE : null,
+        items: more && !opened.has(lane.id) ? items.slice(0, fold) : items,
+        earlier: more && fold !== null ? items.length - fold : 0,
+        weekly,
         placeholders,
         more,
         pendingMore: predictedMore === true,
       },
     ];
   });
+  return { box, lanes: listed };
 }
 
 /**
- * How many of the application's tasks wait for the reader, as every *Board* door counts them: the
- * ones in For you (`live` as `boardOf` reads it). A
- * queued task waits for a Mate, not a person: the door never counts it.
+ * How many tasks of the application wait for the reader to answer, as the *Board* door counts them:
+ * the box's questions (`live` as `boardOf` reads it). A queued task waits for a Mate, not a person:
+ * the door never counts it.
  */
 export function boardWaitingCount(
   tasks: ReadonlyArray<HqAppTask>,
@@ -720,70 +783,6 @@ export function boardWaitingCount(
   return count;
 }
 
-/** How many rows the project page's Board shows: the ones that need the reader first. */
-export const COMPACT_SHOWN = 6;
-
-/** The lanes the project page's Board shows rows of, in its order. */
-const COMPACT_LANES: ReadonlyArray<Lane> = ["waiting", "review"];
-
-/**
- * The rows the project page's Board shows: what waits for the reader, then what waits for their
- * review, at most {@link COMPACT_SHOWN}; the rest are on the Board's page, its totals beside its way
- * there (`boardTotals`).
- */
-export function compactRows(board: Board): ReadonlyArray<BoardRow> {
-  return COMPACT_LANES.flatMap((lane) => board.lanes[lane]).slice(0, COMPACT_SHOWN);
-}
-
-/**
- * The project page's Board, read: the rows it shows (`compactRows`); what it says where it shows
- * none — that the Board holds no task yet, or that none of its tasks waits on the reader; and the
- * rest of the Board's totals beside the way to its page (`boardTotals`), none while it holds no
- * task. The way to the Board's page always ends it: its sources and its history are there.
- */
-export function compactBoard(board: Board): {
-  readonly rows: ReadonlyArray<BoardRow>;
-  readonly quiet: "no-tasks" | "nothing-waits" | null;
-  readonly totals: string | null;
-} {
-  const rows = compactRows(board);
-  if (LANES.every((lane) => board.lanes[lane.id].length === 0))
-    return { rows, quiet: "no-tasks", totals: null };
-  return { rows, quiet: rows.length === 0 ? "nothing-waits" : null, totals: boardTotals(board) };
-}
-
-/** How many of the Board's tasks are open, every lane's but Done's: the count beside its page's title. */
-export function openCount(board: Board): number {
-  return LANES.reduce(
-    (count, lane) => (isEndedLane(lane.id) ? count : count + board.lanes[lane.id].length),
-    0,
-  );
-}
-
-/** How many rows the project page's Board will show while the Board reads (`compactRows`). */
-export function compactPredicted(predicted: PredictedBoard): number {
-  return Math.min(
-    COMPACT_SHOWN,
-    COMPACT_LANES.reduce((count, lane) => count + predicted[lane], 0),
-  );
-}
-
-/**
- * The rest of the Board in one line, beside its way there on the project page: what is under way,
- * queued and done — "3 in progress · 3 queued · 3 done" — or how many tasks it holds where none is.
- */
-export function boardTotals(board: Board): string {
-  const { progress, queued, done } = board.lanes;
-  const parts = [
-    ...(progress.length > 0 ? [`${String(progress.length)} in progress`] : []),
-    ...(queued.length > 0 ? [`${String(queued.length)} queued`] : []),
-    ...(done.length > 0 ? [`${String(done.length)} done`] : []),
-  ];
-  if (parts.length > 0) return parts.join(" · ");
-  const all = LANES.reduce((count, lane) => count + board.lanes[lane.id].length, 0);
-  return counted(all, "task", "tasks");
-}
-
 /** A task's own mark, where no face carries its state. */
 export type TaskGlyph =
   | "queued"
@@ -793,7 +792,8 @@ export type TaskGlyph =
   | "done"
   | "failed"
   | "stopped"
-  | "closed";
+  | "closed"
+  | "release";
 
 /**
  * What leads a row: the Mate that has it, wearing the task's state — at work, asking, or at rest —
@@ -898,92 +898,144 @@ export function refLead(
   return { kind: "glyph", glyph: "queued" };
 }
 
-/** One part of a row's line under its title: words, where the task came from, or its change. */
-export type MetaPart =
-  | { readonly kind: "words"; readonly words: string }
-  | { readonly kind: "origin" }
-  | { readonly kind: "change" };
-
-/** A row's line under its title: its parts, said one after another, and the ink they are in. */
-export interface RowMeta {
-  readonly tone: "attention" | "failed" | null;
-  readonly parts: ReadonlyArray<MetaPart>;
+/**
+ * One part of a row's line under its title, said one after another with " · " between them; a part
+ * that carries a state that needs the reader wears its ink.
+ */
+export interface LinePart {
+  readonly text: string;
+  readonly tone?: "attention" | "failed" | undefined;
 }
 
-const words = (said: string): MetaPart => ({ kind: "words", words: said });
+const parts = (...said: ReadonlyArray<string | null | undefined>): Array<LinePart> =>
+  said.flatMap((text) => (text === null || text === undefined || text === "" ? [] : [{ text }]));
+
+/** "Taken by you" says "you"; a line that starts with it says "You". */
+const capital = (said: string): string => said.charAt(0).toUpperCase() + said.slice(1);
+
+/** "2nd", "3rd", "11th", "21st". */
+function ordinal(place: number): string {
+  const tens = place % 100;
+  const suffix = tens >= 11 && tens <= 13 ? "th" : (["th", "st", "nd", "rd"][place % 10] ?? "th");
+  return `${String(place)}${suffix}`;
+}
+
+/** Where a queued task stands in line: next, else its place. */
+const inLine = (place: number): string =>
+  place === 1 ? "Next in line" : `${ordinal(place)} in line`;
+
+/** Where a queued task came from: who put it on the Board, else its source ("from acme/web#31"). */
+function fromWords(origin: BoardOrigin): string | null {
+  if (origin.putBy !== null) return `put on the Board by ${origin.putBy}`;
+  return origin.words === "" ? null : `from ${origin.words}`;
+}
+
+/** A cost worth saying: a pool Mate's report, never "—". */
+const spent = (cost: string): string | null => (cost === "" || cost === "—" ? null : cost);
 
 /**
- * The line under a row's title. Where it matters, one thing in place of the rest: the reader's
- * write under way or refused; a need that broke; what its Mate asks (`asker`, its name); what it
- * waits for; why it failed or stopped; that it waits for review and its change, where no lane's
- * heading says it waits (`inLane`), else its change, who has it and its cost. Else where it came
- * from, its state, who has it and for how long, and its cost — an ended task saying how it ended
- * first.
+ * Who a row names first: the person who took it ("You" for the reader), else the pool Mate that
+ * has it (`mate`, its face's name), else what HQ named it.
  */
-export function rowMeta(
+function rowWho(row: BoardRow, mate: string | null): string | null {
+  if (row.holder?.kind === "person") return capital(row.holder.name);
+  return mate ?? row.holder?.name ?? null;
+}
+
+/**
+ * The line under a task's title, by the lane it stands in. Where it matters, one thing in place of
+ * the rest: the reader's write under way or refused, a need that broke, what its Mate asks. Else
+ * who and where it stands: a pool Mate on it and what it spent so far, or who took it into which
+ * Mate; its place in line and where it came from, or what it waits for; who, its change and — on
+ * main — whether the stage runs it; how it ended. The lane's heading says the rest.
+ */
+export function rowLine(
   row: BoardRow,
   press: RowPress,
-  asker: string | null,
-  /** The row stands under its lane's heading, which says what its state's words would. */
-  inLane: boolean,
-): RowMeta {
-  if (press.kind === "refused") return { tone: "failed", parts: [words(press.words)] };
-  if (press.kind === "working") return { tone: null, parts: [words(press.words ?? "…")] };
-  if (row.broken.length > 0) return { tone: "attention", parts: [words(brokenWords(row.broken))] };
-  if (row.lane === "waiting") {
-    const mate = asker ?? "Its Mate";
-    const whom = row.asks === null || row.asks === "you" ? "" : ` ${row.asks}`;
-    return {
-      tone: "attention",
-      parts: [
-        words(
-          row.question === null
-            ? `${mate} asks ${row.asks ?? "you"}`
-            : `${mate} asks${whom}: ${row.question}`,
-        ),
-      ],
-    };
-  }
-  if (row.status === "held") {
-    const waiting = row.needs.filter((need) => need.state === "waiting");
-    const [first] = waiting;
-    return {
-      tone: null,
-      parts: [
-        words(
+  /** The name of the Mate that has it (its face's). */
+  mate: string | null,
+): ReadonlyArray<LinePart> {
+  if (press.kind === "refused") return [{ text: press.words, tone: "failed" }];
+  if (press.kind === "working") return parts(press.words ?? "…");
+  if (row.broken.length > 0) return [{ text: brokenWords(row.broken), tone: "attention" }];
+  const who = rowWho(row, mate);
+  const change = row.change?.label ?? null;
+  switch (row.lane) {
+    case "waiting": {
+      const asker = mate ?? "Its Mate";
+      const whom = row.asks === null || row.asks === "you" ? "" : ` ${row.asks}`;
+      return parts(
+        row.question === null
+          ? `${asker} asks ${row.asks ?? "you"}`
+          : `${asker} asks${whom}: ${row.question}`,
+      );
+    }
+    case "progress": {
+      if (row.holder?.kind === "person") {
+        const into = row.holder.mate;
+        return parts(
+          `Taken by ${row.holder.name}`,
+          into === null ? null : row.briefQueued ? `${into} starts it next` : into,
+        );
+      }
+      const name = who ?? "Its Mate";
+      const doing =
+        row.status === "starting"
+          ? `${name} is starting`
+          : row.status === "stopping"
+            ? `${name} is stopping`
+            : `${name} is on it`;
+      const cost = spent(row.cost);
+      return parts(doing, cost === null ? null : `${cost} so far`);
+    }
+    case "queued": {
+      if (row.status === "held") {
+        const waiting = row.needs.filter((need) => need.state === "waiting");
+        const [first] = waiting;
+        return parts(
           first === undefined
             ? TASK_STATUS_WORDS.held
-            : `Waits for ${quoted(first.title)}${waiting.length > 1 ? ` and ${String(waiting.length - 1)} more` : ""}`,
-        ),
-      ],
-    };
+            : `After ${quoted(first.title)}${waiting.length > 1 ? ` and ${String(waiting.length - 1)} more` : ""}`,
+        );
+      }
+      return parts(row.position === null ? null : inLine(row.position), fromWords(row.origin));
+    }
+    case "review":
+    case "live":
+    case "final":
+      return parts(who, change);
+    case "main":
+      return parts(who, change, row.onStage === true ? "On stage" : null);
+    case "done":
+      if (row.status === "failed")
+        return [
+          ...parts(who),
+          {
+            text: row.why === null ? TASK_STATUS_WORDS.failed : `Failed: ${row.why}`,
+            tone: "failed",
+          },
+        ];
+      if (row.status === "stopped")
+        return parts(who, row.why === null ? TASK_STATUS_WORDS.stopped : `Stopped: ${row.why}`);
+      if (row.status === "done") return parts(who, spent(row.cost));
+      // Closed unmerged, or merged with nothing more said of production: its change and how.
+      return parts(who, change, TASK_STATUS_WORDS[row.status]);
   }
-  if (row.status === "failed")
-    return {
-      tone: "failed",
-      parts: [words(row.why === null ? TASK_STATUS_WORDS.failed : `Failed: ${row.why}`)],
-    };
-  if (row.status === "stopped" && row.why !== null)
-    return { tone: null, parts: [words(`Stopped: ${row.why}`)] };
-  const said = (text: string | null): ReadonlyArray<MetaPart> =>
-    text === null || text === "" ? [] : [words(text)];
-  const change: ReadonlyArray<MetaPart> = row.change === null ? [] : [{ kind: "change" }];
-  if (row.lane === "review" || row.lane === "main" || row.lane === "live" || row.lane === "final")
-    return {
-      tone: null,
-      parts: inLane
-        ? [...change, ...said(row.who), ...said(row.cost)]
-        : [words(LANE_NAME[row.lane]), ...change],
-    };
-  if (row.lane === "done")
-    return {
-      tone: null,
-      parts: [...said(row.state), ...change, ...said(row.who), ...said(row.cost)],
-    };
-  return {
-    tone: null,
-    parts: [{ kind: "origin" }, ...said(row.state), ...said(row.who), ...said(row.cost)],
-  };
+}
+
+/**
+ * The line under a change's title, as every surface that lists a change says it: who (`who`), its
+ * number, and where it stands in HQ's words — a change that is stuck (a conflict, a failed build)
+ * in the attention ink.
+ */
+export function changeLine(change: BoardChangeRow, who: string): ReadonlyArray<LinePart> {
+  const standing = change.words === undefined ? null : capital(change.words);
+  return [
+    ...parts(who, `#${String(change.pull.number)}`),
+    ...(standing === null
+      ? []
+      : [{ text: standing, ...(change.stuck ? { tone: "attention" as const } : {}) }]),
+  ];
 }
 
 /**
@@ -1273,45 +1325,42 @@ export function taskRowPress(input: {
   return { kind: "idle" };
 }
 
-const counted = (count: number, one: string, many: string) =>
-  `${String(count)} ${count === 1 ? one : many}`;
-
 /**
- * The pool in one line, for the section's masthead: how many automated Mates, then what they are
- * doing — at work, asking the person, held by HQ on a change that waits for review (`held`, by
- * project) — or that they are free.
+ * The Board's crew in one line, under its title: its automated Mates by name, which of them are
+ * free to take the next task — none, the ones that are, or all — and the organization's spend this
+ * month (`spend`, `spendLine`); a Mate counts as busy while it is on a task, asks the person, or HQ
+ * holds it on a change that waits for review (`held`, by project). Without automated Mates it says
+ * none takes the Board's tasks.
  */
-export function poolSummary(
+export function crewLine(
   pool: ReadonlyArray<{
     readonly projectId: string;
+    readonly name: string;
     readonly automation: {
-      readonly task: {
-        readonly waiting?: true | undefined;
-        readonly done?: true | undefined;
-      } | null;
+      readonly task: { readonly done?: true | undefined } | null;
     };
   }>,
-  held: ReadonlySet<string> = new Set(),
+  held: ReadonlySet<string>,
+  spend: string | null,
 ): string {
-  if (pool.length === 0) return "No automated Mates yet";
-  let atWork = 0;
-  let asking = 0;
-  let waiting = 0;
-  for (const { projectId, automation } of pool) {
-    if (held.has(projectId)) waiting += 1;
-    else if (automation.task?.waiting === true) asking += 1;
-    else if (automation.task != null && automation.task.done !== true) atWork += 1;
-  }
-  const doing = [
-    ...(atWork > 0 ? [`${String(atWork)} at work`] : []),
-    ...(asking > 0 ? [counted(asking, "asks you", "ask you")] : []),
-    ...(waiting > 0 ? [counted(waiting, "waits for review", "wait for review")] : []),
-  ];
-  const free = pool.length === 1 ? "free" : pool.length === 2 ? "both free" : "all free";
-  return [
-    counted(pool.length, "automated Mate", "automated Mates"),
-    ...(doing.length > 0 ? doing : [free]),
-  ].join(" · ");
+  if (pool.length === 0) return "No automated Mate takes these tasks";
+  const free = pool.filter(
+    ({ projectId, automation }) =>
+      !held.has(projectId) && (automation.task === null || automation.task.done === true),
+  );
+  const freeWords =
+    free.length === 0
+      ? "none free"
+      : free.length === pool.length
+        ? pool.length === 1
+          ? "free"
+          : pool.length === 2
+            ? "both free"
+            : "all free"
+        : `${listed(free.map(({ name }) => name))} free`;
+  return [listed(pool.map(({ name }) => name)), freeWords, ...(spend === null ? [] : [spend])].join(
+    " · ",
+  );
 }
 
 /** What the organization's automated Mates spent this month, against its budget where it set one. */

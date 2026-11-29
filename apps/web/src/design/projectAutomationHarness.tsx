@@ -24,11 +24,16 @@ import { createRoot } from "react-dom/client";
 import { MateTaskBarView, TaskChapterView } from "~/components/zerops/MateTaskCard";
 import { BarFrame } from "./taskColumnHarness";
 import {
+  CrewLine,
   ProjectAutomationView,
   SourceDialog,
   type AutomationControls,
   type PoolMate,
 } from "~/components/zerops/projectAutomation/ProjectAutomation";
+import { PlusIcon } from "lucide-react";
+import { Button } from "~/components/ui/button";
+import { Dialog, DialogPopup } from "~/components/ui/dialog";
+import { PageHeader } from "~/components/ui/page-header";
 import type { BoardVerbs, BoardView } from "~/components/zerops/projectAutomation/boardView";
 import type { CardReady } from "~/components/zerops/projects/projectCard.logic";
 import type { NextReleaseInput } from "~/components/zerops/system/NextRelease";
@@ -61,9 +66,7 @@ import type { TaskSession } from "~/zerops/taskSession.logic";
 import type { BoardFace } from "~/zerops/useBoardTasks";
 import { isModeState, MergingHarness } from "./projectMergingFixtures";
 import "../index.css";
-import { Card } from "~/components/ui/card";
 import { PAGE_GROUP } from "~/components/zerops/project/pageLayout";
-import { SectionHeader } from "~/components/ui/section";
 
 const params = new URLSearchParams(location.search);
 const DIALOG = params.get("dialog") as SourceKind | null;
@@ -86,7 +89,6 @@ function controls(setting: unknown) {
 }
 
 const ADMIN: AutomationControls = {
-  onAddMate: nothing,
   sources: {
     onTakeFrom: nothing,
     onEdit: nothing,
@@ -745,91 +747,20 @@ const STATES: ReadonlyArray<{
   readonly view: ReactNode;
 }> = [
   {
-    id: "project",
-    title:
-      "The project page's Board: what needs you, then what waits for review, at most six, and the way to the Board with the rest in its totals",
+    id: "new-task",
+    title: "An empty Board: New task in its head, no automated Mate, then where tasks come from",
     view: (
-      <ProjectBoard
-        admin={{ onAddMate: nothing }}
-        board={board(BOARD_TASKS, "$9.12 of $50", { live: BOARD_LIVE })}
-        onOpenMate={nothing}
-        pool={BUSY_POOL}
-        workingOf={working(SOL)}
-      />
+      <Automation admin={ADMIN} board={board([], "$0.00 of $50")} pool={[]} sources={SOURCES(0)} />
     ),
   },
-  {
-    id: "project-calm",
-    title:
-      "The project page's Board with nothing that needs you: one quiet line, and the way to the Board",
-    view: (
-      <ProjectBoard
-        admin={{ onAddMate: nothing }}
-        board={board([...QUEUE, SORT, IMAGES, GUIDES], "$6.44 of $50")}
-        onOpenMate={nothing}
-        pool={[SOL, PIM]}
-        workingOf={working()}
-      />
-    ),
-  },
-  {
-    id: "project-empty",
-    title:
-      "The project page's Board with no task and no automated Mate: New task, and the way to the Board",
-    view: (
-      <ProjectBoard
-        admin={{ onAddMate: nothing }}
-        board={board([], "$0.00 of $50")}
-        onOpenMate={nothing}
-        pool={[]}
-        workingOf={working()}
-      />
-    ),
-  },
-  {
-    id: "project-reading",
-    title: "The project page's Board while it reads: the rows navigation says will land",
-    view: (
-      <ProjectBoard
-        admin={{ onAddMate: nothing }}
-        board={{
-          ...board([], "$7.94 of $50"),
-          read: {
-            state: "reading",
-            predicted: {
-              queued: 2,
-              progress: 1,
-              waiting: 1,
-              review: 0,
-              main: 1,
-              live: 2,
-              final: 0,
-              done: 3,
-            },
-          },
-        }}
-        onOpenMate={nothing}
-        pool={BUSY_POOL}
-        workingOf={working(SOL)}
-      />
-    ),
-  },
-  ...(["rest", "open", "putting", "refused"] as const).map((state) => ({
-    id: state === "rest" ? "new-task" : `new-task-${state}`,
+  ...(["open", "putting", "refused"] as const).map((state) => ({
+    id: `new-task-${state}`,
     title: {
-      rest: "An empty Board: New task first, then where tasks come from",
-      open: "New task focused: its brief and Put on board opened in place",
-      putting: "New task put: HQ asked, the field held until the Board holds the task",
+      open: "New task pressed: its title and brief in a dialog over the Board",
+      putting: "New task put: HQ asked, the dialog held until the Board holds the task",
       refused: "New task refused: said in place, the draft kept",
     }[state],
-    view: (
-      <Automation
-        admin={ADMIN}
-        board={board([], "$0.00 of $50")}
-        newTask={<NewTask state={state} />}
-        sources={SOURCES(0)}
-      />
-    ),
+    view: <NewTask state={state} />,
   })),
   {
     id: "board",
@@ -846,17 +777,17 @@ const STATES: ReadonlyArray<{
     [
       [
         "board-release",
-        "On main: the tasks whose change merged and waits for production, apart from Done, its head offering the next release with the one door every page has",
+        "The next release waiting: the last row of the box, Review release; On main below says its tasks are merged and not released",
         RELEASE_READY,
       ],
       [
         "board-release-going",
-        "On main while the release is on its way: its head says how far it got",
+        "The release on its way: the box row says which version goes live, See progress",
         RELEASE_GOING,
       ],
       [
         "board-release-none",
-        "On main with every change of main live: no release waits, its head is its name alone",
+        "Every change of main live: no release waits, so the box holds the questions alone",
         undefined,
       ],
     ] as const
@@ -1528,27 +1459,50 @@ function DialogFor({ kind }: { readonly kind: SourceKind }) {
   );
 }
 
-/**
- * The whole Board as its page's list draws it: New task at rest leads it, unless a state draws its
- * own.
- */
-type AutomationProps = Parameters<typeof ProjectAutomationView>[0];
-
-function Automation(props: Omit<Extract<AutomationProps, { mode: "page" }>, "mode">) {
-  return <ProjectAutomationView mode="page" newTask={<NewTask state="rest" />} {...props} />;
+/** The Board's head as its page draws it: its title, New task, and its crew under it. */
+function BoardHead({
+  board,
+  pool,
+  working: at = working(SOL),
+}: {
+  readonly board: BoardView | undefined;
+  readonly pool: ReadonlyArray<PoolMate>;
+  readonly working?: (projectId: string) => boolean;
+}) {
+  return (
+    <PageHeader
+      actions={
+        <Button size="sm" variant="secondary">
+          <PlusIcon aria-hidden="true" />
+          New task
+        </Button>
+      }
+      line={
+        board === undefined ? undefined : (
+          <CrewLine
+            board={board}
+            onAddMate={nothing}
+            onOpenMate={nothing}
+            pool={pool}
+            workingOf={at}
+          />
+        )
+      }
+      title="Board"
+    />
+  );
 }
 
-/** The project page's short Board: New task, the pool, what needs the reader, the way to the Board. */
-function ProjectBoard(props: Omit<Extract<AutomationProps, { mode: "compact" }>, "mode">) {
+/** The whole Board as its page draws it: its head, then the box, every lane and the sources. */
+function Automation({
+  pool = BUSY_POOL,
+  ...props
+}: Parameters<typeof ProjectAutomationView>[0] & { readonly pool?: ReadonlyArray<PoolMate> }) {
   return (
-    <ProjectAutomationView
-      boardHref="#board"
-      mode="compact"
-      newTask={<NewTask state="rest" />}
-      onOpenBoard={nothing}
-      {...props}
-      board={props.board === undefined ? undefined : { ...props.board, onPick: nothing }}
-    />
+    <div className="grid min-w-0 gap-6">
+      <BoardHead board={props.board} pool={pool} />
+      <ProjectAutomationView {...props} />
+    </div>
   );
 }
 
@@ -1572,8 +1526,23 @@ function BoardPageAt({
       <div aria-hidden="true" className="bg-sidebar max-md:hidden" />
       <Page width="full">
         <BoardPageView
+          actions={
+            <Button size="sm" variant="secondary">
+              <PlusIcon aria-hidden="true" />
+              New task
+            </Button>
+          }
           board={board}
-          list={<Automation admin={admin} board={board} sources={SOURCES(2)} />}
+          crew={
+            <CrewLine
+              board={board}
+              onAddMate={nothing}
+              onOpenMate={nothing}
+              pool={BUSY_POOL}
+              workingOf={working(SOL)}
+            />
+          }
+          list={<ProjectAutomationView admin={admin} board={board} sources={SOURCES(2)} />}
           onClose={() => {
             setSelected(null);
           }}
@@ -1592,44 +1561,43 @@ function BoardPageAt({
   );
 }
 
-/** New task, the Board's first line, in each state it is looked at in. */
-type NewTaskState = "rest" | "open" | "putting" | "refused";
+/** New task pressed, in each state it is looked at in: its dialog over an empty Board. */
+type NewTaskState = "open" | "putting" | "refused";
 function NewTask({ state }: { readonly state: NewTaskState }) {
   const drafted = state === "putting" || state === "refused";
   return (
-    <NewBoardTaskView
-      brief={
-        drafted
-          ? "Let a shopper choose pick-up at the greenhouse at checkout, with no delivery fee.\n\nIt's done when the choice shows under the delivery options, the order confirmation names the greenhouse's address and opening hours, and the order export marks pick-up orders."
-          : ""
-      }
-      onBrief={nothing}
-      onCancel={nothing}
-      onLeave={nothing}
-      onOpen={nothing}
-      onPut={nothing}
-      onTitle={nothing}
-      open={state !== "rest"}
-      put={
-        state === "putting"
-          ? { kind: "working", verb: "task-put" }
-          : state === "refused"
-            ? { kind: "failed", words: "HQ is not answering right now." }
-            : { kind: "idle" }
-      }
-      title={state === "rest" ? "" : "Let people pick their order up at the greenhouse"}
-    />
+    <>
+      <Automation admin={ADMIN} board={board([], "$0.00 of $50")} pool={[]} sources={SOURCES(0)} />
+      <Dialog onOpenChange={nothing} open>
+        <DialogPopup placement="center">
+          <NewBoardTaskView
+            brief={
+              drafted
+                ? "Let a shopper choose pick-up at the greenhouse at checkout, with no delivery fee.\n\nIt's done when the choice shows under the delivery options, the order confirmation names the greenhouse's address and opening hours, and the order export marks pick-up orders."
+                : ""
+            }
+            onBrief={nothing}
+            onCancel={nothing}
+            onPut={nothing}
+            onTitle={nothing}
+            put={
+              state === "putting"
+                ? { kind: "working", verb: "task-put" }
+                : state === "refused"
+                  ? { kind: "failed", words: "HQ is not answering right now." }
+                  : { kind: "idle" }
+            }
+            title={state === "open" ? "" : "Let people pick their order up at the greenhouse"}
+          />
+        </DialogPopup>
+      </Dialog>
+    </>
   );
 }
 
-/** The section as the project page holds it: under its label, flush on the page's card. */
+/** A state as the Board's page holds it: on the page's own ground. */
 function OnPage({ children }: { readonly children: ReactNode }) {
-  return (
-    <div className={PAGE_GROUP}>
-      <SectionHeader size="panel" title="Board" />
-      <Card>{children}</Card>
-    </div>
-  );
+  return <div className={PAGE_GROUP}>{children}</div>;
 }
 
 function Harness() {

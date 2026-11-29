@@ -99,7 +99,7 @@ it("MN212: A combination counts as one draft in the strip and pill even when HQ 
 });
 
 // witness: apps/web/src/components/zerops/SidebarProjectReview.logic.ts | return waiting.length || undefined; → return new Set(waiting.map(({ pull }) => pull.mateProjectId)).size || undefined;
-it("MN214: The application's menu counts the changes that ask the reader across Mates, the same changes as in the Board's For you lane", () => {
+it("MN214: The application's menu counts the changes that ask the reader across Mates, the same changes as in the box of the Board", () => {
   const { author, conflictAuthor, colleague } = overviewStandingLiterals.readers;
   const cases = [
     { userId: "dana", answers: author, expected: 1 },

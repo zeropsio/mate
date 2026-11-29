@@ -3,11 +3,14 @@
  * task's panel — every read already done and handed in, so the harness can draw it with no account.
  */
 import type { BoardTaskOffer } from "@t3tools/client-runtime/data";
+import type { FlowPullRequest } from "@t3tools/client-runtime/zerops";
 
 import type { BoardFace } from "~/zerops/useBoardTasks";
 
 import type { BoardAnswerState } from "../board/BoardTaskRow";
 import type { NextReleaseInput } from "../system/NextRelease";
+import type { OpenLineChange } from "../system/ProjectLineParts";
+import type { BoardChangeMateOf, BoardChangeOverview } from "./boardChanges.logic";
 import type { RowPress, SourceKind, SourceRow } from "./projectAutomation.logic";
 import type { Board, BoardRow, PredictedBoard } from "./taskBoard.logic";
 
@@ -101,4 +104,19 @@ export interface SourceControls {
   readonly onEdit: (row: SourceRow) => void;
   readonly onReadAgain: (source: Exclude<SourceKind, "github">) => void;
   readonly onOpenSettings: () => void;
+}
+
+/**
+ * The application's open changes as the Board draws them, beside its tasks: HQ's standing of each
+ * (`sections`: the ones that ask the reader, the rest open), the Mate each is by (`mateOf`, its
+ * face), who a row names first (`whoOf`), and the way into a change's review.
+ */
+export interface BoardChangesView {
+  readonly sections: BoardChangeOverview;
+  /** HQ's words where the changes could not be read. */
+  readonly failure?: string | undefined;
+  readonly mateOf: BoardChangeMateOf;
+  /** "You", an automated Mate by its name, else the person whose Mate made it. */
+  readonly whoOf: (pull: FlowPullRequest) => string;
+  readonly onOpenChange: OpenLineChange;
 }

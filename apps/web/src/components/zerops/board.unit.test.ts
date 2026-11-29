@@ -6,16 +6,13 @@ import {
   activeTask,
   boardOf,
   boardWaitingCount,
-  compactBoard,
-  openCount,
-  compactPredicted,
-  compactRows,
+  crewLine,
   LANES,
   laneOf,
   laneState,
   predictedBoard,
   rowLead,
-  rowMeta,
+  rowLine,
   taskConversationRoute,
   finalLaneLine,
 } from "./projectAutomation/taskBoard.logic.ts";
@@ -70,7 +67,7 @@ const linked = task({
 });
 
 // witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | lane === "queued" || holder?.kind === "person" → lane === "queued"
-it("MN129: A task a person took stands In progress under their name and their Mate, In review while HQ says a change linked to it is open, and never with the organization's cost; one put from a chat names who put it, and leads back to that chat only for a reader whose list holds its Mate; breaks: a person's own work is billed to the organization on the Board, or a reader is sent into a Mate they cannot open", () => {
+it("MN129: A task a person took stands In progress under their name and their Mate, Up for review while HQ says a change linked to it is open, and never with the organization's cost; one put from a chat names who put it, and leads back to that chat only for a reader whose list holds its Mate; breaks: a person's own work is billed to the organization on the Board, or a reader is sent into a Mate they cannot open", () => {
   const { lanes } = boardOf([taken, linked], NOW, {
     appId: "shop",
     viewerId: "u-mara",
@@ -109,7 +106,7 @@ it("MN129: A task a person took stands In progress under their name and their Ma
 });
 
 // witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | const lane = broken.length > 0 ? "waiting" : laneOf(status); → const lane = laneOf(status);
-it("MN136: A task that waits for others stands in Queued after the tasks the queue hands out, saying what it waits for; one whose need broke stands in For you on the person who put it; one whose needs were met is queued like any other; and a task others wait for says how many; breaks: a task stuck on a failed need sits quietly in the queue forever, or a held task looks next in line", () => {
+it("MN136: A task that waits for others stands in Queued after the tasks the queue hands out, saying what it waits for; one whose need broke waits on the person who put it, in the box; one whose needs were met is queued like any other; and a task others wait for says how many; breaks: a task stuck on a failed need sits quietly in the queue forever, or a held task looks next in line", () => {
   const plan = { ...put, putBy: "u-mara" };
   const { lanes } = boardOf(
     [
@@ -160,8 +157,8 @@ it("MN136: A task that waits for others stands in Queued after the tasks the que
 const IDLE = { kind: "idle" } as const;
 const sol = { projectId: "p-sol", name: "Sol" };
 
-// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts |   { id: "waiting", name: "For you" }, →   { id: "queued", name: "For you" },
-it("MN146: The Board draws For you first, then In progress, In review, Queued, On main, Live, Merged and Done; breaks: what waits for the reader sits under the queue, scrolled past", () => {
+// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts |   { id: "waiting", name: TASK_STATUS_WORDS.waiting }, →   { id: "queued", name: TASK_STATUS_WORDS.waiting },
+it("MN146: The Board draws what waits for the reader first, then In progress, Up for review, Queued, On main, Live, Merged and Done; breaks: what waits for the reader sits under the queue, scrolled past", () => {
   expect(LANES.map((lane) => lane.id)).toEqual([
     "waiting",
     "progress",
@@ -172,35 +169,6 @@ it("MN146: The Board draws For you first, then In progress, In review, Queued, O
     "final",
     "done",
   ]);
-});
-
-// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | const COMPACT_LANES: ReadonlyArray<Lane> = ["waiting", "review"]; → const COMPACT_LANES: ReadonlyArray<Lane> = ["review", "waiting"];
-it("MN147: The project page's Board shows what waits for the reader, then what waits for their review, at most six rows and never a task under way, queued or ended, and holds as many rows while the Board reads; breaks: a question to the reader falls off the project page behind another's review, or the page grows by the whole Board", () => {
-  const { lanes, ...board } = boardOf(
-    [
-      task({ id: "r1", state: "review", mate: sol, change: { repo: "shop", number: 4 } }),
-      task({ id: "r2", state: "review", mate: sol, change: { repo: "shop", number: 5 } }),
-      ...["w1", "w2", "w3", "w4", "w5"].map((id) => task({ id, state: "waiting", mate: sol })),
-      task({ id: "p", state: "working", mate: sol }),
-      task({ id: "q", state: "queued", position: 1 }),
-      task({ id: "d", state: "merged", mate: sol, endedAt: "2026-11-27T11:00:00Z" }),
-    ],
-    NOW,
-    { appId: "shop" },
-  );
-  expect({
-    shown: compactRows({ lanes, ...board }).map((row) => row.id),
-    predicted: compactPredicted({
-      queued: 3,
-      progress: 4,
-      waiting: 2,
-      review: 1,
-      main: 2,
-      live: 1,
-      final: 0,
-      done: 5,
-    }),
-  }).toEqual({ shown: ["w1", "w2", "w3", "w4", "w5", "r1"], predicted: 3 });
 });
 
 // witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts |   if (holder !== null && row.lane !== "queued") →   if (holder?.kind === "pool" && row.lane !== "queued")
@@ -243,8 +211,8 @@ it("MN148: A row leads with the Mate that has the task wearing its state — a p
   ]);
 });
 
-// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts |   if (row.lane === "waiting") { →   if (row.lane === "waiting" && row.question === null) {
-it("MN149: The line under a row's title says, in place of the rest, what its Mate asks and of whom, which need broke, what it waits for, why it failed, or that it waits for review or for release with its change where no lane's heading says so, else its change, who has it and its cost; else where it came from, who has it and for how long, and its cost, a task ended any other way saying how it ended and its change first; breaks: a question to the reader is hidden behind where the task came from, a failure reads like any other ended task, or a row under In review or On main says so a second time", () => {
+// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | if (row.broken.length > 0) return [{ text: brokenWords(row.broken), tone: "attention" }]; → if (row.broken.length > 1) return [{ text: brokenWords(row.broken), tone: "attention" }];
+it("MN149: The line under a row's title says, in place of the rest, what its Mate asks and of whom, or which need broke in the attention ink; else who has it and where it stands: a pool Mate on it and what it spent, its place in line and who put it, what it waits for, who and its change, and how it ended, a failure and why in the failure ink; breaks: a question to the reader is hidden behind where the task came from, a broken need reads like a quiet wait, or a failure like any other ended task", () => {
   const { lanes } = boardOf(
     [
       task({ id: "a", state: "waiting", mate: sol, detail: "Paid at checkout?", source: put }),
@@ -258,7 +226,8 @@ it("MN149: The line under a row's title says, in place of the rest, what its Mat
         ],
       }),
       task({ id: "b", state: "held", needs: [{ taskId: "s", state: "broken" }] }),
-      task({ id: "w", state: "working", mate: sol, workedMs: 12 * 60_000 }),
+      task({ id: "w", state: "working", mate: sol, spentUsd: 0.31 }),
+      task({ id: "q", state: "queued", position: 2, source: put }),
       task({
         id: "f",
         state: "failed",
@@ -267,71 +236,38 @@ it("MN149: The line under a row's title says, in place of the rest, what its Mat
         endedAt: "2026-11-27T11:00:00Z",
       }),
       task({ id: "r", state: "review", mate: sol, change: { repo: "shop", number: 4 } }),
-      task({
-        id: "m",
-        state: "merged",
-        mate: sol,
-        endedAt: "2026-11-27T11:00:00Z",
-        change: { repo: "shop", number: 5 },
-      }),
     ],
     NOW,
     {
       appId: "shop",
       viewerId: "u-mara",
       personName: (userId) => ({ "u-rhea": "Rhea" })[userId],
-      released: () => "waiting",
     },
   );
   const all = LANES.flatMap((lane) => lanes[lane.id]);
-  const meta = (id: string) => {
+  const line = (id: string) => {
     const row = all.find((each) => each.id === id);
-    if (row === undefined) return null;
-    const said = rowMeta(row, IDLE, "Sol", false);
-    return {
-      tone: said.tone,
-      kinds: said.parts.map((part) => part.kind),
-      words: said.parts.map((part) => (part.kind === "words" ? part.words : "")).join(" "),
-    };
+    return row === undefined ? [] : rowLine(row, IDLE, "Sol");
   };
+  const says = (id: string, ...said: ReadonlyArray<string>) =>
+    said.every((words) => line(id).some((part) => part.text.includes(words)));
+  const tones = (id: string) => line(id).map((part) => part.tone ?? null);
   expect({
-    asks: meta("a")?.tone,
-    asksKinds: meta("a")?.kinds,
-    asksWhomWhat: ["Rhea", "Paid at checkout?"].every((said) => meta("a")?.words.includes(said)),
-    broken: meta("b")?.tone,
-    brokenNames: meta("b")?.words.includes("Store balances"),
-    held: meta("h")?.words.includes("Task a"),
-    failed: meta("f")?.tone,
-    failedWhy: meta("f")?.words.includes("No catalogue file."),
-    review: meta("r")?.kinds,
-    reviewInLane: (() => {
-      const row = all.find((each) => each.id === "r");
-      return row === undefined
-        ? null
-        : rowMeta(row, IDLE, "Sol", true).parts.map((part) => part.kind);
-    })(),
-    working: meta("w")?.kinds,
-    merged: meta("m")?.kinds,
-    mergedInLane: (() => {
-      const row = all.find((each) => each.id === "m");
-      return row === undefined
-        ? null
-        : rowMeta(row, IDLE, "Sol", true).parts.map((part) => part.kind);
-    })(),
+    asks: [says("a", "Sol", "Rhea", "Paid at checkout?"), says("a", "Put on board")],
+    broken: [tones("b"), says("b", "Store balances")],
+    held: says("h", "Task a"),
+    working: says("w", "Sol", "$0.31"),
+    queued: [says("q", "2nd", "Rhea"), says("q", "a conversation")],
+    review: [says("r", "Sol", "#4"), line("r").length],
+    failed: [tones("f"), says("f", "Sol", "No catalogue file.")],
   }).toEqual({
-    asks: "attention",
-    asksKinds: ["words"],
-    asksWhomWhat: true,
-    broken: "attention",
-    brokenNames: true,
+    asks: [true, false],
+    broken: [["attention"], true],
     held: true,
-    failed: "failed",
-    failedWhy: true,
-    review: ["words", "change"],
-    reviewInLane: ["change", "words", "words"],
-    working: ["origin", "words", "words"],
-    merged: ["words", "change"],
-    mergedInLane: ["change", "words", "words"],
+    working: true,
+    queued: [true, false],
+    review: [true, 2],
+    failed: [[null, "failed"], true],
   });
 });
 
@@ -399,34 +335,6 @@ it("MN154: A task's history also says when its needs were met, each question its
   ]);
 });
 
-// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts |     (count, lane) => (isEndedLane(lane.id) ? count : count + board.lanes[lane.id].length), →     (count, lane) => count + board.lanes[lane.id].length,
-it("MN151: The Board's page counts its open tasks beside its title, every lane's but On main's and Done's, and none where none is open; breaks: a Board of finished work reads as work outstanding", () => {
-  const ended = (id: string) =>
-    task({ id, state: "merged", mate: sol, endedAt: "2026-11-27T11:00:00Z" });
-  const of = (tasks: ReadonlyArray<HqAppTask>) => openCount(boardOf(tasks, NOW, { appId: "shop" }));
-  expect({
-    some: of([task({ id: "q", state: "queued", position: 1 }), ended("1"), ended("2"), ended("3")]),
-    none: of([ended("1"), ended("2")]),
-  }).toEqual({ some: 1, none: 0 });
-});
-
-// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts |     return { rows, quiet: "no-tasks", totals: null }; →     return { rows, quiet: "no-tasks", totals: boardTotals(board) };
-it("MN152: The project page's Board always ends in the way to the Board's page: with no task it says the Board is empty and carries no totals, with tasks none of which waits on the reader it says nothing waits and carries the rest's totals, and with rows it says neither; breaks: an empty Board ends in a blank band, or a count of nothing", () => {
-  const of = (tasks: ReadonlyArray<HqAppTask>) => {
-    const shown = compactBoard(boardOf(tasks, NOW, { appId: "shop" }));
-    return [shown.rows.length, shown.quiet, shown.totals !== null];
-  };
-  expect({
-    empty: of([]),
-    calm: of([task({ id: "q", state: "queued", position: 1 })]),
-    asking: of([task({ id: "w", state: "waiting", mate: sol })]),
-  }).toEqual({
-    empty: [0, "no-tasks", false],
-    calm: [0, "nothing-waits", true],
-    asking: [1, null, true],
-  });
-});
-
 // witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts |   const at = [cursor, selected].find((id): id is string => id !== null && shown.includes(id)); →   const at = [selected, cursor].find((id): id is string => id !== null && shown.includes(id));
 it("MN153: The Board's keyboard stands on the row it was moved to last, else the task open in its panel, else the first row, and moves one row at a time, held at the list's ends; breaks: Enter reopens a task the reader moved away from, or the keys do nothing until a row is clicked", () => {
   const shown = ["a", "b", "c"];
@@ -452,6 +360,36 @@ it("MN156: The Board's door counts only the tasks Waiting for the reader, never 
     taken,
   ];
   expect(boardWaitingCount(tasks, new Map())).toBe(1);
+});
+
+// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts |       !held.has(projectId) && (automation.task === null || automation.task.done === true), →       automation.task === null || automation.task.done === true,
+it("MN250: The Board's crew line names its automated Mates, which of them are free to take the next task — never one at work or one HQ holds on a change that waits for review — and the month's spend; breaks: the Board says a Mate is free while HQ will hand it nothing, so a queued task looks stuck for no reason", () => {
+  const mate = (projectId: string, name: string, task: { readonly done?: true } | null) => ({
+    projectId,
+    name,
+    automation: { task },
+  });
+  const pool = [
+    mate("p-opal", "Opal", {}),
+    mate("p-moss", "Moss", null),
+    mate("p-juno", "Juno", { done: true }),
+  ];
+  const parts = (line: string) => line.split(" · ");
+  const [names, free, spend] = parts(crewLine(pool, new Set(), "$7.05 of $100 this month"));
+  const [, heldFree] = parts(crewLine(pool, new Set(["p-moss"]), null));
+  expect({
+    names: ["Opal", "Moss", "Juno"].every((name) => names?.includes(name)),
+    free: [free?.includes("Moss"), free?.includes("Juno"), free?.includes("Opal")],
+    held: [heldFree?.includes("Moss"), heldFree?.includes("Juno")],
+    spend,
+    none: parts(crewLine([], new Set(), "$0.00 this month")).length,
+  }).toEqual({
+    names: true,
+    free: [true, true, false],
+    held: [false, true],
+    spend: "$7.05 of $100 this month",
+    none: 1,
+  });
 });
 
 // witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | return route === null ? null : `${route}${atCard}`; → return route;
@@ -500,33 +438,33 @@ it("MN160: A task a person took while their Mate was on another says Next, quiet
     reached: [{ words: "In progress", tone: "working" }],
     cardWaiting: { words: "Next", tone: "quiet" },
     cardReached: { words: "In progress", tone: "working" },
-    review: { words: "In review", tone: "review" },
+    review: { words: "Up for review", tone: "review" },
     merged: { words: "On main", tone: "finished" },
   });
 });
 
-// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | return nextOnItsMate(task) ? NEXT_WORDS : takenWords(holder); → return takenWords(holder);
-it("MN164: The line under the row of a task a person took says Next in place of who took it while HQ has heard no start of it, as its panel's head does, and who took it once its brief reached their Mate; breaks: the Board's row reads as taken and under way while the panel beside it says Next", () => {
+// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts |           into === null ? null : row.briefQueued ? `${into} starts it next` : into, →           into,
+it("MN164: The line under the row of a task a person took names who took it and their Mate, and says the Mate starts it next while HQ has heard no start of it, as its panel's head says Next; breaks: the Board's row reads as under way while the panel beside it says Next", () => {
   const line = (startedAt: string | null) => {
     const [row] = boardOf([{ ...taken, startedAt }], NOW, {
       viewerId: "u-ivo",
       mateName: (projectId) => ({ "p-fern": "Fern" })[projectId],
     }).lanes.progress;
-    return row === undefined
-      ? null
-      : rowMeta(row, IDLE, null, true).parts.map((part) =>
-          part.kind === "words" ? part.words : part.kind,
-        );
+    return row === undefined ? [] : rowLine(row, IDLE, null).map((part) => part.text);
   };
-  expect({ waiting: line(null), reached: line("2026-11-27T10:01:00Z") }).toEqual({
-    waiting: ["origin", "Next", "Fern · 2h"],
-    reached: ["origin", "Taken by you", "Fern · 2h"],
-  });
+  const waiting = line(null);
+  const reached = line("2026-11-27T10:01:00Z");
+  expect({
+    named: [waiting, reached].every(
+      (said) => said.join(" ").includes("you") && said.join(" ").includes("Fern"),
+    ),
+    differ: waiting.join() !== reached.join(),
+  }).toEqual({ named: true, differ: true });
 });
 
 // witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | return "main"; → return "done";
-it("MN231: A task whose change merged and waits for every production stands under On main, apart from the tasks that ended any other way under Done, says On main wherever it is drawn, and counts as open no more than they do; breaks: a merged task is lost among the failed and stopped ones, so what waits for the next release cannot be told from what ended", () => {
-  const { lanes, ...board } = boardOf(
+it("MN231: A task whose change merged and waits for every production stands under On main, apart from the tasks that ended any other way under Done, says On main wherever it is drawn; breaks: a merged task is lost among the failed and stopped ones, so what waits for the next release cannot be told from what ended", () => {
+  const { lanes } = boardOf(
     [
       task({ id: "m", state: "merged", mate: sol, endedAt: "2026-11-27T11:00:00Z" }),
       task({ id: "c", state: "closed", mate: sol, endedAt: "2026-11-27T10:00:00Z" }),
@@ -541,12 +479,10 @@ it("MN231: A task whose change merged and waits for every production stands unde
     main: ids(lanes.main),
     done: ids(lanes.done),
     said: laneState(laneOf("unreleased"), "unreleased", false),
-    open: openCount({ lanes, ...board }),
   }).toEqual({
     main: ["m"],
     done: ["c", "f"],
     said: { words: "On main", tone: "finished" },
-    open: 1,
   });
 });
 
@@ -603,7 +539,7 @@ const mergedTask = (id: string, number: number, endedAt: string) =>
   });
 
 // witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | return Number.isFinite(at) && nowMs - at < LIVE_SHOWN_MS; → return Number.isFinite(at);
-it("MN234: A task whose change runs in production stands under Live, between On main and Done, says Live with a live mark wherever it is drawn, counts as open no more than Done's, and shows the ones that merged this week until the earlier ones are asked for; breaks: work in production reads as still waiting for a release, or a long run of live tasks buries Done", () => {
+it("MN234: A task whose change runs in production stands under Live, between On main and Done, says Live with a live mark wherever it is drawn, and shows the ones that merged this week until the earlier ones are asked for; breaks: work in production reads as still waiting for a release, or a long run of live tasks buries Done", () => {
   const board = boardOf(
     [
       mergedTask("a", 1, "2026-11-26T12:00:00Z"),
@@ -621,7 +557,6 @@ it("MN234: A task whose change runs in production stands under Live, between On 
     shown: board.shown.live,
     said: laneState("live", "live", false),
     lead: board.lanes.live.map((row) => rowLead(row))[0],
-    open: openCount(board),
   }).toEqual({
     after: ["main", "live", "final", "done"],
     main: ["d"],
@@ -629,7 +564,6 @@ it("MN234: A task whose change runs in production stands under Live, between On 
     shown: 2,
     said: { words: "Live", tone: "finished" },
     lead: { kind: "glyph", glyph: "live" },
-    open: 0,
   });
 });
 
@@ -663,7 +597,6 @@ it("MN237: Where an application has no production Mate delivers to — deployed 
     shown: board.shown.final,
     said: laneState("final", "final", false),
     lead: board.lanes.final.map((row) => rowLead(row))[0],
-    open: openCount(board),
     why: [finalLaneLine(true), finalLaneLine(false), finalLaneLine(undefined)],
   }).toEqual({
     final: ["a", "b"],
@@ -671,7 +604,6 @@ it("MN237: Where an application has no production Mate delivers to — deployed 
     shown: 1,
     said: { words: "Merged", tone: "finished" },
     lead: { kind: "glyph", glyph: "merged" },
-    open: 0,
     why: [
       "Production outside Mate. Something else deploys it, so Mate offers no release.",
       "There is no production to release to.",

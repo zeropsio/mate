@@ -1,40 +1,16 @@
 import {
-  displayChangeTitle,
   flowStandingLine,
-  mateWorkLine,
-  mateWorkRows,
-  type ChangeStandingLine,
   type FlowPullRequest,
   type StandingReader,
 } from "@t3tools/client-runtime/zerops";
 
 import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
-import type { HqMateWork } from "@t3tools/shared/hqStream";
-
-import { changeRowLine } from "../system/ChangeRow.logic";
-import {
-  lineChangeKey,
-  type LineBead,
-  type LineCaption,
-  type LineSegment,
-  type LineStation,
-  type LineWord,
-  type ProjectLineView,
-} from "../system/projectLine.logic";
-
-type BeadKind = "solid" | "waits" | "stuck" | "draft";
 
 export interface BoardChangeRow {
   readonly pull: FlowPullRequest;
   readonly words: string | undefined;
-  readonly press: ChangeStandingLine["button"] | null;
-}
-
-interface BoardBead {
-  readonly key: string;
-  readonly pull: FlowPullRequest;
-  readonly kind: BeadKind;
-  readonly words: string | undefined;
+  /** It cannot move on as it is: a conflict, a failed build or checks, a dropped base. */
+  readonly stuck: boolean;
 }
 
 export type BoardChangeMateOf = (projectId: string) =>
@@ -43,10 +19,10 @@ export type BoardChangeMateOf = (projectId: string) =>
       readonly tint?: MateTintId | undefined;
       readonly shape?: MateShapeId | undefined;
       readonly mine?: boolean | undefined;
+      /** An automated Mate: its rows name it, not a person. */
+      readonly automated?: boolean | undefined;
     }
   | undefined;
-
-const beadOrder = { draft: 0, solid: 1, stuck: 2, waits: 3 } satisfies Record<BeadKind, number>;
 
 function isStuck(pull: FlowPullRequest) {
   const change = pull.standing?.change;
@@ -59,15 +35,16 @@ function isStuck(pull: FlowPullRequest) {
   );
 }
 
-/** What HQ's change page puts before main on this reader's Board. */
+/**
+ * The application's open changes as this reader's Board lists them, once HQ's standing of every
+ * one is read: the ones that ask the reader (`waiting`, the Board's box), then the rest open —
+ * accepted changes first, then Drafts (`inReview`, Up for review), the latest first. A change merged
+ * or dropped is in neither.
+ */
 export function overviewSections(input: {
   readonly changes: ReadonlyArray<FlowPullRequest> | undefined;
   readonly mateOf?: BoardChangeMateOf;
   readonly reader: Omit<StandingReader, "mateName">;
-  readonly changeReadFailed?: boolean;
-  readonly workReports?:
-    | Readonly<Record<string, { readonly work: HqMateWork; readonly linked: boolean }>>
-    | undefined;
 }) {
   const read = (input.changes ?? []).flatMap((pull) => {
     const reader = {
@@ -79,16 +56,10 @@ export function overviewSections(input: {
       ? []
       : [{ pull, standing: pull.standing, line }];
   });
-  const complete = read.length === input.changes?.length;
   const waiting: BoardChangeRow[] = [];
   const open: BoardChangeRow[] = [];
   const drafts: BoardChangeRow[] = [];
-  const beads: BoardBead[] = [];
-  let openCount = 0;
-  let stuckCount = 0;
-  let draftCount = 0;
-
-  if (complete) {
+  if (read.length === input.changes?.length) {
     read.sort(
       ({ pull: left }, { pull: right }) =>
         (right.updatedAt ?? "").localeCompare(left.updatedAt ?? "") || right.number - left.number,
@@ -102,170 +73,18 @@ export function overviewSections(input: {
       // An Accepted version remains open while HQ withholds its standing during a Rebuild.
       const accepted = change !== null || pull.acceptedVersion !== undefined;
       if (!accepted && draft === null) continue;
-      const key = lineChangeKey(pull);
       const asks = line.tone === "asks";
-      const words = line.namedAsk ?? line.words;
-      const press =
-        asks || (line.draft && line.presses.length === 0) ? (line.button ?? null) : null;
-      const row: BoardChangeRow = { pull, words, press };
-      if (asks) {
-        waiting.push(row);
-      } else if (accepted) {
-        open.push(row);
-      } else {
-        drafts.push(row);
-      }
-
-      if (accepted) {
-        const kind = asks ? "waits" : isStuck(pull) ? "stuck" : "solid";
-        beads.push({ key, pull, kind, words });
-        openCount++;
-        if (kind === "stuck") stuckCount++;
-      }
-      if (draft !== null) {
-        beads.push({
-          key: accepted ? `${key}:draft` : key,
-          pull,
-          kind: "draft",
-          words: accepted ? undefined : words,
-        });
-        draftCount++;
-      }
+      const row: BoardChangeRow = {
+        pull,
+        words: line.namedAsk ?? line.words,
+        stuck: isStuck(pull),
+      };
+      if (asks) waiting.push(row);
+      else if (accepted) open.push(row);
+      else drafts.push(row);
     }
   }
-
-  const inReview = [...open, ...drafts];
-  const trackKnown = complete && (!input.changeReadFailed || beads.length > 0);
-  const reports = trackKnown
-    ? Object.entries(input.workReports ?? {}).filter(
-        ([projectId]) => input.mateOf?.(projectId)?.mine === true,
-      )
-    : [];
-  const changesByMate =
-    reports.length > 0 ? Map.groupBy(input.changes ?? [], (pull) => pull.mateProjectId) : undefined;
-  const inventory = reports.map(([projectId, { work, linked }]) => ({
-    projectId,
-    rows: mateWorkRows(
-      work,
-      (changesByMate?.get(projectId) ?? []).map(({ repository, title, branch }) => ({
-        repo: repository,
-        title,
-        branch,
-      })),
-      linked,
-    ),
-  }));
-  return {
-    waiting,
-    track: trackKnown
-      ? {
-          open: openCount,
-          waits: waiting.length,
-          stuck: stuckCount,
-          drafts: draftCount,
-          notDraftYet: inventory.reduce((total, { rows }) => total + rows.beads, 0),
-          inventory,
-          beads: beads
-            .reverse()
-            .sort((left, right) => beadOrder[left.kind] - beadOrder[right.kind]),
-        }
-      : undefined,
-    inReview,
-  };
+  return { waiting, inReview: [...open, ...drafts] };
 }
 
 export type BoardChangeOverview = ReturnType<typeof overviewSections>;
-
-/** The changes caption that the Board and the project page read from the same HQ standing. */
-export function boardChangesCaption(track: BoardChangeOverview["track"]): LineCaption {
-  const counts: LineWord[] = [];
-  if (track !== undefined) {
-    if (track.open > 0) counts.push({ text: `${track.open} open` });
-    if (track.waits > 0)
-      counts.push({
-        text: `${track.waits} ${track.waits === 1 ? "waits" : "wait"} on you`,
-        tone: "info",
-      });
-    if (track.stuck > 0) counts.push({ text: `${track.stuck} stuck`, tone: "warning" });
-    const { drafts } = track;
-    if (drafts > 0) counts.push({ text: `${drafts} ${drafts === 1 ? "draft" : "drafts"}` });
-    if (track.notDraftYet > 0) counts.push({ text: `${track.notDraftYet} not a draft yet` });
-  }
-  const caption = counts.flatMap((word, index) => (index === 0 ? [word] : [{ text: " · " }, word]));
-  if (track !== undefined && counts.length === 0)
-    caption.push({ text: "Nothing waits for review" });
-  return { caption, short: counts.slice(0, 1), label: counts.map(({ text }) => text).join(", ") };
-}
-
-/** Places name the stations. The changes answer covers the track up to main. */
-export function boardChangesLine(
-  track: BoardChangeOverview["track"],
-  delivery: { readonly stage: string | undefined } | undefined,
-  mateOf: BoardChangeMateOf,
-): ProjectLineView {
-  const stations: LineStation[] = [
-    { kind: "mates", name: "Mates' work", node: "solid" },
-    { kind: "main", name: "main", node: "solid" },
-  ];
-  const inventory = track?.inventory ?? [];
-  const workLegend = [
-    ...(track !== undefined && track.drafts > 0 ? ["a draft"] : []),
-    ...(track !== undefined && track.notDraftYet > 0 ? ["work that is not a draft yet"] : []),
-  ];
-  const segments: LineSegment[] = [
-    {
-      key: "work",
-      track: "solid",
-      beads: [
-        ...inventory.flatMap(({ projectId, rows }) => {
-          const mate = mateOf(projectId);
-          return rows.notDraftYet.map<LineBead>((row) => {
-            const { title, detail } = mateWorkLine(row, mate?.name ?? "Mate");
-            return {
-              key: `work:${projectId}:${row.key}`,
-              tint: mate?.tint,
-              mark: "work",
-              title,
-              line: detail,
-              pull: undefined,
-            };
-          });
-        }),
-        ...(track?.beads ?? []).map<LineBead>(({ key, kind, pull, words }) => {
-          const mate = mateOf(pull.mateProjectId);
-          const mark = kind === "solid" ? undefined : kind === "draft" ? "work" : kind;
-          return {
-            key,
-            tint: mate?.tint,
-            mark,
-            title: displayChangeTitle(pull),
-            line: words === undefined ? (mate?.name ?? "") : changeRowLine(mate?.name, words),
-            pull,
-          };
-        }),
-      ],
-      more: 0,
-      ...boardChangesCaption(track),
-      held: false,
-    },
-  ];
-  if (delivery !== undefined) {
-    const emptySegment = (key: "stage" | "release"): LineSegment => ({
-      key,
-      track: "solid",
-      beads: [],
-      more: 0,
-      caption: [],
-      short: [],
-      label: "",
-      held: false,
-    });
-    if (delivery.stage !== undefined) {
-      stations.push({ kind: "stage", name: delivery.stage, node: "solid" });
-      segments.push(emptySegment("stage"));
-    }
-    stations.push({ kind: "production", name: "Production", node: "solid" });
-    segments.push(emptySegment("release"));
-  }
-  return { stations, segments, legend: { work: workLegend.join(" or ") || undefined } };
-}

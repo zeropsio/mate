@@ -1,14 +1,18 @@
 /**
- * The Board's tasks as rows: each two lines — its title across the row's whole width, and under it
- * one quiet line (`rowMeta`) — led by who has it wearing its state, else the task's own mark
- * (`rowLead`), and ended by the reader's one press, if any (`taskVerbs`). On the Board's page the
- * rows stand in their lanes, For you first, and the keyboard walks the task rows (↑ ↓ or j k,
- * Enter opens a task's panel); on the project page the few that need the reader stand alone over
- * the way to the Board.
+ * The Board's rows, on its page. One box first, of what waits on the reader: its Mates' questions,
+ * the changes that ask them, and the next release. Under it the lanes, plain, each led by its
+ * heading. Every row is two lines — its title, and one quiet line under it (`rowLine`,
+ * `changeLine`): who, its change's number, where it stands — led by who has it wearing its state,
+ * else its own mark (`rowLead`), and ended by the reader's one press where it is due, else its age.
+ * In a lane a row's press (Take, Mark done) shows where the row is pointed at or focused, and on a
+ * touch screen always. The keyboard walks every row (↑ ↓ or j k): Enter opens a task's panel, a
+ * change's review, the release's review.
  */
+import { displayChangeTitle } from "@t3tools/client-runtime/zerops";
 import { SEND_TAKEN_LABEL } from "@t3tools/client-runtime/zerops";
-import { ChevronDownIcon, ChevronRightIcon } from "lucide-react";
+import { ChevronDownIcon } from "lucide-react";
 import {
+  Fragment,
   useEffect,
   useId,
   useLayoutEffect,
@@ -22,7 +26,7 @@ import type { BoardFace } from "~/zerops/useBoardTasks";
 import { cn } from "~/lib/utils";
 
 import { Button, InlineButton } from "../../ui/button";
-import { Dot } from "../../ui/dot";
+import { Card } from "../../ui/card";
 import { Failure } from "../../ui/failure";
 import { Menu, MenuGroup, MenuGroupLabel, MenuItem, MenuPopup, MenuTrigger } from "../../ui/menu";
 import { Row } from "../../ui/row";
@@ -31,22 +35,22 @@ import { Skeleton } from "../../ui/skeleton";
 import { Text } from "../../ui/text";
 import { MateFace } from "../primitives";
 import { TaskGlyph } from "../board/TaskGlyph";
-import { BoardChangeRows, type BoardChangesView } from "./BoardChanges";
-import { NextRelease } from "../system/NextRelease";
+import { boardReleaseRow } from "../system/NextRelease.logic";
 import { useRowMotion } from "./useRowMotion";
-import type { BoardVerbs, BoardView } from "./boardView";
+import type { BoardChangesView, BoardVerbs, BoardView } from "./boardView";
 import type { RowPress } from "./projectAutomation.logic";
 import {
   activeTask,
   boardLanes,
-  compactBoard,
-  compactPredicted,
+  changeLine,
   rowLead,
-  rowMeta,
+  rowLine,
   taskVerbs,
+  type BoardChangeItem,
+  type BoardItem,
   type BoardRow,
   type Lane,
-  type MetaPart,
+  type LinePart,
   type RowLead,
   type TaskVerb,
   TAKEN_TASK_PRESSES,
@@ -84,18 +88,40 @@ export function holderName(row: Pick<BoardRow, "holder">, face: BoardFace | unde
   return row.holder?.kind === "pool" ? (face?.name ?? row.holder.name) : (row.holder?.mate ?? null);
 }
 
-/** The line under a title, its parts one after another. */
-function metaWords(parts: ReadonlyArray<MetaPart>, row: BoardRow): string {
-  return parts
-    .map((part) =>
-      part.kind === "words"
-        ? part.words
-        : part.kind === "origin"
-          ? row.origin.words
-          : (row.change?.label ?? ""),
-    )
-    .filter((said) => said !== "")
-    .join(" · ");
+/** A row's line under its title: its parts one after another, each state in its own ink. */
+function LineWords({
+  parts,
+  wraps = false,
+}: {
+  readonly parts: ReadonlyArray<LinePart>;
+  /** A question runs to two lines; every other line is cut to one. */
+  readonly wraps?: boolean | undefined;
+}) {
+  return (
+    <span
+      className={wraps === true ? QUESTION : META}
+      role={parts.some((part) => part.tone === "failed") ? "alert" : undefined}
+    >
+      {parts.map((part, at) => (
+        <Fragment key={part.text}>
+          {at === 0 ? null : " · "}
+          <span
+            className={cn(
+              part.tone === "attention" && "text-status-attention-text",
+              part.tone === "failed" && "text-status-failed-text",
+            )}
+          >
+            {part.text}
+          </span>
+        </Fragment>
+      ))}
+    </span>
+  );
+}
+
+/** How long ago, at a row's end while no press is due there. */
+function Age({ age }: { readonly age: string }) {
+  return age === "" ? null : <span className={AGE}>{age}</span>;
 }
 
 /**
@@ -338,113 +364,253 @@ export function VerbPress({
   }
 }
 
+/** What a row is to the keyboard: an option of the Board's list, its stop while `tabIndex` is 0. */
+interface RowOption {
+  readonly tabIndex: 0 | -1;
+  readonly onFocus: () => void;
+}
+
 /**
- * One task of the Board: a press across the row that picks it (its panel), and the reader's one
- * press at its end — Answer in the primary ink, every other in the secondary.
+ * One row of the Board: a press across it — which opens what the row is, `onOpen` — and at its end
+ * what `end` holds: the reader's press, or the row's age.
  */
-function TaskRow({
+function BoardItemRow({
+  rowKey,
+  lead,
+  title,
+  line,
+  wraps,
+  end,
+  onOpen,
+  picked = false,
+  option,
+  task,
+  state,
+}: {
+  /** The key the keyboard finds the row by. */
+  readonly rowKey: string;
+  readonly lead: ReactNode;
+  readonly title: string;
+  readonly line: ReadonlyArray<LinePart>;
+  readonly wraps?: boolean | undefined;
+  readonly end: ReactNode;
+  readonly onOpen: ((from: HTMLElement) => void) | undefined;
+  readonly picked?: boolean;
+  readonly option: RowOption;
+  /** The task it is, for its panel to hand the keyboard back to it. */
+  readonly task?: string | undefined;
+  readonly state?: string | undefined;
+}) {
+  return (
+    <li
+      className={ROW}
+      data-state={state}
+      data-zerops-row={rowKey}
+      data-zerops-task={task}
+      role="none"
+    >
+      <Row
+        aria-selected={picked}
+        className={PRESS}
+        columns
+        data-picked={picked ? "" : undefined}
+        data-press=""
+        onClick={(event: MouseEvent<HTMLElement>) => {
+          if (onOpen === undefined) return;
+          if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
+          event.preventDefault();
+          onOpen(event.currentTarget);
+        }}
+        onFocus={option.onFocus}
+        picked={picked}
+        pressable={onOpen !== undefined}
+        render={<div />}
+        role="option"
+        tabIndex={option.tabIndex}
+      >
+        <span className={LEAD}>{lead}</span>
+        <span className={TEXT}>
+          <span className={TITLE}>{title}</span>
+          <LineWords parts={line} wraps={wraps} />
+        </span>
+      </Row>
+      {end === null ? null : <span className={SEAT}>{end}</span>}
+    </li>
+  );
+}
+
+/**
+ * A row's end in a lane: its age at rest, and the reader's press (Take, Mark done) in its place
+ * where the row is pointed at or holds the focus, and on a touch screen, which points at nothing.
+ */
+function LaneEnd({ age, press }: { readonly age: string; readonly press: ReactNode }) {
+  if (press === null) return <Age age={age} />;
+  return (
+    <span className="grid justify-items-end *:col-start-1 *:row-start-1">
+      <span className={HIDES_ON_POINT}>
+        <Age age={age} />
+      </span>
+      <span className={SHOWS_ON_POINT}>{press}</span>
+    </span>
+  );
+}
+
+/** The presses a lane row offers on point: Take and Mark done; anything else is the box's. */
+const LANE_VERBS: ReadonlySet<TaskVerb> = new Set(["take", "done"]);
+
+/** One task of the Board, in the box (its press always shown) or in its lane. */
+function TaskItem({
   row,
   board,
-  picked,
+  inBox,
   option,
 }: {
   readonly row: BoardRow;
   readonly board: BoardView;
-  readonly picked: boolean;
-  /** On the Board's page the row is an option of its list, the keyboard's stop while `0`. */
-  readonly option?: { readonly tabIndex: 0 | -1; readonly onFocus: () => void } | undefined;
+  readonly inBox: boolean;
+  readonly option: RowOption;
 }) {
   const { verbs } = board;
   const face = faceOfRow(row, board);
   const press = verbs?.pressOf(row.id) ?? RESTS;
-  // On the Board's page a row stands under its lane's heading; on the project page, alone.
-  const meta = rowMeta(row, press, holderName(row, face), option !== undefined);
   const { primary } = taskVerbs({
     row,
     offer: verbs?.offerOf(row.id),
     press,
     stranded: verbs?.strandedOf(row.id) === true,
   });
-  const href = board.pickHref?.(row.id);
+  const picked = row.id === board.selected;
+  const verb =
+    verbs === undefined || primary === null ? null : (
+      <VerbPress board={board} row={row} variant="secondary" verb={primary} verbs={verbs} />
+    );
+  // Picked, its panel's foot holds the press: one press for one act, the row's room kept.
+  const shown = picked ? null : verb;
+  const end =
+    inBox || primary === "open" ? (
+      <span aria-hidden={picked ? true : undefined} className={cn(picked && "invisible")}>
+        {verb ?? <Age age={row.age} />}
+      </span>
+    ) : (
+      <LaneEnd age={row.age} press={primary !== null && LANE_VERBS.has(primary) ? shown : null} />
+    );
   const pick = board.onPick;
-  const pressing = {
-    columns: true,
-    "data-picked": picked ? "" : undefined,
-    "data-press": "",
-    onClick: (event: MouseEvent<HTMLElement>) => {
-      if (pick === undefined) return;
-      if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
-      event.preventDefault();
-      pick(row.id);
-    },
-    picked,
-    pressable: pick !== undefined,
-  } as const;
-  const cells = (
-    <>
-      <span className={LEAD}>
-        <TaskLead face={face} lead={rowLead(row)} />
-      </span>
-      <span className={TEXT}>
-        <span className={TITLE}>{row.title}</span>
-        <span
-          className={cn(
-            META,
-            meta.tone === "attention" && "text-status-attention-text",
-            meta.tone === "failed" && "text-status-failed-text",
-          )}
-          role={meta.tone === "failed" ? "alert" : undefined}
-        >
-          {metaWords(meta.parts, row)}
-        </span>
-      </span>
-    </>
-  );
   return (
-    <li
-      className={ROW}
-      data-state={`${row.lane}:${row.status}`}
-      data-zerops-task={row.id}
-      role={option === undefined ? undefined : "none"}
-    >
-      {option !== undefined ? (
-        <Row
-          {...pressing}
-          aria-selected={picked}
-          className={PRESS}
-          onFocus={option.onFocus}
-          render={<div />}
-          role="option"
-          tabIndex={option.tabIndex}
+    <BoardItemRow
+      end={end}
+      lead={<TaskLead face={face} lead={rowLead(row)} />}
+      line={rowLine(row, press, holderName(row, face))}
+      onOpen={
+        pick === undefined
+          ? undefined
+          : () => {
+              pick(row.id);
+            }
+      }
+      option={option}
+      picked={picked}
+      rowKey={row.id}
+      state={`${row.lane}:${row.status}`}
+      task={row.id}
+      title={row.title}
+      wraps={row.lane === "waiting" && row.question !== null}
+    />
+  );
+}
+
+/**
+ * A change on the Board, one row with the task it became where the Board holds it: titled by the
+ * task, led by the Mate that made it, its line who, its number and where it stands; in the box its
+ * one press, Review, else its age. The row opens the task's panel, or the change's review where it
+ * is no task's.
+ */
+function ChangeItem({
+  item,
+  board,
+  changes,
+  inBox,
+  option,
+}: {
+  readonly item: BoardChangeItem;
+  readonly board: BoardView;
+  readonly changes: BoardChangesView;
+  readonly inBox: boolean;
+  readonly option: RowOption;
+}) {
+  const { change, task } = item;
+  const { pull } = change;
+  const mate = changes.mateOf(pull.mateProjectId);
+  const open = (from: HTMLElement) => {
+    changes.onOpenChange(pull, from);
+  };
+  const pick = board.onPick;
+  return (
+    <BoardItemRow
+      end={
+        inBox ? (
+          <Button
+            onClick={(event) => {
+              open(event.currentTarget);
+            }}
+            size="sm"
+            variant="secondary"
+          >
+            Review
+          </Button>
+        ) : (
+          <Age age={task?.age ?? ""} />
+        )
+      }
+      lead={<MateFace shape={mate?.shape} size={24} state="idle" tint={mate?.tint ?? "slate"} />}
+      line={changeLine(change, changes.whoOf(pull))}
+      onOpen={
+        task === null || pick === undefined
+          ? open
+          : () => {
+              pick(task.id);
+            }
+      }
+      option={option}
+      picked={task !== null && task.id === board.selected}
+      rowKey={item.key}
+      state={`change:${String(pull.number)}`}
+      task={task?.id}
+      title={task?.title ?? displayChangeTitle(pull)}
+    />
+  );
+}
+
+/** The next release, the box's last row: what it carries, and Review release (`boardReleaseRow`). */
+function ReleaseItem({
+  release,
+  option,
+}: {
+  readonly release: NonNullable<BoardView["release"]>;
+  readonly option: RowOption;
+}) {
+  const row = boardReleaseRow(release);
+  if (row === null) return null;
+  return (
+    <BoardItemRow
+      end={
+        <Button
+          onClick={(event) => {
+            release.release.onReview(event.currentTarget);
+          }}
+          size="sm"
+          variant="secondary"
         >
-          {cells}
-        </Row>
-      ) : href !== undefined ? (
-        <Row {...pressing} className={PRESS} render={<a href={href} />}>
-          {cells}
-        </Row>
-      ) : pick !== undefined ? (
-        <Row {...pressing} className={PRESS} render={<button type="button" />}>
-          {cells}
-        </Row>
-      ) : (
-        <Row {...pressing} className={PRESS}>
-          {cells}
-        </Row>
-      )}
-      {verbs === undefined || primary === null ? null : (
-        // Picked, its panel's foot holds the press: one press for one act, the row's room kept.
-        <span aria-hidden={picked ? true : undefined} className={cn(SEAT, picked && "invisible")}>
-          <VerbPress
-            board={board}
-            row={row}
-            variant={primary === "answer" ? "primary" : "secondary"}
-            verb={primary}
-            verbs={verbs}
-          />
-        </span>
-      )}
-    </li>
+          {row.verb}
+        </Button>
+      }
+      lead={<TaskGlyph glyph="release" />}
+      line={row.line}
+      onOpen={release.release.onReview}
+      option={option}
+      rowKey={RELEASE_KEY}
+      state="release"
+      title={row.title}
+    />
   );
 }
 
@@ -481,62 +647,33 @@ function ReadFailed({ board, words }: { readonly board: BoardView; readonly word
   );
 }
 
-/** The project page can also name who takes the first task. */
-function NoTasks({ waitsFor }: { readonly waitsFor?: ReadonlyArray<string> }) {
-  const taker =
-    waitsFor?.length === 1 ? (waitsFor[0] ?? "its automated Mate") : "an automated Mate";
-  return (
-    <Text className="m-0 px-2.5 pt-2 pb-1.5" render={<p />} variant="description">
-      No tasks yet.
-      {waitsFor === undefined ? null : ` Put one on the Board above, and ${taker} takes it.`}
-    </Text>
-  );
-}
-
-/** A lane's name and count, with the attention dot when it asks the reader. */
+/** A lane's name and its count, or what its count says ("3 this week"). */
 export function LaneHeading({
   id,
   name,
   count,
-  attention = false,
   action,
 }: {
   readonly id?: string | undefined;
-  readonly name: string;
-  readonly count?: number | undefined;
-  readonly attention?: boolean;
+  readonly name: ReactNode;
+  readonly count?: string | number | undefined;
   /** Its one action, at the end of its line (the sources' *Add*). */
   readonly action?: ReactNode;
 }) {
   return (
-    // Sticky in the Board page's scroll, on the card's own ground, so the rows pass under it.
-    <div className={LANE_HEADING} data-zerops-lane={name}>
-      <SectionHeader
-        action={action}
-        count={
-          count === undefined ? undefined : attention ? (
-            <span className="inline-flex items-center gap-2">
-              {count}
-              <Dot size="sm" tone="warning" />
-            </span>
-          ) : (
-            count
-          )
-        }
-        id={id}
-        level={3}
-        size="panel"
-        title={name}
-      />
+    <div className={LANE_HEADING}>
+      <SectionHeader action={action} count={count} id={id} level={3} size="panel" title={name} />
     </div>
   );
 }
 
 /**
- * Every lane of the Board, For you first, each led by its sticky heading. The keyboard walks tasks
- * across lanes with ↑ ↓ or j k and opens their panel with Enter or Space (`activeTask`). The ended
- * lanes (On main, Live or Merged, Done) each show their latest few until the rest are asked for, in
- * place; On main's head offers the next release, Merged's says why the merge is the last step.
+ * The Board's box and its lanes. The box holds what waits on the reader — its Mates' questions,
+ * the changes that ask them, the next release — counted in its heading, and stands only while
+ * something does. Each lane follows, led by its heading; On main says what its rows have in
+ * common, Merged why it is the last lane; an ended lane shows its latest few until the rest are
+ * asked for, in place. The keyboard walks every row across the box and the lanes with ↑ ↓ or j k
+ * and opens one with Enter or Space (`activeTask`).
  */
 export function BoardLanes({
   board,
@@ -555,13 +692,12 @@ export function BoardLanes({
   const keys = useRef<{
     readonly shown: ReadonlyArray<string>;
     readonly stop: string | null;
-    readonly onPick: BoardView["onPick"];
-  }>({ shown: [], stop: null, onPick: undefined });
+  }>({ shown: [], stop: null });
   useRowMotion(list, read.state === "known");
-  // A task opened by a press is where the keyboard stands from then on; one the address opened,
-  // until it moves.
   const selected = board.selected ?? null;
   const onPick = board.onPick;
+  // A task opened by a press is where the keyboard stands from then on; one the address opened,
+  // until it moves.
   const view: BoardView =
     onPick === undefined
       ? board
@@ -572,17 +708,28 @@ export function BoardLanes({
             onPick(taskId, answer);
           },
         };
-  const lanes = boardLanes(read, changes?.sections, opened);
-  const shown = lanes.flatMap((lane) => lane.tasks.map((row) => row.id));
+  const { box, lanes } = boardLanes(read, changes?.sections, opened);
+  const release =
+    board.release !== undefined && boardReleaseRow(board.release) !== null
+      ? board.release
+      : undefined;
+  const keyOf = (item: BoardItem) => item.key;
+  const shown = [
+    ...box.items.map(keyOf),
+    ...(release === undefined ? [] : [RELEASE_KEY]),
+    ...lanes.flatMap((lane) => lane.items.map(keyOf)),
+  ];
   const stop = activeTask(shown, cursor, selected);
-  // What the page's keys read as they are pressed: the last paint's rows and where the keyboard
-  // stands.
   useLayoutEffect(() => {
-    keys.current = { shown, stop, onPick: view.onPick };
+    keys.current = { shown, stop };
   });
   // The page's keys work as soon as it shows, wherever the focus is, unless a field types them or
-  // a dialog or a menu stands over the page.
+  // a dialog or a menu stands over the page. Enter presses the row the keyboard stands on.
   useEffect(() => {
+    const press = (key: string) =>
+      list.current?.querySelector<HTMLElement>(
+        `[data-zerops-row="${CSS.escape(key)}"] [role=option]`,
+      );
     const onKey = (event: globalThis.KeyboardEvent) => {
       if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
       const step =
@@ -599,32 +746,85 @@ export function BoardLanes({
       if (open && target?.closest(PRESSED) != null && target.getAttribute("role") !== "option")
         return;
       if (document.querySelector(OVER) !== null) return;
-      const { shown, stop, onPick } = keys.current;
+      const { shown, stop } = keys.current;
       if (stop === null) return;
       event.preventDefault();
       if (open) {
-        onPick?.(stop);
+        press(stop)?.click();
         return;
       }
       const next = activeTask(shown, stop, null, step);
       if (next === null) return;
       setCursor(next);
-      list.current
-        ?.querySelector<HTMLElement>(`[data-zerops-task="${CSS.escape(next)}"] [role=option]`)
-        ?.focus();
+      press(next)?.focus();
     };
     document.addEventListener("keydown", onKey);
     return () => {
       document.removeEventListener("keydown", onKey);
     };
   }, []);
-  if (lanes.length === 0) {
+  const optionOf = (key: string): RowOption => ({
+    tabIndex: key === stop ? 0 : -1,
+    onFocus: () => {
+      setCursor(key);
+    },
+  });
+  const itemRow = (item: BoardItem, inBox: boolean) =>
+    item.kind === "task" ? (
+      <TaskItem
+        board={view}
+        inBox={inBox}
+        key={item.key}
+        option={optionOf(item.key)}
+        row={item.row}
+      />
+    ) : changes === undefined ? null : (
+      <ChangeItem
+        board={view}
+        changes={changes}
+        inBox={inBox}
+        item={item}
+        key={item.key}
+        option={optionOf(item.key)}
+      />
+    );
+  const waits = box.items.length + (release === undefined ? 0 : 1);
+  const boxHeading = `${ids}-box`;
+  if (waits === 0 && box.placeholders === 0 && lanes.length === 0) {
     if (read.state === "known") return <NoTasks />;
     if (read.state !== "failed") return null;
   }
   return (
     <div className={LANES_CLASS} data-zerops-surface="project-automation-board" ref={list}>
       {read.state === "failed" ? <ReadFailed board={board} words={read.words} /> : null}
+      {changes?.failure === undefined ? null : (
+        <div className={LINE}>
+          <Failure cause={changes.failure} role="alert" size="line" />
+        </div>
+      )}
+      {waits === 0 && box.placeholders === 0 ? null : (
+        // What waits on the reader: the Board's one box.
+        <Card data-zerops-surface="board-box" size="rows">
+          <section aria-labelledby={boxHeading}>
+            <div className={BOX_HEADING}>
+              <SectionHeader
+                count={waits === 0 ? undefined : waits}
+                id={boxHeading}
+                level={3}
+                size="panel"
+                title={<span className="text-status-attention-text">Waiting for you</span>}
+              />
+            </div>
+            <ul aria-labelledby={boxHeading} className={ROWS} role="listbox">
+              {box.items.map((item) => itemRow(item, true))}
+              {release === undefined ? null : (
+                <ReleaseItem option={optionOf(RELEASE_KEY)} release={release} />
+              )}
+            </ul>
+            {box.placeholders > 0 ? <Placeholders count={box.placeholders} /> : null}
+          </section>
+        </Card>
+      )}
       {lanes.map((lane) => {
         const heading = `${ids}-${lane.id}`;
         return (
@@ -635,12 +835,7 @@ export function BoardLanes({
             key={lane.id}
           >
             {lane.named ? (
-              <LaneHeading
-                attention={lane.attention}
-                count={lane.count === 0 ? undefined : lane.count}
-                id={heading}
-                name={lane.name}
-              />
+              <LaneHeading count={lane.count} id={heading} name={lane.name} />
             ) : (
               // The merged tasks' lane is named once HQ said where their changes stand: On main,
               // Live or Merged. Until then its heading holds its place unnamed.
@@ -648,14 +843,14 @@ export function BoardLanes({
                 <Skeleton className="my-1 h-3.5 w-28" surface="card" />
               </div>
             )}
-            {lane.id === "main" && board.release !== undefined ? (
-              <div className={RELEASE} data-zerops-surface="board-next-release">
-                <NextRelease density="line" {...board.release} />
-              </div>
+            {lane.note !== null && lane.named ? (
+              <Text className={NOTE} render={<p />} variant="remark">
+                {lane.note}
+              </Text>
             ) : null}
             {lane.id === "final" && board.ending !== undefined ? (
               <Text
-                className={RELEASE}
+                className={NOTE}
                 data-zerops-surface="board-ending"
                 render={<p />}
                 variant="remark"
@@ -663,32 +858,16 @@ export function BoardLanes({
                 {board.ending}
               </Text>
             ) : null}
-            {changes !== undefined && lane.changes.length > 0 ? (
-              <BoardChangeRows changes={changes} rows={lane.changes} />
-            ) : null}
-            {lane.tasks.length === 0 ? null : (
+            {lane.items.length === 0 ? null : (
               <ul aria-labelledby={heading} className={ROWS} role="listbox">
-                {lane.tasks.map((row) => (
-                  <TaskRow
-                    board={view}
-                    key={row.id}
-                    option={{
-                      tabIndex: row.id === stop ? 0 : -1,
-                      onFocus: () => {
-                        setCursor(row.id);
-                      },
-                    }}
-                    picked={row.id === board.selected}
-                    row={row}
-                  />
-                ))}
+                {lane.items.map((item) => itemRow(item, false))}
               </ul>
             )}
             {lane.placeholders > 0 ? <Placeholders count={lane.placeholders} /> : null}
             {lane.pendingMore ? <div aria-hidden="true" className={MORE} /> : null}
             {lane.more ? (
               // An ended lane past its latest few: opened in place, its words on the titles' edge
-              // in the rows' meta ink, so it reads as the list going on rather than a link of its own.
+              // in the rows' line ink, so it reads as the list going on rather than a link of its own.
               <Text className={MORE} render={<div />} variant="remark">
                 <InlineButton
                   aria-expanded={opened.has(lane.id)}
@@ -703,9 +882,9 @@ export function BoardLanes({
                 >
                   {opened.has(lane.id)
                     ? "Show fewer"
-                    : lane.id === "live" || lane.id === "final"
-                      ? "Show earlier"
-                      : `Show all ${String(lane.count)}`}
+                    : lane.weekly
+                      ? `Show ${String(lane.earlier)} earlier`
+                      : `Show all ${lane.count ?? ""}`}
                   <ChevronDownIcon
                     aria-hidden="true"
                     className={cn(
@@ -723,115 +902,15 @@ export function BoardLanes({
   );
 }
 
-/**
- * The project page's Board (`compactBoard`): the few rows that need the reader, each opening the
- * Board's page at its task, or a quiet line where none does, then always the way to the Board with
- * the rest of its totals.
- */
-export function CompactBoard({
-  board,
-  waitsFor,
-  onOpenBoard,
-  boardHref,
-}: {
-  readonly board: BoardView;
-  readonly waitsFor: ReadonlyArray<string> | undefined;
-  readonly onOpenBoard: (() => void) | undefined;
-  readonly boardHref: string | undefined;
-}) {
-  const { read } = board;
-  const list = useRef<HTMLDivElement | null>(null);
-  useRowMotion(list, read.state === "known");
-  if (read.state === "none") return null;
-  const shown = read.state === "known" ? compactBoard(read.board) : null;
-  return (
-    <div
-      className="relative grid min-w-0"
-      data-zerops-surface="project-automation-board"
-      ref={list}
-    >
-      {read.state === "failed" ? (
-        <ReadFailed board={board} words={read.words} />
-      ) : read.state === "reading" ? (
-        compactPredicted(read.predicted) === 0 ? null : (
-          <Placeholders count={compactPredicted(read.predicted)} />
-        )
-      ) : shown?.quiet === "no-tasks" ? (
-        waitsFor === undefined ? null : (
-          <NoTasks waitsFor={waitsFor} />
-        )
-      ) : shown?.quiet === "nothing-waits" ? (
-        // Tasks on the Board, none of them the reader's to act on: said once, quietly.
-        <Text className="m-0 px-2.5 pt-1.5 pb-2" render={<p />} variant="description">
-          Nothing waits for you.
-        </Text>
-      ) : (
-        <ul className={ROWS}>
-          {shown?.rows.map((row) => (
-            <TaskRow board={board} key={row.id} picked={false} row={row} />
-          ))}
-        </ul>
-      )}
-      {/* Always its foot: the way to the Board's page, its sources and its history. */}
-      <OpenBoard href={boardHref} onOpen={onOpenBoard} totals={shown?.totals ?? null} />
-    </div>
-  );
-}
+/** The key the keyboard knows the release's row by. */
+const RELEASE_KEY = "release";
 
-/** "Open the Board", across the card's foot, with the whole Board's totals at its end. */
-function OpenBoard({
-  href,
-  onOpen,
-  totals,
-}: {
-  readonly href: string | undefined;
-  readonly onOpen: (() => void) | undefined;
-  readonly totals: string | null;
-}): ReactNode {
-  const words = (
-    <>
-      <Text className="col-span-2 col-start-1 min-w-0" render={<span />} truncate variant="heading">
-        Open the Board
-      </Text>
-      <span className="col-start-3 flex items-center gap-1.5 ps-3 text-line text-muted-foreground tabular-nums">
-        {totals}
-        <ChevronRightIcon aria-hidden="true" className="size-4" />
-      </span>
-    </>
-  );
+/** A Board with no task yet. */
+function NoTasks() {
   return (
-    <div className={cn(ROWS, "mt-0.5")}>
-      <div className={ROW}>
-        {href === undefined ? (
-          <Row
-            className={FOOT}
-            columns
-            data-zerops-surface="project-board-open"
-            onClick={onOpen}
-            pressable={onOpen !== undefined}
-            render={<button type="button" />}
-          >
-            {words}
-          </Row>
-        ) : (
-          <Row
-            className={FOOT}
-            columns
-            data-zerops-surface="project-board-open"
-            onClick={(event) => {
-              if (onOpen === undefined) return;
-              if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
-              event.preventDefault();
-              onOpen();
-            }}
-            pressable={onOpen !== undefined}
-            render={<a href={href} />}
-          >
-            {words}
-          </Row>
-        )}
-      </div>
-    </div>
+    <Text className="m-0 px-2.5 pt-2 pb-1.5" render={<p />} variant="description">
+      No tasks yet.
+    </Text>
   );
 }
 
@@ -840,16 +919,15 @@ function OpenBoard({
  * 2 px from the next, no rule between them: the lane's heading parts the groups.
  */
 const ROWS =
-  "m-0 grid min-w-0 list-none grid-cols-[auto_minmax(0,1fr)_auto] gap-y-0.5 p-0 [--row-pad-x:--spacing(2.5)] [--row-pad-y:--spacing(2.5)]";
+  "m-0 grid min-w-0 list-none grid-cols-[auto_minmax(0,1fr)_auto] gap-y-0.5 p-0 [--row-pad-x:--spacing(3)] [--row-pad-y:--spacing(2.25)]";
 
 /**
- * A row: its press across it, its one press at its end over it. It stays lit while its press is
- * pointed at, unless it stands picked.
+ * A row: its press across it, its end over it. It stays lit while its press is pointed at, unless
+ * it stands picked.
  */
 const ROW =
   "group/task relative col-span-full grid min-w-0 grid-cols-subgrid [&:hover>[data-press]:not([data-picked])]:bg-item-hover";
 const PRESS = "row-start-1 items-center";
-const FOOT = "row-start-1 min-h-11 items-center";
 
 /** Who has it, or its mark: one 24 px slot, so every title starts on one edge. */
 const LEAD = "col-start-1 row-start-1 me-3 grid size-6 place-items-center";
@@ -859,30 +937,40 @@ const TEXT = "col-start-2 row-start-1 grid min-w-0";
 const TITLE =
   "truncate text-body leading-5 font-medium text-foreground max-sm:line-clamp-2 max-sm:whitespace-normal";
 const META = "truncate text-line leading-4.5 text-muted-foreground tabular-nums";
+/** A Mate's question under its task: two lines at most, its words whole where they fit. */
+const QUESTION =
+  "line-clamp-2 text-line leading-4.5 text-muted-foreground [text-wrap-style:pretty]";
 
-/** The reader's one press, on the row's end, inside its ground. */
-const SEAT = "z-1 col-start-3 row-start-1 ms-3 me-2.5 self-center justify-self-end";
+/** The row's end, inside its ground: the reader's press, or its age. */
+const SEAT = "z-1 col-start-3 row-start-1 ms-3 me-3 self-center justify-self-end";
+const AGE = "block min-w-8 text-end text-line leading-4.5 text-muted-foreground tabular-nums";
+
+/** A lane row's age gives way to its press where the row is pointed at, focused, or touched. */
+const HIDES_ON_POINT =
+  "group-hover/task:invisible group-focus-within/task:invisible [@media(hover:none)]:invisible";
+const SHOWS_ON_POINT =
+  "invisible group-hover/task:visible group-focus-within/task:visible [@media(hover:none)]:visible";
 
 /**
- * The lanes: each a group, 24 px under the last — with its heading's room, its words stand more than
- * twice as far from the rows above as from its own.
+ * The box and the lanes: each lane a group 32 px under the last, its heading hugging its rows, so
+ * its words stand more than twice as far from the rows above as from its own.
  */
-const LANES_CLASS = "relative grid min-w-0 grid-cols-[minmax(0,1fr)]";
-const LANE = "grid min-w-0 [&+&]:mt-6";
-/** A lane's heading on the rows' edge, hugging its first row, held at the top as its rows scroll. */
-const LANE_HEADING = "sticky top-0 z-2 bg-card px-2.5 pt-1";
+const LANES_CLASS = "relative grid min-w-0 grid-cols-[minmax(0,1fr)] gap-8";
+/** A lane, inset by the box's edge and padding, so its rows stand on the box rows' edges. */
+const LANE = "grid min-w-0 px-1.75";
+/** A lane's heading on the rows' edge, hugging its first row. */
+const LANE_HEADING = "px-3 pb-1";
+/** The box's heading, inside the box, on the rows' edge. */
+const BOX_HEADING = "px-3 pt-1.5 pb-1";
+
+/** A lane's note under its heading: On main's, Merged's. */
+const NOTE = "-mt-0.5 px-3 pb-1.5";
 
 /** An ended lane past its latest few, and its stand-in while read. */
-const MORE = "flex min-h-8 items-center ps-11.5 pe-2.5 pt-0.5";
+const MORE = "flex min-h-8 items-center ps-12 pe-3 pt-0.5";
 
-/**
- * The next release on On main's head, and why Merged is the last lane on Merged's:
- * between the heading and its first row, on the rows' edge.
- */
-const RELEASE = "px-2.5 pt-1 pb-2";
-
-/** A line in the card: the read that failed. */
-const LINE = "flex min-h-10 items-center gap-2 px-2.5 py-1.5";
+/** A line of the Board's: a read that failed. */
+const LINE = "flex min-h-10 items-center gap-2 px-3 py-1.5";
 
 /** Where the page's keys are a field's own: what types. */
 const TYPED = "input, textarea, select, [contenteditable]:not([contenteditable=false])";

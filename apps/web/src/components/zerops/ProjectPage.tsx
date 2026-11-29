@@ -53,7 +53,7 @@ import type {
 } from "./projects/ZeropsProjectsFlow";
 import { ProjectSpendRow } from "./projects/ProjectSpend";
 import { spendPartsOf } from "./projects/projectSpend.logic";
-import { ProjectAutomation, useBoardWaitingCount } from "./projectAutomation/ProjectAutomation";
+import { useBoardWaitingCount } from "./projectAutomation/ProjectAutomation";
 import { ProjectMerging, ProjectMergingRow } from "./projectMerging/ProjectMerging";
 import { openMains } from "./projectMerging/projectMerging.logic";
 import { useReleaseOffer } from "./ZeropsReleaseVerb";
@@ -195,7 +195,6 @@ function ProjectPage<T>({
       </>
     ),
     access: <ProjectPeople groupId={groupId} />,
-    automation: <ProjectAutomation groupId={groupId} />,
     boardWaiting: useBoardWaitingCount(groupId),
     merging: <ProjectMerging merging={merging} open={openOnGithub} />,
   };

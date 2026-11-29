@@ -29,7 +29,6 @@ import { standingRow } from "@t3tools/client-runtime/zerops/standingTable";
 import {
   cutoverChangeLiterals,
   cutoverPreviewBuild,
-  mateWorkLiterals,
   navigationStandingLiteral,
   overviewStandingLiterals as boardLiteral,
   standingLiterals,
@@ -119,10 +118,7 @@ import { sharedBirthPresentation } from "~/zerops/sharedBirths";
 import { FixedNowContext } from "~/zerops/useNowMs";
 
 import { BoardPageView } from "~/components/zerops/projectAutomation/BoardPage";
-import {
-  boardChangesLine,
-  overviewSections,
-} from "~/components/zerops/projectAutomation/boardChanges.logic";
+import { overviewSections } from "~/components/zerops/projectAutomation/boardChanges.logic";
 import type { BoardView } from "~/components/zerops/projectAutomation/boardView";
 import { ProjectAutomationView } from "~/components/zerops/projectAutomation/ProjectAutomation";
 import { boardOf } from "~/components/zerops/projectAutomation/taskBoard.logic";
@@ -1543,11 +1539,7 @@ interface BoardState {
   readonly userId: string;
   readonly project?: typeof standingProject;
   readonly changes: ReadonlyArray<HqChange>;
-  readonly stage?: string;
-  readonly workReports?: Parameters<typeof overviewSections>[0]["workReports"];
 }
-
-const boardWorkReports = { wren: { work: mateWorkLiterals.list, linked: true } };
 
 const boardStates: Readonly<Record<string, BoardState>> = {
   "O-mateweb": mateWebBoard("karlos-two"),
@@ -1560,7 +1552,6 @@ const boardStates: Readonly<Record<string, BoardState>> = {
     changes: [{ ...automatedChange, appId: standingProject.groupId, repo: standingProject.repo }],
   },
   "O-empty": { userId: "lee", changes: boardLiteral.empty },
-  "O-stage": { userId: "dana", changes: boardLiteral.readers.author, stage: "Stage" },
   "O-legend": { userId: "dana", changes: boardLiteral.legend },
   "O-author": {
     userId: "dana",
@@ -1568,9 +1559,8 @@ const boardStates: Readonly<Record<string, BoardState>> = {
       boardLiteral.author[0],
       { ...boardLiteral.author[1], ...standingLiterals.mergeableAuthorWaitsForSoleMerger },
     ],
-    workReports: boardWorkReports,
   },
-  "O-colleague": { userId: "lee", changes: boardLiteral.colleague, workReports: boardWorkReports },
+  "O-colleague": { userId: "lee", changes: boardLiteral.colleague },
 };
 
 function boardChangesState(state: string | null): BoardState | undefined {
@@ -1620,12 +1610,10 @@ function BoardChangesFixture({
         };
   };
   const sections = overviewSections({
-    changeReadFailed: failed,
     changes: unread
       ? undefined
       : state.changes.map((change) => flowChange(change, "https://hq.example")),
     mateOf,
-    workReports: state.workReports,
     reader: { userId, person, clock: (at) => at },
   });
   const board: BoardView = {
@@ -1637,12 +1625,16 @@ function BoardChangesFixture({
   const changes = {
     sections,
     failure: failed ? "Could not read changes" : undefined,
-    line: boardChangesLine(
-      sections.track,
-      state.stage === undefined ? undefined : { stage: state.stage },
-      mateOf,
-    ),
     mateOf,
+    whoOf: (pull: FlowPullRequest) => {
+      const mate = mateOf(pull.mateProjectId);
+      if (mate?.mine === true) return "You";
+      return (
+        (pull.authorUserId == null ? undefined : person(pull.authorUserId)) ??
+        mate?.name ??
+        "Its Mate"
+      );
+    },
     onOpenChange: boardNoop,
   };
   const trail = usePageTrail({ project: state.project ?? standingProject, here: "Board" });
@@ -1650,8 +1642,7 @@ function BoardChangesFixture({
     <Page width="full">
       <BoardPageView
         board={board}
-        changes={changes}
-        list={<ProjectAutomationView board={board} changes={changes} mode="page" />}
+        list={<ProjectAutomationView board={board} changes={changes} />}
         onClose={boardNoop}
         trail={<PageTrail trail={trail} />}
       />

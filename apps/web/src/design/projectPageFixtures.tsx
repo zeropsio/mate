@@ -16,18 +16,10 @@ import {
 } from "@t3tools/client-runtime/zerops";
 import { releaseNotCreatedWords } from "@t3tools/client-runtime/zerops/flow";
 import { standingRow } from "@t3tools/client-runtime/zerops/standingTable";
-import type { HqAppTask } from "@t3tools/shared/hqIntake";
 import { RECIPE_PROPOSAL_TITLE } from "@t3tools/shared/hqRecipe";
 import { MATE_SHAPE_OF_TINT, type MateTintId } from "@t3tools/shared/brand";
-import { useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 
-import {
-  ProjectAutomationView,
-  type AutomationControls,
-  type PoolMate,
-} from "~/components/zerops/projectAutomation/ProjectAutomation";
-import { NewBoardTaskView } from "~/components/zerops/projectAutomation/NewBoardTask";
-import { boardOf } from "~/components/zerops/projectAutomation/taskBoard.logic";
 import type { AccessTableView } from "~/components/zerops/projects/accessTable.logic";
 import { ProjectAccessChips } from "~/components/zerops/projects/ProjectAccessChips";
 import { ProjectHistoryView } from "~/components/zerops/projects/ProjectHistory";
@@ -628,73 +620,6 @@ const RELEASE_WAITING: ReleaseOffer = {
 };
 const RELEASE_NONE: ReleaseOffer = { ...RELEASE_WAITING, offered: false, tag: undefined };
 
-const POOL: ReadonlyArray<PoolMate> = [
-  {
-    projectId: "odo-s",
-    name: "Odo",
-    tint: "slate",
-    shape: undefined,
-    automation: { task: { number: 42, title: "Prices round wrong in the cart" } },
-  },
-  { projectId: "tess-s", name: "Tess", tint: "rose", shape: undefined, automation: { task: null } },
-];
-const ADMIN: AutomationControls = { onAddMate: nothing };
-const TASK: HqAppTask = {
-  id: "t42",
-  title: "Prices round wrong in the cart",
-  label: "acme/store#42",
-  url: "https://github.com/acme/store/issues/42",
-  state: "working",
-  mate: { projectId: "odo-s", name: "Odo" },
-  requestedBy: "nova-dev",
-  createdAt: ago(14),
-  startedAt: ago(12),
-  endedAt: null,
-  spentUsd: 0.38,
-  workedMs: 720_000,
-  detail: null,
-  change: null,
-  pullRequest: null,
-  link: "https://mate.zerops.io/odo-s/conversation-42",
-};
-
-const TASKS: ReadonlyArray<HqAppTask> = [
-  TASK,
-  {
-    ...TASK,
-    id: "t45",
-    title: "Czech names for every product",
-    label: "acme/store#45",
-    state: "queued",
-    position: 1,
-    mate: null,
-    startedAt: null,
-    spentUsd: null,
-  },
-  {
-    ...TASK,
-    id: "t39",
-    title: "Prices no longer round down in the cart",
-    state: "merged",
-    mate: { projectId: "tess-s", name: "Tess" },
-    endedAt: ago(300),
-    spentUsd: 1.93,
-    change: { repo: "appdev", number: 14 },
-    pullRequest: null,
-  },
-  {
-    ...TASK,
-    id: "t31",
-    title: "Fix the sold-out badge on mobile",
-    state: "merged",
-    mate: { projectId: "odo-s", name: "Odo" },
-    endedAt: ago(8 * 24 * 60),
-    spentUsd: 3.68,
-    change: { repo: "appdev", number: 11 },
-    pullRequest: null,
-  },
-];
-
 const REPOS = [
   {
     name: "appdev",
@@ -817,64 +742,6 @@ function PageAccess() {
       onAdd={nothing}
       onChoose={nothing}
       view={{ kind: "people", invite: true, candidates: [], people }}
-    />
-  );
-}
-
-/** The Board's New task, its draft kept in the page: nothing is put. */
-function PageNewTask() {
-  const [open, setOpen] = useState(false);
-  const [title, setTitle] = useState("");
-  const [brief, setBrief] = useState("");
-  return (
-    <NewBoardTaskView
-      brief={brief}
-      onBrief={setBrief}
-      onCancel={() => {
-        setTitle("");
-        setBrief("");
-        setOpen(false);
-      }}
-      onLeave={() => {
-        setOpen(false);
-      }}
-      onOpen={() => {
-        setOpen(true);
-      }}
-      onPut={nothing}
-      onTitle={(typed) => {
-        setTitle(typed);
-        setOpen(true);
-      }}
-      open={open}
-      put={{ kind: "idle" }}
-      title={title}
-    />
-  );
-}
-
-/** The project's Board section, as its page draws it: New task first. */
-function PageAutomation({ groupId }: { readonly groupId: string }) {
-  return (
-    <ProjectAutomationView
-      admin={ADMIN}
-      mode="compact"
-      onOpenBoard={nothing}
-      newTask={<PageNewTask />}
-      board={
-        groupId === "acme-store"
-          ? {
-              read: { state: "known", board: boardOf(TASKS, NOW, { appId: "acme-store" }) },
-              spend: "$21.40 of $40 this month",
-              onReadAgain: nothing,
-              onOpen: nothing,
-              onPick: nothing,
-            }
-          : undefined
-      }
-      onOpenMate={nothing}
-      pool={groupId === "acme-store" ? POOL : []}
-      workingOf={(projectId) => projectId === "odo-s"}
     />
   );
 }
@@ -1185,7 +1052,6 @@ export function harnessProjectPage(
             </>
           ),
           access: <PageAccess />,
-          automation: <PageAutomation groupId={groupId} />,
           // The fixtures' Board, counted as the page counts it; a project with none reads none.
           boardWaiting: groupId === "acme-store" ? 4 : 0,
           merging: (

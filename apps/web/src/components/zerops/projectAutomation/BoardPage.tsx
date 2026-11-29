@@ -1,6 +1,6 @@
 /**
- * An application's Board on its own page, `/group/$groupId/board`: the whole Board using the width
- * (`BoardAutomation`), and the task picked (`?task=<id>`, so a task can be linked and survives a
+ * An application's Board on its own page, `/group/$groupId/board`: its head — the title, New task,
+ * and its crew under it (`CrewLine`) — then the whole Board (`BoardAutomation`), and the task picked (`?task=<id>`, so a task can be linked and survives a
  * reload) open in its panel beside it (`TaskPanel`). The page stands in the project page's column,
  * centred at its width, so its trail and title stay where the project page's were; with room for
  * both (1280 px of content) the panel stands beside the list and the column widens to hold the two,
@@ -24,12 +24,11 @@ import { Sheet, SheetPopup } from "../../ui/sheet";
 import { ZeropsHostedFrame } from "../landing/ZeropsHostedFrame";
 import { nextReleaseView, PageTrail, readyOfFlow, usePageTrail } from "../system";
 import { useGroupName } from "../ZeropsGroupDetail";
-import { BoardChangeStrip, type BoardChangesView } from "./BoardChanges";
-import { boardChangesLine } from "./boardChanges.logic";
 import { useReleaseOffer } from "../ZeropsReleaseVerb";
-import type { BoardView } from "./boardView";
-import { BoardAutomation, useAppBoard } from "./ProjectAutomation";
-import { finalLaneLine, LANES, openCount, type BoardRow } from "./taskBoard.logic";
+import type { BoardChangesView, BoardView } from "./boardView";
+import { NewBoardTask } from "./NewBoardTask";
+import { BoardAutomation, CrewLine, useAppBoard } from "./ProjectAutomation";
+import { finalLaneLine, LANES, type BoardRow } from "./taskBoard.logic";
 import { TaskPanel } from "./TaskPanel";
 import { useAppChanges } from "./useAppChanges";
 
@@ -62,8 +61,8 @@ export function BoardPage({
   const trail = usePageTrail({ project: { groupId, name }, here: "Board" });
   const { flows } = useProjectFlows(useMemo(() => [groupId], [groupId]));
   const flow = flows.get(groupId);
-  const { board, addMate } = useAppBoard(groupId);
-  // On main's head offers the next release through the one door every page has (`NextRelease`),
+  const { board, pool, onOpenMate, addMate } = useAppBoard(groupId);
+  // The box offers the next release through the one door every page has (`NextRelease`'s words),
   // while one waits or is on its way.
   const release = useReleaseOffer(groupId, flow);
   const next = { release, ready: flow === undefined ? undefined : readyOfFlow(flow) };
@@ -77,31 +76,26 @@ export function BoardPage({
   };
   const detail = useHqAppDetail(groupId);
   const openReview = useOpenReview();
-  const { sections, mateOf } = useAppChanges(groupId, detail, board.faceOf);
-  const production = flow?.environments.find(({ tier }) => tier === "production");
-  const stage =
-    flow?.environments.find(({ tier, source }) => tier === "stage" && source === "main") ??
-    flow?.environments.find(({ tier }) => tier === "stage");
+  const { sections, mateOf, whoOf } = useAppChanges(groupId, detail, board.faceOf);
   const changes: BoardChangesView = {
     sections,
-    line: boardChangesLine(
-      sections.track,
-      production === undefined ? undefined : { stage: stage?.name },
-      mateOf,
-    ),
     failure: flow?.changesFailure ?? detail.failure?.message,
     mateOf,
+    whoOf,
     onOpenChange: ({ repository, number }, from) =>
       openReview({ kind: "change", groupId, repository, number }, { from }),
   };
   return (
     <ZeropsHostedFrame bar={false} width="full">
       <BoardPageView
+        actions={
+          // Keyed by the application: no draft follows the person to another one.
+          <NewBoardTask appId={groupId} key={groupId} />
+        }
         board={view}
-        changes={changes}
+        crew={<CrewLine board={view} onAddMate={addMate} onOpenMate={onOpenMate} pool={pool} />}
         list={
           <BoardAutomation
-            addMate={addMate}
             board={view}
             changes={changes}
             groupId={groupId}
@@ -128,16 +122,20 @@ function rowsOf(board: BoardView): ReadonlyMap<string, BoardRow> {
 /** The page drawn: its head, the list, and the picked task's panel where the Board holds it. */
 export function BoardPageView({
   trail,
+  actions,
+  crew,
   list,
   board,
-  changes,
   onClose,
 }: {
   readonly trail: ReactNode;
+  /** The head's press: New task (`NewBoardTask`). */
+  readonly actions?: ReactNode;
+  /** The line under the title: the Board's crew (`CrewLine`). */
+  readonly crew?: ReactNode;
   /** The Board's list (`BoardAutomation`, or the harness's view of it). */
   readonly list: ReactNode;
   readonly board: BoardView;
-  readonly changes?: BoardChangesView;
   readonly onClose: () => void;
 }) {
   const rows = rowsOf(board);
@@ -160,8 +158,6 @@ export function BoardPageView({
     });
   };
   useRevealPicked(body, row?.id);
-  // What is still open: finished work is not counted as outstanding; none open, no count.
-  const open = board.read.state === "known" ? openCount(board.read.board) : 0;
   const panel =
     row === undefined ? null : (
       <TaskPanel
@@ -196,7 +192,7 @@ export function BoardPageView({
         className={cn("mx-auto flex w-full min-w-0 flex-col gap-6", split ? COLUMN_SPLIT : COLUMN)}
         ref={column}
       >
-        <PageHeader count={open === 0 ? undefined : open} title="Board" trail={trail} />
+        <PageHeader actions={actions} line={crew} title="Board" trail={trail} />
         <div
           className={cn(
             "grid min-w-0 items-start gap-4",
@@ -204,10 +200,7 @@ export function BoardPageView({
           )}
           ref={body}
         >
-          <div className="flex min-w-0 flex-col gap-6">
-            {changes === undefined ? null : <BoardChangeStrip changes={changes} />}
-            <Card>{list}</Card>
-          </div>
+          <div className="flex min-w-0 flex-col">{list}</div>
           {split ? (
             // A pane beside the list, held in view as the list scrolls under the page's top.
             <div className="sticky top-6 flex max-h-[calc(100dvh-3rem)] min-w-0 flex-col motion-safe:animate-board-panel-in">

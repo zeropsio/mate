@@ -137,11 +137,6 @@ export interface ProjectPageSetup {
   /** Who has access where: opened from People, or by a place's link to its column. */
   readonly access: ReactNode;
   /**
-   * The application's Board, a section of every project page's main column after its Mates: its
-   * tasks, the automated Mates that take them, and where they come from.
-   */
-  readonly automation: ReactNode;
-  /**
    * How many of its tasks wait for the reader (`boardWaitingCount`), the header's
    * *Board* says; `undefined` until the Board is read.
    */

@@ -34,3 +34,29 @@ export function useReleaseStanding(appId: string | null): ReleaseStandingOf {
     [setting],
   );
 }
+
+/**
+ * Whether a merged task's work runs on the stage main feeds: every one of its changes is there, as
+ * HQ's positions say (`ReleasePosition.stage`); false while HQ has not answered.
+ */
+export function useStageStanding(
+  appId: string | null,
+): (task: Pick<HqAppTask, "change" | "changes">) => boolean {
+  const setting = useAppTaskSource("hqAppReleasePositions", appId).read.setting;
+  return useCallback(
+    (task) => {
+      if (setting.state !== "known") return false;
+      const changes = [...(task.change === null ? [] : [task.change]), ...(task.changes ?? [])];
+      return (
+        changes.length > 0 &&
+        changes.every(
+          ({ repo, number }) =>
+            setting.held.positions.find(
+              (position) => position.repo === repo && position.number === number,
+            )?.stage === true,
+        )
+      );
+    },
+    [setting],
+  );
+}
