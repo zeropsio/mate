@@ -35,8 +35,51 @@ it("PJ128: A stopped operation reads by who stopped it: Zerops' refusal as Zerop
   expect(refused).not.toContain("v1");
   expect(operationFailureWords(failure("zerops", "v1", null))).toContain("v1");
 
-  for (const known of [failure("hq", "token_expired"), failure("zerops_process", "build_failed")])
-    expect(operationFailureWords(known)).not.toContain(known.code);
+  // HQ's stops in spec/protocol.md under Operation failures, including delete_app refusals
+  // and environment stops from the project placement, recipe and deploy-token steps.
+  const hqCodes = [
+    "project_create_failed",
+    "token_expired",
+    "access_lost",
+    "zerops_not_answering",
+    "superseded",
+    "ended",
+    "several_containers",
+    "another_persons_chief",
+    "chief_already_registered",
+    "token_delete_refused",
+    "project_write_in_flight",
+    "project_not_gone",
+    "app_has_mate",
+    "app_not_found",
+    "mate_service_unknown",
+    "deploy_token_mint_failed",
+    "deploy_token_keep_failed",
+    "placed_or_production_taken",
+    "environment_name_taken",
+    "environment_not_found",
+    "invalid_recipe",
+    "deploy_token_refused",
+    "not_member",
+    "not_invited",
+    "invitation_moved",
+    "names_required",
+    "not_failed",
+    "busy",
+    "stage_apply_in_flight",
+    "renamed_since",
+    "rename_refused",
+    "project_gone",
+    "renames_left",
+    "effect_failed",
+  ];
+  for (const code of hqCodes)
+    expect(operationFailureWords(failure("hq", code))).not.toBe(
+      operationFailureWords(failure("v3", code)),
+    );
+  expect(operationFailureWords(failure("zerops_process", "build_failed"))).not.toContain(
+    "build_failed",
+  );
 
   for (const unknown of [
     failure("zerops", "v2", null),

@@ -161,14 +161,35 @@ const HQ_STOPPED = new Map<string, string>([
   ["token_expired", "Your Zerops sign-in ran out before it finished."],
   [ACCESS_LOST, ACCESS_LOST_WORDS],
   [ZEROPS_NOT_ANSWERING, ZEROPS_NOT_ANSWERING_WORDS],
+  [
+    "project_create_failed",
+    "Zerops did not answer when the project was created. It may exist in Zerops: check there before trying again.",
+  ],
   ["project_not_gone", "Zerops still lists the project after its deletion ended."],
+  ["project_gone", "The project no longer exists in Zerops."],
+  ["app_not_found", "HQ could no longer find the application."],
+  [
+    "app_has_mate",
+    "HQ kept the application because it still has a Mate, a plain project, or a Mate setup in progress.",
+  ],
   [
     "placed_or_production_taken",
     "The project is already placed, or this application already has a production.",
   ],
+  ["environment_name_taken", "This application already has an environment with that name."],
+  ["environment_not_found", "HQ could no longer find the environment."],
+  ["invalid_recipe", "HQ could not use the recipe to set up the environment."],
+  [
+    "deploy_token_refused",
+    "HQ could not use the environment's deploy token to set up its services.",
+  ],
   [
     "project_write_in_flight",
     "An earlier change to the project has not settled yet. Try again in a moment.",
+  ],
+  [
+    "stage_apply_in_flight",
+    "A change to the stage has not settled. The project is still in its application.",
   ],
   ["superseded", "Deleting a Mate on its project ended this setup."],
   [
@@ -177,6 +198,21 @@ const HQ_STOPPED = new Map<string, string>([
   ],
   ["several_containers", "The project holds several Mate services."],
   ["mate_service_unknown", "HQ could not find this Mate's service to give it a new key."],
+  ["not_failed", "The Mate's service is already active in Zerops. HQ did not restart it."],
+  [
+    "busy",
+    "The Mate's service is busy in Zerops. HQ stopped the restart without sending another request.",
+  ],
+  [
+    "renamed_since",
+    "The project's name changed in Zerops after this rename was planned. HQ did not rename it.",
+  ],
+  [
+    "rename_refused",
+    "HQ could not finish the rename. Zerops refused it or the project no longer has its Mate tag.",
+  ],
+  ["renames_left", "Some projects could not be renamed. Check each project's result."],
+  ["effect_failed", "HQ stopped applying the proposal. See the proposal's outcome for the reason."],
   ["another_persons_chief", "The project is registered as another person's Chief."],
   ["chief_already_registered", "You already have a Chief."],
   [
