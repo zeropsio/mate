@@ -37,6 +37,7 @@ import {
 import type { PoolPair } from "@t3tools/client-runtime/zerops/servicePairs";
 import { classicCopyRead, type mateCopiesRead } from "@t3tools/client-runtime/zerops/serviceMap";
 import { yourAppHas, type YourAppRead } from "@t3tools/client-runtime/zerops/yourAppHas";
+import { baseNoteWords } from "@t3tools/client-runtime/zerops";
 import type { HqOperation } from "@t3tools/client-runtime/zerops/hq";
 import type { ZeropsLease, ZeropsVersionRun } from "@t3tools/contracts";
 import type { HqChange, HqPreview, RepoListEntry } from "@t3tools/shared/hqChanges";
@@ -252,7 +253,12 @@ type PreviewBuild = NonNullable<HqChange["previewBuild"]>;
 type ActiveVersion = { readonly id?: string; readonly activationDate?: string | null };
 type PlacedVersion = ReturnType<typeof yourAppHas>;
 type SitesPreview =
-  | { readonly kind: "version"; readonly has: PlacedVersion; readonly rebuiltAt?: string }
+  | {
+      readonly kind: "version";
+      readonly has: PlacedVersion;
+      readonly rebuiltAt?: string;
+      readonly note?: string;
+    }
   | { readonly kind: "unpassed"; readonly at?: string }
   | { readonly kind: "birth" | "unknown" | "work" };
 
@@ -432,7 +438,7 @@ export function mateSitesRows(mate: SitesMateFacts): SitesMateAddresses | undefi
         ...entry,
         kind: "preview",
         label: "Preview",
-        standing: previewStanding(observed, has, failedAt ?? undefined),
+        standing: previewStanding(observed, has, failedAt ?? undefined, yourApp),
         ...(build === undefined
           ? {}
           : { progress: { state: build.state, steps: buildProgress(build.steps) } }),
@@ -516,6 +522,7 @@ function previewStanding(
   preview: HqPreview | undefined,
   has: PlacedVersion,
   failedAt: string | undefined,
+  read: YourAppRead | undefined,
 ): SitesPreview {
   if (preview?.kind === "version") {
     const build = has?.change.build;
@@ -530,7 +537,20 @@ function previewStanding(
       Date.parse(at) > Date.parse(has.at)
         ? at
         : undefined;
-    return { kind: "version", has, ...(rebuiltAt === undefined ? {} : { rebuiltAt }) };
+    const note =
+      has?.change.notes === undefined
+        ? undefined
+        : baseNoteWords(has.change.notes, (number) => {
+            const matches = (change: Pick<HqChange, "repo" | "number">) =>
+              change.repo === preview.repo && change.number === number;
+            return (read?.changes?.find(matches) ?? read?.history?.find(matches))?.title;
+          });
+    return {
+      kind: "version",
+      has,
+      ...(rebuiltAt === undefined ? {} : { rebuiltAt }),
+      ...(note === undefined ? {} : { note }),
+    };
   }
   if (preview?.kind === "unpassed")
     return { kind: "unpassed", ...(failedAt === undefined ? {} : { at: failedAt }) };

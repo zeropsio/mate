@@ -81,6 +81,11 @@ export function MateStandingList({
             {row.words.listDetail === undefined ? null : (
               <p className="text-muted-foreground text-line leading-4.5">{row.words.listDetail}</p>
             )}
+            {row.notes?.map((note, index) => (
+              <p className="text-muted-foreground text-line leading-4.5" key={index}>
+                {note}
+              </p>
+            ))}
           </div>
           <div className="flex items-center gap-1">
             {row.askMate === undefined || onAskMate === undefined ? null : (
@@ -172,7 +177,7 @@ export function ZeropsNextStepStrip({
   readonly strip: MateStandingStrip;
   readonly tint: MateTintId;
   readonly shape?: MateShapeId | undefined;
-  readonly onOpen: OpenLine;
+  readonly onOpen: (row: MateStandingLine, from: HTMLElement, base?: number) => void;
   readonly onReviewAll?: (rows: ReadonlyArray<MateStandingLine>, from: HTMLElement) => void;
   readonly onStop?: ((row: MateStandingLine) => Promise<void>) | undefined;
   readonly onAskMate?: AskMate | undefined;
@@ -183,6 +188,7 @@ export function ZeropsNextStepStrip({
 }) {
   const asking = strip.asking.length > 0;
   const several = strip.lines.length > 0;
+  const [note, ...moreNotes] = several ? [] : (strip.lead.notes ?? []);
   const reviewAll = strip.reviewAll;
   const more = useRef<HTMLButtonElement>(null);
   const [moreOpen, setMoreOpen] = useState(false);
@@ -209,7 +215,7 @@ export function ZeropsNextStepStrip({
         >
           {strip.title}
         </p>
-        {strip.detail === "" ? null : (
+        {strip.detail === "" && note === undefined ? null : (
           <p className="text-muted-foreground text-line leading-4.5">
             {typeof strip.detail === "string" ? (
               strip.detail
@@ -219,8 +225,19 @@ export function ZeropsNextStepStrip({
                 {strip.detail.after}
               </>
             )}
+            {note === undefined ? null : (
+              <>
+                {strip.detail === "" ? "" : " · "}
+                {note}
+              </>
+            )}
           </p>
         )}
+        {moreNotes.map((note, index) => (
+          <p className="text-muted-foreground text-line leading-4.5" key={index}>
+            {note}
+          </p>
+        ))}
       </div>
       {reviewAll ? (
         <Button
@@ -259,7 +276,7 @@ export function ZeropsNextStepStrip({
         <span />
       ) : (
         <Button
-          onClick={(event) => onOpen(strip.lead, event.currentTarget)}
+          onClick={(event) => onOpen(strip.lead, event.currentTarget, strip.lead.viewBase?.number)}
           size="xs"
           variant={asking ? "send" : strip.button === "Ask to merge" ? "secondary" : "ghost"}
         >
@@ -407,7 +424,9 @@ export function useZeropsNextStepStrip(
         dismissComposerReview(threadKey, key);
         redraw();
       }}
-      onOpen={(row, from) => openReview(target(row), { from })}
+      onOpen={(row, from, base) =>
+        openReview({ ...target(row), number: base ?? row.number }, { from })
+      }
       onReviewAll={(queue, from) => {
         const [first] = queue;
         if (first !== undefined) openReview(target(first), { from, queue: queue.map(target) });

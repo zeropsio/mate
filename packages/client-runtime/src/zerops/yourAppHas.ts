@@ -1,5 +1,6 @@
 import type { HqChange, HqPreview } from "@t3tools/shared/hqChanges";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
+import { baseNote } from "./baseNote.ts";
 import { standingRow } from "./standingTable.ts";
 
 export interface YourAppHas {
@@ -17,6 +18,7 @@ interface PlacedVersion extends YourAppHas {
     readonly mainMoved: boolean;
     readonly earlierVersions: boolean;
     readonly build: HqChange["previewBuild"];
+    readonly notes?: ReturnType<typeof baseNote>;
   };
 }
 
@@ -67,6 +69,7 @@ export function yourAppHas(
           ? "not-merged"
           : undefined;
   const build = record?.previewBuild;
+  const notes = record === undefined ? [] : baseNote(record);
   return {
     phraseKey: row.phraseKey,
     version: preview.version,
@@ -83,6 +86,7 @@ export function yourAppHas(
         record?.may?.includes("review") === true &&
         Math.max(preview.version, record.acceptedVersion?.number ?? 0) > 1,
       build: build?.version === preview.version ? build : undefined,
+      ...(notes.length === 0 ? {} : { notes }),
     },
   };
 }

@@ -437,6 +437,19 @@ const sitesNextChange = {
 
 export const sitesStandingLiterals = {
   version: { preview: sitesVersion, change: sitesChange },
+  builtOn: {
+    preview: sitesVersion,
+    change: {
+      ...sitesChange,
+      ...baseStandingLiterals.baseFirst,
+      mateProjectId: sitesChange.mateProjectId,
+      acceptedVersion: {
+        ...sitesChange.acceptedVersion,
+        title: baseStandingLiterals.baseFirst.title,
+      },
+    },
+    related: [baseStandingLiterals.layout],
+  },
   without: {
     preview: sitesVersion,
     change: {

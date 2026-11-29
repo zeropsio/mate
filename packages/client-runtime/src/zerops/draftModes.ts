@@ -1,4 +1,9 @@
-import type { HqAutomaticSteps, HqDraftMode, HqDraftModeValue } from "@t3tools/shared/hqModes";
+import type {
+  HqAutomaticSteps,
+  HqDraftMode,
+  HqDraftModeValue,
+  HqNewWorkStart,
+} from "@t3tools/shared/hqModes";
 
 const mergesByRule = (mode: HqDraftModeValue) =>
   mode === "accept-and-merge" || mode === "straight-to-main";
@@ -7,6 +12,7 @@ const mergesByRule = (mode: HqDraftModeValue) =>
 export function draftModeRows(
   draftMode: HqDraftMode | undefined,
   automaticSteps: HqAutomaticSteps | undefined,
+  newWorkStart?: HqNewWorkStart,
 ) {
   if (draftMode === undefined) return undefined;
   const waiting = draftMode.waiting > 0 && mergesByRule(draftMode.value);
@@ -26,6 +32,7 @@ export function draftModeRows(
             offered: automaticSteps.may,
             setBy: automaticSteps.setBy,
           },
+    newWorkStart: newWorkStart?.value,
   };
 }
 

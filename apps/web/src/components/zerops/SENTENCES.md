@@ -1,4 +1,4 @@
-next: MN212
+next: MN214
 
 - MN170 — The inventory and a render of its projects read the account's listing synchronously; breaks: a Kit state has no projects without mounting the product.
 - MN171 — Without a selected organization, the account inventory is null and a screen that requires it throws; breaks: a signed-out screen can read another organization's inventory.
@@ -196,4 +196,5 @@ next: MN212
 - MN209 — A Rebuild keeps its accepted change in open while HQ withholds its standing
 - MN210 — Failed GitHub checks and failed Rebuilds draw stuck beads for the reader they do not ask
 - MN211 — A shared Draft is counted for each reader and offers View to a colleague with no HQ presses
-- MN+16 — A combination counts as one draft in the strip and pill even when HQ lists all four held drafts; breaks: the strip counts five drafts for one review
+- MN212 — A combination counts as one draft in the strip and pill even when HQ lists all four held drafts; breaks: the strip counts five drafts for one review
+- MN213 — The Preview's version names its change's base and the accepted work excluded from it; breaks: the Sites row hides a change the Preview leaves out

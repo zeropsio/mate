@@ -25,6 +25,7 @@ export function ProjectDraftModes({
 }) {
   const modeHeading = useId();
   const automaticHeading = useId();
+  const startHeading = useId();
   const [pending, setPending] = useState(initialConfirmation);
   const confirmation = modes.rows.find(
     (row) => row.mode === pending && row.lowering && !row.chosen,
@@ -137,6 +138,33 @@ export function ProjectDraftModes({
         ) : controls.away ? (
           <Failure cause="HQ is not answering right now." size="line" />
         ) : null}
+        {modes.newWorkStart === undefined ? null : (
+          <div className="mt-2 flex flex-col gap-2">
+            <Text id={startHeading} render={<h4 />} variant="heading">
+              New work while a change waits to be merged
+            </Text>
+            <RadioGroup
+              aria-labelledby={startHeading}
+              disabled={blocked || confirmation !== undefined}
+              layout="list"
+              onValueChange={(value) => {
+                if (
+                  (value === "ask" || value === "newest" || value === "main") &&
+                  value !== modes.newWorkStart
+                )
+                  controls.setNewWorkStart(value);
+              }}
+              value={modes.newWorkStart}
+            >
+              <RadioRow title="Ask me" value="ask" />
+              <RadioRow title="Build on the newest" value="newest" />
+              <RadioRow title="Start from main" value="main" />
+            </RadioGroup>
+            {refusal?.setting === "new-work-start" ? (
+              <Failure cause={refusal.words} role="alert" size="line" />
+            ) : null}
+          </div>
+        )}
       </section>
     </div>
   );

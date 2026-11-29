@@ -8,7 +8,7 @@ import type {
   HqPreview,
 } from "@t3tools/shared/hqChanges";
 
-import { blockingHold } from "./baseNote.ts";
+import { blockingHolds } from "./baseNote.ts";
 
 type AskStanding = { readonly kind: "question" | "running" };
 
@@ -193,7 +193,7 @@ function basePresses(
         { kind: "take-out-base-work", number },
       ];
     case "blocked-holds-other-work": {
-      const held = blockingHold(holds);
+      const [held] = blockingHolds(holds);
       return held === undefined
         ? []
         : [

@@ -1,10 +1,17 @@
 import { useAtomValue } from "@effect/atom-react";
 import {
   draftModeHintWrite,
+  shownHqAppChangesAtom,
   shownHqNavigationAtom,
   type HqAppDetailRead,
 } from "@t3tools/client-runtime/data";
 import {
+  actOnBasePress,
+  baseNote,
+  baseNoteLines,
+  baseRepairWords,
+  blockingHolds,
+  changeReference,
   changeReadoutOfRecord,
   changeRemarks,
   historyAge,
@@ -42,7 +49,12 @@ import {
 } from "@t3tools/contracts";
 import { notMergedReasonWords } from "@t3tools/client-runtime/zerops/standingTable";
 import { isManagedDataService } from "@t3tools/client-runtime/zerops/topology";
-import { repoUrl, type HqChange, type ChangeMetadataResponse } from "@t3tools/shared/hqChanges";
+import {
+  repoUrl,
+  type ChangeLink,
+  type HqChange,
+  type ChangeMetadataResponse,
+} from "@t3tools/shared/hqChanges";
 import { Link, useParams, useRouter } from "@tanstack/react-router";
 import { useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from "react";
 
@@ -61,9 +73,8 @@ import { useChangeReviewPress } from "~/zerops/changeActs";
 import { changeSeenKey, markChangeSeen } from "~/zerops/changeSeen";
 import { useOpenDraft } from "~/zerops/openInMatePanel";
 import { useAppsEnvironments } from "~/zerops/projectFlows";
-import { reviewTargetKey, useReviewQueue, type ReviewTarget } from "~/zerops/review";
+import { reviewTargetKey, useOpenReview, useReviewQueue, type ReviewTarget } from "~/zerops/review";
 import { queuedKey, reviewQueueAfterPress, reviewQueueView } from "~/zerops/reviewQueue.logic";
-import { askMateThread } from "~/zerops/useAskMate";
 import {
   usePublishedRunVersions,
   useRunVersionCommands,
@@ -75,6 +86,7 @@ import { useChangeOffers } from "~/zerops/useChangeOffers";
 import { useNowMs } from "~/zerops/useNowMs";
 import { useHqPictureSource, type ChangePictureSource } from "~/zerops/useProjectedHqPicture";
 import { useAppTaskSource } from "~/zerops/useTaskSourceSettings";
+import { askMateThread, useAskMate } from "~/zerops/useAskMate";
 import { useZeropsChangeCommits } from "~/zerops/useZeropsChangeCommits";
 import { useZeropsChangeFileDiffs } from "~/zerops/useZeropsChangeFileDiffs";
 import { useZeropsReviewMates } from "~/zerops/useZeropsReviewMates";
@@ -145,7 +157,7 @@ function LinkedChangeReview({
   const [version, setVersion] = useState(initialVersion);
   const [cursor, setCursor] = useState<string | undefined>();
   const link = { appId: target.groupId, repo: target.repository, number: target.number };
-  const { read, readAgain, mateTier, openChanges } = useChangeReviewRead(link, version);
+  const { read, readAgain, mateTier, openChanges, changes } = useChangeReviewRead(link, version);
   const operation = useChangeReviewPress(read, readAgain);
   useReviewHold(read.kind === "reading");
   const select = (action: Extract<ReviewAction, { press: "review" }>) => {
@@ -182,6 +194,7 @@ function LinkedChangeReview({
   return (
     <AdmittedChangeReview
       {...props}
+      changes={changes}
       cursor={cursor}
       detail={read.detail}
       frame={frame}
@@ -199,6 +212,7 @@ function LinkedChangeReview({
 }
 
 function AdmittedChangeReview({
+  changes,
   cursor,
   detail,
   frame,
@@ -212,6 +226,7 @@ function AdmittedChangeReview({
   version,
   ...props
 }: ChangeReviewProps & {
+  readonly changes: HqAppDetailRead["changes"];
   readonly openChanges: HqAppDetailRead["openChanges"];
   readonly detail: ChangeMetadataResponse;
   readonly frame: ReviewFrame;
@@ -227,6 +242,9 @@ function AdmittedChangeReview({
   const look = changeReviewLook(change, version);
   const link = { appId: change.appId, repo: change.repo, number: change.number };
   const router = useRouter();
+  const openReview = useOpenReview();
+  const askMate = useAskMate({ onNavigate: props.onClose });
+  const listed = useAtomValue(shownHqAppChangesAtom, (apps) => apps[change.appId]);
   const hqAddress = useOfficialHq()?.address;
   const session = useZeropsSessionOptional();
   const orgId = useAccountDataOptional()?.orgId;
@@ -247,7 +265,8 @@ function AdmittedChangeReview({
   const viewerId = session?.user?.id;
   const nameOf = useHqPersonNames(session?.activeOrganization?.id);
   const mate = useZeropsReviewMates(change.appId).get(change.mateProjectId);
-  const mateOwner = useHqProjectPerson(change.mateProjectId)?.owner;
+  const person = useHqProjectPerson(change.mateProjectId);
+  const mateOwner = person?.owner;
   const mateName = mate?.name ?? "Mate";
   const versionRuns = useReviewVersionRuns({
     change,
@@ -451,6 +470,43 @@ function AdmittedChangeReview({
         ) : undefined
       }
       nameOf={nameOf}
+      relatedChange={(number) => {
+        const matches = (row: RelatedChange & { readonly repo: string; readonly number: number }) =>
+          row.repo === change.repo && row.number === number;
+        return changes?.find(matches) ?? listed?.find(matches);
+      }}
+      onAskMate={
+        person?.mine === true && change.mateGone !== true
+          ? (mateProjectId, prompt, subject) =>
+              askMate(mateProjectId, prompt, {
+                branch: change.branch,
+                repositoryUrl:
+                  hqAddress === undefined
+                    ? undefined
+                    : repoUrl(hqAddress, subject.appId, subject.repo),
+                about: {
+                  kind: "change",
+                  repo: subject.repo,
+                  number: subject.number,
+                  ...(look.head === null ? {} : { head: look.head }),
+                },
+                send: true,
+              })
+          : undefined
+      }
+      onViewBase={(base, from) => {
+        if (frame === "dialog") {
+          openReview(
+            { kind: "change", groupId: base.appId, repository: base.repo, number: base.number },
+            { from },
+          );
+          return;
+        }
+        void router.navigate({
+          to: "/change/$groupId/$repository/$number",
+          params: { groupId: base.appId, repository: base.repo, number: String(base.number) },
+        });
+      }}
       onOpenDraft={
         targets.draft.kind === "openable" && targets.draft.state === "running" && look.draft
           ? () => {
@@ -477,6 +533,7 @@ function AdmittedChangeReview({
       onRetryCommits={commits.retry}
       onSelect={onSelect}
       operation={operation}
+      baseRepairsBlocked={!hqLive}
       pictures={pictures}
       previewLinks={previewLinks}
       previewVersions={previewVersions}
@@ -945,6 +1002,10 @@ function ReviewVersionPages({
 }
 
 type Commits = Parameters<typeof ReviewCommits>[0]["commits"];
+type RelatedChange = {
+  readonly title: string;
+  readonly authorUserId?: string | null | undefined;
+};
 
 export interface ChangeReviewViewProps {
   readonly detail?: ChangeMetadataResponse | undefined;
@@ -958,6 +1019,7 @@ export interface ChangeReviewViewProps {
   readonly modeHintLink?: ReactNode;
   readonly viewerId?: string | undefined;
   readonly nameOf?: ((userId: string) => string | undefined) | undefined;
+  readonly relatedChange?: ((number: number) => RelatedChange | undefined) | undefined;
   readonly face?: ReviewFaceProps | undefined;
   readonly hqAddress?: string | undefined;
   readonly now?: number | undefined;
@@ -1003,6 +1065,11 @@ export interface ChangeReviewViewProps {
   readonly onOlderVersions?: (() => void) | undefined;
   readonly onOpenRun?: (() => void) | undefined;
   readonly onOpenPage?: (() => void) | undefined;
+  readonly onAskMate?:
+    | ((mateProjectId: string, prompt: string, link: ChangeLink) => void)
+    | undefined;
+  readonly baseRepairsBlocked?: boolean | undefined;
+  readonly onViewBase?: ((link: ChangeLink, from: HTMLElement) => void) | undefined;
   readonly onPress?: ((action: WriteAction) => void) | undefined;
   readonly onSelect?: ((action: Extract<ReviewAction, { press: "review" }>) => void) | undefined;
   readonly onReadAgain?: (() => void) | undefined;
@@ -1058,7 +1125,9 @@ export function ChangeReviewView({
   }
 
   const { change } = detail;
-  const look = changeReviewLook(change, props.selectedVersion);
+  const look = changeReviewLook(change, props.selectedVersion, props.onAskMate !== undefined);
+  const titleOf = (number: number) => props.relatedChange?.(number)?.title;
+  const notes = baseNoteLines(baseNote(change), titleOf, look.title);
   const runVersion = look.version;
   const runOffer =
     runVersion === undefined ? null : (props.versionRuns?.offer(runVersion.number) ?? null);
@@ -1087,6 +1156,7 @@ export function ChangeReviewView({
     mateOwnerId: props.mateOwnerId,
     conflictCount: detail.review.conflictPaths.length,
     parts,
+    relatedChange: props.relatedChange,
     delivery: props.delivery,
   });
   const moved = props.operation?.moved === true;
@@ -1131,10 +1201,19 @@ export function ChangeReviewView({
       kindLabel={label}
       meta={fileCount === undefined ? mateName : `${mateName} · ${fileCount}`}
       notice={
-        props.modeHintLink === undefined ? undefined : (
-          <Text className="mt-2" render={<p />} variant="remark">
-            You can let {mateName}'s drafts move by themselves. {props.modeHintLink}
-          </Text>
+        notes.length === 0 && props.modeHintLink === undefined ? undefined : (
+          <>
+            {notes.map((line, index) => (
+              <Text key={index} render={<p />} variant="meta">
+                {line}
+              </Text>
+            ))}
+            {props.modeHintLink === undefined ? null : (
+              <Text className="mt-2" render={<p />} variant="remark">
+                You can let {mateName}'s drafts move by themselves. {props.modeHintLink}
+              </Text>
+            )}
+          </>
         )
       }
       onClose={props.onClose}
@@ -1231,6 +1310,38 @@ export function ChangeReviewView({
           </Alert>
         ) : (
           <>
+            {look.row?.basePresses?.map((press, index) => {
+              const viewing = press.kind === "view-base";
+              const related =
+                press.number === undefined ? "its base" : changeReference(press.number, titleOf);
+              const label = viewing
+                ? `View ${related}`
+                : baseRepairWords(press.kind, mateName, `"${look.title}"`, related).label;
+              return (
+                <Button
+                  disabled={
+                    viewing
+                      ? props.onViewBase === undefined
+                      : writeDisabled || props.baseRepairsBlocked
+                  }
+                  key={press.kind}
+                  variant={index === 0 ? "primary" : "secondary"}
+                  onClick={(event) => {
+                    const from = event.currentTarget;
+                    actOnBasePress(change, press, {
+                      mate: mateName,
+                      title: `"${look.title}"`,
+                      titleOf,
+                      askMate: (mateProjectId, prompt, subject) =>
+                        props.onAskMate?.(mateProjectId, prompt, subject),
+                      view: (base) => props.onViewBase?.(base, from),
+                    });
+                  }}
+                >
+                  {label}
+                </Button>
+              );
+            })}
             {writes.map((action) => (
               <Button
                 disabled={writeDisabled}
@@ -1560,6 +1671,7 @@ function sheetStandingWords(
     now,
     parts,
     readerWords,
+    relatedChange,
   }: {
     readonly conflictCount: number;
     readonly delivery: ChangeReviewViewProps["delivery"];
@@ -1569,10 +1681,14 @@ function sheetStandingWords(
     readonly now: number;
     readonly parts: ReadonlyArray<PreviewBuildPart>;
     readonly readerWords: ReturnType<typeof changeStandingWords>;
+    readonly relatedChange: ChangeReviewViewProps["relatedChange"];
   },
 ): StandingWords {
   const { authorName, authorInSentence, authorSubject, accept, ready, stopped } = readerWords;
   const key = look.row?.phraseKey;
+  const titleOf = (number: number) => relatedChange?.(number)?.title;
+  const base =
+    change.base === undefined ? "its base" : changeReference(change.base.number, titleOf);
   const acceptedAt = change.acceptedVersion?.acceptedAt;
   const acceptedTime = acceptedAt === undefined ? undefined : CLOCK.format(new Date(acceptedAt));
   const stepLine = buildSteps(parts);
@@ -1644,6 +1760,40 @@ function sheetStandingWords(
         body: `Only the person ${mateName} works with can accept its drafts.`,
       };
     }
+    case "blocked-base-not-accepted":
+      return {
+        title: `Built on ${base}, which is not accepted yet`,
+        body: `Accept ${base} first.`,
+      };
+    case "blocked-base-dropped":
+    case "base-dropped":
+      return {
+        title: `Built on ${base}, which was dropped`,
+        body: "This change still contains the base's work.",
+      };
+    case "blocked-holds-other-work": {
+      const numbers = blockingHolds(change.holds);
+      const names = numbers.map((number) => {
+        const label = changeReference(number, titleOf);
+        const author = relatedChange?.(number)?.authorUserId;
+        const owner = author == null ? undefined : nameOf(author);
+        return owner === undefined ? label : `${owner}'s ${label}`;
+      });
+      return {
+        title: `Contains ${numbers.length === 1 ? changeReference(numbers[0]!, titleOf) : "other work"}`,
+        body: `${names.length > 0 ? `It contains ${names.join(", ")}. ` : ""}${mateName} can declare a base or remove the held work.`,
+      };
+    }
+    case "base-first":
+      return {
+        title: `Merge ${base} first`,
+        body: `"${look.title}" is built on ${base}. It can merge once ${base} is merged.`,
+      };
+    case "merge-waits-base":
+      return {
+        title: "Merges when ready",
+        body: `Waiting for ${base} to merge.`,
+      };
     case "ready-stopped":
       return {
         title: "Stopped",
@@ -1793,6 +1943,13 @@ function sheetStandingWords(
             : "",
         tone: "busy",
       };
+    case "merged-as-part-of": {
+      const carrier =
+        change.landedWith === undefined
+          ? "another change"
+          : changeReference(change.landedWith, titleOf);
+      return { title: `Merged as part of ${carrier}`, body: "", tone: "done" };
+    }
     case "merged-in-mate":
     case "merged-on-github": {
       const at = reviewAge(change.mergedAt ?? undefined, now);

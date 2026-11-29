@@ -118,11 +118,15 @@ export function draftLook(input: {
 }
 
 /** The one HQ read a review draws. Its accepted text stays with its version. */
-export function changeReviewLook(change: HqChange, selectedVersion: number | undefined) {
+export function changeReviewLook(
+  change: HqChange,
+  selectedVersion: number | undefined,
+  mayAskMate = false,
+) {
   const draft = selectedVersion === undefined && change.revision !== undefined;
   const version = draft ? undefined : change.acceptedVersion;
   return {
-    row: standingRow(change),
+    row: standingRow(change, mayAskMate),
     title: version?.title ?? change.title,
     body: version?.body ?? change.body,
     head: version?.head ?? change.head,

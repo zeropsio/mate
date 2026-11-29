@@ -1,5 +1,7 @@
 import type { HqOperation } from "@t3tools/client-runtime/zerops/hq";
+import { baseNoteWords } from "@t3tools/client-runtime/zerops";
 import {
+  baseStandingLiterals,
   runVersionLiterals as R,
   sitesCopyLiterals as copies,
   sitesDraftLiterals,
@@ -7,6 +9,7 @@ import {
   sitesStandingLiterals as L,
 } from "@t3tools/client-runtime/zerops/standingLiterals";
 import type { HqPreview } from "@t3tools/shared/hqChanges";
+import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 import { renderToStaticMarkup } from "react-dom/server";
 import sites from "../../design/sites.flow.tsx";
 import { stateElement } from "../../design/mount.tsx";
@@ -217,7 +220,8 @@ const application = {
 function rows(
   answer: {
     readonly preview?: HqPreview;
-    readonly change: typeof L.version.change | typeof L.next.change | typeof L.unpassed.change;
+    readonly change: HqNavigationChange;
+    readonly related?: ReadonlyArray<HqNavigationChange>;
   },
   withMate: Partial<SitesMateFacts> = {},
 ) {
@@ -229,7 +233,7 @@ function rows(
         ...withMate,
         yourApp: {
           preview: answer.preview === undefined ? undefined : [answer.preview],
-          changes: [answer.change],
+          changes: [answer.change, ...(answer.related ?? [])],
           history: [sitesDraftLiterals.change],
         },
       },
@@ -368,4 +372,26 @@ it("MN198: Accepting a new version moves the Preview and leaves the Running vers
   expect(after.sections.filter(({ kind }) => kind === "place")).toEqual(
     before.sections.filter(({ kind }) => kind === "place"),
   );
+});
+
+// witness: apps/web/src/components/zerops/SidebarProjectSites.logic.ts | baseNoteWords(has.change.notes, → baseNoteWords([],
+it("MN213: The Preview's version names its change's base and the accepted work excluded from it; breaks: the Sites row hides a change the Preview leaves out", () => {
+  const { layout } = baseStandingLiterals;
+  const titleOf = (number: number) => (number === layout.number ? layout.title : undefined);
+  for (const [answer, kind] of [
+    [L.builtOn, "built-on"],
+    [L.without, "without"],
+  ] as const) {
+    const relations = [{ kind, numbers: [layout.number] }];
+    const { preview } = rows(answer);
+    expect(preview?.standing).toMatchObject({
+      kind: "version",
+      has: {
+        version: answer.preview.version,
+        change: { number: answer.change.number, notes: relations },
+      },
+      note: baseNoteWords(relations, titleOf),
+    });
+  }
+  expect(rows(L.version).preview?.standing).not.toHaveProperty("note");
 });

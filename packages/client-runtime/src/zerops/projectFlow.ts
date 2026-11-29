@@ -51,6 +51,8 @@ type ChangeStandingRecord = {
       | "mergeCandidates"
       | "acceptedVersion"
       | "previewBuild"
+      | "base"
+      | "holds"
   ]?: HqNavigationChange[Field] | undefined;
 };
 
@@ -192,8 +194,28 @@ export function flowChange(change: HqChange, hqAddress: string): FlowPullRequest
 
 /** Keep HQ's standing with the record that said it. */
 function changeStandingRecord(change: ChangeStandingRecord): ChangeStandingRecord {
-  const { standing, may, asks, asked, mergeCandidates, acceptedVersion, previewBuild } = change;
-  return { standing, may, asks, asked, mergeCandidates, acceptedVersion, previewBuild };
+  const {
+    standing,
+    may,
+    asks,
+    asked,
+    mergeCandidates,
+    acceptedVersion,
+    previewBuild,
+    base,
+    holds,
+  } = change;
+  return {
+    standing,
+    may,
+    asks,
+    asked,
+    mergeCandidates,
+    acceptedVersion,
+    previewBuild,
+    base,
+    holds,
+  };
 }
 
 /**

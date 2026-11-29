@@ -236,7 +236,11 @@ function Section({ children }: { readonly children: ReactNode }) {
 /** The section's body in one state; where it can be edited, the draft is live. */
 export function MergingBody({ state }: { readonly state: MergingState }) {
   const [draft, setDraft] = useState(state.draft ?? mergingDraft(state.current));
-  const modes = draftModeRows(state.modes?.draftMode, state.modes?.automaticSteps);
+  const modes = draftModeRows(
+    state.modes?.draftMode,
+    state.modes?.automaticSteps,
+    state.modes?.newWorkStart,
+  );
   const choices: MergingPeopleView =
     state.reading === true
       ? { kind: "reading" }
@@ -259,7 +263,13 @@ export function MergingBody({ state }: { readonly state: MergingState }) {
     >
       {modes === undefined ? null : (
         <ProjectDraftModes
-          controls={{ away: false, blocked: false, choose: nothing, setAutomatic: nothing }}
+          controls={{
+            away: false,
+            blocked: false,
+            choose: nothing,
+            setAutomatic: nothing,
+            setNewWorkStart: nothing,
+          }}
           initialConfirmation={state.confirmMode}
           mergers={state.current}
           modes={modes}

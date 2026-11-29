@@ -60,6 +60,9 @@ export function useZeropsMateStanding(mate: ZeropsMateIdentity | undefined) {
       userId,
       person,
       clock: (iso) => formatShortTimestamp(iso, timestampFormat),
+      relatedChange: (repo, number) =>
+        detail?.find((change) => change.repo === repo && change.number === number) ??
+        changes.find((change) => change.repo === repo && change.number === number),
     });
   }, [changes, detail, mateName, ownerName, person, projectId, timestampFormat, userId]);
   return { groupId, orgId, rows };

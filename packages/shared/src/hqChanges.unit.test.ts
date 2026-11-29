@@ -16,7 +16,7 @@ it("SH25: Change standing keeps HQ's notes for an acceptance that will merge and
 });
 
 // witness: packages/shared/src/hqChanges.ts | heldBy: Schema.optionalKey(ChangeNumber), → heldBy: Schema.optionalKey(Schema.String),
-it("SH+2: Change navigation keeps HQ's declared base, holdings, carrier and omissions; breaks: the Preview and the review describe different work", () => {
+it("SH26: Change navigation keeps HQ's declared base, holdings, carrier and omissions; breaks: the Preview and the review describe different work", () => {
   const relations = {
     base: { number: 12, version: 2, behind: true },
     holds: [

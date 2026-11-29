@@ -1,4 +1,4 @@
-next: ZV301
+next: ZV315
 
 - ZV1 — An agent's login is the viewer's only when the person on record as signing it in is the viewer; anybody else's sign-in makes it somebody else's
 - ZV2 — A login with no sign-in on record, or read by a viewer nobody can name, is nobody's to run and never said to be somebody else's
@@ -237,16 +237,17 @@ next: ZV301
 - ZV297 — The Mate line counts each ready draft once without counting a build still accepting
 - ZV298 — An already listed wait leaves its Mate card quiet
 - ZV300 — A described newer Draft has the same Mate line for its author and a colleague
-- ZV+20 — A declared base is named even when it has no newer version; breaks: a current stack reads as work from main
-- ZV+21 — A newer accepted base version is named alongside the declared base; breaks: the review hides a newer version the draft can bring in
-- ZV+22 — An excluded accepted change is named as absent; breaks: the Preview says it contains work it leaves out
-- ZV+23 — A combination names all of its admitted changes in HQ's order; breaks: the review hides some of the drafts it will include
-- ZV+24 — A held draft names the combination it is part of; breaks: the draft appears to depend on the combination as a base
-- ZV+25 — A change with no relation evidence has no note; breaks: ordinary work shows a base change
-- ZV+26 — Unadmitted held work is excluded from the combination note; breaks: the sheet says blocked work is part of the combination
-- ZV+27 — A change waiting to merge behind its base offers View of the base to each reader and only the Drop HQ offers; breaks: a merger is sent to the wrong change or offered Merge too soon
-- ZV+28 — A draft on a base still waiting to be accepted has no repair or Accept press; breaks: the author is offered a repair while its base draft waits
-- ZV+29 — A dropped base offers its Mate's reader both ways to repair the child and follows HQ for Drop; breaks: the reader cannot choose to keep the dropped base's work
-- ZV+30 — A blocked draft holding other work offers a choice about the unadmitted change to its Mate's reader; breaks: the repair uses another change or offers Accept
-- ZV+31 — A newer accepted base version offers to bring it in alongside HQ's ordinary draft presses; breaks: the Mate is asked to choose a new base
-- ZV+32 — A base repair sends its chosen instruction once to the change's Mate and View only opens the base; breaks: keeping the base's work sends the take-out instruction
+- ZV301 — A declared base is named even when it has no newer version; breaks: a current stack reads as work from main
+- ZV302 — A newer accepted base version is named alongside the declared base; breaks: the review hides a newer version the draft can bring in
+- ZV303 — An excluded accepted change is named as absent; breaks: the Preview says it contains work it leaves out
+- ZV304 — A combination names all of its admitted changes in HQ's order; breaks: the review hides some of the drafts it will include
+- ZV305 — A held draft names the combination it is part of; breaks: the draft appears to depend on the combination as a base
+- ZV306 — A change with no relation evidence has no note; breaks: ordinary work shows a base change
+- ZV307 — Unadmitted held work is excluded from the combination note; breaks: the sheet says blocked work is part of the combination
+- ZV308 — A change waiting to merge behind its base offers View of the base to each reader and only the Drop HQ offers; breaks: a merger is sent to the wrong change or offered Merge too soon
+- ZV309 — A draft on a base still waiting to be accepted has no repair or Accept press; breaks: the author is offered a repair while its base draft waits
+- ZV310 — A dropped base offers its Mate's reader both ways to repair the child and follows HQ for Drop; breaks: the reader cannot choose to keep the dropped base's work
+- ZV311 — A blocked draft holding other work offers a choice about the unadmitted change to its Mate's reader; breaks: the repair uses another change or offers Accept
+- ZV312 — A newer accepted base version offers to bring it in alongside HQ's ordinary draft presses; breaks: the Mate is asked to choose a new base
+- ZV313 — A base repair sends its chosen instruction once to the change's Mate and View only opens the base; breaks: keeping the base's work sends the take-out instruction
+- ZV314 — The new work setting shows the value HQ holds and stays absent until HQ supplies one; breaks: the page offers a setting an older HQ cannot save

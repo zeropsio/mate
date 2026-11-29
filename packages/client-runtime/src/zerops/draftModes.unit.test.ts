@@ -2,6 +2,7 @@ import { expect, it } from "vite-plus/test";
 
 import { draftModeLiterals } from "./__fixtures__/draftModes.ts";
 import { draftModeRows } from "./draftModes.ts";
+import { newWorkStartLiteral } from "./standingLiterals.ts";
 
 // witness: packages/client-runtime/src/zerops/draftModes.ts | chosen: mode === draftMode.value → chosen: false
 it("ZV273: The settings list all four HQ choices in order and mark the one HQ holds, so an available choice is not mistaken for the saved one", () => {
@@ -61,4 +62,12 @@ it("ZV277: Lowering is offered only when a choice takes Merge from the rule and 
   expect(lowers({ ...draftMode, waiting: 0 })).toEqual([]);
   expect(lowers({ ...draftMode, value: "changes-by-themselves" })).toEqual([]);
   expect(lowers({ ...draftMode, choices: [{ mode: "step-by-step", may: false }] })).toEqual([]);
+});
+
+// witness: packages/client-runtime/src/zerops/draftModes.ts | newWorkStart: newWorkStart?.value, → newWorkStart: newWorkStart?.value ?? "ask",
+it("ZV314: The new work setting shows the value HQ holds and stays absent until HQ supplies one; breaks: the page offers a setting an older HQ cannot save", () => {
+  const { draftMode, automaticSteps } = draftModeLiterals.all;
+  expect(draftModeRows(draftMode, automaticSteps)?.newWorkStart).toBeUndefined();
+  expect(draftModeRows(draftMode, automaticSteps, newWorkStartLiteral)?.newWorkStart).toBe("ask");
+  expect(draftModeRows(draftMode, automaticSteps, { value: "main" })?.newWorkStart).toBe("main");
 });

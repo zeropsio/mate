@@ -396,7 +396,13 @@ export {
   type ReviewAction,
 } from "./changeAct.ts";
 export { mostUrgentStanding, type MateLineStanding } from "./mateLine.ts";
-export { baseNote, baseNoteWords, blockingHold, changeReference } from "./baseNote.ts";
+export {
+  baseNote,
+  baseNoteLines,
+  baseNoteWords,
+  blockingHolds,
+  changeReference,
+} from "./baseNote.ts";
 export {
   codeStanding,
   codeStandingOffers,

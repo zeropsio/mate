@@ -573,6 +573,11 @@ export function ChangeKitState({ state }: { readonly state: ChangeKitStateEntry 
             ) : undefined
           }
           nameOf={(userId) => KIT_NAMES.get(userId)}
+          relatedChange={(number) =>
+            baseStandingLiterals.layout.number === number ? baseStandingLiterals.layout : undefined
+          }
+          onAskMate={answer?.title === undefined ? undefined : noop}
+          onViewBase={noop}
           now={KIT_NOW.getTime()}
           onClose={noop}
           onOpenDraft={hasDraft ? noop : undefined}

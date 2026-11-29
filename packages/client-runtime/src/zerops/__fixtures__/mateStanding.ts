@@ -90,6 +90,8 @@ export function standingFixture(scenario: Scenario) {
     ownerName,
     person: (id) => fixturePeople[id],
     clock: (time) => time.slice(11, 16),
+    relatedChange: (repo, number) =>
+      scenario.related?.find((change) => change.repo === repo && change.number === number),
   });
   return {
     mateName,

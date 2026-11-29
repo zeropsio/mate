@@ -137,7 +137,7 @@ it.effect(
 
 // witness: packages/client-runtime/src/zerops/hq/client.ts | putAppMode(appId, "new-work-start", { value }) → putAppMode(appId, "new-work-start", { value: "ask" })
 it.effect(
-  "OP+57: The new work start PUT sends the choice and keeps HQ's answer; breaks: the setting claims a value HQ does not hold",
+  "OP131: The new work start PUT sends the choice and keeps HQ's answer; breaks: the setting claims a value HQ does not hold",
   () =>
     Effect.gen(function* () {
       const newWorkStart = { value: "main" } as const;

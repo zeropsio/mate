@@ -9,8 +9,8 @@ interface BaseNote {
   readonly numbers: ReadonlyArray<number>;
 }
 
-export function blockingHold(holds: HqChange["holds"]): number | undefined {
-  return holds?.find(({ admitted }) => admitted === "none")?.number;
+export function blockingHolds(holds: HqChange["holds"]): ReadonlyArray<number> {
+  return holds?.filter(({ admitted }) => admitted === "none").map(({ number }) => number) ?? [];
 }
 
 /** Only HQ's admitted combined changes are named as included work. */
@@ -43,21 +43,30 @@ export function changeReference(number: number, titleOf: TitleOf): string {
 
 /** The same relation words on the sheet, strip and Preview. */
 export function baseNoteWords(notes: ReadonlyArray<BaseNote>, titleOf: TitleOf): string {
-  return notes
-    .map(({ kind, numbers }) => {
-      const names = numbers.map((number) => changeReference(number, titleOf)).join(", ");
-      switch (kind) {
-        case "built-on":
-          return `Built on ${names}`;
-        case "base-newer":
-          return `${names} has a newer accepted version`;
-        case "without":
-          return `Without ${names} (accepted, not merged)`;
-        case "includes":
-          return `Includes ${names}`;
-        case "part-of":
-          return `Part of ${names}`;
-      }
-    })
-    .join(" · ");
+  return baseNoteLines(notes, titleOf).join(" · ");
+}
+
+export function baseNoteLines(
+  notes: ReadonlyArray<BaseNote>,
+  titleOf: TitleOf,
+  combination?: string,
+): ReadonlyArray<string> {
+  return notes.flatMap(({ kind, numbers }) => {
+    const references = numbers.map((number) => changeReference(number, titleOf));
+    const names = references.join(", ");
+    switch (kind) {
+      case "built-on":
+        return `Built on ${names}`;
+      case "base-newer":
+        return `${names} has a newer accepted version`;
+      case "without":
+        return `Without ${names} (accepted, not merged)`;
+      case "includes":
+        return combination === undefined
+          ? `Includes ${names}`
+          : references.map((child) => `${child} · part of "${combination}"`);
+      case "part-of":
+        return `Part of ${names}`;
+    }
+  });
 }

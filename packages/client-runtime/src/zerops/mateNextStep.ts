@@ -11,6 +11,7 @@ import type { HqPullRequest } from "@t3tools/shared/hqGithub";
 import type { ServiceStatusToneId } from "@t3tools/shared/brand";
 
 import { buildProgress } from "./buildProgress.ts";
+import { baseNote, baseNoteLines, blockingHolds, changeReference } from "./baseNote.ts";
 import type { FlowPullRequest, MateFlowChange } from "./projectFlow.ts";
 import { askMateLabel } from "./changeAct.ts";
 import { isBrowsableUrl } from "./mateParts.ts";
@@ -33,6 +34,7 @@ type StripButton =
   | RowButton
   | "Stop"
   | "Not now"
+  | `View ${string}`
   | typeof ASK_TO_MERGE
   | ReturnType<typeof askMateLabel>;
 
@@ -60,6 +62,8 @@ export interface MateStandingLine {
   readonly stop?: StopBuildPin;
   readonly askMate?: ChangeVersionPin & { readonly label: ReturnType<typeof askMateLabel> };
   readonly waitingVersion?: number;
+  readonly notes?: ReadonlyArray<string>;
+  readonly viewBase?: { readonly number: number; readonly label: `View ${string}` };
   readonly words: StandingWords;
 }
 
@@ -69,6 +73,10 @@ export interface StandingReader {
   readonly userId?: string | undefined;
   readonly person: (userId: string) => string | undefined;
   readonly clock: (iso: string) => string;
+  readonly relatedChange?: (
+    repo: string,
+    number: number,
+  ) => Pick<ChangeStandingFacts, "title" | "authorUserId"> | undefined;
 }
 
 type ChangeStandingFacts = Pick<MateFlowChange, "repo" | "number" | "title"> & {
@@ -85,6 +93,8 @@ type ChangeStandingFacts = Pick<MateFlowChange, "repo" | "number" | "title"> & {
       | "mergeCandidates"
       | "checksGivenUp"
       | "acceptedVersion"
+      | "base"
+      | "holds"
   ]?: MateFlowChange[Field] | undefined;
 };
 
@@ -269,6 +279,11 @@ export function mateStandingRows(
       row.noteKey,
     );
     const { draftFor } = readerWords;
+    const titleOf = (number: number) =>
+      reader.relatedChange?.(change.repo, number)?.title ??
+      changes.find((other) => other.repo === change.repo && other.number === number)?.title;
+    const notes = baseNoteLines(baseNote(change), titleOf, change.title);
+    const viewBase = row.basePresses?.find((press) => press.kind === "view-base");
     const line: MateStandingLine = {
       repository: change.repo,
       number: change.number,
@@ -293,6 +308,15 @@ export function mateStandingRows(
           }
         : {}),
       ...(waitingVersion === undefined ? {} : { waitingVersion }),
+      ...(notes.length === 0 ? {} : { notes }),
+      ...(viewBase === undefined
+        ? {}
+        : {
+            viewBase: {
+              number: viewBase.number,
+              label: `View ${changeReference(viewBase.number, titleOf)}`,
+            },
+          }),
       words,
     };
     return [{ line, updatedAt: change.updatedAt }];
@@ -343,7 +367,9 @@ export function mateStandingStrip(
         );
       });
     const offeredButton =
-      lead.draftFor === undefined ? (lead.askMate?.label ?? button) : lead.button;
+      lead.draftFor === undefined
+        ? (lead.viewBase?.label ?? lead.askMate?.label ?? button)
+        : lead.button;
     return {
       title: lead.draftFor === undefined ? title : `${mateName} has a draft for ${lead.draftFor}`,
       detail:
@@ -426,6 +452,9 @@ function standingWords(
   note: StandingRow["noteKey"],
 ): StandingWords {
   const label = `"${change.title}"`;
+  const titleOf = (number: number) => reader.relatedChange?.(change.repo, number)?.title;
+  const base =
+    change.base === undefined ? "its base" : changeReference(change.base.number, titleOf);
   const { mateName } = reader;
   const authorId = change.authorUserId;
   const { authorName: author, authorInSentence } = readerWords;
@@ -549,6 +578,42 @@ function standingWords(
             : `${mateName} works with ${reader.ownerName} now`,
         detail: `Only ${reader.ownerName ?? `${mateName}'s owner`} can accept its drafts`,
         summary: "waits for its Mate's owner",
+      };
+    case "blocked-base-not-accepted":
+      return {
+        title: `${label} is built on ${base}, which is not accepted yet`,
+        detail: `Accept ${base} first`,
+        summary: "built on a draft",
+      };
+    case "blocked-base-dropped":
+    case "base-dropped":
+      return {
+        title: `${label} is built on ${base}, which was dropped`,
+        detail: "",
+        summary: "its base was dropped",
+      };
+    case "blocked-holds-other-work": {
+      const [number] = blockingHolds(change.holds);
+      const held = number === undefined ? "other work" : changeReference(number, titleOf);
+      const authorId =
+        number === undefined
+          ? undefined
+          : reader.relatedChange?.(change.repo, number)?.authorUserId;
+      const heldBy = authorId == null ? undefined : reader.person(authorId);
+      return {
+        title: `${label} contains ${heldBy === undefined ? held : `${heldBy}'s ${held}`}`,
+        detail: "It was not started from it",
+        summary: `contains ${held}`,
+      };
+    }
+    case "base-first":
+      return { title: `Merge ${base} first`, detail: "", summary: `merge ${base} first` };
+    case "merge-waits-base":
+      return {
+        title: `${label} merges when ready`,
+        detail: `Waiting for ${base} to merge`,
+        summary: `waits for ${base} to merge`,
+        button: "Not now",
       };
     case "sending-pending":
       return {

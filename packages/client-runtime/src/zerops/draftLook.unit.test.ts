@@ -369,7 +369,7 @@ it("ZV240: Review opens the selected version with no write intent; breaks: openi
 });
 
 // witness: packages/client-runtime/src/zerops/changeAct.ts | baseRepairWords(press.kind, to.mate, to.title, related) → baseRepairWords(press.kind === "keep-base-work" ? "take-out-base-work" : press.kind, to.mate, to.title, related)
-it("ZV+32: A base repair sends its chosen instruction once to the change's Mate and View only opens the base; breaks: keeping the base's work sends the take-out instruction", () => {
+it("ZV313: A base repair sends its chosen instruction once to the change's Mate and View only opens the base; breaks: keeping the base's work sends the take-out instruction", () => {
   const { baseFirst, draftBaseDropped, holdsOtherWork, baseNewer, layout } = baseStandingLiterals;
   const titleOf = (number: number) => (number === layout.number ? layout.title : undefined);
   const sent: Array<{ mateProjectId: string; prompt: string; link: ChangeLink }> = [];

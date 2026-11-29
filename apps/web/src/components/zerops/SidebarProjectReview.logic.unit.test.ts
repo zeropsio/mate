@@ -41,7 +41,7 @@ it("MN188: The chat pill counts all and only the rows HQ says ask this reader an
 });
 
 // witness: packages/client-runtime/src/zerops/mateNextStep.ts | if (change.heldBy !== undefined && change.standing?.draft != null) return []; → if (change.heldBy !== undefined && change.standing?.draft == null) return [];
-it("MN+16: A combination counts as one draft in the strip and pill even when HQ lists all four held drafts; breaks: the strip counts five drafts for one review", () => {
+it("MN212: A combination counts as one draft in the strip and pill even when HQ lists all four held drafts; breaks: the strip counts five drafts for one review", () => {
   const { combinedChildren, combinedDraft } = baseStandingLiterals;
   const rows = mateStandingRows([...combinedChildren, combinedDraft], reader);
   const pill = mateHeaderReview(rows, reader.mateName);

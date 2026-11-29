@@ -1566,10 +1566,15 @@ function SitesPreviewDetails({
           {words.filter(Boolean).join(" · ")}
         </Text>
       )}
-      {change?.mainMoved === true || change?.earlierVersions === true ? (
+      {(standing.kind === "version" && standing.note !== undefined) ||
+      change?.mainMoved === true ||
+      change?.earlierVersions === true ? (
         <div className="flex flex-wrap items-center gap-x-2">
-          {change.mainMoved ? <Text variant="meta">Main has newer changes</Text> : null}
-          {change.earlierVersions ? (
+          {standing.kind === "version" && standing.note !== undefined ? (
+            <Text variant="meta">{standing.note}</Text>
+          ) : null}
+          {change?.mainMoved ? <Text variant="meta">Main has newer changes</Text> : null}
+          {change?.earlierVersions ? (
             <Button
               data-sites-nav=""
               size="xs"
