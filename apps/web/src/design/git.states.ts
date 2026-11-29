@@ -7,6 +7,11 @@ export default {
     { id: "open-changes", label: "Open changes", shows: "read" },
     { id: "open-changes-empty", label: "No open changes", shows: "read" },
     { id: "no-access-left-out", label: "An inaccessible project is absent", shows: "read" },
+    {
+      id: "offer-unstated",
+      label: "A project with an unstated change offer is absent",
+      shows: "read",
+    },
     { id: "failed-empty", label: "A failed read with no open changes listed", shows: "read" },
     { id: "kept-tab", label: "Kept code", shows: "read" },
     { id: "kept-tab-empty", label: "No kept code", shows: "read" },

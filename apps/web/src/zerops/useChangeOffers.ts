@@ -7,32 +7,29 @@
 import { useAtomValue } from "@effect/atom-react";
 import { accountReadsAtom } from "@t3tools/client-runtime/data";
 import { hqOfferWords, mergeLimitWords } from "@t3tools/client-runtime/zerops/hq";
-import { hqOffer } from "@t3tools/shared/hqOffers";
+import { hqOffer, type HqOffers } from "@t3tools/shared/hqOffers";
 import { useCallback } from "react";
 
 import { useHqStructure } from "./useHqOffers";
 import { usePersonNames } from "./useZeropsMateOwners";
 
-type ZeropsChangeOffers = {
-  readonly read: boolean | undefined;
-  readonly comment: boolean;
-  readonly merge: boolean;
-  readonly why: { readonly read: string | undefined };
-};
+/** The change offers of an application already listed in the structure. */
+export function changeOffers(can: HqOffers | undefined) {
+  const read = hqOffer(can, "read_change");
+  return {
+    read: read.kind === "allowed",
+    comment: hqOffer(can, "comment_change").kind === "allowed",
+    merge: hqOffer(can, "merge_change").kind === "allowed",
+    why: { read: read.kind === "refused" ? hqOfferWords(read) : undefined },
+  };
+}
 
-export function useChangeOffers(): (appId: string) => ZeropsChangeOffers | undefined {
+export function useChangeOffers() {
   const structure = useHqStructure();
   return useCallback(
-    (appId) => {
+    (appId: string) => {
       const app = structure?.apps.find((candidate) => candidate.id === appId);
-      if (app === undefined) return undefined;
-      const read = hqOffer(app.can, "read_change");
-      return {
-        read: read.kind === "allowed" ? true : read.kind === "refused" ? false : undefined,
-        comment: hqOffer(app.can, "comment_change").kind === "allowed",
-        merge: hqOffer(app.can, "merge_change").kind === "allowed",
-        why: { read: hqOfferWords(read) },
-      };
+      return app === undefined ? undefined : changeOffers(app.can);
     },
     [structure],
   );

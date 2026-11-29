@@ -35,7 +35,7 @@ export function repositoryWhere(facts: GitRepositoryFacts | undefined): string |
 export interface GitPageApp {
   readonly appId: string;
   readonly name: string;
-  /** Whether HQ offers the person its changes (`useChangeOffers`); `undefined` while unsaid. */
+  /** Whether HQ offers the person its changes; `undefined` until the structure lists it. */
   readonly read: boolean | undefined;
   readonly readReason?: string | undefined;
   /** The changes open on it a push reached, as HQ's stream says them; `undefined` until told. */

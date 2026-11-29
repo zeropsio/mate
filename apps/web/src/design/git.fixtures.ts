@@ -352,7 +352,8 @@ const failedDetail = detail("failed", [
 ]);
 const waitingDetail = detail("waiting", [repo("group", 512), repo("workbench", 7_340_032)]);
 
-const payments = app("private", "Payments", ["payments-mate"]);
+const paymentsMateId = "payments-mate";
+const payments = app("private", "Payments", [paymentsMateId]);
 
 export const gitFixtures = {
   default: fixture("/git", apps, projects, details),
@@ -371,6 +372,17 @@ export const gitFixtures = {
       }),
     ],
   ),
+  "offer-unstated": fixture("/git", [store, harbor, payments], projects, [
+    storeDetail,
+    harborDetail,
+    // The project list changed before the new project's row arrived, so its offer is unstated.
+    {
+      kind: "membership",
+      scope: `zerops:${orgId}:projects`,
+      generation: 0,
+      delta: { add: [paymentsMateId], remove: [] },
+    },
+  ]),
   "failed-empty": fixture(
     "/git?tab=open",
     [docs, payments],

@@ -81,7 +81,7 @@ const FRAMES = {
 type StoreCommit =
   | Extract<
       Parameters<AccountStore["dispatch"]>[0],
-      { readonly kind: "baseline-commit" | "delivery" | "rows" | "stream" }
+      { readonly kind: "baseline-commit" | "delivery" | "membership" | "rows" | "stream" }
     >
   | OperationInput;
 

@@ -3,6 +3,7 @@ import type { CodeStanding, GitRepositoryFacts } from "@t3tools/client-runtime/z
 import { hqRefusalWords } from "@t3tools/client-runtime/zerops/hq";
 import { validateGitSearch } from "~/routes/git";
 import type { GitSearch } from "~/routes/git";
+import { changeOffers } from "~/zerops/useChangeOffers";
 import {
   gitPageOverview,
   gitPageState,
@@ -166,6 +167,37 @@ const notOffered: GitPageApp = {
   read: false,
   readReason: hqRefusalWords({ code: "forbidden", reason: "changes_not_seen" }),
 };
+
+// witness: apps/web/src/zerops/useChangeOffers.ts | read: read.kind === "allowed", → read: read.kind === "allowed" ? true : read.kind === "refused" ? false : undefined,
+it("MN240: Git settles and leaves out a listed project whose change offer is unstated; breaks: the page never settles", () => {
+  const refusal = { code: "forbidden", reason: "changes_not_seen" } as const;
+  const reason = hqRefusalWords(refusal);
+  const offers = [
+    { can: { read_change: { allow: true } }, read: true, reason: undefined },
+    { can: { read_change: { allow: false, reason: refusal.reason } }, read: false, reason },
+    { can: {}, read: false, reason: undefined },
+    { can: undefined, read: false, reason: undefined },
+  ] as const;
+  for (const answer of offers) {
+    const { read, why } = changeOffers(answer.can);
+    expect(read).toBe(answer.read);
+    expect(why.read).toBe(answer.reason);
+  }
+
+  const unstated: GitPageApp = { ...pending, appId: "unstated", read: false };
+  const read = gitPageState({
+    appsKnown: true,
+    apps: [changed, unstated],
+    mateName: () => undefined,
+  });
+  expect(read).toMatchObject({ kind: "read", apps: [{ appId: changed.appId }], failure: null });
+  expect(read).not.toHaveProperty("reading");
+  expect(read).not.toHaveProperty("refusals");
+  expect(gitPageState({ appsKnown: true, apps: [unstated], mateName: () => undefined })).toEqual({
+    kind: "refused",
+    reason,
+  });
+});
 
 const questions = [denied, forbidden].map(({ appId, name }) => ({ appId, appName: name }));
 const overviewOf = (apps: ReadonlyArray<GitPageApp>, search: GitSearch) =>
