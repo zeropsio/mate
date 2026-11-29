@@ -20,7 +20,7 @@ import {
   mateMessageSenderName,
   type RunEnd,
 } from "@t3tools/contracts";
-import { maskSecrets, messagePreviewText } from "@t3tools/shared/messagePreview";
+import { maskSecrets, messagePreviewText, messageWords } from "@t3tools/shared/messagePreview";
 import { attachmentsLabel, userAskOf, type UserAskSource } from "@t3tools/shared/userAsk";
 
 import { runStatusOf, turnStateOf } from "./runState.ts";
@@ -291,6 +291,7 @@ export const conversationRowOf = (
   const latest = latestOf(view);
   const state = rowStateOf(view);
   const said = view.latestAsk;
+  const answer = answerOf(view);
   const saidBy = said === null ? undefined : saidByOf(said);
   const asked =
     view.openRequests.find((request) => request.runId === view.activeRun?.id) ??
@@ -317,7 +318,8 @@ export const conversationRowOf = (
     subject: said === null ? null : saidLineOf(said),
     ...(saidBy === undefined ? {} : { subjectFrom: saidBy }),
     ...(said !== null && taskTitleOf(said.task) !== null ? { subjectTask: true as const } : {}),
-    snippet: rowText(answerOf(view)?.text),
+    // Mask while quoted credentials are intact. Remove destinations before the row limit.
+    snippet: rowText(answer === null ? null : messageWords(maskSecrets(answer.text))),
     at: view.updatedAt,
     askedAt: asked?.at ?? null,
     ...(view.awaits.length === 0

@@ -50,7 +50,6 @@ const mate = (over: Partial<NeedsYouMate>): NeedsYouMate => ({
   connected: true,
   mine: true,
   activity: undefined,
-  reviewCount: 0,
   ...over,
 });
 

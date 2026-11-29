@@ -209,3 +209,4 @@ next: MN228
 - MN225 — The full dialog names holders by title and offers Run it again only after a place is free
 - MN226 — The project page and the Board say one changes caption
 - MN227 — A Mate's menu line is its standing while a Draft or change asks the reader
+- MN+1 — The Overview card calls a Draft a draft

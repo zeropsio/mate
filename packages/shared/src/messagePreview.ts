@@ -64,7 +64,7 @@ export function messageWords(markdown: string): string {
     .replace(HORIZONTAL_RULE, "")
     .replace(TABLE_RULE, "")
     .replace(TABLE_PIPE, " ")
-    .replace(IMAGE, "$1")
+    .replace(IMAGE, (_image, alt: string) => alt.trim() || "a picture")
     .replace(LINK, "$1")
     .replace(STRONG, "$2")
     .replace(EMPHASIS, "$1$2")

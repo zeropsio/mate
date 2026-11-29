@@ -181,6 +181,15 @@ it("RS5: A row's snippet is the agent's latest words with their credentials mask
   expect(masked).not.toContain(token);
 });
 
+// witness: apps/server/src/engine/read/conversationRow.ts | snippet: rowText(answer === null ? null : messageWords(maskSecrets(answer.text))), → snippet: rowText(answer?.text),
+it("RS+1: A conversation row quotes an answer as plain words before cutting it to fit", () => {
+  const path = `/home/zerops/${"project/".repeat(40)}checkout.png`;
+  const text = `![Checkout screenshot](${path}) [Test guide](https://example.com/guide) **Ready** ![](${path})\npassword: \`sample with spaces\``;
+  const row = conversationRowOf(view({ lastAgent: { text, at: 400 } }), revision);
+
+  expect(row.snippet).toBe("Checkout screenshot Test guide Ready a picture password: ••••••");
+});
+
 // witness: apps/server/src/engine/read/conversationRow.ts | if (active !== null && (active.state === "running" || active.state === "waiting")) { → if (active !== null) {
 it("RS6: While its run is on the row reads working since the run started, and queued since it was asked while the run is admitted, being sent or waiting its turn", () => {
   const rows: ReadonlyArray<[string, Partial<ConversationView>, unknown]> = [

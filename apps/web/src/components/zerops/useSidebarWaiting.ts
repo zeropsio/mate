@@ -122,19 +122,20 @@ export function useWaitsOf<T extends ZeropsCandidate>(input: {
         if (!hasMate(candidate)) return [];
         const projectId = candidate.project.id;
         const tint = tints.get(projectId) ?? "slate";
-        const waiting = changesWaiting(candidate);
-        const count = waiting?.length ?? 0;
+        const waiting =
+          changesWaiting(candidate)?.map((change) => ({ change, row: standingRow(change) })) ?? [];
+        const drafts = waiting.filter(({ row }) => row?.draft === true).length;
         const crew = crews.get(projectId);
         const read = attention[projectId];
         const signIn = signInOf(candidate);
         const groupId = readZeropsMembership(candidate.project).groupId;
         const targets =
-          groupId === undefined || waiting === undefined
+          groupId === undefined
             ? []
             : reviewQueueOrder(
                 waiting
-                  .filter((change) => (standingRow(change)?.presses.length ?? 0) > 0)
-                  .map((change) => ({
+                  .filter(({ row }) => (row?.presses.length ?? 0) > 0)
+                  .map(({ change }) => ({
                     target: {
                       kind: "change" as const,
                       groupId,
@@ -145,9 +146,9 @@ export function useWaitsOf<T extends ZeropsCandidate>(input: {
                   })),
               );
         const first = targets[0];
-        const primary = waiting?.find(
-          (change) => change.repo === first?.repository && change.number === first.number,
-        );
+        const primary = waiting.find(
+          ({ change }) => change.repo === first?.repository && change.number === first.number,
+        )?.change;
         const change: WaitingChange | undefined =
           first === undefined || primary === undefined
             ? undefined
@@ -172,7 +173,9 @@ export function useWaitsOf<T extends ZeropsCandidate>(input: {
             mine: waitsOnViewer(projectId),
             activity: activityOf(candidate),
             ...(signIn === undefined ? {} : { signIn }),
-            reviewCount: count,
+            ...(waiting.length === 0
+              ? {}
+              : { reviewCounts: { drafts, changes: waiting.length - drafts } }),
             ...(change === undefined ? {} : { change }),
             ...(crew?.crew == null
               ? {}

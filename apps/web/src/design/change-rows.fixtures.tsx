@@ -83,7 +83,7 @@ export const twoDraftWaits = {
           shape: "pick",
           face: "needs",
           kind: "change",
-          changes: 2,
+          reviewCounts: { drafts: 2, changes: 0 },
         },
         change: { groupId: "project", repository: "web", number: 6, title: "Add a health check" },
       },

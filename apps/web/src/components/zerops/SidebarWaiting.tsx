@@ -74,6 +74,7 @@ import {
   WAITING_VERBS,
   waitingVerb,
   waitingCountWords,
+  waitingReviewCount,
   waitingTitle,
   type NeedsYouCounts,
   type WaitingItem,
@@ -890,7 +891,7 @@ function MateEntry({
 /** What a Mate's row says under its name: its question, its plan, its error, its change. */
 function mateWaitLine(item: WaitingMateItem): string | undefined {
   if (item.kind === "change") {
-    const count = item.mate.changes ?? 1;
+    const count = waitingReviewCount(item.mate.reviewCounts);
     return count > 1 ? needsYouChangesLine(count) : item.mate.text;
   }
   return item.mate.text;

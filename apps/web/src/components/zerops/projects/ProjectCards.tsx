@@ -822,17 +822,16 @@ function ProjectCard<T>({
       {words}
     </Button>
   );
-  const mateWaits = (props.cardWaits?.(entry) ?? []).map((wait) => ({
-    kind: wait.wait.kind,
-    key: wait.wait.key,
-    face: wait.face,
-    text: projectWaitWords(wait.wait).text,
-    verb: verb(
-      projectWaitLabel(wait.wait, group.name),
-      projectWaitWords(wait.wait).verb,
-      wait.onVerb,
-    ),
-  }));
+  const mateWaits = (props.cardWaits?.(entry) ?? []).map((wait) => {
+    const words = projectWaitWords(wait.wait);
+    return {
+      kind: wait.wait.kind,
+      key: wait.wait.key,
+      face: wait.face,
+      text: words.text,
+      verb: verb(projectWaitLabel(wait.wait, group.name), words.verb, wait.onVerb),
+    };
+  });
   const releaseWait = {
     key: "release",
     face: <PackageIcon className="size-4" />,

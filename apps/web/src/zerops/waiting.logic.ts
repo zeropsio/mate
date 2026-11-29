@@ -55,6 +55,11 @@ export interface WaitingChange {
     | undefined;
 }
 
+export interface WaitingReviewCounts {
+  readonly drafts: number;
+  readonly changes: number;
+}
+
 export interface WaitingMate {
   readonly projectId: string;
   readonly name: string;
@@ -66,8 +71,8 @@ export interface WaitingMate {
   /** Its words for it: the question, the plan, the error, the change's title, the sign-in. */
   readonly text?: string | undefined;
   readonly startQuestion?: true;
-  /** How many of its changes wait for review, where that is what waits (`mateReviewCount`). */
-  readonly changes?: number | undefined;
+  /** The Drafts and accepted changes waiting for the viewer's review. */
+  readonly reviewCounts?: WaitingReviewCounts | undefined;
   /** Where its conversation is, for the list to answer it in place. */
   readonly environmentId?: string | undefined;
   readonly threadId?: string | undefined;
@@ -251,8 +256,8 @@ export interface NeedsYouMate {
   readonly activity: NeedsYouActivity | undefined;
   /** Its agent's sign-in, where it waits on the viewer (`useSignInWaits`): its composer's words. */
   readonly signIn?: string | undefined;
-  /** How many of its own changes wait for the viewer's review (`mateReviewCount`). */
-  readonly reviewCount: number;
+  /** The Drafts and accepted changes waiting for the viewer's review, when any wait. */
+  readonly reviewCounts?: WaitingReviewCounts | undefined;
   /** Its change that waits for review, as the review opens it. */
   readonly change?: WaitingChange | undefined;
   /** Its applied crew as HQ last told of it; `current` while that is HQ's word of now. */
@@ -307,8 +312,8 @@ function conversationWait(mate: NeedsYouMate): WaitingMate | undefined {
   // Nothing else of it moves before its agent is signed in: that is what waits.
   if (mate.signIn !== undefined)
     return { ...where, face: "needs", kind: "sign-in", text: mate.signIn };
-  const { activity, mine } = mate;
-  const reviewWaits = mate.reviewCount > 0;
+  const { activity, mine, reviewCounts } = mate;
+  const reviewWaits = reviewCounts !== undefined;
   // The face its row wears (`mateFaceOf`): asking, or its change waiting for your review — read
   // from HQ or its socket, as the row reads it; a word at rest asks nothing now.
   const face = mateFaceOf({
@@ -344,7 +349,7 @@ function conversationWait(mate: NeedsYouMate): WaitingMate | undefined {
       ? { startQuestion: true as const }
       : {}),
     ...(activity?.at === undefined ? {} : { at: activity.at }),
-    ...(kind === "change" ? { changes: mate.reviewCount } : {}),
+    ...(kind === "change" && reviewWaits ? { reviewCounts } : {}),
     ...(activity?.threadId === undefined ? {} : { threadId: activity.threadId }),
     ...(change === undefined ? {} : { change }),
   };
@@ -564,6 +569,11 @@ export function needsYou(input: {
   return { items: shown, counts: { running, doneToday } };
 }
 
+/** The total across Drafts and accepted changes for an already-present review wait. */
+export function waitingReviewCount(counts: WaitingReviewCounts | undefined): number {
+  return counts === undefined ? 1 : counts.drafts + counts.changes;
+}
+
 /** What waits, in its leading words: the menu's line, a card's and a page's say these first. */
 export function waitingPhrase(item: WaitingItem): string {
   if (item.kind === "release") return `Release ${item.release.name}`;
@@ -578,15 +588,14 @@ export function waitingPhrase(item: WaitingItem): string {
       ? `See ${crewPossessive(crewmate.name)} plan`
       : `Help ${crewmate.name}`;
   }
-  const { name, changes } = item.mate;
+  const { name, reviewCounts } = item.mate;
   switch (item.kind) {
     case "plan":
       return `Approve ${name}'s plan`;
     case "change": {
       const verb = waitingVerb(item);
-      return changes !== undefined && changes > 1
-        ? `${verb} ${name}'s ${String(changes)} changes`
-        : `${verb} ${name}'s change`;
+      const count = waitingReviewCount(reviewCounts);
+      return count > 1 ? `${verb} ${name}'s ${String(count)} changes` : `${verb} ${name}'s change`;
     }
     case "failed":
       return `Help ${name}`;

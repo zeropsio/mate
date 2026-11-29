@@ -15,6 +15,7 @@ import {
   type GroupFlow,
 } from "@t3tools/client-runtime/zerops";
 import { releaseNotCreatedWords } from "@t3tools/client-runtime/zerops/flow";
+import { standingRow } from "@t3tools/client-runtime/zerops/standingTable";
 import type { HqAppTask } from "@t3tools/shared/hqIntake";
 import type { HqNavigationMateTask } from "@t3tools/shared/hqStream";
 import { MATE_SHAPE_OF_TINT, type MateTintId } from "@t3tools/shared/brand";
@@ -1050,9 +1051,10 @@ function harnessWaits<T>(entry: ProjectsFlowGroup<T>): ReadonlyArray<CardWait> {
   // There a change in review is a colleague's Mate's: its own card carries its Review.
   const reviewers = entry.group.groupId.startsWith("mates-") ? [] : entry.flow.mates;
   const reviews = reviewers.flatMap((mate): ReadonlyArray<CardWait> => {
-    const count = mateChangesForReview(entry.flow, mate.projectId).length;
+    const pulls = mateChangesForReview(entry.flow, mate.projectId);
+    const drafts = pulls.filter((pull) => standingRow(pull)?.draft === true).length;
     const tint = MATES[mate.projectId]?.tint ?? "slate";
-    return count === 0
+    return pulls.length === 0
       ? []
       : [
           {
@@ -1062,7 +1064,7 @@ function harnessWaits<T>(entry: ProjectsFlowGroup<T>): ReadonlyArray<CardWait> {
               mate: {
                 ...waiting(mate.projectId, mate.name, tint),
                 kind: "change",
-                changes: count,
+                reviewCounts: { drafts, changes: pulls.length - drafts },
               },
               change: undefined,
             },

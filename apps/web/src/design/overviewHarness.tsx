@@ -25,6 +25,7 @@ import {
   type CanonicalGroup,
 } from "@t3tools/client-runtime/zerops";
 import { mateParts } from "@t3tools/client-runtime/zerops/mateParts";
+import { standingRow } from "@t3tools/client-runtime/zerops/standingTable";
 import {
   cutoverChangeLiterals,
   mateWorkLiterals,
@@ -449,10 +450,16 @@ const DEFAULT_PROJECTS: ReadonlyArray<Project> = [
     id: "tea",
     name: "Tea Shop",
     mates: [
-      {
-        ...working("raya-t", "Raya", "olive", "Gift wrapping at checkout", "3m"),
+      mate("raya-t", "Raya", "olive", {
+        time: "3m",
+        view: {
+          state: "idle",
+          ask: undefined,
+          reply: words("Checkout screenshot Test guide Ready"),
+          dot: undefined,
+        },
         flow: partsOf(["app"], "raya-teashop"),
-      },
+      }),
       // Seven parts on dev pools, one with no public preview: they wrap inside the card.
       {
         ...working("vale-t", "Vale", "amber", "Tea of the month email", "11m"),
@@ -465,7 +472,9 @@ const DEFAULT_PROJECTS: ReadonlyArray<Project> = [
       { ...mate("tess", "Tess", "rose", { owner: INES }), automated: true },
     ],
     pullRequests: [
-      inReview(51, "Gift cards at checkout", "raya-t"),
+      {
+        pull: { ...change(51, "Gift cards at checkout", "raya-t"), ...standingLiterals.ready },
+      },
       {
         pull: {
           ...change(52, "Tea of the month banner", "vale-t"),
@@ -1312,7 +1321,8 @@ function waitingOf(entry: ProjectsFlowGroup<Mate>): ReadonlyArray<WaitingItem> {
       face: each.face,
     };
     const asks = each.view.state === "needs";
-    const pull = entry.flow.pullRequests.find((open) => open.pull.mateProjectId === each.id)?.pull;
+    const pulls = entry.flow.pullRequests.filter(({ pull }) => pull.mateProjectId === each.id);
+    const pull = pulls[0]?.pull;
     if (asks)
       return [
         {
@@ -1332,7 +1342,19 @@ function waitingOf(entry: ProjectsFlowGroup<Mate>): ReadonlyArray<WaitingItem> {
       number: pull.number,
       title: pull.title,
     };
-    return [{ kind: "change", key: `m:${each.id}`, mate: { ...waiting, kind: "change", change } }];
+    const drafts = pulls.filter(({ pull }) => standingRow(pull)?.draft === true).length;
+    return [
+      {
+        kind: "change",
+        key: `m:${each.id}`,
+        mate: {
+          ...waiting,
+          kind: "change",
+          change,
+          reviewCounts: { drafts, changes: pulls.length - drafts },
+        },
+      },
+    ];
   });
 }
 
