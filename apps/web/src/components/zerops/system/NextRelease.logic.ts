@@ -33,7 +33,7 @@ export type NextReleaseView =
     };
 
 /** The words for a release that didn't go through, as design-system.md names it. */
-export const DIDNT_GO_LIVE = "Didn't go live";
+const DIDNT_GO_LIVE = "Didn't go live";
 
 const plural = (count: number, atLeast: boolean, one: string, many: string) =>
   `${atLeast ? "At least " : ""}${String(count)} ${count === 1 && !atLeast ? one : many}`;

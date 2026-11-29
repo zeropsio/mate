@@ -472,14 +472,13 @@ export function OverviewCardMate({
   );
   if (card) {
     // On its project's page (`MateCard`): its previews are behind its Sites door, its vault is
-    // beside it, and a change of its that waits is a line of state — the page's Changes list has
-    // the change and its Review, once on the page. What only it can answer (a plan, a question,
-    // a Start) keeps its buttons.
-    const answers = reading.lift?.kind === "review" ? null : write;
+    // beside it, and a change of its that waits is words of state — the Board has the change and
+    // its Review. What it asks is answered in its conversation and on the Board, so the card
+    // lifts nothing; only a verb its container needs (Start) stands on it.
     const doorsAvailable = view.coming === undefined && !deleting && !outsideHq;
     return (
       <MateCard
-        actions={answers ?? containerActions}
+        actions={containerActions}
         changes={
           !doorsAvailable || marked || review === undefined
             ? undefined
@@ -509,7 +508,7 @@ export function OverviewCardMate({
         name={name}
         onOpen={onOpen}
         person={person}
-        reading={answers === null ? { ...reading, lift: undefined } : reading}
+        reading={{ ...reading, lift: undefined }}
         standing={containerLine == null && second.kind === "change" ? second.standing : undefined}
         time={stamp}
       />

@@ -246,7 +246,6 @@ export function boardChangesLine(
       ],
       more: 0,
       ...boardChangesCaption(track),
-      group: undefined,
       held: false,
     },
   ];
@@ -258,7 +257,6 @@ export function boardChangesLine(
       more: 0,
       caption: [],
       short: [],
-      group: undefined,
       label: "",
       held: false,
     });

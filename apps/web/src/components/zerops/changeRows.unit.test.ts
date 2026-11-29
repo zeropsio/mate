@@ -1,14 +1,10 @@
 import { TurnId } from "@t3tools/contracts";
-import { renderToStaticMarkup } from "react-dom/server";
 import { assert, expect, it } from "vite-plus/test";
 
-import { twoDraftReport, twoDraftWaits } from "../../design/change-rows.fixtures";
-import { stateElement } from "../../design/mount";
-import projectWaits from "../../design/project-waits.flow";
+import { twoDraftReport } from "../../design/change-rows.fixtures";
 import type { TimelineEntry } from "../../session-logic";
 import { deriveConversationStructure, deriveOutcome } from "../chat/conversation.logic";
 import { resultRows } from "../chat/runResult.logic";
-import { projectWaitGroups } from "./project/projectPage.logic";
 
 function handover(
   turnId: TurnId,
@@ -72,18 +68,4 @@ it("MN186: A turn that makes two drafts offers a separate review for each, once 
   const earlier = deriveOutcome({ turn, landed: [], later: [later] });
   assert(earlier !== null);
   expect(resultRows(earlier, twoDraftReport.facts).map((row) => row.key)).toEqual(["change:web#5"]);
-});
-
-// witness: apps/web/src/components/zerops/project/ProjectWaits.tsx | <SectionHeader count={count} id="pp-waits" title="Waiting on you" /> → <SectionHeader count={groups.length} id="pp-waits" title="Waiting on you" />
-it("MN187: The project page's Waiting on you count counts each change row when one Mate has two drafts; breaks: the heading reads one over two rows.", () => {
-  const [group] = twoDraftWaits.groups;
-  assert(group !== undefined);
-  const flow = { pullRequests: group.rows.map((pull) => ({ pull })) };
-  expect(projectWaitGroups(flow, [group])[0]?.rows).toEqual(group.rows);
-
-  const markup = renderToStaticMarkup(stateElement(projectWaits, "two-drafts"));
-  const rows = [...markup.matchAll(/data-zerops-change="([^"]+)"/gu)].map((match) => match[1]);
-  const count = markup.match(/<\/h2><span[^>]*>(\d+)<\/span>/u)?.[1];
-  expect(rows).toEqual(["web#5", "web#6"]);
-  expect(count).toBe(String(rows.length));
 });

@@ -7,13 +7,10 @@ import {
   type FlowPullRequest,
   type GroupFlow,
 } from "@t3tools/client-runtime/zerops";
-import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
 
 import type { ZeropsProjectFlow } from "~/zerops/projectFlows";
 
-import { hostWords, repoState } from "../gitMirror.logic";
 import { applicationStage } from "../system/applicationPlaces.logic";
-import type { LineCopy, LineGroup } from "../system/projectLine.logic";
 import type { CardWait } from "../projects/ZeropsProjectsFlow";
 import {
   broughtBy,
@@ -22,9 +19,6 @@ import {
   type CardChange,
   type PlaceLine,
 } from "../projects/projectCard.logic";
-
-/** How many changes not live yet the page lists before its card's foot lists the rest. */
-const PAGE_CHANGES = 6;
 
 /** How many recent changes the page holds for *All changes*. */
 export const CHANGES_HELD = 40;
@@ -70,124 +64,6 @@ export function pageChanges(input: {
   });
 }
 
-/** Changes that went to the same place, said once over their rows: "Live in v0.1.3 · 4". */
-export interface ChangeGroup {
-  readonly label: string;
-  readonly changes: ReadonlyArray<CardChange>;
-  /** The release that took them, where one did: its version, and when it was made. */
-  readonly release?: { readonly tag: string; readonly at: string | undefined } | undefined;
-}
-
-/**
- * The page's changes by what each row needs to say, in two zones. What is not live yet: open ones
- * each with what stops it, then merged ones grouped by where they stand before production, the
- * place said once as the group's label (`groups`). What is live (`live`): merged ones grouped by
- * the release that put them live. Setup files last, each saying it is no part of a release.
- */
-export function changeGroups(changes: ReadonlyArray<CardChange>): {
-  readonly open: ReadonlyArray<CardChange>;
-  readonly groups: ReadonlyArray<ChangeGroup>;
-  readonly live: ReadonlyArray<ChangeGroup>;
-  readonly setup: ReadonlyArray<CardChange>;
-} {
-  const groups = new Map<string, { live: boolean; group: ChangeGroup }>();
-  for (const change of changes) {
-    if (change.open || change.pull.kind === "recipe") continue;
-    const label = groupLabel(change);
-    const took = change.where?.kind === "released" ? change.where : undefined;
-    const held = groups.get(label);
-    groups.set(label, {
-      live: took?.live === true,
-      group: {
-        label,
-        changes: [...(held?.group.changes ?? []), change],
-        ...(took === undefined ? {} : { release: { tag: took.tag, at: took.at } }),
-      },
-    });
-  }
-  const zone = (live: boolean) =>
-    [...groups.values()].filter((each) => each.live === live).map((each) => each.group);
-  return {
-    open: changes.filter((change) => change.open),
-    groups: zone(false),
-    live: zone(true),
-    setup: changes.filter((change) => !change.open && change.pull.kind === "recipe"),
-  };
-}
-
-const ON_STAGE_READY = "On stage, ready for production";
-const ON_MAIN_READY = "On main, ready for production";
-const ON_MAIN = "On main";
-
-/**
- * A merged change's place as its group's label, in the line's words: on the stage or on `main`,
- * ready for production; on `main` alone where the project is not live yet, or where its production
- * is deployed outside Mate.
- */
-function groupLabel({ words, where }: Pick<CardChange, "words" | "where">): string {
-  switch (where?.kind) {
-    case "on-main":
-    case "merged":
-      return ON_MAIN;
-    case "waits-for-production":
-      return ON_MAIN_READY;
-    case "on-stage":
-      return ON_STAGE_READY;
-    default:
-      return words;
-  }
-}
-
-/**
- * The segment of the project's line a group's changes stand on, which its count leads from: on
- * their way to the stage, or merged and not live.
- */
-export function lineGroupOf(group: ChangeGroup): LineGroup | undefined {
-  switch (group.changes[0]?.where?.kind) {
-    case "deploying-to-stage":
-      return "deploying";
-    case "on-stage":
-    case "waits-for-production":
-    case "merged":
-      return "ready";
-    default:
-      return undefined;
-  }
-}
-
-/**
- * The project's code copies elsewhere, as its line in full hangs them under `main`: in sync,
- * pushing, paused on diverged mains, stopped on a refused token or a GitHub app that left — in the
- * words its Code row says (`repoState`; the organization's apps are not read for it, so an app's
- * stop names no reason). Code kept in Mate alone draws nothing.
- */
-export function lineCopies(
-  repos: ZeropsProjectFlow["repos"],
-  context: { readonly orgName: string | undefined; readonly now: number },
-): ReadonlyArray<LineCopy> {
-  return (repos ?? []).flatMap((repo): ReadonlyArray<LineCopy> => {
-    if (repo.name === RECIPE_REPO || repo.remote == null) return [];
-    const state = repoState(repo, { apps: null, ...context });
-    if (state.destination === null) return [];
-    return [
-      {
-        key: repo.name,
-        host: hostWords(repo.remote.url),
-        name: state.destination.label,
-        line: state.line,
-        tone:
-          state.tone === "bad"
-            ? "danger"
-            : state.tone === "busy"
-              ? "info"
-              : state.tone === "warn"
-                ? "warning"
-                : undefined,
-      },
-    ];
-  });
-}
-
 /** How many of what the live release brought are named before "+ N". */
 export const BROUGHT_SHOWN = 3;
 
@@ -211,50 +87,4 @@ export function linesProductionFirst(lines: ReadonlyArray<PlaceLine>): ReadonlyA
     ...lines.filter((line) => line.kind === "production"),
     ...lines.filter((line) => line.kind === "stage"),
   ];
-}
-
-/** The rows a project's page lists of its changes, and how many of those not live yet it holds back. */
-interface PageChangeRows {
-  readonly open: ReadonlyArray<CardChange>;
-  readonly groups: ReadonlyArray<ChangeGroup>;
-  readonly live: ReadonlyArray<ChangeGroup>;
-  readonly setup: ReadonlyArray<CardChange>;
-  /** Changes not live yet past the first few: the card's foot lists them (`all`). */
-  readonly more: number;
-}
-
-/**
- * Which of a project's changes its page lists (`whole`: `changeGroups` of them all). What is not
- * live yet comes first and is never cut without saying so: the first `PAGE_CHANGES` of it, open
- * ones before merged ones, and `more` counts the rest — all of it with `all`. What is live is a
- * record of whole releases, never part of one: the newest always, then older ones while the
- * page's rows have room; the history holds the rest. Setup files stand where room is left.
- */
-export function pageChangeRows(
-  whole: ReturnType<typeof changeGroups>,
-  all: boolean,
-): PageChangeRows {
-  const waiting =
-    whole.open.length + whole.groups.reduce((n, group) => n + group.changes.length, 0);
-  let left = all ? waiting : Math.min(waiting, PAGE_CHANGES);
-  const shown = left;
-  const take = <Row>(rows: ReadonlyArray<Row>): ReadonlyArray<Row> => {
-    const taken = rows.slice(0, left);
-    left -= taken.length;
-    return taken;
-  };
-  const open = take(whole.open);
-  const groups = whole.groups
-    .map((group) => ({ ...group, changes: take(group.changes) }))
-    .filter((group) => group.changes.length > 0);
-  let room = Math.max(PAGE_CHANGES - shown, 0);
-  const live = whole.live.filter((group, at) => {
-    if (at > 0 && group.changes.length > room) {
-      room = 0;
-      return false;
-    }
-    room = Math.max(room - group.changes.length, 0);
-    return true;
-  });
-  return { open, groups, live, setup: whole.setup.slice(0, room), more: waiting - shown };
 }

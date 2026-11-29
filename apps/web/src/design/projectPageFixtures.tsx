@@ -1,7 +1,7 @@
 /**
  * A project's own page for the overview harness (`?page=`): what its places, changes and side
  * column read beyond the overview's group — its environments, what its release brought, its
- * changes, repositories, automation, people and spend — as `ProjectPageBodyView` draws them once every
+ * changes, repositories, automation, people and spend — as `ProjectPageBody` draws them once every
  * read is in. Acme Store runs a production and three stages with two automated Mates; Tea Shop runs
  * a stage and a production; any other project has nothing released yet. Fixtures only: nothing
  * here ships.
@@ -18,7 +18,6 @@ import { releaseNotCreatedWords } from "@t3tools/client-runtime/zerops/flow";
 import { standingRow } from "@t3tools/client-runtime/zerops/standingTable";
 import type { HqAppTask } from "@t3tools/shared/hqIntake";
 import { RECIPE_PROPOSAL_TITLE } from "@t3tools/shared/hqRecipe";
-import type { HqNavigationMateTask } from "@t3tools/shared/hqStream";
 import { MATE_SHAPE_OF_TINT, type MateTintId } from "@t3tools/shared/brand";
 import { useState, type ReactNode } from "react";
 
@@ -28,11 +27,7 @@ import {
   type PoolMate,
 } from "~/components/zerops/projectAutomation/ProjectAutomation";
 import { NewBoardTaskView } from "~/components/zerops/projectAutomation/NewBoardTask";
-import {
-  boardChangesCaption,
-  overviewSections,
-} from "~/components/zerops/projectAutomation/boardChanges.logic";
-import { boardOf, boardWaitingCount } from "~/components/zerops/projectAutomation/taskBoard.logic";
+import { boardOf } from "~/components/zerops/projectAutomation/taskBoard.logic";
 import type { AccessTableView } from "~/components/zerops/projects/accessTable.logic";
 import { ProjectAccessChips } from "~/components/zerops/projects/ProjectAccessChips";
 import { ProjectHistoryView } from "~/components/zerops/projects/ProjectHistory";
@@ -54,10 +49,10 @@ import type { ProjectPerson } from "~/components/zerops/projects/projectPeople.l
 import { joinSpend } from "~/components/zerops/projects/projectSpend.logic";
 import type { ReleaseOffer } from "~/components/zerops/ZeropsReleaseVerb";
 import {
-  ProjectPageBodyView,
+  ProjectPageBody,
   type ProjectPageFacts,
 } from "~/components/zerops/project/ProjectPageBody";
-import { CHANGES_HELD, lineCopies } from "~/components/zerops/project/projectPage.logic";
+import { CHANGES_HELD } from "~/components/zerops/project/projectPage.logic";
 import {
   lineChangeKey,
   nextReleaseView,
@@ -664,8 +659,6 @@ const TASK: HqAppTask = {
   pullRequest: null,
   link: "https://mate.zerops.io/odo-s/conversation-42",
 };
-/** No pool task is live in the fixtures: each task stands by its own record. */
-const NO_LIVE = new Map<string, HqNavigationMateTask>();
 
 const TASKS: ReadonlyArray<HqAppTask> = [
   TASK,
@@ -902,17 +895,35 @@ function PageAutomation({ groupId }: { readonly groupId: string }) {
   );
 }
 
+/** A project's fixture inputs: its merged changes and releases, by its id. */
+function harnessInput(groupId: string) {
+  return groupId === "acme-store"
+    ? ACME_INPUT
+    : groupId === "tea"
+      ? TEA_INPUT
+      : groupId === "juno-notes"
+        ? JUNO_INPUT
+        : LINE_INPUTS[groupId];
+}
+
+/** A project's recent changes from fixtures, as the line panel pictures them. */
+function harnessChanges(groupId: string, flow: GroupFlow) {
+  const input = harnessInput(groupId);
+  return cardChanges({
+    open: flow.pullRequests.map((change) => change.pull),
+    merged: input?.merged ?? [],
+    releases: input?.releases ?? [],
+    stage: LINE_INPUTS[groupId]?.stage,
+    production: "stop" in flow.production,
+    productionOutside: flow.production.kind === "outside",
+    limit: CHANGES_HELD,
+  });
+}
+
 /** What the page reads beyond the overview's group, from fixtures, for the project it opened. */
 function harnessFacts(groupId: string, flow: GroupFlow): ProjectPageFacts {
   const line = LINE_INPUTS[groupId];
-  const input =
-    groupId === "acme-store"
-      ? ACME_INPUT
-      : groupId === "tea"
-        ? TEA_INPUT
-        : groupId === "juno-notes"
-          ? JUNO_INPUT
-          : line;
+  const input = harnessInput(groupId);
   const released = groupId === "acme-store" || groupId === "tea";
   const production = "stop" in flow.production ? flow.production.stop : undefined;
   const environments = [
@@ -941,23 +952,9 @@ function harnessFacts(groupId: string, flow: GroupFlow): ProjectPageFacts {
             ({ kind: "environment", tier: "stage", id: stage.id, note: undefined }) as const,
         )),
   ];
-  const reading = PAGE_PARAMS.has("reading");
   return {
     brought: input === undefined ? [] : broughtBy(input.merged, input.releases),
-    changes: cardChanges({
-      open: flow.pullRequests.map((change) => change.pull),
-      merged: input?.merged ?? [],
-      releases: input?.releases ?? [],
-      stage: line?.stage,
-      production: production !== undefined,
-      productionOutside: flow.production.kind === "outside",
-      limit: CHANGES_HELD,
-    }),
-    // `?reading`: its changes are not read yet; the line holds their room.
-    changesUnknown: reading ? "Reading its changes…" : undefined,
     repos: line?.repos ?? (released ? REPOS : []),
-    copies: lineCopies(line?.repos, { orgName: "Acme", now: NOW }),
-    releaseCause: line?.cause,
     environments,
     slots,
     release:
@@ -969,7 +966,6 @@ function harnessFacts(groupId: string, flow: GroupFlow): ProjectPageFacts {
     onAdd: nothing,
     onFinish: nothing,
     finishing: false,
-    repo: released ? "appdev" : undefined,
     // `?undeclared`: HQ has not told which environments exist; the places are the group's lines.
     declared: !PAGE_PARAMS.has("undeclared"),
     fixOf: () =>
@@ -1104,8 +1100,8 @@ export function HarnessLineMine<T>({
   readonly tintOf: (mateProjectId: string) => MateTintId | undefined;
 }) {
   const groupId = entry.group.groupId;
-  const facts = harnessFacts(groupId, entry.flow);
   const ready = cardReady(entry.flow);
+  const release = harnessFacts(groupId, entry.flow).release;
   return (
     <div className="grid gap-3 p-6" style={{ width: 540 }}>
       <ProjectLine
@@ -1115,7 +1111,7 @@ export function HarnessLineMine<T>({
           flow: entry.flow,
           places: placeLines({ flow: entry.flow, nowMs: NOW }),
           tintOf,
-          changes: facts.changes,
+          changes: harnessChanges(groupId, entry.flow),
           changesKnown: true,
           waiting: new Set(
             mateChangesForReview(entry.flow, mine).map((pull) => lineChangeKey(pull)),
@@ -1129,7 +1125,7 @@ export function HarnessLineMine<T>({
             },
           ],
           release: {
-            view: nextReleaseView({ release: facts.release, ready }),
+            view: nextReleaseView({ release, ready }),
             ready,
           },
           mine,
@@ -1137,14 +1133,6 @@ export function HarnessLineMine<T>({
       />
     </div>
   );
-}
-
-function harnessWorkCaption(flow: GroupFlow) {
-  const { track } = overviewSections({
-    changes: PAGE_PARAMS.has("reading") ? undefined : flow.pullRequests.map(({ pull }) => pull),
-    reader: { person: () => undefined, clock: (at) => at },
-  });
-  return boardChangesCaption(track);
 }
 
 /** The harness's project page body, as the page draws it from the flow's group and slots. */
@@ -1158,7 +1146,7 @@ export function harnessProjectPage(
     (running ? REPOS : groupId === "juno-notes" ? KEPT_REPOS : undefined);
   return ({ entry, props, addMateWhy }) => (
     <Standins>
-      <ProjectPageBodyView
+      <ProjectPageBody
         addMateWhy={addMateWhy}
         // `?held`: the project's reads have not answered; the line keeps its shape.
         entry={PAGE_PARAMS.has("held") ? { ...entry, awaiting: true } : entry}
@@ -1174,8 +1162,16 @@ export function harnessProjectPage(
         setup={{
           rows: (open) => (
             <>
+              <ProjectPeopleRowView
+                onManage={open.access}
+                view={groupId === "juno-notes" ? MANY_PEOPLE_VIEW : PEOPLE_VIEW}
+              />
+              <MergingRow
+                onManage={open.merging}
+                state={running ? MERGING_STATES.limited : MERGING_STATES.everyone}
+              />
               {repos !== undefined ? (
-                <SetupRow label="Code" rows>
+                <SetupRow label="Code" rows wide>
                   <RepoRowsView
                     admin
                     apps={null}
@@ -1190,26 +1186,28 @@ export function harnessProjectPage(
                   />
                 </SetupRow>
               ) : null}
-              <ProjectPeopleRowView
-                onManage={open.access}
-                view={groupId === "juno-notes" ? MANY_PEOPLE_VIEW : PEOPLE_VIEW}
+              <ProjectSpendRowView
+                split={
+                  running
+                    ? [
+                        { label: "Production", usd: 14.1 },
+                        { label: "Stages", usd: 6.2 },
+                        { label: "Mates", usd: 11.95 },
+                      ]
+                    : undefined
+                }
+                state={running ? SPEND : SPEND_TODAY}
               />
-              <MergingRow
-                onManage={open.merging}
-                state={running ? MERGING_STATES.limited : MERGING_STATES.everyone}
-              />
-              <ProjectSpendRowView state={running ? SPEND : SPEND_TODAY} />
             </>
           ),
           access: <PageAccess />,
           automation: <PageAutomation groupId={groupId} />,
           // The fixtures' Board, counted as the page counts it; a project with none reads none.
-          boardWaiting: groupId === "acme-store" ? boardWaitingCount(TASKS, NO_LIVE) : 0,
+          boardWaiting: groupId === "acme-store" ? 4 : 0,
           merging: (
             <MergingBody state={running ? MERGING_STATES.limited : MERGING_STATES.everyone} />
           ),
         }}
-        workCaption={harnessWorkCaption(entry.flow)}
       />
     </Standins>
   );

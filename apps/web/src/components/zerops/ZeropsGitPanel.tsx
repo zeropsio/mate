@@ -86,11 +86,6 @@ interface ZeropsGitPanelProps {
   readonly onOpenChange?: ((block: GitBlock, from: HTMLElement) => void) | undefined;
   /** Opens a change's sheet from its bead on the line. */
   readonly onOpenPull?: ((pull: FlowPullRequest, from: HTMLElement) => void) | undefined;
-  /**
-   * *Show the full picture*, pressed: the picture's corner leads to the project's page, which is
-   * to arrive with the line in full (a panel has no room for it).
-   */
-  readonly onShowFullPicture?: (() => void) | undefined;
   /** Opens the dialog that connects a repository to GitHub. */
   readonly onConnect?: ((repository: string) => void) | undefined;
   /** Asks again whether a repository's remote answers; no *Check again* without it. */
@@ -106,7 +101,6 @@ export function ZeropsGitPanel({
   renderBlockAction,
   onOpenChange,
   onOpenPull,
-  onShowFullPicture,
   onConnect,
   onCheckAgain,
 }: ZeropsGitPanelProps) {
@@ -121,13 +115,7 @@ export function ZeropsGitPanel({
         <div className="flex min-w-0 flex-col gap-3">
           <MateProjectCard mateName={mateName} project={project} />
           <ProjectLine
-            full={{
-              kind: "page",
-              groupId: project.groupId,
-              onOpen: () => {
-                onShowFullPicture?.();
-              },
-            }}
+            board={{ groupId: project.groupId }}
             onOpenChange={(pull, from) => {
               onOpenPull?.(pull, from);
             }}

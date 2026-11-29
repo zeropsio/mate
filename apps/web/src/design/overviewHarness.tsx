@@ -72,7 +72,6 @@ import { placeLines } from "~/components/zerops/projects/projectCard.logic";
 import { Page } from "~/components/ui/page";
 import { Skeleton } from "~/components/ui/skeleton";
 import { pagesViewTransition } from "~/pageTransitions";
-import { useUiStateStore } from "~/uiStateStore";
 import {
   cardMateReading,
   cardReady,
@@ -1401,9 +1400,6 @@ const ALL_WAITS: ReadonlyArray<WaitingItem> = [
 /** `?page=tea` (or another project's id) opens on that project's own page instead. */
 const FIRST_PAGE =
   params.get("page") ?? (standingState === "O-colleague" ? standingProject.groupId : null);
-// `&picture=full`: the page arrives with the line of its changes in full, as this device left it.
-if (FIRST_PAGE !== null && params.get("picture") === "full")
-  useUiStateStore.setState({ projectLineFullById: { [FIRST_PAGE]: true } });
 
 /**
  * Which of the three pages the harness's router is on: the page its matches hold, which the
@@ -1901,7 +1897,6 @@ function HarnessPage() {
                       : reading;
                     return (
                       <MateCard
-                        actions={reading.lift?.kind === "review" ? null : lifted}
                         changes={
                           own
                             ? {
@@ -1942,10 +1937,8 @@ function HarnessPage() {
                         mark={mark}
                         name={entry.name}
                         onOpen={() => acted.push(`open:${entry.id}`)}
-                        reading={{
-                          ...said,
-                          lift: reading.lift?.kind === "review" ? undefined : reading.lift,
-                        }}
+                        // The card lifts nothing: its conversation and the Board answer.
+                        reading={{ ...said, lift: undefined }}
                         standing={entry.id === standingMate ? standingSummary : undefined}
                         time={time}
                       />

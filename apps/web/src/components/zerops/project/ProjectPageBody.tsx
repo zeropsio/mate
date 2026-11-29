@@ -1,15 +1,15 @@
 /**
- * A project's own page, in the place page's frame: a header (its state beside its name where not
- * calm), a main column for what changes day to day — what waits on the person, going live or its
- * places, its Mates, its changes under their picture — and a side column of cards for what is set up once. It reads
+ * A project's own page, in the place page's frame: the project's overview. A header (its state
+ * beside its name where not calm, the Board's door with what waits there), then going live or its
+ * places, its Mates, and the one card of what is set up once: who has access, merging, spend, code.
+ * The work itself (what waits on the person, changes, the next release) is the Board's. It reads
  * the group the overview's flow reads and draws through the same slots and system components its
- * card does, so a place, a Mate and a change say the same on both; nothing on it is said twice.
- * Production's state is its Places card's; *Review release* is its `NextRelease`'s.
+ * card does, so a place and a Mate say the same on both; nothing on it is said twice.
  */
-import { useNavigate, useRouterState } from "@tanstack/react-router";
+import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { ZeropsMateVerb } from "../ZeropsMateCard";
-import { FileIcon, GlobeIcon } from "lucide-react";
-import { Fragment, useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { GlobeIcon } from "lucide-react";
+import { Fragment, useRef, useState, type ReactNode } from "react";
 
 import { Badge } from "~/components/ui/badge";
 import { Card } from "~/components/ui/card";
@@ -21,35 +21,27 @@ import type {
   FirstDeploy,
   FlowPullRequest,
 } from "@t3tools/client-runtime/zerops";
-import { prefersReducedMotion } from "~/lib/reducedMotion";
 import { environmentDoorLabel } from "~/zerops/putLive.logic";
-import { useHeldHqAppDetail } from "~/zerops/useHqAppDetail";
 import { useNowMs } from "~/zerops/useNowMs";
 import { comingKeyOf } from "~/zerops/projectsInventory";
-import { useOpenReview } from "~/zerops/review";
 import type { ZeropsProjectFlow } from "~/zerops/projectFlows";
-import { useUiStateStore } from "~/uiStateStore";
 
 import { PageHeader } from "../../ui/page-header";
 import { Button, InlineButton } from "../../ui/button";
 import { Dialog, DialogHeader, DialogPanel, DialogPopup, DialogTitle } from "../../ui/dialog";
 import { Skeleton } from "../../ui/skeleton";
-import { EmptyState } from "../../ui/empty";
 import { GitDeliveryStatus } from "../GitDeliveryStatus";
 import {
   displayChangeTitle,
   ENVIRONMENT_NOT_ADDED,
   PRODUCTION_OUTSIDE_MATE,
 } from "@t3tools/client-runtime/zerops";
-import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
 import { ComingMateFace, drawn, matesOf, type FlowMateEntry } from "../projects/flowSteps";
 import {
   cardReady,
   mateChangeForReview,
   placeLabel,
   placeLines,
-  sinceWords,
-  type CardChange,
   type PlaceLine as PlaceLineData,
 } from "../projects/projectCard.logic";
 import { comingMateLine } from "../projects/projectsView.logic";
@@ -58,47 +50,16 @@ import type {
   ProjectsFlowGroup,
   ZeropsProjectsFlowProps,
 } from "../projects/ZeropsProjectsFlow";
-import {
-  ChangeList,
-  ChangeRow,
-  lineChangeKey,
-  lineMarkOf,
-  NextRelease,
-  nextReleaseView,
-  PageTrail,
-  PlaceLine,
-  ProjectLine,
-  projectLine,
-  projectLineFull,
-  SectionAction,
-  usePageTrail,
-  type LineCaption,
-  type LineCopy,
-  type LineGroup,
-  type NextReleaseView,
-} from "../system";
+import { NextRelease, nextReleaseView, PageTrail, PlaceLine, usePageTrail } from "../system";
 import { AddMateCard, ComingMateCard, MateCards } from "../system/MateCard";
 import type { ReleaseOffer } from "../ZeropsReleaseVerb";
 import { placeVaultOf } from "../vault/placeVault.logic";
 import { PlaceDoors, ProjectSitesDoor, usePlaceSitesDrawn } from "../place/PlaceDoors";
 import { placeSitesOf } from "../place/placeDoors.logic";
 import { StopLine } from "../ZeropsGroupDetail";
-import {
-  BROUGHT_SHOWN,
-  changeGroups,
-  lineGroupOf,
-  pageChangeRows,
-  linesProductionFirst,
-  productionFirst,
-  projectWaitGroups,
-  type ChangeGroup,
-  type ProjectWaitGroup,
-} from "./projectPage.logic";
-import { ProjectWaits } from "./ProjectWaits";
+import { BROUGHT_SHOWN, linesProductionFirst, productionFirst } from "./projectPage.logic";
 import { SetupCard } from "./SetupCard";
 import { BoardDoor } from "../projectAutomation/BoardDoor";
-import { boardChangesCaption } from "../projectAutomation/boardChanges.logic";
-import { useAppChanges } from "../projectAutomation/useAppChanges";
 import {
   ALREADY_LIVE_ELSEWHERE,
   ProductionOutside,
@@ -129,19 +90,8 @@ import { SectionHeader } from "~/components/ui/section";
 export interface ProjectPageFacts {
   /** What production's live release brought (`liveBrought`). */
   readonly brought: ReadonlyArray<FlowPullRequest>;
-  /** Its recent changes, open first (`pageChanges`). */
-  readonly changes: ReadonlyArray<CardChange>;
-  /** Why no change is listed, where HQ has not told them: reading, or its refusal. */
-  readonly changesUnknown: string | undefined;
   /** Its repositories, as a git place's delivery names them. */
   readonly repos: ZeropsProjectFlow["repos"];
-  /** Its code's copies elsewhere (`lineCopies`): each a row under `main` on the line in full. */
-  readonly copies: ReadonlyArray<LineCopy>;
-  /**
-   * Why its last release did not go live, in the place page's own sentence
-   * (`releaseNotCreatedWords`); none where it went live, or where HQ names no cause.
-   */
-  readonly releaseCause: string | undefined;
   readonly environments: ReadonlyArray<EnvironmentRow>;
   /** Its places: what exists, and a slot for each tier that does not (`environmentSlots`). */
   readonly slots: ReadonlyArray<EnvironmentSlotRow>;
@@ -156,8 +106,6 @@ export interface ProjectPageFacts {
   readonly withheldNotice?: ((projectId: string) => string | null) | undefined;
   /** Where a stage that runs nothing stands on its first deploy. */
   readonly firstDeployOf?: ((projectId: string) => FirstDeploy | undefined) | undefined;
-  /** The repository its history is read from; absent where none is declared. */
-  readonly repo: string | undefined;
   /** Reads that failed, each with its one retry. */
   readonly readFailures?: ReactNode;
   /** Read access asked from here, while the person reaches none of its stages and productions. */
@@ -214,14 +162,7 @@ interface ProjectPageBodyProps<T> {
   readonly setup: ProjectPageSetup;
 }
 
-export function ProjectPageBody<T>(props: ProjectPageBodyProps<T>) {
-  const groupId = props.entry.group.groupId;
-  const detail = useHeldHqAppDetail(groupId);
-  const { sections } = useAppChanges(groupId, detail);
-  return <ProjectPageBodyView {...props} workCaption={boardChangesCaption(sections.track)} />;
-}
-
-export function ProjectPageBodyView<T>({
+export function ProjectPageBody<T>({
   entry,
   props,
   addMateWhy,
@@ -229,8 +170,7 @@ export function ProjectPageBodyView<T>({
   onAddMate,
   facts,
   setup,
-  workCaption,
-}: ProjectPageBodyProps<T> & { readonly workCaption: LineCaption }) {
+}: ProjectPageBodyProps<T>) {
   const { group, flow } = entry;
   const nowMs = useNowMs();
   const placeFacts = props.cardPlaces?.(entry);
@@ -240,8 +180,6 @@ export function ProjectPageBodyView<T>({
   const [open, setOpen] = useState(() => ({ access: hash.startsWith("access-"), merging: false }));
   const modeLinked = hash === DRAFT_MODE_HASH;
   const navigate = useNavigate();
-  const waitGroups = projectWaitGroups(flow, props.cardWaits?.(entry) ?? []);
-  const openChange = useOpenChange();
   return (
     <div className={PAGE} data-zerops-surface="project-page">
       <PageHeader
@@ -272,35 +210,14 @@ export function ProjectPageBodyView<T>({
           {facts.readFailures}
           {facts.accessAsks}
           <ProjectCreditLine projectIds={spendProjectIds(entry.flow)} />
-          <ProjectWaits
-            groups={waitGroups}
-            onOpenChange={(pull, from) => openChange(group.groupId, pull, from)}
-          />
           <ProjectPlaces entry={entry} facts={facts} lines={lines} props={props} />
-          <ProjectChanges
-            entry={entry}
-            facts={facts}
-            lines={lines}
-            props={props}
-            waiting={waitingChangeKeys(waitGroups)}
-            workCaption={workCaption}
-          />
           <ProjectMates
             addMateHidden={addMateHidden}
             addMateWhy={addMateWhy}
             entry={entry}
             onAddMate={onAddMate}
             props={props}
-            waiting={new Set(waitGroups.map(({ wait }) => wait.mate.projectId))}
           />
-          <section
-            aria-labelledby={BOARD_HEADING}
-            className={PAGE_GROUP}
-            data-zerops-project-automation=""
-          >
-            <SectionHeader id={BOARD_HEADING} title="Board" />
-            <Card>{setup.automation}</Card>
-          </section>
         </div>
         <div className={PAGE_SIDE}>
           <SetupCard>
@@ -338,29 +255,6 @@ export function ProjectPageBodyView<T>({
       </SetupDialog>
     </div>
   );
-}
-
-/** The Board section's heading, which names the section. */
-const BOARD_HEADING = "project-board";
-
-const changeKey = lineChangeKey;
-
-/** The changes Waiting on you lists, each Mate's that wait for the person's review. */
-function waitingChangeKeys(groups: ReadonlyArray<ProjectWaitGroup>): ReadonlySet<string> {
-  return new Set(
-    groups.flatMap(({ rows }) => rows.flatMap((pull) => (pull === null ? [] : [changeKey(pull)]))),
-  );
-}
-
-/** A change's review, from the row it was opened on. */
-function useOpenChange() {
-  const openReview = useOpenReview();
-  return (groupId: string, pull: FlowPullRequest, from: HTMLElement) => {
-    openReview(
-      { kind: "change", groupId, repository: pull.repository, number: pull.number },
-      { from },
-    );
-  };
 }
 
 /**
@@ -413,6 +307,14 @@ function ProjectPlaces<T>({
           {note === undefined ? null : <p className={PAGE_WORDS}>{note}</p>}
           {props.renderProductionRun?.(entry)}
         </>
+      ) : view.kind === "ready" ? (
+        // The release is work: the Board asks it. Production keeps the fact, quietly.
+        <p className={PAGE_WORDS} data-zerops-release-waits="">
+          {view.title} ·{" "}
+          <InlineButton render={<Link params={{ groupId }} to="/group/$groupId/board" />}>
+            Review on the Board
+          </InlineButton>
+        </p>
       ) : (
         <NextRelease {...next} failureSaid={line?.trouble === true} />
       )}
@@ -595,31 +497,33 @@ function ProjectPlaces<T>({
           data-zerops-surface="project-places"
         >
           <SectionHeader id="pp-places" title="Places" />
-          {!facts.declared ? (
-            lines.length === 0 ? (
-              <PlaceCard aria-busy="true" data-zerops-places-held="">
-                <PlaceHeld />
-              </PlaceCard>
-            ) : (
-              lines.map((line) => (
-                <PlaceCard
-                  data-zerops-place={line.kind}
-                  key={`${line.kind}:${line.projectId ?? line.name}`}
-                >
-                  <PlaceLine
-                    density="row"
-                    groupId={groupId}
-                    line={line}
-                    sites={sitesDrawn && placeSitesOf(line, groupId) !== undefined}
-                    trailing={placeEnd(line)}
-                  />
-                  {line.kind === "production" ? productionTail(line, undefined) : null}
+          <Card>
+            {!facts.declared ? (
+              lines.length === 0 ? (
+                <PlaceCard aria-busy="true" data-zerops-places-held="">
+                  <PlaceHeld />
                 </PlaceCard>
-              ))
-            )
-          ) : (
-            placeSlots.map(placeCard)
-          )}
+              ) : (
+                lines.map((line) => (
+                  <PlaceCard
+                    data-zerops-place={line.kind}
+                    key={`${line.kind}:${line.projectId ?? line.name}`}
+                  >
+                    <PlaceLine
+                      density="row"
+                      groupId={groupId}
+                      line={line}
+                      sites={sitesDrawn && placeSitesOf(line, groupId) !== undefined}
+                      trailing={placeEnd(line)}
+                    />
+                    {line.kind === "production" ? productionTail(line, undefined) : null}
+                  </PlaceCard>
+                ))
+              )
+            ) : (
+              placeSlots.map(placeCard)
+            )}
+          </Card>
         </section>
       )}
     </>
@@ -796,15 +700,12 @@ function Brought({
 function ProjectMates<T>({
   entry,
   props,
-  waiting,
   addMateWhy,
   addMateHidden,
   onAddMate,
 }: {
   readonly entry: ProjectsFlowGroup<T>;
   readonly props: ZeropsProjectsFlowProps<T>;
-  /** The Mates whose wait on the person Waiting on you says: their cards stay quiet. */
-  readonly waiting: ReadonlySet<string>;
   /** Why the project takes no Mate now, known before the press. */
   readonly addMateWhy: string | null;
   readonly addMateHidden: boolean;
@@ -824,7 +725,6 @@ function ProjectMates<T>({
         {props.renderMate(mate.item, {
           layout: "page-card",
           parts: mate.mate.parts ?? [],
-          quiet: waiting.has(mate.mate.projectId),
           // A change is offered for review only once the project's changes are read and known.
           review:
             entry.changesAwaiting || entry.changesUnknown !== undefined
@@ -885,487 +785,6 @@ function ComingMate<T>({
       stopped={birth?.stopped ?? false}
     />
   );
-}
-
-/** The page's release door: the next release where the page offers it, else none. */
-function releaseDoor<T>(
-  entry: ProjectsFlowGroup<T>,
-  props: ZeropsProjectsFlowProps<T>,
-  facts: ProjectPageFacts,
-): { readonly view: NextReleaseView; readonly ready: ReturnType<typeof cardReady> } {
-  const ready = cardReady(entry.flow);
-  const view = nextReleaseView({
-    release: facts.release,
-    ready,
-    onStage: props.cardPlaces?.(entry).releaseOnStage,
-  });
-  // A release ready to go is offered only where the page's door offers it: a Put it live run
-  // releases the production it makes. One on its way, or refused, is said from the flow, whoever
-  // started it.
-  const withheld =
-    view.kind === "ready" &&
-    props.renderReleaseVerb !== undefined &&
-    !drawn(props.renderReleaseVerb(entry));
-  return { view: withheld ? { kind: "none" } : view, ready };
-}
-
-/** How long a group of the list stays lit after the picture's count led to it. */
-const GROUP_LIT_MS = 1400;
-
-/**
- * The project's recent changes, one instrument: the line that pictures them (`ProjectLine`) is the
- * masthead of the card that lists them, and each row under it wears the bead the line draws for it
- * (`ChangeList ledger`), so five beads before `main` over "5 open" are the five rows under it.
- * The control in the line's corner grows it in place into the line in full (`projectLineFull`:
- * what each station is and opens, each segment's one verb, each copy of the code and further place
- * under `main`), which this device remembers per project.
- *
- * The list, less the changes Waiting on you lists, in two zones told apart by ground, ink and
- * room. What is not live yet is the card, the part that moves, grouped by where it stands in the
- * line's own order: what is not on `main` yet (a row offers *Review* where a review is due, and
- * says what stops it where anything does; labelled only beside another group — alone, the line's
- * count over it is its label), then merged ones — the group's label says where once ("On stage,
- * ready for production · 12"), and with one group and nothing live the section's label is it ("On
- * main · 5"). What is live is the record under it, on the page's own ground: a
- * group for each release with when it was made, rows between hairlines, in the muted ink. With
- * nothing on its way the card says so in one line; with nothing live there is no record. Setup
- * files stand last, quiet. A row names its Mate only in a project of several: in a project of one
- * every change is its. The group a release would carry names no verb: *Review release* is
- * production's, the page's one. *All history* opens its releases in place, each with the changes
- * it put live. Past the first few rows the card's foot lists the rest in place.
- *
- * The line and the list name a change alike (`data-zerops-change`): the row pointed at or
- * focused marks its bead, the bead its row (`useMarksItsChange`).
- */
-function ProjectChanges<T>({
-  entry,
-  props,
-  facts,
-  lines,
-  waiting,
-  workCaption,
-}: {
-  readonly entry: ProjectsFlowGroup<T>;
-  readonly props: ZeropsProjectsFlowProps<T>;
-  readonly facts: ProjectPageFacts;
-  readonly lines: ReadonlyArray<PlaceLineData>;
-  /** The changes Waiting on you lists for review (`changeKey`): said there, not here. */
-  readonly waiting: ReadonlySet<string>;
-  readonly workCaption: LineCaption;
-}) {
-  const [history, setHistory] = useState(false);
-  const [all, setAll] = useState(false);
-  const openChange = useOpenChange();
-  const door = releaseDoor(entry, props, facts);
-  const listed = facts.changes.filter((change) => !waiting.has(changeKey(change.pull)));
-  // A group counts every change that went there, the rows past the first few too.
-  const whole = changeGroups(listed);
-  const { open, groups, live, setup, more } = pageChangeRows(whole, all);
-  const every = [...whole.groups, ...whole.live];
-  const countOf = (group: ChangeGroup) =>
-    every.find((each) => each.label === group.label)?.changes.length ?? group.changes.length;
-  const mateName = (projectId: string) =>
-    entry.flow.mates.find((mate) => mate.projectId === projectId)?.name;
-  // In a project of one Mate every change is its: a row names its Mate only among several.
-  const several = entry.flow.mates.length > 1;
-  const tintOf = (projectId: string) => {
-    const item = entry.mates.get(projectId);
-    return item === undefined ? undefined : props.mateTint?.(item);
-  };
-  const historyShown = history && facts.repo !== undefined;
-  // One group alone, nothing open beside it and no record under it: its place is the section's label.
-  const only =
-    open.length === 0 && groups.length === 1 && live.length === 0 ? groups[0] : undefined;
-  // The record stands under the card; setup files last, in the record where there is one.
-  const record = !historyShown && live.length > 0;
-  const section = useRef<HTMLElement>(null);
-  useMarksItsChange(section);
-  const groupId = entry.group.groupId;
-  const pictureInput = {
-    flow: entry.flow,
-    places: lines,
-    tintOf,
-    changes: facts.changes,
-    changesKnown: facts.changesUnknown === undefined && !entry.changesAwaiting,
-    workCaption,
-    waiting,
-    release: door,
-  };
-  const picture = projectLine(pictureInput);
-  // The line in full, behind the picture: remembered per project on this device, so the page
-  // opens as it was left.
-  const fullOpen = useUiStateStore((state) => state.projectLineFullById[groupId] === true);
-  const setFullOpen = useUiStateStore((state) => state.setProjectLineFull);
-  const withheld = (line: PlaceLineData) =>
-    line.projectId === undefined ? null : (facts.withheldNotice?.(line.projectId) ?? null);
-  // Opened by its environment, as a bookmark names it: the same through a rename.
-  const placeId = (line: PlaceLineData) =>
-    facts.environments.find(
-      (row) => row.target.kind === "zerops" && row.target.projectId === line.projectId,
-    )?.id ?? line.projectId;
-  const productionSlot = facts.declared
-    ? facts.slots.find((slot) => slot.kind === "slot" && slot.tier === "production")
-    : undefined;
-  const productionNote = facts.slots.find(
-    (slot) => slot.kind === "environment" && slot.tier === "production",
-  );
-  const full = projectLineFull(
-    {
-      ...pictureInput,
-      // A place the grant withholds says so in place of its state.
-      places: lines.map((line) => {
-        const notice = withheld(line);
-        return notice === null
-          ? line
-          : { ...line, dot: "unknown", words: [notice], trouble: false, addresses: [] };
-      }),
-      placeId,
-      repos: (facts.repos ?? []).map((repo) => repo.name).filter((name) => name !== RECIPE_REPO),
-      copies: facts.copies,
-      releaseCause: facts.releaseCause,
-      releaseNote:
-        productionNote?.kind === "environment" && door.view.kind === "none"
-          ? productionNote.note?.text
-          : undefined,
-      putLive:
-        productionSlot?.kind === "slot" && productionSlot.add
-          ? environmentDoorLabel("production", productionSlot.name)
-          : undefined,
-      coming: facts.slots.flatMap((slot) =>
-        slot.kind === "devstage" || (slot.kind === "creating" && slot.tier === "stage")
-          ? [{ key: slot.id, name: placeLabel({ kind: "stage", name: "stage" }), line: slot.line }]
-          : [],
-      ),
-    },
-    picture,
-  );
-  // A count of the picture leads to the group it counts: the list shows it, and it is lit a moment.
-  const list = useRef<HTMLDivElement>(null);
-  const [shown, setShown] = useState<{ readonly group: LineGroup } | null>(null);
-  useEffect(() => {
-    if (shown === null) return;
-    const target = list.current?.querySelector(`[data-zerops-change-group="${shown.group}"]`);
-    if (!(target instanceof HTMLElement)) return;
-    const still = prefersReducedMotion();
-    target.scrollIntoView({ behavior: still ? "auto" : "smooth", block: "nearest" });
-    target.setAttribute("data-lit", "");
-    const timer = setTimeout(() => {
-      target.removeAttribute("data-lit");
-    }, GROUP_LIT_MS);
-    return () => {
-      clearTimeout(timer);
-      target.removeAttribute("data-lit");
-    };
-  }, [shown]);
-  // A row of the ledger: its bead as the line draws it; what stops it, where anything does (a
-  // change that can be reviewed says so by its verb alone); whose, among several Mates.
-  const row = (change: CardChange, words?: string) => {
-    const setupFile = change.pull.kind === "recipe" && !change.open;
-    // One the person reviews says so by its verb alone; one that waits for somebody else's
-    // press, or for theirs to ask, says whose in its words.
-    const stops = change.open ? change.words : undefined;
-    return (
-      <ChangeRow
-        at={change.at}
-        bead={
-          setupFile
-            ? undefined
-            : {
-                tint: tintOf(change.pull.mateProjectId),
-                mark: change.open ? lineMarkOf(change, waiting) : undefined,
-              }
-        }
-        by={several && !setupFile ? mateName(change.pull.mateProjectId) : undefined}
-        face={
-          // Setup files: no change a release ships, said quietly.
-          setupFile ? (
-            <FileIcon aria-hidden="true" className="m-0.5 size-4 text-muted-foreground" />
-          ) : undefined
-        }
-        key={`${change.pull.repository}#${String(change.pull.number)}`}
-        line={words ?? stops}
-        onOpen={(from) => {
-          openChange(entry.group.groupId, change.pull, from);
-        }}
-        open={change.open}
-        pull={change.pull}
-        tone={change.tone}
-      />
-    );
-  };
-  const setupRows = (look: "ruled" | "record") =>
-    setup.length === 0 ? null : (
-      <ChangeList label="Setup files" ledger look={look} page>
-        {setup.map((change) => row(change, change.words))}
-      </ChangeList>
-    );
-  // The rows past the first few are listed by the card's own foot: the label's action is the
-  // history alone.
-  const action =
-    facts.repo !== undefined ? (
-      <SectionAction
-        onClick={() => {
-          setHistory((now) => !now);
-        }}
-      >
-        {history ? "Recent changes" : "All history"}
-      </SectionAction>
-    ) : undefined;
-  return (
-    <section
-      aria-labelledby="pp-changes"
-      className={PAGE_GROUP}
-      data-zerops-surface="project-changes"
-      ref={section}
-    >
-      <SectionHeader
-        action={action}
-        count={historyShown || only === undefined ? undefined : countOf(only)}
-        id="pp-changes"
-        title={historyShown ? "History" : (only?.label ?? "Changes")}
-      />
-      {/* The line that pictures the changes is the card's masthead, the ledger of them stands
-          under a hairline: one card, so the beads on the line are plainly the rows' own. */}
-      <Card>
-        <ProjectLine
-          full={{
-            kind: "here",
-            view: full,
-            groupId,
-            open: fullOpen,
-            onOpen: (open) => {
-              setFullOpen(groupId, open);
-            },
-            onOpenMates: () => {
-              const still = prefersReducedMotion();
-              document
-                .getElementById("pp-mates")
-                ?.scrollIntoView({ behavior: still ? "auto" : "smooth", block: "center" });
-            },
-            onPutLive: () => {
-              facts.onAdd("production");
-            },
-            onReviewRelease: facts.release.onReview,
-          }}
-          held={entry.awaiting}
-          onOpenChange={(pull, from) => {
-            openChange(entry.group.groupId, pull, from);
-          }}
-          onShowGroup={(group) => {
-            // The group may stand past the first few rows, or behind the history.
-            setHistory(false);
-            setAll(true);
-            setShown({ group });
-          }}
-          view={picture}
-        />
-        <Separator />
-        <div
-          className={cn("grid min-w-0 gap-0.5", historyShown ? "p-2" : "px-2 py-1.5")}
-          ref={list}
-        >
-          {historyShown ? (
-            props.renderHistory?.(entry)
-          ) : listed.length === 0 ? (
-            facts.repo === undefined ? (
-              <EmptyState size="row">
-                No repository is declared for this project’s services yet.
-              </EmptyState>
-            ) : (
-              <p className={cn(PAGE_WORDS, "px-2 py-1.5")}>
-                {facts.changesUnknown ?? "No changes yet — a Mate opens one as it works."}
-              </p>
-            )
-          ) : (
-            <>
-              {open.length > 0 || groups.length > 0 || !record ? null : (
-                <p className={cn(PAGE_WORDS, "px-2 py-1.5")}>
-                  {facts.changes.some((change) => change.open)
-                    ? "Nothing else is on its way to production."
-                    : "Nothing is waiting to go live."}
-                </p>
-              )}
-              {open.length === 0 ? null : (
-                <div className={CHANGE_GROUP} data-group="" data-zerops-change-group="open">
-                  {/* The line's count labels accepted changes when they stand alone. */}
-                  {groups.length === 0 && !open.some((change) => change.standing?.draft) ? null : (
-                    <SectionHeader
-                      count={whole.open.length}
-                      level={3}
-                      size="panel"
-                      title={
-                        <>
-                          <MainNamed words={NOT_ON_MAIN_YET} />
-                        </>
-                      }
-                    />
-                  )}
-                  <ChangeList label="Open changes" ledger look="ruled" page>
-                    {open.map((change) => row(change))}
-                  </ChangeList>
-                </div>
-              )}
-              {only === undefined ? (
-                groups.map((group) => (
-                  <div
-                    className={CHANGE_GROUP}
-                    data-group=""
-                    data-zerops-change-group={lineGroupOf(group)}
-                    key={group.label}
-                  >
-                    <SectionHeader
-                      count={countOf(group)}
-                      level={3}
-                      size="panel"
-                      title={
-                        <>
-                          <GroupWords group={group} />
-                        </>
-                      }
-                    />
-                    <ChangeList ledger look="ruled" page>
-                      {group.changes.map((change) => row(change))}
-                    </ChangeList>
-                  </div>
-                ))
-              ) : (
-                <ChangeList group={lineGroupOf(only)} label={only.label} ledger look="ruled" page>
-                  {only.changes.map((change) => row(change))}
-                </ChangeList>
-              )}
-              {record ? null : setupRows("ruled")}
-              {/* What is not live yet past the first few: listed in place, by the card's foot. */}
-              {more > 0 || all ? (
-                // The card's foot, where it lists only the first few: on its rows' titles' edge.
-                <div className="flex py-1.5 ps-6 pe-2.5">
-                  <SectionAction
-                    onClick={() => {
-                      setAll((now) => !now);
-                    }}
-                  >
-                    {all ? "Show fewer" : `+ ${String(more)} more`}
-                  </SectionAction>
-                </div>
-              ) : null}
-            </>
-          )}
-        </div>
-      </Card>
-      {record ? (
-        // What is live, under the card of what is not: a record on the page's own ground, unboxed,
-        // its rows keeping the card's columns and edges.
-        <div className="mt-5 grid min-w-0 gap-0.5 px-2" data-zerops-changes-record="">
-          {live.map((group) => (
-            <div className={RECORD_GROUP} data-group="" key={group.label}>
-              <SectionHeader
-                count={countOf(group)}
-                level={3}
-                size="panel"
-                title={
-                  <>
-                    <GroupWords group={group} />
-                    <LiveSince at={group.release?.at} />
-                  </>
-                }
-              />
-              <ChangeList ledger look="record" page>
-                {group.changes.map((change) => row(change))}
-              </ChangeList>
-            </div>
-          ))}
-          {setupRows("record")}
-        </div>
-      ) : null}
-    </section>
-  );
-}
-
-/** The open changes' group, in the line's own order of places: before `main`. */
-const NOT_ON_MAIN_YET = "Not on main yet";
-
-/** A group's words: where its changes stand, `main` and a release's version in the face of a real name. */
-function GroupWords({ group }: { readonly group: ChangeGroup }) {
-  const tag = group.release?.tag;
-  if (tag === undefined || !group.label.endsWith(tag)) return <MainNamed words={group.label} />;
-  return (
-    <>
-      {group.label.slice(0, -tag.length)}
-      <RealName>{tag}</RealName>
-    </>
-  );
-}
-
-/** Words that name `main`: the branch in the face of a real name, as the line over the list has it. */
-function MainNamed({ words }: { readonly words: string }) {
-  const [before, after] = words.split(/\bmain\b/u, 2);
-  if (before === undefined || after === undefined) return words;
-  return (
-    <>
-      {before}
-      <RealName>main</RealName>
-      {after}
-    </>
-  );
-}
-
-/** When a release was made, after its name: "since Tue", as a place says since when it runs. */
-function LiveSince({ at }: { readonly at: string | undefined }) {
-  const words = sinceWords(at, useNowMs());
-  return words === undefined ? null : ` ${words}`;
-}
-
-/**
- * Within `root`, a change pointed at or focused marks its other drawing (`data-marked`): its row
- * in the list marks its bead on the line, its bead its row. Both name the change alike
- * (`data-zerops-change`). The pointer's outranks focus'; nothing is re-rendered for it.
- */
-function useMarksItsChange(root: RefObject<HTMLElement | null>) {
-  useEffect(() => {
-    const element = root.current;
-    if (element === null) return;
-    let pointed: Element | null = null;
-    let focused: Element | null = null;
-    const mark = () => {
-      const from = pointed ?? focused;
-      const key = from?.getAttribute("data-zerops-change");
-      for (const each of element.querySelectorAll("[data-zerops-change]"))
-        each.toggleAttribute(
-          "data-marked",
-          key != null && each !== from && each.getAttribute("data-zerops-change") === key,
-        );
-    };
-    const changeAt = (event: Event) =>
-      event.target instanceof Element ? event.target.closest("[data-zerops-change]") : null;
-    const point = (event: Event) => {
-      const next = changeAt(event);
-      if (next === pointed) return;
-      pointed = next;
-      mark();
-    };
-    const unpoint = () => {
-      if (pointed === null) return;
-      pointed = null;
-      mark();
-    };
-    const focus = (event: Event) => {
-      focused = changeAt(event);
-      mark();
-    };
-    const blur = () => {
-      focused = null;
-      mark();
-    };
-    element.addEventListener("pointerover", point);
-    element.addEventListener("pointerleave", unpoint);
-    element.addEventListener("focusin", focus);
-    element.addEventListener("focusout", blur);
-    return () => {
-      element.removeEventListener("pointerover", point);
-      element.removeEventListener("pointerleave", unpoint);
-      element.removeEventListener("focusin", focus);
-      element.removeEventListener("focusout", blur);
-    };
-  }, [root]);
 }
 
 /**
@@ -1456,20 +875,10 @@ function PlaceCard({
   readonly [key: `${"data" | "aria"}-${string}`]: string | undefined;
 }) {
   return (
-    <Card {...data} className="group/place [[data-zerops-place]+&]:mt-1">
-      <div className="grid gap-2.5 px-4 py-3 max-sm:px-3 pointer-coarse:[&_[data-zerops-place-line=row]]:min-h-10">
+    <div {...data} className="group/place [[data-zerops-place]+&]:border-t">
+      <div className="grid gap-1.5 px-4 py-3 max-sm:px-3 pointer-coarse:[&_[data-zerops-place-line=row]]:min-h-10">
         {children}
       </div>
-    </Card>
+    </div>
   );
 }
-
-/**
- * A group of the Changes card, where they went said once over its rows, its label on the rows'
- * edge; the group the picture's count led to is lit a moment.
- */
-const CHANGE_GROUP =
-  "rounded-control transition-colors duration-260 ease-out-strong data-lit:bg-primary/9 motion-reduce:transition-none [[data-group]+&]:mt-1.5 [&>[data-slot=section-header]]:px-2.5 [&>[data-slot=section-header]]:pt-1.5";
-
-/** A group of the record of what is live. */
-const RECORD_GROUP = "[[data-group]+&]:mt-1.5 [&>[data-slot=section-header]]:px-2.5";

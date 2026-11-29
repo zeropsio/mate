@@ -1,4 +1,4 @@
-next: MN241
+next: MN242
 
 - MN170 — The inventory and a render of its projects read the account's listing synchronously; breaks: a Kit state has no projects without mounting the product.
 - MN171 — Without a selected organization, the account inventory is null and a screen that requires it throws; breaks: a signed-out screen can read another organization's inventory.
@@ -170,7 +170,6 @@ next: MN241
 - MN184 — Chat can open a Draft HQ answers to this reader, while a named write requires its offer; breaks: Open draft opens a change HQ only answered as accepted.
 - MN185 — Sites shows the HQ version of each Preview on its own stage only; breaks: a stage's version is lost when its workspace and stage have different names.
 - MN186 — A turn that makes two drafts offers a separate review for each, once per draft; breaks: the first draft has no card in chat.
-- MN187 — The project page's Waiting on you count counts each change row when one Mate has two drafts; breaks: the heading reads one over two rows.
 - MN188 — The chat pill counts all and only the rows HQ says ask this reader and lists them in strip order; breaks: a quiet merger's Review adds to the pill count
 - MN189 — Both application Sites doors list and count the same Preview, open Draft and shared environment addresses; breaks: an open Draft's address is missing from All sites.
 - MN190 — A delivered conflict notice settles when HQ says its change merged or was dropped and uses the title when known and the number otherwise; breaks: a settled notice loses its change title
@@ -207,7 +206,6 @@ next: MN241
 - MN223 — A project page says not live yet once
 - MN224 — A sheet that offers Accept calls its work a draft and a blocked one opens its base
 - MN225 — The full dialog names holders by title and offers Run it again only after a place is free
-- MN226 — The project page and the Board say one changes caption
 - MN227 — A Mate's menu line is its standing while a Draft or change asks the reader
 - MN228 — The Overview card calls a Draft a draft
 - MN229 — A Draft or change that waits on someone else leaves the Mate's question in ink or its task, sign-in or unsent draft visible in the menu
@@ -222,3 +220,4 @@ next: MN241
 - MN238 — Work without a draft opens the chat pill's list and contributes no count; breaks: the pill disappears when inventory is the only work
 - MN239 — A Mate's review wait names Drafts and accepted changes in Needs you, uses the Mate's text under its name for one, and treats absent counts as one change; breaks: a Draft waiting for Accept is called a change in the menu
 - MN240 — Git settles and leaves out a listed project whose change offer is unstated; breaks: the page never settles
+- MN241 — Where a project's 30 days of spend went is said as production's compute, the stages', and the Mates' with every model token, adding up to the figure, a part the project lacks unnamed and nothing while production's or the stages' compute is unread; breaks: the parts under the Spend chart add up to more or less than its figure, or name a stage the project does not have

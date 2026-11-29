@@ -1726,7 +1726,8 @@ export function ZeropsProjectsContent({
     autoConnectServedZeropsEnvironment({
       attempted: autoConnectingRef,
       status,
-      zeropsToken: client.session?.accessToken ?? null,
+      // A design-kit page has a viewer but no session client: no token, nothing to connect with.
+      zeropsToken: client?.session?.accessToken ?? null,
       appOrigin: window.location.origin,
       authGate,
       candidates,
@@ -1734,7 +1735,7 @@ export function ZeropsProjectsContent({
         void connectContainer(containerOrigin);
       },
     });
-  }, [authGate, candidates, client.session?.accessToken, connectContainer, status]);
+  }, [authGate, candidates, client?.session?.accessToken, connectContainer, status]);
 
   // Every group's flow, from the one derivation the thread and the left menu
   // read too (`groupFlow`): what each step holds and the one next step.

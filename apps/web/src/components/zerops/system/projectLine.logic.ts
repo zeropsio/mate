@@ -23,10 +23,7 @@
  */
 import {
   displayChangeTitle,
-  OUTSIDE_MATE,
   PRODUCTION_OUTSIDE_MATE,
-  ASK_TO_MERGE,
-  REVIEW_LABEL,
   type FlowPullRequest,
   type GroupFlow,
 } from "@t3tools/client-runtime/zerops";
@@ -39,8 +36,7 @@ import {
   type PlaceLine,
 } from "../projects/projectCard.logic";
 import { changeRowLine } from "./ChangeRow.logic";
-import { DIDNT_GO_LIVE, type NextReleaseView } from "./NextRelease.logic";
-import { placeLineView } from "./PlaceLine.logic";
+import { type NextReleaseView } from "./NextRelease.logic";
 
 /** A word of the line: muted unless toned; in full, a version in mono and a name in ink. */
 export interface LineWord {
@@ -78,7 +74,6 @@ export interface LineStation {
 }
 
 /** The group of the Changes list a segment's caption counts: its caption leads there. */
-export type LineGroup = "open" | "deploying" | "ready";
 
 /** What lies between two stations: the changes on their way from one to the next. */
 export interface LineSegment {
@@ -92,8 +87,6 @@ export interface LineSegment {
   readonly caption: ReadonlyArray<LineWord>;
   /** Its caption where the line is compact. */
   readonly short: ReadonlyArray<LineWord>;
-  /** The Changes list's group its caption counts; none where it counts no change. */
-  readonly group: LineGroup | undefined;
   /** The beads' accessible description. */
   readonly label: string;
   /** Its changes are not read yet: no bead and no count is said. */
@@ -119,7 +112,7 @@ export interface LineWork {
   readonly words: string;
 }
 
-interface ProjectLineFacts {
+export interface ProjectLineInput {
   readonly flow: Pick<GroupFlow, "mates" | "production" | "stages">;
   /** Its places as lines (`placeLines`): the stage's name, and whether its deploy failed. */
   readonly places: ReadonlyArray<PlaceLine>;
@@ -135,20 +128,10 @@ interface ProjectLineFacts {
     readonly view: NextReleaseView;
     readonly ready: CardReady | undefined;
   };
+  /** One Mate's line: its beads in full, everybody else's as "+N from others". */
+  readonly mine: string;
+  readonly work?: ReadonlyArray<LineWork> | undefined;
 }
-
-interface AppProjectLineInput extends ProjectLineFacts {
-  readonly mine?: undefined;
-  readonly workCaption: LineCaption;
-}
-
-export type ProjectLineInput =
-  | AppProjectLineInput
-  | (ProjectLineFacts & {
-      /** One Mate's line: its beads in full, everybody else's as "+N from others". */
-      readonly mine: string;
-      readonly work?: ReadonlyArray<LineWork> | undefined;
-    });
 
 /** A change by its repository and number. */
 export const lineChangeKey = (pull: Pick<FlowPullRequest, "repository" | "number">) =>
@@ -196,9 +179,6 @@ function mergedNotLive(changes: ReadonlyArray<CardChange>): ReadonlyArray<CardCh
   return waiting.filter((change) => change.where?.kind !== "released" || change.where.tag === tag);
 }
 
-const SEP: LineWord = { text: " · " };
-const between = (parts: ReadonlyArray<LineWord>): ReadonlyArray<LineWord> =>
-  parts.flatMap((part, index) => (index === 0 ? [part] : [SEP, part]));
 const count = (n: number, one: string, many: string) => `${String(n)} ${n === 1 ? one : many}`;
 
 /**
@@ -225,12 +205,12 @@ function lineStage(input: Pick<ProjectLineInput, "flow" | "places">) {
   return { stop, line };
 }
 
-/** The line of one project, from its setup and what is on its way. */
+/** One Mate's line of its project, from the project's setup and what is on its way. */
 export function projectLine(input: ProjectLineInput): ProjectLineView {
   const { flow, mine } = input;
   const mateName = (projectId: string) =>
     flow.mates.find((mate) => mate.projectId === projectId)?.name;
-  const owned = (projectId: string) => mine === undefined || projectId === mine;
+  const owned = (projectId: string) => projectId === mine;
   const beadOf = (change: CardChange, mark: LineBead["mark"]): LineBead => ({
     key: lineChangeKey(change.pull),
     tint: input.tintOf(change.pull.mateProjectId),
@@ -254,7 +234,7 @@ export function projectLine(input: ProjectLineInput): ProjectLineView {
   const stations: ReadonlyArray<LineStation> = [
     {
       kind: "mates",
-      name: mine === undefined ? "Mates' work" : `${mateName(mine) ?? "This Mate"}'s work`,
+      name: `${mateName(mine) ?? "This Mate"}'s work`,
       node: "solid",
     },
     { kind: "main", name: "main", node: "solid" },
@@ -276,8 +256,7 @@ export function projectLine(input: ProjectLineInput): ProjectLineView {
     .toSorted((left, right) => rank(left.mark) - rank(right.mark));
   const mineOnly = (beads: ReadonlyArray<LineBead>) =>
     beads.filter((bead) => bead.pull === undefined || owned(bead.pull.mateProjectId));
-  const working =
-    input.mine === undefined ? [] : (input.work ?? []).filter((work) => owned(work.mateProjectId));
+  const working = (input.work ?? []).filter((work) => owned(work.mateProjectId));
   const workBeads: ReadonlyArray<LineBead> = [
     ...working.map((work): LineBead => ({
       key: `work:${work.key}`,
@@ -289,27 +268,17 @@ export function projectLine(input: ProjectLineInput): ProjectLineView {
     })),
     ...mineOnly(opened),
   ];
-  const otherMates =
-    mine === undefined || !input.changesKnown
-      ? []
-      : fromOthers(others(open.map((change) => change.pull)));
-  const workCaption =
-    input.mine === undefined
-      ? input.workCaption
-      : {
-          caption: otherMates,
-          short: otherMates,
-          label: "Changes before main",
-        };
+  const otherMates = input.changesKnown
+    ? fromOthers(others(open.map((change) => change.pull)))
+    : [];
   const workSegment: LineSegment = {
     key: "work",
     track: "solid",
     beads: input.changesKnown ? workBeads : [],
     more: 0,
-    caption: workCaption.caption,
-    short: workCaption.short,
-    group: mine === undefined && open.length > 0 ? "open" : undefined,
-    label: workCaption.label,
+    caption: otherMates,
+    short: otherMates,
+    label: "Changes before main",
     held: !input.changesKnown,
   };
 
@@ -354,7 +323,6 @@ export function projectLine(input: ProjectLineInput): ProjectLineView {
                 ? [{ text: "deploys by itself", tone: "dim" }]
                 : [],
           short: [],
-          group: carrying && !stageFailed && mine === undefined ? "deploying" : undefined,
           label:
             deploying.length === 0
               ? `Nothing on its way to ${stageName}`
@@ -365,59 +333,9 @@ export function projectLine(input: ProjectLineInput): ProjectLineView {
         };
 
   const { view } = input.release;
-  const readyMates = new Set(ready.map((change) => change.pull.mateProjectId)).size;
-  const counted = input.release.ready;
-  const offered = !absent && !outside && view.kind !== "none";
-  // Every change the release counts, the ones the page lists no row for too.
-  const all = Math.max(
-    ready.length,
-    offered && mine === undefined ? (counted?.changeCount ?? 0) : 0,
-  );
-  const readyWords = (): ReadonlyArray<LineWord> => {
-    if (ready.length > 0)
-      return all === 1
-        ? [{ text: "1 change ready" }]
-        : between([
-            { text: `${String(all)} ready` },
-            ...(readyMates > 1 ? [{ text: `from ${String(readyMates)} Mates` }] : []),
-          ]);
-    // No change of its own is listed: what the release counts, commits where it counts no changes.
-    if (counted === undefined) return [];
-    const plus = counted.atLeast ? "+" : "";
-    return counted.changeCount === undefined
-      ? [
-          {
-            text: `${String(counted.count)}${plus} ${counted.count === 1 && !counted.atLeast ? "commit" : "commits"} ready`,
-          },
-        ]
-      : [{ text: `${count(counted.changeCount, "change", "changes")} ready` }];
-  };
-  const readyOthers = others(ready.map((change) => change.pull));
-  const releaseCaption = (): ReadonlyArray<LineWord> => {
-    // Said of the way from `main` to production, as a stage's "deploys by itself" is: only where
-    // it is released, never when.
-    if (outside) return [{ text: "released outside Mate", tone: "dim" }];
-    if (absent)
-      return ready.length === 0
-        ? []
-        : [{ text: `${count(ready.length, "change", "changes")} on main` }];
-    switch (view.kind) {
-      case "releasing":
-        return [{ text: view.title, tone: "info" }];
-      // Why is production's own line, in Places and on its page: here, that it didn't.
-      case "failed":
-        return between([
-          ...readyWords(),
-          { text: DIDNT_GO_LIVE.toLocaleLowerCase(), tone: "danger" },
-        ]);
-      case "ready":
-        return readyWords();
-      case "none":
-        return ready.length === 0
-          ? []
-          : [{ text: `${count(ready.length, "waits", "wait")} for production` }];
-    }
-  };
+  const readyOthers = input.changesKnown
+    ? fromOthers(others(ready.map((change) => change.pull)))
+    : [];
   const releaseSegment: LineSegment = {
     key: "release",
     track: absent
@@ -430,25 +348,9 @@ export function projectLine(input: ProjectLineInput): ProjectLineView {
             ? "solid"
             : "ready",
     beads: input.changesKnown ? beadsOf(ready) : [],
-    // The release counts changes the page lists no row for: they stand as a count.
-    more: input.changesKnown ? all - ready.length : 0,
-    caption: !input.changesKnown
-      ? []
-      : mine !== undefined
-        ? fromOthers(readyOthers)
-        : releaseCaption(),
-    short: !input.changesKnown
-      ? []
-      : mine !== undefined
-        ? fromOthers(readyOthers)
-        : ready.length === 0
-          ? []
-          : [
-              {
-                text: absent ? `${String(ready.length)} on main` : `${String(ready.length)} ready`,
-              },
-            ],
-    group: mine === undefined && ready.length > 0 ? "ready" : undefined,
+    more: 0,
+    caption: readyOthers,
+    short: readyOthers,
     label: outside
       ? PRODUCTION_OUTSIDE_MATE
       : absent
@@ -461,331 +363,6 @@ export function projectLine(input: ProjectLineInput): ProjectLineView {
     stations,
     segments: [workSegment, ...(stageSegment === undefined ? [] : [stageSegment]), releaseSegment],
   };
-}
-
-/** A station of the line in full: what it is under its name, and the page it leads to. */
-export interface LineStationFull {
-  readonly kind: LineStation["kind"];
-  readonly name: string;
-  /** `live`: a place that runs something; `absent`: not live yet, a dashed ring. */
-  readonly node: "solid" | "live" | "absent";
-  readonly tone: "neutral" | "success" | "danger" | "info";
-  /** Mates' work: its Mates' tints, five at most, each by its Mate. */
-  readonly tints: ReadonlyArray<{ readonly key: string; readonly tint: MateTintId | undefined }>;
-  /** Under its name, one line each: its Mates, its repositories, a place's state. */
-  readonly lines: ReadonlyArray<ReadonlyArray<LineWord>>;
-  /** A place's page (`/group/$groupId/$projectId`); none for Mates' work and `main`. */
-  readonly projectId: string | undefined;
-  /** What production runs, said under the track where the line is compact. */
-  readonly version: string | undefined;
-}
-
-/**
- * A segment's one verb, where something on it waits on the person: the next change to review, the
- * release (to review, to follow, or to see why it didn't go live), or putting the project live.
- */
-export type LineVerb =
-  | { readonly kind: "review-change"; readonly label: string; readonly pull: FlowPullRequest }
-  | { readonly kind: "review-release"; readonly label: string; readonly primary: boolean }
-  | { readonly kind: "put-live"; readonly label: string };
-
-/** A segment of the line in full: the picture's, with its one verb. */
-export interface LineSegmentFull extends LineSegment {
-  readonly verb: LineVerb | undefined;
-}
-
-/** A copy of the code elsewhere (GitHub), hung under `main` with its state. */
-export interface LineCopy {
-  readonly key: string;
-  /** "GitHub". */
-  readonly host: string;
-  /** "acme/shop". */
-  readonly name: string;
-  /** Its state, as the project's Code row says it (`repoState`): "In sync · pushed 3 hours ago". */
-  readonly line: string;
-  /** None while it is in sync. */
-  readonly tone: "warning" | "danger" | "info" | undefined;
-}
-
-/** A copy of the code or a further place, hung under `main`: one line. */
-export interface LineSide {
-  readonly key: string;
-  readonly words: ReadonlyArray<LineWord>;
-  /** The place's page, where it is one. */
-  readonly projectId: string | undefined;
-}
-
-/** The work segment's verb where more than one change waits on the person. */
-const REVIEW_NEXT_LABEL = "Review the next one";
-
-export interface ProjectLineFullView {
-  readonly stations: ReadonlyArray<LineStationFull>;
-  /** The picture's segments: its beads, its counts; and each one's verb. */
-  readonly segments: ReadonlyArray<LineSegmentFull>;
-  readonly sides: ReadonlyArray<LineSide>;
-}
-
-/** What the line in full reads beyond its picture. Never one Mate's (`mine`). */
-interface ProjectLineFullInput extends AppProjectLineInput {
-  /** What a place's page is opened by (its environment); its line's project where not given. */
-  readonly placeId?: ((line: PlaceLine) => string | undefined) | undefined;
-  /** Its code repositories, by name. */
-  readonly repos: ReadonlyArray<string>;
-  /** Its copies elsewhere (`lineCopies`), each with its state. */
-  readonly copies: ReadonlyArray<LineCopy>;
-  /**
-   * Why the last release did not go live, in the place page's own sentence
-   * (`releaseNotCreatedWords`, "v0.1.5 didn't go live: db could not be created in production");
-   * where none is told the segment says that it didn't, as the picture does.
-   */
-  readonly releaseCause?: string | undefined;
-  /** Production's own note where no release is offered ("Waiting for its first release"). */
-  readonly releaseNote?: string | undefined;
-  /** *Put it live*, where the project has no production and HQ offers one to this person. */
-  readonly putLive: string | undefined;
-  /** Places being set up that no line holds yet: each a side row. */
-  readonly coming?: ReadonlyArray<{
-    /** Its slot's id (the project its creation is making); no other side row's key has its form. */
-    readonly key: string;
-    readonly name: string;
-    readonly line: string;
-  }>;
-}
-
-/** A place's state under its name: its not-calm word in its tone, else what it runs and since when. */
-function placeWords(line: PlaceLine): ReadonlyArray<ReadonlyArray<LineWord>> {
-  const view = placeLineView(line);
-  const facts = view.facts.map((text): LineWord => ({ text }));
-  if (view.pill !== undefined)
-    return [
-      [{ text: view.pill.word, tone: view.pill.tone === "danger" ? "danger" : "info" }],
-      ...(facts.length === 0 ? [] : [between(facts)]),
-    ];
-  const runs: ReadonlyArray<LineWord> =
-    view.version === undefined
-      ? view.state === undefined
-        ? []
-        : [{ text: view.state }]
-      : [{ text: view.version, mono: true }];
-  const said = between([...runs, ...facts]);
-  return said.length === 0 ? [] : [said];
-}
-
-/**
- * The line in full, behind its picture (`picture`, `projectLine` of the same input): the picture's
- * stations with what each is, its segments as it counts them, and the project's further places.
- */
-export function projectLineFull(
-  input: ProjectLineFullInput,
-  picture: ProjectLineView = projectLine(input),
-): ProjectLineFullView {
-  const { flow } = input;
-  const placeId = (line: PlaceLine) =>
-    input.placeId === undefined ? line.projectId : input.placeId(line);
-  const { line: stageLine } = lineStage(input);
-  const productionLine = input.places.find((line) => line.kind === "production");
-  const absent = flow.production.kind === "absent";
-  const outside = flow.production.kind === "outside" ? flow.production : undefined;
-  const plain = {
-    tone: "neutral",
-    tints: [],
-    projectId: undefined,
-    version: undefined,
-  } as const;
-  const stations = picture.stations.map((station): LineStationFull => {
-    const place =
-      station.kind === "stage"
-        ? stageLine
-        : station.kind === "production" && !absent && outside === undefined
-          ? productionLine
-          : undefined;
-    if (place !== undefined) {
-      const view = placeLineView(place);
-      return {
-        kind: station.kind,
-        name: station.name,
-        node: station.kind === "production" ? "live" : "solid",
-        tone: view.tone,
-        tints: [],
-        lines: placeWords(place),
-        projectId: placeId(place),
-        version: view.version,
-      };
-    }
-    switch (station.kind) {
-      case "mates":
-        return {
-          ...plain,
-          kind: station.kind,
-          name: station.name,
-          node: "solid",
-          tints: flow.mates
-            .slice(0, 5)
-            .map((mate) => ({ key: mate.projectId, tint: input.tintOf(mate.projectId) })),
-          lines: [
-            [
-              {
-                text:
-                  flow.mates.length === 0
-                    ? "No Mates yet"
-                    : flow.mates.length <= 2
-                      ? flow.mates.map((mate) => mate.name).join(", ")
-                      : `${String(flow.mates.length)} Mates`,
-              },
-            ],
-          ],
-        };
-      case "main":
-        return {
-          ...plain,
-          kind: station.kind,
-          name: station.name,
-          node: "solid",
-          // A repository is named by its hostname: a real thing's name, in the mono face.
-          lines:
-            input.repos.length === 0
-              ? []
-              : [between(input.repos.map((text): LineWord => ({ text, mono: true })))],
-        };
-      case "stage":
-      case "production":
-        return {
-          ...plain,
-          kind: station.kind,
-          name: station.name,
-          node: station.node,
-          lines:
-            station.kind !== "production"
-              ? []
-              : absent
-                ? [[{ text: "Not live yet" }]]
-                : outside === undefined
-                  ? []
-                  : // Its address is its row's, in Places: the line holds none.
-                    [[{ text: OUTSIDE_MATE }]],
-        };
-    }
-  });
-
-  const { view } = input.release;
-  const segments = picture.segments.map((segment, at): LineSegmentFull => {
-    switch (segment.key) {
-      case "work": {
-        // The newest that waits on the person stands nearest `main`: it is the next one.
-        const waits = segment.beads.filter((bead) => bead.mark === "waits");
-        const next = waits.at(-1);
-        const pull = next?.pull;
-        return {
-          ...segment,
-          verb:
-            pull === undefined
-              ? undefined
-              : {
-                  kind: "review-change",
-                  // A person who cannot merge it asks for it, in its review: never *Review*.
-                  label:
-                    next?.asks === true
-                      ? ASK_TO_MERGE
-                      : waits.length === 1
-                        ? REVIEW_LABEL
-                        : REVIEW_NEXT_LABEL,
-                  pull,
-                },
-        };
-      }
-      case "stage": {
-        // A failed deploy is the stage's own word, said once on its station: here, the red track.
-        const said = segment.track === "failed" && stations[at + 1]?.tone === "danger";
-        return { ...segment, caption: said ? [] : segment.caption, verb: undefined };
-      }
-      case "release": {
-        // Nothing to release, and no production to make. Its station says it is outside Mate:
-        // said once, the segment under it says nothing.
-        if (outside !== undefined) return { ...segment, caption: [], verb: undefined };
-        if (absent)
-          return {
-            ...segment,
-            verb:
-              input.putLive === undefined ? undefined : { kind: "put-live", label: input.putLive },
-          };
-        switch (view.kind) {
-          case "none":
-            return {
-              ...segment,
-              caption:
-                segment.held || input.releaseNote === undefined
-                  ? segment.caption
-                  : [{ text: input.releaseNote }],
-              verb: undefined,
-            };
-          // One on its way, and one that didn't go live, are said whether or not the changes are read.
-          case "releasing":
-            return {
-              ...segment,
-              caption: [{ text: view.title, tone: "info" }],
-              verb: { kind: "review-release", label: view.verb, primary: false },
-            };
-          case "failed": {
-            const verb: LineVerb = { kind: "review-release", label: view.verb, primary: true };
-            // Why it didn't is a sentence, no count: it leads to no group of the list.
-            return input.releaseCause === undefined
-              ? { ...segment, verb }
-              : {
-                  ...segment,
-                  caption: [{ text: input.releaseCause, tone: "danger" }],
-                  group: undefined,
-                  verb,
-                };
-          }
-          case "ready":
-            return {
-              ...segment,
-              verb: { kind: "review-release", label: view.verb, primary: true },
-            };
-        }
-      }
-    }
-  });
-
-  // Hung under `main`: each copy of the code elsewhere, then each further place.
-  const sides: ReadonlyArray<LineSide> = [
-    ...input.copies.map((copy): LineSide => ({
-      key: `copy:${copy.key}`,
-      words: [
-        { text: `${copy.host} ` },
-        { text: copy.name, strong: true, mono: true },
-        SEP,
-        { text: copy.line, tone: copy.tone },
-      ],
-      projectId: undefined,
-    })),
-    ...input.places
-      .filter((line) => line.kind === "stage" && line !== stageLine)
-      .map((line, index): LineSide => {
-        const [first, ...rest] = line.words;
-        const tone: LineWord["tone"] = line.trouble
-          ? "danger"
-          : line.dot === "releasing"
-            ? "info"
-            : undefined;
-        return {
-          key: `place:${line.projectId ?? `${line.name}:${String(index)}`}`,
-          words: [
-            { text: placeLabel(line), strong: true },
-            ...(first === undefined ? [] : [SEP, { text: first, tone }]),
-            ...rest.flatMap((text) => [SEP, { text }]),
-          ],
-          projectId: placeId(line),
-        };
-      }),
-    ...(input.coming ?? []).map((place): LineSide => ({
-      key: place.key,
-      words: [{ text: place.name, strong: true }, SEP, { text: place.line }],
-      projectId: undefined,
-    })),
-  ];
-
-  return { stations, segments, sides };
 }
 
 /** A bead's side and the gap to the next, as the track lays them. */

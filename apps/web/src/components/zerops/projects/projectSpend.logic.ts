@@ -168,14 +168,71 @@ export function tooltipDay(day: SpendDay, today: SpendDay): string {
   return `${weekday} ${date} ${month}`;
 }
 
+/** The Zerops projects a project is made of, by what each is: its production, its stages, its Mates'. */
+export interface SpendParts {
+  readonly production: ReadonlyArray<string>;
+  readonly stages: ReadonlyArray<string>;
+  readonly mates: ReadonlyArray<string>;
+}
+
+export function spendPartsOf(flow: Pick<GroupFlow, "mates" | "stages" | "production">): SpendParts {
+  return {
+    production: "stop" in flow.production ? [flow.production.stop.id] : [],
+    stages: flow.stages.map((stage) => stage.id),
+    mates: flow.mates.map((mate) => mate.projectId),
+  };
+}
+
 /** The Zerops projects a project is made of: its Mates', its stages' and its production's. */
 export function spendProjectIds(
   flow: Pick<GroupFlow, "mates" | "stages" | "production">,
 ): ReadonlyArray<string> {
-  const production = "stop" in flow.production ? [flow.production.stop.id] : [];
+  return spendProjectIdsOf(spendPartsOf(flow));
+}
+
+/** Every project of the parts, as one list: what the whole figure sums. */
+export function spendProjectIdsOf({
+  production,
+  stages,
+  mates,
+}: SpendParts): ReadonlyArray<string> {
+  return [...mates, ...stages, ...production];
+}
+
+/** One part of where the spend went, as the Spend panel names it under its bars. */
+export interface SpendPart {
+  readonly label: string;
+  readonly usd: number;
+}
+
+/**
+ * Where the 30 days' spend went: production's compute, the stages', and the rest, which is the
+ * Mates' compute with every model token (only Mates spend tokens), so the parts add up to the
+ * figure. A part the project does not have is not named, and a project of Mates alone has no
+ * split; nothing while production's or the stages' compute is not read.
+ */
+export function spendSplit(
+  parts: SpendParts,
+  production: ComputeSpendRead,
+  stages: ComputeSpendRead,
+  series: Pick<SpendSeries, "totalUsd">,
+): ReadonlyArray<SpendPart> | undefined {
+  const total = (ids: ReadonlyArray<string>, read: ComputeSpendRead): number | undefined =>
+    ids.length === 0
+      ? 0
+      : read.kind === "read"
+        ? read.usd.reduce((sum, usd) => sum + usd, 0)
+        : undefined;
+  const productionUsd = total(parts.production, production);
+  const stagesUsd = total(parts.stages, stages);
+  if (productionUsd === undefined || stagesUsd === undefined) return undefined;
+  const named: Array<SpendPart> = [];
+  if (parts.production.length > 0) named.push({ label: "Production", usd: productionUsd });
+  if (parts.stages.length > 0)
+    named.push({ label: parts.stages.length === 1 ? "Stage" : "Stages", usd: stagesUsd });
+  if (named.length === 0) return undefined;
   return [
-    ...flow.mates.map((mate) => mate.projectId),
-    ...flow.stages.map((stage) => stage.id),
-    ...production,
+    ...named,
+    { label: "Mates", usd: Math.max(0, series.totalUsd - productionUsd - stagesUsd) },
   ];
 }

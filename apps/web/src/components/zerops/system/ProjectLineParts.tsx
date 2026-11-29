@@ -3,9 +3,9 @@
  * count, a line of toned words; and each segment's width as laid out.
  */
 import type { FlowPullRequest } from "@t3tools/client-runtime/zerops";
-import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 
-import { Button, InlineButton } from "~/components/ui/button";
+import { Button } from "~/components/ui/button";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import { BeadMark } from "./BeadMark";
 import { CutText } from "./ChangeRow";
@@ -13,13 +13,12 @@ import {
   fitBeads,
   moreChipWidth,
   type LineBead,
-  type LineGroup,
   type LineSegment,
   type LineWord,
+  type ProjectLineView,
 } from "./projectLine.logic";
 
 export type OpenLineChange = (pull: FlowPullRequest, from: HTMLElement) => void;
-export type ShowLineGroup = ((group: LineGroup) => void) | undefined;
 
 /**
  * Each segment's width as laid out, which says how many beads it has room for: read before the
@@ -218,58 +217,24 @@ export function SegmentBeads({
   );
 }
 
-/**
- * Under a segment: its count. Where it counts a group of the Changes list, the count leads there;
- * compact, its short form — or `compact`, what the line in full says in its place (a verb).
- */
+/** Under a segment: its count; compact, its short form. */
 const MORE =
   "block box-border h-4.5 rounded-full bg-(--ln-chip) text-center text-3xs/4.5 font-semibold text-muted-foreground tabular-nums ring-2 ring-(--ln-ground) inset-ring-1 inset-ring-foreground/12";
 
-export function Caption({
-  segment,
-  onShowGroup,
-  compact,
-  fullClassName,
-}: {
-  readonly segment: LineSegment;
-  readonly onShowGroup: ShowLineGroup;
-  readonly compact?: ReactNode;
-  /** The full count's own box, where the line in full gives it more room than one line. */
-  readonly fullClassName?: string | undefined;
-}) {
-  const { group } = segment;
-  const leads = (words: ReadonlyArray<LineWord>) =>
-    group === undefined || onShowGroup === undefined ? (
-      <Words words={words} />
-    ) : (
-      <InlineButton
-        onClick={() => {
-          onShowGroup(group);
-        }}
-        tone="muted"
-      >
-        {/* One box, so the words keep the spaces between them. */}
-        <span>
-          <Words words={words} />
-        </span>
-      </InlineButton>
-    );
+export function Caption({ segment }: { readonly segment: LineSegment }) {
   return (
     <>
       {segment.caption.length > 0 ? (
-        <CutText
-          className={`${fullClassName ?? LINE_WORDS} ${LINE_FULL}`}
-          text={textOf(segment.caption)}
-        >
-          {leads(segment.caption)}
+        <CutText className={`${LINE_WORDS} ${LINE_FULL}`} text={textOf(segment.caption)}>
+          <Words words={segment.caption} />
         </CutText>
       ) : segment.held ? (
         <span aria-hidden="true" className={`${HELD} w-24 ${LINE_FULL}`} />
       ) : null}
-      {compact !== undefined ? (
-        <span className={`${LINE_WORDS} ${LINE_SHORT}`}>{compact}</span>
-      ) : segment.short.length > 0 ? (
-        <span className={`${LINE_WORDS} ${LINE_SHORT}`}>{leads(segment.short)}</span>
+      {segment.short.length > 0 ? (
+        <span className={`${LINE_WORDS} ${LINE_SHORT}`}>
+          <Words words={segment.short} />
+        </span>
       ) : segment.held ? (
         <span aria-hidden="true" className={`${HELD} w-12 ${LINE_SHORT}`} />
       ) : null}
@@ -331,3 +296,49 @@ function Bead({
     </Tooltip>
   );
 }
+
+/**
+ * What a bead's marks mean, at the line's foot: only the marks the line draws now — the ring of a
+ * change that waits on the person, the mark of a stuck one, work that is no change yet (a Mate's
+ * own line reads its checkout) — after a plain bead to tell them from. The Board's picture explains
+ * those beads in the legend too.
+ */
+export function LineLegend({
+  beads,
+  band,
+  legend,
+}: {
+  readonly beads: ReadonlyArray<LineBead>;
+  readonly band: boolean;
+  readonly legend?: ProjectLineView["legend"];
+}) {
+  const tint = beads.find((bead) => bead.tint !== undefined)?.tint;
+  const drawn = (mark: LineBead["mark"]) => beads.some((bead) => bead.mark === mark);
+  const marked: ReadonlyArray<{ readonly mark: LineBead["mark"]; readonly words: string }> = [
+    ...(drawn("waits") ? [{ mark: "waits" as const, words: "waits on you" }] : []),
+    ...(drawn("stuck") ? [{ mark: "stuck" as const, words: "stuck, its Mate’s to fix" }] : []),
+    ...(drawn("work")
+      ? [{ mark: "work" as const, words: legend?.work ?? "work not yet a change" }]
+      : []),
+  ];
+  if (beads.length === 0 || (marked.length === 0 && legend === undefined)) return null;
+  const keys = [{ mark: undefined, words: "a change, in its Mate’s colour" }, ...marked];
+  return (
+    <ul
+      aria-label="What the marks mean"
+      className={band ? `${LEGEND} mx-4.5` : `${LEGEND} ms-7 me-6`}
+      data-zerops-line-legend=""
+    >
+      {keys.map((key) => (
+        <li className="flex min-w-0 items-center gap-2" key={key.words}>
+          <BeadMark className="pointer-events-none flex-none" mark={key.mark} tint={tint} />
+          <span className={LINE_WORDS}>{key.words}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** What a bead's marks mean, at the card's foot. */
+const LEGEND =
+  "flex min-w-0 flex-wrap items-center gap-x-5 gap-y-1 border-t border-rule pt-2.5 pb-3";
