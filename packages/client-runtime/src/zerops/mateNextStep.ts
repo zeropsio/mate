@@ -4,10 +4,20 @@
  * @module mateNextStep
  */
 
-import type { MateMessageItem } from "@t3tools/contracts";
+import type {
+  ChangeStartVersion,
+  MateMessageItem,
+  OrchestrationThreadShell,
+  ZeropsLeaseStart,
+} from "@t3tools/contracts";
 import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
-import type { ChangeVersionPin, StopBuildPin } from "@t3tools/shared/hqChanges";
+import {
+  isActiveChange,
+  type ChangeVersionPin,
+  type StopBuildPin,
+} from "@t3tools/shared/hqChanges";
 import type { HqPullRequest } from "@t3tools/shared/hqGithub";
+import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 import type { ServiceStatusToneId } from "@t3tools/shared/brand";
 
 import { buildProgress } from "./buildProgress.ts";
@@ -344,6 +354,59 @@ export type MateStandingStrip = {
   readonly asking: ReadonlyArray<MateStandingLine>;
   readonly reviewAll: boolean;
 };
+
+export function mateStartQuestion(
+  pendingAsk: OrchestrationThreadShell["pendingAsk"],
+  mayAnswer = false,
+) {
+  if (pendingAsk !== "start") return undefined;
+  return {
+    kind: "question",
+    words: "Asks where to start",
+    button: mayAnswer ? "Answer" : undefined,
+  } as const;
+}
+
+export type MateStartQuestion = NonNullable<ReturnType<typeof mateStartQuestion>>;
+
+export function openAcceptedVersionNumber(
+  change: Pick<HqNavigationChange, "state" | "acceptedVersion"> | undefined,
+): number | undefined {
+  return change !== undefined && isActiveChange(change.state)
+    ? change.acceptedVersion?.number
+    : undefined;
+}
+
+/** The base stays pinned even if that change has accepted a version since the lease began. */
+export function mateStartingFrom(
+  start: ZeropsLeaseStart | undefined,
+  hasChange: boolean,
+  change: (
+    pin: ChangeStartVersion | number,
+  ) => { readonly title: string; readonly acceptedAt?: string | undefined } | undefined,
+  clock: StandingReader["clock"],
+) {
+  if (start === undefined || hasChange) return undefined;
+  if (start.base !== undefined) {
+    const base = start.base;
+    const found = change(base);
+    const label = changeReference(base.number, () => found?.title);
+    const accepted = found?.acceptedAt === undefined ? "" : `, accepted ${clock(found.acceptedAt)}`;
+    return { kind: "base", title: `Starting from ${label}${accepted}.` } as const;
+  }
+  if (start.without.length > 0) {
+    const leftOut = start.without.map((number) =>
+      changeReference(number, () => change(number)?.title),
+    );
+    return {
+      kind: "without",
+      title: `Starting from main. This work leaves out ${new Intl.ListFormat("en").format(leftOut)}.`,
+    } as const;
+  }
+  return { kind: "main", title: "Starting from main." } as const;
+}
+
+export type MateStartingFrom = NonNullable<ReturnType<typeof mateStartingFrom>>;
 
 export function mateStandingStrip(
   rows: ReadonlyArray<MateStandingLine>,

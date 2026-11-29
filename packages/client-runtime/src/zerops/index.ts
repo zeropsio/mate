@@ -151,11 +151,16 @@ export {
   changeWaitsOnViewer,
   mateStandingRows,
   mateStandingStrip,
+  mateStartQuestion,
+  mateStartingFrom,
+  openAcceptedVersionNumber,
   previewNotYetWords,
   type ChangeStandingLine,
   type StandingReader,
   type MateStandingLine,
   type MateStandingStrip,
+  type MateStartQuestion,
+  type MateStartingFrom,
 } from "./mateNextStep.ts";
 export { mateWorkLine, mateWorkRows, mateWorkStandingRows, type MateWorkRows } from "./mateWork.ts";
 export {

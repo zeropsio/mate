@@ -1,0 +1,33 @@
+import { openAcceptedVersionNumber } from "@t3tools/client-runtime/zerops";
+import { startChangeAnswer, type StartAnswer, type StartAskValue } from "@t3tools/contracts";
+import type { HqNavigationChange } from "@t3tools/shared/hqStream";
+
+type CurrentChange = Pick<HqNavigationChange, "number" | "state" | "acceptedVersion">;
+
+export function startAskRows(
+  ask: StartAskValue,
+  changes: ReadonlyArray<CurrentChange> | undefined,
+) {
+  const current =
+    changes === undefined ? undefined : new Map(changes.map((row) => [row.number, row]));
+  const likelyOf = (choice: "main" | number) => {
+    const likely = ask.likely === choice;
+    return { likely, reasonKey: likely ? ask.reason : undefined };
+  };
+  const rows = ask.candidates.map((candidate) => {
+    const change = current?.get(candidate.number);
+    const moved = current !== undefined && openAcceptedVersionNumber(change) !== candidate.version;
+    return { ...candidate, ...likelyOf(candidate.number), moved };
+  });
+  const main = likelyOf("main");
+  const confirmed = current !== undefined;
+  const shape =
+    !confirmed || rows.some((row) => row.moved) ? "moved" : rows.length === 1 ? "one" : "several";
+  const answers: ReadonlyArray<StartAnswer> =
+    shape === "moved" ? ["again"] : [...rows.map(startChangeAnswer), "main"];
+  return { shape, rows, main, answers, confirmed };
+}
+
+export function startAskResponse(id: string, answer: StartAnswer): Record<string, StartAnswer> {
+  return { [id]: answer };
+}

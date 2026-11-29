@@ -269,3 +269,5 @@ next: ZV333
 - ZV330 — A ready Draft with an unfamiliar note keeps the plain ready row and its offers; breaks: a note from a newer HQ blanks a Draft
 - ZV331 — Accepting an already-built Draft uses HQ's check-only phrase and keeps Stop in the offered order; breaks: the composer calls a check a fresh build
 - ZV332 — A passed work build supplies no Accepted version and adds nothing to the Versions fold for any reader; breaks: the work build appears as version 1
+- ZV+1 — The Mate's start question is visible to readers and only its owner can Answer; breaks: colleagues cannot see the question or are offered a press into the Mate's chat
+- ZV+2 — A branch with a start and no change says if it started on main, on a pinned base or leaving other work out; breaks: the start stays after the branch has its own change

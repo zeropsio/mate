@@ -1,4 +1,5 @@
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
+import type { ZeropsLeaseStart } from "@t3tools/contracts";
 
 import { mateStandingRows, mateStandingStrip } from "../mateNextStep.ts";
 import {
@@ -18,6 +19,20 @@ export {
   sitesDraftLiterals,
   sitesStandingLiterals,
 } from "../standingLiterals.ts";
+
+export const composerStartQuestion = {
+  pendingAsk: "start",
+  mate: "Wren",
+  choice: "Layout",
+} as const;
+
+export const composerLeaseStarts = {
+  "S-start-main": { without: [] },
+  "S-start-base": { base: { number: 42, version: 3 }, without: [] },
+  "S-start-without": { without: [42] },
+} as const satisfies Record<string, ZeropsLeaseStart>;
+
+export const composerStartBase = { title: "Layout", acceptedAt: "2026-11-29T08:15:00.000Z" };
 
 type FixtureChange = HqNavigationChange & {
   readonly authorUserId?: string;

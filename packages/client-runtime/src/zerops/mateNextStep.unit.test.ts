@@ -1,12 +1,20 @@
 import { expect, it } from "vite-plus/test";
 
-import { composerStandingStates, standingFixture } from "./__fixtures__/mateStanding.ts";
+import {
+  composerLeaseStarts,
+  composerStandingStates,
+  composerStartBase,
+  composerStartQuestion,
+  standingFixture,
+} from "./__fixtures__/mateStanding.ts";
 import {
   changeStandingLine,
   changeStandingWords,
   changeWaitsOnViewer,
   mateStandingRows,
   mateStandingStrip,
+  mateStartQuestion,
+  mateStartingFrom,
 } from "./mateNextStep.ts";
 import {
   navigationStandingLiteral,
@@ -20,6 +28,39 @@ const reader = {
   person: () => undefined,
   clock: (iso: string) => iso.slice(11, 16),
 };
+
+// witness: packages/client-runtime/src/zerops/mateNextStep.ts | button: mayAnswer ? "Answer" : undefined → button: "Answer"
+it("ZV+1: The Mate's start question is visible to readers and only its owner can Answer; breaks: colleagues cannot see the question or are offered a press into the Mate's chat", () => {
+  expect(mateStartQuestion(composerStartQuestion.pendingAsk, true)).toMatchObject({
+    kind: "question",
+    button: "Answer",
+  });
+  expect(mateStartQuestion(composerStartQuestion.pendingAsk, false)).toMatchObject({
+    kind: "question",
+    button: undefined,
+  });
+  for (const state of [undefined, null, "key"] as const)
+    expect(mateStartQuestion(state, true)).toBeUndefined();
+});
+
+// witness: packages/client-runtime/src/zerops/mateNextStep.ts | start === undefined || hasChange → start === undefined
+it("ZV+2: A branch with a start and no change says if it started on main, on a pinned base or leaving other work out; breaks: the start stays after the branch has its own change", () => {
+  const readChange = (id: { readonly number: number; readonly version: number } | number) => {
+    expect(id).toEqual(typeof id === "number" ? 42 : { number: 42, version: 3 });
+    return composerStartBase;
+  };
+  const cases = [
+    ["S-start-main", "main"],
+    ["S-start-base", "base"],
+    ["S-start-without", "without"],
+  ] as const;
+  for (const [state, kind] of cases) {
+    const start = composerLeaseStarts[state];
+    expect(mateStartingFrom(start, false, readChange, reader.clock)).toMatchObject({ kind });
+    expect(mateStartingFrom(start, true, readChange, reader.clock)).toBeUndefined();
+  }
+  expect(mateStartingFrom(undefined, false, readChange, reader.clock)).toBeUndefined();
+});
 
 // witness: packages/client-runtime/src/zerops/mateNextStep.ts | stopped: authorId == null ? "It was stopped." : `${authorSubject} stopped it.`, → stopped: "You stopped it.",
 it("ZV245: A Draft names the person who can Accept it or who stopped it for each reader; breaks: a colleague is told they stopped the author's Draft", () => {
