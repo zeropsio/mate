@@ -1,13 +1,7 @@
 /**
- * What HQ is told of a task a person took into a conversation: its start, the moment its brief
- * reached the agent, and each change the conversation opens, so HQ ends the task when it merges.
- * A change on the repository and branch of a lease bound to the conversation with a task is that
- * task's, the task whose run acquired the lease (`BoundLease.taskId`), whichever task's turn opens
- * it; a change no bound lease gives a task (work on a dev pair, which no lease holds, or a lease
- * no taken task's run acquired) is the task's whose run opened it; neither names a task: no link. A run's task is its taken brief's, or, for a run that
- * carries on another (a continuation, the agent's own turn: `joins`), the brief of the run it
- * carries on. A taken task's brief never goes into a turn under way (`takenBrief`): it starts its
- * own run, so a turn before it, and what it opens, stays the task before's.
+ * What HQ is told of a task a person took into a conversation: when its brief reached the agent
+ * and which change the agent opened for it. A taken brief starts its own run. The link uses the
+ * task of a bound lease on the change's branch or, without one, the opening run's task.
  *
  * @module engine/domain/decide.taskChange
  */
@@ -43,25 +37,10 @@ export const takenBrief = (
     ? undefined
     : body.taskId;
 
-/**
- * The task a run works: its taken brief's, or the brief's of the run it carries on (`joins`), as
- * far back as the state keeps them; `null` for a run no taken brief started.
- */
-const taskOfRun = (b: StepBuilder, run: RunRecord | undefined): string | null => {
-  const seen = new Set<string>();
-  let at = run;
-  while (at !== undefined && !seen.has(at.id)) {
-    seen.add(at.id);
-    if (at.trigger.kind === "person") return takenBrief(b, at.personBody) ?? null;
-    at = at.joins === null ? undefined : b.state.runs[at.joins];
-  }
-  return null;
-};
-
 /** The task of the run under way, which a lease its agent acquires now is bound with. */
 export const taskUnderWay = (b: StepBuilder): string | null => {
   const run = activeRun(b.state);
-  return run !== undefined && isLive(run) ? taskOfRun(b, run) : null;
+  return run !== undefined && isLive(run) ? run.taskId : null;
 };
 
 /**
@@ -95,13 +74,14 @@ export const askTaskChangeLink = (
     readonly branch?: string;
   },
 ): void => {
+  if (isMateTaskConversation(b.state.conversationId)) return;
   const held =
     change.branch === undefined
       ? undefined
       : b.state.leases.find(
           ({ lease }) => lease.branch === change.branch && leaseMayBeOf(lease.repo, change),
         );
-  const taskId = held?.taskId ?? taskOfRun(b, runOfTurn(b.state, change.turn));
+  const taskId = held?.taskId ?? runOfTurn(b.state, change.turn)?.taskId ?? null;
   if (taskId === null) return;
   b.effect("task.change", `${b.state.conversationId}/task-change`, b.state.headSeq, null, {
     taskId,

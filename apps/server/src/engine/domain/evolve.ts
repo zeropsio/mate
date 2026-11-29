@@ -121,6 +121,7 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
         sinceSeq: event.seq,
         trigger: event.trigger,
         joins: event.joins,
+        taskId: event.joins === null ? null : (state.runs[event.joins]?.taskId ?? null),
         principal: event.principal,
         maintenance: event.maintenance,
         text: event.text,
@@ -313,6 +314,7 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
           lastActivityAt: body.kind === "person" ? run.lastActivityAt : event.at,
           sinceSeq: own ? event.seq : run.sinceSeq,
           personBody: own ? body : run.personBody,
+          taskId: own ? (body.taskId ?? null) : run.taskId,
           // A person's message reached the sleeping turn: it no longer waits for one.
           awaitsMessage: body.kind === "person" ? false : run.awaitsMessage,
         };

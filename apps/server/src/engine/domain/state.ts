@@ -47,11 +47,11 @@ export const KEPT_ENDED_RUNS = 16;
  * 21 keeps the last context reading recorded at a turn end. 22 keeps the usage refusal and its credential.
  * 23 drops the history import's progress. 24 keeps closed items by run. 25 refolds notices with
  * their failure sources after the stored events have been brought to the current shape. 26 keeps
- * every task taken into it (`takenTasks`), not only its first. 27 keeps the task in hand apart
- * from them (`taskInHand`): the task whose brief the agent got last. 28 keeps every lease bound to
- * it, each with the task whose run acquired it (`leases`), and no task in hand.
+ * every task taken into it (`takenTasks`). 28 keeps every lease bound to it, each with the task
+ * whose run acquired it (`leases`). 29 projects each run's task from its message or the run it
+ * joins, so a continuation keeps its task after older runs leave state.
  */
-export const STATE_VERSION = 28;
+export const STATE_VERSION = 29;
 
 export interface RunRecord {
   readonly id: RunId;
@@ -62,6 +62,7 @@ export interface RunRecord {
   readonly sinceSeq: number;
   readonly trigger: RunTrigger;
   readonly joins: RunId | null;
+  readonly taskId: string | null;
   readonly principal: Principal;
   readonly maintenance: boolean;
   readonly text: string;
@@ -296,7 +297,7 @@ export interface ConversationState {
   readonly interactionMode: ProviderInteractionMode | null;
   /**
    * Every pool container the agent leased that is still bound to it, in the order they were bound,
-   * each with the task whose run acquired it: the first is the one it works on (`workingLease`).
+   * each with the task whose run acquired it.
    */
   readonly leases: ReadonlyArray<BoundLease>;
   /**
@@ -444,9 +445,7 @@ export const activeRun = (state: ConversationState): RunRecord | undefined =>
   state.activeRunId === null ? undefined : state.runs[state.activeRunId];
 
 /**
- * A lease bound to the conversation, with the task whose run acquired it (a taken task's brief,
- * the run it joins included); `null`: no taken task's run did. A change opened on its branch is
- * that task's (`task.change`).
+ * A lease bound to the conversation, with the task whose run acquired it, if any.
  */
 export interface BoundLease {
   readonly lease: ThreadLease;
@@ -454,11 +453,16 @@ export interface BoundLease {
 }
 
 /**
- * The lease the conversation works on: the first of its leases still bound, which the person's
- * views show, the agent is told it works in, and an archive gives back; null: none.
+ * The first lease still bound to the conversation. Its views show it and an archive gives it back.
  */
 export const workingLease = (state: ConversationState): ThreadLease | null =>
   state.leases[0]?.lease ?? null;
+
+/** The lease of the run's task, or the conversation's lease for a run without a task. */
+export const leaseOfRun = (state: ConversationState, run: RunRecord): ThreadLease | null =>
+  run.taskId === null
+    ? workingLease(state)
+    : (state.leases.find(({ taskId }) => taskId === run.taskId)?.lease ?? null);
 
 /** A short digest of a body's content: a signal delivered again carries the same one. */
 export const contentDigest = (value: unknown): string => {

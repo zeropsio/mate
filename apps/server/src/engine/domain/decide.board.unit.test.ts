@@ -5,6 +5,7 @@ import {
   SessionId,
   effectId,
   runId,
+  wakeId,
   type ItemBody,
   type Principal,
   type TurnHandle,
@@ -16,7 +17,7 @@ import { changeOpenedOfCall } from "../pump/changeOpened.ts";
 import type { Command, EffectDraft } from "./command.ts";
 import { decide } from "./decide.ts";
 import { fold, stampEvents } from "./evolve.ts";
-import { initialState, type ConversationState } from "./state.ts";
+import { initialState, KEPT_ENDED_RUNS, type ConversationState } from "./state.ts";
 
 const ana: Principal = { kind: "person", subject: "ana" };
 const T0 = 1_000_000_000;
@@ -94,7 +95,11 @@ const settled = (cause: string, kind: string, value?: unknown): Command => ({
 });
 
 /** Decides each command in `conversation` under a literal clock: the state, the effects asked, the refusals. */
-const play = (conversation: ConversationId, steps: ReadonlyArray<Command>) => {
+const play = (
+  conversation: ConversationId,
+  steps: ReadonlyArray<Command>,
+  principal: Principal = ana,
+) => {
   let state: ConversationState = initialState(conversation);
   const effects: Array<EffectDraft> = [];
   const refused: Array<number> = [];
@@ -102,7 +107,7 @@ const play = (conversation: ConversationId, steps: ReadonlyArray<Command>) => {
     const envelope = {
       commandId: CommandId.make(`c${index}`),
       conversationId: conversation,
-      principal: ana,
+      principal,
       command,
     };
     const decided = decide(state, envelope, T0 + index);
@@ -166,22 +171,31 @@ const take = (taskId: string): Command => ({
 });
 
 /** A conversation whose first message is `first`, at work, opening change kiln#4, then `rest`. */
-const opening = (conversation: ConversationId, first: Command, rest: ReadonlyArray<Command>) => {
+const opening = (
+  conversation: ConversationId,
+  first: Command,
+  rest: ReadonlyArray<Command>,
+  principal: Principal = ana,
+) => {
   const r1 = runId(conversation, 1);
-  return play(conversation, [
-    first,
-    settled(r1, "run.prepare"),
-    settled(r1, "session.open", {
-      sessionId: "s1",
-      driver: "claude",
-      model: null,
-      nativeRef: "native-1",
-      capabilities: { steer: false },
-    }),
-    settled(r1, "provider.send", { providerTurnId: "t1" }),
-    changeOpened(conversation, 1, 4),
-    ...rest,
-  ]);
+  return play(
+    conversation,
+    [
+      first,
+      settled(r1, "run.prepare"),
+      settled(r1, "session.open", {
+        sessionId: "s1",
+        driver: "claude",
+        model: null,
+        nativeRef: "native-1",
+        capabilities: { steer: false },
+      }),
+      settled(r1, "provider.send", { providerTurnId: "t1" }),
+      changeOpened(conversation, 1, 4),
+      ...rest,
+    ],
+    principal,
+  );
 };
 
 const links = (effects: ReadonlyArray<EffectDraft>) =>
@@ -207,7 +221,7 @@ const started = (conversation: ConversationId, ordinal: number): ReadonlyArray<C
   return [settled(run, "run.prepare"), settled(run, "provider.send", { providerTurnId: "t2" })];
 };
 
-// witness: apps/server/src/engine/domain/decide.taskChange.ts | const taskId = held?.taskId ?? taskOfRun(b, runOfTurn(b.state, change.turn)); → const taskId = taskOfRun(b, runOfTurn(b.state, change.turn));
+// witness: apps/server/src/engine/domain/decide.taskChange.ts | const taskId = held?.taskId ?? runOfTurn(b.state, change.turn)?.taskId ?? null; → const taskId = runOfTurn(b.state, change.turn)?.taskId ?? null;
 it("ED156: A change opened on the repository and branch of a lease bound to the conversation with a task is linked to that task, the task whose run acquired the lease, whichever task's turn opens it; breaks: a change made for one task, opened after the next task's brief arrived, is attached to the next task and ends it when it merges", () => {
   const chat = ConversationId.make("ana-chat");
   const taken = opening(
@@ -230,7 +244,7 @@ it("ED156: A change opened on the repository and branch of a lease bound to the 
   ]);
 });
 
-// witness: apps/server/src/engine/domain/decide.taskChange.ts | at = at.joins === null ? undefined : b.state.runs[at.joins]; → at = undefined;
+// witness: apps/server/src/engine/domain/decide.taskChange.ts | const taskId = held?.taskId ?? runOfTurn(b.state, change.turn)?.taskId ?? null; → const taskId = held?.taskId ?? runOfTurn(b.state, change.turn)?.personBody?.taskId ?? null;
 it("ED157: A change no lease bound to the conversation gives a task — work on a dev pair, another repository's lease of its branch, or a lease no taken task's run acquired — is linked to the task of the run whose turn opened it: its taken brief, or that of the run the agent's own turn carries on, never a brief waiting behind that turn; a run no taken brief started, such as the person's follow-up, links none; breaks: a person's Take on their main Mate, working on its dev pair, never ends when its change merges", () => {
   const chat = ConversationId.make("ana-chat");
   const own = "own" as TurnHandle;
@@ -289,6 +303,80 @@ it("ED157: A change no lease bound to the conversation gives a task — work on 
     { taskId: "task-8", repo: "kiln", number: 7 },
     { taskId: "task-8", repo: "kiln", number: 8 },
   ]);
+});
+
+// witness: apps/server/src/engine/domain/state.ts | : (state.leases.find(({ taskId }) => taskId === run.taskId)?.lease ?? null); → : workingLease(state);
+it("ED+1: A task run starts without a branch preface until its task has a lease. Its preface then selects the task's lease, including on a continuation after the brief's run leaves state. A run without a task uses the conversation's first lease.", () => {
+  const chat = ConversationId.make("ana-chat");
+  const withA = [leased("webpool-3", "feat-x"), turnEnded(chat, 1)];
+  const firstB = [...withA, take("task-8")];
+  const withB = [...firstB, ...started(chat, 2), leased("webpool-4", "feat-y"), turnEnded(chat, 2)];
+  const continuations = Array.from({ length: KEPT_ENDED_RUNS + 1 }, (_, index) => {
+    const previous = index + 2;
+    const key = `resume-${previous}`;
+    return [
+      {
+        _tag: "ArmWake",
+        kind: "restart-continuation",
+        key,
+        dueAt: T0,
+        joins: runId(chat, previous),
+        text: "Continue.",
+      },
+      { _tag: "WakeFired", wakeId: wakeId(chat, "restart-continuation", key) },
+      ...started(chat, previous + 1),
+      turnEnded(chat, previous + 1),
+    ] satisfies ReadonlyArray<Command>;
+  }).flat();
+  const rows = [
+    { name: "first run of B", steps: firstB, ordinal: 2, where: undefined },
+    {
+      name: "later run of B",
+      steps: [...withB, take("task-8")],
+      ordinal: 3,
+      where: { lease: "webpool-4" },
+    },
+    {
+      name: "untasked run",
+      steps: [...withB, { _tag: "Send", text: "Check the menu." }],
+      ordinal: 3,
+      where: { lease: "webpool-3" },
+    },
+    {
+      name: "continuing B",
+      steps: [...withB, ...continuations],
+      ordinal: 3 + KEPT_ENDED_RUNS,
+      where: { lease: "webpool-4" },
+    },
+  ] satisfies ReadonlyArray<{
+    readonly name: string;
+    readonly steps: ReadonlyArray<Command>;
+    readonly ordinal: number;
+    readonly where: { readonly lease: string } | undefined;
+  }>;
+  for (const { name, steps, ordinal, where } of rows) {
+    const { effects } = opening(chat, take("task-7"), steps);
+    const admission = effects.find(
+      (effect) => effect.kind === "run.prepare" && effect.runId === runId(chat, ordinal),
+    );
+    expect(admission, name).toBeDefined();
+    if (where === undefined) {
+      expect(admission?.payload, name).not.toHaveProperty("where");
+    } else {
+      expect(admission?.payload, name).toHaveProperty("where", where);
+    }
+  }
+});
+
+// witness: apps/server/src/engine/domain/decide.taskChange.ts | const run = activeRun(b.state); → const run = isMateTaskConversation(b.state.conversationId) ? undefined : activeRun(b.state);
+it("ED+2: A lease acquired in an automated Mate's tasks conversation is bound with the task of the run that acquired it.", () => {
+  const chat = ConversationId.make("tasks");
+  const taskId = "task-8";
+  const { state } = opening(chat, take(taskId), [leased("webpool-4", "feat-y")], {
+    kind: "task",
+    taskId,
+  });
+  expect(state.leases).toMatchObject([{ taskId, lease: { alias: "webpool-4" } }]);
 });
 
 const starts = (effects: ReadonlyArray<EffectDraft>) =>
