@@ -76,6 +76,7 @@ import { CrewmateJob } from "~/components/zerops/crew/CrewmateJob";
 import { CrewPanelBody, CrewPanelFrame } from "~/components/zerops/crew/CrewPanel";
 import { CrewSetup } from "~/components/zerops/crew/CrewSetup";
 import { resolveRightPanelAvailability } from "~/rightPanelKinds";
+import type { CrewTabProposal } from "~/zerops/crew/crewTab";
 import { readCrewThread, type CrewRead } from "~/zerops/crew/useCrew";
 import type { UseCrewCommand } from "~/zerops/crew/useCrewCommand";
 import "../index.css";
@@ -637,6 +638,17 @@ const STATES: Readonly<Record<string, CrewState>> = {
 
 /** The crew card Fen drew in its chat; the standing crew is the one it set up. */
 const CARD = crewCardFence(SEATS, GOAL.body, pooled ? "tinypool" : "appdev");
+const CARD_SETUP: CrewTabProposal = {
+  key: CARD.key,
+  from: { conversationId: ThreadId.make("crew-harness-chat") },
+  goal: GOAL.body,
+  seats: SEATS.map((seat) => ({
+    name: seat.displayName,
+    kind: seat.kind,
+    part: seat.job,
+    place: seat.kind === "writer" ? (pooled ? "tinypool" : "appdev") : undefined,
+  })),
+};
 
 function snapshotOf(state: CrewState): CrewSnapshot {
   return {
@@ -726,6 +738,7 @@ const DRAFT: CrewDefinition = {
 /** `setup-start` has the goal and nobody on the crew; `setup-draft` the crew Fen suggested. */
 const homeOf = (): CrewFiles => {
   if (STATE === "setup-start") return { files: renderCrewHome({ ...DRAFT, members: [] }) };
+  if (STATE === "setup-from-card") return { files: renderCrewHome({ ...DRAFT, ask: CARD.key }) };
   return { files: renderCrewHome(STATE.startsWith("setup") ? DRAFT : DEFINITION) };
 };
 
@@ -794,7 +807,7 @@ const NONE: CrewSnapshot = {
 };
 
 /** A view is not a closed viewer's to open: the tab draws the column in its place, as the app does. */
-const VIEWS = ["goal", "job", "setup-start", "setup-draft"];
+const VIEWS = ["goal", "job", "setup-start", "setup-draft", "setup-from-card"];
 const COLUMN_IN_PLACE = CLOSED !== null && VIEWS.includes(STATE);
 
 function crewRead(): CrewRead {
@@ -839,12 +852,16 @@ function Tab() {
       </CrewPanelFrame>
     );
   }
-  if (STATE === "setup-start" || STATE === "setup-draft") {
+  if (STATE.startsWith("setup")) {
+    const proposed = STATE === "setup-from-card" ? CARD_SETUP : undefined;
     return (
       <CrewPanelFrame status="none">
         <div className="flex flex-1 flex-col">
           <CrewSetup
             applied={false}
+            capabilities={
+              proposed === undefined ? undefined : { crewCardAsk: true, crewSetupRun: true }
+            }
             commands={FILES}
             crewmates={[]}
             devHosts={SNAPSHOT.devHosts}
@@ -854,6 +871,7 @@ function Tab() {
             mate={FEN}
             onAskPorts={noop}
             proposeWith={PROPOSE_WITH}
+            proposed={proposed}
             onClose={noop}
             onEditCrewmate={noop}
           />

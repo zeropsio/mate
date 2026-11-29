@@ -330,13 +330,18 @@ export const runFrom = (run: RunRecord | null) =>
 export const startRun = (
   b: Builder,
   options: CrewRunOptions,
-  ask?: string,
-  from?: CrewRunFrom,
+  source: {
+    readonly ask: string | undefined;
+    readonly from: CrewRunFrom | undefined;
+    readonly whileSettingUp?: true;
+  },
 ): void => {
+  const { ask, from, whileSettingUp } = source;
   const moved = runTransition(runFrom(b.state.run), {
     type: "start",
     admitted: true,
-    lanesReady: lanesReady(b.state),
+    // The lead plans without a copy. Queued tasks still wait for their own copies to be ready.
+    lanesReady: whileSettingUp === true || lanesReady(b.state),
   });
   if (moved.kind === "held") throw wrongState("the crewmates' copies are still being made");
   if (moved.kind === "illegal") throw wrongState(`the run is ${runFrom(b.state.run)}`);

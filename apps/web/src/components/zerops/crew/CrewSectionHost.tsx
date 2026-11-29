@@ -120,7 +120,8 @@ export function CrewSectionHost({
   const navigate = useNavigate();
   const openReview = useOpenReview();
   const pools = useCrewPools(environmentId);
-  const providers = useServerConfigs().get(environmentId)?.providers;
+  const config = useServerConfigs().get(environmentId);
+  const providers = config?.providers;
   // A draft kept from before (a reload, a closed tab) opens the setup it belongs to.
   const [asked, setView] = useCrewView(environmentId, () =>
     crew === null && hasCrewSetupDraft(environmentId) ? { kind: "setup" } : null,
@@ -253,10 +254,12 @@ export function CrewSectionHost({
       return (
         <CrewSetup
           applied={applied}
+          capabilities={config?.environment.capabilities}
           commands={editorCommands}
           crewmates={snapshot.crewmates}
           devHosts={crewDevHosts(snapshot)}
           pools={pools}
+          providers={providers}
           hosts={snapshot.hosts}
           environmentId={environmentId}
           mate={{ name: mateName, tint: mate?.tint, shape: mate?.shape }}

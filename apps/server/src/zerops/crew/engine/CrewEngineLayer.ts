@@ -1001,12 +1001,19 @@ export const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
     ) =>
       Effect.gen(function* () {
         const run = current.run;
-        if (press._tag === "start" || press._tag === "resume") {
+        const setupRun = press._tag === "apply" ? press.start : undefined;
+        if (setupRun !== undefined || press._tag === "start" || press._tag === "resume") {
           const budget =
-            press._tag === "start" ? press.budgetUsd : (press.budgetUsd ?? run?.options.budgetUsd);
+            press._tag === "start"
+              ? press.budgetUsd
+              : press._tag === "resume"
+                ? (press.budgetUsd ?? run?.options.budgetUsd)
+                : setupRun?.options.budgetUsd;
           if (typeof budget !== "number") return;
           const silent = yield* silentSpender(
-            membersInOrder(current).map((member) => member.login),
+            setupRun === undefined
+              ? membersInOrder(current).map((member) => member.login)
+              : (definition?.members ?? []).map((member) => member.login ?? DEFAULT_CREW_LOGIN),
           );
           if (silent !== undefined) {
             return yield* refuse("wrong-state", `${noSpendWords(silent)}: choose No limit.`);
@@ -1255,6 +1262,8 @@ export const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
           }
         }
         const claimed = yield* claimAttachments(current, press);
+        // Apply from a card can queue the lead's first turn in the same decision.
+        if (press._tag === "apply") yield* activate;
         yield* askAs(
           {
             _tag: "Press",
@@ -1280,7 +1289,6 @@ export const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
         );
         kept.length = 0;
         if (press._tag === "discard") yield* discardSettled(press.taskId);
-        if (press._tag === "apply") yield* activate;
         // Taken out of crew.yaml too, so the next Apply does not bring it back (V1's).
         if (press._tag === "removeCrewmate")
           yield* removeFromHome([press.handle]).pipe(Effect.ignore);

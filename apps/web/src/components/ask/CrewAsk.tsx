@@ -42,6 +42,8 @@ import { Text } from "../ui/text";
 import { MateFace } from "../zerops/primitives";
 import { crewDevHosts } from "../zerops/crew/CrewEditors.logic";
 import { AskCard, AskFooter } from "./AskCard";
+import { CrewRunLine } from "./CrewRunLine";
+import { crewRunLineState } from "./crewRunLine.logic";
 import {
   type CrewAsk,
   type CrewAskAvailability,
@@ -132,17 +134,46 @@ function CrewAskCard({
     [pools, snapshot],
   );
   const signIn = use(CrewAskSignInContext);
+  const mate = whoLivesHere.kind === "mate" ? whoLivesHere.mate : undefined;
+  const openCrew = () => openCrewTab(threadRef, { setUp: false });
+  if (snapshot?.run?.ask === ask.key) {
+    const working = new Set(
+      crew.view?.crewmates.filter((row) => row.working).map((row) => row.crewmate.handle),
+    );
+    const line = crewRunLineState({
+      key: ask.key,
+      run: snapshot.run,
+      crew: snapshot,
+      working,
+      mateName: mate?.name ?? "this Mate",
+    });
+    if (line !== null) {
+      return (
+        <CrewRunLine
+          faces={snapshot.crewmates.map((row) => ({ ...row, working: working.has(row.handle) }))}
+          onOpen={openCrew}
+          state={line}
+          title={ask.title}
+        />
+      );
+    }
+  }
   return (
     <CrewAskCardView
       ask={ask}
       availability={availability}
-      mate={whoLivesHere.kind === "mate" ? whoLivesHere.mate : undefined}
-      onOpenCrew={() => openCrewTab(threadRef, { setUp: false })}
+      mate={mate}
+      onOpenCrew={openCrew}
       onSignIn={signIn}
       onSetUp={(seats) =>
         openCrewView(threadRef, {
           kind: "setup",
-          proposed: { key: ask.key, goal: ask.goal, seats },
+          proposed: {
+            key: ask.key,
+            from: { conversationId: threadRef.threadId },
+            goal: ask.goal,
+            seats,
+          },
         })
       }
       places={places}

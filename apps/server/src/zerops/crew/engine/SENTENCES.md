@@ -98,3 +98,4 @@ next: CD100
 - CD97 — A lead's accept asks for one landing per task, and boot takes the stored receipt or adopts the assignment's trailer without asking to land again
 - CD98 — Finishing tells the starting Mate once, at the verified head, even if the finish is pressed twice. An unverified finish tells it nothing
 - CD99 — A crew on two dev services finishes when each head proves its own landings. A landing on the wrong host leaves the run open
+- CD+1 — Starting a new crew from its card starts the lead on the saved goal under the chosen limits while the builders' copies are made. The run names the card and its conversation, and approved work waits for its copy. Breaks: the setup applies but sits idle until a second chat request

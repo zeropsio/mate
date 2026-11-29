@@ -127,6 +127,8 @@ export const ExecutionEnvironmentCapabilities = Schema.Struct({
       servers, which refuse the field: a setup filled in from a card writes it only where this
       is true, and the card then says only that the Mate has a crew. */
   crewCardAsk: Schema.optionalKey(Schema.Boolean),
+  /** Applying a crew from a card can also start its first run with the card's goal. */
+  crewSetupRun: Schema.optionalKey(Schema.Boolean),
   /** Server names on each conversation's row the Board tasks taken into it
       (`ConversationRow.takenTasks`), a Take landing in a conversation under way.
       Absent on older servers, whose rows name none: a client reads no taken

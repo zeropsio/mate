@@ -6,14 +6,20 @@
  *
  * Storage can hold anything at all: what doesn't read as a draft is none.
  */
-import type { EnvironmentId } from "@t3tools/contracts";
+import { CrewRunFrom, type EnvironmentId } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
 import { useCallback, useState } from "react";
 
 import { readCrewSetupDraft, writeCrewSetupDraft } from "../draftStorage";
 
-/** What the setup keeps of a Mate's draft: the goal as written. */
-const CrewSetupDraft = Schema.Struct({ goal: Schema.String });
+const CrewSetupSource = Schema.Struct({ key: Schema.String, from: CrewRunFrom });
+type CrewSetupSource = typeof CrewSetupSource.Type;
+
+/** The goal as written and the conversation that asked for it, when opened from a card. */
+const CrewSetupDraft = Schema.Struct({
+  goal: Schema.String,
+  source: Schema.optionalKey(CrewSetupSource),
+});
 type CrewSetupDraft = typeof CrewSetupDraft.Type;
 
 const decodeDraft = Schema.decodeUnknownOption(CrewSetupDraft);
@@ -34,7 +40,8 @@ export const hasCrewSetupDraft = (environmentId: EnvironmentId): boolean =>
 interface CrewSetupDraftState {
   /** The goal as written here; `null` while nothing was written in this draft. */
   readonly goal: string | null;
-  readonly setGoal: (goal: string) => void;
+  readonly source: CrewSetupSource | undefined;
+  readonly setGoal: (goal: string, source?: CrewSetupSource) => void;
   /** The crew started, or the person dropped the draft: nothing is kept any more. */
   readonly clear: () => void;
 }
@@ -43,21 +50,25 @@ interface CrewSetupDraftState {
 export function useCrewSetupDraft(environmentId: EnvironmentId): CrewSetupDraftState {
   const [shown, setShown] = useState(() => ({
     environmentId,
-    goal: readDraft(environmentId)?.goal ?? null,
+    draft: readDraft(environmentId),
   }));
   if (shown.environmentId !== environmentId) {
-    setShown({ environmentId, goal: readDraft(environmentId)?.goal ?? null });
+    setShown({ environmentId, draft: readDraft(environmentId) });
   }
+  const draft = shown.environmentId === environmentId ? shown.draft : null;
+  const source = draft?.source;
   const setGoal = useCallback(
-    (next: string) => {
-      setShown({ environmentId, goal: next });
-      writeCrewSetupDraft(environmentId, { goal: next });
+    (goal: string, proposed?: CrewSetupSource) => {
+      const origin = proposed ?? source;
+      const next: CrewSetupDraft = { goal, ...(origin === undefined ? {} : { source: origin }) };
+      setShown({ environmentId, draft: next });
+      writeCrewSetupDraft(environmentId, next);
     },
-    [environmentId],
+    [environmentId, source],
   );
   const clear = useCallback(() => {
-    setShown({ environmentId, goal: null });
+    setShown({ environmentId, draft: null });
     writeCrewSetupDraft(environmentId, null);
   }, [environmentId]);
-  return { goal: shown.environmentId === environmentId ? shown.goal : null, setGoal, clear };
+  return { goal: draft?.goal ?? null, source, setGoal, clear };
 }

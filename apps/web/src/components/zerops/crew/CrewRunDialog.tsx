@@ -257,11 +257,103 @@ function SpendBlocker({ words }: { readonly words: string | null }) {
   );
 }
 
-export function CrewStartBody(props: {
-  readonly initial: CrewRunDraft;
+export function useCrewStartOptions(initial: CrewRunDraft, spendBlocker: string | null) {
+  const [chosen, setDraft] = useState(initial);
+  const [budgetPicked, setBudgetPicked] = useState(false);
+  return {
+    draft: crewDraftShown(chosen, spendBlocker !== null, budgetPicked),
+    change: (fields: Partial<CrewRunDraft>) => setDraft((draft) => ({ ...draft, ...fields })),
+    chooseBudget: (budget: CrewLimitKind, budgetText: string) => {
+      setBudgetPicked(true);
+      setDraft((draft) => ({ ...draft, budget, budgetText }));
+    },
+  };
+}
+
+export function CrewStartFields(props: {
+  readonly options: ReturnType<typeof useCrewStartOptions>;
   /** A crewmate's agent doesn't report its spend: only *No limit* starts. */
   readonly spendBlocker: string | null;
   /** The plan the usage stop watches (`crewPlanOf`). */
+  readonly plan: string;
+  readonly hasLead: boolean;
+  readonly mateName: string;
+}) {
+  const { draft, change, chooseBudget } = props.options;
+  return (
+    <div className="flex flex-col">
+      <div className="flex flex-col gap-2">
+        <LimitField
+          kind={draft.budget}
+          label={CREW_RUN_WORDS.spent}
+          onChange={chooseBudget}
+          prefix="$"
+          text={draft.budgetText}
+        />
+        <SpendBlocker words={props.spendBlocker} />
+        <LimitField
+          kind={draft.time}
+          label={CREW_RUN_WORDS.after}
+          onChange={(time, timeText) => change({ time, timeText })}
+          suffix={CREW_RUN_WORDS.hours}
+          text={draft.timeText}
+        />
+        <Choice>
+          <Checkbox
+            checked={draft.usageStop}
+            className="mt-0.5"
+            onCheckedChange={(checked) => change({ usageStop: checked })}
+          />
+          <span className="text-body">{crewUsageStopWord(draft.usagePercent, props.plan)}</span>
+        </Choice>
+      </div>
+      <Hairline />
+      <span className="font-medium text-body">{CREW_RUN_WORDS.whenDone}</span>
+      <div className="mt-2.5">
+        <RadioGroup
+          aria-label={CREW_RUN_WORDS.whenDone}
+          onValueChange={(value) => change({ landing: value as CrewRunDraft["landing"] })}
+          value={draft.landing}
+        >
+          {crewLandingOptions(props.hasLead, props.mateName).map((option) => (
+            <Choice key={option.mode}>
+              <Radio className="mt-0.5" value={option.mode} />
+              <span className="flex flex-col">
+                <span className="text-body">{option.label}</span>
+                <span className="text-line leading-4.5 text-muted-foreground">{option.line}</span>
+              </span>
+            </Choice>
+          ))}
+        </RadioGroup>
+      </div>
+      <Hairline />
+      <div className="flex flex-col gap-2.5">
+        {props.hasLead ? (
+          <Choice>
+            <Checkbox
+              checked={draft.leadMayStart}
+              className="mt-0.5"
+              onCheckedChange={(checked) => change({ leadMayStart: checked })}
+            />
+            <span className="text-body">{CREW_RUN_WORDS.leadMayStart}</span>
+          </Choice>
+        ) : null}
+        <Choice>
+          <Checkbox
+            checked={draft.devGrant}
+            className="mt-0.5"
+            onCheckedChange={(checked) => change({ devGrant: checked })}
+          />
+          <span className="text-body">{crewDevGrantWord(props.mateName)}</span>
+        </Choice>
+      </div>
+    </div>
+  );
+}
+
+export function CrewStartBody(props: {
+  readonly initial: CrewRunDraft;
+  readonly spendBlocker: string | null;
   readonly plan: string;
   readonly hasLead: boolean;
   readonly mateName: string;
@@ -272,93 +364,24 @@ export function CrewStartBody(props: {
   readonly onStart: (command: CrewCommand) => void;
   readonly onCancel: () => void;
 }) {
-  const [chosen, setDraft] = useState(props.initial);
-  const [budgetPicked, setBudgetPicked] = useState(false);
+  const options = useCrewStartOptions(props.initial, props.spendBlocker);
   const blocked = props.spendBlocker !== null;
-  const draft = crewDraftShown(chosen, blocked, budgetPicked);
-  const command = crewStartCommand(draft, props.hasLead, blocked);
-  const blocker = crewStartBlocker(draft, blocked, props.current);
+  const command = crewStartCommand(options.draft, props.hasLead, blocked);
+  const blocker = crewStartBlocker(options.draft, blocked, props.current);
   return (
     <>
       <DialogHeader>
         <DialogTitle>{CREW_RUN_TITLE}</DialogTitle>
         <DialogDescription>{CREW_RUN_LINE}</DialogDescription>
       </DialogHeader>
-      <DialogPanel>
-        <div className="flex flex-col" data-crew-run-dialog="start">
-          <div className="flex flex-col gap-2">
-            <LimitField
-              kind={draft.budget}
-              label={CREW_RUN_WORDS.spent}
-              onChange={(budget, budgetText) => {
-                setBudgetPicked(true);
-                setDraft({ ...chosen, budget, budgetText });
-              }}
-              prefix="$"
-              text={draft.budgetText}
-            />
-            <SpendBlocker words={props.spendBlocker} />
-            <LimitField
-              kind={draft.time}
-              label={CREW_RUN_WORDS.after}
-              onChange={(time, timeText) => setDraft({ ...chosen, time, timeText })}
-              suffix={CREW_RUN_WORDS.hours}
-              text={draft.timeText}
-            />
-            <Choice>
-              <Checkbox
-                checked={draft.usageStop}
-                className="mt-0.5"
-                onCheckedChange={(checked) => setDraft({ ...chosen, usageStop: checked })}
-              />
-              <span className="text-body">{crewUsageStopWord(draft.usagePercent, props.plan)}</span>
-            </Choice>
-          </div>
-          <Hairline />
-          <span className="font-medium text-body">{CREW_RUN_WORDS.whenDone}</span>
-          <div className="mt-2.5">
-            <RadioGroup
-              aria-label={CREW_RUN_WORDS.whenDone}
-              onValueChange={(value) =>
-                setDraft({ ...chosen, landing: value as CrewRunDraft["landing"] })
-              }
-              value={draft.landing}
-            >
-              {crewLandingOptions(props.hasLead, props.mateName).map((option) => (
-                <Choice key={option.mode}>
-                  <Radio className="mt-0.5" value={option.mode} />
-                  <span className="flex flex-col">
-                    <span className="text-body">{option.label}</span>
-                    <span className="text-line leading-4.5 text-muted-foreground">
-                      {option.line}
-                    </span>
-                  </span>
-                </Choice>
-              ))}
-            </RadioGroup>
-          </div>
-          <Hairline />
-          <div className="flex flex-col gap-2.5">
-            {props.hasLead ? (
-              <Choice>
-                <Checkbox
-                  checked={draft.leadMayStart}
-                  className="mt-0.5"
-                  onCheckedChange={(checked) => setDraft({ ...chosen, leadMayStart: checked })}
-                />
-                <span className="text-body">{CREW_RUN_WORDS.leadMayStart}</span>
-              </Choice>
-            ) : null}
-            <Choice>
-              <Checkbox
-                checked={draft.devGrant}
-                className="mt-0.5"
-                onCheckedChange={(checked) => setDraft({ ...chosen, devGrant: checked })}
-              />
-              <span className="text-body">{crewDevGrantWord(props.mateName)}</span>
-            </Choice>
-          </div>
-        </div>
+      <DialogPanel data-crew-run-dialog="start">
+        <CrewStartFields
+          hasLead={props.hasLead}
+          mateName={props.mateName}
+          options={options}
+          plan={props.plan}
+          spendBlocker={props.spendBlocker}
+        />
       </DialogPanel>
       <Foot error={props.error}>
         {blocker === null ? null : (

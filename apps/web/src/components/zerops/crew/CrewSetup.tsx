@@ -23,11 +23,12 @@
  * saying why.
  */
 import { Text } from "~/components/ui/text";
-import { useServerConfigs } from "~/state/entities";
 import type { CrewLock } from "@t3tools/client-runtime/zerops/crew/crewAccess";
 import {
   CREW_COPY_READYING,
   CREW_MENU,
+  CREW_RUN_TITLE,
+  CREW_SET_UP_WORD,
   CREW_SETUP_WORDS,
   crewAskMateWord,
   crewBrokenCopyWord,
@@ -45,7 +46,15 @@ import {
   crewSuggestWord,
   crewSuggestedLine,
 } from "@t3tools/client-runtime/zerops/crew/phrases";
-import type { CrewDevHost, CrewHost, Crewmate, EnvironmentId } from "@t3tools/contracts";
+import type {
+  CrewCommand,
+  CrewDevHost,
+  CrewHost,
+  Crewmate,
+  EnvironmentId,
+  ExecutionEnvironmentCapabilities,
+  ServerProvider,
+} from "@t3tools/contracts";
 import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
 import {
   CREW_BRIEF_FILE,
@@ -78,6 +87,14 @@ import { Row } from "../../ui/row";
 import { MateFace } from "../primitives";
 import { crewGoalFields, crewGoalMarkdown, crewGoalTitleOf } from "./CrewGoal.logic";
 import { CrewChoice, CrewPress, CrewTextButton } from "./CrewParts";
+import { CrewStartFields, useCrewStartOptions } from "./CrewRunDialog";
+import {
+  crewPlanOf,
+  crewRunDraft,
+  crewSpendBlocker,
+  crewStartBlocker,
+  crewStartCommand,
+} from "./CrewRunDialog.logic";
 import {
   crewProposalFailure,
   crewStartState,
@@ -98,6 +115,10 @@ interface CrewSetupProps {
   /** Where a builder's copy can live, and whether each reaches a database (a builder there shares it). */
   readonly devHosts: ReadonlyArray<CrewDevHost>;
   readonly pools: ReadonlyArray<string> | undefined;
+  readonly capabilities?:
+    | Pick<ExecutionEnvironmentCapabilities, "crewCardAsk" | "crewSetupRun">
+    | undefined;
+  readonly providers?: ReadonlyArray<ServerProvider> | undefined;
   readonly mate: {
     readonly name: string;
     readonly tint: MateTintId | undefined;
@@ -205,8 +226,7 @@ export function CrewSetup(props: CrewSetupProps) {
   // read, on the dev services as the crew last read them; a builder the card placed nowhere keeps
   // its row with nowhere for its copy, and Start places it where there is one place.
   const filledIn = useRef<string | null>(null);
-  const { proposed } = props;
-  const capabilities = useServerConfigs().get(props.environmentId)?.environment.capabilities;
+  const { capabilities, proposed } = props;
   useEffect(() => {
     if (proposed === undefined || filledIn.current === proposed.key) return;
     if (props.applied || members === null || busy || capabilities === undefined) return;
@@ -215,7 +235,7 @@ export function CrewSetup(props: CrewSetupProps) {
     filledIn.current = proposed.key;
     proposal.cancel();
     setStartFailure(null);
-    draft.setGoal(proposed.goal);
+    draft.setGoal(proposed.goal, { key: proposed.key, from: proposed.from });
     const next = withGoal(
       crewFromAsk({
         seats: proposed.seats,
@@ -228,6 +248,23 @@ export function CrewSetup(props: CrewSetupProps) {
     );
     void saveAll(next).then((saved) => setAsked(saved));
   });
+
+  const origin = proposed ?? draft.source;
+  const source = origin?.key === definition?.ask ? origin : undefined;
+  const hasLead = members?.some((member) => member.kind === "lead") === true;
+  const runFromCard = capabilities?.crewSetupRun === true && source !== undefined && hasLead;
+  const logins = (members ?? []).map((member) => ({ id: member.login ?? "claudeAgent" }));
+  const spendBlocker = crewSpendBlocker(
+    logins.map((login) => login.id),
+    props.providers,
+  );
+  const runOptions = useCrewStartOptions(
+    { ...crewRunDraft(null, hasLead), leadMayStart: true },
+    spendBlocker,
+  );
+  const firstRun = runFromCard
+    ? crewStartCommand(runOptions.draft, hasLead, spendBlocker !== null)
+    : null;
 
   const saveGoal = async () => {
     if (definition === null || draft.goal === null) return;
@@ -242,12 +279,18 @@ export function CrewSetup(props: CrewSetupProps) {
    */
   const start = async () => {
     if (definition === null) return;
+    let apply: Extract<CrewCommand, { readonly _tag: "apply" }> = { _tag: "apply" };
+    if (runFromCard) {
+      if (firstRun === null) return;
+      const { _tag, ...options } = firstRun;
+      apply = { ...apply, start: { ask: source.key, from: source.from, options } };
+    }
     setStartFailure(null);
     const declared = withBuildersPlaced(definition, hostsOf);
     const next = draft.goal === null ? declared : withGoal(declared);
     const started =
       (next === definition || (await home.save(next, [CREW_HOME_FILE, CREW_BRIEF_FILE]))) &&
-      (await commands.send({ _tag: "apply" })) !== null;
+      (await commands.send(apply)) !== null;
     if (started) draft.clear();
     else setStartFailure(commands.lastFailure() ?? { reason: null, detail: null });
   };
@@ -312,6 +355,11 @@ export function CrewSetup(props: CrewSetupProps) {
       home.issues.some((issue) => issue.code !== "file-missing"),
     lock: startLock === null ? null : crewLockWords(startLock.ownership),
   });
+  const startReason =
+    startPress.reason ??
+    (runFromCard && !startPress.disabled
+      ? crewStartBlocker(runOptions.draft, spendBlocker !== null, true)
+      : null);
   const droppable = !props.applied && (drafted || goal.trim() !== "");
 
   return (
@@ -494,6 +542,19 @@ export function CrewSetup(props: CrewSetupProps) {
         </p>
       ))}
 
+      {runFromCard && !props.applied ? (
+        <section aria-label={CREW_RUN_TITLE} className="mt-6 flex flex-col gap-2.5">
+          <h3 className="font-medium text-body">{CREW_RUN_TITLE}</h3>
+          <CrewStartFields
+            hasLead={hasLead}
+            mateName={mate.name}
+            options={runOptions}
+            plan={crewPlanOf(logins, props.providers)}
+            spendBlocker={spendBlocker}
+          />
+        </section>
+      ) : null}
+
       <CrewViewFoot>
         <CrewIssues issues={home.issues.filter((issue) => issue.code !== "file-missing")} />
         {startFailure !== null || commands.error === null ? null : (
@@ -518,17 +579,17 @@ export function CrewSetup(props: CrewSetupProps) {
         )}
         <span className="flex items-center gap-1.5">
           <CrewPress
-            disabled={startPress.disabled}
-            label={CREW_SETUP_WORDS.start}
+            disabled={startPress.disabled || (runFromCard && firstRun === null)}
+            label={source !== undefined && !hasLead ? CREW_SET_UP_WORD : CREW_SETUP_WORDS.start}
             onPress={() => void start()}
             size="md"
           />
-          {startPress.reason === null ? null : (
+          {startReason === null ? null : (
             <span
               className="ms-1.5 text-line leading-4.5 text-muted-foreground"
               data-crew-start-reason
             >
-              {startPress.reason}
+              {startReason}
             </span>
           )}
           <span className="grow" />

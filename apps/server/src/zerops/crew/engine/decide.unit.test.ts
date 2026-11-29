@@ -861,6 +861,35 @@ it("CD92: A person's message to a reader closes once the reader reports and is f
   expect([w.task(1).source, w.task(1).state]).toEqual(["message", "landed"]);
 });
 
+// witness: apps/server/src/zerops/crew/engine/decide.presses.ts | , whileSettingUp: true →
+it("CD+1: Starting a new crew from its card starts the lead on the saved goal under the chosen limits while the builders' copies are made. The run names the card and its conversation, and approved work waits for its copy. Breaks: the setup applies but sits idle until a second chat request", () => {
+  const w = new CrewWorld();
+  const definition = { ...home(lead(), writer("backend")), ask: "game-card" };
+  const options = { ...OPTIONS, budgetUsd: 5, timeLimitHours: 8, leadMayStart: true } as const;
+  const from = { conversationId: "mate-thread" };
+  const apply = { _tag: "apply", start: { ask: definition.ask, from, options } } as const;
+
+  expect(w.press(apply, OTHER, definition)._tag).toBe("Accept");
+  expect(w.state.run).toMatchObject({ state: "running", ask: definition.ask, from, options });
+  expect(w.press(apply, OTHER, definition)._tag).toBe("Reject");
+  expect(w.turns("lead")).toEqual(["message"]);
+  expect(w.lastTurnAs("lead")).toEqual(OTHER);
+
+  w.quiet();
+  w.run("lead");
+  w.tool("lead", {
+    tool: "propose",
+    plan: [{ owner: "backend", title: "Build the game", brief: definition.brief.text }],
+  });
+  expect([w.task(1).state, w.pending("crew.lane.reset", "backend")]).toEqual(["queued", undefined]);
+  w.settle("crew.lane.create", "backend", { _tag: "ready" });
+  w.start("backend");
+  expect([w.task(1).state, w.lastTurnAs("backend")]).toEqual([
+    "working",
+    { kind: "crew", startedBy: "user-2" },
+  ]);
+});
+
 // witness: apps/server/src/zerops/crew/engine/decide.run.ts | const principal = crewAs(run.startedBy); → const principal = b.envelope.principal;
 it("CD95: A run a crew run card started tells the card's conversation once, when it is stopped or finished, which of its tasks landed and which did not, as the person who started it; a pause tells it nothing; breaks: the Mate never hears its crew is done, or hears it in the name of whoever pressed Stop", () => {
   const w = new CrewWorld();

@@ -182,7 +182,7 @@ export function crewStartCommand(
   draft: CrewRunDraft,
   hasLead: boolean,
   spendBlocked: boolean,
-): CrewCommand | null {
+): Extract<CrewCommand, { readonly _tag: "start" }> | null {
   const budgetUsd = draft.budget === null ? null : limitOf(draft.budget, draft.budgetText);
   const timeLimitHours = limitOf(draft.time, draft.timeText);
   if (budgetUsd === null || timeLimitHours === null) return null;

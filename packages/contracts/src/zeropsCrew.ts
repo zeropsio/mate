@@ -394,7 +394,7 @@ export type CrewRunOptions = typeof CrewRunOptions.Type;
 export const CrewRunReason = Schema.Literals(["person", "budget", "time", "usage", "refused"]);
 export type CrewRunReason = typeof CrewRunReason.Type;
 
-/** Where a run came from: the engine conversation whose crew-run card started it. */
+/** Where a run came from: the engine conversation whose crew card started it. */
 export const CrewRunFrom = Schema.Struct({ conversationId: TrimmedNonEmptyString });
 export type CrewRunFrom = typeof CrewRunFrom.Type;
 
@@ -687,8 +687,14 @@ const runRef = { runId: CrewRunId } as const;
  * (PRD §2.3).
  */
 export const CrewCommand = Schema.TaggedUnion({
-  /** The Mate's own tint, which no crewmate it gives a tint takes (`crewTints`); absent: unknown. */
-  apply: { mateTint: Schema.optionalKey(CrewTint) },
+  apply: {
+    /** The Mate's own tint, which no crewmate it gives a tint takes (`crewTints`); absent: unknown. */
+    mateTint: Schema.optionalKey(CrewTint),
+    /** Start the first run of a crew set up from a conversation, with the person's limits. */
+    start: Schema.optionalKey(
+      Schema.Struct({ ask: TrimmedNonEmptyString, options: CrewRunOptions, from: CrewRunFrom }),
+    ),
+  },
   rebuildCopy: { ...handleRef },
   /** Thaws a host whose redeploy could not be read: the person says it ended. */
   thawHost: { host: Schema.String },

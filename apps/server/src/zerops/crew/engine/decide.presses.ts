@@ -71,11 +71,27 @@ export const pressed = (
   const as = b.envelope.principal;
   if (press._tag !== "apply") requireApplied(b);
   switch (press._tag) {
-    case "apply":
+    case "apply": {
       if (home === undefined)
         throw new Rejected("invalid-definition", "the crew home is unreadable");
+      const start = press.start;
+      if (start === undefined) {
+        applyHome(b, home, "nextTurn", hosts);
+        return;
+      }
+      if (b.state.applied !== null) throw wrongState("the crew has already been set up");
+      const lead = home.members.find((member) => member.kind === "lead");
+      if (lead === undefined || home.ask !== start.ask) {
+        throw new Rejected(
+          "invalid-definition",
+          "starting from a crew card needs its goal and a lead",
+        );
+      }
       applyHome(b, home, "nextTurn", hosts);
+      startRun(b, start.options, { ask: start.ask, from: start.from, whileSettingUp: true });
+      message(b, lead.handle, `Plan and run the crew's new goal: ${home.brief.title}`, as, []);
       return;
+    }
     case "briefSave":
     case "jobSave":
       if (home === undefined)
@@ -92,8 +108,7 @@ export const pressed = (
           devGrant: press.devGrant,
           leadMayStart: press.leadMayStart,
         },
-        press.ask,
-        press.from,
+        { ask: press.ask, from: press.from },
       );
     case "pause": {
       const run = requireRun(b, press.runId);
