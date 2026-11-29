@@ -621,8 +621,9 @@ export function UpdatesTimelineRow({ row }: { row: Extract<TimelineRow, { kind: 
   const count = row.messages.length;
   return (
     <div className="min-w-0" data-conversation-updates="">
-      {/* A quiet line on the words' edge, as a task's Brief is: what came before folds under it. */}
-      <Text className="flex min-w-0 pb-1" render={<div />} variant="remark">
+      {/* A quiet line under its Mate's line, on that line's words (past the face's slot): what
+          came before folds under it. */}
+      <Text className="flex min-w-0 ps-7 pb-1" render={<div />} variant="remark">
         <InlineButton aria-expanded={open} onClick={() => setOpen((shown) => !shown)} tone="muted">
           {count === 1 ? "1 earlier update" : `${count} earlier updates`}
           <ChevronDownIcon aria-hidden="true" className={open ? "ms-0.5 rotate-180" : "ms-0.5"} />

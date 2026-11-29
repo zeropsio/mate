@@ -238,79 +238,93 @@ export function TaskHeadingEnd({
         </Button>
       </span>
     );
+  // Where the task stands, in its state's colour: what tells one chapter from the next.
+  const standing = (
+    <span
+      className={cn("flex shrink-0", state === null && "invisible")}
+      data-zerops-surface="mate-task-status"
+    >
+      {/* Its blue is a change to look at, not work under way: it does not breathe. */}
+      <Badge dot pulse={false} tone={state === null ? "neutral" : TASK_DOT[state.tone]}>
+        <span data-zerops-surface="mate-task-status-words">
+          {state === null ? " " : state.words}
+        </span>
+      </Badge>
+    </span>
+  );
+  // On the chapter's own heading the menu waits for the pointer; its state stays.
+  const menu = (
+    <span
+      className={
+        quiet
+          ? "flex opacity-0 transition-opacity duration-150 ease-out-strong group-hover/task:opacity-100 focus-within:opacity-100 has-data-popup-open:opacity-100 pointer-coarse:opacity-100 motion-reduce:transition-none"
+          : "flex"
+      }
+    >
+      <Menu>
+        <MenuTrigger
+          render={<Button aria-label="The task's menu" size="icon-sm" variant="ghost" />}
+        >
+          <EllipsisIcon aria-hidden="true" />
+        </MenuTrigger>
+        <MenuPopup align="end">
+          {onDone === undefined ? null : (
+            <MenuItem onClick={onDone}>{TAKEN_TASK_PRESSES.done}</MenuItem>
+          )}
+          {onRelease === undefined ? null : (
+            <MenuItem aria-label={TAKEN_TASK_PRESSES.releaseName} onClick={onRelease}>
+              {TAKEN_TASK_PRESSES.release}
+            </MenuItem>
+          )}
+          {onStop === undefined ? null : <MenuItem onClick={() => setAsking(true)}>Stop…</MenuItem>}
+          {onDone === undefined && onRelease === undefined && onStop === undefined ? null : (
+            <MenuSeparator />
+          )}
+          {board === null ? null : (
+            <MenuItem
+              render={
+                <Link
+                  params={{ groupId: board.groupId }}
+                  search={{ task: board.taskId }}
+                  to="/group/$groupId/board"
+                />
+              }
+            >
+              Open on the Board
+            </MenuItem>
+          )}
+          {origin?.onOpen === undefined ? null : (
+            <MenuItem onClick={origin.onOpen}>Open the chat</MenuItem>
+          )}
+          {link === null ? null : (
+            <MenuItem render={<a href={link.url} rel="noreferrer" target="_blank" />}>
+              {link.words}
+            </MenuItem>
+          )}
+          {pullRequest === null || press?.kind === "pull-request" ? null : (
+            <MenuItem render={<a href={pullRequest.url} rel="noreferrer" target="_blank" />}>
+              {`${pullRequestName(pullRequest)} on GitHub`}
+            </MenuItem>
+          )}
+        </MenuPopup>
+      </Menu>
+    </span>
+  );
   return (
     <span className="ms-auto flex shrink-0 items-center gap-1.5 text-line">
-      {/* Where the task stands, in its state's colour: what tells one chapter from the next. */}
-      <span
-        className={cn("flex shrink-0", state === null && "invisible")}
-        data-zerops-surface="mate-task-status"
-      >
-        {/* Its blue is a change to look at, not work under way: it does not breathe. */}
-        <Badge dot pulse={false} tone={state === null ? "neutral" : TASK_DOT[state.tone]}>
-          <span data-zerops-surface="mate-task-status-words">
-            {state === null ? " " : state.words}
-          </span>
-        </Badge>
-      </span>
-      {quiet ? null : <ChapterPress onOpenChange={onOpenChange} press={press} />}
-      {/* On the chapter's own heading the menu waits for the pointer; its state stays. */}
-      <span
-        className={
-          quiet
-            ? "flex opacity-0 transition-opacity duration-150 ease-out-strong group-hover/task:opacity-100 focus-within:opacity-100 has-data-popup-open:opacity-100 pointer-coarse:opacity-100 motion-reduce:transition-none"
-            : "flex"
-        }
-      >
-        <Menu>
-          <MenuTrigger
-            render={<Button aria-label="The task's menu" size="icon-sm" variant="ghost" />}
-          >
-            <EllipsisIcon aria-hidden="true" />
-          </MenuTrigger>
-          <MenuPopup align="end">
-            {onDone === undefined ? null : (
-              <MenuItem onClick={onDone}>{TAKEN_TASK_PRESSES.done}</MenuItem>
-            )}
-            {onRelease === undefined ? null : (
-              <MenuItem aria-label={TAKEN_TASK_PRESSES.releaseName} onClick={onRelease}>
-                {TAKEN_TASK_PRESSES.release}
-              </MenuItem>
-            )}
-            {onStop === undefined ? null : (
-              <MenuItem onClick={() => setAsking(true)}>Stop…</MenuItem>
-            )}
-            {onDone === undefined && onRelease === undefined && onStop === undefined ? null : (
-              <MenuSeparator />
-            )}
-            {board === null ? null : (
-              <MenuItem
-                render={
-                  <Link
-                    params={{ groupId: board.groupId }}
-                    search={{ task: board.taskId }}
-                    to="/group/$groupId/board"
-                  />
-                }
-              >
-                Open on the Board
-              </MenuItem>
-            )}
-            {origin?.onOpen === undefined ? null : (
-              <MenuItem onClick={origin.onOpen}>Open the chat</MenuItem>
-            )}
-            {link === null ? null : (
-              <MenuItem render={<a href={link.url} rel="noreferrer" target="_blank" />}>
-                {link.words}
-              </MenuItem>
-            )}
-            {pullRequest === null || press?.kind === "pull-request" ? null : (
-              <MenuItem render={<a href={pullRequest.url} rel="noreferrer" target="_blank" />}>
-                {`${pullRequestName(pullRequest)} on GitHub`}
-              </MenuItem>
-            )}
-          </MenuPopup>
-        </Menu>
-      </span>
+      {/* The chapter's heading ends on its state, on the column's edge; the bar on its menu. */}
+      {quiet ? (
+        <>
+          {menu}
+          {standing}
+        </>
+      ) : (
+        <>
+          {standing}
+          <ChapterPress onOpenChange={onOpenChange} press={press} />
+          {menu}
+        </>
+      )}
     </span>
   );
 }
