@@ -794,7 +794,8 @@ jobs:
     needs: [selection, verification]
     if: ${{ !cancelled() && needs.verification.outputs.hq_ref_valid == 'success' && needs.selection.result == 'success' && contains(fromJSON(needs.selection.outputs.jobs), 't1') }}
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    # Runner backstop. The replay command sets its deadline from the number of witnesses.
+    timeout-minutes: 60
     steps:
       - name: Checkout
         uses: actions/checkout@v6
