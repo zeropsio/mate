@@ -450,16 +450,10 @@ const DEFAULT_PROJECTS: ReadonlyArray<Project> = [
     id: "tea",
     name: "Tea Shop",
     mates: [
-      mate("raya-t", "Raya", "olive", {
-        time: "3m",
-        view: {
-          state: "idle",
-          ask: undefined,
-          reply: words("Checkout screenshot Test guide Ready"),
-          dot: undefined,
-        },
+      {
+        ...working("raya-t", "Raya", "olive", "Gift wrapping at checkout", "3m"),
         flow: partsOf(["app"], "raya-teashop"),
-      }),
+      },
       // Seven parts on dev pools, one with no public preview: they wrap inside the card.
       {
         ...working("vale-t", "Vale", "amber", "Tea of the month email", "11m"),
@@ -472,9 +466,7 @@ const DEFAULT_PROJECTS: ReadonlyArray<Project> = [
       { ...mate("tess", "Tess", "rose", { owner: INES }), automated: true },
     ],
     pullRequests: [
-      {
-        pull: { ...change(51, "Gift cards at checkout", "raya-t"), ...standingLiterals.ready },
-      },
+      inReview(51, "Gift cards at checkout", "raya-t"),
       {
         pull: {
           ...change(52, "Tea of the month banner", "vale-t"),
@@ -644,11 +636,26 @@ const DEFAULT_PROJECTS: ReadonlyArray<Project> = [
     chip: { label: "prod", state: "down", version: "v2.4.0" },
     since: ago(60 * 24 * 3),
   }),
-  // (d) Release failed: v0.1.3 did not go live, production still runs v0.1.2.
+  // (d) Release failed: production still runs v0.1.2. Raya has a draft ready to review.
   project({
     id: "watchlist",
     name: "Watchlist",
-    mates: [mate("raya-w", "Raya", "coral", { time: "40m" })],
+    mates: [
+      mate("raya-w", "Raya", "coral", {
+        time: "40m",
+        view: {
+          state: "idle",
+          ask: undefined,
+          reply: words("Search screenshot Watchlist guide Ready"),
+          dot: undefined,
+        },
+      }),
+    ],
+    pullRequests: [
+      {
+        pull: { ...change(13, "Save a search", "raya-w"), ...standingLiterals.ready },
+      },
+    ],
     production: {
       kind: "deploy-failed",
       stop: stop("watch-prod", "production", { version: version("v0.1.2"), state: "failed" }),

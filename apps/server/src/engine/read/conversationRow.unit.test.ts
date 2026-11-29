@@ -182,7 +182,7 @@ it("RS5: A row's snippet is the agent's latest words with their credentials mask
 });
 
 // witness: apps/server/src/engine/read/conversationRow.ts | snippet: rowText(answer === null ? null : messageWords(maskSecrets(answer.text))), → snippet: rowText(answer?.text),
-it("RS+1: A conversation row quotes an answer as plain words before cutting it to fit", () => {
+it("RS30: A conversation row quotes an answer as plain words before cutting it to fit", () => {
   const path = `/home/zerops/${"project/".repeat(40)}checkout.png`;
   const text = `![Checkout screenshot](${path}) [Test guide](https://example.com/guide) **Ready** ![](${path})\npassword: \`sample with spaces\``;
   const row = conversationRowOf(view({ lastAgent: { text, at: 400 } }), revision);
