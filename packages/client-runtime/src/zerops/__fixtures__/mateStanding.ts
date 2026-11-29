@@ -80,7 +80,7 @@ export function standingFixture(scenario: Scenario) {
   return {
     mateName,
     rows,
-    strip: mateStandingStrip(rows, mateName, ownerId !== userId),
+    strip: mateStandingStrip(rows, mateName),
   };
 }
 

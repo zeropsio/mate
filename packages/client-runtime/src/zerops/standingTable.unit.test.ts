@@ -103,7 +103,7 @@ const withoutTone = new Set<LiteralName>([
 ]);
 
 // witness: packages/client-runtime/src/zerops/standingTable.ts | stopped: "ready-stopped" → stopped: "ready-after-failure"
-it("ZV+1: Each standing takes its phrase key from HQ's reason and note, with the private Draft first when HQ answers both sides so a ready Draft keeps its phrase", () => {
+it("ZV+13: Each standing takes its phrase key from HQ's reason and note, with the Draft first when HQ answers both sides so a ready Draft keeps its phrase", () => {
   expectTypeOf<NonNullable<ChangeLiteral["standing"]["draft"]>["kind"]>().toEqualTypeOf<
     HqDraftStanding["kind"]
   >();
@@ -118,7 +118,7 @@ it("ZV+1: Each standing takes its phrase key from HQ's reason and note, with the
 });
 
 // witness: packages/client-runtime/src/zerops/standingTable.ts | ["working", "merged", "dropped", "unknown"] → ["working", "merged", "unknown"]
-it("ZV+2: Working, settled and unknown standings have no tone so a dropped change leaves the strip, and a missing HQ answer yields no row", () => {
+it("ZV+14: Working, settled and unknown standings have no tone so a dropped change leaves the strip, and a missing HQ answer yields no row", () => {
   for (const name of withoutTone) {
     expect(standingRow(standingLiterals[name])?.tone, name).toBe("none");
   }
@@ -126,7 +126,7 @@ it("ZV+2: Working, settled and unknown standings have no tone so a dropped chang
   expect(standingRow({})).toBeUndefined();
 });
 
-// witness: packages/client-runtime/src/zerops/standingTable.ts | tone, presses: may → tone, presses: may.toReversed()
+// witness: packages/client-runtime/src/zerops/standingTable.ts | presses: may, → presses: may.toReversed(),
 it("ZV+3: The row keeps the exact presses in the order HQ offers them so Drop stays after the offered action", () => {
   for (const name of names) {
     const answer = standingLiterals[name];

@@ -111,9 +111,10 @@ export interface StandingRow {
   readonly phraseKey: StandingPhraseKey | null;
   readonly tone: "asks" | "quiet" | "none";
   readonly presses: ReadonlyArray<HqChangePress>;
+  readonly draft: boolean;
 }
 
-/** The row for HQ's displayed value. A private Draft takes the row when both sides are present. */
+/** The row for HQ's displayed value. A Draft takes the row when both sides are present. */
 export function standingRow(
   value: StandingAnswer | HqPreview | null | undefined,
 ): StandingRow | undefined {
@@ -126,6 +127,7 @@ export function standingRow(
       phraseKey: previewPhrases[value.kind],
       tone: value.kind === "unknown" ? "none" : "quiet",
       presses: [],
+      draft: false,
     };
   }
 
@@ -136,5 +138,10 @@ export function standingRow(
   const tone = kind === undefined || withoutTone.has(kind) ? "none" : asks ? "asks" : "quiet";
 
   // The HQ decoder clears may when either standing is unknown.
-  return { phraseKey: item === null ? null : itemPhrase(item), tone, presses: may };
+  return {
+    phraseKey: item === null ? null : itemPhrase(item),
+    tone,
+    presses: may,
+    draft: "draft" in standing && standing.draft !== null,
+  };
 }

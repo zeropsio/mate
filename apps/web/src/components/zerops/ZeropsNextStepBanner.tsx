@@ -241,7 +241,7 @@ export function useZeropsNextStepStrip(
   const mates = useZeropsMateDirectory();
   const at = threadRef === null ? undefined : zeropsMateAt(mates, threadRef.environmentId);
   const mate = at?.kind === "mate" ? at.mate : undefined;
-  const { groupId, orgId, rows, colleague } = useZeropsMateStanding(mate);
+  const { groupId, orgId, rows } = useZeropsMateStanding(mate);
   const openReview = useOpenReview();
   const operations = useAccountOperationsOptional();
   const [, redraw] = useReducer((count: number) => count + 1, 0);
@@ -254,7 +254,7 @@ export function useZeropsNextStepStrip(
   )
     return null;
 
-  const strip = mateStandingStrip(rows, mate.name, colleague);
+  const strip = mateStandingStrip(rows, mate.name);
   if (strip === undefined) return null;
   const threadKey = scopedThreadKey(threadRef);
   const key = JSON.stringify([
