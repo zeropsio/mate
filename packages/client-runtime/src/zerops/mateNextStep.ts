@@ -223,16 +223,12 @@ export function changeStandingLine(
   const words =
     row.phraseKey === null
       ? undefined
-      : standingWords(
-          change,
+      : standingWords(change, {
           reader,
           readerWords,
-          row.phraseKey,
-          row.tone === "asks",
-          row.presses.includes("ask"),
-          github !== undefined && isBrowsableUrl(github.url) ? github : undefined,
+          github: github !== undefined && isBrowsableUrl(github.url) ? github : undefined,
           row,
-        );
+        });
   return {
     ...row,
     repository: change.repo,
@@ -255,6 +251,7 @@ export function changeStandingLine(
 export function mateStandingRows(
   changes: ReadonlyArray<MateFlowChange>,
   reader: StandingReader,
+  surface: "pill" | "strip" = "pill",
 ): ReadonlyArray<MateStandingLine> {
   const lines = changes.flatMap((change) => {
     if (change.heldBy !== undefined && change.standing?.draft != null) return [];
@@ -276,16 +273,7 @@ export function mateStandingRows(
         : undefined;
     const waitingVersion = presses.includes("not-now") ? change.acceptedVersion?.number : undefined;
     const readerWords = changeStandingWords(change, row, reader);
-    const words = standingWords(
-      change,
-      reader,
-      readerWords,
-      phraseKey,
-      asks,
-      presses.includes("ask"),
-      link,
-      row,
-    );
+    const words = standingWords(change, { reader, readerWords, github: link, row, surface });
     const { draftFor } = readerWords;
     const titleOf = (number: number) =>
       reader.relatedChange?.(change.repo, number)?.title ??
@@ -509,16 +497,31 @@ function buildFailure(change: Pick<ChangeStandingFacts, "previewBuild">): string
     : `${part.part} · ${phaseWords[part.phase].toLowerCase()} failed`;
 }
 
-function standingWords(
+export function standingWords(
   change: ChangeStandingFacts,
-  reader: StandingReader,
-  readerWords: ReturnType<typeof changeStandingWords>,
-  phrase: StandingPhraseKey,
-  asks: boolean,
-  mayAsk: boolean,
-  github: GitHubLink | undefined,
-  { noteKey: note, noteWords }: Pick<StandingRow, "noteKey" | "noteWords">,
+  context:
+    | { readonly crewmates: number }
+    | {
+        readonly reader: StandingReader;
+        readonly readerWords: ReturnType<typeof changeStandingWords>;
+        readonly github: GitHubLink | undefined;
+        readonly row: StandingRow;
+        readonly surface?: "pill" | "strip";
+      },
 ): StandingWords {
+  if ("crewmates" in context) {
+    const { crewmates } = context;
+    const title =
+      crewmates === 0
+        ? "Working"
+        : `${crewmates} ${crewmates === 1 ? "crewmate" : "crewmates"} building`;
+    return { title, detail: change.title, summary: title };
+  }
+
+  const { reader, readerWords, github, row, surface } = context;
+  const { phraseKey: phrase, noteKey: note, noteWords, tone, presses } = row;
+  const asks = tone === "asks";
+  const mayAsk = presses.includes("ask");
   const label = `"${change.title}"`;
   const titleOf = (number: number) => reader.relatedChange?.(change.repo, number)?.title;
   const base =
@@ -549,14 +552,17 @@ function standingWords(
 
   switch (phrase) {
     case "ready":
-      return { title: "Draft ready", detail: change.title };
     case "ready-first-version":
-      return { title: "First version ready", detail: `${change.title} · already on the Preview` };
-    case "ready-built-while-working":
-      return {
-        title: "Draft ready",
-        detail: `${change.title} · changes the setup · already on the Preview`,
-      };
+    case "ready-built-while-working": {
+      const title = phrase === "ready-first-version" ? "First version ready" : "Draft ready";
+      const detail =
+        phrase === "ready-built-while-working"
+          ? `${change.title} · changes the setup · already on the Preview`
+          : phrase === "ready-first-version"
+            ? `${change.title} · already on the Preview`
+            : change.title;
+      return { title, detail, ...(surface === "strip" ? { summary: title } : {}) };
+    }
     case "ready-after-failure":
       return {
         title: "Draft ready",

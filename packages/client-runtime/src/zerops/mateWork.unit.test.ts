@@ -2,6 +2,7 @@ import { HqNavigationMate, type HqMateWork } from "@t3tools/shared/hqStream";
 import * as Schema from "effect/Schema";
 import { expect, it } from "vite-plus/test";
 
+import { composerStandingStates } from "./__fixtures__/mateStanding.ts";
 import { mateStandingStrip } from "./mateNextStep.ts";
 import { mateWorkRows, mateWorkStandingRows, type MateWorkRows } from "./mateWork.ts";
 import { mateWorkLiterals as literal } from "./standingLiterals.ts";
@@ -10,6 +11,13 @@ const decodeMate = Schema.decodeUnknownSync(HqNavigationMate);
 const [footer] = literal.footer.lines;
 const [, rin] = literal.list.lines;
 const [colours, search] = literal.twoBranchChanges;
+const [joined] = literal.twoBranches.lines;
+const secondCrewmate = {
+  ...joined,
+  branch: "crew/ada",
+  holder: { crewmate: { handle: "ada", name: "Ada" } },
+};
+const searchHelper = { ...joined, branch: "helper/search", kind: "helper" } as const;
 const reader = { mateName: "Wren", person: () => undefined, clock: (at: string) => at };
 const fromHq = (work?: HqMateWork) =>
   decodeMate({ ...literal.mate, ...(work === undefined ? {} : { work }) }).work;
@@ -106,13 +114,12 @@ it("ZV328: An offline Mate keeps rows with unsaved files or unpushed commits in 
 
 // witness: packages/client-runtime/src/zerops/mateWork.ts | crewmates: writers.crewmates + Number(line.kind === "crew-copy"), → crewmates: writers.crewmates + 1,
 it("ZV329: Live writers count only on their joined draft and leave another draft ready for Review", () => {
-  const [joined] = literal.twoBranches.lines;
   const report = {
     at: literal.twoBranches.at,
     lines: [
       joined,
-      { ...joined, branch: "crew/ada", holder: { crewmate: { handle: "ada", name: "Ada" } } },
-      { ...joined, branch: "helper/search", kind: "helper" },
+      secondCrewmate,
+      searchHelper,
       { ...joined, repo: "styles", branch: "crew/sam" },
     ],
   } satisfies HqMateWork;
@@ -131,5 +138,41 @@ it("ZV329: Live writers count only on their joined draft and leave another draft
     [colours.number, "ready", "Review"],
     [search.number, "working", "View"],
   ]);
-  expect(strip?.asking.map(({ number }) => number)).toEqual([colours.number]);
+});
+
+// witness: packages/client-runtime/src/zerops/mateNextStep.ts | return { title, detail, ...(surface === "strip" ? { summary: title } : {}) }; → return { title, detail };
+it("ZV362: A strip row's words come from the standing's words whatever rows stand beside it, and only rows that ask are counted for you", () => {
+  const firstVersion = composerStandingStates["S-first"]!.changes[0]!;
+  const built = composerStandingStates["S-built"]!.changes[0]!;
+  const noWork = mateWorkRows(undefined, [], false);
+
+  for (const [ready, lines, working] of [
+    [colours, [searchHelper], "Working"],
+    [firstVersion, [joined], "1 crewmate building"],
+    [built, [joined, secondCrewmate], "2 crewmates building"],
+  ] as const) {
+    const alone = mateWorkStandingRows([ready], reader, noWork)[0]!;
+    expect(alone.words.summary).toBe(alone.words.title);
+
+    const changes = [ready, search];
+    const work = mateWorkRows(fromHq({ ...literal.twoBranches, lines }), changes, true);
+    const strip = mateStandingStrip(mateWorkStandingRows(changes, reader, work), reader.mateName);
+    expect(strip, working).toMatchObject({
+      title: alone.words.title,
+      asking: [alone],
+      lines: [
+        alone,
+        {
+          number: search.number,
+          asks: false,
+          words: { title: working, detail: search.title, summary: working },
+        },
+      ],
+    });
+  }
+
+  const changes = [colours, { ...firstVersion, number: 3, title: "Layout" }, search];
+  const work = mateWorkRows(fromHq(literal.twoBranches), changes, true);
+  const strip = mateStandingStrip(mateWorkStandingRows(changes, reader, work), reader.mateName);
+  expect(strip?.title).toBe(`${reader.mateName} has 2 drafts for you`);
 });

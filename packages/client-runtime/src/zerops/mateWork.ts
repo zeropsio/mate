@@ -1,6 +1,11 @@
 import type { HqMateWork } from "@t3tools/shared/hqStream";
 
-import { mateStandingRows, type MateStandingLine, type StandingReader } from "./mateNextStep.ts";
+import {
+  mateStandingRows,
+  standingWords,
+  type MateStandingLine,
+  type StandingReader,
+} from "./mateNextStep.ts";
 import { isBrowsableUrl } from "./mateParts.ts";
 import type { MateFlowChange } from "./projectFlow.ts";
 import { standingRow } from "./standingTable.ts";
@@ -126,17 +131,12 @@ export function mateWorkStandingRows(
   reader: StandingReader,
   work: MateWorkRows,
 ): ReadonlyArray<MateStandingLine> {
-  const rows = mateStandingRows(changes, reader);
+  const rows = mateStandingRows(changes, reader, "strip");
   if (work.writersByChange.size === 0) return rows;
   const working = changes.flatMap((change): ReadonlyArray<MateStandingLine> => {
     if (change.heldBy !== undefined) return [];
     const writers = work.writersByChange.get(change.repo)?.get(change.number);
     if (writers === undefined || standingRow(change)?.phraseKey !== "working") return [];
-    const { crewmates } = writers;
-    const words =
-      crewmates === 0
-        ? "Working"
-        : `${crewmates} ${crewmates === 1 ? "crewmate" : "crewmates"} building`;
     return [
       {
         repository: change.repo,
@@ -147,19 +147,12 @@ export function mateWorkStandingRows(
         asks: false,
         busy: true,
         button: "View",
-        words: { title: words, detail: change.title, summary: words },
+        words: standingWords(change, { crewmates: writers.crewmates }),
       },
     ];
   });
   if (working.length === 0) return rows;
-  return [
-    ...rows.map((row) =>
-      row.phraseKey.startsWith("ready") && row.words.summary === undefined
-        ? { ...row, words: { ...row.words, summary: row.words.title } }
-        : row,
-    ),
-    ...working,
-  ].sort(
+  return [...rows, ...working].sort(
     (left, right) =>
       Number(right.asks) - Number(left.asks) || Number(right.busy) - Number(left.busy),
   );

@@ -233,22 +233,10 @@ it("ZV359: The strip's title counts only what asks the reader", () => {
     phraseKey: "ready",
     words: { title: "Colours is ready", detail: "" },
   } as const satisfies MateStandingLine;
-  const working = {
-    ...draftAsk,
-    number: 5,
-    title: "Search box",
-    phraseKey: "working",
-    asks: false,
-    busy: true,
-    button: "View",
-    words: { title: "Work in progress", detail: "" },
-  } as const satisfies MateStandingLine;
-
   for (const [rows, title] of [
     [[changeAsk, changeView, anotherView], changeAsk.words.title],
-    [[draftAsk, changeAsk, working], expect.stringMatching(/\b1 draft\b.*\b1 change\b/)],
+    [[draftAsk, changeAsk, changeView], expect.stringMatching(/\b1 draft\b.*\b1 change\b/)],
     [[changeView, anotherView], expect.stringMatching(/\b2 open\b/)],
-    [[draftAsk, working], draftAsk.words.title],
   ] as const) {
     expect(mateStandingStrip(rows, reader.mateName)).toMatchObject({ title, lines: rows });
   }
