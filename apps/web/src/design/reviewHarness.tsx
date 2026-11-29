@@ -22,7 +22,7 @@ import {
 import { StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 
-import { colleagueMateReadOnly } from "~/components/ChatView.logic";
+import { conversationReadOnly } from "~/components/ChatView.logic";
 import { Row as KitRow } from "~/components/ui/row";
 import { Button } from "~/components/ui/button";
 import { MateFace } from "~/components/zerops/primitives";
@@ -279,6 +279,12 @@ function Harness() {
   const scenario = fixture ?? pillStandingStates[ONLY_STATE];
   if (scenario === undefined) return <ProjectReviews />;
   const { mateName, ownerName, rows, strip } = standingFixture(scenario);
+  const readAlong = conversationReadOnly({
+    mateName,
+    owner: ownerName === undefined ? undefined : { isViewer: false, called: ownerName },
+    readOnly: true,
+    reason: undefined,
+  });
   const inventory = mateWorkRows(fixture?.work, scenario.changes, fixture?.linked ?? true);
   return (
     <TooltipProvider>
@@ -305,14 +311,14 @@ function Harness() {
             )}
           />
         </div>
-        {ONLY_STATE === "P-colleague" && strip !== undefined ? (
+        {ONLY_STATE === "P-colleague" && strip !== undefined && readAlong !== null ? (
           <div className="w-full max-w-3xl rounded-card border border-rule">
             <ZeropsReadOnlyConversationFooter
               change={<ZeropsNextStepStrip onOpen={() => {}} strip={strip} tint="olive" />}
               environmentId={EnvironmentId.make("environment-wren")}
               pendingApprovals={[]}
               pendingUserInputs={[]}
-              readOnly={colleagueMateReadOnly({ mateName, ownerName })}
+              readOnly={readAlong}
             />
           </div>
         ) : null}

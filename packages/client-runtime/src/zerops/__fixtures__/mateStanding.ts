@@ -80,7 +80,8 @@ interface Scenario {
   readonly messages?: Parameters<typeof mateStandingStrip>[2];
   readonly mateName?: string;
   readonly viewerUserId?: string;
-  readonly ownerUserId?: string;
+  /** Who owns the Mate: Dana unless named; null for an automated Mate, which no person owns. */
+  readonly ownerUserId?: string | null;
   readonly related?: ReadonlyArray<MateFlowChange>;
 }
 
@@ -94,8 +95,8 @@ const fixturePeople: Readonly<Record<string, string>> = {
 export function standingFixture(scenario: Scenario) {
   const mateName = scenario.mateName ?? "Wren";
   const userId = scenario.viewerUserId ?? "dana";
-  const ownerId = scenario.ownerUserId ?? "dana";
-  const ownerName = fixturePeople[ownerId] ?? ownerId;
+  const ownerId = scenario.ownerUserId === undefined ? "dana" : scenario.ownerUserId;
+  const ownerName = ownerId === null ? undefined : (fixturePeople[ownerId] ?? ownerId);
   const rows = mateStandingRows(scenario.changes, {
     mateName,
     userId,
@@ -218,6 +219,7 @@ export const composerStandingStates: Readonly<Record<string, Scenario>> = {
       "ada",
     ),
     mateName: "Pax",
+    ownerUserId: null,
   },
   "S-mergeable-github": one(
     "Ready to merge on GitHub",

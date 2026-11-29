@@ -517,7 +517,7 @@ import {
   resolveComposerProviderSelection,
   resolveDraftHeroState,
   helpersSessionLive,
-  colleagueMateReadOnly,
+  conversationReadOnly,
   composerOpenFocus,
   conversationContentPending,
   localThreadErrorStanding,
@@ -2437,18 +2437,12 @@ function ConversationView(props: ChatViewProps) {
           ? undefined
           : { mine: admissionOwner.isViewer },
   });
-  const colleagueReadOnly =
-    admissionOwner?.isViewer === false
-      ? colleagueMateReadOnly({
-          mateName: admissionMate.kind === "mate" ? admissionMate.mate.name : "This Mate",
-          ownerName: admissionOwner.called,
-        })
-      : admission.readOnly
-        ? {
-            notice: admission.sendBlockReason ?? MATE_READ_ACCESS_LINE,
-            waitingLabel: "Waiting for a project operator",
-          }
-        : null;
+  const colleagueReadOnly = conversationReadOnly({
+    mateName: admissionMate.kind === "mate" ? admissionMate.mate.name : "This Mate",
+    owner: admissionOwner,
+    readOnly: admission.readOnly,
+    reason: admission.sendBlockReason,
+  });
   const readAlongRoom = nextReadAlongRoom(readAlongRoomState, {
     threadKey: routeThreadKey,
     turnId: activeLatestTurn?.turnId ?? null,

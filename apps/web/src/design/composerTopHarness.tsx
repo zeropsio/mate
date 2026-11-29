@@ -28,10 +28,7 @@ import { ApprovalRequestId, EnvironmentId } from "@t3tools/contracts";
 import { type ReactNode, StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 
-import {
-  colleagueMateReadOnly,
-  type ZeropsConversationReadOnly,
-} from "~/components/ChatView.logic";
+import { conversationReadOnly, type ZeropsConversationReadOnly } from "~/components/ChatView.logic";
 import { ComposerPendingApprovalActions } from "~/components/chat/ComposerPendingApprovalActions";
 import { ComposerPendingApprovalPanel } from "~/components/chat/ComposerPendingApprovalPanel";
 import {
@@ -268,10 +265,16 @@ function Harness() {
       : composerStandingStates[ONLY_STATE];
   if (scenario !== undefined) {
     const { mateName, ownerName, rows, strip } = standingFixture(scenario);
+    // The reader is not its owner: they read along as the product's footer has them.
     const readOnly =
       scenario.viewerUserId === undefined
         ? undefined
-        : colleagueMateReadOnly({ mateName, ownerName });
+        : (conversationReadOnly({
+            mateName,
+            owner: ownerName === undefined ? undefined : { isViewer: false, called: ownerName },
+            readOnly: true,
+            reason: undefined,
+          }) ?? undefined);
     const shown = twoBranches
       ? mateStandingStrip(
           mateWorkStandingRows(

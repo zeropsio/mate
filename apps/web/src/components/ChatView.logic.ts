@@ -1,4 +1,5 @@
 import { isTransportConnectionErrorMessage } from "@t3tools/client-runtime/errors";
+import { MATE_READ_ACCESS_LINE } from "@t3tools/client-runtime/zerops/mateAccess";
 import type { SentAsk } from "@t3tools/client-runtime/data";
 import { isSlashCommand } from "@t3tools/shared/userAsk";
 import { onAccountLifetimeClose } from "../zerops/accountLifetime";
@@ -417,17 +418,30 @@ export interface ZeropsConversationReadOnly {
 }
 
 /**
- * A colleague's Mate's conversation, read along (`agentAdmission`'s `owner`): whose it is, by the
- * name HQ gives its owner, and whom what it asks waits on.
+ * What stands where the composer would, in a conversation the person reads along: on a
+ * colleague's Mate (`agentAdmission`'s `owner`), whose it is by the name HQ gives its owner and
+ * whom what it asks waits on; else, where admission leaves it read-only, admission's reason, with
+ * what it asks waiting on a project operator. Null: the person may write in it.
  */
-export function colleagueMateReadOnly(input: {
+export function conversationReadOnly(input: {
   readonly mateName: string;
-  readonly ownerName: string;
-}): ZeropsConversationReadOnly {
-  return {
-    notice: `${input.mateName} is ${input.ownerName}'s Mate — you can read along.`,
-    waitingLabel: `Waiting for ${input.ownerName}`,
-  };
+  readonly owner: { readonly isViewer: boolean; readonly called: string } | undefined;
+  readonly readOnly: boolean;
+  readonly reason: string | null | undefined;
+}): ZeropsConversationReadOnly | null {
+  const { owner } = input;
+  if (owner?.isViewer === false) {
+    return {
+      notice: `${input.mateName} is ${owner.called}'s Mate — you can read along.`,
+      waitingLabel: `Waiting for ${owner.called}`,
+    };
+  }
+  return input.readOnly
+    ? {
+        notice: input.reason ?? MATE_READ_ACCESS_LINE,
+        waitingLabel: "Waiting for a project operator",
+      }
+    : null;
 }
 
 /**
