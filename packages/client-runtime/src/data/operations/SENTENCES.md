@@ -1,4 +1,4 @@
-next: OP124
+next: OP131
 
 - OP67 — A birth deletion sends its own id, follows its HQ navigation outcome and presents an unconfirmed-setup warning once before acknowledging it, staying ended afterward; breaks: an accepted start is mistaken for completion, another deletion is followed, the warning repeats, or an acknowledged deletion reopens
 - OP1 — A second retry press while its answer is pending sends no second write
@@ -93,10 +93,10 @@ next: OP124
 - OP121 — A change press refused with recipient_cannot_merge reaches its caller with that code and is never replayed
 - OP122 — A protocol 1 Core receives no version press; breaks: a pinned Merge is sent to an incompatible endpoint
 - OP123 — A 503 leaves a change press unsent and retryable under the same id; breaks: HQ's outage shows a completed press or a lost outcome
-- OP+50 — Accept and merge sends the merge wish with the reviewed revision under the same request id on retry; breaks: the press only accepts
-- OP+51 — Not now pins the version the person reviewed under the same request id on retry; breaks: it stops a different automatic merge
-- OP+52 — Let it try again resumes the rule with the original request id on retry; breaks: the press stops a merge or resumes the rule twice
-- OP+53 — Cancelling a lower mode sends nothing and confirming sends its value; breaks: a cancelled press stops waiting merges
-- OP+54 — The switch PUT repeats only its value after a lost answer and returns HQ's answer; breaks: retry turns automatic steps back on
-- OP+55 — Showing the same hint while navigation still says it is unseen sends a single value PUT; breaks: rendering a ready draft repeats the write
-- OP+56 — A mode refusal retains HQ's reason and retry sends nothing; breaks: the rejected choice can be sent again without a new press
+- OP124 — Accept and merge sends the merge wish with the reviewed revision under the same request id on retry; breaks: the press only accepts
+- OP125 — Not now pins the version the person reviewed under the same request id on retry; breaks: it stops a different automatic merge
+- OP126 — Let it try again resumes the rule with the original request id on retry; breaks: the press stops a merge or resumes the rule twice
+- OP127 — Cancelling a lower mode sends nothing and confirming sends its value; breaks: a cancelled press stops waiting merges
+- OP128 — The switch PUT repeats only its value after a lost answer and returns HQ's answer; breaks: retry turns automatic steps back on
+- OP129 — Showing the same hint while navigation still says it is unseen sends a single value PUT; breaks: rendering a ready draft repeats the write
+- OP130 — A mode refusal retains HQ's reason and retry sends nothing; breaks: the rejected choice can be sent again without a new press

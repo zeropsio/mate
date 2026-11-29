@@ -190,7 +190,7 @@ it("ZV244: A change brought over before the Preview is waiting for its author an
 });
 
 // witness: packages/client-runtime/src/zerops/standingTable.ts | noteKey: note → noteKey: undefined
-it("ZV+43: An acceptance that will merge and the versions accepted or merged by rule keep HQ's notes alongside their standings", () => {
+it("ZV278: An acceptance that will merge and the versions accepted or merged by rule keep HQ's notes alongside their standings", () => {
   expect(standingRow(standingLiterals.acceptingThenMerges)?.noteKey).toBe("then-merges");
   expect(standingRow(standingLiterals.mergeableWithRule)?.noteKey).toBe("accepted-by-rule");
   expect(standingRow(standingLiterals.mergedByRule)?.noteKey).toBe("merged-by-rule");
@@ -198,7 +198,7 @@ it("ZV+43: An acceptance that will merge and the versions accepted or merged by 
 });
 
 // witness: packages/client-runtime/src/zerops/standingTable.ts | : "not-merged"; → : "not-merged-refused";
-it("ZV+44: An unrecognized reason keeps the not-merged row and only HQ's presses", () => {
+it("ZV279: An unrecognized reason keeps the not-merged row and only HQ's presses", () => {
   expect(standingRow(standingLiterals.notMergedUnknown)).toEqual({
     phraseKey: "not-merged",
     tone: "asks",

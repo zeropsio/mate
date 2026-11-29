@@ -89,13 +89,23 @@ it("MN183: Chat places each reader-visible Acceptance, Merge and Drop once in fa
     closedAt: "2026-01-15T08:30:00.000Z",
   } satisfies HqChange;
   const otherThread = { ...N.closedOnGitHub, number: 3 };
+  const mergedAsPartOf = {
+    ...record,
+    ...L.mergedAsPartOf,
+    number: 4,
+    closedAt: "2026-01-15T08:24:00.000Z",
+  } satisfies HqChange;
   const { merge: _merge, ...merged } = N.merged;
-  const notices = changeNoticeRows([merged, dropped, otherThread, merged], "mate", "dana");
+  const notices = changeNoticeRows(
+    [merged, dropped, otherThread, merged, mergedAsPartOf],
+    "mate",
+    "dana",
+  );
   const placed = conversationChangeNotices(
     notices,
     [{ text: "", createdAt: record.openedAt }],
     undefined,
-    new Set(["web#1", "web#2"]),
+    new Set(["web#1", "web#2", "web#4"]),
   );
   const rows = deriveMessagesTimelineRows({
     timelineEntries: deriveTimelineEntries([], [], [], [], [], placed),
@@ -106,7 +116,7 @@ it("MN183: Chat places each reader-visible Acceptance, Merge and Drop once in fa
     rows.flatMap((row) =>
       row.kind === "event" && row.event.type === "change-notice" ? [row.event.event.phraseKey] : [],
     ),
-  ).toEqual(["accepted", "merged-in-mate", "dropped-in-mate"]);
+  ).toEqual(["accepted", "merged-in-mate", "merged-as-part-of", "dropped-in-mate"]);
   expect(
     conversationChangeNotices(
       notices,

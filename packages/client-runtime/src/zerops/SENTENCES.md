@@ -1,4 +1,4 @@
-next: ZV248
+next: ZV288
 
 - ZV1 — An agent's login is the viewer's only when the person on record as signing it in is the viewer; anybody else's sign-in makes it somebody else's
 - ZV2 — A login with no sign-in on record, or read by a viewer nobody can name, is nobody's to run and never said to be somebody else's
@@ -185,43 +185,43 @@ next: ZV248
 - ZV245 — A Draft names the person who can Accept it or who stopped it for each reader; breaks: a colleague is told they stopped the author's Draft
 - ZV246 — A successful draft open settles earlier open refusals for that branch and target in its turn; breaks: a ready draft is shown as failed
 - ZV247 — A failed Draft's strip names its Mate when the chat holds a notice for that build; breaks: the author misses a delivered notice or sees a retry credited with an earlier build's notice
-- ZV+13 — Preview build steps follow HQ's part order and the build, deploy, health order within each part.
-- ZV+14 — A Preview build marks its first failed step and shows no later step as done.
-- ZV+15 — A Mate without run-version offers no version presses.
-- ZV+16 — A draft or an Accepted version with no recorded built tree has no run-version presses.
-- ZV+17 — Only the owner can start an accepted version.
-- ZV+18 — An active version is visible to both readers and only the owner can stop it.
-- ZV+19 — Two repository-local version numbers match a run only with the same built tree.
-- ZV+20 — Only a checked confirmation can submit the person's press.
-- ZV+21 — The start receipt names the run and its snapshot makes it running.
-- ZV+22 — After a lost response the dialog follows only a newly published run for that press.
-- ZV+23 — The published failure ends a start with the source reason.
-- ZV+24 — A previously observed run leaving the snapshot closes its starting dialog.
-- ZV+25 — A running dialog closes when its run stops or leaves the snapshot.
-- ZV+26 — A completed stop closes only the dialog of that run.
-- ZV+27 — An existing run must be named in the next confirmation.
-- ZV+28 — A full pool names the holders zcp supplied.
-- ZV+29 — A missing built tree fails the exact version without offering the current head.
-- ZV+30 — A command that could not be sent can be tried again.
-- ZV+31 — Only a visible confirmation takes the check answer.
-- ZV+32 — In a full pool only this owner's running version has Stop it.
-- ZV+33 — The current data and vault line is always offered first.
-- ZV+34 — Later versions warn only when the project keeps data.
-- ZV+35 — Services warn separately when changed, newly present or gone.
-- ZV+36 — The vault warns only with differing digests and a count and emits no names.
-- ZV+37 — Dependencies warn only when zcp reports a changed lockfile.
-- ZV+38 — The settings list all four HQ choices in order and mark the one HQ holds, so an available choice is not mistaken for the saved one
-- ZV+39 — A reader outside the merge limit is offered HQ's two remaining modes, with the merge limit reason on the other two
-- ZV+40 — When HQ withholds automatic steps the three withheld modes carry its reason and the person who set Off, and Step by step stays chosen
-- ZV+41 — The switch is changeable only when HQ offers it to this reader
-- ZV+42 — Lowering is offered only when a choice takes Merge from the rule and this reader has merges waiting
-- ZV+43 — An acceptance that will merge and the versions accepted or merged by rule keep HQ's notes alongside their standings
-- ZV+44 — An unrecognized reason keeps the not-merged row and only HQ's presses
-- ZV+45 — Change notices retain the shared Acceptance and attribute a landing from the Merge receipt; breaks: the chat credits someone else's Merge to this reader.
-- ZV+46 — A replay keeps the same notice keys after more facts arrive; breaks: the chat says the same Acceptance or Merge again on reconnect.
-- ZV+47 — A conversation can only show notices from its own reader-visible HQ changes; breaks: another Mate's change or a change the reader no longer sees appears in the chat.
-- ZV+48 — A named ask appears only to its author and recipient with the other person identified; breaks: another eligible merger is told to merge work that waits on somebody else.
-- ZV+49 — A later Acceptance, a replaced ask and a second refused Merge each introduce one fact key; breaks: another action on the same change is swallowed or a replay makes another row.
-- ZV+50 — An explicit automatic Acceptance or Merge uses its rule phrase on the same fact key as a person's action; breaks: one action appears with two wordings or loses its rule attribution on replay.
-- ZV+51 — Each refused Merge reaches the readers HQ names with a reason key when known; breaks: the wrong merger sees a refusal or a future reason loses the notice.
-- ZV+52 — A pull request opens one author notice and updates only for a published Accepted version; breaks: the chat claims GitHub has code that was accepted on the Preview but is still sending.
+- ZV248 — Preview build steps follow HQ's part order and the build, deploy, health order within each part.
+- ZV249 — A Preview build marks its first failed step and shows no later step as done.
+- ZV250 — A Mate without run-version offers no version presses.
+- ZV251 — A draft or an Accepted version with no recorded built tree has no run-version presses.
+- ZV252 — Only the owner can start an accepted version.
+- ZV253 — An active version is visible to both readers and only the owner can stop it.
+- ZV254 — Two repository-local version numbers match a run only with the same built tree.
+- ZV255 — Only a checked confirmation can submit the person's press.
+- ZV256 — The start receipt names the run and its snapshot makes it running.
+- ZV257 — After a lost response the dialog follows only a newly published run for that press.
+- ZV258 — The published failure ends a start with the source reason.
+- ZV259 — A previously observed run leaving the snapshot closes its starting dialog.
+- ZV260 — A running dialog closes when its run stops or leaves the snapshot.
+- ZV261 — A completed stop closes only the dialog of that run.
+- ZV262 — An existing run must be named in the next confirmation.
+- ZV263 — A full pool names the holders zcp supplied.
+- ZV264 — A missing built tree fails the exact version without offering the current head.
+- ZV265 — A command that could not be sent can be tried again.
+- ZV266 — Only a visible confirmation takes the check answer.
+- ZV267 — In a full pool only this owner's running version has Stop it.
+- ZV268 — The current data and vault line is always offered first.
+- ZV269 — Later versions warn only when the project keeps data.
+- ZV270 — Services warn separately when changed, newly present or gone.
+- ZV271 — The vault warns only with differing digests and a count and emits no names.
+- ZV272 — Dependencies warn only when zcp reports a changed lockfile.
+- ZV273 — The settings list all four HQ choices in order and mark the one HQ holds, so an available choice is not mistaken for the saved one
+- ZV274 — A reader outside the merge limit is offered HQ's two remaining modes, with the merge limit reason on the other two
+- ZV275 — When HQ withholds automatic steps the three withheld modes carry its reason and the person who set Off, and Step by step stays chosen
+- ZV276 — The switch is changeable only when HQ offers it to this reader
+- ZV277 — Lowering is offered only when a choice takes Merge from the rule and this reader has merges waiting
+- ZV278 — An acceptance that will merge and the versions accepted or merged by rule keep HQ's notes alongside their standings
+- ZV279 — An unrecognized reason keeps the not-merged row and only HQ's presses
+- ZV280 — Every reader sees Acceptance, Merge and GitHub close facts for an admitted change; breaks: a teammate misses a landing or the chat credits someone else's Merge to them.
+- ZV281 — A replay keeps the same notice keys after more facts arrive; breaks: the chat says the same Acceptance or Merge again on reconnect.
+- ZV282 — A conversation can only show notices from its own reader-visible HQ changes; breaks: another Mate's change or a change the reader no longer sees appears in the chat.
+- ZV283 — A named ask has one shared key and wording for its author, its recipient and other readers; breaks: a teammate misses an ask or is told to merge work assigned to someone else.
+- ZV284 — A later Acceptance, a replaced ask and a second refused Merge each introduce one fact key; breaks: another action on the same change is swallowed or a replay makes another row.
+- ZV285 — An automatic Acceptance or Merge uses a rule phrase on the same key for each reader; breaks: a replay repeats the action or loses its rule attribution.
+- ZV286 — A refused automatic Merge has a shared key and reason while HQ names who it waits on; breaks: another eligible merger is addressed or an unknown reason loses the notice.
+- ZV287 — Every reader sees a pull request open and update for published Accepted versions; breaks: the chat claims GitHub has code that was accepted on the Preview but is still sending.

@@ -127,7 +127,7 @@ const fixtureCli = (capabilities: ReadonlyArray<string> | undefined, answers: Zc
 
 // witness: apps/server/src/zerops/zeropsMateUpdateParse.ts | status?.capabilities?.includes("run-version") === true; → status?.capabilities !== undefined;
 it.effect(
-  "VR+1: The descriptor offers version runs only when zcp lists their capability, and a Mate on an older zcp refuses all three operations before sending a lease command",
+  "VR1: The descriptor offers version runs only when zcp lists their capability, and a Mate on an older zcp refuses all three operations before sending a lease command",
   () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
@@ -186,7 +186,7 @@ it.effect(
 
 // witness: apps/server/src/zerops/ZeropsCli.ts | ...(input.replace === undefined ? [] : ["--replace", input.replace]), → ...(input.replace === undefined ? [] : ["--replace", input.request]),
 it.effect(
-  "VR+2: The Mate keeps zcp's refusal naming the active run, and forwards a replacement with the same accepted tree, person, origin and request that the start named",
+  "VR2: The Mate keeps zcp's refusal naming the active run, and forwards a replacement with the same accepted tree, person, origin and request that the start named",
   () =>
     Effect.gen(function* () {
       const args = [
@@ -235,7 +235,7 @@ it.effect(
 
 // witness: apps/server/src/zerops/engineAdapters.ts | if (!runs?.some((run) => run.origin === origin)) return "no-run" as const; → if (!runs?.some((run) => run.id === origin)) return "no-run" as const;
 it.effect(
-  "VR+3: Archiving a conversation asks once to stop its own accepted-version run by origin, with no zcp stop for a conversation whose origin the status file does not name",
+  "VR3: Archiving a conversation asks once to stop its own accepted-version run by origin, with no zcp stop for a conversation whose origin the status file does not name",
   () =>
     Effect.gen(function* () {
       const cli = yield* fixtureCli(
@@ -278,7 +278,7 @@ it.effect(
 
 // witness: apps/server/src/auth/RpcAuthorization.ts | [WS_METHODS.zeropsRunVersionCheck]: AuthExecOperateScope, → [WS_METHODS.zeropsRunVersionCheck]: AuthOrchestrationReadScope,
 it.effect(
-  "VR+4: A colleague reading along, even a project admin with the same session scopes, is refused all three version run operations before the handler",
+  "VR4: A colleague reading along, even a project admin with the same session scopes, is refused all three version run operations before the handler",
   () =>
     Effect.gen(function* () {
       const authorize = yield* RpcScopeAuthorization;
@@ -329,7 +329,7 @@ it.effect(
 
 // witness: apps/server/src/zerops/ZeropsLifecycle.ts | return runs === undefined ? latest : { ...latest, runs }; → return runs === undefined ? latest : { ...latest, runs: runs.filter((run) => run.state === "running") };
 it.effect(
-  "VR+5: The Mate copies feed forwards every run zcp lists, including a starting run, and sends an empty list when zcp removes them without changing the working copies",
+  "VR5: The Mate copies feed forwards every run zcp lists, including a starting run, and sends an empty list when zcp removes them without changing the working copies",
   () =>
     Effect.gen(function* () {
       const starting = {

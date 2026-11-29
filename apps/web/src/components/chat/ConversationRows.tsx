@@ -476,10 +476,13 @@ const mergeEndWords = {
 const changeNoticeIcons = {
   accepted: CheckIcon,
   "version-accepted": CheckIcon,
+  "accepted-by-your-setting": CheckIcon,
   "accepted-by-rule": CheckIcon,
   "asked-by-you": SendIcon,
   "asks-you": SendIcon,
+  "asked-by-person": SendIcon,
   "pr-opened": GitPullRequestIcon,
+  "pr-updated-for-author": GitPullRequestIcon,
   "pr-updated": GitPullRequestIcon,
   "merged-by-you": GitMergeIcon,
   "merged-by-rule": GitMergeIcon,
@@ -489,7 +492,9 @@ const changeNoticeIcons = {
   "merged-as-part-of": GitMergeIcon,
   "dropped-in-mate": XIcon,
   "closed-on-github": XIcon,
+  "your-change-closed-on-github": XIcon,
   "not-merged": XIcon,
+  "automatic-merge-ended": XIcon,
 } satisfies Record<ChangeNoticeRow["phraseKey"], typeof CheckIcon>;
 
 export function ChangeNoticeWords({
@@ -524,24 +529,39 @@ export function ChangeNoticeWords({
     }
     case "version-accepted":
       return `${title} on the Preview has the new version`;
-    case "accepted-by-rule":
+    case "accepted-by-your-setting":
       return `Accepted by your setting · ${title}`;
+    case "accepted-by-rule":
+      return `Accepted by rule · ${title}`;
     case "asked-by-you":
       return (
         <>
-          You asked <NoticePerson userId={notice.personId} fallback="someone" /> to merge {title}
+          You asked <NoticePerson userId={notice.recipientId} fallback="someone" /> to merge {title}
         </>
       );
     case "asks-you":
+    case "asked-by-person": {
+      const asker =
+        notice.authorId === null ? "Someone" : <NoticePerson userId={notice.authorId} />;
       return (
         <>
-          <NoticePerson userId={notice.personId} /> asks you to merge {title}
+          {asker}{" "}
+          {notice.phraseKey === "asks-you" ? (
+            <>asks you to merge {title}</>
+          ) : (
+            <>
+              asked <NoticePerson userId={notice.recipientId} fallback="someone" /> to merge {title}
+            </>
+          )}
         </>
       );
+    }
     case "pr-opened":
       return `PR #${notice.pullNumber} on GitHub opened for ${title}`;
-    case "pr-updated":
+    case "pr-updated-for-author":
       return `PR #${notice.pullNumber} on GitHub has the version you accepted`;
+    case "pr-updated":
+      return `PR #${notice.pullNumber} on GitHub has the new version of ${title}`;
     case "merged-by-you":
       return `Merged ${title}`;
     case "merged-by-rule":
@@ -560,10 +580,31 @@ export function ChangeNoticeWords({
       return `${title} merged as part of another change`;
     case "dropped-in-mate":
       return `${title} dropped`;
+    case "your-change-closed-on-github":
+      return `${title} was closed on GitHub · your work stays in ${mateName}'s code`;
     case "closed-on-github":
-      return `${title} was closed on GitHub${notice.keepsWork ? ` · your work stays in ${mateName}'s code` : ""}`;
+      return (
+        <>
+          {title} was closed on GitHub ·{" "}
+          {notice.authorId === null ? (
+            "the work"
+          ) : (
+            <>
+              <NoticePerson userId={notice.authorId} fallback="someone" />
+              {"'s work"}
+            </>
+          )}
+          {` stays in ${mateName}'s code`}
+        </>
+      );
     case "not-merged":
-      return `${title} was not merged${notice.reasonKey === undefined ? "" : ` · ${mergeEndWords[notice.reasonKey]}`}`;
+    case "automatic-merge-ended": {
+      const result =
+        notice.phraseKey === "not-merged"
+          ? `${title} was not merged`
+          : `Automatic merge ended for ${title}`;
+      return `${result}${notice.reasonKey === undefined ? "" : ` · ${mergeEndWords[notice.reasonKey]}`}`;
+    }
   }
 }
 
@@ -586,7 +627,11 @@ export function EventLine({
       const phrase = event.event.phraseKey;
       const Icon = changeNoticeIcons[phrase];
       const recordedAt =
-        phrase === "pr-opened" || phrase === "pr-updated" || phrase === "not-merged"
+        phrase === "pr-opened" ||
+        phrase === "pr-updated" ||
+        phrase === "pr-updated-for-author" ||
+        phrase === "not-merged" ||
+        phrase === "automatic-merge-ended"
           ? undefined
           : at;
       return (

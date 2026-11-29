@@ -42,7 +42,7 @@ function modesSetup(respond: () => Response) {
 
 // witness: packages/client-runtime/src/data/operations/hqModes.ts | || answer === "cancel" || (row.lowering && answer !== "confirm") → || (row.lowering && answer === undefined)
 it.effect(
-  "OP+53: Cancelling a lower mode sends nothing and confirming sends its value; breaks: a cancelled press stops waiting merges",
+  "OP127: Cancelling a lower mode sends nothing and confirming sends its value; breaks: a cancelled press stops waiting merges",
   () =>
     Effect.gen(function* () {
       const { draftMode } = draftModeLiterals.all;
@@ -71,7 +71,7 @@ it.effect(
 
 // witness: packages/client-runtime/src/zerops/hq/client.ts | putAppMode(appId, "automatic-steps", { value }) → putAppMode(appId, "automatic-steps", { value: "allowed" })
 it.effect(
-  "OP+54: The switch PUT repeats only its value after a lost answer and returns HQ's answer; breaks: retry turns automatic steps back on",
+  "OP128: The switch PUT repeats only its value after a lost answer and returns HQ's answer; breaks: retry turns automatic steps back on",
   () =>
     Effect.gen(function* () {
       const { automaticSteps } = draftModeLiterals.off;
@@ -97,7 +97,7 @@ it.effect(
 
 // witness: packages/client-runtime/src/data/operations/hqModes.ts | requestId: `draft-mode-hint/${encodeURIComponent(target.orgId)}/${encodeURIComponent(target.appId)}`, → requestId: undefined,
 it.effect(
-  "OP+55: Showing the same hint while navigation still says it is unseen sends a single value PUT; breaks: rendering a ready draft repeats the write",
+  "OP129: Showing the same hint while navigation still says it is unseen sends a single value PUT; breaks: rendering a ready draft repeats the write",
   () =>
     Effect.gen(function* () {
       const { operations, writes } = modesSetup(() => new Response(null, { status: 204 }));
@@ -113,7 +113,7 @@ it.effect(
 
 // witness: packages/client-runtime/src/data/operations/executors/hq.ts | catch: (failure) => faultOf(failure, true), → catch: (failure) => faultOf(failure),
 it.effect(
-  "OP+56: A mode refusal retains HQ's reason and retry sends nothing; breaks: the rejected choice can be sent again without a new press",
+  "OP130: A mode refusal retains HQ's reason and retry sends nothing; breaks: the rejected choice can be sent again without a new press",
   () =>
     Effect.gen(function* () {
       const { operations, writes, store } = modesSetup(() =>

@@ -446,19 +446,19 @@ it.effect(
 
 // witness: packages/client-runtime/src/data/operations/executors/hq.ts | wish: intent.wish, → wish: "change",
 it.effect(
-  "OP+50: Accept and merge sends the merge wish with the reviewed revision under the same request id on retry; breaks: the press only accepts",
+  "OP124: Accept and merge sends the merge wish with the reviewed revision under the same request id on retry; breaks: the press only accepts",
   () => exercisePress("acceptAndMerge"),
 );
 
 // witness: packages/client-runtime/src/data/operations/executors/hq.ts | api.stopAutomaticMerge(link, { requestId, expectedVersion: intent.expectedVersion }) → api.stopAutomaticMerge(link, { requestId, expectedVersion: intent.expectedVersion + 1 })
 it.effect(
-  "OP+51: Not now pins the version the person reviewed under the same request id on retry; breaks: it stops a different automatic merge",
+  "OP125: Not now pins the version the person reviewed under the same request id on retry; breaks: it stops a different automatic merge",
   () => exercisePress("notNow"),
 );
 
 // witness: packages/client-runtime/src/zerops/hq/client.ts | changePress(link, "try-again", request, () => Promise.resolve()) → changePress(link, "not-now", request, () => Promise.resolve())
 it.effect(
-  "OP+52: Let it try again resumes the rule with the original request id on retry; breaks: the press stops a merge or resumes the rule twice",
+  "OP126: Let it try again resumes the rule with the original request id on retry; breaks: the press stops a merge or resumes the rule twice",
   () => exercisePress("tryAgain"),
 );
 

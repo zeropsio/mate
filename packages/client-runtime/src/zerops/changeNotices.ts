@@ -20,12 +20,16 @@ const mergeEndReasonKeys: ReadonlyMap<string, MergeEndReason> = new Map(
 
 type NoticePhrase =
   | { readonly phraseKey: "accepted"; readonly mergeHint?: MergeHint | undefined }
-  | { readonly phraseKey: "version-accepted" | "accepted-by-rule" }
+  | { readonly phraseKey: "version-accepted" | "accepted-by-your-setting" | "accepted-by-rule" }
   | {
-      readonly phraseKey: "asked-by-you" | "asks-you" | "merged-by-person";
-      readonly personId: string;
+      readonly phraseKey: "asked-by-you" | "asks-you" | "asked-by-person";
+      readonly authorId: string | null;
+      readonly recipientId: string;
     }
-  | { readonly phraseKey: "pr-opened" | "pr-updated"; readonly pullNumber: number }
+  | {
+      readonly phraseKey: "pr-opened" | "pr-updated-for-author" | "pr-updated";
+      readonly pullNumber: number;
+    }
   | {
       readonly phraseKey:
         | "merged-by-you"
@@ -35,8 +39,13 @@ type NoticePhrase =
         | "merged-as-part-of"
         | "dropped-in-mate";
     }
-  | { readonly phraseKey: "closed-on-github"; readonly keepsWork: boolean }
-  | { readonly phraseKey: "not-merged"; readonly reasonKey?: MergeEndReason | undefined };
+  | { readonly phraseKey: "merged-by-person"; readonly personId: string }
+  | { readonly phraseKey: "closed-on-github"; readonly authorId: string | null }
+  | { readonly phraseKey: "your-change-closed-on-github" }
+  | {
+      readonly phraseKey: "not-merged" | "automatic-merge-ended";
+      readonly reasonKey?: MergeEndReason | undefined;
+    };
 
 export type ChangeNoticeRow = NoticePhrase & {
   readonly key: string;
@@ -69,13 +78,19 @@ export function changeNoticeRows(
 
     const changeRef = { appId, repo, number };
     const prefix = `${appId}:${repo}#${number}`;
-    const author = change.authorUserId === readerId;
+    const authorId = change.authorUserId ?? null;
+    const author = authorId === readerId;
     const accepted = standing.change;
     const put = (fact: string, at: string, phrase: NoticePhrase, factTitle = title) => {
       const key = `${prefix}:${fact}`;
       // A replay without the rule note cannot replace explicit evidence of who acted.
       const previous = rows.get(key)?.phraseKey;
-      if (previous === "accepted-by-rule" || previous === "merged-by-rule") return;
+      if (
+        previous === "accepted-by-your-setting" ||
+        previous === "accepted-by-rule" ||
+        previous === "merged-by-rule"
+      )
+        return;
       if (previous !== undefined && phrase.phraseKey === "merged-in-mate") return;
       rows.set(key, { ...phrase, key, at, changeRef: { ...changeRef, title: factTitle } });
     };
@@ -85,63 +100,65 @@ export function changeNoticeRows(
       const current = acceptedVersion?.number === version.number;
       let phrase: NoticePhrase = { phraseKey: "version-accepted" };
       if (
-        author &&
         current &&
         accepted?.kind === "mergeable" &&
         accepted.notes?.includes("accepted by rule")
       ) {
-        phrase = { phraseKey: "accepted-by-rule" };
+        phrase = { phraseKey: author ? "accepted-by-your-setting" : "accepted-by-rule" };
       } else if (version.number === 1) {
         phrase = { phraseKey: "accepted", mergeHint: current ? mergeHintFor(change) : undefined };
       }
       put(`accepted:${version.number}`, version.acceptedAt, phrase, version.title);
     }
 
-    if (author) {
-      if (pullRequest) {
-        // HQ gives the PR identity and the Acceptance time, but no PR event time.
-        const first = versions.find((version) => version.number === 1) ?? acceptedVersion;
-        if (first) {
-          put(
-            `pr:${pullRequest.number}:opened`,
-            first.acceptedAt,
-            { phraseKey: "pr-opened", pullNumber: pullRequest.number },
-            first.title,
-          );
-        }
-        // An open GitHub route reports sending until the accepted head is in step.
-        const inStep =
-          pullRequest.state === "open" &&
-          change.state === "open" &&
-          change.mergeRoute?.via === "github" &&
-          change.mergeRoute.awaits === undefined &&
-          accepted !== null &&
-          accepted.kind !== "sending";
-        const mergedThatVersion =
-          merge?.state === "merged" &&
-          merge.via === "github" &&
-          merge.version === acceptedVersion?.number;
-        if (acceptedVersion && acceptedVersion.number > 1 && (inStep || mergedThatVersion)) {
-          put(
-            `pr:${pullRequest.number}:updated:${acceptedVersion.number}`,
-            acceptedVersion.acceptedAt,
-            { phraseKey: "pr-updated", pullNumber: pullRequest.number },
-            acceptedVersion.title,
-          );
-        }
+    if (pullRequest) {
+      // HQ gives the PR identity and the Acceptance time, but no PR event time.
+      const first = versions.find((version) => version.number === 1) ?? acceptedVersion;
+      if (first) {
+        put(
+          `pr:${pullRequest.number}:opened`,
+          first.acceptedAt,
+          { phraseKey: "pr-opened", pullNumber: pullRequest.number },
+          first.title,
+        );
+      }
+      // An open GitHub route reports sending until the accepted head is in step.
+      const inStep =
+        pullRequest.state === "open" &&
+        change.state === "open" &&
+        change.mergeRoute?.via === "github" &&
+        change.mergeRoute.awaits === undefined &&
+        accepted !== null &&
+        accepted.kind !== "sending";
+      const mergedThatVersion =
+        merge?.state === "merged" &&
+        merge.via === "github" &&
+        merge.version === acceptedVersion?.number;
+      if (acceptedVersion && acceptedVersion.number > 1 && (inStep || mergedThatVersion)) {
+        put(
+          `pr:${pullRequest.number}:updated:${acceptedVersion.number}`,
+          acceptedVersion.acceptedAt,
+          {
+            phraseKey: author ? "pr-updated-for-author" : "pr-updated",
+            pullNumber: pullRequest.number,
+          },
+          acceptedVersion.title,
+        );
       }
     }
 
-    if (asked && (author || asked.userId === readerId)) {
-      const personId = author ? asked.userId : change.authorUserId;
-      if (personId != null) {
-        put(
-          `ask:${asked.at}`,
-          asked.at,
-          { phraseKey: author ? "asked-by-you" : "asks-you", personId },
-          acceptedVersion?.title,
-        );
-      }
+    if (asked) {
+      const recipient = asked.userId === readerId;
+      put(
+        `ask:${asked.at}`,
+        asked.at,
+        {
+          phraseKey: author ? "asked-by-you" : recipient ? "asks-you" : "asked-by-person",
+          authorId,
+          recipientId: asked.userId,
+        },
+        acceptedVersion?.title,
+      );
     }
 
     const mergedAt = change.mergedAt ?? change.closedAt;
@@ -169,16 +186,21 @@ export function changeNoticeRows(
       put(
         "closed",
         change.closedAt,
-        accepted.reason === "on GitHub"
-          ? { phraseKey: "closed-on-github", keepsWork: author }
-          : { phraseKey: "dropped-in-mate" },
+        accepted.reason === "in Mate"
+          ? { phraseKey: "dropped-in-mate" }
+          : author
+            ? { phraseKey: "your-change-closed-on-github" }
+            : { phraseKey: "closed-on-github", authorId },
       );
     }
-    if (accepted?.kind === "not-merged" && merge?.state === "refused" && (author || change.asks)) {
+    if (accepted?.kind === "not-merged" && merge?.state === "refused") {
       put(
         `not-merged:${merge.id}`,
         change.updatedAt,
-        { phraseKey: "not-merged", reasonKey: mergeEndReasonKeys.get(accepted.reason) },
+        {
+          phraseKey: change.asks ? "not-merged" : "automatic-merge-ended",
+          reasonKey: mergeEndReasonKeys.get(accepted.reason),
+        },
         acceptedVersion?.title,
       );
     }
