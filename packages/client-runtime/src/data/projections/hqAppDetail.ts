@@ -90,11 +90,8 @@ const tierOf = (value: HqAppDetailValue | undefined) =>
 
 function failureOf(fault: StreamFault | null | undefined): HqAppFailure | null {
   if (fault == null) return null;
-  const { outcome, code, message } = fault;
-  // An inaccessible application detail is also refused as though the application were absent.
-  const denied =
-    accessEnded(fault) === "scope-denied" ||
-    (outcome === "definitive-refusal" && code === "app_not_found");
+  const { code, message } = fault;
+  const denied = accessEnded(fault, "app") === "scope-denied";
   return { kind: denied ? "denied" : "failed", message, ...(code === undefined ? {} : { code }) };
 }
 
