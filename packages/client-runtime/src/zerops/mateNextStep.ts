@@ -41,13 +41,7 @@ type StandingDetail = string | { readonly github: GitHubLink; readonly after?: s
 export const ASK_TO_MERGE = "Ask to merge";
 
 type RowButton = "Review" | "View";
-type StripButton =
-  | RowButton
-  | "Stop"
-  | "Not now"
-  | `View ${string}`
-  | typeof ASK_TO_MERGE
-  | ReturnType<typeof askMateLabel>;
+type StripButton = RowButton | "Stop" | "Not now" | typeof ASK_TO_MERGE;
 
 interface StandingWords {
   readonly title: string;
@@ -351,6 +345,8 @@ export type MateStandingStrip = {
   readonly title: string;
   readonly detail: StandingDetail;
   readonly button?: StripButton | undefined;
+  readonly askMate?: MateStandingLine["askMate"];
+  readonly viewBase?: MateStandingLine["viewBase"];
   readonly lead: MateStandingLine;
   readonly rows: ReadonlyArray<MateStandingLine>;
   readonly lines: ReadonlyArray<MateStandingLine>;
@@ -435,24 +431,27 @@ export function mateStandingStrip(
           about.buildId === failureNoticeBuildId
         );
       });
+    const { askMate } = lead;
+    const viewBase = askMate === undefined ? lead.viewBase : undefined;
     const offeredButton =
-      lead.draftFor === undefined
-        ? (lead.viewBase?.label ?? lead.askMate?.label ?? button)
-        : lead.button;
+      viewBase !== undefined ? "View" : lead.draftFor === undefined ? button : lead.button;
+    const resolvedButton =
+      offeredButton === null
+        ? undefined
+        : offeredButton === "Stop" && lead.stop === undefined
+          ? "View"
+          : offeredButton === "Not now" && lead.waitingVersion === undefined
+            ? lead.button
+            : (offeredButton ?? lead.button);
     return {
       title: lead.draftFor === undefined ? title : `${mateName} has a draft for ${lead.draftFor}`,
       detail:
         told && typeof detail === "string"
           ? [detail, `${mateName} was told`].filter(Boolean).join(" · ")
           : detail,
-      button:
-        offeredButton === null
-          ? undefined
-          : offeredButton === "Stop" && lead.stop === undefined
-            ? "View"
-            : offeredButton === "Not now" && lead.waitingVersion === undefined
-              ? lead.button
-              : (offeredButton ?? lead.button),
+      button: askMate === undefined ? resolvedButton : "Review",
+      askMate,
+      viewBase,
       lead,
       rows,
       lines: [],

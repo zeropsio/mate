@@ -233,7 +233,7 @@ export function ZeropsNextStepStrip({
   const asking = strip.asking.length > 0;
   const several = strip.lines.length > 0;
   const [note, ...moreNotes] = several ? [] : (strip.lead.notes ?? []);
-  const reviewAll = strip.reviewAll;
+  const { askMate, button, reviewAll, viewBase } = strip;
   const more = useRef<HTMLButtonElement>(null);
   const [moreOpen, setMoreOpen] = useState(false);
   return (
@@ -283,50 +283,57 @@ export function ZeropsNextStepStrip({
           </p>
         ))}
       </div>
-      {reviewAll ? (
-        <Button
-          onClick={(event) => onReviewAll?.(strip.asking, event.currentTarget)}
-          size="xs"
-          variant="send"
-        >
-          {REVIEW_ALL_LABEL}
-        </Button>
-      ) : strip.lead.askMate !== undefined && !several ? (
-        <StandingPressButton
-          key={JSON.stringify([
-            strip.lead.repository,
-            strip.lead.number,
-            strip.lead.askMate.expectedVersion,
-          ])}
-          label={strip.lead.askMate.label}
-          send={onAskMate === undefined ? undefined : () => onAskMate(strip.lead)}
-        />
-      ) : strip.button === "Stop" ? (
-        <StandingPressButton
-          key={strip.lead.stop?.buildId}
-          label="Stop"
-          send={onStop === undefined ? undefined : () => onStop(strip.lead)}
-        />
-      ) : strip.button === "Not now" ? (
-        <NotNowButton
-          key={JSON.stringify([
-            strip.lead.repository,
-            strip.lead.number,
-            strip.lead.waitingVersion,
-          ])}
-          send={onNotNow === undefined ? undefined : (retryOf) => onNotNow(strip.lead, retryOf)}
-        />
-      ) : strip.button === undefined ? (
-        <span />
-      ) : (
-        <Button
-          onClick={(event) => onOpen(strip.lead, event.currentTarget, strip.lead.viewBase?.number)}
-          size="xs"
-          variant={asking ? "send" : strip.button === "Ask to merge" ? "secondary" : "ghost"}
-        >
-          {strip.button}
-        </Button>
-      )}
+      <div className="flex items-center gap-1">
+        {askMate === undefined ? null : (
+          <StandingPressButton
+            key={JSON.stringify([
+              strip.lead.repository,
+              strip.lead.number,
+              askMate.expectedVersion,
+            ])}
+            label={askMate.label}
+            send={onAskMate === undefined ? undefined : () => onAskMate(strip.lead)}
+          />
+        )}
+        {reviewAll ? (
+          <Button
+            onClick={(event) => onReviewAll?.(strip.asking, event.currentTarget)}
+            size="xs"
+            variant="send"
+          >
+            {REVIEW_ALL_LABEL}
+          </Button>
+        ) : button === "Stop" ? (
+          <StandingPressButton
+            key={strip.lead.stop?.buildId}
+            label="Stop"
+            send={onStop === undefined ? undefined : () => onStop(strip.lead)}
+          />
+        ) : button === "Not now" ? (
+          <NotNowButton
+            key={JSON.stringify([
+              strip.lead.repository,
+              strip.lead.number,
+              strip.lead.waitingVersion,
+            ])}
+            send={onNotNow === undefined ? undefined : (retryOf) => onNotNow(strip.lead, retryOf)}
+          />
+        ) : button === undefined ? null : (
+          <Button
+            onClick={(event) => onOpen(strip.lead, event.currentTarget, viewBase?.number)}
+            size="xs"
+            variant={
+              asking && askMate === undefined
+                ? "send"
+                : button === "Ask to merge"
+                  ? "secondary"
+                  : "ghost"
+            }
+          >
+            {viewBase?.label ?? button}
+          </Button>
+        )}
+      </div>
       <Tooltip>
         <TooltipTrigger
           render={

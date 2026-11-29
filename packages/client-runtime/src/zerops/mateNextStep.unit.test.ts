@@ -165,6 +165,15 @@ it("ZV233: The composer shows HQ's visible standing for each change and clears t
   }
 });
 
+// witness: packages/client-runtime/src/zerops/mateNextStep.ts | button: askMate === undefined ? resolvedButton : "Review", → button: askMate === undefined ? resolvedButton : undefined,
+it("ZV361: The strip of one conflicting change offers Review both while its author can ask the Mate and after the Mate was told", () => {
+  const before = standingFixture(composerStandingStates["S-conflict"]!).strip;
+  const after = standingFixture(composerStandingStates["S-conflict-told"]!).strip;
+
+  expect(before).toMatchObject({ askMate: { expectedVersion: 1 }, button: "Review" });
+  expect(after).toMatchObject({ askMate: undefined, button: "Review" });
+});
+
 // witness: packages/client-runtime/src/zerops/mateNextStep.ts | reviewAll: asking.length > 1, → reviewAll: asking.length > 0,
 it("ZV235: Theo's two drafts keep their own buttons and Review all appears only once both ask; breaks: one draft waiting for a stage produces Review all", () => {
   const waiting = mateStandingStrip(

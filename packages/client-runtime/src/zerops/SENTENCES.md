@@ -1,4 +1,4 @@
-next: ZV361
+next: ZV362
 
 - ZV1 — An agent's login is the viewer's only when the person on record as signing it in is the viewer; anybody else's sign-in makes it somebody else's
 - ZV2 — A login with no sign-in on record, or read by a viewer nobody can name, is nobody's to run and never said to be somebody else's
@@ -297,3 +297,4 @@ next: ZV361
 - ZV358 — Mate entry offers operators reading live work and writing, watchers reading and live work, and no offers when entry is refused or unknown
 - ZV359 — The strip's title counts only what asks the reader
 - ZV360 — A failed change handover explains its failure class and offers a fix draft to its Mate; breaks: the handover notice shows agent diagnostics or offers no fix
+- ZV361 — The strip of one conflicting change offers Review both while its author can ask the Mate and after the Mate was told
