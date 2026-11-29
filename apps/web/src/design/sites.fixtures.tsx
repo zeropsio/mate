@@ -254,7 +254,7 @@ function versionFixture(
     change,
     related = [],
   }: {
-    readonly preview: HqPreview;
+    readonly preview?: HqPreview;
     readonly change: HqNavigationChange;
     readonly related?: ReadonlyArray<HqNavigationChange>;
   },
@@ -289,7 +289,7 @@ function versionFixture(
           snapshot: runs === undefined ? null : runVersionLiterals.version.snapshot,
         };
   const metadata = [
-    ...(preview.kind !== "version" || version === null
+    ...(preview?.kind !== "version" || version === null
       ? []
       : [
           {
@@ -529,7 +529,7 @@ function versionFixture(
                     madeBy: null,
                     standupRequestedBy: null,
                     bornAt: VERSION_AT,
-                    preview: [preview],
+                    ...(preview === undefined ? {} : { preview: [preview] }),
                   },
                 },
                 revision: { kind: "hq", incarnation: "fixture", revision: 1 },
@@ -781,6 +781,13 @@ export const sitesFixtures = {
     places: true,
   }),
   "D-birth": versionFixture(sitesStandingLiterals.birth, sitesCopyLiterals.freed, { places: true }),
+  "D-unknown": versionFixture(
+    { change: sitesStandingLiterals.unknown.change },
+    sitesCopyLiterals.freed,
+    {
+      places: true,
+    },
+  ),
   "D-work": versionFixture(sitesStandingLiterals.work, sitesCopyLiterals.running, { places: true }),
   "D-work-building": versionFixture(sitesStandingLiterals.workBuilding, sitesCopyLiterals.running, {
     places: true,

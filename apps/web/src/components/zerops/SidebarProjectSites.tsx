@@ -1463,8 +1463,6 @@ function SitesServices({
       );
     const done = copied === row.key;
     const host = row.host ?? url;
-    const showLabel =
-      row.kind !== "preview" || (row.standing.kind !== "unknown" && row.standing.kind !== "work");
     const link = {
       href: url,
       view: row.kind === "draft",
@@ -1479,11 +1477,9 @@ function SitesServices({
             },
       title: (
         <>
-          {showLabel ? (
-            <span className="me-2 inline-block max-w-[45%] truncate align-top font-medium text-foreground">
-              <RealName>{row.label}</RealName>
-            </span>
-          ) : null}
+          <span className="me-2 inline-block max-w-[45%] truncate align-top font-medium text-foreground">
+            <RealName>{row.label}</RealName>
+          </span>
           <span className="font-normal text-muted-foreground">{host}</span>
         </>
       ),
