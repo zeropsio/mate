@@ -15,6 +15,5 @@ export function mateNoticeLook(
     if (standing === "merged") settled = "merged";
     if (standing === "dropped") settled = "closed";
   }
-  const title = settled === "merged" || settled === "closed" ? undefined : change?.title;
-  return { heading: mateMessageNoticeHeading(item.about, title, settled), settled };
+  return { heading: mateMessageNoticeHeading(item.about, change?.title, settled), settled };
 }

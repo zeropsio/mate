@@ -36,11 +36,20 @@ it("MN116: A delivered check notice names which checks failed and that the Mate 
   }
 });
 
-// witness: apps/web/src/components/zerops/MateMessageRow.logic.ts | if (standing === "merged") settled = "merged"; → if (standing === "merged") settled = item.settled;
-it("MN190: A delivered conflict notice settles when HQ says its change merged or was dropped; breaks: a merged change still looks like an open conflict", () => {
+// witness: apps/web/src/components/zerops/MateMessageRow.logic.ts | mateMessageNoticeHeading(item.about, change?.title, settled) → mateMessageNoticeHeading(item.about, undefined, settled)
+it("MN190: A delivered conflict notice settles when HQ says its change merged or was dropped and uses the title when known and the number otherwise; breaks: a settled notice loses its change title", () => {
   const { item } = repairNotice;
+  const number = `#${item.about.number}`;
 
   expect(mateNoticeLook(item, noticeChanges.conflict).settled).toBeUndefined();
-  expect(mateNoticeLook(item, noticeChanges.merged).settled).toBe("merged");
-  expect(mateNoticeLook(item, noticeChanges.dropped).settled).toBe("closed");
+  for (const [change, settled] of [
+    [noticeChanges.merged, "merged"],
+    [noticeChanges.dropped, "closed"],
+  ] as const) {
+    const named = mateNoticeLook(item, change);
+    expect(named.settled).toBe(settled);
+    expect(named.heading).toContain(change.title);
+    expect(named.heading).not.toContain(number);
+    expect(mateNoticeLook({ ...item, settled }, undefined).heading).toContain(number);
+  }
 });

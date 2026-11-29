@@ -563,6 +563,10 @@
       "types": "./src/zerops/__fixtures__/mateStanding.ts",
       "default": "./src/zerops/__fixtures__/mateStanding.ts"
     },
+    "./zerops/__fixtures__/changeNotices": {
+      "types": "./src/zerops/__fixtures__/changeNotices.ts",
+      "default": "./src/zerops/__fixtures__/changeNotices.ts"
+    },
     "./zerops/publicRoutes": {
       "types": "./src/zerops/publicRoutes.ts",
       "default": "./src/zerops/publicRoutes.ts"

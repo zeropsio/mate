@@ -20,10 +20,11 @@ import {
  * Presentational: every word comes from the row. Every row here has its final
  * height from its first frame; only words and fixed-size marks change in place.
  */
-import type {
-  ChangeLandedEvent,
-  ChangeNoticeRow,
-  ReleaseEndedEvent,
+import {
+  changeReference,
+  type ChangeLandedEvent,
+  type ChangeNoticeRow,
+  type ReleaseEndedEvent,
 } from "@t3tools/client-runtime/zerops";
 import { useOpenReview } from "~/zerops/review";
 import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
@@ -602,10 +603,16 @@ export function ChangeNoticeWords({
       return `${title} merged`;
     case "merged-on-github":
       return `${title} was merged on GitHub`;
-    case "merged-as-part-of":
-      return `${title} merged as part of another change`;
+    case "merged-as-part-of": {
+      const { landing } = notice;
+      const partOf =
+        landing === undefined
+          ? "another change"
+          : changeReference(landing.number, () => landing.title);
+      return `${title} was merged as part of ${partOf}`;
+    }
     case "dropped-in-mate":
-      return `${title} dropped`;
+      return `${title} was dropped`;
     case "your-change-closed-on-github":
       return `${title} was closed on GitHub · your work stays in ${mateName}'s code`;
     case "closed-on-github":
@@ -624,13 +631,8 @@ export function ChangeNoticeWords({
         </>
       );
     case "not-merged":
-    case "automatic-merge-ended": {
-      const result =
-        notice.phraseKey === "not-merged"
-          ? `${title} was not merged`
-          : `Automatic merge ended for ${title}`;
-      return `${result}${notice.reasonKey === undefined ? "" : ` · ${mergeEndWords[notice.reasonKey]}`}`;
-    }
+    case "automatic-merge-ended":
+      return `${title} was not merged${notice.reasonKey === undefined ? "" : ` · ${mergeEndWords[notice.reasonKey]}`}`;
   }
 }
 

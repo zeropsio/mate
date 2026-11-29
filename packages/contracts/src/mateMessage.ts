@@ -175,9 +175,12 @@ export const mateMessageNoticeHeading = (
   title?: string,
   settled?: MateConflictNoticeSettlement,
 ): string => {
-  const change = title?.trim() || `#${about.number}`;
-  if (settled === "merged") return `${change} was merged`;
-  if (settled === "closed") return `${change} was dropped`;
+  const name = title?.trim();
+  const change = name || `#${about.number}`;
+  if (settled === "merged" || settled === "closed") {
+    const reference = name ? `"${name}"` : change;
+    return settled === "merged" ? `Merged ${reference}` : `${reference} was dropped`;
+  }
   if (settled === "obsolete") return `Conflict notice for ${change} is no longer current`;
   if ("conflict" in about) return `${change} conflicts with main`;
   const previewBuild = about.failed.includes("preview-build");

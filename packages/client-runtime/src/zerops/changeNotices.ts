@@ -36,8 +36,13 @@ type NoticePhrase =
         | "merged-by-rule"
         | "merged-in-mate"
         | "merged-on-github"
-        | "merged-as-part-of"
         | "dropped-in-mate";
+    }
+  | {
+      readonly phraseKey: "merged-as-part-of";
+      readonly landing?:
+        | { readonly number: number; readonly title: string | undefined }
+        | undefined;
     }
   | { readonly phraseKey: "merged-by-person"; readonly personId: string }
   | { readonly phraseKey: "closed-on-github"; readonly authorId: string | null }
@@ -181,7 +186,18 @@ export function changeNoticeRows(
       if (accepted.reason === "on GitHub") {
         put("merged", mergedAt, { phraseKey: "merged-on-github" });
       } else if (accepted.reason === "as part of") {
-        put("merged", mergedAt, { phraseKey: "merged-as-part-of" });
+        const number = change.landedWith;
+        const landing =
+          number === undefined
+            ? undefined
+            : {
+                number,
+                title: changes?.find(
+                  (other) =>
+                    other.appId === appId && other.repo === repo && other.number === number,
+                )?.title,
+              };
+        put("merged", mergedAt, { phraseKey: "merged-as-part-of", landing });
       } else if (accepted.note === "by rule") {
         put("merged", mergedAt, { phraseKey: "merged-by-rule" });
       } else if (merge?.state === "merged") {

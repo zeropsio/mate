@@ -173,7 +173,7 @@ next: MN229
 - MN187 — The project page's Waiting on you count counts each change row when one Mate has two drafts; breaks: the heading reads one over two rows.
 - MN188 — The chat pill counts all and only the rows HQ says ask this reader and lists them in strip order; breaks: a quiet merger's Review adds to the pill count
 - MN189 — Both application Sites doors list and count the same Preview, open Draft and shared environment addresses; breaks: an open Draft's address is missing from All sites.
-- MN190 — A delivered conflict notice settles when HQ says its change merged or was dropped; breaks: a merged change still looks like an open conflict
+- MN190 — A delivered conflict notice settles when HQ says its change merged or was dropped and uses the title when known and the number otherwise; breaks: a settled notice loses its change title
 - MN191 — Sites distinguishes an unmerged, merged and dropped change on the Preview.
 - MN192 — A Mate's first Preview build has its own place standing.
 - MN193 — Sites names the change running on a work Preview for its author and a colleague without an Accepted version; breaks: a colleague's Preview loses the draft title
