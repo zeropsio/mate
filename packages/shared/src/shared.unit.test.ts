@@ -920,7 +920,7 @@ it("SH24: A Board read whose task history holds a moment of a kind this client d
 });
 
 // witness: packages/shared/src/hqChanges.ts | origin: Schema.Literals(["accept", "rebuild", "work"]), → origin: Schema.Literals(["accept", "rebuild"]),
-it("SH+1: The application change list and Preview places keep HQ's work builds, already-built Accepts and ready notes; breaks: reporting a work build blanks the change list", () => {
+it("SH27: The application change list and Preview places keep HQ's work builds, already-built Accepts and ready notes; breaks: reporting a work build blanks the change list", () => {
   const head = "a".repeat(40);
   const at = "2026-01-15T08:15:00.000Z";
   const change = {

@@ -1,4 +1,4 @@
-next: MN217
+next: MN218
 
 - MN170 — The inventory and a render of its projects read the account's listing synchronously; breaks: a Kit state has no projects without mounting the product.
 - MN171 — Without a selected organization, the account inventory is null and a screen that requires it throws; breaks: a signed-out screen can read another organization's inventory.
@@ -177,7 +177,7 @@ next: MN217
 - MN190 — A delivered conflict notice settles when HQ says its change merged or was dropped; breaks: a merged change still looks like an open conflict
 - MN191 — Sites distinguishes an unmerged, merged and dropped change on the Preview.
 - MN192 — A Mate's first Preview build has its own place standing.
-- MN193 — Sites makes no Accepted version out of a Preview built from work.
+- MN193 — Sites names the change running on a work Preview for its author and a colleague without an Accepted version; breaks: a colleague's Preview loses the draft title
 - MN194 — An unpassed Preview can show only the failure recorded for the active deploy of that part.
 - MN195 — An unknown or absent Preview answer leaves an address with no standing detail.
 - MN196 — Sites removes a freed Draft address and keeps the Preview and other places.
@@ -201,3 +201,4 @@ next: MN217
 - MN214 — The application's menu count equals the overview's Waiting on you for the same reader across Mates
 - MN215 — An open Draft takes the same Mate line for a colleague without asking them
 - MN216 — The author and a colleague each count reported inventory beside the same Draft without adding to the pill or the open-change counts; breaks: the overview draws an inventory bead and undercounts drafts
+- MN217 — A work build draws progress while active and yields to the Preview place after it fails; breaks: a failed work build still appears on the Preview row

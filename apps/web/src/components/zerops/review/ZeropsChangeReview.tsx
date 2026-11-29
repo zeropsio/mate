@@ -1702,6 +1702,7 @@ function sheetStandingWords(
   });
   const failure = failedParts(parts);
   const failureLine = failure !== "" ? `${failure} ` : "";
+  const readyTitle = look.row?.tone === "asks" ? "Draft · only you are asked" : "Draft";
   if ((key === "ready" || key === "working") && change.standing?.change?.kind === "newer-work") {
     return {
       title: `New work since ${authorInSentence} accepted it`,
@@ -1712,14 +1713,20 @@ function sheetStandingWords(
     case "working":
       return { title: "Draft", body: `${mateName} has not described this work yet.` };
     case "ready":
-    case "ready-first-version":
-    case "ready-built-while-working":
     case "ready-after-failure":
     case "ready-could-not-build":
       return {
-        title: look.row?.tone === "asks" ? "Draft · only you are asked" : "Draft",
+        title: readyTitle,
         body: `${ready} If it passes there, it becomes a change${change.mergeRoute?.via === "github" ? " and Mate opens its PR on GitHub" : ""}.`,
       };
+    case "ready-first-version":
+    case "ready-built-while-working":
+      return {
+        title: `${key === "ready-first-version" ? "First version" : readyTitle} · already on the Preview`,
+        body: `${mateName} built it there while working. Open the Preview, then accept it. Accept only checks that it still answers.`,
+      };
+    case "accepting-already-built":
+      return accepting("Already built · checking that it answers");
     case "accepting-building":
       return accepting(stepLine);
     case "accepting-waiting-offline":

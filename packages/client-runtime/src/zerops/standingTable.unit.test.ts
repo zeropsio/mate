@@ -314,7 +314,7 @@ it("ZV312: A newer accepted base version offers to bring it in alongside HQ's or
 });
 
 // witness: packages/client-runtime/src/zerops/standingTable.ts | : "ready"; → : "ready-stopped";
-it("ZV+15: A ready Draft with an unfamiliar note keeps the plain ready row and its offers; breaks: a note from a newer HQ blanks a Draft", () => {
+it("ZV330: A ready Draft with an unfamiliar note keeps the plain ready row and its offers; breaks: a note from a newer HQ blanks a Draft", () => {
   expect(standingRow(unknownReadyNoteLiteral)).toEqual({
     phraseKey: "ready",
     tone: "asks",
@@ -324,7 +324,7 @@ it("ZV+15: A ready Draft with an unfamiliar note keeps the plain ready row and i
 });
 
 // witness: packages/client-runtime/src/zerops/standingTable.ts | build?.alreadyBuilt === true → build?.alreadyBuilt !== true
-it("ZV+16: Accepting an already-built Draft uses HQ's check-only phrase and keeps Stop in the offered order; breaks: the composer calls a check a fresh build", () => {
+it("ZV331: Accepting an already-built Draft uses HQ's check-only phrase and keeps Stop in the offered order; breaks: the composer calls a check a fresh build", () => {
   expect(standingRow(acceptingAlreadyBuiltLiteral)).toEqual({
     phraseKey: "accepting-already-built",
     tone: "quiet",

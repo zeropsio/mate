@@ -1512,7 +1512,11 @@ function SitesServices({
             ) : null}
           </div>
         ) : row.kind === "preview" ? (
-          <SitesPreviewDetails row={row} onEarlierVersions={onEarlierVersions} />
+          <SitesPreviewDetails
+            row={row}
+            mateName={mateName}
+            onEarlierVersions={onEarlierVersions}
+          />
         ) : null}
       </div>
     );
@@ -1533,31 +1537,40 @@ const processState = {
 
 function SitesPreviewDetails({
   row: { standing, progress },
+  mateName,
   onEarlierVersions,
 }: {
   readonly row: Extract<SitesService, { kind: "preview" }>;
+  readonly mateName: string;
   readonly onEarlierVersions: Parameters<typeof SitesServices>[0]["onEarlierVersions"];
 }) {
-  const version = standing.kind === "version" ? standing.has : undefined;
-  const change = version?.change;
-  const words =
-    version !== undefined
-      ? [
-          version.title ?? `Version ${version.version}`,
-          version.at === undefined ? undefined : `accepted ${previewTime(version.at)}`,
-          change?.disposition === "not-merged" ? "not merged" : change?.disposition,
-          standing.kind !== "version" || standing.rebuiltAt === undefined
-            ? undefined
-            : `rebuilt ${previewTime(standing.rebuiltAt)}`,
-        ]
-      : standing.kind === "birth"
-        ? ["main as first built"]
-        : standing.kind === "unpassed"
-          ? [
-              "a version that did not pass",
-              standing.at === undefined ? undefined : previewTime(standing.at),
-            ]
-          : [];
+  const change = standing.kind === "version" ? standing.has?.change : undefined;
+  let words: ReadonlyArray<string | undefined> = [];
+  switch (standing.kind) {
+    case "version": {
+      const { has, rebuiltAt } = standing;
+      if (has === undefined) break;
+      words = [
+        has.title ?? `Version ${has.version}`,
+        has.at === undefined ? undefined : `accepted ${previewTime(has.at)}`,
+        has.change.disposition === "not-merged" ? "not merged" : has.change.disposition,
+        rebuiltAt === undefined ? undefined : `rebuilt ${previewTime(rebuiltAt)}`,
+      ];
+      break;
+    }
+    case "work":
+      words = [standing.title, `built by ${mateName} while working`, "not accepted"];
+      break;
+    case "birth":
+      words = ["main as first built"];
+      break;
+    case "unpassed":
+      words = [
+        "a version that did not pass",
+        standing.at === undefined ? undefined : previewTime(standing.at),
+      ];
+      break;
+  }
   if (words.length === 0 && progress === undefined) return null;
   return (
     <div className="ms-7 pb-1.5" data-sites-standing={standing.kind}>

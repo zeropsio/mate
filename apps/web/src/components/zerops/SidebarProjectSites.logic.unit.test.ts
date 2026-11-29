@@ -279,9 +279,17 @@ it("MN192: A Mate's first Preview build has its own place standing.", () => {
   expect(rows(L.birth).preview?.standing).toEqual({ kind: "birth" });
 });
 
-// witness: apps/web/src/components/zerops/SidebarProjectSites.logic.ts | return { kind: preview?.kind ?? "unknown" }; → return { kind: preview?.kind === "work" ? "birth" : (preview?.kind ?? "unknown") };
-it("MN193: Sites makes no Accepted version out of a Preview built from work.", () => {
-  expect(rows(L.work).preview?.standing).toEqual({ kind: "work" });
+// witness: apps/web/src/components/zerops/SidebarProjectSites.logic.ts | return { kind: "work", title: change?.title }; → return { kind: "work", title: change?.acceptedVersion?.title };
+it("MN193: Sites names the change running on a work Preview for its author and a colleague without an Accepted version; breaks: a colleague's Preview loses the draft title", () => {
+  const cases = [
+    { answer: L.work, owner: undefined },
+    { answer: L.workColleague, owner: "Dana" },
+  ];
+  for (const { answer, owner } of cases) {
+    const { preview } = rows(answer, { owner });
+    expect(preview?.standing).toEqual({ kind: "work", title: answer.change.title });
+    expect(preview?.progress).toBeUndefined();
+  }
 });
 
 // witness: apps/web/src/components/zerops/SidebarProjectSites.logic.ts | part.appVersionId === activeVersionId → part.appVersionId !== activeVersionId
@@ -394,4 +402,28 @@ it("MN213: The Preview's version names its change's base and the accepted work e
     });
   }
   expect(rows(L.version).preview?.standing).not.toHaveProperty("note");
+});
+
+// witness: apps/web/src/components/zerops/SidebarProjectSites.logic.ts | build.origin === "work" || → build.origin === "rebuild" ||
+it("MN217: A work build draws progress while active and yields to the Preview place after it fails; breaks: a failed work build still appears on the Preview row", () => {
+  const running = rows(L.workBuilding).preview;
+  expect(running?.progress?.state).toBe("building");
+  expect(running?.progress?.steps.slice(0, 2)).toEqual([
+    { part: "web", phase: "build", state: "passed" },
+    { part: "web", phase: "deploy", state: "started" },
+  ]);
+
+  const { change } = L.workBuilding;
+  const queued = rows({
+    ...L.workBuilding,
+    change: { ...change, previewBuild: { ...change.previewBuild, state: "queued", steps: [] } },
+  }).preview;
+  expect(queued?.progress).toEqual({ state: "queued", steps: [] });
+
+  const part = L.workFailed.change.previewBuild.parts[0]!;
+  const failed = rows(L.workFailed, {
+    activeVersions: new Map([[part.part, { id: part.appVersionId }]]),
+  }).preview;
+  expect(failed?.standing).toEqual({ kind: "unpassed" });
+  expect(failed?.progress).toBeUndefined();
 });

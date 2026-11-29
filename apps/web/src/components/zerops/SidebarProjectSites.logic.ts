@@ -259,8 +259,9 @@ type SitesPreview =
       readonly rebuiltAt?: string;
       readonly note?: string;
     }
+  | { readonly kind: "work"; readonly title: string | undefined }
   | { readonly kind: "unpassed"; readonly at?: string }
-  | { readonly kind: "birth" | "unknown" | "work" };
+  | { readonly kind: "birth" | "unknown" };
 
 interface SitesAddress {
   readonly key: string;
@@ -409,10 +410,6 @@ export function mateSitesRows(mate: SitesMateFacts): SitesMateAddresses | undefi
     const stage = part.preview;
     if (stage === undefined) continue;
     const observed = yourApp?.preview?.find((answer) => answer.part === stage.service);
-    const has =
-      observed?.kind !== "version" || yourApp === undefined
-        ? undefined
-        : yourAppHas({ ...yourApp, mateProjectId: mate.projectId, part: stage.service });
     const activeVersion = mate.activeVersions?.get(stage.service);
     const unpassed =
       observed?.kind === "unpassed" && activeVersion?.id !== undefined
@@ -438,7 +435,7 @@ export function mateSitesRows(mate: SitesMateFacts): SitesMateAddresses | undefi
         ...entry,
         kind: "preview",
         label: "Preview",
-        standing: previewStanding(observed, has, failedAt ?? undefined, yourApp),
+        standing: previewStanding(observed, mate, failedAt ?? undefined),
         ...(build === undefined
           ? {}
           : { progress: { state: build.state, steps: buildProgress(build.steps) } }),
@@ -508,6 +505,7 @@ function unpassedBuild(
     if (
       change.mateProjectId !== mateProjectId ||
       build?.repo !== preview.repo ||
+      build.origin === "work" ||
       build.state === "passed"
     )
       continue;
@@ -520,11 +518,14 @@ function unpassedBuild(
 
 function previewStanding(
   preview: HqPreview | undefined,
-  has: PlacedVersion,
+  { projectId, yourApp }: Pick<SitesMateFacts, "projectId" | "yourApp">,
   failedAt: string | undefined,
-  read: YourAppRead | undefined,
 ): SitesPreview {
   if (preview?.kind === "version") {
+    const has =
+      yourApp === undefined
+        ? undefined
+        : yourAppHas({ ...yourApp, mateProjectId: projectId, part: preview.part });
     const build = has?.change.build;
     const part = build?.parts?.find(({ part }) => part === preview.part);
     const at = part?.probe?.at ?? build?.at;
@@ -543,7 +544,7 @@ function previewStanding(
         : baseNoteWords(has.change.notes, (number) => {
             const matches = (change: Pick<HqChange, "repo" | "number">) =>
               change.repo === preview.repo && change.number === number;
-            return (read?.changes?.find(matches) ?? read?.history?.find(matches))?.title;
+            return (yourApp?.changes?.find(matches) ?? yourApp?.history?.find(matches))?.title;
           });
     return {
       kind: "version",
@@ -551,6 +552,14 @@ function previewStanding(
       ...(rebuiltAt === undefined ? {} : { rebuiltAt }),
       ...(note === undefined ? {} : { note }),
     };
+  }
+  if (preview?.kind === "work") {
+    const matches = (change: Pick<HqChange, "mateProjectId" | "repo" | "number">) =>
+      change.mateProjectId === projectId &&
+      change.repo === preview.repo &&
+      change.number === preview.number;
+    const change = yourApp?.changes?.find(matches) ?? yourApp?.history?.find(matches);
+    return { kind: "work", title: change?.title };
   }
   if (preview?.kind === "unpassed")
     return { kind: "unpassed", ...(failedAt === undefined ? {} : { at: failedAt }) };

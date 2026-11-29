@@ -17,10 +17,24 @@ import {
   changeReviewReceipt,
 } from "./changeAct.ts";
 import { changeReviewLook, draftLook } from "./draftLook.ts";
-import { baseStandingLiterals, standingLiterals as L } from "./standingLiterals.ts";
+import {
+  baseStandingLiterals,
+  sitesStandingLiterals,
+  standingLiterals as L,
+} from "./standingLiterals.ts";
 import { standingRow, type StandingRow } from "./standingTable.ts";
 
 const repo = "https://hq.example/git/org/app/web.git";
+
+// witness: packages/client-runtime/src/zerops/draftLook.ts | versions: change.versions ?? [], → versions: change.previewBuild?.origin === "work" && change.previewBuild.state === "passed" ? [{ number: 1, head: change.previewBuild.head, title: change.title, acceptedAt: change.previewBuild.at }] : (change.versions ?? []),
+it("ZV332: A passed work build supplies no Accepted version and adds nothing to the Versions fold for any reader; breaks: the work build appears as version 1", () => {
+  for (const { change } of [sitesStandingLiterals.work, sitesStandingLiterals.workColleague]) {
+    const review = changeReviewLook(change, undefined);
+    expect(review.versions).toEqual([]);
+    expect(changeReviewLook(change, 1).version).toBeUndefined();
+  }
+});
+
 const lease = {
   alias: "webpool-1",
   pool: "webpool",

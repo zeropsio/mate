@@ -471,13 +471,7 @@ function standingWords(
       ? (after ?? "")
       : { github, ...(after === undefined ? {} : { after: ` · ${after}` }) };
 
-  if (
-    change.standing?.draft?.kind === "ready" &&
-    change.standing.change?.kind === "newer-work" &&
-    (phrase === "ready" ||
-      phrase === "ready-first-version" ||
-      phrase === "ready-built-while-working")
-  ) {
+  if (phrase === "ready" && change.standing?.change?.kind === "newer-work") {
     return {
       title: `New work since ${authorInSentence} accepted ${label}`,
       detail: `The change still has the version ${authorInSentence} accepted`,
@@ -487,9 +481,14 @@ function standingWords(
 
   switch (phrase) {
     case "ready":
-    case "ready-first-version":
-    case "ready-built-while-working":
       return { title: "Draft ready", detail: change.title };
+    case "ready-first-version":
+      return { title: "First version ready", detail: `${change.title} · already on the Preview` };
+    case "ready-built-while-working":
+      return {
+        title: "Draft ready",
+        detail: `${change.title} · changes the setup · already on the Preview`,
+      };
     case "ready-after-failure":
       return {
         title: "Draft ready",
@@ -508,17 +507,13 @@ function standingWords(
         detail: `${change.title} · ${mateName} could not put it on the Preview`,
         summary: "could not go on the Preview",
       };
+    case "accepting-already-built":
+      return { ...accepting, detail: "Already built · checking that it answers", button: "Stop" };
     case "accepting-building": {
-      const steps = buildProgress(change.previewBuild?.steps);
-      const active = steps.find((step) => step.state === "started");
-      const alreadyBuilt =
-        active?.phase === "health" &&
-        !steps.some((step) => step.phase === "build" && step.state === "started");
-      const detail = alreadyBuilt
-        ? "Already built · checking that it answers"
-        : active !== undefined
-          ? `${active.part} · ${phaseWords[active.phase]}`
-          : "";
+      const active = buildProgress(change.previewBuild?.steps).find(
+        (step) => step.state === "started",
+      );
+      const detail = active === undefined ? "" : `${active.part} · ${phaseWords[active.phase]}`;
       return { ...accepting, detail, button: "Stop" };
     }
     case "accepting-waiting-offline":
