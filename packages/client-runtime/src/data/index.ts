@@ -679,6 +679,11 @@ export {
   KEPT_GIT_UNCONFIRMED,
   type KeptGitQuestionView,
 } from "./projections/hqKeptGit.ts";
+export {
+  outsideProductionPress,
+  type OutsidePress,
+  type OutsideProductionPress,
+} from "./projections/outsideProductionPress.ts";
 
 export { hqChangeMetadata, type HqChangeMetadata } from "./projections/hqChangeMetadata.ts";
 export { changeMetadataScope } from "./families/hqChangeMetadata.ts";
