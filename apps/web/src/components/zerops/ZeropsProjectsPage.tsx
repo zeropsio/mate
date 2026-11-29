@@ -1,5 +1,6 @@
 import { changeWaitsOnViewer } from "@t3tools/client-runtime/zerops";
 import { ownerAtAdd } from "@t3tools/client-runtime/zerops/projectAccess";
+import { makeOrganizationRef } from "@t3tools/client-runtime/zerops/data";
 import { shownHqListNavigationAtom } from "@t3tools/client-runtime/data";
 import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
 import { useAddMateOffer } from "../../zerops/useHqOffers";
@@ -33,9 +34,8 @@ import { useMateUpgradeRecovery, type UpgradeRecovery } from "~/zerops/useMateUp
 
 import { useAtomValue } from "@effect/atom-react";
 import * as DateTime from "effect/DateTime";
-import { useNavigate, useRouteContext, useSearch } from "@tanstack/react-router";
+import { useNavigate, useSearch } from "@tanstack/react-router";
 import { EnvironmentId } from "@t3tools/contracts";
-import type { EnvironmentConnectionPhase } from "@t3tools/client-runtime/connection";
 import type * as React from "react";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 
@@ -89,7 +89,7 @@ import {
 } from "~/zerops/useEnvironmentCreation";
 import { useConnectMate, type MateConnectTarget } from "~/zerops/accountEnvironments";
 import { useZeropsContainers } from "~/zerops/zeropsContainers";
-import { useAccountOrgId } from "~/zerops/accountData";
+import { useAccountData, useAccountOrgId } from "~/zerops/accountData";
 import { placeVaults, type PlaceVault } from "./vault/placeVault.logic";
 import { usePlaceVaultDrawer } from "./vault/StopVault";
 import { VaultPanelContainer } from "./vault/VaultPanelContainer";
@@ -102,7 +102,7 @@ import {
   useZeropsCandidates,
   type ZeropsCandidatePresentation,
 } from "~/zerops/useZeropsCandidates";
-import { useZeropsSession, type ZeropsSessionStatus } from "~/zerops/ZeropsSessionProvider";
+import { useZeropsSession } from "~/zerops/ZeropsSessionProvider";
 import { withheldProjectNotices, useInventoryRead } from "~/zerops/inventoryContext";
 import { useProjectCreations } from "~/zerops/useProjectCreations";
 import { useZeropsFirstBuilds } from "~/zerops/useZeropsFirstBuilds";
@@ -110,8 +110,6 @@ import { useNowMs } from "~/zerops/useNowMs";
 import { mateUpdateStatus } from "~/zerops/mateUpdate";
 import { useMateUpdateStates } from "~/zerops/useMateUpdate";
 import { useAccountOperations } from "~/zerops/accountOperations";
-import { useZeropsData } from "~/zerops/zeropsDataContext";
-import type { AuthGateState } from "~/environments/primary/auth";
 import {
   activityMomentOf,
   activityOfNow,
@@ -280,48 +278,6 @@ function EnvironmentWaitingWords({
 }) {
   const name = useHqPersonNames(orgId)(userId);
   return `Its setup stopped: waiting for ${name ?? "the person who started it"} to continue.`;
-}
-
-export function autoConnectServedZeropsEnvironment(input: {
-  readonly attempted: { current: boolean };
-  readonly status: ZeropsSessionStatus;
-  readonly zeropsToken: string | null;
-  readonly appOrigin: string;
-  readonly authGate: AuthGateState;
-  readonly candidates: ReadonlyArray<{
-    readonly group: ZeropsCandidate["group"];
-    readonly containerOrigin?: string;
-    readonly connection?: { readonly phase: EnvironmentConnectionPhase };
-  }>;
-  readonly connect: (containerOrigin: string) => void;
-}): void {
-  if (
-    input.attempted.current ||
-    input.status !== "signed-in" ||
-    !input.zeropsToken ||
-    input.authGate.status !== "requires-auth" ||
-    // The throwaway door, which is the only one this client presents at.
-    !input.authGate.auth.bootstrapMethods.includes("zerops-throwaway")
-  ) {
-    return;
-  }
-  const appOrigin = normalizeOrigin(input.appOrigin);
-  const servedCandidate = input.candidates.find(
-    (candidate) =>
-      candidate.containerOrigin !== undefined &&
-      normalizeOrigin(candidate.containerOrigin) === appOrigin,
-  );
-  if (
-    appOrigin === null ||
-    servedCandidate === undefined ||
-    servedCandidate.group === "connected" ||
-    servedCandidate.connection !== undefined
-  ) {
-    return;
-  }
-
-  input.attempted.current = true;
-  input.connect(appOrigin);
 }
 
 /**
@@ -671,8 +627,7 @@ export function useZeropsProjectConnection(): {
   ) => Promise<void>;
 } {
   const { health } = useZeropsContainers();
-  const { organizationRef } = useZeropsData();
-  const { activeOrganization } = useZeropsSession();
+  const { organization } = useAccountData();
   const exchangeZeropsIdentity = useConnectMate("user");
   const navigate = useNavigate();
   const [opening, setOpening] = useState<OpeningTarget | null>(null);
@@ -696,14 +651,17 @@ export function useZeropsProjectConnection(): {
       // container, which the left menu rightly leaves out; here it is ACTIVE
       // with a zcp, so its organization's inventory is read again and the row
       // appears.
-      if (organizationId !== null) {
-        invalidateZerops({ topic: "inventory", organization: organizationRef(organizationId) });
+      if (organizationId !== null && organization !== null) {
+        invalidateZerops({
+          topic: "inventory",
+          organization: makeOrganizationRef(organization.account, organizationId),
+        });
       }
       setOpening(null);
       setConnectError(null);
       await navigate({ to: "/", search: { environmentId: String(environmentId) } });
     },
-    [navigate, organizationRef],
+    [navigate, organization],
   );
 
   /** The organization the connected container's opening was in. */
@@ -721,10 +679,13 @@ export function useZeropsProjectConnection(): {
       const organizationId = organizationOf(containerOrigin);
       return {
         origin: containerOrigin,
-        organization: organizationId === null ? null : organizationRef(organizationId),
+        organization:
+          organizationId === null || organization === null
+            ? null
+            : makeOrganizationRef(organization.account, organizationId),
       };
     },
-    [organizationOf, organizationRef],
+    [organization, organizationOf],
   );
 
   const connectContainer = useCallback(
@@ -769,7 +730,6 @@ export function useZeropsProjectConnection(): {
     });
   }, []);
 
-  const activeOrganizationId = activeOrganization?.id;
   const retryProjectConnection = useCallback(() => {
     retryZeropsProjectConnection({
       connectError,
@@ -779,14 +739,11 @@ export function useZeropsProjectConnection(): {
       },
       // Nothing to connect yet: the organization is read again, and what is ready is connected.
       retryProvisioning: () => {
-        if (activeOrganizationId === undefined) return;
-        invalidateZerops({
-          topic: "inventory",
-          organization: organizationRef(activeOrganizationId),
-        });
+        if (organization === null) return;
+        invalidateZerops({ topic: "inventory", organization });
       },
     });
-  }, [activeOrganizationId, connectContainer, connectError, failedOrigin, organizationRef]);
+  }, [connectContainer, connectError, failedOrigin, organization]);
 
   const upgradeRecovery = useMateUpgradeRecovery(
     connectError ? upgradeOrigin : null,
@@ -833,11 +790,7 @@ export function ZeropsProjectsContent({
   // Mate's own panel, which tells the Mate (changing a value under a Mate at work and restarting
   // its services from outside would pull its ground away).
   const placeVault = usePlaceVaultDrawer(useAccountOrgId(), mateVaultBody);
-  const authGate = useRouteContext({
-    from: "__root__",
-    select: (context) => context.authGateState,
-  });
-  const { activeOrganization, client, organizationStatus, status, user } = useZeropsSession();
+  const { activeOrganization, organizationStatus, status, user } = useZeropsSession();
   const operations = useAccountOperations();
   const inventory = useInventoryRead() ?? NOT_READ_INVENTORY;
   const { listing, error, refresh: refreshCandidates } = useZeropsCandidates();
@@ -920,10 +873,6 @@ export function ZeropsProjectsContent({
   const [enablingCandidateKey, setEnablingCandidateKey] = useState<string | null>(null);
   const [restartingCandidateKey, setRestartingCandidateKey] = useState<string | null>(null);
   const restartMate = useRestartMate();
-
-  // The server that served this page gets one automatic identity exchange.
-  // A failed exchange stays manual so rerenders cannot hammer the door.
-  const autoConnectingRef = useRef(false);
 
   const [toolError, setToolError] = useState<string | null>(null);
   const [creation, setCreation] = useState<EnvironmentCreationView | null>(null);
@@ -1721,21 +1670,6 @@ export function ZeropsProjectsContent({
     )
       setSettled(null);
   }, [settled, halfMade]);
-
-  useEffect(() => {
-    autoConnectServedZeropsEnvironment({
-      attempted: autoConnectingRef,
-      status,
-      // A design-kit page has a viewer but no session client: no token, nothing to connect with.
-      zeropsToken: client?.session?.accessToken ?? null,
-      appOrigin: window.location.origin,
-      authGate,
-      candidates,
-      connect: (containerOrigin) => {
-        void connectContainer(containerOrigin);
-      },
-    });
-  }, [authGate, candidates, client?.session?.accessToken, connectContainer, status]);
 
   // Every group's flow, from the one derivation the thread and the left menu
   // read too (`groupFlow`): what each step holds and the one next step.
