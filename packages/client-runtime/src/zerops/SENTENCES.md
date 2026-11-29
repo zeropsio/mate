@@ -264,5 +264,5 @@ next: ZV323
 - ZV+27 — A lease joined to a change contributes no inventory row or extra bead
 - ZV+28 — An idle clean copy contributes no inventory row or bead
 - ZV+29 — Copies and branches keep their kind and counts with writers first and ties by branch
-- ZV+30 — An offline Mate keeps inventory rows and counts and withdraws writer names
+- ZV+30 — An offline Mate keeps unsaved rows and counts and withdraws writer names
 - ZV+31 — Live writers count only on their joined draft and leave another draft ready for Review

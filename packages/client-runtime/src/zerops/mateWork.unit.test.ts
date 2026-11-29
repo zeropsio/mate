@@ -83,7 +83,7 @@ it("ZV+29: Copies and branches keep their kind and counts with writers first and
 });
 
 // witness: packages/client-runtime/src/zerops/mateWork.ts | ...(linked && writes !== undefined → ...(writes !== undefined
-it("ZV+30: An offline Mate keeps inventory rows and counts and withdraws writer names", () => {
+it("ZV+30: An offline Mate keeps unsaved rows and counts and withdraws writer names", () => {
   const online = mateWorkRows(fromHq(literal.list), literal.listChanges, true);
   for (const report of [literal.list, literal.offline]) {
     const offline = mateWorkRows(fromHq(report), literal.listChanges, false);
