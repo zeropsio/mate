@@ -45,6 +45,7 @@ import { useZeropsSessionOptional } from "~/zerops/sessionContext";
 import { projectNameInApp, zeropsAccountDisplay } from "@t3tools/client-runtime/zerops";
 import { heldCandidates } from "@t3tools/client-runtime/zerops/projections";
 import {
+  isEndedLane,
   laneOf,
   laneState,
   putOrigin,
@@ -437,7 +438,7 @@ function TaskBarWatch({
 }) {
   const { session, acts } = useTaskActs(task, environmentId, conversationId, true);
   const { status } = session;
-  if (!named || status === null || laneOf(status) === "done") return null;
+  if (!named || status === null || isEndedLane(laneOf(status))) return null;
   return <MateTaskBarView acts={acts} session={session} task={task.source} />;
 }
 

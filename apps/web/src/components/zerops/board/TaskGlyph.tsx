@@ -1,19 +1,22 @@
 /**
  * A task's own mark, where no face carries its state (`rowLead`): one family of 16 px marks drawn
  * in 1.5 px strokes of the ink around them — queued a hollow circle, waiting for others a dashed
- * one, done a filled check, failed a circle crossed out, stopped a circle struck through, closed a
- * hollow circle crossed out. Each says its state to a screen reader by its row's words, so the mark
- * itself is hidden from it.
+ * one, merged the merge the change marks draw (`GitMergeIcon`), live a circle with a filled dot at
+ * its heart, done a filled check, failed a circle crossed out, stopped a circle struck through, closed a hollow circle crossed out. Each says
+ * its state to a screen reader by its row's words, so the mark itself is hidden from it.
  */
+import { GitMergeIcon } from "lucide-react";
 import { useId } from "react";
 
 import type { TaskGlyph as Glyph } from "../projectAutomation/taskBoard.logic";
 import { cn } from "~/lib/utils";
 
-/** The ink each mark is in: done the ok ink, failed the failure's, the rest quiet. */
+/** The ink each mark is in: merged, live and done the ok ink, failed the failure's, the rest quiet. */
 const INK: Readonly<Record<Glyph, string>> = {
   queued: "text-muted-foreground",
   held: "text-muted-foreground",
+  merged: "text-status-ok",
+  live: "text-status-ok",
   done: "text-status-ok",
   failed: "text-status-failed",
   stopped: "text-muted-foreground",
@@ -22,6 +25,16 @@ const INK: Readonly<Record<Glyph, string>> = {
 
 export function TaskGlyph({ glyph }: { readonly glyph: Glyph }) {
   const cut = useId();
+  if (glyph === "merged")
+    // Lucide's 24-unit stroke of 2.25 draws 1.5 px at 16 px, the family's weight.
+    return (
+      <GitMergeIcon
+        aria-hidden="true"
+        className={cn("size-4 shrink-0", INK.merged)}
+        data-task-glyph={glyph}
+        strokeWidth={2.25}
+      />
+    );
   return (
     <svg
       aria-hidden="true"
@@ -47,6 +60,9 @@ export function TaskGlyph({ glyph }: { readonly glyph: Glyph }) {
       )}
       {glyph === "failed" || glyph === "closed" ? <path d="m6 6 4 4m0-4-4 4" /> : null}
       {glyph === "stopped" ? <path d="m4.6 11.4 6.8-6.8" /> : null}
+      {glyph === "live" ? (
+        <circle cx="8" cy="8" fill="currentColor" r="2.75" stroke="none" />
+      ) : null}
     </svg>
   );
 }

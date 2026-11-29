@@ -32,6 +32,7 @@ import { Text } from "../../ui/text";
 import { MateFace } from "../primitives";
 import { TaskGlyph } from "../board/TaskGlyph";
 import { BoardChangeRows, type BoardChangesView } from "./BoardChanges";
+import { NextRelease } from "../system/NextRelease";
 import { useRowMotion } from "./useRowMotion";
 import type { BoardVerbs, BoardView } from "./boardView";
 import type { RowPress } from "./projectAutomation.logic";
@@ -44,6 +45,7 @@ import {
   rowMeta,
   taskVerbs,
   type BoardRow,
+  type Lane,
   type MetaPart,
   type RowLead,
   type TaskVerb,
@@ -532,7 +534,9 @@ export function LaneHeading({
 
 /**
  * Every lane of the Board, For you first, each led by its sticky heading. The keyboard walks tasks
- * across lanes with ↑ ↓ or j k and opens their panel with Enter or Space (`activeTask`).
+ * across lanes with ↑ ↓ or j k and opens their panel with Enter or Space (`activeTask`). The ended
+ * lanes (On main, Live or Merged, Done) each show their latest few until the rest are asked for, in
+ * place; On main's head offers the next release, Merged's says why the merge is the last step.
  */
 export function BoardLanes({
   board,
@@ -542,7 +546,8 @@ export function BoardLanes({
   readonly changes?: BoardChangesView | undefined;
 }) {
   const { read } = board;
-  const [all, setAll] = useState(false);
+  // The ended lanes opened past their latest few.
+  const [opened, setOpened] = useState<ReadonlySet<Lane>>(() => new Set());
   // The row the keyboard stands on: the task picked, else the one focused last, else the first.
   const [cursor, setCursor] = useState<string | null>(null);
   const list = useRef<HTMLDivElement | null>(null);
@@ -567,7 +572,7 @@ export function BoardLanes({
             onPick(taskId, answer);
           },
         };
-  const lanes = boardLanes(read, changes?.sections, all);
+  const lanes = boardLanes(read, changes?.sections, opened);
   const shown = lanes.flatMap((lane) => lane.tasks.map((row) => row.id));
   const stop = activeTask(shown, cursor, selected);
   // What the page's keys read as they are pressed: the last paint's rows and where the keyboard
@@ -629,12 +634,35 @@ export function BoardLanes({
             data-zerops-board={lane.name}
             key={lane.id}
           >
-            <LaneHeading
-              attention={lane.attention}
-              count={lane.count === 0 ? undefined : lane.count}
-              id={heading}
-              name={lane.name}
-            />
+            {lane.named ? (
+              <LaneHeading
+                attention={lane.attention}
+                count={lane.count === 0 ? undefined : lane.count}
+                id={heading}
+                name={lane.name}
+              />
+            ) : (
+              // The merged tasks' lane is named once HQ said where their changes stand: On main,
+              // Live or Merged. Until then its heading holds its place unnamed.
+              <div aria-hidden="true" className={LANE_HEADING} id={heading}>
+                <Skeleton className="my-1 h-3.5 w-28" surface="card" />
+              </div>
+            )}
+            {lane.id === "main" && board.release !== undefined ? (
+              <div className={RELEASE} data-zerops-surface="board-next-release">
+                <NextRelease density="line" {...board.release} />
+              </div>
+            ) : null}
+            {lane.id === "final" && board.ending !== undefined ? (
+              <Text
+                className={RELEASE}
+                data-zerops-surface="board-ending"
+                render={<p />}
+                variant="remark"
+              >
+                {board.ending}
+              </Text>
+            ) : null}
             {changes !== undefined && lane.changes.length > 0 ? (
               <BoardChangeRows changes={changes} rows={lane.changes} />
             ) : null}
@@ -658,21 +686,32 @@ export function BoardLanes({
             )}
             {lane.placeholders > 0 ? <Placeholders count={lane.placeholders} /> : null}
             {lane.pendingMore ? <div aria-hidden="true" className={MORE} /> : null}
-            {lane.doneMore ? (
-              // Done past its latest few: opened in place, its words on the titles' edge in the
-              // rows' meta ink, so it reads as the list going on rather than a link of its own.
+            {lane.more ? (
+              // An ended lane past its latest few: opened in place, its words on the titles' edge
+              // in the rows' meta ink, so it reads as the list going on rather than a link of its own.
               <Text className={MORE} render={<div />} variant="remark">
                 <InlineButton
-                  aria-expanded={all}
+                  aria-expanded={opened.has(lane.id)}
                   onClick={() => {
-                    setAll(!all);
+                    setOpened((was) => {
+                      const next = new Set(was);
+                      if (!next.delete(lane.id)) next.add(lane.id);
+                      return next;
+                    });
                   }}
                   tone="muted"
                 >
-                  {all ? "Show fewer" : `Show all ${String(lane.count)}`}
+                  {opened.has(lane.id)
+                    ? "Show fewer"
+                    : lane.id === "live" || lane.id === "final"
+                      ? "Show earlier"
+                      : `Show all ${String(lane.count)}`}
                   <ChevronDownIcon
                     aria-hidden="true"
-                    className={cn("transition-transform duration-150", all && "rotate-180")}
+                    className={cn(
+                      "transition-transform duration-150",
+                      opened.has(lane.id) && "rotate-180",
+                    )}
                   />
                 </InlineButton>
               </Text>
@@ -833,8 +872,14 @@ const LANE = "grid min-w-0 [&+&]:mt-6";
 /** A lane's heading on the rows' edge, hugging its first row, held at the top as its rows scroll. */
 const LANE_HEADING = "sticky top-0 z-2 bg-card px-2.5 pt-1";
 
-/** Done past its latest few, and its stand-in while read. */
+/** An ended lane past its latest few, and its stand-in while read. */
 const MORE = "flex min-h-8 items-center ps-11.5 pe-2.5 pt-0.5";
+
+/**
+ * The next release on On main's head, and why Merged is the last lane on Merged's:
+ * between the heading and its first row, on the rows' edge.
+ */
+const RELEASE = "px-2.5 pt-1 pb-2";
 
 /** A line in the card: the read that failed. */
 const LINE = "flex min-h-10 items-center gap-2 px-2.5 py-1.5";

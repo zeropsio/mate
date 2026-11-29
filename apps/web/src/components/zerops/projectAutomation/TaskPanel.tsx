@@ -26,6 +26,7 @@ import { faceOfRow, holderName, OpenPress, TaskLead, VerbPress } from "./BoardLi
 import type { RowPress } from "./projectAutomation.logic";
 import {
   brokenWords,
+  isEndedLane,
   refLead,
   rowLead,
   laneState,
@@ -128,7 +129,7 @@ export function TaskPanel({
           <Facts>
             <Origin board={board} row={row} />
             {row.holder === null ? null : (
-              <Fact label={row.lane === "done" ? "Had it" : "Has it"}>
+              <Fact label={isEndedLane(row.lane) ? "Had it" : "Has it"}>
                 <span className="inline-flex max-w-full items-center gap-2 align-top">
                   <span className="grid size-5 shrink-0 place-items-center">
                     <TaskLead

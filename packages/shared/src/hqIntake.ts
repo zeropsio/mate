@@ -304,8 +304,9 @@ export const HqAppTask = Schema.Struct({
   url: Schema.NullOr(Schema.String),
   /**
    * Where it stands: `held` waits for the tasks it needs (`needs`), handed out and taken by nobody;
-   * `stopping` is live with a person's stop taken, until its Mate stops; `merged` and `closed` are
-   * done with its change merged or closed unmerged.
+   * `stopping` is live with a person's stop taken, until its Mate stops; `review` is done or taken
+   * while a change linked to it is open (answered only to a read that opts in, `HQ_BOARD_READ`);
+   * `merged` and `closed` are done with its change merged or closed unmerged.
    */
   state: Schema.Literals([
     "held",
@@ -315,6 +316,7 @@ export const HqAppTask = Schema.Struct({
     "working",
     "waiting",
     "stopping",
+    "review",
     "done",
     "merged",
     "closed",
@@ -395,14 +397,19 @@ export type HqAppTasksView = typeof HqAppTasksView.Type;
 /**
  * A Board task as the task verbs read it (`zeropsPermissions.ts`): where it stands as HQ stores it,
  * its putter, its taker. HQ shows a task a person took `closed` once every change linked to it
- * closed unmerged, while it keeps it `taken` (it is still that person's, to release, finish or
- * stop); its `takenAt`, kept while taken, says so.
+ * closed unmerged, and `review` while one is open, while it keeps it `taken` (it is still that
+ * person's, to release, finish or stop); its `takenAt`, kept while taken, says so. Any other task
+ * in `review` is stored done.
  */
 export const boardTaskOf = (task: HqAppTask): BoardTask => ({
   stored:
-    task.state === "closed" && task.taker?.kind === "person" && task.takenAt != null
+    (task.state === "closed" || task.state === "review") &&
+    task.taker?.kind === "person" &&
+    task.takenAt != null
       ? "taken"
-      : task.state,
+      : task.state === "review"
+        ? "done"
+        : task.state,
   putBy:
     task.source?.kind === "conversation" || task.source?.kind === "board"
       ? task.source.putBy

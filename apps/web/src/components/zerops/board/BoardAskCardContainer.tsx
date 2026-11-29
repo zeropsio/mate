@@ -34,6 +34,7 @@ import { useKnownMate } from "~/zerops/useZeropsMates";
 import { useHqPersonNames } from "~/zerops/useZeropsMateOwners";
 import { useZeropsSessionOptional } from "~/zerops/sessionContext";
 import { useApplicationOfProject } from "~/components/zerops/useGitEnvironmentFormInputs";
+import { useReleaseStanding } from "~/zerops/useReleaseStanding";
 import { boardOf } from "../projectAutomation/taskBoard.logic";
 import { BoardAskCardView } from "./BoardAskCard";
 import { BoardPlanCardView } from "./BoardPlanCard";
@@ -277,6 +278,7 @@ const NO_IDS: ReadonlyArray<string> = [];
 
 function useFollowedTasks(appId: string | null, taskIds: ReadonlyArray<string> | null) {
   const board = useAppTaskSource("hqAppTasks", taskIds === null ? null : appId);
+  const released = useReleaseStanding(taskIds === null ? null : appId);
   const setting = board.read.setting;
   const session = useZeropsSessionOptional();
   const personName = useHqPersonNames(session?.activeOrganization?.id);
@@ -305,6 +307,7 @@ function useFollowedTasks(appId: string | null, taskIds: ReadonlyArray<string> |
     const { lanes } = boardOf(setting.held, nowMs, {
       ...(appId === null ? {} : { appId }),
       live,
+      released,
       viewerId: session?.user?.id,
       personName,
       mateName: (projectId) => faces.get(projectId)?.name,
@@ -340,6 +343,7 @@ function useFollowedTasks(appId: string | null, taskIds: ReadonlyArray<string> |
     offers,
     personName,
     placements,
+    released,
     session?.user?.id,
     setting,
     taskIds,
@@ -354,6 +358,7 @@ function useFollowedTasks(appId: string | null, taskIds: ReadonlyArray<string> |
  */
 function useFollowedTask(appId: string | null, taskId: string | null) {
   const board = useAppTaskSource("hqAppTasks", taskId === null ? null : appId);
+  const released = useReleaseStanding(taskId === null ? null : appId);
   const setting = board.read.setting;
   const record =
     taskId === null || setting.state !== "known"
@@ -377,11 +382,13 @@ function useFollowedTask(appId: string | null, taskId: string | null) {
   const row = boardOf([record], nowMs, {
     ...(appId === null ? {} : { appId }),
     live: live === undefined ? new Map() : new Map([[taskId, live]]),
+    released,
     viewerId: session?.user?.id,
     personName,
     mateName: (projectId) => faces.get(projectId)?.name,
   }).lanes;
-  const shown = row.queued[0] ?? row.progress[0] ?? row.waiting[0] ?? row.review[0] ?? row.done[0];
+  // Its one record stands in one lane, whichever it is.
+  const shown = Object.values(row).flat()[0];
   if (shown === undefined) return null;
   const answerState = boardAnswerState(asked.stops[taskId]);
   return {

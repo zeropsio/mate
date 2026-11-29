@@ -1,4 +1,4 @@
-next: ZV363
+next: ZV365
 
 - ZV1 — An agent's login is the viewer's only when the person on record as signing it in is the viewer; anybody else's sign-in makes it somebody else's
 - ZV2 — A login with no sign-in on record, or read by a viewer nobody can name, is nobody's to run and never said to be somebody else's
@@ -299,3 +299,5 @@ next: ZV363
 - ZV360 — A failed change handover explains its failure class and offers a fix draft to its Mate; breaks: the handover notice shows agent diagnostics or offers no fix
 - ZV361 — The strip of one conflicting change offers Review both while its author can ask the Mate and after the Mate was told
 - ZV362 — A strip row's words come from the standing's words whatever rows stand beside it, and only rows that ask are counted for you
+- ZV363 — A merged change is live where any production runs it, waits where every production says it does not, and is final where HQ names no production for it (none Mate delivers to), and says no more where a release with no history comes first; a task stands as the least of its changes, merged where the read failed, and unknown until HQ was asked about each; breaks: work one production runs reads as waiting, or a change nobody can place is called live or waiting
+- ZV364 — Where merged changes stand is asked of HQ at most fifty changes a read, and the answers come back as one list; breaks: a Board with many merged tasks is refused for asking too many at once

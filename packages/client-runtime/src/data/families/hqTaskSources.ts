@@ -20,6 +20,7 @@ import type {
   HqWebhookView,
 } from "@t3tools/shared/hqIntake";
 import type { HqGithubView } from "@t3tools/shared/hqGithub";
+import type { ReleasePosition } from "@t3tools/shared/hqRelease";
 import type { LinkKey, ScopeKey } from "../model.ts";
 import type { FamilySpec } from "./spec.ts";
 
@@ -50,6 +51,15 @@ declare module "../model.ts" {
      * board of its own.
      */
     readonly hqAppTasks: ReadonlyArray<HqAppTask>;
+    /**
+     * Where its merged tasks' changes stand in its productions (`ReleasePosition`), as HQ
+     * answered for the changes asked (`asked`, each `repo:number`): read beside its tasks, and
+     * again as they merge or a production's newest release moves (`releasePositionsSignature`).
+     */
+    readonly hqAppReleasePositions: {
+      readonly asked: ReadonlyArray<string>;
+      readonly positions: ReadonlyArray<ReleasePosition>;
+    };
     /**
      * The latest write of this account's to one of them (to one task — a take, release, done,
      * stop, answer or a need dropped: `taskWriteRequestId`; a put or a plan, by the card it came
@@ -88,6 +98,7 @@ export const APP_SETTINGS = [
   "hqAppWebhooks",
   "hqAppSchedules",
   "hqAppTasks",
+  "hqAppReleasePositions",
 ] as const;
 export type OrgSetting = (typeof ORG_SETTINGS)[number];
 export type AppSetting = (typeof APP_SETTINGS)[number];
@@ -109,6 +120,7 @@ const SUFFIX: Readonly<Record<TaskSourceSetting, string>> = {
   hqAppWebhooks: "app-webhooks",
   hqAppSchedules: "app-schedules",
   hqAppTasks: "app-tasks",
+  hqAppReleasePositions: "app-release-positions",
 };
 
 export const settingId = (key: OrgSettingKey | AppSettingKey): string =>
@@ -170,5 +182,9 @@ export const hqAppDiscordFamily = detail("hqAppDiscord", SUFFIX.hqAppDiscord);
 export const hqAppWebhooksFamily = detail("hqAppWebhooks", SUFFIX.hqAppWebhooks);
 export const hqAppSchedulesFamily = detail("hqAppSchedules", SUFFIX.hqAppSchedules);
 export const hqAppTasksFamily = detail("hqAppTasks", SUFFIX.hqAppTasks);
+export const hqAppReleasePositionsFamily = detail(
+  "hqAppReleasePositions",
+  SUFFIX.hqAppReleasePositions,
+);
 export const hqTaskSourceRequestFamily = detail("hqTaskSourceRequest", "task-source-request");
 export const hqWebhookRevealFamily = detail("hqWebhookReveal", "webhook-reveal");

@@ -17,6 +17,7 @@ import { hqPlacementsAtom } from "../state/zerops";
 import { recordOf, sessionTaskId, taskSession, type TaskSession } from "./taskSession.logic";
 import { useBoardOffers } from "./useBoardTasks";
 import { useAppTaskSource, useAppTaskStops, useBoardTaskWrites } from "./useTaskSourceSettings";
+import { useReleaseStanding } from "./useReleaseStanding";
 import { useProjectMateActivity } from "./useZeropsAgentActivity";
 import { useKnownMate } from "./useZeropsMates";
 
@@ -67,6 +68,7 @@ export function useTaskSession(
   const taskId = sessionTaskId({ brief, conversationId, current });
   const appId = placement?.appId ?? null;
   const board = useAppTaskSource("hqAppTasks", appId);
+  const released = useReleaseStanding(appId);
   // The one Stop rule (`stopTaskPermission`): an owner or admin, its putter, or its taker.
   const offers = useBoardOffers(appId);
   const setting = board.read.setting;
@@ -79,6 +81,9 @@ export function useTaskSession(
     current,
     working,
     record,
+    // Its record off the Board's read: merged, nothing more said; before that read lands, unknown.
+    released:
+      record !== undefined ? released(record) : setting.state === "known" ? "merged" : undefined,
     canStop: taskId !== null && offers?.tasks?.[taskId]?.stop === true,
     stop,
   });

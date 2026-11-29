@@ -39,6 +39,7 @@ import {
   useGithubApp,
   useOrgTaskSource,
 } from "~/zerops/useTaskSourceSettings";
+import { useReleaseStanding } from "~/zerops/useReleaseStanding";
 import {
   askAnswerOnArrival,
   useBoardOffers,
@@ -97,7 +98,6 @@ import {
   heldOnItsChange,
   poolSummary,
   predictedBoard,
-  RECENT_SHOWN,
   spendLine,
   taskRowPress,
 } from "./taskBoard.logic";
@@ -349,13 +349,17 @@ function usePool(groupId: string): {
 }
 
 /**
- * How Done and the held tasks last landed, per application, while this page lives: navigation
- * names only each Mate's latest task and counts no held one, so the next read's placeholders take
- * their sizes from the last answer.
+ * How the ended lanes and the held tasks last landed, per application, while this page lives:
+ * navigation names only each Mate's latest task and counts no held one, so the next read's
+ * placeholders take their sizes from the last answer.
  */
 const landed = new Map<
   string,
   {
+    readonly main: number;
+    readonly mainMore: boolean;
+    readonly live: number;
+    readonly liveMore: boolean;
     readonly done: number;
     readonly doneMore: boolean;
     /**
@@ -375,6 +379,10 @@ function predictedFor(groupId: string, predicted: Predicted): Predicted {
     ...predicted,
     queued: predicted.queued + last.held,
     waiting: predicted.waiting + last.broken,
+    main: last.main,
+    mainMore: last.mainMore,
+    live: last.live,
+    liveMore: last.liveMore,
     done: last.done,
     doneMore: last.doneMore,
   };
@@ -406,6 +414,7 @@ function useTaskBoard(
       ),
     [changes],
   );
+  const released = useReleaseStanding(groupId);
   const limits = useOrgTaskSource("hqTaskLimits");
   // HQ holds a Mate on its open change only where it runs a version before its change per task.
   const versions = useAtomValue(hqMateVersionsAtom);
@@ -425,12 +434,21 @@ function useTaskBoard(
   const [asking, setAsking] = useState<string | null>(null);
   const setting = tasks.read.setting;
   const held = setting.state === "known" ? setting.held : null;
+  // The Board's first paint waits until HQ said where each merged task's change stands, so no row
+  // moves lanes as that lands; a task that merges later stands merged until HQ answers for it.
+  const [paintedFor, setPaintedFor] = useState<string | null>(null);
+  const placed =
+    held !== null &&
+    (paintedFor === groupId ||
+      held.every((task) => task.state !== "merged" || released(task) !== undefined));
+  if (placed && paintedFor !== groupId) setPaintedFor(groupId);
   const board = useMemo(() => {
-    if (held === null) return null;
+    if (held === null || !placed) return null;
     const made = boardOf(held, nowMs, {
       appId: groupId,
       live,
       changeLabels,
+      released,
       held: (projectId) => heldOnItsChange(versions[projectId]),
       viewerId,
       personName,
@@ -438,18 +456,24 @@ function useTaskBoard(
       takenConversation: (taskId) => takenConversations.get(taskId),
     });
     landed.set(groupId, {
-      done: Math.min(made.lanes.done.length, RECENT_SHOWN),
-      doneMore: made.lanes.done.length > RECENT_SHOWN,
+      main: Math.min(made.lanes.main.length, made.shown.main),
+      mainMore: made.lanes.main.length > made.shown.main,
+      live: Math.min(made.lanes.live.length, made.shown.live),
+      liveMore: made.lanes.live.length > made.shown.live,
+      done: Math.min(made.lanes.done.length, made.shown.done),
+      doneMore: made.lanes.done.length > made.shown.done,
       held: made.lanes.queued.filter((row) => row.status === "held").length,
       broken: made.lanes.waiting.filter((row) => row.broken.length > 0).length,
     });
     return made;
   }, [
     held,
+    placed,
     nowMs,
     groupId,
     live,
     changeLabels,
+    released,
     versions,
     viewerId,
     personName,

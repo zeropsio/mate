@@ -109,7 +109,8 @@ it("MN205: The Board puts waiting changes and tasks in one lane and gives a link
     title: "Layout",
     label: "Board",
     url: null,
-    state: "done",
+    // In review is HQ's word for a task whose linked change is open (`with=review`).
+    state: "review",
     mate: null,
     requestedBy: null,
     createdAt: "2026-01-15T08:00:00.000Z",
@@ -142,7 +143,16 @@ it("MN205: The Board puts waiting changes and tasks in one lane and gives a link
   const known = { state: "known", board } as const;
   const reading: BoardView["read"] = {
     state: "reading",
-    predicted: { waiting: 1, progress: 0, review: 0, queued: 0, done: 0 },
+    predicted: {
+      waiting: 1,
+      progress: 0,
+      review: 0,
+      queued: 0,
+      main: 0,
+      live: 0,
+      final: 0,
+      done: 0,
+    },
   };
   const cases = [
     {
@@ -180,7 +190,7 @@ it("MN205: The Board puts waiting changes and tasks in one lane and gives a link
   ];
   for (const { tasks, changes, lanes } of cases) {
     expect(
-      boardLanes(tasks, changes, false).map((lane) => [
+      boardLanes(tasks, changes, new Set()).map((lane) => [
         lane.id,
         lane.count,
         numbers(lane.changes),

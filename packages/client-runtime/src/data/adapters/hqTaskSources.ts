@@ -48,7 +48,13 @@ import type { ScopeKey } from "../model.ts";
 import { readsOfState, type AccountStore } from "../store.ts";
 import { streamOf } from "../reducer.ts";
 import { commitOwn, makeSettingsReads, type SettingRead } from "./hqSettingsReads.ts";
-import { appTasksSignature, orgTasksSignature } from "./hqTaskBoardRefresh.ts";
+import {
+  appTasksSignature,
+  changeKey,
+  mergedChanges,
+  orgTasksSignature,
+  releasePositionsSignature,
+} from "./hqTaskBoardRefresh.ts";
 
 type TaskSourceApi = TaskSourceWrites &
   Pick<
@@ -62,6 +68,7 @@ type TaskSourceApi = TaskSourceWrites &
     | "webhooks"
     | "schedules"
     | "appTasks"
+    | "releasePositions"
     | "github"
     | "snoozes"
   >;
@@ -138,6 +145,14 @@ export function makeTaskSourceSettings(options: {
           return api.schedules(appId);
         case "hqAppTasks":
           return api.appTasks(appId);
+        case "hqAppReleasePositions": {
+          // The changes its tasks' read says merged: none asked until that read lands.
+          const asked = "appId" in key ? mergedChanges(store.state(), key.orgId, appId) : [];
+          if (asked.length === 0) return Promise.resolve({ asked: [], positions: [] });
+          return api
+            .releasePositions(appId, asked)
+            .then((positions) => ({ asked: asked.map(changeKey), positions }));
+        }
       }
     };
     return {
@@ -183,9 +198,11 @@ export function makeTaskSourceSettings(options: {
     const signature =
       spec.family === "hqAppTasks" && "appId" in key
         ? () => appTasksSignature(store.state(), key.orgId, key.appId)
-        : spec.family === "hqTaskLimits"
-          ? () => orgTasksSignature(store.state(), key.orgId)
-          : null;
+        : spec.family === "hqAppReleasePositions" && "appId" in key
+          ? () => releasePositionsSignature(store.state(), key.orgId, key.appId)
+          : spec.family === "hqTaskLimits"
+            ? () => orgTasksSignature(store.state(), key.orgId)
+            : null;
     if (signature === null) return release;
     const unfollow = follow(spec, signature);
     return () => {

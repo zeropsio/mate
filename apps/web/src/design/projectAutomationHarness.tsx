@@ -16,7 +16,7 @@
  * route imports this module.
  */
 import type { AppIntakeRead, TaskSourceSettingValue } from "@t3tools/client-runtime/data";
-import { STRANDED_TAKE_WORDS } from "@t3tools/client-runtime/zerops";
+import { STRANDED_TAKE_WORDS, type ReleaseStanding } from "@t3tools/client-runtime/zerops";
 import type { MateTaskSource } from "@t3tools/contracts";
 import { StrictMode, useEffect, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
@@ -30,10 +30,17 @@ import {
   type PoolMate,
 } from "~/components/zerops/projectAutomation/ProjectAutomation";
 import type { BoardVerbs, BoardView } from "~/components/zerops/projectAutomation/boardView";
+import type { CardReady } from "~/components/zerops/projects/projectCard.logic";
+import type { NextReleaseInput } from "~/components/zerops/system/NextRelease";
+import type { ReleaseOffer } from "~/components/zerops/ZeropsReleaseVerb";
 import { BoardPageView } from "~/components/zerops/projectAutomation/BoardPage";
 import { Crumbs } from "~/components/zerops/system";
 import { Page } from "~/components/ui/page";
-import { boardOf, type BoardContext } from "~/components/zerops/projectAutomation/taskBoard.logic";
+import {
+  boardOf,
+  finalLaneLine,
+  type BoardContext,
+} from "~/components/zerops/projectAutomation/taskBoard.logic";
 import { NewBoardTaskView } from "~/components/zerops/projectAutomation/NewBoardTask";
 import { boardTaskOffer, type BoardTaskOffer } from "@t3tools/client-runtime/data";
 import { boardTaskOf, type HqAppTask } from "@t3tools/shared/hqIntake";
@@ -175,6 +182,29 @@ const pr = (number: number) => ({
 });
 
 const SORT = ended("38", "Sort plants by light needs", PIM, "merged", 4 * HOUR, 0.31, pr(38));
+
+/**
+ * Where each of the shop's merged changes stands in its production, as HQ answers it: the newest
+ * waits for the next release, the rest went live with earlier ones.
+ */
+const STANDINGS: Readonly<Record<number, ReleaseStanding>> = {
+  38: "waiting",
+  57: "waiting",
+  36: "live",
+  35: "live",
+  33: "live",
+  30: "live",
+  29: "live",
+  27: "live",
+  26: "live",
+  24: "live",
+};
+const standingOf =
+  (changed: Readonly<Record<number, ReleaseStanding>> = {}) =>
+  (each: HqAppTask): ReleaseStanding =>
+    each.change === null
+      ? "merged"
+      : ({ ...STANDINGS, ...changed }[each.change.number] ?? "merged");
 const PRICE = ended("40", "Show each plant’s price per pot size", WREN, "done", 5 * HOUR, 0.27, {
   change: { repo: "shop", number: 40 },
 });
@@ -340,6 +370,8 @@ function board(
     readonly pressOf?: BoardVerbs["pressOf"];
     readonly live?: BoardContext["live"];
     readonly held?: BoardContext["held"];
+    /** Where a merged task's change stands in production; the shop's standings by default. */
+    readonly released?: BoardContext["released"];
     /** Mara's role in the organization: what the rules offer her. */
     readonly role?: string;
     /** The application's Mates, whose each and what its server reads: where Mara's Take opens. */
@@ -348,9 +380,15 @@ function board(
     readonly stranded?: ReadonlyArray<string>;
     /** Tasks Mara took whose brief waits in her Mate's main conversation behind its turn: HQ has heard no start. */
     readonly queued?: ReadonlyArray<string>;
+    /** What goes to production next, which On main's head offers (the Board's page only). */
+    readonly release?: NextReleaseInput;
+    /** Why Merged is the last lane, under its heading (`finalLaneLine`; the Board's page only). */
+    readonly ending?: string;
   } = {},
 ): BoardView {
   return {
+    ...(more.release === undefined ? {} : { release: more.release }),
+    ...(more.ending === undefined ? {} : { ending: more.ending }),
     read: {
       state: "known",
       board: boardOf(
@@ -361,6 +399,7 @@ function board(
         {
           appId: "plant-shop",
           live: more.live ?? LIVE,
+          released: more.released ?? standingOf(),
           ...(more.held === undefined ? {} : { held: more.held }),
           viewerId: ME,
           personName: (userId) => PEOPLE[userId],
@@ -668,6 +707,28 @@ const DISCONNECTED = sourceRows({
 });
 
 const BUSY_POOL = [on(SOL, DATES.title), on(PIM, ROUNDING.title, true)];
+
+/** The next release as the Board's page reads it (`useReleaseOffer`, `readyOfFlow`). */
+const offer = (patch: Partial<ReleaseOffer>): ReleaseOffer => ({
+  offered: true,
+  releasing: false,
+  tag: "v0.4.2",
+  reason: undefined,
+  onReview: nothing,
+  ...patch,
+});
+const READY: CardReady = {
+  count: 3,
+  atLeast: false,
+  stage: "Stage",
+  from: "v0.4.1",
+  failed: false,
+};
+const RELEASE_READY: NextReleaseInput = { release: offer({}), ready: READY, onStage: true };
+const RELEASE_GOING: NextReleaseInput = {
+  release: offer({ offered: false, releasing: true, inFlight: "v0.4.2" }),
+  ready: READY,
+};
 const BUSY_TASKS = [...QUEUE, DATES, ROUNDING, SORT, IMAGES, GUIDES];
 const working = (...mates: ReadonlyArray<PoolMate>) => {
   const ids = new Set(mates.map((mate) => mate.projectId));
@@ -735,7 +796,16 @@ const STATES: ReadonlyArray<{
           ...board([], "$7.94 of $50"),
           read: {
             state: "reading",
-            predicted: { queued: 2, progress: 1, waiting: 1, review: 0, done: 3 },
+            predicted: {
+              queued: 2,
+              progress: 1,
+              waiting: 1,
+              review: 0,
+              main: 1,
+              live: 2,
+              final: 0,
+              done: 3,
+            },
           },
         }}
         onOpenMate={nothing}
@@ -772,6 +842,95 @@ const STATES: ReadonlyArray<{
       />
     ),
   },
+  ...(
+    [
+      [
+        "board-release",
+        "On main: the tasks whose change merged and waits for production, apart from Done, its head offering the next release with the one door every page has",
+        RELEASE_READY,
+      ],
+      [
+        "board-release-going",
+        "On main while the release is on its way: its head says how far it got",
+        RELEASE_GOING,
+      ],
+      [
+        "board-release-none",
+        "On main with every change of main live: no release waits, its head is its name alone",
+        undefined,
+      ],
+    ] as const
+  ).map(([id, title, release]) => ({
+    id,
+    title,
+    view: (
+      <Automation
+        admin={ADMIN}
+        board={board(BOARD_TASKS, "$9.12 of $50", {
+          live: BOARD_LIVE,
+          ...(release === undefined ? {} : { release }),
+        })}
+        sources={SOURCES(2)}
+      />
+    ),
+  })),
+  {
+    id: "board-live",
+    title:
+      "Live: the tasks whose change runs in production, this week's first and the earlier ones asked for; On main above it, Done below",
+    view: (
+      <Automation
+        admin={ADMIN}
+        board={board([...FOURTEEN, TAGS], "$9.12 of $50")}
+        sources={SOURCES(2)}
+      />
+    ),
+  },
+  {
+    id: "board-live-moving",
+    title:
+      "A release goes live: every two and a half seconds the newest merged task moves from On main to Live and back",
+    view: <ReleaseGoesLive />,
+  },
+  {
+    id: "board-merged-unknown",
+    title:
+      "A merge whose production says nothing more (a release from before HQ kept history): it stands in Done as Merged",
+    view: (
+      <Automation
+        admin={ADMIN}
+        board={board(FOURTEEN, "$9.12 of $50", { released: standingOf({ 36: "merged" }) })}
+        sources={SOURCES(2)}
+      />
+    ),
+  },
+  ...(
+    [
+      [
+        "board-merged-outside",
+        "Production deployed outside Mate: the flow ends at merge, so merged tasks stand under Merged, the last lane, which says why; no On main, no Live",
+        true,
+      ],
+      [
+        "board-merged-none",
+        "No production yet: merged tasks stand under Merged, the last lane, which says there is nothing to release to",
+        false,
+      ],
+    ] as const
+  ).map(([id, title, outside]) => ({
+    id,
+    title,
+    view: (
+      <Automation
+        admin={ADMIN}
+        board={board(FOURTEEN, "$9.12 of $50", {
+          released: () => "final",
+          ending: finalLaneLine(outside) ?? "",
+        })}
+        sources={SOURCES(2)}
+      />
+    ),
+  })),
   {
     id: "board-direct",
     title:
@@ -974,7 +1133,16 @@ const STATES: ReadonlyArray<{
           ...board([], "$7.94 of $50"),
           read: {
             state: "reading",
-            predicted: { queued: 2, progress: 1, waiting: 1, review: 0, done: 3 },
+            predicted: {
+              queued: 2,
+              progress: 1,
+              waiting: 1,
+              review: 0,
+              main: 1,
+              live: 2,
+              final: 0,
+              done: 3,
+            },
           },
         }}
         sources={SOURCES(1)}
@@ -1027,6 +1195,28 @@ const STATES: ReadonlyArray<{
     ),
   },
 ];
+
+/** The newest merged task going live with a release, and back, so its row's move can be watched. */
+function ReleaseGoesLive() {
+  const [live, setLive] = useState(false);
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setLive((was) => !was);
+    }, 2500);
+    return () => {
+      clearInterval(timer);
+    };
+  }, []);
+  return (
+    <Automation
+      admin={ADMIN}
+      board={board(FOURTEEN, "$9.12 of $50", {
+        released: standingOf({ 38: live ? "live" : "waiting" }),
+      })}
+      sources={SOURCES(2)}
+    />
+  );
+}
 
 /**
  * The Board's page live: every two seconds Rhea's gift wrapping moves on — taken by Sol, then

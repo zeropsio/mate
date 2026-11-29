@@ -5,6 +5,7 @@
  * a task before it from the task's own record (`HqAppTask`, the application's task board).
  */
 import type { TaskWriteAction } from "@t3tools/client-runtime/data";
+import type { ReleaseStanding } from "@t3tools/client-runtime/zerops";
 import {
   MATE_TASKS_CONVERSATION_ID,
   mateTaskIdOfConversation,
@@ -15,7 +16,13 @@ import { nextOnItsMate, type HqAppTask } from "@t3tools/shared/hqIntake";
 import type { HqNavigationMateTask } from "@t3tools/shared/hqStream";
 
 import { taskChain } from "./automatedMate.logic";
-import { isLiveStatus, isStoppableStatus, recordStatus, type TaskStatus } from "./taskStatus";
+import {
+  isLiveStatus,
+  isStoppableStatus,
+  recordStatus,
+  releasedStatus,
+  type TaskStatus,
+} from "./taskStatus";
 
 export interface TaskSessionInput {
   /** The task the conversation's first message brought. */
@@ -28,6 +35,11 @@ export interface TaskSessionInput {
   readonly working: boolean;
   /** The task's own record on its application's board, by its id (`recordOf`), when read. */
   readonly record: HqAppTask | undefined;
+  /**
+   * Where its change stands in production once merged (`useReleaseStanding`): `undefined` while
+   * HQ has not answered; merged where its record is not on the Board's read (nothing more said).
+   */
+  readonly released: ReleaseStanding | undefined;
   /** The person may stop it: an Owner or Admin, its putter or its taker (`stopTaskPermission`). */
   readonly canStop: boolean;
   /** Where this account's latest write to it stands (`appTaskWrites`); absent: none made. */
@@ -136,7 +148,9 @@ export function taskSession(input: TaskSessionInput): TaskSession {
       ? "stopping"
       : said;
   const mine = live === undefined ? undefined : (current ?? undefined);
-  const status = live ?? (record === undefined ? undefined : recordStatus(record));
+  const recorded = live ?? (record === undefined ? undefined : recordStatus(record));
+  // A merged task stands where its change stands in production, once HQ said it.
+  const status = recorded === undefined ? undefined : releasedStatus(recorded, input.released);
   if (status === undefined) return UNKNOWN;
   // A stop sent and not yet shown in what HQ says: it is stopping from the press on.
   const pressed =

@@ -7,6 +7,7 @@ import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 
 import { cn } from "../../lib/utils";
+import { useReleaseStanding, type ReleaseStandingOf } from "../../zerops/useReleaseStanding";
 import { useAppTaskSource, useOrgTaskSource } from "../../zerops/useTaskSourceSettings";
 import { InlineButton } from "../ui/button";
 import { Skeleton } from "../ui/skeleton";
@@ -92,9 +93,11 @@ export function UsageMateTaskRows({
   readonly until: string;
 }) {
   const { read, again } = useAppTaskSource("hqAppTasks", appId);
+  const released = useReleaseStanding(appId);
   return (
     <UsageMateTaskRowsView
       again={again}
+      released={released}
       mateProjectId={mateProjectId}
       nested={nested}
       setting={read.setting}
@@ -108,6 +111,7 @@ export function UsageMateTaskRows({
 export function UsageMateTaskRowsView({
   setting,
   again,
+  released,
   mateProjectId,
   nested,
   since,
@@ -115,6 +119,8 @@ export function UsageMateTaskRowsView({
 }: {
   readonly setting: TaskSourceSettingValue<"hqAppTasks">["setting"];
   readonly again: () => void;
+  /** Where a merged task's change stands in production (`useReleaseStanding`); none: merged. */
+  readonly released?: ReleaseStandingOf;
   readonly mateProjectId: string;
   readonly nested: boolean;
   readonly since: string | null;
@@ -131,7 +137,12 @@ export function UsageMateTaskRowsView({
     );
   if (setting.state === "withheld")
     return <TaskNote nested={nested}>Tasks are not shown to you.</TaskNote>;
-  if (setting.state !== "known")
+  // A merged task's word waits for HQ's answer on its change, as the Board's does.
+  if (
+    setting.state !== "known" ||
+    (released !== undefined &&
+      setting.held.some((task) => task.state === "merged" && released(task) === undefined))
+  )
     return (
       <TableRow aria-busy>
         <TableCell colSpan={3}>
@@ -141,7 +152,13 @@ export function UsageMateTaskRowsView({
         </TableCell>
       </TableRow>
     );
-  const rows = usageMateTasks({ tasks: setting.held, mateProjectId, since, until });
+  const rows = usageMateTasks({
+    tasks: setting.held,
+    mateProjectId,
+    since,
+    until,
+    ...(released === undefined ? {} : { released }),
+  });
   // HQ lists only an application's newest ended tasks: never "none" where the period is older.
   const cut = usageTaskListCut({ tasks: setting.held, since });
   if (rows.length === 0)

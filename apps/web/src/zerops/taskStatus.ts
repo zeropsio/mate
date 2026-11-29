@@ -5,6 +5,7 @@
  * the task worked (`workedWords`, never the wall time since it came), and for one that ended,
  * when it ended (`endedWords`).
  */
+import type { ReleaseStanding } from "@t3tools/client-runtime/zerops";
 import type { HqAppTask } from "@t3tools/shared/hqIntake";
 
 export type TaskStatus =
@@ -17,6 +18,9 @@ export type TaskStatus =
   | "stopping"
   | "review"
   | "merged"
+  | "unreleased"
+  | "live"
+  | "final"
   | "closed"
   | "done"
   | "failed"
@@ -36,6 +40,9 @@ export const TASK_STATUS_WORDS: Readonly<Record<TaskStatus, string>> = {
   stopping: "Stopping",
   review: "Up for review",
   merged: "Merged",
+  unreleased: "On main",
+  live: "Live",
+  final: "Merged",
   closed: "Closed",
   done: "Done",
   failed: "Failed",
@@ -55,6 +62,9 @@ const TASK_STATUS_TONE: Readonly<Record<TaskStatus, TaskTone>> = {
   stopping: "quiet",
   review: "review",
   merged: "finished",
+  unreleased: "finished",
+  live: "finished",
+  final: "finished",
   closed: "quiet",
   done: "finished",
   failed: "failed",
@@ -79,21 +89,35 @@ export const isStoppableStatus = (status: TaskStatus): boolean =>
   isLiveStatus(status) && status !== "stopping";
 
 /**
- * Where a task stands by its own record (`HqAppTask`): done with a change is up for review, and so
- * is a task a person took once its Mate linked a change to it (HQ ends it when that merges).
+ * Where a task stands by its own record (`HqAppTask`), as HQ's Board says it: `review` is HQ's for a
+ * done or taken task while a change linked to it is open (`with=review`).
  */
-export function recordStatus(
-  task: Pick<HqAppTask, "state" | "change" | "pullRequest" | "changes">,
-): TaskStatus {
-  switch (task.state) {
-    case "assigned":
-      return "starting";
-    case "taken":
-      return (task.changes?.length ?? 0) > 0 ? "review" : "taken";
-    case "done":
-      return task.change !== null || task.pullRequest !== null ? "review" : "done";
-    default:
-      return task.state;
+export function recordStatus(task: Pick<HqAppTask, "state">): TaskStatus {
+  return task.state === "assigned" ? "starting" : task.state;
+}
+
+/**
+ * A merged task's status once HQ said where its change stands (`taskReleaseStanding`): live in a
+ * production, waiting for a release, final where its application has no production Mate delivers
+ * to, or merged with nothing more said. `undefined` while HQ has
+ * not been asked; every other status stands as it is.
+ */
+export function releasedStatus(
+  status: TaskStatus,
+  standing: ReleaseStanding | undefined,
+): TaskStatus | undefined {
+  if (status !== "merged") return status;
+  switch (standing) {
+    case undefined:
+      return undefined;
+    case "live":
+      return "live";
+    case "waiting":
+      return "unreleased";
+    case "final":
+      return "final";
+    case "merged":
+      return "merged";
   }
 }
 

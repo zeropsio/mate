@@ -7,12 +7,15 @@ import type { BoardTaskOffer } from "@t3tools/client-runtime/data";
 import type { BoardFace } from "~/zerops/useBoardTasks";
 
 import type { BoardAnswerState } from "../board/BoardTaskRow";
+import type { NextReleaseInput } from "../system/NextRelease";
 import type { RowPress, SourceKind, SourceRow } from "./projectAutomation.logic";
 import type { Board, BoardRow, PredictedBoard } from "./taskBoard.logic";
 
 /** How many rows each lane will hold while the Board reads (`predictedBoard`); none, no lane. */
 export interface Predicted extends PredictedBoard {
-  /** The line that opens the ones that ended earlier. */
+  /** The line that opens the ones that ended earlier, under each ended lane. */
+  readonly mainMore?: boolean | undefined;
+  readonly liveMore?: boolean | undefined;
   readonly doneMore?: boolean | undefined;
 }
 
@@ -77,6 +80,17 @@ export interface BoardView {
   readonly selected?: string | null | undefined;
   /** Where picking a task leads, for a press opened elsewhere (a new tab); absent: in place only. */
   readonly pickHref?: ((taskId: string) => string) | undefined;
+  /**
+   * What goes to production next, which On main's head offers with its one door (`NextRelease`):
+   * the tasks there are merged, and how many changes are not live yet is the release's to say.
+   * Absent: none waits or is on its way, or the view offers none (the project page's short Board).
+   */
+  readonly release?: NextReleaseInput | undefined;
+  /**
+   * Why Merged is the application's last lane, said under its heading (`finalLaneLine`): its
+   * production is deployed outside Mate, or it has none. Absent: the view says nothing of it.
+   */
+  readonly ending?: string | undefined;
 }
 
 /** What an Owner or Admin does with the sources, on the Board's page. */

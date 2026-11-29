@@ -712,8 +712,8 @@ it("SH17: Take is offered on a queued task only to a person with a Mate of their
   });
 });
 
-// witness: packages/shared/src/hqIntake.ts | task.state === "closed" && task.taker?.kind === "person" && task.takenAt != null → false
-it("SH18: A task a person took whose every linked change closed unmerged is still theirs to release, finish or stop, though HQ shows it closed; a task that ended closed offers none of them; breaks: a taken task whose changes all closed is stranded on the Board, or an ended task is released back to the queue", () => {
+// witness: packages/shared/src/hqIntake.ts | task.takenAt != null → false
+it("SH18: A task a person took whose every linked change closed unmerged, or one of whose changes is open, is still theirs to release, finish or stop, though HQ shows it closed or in review; a task that ended closed, or a done one in review, offers none of them; breaks: a taken task whose changes all closed, or whose change waits for review, is stranded on the Board, or an ended task is released back to the queue", () => {
   const record = (patch: Partial<HqAppTask>): HqAppTask => ({
     id: "t-1",
     title: "Cache the menu",
@@ -751,9 +751,20 @@ it("SH18: A task a person took whose every linked change closed unmerged is stil
       }),
     ),
     poolClosed: verbs(record({ taker: { kind: "pool", mateProjectId: "pool-1" }, takenAt: null })),
+    takenReview: verbs(
+      record({
+        state: "review",
+        taker: { kind: "person", userId: "ben", mateProjectId: "mate-ben" },
+        takenAt: "2026-11-21T10:00:00Z",
+        changes: [{ repo: "kiln", number: 5 }],
+      }),
+    ),
+    doneReview: verbs(record({ state: "review", taker: null, takenAt: null })),
   }).toEqual({
     takenClosed: ["allow", "allow", "allow"],
     poolClosed: ["not_task_taker", "not_task_taker", "not_task_stopper"],
+    takenReview: ["allow", "allow", "allow"],
+    doneReview: ["not_task_taker", "not_task_taker", "not_task_stopper"],
   });
 });
 

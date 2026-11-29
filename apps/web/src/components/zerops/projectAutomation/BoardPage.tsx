@@ -22,13 +22,14 @@ import { Card } from "../../ui/card";
 import { PageHeader } from "../../ui/page-header";
 import { Sheet, SheetPopup } from "../../ui/sheet";
 import { ZeropsHostedFrame } from "../landing/ZeropsHostedFrame";
-import { PageTrail, usePageTrail } from "../system";
+import { nextReleaseView, PageTrail, readyOfFlow, usePageTrail } from "../system";
 import { useGroupName } from "../ZeropsGroupDetail";
 import { BoardChangeStrip, type BoardChangesView } from "./BoardChanges";
 import { boardChangesLine } from "./boardChanges.logic";
+import { useReleaseOffer } from "../ZeropsReleaseVerb";
 import type { BoardView } from "./boardView";
 import { BoardAutomation, useAppBoard } from "./ProjectAutomation";
-import { LANES, openCount, type BoardRow } from "./taskBoard.logic";
+import { finalLaneLine, LANES, openCount, type BoardRow } from "./taskBoard.logic";
 import { TaskPanel } from "./TaskPanel";
 import { useAppChanges } from "./useAppChanges";
 
@@ -62,7 +63,18 @@ export function BoardPage({
   const { flows } = useProjectFlows(useMemo(() => [groupId], [groupId]));
   const flow = flows.get(groupId);
   const { board, addMate } = useAppBoard(groupId);
-  const view: BoardView = { ...board, selected: task, onPick: (id) => onTask(id) };
+  // On main's head offers the next release through the one door every page has (`NextRelease`),
+  // while one waits or is on its way.
+  const release = useReleaseOffer(groupId, flow);
+  const next = { release, ready: flow === undefined ? undefined : readyOfFlow(flow) };
+  const ending = finalLaneLine(flow === undefined ? undefined : flow.outside !== undefined);
+  const view: BoardView = {
+    ...board,
+    selected: task,
+    onPick: (id) => onTask(id),
+    ...(nextReleaseView(next).kind === "none" ? {} : { release: next }),
+    ...(ending === null ? {} : { ending }),
+  };
   const detail = useHqAppDetail(groupId);
   const openReview = useOpenReview();
   const { sections, mateOf } = useAppChanges(groupId, detail, board.faceOf);

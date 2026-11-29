@@ -482,3 +482,10 @@ export {
   type RunWarning,
   type VersionRunTarget,
 } from "./runVersion.ts";
+
+export {
+  changeReleaseStanding,
+  taskReleaseStanding,
+  type ReleaseAnswer,
+  type ReleaseStanding,
+} from "./releaseStanding.ts";

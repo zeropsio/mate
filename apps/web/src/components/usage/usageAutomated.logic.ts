@@ -11,9 +11,11 @@ import { formatUsd } from "@t3tools/shared/usageFormat";
 import {
   TASK_STATUS_WORDS,
   recordStatus,
+  releasedStatus,
   workedWords,
   type TaskStatus,
 } from "../../zerops/taskStatus";
+import type { ReleaseStandingOf } from "../../zerops/useReleaseStanding";
 
 /** Where a task is followed: in this app where HQ links to it, else where HQ says. */
 export type UsageTaskTarget =
@@ -63,8 +65,14 @@ export function usageMateTasks(input: {
   /** The report's period; `since` null: from the start. */
   readonly since: string | null;
   readonly until: string;
+  /** Where a merged task's change stands in production, as the Board says it; merged where not said. */
+  readonly released?: ReleaseStandingOf;
 }): ReadonlyArray<UsageTaskRow> {
   const since = input.since === null ? -Infinity : Date.parse(input.since);
+  const statusOf = (task: HqAppTask): TaskStatus => {
+    const recorded = recordStatus(task);
+    return releasedStatus(recorded, input.released?.(task) ?? "merged") ?? recorded;
+  };
   const until = Date.parse(input.until);
   return input.tasks
     .flatMap((task) => {
@@ -78,8 +86,8 @@ export function usageMateTasks(input: {
       id: task.id,
       title: task.title,
       target: usageTaskTarget(task.link),
-      status: recordStatus(task),
-      state: TASK_STATUS_WORDS[recordStatus(task)],
+      status: statusOf(task),
+      state: TASK_STATUS_WORDS[statusOf(task)],
       cost: task.spentUsd === null ? null : formatUsd(task.spentUsd),
       worked: task.workedMs === null ? null : workedWords(task.workedMs),
     }));
