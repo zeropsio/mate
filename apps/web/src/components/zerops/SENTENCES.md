@@ -182,5 +182,5 @@ next: MN191
 - MN+11 — An unknown or absent Preview answer leaves an address with no standing detail.
 - MN+12 — Sites removes a freed Draft address and keeps the Preview and other places.
 - MN+13 — Unsaved files or unpushed commits keep the running Draft in Sites.
-- MN+14 — Accepting a new version moves just the Preview row.
+- MN+14 — Accepting a new version moves the Preview and leaves the Running version row.
 - MN+15 — A retained Draft pane opens its Accepted version for review and drops the old frame when the Draft ends.

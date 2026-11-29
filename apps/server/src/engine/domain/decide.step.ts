@@ -36,6 +36,7 @@ export const EFFECT_KINDS = {
   "provider.steer": { lane: "turn", class: "process-bound" },
   // Its own lane, run by the Mate-wide fibers: a parked container waking holds no session's work.
   "lease.release": { lane: "workspace", class: "replay-safe" },
+  "run-version.stop-origin": { lane: "workspace", class: "replay-safe" },
   // HQ's writes by the Mate's own key, beside the lease's: a wait on HQ holds no session's work.
   "task.started": { lane: "workspace", class: "replay-safe" },
   "task.change": { lane: "workspace", class: "replay-safe" },

@@ -119,8 +119,11 @@ const RPC_REQUIRED_SCOPES = {
   [WS_METHODS.subscribeZeropsMacStream]: AuthOrchestrationReadScope,
   [WS_METHODS.zeropsMacInput]: AuthOrchestrationOperateScope,
   [WS_METHODS.zeropsMacForget]: AuthOrchestrationOperateScope,
-  // Both commands operate on the container, so they need the same authority as exec.run.
+  // These container operations need the same session scope as exec.run.
   [WS_METHODS.zeropsDraftPreview]: AuthExecOperateScope,
+  [WS_METHODS.zeropsRunVersionCheck]: AuthExecOperateScope,
+  [WS_METHODS.zeropsRunVersionStart]: AuthExecOperateScope,
+  [WS_METHODS.zeropsRunVersionStop]: AuthExecOperateScope,
   [WS_METHODS.zeropsMateUpdate]: AuthExecOperateScope,
   // A check reads the manifest; it does not operate.
   [WS_METHODS.zeropsMateCheckUpdate]: AuthOrchestrationReadScope,

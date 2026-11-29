@@ -11,6 +11,7 @@ import {
 } from "../standingLiterals.ts";
 
 export {
+  runVersionLiterals,
   sitesCopyLiterals,
   sitesDraftLiterals,
   sitesStandingLiterals,

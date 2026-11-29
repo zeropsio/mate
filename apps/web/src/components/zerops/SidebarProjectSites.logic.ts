@@ -21,6 +21,10 @@ import {
   comingLine,
   isPlatformSubdomain,
   placeAddresses,
+  acceptedVersionOfRun,
+  runVersionOffer,
+  type AcceptedRunVersion,
+  type RunVersionOffer,
   type BuildProgressStep,
   type ZeropsPublicRoute,
 } from "@t3tools/client-runtime/zerops";
@@ -34,7 +38,7 @@ import type { PoolPair } from "@t3tools/client-runtime/zerops/servicePairs";
 import { classicCopyRead, type mateCopiesRead } from "@t3tools/client-runtime/zerops/serviceMap";
 import { yourAppHas, type YourAppRead } from "@t3tools/client-runtime/zerops/yourAppHas";
 import type { HqOperation } from "@t3tools/client-runtime/zerops/hq";
-import type { ZeropsLease } from "@t3tools/contracts";
+import type { ZeropsLease, ZeropsVersionRun } from "@t3tools/contracts";
 import type { HqChange, HqPreview, RepoListEntry } from "@t3tools/shared/hqChanges";
 import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
 
@@ -269,6 +273,12 @@ export type SitesService = SitesAddress &
     | { readonly kind: "service" }
     | { readonly kind: "draft"; readonly unsaved: boolean }
     | {
+        readonly kind: "running-version";
+        readonly run: ZeropsVersionRun;
+        readonly version: AcceptedRunVersion | undefined;
+        readonly offer: Extract<RunVersionOffer, { kind: "active" }> | null;
+      }
+    | {
         readonly kind: "preview";
         readonly standing: SitesPreview;
         readonly progress?: {
@@ -311,6 +321,11 @@ export interface SitesMateFacts {
   readonly yourApp?: YourAppRead | undefined;
   readonly copies?: ReturnType<typeof mateCopiesRead>["copies"] | undefined;
   readonly repositories?: ReadonlyArray<RepoListEntry> | undefined;
+  readonly versionRuns?: ReadonlyArray<ZeropsVersionRun> | undefined;
+  readonly runOwner?: boolean | undefined;
+  readonly runVersions?:
+    | ReadonlyArray<Pick<HqChange, "repo" | "number" | "mateProjectId" | "acceptedVersion">>
+    | undefined;
   /** Active deploy identity only connects a known unpassed place to its own build result. */
   readonly activeVersions?: ReadonlyMap<string, ActiveVersion>;
 }
@@ -329,16 +344,20 @@ export const readsLeases = (mate: SitesMateFacts): boolean =>
 
 /** A Mate's addresses in part order, with each part's dev before its Preview. */
 export function mateSitesRows(mate: SitesMateFacts): SitesMateAddresses | undefined {
-  if (mate.routes === undefined) return undefined;
-  const { parts, others } = mateParts({
-    services: (mate.hostnames ?? []).map((hostname) => ({ hostname })),
-    routes: mate.routes,
-    controlPlane: mate.controlPlane,
-    pools: mate.pools,
-    poolPairs: mate.poolPairs,
-    standIns: mate.standIns,
-    leases: mate.leases,
-  });
+  const runs = (mate.versionRuns ?? []).filter(({ state }) => state !== "stopped");
+  if (mate.routes === undefined && runs.length === 0) return undefined;
+  const { parts, others } =
+    mate.routes === undefined
+      ? { parts: [], others: [] }
+      : mateParts({
+          services: (mate.hostnames ?? []).map((hostname) => ({ hostname })),
+          routes: mate.routes,
+          controlPlane: mate.controlPlane,
+          pools: mate.pools,
+          poolPairs: mate.poolPairs,
+          standIns: mate.standIns,
+          leases: mate.leases,
+        });
   const drafts = mate.yourApp?.history?.filter((change) => isMateDraft(change, mate.projectId));
   const leasesByAlias = new Map(mate.leases?.map((lease) => [lease.alias, lease]));
   const { yourApp } = mate;
@@ -351,7 +370,7 @@ export function mateSitesRows(mate: SitesMateFacts): SitesMateAddresses | undefi
     );
   const shownBuilds = new Set<string>();
   const services = new Map<string, SitesService>();
-  const add = (row: SitesService, addresses: MatePartEntry["otherAddresses"]) => {
+  const add = (row: SitesService, addresses: MatePartEntry["otherAddresses"] = []) => {
     if (services.has(row.key)) return;
     services.set(row.key, row);
     for (const address of addresses) {
@@ -420,6 +439,29 @@ export function mateSitesRows(mate: SitesMateFacts): SitesMateAddresses | undefi
       },
       otherAddresses,
     );
+  }
+  for (const run of runs) {
+    const version = acceptedVersionOfRun(run, mate.projectId, mate.runVersions ?? []);
+    const offered = runVersionOffer({
+      owner: mate.runOwner === true,
+      supported: true,
+      accepted: true,
+      run,
+    });
+    const offer = offered?.kind === "active" ? offered : null;
+    const url = offer?.addresses[0];
+    add({
+      kind: "running-version",
+      key: `run:${run.id}`,
+      label: "Running version",
+      service: version?.title ?? "",
+      url,
+      host: url,
+      why: run.reason,
+      run,
+      version,
+      offer,
+    });
   }
   return { services: [...services.values()], links: ownDomainsFirst(others) };
 }
@@ -627,7 +669,9 @@ export function sitesRows(input: {
     // Its parts, then its other addresses; while those are unread, it reads.
     const services =
       addresses?.services.filter(
-        (service) => (!input.answering || service.url !== undefined) && unseen(service),
+        (service) =>
+          (!input.answering || service.url !== undefined || service.kind === "running-version") &&
+          unseen(service),
       ) ?? [];
     const kept = addresses?.links.filter(unseen);
     if (kept !== undefined && kept.length === 0 && services.length === 0) return [];

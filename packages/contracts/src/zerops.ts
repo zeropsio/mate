@@ -28,6 +28,7 @@ import {
   ForwardCompatibleArray,
   ForwardCompatibleOptional,
   IsoDateTime,
+  PositiveInt,
   ThreadId,
   TrimmedNonEmptyString,
 } from "./baseSchemas.ts";
@@ -456,13 +457,94 @@ export const ZeropsCopyStatus = Schema.Struct({
 });
 export type ZeropsCopyStatus = typeof ZeropsCopyStatus.Type;
 
-/** One Mate's working copies and the service facts carried by any of its envelopes. */
+/** A run as published by zcp's status file and returned by its lease verbs. */
+export const ZeropsVersionRun = Schema.Struct({
+  id: TrimmedNonEmptyString,
+  person: ZeropsUserId,
+  change: PositiveInt,
+  version: PositiveInt,
+  commit: TrimmedNonEmptyString,
+  origin: TrimmedNonEmptyString,
+  state: Schema.Literals(["starting", "running", "failed", "stopped"]),
+  phase: Schema.Literals(["place", "checkout", "install", "start"]),
+  parts: Schema.Array(
+    Schema.Struct({ pool: Schema.String, alias: Schema.String, address: Schema.String }),
+  ),
+  reason: Schema.optionalKey(Schema.String),
+});
+export type ZeropsVersionRun = typeof ZeropsVersionRun.Type;
+
+/** One Mate's working copies, version runs and service facts. */
 export const ZeropsMateCopies = Schema.Struct({
   leases: Schema.optional(Schema.Array(ZeropsLease)),
   devServices: Schema.optional(Schema.Array(ZeropsClassicCopy)),
   services: Schema.optional(Schema.Array(ZeropsServiceSnapshot)),
+  /** Absent until zcp has published version runs. */
+  runs: Schema.optionalKey(Schema.Array(ZeropsVersionRun)),
 });
 export type ZeropsMateCopies = typeof ZeropsMateCopies.Type;
+
+/** The accepted version's repository, ref and built tree from HQ. */
+export const ZeropsRunVersionCheckInput = Schema.Struct({
+  repo: TrimmedNonEmptyString,
+  builtRef: TrimmedNonEmptyString,
+  builtTree: TrimmedNonEmptyString,
+});
+export type ZeropsRunVersionCheckInput = typeof ZeropsRunVersionCheckInput.Type;
+
+export const ZeropsRunVersionStopInput = Schema.Struct({ run: TrimmedNonEmptyString });
+export type ZeropsRunVersionStopInput = typeof ZeropsRunVersionStopInput.Type;
+
+const ZeropsVersionRunPool = Schema.Struct({
+  pool: Schema.String,
+  capacity: Schema.Int,
+  free: Schema.Int,
+  holders: Schema.Array(
+    Schema.Struct({
+      kind: Schema.String,
+      alias: Schema.String,
+      branch: Schema.optionalKey(Schema.String),
+      run: Schema.optionalKey(Schema.String),
+    }),
+  ),
+});
+
+export const ZeropsRunVersionCheck = Schema.Struct({
+  snapshot: Schema.Struct({
+    services: Schema.Array(
+      Schema.Struct({
+        name: Schema.String,
+        type: Schema.String,
+        version: Schema.optionalKey(Schema.String),
+      }),
+    ),
+    vaultDigest: Schema.String,
+    lockfileDigest: Schema.optionalKey(Schema.String),
+  }),
+  pools: Schema.Array(ZeropsVersionRunPool),
+  lockfileDiffers: Schema.Boolean,
+});
+export type ZeropsRunVersionCheck = typeof ZeropsRunVersionCheck.Type;
+
+export const ZeropsRunVersionRefusal = Schema.Struct({
+  refused: Schema.Struct({
+    // The run-specific codes are stable. zcp also passes through lease and platform refusals.
+    code: Schema.Union([
+      Schema.Literals(["run_exists", "pool_full", "tree_missing"]),
+      Schema.String.pipe(Schema.brand("ZcpLeaseRefusalCode")),
+    ]),
+    message: Schema.String,
+    suggestion: Schema.String,
+    run: Schema.optionalKey(Schema.String),
+    pools: Schema.optionalKey(Schema.Array(ZeropsVersionRunPool)),
+  }),
+});
+export type ZeropsRunVersionRefusal = typeof ZeropsRunVersionRefusal.Type;
+
+export class ZeropsRunVersionError extends Schema.TaggedError<ZeropsRunVersionError>()(
+  "ZeropsRunVersionError",
+  { message: Schema.String },
+) {}
 
 /** The copy identity zcp verifies before opening a change's draft. */
 export const ZeropsDraftCopy = Schema.Union([

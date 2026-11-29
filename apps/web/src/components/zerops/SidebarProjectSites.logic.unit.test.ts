@@ -1,5 +1,6 @@
 import type { HqOperation } from "@t3tools/client-runtime/zerops/hq";
 import {
+  runVersionLiterals as R,
   sitesCopyLiterals as copies,
   sitesDraftLiterals,
   standingLiterals,
@@ -84,7 +85,7 @@ it("MN114: Sites keeps a pool workspace address only for a Draft HQ shows; break
   ]);
 });
 
-// witness: apps/web/src/components/zerops/SidebarProjectSites.logic.ts | (service) => (!input.answering || service.url !== undefined) && unseen(service), → (service) => (!input.answering || (service.url !== undefined && service.kind !== "draft")) && unseen(service),
+// witness: apps/web/src/components/zerops/SidebarProjectSites.logic.ts | (!input.answering || service.url !== undefined || service.kind === "running-version") → (!input.answering || (service.url !== undefined && service.kind !== "draft") || service.kind === "running-version")
 it("MN189: Both application Sites doors list and count the same Preview, open Draft and shared environment addresses; breaks: an open Draft's address is missing from All sites.", () => {
   const markup = renderToStaticMarkup(stateElement(sites, "all-sites-with-drafts"));
   const rows = [
@@ -339,10 +340,24 @@ it("MN+13: Unsaved files or unpushed commits keep the running Draft in Sites.", 
   }
 });
 
-// witness: packages/client-runtime/src/zerops/yourAppHas.ts | version: preview.version, → version: preview.version - 1,
-it("MN+14: Accepting a new version moves just the Preview row.", () => {
-  const before = rows(L.version);
-  const after = rows(L.next);
+// witness: apps/web/src/components/zerops/SidebarProjectSites.logic.ts | for (const run of runs) { → for (const run of runs.filter(() => false)) {
+it("MN+14: Accepting a new version moves the Preview and leaves the Running version row.", () => {
+  const facts = { versionRuns: [R.running], runVersions: [R.change], runOwner: true };
+  const before = rows(L.version, facts);
+  const after = rows(L.next, facts);
+  expect(before.services.map(({ kind }) => kind)).toEqual(["draft", "preview", "running-version"]);
+  expect(before.services[2]).toMatchObject({
+    kind: "running-version",
+    run: R.running,
+    version: R.version,
+    offer: { addresses: [R.running.parts[0]?.address], stop: R.running.id },
+  });
+  expect(rows(L.next, { ...facts, runOwner: false }).services[2]).toMatchObject({
+    kind: "running-version",
+    run: R.running,
+    version: R.version,
+    offer: { addresses: [R.running.parts[0]?.address], stop: null },
+  });
   expect(after.preview?.standing).toMatchObject({
     has: { version: L.next.preview.version, title: L.next.change.acceptedVersion.title },
   });

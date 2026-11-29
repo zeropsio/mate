@@ -216,6 +216,20 @@ export class LeaseRelease extends Context.Service<
   }
 >()("t3/engine/ports/LeaseRelease") {}
 
+export class RunVersionArchiveStopError extends Data.TaggedError("RunVersionArchiveStopError")<{
+  readonly reason: string;
+}> {}
+
+/** The archive effect settles an accepted-version run through its owner. */
+export class RunVersionArchiveStop extends Context.Service<
+  RunVersionArchiveStop,
+  {
+    readonly stop: (
+      origin: ConversationId,
+    ) => Effect.Effect<"no-run" | "answered", RunVersionArchiveStopError>;
+  }
+>()("t3/engine/ports/RunVersionArchiveStop") {}
+
 /**
  * How HQ answered what the Mate told it of a taken task by its own key (`POST
  * /api/mate/tasks/:taskId/started` or `/change`): `kept`; `refused` with its status and code (a

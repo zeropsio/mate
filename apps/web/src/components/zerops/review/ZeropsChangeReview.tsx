@@ -5,6 +5,14 @@ import {
   changeRemarks,
   historyAge,
   askMateLabel,
+  acceptedVersionOfRun,
+  isVersionRun,
+  runDialog,
+  runVersionOffer,
+  runWarnings,
+  type AcceptedRunVersion,
+  type RunVersionOffer,
+  type RunDialog,
   changeReviewActions,
   changeStandingWords,
   previewNotYetWords,
@@ -22,15 +30,25 @@ import {
   reviewPreviewOf,
   type PreviewBuildPart,
 } from "@t3tools/client-runtime/zerops/partLook";
+import {
+  ConversationId,
+  type EnvironmentId,
+  type ZeropsUserId,
+  type ZeropsVersionRun,
+} from "@t3tools/contracts";
+import { isManagedDataService } from "@t3tools/client-runtime/zerops/topology";
 import { repoUrl, type HqChange, type ChangeMetadataResponse } from "@t3tools/shared/hqChanges";
-import { useRouter } from "@tanstack/react-router";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useParams, useRouter } from "@tanstack/react-router";
+import { useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from "react";
 
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "~/components/ui/alert";
 import { Button, InlineButton } from "~/components/ui/button";
-import { buildThreadRouteParams } from "~/threadRoutes";
+import { toastManager } from "~/lib/toasts";
+import { randomUUID } from "~/lib/utils";
+import { useThreadShells } from "~/state/entities";
+import { buildThreadRouteParams, resolveThreadRouteRef } from "~/threadRoutes";
 import { useOfficialHq } from "~/zerops/accountHq";
-import { useAccountDataOptional } from "~/zerops/accountData";
+import { useAccountDataOptional, useProjectServices } from "~/zerops/accountData";
 import { pullRequestName } from "~/zerops/automatedMate.logic";
 import { useChangeReviewPress } from "~/zerops/changeActs";
 import { changeSeenKey, markChangeSeen } from "~/zerops/changeSeen";
@@ -38,6 +56,13 @@ import { useOpenDraft } from "~/zerops/openInMatePanel";
 import { useAppsEnvironments } from "~/zerops/projectFlows";
 import { reviewTargetKey, useReviewQueue, type ReviewTarget } from "~/zerops/review";
 import { queuedKey, reviewQueueAfterPress, reviewQueueView } from "~/zerops/reviewQueue.logic";
+import { askMateThread } from "~/zerops/useAskMate";
+import {
+  usePublishedRunVersions,
+  useRunVersionCommands,
+  useRunVersionReads,
+  useRunVersionSource,
+} from "~/zerops/useRunVersion";
 import { useChangeDiscussion, type ChangeDiscussion } from "~/zerops/useChangeDiscussion";
 import { useChangeOffers } from "~/zerops/useChangeOffers";
 import { useNowMs } from "~/zerops/useNowMs";
@@ -56,6 +81,7 @@ import {
   gitFileLink,
   type GitRepoAt,
 } from "../gitBrowser/GitBrowserLink";
+import { RunVersionDialog, versionRunLabel } from "../RunVersionDialog";
 import { taskOfChange } from "../projectAutomation/changeTask.logic";
 import { useChangeReviewRead, useMatePreviews, useReviewFiles } from "./reviewReads";
 import { ReviewDescription } from "./ReviewDescription";
@@ -200,6 +226,13 @@ function AdmittedChangeReview({
   const mate = useZeropsReviewMates(change.appId).get(change.mateProjectId);
   const mateOwner = useHqProjectPerson(change.mateProjectId)?.owner;
   const mateName = mate?.name ?? "Mate";
+  const versionRuns = useReviewVersionRuns({
+    change,
+    viewerId,
+    ownerId: mateOwner?.userId,
+    mateName,
+    address: hqAddress,
+  });
   const previews = useAtomValue(
     shownHqNavigationAtom,
     (read) =>
@@ -360,7 +393,7 @@ function AdmittedChangeReview({
           onNext: queueView.next === undefined ? undefined : queue.go.bind(null, queueView.next),
         };
 
-  return (
+  const reviewView = (
     <ChangeReviewView
       {...props}
       commentable={offers?.comment === true}
@@ -410,6 +443,7 @@ function AdmittedChangeReview({
       queue={queueLine}
       remarks={remarks}
       selectedVersion={version}
+      versionRuns={versionRuns.controls}
       task={
         task === null ? undefined : (
           <GitTask title={task.title} href={router.buildLocation(taskRoute).href} />
@@ -427,12 +461,379 @@ function AdmittedChangeReview({
             onSelect={onSelect}
             selectedVersion={version}
             previewVersions={previewVersions}
+            versionRuns={versionRuns.controls}
           />
         )
       }
       viewerId={viewerId}
       code={code}
     />
+  );
+  return (
+    <>
+      {reviewView}
+      {versionRuns.dialog}
+    </>
+  );
+}
+
+const NO_RUNS: ReadonlyArray<ZeropsVersionRun> = [];
+type VersionSummary = ChangeReviewLook["versions"][number];
+
+interface ReviewVersionRuns {
+  readonly offer: (number: number) => RunVersionOffer | null;
+  readonly start: (version: VersionSummary) => void;
+  readonly stop: (runId: string) => void;
+}
+
+function useReviewVersionRuns({
+  change,
+  viewerId,
+  ownerId,
+  mateName,
+  address,
+}: {
+  readonly change: HqChange;
+  readonly viewerId: ZeropsUserId | undefined;
+  readonly ownerId: string | undefined;
+  readonly mateName: string;
+  readonly address: string | undefined;
+}) {
+  const { environmentId, supported, runs } = useRunVersionSource(change.mateProjectId);
+  const commands = useRunVersionCommands();
+  const ofThisMate = viewerId !== undefined && viewerId === ownerId;
+  const route = useParams({ strict: false, select: resolveThreadRouteRef });
+  const shells = useThreadShells();
+  const repo = address === undefined ? undefined : repoUrl(address, change.appId, change.repo);
+  const thread = useMemo(
+    () =>
+      environmentId === undefined || !ofThisMate
+        ? undefined
+        : askMateThread(
+            shells.filter(
+              (shell) => shell.environmentId === environmentId && shell.archivedAt === null,
+            ),
+            route?.environmentId === environmentId ? route.threadId : undefined,
+            change.branch,
+            repo,
+          ),
+    [change.branch, environmentId, ofThisMate, repo, route?.environmentId, route?.threadId, shells],
+  );
+  const active = runs ?? NO_RUNS;
+  const [selected, setSelected] = useState<VersionSummary>();
+  const link = { appId: change.appId, repo: change.repo, number: change.number };
+  const accepted = change.acceptedVersion;
+  const requests = active
+    .filter(
+      (run) =>
+        run.change === change.number && run.version !== accepted?.number && run.state !== "stopped",
+    )
+    .map((run) => ({ link, version: run.version }));
+  const needsSelected = selected !== undefined && selected.number !== accepted?.number;
+  if (needsSelected) requests.push({ link, version: selected.number });
+  const reads = useRunVersionReads(requests);
+  const isEligible = supported && runs !== undefined;
+  const canStart =
+    ofThisMate && commands !== undefined && repo !== undefined && thread !== undefined;
+  const controls: ReviewVersionRuns = {
+    offer: (number) => {
+      const published = active.find(
+        (run) =>
+          run.change === change.number &&
+          run.version === number &&
+          (run.state === "starting" || run.state === "running") &&
+          (accepted?.number === number
+            ? isVersionRun(run, {
+                change: change.number,
+                version: number,
+                builtTree: accepted.builtTree,
+              })
+            : reads.forVersion({ link, version: number })?.kind === "read" &&
+              acceptedVersionOfRun(run, change.mateProjectId, reads.versions) !== undefined),
+      );
+      if (
+        published === undefined &&
+        active.some(
+          (run) =>
+            run.change === change.number &&
+            run.version === number &&
+            (run.state === "starting" || run.state === "running"),
+        ) &&
+        accepted?.number !== number
+      ) {
+        const read = reads.forVersion({ link, version: number });
+        if (read === undefined || read.kind === "reading") return null;
+      }
+      return runVersionOffer({
+        owner: published === undefined ? canStart : ofThisMate && commands !== undefined,
+        accepted: true,
+        builtTree: accepted?.number === number ? accepted.builtTree : undefined,
+        supported: isEligible,
+        run: published,
+      });
+    },
+    start: setSelected,
+    stop: (runId) => {
+      if (environmentId === undefined || commands === undefined || !ofThisMate) return;
+      void commands.stop(environmentId, runId).then((answer) => {
+        const message =
+          answer.kind !== "answer"
+            ? answer.reason
+            : answer.value !== null && "refused" in answer.value
+              ? answer.value.refused.message
+              : undefined;
+        if (message !== undefined)
+          toastManager.add({
+            title: "Could not stop the version",
+            description: message,
+            type: "error",
+          });
+      });
+    },
+  };
+
+  const read = !needsSelected ? undefined : reads.forVersion({ link, version: selected.number });
+  const version =
+    selected === undefined
+      ? undefined
+      : accepted?.number === selected.number
+        ? accepted
+        : read?.kind === "read" && read.detail.change.acceptedVersion?.number === selected.number
+          ? read.detail.change.acceptedVersion
+          : undefined;
+  const problem =
+    version?.builtTree === null
+      ? "This version has no recorded build."
+      : read === undefined || read.kind === "reading"
+        ? undefined
+        : read.kind === "unavailable" || read.kind === "refused"
+          ? read.reason
+          : version === undefined
+            ? "HQ could not read this accepted version."
+            : undefined;
+
+  return {
+    controls,
+    dialog:
+      selected === undefined ||
+      commands === undefined ||
+      repo === undefined ||
+      thread === undefined ||
+      environmentId === undefined ||
+      viewerId === undefined ||
+      !ofThisMate ? null : (
+        <LiveVersionRun
+          key={`${environmentId}/${change.repo}/${change.number}/${selected.number}`}
+          change={change}
+          commands={commands}
+          environmentId={environmentId}
+          mateName={mateName}
+          onClose={() => setSelected(undefined)}
+          origin={ConversationId.make(thread.id)}
+          owner={viewerId}
+          problem={problem}
+          repo={repo}
+          runs={runs}
+          summary={selected}
+          version={version}
+        />
+      ),
+  };
+}
+
+function LiveVersionRun({
+  change,
+  commands,
+  environmentId,
+  mateName,
+  onClose,
+  origin,
+  owner,
+  problem,
+  repo,
+  runs,
+  summary,
+  version,
+}: {
+  readonly change: HqChange;
+  readonly commands: NonNullable<ReturnType<typeof useRunVersionCommands>>;
+  readonly environmentId: EnvironmentId;
+  readonly mateName: string;
+  readonly onClose: () => void;
+  readonly origin: ConversationId;
+  readonly owner: ZeropsUserId;
+  readonly problem: string | undefined;
+  readonly repo: string;
+  readonly runs: ReadonlyArray<ZeropsVersionRun> | undefined;
+  readonly summary: VersionSummary;
+  readonly version: AcceptedRunVersion | undefined;
+}) {
+  const [state, dispatch] = useReducer(runDialog, { kind: "confirm" } satisfies RunDialog);
+  const submitted = useRef<RunDialog>(undefined);
+  const [stopFailure, setStopFailure] = useState<string>();
+  const { services } = useProjectServices(change.mateProjectId);
+  const builtRef = version?.builtRef;
+  const builtTree = version?.builtTree ?? undefined;
+  const checking = state.kind === "confirm" && state.check === undefined;
+  useEffect(() => {
+    if (!checking) return;
+    if (problem !== undefined) {
+      dispatch({ kind: "unavailable", reason: problem });
+      return;
+    }
+    if (builtRef === undefined || builtTree === undefined) return;
+    let reading = true;
+    void commands.check(environmentId, { repo, builtRef, builtTree }).then((answer) => {
+      if (!reading) return;
+      if (answer.kind !== "answer") dispatch({ kind: "unavailable", reason: answer.reason });
+      else if ("refused" in answer.value)
+        dispatch({ kind: "refused", refusal: answer.value.refused });
+      else dispatch({ kind: "check", check: answer.value });
+    });
+    return () => {
+      reading = false;
+    };
+  }, [builtRef, builtTree, checking, commands, environmentId, problem, repo]);
+  const following = state.kind === "starting" || state.kind === "running";
+  const followId = following ? state.runId : undefined;
+  useEffect(() => {
+    if (following && runs !== undefined) dispatch({ kind: "snapshot", runs });
+  }, [followId, following, runs]);
+  useEffect(() => {
+    if (state.kind === "closed") onClose();
+  }, [onClose, state.kind]);
+
+  const liveRuns = runs ?? NO_RUNS;
+  const published = usePublishedRunVersions(change.appId, liveRuns);
+  const holderNames = Object.fromEntries(
+    liveRuns.flatMap((run) => {
+      const accepted = acceptedVersionOfRun(run, change.mateProjectId, [change, ...published]);
+      return accepted === undefined ? [] : [[run.id, versionRunLabel(accepted)]];
+    }),
+  );
+  if (state.kind === "closed") return null;
+  const mine = liveRuns.find(
+    (run) => run.person === owner && (run.state === "starting" || run.state === "running"),
+  );
+  const replace = state.kind === "confirm" ? (state.replace ?? mine?.id) : undefined;
+  const replacement =
+    replace === undefined
+      ? undefined
+      : (holderNames[replace] ??
+        (mine?.id === replace
+          ? `version ${mine.version} of change ${mine.change}`
+          : `run ${replace}`));
+
+  return (
+    <RunVersionDialog
+      state={state}
+      version={version ?? summary}
+      mateName={mateName}
+      ownerId={owner}
+      runs={liveRuns}
+      warnings={
+        version === undefined
+          ? [{ kind: "today" }]
+          : runWarnings({
+              version,
+              versions: change.versions ?? [],
+              check: state.kind === "confirm" ? state.check : undefined,
+              keepsData: services?.some(isManagedDataService) === true,
+            })
+      }
+      holderNames={holderNames}
+      replacement={replacement}
+      stopFailure={stopFailure}
+      onClose={() => dispatch({ kind: "close" })}
+      onAgain={() => dispatch({ kind: "again" })}
+      onStop={(runId) => {
+        setStopFailure(undefined);
+        void commands.stop(environmentId, runId).then((answer) => {
+          if (answer.kind !== "answer") setStopFailure(answer.reason);
+          else if (answer.value !== null && "refused" in answer.value)
+            setStopFailure(answer.value.refused.message);
+          else dispatch({ kind: "stopped", runId });
+        });
+      }}
+      onRun={() => {
+        if (
+          state.kind !== "confirm" ||
+          state.check === undefined ||
+          version === undefined ||
+          builtTree === undefined ||
+          submitted.current === state
+        )
+          return;
+        submitted.current = state;
+        const request = randomUUID();
+        const press = {
+          request,
+          change: change.number,
+          version: version.number,
+          builtTree,
+          person: owner,
+          origin,
+          before: liveRuns.map(({ id }) => id),
+        };
+        dispatch({ kind: "run", press });
+        void commands
+          .start(environmentId, owner, {
+            repo,
+            change: change.number,
+            version: version.number,
+            builtRef: version.builtRef,
+            builtTree,
+            conversationId: origin,
+            request,
+            ...(replace === undefined ? {} : { replace }),
+          })
+          .then((answer) => {
+            if (answer.kind === "answer") {
+              if ("refused" in answer.value)
+                dispatch({ kind: "refused", request, refusal: answer.value.refused });
+              else dispatch({ kind: "receipt", request, runId: answer.value.id });
+            } else if (answer.kind === "unavailable")
+              dispatch({ kind: "unavailable", request, reason: answer.reason });
+            else dispatch({ kind: "uncertain", request, reason: answer.reason });
+          });
+      }}
+    />
+  );
+}
+
+function VersionRunPresses({
+  version,
+  offer,
+  controls,
+}: {
+  readonly version: VersionSummary;
+  readonly offer: RunVersionOffer;
+  readonly controls: ReviewVersionRuns;
+}) {
+  if (offer.kind === "start")
+    return (
+      <Button variant="secondary" size="sm" onClick={() => controls.start(version)}>
+        Run this version
+      </Button>
+    );
+  return (
+    <>
+      {offer.addresses.map((address) => (
+        <Button
+          key={address}
+          render={<a href={address} rel="noreferrer" target="_blank" />}
+          size="sm"
+          variant="secondary"
+        >
+          Open
+        </Button>
+      ))}
+      {offer.stop === null ? null : (
+        <Button size="sm" variant="destructive" onClick={controls.stop.bind(null, offer.stop)}>
+          Stop it
+        </Button>
+      )}
+    </>
   );
 }
 
@@ -451,6 +852,7 @@ function ReviewVersionPages({
   onSelect,
   selectedVersion,
   previewVersions,
+  versionRuns,
 }: {
   readonly link: { readonly appId: string; readonly repo: string; readonly number: number };
   readonly cursor: string | undefined;
@@ -458,6 +860,7 @@ function ReviewVersionPages({
   readonly onSelect: NonNullable<ChangeReviewViewProps["onSelect"]>;
   readonly selectedVersion: number | undefined;
   readonly previewVersions: ReadonlyArray<number>;
+  readonly versionRuns?: ReviewVersionRuns | undefined;
 }) {
   const { read, readAgain } = useChangeReviewRead(link, selectedVersion, cursor);
   const now = useNowMs();
@@ -476,6 +879,7 @@ function ReviewVersionPages({
             onSelect={onSelect}
             previewVersions={previewVersions}
             now={now}
+            versionRuns={versionRuns}
           />
           {read.detail.change.versionsNext === undefined ? null : (
             <Button
@@ -543,6 +947,7 @@ export interface ChangeReviewViewProps {
     | undefined;
   readonly previewVersions?: ReadonlyArray<number> | undefined;
   readonly versionsPager?: ReactNode;
+  readonly versionRuns?: ReviewVersionRuns | undefined;
   readonly delivery?:
     | {
         readonly stageBuilding: boolean;
@@ -613,6 +1018,9 @@ export function ChangeReviewView({
 
   const { change } = detail;
   const look = changeReviewLook(change, props.selectedVersion);
+  const runVersion = look.version;
+  const runOffer =
+    runVersion === undefined ? null : (props.versionRuns?.offer(runVersion.number) ?? null);
   const actions = changeReviewActions(change, look, props.mateOwnerId);
   const parts = previewBuildParts(change.previewBuild);
   const writes = actions.flatMap((action) => (action.press === "review" ? [] : [action]));
@@ -696,7 +1104,8 @@ export function ChangeReviewView({
       headerActions={
         props.onOpenDraft === undefined &&
         previewLinks.length === 0 &&
-        repoAt === undefined ? undefined : (
+        repoAt === undefined &&
+        runOffer === null ? undefined : (
           <>
             {props.onOpenDraft === undefined ? null : (
               <Button onClick={props.onOpenDraft} size="sm" variant="secondary">
@@ -713,6 +1122,15 @@ export function ChangeReviewView({
                 Open Preview{previewLinks.length === 1 ? "" : ` · ${part.service}`}
               </Button>
             ))}
+            {runVersion === undefined ||
+            runOffer === null ||
+            props.versionRuns === undefined ? null : (
+              <VersionRunPresses
+                version={runVersion}
+                offer={runOffer}
+                controls={props.versionRuns}
+              />
+            )}
             {repoAt === undefined ? null : (
               <GitBrowserLink to={gitCodeLink(repoAt, repoAt.sha)}>Code</GitBrowserLink>
             )}
@@ -875,6 +1293,7 @@ export function ChangeReviewView({
               previewVersions={props.previewVersions ?? []}
               selectedVersion={selected ?? look.version?.number}
               versions={look.versions}
+              versionRuns={props.versionRuns}
             />
             {props.onOlderVersions === undefined ? null : (
               <Button onClick={props.onOlderVersions} size="sm" variant="link">
@@ -894,30 +1313,39 @@ function VersionList({
   previewVersions,
   selectedVersion,
   versions,
+  versionRuns,
 }: {
   readonly now: number;
   readonly onSelect: ChangeReviewViewProps["onSelect"];
   readonly previewVersions: ReadonlyArray<number>;
   readonly selectedVersion: number | undefined;
   readonly versions: ChangeReviewLook["versions"];
+  readonly versionRuns?: ReviewVersionRuns | undefined;
 }) {
   return versions.length === 0 ? (
     <p>No versions yet.</p>
   ) : (
     <ol>
-      {versions.map((version) => (
-        <li key={version.number}>
-          <Button
-            aria-current={selectedVersion === version.number ? "true" : undefined}
-            onClick={() => onSelect?.(reviewChangeVersion(version.number))}
-            size="sm"
-            variant="ghost"
-          >
-            Version {version.number} · accepted {versionTime(version.acceptedAt, now)}
-            {previewVersions.includes(version.number) ? " · on the Preview" : ""}
-          </Button>
-        </li>
-      ))}
+      {versions.map((version) => {
+        const offer = versionRuns?.offer(version.number) ?? null;
+        return (
+          <li className="flex flex-wrap items-center gap-1" key={version.number}>
+            <Button
+              aria-current={selectedVersion === version.number ? "true" : undefined}
+              onClick={() => onSelect?.(reviewChangeVersion(version.number))}
+              size="sm"
+              variant="ghost"
+            >
+              Version {version.number} · accepted {versionTime(version.acceptedAt, now)}
+              {previewVersions.includes(version.number) ? " · on the Preview" : ""}
+              {offer?.kind === "active" && offer.running ? " · running" : ""}
+            </Button>
+            {offer === null || versionRuns === undefined ? null : (
+              <VersionRunPresses version={version} offer={offer} controls={versionRuns} />
+            )}
+          </li>
+        );
+      })}
     </ol>
   );
 }

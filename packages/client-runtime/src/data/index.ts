@@ -714,3 +714,5 @@ export {
   type BoardOffers,
   type BoardTaskOffer,
 } from "./projections/boardOffers.ts";
+
+export { makeRunVersionCommands } from "./operations/executors/runVersion.ts";

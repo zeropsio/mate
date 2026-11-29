@@ -34,6 +34,8 @@ import {
   RestartEvidence,
   RunAdmission,
   RunRefused,
+  RunVersionArchiveStop,
+  RunVersionArchiveStopError,
   TakenTasks,
   WorkWhere,
   type InstanceUsage,
@@ -46,6 +48,8 @@ import { isZeropsEnvironment } from "./ZeropsEnvironment.ts";
 import { recordedPersonId, SessionSubject, ZeropsUserId } from "@t3tools/contracts";
 import { restartCause, ZeropsRestartRead } from "./ZeropsRestartRead.ts";
 import { ZeropsTurnAdmission, type TurnPrincipal } from "./ZeropsTurnAdmission.ts";
+import { readFileJson } from "./fileWatch.ts";
+import { parseZcpStatus, type ZcpStatus } from "./zeropsSetupSteps.ts";
 
 /**
  * A person at the keyboard is their session; a crew wake is crew's, a task's run the task's, a
@@ -262,9 +266,45 @@ const zeropsWorkWhere = Layer.effect(
   Effect.map(ZeropsCli, (cli) => WorkWhere.of({ read: cli.where })),
 );
 
+/** The status file is zcp's evidence of which conversation started a run. */
+export const runVersionArchiveStop = (
+  cli: ZeropsCli["Service"]["runVersion"],
+  readRuns: Effect.Effect<ZcpStatus["runs"]>,
+) =>
+  RunVersionArchiveStop.of({
+    stop: Effect.fnUntraced(function* (origin) {
+      const runs = yield* readRuns;
+      if (!runs?.some((run) => run.origin === origin)) return "no-run" as const;
+      const answer = yield* cli
+        .stop({ origin })
+        .pipe(
+          Effect.mapError((error) => new RunVersionArchiveStopError({ reason: error.message })),
+        );
+      if (answer !== null && "refused" in answer) {
+        return yield* new RunVersionArchiveStopError({ reason: answer.refused.message });
+      }
+      return "answered" as const;
+    }),
+  });
+
+const zeropsRunVersionArchiveStop = Layer.effect(
+  RunVersionArchiveStop,
+  Effect.gen(function* () {
+    const file = (yield* ServerConfig).zerops?.statusFile;
+    const fs = yield* FileSystem.FileSystem;
+    const cli = yield* ZeropsCli;
+    const runs =
+      file === undefined
+        ? Effect.undefined
+        : readFileJson(fs, file).pipe(Effect.map((raw) => parseZcpStatus(raw)?.runs));
+    return runVersionArchiveStop(cli.runVersion, runs);
+  }),
+);
+
 const zeropsAdapters = Layer.mergeAll(
   zeropsRunAdmission,
   zeropsLeaseRelease,
+  zeropsRunVersionArchiveStop,
   Layer.effect(
     TakenTasks,
     Effect.map(ZeropsTakenTasks.make, (told) => TakenTasks.of(told)),

@@ -9,6 +9,7 @@
  * its stream and input RPC here when it lands.
  */
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";
 import type * as Rpc from "effect/rpc/Rpc";
@@ -16,7 +17,7 @@ import type * as RpcGroup from "effect/rpc/RpcGroup";
 
 import type { RpcAdmit } from "../RpcUpdateAdmission.ts";
 import type { ZeropsSetup } from "./ZeropsSetup.ts";
-import type { ZeropsCli } from "./ZeropsCli.ts";
+import type { ZeropsCli, ZeropsCliError } from "./ZeropsCli.ts";
 import type { ZeropsMateUpdate } from "./ZeropsMateUpdate.ts";
 import * as ZeropsAgentAuth from "./ZeropsAgentAuth.ts";
 import * as ZeropsAgentLoginModule from "./ZeropsAgentLogin.ts";
@@ -36,6 +37,10 @@ import {
   ZeropsGrantExtensionError,
   ZeropsMateUpdateError,
   ZeropsDraftPreviewError,
+  ZeropsRunVersionError,
+  type ZeropsRunVersionCheckInput,
+  type ZeropsRunVersionStartInput,
+  type ZeropsRunVersionStopInput,
   type ZeropsUserId,
   zeropsUserIdOf,
 } from "@t3tools/contracts";
@@ -68,6 +73,9 @@ type ZeropsRpcTag =
   | typeof WS_METHODS.zeropsMacInput
   | typeof WS_METHODS.zeropsMacForget
   | typeof WS_METHODS.zeropsDraftPreview
+  | typeof WS_METHODS.zeropsRunVersionCheck
+  | typeof WS_METHODS.zeropsRunVersionStart
+  | typeof WS_METHODS.zeropsRunVersionStop
   | typeof WS_METHODS.zeropsMateUpdate
   | typeof WS_METHODS.zeropsMateCheckUpdate
   | typeof WS_METHODS.zeropsExtendGrant
@@ -415,13 +423,36 @@ const runCrewPropose = (
 ) =>
   deps.admit(WS_METHODS.zeropsCrewPropose, deps.zeropsCrewProposals.propose(input, deps.subject));
 
+/** The RPC authorization middleware has already admitted this Mate's owner. */
+export const registerRunVersionRpc = (
+  cli: ZeropsCli["Service"]["runVersion"],
+  subject: SessionSubject,
+  admit: RpcAdmit,
+) => {
+  const person = zeropsUserIdOf(subject);
+  const mapError = (error: ZeropsCliError) => new ZeropsRunVersionError({ message: error.message });
+  return {
+    [WS_METHODS.zeropsRunVersionCheck]: (input: ZeropsRunVersionCheckInput) =>
+      cli.check(input).pipe(Effect.mapError(mapError)),
+    [WS_METHODS.zeropsRunVersionStart]: (input: ZeropsRunVersionStartInput) =>
+      // A dropped reply does not cancel zcp's bounded launch or its update admission.
+      admit(
+        WS_METHODS.zeropsRunVersionStart,
+        person === undefined
+          ? Effect.fail(new ZeropsRunVersionError({ message: "A Zerops session is required." }))
+          : cli.start({ ...input, person }).pipe(Effect.mapError(mapError)),
+      ).pipe(Effect.forkDetach, Effect.flatMap(Fiber.join)),
+    [WS_METHODS.zeropsRunVersionStop]: (input: ZeropsRunVersionStopInput) =>
+      admit(WS_METHODS.zeropsRunVersionStop, cli.stop(input).pipe(Effect.mapError(mapError)), true),
+  };
+};
+
 /** Registers the Zerops feed RPCs. Called once from `ws.ts`. */
 export const registerZeropsRpc = (deps: RegisterZeropsRpcDeps): ZeropsRpcHandlers => {
   const {
     zeropsLifecycle,
     zeropsAgentAuth,
     zeropsAgentLogin,
-    zeropsSignOut,
     zeropsLogins,
     zeropsBrowserStream,
     zeropsMacStream,
@@ -434,6 +465,7 @@ export const registerZeropsRpc = (deps: RegisterZeropsRpcDeps): ZeropsRpcHandler
   } = deps;
 
   return {
+    ...registerRunVersionRpc(deps.zeropsCli.runVersion, subject, admit),
     [WS_METHODS.zeropsStandUpRetry]: () => {
       // The record names its asker as HQ does, by Zerops user id; a session that carries none
       // (a non-Zerops session) has no setup of its own to start again.

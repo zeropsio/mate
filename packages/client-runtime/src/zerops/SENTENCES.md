@@ -187,3 +187,26 @@ next: ZV248
 - ZV247 — A failed Draft's strip names its Mate when the chat holds a notice for that build; breaks: the author misses a delivered notice or sees a retry credited with an earlier build's notice
 - ZV+13 — Preview build steps follow HQ's part order and the build, deploy, health order within each part.
 - ZV+14 — A Preview build marks its first failed step and shows no later step as done.
+- ZV+15 — A Mate without run-version offers no version presses.
+- ZV+16 — A draft or an Accepted version with no recorded built tree has no run-version presses.
+- ZV+17 — Only the owner can start an accepted version.
+- ZV+18 — An active version is visible to both readers and only the owner can stop it.
+- ZV+19 — Two repository-local version numbers match a run only with the same built tree.
+- ZV+20 — Only a checked confirmation can submit the person's press.
+- ZV+21 — The start receipt names the run and its snapshot makes it running.
+- ZV+22 — After a lost response the dialog follows only a newly published run for that press.
+- ZV+23 — The published failure ends a start with the source reason.
+- ZV+24 — A previously observed run leaving the snapshot closes its starting dialog.
+- ZV+25 — A running dialog closes when its run stops or leaves the snapshot.
+- ZV+26 — A completed stop closes only the dialog of that run.
+- ZV+27 — An existing run must be named in the next confirmation.
+- ZV+28 — A full pool names the holders zcp supplied.
+- ZV+29 — A missing built tree fails the exact version without offering the current head.
+- ZV+30 — A command that could not be sent can be tried again.
+- ZV+31 — Only a visible confirmation takes the check answer.
+- ZV+32 — In a full pool only this owner's running version has Stop it.
+- ZV+33 — The current data and vault line is always offered first.
+- ZV+34 — Later versions warn only when the project keeps data.
+- ZV+35 — Services warn separately when changed, newly present or gone.
+- ZV+36 — The vault warns only with differing digests and a count and emits no names.
+- ZV+37 — Dependencies warn only when zcp reports a changed lockfile.

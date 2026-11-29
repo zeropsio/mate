@@ -18,7 +18,15 @@ import * as Schema from "effect/Schema";
 import {
   LeaseAlias,
   ZeropsDraftPreview,
+  ZeropsRunVersionCheck,
+  ZeropsRunVersionRefusal,
+  ZeropsVersionRun,
+  type ConversationId,
   type ZeropsDraftCopy,
+  type ZeropsRunVersionCheckInput,
+  type ZeropsRunVersionStartInput,
+  type ZeropsRunVersionStopInput,
+  type ZeropsUserId,
   type LeaseReleaseResult,
 } from "@t3tools/contracts";
 
@@ -27,6 +35,7 @@ import * as ProcessRunner from "../processRunner.ts";
 import {
   parseMateStatusOutput,
   parseMateUpdateOutput,
+  zcpSupportsRunVersion,
   type MateStatusResult,
   type MateUpdateResult,
 } from "./zeropsMateUpdateParse.ts";
@@ -51,12 +60,29 @@ export const ZCP_LEASE_ACQUIRE_SINCE = "9.271.0";
  */
 const LEASE_RELEASE_TIMEOUT = Duration.minutes(3);
 const LEASE_MAX_OUTPUT_BYTES = 256 * 1024;
+// zcp bounds run-check and run-stop at 150 seconds and run at 900 seconds.
+const RUN_VERSION_CHECK_STOP_TIMEOUT = Duration.minutes(3);
+const RUN_VERSION_START_TIMEOUT = Duration.seconds(960);
 /** W-5 includes the version check in this bound. */
 const WHERE_TIMEOUT = Duration.seconds(5);
 const WHERE_MAX_OUTPUT_BYTES = 8 * 1024;
 const ZCP_WHERE_SINCE = "9.275.0";
 /** zcp reserved or released nothing. */
 const LEASE_REFUSED_EXIT = 3;
+
+const decodeRunVersionCheck = Schema.decodeUnknownOption(
+  Schema.fromJsonString(ZeropsRunVersionCheck),
+);
+const decodeVersionRun = Schema.decodeUnknownOption(Schema.fromJsonString(ZeropsVersionRun));
+const decodeVersionRunStop = Schema.decodeUnknownOption(
+  Schema.fromJsonString(Schema.NullOr(ZeropsVersionRun)),
+);
+const decodeRunVersionRefusal = Schema.decodeUnknownOption(
+  Schema.fromJsonString(ZeropsRunVersionRefusal),
+);
+const decodeRunVersionFailure = Schema.decodeUnknownOption(
+  Schema.fromJsonString(Schema.Struct({ error: Schema.String })),
+);
 /**
  * The first zcp release with `lease release`. An older zcp starts its MCP server on a verb it does
  * not know, so it is never asked: its version (`zcp version`) is read first.
@@ -225,6 +251,18 @@ export interface ZeropsCliOptions {
   readonly leaseReleaseTimeout?: Duration.Input;
 }
 
+interface RunVersionCli {
+  readonly check: (
+    input: ZeropsRunVersionCheckInput,
+  ) => Effect.Effect<ZeropsRunVersionCheck | ZeropsRunVersionRefusal, ZeropsCliError>;
+  readonly start: (
+    input: ZeropsRunVersionStartInput & { readonly person: ZeropsUserId },
+  ) => Effect.Effect<ZeropsVersionRun | ZeropsRunVersionRefusal, ZeropsCliError>;
+  readonly stop: (
+    input: ZeropsRunVersionStopInput | { readonly origin: ConversationId },
+  ) => Effect.Effect<ZeropsVersionRun | ZeropsRunVersionRefusal | null, ZeropsCliError>;
+}
+
 export class ZeropsCli extends Context.Service<
   ZeropsCli,
   {
@@ -250,6 +288,7 @@ export class ZeropsCli extends Context.Service<
     readonly draftPreview: (
       copy: ZeropsDraftCopy,
     ) => Effect.Effect<ZeropsDraftPreview, ZeropsCliError>;
+    readonly runVersion: RunVersionCli;
     /** The work's current state, read by zcp for the agent at a run's start (W-5). */
     readonly where: (input: { readonly lease?: string }) => Effect.Effect<string | null>;
     /** DP-39: acquire or reuse the pool's default repository on this branch without a session. */
@@ -657,10 +696,101 @@ export const make = (options: ZeropsCliOptions) =>
         able ? release(input) : Effect.succeed<CliReleaseResult>(TOO_OLD),
       );
 
+    const runVersionCommand = <A>(
+      args: ReadonlyArray<string>,
+      decode: (line: string) => Option.Option<A>,
+      timeout: Duration.Input,
+    ): Effect.Effect<A | ZeropsRunVersionRefusal, ZeropsCliError> =>
+      Effect.gen(function* () {
+        const status = yield* mateStatus({ local: true });
+        if (!zcpSupportsRunVersion(status)) {
+          return yield* new ZeropsCliFailed({
+            command,
+            reason: "This Mate cannot run versions yet.",
+          });
+        }
+        const result = yield* processRunner
+          .run({ command, args, cwd, stdin: "", timeout, maxOutputBytes: LEASE_MAX_OUTPUT_BYTES })
+          .pipe(
+            Effect.mapError((cause): ZeropsCliError =>
+              cause._tag === "ProcessSpawnError"
+                ? spawnErrorToCliError(command, cause.cause)
+                : new ZeropsCliFailed({ command, reason: cause.message }),
+            ),
+          );
+        if (result.code === LEASE_REFUSED_EXIT) {
+          const refusal = lastAnswer(result.stdout, decodeRunVersionRefusal);
+          if (Option.isSome(refusal)) return refusal.value;
+        } else {
+          // A failed launch still returns the typed run, with zcp's reason.
+          const answer = lastAnswer(result.stdout, decode);
+          if (Option.isSome(answer)) return answer.value;
+        }
+        const failure = Option.getOrUndefined(lastAnswer(result.stdout, decodeRunVersionFailure));
+        return yield* new ZeropsCliFailed({
+          command,
+          reason: failure?.error ?? "zcp did not give a version run answer",
+        });
+      });
+
+    const versionTargetArgs = ({ repo, builtRef, builtTree }: ZeropsRunVersionCheckInput) => [
+      "--repo",
+      repo,
+      "--ref",
+      builtRef,
+      "--commit",
+      builtTree,
+    ];
+
+    const runVersion: RunVersionCli = {
+      check: (input) =>
+        runVersionCommand(
+          [...baseArgs, "lease", "run-check", ...versionTargetArgs(input), "--json"],
+          decodeRunVersionCheck,
+          RUN_VERSION_CHECK_STOP_TIMEOUT,
+        ),
+      start: (input) =>
+        runVersionCommand(
+          [
+            ...baseArgs,
+            "lease",
+            "run",
+            ...versionTargetArgs(input),
+            "--change",
+            String(input.change),
+            "--version",
+            String(input.version),
+            "--person",
+            input.person,
+            "--origin",
+            input.conversationId,
+            "--request",
+            input.request,
+            ...(input.replace === undefined ? [] : ["--replace", input.replace]),
+            "--json",
+          ],
+          decodeVersionRun,
+          RUN_VERSION_START_TIMEOUT,
+        ),
+      stop: (input) =>
+        runVersionCommand(
+          [
+            ...baseArgs,
+            "lease",
+            "run-stop",
+            ...("run" in input ? ["--run", input.run] : ["--origin", input.origin]),
+            "--json",
+          ],
+          decodeVersionRunStop,
+          RUN_VERSION_CHECK_STOP_TIMEOUT,
+        ),
+    };
+
     return {
       mateStatus,
       mateUpdate,
       draftPreview,
+      runVersion,
       where,
       leaseAcquire,
       leaseReleaseCopy,

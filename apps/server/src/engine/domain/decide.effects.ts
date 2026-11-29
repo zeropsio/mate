@@ -64,8 +64,13 @@ export const effectSettled = (b: StepBuilder, id: EffectId, outcome: EffectOutco
   const closing = b.state.closing?.effectId === id ? b.state.closing : null;
   b.emit({ _tag: "EffectOutcomeRecorded", effectId: id, kind: effect.kind, outcome });
   if (effect.kind === "lease.release") return leaseReleaseSettled(b, outcome);
-  // HQ's receipt is its outcome, recorded above: nothing in the conversation waits on it.
-  if (effect.kind === "task.started" || effect.kind === "task.change") return;
+  // The receipt is its outcome, recorded above. Nothing in the conversation waits on it.
+  if (
+    effect.kind === "task.started" ||
+    effect.kind === "task.change" ||
+    effect.kind === "run-version.stop-origin"
+  )
+    return;
   const failure =
     outcome.kind === "ok"
       ? null

@@ -19,6 +19,7 @@ import {
   StandUpRowState,
   ZcpErrorClass,
   ZeropsCopyStatus,
+  ZeropsVersionRun,
   type StandUpRow,
   type StandUpVerdict,
   type ZeropsAgentAuth,
@@ -145,6 +146,7 @@ export interface ZcpProcess {
 export interface ZcpStatus {
   /** The copy sets zcp has read, independent of any conversation. */
   readonly copies?: ZeropsCopyStatus | undefined;
+  readonly runs?: ReadonlyArray<ZeropsVersionRun> | undefined;
   readonly runtimes:
     | {
         /** A state this build does not know reads as `undefined`. */
@@ -263,6 +265,7 @@ const readProcess = (value: unknown): ZcpProcess | undefined => {
 };
 
 const decodeCopyStatus = Schema.decodeUnknownOption(ZeropsCopyStatus);
+const decodeVersionRuns = Schema.decodeUnknownOption(Schema.Array(ZeropsVersionRun));
 
 /**
  * zcp's status file, tolerantly: unknown fields are ignored, and a file of
@@ -276,6 +279,7 @@ export const parseZcpStatus = (raw: unknown): ZcpStatus | undefined => {
   const standup = record(file["standup"]);
   return {
     copies: Option.getOrUndefined(decodeCopyStatus(file["copies"])),
+    runs: Option.getOrUndefined(decodeVersionRuns(file["runs"])),
     runtimes:
       runtimes === undefined
         ? undefined

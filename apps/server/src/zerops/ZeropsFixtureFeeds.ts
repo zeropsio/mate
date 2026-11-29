@@ -517,6 +517,11 @@ const zeropsCliFixtureLayer = () =>
         throw new Error("ZeropsCli fixture: mateUpdate is unreachable");
       },
       draftPreview: () => Effect.succeed({ status: "failed", reason: "There is no draft here." }),
+      runVersion: {
+        check: () => Effect.fail(new ZeropsCliModule.ZeropsCliNotFound({ command: "zcp" })),
+        start: () => Effect.fail(new ZeropsCliModule.ZeropsCliNotFound({ command: "zcp" })),
+        stop: () => Effect.fail(new ZeropsCliModule.ZeropsCliNotFound({ command: "zcp" })),
+      },
       // Fixture scenes have no live pool.
       where: () => Effect.succeed(null),
       leaseAcquire: () =>
@@ -533,6 +538,7 @@ const zeropsMateUpdateFixtureLayer = () =>
     ZeropsMateUpdateModule.ZeropsMateUpdate,
     ZeropsMateUpdateModule.ZeropsMateUpdate.of({
       current: Effect.succeed(undefined),
+      runVersionSupported: Effect.succeed(false),
       changes: Stream.make(undefined),
       check: Effect.succeed(undefined),
       readLocal: Effect.void,

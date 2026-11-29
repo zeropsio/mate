@@ -92,6 +92,8 @@ export const ExecutionEnvironmentCapabilities = Schema.Struct({
       Zerops project with `zcp` on PATH. Absent everywhere else, so a client
       renders the Update verb only where the RPC would actually work. */
   mateUpdate: Schema.optionalKey(Schema.Boolean),
+  /** zcp lists `run-version` on this Mate. */
+  runVersion: Schema.optionalKey(Schema.Boolean),
   /** `zerops.mate.checkUpdate` is offered (spec-mate.md §2.9 step 5). Absent
       on servers from before the on-demand check existed, which still offer
       `mateUpdate`; a client never sends the check without this flag. */

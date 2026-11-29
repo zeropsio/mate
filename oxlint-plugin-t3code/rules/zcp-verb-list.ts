@@ -8,6 +8,7 @@
 // - `lease acquire` (ZeropsCli.ts: a crew writer takes its own copy);
 // - `lease release` (ZeropsCli.ts: a removed writer or archived conversation
 //   gives its workspace back; zcp refuses while work is unsaved);
+// - `lease run-check`, `lease run`, `lease run-stop` (ZeropsCli.ts, spec §2.8);
 // - `studio console serve` (ZeropsDataConsole.ts, the Data Console engine host);
 // - `git <host> ls-remote` (ZeropsGitRemoteProbe.ts: a checkout's remote health).
 // The agent sign-in flag is written through the API (ZeropsAgentFlag.ts), not
@@ -27,6 +28,9 @@ const ALLOWED_ARGV = [
   "studio console serve",
   "lease acquire",
   "lease release",
+  "lease run-check",
+  "lease run",
+  "lease run-stop",
   "version",
   "preview",
   "where",
@@ -63,7 +67,7 @@ export default defineRule({
         }
         if (!words.length) return;
         const argv = words.join(" ");
-        if (!ALLOWED_ARGV.some((verb) => argv.startsWith(verb))) {
+        if (!ALLOWED_ARGV.some((verb) => argv === verb || argv.startsWith(`${verb} `))) {
           context.report({
             node,
             message: `${file}: zcp argv "${argv}" is outside the MA-6 verb list.`,

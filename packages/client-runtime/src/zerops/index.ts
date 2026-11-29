@@ -449,3 +449,21 @@ export {
   type GitDeliveryEnvironment,
   type GitRepositoryDelivery,
 } from "./gitDelivery.ts";
+
+export {
+  acceptedVersionOfRun,
+  isVersionRun,
+  versionRunsOf,
+  runVersionOffer,
+  runDialog,
+  runHolderStop,
+  runWarnings,
+  RUN_PHASES,
+  type AcceptedRunVersion,
+  type RunDialog,
+  type RunDialogEvent,
+  type RunPhase,
+  type RunVersionOffer,
+  type RunWarning,
+  type VersionRunTarget,
+} from "./runVersion.ts";

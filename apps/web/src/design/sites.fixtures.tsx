@@ -1,6 +1,7 @@
 import type { ZeropsPublicRoute } from "@t3tools/client-runtime/zerops";
 import type { RunningLine } from "@t3tools/client-runtime/zerops/activity/runningNow";
 import {
+  runVersionLiterals,
   sitesCopyLiterals,
   sitesDraftLiterals,
   sitesStandingLiterals,
@@ -10,6 +11,7 @@ import {
   ZeropsUserId,
   type ZeropsLease,
   type ZeropsStateEnvelope,
+  type ZeropsVersionRun,
 } from "@t3tools/contracts";
 import type { HqPreview } from "@t3tools/shared/hqChanges";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
@@ -20,7 +22,8 @@ import type {
   ChipMenuStop,
   ProductionChip,
 } from "~/components/zerops/SidebarProductionChip.logic";
-import type { SitesMate, SitesPanel } from "~/components/zerops/SidebarProjectSites";
+import { SitesPanel, type SitesMate } from "~/components/zerops/SidebarProjectSites";
+import type { ZeropsReviewProvider } from "~/components/zerops/review/ZeropsReviewProvider";
 
 import type { EvidenceFixture, FlowEvidence } from "./mount";
 
@@ -97,6 +100,7 @@ function mate(
 }
 
 type SitesProps = ComponentProps<typeof SitesPanel>;
+type SitesFixture = EvidenceFixture<ComponentProps<typeof ZeropsReviewProvider>>;
 type Commit = NonNullable<FlowEvidence["account"]>["commits"][number];
 type Baseline = Extract<Commit, { kind: "baseline-commit" }>;
 
@@ -119,24 +123,28 @@ function fixture(
     answering,
   }: Partial<Pick<SitesProps, "production" | "stages" | "mates" | "line" | "answering">>,
   evidence?: Omit<FlowEvidence, "viewer">,
-): EvidenceFixture<SitesProps> {
+): SitesFixture {
   return {
     kind: "evidence",
     props: {
-      groupId,
-      projectName,
-      production,
-      stages,
-      mates,
-      answering,
-      line,
-      panelMates: mates,
-      query: "",
-      focusSection: undefined,
-      onAskToFix: ignore,
-      onOpenStop: () => ignore,
-      onQuery: ignore,
-      onClose: ignore,
+      children: (
+        <SitesPanel
+          answering={answering}
+          focusSection={undefined}
+          groupId={groupId}
+          line={line}
+          mates={mates}
+          onAskToFix={ignore}
+          onClose={ignore}
+          onOpenStop={() => ignore}
+          onQuery={ignore}
+          panelMates={mates}
+          production={production}
+          projectName={projectName}
+          query=""
+          stages={stages}
+        />
+      ),
     },
     evidence: { viewer, ...evidence },
   };
@@ -227,16 +235,89 @@ function zeropsBaseline(
 function versionFixture(
   { preview, change }: { readonly preview: HqPreview; readonly change: HqNavigationChange },
   leases: ReadonlyArray<ZeropsLease>,
-  places = false,
-  activeVersionId?: string,
-  listAllDrafts = false,
-): EvidenceFixture<SitesProps> {
+  {
+    places = false,
+    activeVersionId,
+    runs,
+    listAllDrafts = false,
+  }: {
+    readonly places?: boolean;
+    readonly activeVersionId?: string | undefined;
+    readonly runs?: ReadonlyArray<ZeropsVersionRun>;
+    readonly listAllDrafts?: boolean;
+  } = {},
+): SitesFixture {
   const appPlaces = listAllDrafts ? [STAGE] : places ? [STAGE, PRODUCTION] : [];
   const projects = [
     VERSION_MATE.candidate.project,
     ...appPlaces.map(({ id, name }) => ({ id, name, status: "ACTIVE", tagList: [] })),
   ];
   const services = activeVersionId === undefined ? appPlaces : projects;
+  const runMetadata = runVersionLiterals.change;
+  const link = { appId: runMetadata.appId, repo: change.repo, number: change.number };
+  const version =
+    change.acceptedVersion == null
+      ? null
+      : {
+          ...runVersionLiterals.version,
+          ...change.acceptedVersion,
+          builtTree: runs === undefined ? null : runVersionLiterals.version.builtTree,
+          snapshot: runs === undefined ? null : runVersionLiterals.version.snapshot,
+        };
+  const metadata = [
+    ...(preview.kind !== "version" || version === null
+      ? []
+      : [
+          {
+            owner: JSON.stringify({ link }),
+            change: {
+              ...runMetadata,
+              ...change,
+              head: version.head,
+              acceptedVersion: version,
+              versions: [version],
+            },
+          },
+        ]),
+    ...(runs === undefined
+      ? []
+      : [
+          {
+            owner: JSON.stringify({
+              link,
+              snapshot: { version: runVersionLiterals.version.number },
+            }),
+            change: runMetadata,
+          },
+        ]),
+  ].map(({ owner, change }): Baseline => {
+    const id = JSON.stringify([ORG, owner]);
+    return {
+      kind: "baseline-commit",
+      scope: `hq:${ORG}:hq-change-metadata:${owner}`,
+      generation: 0,
+      via: "hq-stream",
+      members: [id],
+      rows: [
+        {
+          family: "hqChangeMetadata",
+          id,
+          value: {
+            change,
+            review: {
+              mergeBase: null,
+              files: null,
+              filesTruncated: false,
+              conflictPaths: [],
+              commits: null,
+              commitsTruncated: false,
+            },
+          },
+          revision: hqRevision,
+        },
+      ],
+    };
+  });
   return fixture(
     "sprig",
     "Sprig",
@@ -365,13 +446,18 @@ function versionFixture(
                 family: "mateCopies",
                 id: copyId,
                 value: {
-                  snapshot: { services: envelope.services, leases },
+                  snapshot: {
+                    services: envelope.services,
+                    leases,
+                    ...(runs === undefined ? {} : { runs }),
+                  },
                   observedAtMs: Date.parse(envelope.generated),
                 },
                 revision: { kind: "mate-link", sequence: 1 },
               },
             ],
           },
+          ...metadata,
           {
             kind: "baseline-commit",
             scope: "hq:sites-fixture:hq-apps",
@@ -651,23 +737,32 @@ export const sitesFixtures = {
     mates: [mate("fern", "Pip", ["olive", "clover"], { routes: [] })],
   }),
   version: versionFixture(sitesStandingLiterals.version, sitesCopyLiterals.freed),
-  "all-sites-with-drafts": versionFixture(
-    sitesStandingLiterals.version,
-    draftLeases,
-    false,
-    undefined,
-    true,
-  ),
-  "D-all": versionFixture(sitesStandingLiterals.version, sitesCopyLiterals.running, true),
-  "D-freed": versionFixture(sitesStandingLiterals.version, sitesCopyLiterals.freed, true),
-  "D-unsaved": versionFixture(sitesStandingLiterals.version, sitesCopyLiterals.unsaved, true),
-  "D-birth": versionFixture(sitesStandingLiterals.birth, sitesCopyLiterals.freed, true),
-  "D-unpassed": versionFixture(
-    sitesStandingLiterals.unpassed,
+  "all-sites-with-drafts": versionFixture(sitesStandingLiterals.version, draftLeases, {
+    listAllDrafts: true,
+  }),
+  "D-all": versionFixture(sitesStandingLiterals.version, sitesCopyLiterals.running, {
+    places: true,
+  }),
+  "D-freed": versionFixture(sitesStandingLiterals.version, sitesCopyLiterals.freed, {
+    places: true,
+  }),
+  "D-unsaved": versionFixture(sitesStandingLiterals.version, sitesCopyLiterals.unsaved, {
+    places: true,
+  }),
+  "D-birth": versionFixture(sitesStandingLiterals.birth, sitesCopyLiterals.freed, { places: true }),
+  "D-unpassed": versionFixture(sitesStandingLiterals.unpassed, sitesCopyLiterals.freed, {
+    places: true,
+    activeVersionId: sitesStandingLiterals.unpassed.change.previewBuild.parts[0]?.appVersionId,
+  }),
+  "D-rebuilt": versionFixture(sitesStandingLiterals.rebuilt, sitesCopyLiterals.freed, {
+    places: true,
+  }),
+  "D-building": versionFixture(sitesStandingLiterals.building, sitesCopyLiterals.running, {
+    places: true,
+  }),
+  "D-running": versionFixture(
+    { preview: sitesStandingLiterals.version.preview, change: runVersionLiterals.change },
     sitesCopyLiterals.freed,
-    true,
-    sitesStandingLiterals.unpassed.change.previewBuild.parts[0]?.appVersionId,
+    { places: true, runs: [runVersionLiterals.running] },
   ),
-  "D-rebuilt": versionFixture(sitesStandingLiterals.rebuilt, sitesCopyLiterals.freed, true),
-  "D-building": versionFixture(sitesStandingLiterals.building, sitesCopyLiterals.running, true),
 };

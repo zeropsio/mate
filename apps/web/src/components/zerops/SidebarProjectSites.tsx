@@ -22,7 +22,12 @@ import { useHqAppDetail, useHqAppDetailHold } from "~/zerops/useHqAppDetail";
  *
  * What it says is `SidebarProjectSites.logic.ts`'s; this draws it.
  */
-import type { BuildProgressStep, ZeropsPublicRoute } from "@t3tools/client-runtime/zerops";
+import {
+  versionRunsOf,
+  type BuildProgressStep,
+  type ZeropsPublicRoute,
+} from "@t3tools/client-runtime/zerops";
+import { candidateContainerRuns } from "@t3tools/client-runtime/zerops/candidates";
 import { zeropsProjectUrl } from "@t3tools/client-runtime/zerops/gui";
 import {
   ArrowUpRightIcon,
@@ -50,6 +55,7 @@ import {
   type ReactNode,
 } from "react";
 
+import { toastManager } from "~/lib/toasts";
 import { isMacPlatform } from "~/lib/utils";
 import { formatShortTimestamp } from "~/timestampFormat";
 import { useAddressesSheet } from "~/zerops/addressesSheet";
@@ -62,6 +68,7 @@ import { useLacksOwnDomain } from "~/zerops/ownDomain";
 import { useAccountOrgId, useProjectsServiceValues } from "~/zerops/ZeropsAccountData";
 import { useOpenReview } from "~/zerops/review";
 import { useMatesLeases } from "~/zerops/useMatesLeases";
+import { usePublishedRunVersions, useRunVersionCommands } from "~/zerops/useRunVersion";
 import { usePreviewStandingRead } from "~/zerops/usePreviewStandingRead";
 import { usePutLiveStanding } from "~/zerops/putLive";
 import { applicationOperationAtom } from "~/zerops/useEnvironmentOperation";
@@ -103,6 +110,7 @@ import { StopPublicAccessStatus } from "./StopPublicAccess";
 import { StopReadAgain } from "./StopReadAgain";
 import { RealName } from "~/components/ui/real-name";
 import { Text } from "~/components/ui/text";
+import { versionRunLabel } from "./RunVersionDialog";
 
 /** One of the project's Mates, as its section and the fix list it. */
 export interface SitesMate extends ChipMate {
@@ -481,11 +489,13 @@ export function SitesPanel({
   // A Draft address needs HQ's recorded branch and the Mate's matching copy.
   useHqAppDetailHold(mates.length === 0 ? [] : [groupId]);
   const preview = usePreviewStandingRead(groupId);
+  const runCommands = useRunVersionCommands();
   const services = useProjectsServiceValues(mates.map((mate) => mate.candidate.project.id));
   const openReview = useOpenReview();
   const mateFacts = mates.map((mate): SitesMateFacts => ({
     ...factsOf(mate),
     repositories: preview.repositories,
+    runOwner: mate.mine === true,
     yourApp: {
       preview: preview.projects?.find((project) => project.projectId === mate.candidate.project.id)
         ?.mate?.preview,
@@ -494,6 +504,19 @@ export function SitesPanel({
     },
   }));
   const leases = useMatesLeases(mateFacts.filter(readsLeases));
+  const runs = new Map(
+    mates.map(({ candidate }) => [
+      candidate.project.id,
+      candidateContainerRuns(candidate)
+        ? versionRunsOf(leases[candidate.project.id]?.copies)
+        : undefined,
+    ]),
+  );
+  const runVersions = usePublishedRunVersions(
+    groupId,
+    [...runs.values()].flatMap((runs) => runs ?? []),
+    preview.changes,
+  );
   const sections = sitesRows({
     answering,
     production: prod,
@@ -505,6 +528,8 @@ export function SitesPanel({
     mates: mateFacts.map((mate) => ({
       ...mate,
       ...leases[mate.projectId],
+      versionRuns: runs.get(mate.projectId),
+      runVersions,
       activeVersions: new Map(
         services[mate.projectId]?.flatMap(({ name, activeAppVersion }) =>
           activeAppVersion == null ? [] : [[name, activeAppVersion] as const],
@@ -746,6 +771,30 @@ export function SitesPanel({
                     copied={copied}
                     onCopy={copy}
                     onPreview={preview}
+                    onStopVersion={(runId) => {
+                      const mate = faces.get(section.projectId);
+                      const environmentId = mate?.candidate.environmentId;
+                      if (
+                        runCommands === undefined ||
+                        environmentId === undefined ||
+                        mate?.mine !== true
+                      )
+                        return;
+                      void runCommands.stop(environmentId, runId).then((answer) => {
+                        const message =
+                          answer.kind !== "answer"
+                            ? answer.reason
+                            : answer.value !== null && "refused" in answer.value
+                              ? answer.value.refused.message
+                              : undefined;
+                        if (message !== undefined)
+                          toastManager.add({
+                            title: "Could not stop the version",
+                            description: message,
+                            type: "error",
+                          });
+                      });
+                    }}
                     onEarlierVersions={(change, from) => {
                       onClose();
                       openReview(
@@ -1299,6 +1348,58 @@ function RowButtons({
  * A Mate's addresses open in its side panel where `onPreview` is given and copy on `c` or ⌘C.
  * A service with nothing to open gives the reason in place of its address.
  */
+function SitesVersionRun({
+  row,
+  onStop,
+}: {
+  readonly row: Extract<SitesService, { kind: "running-version" }>;
+  readonly onStop: (runId: string) => void;
+}) {
+  const label =
+    row.version === undefined
+      ? `Change ${row.run.change}, version ${row.run.version}`
+      : versionRunLabel(row.version);
+  const state =
+    row.run.state === "failed"
+      ? `did not start${row.run.reason === undefined ? "" : `: ${row.run.reason}`}`
+      : row.run.state === "starting"
+        ? "starting"
+        : "temporary address";
+  const stop = row.offer?.stop;
+  return (
+    <div data-sites-row="running-version">
+      <Row
+        lead={<span aria-hidden="true" />}
+        size="xs"
+        title="Running version"
+        line={`${label} · ${state}`}
+        lineWraps
+        control={
+          row.offer === null ? undefined : (
+            <div className="flex gap-1.5">
+              {row.offer.addresses.map((address) => (
+                <Button
+                  key={address}
+                  render={<a href={address} rel="noreferrer" target="_blank" />}
+                  size="xs"
+                  variant="secondary"
+                >
+                  Open
+                </Button>
+              ))}
+              {stop == null ? null : (
+                <Button size="xs" variant="destructive" onClick={() => onStop(stop)}>
+                  Stop it
+                </Button>
+              )}
+            </div>
+          )
+        }
+      />
+    </div>
+  );
+}
+
 function SitesServices({
   mateName,
   services,
@@ -1306,18 +1407,22 @@ function SitesServices({
   onCopy,
   onPreview,
   onEarlierVersions,
+  onStopVersion,
 }: {
   readonly mateName: string;
   readonly services: ReadonlyArray<SitesService>;
   readonly copied: string | undefined;
   readonly onCopy: (link: CopiedLink) => void;
   readonly onPreview: Preview | undefined;
+  readonly onStopVersion: (runId: string) => void;
   readonly onEarlierVersions: (
     change: { readonly repo: string; readonly number: number },
     from: HTMLElement,
   ) => void;
 }) {
   return services.map((row) => {
+    if (row.kind === "running-version")
+      return <SitesVersionRun key={row.key} row={row} onStop={onStopVersion} />;
     const { url } = row;
     if (url === undefined)
       return (

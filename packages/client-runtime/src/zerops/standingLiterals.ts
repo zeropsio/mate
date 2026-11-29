@@ -1,4 +1,9 @@
-import type { ZeropsLease } from "@t3tools/contracts";
+import {
+  ZeropsUserId,
+  type ZeropsLease,
+  type ZeropsRunVersionCheck,
+  type ZeropsVersionRun,
+} from "@t3tools/contracts";
 import type {
   HqAcceptedChangeStanding,
   HqChange,
@@ -412,3 +417,99 @@ export const theoStandingLiterals = {
   waiting: [theoUnavailable, theoReady],
   settled: [{ ...theoUnavailable, ...standingLiterals.readyCouldNotBuild }, theoReady],
 } as const;
+
+const runVersion = {
+  ...sitesChange.acceptedVersion,
+  acceptedAt: "2026-11-21T12:15:00Z",
+  main: "c".repeat(40),
+  builtTree: "d".repeat(40),
+  text: "description-3",
+  body: "",
+  buildId: "preview-colours",
+  latestBuildId: "preview-colours",
+  headRef: `refs/changes/${sitesChange.number}/versions/3/head`,
+  builtRef: `refs/changes/${sitesChange.number}/versions/3/built`,
+  snapshot: {
+    services: [{ name: "db", type: "postgresql", version: "16" }],
+    vaultDigest: "accepted-vault-digest",
+  },
+} satisfies NonNullable<HqChange["acceptedVersion"]>;
+
+const runningVersion = {
+  id: "run-colours",
+  change: sitesChange.number,
+  version: runVersion.number,
+  commit: runVersion.builtTree,
+  person: ZeropsUserId.make("dana"),
+  origin: "chat-colours",
+  state: "running",
+  phase: "start",
+  parts: [{ pool: "dev", alias: "dev-2", address: "https://colours.sprig.example" }],
+} satisfies ZeropsVersionRun;
+
+const otherRun = {
+  ...runningVersion,
+  id: "run-layout",
+  change: 8,
+  person: ZeropsUserId.make("ada"),
+  parts: [{ pool: "dev", alias: "dev-3", address: "https://layout.sprig.example" }],
+} satisfies ZeropsVersionRun;
+
+const runCheck = {
+  snapshot: {
+    ...runVersion.snapshot,
+    services: [{ name: "db", type: "postgresql", version: "17" }],
+  },
+  pools: [],
+  lockfileDiffers: true,
+} satisfies ZeropsRunVersionCheck;
+
+export const runVersionLiterals = {
+  version: runVersion,
+  change: {
+    ...sitesChange,
+    appId: "sprig",
+    acceptedVersion: runVersion,
+    body: "",
+    head: runVersion.head,
+    landedHead: null,
+    mergedSha: null,
+    openedAt: runVersion.acceptedAt,
+    mergedAt: null,
+    closedAt: null,
+    mergeability: "clean",
+    behind: false,
+    comments: 0,
+  },
+  check: runCheck,
+  running: runningVersion,
+  starting: { ...runningVersion, state: "starting", phase: "checkout", parts: [] },
+  failed: {
+    ...runningVersion,
+    state: "failed",
+    parts: [],
+    reason: "The dev server did not answer on its port.",
+  },
+  otherRun,
+  pools: [
+    {
+      pool: "dev",
+      free: 0,
+      capacity: 3,
+      holders: [
+        { kind: "draft", alias: "dev-1", branch: "draft/footer" },
+        { kind: "run", alias: "dev-2", run: runningVersion.id },
+        { kind: "run", alias: "dev-3", run: otherRun.id },
+      ],
+    },
+  ],
+} as const satisfies {
+  readonly version: NonNullable<HqChange["acceptedVersion"]>;
+  readonly change: HqNavigationChange & HqChange;
+  readonly check: ZeropsRunVersionCheck;
+  readonly running: ZeropsVersionRun;
+  readonly starting: ZeropsVersionRun;
+  readonly failed: ZeropsVersionRun;
+  readonly otherRun: ZeropsVersionRun;
+  readonly pools: ZeropsRunVersionCheck["pools"];
+};

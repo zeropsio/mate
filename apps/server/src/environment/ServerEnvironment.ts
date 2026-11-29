@@ -214,12 +214,23 @@ export const make = Effect.gen(function* () {
     getDescriptor: Effect.all([
       readAgentActivityPublishingActive(secrets),
       Effect.serviceOption(ZeropsMateUpdate).pipe(
-        Effect.flatMap((update) => (update._tag === "None" ? Effect.void : update.value.current)),
+        Effect.flatMap((status) =>
+          status._tag === "None"
+            ? Effect.succeed({ update: undefined, runVersion: false })
+            : Effect.all({
+                update: status.value.current,
+                runVersion: status.value.runVersionSupported,
+              }),
+        ),
       ),
     ]).pipe(
-      Effect.map(([agentActivityPublishing, update]) => ({
+      Effect.map(([agentActivityPublishing, { update, runVersion }]) => ({
         ...descriptor,
-        capabilities: { ...descriptor.capabilities, agentActivityPublishing },
+        capabilities: {
+          ...descriptor.capabilities,
+          agentActivityPublishing,
+          ...(runVersion ? { runVersion } : {}),
+        },
         ...(update === undefined ? {} : { update }),
       })),
     ),
