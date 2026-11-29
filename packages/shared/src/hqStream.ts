@@ -353,6 +353,39 @@ export const HqNavigationTakenTask = Schema.Struct({
   ),
 });
 export type HqNavigationTakenTask = typeof HqNavigationTakenTask.Type;
+
+const WorkCount = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
+const HqMateWork = Schema.Struct({
+  at: Schema.String,
+  lines: Schema.Array(
+    Schema.Struct({
+      repo: RepoName,
+      host: Schema.String,
+      branch: Schema.String,
+      head: Schema.String,
+      kind: Schema.Literals(["lease", "worktree", "crew-copy", "helper", "branch"]),
+      alias: Schema.optionalKey(Schema.String),
+      path: Schema.optionalKey(Schema.String),
+      unsaved: WorkCount,
+      unpushed: WorkCount,
+      address: Schema.optionalKey(Schema.String),
+      holder: Schema.optionalKey(
+        Schema.Struct({
+          conversationId: Schema.optionalKey(Schema.String),
+          crewmate: Schema.optionalKey(
+            Schema.Struct({ handle: Schema.String, name: Schema.String }),
+          ),
+          taskId: Schema.optionalKey(Schema.String),
+        }),
+      ),
+      writes: Schema.optionalKey(Schema.String),
+      at: Schema.String,
+      change: Schema.optionalKey(HqChange.from.fields.number),
+    }),
+  ),
+});
+export type HqMateWork = typeof HqMateWork.Type;
+
 export const HqNavigationMate = Schema.Struct({
   face: Schema.String,
   madeBy: Schema.NullOr(Schema.String),
@@ -363,6 +396,7 @@ export const HqNavigationMate = Schema.Struct({
   /** An automated Mate (`LinkedMate.automated`); absent: not one. */
   automated: Schema.optionalKey(Schema.Boolean),
   preview: Schema.optionalKey(Schema.Array(HqPreview)),
+  work: Schema.optionalKey(HqMateWork),
   /**
    * Zerops refused the Mate's key and HQ has admitted none since: it cannot connect until somebody
    * hands it over. Present only as `true`.

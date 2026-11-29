@@ -13,7 +13,7 @@ import type {
   HqPreview,
   RepoListEntry,
 } from "@t3tools/shared/hqChanges";
-import type { HqNavigationChange } from "@t3tools/shared/hqStream";
+import type { HqMateWork, HqNavigationChange, HqNavigationMate } from "@t3tools/shared/hqStream";
 import type { HqNewWorkStart } from "@t3tools/shared/hqModes";
 
 function draft<const T extends HqDraftStanding>(
@@ -843,6 +843,67 @@ export const noticeStackLiterals = {
 
 const overviewHead = "a".repeat(40);
 const overviewAt = "2026-01-15T08:15:00.000Z";
+
+const footerFix = {
+  repo: "web",
+  host: "dev",
+  branch: "footer-fix",
+  head: overviewHead,
+  kind: "lease",
+  alias: "one",
+  unsaved: 3,
+  unpushed: 0,
+  at: overviewAt,
+} as const satisfies HqMateWork["lines"][number];
+
+const crewCopy = {
+  repo: "web",
+  host: "crew",
+  branch: "crew/rin",
+  head: overviewHead,
+  kind: "crew-copy",
+  path: ".crew/rin",
+  holder: { crewmate: { handle: "rin", name: "Rin" } },
+  unsaved: 4,
+  unpushed: 0,
+  writes: "search-box",
+  at: overviewAt,
+} as const satisfies HqMateWork["lines"][number];
+const { writes: _writes, ...idleCopy } = crewCopy;
+const searchBox = {
+  ...navigationStandingLiteral(2, "Search box", standingLiterals.working),
+  branch: "search-box",
+} as const;
+const coloursReady = navigationStandingLiteral(1, "Colours", standingLiterals.ready);
+
+/** Literal Mate values and their changes, as answered by HQ. */
+export const mateWorkLiterals = {
+  mate: { face: "sky", madeBy: "dana", standupRequestedBy: null, bornAt: overviewAt },
+  footer: { at: overviewAt, lines: [footerFix] },
+  list: {
+    at: overviewAt,
+    lines: [footerFix, crewCopy],
+  },
+  offline: { at: overviewAt, lines: [footerFix, idleCopy] },
+  twoBranches: {
+    at: overviewAt,
+    lines: [{ ...crewCopy, change: searchBox.number }],
+  },
+  listChanges: [
+    coloursReady,
+    navigationStandingLiteral(3, "Layout", standingLiterals.mergeableReader),
+    { ...searchBox, ...standingLiterals.mergedInMate, state: "merged" },
+  ],
+  twoBranchChanges: [coloursReady, searchBox],
+} as const satisfies {
+  readonly mate: Omit<typeof HqNavigationMate.Type, "work">;
+  readonly footer: HqMateWork;
+  readonly list: HqMateWork;
+  readonly offline: HqMateWork;
+  readonly twoBranches: HqMateWork;
+  readonly listChanges: ReadonlyArray<HqNavigationChange>;
+  readonly twoBranchChanges: ReadonlyArray<HqNavigationChange>;
+};
 
 function overviewChange(
   number: number,
