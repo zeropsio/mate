@@ -11,7 +11,6 @@ import { placementNotice } from "./projects/placementNotice.logic";
 import { overviewPaints } from "./projects/projectsView.logic";
 import { useGitEnvironmentFormInputs } from "~/components/zerops/useGitEnvironmentFormInputs";
 import { isChief } from "@t3tools/client-runtime/zerops/chief";
-import { roleOffers } from "@t3tools/client-runtime/data";
 import { usePlatformCapabilities } from "~/zerops/usePlatformCapabilities";
 import { useOpenMate } from "~/zerops/useOpenMate";
 import { useProjectsPageRows } from "./projects/projectsPageRows";
@@ -2888,7 +2887,6 @@ export function ZeropsProjectsPage({ inPanel = false }: { readonly inPanel?: boo
   if (stands)
     return (
       <FirstRunScreen
-        creates={roleOffers(capabilities).newProject}
         reachesEveryProject={!capabilities.membershipKnown || capabilities.reachesEveryProject}
       />
     );

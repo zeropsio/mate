@@ -1,12 +1,12 @@
 import { useAtomValue } from "@effect/atom-react";
-import { useRoleOffers } from "~/zerops/usePlatformCapabilities";
+import { useNewProjectDoor } from "~/zerops/addMateDoor";
+import { askNewProject } from "~/zerops/newProjectAsk";
 import { shownHqMateDirectoryAtom, isListedMateEnvironment } from "@t3tools/client-runtime/data";
 import type { ScopedProjectRef } from "@t3tools/contracts";
 import { scopedProjectKey, scopeProjectRef } from "@t3tools/client-runtime/environment";
 import { FolderPlusIcon } from "lucide-react";
-import { useCallback, useMemo } from "react";
+import { useId, useMemo } from "react";
 
-import { openCommandPalette } from "~/commandPaletteBus";
 import { useNewThreadHandler } from "~/hooks/useHandleNewThread";
 import { useClientSettings } from "~/hooks/useSettings";
 import { selectProjectGroupingSettings } from "~/logicalProject";
@@ -26,6 +26,7 @@ import { sortLogicalProjectsForSidebar } from "../Sidebar.logic";
 import {
   Menu,
   MenuItem,
+  MenuItemText,
   MenuPopup,
   MenuRadioGroup,
   MenuRadioItem,
@@ -33,16 +34,13 @@ import {
   MenuTrigger,
 } from "../ui/menu";
 import { InlineButton } from "../ui/button";
+import { Text } from "../ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { MateMark } from "../MateMark";
 import { MateFace } from "../zerops/primitives";
 import { mateFaceFor } from "~/zerops/agentActivity";
 import { cn } from "~/lib/utils";
-import {
-  draftHeroHeadlineKind,
-  draftHeroNoProject,
-  draftHeroProjectName,
-} from "./DraftHeroHeadline.logic";
+import { draftHeroHeadlineKind, draftHeroProjectName } from "./DraftHeroHeadline.logic";
 
 interface DraftHeroHeadlineProps {
   readonly activeProjectRef: ScopedProjectRef | null;
@@ -85,9 +83,11 @@ export function DraftHeroHeadline({
   const organization = useZeropsSessionOptional()?.activeOrganization?.name;
   const chiefAsks = mate?.chief === true ? chiefQuestion(mate.name, organization) : undefined;
   const nowMs = useNowMs();
-  const openAddProject = useCallback(() => openCommandPalette({ open: "add-project" }), []);
-  const roleOffered = useRoleOffers();
-  const noProject = draftHeroNoProject(roleOffered.newProject);
+  const newProject = useNewProjectDoor();
+  const onNewProject = newProject.kind === "offered" ? askNewProject : undefined;
+  const newProjectWhy = newProject.kind === "off" ? newProject.why : undefined;
+  const newProjectWhyId = useId();
+  const showsNewProject = onNewProject !== undefined || newProjectWhy !== undefined;
 
   const environmentLabelById = useMemo(
     () =>
@@ -145,16 +145,23 @@ export function DraftHeroHeadline({
   const activeProjectDisplayName = activeProjectTitle ?? activeProjectGroup?.displayName ?? null;
   const projectName = draftHeroProjectName({ mateProject: mate?.project, activeProjectTitle });
   const hasResolvedProject = projectName !== null;
+  const canChooseProject = projectPickerEntries.length > 0;
   const kind = draftHeroHeadlineKind({
     hasResolvedProject,
     inEnvironment: activeProjectRef !== null,
-    canChooseProject: projectPickerEntries.length > 0,
+    canChooseProject,
   });
   const selectorLabel = mate?.project ?? activeProjectDisplayName;
-  const canChooseProject = projectPickerEntries.length > 0;
-  const shouldShowProjectMenu = canChooseProject;
+  const questionNamesProject =
+    kind === "question" &&
+    chiefAsks === undefined &&
+    (whoLivesHere?.kind === "unknown" || mate === undefined || mate.project !== undefined);
+  const inlineNewProject =
+    !canChooseProject && showsNewProject && (kind === "no-project" || questionNamesProject);
+  const addProjectLabel = "Add a project";
+  const noProjectHeading = "No project to start in yet";
 
-  const projectSelector = shouldShowProjectMenu ? (
+  const projectSelector = canChooseProject ? (
     <Menu>
       <Tooltip>
         <TooltipTrigger
@@ -212,34 +219,51 @@ export function DraftHeroHeadline({
             );
           })}
         </MenuRadioGroup>
-        {roleOffered.newProject ? (
+        {showsNewProject ? (
           <>
             <MenuSeparator />
-            <MenuItem onClick={openAddProject}>
-              <FolderPlusIcon />
-              New project
+            <MenuItem
+              aria-describedby={newProjectWhy === undefined ? undefined : newProjectWhyId}
+              disabled={newProjectWhy !== undefined}
+              onClick={onNewProject}
+            >
+              <FolderPlusIcon aria-hidden />
+              {newProjectWhy === undefined ? (
+                "New project"
+              ) : (
+                <MenuItemText
+                  description={newProjectWhy}
+                  descriptionId={newProjectWhyId}
+                  label="New project"
+                />
+              )}
             </MenuItem>
           </>
         ) : null}
       </MenuPopup>
     </Menu>
-  ) : !noProject.offersNewProject ? (
-    <span>{projectName ?? "No project yet"}</span>
+  ) : inlineNewProject ? (
+    <InlineButton
+      aria-describedby={newProjectWhy === undefined ? undefined : newProjectWhyId}
+      aria-label={projectName === null ? undefined : "New project"}
+      className="pointer-events-auto"
+      disabled={newProjectWhy !== undefined}
+      onClick={onNewProject}
+      tone="picker"
+    >
+      {projectName ?? addProjectLabel}
+    </InlineButton>
   ) : (
-    <span className="pointer-events-auto">
-      <InlineButton tone="picker" onClick={openAddProject}>
-        {projectName ?? "Add a project"}
-      </InlineButton>
-    </span>
+    <span>{projectName}</span>
   );
 
   // The composer hero is a sentence, so the heading's accessible name must be
   // a complete sentence too. The project picker is a control rendered inline
   // in the h1; without an explicit label its widget state bleeds into the
   // announced phrase.
-  const projectSelectorText = shouldShowProjectMenu
+  const projectSelectorText = canChooseProject
     ? (selectorLabel ?? "Choose a project")
-    : (projectName ?? (noProject.offersNewProject ? "Add a project" : "No project yet"));
+    : (projectName ?? addProjectLabel);
   const headingLabel =
     kind === "reading"
       ? undefined
@@ -253,9 +277,9 @@ export function DraftHeroHeadline({
               : mate.project === undefined
                 ? `What should ${mate.name} do?`
                 : `What should ${mate.name} do on ${projectSelectorText}?`
-        : canChooseProject
+        : canChooseProject || inlineNewProject
           ? `${projectSelectorText} to start`
-          : noProject.words;
+          : noProjectHeading;
 
   return (
     <div className="flex flex-col items-center gap-5">
@@ -304,12 +328,22 @@ export function DraftHeroHeadline({
                   What should {mate.name} do on {projectSelector}?
                 </>
               )
-            ) : canChooseProject ? (
+            ) : canChooseProject || inlineNewProject ? (
               <>{projectSelector} to start</>
             ) : (
-              <>{noProject.words}</>
+              noProjectHeading
             )}
           </h1>
+          {inlineNewProject && newProjectWhy !== undefined ? (
+            <Text
+              className="mt-2 text-center"
+              id={newProjectWhyId}
+              render={<p />}
+              variant="description"
+            >
+              {newProjectWhy}
+            </Text>
+          ) : null}
         </div>
       </div>
     </div>

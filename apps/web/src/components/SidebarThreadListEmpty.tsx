@@ -1,30 +1,14 @@
-import { PlusIcon } from "lucide-react";
-
-import { Button } from "./ui/button";
-
 export function SidebarThreadListEmpty({
   projectGroups,
-  roleOffered,
-  openNewZeropsProject,
   scopedProjectGroup,
 }: {
   projectGroups: ReadonlyArray<unknown>;
-  roleOffered: { readonly newProject: boolean };
-  openNewZeropsProject: () => void;
   scopedProjectGroup: { readonly displayName: string } | null;
 }) {
   return (
     <div className="flex flex-col items-center gap-2 px-2 py-6 text-center text-caption text-muted-foreground/60">
       {projectGroups.length === 0 ? (
-        <>
-          <span>No projects yet</span>
-          {roleOffered.newProject ? (
-            <Button variant="sidebar" size="xs" onClick={openNewZeropsProject}>
-              <PlusIcon />
-              New project
-            </Button>
-          ) : null}
-        </>
+        <span>No projects yet</span>
       ) : scopedProjectGroup ? (
         `No threads in ${scopedProjectGroup.displayName} yet`
       ) : (

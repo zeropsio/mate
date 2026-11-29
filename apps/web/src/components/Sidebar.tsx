@@ -127,7 +127,7 @@ import { applicationOperationsAtom } from "../zerops/useEnvironmentOperation";
 import { releaseOffered } from "~/zerops/waiting.logic";
 import { useSetUpEnvironment } from "../zerops/setUpEnvironment";
 import { useAskNewProject } from "../zerops/newProjectAsk";
-import { useRoleOffers, useTeamOffers } from "../zerops/usePlatformCapabilities";
+import { useTeamOffers } from "../zerops/usePlatformCapabilities";
 import { useCreations } from "../zerops/creations";
 import { newProjectView } from "../zerops/newProjectBirth";
 import { useSharedBirths } from "../zerops/sharedBirths";
@@ -702,13 +702,10 @@ export default function Sidebar() {
     [isMobile, router, setOpenMobile],
   );
 
-  // Every *New project* in the menu — its header's button, its pinned row, its empty state — asks
-  // for the New project page beside the menu (`ZeropsNewProjectHost`).
+  // The roster's Create button asks for the New project page beside the menu.
   const askNewProject = useAskNewProject();
-  // What the viewer's role can start here, and what the top row explains when it cannot.
-  const roleOffered = useRoleOffers();
   const newProjectDoor = useNewProjectDoor();
-  const openNewZeropsProject = useCallback(() => {
+  const askNewProjectFromMenu = useCallback(() => {
     if (isMobile) {
       setOpenMobile(false);
     }
@@ -1744,7 +1741,7 @@ export default function Sidebar() {
   );
   const zeropsCreate = zeropsSignedIn ? (
     <SidebarCreateButton
-      onNewProject={newProjectDoor.kind === "offered" ? openNewZeropsProject : undefined}
+      onNewProject={newProjectDoor.kind === "offered" ? askNewProjectFromMenu : undefined}
       why={newProjectDoor.kind === "off" ? newProjectDoor.why : undefined}
     />
   ) : null;
@@ -1877,8 +1874,6 @@ export default function Sidebar() {
                     setProjectScopeKey={setProjectScopeKey}
                     openAddProjectSourcePicker={openAddProjectSourcePicker}
                     handleProjectSettings={handleProjectSettings}
-                    roleOffered={roleOffered}
-                    openNewZeropsProject={openNewZeropsProject}
                   />
                 ) : null}
               </div>
@@ -2188,8 +2183,6 @@ export default function Sidebar() {
           activeThreads.length === 0 ? (
             <SidebarThreadListEmpty
               projectGroups={projectGroups}
-              roleOffered={roleOffered}
-              openNewZeropsProject={openNewZeropsProject}
               scopedProjectGroup={scopedProjectGroup}
             />
           ) : null}

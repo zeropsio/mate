@@ -22,10 +22,11 @@ import {
 } from "@tanstack/react-router";
 import * as Effect from "effect/Effect";
 import { AtomRegistry, type Atom } from "effect/reactivity";
-import type { ComponentProps, ComponentType, ReactElement } from "react";
+import type { ComponentProps, ComponentType, CSSProperties, ReactElement } from "react";
 
 import { RightPanelPage } from "~/components/RightPanelPage";
 import { PreviewPanelShell } from "~/components/RightPanelShell";
+import { Sidebar, SidebarProvider } from "~/components/ui/sidebar";
 import { StatusPage } from "~/components/ui/status-page";
 import { AccountDataContext, type AccountData } from "~/zerops/accountData";
 import {
@@ -67,6 +68,7 @@ type DecisionCoverage<State, Kind extends string> = [Kind] extends [never]
       : { readonly missingKinds: MissingKinds<State, Kind> });
 
 const FRAMES = {
+  menu: "h-dvh bg-background text-foreground",
   page: "flex h-dvh flex-col bg-background text-foreground",
   popover:
     "m-4 w-96 max-w-[calc(100%-2rem)] overflow-hidden rounded-card bg-popover text-popover-foreground shadow-popup [--available-height:calc(100dvh-2rem)]",
@@ -129,6 +131,7 @@ function isMountFixture<Props extends object>(
 }
 
 const ignore = () => {};
+const noSessionChange = async () => {};
 const holdNothing = () => ignore;
 const noAccountOperation = async () => {
   throw new Error("The design mount has no account connection.");
@@ -215,10 +218,27 @@ function withEvidence(evidence: FlowEvidence, view: ReactElement): ReactElement 
       projectId: ZeropsProjectId.make(projectId),
     }),
   };
+  const session: Pick<
+    ZeropsSessionValue,
+    | "user"
+    | "activeOrganization"
+    | "status"
+    | "organizationStatus"
+    | "organizations"
+    | "selectOrganization"
+    | "signOut"
+  > = {
+    status: viewer.user === null ? "signed-out" : "signed-in",
+    organizationStatus: viewer.activeOrganization === null ? "idle" : "selected",
+    organizations: viewer.activeOrganization === null ? [] : [viewer.activeOrganization],
+    selectOrganization: noSessionChange,
+    signOut: noSessionChange,
+    ...viewer,
+  };
   return (
     <RegistryContext value={registry}>
       {/* The fixture supplies the viewer's facts. It has no session to change. */}
-      <ZeropsSessionContext value={viewer as ZeropsSessionValue}>
+      <ZeropsSessionContext value={session as ZeropsSessionValue}>
         <ZeropsDataContext value={data}>
           <AccountDataContext value={account}>
             <AccountOperationsContext value={operations}>
@@ -256,7 +276,7 @@ function withRouter(view: ReactElement, route: FlowRoute | undefined): ReactElem
 }
 
 type FlowFrame =
-  | { readonly frame: "page" | "popover" }
+  | { readonly frame: "menu" | "page" | "popover" }
   | {
       readonly frame: "panel";
       readonly panel: Omit<ComponentProps<typeof RightPanelPage>, "children">;
@@ -319,6 +339,10 @@ export function stateElement(flow: DesignFlow, id: string): ReactElement {
         <PreviewPanelShell mode="inline" widthStorageKey="mate:design:panel-width">
           <RightPanelPage {...flow.panel}>{content}</RightPanelPage>
         </PreviewPanelShell>
+      ) : flow.frame === "menu" ? (
+        <SidebarProvider className="h-full" style={{ "--sidebar-width": "435px" } as CSSProperties}>
+          <Sidebar collapsible="none">{content}</Sidebar>
+        </SidebarProvider>
       ) : (
         content
       )}

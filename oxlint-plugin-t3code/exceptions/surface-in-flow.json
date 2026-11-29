@@ -360,54 +360,6 @@
     "expires": "surface:zerops-settings"
   },
   {
-    "path": "apps/web/src/components/Sidebar.tsx",
-    "kind": "surface",
-    "fingerprint": "missing-flow",
-    "owner": "kit",
-    "reason": "No flow reaches this surface through value imports.",
-    "expires": "surface:sidebar"
-  },
-  {
-    "path": "apps/web/src/components/sidebar/SidebarProjectTree.tsx",
-    "kind": "surface",
-    "fingerprint": "missing-flow",
-    "owner": "kit",
-    "reason": "No flow reaches this surface through value imports.",
-    "expires": "surface:sidebar-project-tree"
-  },
-  {
-    "path": "apps/web/src/components/SidebarDraftRows.tsx",
-    "kind": "surface",
-    "fingerprint": "missing-flow",
-    "owner": "kit",
-    "reason": "No flow reaches this surface through value imports.",
-    "expires": "surface:sidebar-draft-rows"
-  },
-  {
-    "path": "apps/web/src/components/SidebarThreadListEmpty.tsx",
-    "kind": "surface",
-    "fingerprint": "missing-flow",
-    "owner": "kit",
-    "reason": "No flow reaches this surface through value imports.",
-    "expires": "surface:sidebar-thread-list-empty"
-  },
-  {
-    "path": "apps/web/src/components/SidebarThreadListHeader.tsx",
-    "kind": "surface",
-    "fingerprint": "missing-flow",
-    "owner": "kit",
-    "reason": "No flow reaches this surface through value imports.",
-    "expires": "surface:sidebar-thread-list-header"
-  },
-  {
-    "path": "apps/web/src/components/SidebarThreadRows.tsx",
-    "kind": "surface",
-    "fingerprint": "missing-flow",
-    "owner": "kit",
-    "reason": "No flow reaches this surface through value imports.",
-    "expires": "surface:sidebar-thread-rows"
-  },
-  {
     "path": "apps/web/src/components/SlowRpcRequestToastCoordinator.tsx",
     "kind": "surface",
     "fingerprint": "missing-flow",
@@ -430,14 +382,6 @@
     "owner": "kit",
     "reason": "The coordinator sends thread notifications and renders no surface of its own.",
     "expires": "never"
-  },
-  {
-    "path": "apps/web/src/components/ThreadSearchMatch.tsx",
-    "kind": "surface",
-    "fingerprint": "missing-flow",
-    "owner": "kit",
-    "reason": "No flow reaches this surface through value imports.",
-    "expires": "surface:thread-search-match"
   },
   {
     "path": "apps/web/src/components/usage/UsageCoverage.tsx",
@@ -520,14 +464,6 @@
     "expires": "surface:chief-setup-host"
   },
   {
-    "path": "apps/web/src/components/zerops/chief/SidebarChiefTop.tsx",
-    "kind": "surface",
-    "fingerprint": "missing-flow",
-    "owner": "kit",
-    "reason": "No flow reaches this surface through value imports.",
-    "expires": "surface:sidebar-chief-top"
-  },
-  {
     "path": "apps/web/src/components/zerops/landing/ZeropsAppFailed.tsx",
     "kind": "surface",
     "fingerprint": "missing-flow",
@@ -566,14 +502,6 @@
     "owner": "kit",
     "reason": "No flow reaches this surface through value imports.",
     "expires": "surface:zerops-hq-overlay"
-  },
-  {
-    "path": "apps/web/src/components/zerops/mateActions/useSidebarMateMenus.tsx",
-    "kind": "surface",
-    "fingerprint": "missing-flow",
-    "owner": "kit",
-    "reason": "No flow reaches this surface through value imports.",
-    "expires": "surface:use-sidebar-mate-menus"
   },
   {
     "path": "apps/web/src/components/zerops/MateLinkStage.tsx",
@@ -638,14 +566,6 @@
     "owner": "kit",
     "reason": "A route imports this surface and no flow draws it.",
     "expires": "surface:route-stand-in"
-  },
-  {
-    "path": "apps/web/src/components/zerops/SidebarFirstRunHint.tsx",
-    "kind": "surface",
-    "fingerprint": "missing-flow",
-    "owner": "kit",
-    "reason": "No flow reaches this surface through value imports.",
-    "expires": "surface:sidebar-first-run-hint"
   },
   {
     "path": "apps/web/src/components/zerops/SidebarJumpBox.tsx",
