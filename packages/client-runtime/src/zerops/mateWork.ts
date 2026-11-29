@@ -78,7 +78,7 @@ export function mateWorkRows(
       if (line.unsaved > 0 || line.unpushed > 0 || line.writes !== undefined) unattached.push(line);
       continue;
     }
-    if (!linked || line.writes === undefined) continue;
+    if (line.writes === undefined) continue;
     if (line.kind !== "crew-copy" && line.kind !== "helper") continue;
     const repo = writersByChange.get(line.repo) ?? new Map<number, ChangeWriters>();
     const writers = repo.get(line.change) ?? { crewmates: 0, helpers: 0 };
@@ -106,7 +106,7 @@ export function mateWorkRows(
         phraseKey: workPhrases[kind],
         unsaved,
         unpushed,
-        ...(linked && writes !== undefined
+        ...(writes !== undefined
           ? {
               writer: {
                 piece: titles.get(JSON.stringify([repo, writes])) ?? writes,
