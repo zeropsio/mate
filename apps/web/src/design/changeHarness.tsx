@@ -68,6 +68,9 @@ const SHEET = new URLSearchParams(location.search).get("sheet");
 const SHEET_OPEN = SHEET !== null;
 
 function Harness() {
+  if (STATE === "open-long-conversation") {
+    return <ReviewDialogTry openAtStart state="long-conversation" />;
+  }
   const state = CHANGE_KIT_STATES.find((entry) => entry.id === STATE);
   if (state !== undefined) return <ChangeKitState state={state} />;
   if (REVIEW === "draft") return <DraftLookStage />;

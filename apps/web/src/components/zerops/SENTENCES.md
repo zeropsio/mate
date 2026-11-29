@@ -1,4 +1,4 @@
-next: MN242
+next: MN243
 
 - MN170 — The inventory and a render of its projects read the account's listing synchronously; breaks: a Kit state has no projects without mounting the product.
 - MN171 — Without a selected organization, the account inventory is null and a screen that requires it throws; breaks: a signed-out screen can read another organization's inventory.
@@ -221,3 +221,4 @@ next: MN242
 - MN239 — A Mate's review wait names Drafts and accepted changes in Needs you, uses the Mate's text under its name for one, and treats absent counts as one change; breaks: a Draft waiting for Accept is called a change in the menu
 - MN240 — Git settles and leaves out a listed project whose change offer is unstated; breaks: the page never settles
 - MN241 — Where a project's 30 days of spend went is said as production's compute, the stages', and the Mates' with every model token, adding up to the figure, a part the project lacks unnamed and nothing while production's or the stages' compute is unread; breaks: the parts under the Spend chart add up to more or less than its figure, or name a stage the project does not have
+- MN242 — The review dialog shows the newest three of five or more comments until the reader opens the earlier ones, and the change page shows all comments; breaks: a long conversation pushes the sheet's presses out of the dialog

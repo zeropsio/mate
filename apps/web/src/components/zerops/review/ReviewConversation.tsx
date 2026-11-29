@@ -65,7 +65,7 @@ export function ReviewConversation({
           what="The conversation couldn't be read."
         />
       ) : (
-        <Remarks now={now} rows={rows} />
+        <Remarks frame={frame} now={now} rows={rows} />
       )}
       {commentable ? (
         <SayBox
@@ -80,16 +80,27 @@ export function ReviewConversation({
 }
 
 function Remarks({
-  rows,
+  frame,
   now,
+  rows,
 }: {
-  readonly rows: ReadonlyArray<ConversationRow>;
+  readonly frame: ReviewFrame;
   readonly now: number;
+  readonly rows: ReadonlyArray<ConversationRow>;
 }) {
+  const [all, setAll] = useState(false);
   if (rows.length === 0) return null;
+  const { hidden } = remarkFold({ frame, total: rows.length, all });
   return (
     <ol className="mb-3.5 grid gap-3.5">
-      {rows.map(({ comment, by, told }) => (
+      {hidden === 0 ? null : (
+        <li className="flex ps-5.5">
+          <Button onClick={() => setAll(true)} size="xs" variant="link">
+            Show {hidden} earlier
+          </Button>
+        </li>
+      )}
+      {rows.slice(hidden).map(({ comment, by, told }) => (
         <li
           className="grid grid-cols-[20px_minmax(0,1fr)] items-start gap-x-2.5 gap-y-0.5 *:first:row-span-2"
           data-zerops-surface="zerops-change-remark"
@@ -114,7 +125,7 @@ function Remarks({
   );
 }
 
-/** The room of the comments being read: one line each, the dialog's newest three. */
+/** The room of the folded conversation while it is being read. */
 function RemarksSkeleton({
   count,
   frame,
@@ -127,12 +138,7 @@ function RemarksSkeleton({
   return (
     // A comment on its way holds a one-line comment's room: its mark, its name, its line.
     <ol aria-busy="true" className="mb-3.5 grid gap-3.5">
-      {hidden === 0 ? null : (
-        <li
-          aria-hidden="true"
-          className="grid grid-cols-[20px_minmax(0,1fr)] items-start gap-x-2.5 gap-y-0.5 h-6"
-        />
-      )}
+      {hidden === 0 ? null : <li aria-hidden="true" className="h-7 sm:h-6" />}
       {Array.from({ length: count - hidden }, (_, index) => (
         <li
           aria-hidden="true"

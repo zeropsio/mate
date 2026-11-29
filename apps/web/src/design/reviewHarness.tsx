@@ -434,7 +434,9 @@ function ProjectReviews() {
 }
 
 const host = document.getElementById("design");
-if (host) {
+if (ONLY_STATE === "open-long-conversation") {
+  void import("./changeHarness");
+} else if (host) {
   createRoot(host).render(
     <StrictMode>
       <Harness />

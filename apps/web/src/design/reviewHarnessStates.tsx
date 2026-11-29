@@ -705,7 +705,7 @@ const TALK: ReadonlyArray<HqChangeComment> = [
 ];
 
 /** A long thread, as a change that went back and forth gathers. */
-const LONG_TALK: ReadonlyArray<HqChangeComment> = Array.from({ length: 9 }, (_, index) =>
+const LONG_TALK: ReadonlyArray<HqChangeComment> = Array.from({ length: 7 }, (_, index) =>
   index % 2 === 0
     ? said(
         index + 1,
@@ -848,6 +848,7 @@ function Change({
   readout = READ,
   open,
   conversation = TALKING,
+  commentCount = CHANGE.comments,
   frame,
   boardTask,
   onClose = noop,
@@ -860,6 +861,7 @@ function Change({
   readonly readout?: ReadoutPart<ChangeReadout>;
   readonly open?: ReadonlyArray<string>;
   readonly conversation?: ChangeDiscussion;
+  readonly commentCount?: number;
   readonly frame?: ChangeReviewViewProps["frame"];
   readonly boardTask?: HqChange["task"];
   readonly onClose?: () => void;
@@ -882,6 +884,7 @@ function Change({
             number: item.number,
             title: item.title,
             body,
+            comments: commentCount,
             authorUserId: "u-ada",
             ...(boardTask === undefined ? {} : { task: boardTask }),
             ...(item.repository === "group"
@@ -2520,7 +2523,9 @@ export function ReviewDialogTry({
 }) {
   const [from, setFrom] = useState<HTMLElement | null>(null);
   const [open, setOpen] = useState(openAtStart);
+  const longConversation = state === "long-conversation";
   const stood = REVIEW_STATES.find((entry) => entry.id === state)?.node;
+  const discussion = longConversation ? LONG_TALK : TALK;
   const [read, setRead] = useState(false);
   useEffect(() => {
     if (!open) return;
@@ -2551,14 +2556,19 @@ export function ReviewDialogTry({
         onOpenChange={setOpen}
         open={open}
       >
-        {stood !== undefined ? (
+        {!longConversation && stood !== undefined ? (
           stood
         ) : (
           <Change
-            conversation={read ? TALKING : comments({ kind: "reading" })}
+            commentCount={discussion.length}
+            conversation={comments(
+              read ? { kind: "read", comments: discussion } : { kind: "reading" },
+            )}
             onClose={() => setOpen(false)}
-            over={{ description: harnessDescription({ after: TRY_READ_MS }) }}
-            readout={read ? READ : READING}
+            over={{
+              description: longConversation ? WORDS : harnessDescription({ after: TRY_READ_MS }),
+            }}
+            readout={read || longConversation ? READ : READING}
             titleId="review-try-title"
           />
         )}
