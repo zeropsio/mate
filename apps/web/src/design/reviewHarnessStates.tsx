@@ -295,6 +295,9 @@ const CHANGE: HqChange = {
   comments: 0,
   branch: "status-page",
   receipt: null,
+  standing: { draft: null, change: null },
+  may: [],
+  asks: false,
 };
 
 /** What HQ recorded of the change, `over` it, as its review reads it (`changeReadoutOfRecord`). */

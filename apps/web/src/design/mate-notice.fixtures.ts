@@ -62,6 +62,8 @@ const conflictingChange: HqChange = {
   behind: true,
   comments: 0,
   standing: { draft: null, change: { kind: "conflict", mateAsked: true } },
+  may: [],
+  asks: false,
 };
 
 export const noticeChanges = {

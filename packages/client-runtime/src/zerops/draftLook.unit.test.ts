@@ -163,6 +163,9 @@ const change = {
   mergeability: "clean",
   behind: false,
   comments: 0,
+  standing: { draft: null, change: null },
+  may: [],
+  asks: false,
 } satisfies HqChange;
 
 const revision = { head: change.head, text: "description-3", state: "ready" } as const;

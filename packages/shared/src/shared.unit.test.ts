@@ -953,6 +953,8 @@ it("SH27: The application change list and Preview places keep HQ's work builds, 
     behind: false,
     comments: 0,
     versions: [],
+    may: [],
+    asks: false,
   };
   const build = { repo: change.repo, head, main: "b".repeat(40), at };
   const changes = [

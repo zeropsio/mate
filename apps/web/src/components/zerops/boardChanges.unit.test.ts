@@ -72,8 +72,6 @@ it("MN201: Each item asking this reader appears once and contributes one For you
 // witness: apps/web/src/components/zerops/projectAutomation/boardChanges.logic.ts | const complete = read.length === input.changes?.length; → const complete = read.length === (input.changes?.length ?? 0);
 it("MN202: An unread or failed HQ read cannot announce an empty changes track", () => {
   expect(read(undefined).track).toBeUndefined();
-  const [{ standing: _standing, ...change }] = literals.readers.author;
-  expect(read([change]).track).toBeUndefined();
   expect(read([], "dana", true).track).toBeUndefined();
   expect(read([]).track).toMatchObject({ open: 0, waits: 0, stuck: 0, drafts: 0, beads: [] });
 });

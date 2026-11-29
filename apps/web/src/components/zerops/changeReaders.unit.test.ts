@@ -73,10 +73,6 @@ it("MN182: The overview, menu and chat use the strip's standing phrase and offer
       expect(chat?.action).toMatchObject({ label: button, target: { number: change.number } });
     }
   }
-  const { standing: _standing, ...unanswered } = navigationStandingLiterals[0]!;
-  expect(overviewStandingRows([unanswered], "mate", reader)).toEqual([]);
-  expect(menuItem(unanswered)).toBeUndefined();
-  expect(chatStandingRow(unanswered, groupId, reader)).toBeNull();
 });
 
 // witness: apps/web/src/zerops/useZeropsChangeLandedEvents.ts | mentioned.has(`${changeRef.repo}#${changeRef.number}`) && at >= first.createdAt, → at >= first.createdAt,

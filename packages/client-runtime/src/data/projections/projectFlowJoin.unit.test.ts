@@ -335,6 +335,9 @@ it("PJ94: A change HQ's held detail says merged is listed only as merged, never 
     updatedAt: "2026-11-19T06:52:00Z",
     mergeability: "clean",
     pullRequest: { number: 26, url: "https://github.com/acme/api/pull/26", state: "open" },
+    standing: { draft: null, change: null },
+    may: [],
+    asks: false,
   };
   const landed: HqChange = {
     appId: "merge-lab",
@@ -356,6 +359,9 @@ it("PJ94: A change HQ's held detail says merged is listed only as merged, never 
     behind: false,
     comments: 0,
     receipt: null,
+    standing: { draft: null, change: { kind: "merged", reason: "in Mate" } },
+    may: [],
+    asks: false,
   };
   const changes = groupChangesOf(
     { "merge-lab": [listed] },

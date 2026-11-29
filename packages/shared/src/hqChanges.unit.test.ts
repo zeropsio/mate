@@ -35,6 +35,9 @@ it("SH26: Change navigation keeps HQ's declared base, holdings, carrier and omis
     state: "open",
     hasHead: true,
     updatedAt: "2026-11-28T10:00:00Z",
+    standing: { draft: null, change: null },
+    may: [],
+    asks: false,
   };
   const read = Schema.decodeUnknownSync(HqNavigationChange);
   expect(read(change)).toEqual(change);

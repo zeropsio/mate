@@ -242,7 +242,11 @@ it("ZV233: The composer shows HQ's visible standing for each change and clears t
       expect(strip?.asking.length, change.title).toBe(Number(change.asks));
       expect(strip?.reviewAll, change.title).toBe(false);
     }
-    const unread = navigationStandingLiteral(change.number, change.title, {});
+    const unread = navigationStandingLiteral(change.number, change.title, {
+      standing: { draft: null, change: null },
+      may: [],
+      asks: false,
+    });
     expect(mateStandingStrip(mateStandingRows([unread], reader), reader.mateName)).toBeUndefined();
   }
 });

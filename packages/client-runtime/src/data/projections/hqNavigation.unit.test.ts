@@ -36,6 +36,9 @@ const CHANGE = {
   hasHead: true,
   updatedAt: "2026-10-06T00:00:00.000Z",
   mergeability: "clean",
+  standing: { draft: null, change: null },
+  may: [],
+  asks: false,
 } as const;
 const person = {
   mine: true,

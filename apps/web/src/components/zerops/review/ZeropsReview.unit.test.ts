@@ -41,7 +41,7 @@ it("RV16: The sheet's body names who can merge a ready draft, that the Mate was 
     behind: false,
     comments: 0,
     receipt: null,
-  } as const satisfies HqChange;
+  } as const;
   const failed = {
     ...base,
     ...standingLiterals.failed,

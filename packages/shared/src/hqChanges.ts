@@ -458,9 +458,9 @@ export const HqChangeLifecycleFields = {
   merge: Schema.optionalKey(HqMergeAttempt),
   asked: Schema.optionalKey(HqAsked),
   mergeCandidates: Schema.optionalKey(Schema.Array(Schema.String)),
-  standing: Schema.optionalKey(HqChangeStanding),
-  may: Schema.optionalKey(HqChangePresses),
-  asks: Schema.optionalKey(Schema.Boolean),
+  standing: HqChangeStanding,
+  may: HqChangePresses,
+  asks: Schema.Boolean,
 };
 
 export function withoutUnknownStandingOffers<
