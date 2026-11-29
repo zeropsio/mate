@@ -330,11 +330,20 @@ export const HqDraftStanding = Schema.Union([
   }),
   Schema.Struct({
     kind: Schema.Literal("ready"),
+    /** One of {@link HqReadyNote} today; a note HQ adds later decodes and reads as a plain ready. */
     note: Schema.optionalKey(Schema.String),
   }),
   UnrecognizedStanding,
 ]);
 export type HqDraftStanding = typeof HqDraftStanding.Type;
+
+/** The notes HQ defines for a `ready` Draft, at most one, in HQ's order of precedence. */
+export type HqReadyNote =
+  | "after failure"
+  | "stopped"
+  | "could not build"
+  | "first version"
+  | "built while working";
 
 export const HqNotMergedReason = Schema.Literals([
   "conflict",

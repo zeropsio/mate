@@ -6,6 +6,7 @@ import type {
   HqDraftStanding,
   HqNotMergedReason,
   HqPreview,
+  HqReadyNote,
 } from "@t3tools/shared/hqChanges";
 import { mateTaskSourceLabel } from "@t3tools/contracts";
 
@@ -45,7 +46,7 @@ const readyPhrases = {
   "after failure": "ready-after-failure",
   stopped: "ready-stopped",
   "could not build": "ready-could-not-build",
-} as const;
+} as const satisfies Record<HqReadyNote, string>;
 
 const notMergedPhrases = {
   conflict: "not-merged-conflict",
