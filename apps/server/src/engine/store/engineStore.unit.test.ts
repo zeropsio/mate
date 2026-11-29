@@ -21,6 +21,7 @@ import {
   drive,
   ended,
   envelope,
+  legacyCheckNoticePayload,
   opened,
   prepared,
   r,
@@ -549,5 +550,25 @@ it.effect(
       expect(started.state.runs[r(2)]?.state).toBe("running");
       expect(started.state.nextRunOrdinal).toBe(3);
       expect(started.state.queue).toEqual([]);
+    }).pipe(Effect.provide(sqliteWithEngineTables)),
+);
+
+// witness: apps/server/src/engine/store/EngineStore.ts | Effect.mapError(storeError("event decode")), → Effect.mapError(storeError("load")),
+it.effect(
+  "ES14: Replaying a saved check notice whose failed check is still called review-build fails at event decode with a schema error. Breaks: a conversation that fails to replay is reported as a generic load failure.",
+  () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const store = yield* makeEngineStore();
+      yield* sql`
+        INSERT INTO engine_event (conversation_id, seq, type, v, at, command_id, payload_json)
+        VALUES (${conversation}, 1, 'ItemOpened', 1, ${T0}, 'notice-send', ${legacyCheckNoticePayload})
+      `;
+      const error = yield* Effect.flip(store.load(conversation));
+      expect(error).toMatchObject({
+        _tag: "EngineStoreError",
+        operation: "event decode",
+        cause: { _tag: "SchemaError" },
+      });
     }).pipe(Effect.provide(sqliteWithEngineTables)),
 );

@@ -1,4 +1,4 @@
-next: ES14
+next: ES15
 
 - ES1 — A step's events, its run and item rows and its queued effects are written by one commit; breaks: a run the record shows admitted with no effect queued to carry it never starts
 - ES2 — A write that fails anywhere inside a step leaves no receipt, event, run, item, effect or conversation row of it, and the same command then commits whole; breaks: a half-written receipt makes the retry a duplicate and the person's message is lost
@@ -13,3 +13,4 @@ next: ES14
 - ES11 — A conflict notice opens one visible notice item and one repair turn after the active turn ends, even when HQ repeats it; breaks: the author waits on a Mate that was never told
 - ES12 — A lease acquire that requests a starting choice opens one answerable card with the choices zcp gave, even if another tool item repeats that request id. Breaks: one question has two cards or asks from the wrong versions.
 - ES13 — Only the first answer to a starting choice settles it and tells the agent that exact choice. Breaks: two devices start the same work from different bases.
+- ES14 — Replaying a saved check notice whose failed check is still called review-build fails at event decode with a schema error. Breaks: a conversation that fails to replay is reported as a generic load failure.

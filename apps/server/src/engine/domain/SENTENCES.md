@@ -1,4 +1,4 @@
-next: ED166
+next: ED167
 
 - ED1 — An origin ask is closed without the person's answer, and the agent hears nothing, once zcp says its repository's address already is an origin in HQ or the Mate withdraws it; another repository's ask of that address and an ask of another address stay open
 - ED2 — An origin asked again for the same repository supersedes the earlier ask, never another repository's
@@ -151,3 +151,4 @@ next: ED166
 - ED163 — A repeated binding of the same lease queues no second tell.
 - ED164 — A task acquiring another task's branch records a change refusal on its own run and queues no tell or binding, even when the group gained a lease or the run has since ended.
 - ED165 — A final zcp lease task refusal keeps its receipt and says why on the acquiring run without ending the run or asking another effect.
+- ED166 — An unreadable saved event holds the Mate's restart and reports the store's decode stage and error tag without exposing the notice data. Once corrected, the idle conversation permits the update. Breaks: a Mate stays postponed without a cause its operator can act on.

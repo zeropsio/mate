@@ -1,10 +1,25 @@
-import { expect, it } from "@effect/vitest";
+import { assert, expect, it } from "@effect/vitest";
 import { ConversationId, EffectId, RequestId, RunId, SessionId, WakeId } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Latch from "effect/Latch";
+import * as Layer from "effect/Layer";
+import * as SqlClient from "effect/sql/SqlClient";
 
+import * as Conversations from "../Conversations.ts";
+import * as EngineSignals from "../EngineSignals.ts";
+import * as LiveBus from "../LiveBus.ts";
+import * as TurnPump from "../pump/TurnPump.ts";
+import * as EngineStore from "../store/EngineStore.ts";
+import {
+  T0,
+  conversation,
+  legacyCheckNoticePayload,
+  sqliteWithEngineTables,
+} from "../testing/fixtures.ts";
+import { makeScriptedProvider, scriptedProviderLayer } from "../testing/pump/scriptedProvider.ts";
 import { makeUpdateAdmission } from "../updateAdmission.ts";
+import { makeEngineUpdateDrain } from "../updateDrain.ts";
 import { engineStateBlockers, lastRunEndedAt } from "../updateIdle.ts";
 import { initialState } from "./state.ts";
 
@@ -286,4 +301,47 @@ it.effect(
       yield* admission.cancel;
       expect(yield* admission.run("Answer", Effect.succeed("answered"))).toBe("answered");
     }),
+);
+
+// witness: apps/server/src/engine/updateDrain.ts | blockers: [blocker], → blockers: ["engine state unreadable"],
+it.effect(
+  "ED166: An unreadable saved event holds the Mate's restart and reports the store's decode stage and error tag without exposing the notice data. Once corrected, the idle conversation permits the update. Breaks: a Mate stays postponed without a cause its operator can act on.",
+  () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      yield* sql`
+        INSERT INTO engine_conversation (conversation_id, head_seq, updated_at)
+        VALUES (${conversation}, 1, ${T0})
+      `;
+      yield* sql`
+        INSERT INTO engine_event (conversation_id, seq, type, v, at, command_id, payload_json)
+        VALUES (${conversation}, 1, 'ItemOpened', 1, ${T0}, 'notice-send', ${legacyCheckNoticePayload})
+      `;
+      const provider = yield* makeScriptedProvider({ driver: "codex" });
+      const runtime = TurnPump.layer.pipe(
+        Layer.provideMerge(
+          Layer.mergeAll(Conversations.layer(), LiveBus.layer, scriptedProviderLayer(provider)),
+        ),
+        Layer.provideMerge(Layer.mergeAll(EngineStore.layer, EngineSignals.layer)),
+      );
+      yield* Effect.gen(function* () {
+        const drain = yield* makeEngineUpdateDrain;
+        assert.isDefined(drain);
+        const held = yield* drain.facts;
+        expect(held.idle).toBe(false);
+        expect(held.blockers).toHaveLength(1);
+        expect(held.blockers[0]).toContain("EngineStoreError");
+        expect(held.blockers[0]).toContain("event decode");
+        expect(held.blockers[0]).toContain("SchemaError");
+        expect(held.blockers[0]).not.toContain("review-build");
+        expect(held.blockers[0]).not.toContain("Private notice words");
+
+        yield* sql`
+          UPDATE engine_event
+          SET payload_json = json_set(payload_json, '$.body.mateMessage.about.failed[0]', 'preview-build')
+          WHERE conversation_id = ${conversation} AND seq = 1
+        `;
+        expect(yield* drain.facts).toMatchObject({ idle: true, blockers: [] });
+      }).pipe(Effect.provide(runtime));
+    }).pipe(Effect.provide(sqliteWithEngineTables)),
 );

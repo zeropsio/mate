@@ -40,6 +40,25 @@ export const sqliteWithEngineTables = engineDatabase();
 export const conversation = ConversationId.make("mate");
 export const ana: Principal = { kind: "person", subject: "ana" };
 export const T0 = 1_000_000_000;
+// ItemOpened payload with the check name stored before HQ renamed it.
+export const legacyCheckNoticePayload = `{
+  "runId": null,
+  "itemId": "notice-item",
+  "key": null,
+  "by": { "kind": "mate" },
+  "body": {
+    "kind": "person",
+    "text": "Private notice words",
+    "attachments": [],
+    "sendId": "notice-send",
+    "delivery": { "state": "delivered", "at": ${T0} },
+    "mateMessage": {
+      "id": "notice",
+      "kind": "notice",
+      "about": { "appId": "app", "repo": "repo", "number": 1, "branch": "change", "head": "head", "failed": ["review-build"] }
+    }
+  }
+}`;
 export const r = (n: number, c: ConversationId = conversation) => runId(c, n);
 export const s1 = SessionId.make("s1");
 /** The engine's handle for run n's turn: the run's own id. */
