@@ -479,7 +479,7 @@ function CommentedNoticeWords({
   readonly notice: Extract<ChangeNoticeRow, { phraseKey: "commented" }>;
   readonly title: string;
 }) {
-  const person = useRecordedPerson(notice.personId ?? "");
+  const person = useRecordedPerson(notice.personId);
   const by = notice.personId === null ? "GitHub" : person === "you" ? "You" : (person ?? "Someone");
   const mate = useAtomValue(
     shownHqMateIdentitiesAtom,
