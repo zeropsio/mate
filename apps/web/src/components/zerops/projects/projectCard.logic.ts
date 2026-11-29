@@ -11,7 +11,6 @@
  */
 import { standingRow } from "@t3tools/client-runtime/zerops/standingTable";
 import {
-  displayChangeTitle,
   addressComing,
   changeLineTone,
   flowStandingLine,
@@ -41,7 +40,6 @@ import {
   type ProductionChip,
 } from "../SidebarProductionChip.logic";
 import {
-  changesInReview,
   type MateRowAskLine,
   type MateRowReply,
   type MateRowSecond,
@@ -669,7 +667,8 @@ export function releaseProductionRuns(
 
 /**
  * What a Mate waiting on the viewer is lifted onto a card with, and its buttons — one, by the
- * menu's order (`waitingKindOf`): its error, its plan, its question, then its change.
+ * menu's order (`waitingKindOf`): its error, its plan, then its question. A change waiting for
+ * the viewer's review stands in Waiting on you, never as a lift.
  */
 export type MateLift =
   /** Approve plan, and Change it… */
@@ -677,13 +676,7 @@ export type MateLift =
   /** Answer… */
   | { readonly kind: "question" }
   /** Ask <Mate> to fix it */
-  | { readonly kind: "fix" }
-  /** The change HQ marked as waiting on the viewer. */
-  | {
-      readonly kind: "review";
-      readonly pull: FlowPullRequest;
-      readonly button: "Review" | "View";
-    };
+  | { readonly kind: "fix" };
 
 /** A Mate nobody has asked anything, its conversations read: the menu row's words for it. */
 const NOTHING_ASKED_YET = "Nothing asked yet";
@@ -699,8 +692,7 @@ export interface CardMateReading {
 /**
  * What a Mate's card row says: the words its menu row says (`mateRowView`), the question in ink
  * and an error in red; lifted with its buttons only where it waits on the viewer — its error, its
- * plan, its question, or its change waiting for their review, in that order, the one the menu's
- * waiting list ranks by (`waitingKindOf`).
+ * plan or its question, in that order, the one the menu's waiting list ranks by (`waitingKindOf`).
  */
 export function cardMateReading(input: {
   readonly view: Pick<MateRowView, "state" | "ask" | "reply">;
@@ -708,11 +700,6 @@ export function cardMateReading(input: {
   readonly status: ThreadStatusKind | undefined;
   /** The viewer's own Mate: only then does what it waits on wait on them. */
   readonly mine: boolean;
-  /** Its change and the row HQ supplies for the viewer. */
-  readonly review: FlowPullRequest | undefined;
-  /** How many of its changes wait for review, where several do: the lift says how many. */
-  readonly reviews?: number | undefined;
-  readonly standing?: ChangeStandingLine | undefined;
   /** Its conversations are read: none asked is then a fact the line says, as the menu's does. */
   readonly read?: boolean | undefined;
   /** The menu row's line 2 for it (`cardSecondWords`): said wherever nothing lifts it. */
@@ -733,14 +720,9 @@ export function cardMateReading(input: {
       ? NOTHING_ASKED_YET
       : said.text;
   const tone = said.tone === "failed" ? "failed" : said.tone === "ink" ? "ink" : "muted";
-  const button = input.standing?.button;
-  const reviewLifts =
-    input.review !== undefined &&
-    input.standing?.tone === "asks" &&
-    button !== undefined &&
-    view.state !== "working";
-  const waits = reviewLifts || (mine && (view.state === "needs" || view.state === "failed"));
-  // What waits is ranked by the menu's one order (`waitingKindOf`); `sign-in` it never returns.
+  const waits = mine && (view.state === "needs" || view.state === "failed");
+  // What waits is ranked by the menu's one order (`waitingKindOf`); `change` and `sign-in` it
+  // never returns here.
   const liftOf = (kind: WaitingKind): MateLift | undefined => {
     switch (kind) {
       case "failed":
@@ -750,9 +732,6 @@ export function cardMateReading(input: {
       case "question":
         return { kind: "question" };
       case "change":
-        return input.review === undefined || button === undefined
-          ? undefined
-          : { kind: "review", pull: input.review, button };
       case "sign-in":
         return undefined;
     }
@@ -761,28 +740,12 @@ export function cardMateReading(input: {
     ? undefined
     : liftOf(
         waitingKindOf({
-          activityKind: mine ? (view.state === "failed" ? "failed" : input.status) : undefined,
-          reviewWaits: reviewLifts,
+          activityKind: view.state === "failed" ? "failed" : input.status,
+          reviewWaits: false,
         }),
       );
   if (lift === undefined && input.line !== undefined)
     return { text: input.line.text, tone: input.line.tone, lift };
-  // A change lifted for review is named by its title, as its menu row names it: the Mate's last
-  // words may be of another moment (a limit it hit).
-  if (lift?.kind === "review") {
-    const says = input.standing?.words;
-    const title = displayChangeTitle(lift.pull);
-    return {
-      text:
-        (input.reviews ?? 1) > 1
-          ? changesInReview(input.reviews ?? 1)
-          : says === undefined
-            ? title
-            : `${title} · ${says}`,
-      tone: "ink",
-      lift,
-    };
-  }
   return {
     text,
     tone: lift !== undefined && tone === "muted" ? "ink" : tone,

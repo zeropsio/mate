@@ -349,9 +349,6 @@ export function OverviewCardMate({
           view,
           status: activity?.kind,
           mine,
-          review: change,
-          standing: row,
-          reviews: inReview,
           read: answered,
           line:
             crewLine ??
@@ -377,16 +374,13 @@ export function OverviewCardMate({
   // Its change's *Review* at the change's end, as its row has it (the owner, 2026-10-11: one word
   // in the time's place was "incredibly poor indication of a new merge request"): a white button,
   // the same whoever's Mate made it (2026-10-12: "I still don't understand why rosa has a
-  // different looking merge request"). Lifted for the viewer's
-  // review, its button carries it — one Review on a card, never two — and its time's place stays
-  // empty. While its line says something else, a step on its way, the Review keeps the time's
-  // place: a change never goes without its button.
+  // different looking merge request"). While its line says something else, a step on its way, the
+  // Review keeps the time's place: a change never goes without its button.
   const review =
     quiet || row === undefined || groupId === undefined || deleting || outsideHq ? undefined : row;
-  const marked =
-    view.coming === undefined && (second.kind === "change" || reading.lift?.kind === "review");
+  const marked = view.coming === undefined && second.kind === "change";
   const reviewButton =
-    review?.button === undefined || reading.lift?.kind === "review" ? null : (
+    review?.button === undefined ? null : (
       <Button
         data-zerops-surface="card-mate-review"
         onClick={(event) => {
@@ -415,7 +409,6 @@ export function OverviewCardMate({
           });
         }}
         onOpen={() => onOpen?.()}
-        onReview={openChange}
         threadId={activity?.threadId}
       />
     );
@@ -525,13 +518,7 @@ export function OverviewCardMate({
         onOpen={onOpen}
         parts={parts}
         reading={reading}
-        time={
-          reading.lift?.kind === "review"
-            ? null
-            : reviewButton !== null && !marked
-              ? reviewButton
-              : stamp
-        }
+        time={reviewButton !== null && !marked ? reviewButton : stamp}
       />
       {groupId === undefined || quiet || deleting || outsideHq ? null : (
         <OverviewStandingRows groupId={groupId} rows={standingRows} />

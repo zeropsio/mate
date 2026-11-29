@@ -1823,8 +1823,6 @@ function HarnessPage() {
                     view: entry.view,
                     status: entry.status,
                     mine: mineOf(entry),
-                    review: options.review,
-                    standing: row,
                   });
                   // On a card its wait stands in Waiting on you: the row is never lifted.
                   const reading = options.quiet === true ? { ...read, lift: undefined } : read;
@@ -1851,7 +1849,6 @@ function HarnessPage() {
                         onApprove={() => acted.push(`approve:${entry.id}`)}
                         onFix={() => acted.push(`fix:${entry.id}`)}
                         onReply={(text) => acted.push(`reply:${entry.id}:${text}`)}
-                        onReview={() => acted.push(`review:${entry.id}`)}
                         choices={(entry.choices ?? []).map((choice) => ({
                           label: choice,
                           primary: false,
@@ -1892,7 +1889,6 @@ function HarnessPage() {
                           view: entry.view,
                           status: entry.status,
                           mine: false,
-                          review: undefined,
                         })
                       : reading;
                     return (

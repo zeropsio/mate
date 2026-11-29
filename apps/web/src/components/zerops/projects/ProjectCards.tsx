@@ -1154,7 +1154,7 @@ interface CardMateChoice {
 
 /**
  * A lifted Mate's buttons: a plan's Approve plan and Change it…, a question's options and
- * Answer…, a failure's Ask <Mate> to fix it, a change's Review. Change it… and Answer…
+ * Answer…, a failure's Ask <Mate> to fix it. Change it… and Answer…
  * open a reply in the card; Escape gives the buttons back. What its conversation answers in
  * place (`useMateWrite`) is the page's: `busy` while a send is on its way, `error` when it failed.
  */
@@ -1164,7 +1164,6 @@ export function CardMateLiftActions({
   onApprove,
   onReply,
   onFix,
-  onReview,
   choices = NO_CHOICES,
   allowText = true,
   busy = false,
@@ -1176,7 +1175,6 @@ export function CardMateLiftActions({
   readonly onApprove: (() => void) | undefined;
   readonly onReply: (text: string) => void;
   readonly onFix: () => void;
-  readonly onReview: (from: HTMLElement) => void;
   /** A question's options, an approval's choices. */
   readonly choices?: ReadonlyArray<CardMateChoice>;
   /** Whether it takes an answer in words. */
@@ -1260,7 +1258,5 @@ export function CardMateLiftActions({
       );
     case "fix":
       return <Button onClick={onFix}>Ask {name} to fix it</Button>;
-    case "review":
-      return <Button onClick={(event) => onReview(event.currentTarget)}>{lift.button}</Button>;
   }
 }

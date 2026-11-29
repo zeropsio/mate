@@ -203,7 +203,6 @@ export function CardMateWrite({
   onOpen,
   onAsk,
   onFix,
-  onReview,
 }: {
   readonly name: string;
   readonly lift: NonNullable<CardMateReading["lift"]>;
@@ -214,7 +213,6 @@ export function CardMateWrite({
   /** Asks it in words through its conversation, where nothing answers in place. */
   readonly onAsk: (text: string) => void;
   readonly onFix: () => void;
-  readonly onReview: (from: HTMLElement) => void;
 }) {
   const write = useMateWrite(
     environmentId === undefined ? null : EnvironmentId.make(environmentId),
@@ -236,7 +234,7 @@ export function CardMateWrite({
         setError("Not sent. Try again.");
     });
   };
-  const shared = { name, lift, onFix, onReview, busy, error };
+  const shared = { name, lift, onFix, busy, error };
   const inPlace = environmentId !== undefined && threadId !== undefined;
   if (lift.kind === "plan") {
     const plan =
