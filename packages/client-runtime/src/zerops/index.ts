@@ -388,12 +388,15 @@ export {
 } from "./projectFlow.ts";
 export {
   askMateLabel,
+  actOnBasePress,
+  baseRepairWords,
   changeReviewActions,
   changeReviewReceipt,
   reviewChangeVersion,
   type ReviewAction,
 } from "./changeAct.ts";
 export { mostUrgentStanding, type MateLineStanding } from "./mateLine.ts";
+export { baseNote, baseNoteWords, blockingHold, changeReference } from "./baseNote.ts";
 export {
   codeStanding,
   codeStandingOffers,

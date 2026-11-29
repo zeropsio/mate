@@ -1,14 +1,24 @@
 import { expect, it } from "vite-plus/test";
-import type { ChangeMetadataResponse, HqChange, HqChangePress } from "@t3tools/shared/hqChanges";
+import type {
+  ChangeLink,
+  ChangeMetadataResponse,
+  HqChange,
+  HqChangePress,
+} from "@t3tools/shared/hqChanges";
 import { AtomRegistry } from "effect/reactivity";
 import { changeReadId, changeReadOwner } from "../data/families/hqChangeRead.ts";
 import { changeMetadataScope } from "../data/families/hqChangeMetadata.ts";
 import { hqChangeMetadata } from "../data/projections/hqChangeMetadata.ts";
 import { makeAccountStore, readsOfState } from "../data/store.ts";
-import { changeReviewActions, changeReviewReceipt } from "./changeAct.ts";
+import {
+  actOnBasePress,
+  baseRepairWords,
+  changeReviewActions,
+  changeReviewReceipt,
+} from "./changeAct.ts";
 import { changeReviewLook, draftLook } from "./draftLook.ts";
-import { standingLiterals as L } from "./standingLiterals.ts";
-import type { StandingRow } from "./standingTable.ts";
+import { baseStandingLiterals, standingLiterals as L } from "./standingLiterals.ts";
+import { standingRow, type StandingRow } from "./standingTable.ts";
 
 const repo = "https://hq.example/git/org/app/web.git";
 const lease = {
@@ -356,4 +366,40 @@ it("ZV240: Review opens the selected version with no write intent; breaks: openi
   const look = changeReviewLook(record, 2);
   expect(look.row).toMatchObject({ phraseKey: "mergeable", presses: ["review"] });
   expect(changeReviewActions(record, look, undefined)).toEqual([{ press: "review", version: 2 }]);
+});
+
+// witness: packages/client-runtime/src/zerops/changeAct.ts | baseRepairWords(press.kind, to.mate, to.title, related) → baseRepairWords(press.kind === "keep-base-work" ? "take-out-base-work" : press.kind, to.mate, to.title, related)
+it("ZV+32: A base repair sends its chosen instruction once to the change's Mate and View only opens the base; breaks: keeping the base's work sends the take-out instruction", () => {
+  const { baseFirst, draftBaseDropped, holdsOtherWork, baseNewer, layout } = baseStandingLiterals;
+  const titleOf = (number: number) => (number === layout.number ? layout.title : undefined);
+  const sent: Array<{ mateProjectId: string; prompt: string; link: ChangeLink }> = [];
+  const opened: ChangeLink[] = [];
+  const to = {
+    title: '"Footer"',
+    mate: "Wren",
+    titleOf,
+    askMate: (mateProjectId: string, prompt: string, link: ChangeLink) => {
+      sent.push({ mateProjectId, prompt, link });
+    },
+    view: (link: ChangeLink) => {
+      opened.push(link);
+    },
+  };
+  const link = { appId: "app", repo: "web", number: baseFirst.number };
+  const prompts = new Map<string, string>();
+  for (const answer of [draftBaseDropped, holdsOtherWork, baseNewer]) {
+    for (const press of standingRow(answer, true)?.basePresses ?? []) {
+      if (press.kind === "view-base") throw new Error("Expected a repair");
+      const { prompt } = baseRepairWords(press.kind, to.mate, to.title, '"Layout"');
+      actOnBasePress({ ...answer, ...link }, press, to);
+      expect(sent.splice(0)).toEqual([{ mateProjectId: answer.mateProjectId, prompt, link }]);
+      prompts.set(press.kind, prompt);
+    }
+  }
+  expect(prompts.size).toBe(5);
+  expect(prompts.get("keep-base-work")).not.toBe(prompts.get("take-out-base-work"));
+  expect(opened).toEqual([]);
+  actOnBasePress({ ...baseFirst, ...link }, standingRow(baseFirst)?.basePresses?.[0]!, to);
+  expect(opened).toEqual([{ ...link, number: layout.number }]);
+  expect(sent).toEqual([]);
 });

@@ -6,7 +6,11 @@ import type {
 } from "@t3tools/shared/hqChanges";
 import { expect, expectTypeOf, it } from "vite-plus/test";
 import { changeLineTone } from "./mateNextStep.ts";
-import { cutoverPreviewBuild, standingLiterals } from "./standingLiterals.ts";
+import {
+  baseStandingLiterals as B,
+  cutoverPreviewBuild,
+  standingLiterals,
+} from "./standingLiterals.ts";
 import { standingRow } from "./standingTable.ts";
 
 type LiteralName = keyof typeof standingLiterals;
@@ -204,5 +208,101 @@ it("ZV279: An unrecognized reason keeps the not-merged row and only HQ's presses
     tone: "asks",
     presses: ["review", "drop"],
     draft: false,
+  });
+});
+
+// witness: packages/client-runtime/src/zerops/standingTable.ts | [{ kind: "view-base", number }] → [{ kind: "view-base", number: number + 1 }]
+it("ZV+27: A change waiting to merge behind its base offers View of the base to each reader and only the Drop HQ offers; breaks: a merger is sent to the wrong change or offered Merge too soon", () => {
+  for (const [answer, mayAskMate, presses] of [
+    [B.baseFirst, true, ["review", "drop"]],
+    [B.baseFirst, false, ["review", "drop"]],
+    [B.baseFirstReader, false, ["review"]],
+  ] as const) {
+    expect(standingRow(answer, mayAskMate)).toEqual({
+      phraseKey: "base-first",
+      draft: false,
+      tone: "quiet",
+      presses,
+      basePresses: [{ kind: "view-base", number: B.layout.number }],
+    });
+  }
+});
+
+// witness: packages/client-runtime/src/zerops/standingTable.ts | case "blocked-base-not-accepted": → case "blocked-base-not-accepted": return [{ kind: "bring-base-in", number }];
+it("ZV+28: A draft on a base still waiting to be accepted has no repair or Accept press; breaks: the author is offered a repair while its base draft waits", () => {
+  expect(standingRow(B.baseNotAccepted, true)).toEqual({
+    phraseKey: "blocked-base-not-accepted",
+    draft: true,
+    tone: "asks",
+    presses: ["drop"],
+  });
+  expect(standingRow(B.baseNotAcceptedReader)).toEqual({
+    phraseKey: "blocked-base-not-accepted",
+    draft: true,
+    tone: "quiet",
+    presses: [],
+  });
+});
+
+// witness: packages/client-runtime/src/zerops/standingTable.ts | { kind: "keep-base-work", number }, → { kind: "take-out-base-work", number },
+it("ZV+29: A dropped base offers its Mate's reader both ways to repair the child and follows HQ for Drop; breaks: the reader cannot choose to keep the dropped base's work", () => {
+  for (const [answer, phraseKey, mayAskMate, tone, presses] of [
+    [B.draftBaseDropped, "blocked-base-dropped", true, "asks", ["drop"]],
+    [B.draftBaseDroppedReader, "blocked-base-dropped", false, "quiet", []],
+    [B.changeBaseDropped, "base-dropped", true, "asks", ["review", "drop"]],
+    [B.changeBaseDroppedMerger, "base-dropped", false, "quiet", ["review", "drop"]],
+    [B.changeBaseDroppedReader, "base-dropped", false, "quiet", ["review"]],
+  ] as const) {
+    expect(standingRow(answer, mayAskMate)).toEqual({
+      phraseKey,
+      draft: phraseKey === "blocked-base-dropped",
+      tone,
+      presses,
+      ...(mayAskMate
+        ? {
+            basePresses: [
+              { kind: "keep-base-work", number: B.layout.number },
+              { kind: "take-out-base-work", number: B.layout.number },
+            ],
+          }
+        : {}),
+    });
+  }
+});
+
+// witness: packages/client-runtime/src/zerops/baseNote.ts | admitted === "none" → admitted === "base"
+it("ZV+30: A blocked draft holding other work offers a choice about the unadmitted change to its Mate's reader; breaks: the repair uses another change or offers Accept", () => {
+  expect(standingRow(B.holdsOtherWork, true)).toEqual({
+    phraseKey: "blocked-holds-other-work",
+    draft: true,
+    tone: "asks",
+    presses: ["drop"],
+    basePresses: [
+      { kind: "build-on-held-work", number: B.layout.number },
+      { kind: "take-out-held-work", number: B.layout.number },
+    ],
+  });
+  expect(standingRow(B.holdsOtherWorkReader, true)).toEqual({
+    phraseKey: "blocked-holds-other-work",
+    draft: true,
+    tone: "quiet",
+    presses: [],
+  });
+});
+
+// witness: packages/client-runtime/src/zerops/standingTable.ts | { kind: "bring-base-in", number } → { kind: "build-on-held-work", number }
+it("ZV+31: A newer accepted base version offers to bring it in alongside HQ's ordinary draft presses; breaks: the Mate is asked to choose a new base", () => {
+  expect(standingRow(B.baseNewer, true)).toEqual({
+    phraseKey: "ready",
+    draft: true,
+    tone: "asks",
+    presses: ["accept", "drop"],
+    basePresses: [{ kind: "bring-base-in", number: B.layout.number }],
+  });
+  expect(standingRow(B.baseNewer)).toEqual({
+    phraseKey: "ready",
+    draft: true,
+    tone: "asks",
+    presses: ["accept", "drop"],
   });
 });

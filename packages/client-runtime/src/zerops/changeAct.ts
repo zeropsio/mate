@@ -1,7 +1,9 @@
 import type { ChangeLink, HqChange, HqChangePress } from "@t3tools/shared/hqChanges";
+import { changeReference } from "./baseNote.ts";
 import type { ChangeReviewLook } from "./draftLook.ts";
 
 import type { OperationProgress } from "./operationProgress.ts";
+import type { ChangeBasePress, ChangeBaseRepair } from "./standingTable.ts";
 
 export const askMateLabel = (mateName: string) => `Ask ${mateName} to merge main into it` as const;
 
@@ -124,6 +126,57 @@ export function changeReviewActions(
       return write === undefined ? [] : [{ press, write: { ...write, link } }];
     });
   });
+}
+
+/** Route one press to the change's conversation or to the base's review. */
+export function actOnBasePress(
+  change: Pick<HqChange, "appId" | "repo" | "number" | "mateProjectId">,
+  press: ChangeBasePress,
+  to: {
+    readonly mate: string;
+    readonly title: string;
+    readonly titleOf: (number: number) => string | undefined;
+    readonly askMate: (mateProjectId: string, prompt: string, link: ChangeLink) => void;
+    readonly view: (link: ChangeLink) => void;
+  },
+): void {
+  const link = { appId: change.appId, repo: change.repo, number: change.number };
+  if (press.kind === "view-base") return to.view({ ...link, number: press.number });
+  const related =
+    press.number === undefined ? "its base" : changeReference(press.number, to.titleOf);
+  const { prompt } = baseRepairWords(press.kind, to.mate, to.title, related);
+  to.askMate(change.mateProjectId, prompt, link);
+}
+
+export function baseRepairWords(
+  kind: ChangeBaseRepair["kind"],
+  mate: string,
+  change: string,
+  related: string,
+): { readonly label: string; readonly prompt: string } {
+  switch (kind) {
+    case "keep-base-work":
+      return {
+        label: `Ask ${mate} to keep its work`,
+        prompt: `Start ${change} from main and keep the work it contains from ${related}.`,
+      };
+    case "take-out-base-work":
+    case "take-out-held-work":
+      return {
+        label: `Ask ${mate} to take it out`,
+        prompt: `Take the work from ${related} out of ${change}.`,
+      };
+    case "build-on-held-work":
+      return {
+        label: `Ask ${mate} to build on ${related}`,
+        prompt: `Build ${change} on the accepted version of ${related} as its base.`,
+      };
+    case "bring-base-in":
+      return {
+        label: `Ask ${mate} to bring it in`,
+        prompt: `Bring the newer accepted version of ${related} into ${change}.`,
+      };
+  }
 }
 
 /** A receipt acknowledges the press. The refreshed HQ read tells where the change stands. */

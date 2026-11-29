@@ -1,5 +1,6 @@
 import { mateStandingRows, mateStandingStrip } from "@t3tools/client-runtime/zerops";
 import {
+  baseStandingLiterals,
   navigationStandingLiterals,
   theoStandingLiterals,
 } from "@t3tools/client-runtime/zerops/standingLiterals";
@@ -37,4 +38,17 @@ it("MN188: The chat pill counts all and only the rows HQ says ask this reader an
       strip.rows.map((row) => [row.number, row.button]),
     );
   }
+});
+
+// witness: packages/client-runtime/src/zerops/mateNextStep.ts | if (change.heldBy !== undefined && change.standing?.draft != null) return []; → if (change.heldBy !== undefined && change.standing?.draft == null) return [];
+it("MN+16: A combination counts as one draft in the strip and pill even when HQ lists all four held drafts; breaks: the strip counts five drafts for one review", () => {
+  const { combinedChildren, combinedDraft } = baseStandingLiterals;
+  const rows = mateStandingRows([...combinedChildren, combinedDraft], reader);
+  const pill = mateHeaderReview(rows, reader.mateName);
+  const strip = mateStandingStrip(rows, reader.mateName);
+  expect(pill).toMatchObject({ word: "Review", count: undefined, quiet: false });
+  expect(pill?.rows.map(({ number }) => number)).toEqual([combinedDraft.number]);
+  expect(strip?.rows.map(({ number }) => number)).toEqual([combinedDraft.number]);
+  expect(strip?.asking.map(({ number }) => number)).toEqual([combinedDraft.number]);
+  expect(strip).toMatchObject({ more: 0, reviewAll: false });
 });

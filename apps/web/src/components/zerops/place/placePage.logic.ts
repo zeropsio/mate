@@ -160,7 +160,7 @@ export function changesWaitingForStage(
 }
 
 export function stageNextTitle(open: ReadonlyArray<FlowPullRequest>, stage: string): string {
-  const rows = open.map(standingRow);
+  const rows = open.map((change) => standingRow(change));
   const said = (count: number) => `${String(count)} ${count === 1 ? "change" : "changes"}`;
   const asking = rows.filter((row) => row?.tone === "asks").length;
   if (asking > 0) return `${said(asking)} waiting on you for ${stage}`;

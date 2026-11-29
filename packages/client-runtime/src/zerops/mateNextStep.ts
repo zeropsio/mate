@@ -239,6 +239,7 @@ export function mateStandingRows(
   reader: StandingReader,
 ): ReadonlyArray<MateStandingLine> {
   const lines = changes.flatMap((change) => {
+    if (change.heldBy !== undefined && change.standing?.draft != null) return [];
     const row = standingRow(change);
     if (row === undefined || row.tone === "none" || row.phraseKey === null) return [];
     const { phraseKey, presses } = row;

@@ -8,6 +8,8 @@ import type {
   HqPreview,
 } from "@t3tools/shared/hqChanges";
 
+import { blockingHold } from "./baseNote.ts";
+
 type AskStanding = { readonly kind: "question" | "running" };
 
 type PreviewBuildEvidence = Pick<NonNullable<HqChange["previewBuild"]>, "state" | "reason">;
@@ -17,6 +19,8 @@ type StandingAnswer = {
   readonly may?: ReadonlyArray<HqChangePress> | undefined;
   readonly asks?: boolean | undefined;
   readonly previewBuild?: PreviewBuildEvidence | undefined;
+  readonly base?: HqChange["base"] | undefined;
+  readonly holds?: HqChange["holds"] | undefined;
 };
 
 type ItemStanding = HqDraftStanding | HqAcceptedChangeStanding | AskStanding;
@@ -155,11 +159,67 @@ export interface StandingRow {
   readonly tone: "asks" | "quiet" | "none";
   readonly presses: ReadonlyArray<HqChangePress>;
   readonly draft: boolean;
+  readonly basePresses?: ReadonlyArray<ChangeBasePress>;
 }
 
-/** The row for HQ's displayed value. A Draft takes the row when both sides are present. */
+export type ChangeBaseRepair = {
+  readonly kind:
+    | "keep-base-work"
+    | "take-out-base-work"
+    | "build-on-held-work"
+    | "take-out-held-work"
+    | "bring-base-in";
+  readonly number: number | undefined;
+};
+
+export type ChangeBasePress =
+  | { readonly kind: "view-base"; readonly number: number }
+  | ChangeBaseRepair;
+
+function basePresses(
+  phrase: StandingPhraseKey | null,
+  { base, holds }: StandingAnswer,
+  mayAskMate: boolean,
+): ReadonlyArray<ChangeBasePress> {
+  const number = base?.number;
+  const view: ReadonlyArray<ChangeBasePress> =
+    phrase === "base-first" && number !== undefined ? [{ kind: "view-base", number }] : [];
+  if (!mayAskMate) return view;
+  switch (phrase) {
+    case "blocked-base-dropped":
+    case "base-dropped":
+      return [
+        { kind: "keep-base-work", number },
+        { kind: "take-out-base-work", number },
+      ];
+    case "blocked-holds-other-work": {
+      const held = blockingHold(holds);
+      return held === undefined
+        ? []
+        : [
+            { kind: "build-on-held-work", number: held },
+            { kind: "take-out-held-work", number: held },
+          ];
+    }
+    case "blocked-base-not-accepted":
+    case "blocked-not-your-mate":
+    case "merged-as-part-of":
+    case "merged-in-mate":
+    case "merged-on-github":
+    case "dropped-in-mate":
+    case "dropped-on-github":
+    case "unknown":
+    case null:
+      return [];
+    default:
+      return base?.behind === true ? [...view, { kind: "bring-base-in", number }] : view;
+  }
+}
+
+/** The displayed Draft takes the row when HQ's answer has both sides. */
 export function standingRow(
   value: StandingAnswer | HqPreview | null | undefined,
+  mayAskMate = false,
 ): StandingRow | undefined {
   if (value === null || value === undefined) return undefined;
   // A flow can carry both standing and its own kind (code or recipe).
@@ -182,11 +242,14 @@ export function standingRow(
   const note = itemNote(item);
 
   // The HQ decoder clears may when either standing is unknown.
+  const phraseKey = item === null ? null : itemPhrase(item, previewBuild);
+  const companions = basePresses(phraseKey, value, mayAskMate && may.length > 0);
   return {
     ...(note === undefined ? {} : { noteKey: note }),
-    phraseKey: item === null ? null : itemPhrase(item, previewBuild),
+    phraseKey,
     tone,
     presses: may,
     draft: "draft" in standing && standing.draft !== null,
+    ...(companions.length === 0 ? {} : { basePresses: companions }),
   };
 }

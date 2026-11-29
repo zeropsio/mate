@@ -1,0 +1,63 @@
+import type { HqChange } from "@t3tools/shared/hqChanges";
+
+type ChangeRelations = {
+  readonly [Field in "base" | "holds" | "heldBy" | "without"]?: HqChange[Field] | undefined;
+};
+
+interface BaseNote {
+  readonly kind: "built-on" | "base-newer" | "without" | "includes" | "part-of";
+  readonly numbers: ReadonlyArray<number>;
+}
+
+export function blockingHold(holds: HqChange["holds"]): number | undefined {
+  return holds?.find(({ admitted }) => admitted === "none")?.number;
+}
+
+/** Only HQ's admitted combined changes are named as included work. */
+export function baseNote({
+  base,
+  holds,
+  heldBy,
+  without,
+}: ChangeRelations): ReadonlyArray<BaseNote> {
+  const notes: BaseNote[] = [];
+  if (base !== undefined) notes.push({ kind: "built-on", numbers: [base.number] });
+  if (base?.behind === true) notes.push({ kind: "base-newer", numbers: [base.number] });
+  if (without !== undefined && without.length > 0)
+    notes.push({ kind: "without", numbers: without });
+  const combined = holds
+    ?.filter(({ admitted }) => admitted === "combined")
+    .map(({ number }) => number);
+  if (combined !== undefined && combined.length > 0)
+    notes.push({ kind: "includes", numbers: combined });
+  if (heldBy !== undefined) notes.push({ kind: "part-of", numbers: [heldBy] });
+  return notes;
+}
+
+type TitleOf = (number: number) => string | undefined;
+
+export function changeReference(number: number, titleOf: TitleOf): string {
+  const title = titleOf(number);
+  return title === undefined ? `#${number}` : `"${title}"`;
+}
+
+/** The same relation words on the sheet, strip and Preview. */
+export function baseNoteWords(notes: ReadonlyArray<BaseNote>, titleOf: TitleOf): string {
+  return notes
+    .map(({ kind, numbers }) => {
+      const names = numbers.map((number) => changeReference(number, titleOf)).join(", ");
+      switch (kind) {
+        case "built-on":
+          return `Built on ${names}`;
+        case "base-newer":
+          return `${names} has a newer accepted version`;
+        case "without":
+          return `Without ${names} (accepted, not merged)`;
+        case "includes":
+          return `Includes ${names}`;
+        case "part-of":
+          return `Part of ${names}`;
+      }
+    })
+    .join(" · ");
+}

@@ -14,6 +14,7 @@ import type {
   RepoListEntry,
 } from "@t3tools/shared/hqChanges";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
+import type { HqNewWorkStart } from "@t3tools/shared/hqModes";
 
 function draft<const T extends HqDraftStanding>(
   draft: T,
@@ -247,6 +248,106 @@ export const cutoverChangeLiterals = {
   author: cutoverChange,
   colleague: { ...cutoverChange, ...standingLiterals.rebuildFailedReader },
 };
+
+const baseLayout = {
+  ...navigationStandingLiteral(6, "Layout", standingLiterals.mergeableReader),
+  authorUserId: "u-sam",
+};
+const declaredBase = { number: baseLayout.number, version: 1 };
+const baseFooter = (answer: Pick<HqNavigationChange, "standing" | "may" | "asks">) =>
+  navigationStandingLiteral(7, "Footer", answer);
+const combinedDraft = {
+  ...navigationStandingLiteral(25, "Phone polish", standingLiterals.ready),
+  holds: [
+    { number: 21, admitted: "combined" },
+    { number: 22, admitted: "combined" },
+    { number: 23, admitted: "combined" },
+    { number: 24, admitted: "combined" },
+  ],
+} satisfies HqNavigationChange;
+const combinedChildren = (
+  [
+    [21, "Phone menu"],
+    [22, "Phone scroll"],
+    [23, "App icon"],
+    [24, "Phone taps"],
+  ] as const
+).map(([number, title]) => ({
+  ...navigationStandingLiteral(number, title, {
+    ...standingLiterals.ready,
+    may: [],
+    asks: false,
+  }),
+  heldBy: combinedDraft.number,
+}));
+
+/** Change relations alongside the standing HQ sends for the displayed reader. */
+export const baseStandingLiterals = {
+  layout: baseLayout,
+  baseFirst: { ...baseFooter(standingLiterals.baseFirst), base: declaredBase },
+  baseFirstReader: {
+    ...baseFooter(standingLiterals.baseFirst),
+    base: declaredBase,
+    may: review,
+  },
+  baseNotAcceptedReader: {
+    ...baseFooter(standingLiterals.blockedBaseNotAccepted),
+    base: declaredBase,
+    may: [],
+    asks: false,
+  },
+  baseNotAccepted: {
+    ...baseFooter(standingLiterals.blockedBaseNotAccepted),
+    base: declaredBase,
+  },
+  draftBaseDropped: {
+    ...baseFooter(standingLiterals.blockedBaseDropped),
+    base: declaredBase,
+  },
+  draftBaseDroppedReader: {
+    ...baseFooter(standingLiterals.blockedBaseDropped),
+    base: declaredBase,
+    may: [],
+    asks: false,
+  },
+  changeBaseDropped: {
+    ...baseFooter(standingLiterals.baseDropped),
+    base: declaredBase,
+    asks: true,
+  },
+  changeBaseDroppedMerger: {
+    ...baseFooter(standingLiterals.baseDropped),
+    base: declaredBase,
+  },
+  changeBaseDroppedReader: {
+    ...baseFooter(standingLiterals.baseDropped),
+    base: declaredBase,
+    may: review,
+  },
+  holdsOtherWork: {
+    ...baseFooter(standingLiterals.blockedHoldsOtherWork),
+    holds: [{ number: baseLayout.number, admitted: "none" }],
+  },
+  holdsOtherWorkReader: {
+    ...baseFooter(standingLiterals.blockedHoldsOtherWork),
+    holds: [{ number: baseLayout.number, admitted: "none" }],
+    may: [],
+    asks: false,
+  },
+  baseNewer: {
+    ...baseFooter(standingLiterals.ready),
+    base: { ...declaredBase, behind: true },
+  },
+  without: { ...baseFooter(standingLiterals.mergeableReader), without: [baseLayout.number] },
+  noNote: baseFooter(standingLiterals.ready),
+  combinedDraft,
+  combinedChildren,
+} as const satisfies Record<
+  string,
+  (HqNavigationChange & { readonly authorUserId?: string }) | ReadonlyArray<HqNavigationChange>
+>;
+
+export const newWorkStartLiteral = { value: "ask" } as const satisfies HqNewWorkStart;
 
 const sitesAcceptedAt = "2026-11-28T08:15:00+01:00";
 const sitesFailedAt = "2026-11-28T08:40:00+01:00";
