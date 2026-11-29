@@ -4,6 +4,7 @@
  * @module mateNextStep
  */
 
+import type { MateMessageItem } from "@t3tools/contracts";
 import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
 import type { ChangeVersionPin, StopBuildPin } from "@t3tools/shared/hqChanges";
 import type { HqPullRequest } from "@t3tools/shared/hqGithub";
@@ -27,6 +28,7 @@ type StripButton = RowButton | "Stop" | typeof ASK_TO_MERGE | ReturnType<typeof 
 interface StandingWords {
   readonly title: string;
   readonly detail: StandingDetail;
+  readonly failureNoticeBuildId?: string;
   readonly summary?: string;
   readonly listDetail?: string;
   readonly button?: StripButton | null;
@@ -301,15 +303,30 @@ export type MateStandingStrip = {
 export function mateStandingStrip(
   rows: ReadonlyArray<MateStandingLine>,
   mateName: string,
+  messages?: ReadonlyArray<{ readonly mateMessage?: MateMessageItem | undefined }>,
 ): MateStandingStrip | undefined {
   const [lead] = rows;
   if (lead === undefined) return undefined;
   const asking = rows.filter((row) => row.asks);
   if (rows.length === 1) {
-    const { title, detail, button } = lead.words;
+    const { title, detail, button, failureNoticeBuildId } = lead.words;
+    const told =
+      failureNoticeBuildId !== undefined &&
+      messages?.some(({ mateMessage }) => {
+        if (mateMessage?.kind !== "notice") return false;
+        const { about } = mateMessage;
+        return (
+          "failed" in about &&
+          about.failed.includes("preview-build") &&
+          about.buildId === failureNoticeBuildId
+        );
+      });
     return {
       title: lead.draftFor === undefined ? title : `${mateName} has a draft for ${lead.draftFor}`,
-      detail,
+      detail:
+        told && typeof detail === "string"
+          ? [detail, `${mateName} was told`].filter(Boolean).join(" · ")
+          : detail,
       button:
         lead.draftFor !== undefined
           ? lead.button
@@ -483,11 +500,13 @@ function standingWords(
       const health = change.previewBuild?.parts?.some(
         (part) => part.outcome === "failed" && part.phase === "health",
       );
+      const failureNoticeBuildId = health ? undefined : change.previewBuild?.id;
       return {
         title: `${label} did not pass on the Preview`,
         detail: [failure, health ? `Tell ${mateName} what to change` : ""]
           .filter(Boolean)
           .join(" · "),
+        ...(failureNoticeBuildId === undefined ? {} : { failureNoticeBuildId }),
         summary: "did not pass on the Preview",
       };
     }

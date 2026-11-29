@@ -1,4 +1,4 @@
-next: ZV247
+next: ZV248
 
 - ZV1 — An agent's login is the viewer's only when the person on record as signing it in is the viewer; anybody else's sign-in makes it somebody else's
 - ZV2 — A login with no sign-in on record, or read by a viewer nobody can name, is nobody's to run and never said to be somebody else's
@@ -184,3 +184,4 @@ next: ZV247
 - ZV244 — A change brought over before the Preview is waiting for its author and quiet for other readers, while a failed build stays stuck; breaks: a change that never ran tells every reader that its build failed
 - ZV245 — A Draft names the person who can Accept it or who stopped it for each reader; breaks: a colleague is told they stopped the author's Draft
 - ZV246 — A successful draft open settles earlier open refusals for that branch and target in its turn; breaks: a ready draft is shown as failed
+- ZV247 — A failed Draft's strip names its Mate when the chat holds a notice for that build; breaks: the author misses a delivered notice or sees a retry credited with an earlier build's notice

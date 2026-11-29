@@ -57,6 +57,7 @@ function colours(
 interface Scenario {
   readonly label: string;
   readonly changes: ReadonlyArray<FixtureChange>;
+  readonly messages?: Parameters<typeof mateStandingStrip>[2];
   readonly mateName?: string;
   readonly viewerUserId?: string;
   readonly ownerUserId?: string;
@@ -84,7 +85,7 @@ export function standingFixture(scenario: Scenario) {
     mateName,
     ownerName,
     rows,
-    strip: mateStandingStrip(rows, mateName),
+    strip: mateStandingStrip(rows, mateName, scenario.messages),
   };
 }
 
@@ -122,7 +123,26 @@ export const composerStandingStates: Readonly<Record<string, Scenario>> = {
   "S-waiting-offline": one("Waiting for its Mate", { ...accepting, ...hq.acceptingOffline }),
   "S-waiting-stage": one("Waiting for a stage", { ...accepting, ...hq.acceptingStage }),
   "S-unavailable": one("A stage did not answer", { ...accepting, ...hq.acceptingUnavailable }),
-  "S-failed": one("Preview failed", colours(hq.failed, { previewBuild: failedBuild })),
+  "S-failed": {
+    ...one("Preview failed", colours(hq.failed, { previewBuild: failedBuild })),
+    messages: [
+      {
+        mateMessage: {
+          id: "preview-failure-1",
+          kind: "notice",
+          about: {
+            appId: "app",
+            repo: failedBuild.repo,
+            number: failedBuild.number,
+            branch: "colours",
+            head: failedBuild.head,
+            failed: ["preview-build"],
+            buildId: failedBuild.id,
+          },
+        },
+      },
+    ],
+  },
   "S-not-your-mate": {
     ...one("Draft after a hand-over", colours(hq.blockedNotYourMate)),
     ownerUserId: "sam",

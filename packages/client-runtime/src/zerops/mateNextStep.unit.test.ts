@@ -1,6 +1,6 @@
 import { expect, it } from "vite-plus/test";
 
-import { composerStandingStates } from "./__fixtures__/mateStanding.ts";
+import { composerStandingStates, standingFixture } from "./__fixtures__/mateStanding.ts";
 import {
   changeStandingLine,
   changeStandingWords,
@@ -139,4 +139,21 @@ it("ZV235: Theo's two drafts keep their own buttons and Review all appears only 
   ]);
   expect(settled?.asking.map((row) => row.number)).toEqual([2, 1]);
   expect(settled?.reviewAll).toBe(true);
+});
+
+// witness: packages/client-runtime/src/zerops/mateNextStep.ts | about.buildId === failureNoticeBuildId → about.buildId !== failureNoticeBuildId
+it("ZV247: A failed Draft's strip names its Mate when the chat holds a notice for that build; breaks: the author misses a delivered notice or sees a retry credited with an earlier build's notice", () => {
+  const scenario = composerStandingStates["S-failed"]!;
+  const change = scenario.changes[0]!;
+  const build = change.previewBuild!;
+  const { mateName, strip } = standingFixture(scenario);
+  const failure = standingFixture({ ...scenario, messages: [] }).strip?.detail;
+
+  expect(failure).toContain(build.parts![0]!.part);
+  expect(failure).not.toContain(mateName);
+  expect(strip?.detail).toContain(failure);
+  expect(strip?.detail).toContain(mateName);
+
+  const retry = { ...change, previewBuild: { ...build, id: "preview-retry" } };
+  expect(standingFixture({ ...scenario, changes: [retry] }).strip?.detail).toBe(failure);
 });

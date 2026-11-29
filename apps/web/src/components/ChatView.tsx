@@ -1667,7 +1667,7 @@ function ConversationView(props: ChatViewProps) {
     reconnectWarningGraceElapsed,
     handleReconnectActiveEnvironment,
   });
-  const activeThreadMessages = activeThread?.messages;
+  const activeThreadMessages: ReadonlyArray<ChatMessage> | undefined = activeThread?.messages;
   // Adobe Express is a Labs preview: while the person's switch is off, nothing of it shows.
   const expressOn = useExpressGate() === "on";
   // What the conversation holds of Express: the panel's history and a design card's picture.
@@ -4313,10 +4313,14 @@ function ConversationView(props: ChatViewProps) {
     void handleSwitchCheckoutToThread();
   }, [gitStatusQuery.data?.hasWorkingTreeChanges, handleSwitchCheckoutToThread]);
 
-  const composerTop = useZeropsNextStepStrip(activeThreadRef, {
-    question: activePendingUserInput !== null,
-    approval: activePendingApproval !== null,
-  });
+  const composerTop = useZeropsNextStepStrip(
+    activeThreadRef,
+    {
+      question: activePendingUserInput !== null,
+      approval: activePendingApproval !== null,
+    },
+    activeThreadMessages,
+  );
   // Typing here while the Mate works in another of its chats, Send's hover says so
   // (`ConversationStrip.tsx`). A crewmate works on its own copy of the code, so another chat's
   // work is no warning there.

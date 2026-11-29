@@ -280,6 +280,7 @@ const stopRefusals: Readonly<Record<string, string>> = {
 export function useZeropsNextStepStrip(
   threadRef: ScopedThreadRef | null,
   pending: { readonly question: boolean; readonly approval: boolean },
+  messages: Parameters<typeof mateStandingStrip>[2],
 ): ReactNode {
   const mates = useZeropsMateDirectory();
   const at = threadRef === null ? undefined : zeropsMateAt(mates, threadRef.environmentId);
@@ -302,7 +303,7 @@ export function useZeropsNextStepStrip(
   )
     return null;
 
-  const strip = mateStandingStrip(rows, mate.name);
+  const strip = mateStandingStrip(rows, mate.name, messages);
   if (strip === undefined) return null;
   if (
     boxesInView &&
