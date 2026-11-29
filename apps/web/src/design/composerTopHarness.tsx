@@ -10,6 +10,7 @@ import {
   standingFixture,
 } from "@t3tools/client-runtime/zerops/__fixtures__/mateStanding";
 import {
+  mateWorkLiterals,
   navigationStandingLiteral,
   standingLiterals,
 } from "@t3tools/client-runtime/zerops/standingLiterals";
@@ -216,7 +217,12 @@ function Composer({
 }
 
 function Harness() {
-  const scenario = ONLY_STATE === null ? undefined : composerStandingStates[ONLY_STATE];
+  const twoBranches = ONLY_STATE === "S-two-branches";
+  const scenario = twoBranches
+    ? { label: "Two branches", changes: mateWorkLiterals.twoBranchChanges }
+    : ONLY_STATE === null
+      ? undefined
+      : composerStandingStates[ONLY_STATE];
   if (scenario !== undefined) {
     const { mateName, ownerName, rows, strip } = standingFixture(scenario);
     const readOnly =

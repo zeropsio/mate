@@ -10,6 +10,7 @@
 import { EnvironmentId } from "@t3tools/contracts";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 import {
+  mateWorkLiterals,
   navigationStandingLiteral,
   standingLiterals,
 } from "@t3tools/client-runtime/zerops/standingLiterals";
@@ -246,7 +247,11 @@ function Row({ project }: { readonly project: Project }) {
 }
 
 function Harness() {
-  const scenario = ONLY_STATE === null ? undefined : pillStandingStates[ONLY_STATE];
+  const inventory =
+    ONLY_STATE === "P-list" || ONLY_STATE === "P-list-offline"
+      ? { changes: mateWorkLiterals.listChanges }
+      : undefined;
+  const scenario = inventory ?? (ONLY_STATE === null ? undefined : pillStandingStates[ONLY_STATE]);
   if (scenario === undefined) return <ProjectReviews />;
   const { mateName, ownerName, rows, strip } = standingFixture(scenario);
   return (
