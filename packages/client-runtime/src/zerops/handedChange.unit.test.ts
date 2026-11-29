@@ -1,11 +1,12 @@
 import { expect, it } from "vite-plus/test";
 import { changesLeftIn, handedChangeOfCall, refusedChangeOfCall } from "./model/handedChange.ts";
-import type { ZeropsCallStatus, ZeropsTimelineEntry } from "./model/types.ts";
+import { reduceZeropsOperations } from "./model/operations.ts";
+import type { ZeropsCall, ZeropsCallStatus, ZeropsTimelineEntry } from "./model/types.ts";
 
-const answer = (pullRequest: unknown, repo = "site") =>
+const answer = (pullRequest: unknown, repo = "site", branch = "home-thanks-line") =>
   JSON.stringify({
     service: "apppool-6",
-    branch: "home-thanks-line",
+    branch,
     pullRequest,
     pullRequestUrl: `https://hq.example.invalid/changes/app-1/${repo}/7`,
   });
@@ -40,7 +41,7 @@ const callEntry = (
   action: string,
   status: ZeropsCallStatus,
   resultText: string | undefined,
-): ZeropsTimelineEntry => ({
+): Extract<ZeropsTimelineEntry, { kind: "generic-call" }> => ({
   kind: "generic-call",
   key: id,
   anchorAt: "2026-11-27T22:31:00.000Z",
@@ -91,4 +92,48 @@ it("ZV226: A change HQ refused to open or describe is said in HQ's own words, an
     call({ toolName: "zerops_deploy" }),
     call({ resultText: "validating arguments: closeMode has type string" }),
   ]).toEqual([refusal, refusal, null, null, null, null]);
+});
+
+// witness: packages/client-runtime/src/zerops/model/operations.ts | if (opened !== undefined && compareAnchors(anchorOf(call), anchorOf(opened)) < 0) return {}; → if (opened !== undefined && compareAnchors(anchorOf(call), anchorOf(opened)) > 0) return {};
+it("ZV+18: A successful draft open settles earlier open refusals for that branch and target in its turn; breaks: a ready draft is shown as failed", () => {
+  const branch = "home-thanks-line";
+  const reason = "This Mate already holds as many open changes as HQ keeps here.";
+  const refused = (id: string, input: Record<string, unknown>, turnId = "turn-1"): ZeropsCall => ({
+    ...callEntry(id, "open-change", "failed", JSON.stringify({ error: reason })).call,
+    turnId,
+    input: { action: "open-change", branch, ...input },
+  });
+  const first = refused("a", {});
+  const unrelated = [
+    refused("b", { branch: "another-branch" }),
+    refused("c", { service: "api" }),
+    refused("d", {}, "turn-2"),
+  ];
+  const retry = {
+    ...callEntry("e", "open-change", "completed", answer(7)).call,
+    input: { action: "open-change", branch: `refs/heads/${branch}` },
+    startedAt: "2026-11-27T22:31:01.000Z",
+  };
+  const later = { ...refused("f", {}), startedAt: "2026-11-27T22:31:02.000Z" };
+  const project = (calls: ReadonlyArray<ZeropsCall>) =>
+    reduceZeropsOperations(calls, { projectId: undefined, builds: () => "unobservable" });
+  const notices = ({ operations }: ReturnType<typeof project>) =>
+    operations.flatMap(({ key, changeRefused }) =>
+      changeRefused === undefined ? [] : [[key, changeRefused]],
+    );
+
+  expect(notices(project([first]))).toEqual([["op:a", reason]]);
+  expect(
+    notices(project([first, { ...retry, resultText: answer(7, "site", "another-branch") }])),
+  ).toEqual([["op:a", reason]]);
+  const settled = project([first, retry]);
+  expect(notices(settled)).toEqual([]);
+  expect(
+    settled.genericCalls.map((call) =>
+      handedChangeOfCall({ ...call, completed: call.status === "completed" }),
+    ),
+  ).toEqual([{ repository: "site", number: 7 }]);
+  expect(notices(project([first, ...unrelated, retry, later]))).toEqual(
+    ["b", "c", "d", "f"].map((id) => [`op:${id}`, reason]),
+  );
 });

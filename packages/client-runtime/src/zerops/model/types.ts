@@ -372,7 +372,7 @@ export interface ZeropsOperation {
   readonly closing?: string;
   /**
    * `error` only: HQ refused the change the call asked for, in HQ's words (`refusedChangeOfCall`):
-   * the conversation says it once, outside the run's work.
+   * the conversation says it outside the run's work until a later open settles it in this turn.
    */
   readonly changeRefused?: string;
   readonly steps: ReadonlyArray<ZeropsOperationStep>;
