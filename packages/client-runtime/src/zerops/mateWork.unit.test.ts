@@ -17,6 +17,11 @@ const secondCrewmate = {
   branch: "crew/ada",
   holder: { crewmate: { handle: "ada", name: "Ada" } },
 };
+const thirdCrewmate = {
+  ...joined,
+  branch: "crew/sam",
+  holder: { crewmate: { handle: "sam", name: "Sam" } },
+};
 const searchHelper = { ...joined, branch: "helper/search", kind: "helper" } as const;
 const reader = { mateName: "Wren", person: () => undefined, clock: (at: string) => at };
 const fromHq = (work?: HqMateWork) =>
@@ -112,23 +117,24 @@ it("ZV328: An offline Mate keeps rows with unsaved files or unpushed commits in 
   expect(offline).toMatchObject({ beads: 4, lastSeen: report.at });
 });
 
-// witness: packages/client-runtime/src/zerops/mateWork.ts | crewmates: writers.crewmates + Number(line.kind === "crew-copy"), → crewmates: writers.crewmates + 1,
-it("ZV329: Live writers count only on their joined draft and leave another draft ready for Review", () => {
+// witness: packages/client-runtime/src/zerops/mateWork.ts | crewmates: line.kind === "crew-copy" ? [...writers.crewmates, name] : writers.crewmates, → crewmates: [...writers.crewmates, name],
+it("ZV329: The strip names up to two active crewmates on the Draft they joined and counts any others, leaving another Draft ready for Review", () => {
   const report = {
     at: literal.twoBranches.at,
     lines: [
       joined,
       secondCrewmate,
+      thirdCrewmate,
       searchHelper,
-      { ...joined, repo: "styles", branch: "crew/sam" },
+      { ...thirdCrewmate, repo: "styles" },
     ],
   } satisfies HqMateWork;
   const work = mateWorkRows(fromHq(report), literal.twoBranchChanges, true);
   expect(work.writersByChange.get("web")).toEqual(
-    new Map([[search.number, { crewmates: 2, helpers: 1 }]]),
+    new Map([[search.number, { crewmates: ["Rin", "Ada", "Sam"], helpers: 1 }]]),
   );
   expect(work.writersByChange.get("styles")?.get(search.number)).toEqual({
-    crewmates: 1,
+    crewmates: ["Sam"],
     helpers: 0,
   });
   expect(work.notDraftYet).toEqual([]);
@@ -138,6 +144,11 @@ it("ZV329: Live writers count only on their joined draft and leave another draft
     [colours.number, "ready", "Review"],
     [search.number, "working", "View"],
   ]);
+  const summary = strip?.rows[1]?.words.summary;
+  expect(summary).toContain("Rin");
+  expect(summary).toContain("Ada");
+  expect(summary).not.toContain("Sam");
+  expect(summary).toContain("+1");
 });
 
 // witness: packages/client-runtime/src/zerops/mateNextStep.ts | return { title, detail, ...(surface === "strip" ? { summary: title } : {}) }; → return { title, detail };
@@ -146,10 +157,10 @@ it("ZV362: A strip row's words come from the standing's words whatever rows stan
   const built = composerStandingStates["S-built"]!.changes[0]!;
   const noWork = mateWorkRows(undefined, [], false);
 
-  for (const [ready, lines, working] of [
-    [colours, [searchHelper], "Working"],
-    [firstVersion, [joined], "1 crewmate building"],
-    [built, [joined, secondCrewmate], "2 crewmates building"],
+  for (const [ready, lines] of [
+    [colours, [searchHelper]],
+    [firstVersion, [joined]],
+    [built, [joined, secondCrewmate]],
   ] as const) {
     const alone = mateWorkStandingRows([ready], reader, noWork)[0]!;
     expect(alone.words.summary).toBe(alone.words.title);
@@ -157,7 +168,7 @@ it("ZV362: A strip row's words come from the standing's words whatever rows stan
     const changes = [ready, search];
     const work = mateWorkRows(fromHq({ ...literal.twoBranches, lines }), changes, true);
     const strip = mateStandingStrip(mateWorkStandingRows(changes, reader, work), reader.mateName);
-    expect(strip, working).toMatchObject({
+    expect(strip).toMatchObject({
       title: alone.words.title,
       asking: [alone],
       lines: [
@@ -165,7 +176,7 @@ it("ZV362: A strip row's words come from the standing's words whatever rows stan
         {
           number: search.number,
           asks: false,
-          words: { title: working, detail: search.title, summary: working },
+          words: { detail: search.title },
         },
       ],
     });

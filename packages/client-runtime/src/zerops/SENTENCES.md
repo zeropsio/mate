@@ -265,7 +265,7 @@ next: ZV371
 - ZV326 — An idle clean copy contributes no inventory row or bead
 - ZV327 — Copies and branches keep their kind and counts with writers first and ties by branch
 - ZV328 — An offline Mate keeps rows with unsaved files or unpushed commits in unsaved-count and branch order without naming writers
-- ZV329 — Live writers count only on their joined draft and leave another draft ready for Review
+- ZV329 — The strip names up to two active crewmates on the Draft they joined and counts any others, leaving another Draft ready for Review
 - ZV330 — A ready Draft with an unfamiliar note keeps the plain ready row and its offers; breaks: a note from a newer HQ blanks a Draft
 - ZV331 — Accepting an already-built Draft uses HQ's check-only phrase and keeps Stop in the offered order; breaks: the composer calls a check a fresh build
 - ZV332 — A passed work build supplies no Accepted version and adds nothing to the Versions fold for any reader; breaks: the work build appears as version 1

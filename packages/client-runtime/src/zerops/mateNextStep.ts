@@ -258,7 +258,7 @@ export function mateStandingRows(
   changes: ReadonlyArray<MateFlowChange>,
   reader: StandingReader,
   surface: "pill" | "strip" = "pill",
-  crewmatesFor?: (change: MateFlowChange) => number | undefined,
+  crewmatesFor?: (change: MateFlowChange) => ReadonlyArray<string | undefined> | undefined,
 ): ReadonlyArray<MateStandingLine> {
   const open = changes.flatMap((change) => {
     if (change.heldBy !== undefined && change.standing?.draft != null) return [];
@@ -289,7 +289,7 @@ export function mateStandingRows(
     const waitingVersion = presses.includes("not-now") ? change.acceptedVersion?.number : undefined;
     const readerWords = changeStandingWords(change, row, reader);
     const words = working
-      ? standingWords(change, { crewmates: crewmates ?? 0 })
+      ? standingWords(change, { crewmates: crewmates ?? [] })
       : standingWords(change, { reader, readerWords, github: link, row, surface });
     const { draftFor } = readerWords;
     const title = displayChangeTitle(change);
@@ -537,7 +537,7 @@ function buildFailure(change: Pick<ChangeStandingFacts, "previewBuild">): string
 export function standingWords(
   change: ChangeStandingFacts,
   context:
-    | { readonly crewmates: number }
+    | { readonly crewmates: ReadonlyArray<string | undefined> }
     | {
         readonly reader: StandingReader;
         readonly readerWords: ReturnType<typeof changeStandingWords>;
@@ -549,10 +549,14 @@ export function standingWords(
   const changeTitle = displayChangeTitle(change);
   if ("crewmates" in context) {
     const { crewmates } = context;
+    const names = crewmates.filter((name) => name !== undefined).slice(0, 2);
+    const more = crewmates.length - names.length;
     const title =
-      crewmates === 0
-        ? "Working"
-        : `${crewmates} ${crewmates === 1 ? "crewmate" : "crewmates"} building`;
+      names.length > 0
+        ? `${names.join(", ")}${more > 0 ? ` +${more}` : ""} building`
+        : crewmates.length > 0
+          ? "Crew building"
+          : "Working";
     return { title, detail: changeTitle, summary: title };
   }
 

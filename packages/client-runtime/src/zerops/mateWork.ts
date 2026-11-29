@@ -24,7 +24,7 @@ interface MateWorkRow {
 }
 
 interface ChangeWriters {
-  readonly crewmates: number;
+  readonly crewmates: ReadonlyArray<string | undefined>;
   readonly helpers: number;
 }
 
@@ -75,9 +75,10 @@ export function mateWorkRows(
     if (line.writes === undefined) continue;
     if (line.kind !== "crew-copy" && line.kind !== "helper") continue;
     const repo = writersByChange.get(line.repo) ?? new Map<number, ChangeWriters>();
-    const writers = repo.get(line.change) ?? { crewmates: 0, helpers: 0 };
+    const writers = repo.get(line.change) ?? { crewmates: [], helpers: 0 };
+    const name = line.holder?.crewmate?.name;
     repo.set(line.change, {
-      crewmates: writers.crewmates + Number(line.kind === "crew-copy"),
+      crewmates: line.kind === "crew-copy" ? [...writers.crewmates, name] : writers.crewmates,
       helpers: writers.helpers + Number(line.kind === "helper"),
     });
     writersByChange.set(line.repo, repo);
