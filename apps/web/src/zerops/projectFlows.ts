@@ -49,7 +49,6 @@ import {
   useHeldInventory,
   useInventoryRead,
   inventoryProjectRefKey,
-  type Inventory,
   projectAuthority,
   withheldProjectNotice,
 } from "./inventoryContext";
@@ -209,12 +208,6 @@ export function useAppsChanges(appIds: ReadonlyArray<string>): AppsChanges {
   return useMemo(() => ({ hqAddress, changes: rows }), [hqAddress, rows]);
 }
 
-const NO_INVENTORY = {
-  projects: [],
-  projectRefs: new Map(),
-  authority: new Map(),
-} as unknown as Inventory;
-
 /**
  * What each Zerops project's stop runs, by project id — the platform's answer, read for the
  * projects a detail holds; a project the grant withholds says so, at this read.
@@ -223,7 +216,7 @@ const NO_INVENTORY = {
 export function useStopDeploymentsShown(
   projectIds?: ReadonlyArray<string>,
 ): ReadonlyMap<string, Shown<Deployment>> {
-  const inventory = useInventoryRead() ?? NO_INVENTORY;
+  const inventory = useInventoryRead() ?? NOT_READ_INVENTORY;
   const detailProjects = useDetailProjects();
   const named = projectIds === undefined ? null : projectIds.join("\n");
   const refs = useMemo(
