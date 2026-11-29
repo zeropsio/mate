@@ -110,6 +110,8 @@ type ChangeRowSubject =
 type ChangeRowProps = ChangeRowSubject & {
   /** Still open: *Review* stands at its end, where no other `verb` is given. */
   readonly open?: boolean;
+  /** A lane's already-decided sheet press. Null uses the row's chevron. */
+  readonly reviewAction?: NonNullable<ReturnType<typeof flowStandingLine>>["button"] | null;
   /** Whose, and where it stands: `changeRowLine(mate, words)` — "Juno · Ready to merge". */
   readonly line?: string | undefined;
   /** A description under the standing, where the row has more to say. */
@@ -155,8 +157,12 @@ export function ChangeRow(props: ChangeRowProps) {
   const page = use(PageRows);
   const ledger = use(LedgerRows);
   const look = use(ChangeLookRows);
-  const standing = open && pull !== undefined ? flowStandingLine(pull) : undefined;
-  const review = standing?.button !== undefined && verb === undefined && onOpen !== undefined;
+  const standing =
+    props.reviewAction === undefined && open && pull !== undefined
+      ? flowStandingLine(pull)
+      : undefined;
+  const button = props.reviewAction === undefined ? standing?.button : props.reviewAction;
+  const review = button != null && verb === undefined && onOpen !== undefined;
   // Where it leads: only a row that opens, and says so with no verb of its own.
   const goes = page && onOpen !== undefined && !review && (verb === undefined || verb === null);
   // When it last moved: no air over it where it stands on the title's line.
@@ -212,14 +218,17 @@ export function ChangeRow(props: ChangeRowProps) {
         data-zerops-surface="card-change-review"
         render={<span />}
         size="xs"
-        variant={standing?.tone === "asks" ? "secondary" : "ghost"}
+        variant={props.reviewAction != null || standing?.tone === "asks" ? "secondary" : "ghost"}
       >
-        {standing?.button}
+        {button}
       </Button>
     </span>
   ) : goes ? (
     <span className={cn(ACT, ledger && ACT_LEDGER)}>
-      <ChevronRightIcon aria-hidden="true" className={goClass(ledger)} />
+      <ChevronRightIcon
+        aria-hidden="true"
+        className={goClass(ledger || props.reviewAction === null)}
+      />
     </span>
   ) : null;
   // Its title, cut at its end; a phone's reads whole on two lines.
@@ -366,11 +375,10 @@ const ACT_LEDGER =
   "col-start-6 ms-3 min-h-5.5 min-w-14.5 items-center @max-[639px]/changes:row-[1/span_2]";
 
 /** Where a row leads: shown while it is pointed at or focused, and always where nothing hovers. */
-export function goClass(ledger: boolean): string {
+export function goClass(atRest: boolean): string {
   return cn(
     "size-4 flex-none text-muted-foreground opacity-0 transition-opacity duration-150 ease-out-strong group-hover/row:opacity-100 group-focus-visible/row:opacity-100 motion-reduce:transition-none [@media(hover:none)]:opacity-100",
-    // A ledger's always stands, quieter at rest.
-    ledger && "opacity-55",
+    atRest && "opacity-55",
   );
 }
 

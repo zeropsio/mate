@@ -7,13 +7,22 @@
  * still centred, easing aside as it does; with less, a sheet over it; on a phone, from the foot.
  * Esc closes it and gives the keyboard back to its row.
  */
+import { useAtomValue } from "@effect/atom-react";
+import { flowChange } from "@t3tools/client-runtime/zerops";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { MOTION } from "@t3tools/shared/brand";
 
 import { useIsMobile } from "~/hooks/useMediaQuery";
 import { prefersReducedMotion } from "~/lib/reducedMotion";
-import { useProjectFlows } from "~/zerops/projectFlows";
+import { useClientSettings } from "~/hooks/useSettings";
+import { formatShortTimestamp } from "~/timestampFormat";
+import { menuTreeAtom } from "~/zerops/menuRows";
+import { useHqAddress, useProjectFlows } from "~/zerops/projectFlows";
+import { useOpenReview } from "~/zerops/review";
+import { useHqAppDetail } from "~/zerops/useHqAppDetail";
+import { useHqPersonNames } from "~/zerops/useZeropsMateOwners";
+import { useZeropsSession } from "~/zerops/ZeropsSessionProvider";
 import { cn } from "~/lib/utils";
 
 import { Card } from "../../ui/card";
@@ -22,6 +31,13 @@ import { Sheet, SheetPopup } from "../../ui/sheet";
 import { ZeropsHostedFrame } from "../landing/ZeropsHostedFrame";
 import { PageTrail, usePageTrail } from "../system";
 import { useGroupName } from "../ZeropsGroupDetail";
+import {
+  BoardChangeLane,
+  BoardChangeStrip,
+  BoardMates,
+  type BoardChangesView,
+} from "./BoardChanges";
+import { boardChangesLine, boardTaskList, overviewSections } from "./boardChanges.logic";
 import type { BoardView } from "./boardView";
 import { BoardAutomation, useAppBoard } from "./ProjectAutomation";
 import { LANES, openCount, type BoardRow } from "./taskBoard.logic";
@@ -58,14 +74,78 @@ export function BoardPage({
   const flow = flows.get(groupId);
   const { board, pool, onOpenMate, addMate } = useAppBoard(groupId);
   const view: BoardView = { ...board, selected: task, onPick: (id) => onTask(id) };
+  const detail = useHqAppDetail(groupId);
+  const address = useHqAddress();
+  const { user, activeOrganization } = useZeropsSession();
+  const person = useHqPersonNames(activeOrganization?.id);
+  const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
+  const openReview = useOpenReview();
+  const members = useAtomValue(
+    menuTreeAtom,
+    (tree) => tree.groups.find(({ id }) => id === groupId)?.members,
+  );
+  const mates = useMemo(
+    () =>
+      members?.flatMap((member) => {
+        if (member.kind !== "mate" || member.projectId === null || member.placement?.mate == null)
+          return [];
+        const face = board.faceOf?.(member.projectId);
+        return [
+          {
+            projectId: member.projectId,
+            name: member.placement.name ?? face?.name ?? "Mate",
+            tint: face?.tint,
+            shape: face?.shape,
+            owner: member.placement.person?.mine
+              ? undefined
+              : (member.placement.person?.ownerUserId ?? undefined),
+            canOpen: member.visibility === "open",
+          },
+        ];
+      }),
+    [board.faceOf, members],
+  );
+  const failure = flow?.changesFailure ?? detail.failure?.message;
+  const sections = useMemo(
+    () =>
+      overviewSections({
+        changeReadFailed: failure !== undefined,
+        changes: detail.changes?.map((change) => flowChange(change, address)),
+        mates,
+        reader: {
+          userId: user?.id,
+          person,
+          clock: (at) => formatShortTimestamp(at, timestampFormat),
+        },
+      }),
+    [address, detail.changes, failure, mates, person, timestampFormat, user?.id],
+  );
+  const production = flow?.environments.find(({ tier }) => tier === "production");
+  const stage =
+    flow?.environments.find(({ tier, source }) => tier === "stage" && source === "main") ??
+    flow?.environments.find(({ tier }) => tier === "stage");
+  const changes: BoardChangesView = {
+    sections,
+    line: boardChangesLine(
+      sections.track,
+      production === undefined ? undefined : { stage: stage?.name },
+      (projectId) => mates?.find((mate) => mate.projectId === projectId),
+    ),
+    failure,
+    person,
+    onOpenChange: ({ repository, number }, from) =>
+      openReview({ kind: "change", groupId, repository, number }, { from }),
+    onOpenMate,
+  };
   return (
     <ZeropsHostedFrame bar={false} width="full">
       <BoardPageView
         board={view}
+        changes={changes}
         list={
           <BoardAutomation
             addMate={addMate}
-            board={view}
+            board={boardTaskList(view, sections)}
             groupId={groupId}
             name={name}
             onOpenMate={onOpenMate}
@@ -94,12 +174,14 @@ export function BoardPageView({
   trail,
   list,
   board,
+  changes,
   onClose,
 }: {
   readonly trail: ReactNode;
   /** The Board's list (`BoardAutomation`, or the harness's view of it). */
   readonly list: ReactNode;
   readonly board: BoardView;
+  readonly changes?: BoardChangesView;
   readonly onClose: () => void;
 }) {
   const rows = rowsOf(board);
@@ -166,7 +248,17 @@ export function BoardPageView({
           )}
           ref={body}
         >
-          <Card>{list}</Card>
+          <div className="flex min-w-0 flex-col gap-6">
+            {changes === undefined ? null : (
+              <>
+                <BoardChangeStrip changes={changes} />
+                <BoardChangeLane changes={changes} lane="waiting" />
+                <BoardChangeLane changes={changes} lane="inReview" />
+              </>
+            )}
+            {list === null ? null : <Card>{list}</Card>}
+            {changes === undefined ? null : <BoardMates changes={changes} />}
+          </div>
           {split ? (
             // A pane beside the list, held in view as the list scrolls under the page's top.
             <div className="sticky top-6 flex max-h-[calc(100dvh-3rem)] min-w-0 flex-col motion-safe:animate-board-panel-in">

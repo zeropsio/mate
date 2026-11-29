@@ -85,15 +85,17 @@ export function Words({ words }: { readonly words: ReadonlyArray<LineWord> }) {
 export const textOf = (words: ReadonlyArray<LineWord>) => words.map((word) => word.text).join("");
 
 /**
- * A column is a station and the segment after it; the last is production alone. The columns'
+ * A column is a station and the segment after it; the last is a station alone. The columns'
  * shares are the board's station offsets; compact, a panel's; on a phone, every station's name
  * reads. The line in full stands on the same columns.
  */
-const LINE_COLUMNS: Record<3 | 4, string> = {
+const LINE_COLUMNS: Record<2 | 3 | 4, string> = {
+  2: "grid-cols-[minmax(0,4fr)_minmax(0,1fr)]",
   3: "grid-cols-[302fr_310fr_158fr] sm:@max-[700px]/line:grid-cols-[170fr_182fr_100fr] max-sm:grid-cols-[110fr_90fr_88fr]",
   4: "grid-cols-[262fr_160fr_190fr_158fr] sm:@max-[700px]/line:grid-cols-[116fr_108fr_128fr_100fr] max-sm:grid-cols-[84fr_44fr_94fr_74fr]",
 };
-export const lineColumns = (stations: number) => LINE_COLUMNS[stations === 4 ? 4 : 3];
+export const lineColumns = (stations: number) =>
+  LINE_COLUMNS[stations === 2 || stations === 4 ? stations : 3];
 
 /** A station's name, cut to its column, clear of the next one's dot. */
 export const STATION_NAME =

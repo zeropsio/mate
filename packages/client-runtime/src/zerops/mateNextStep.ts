@@ -43,7 +43,7 @@ interface StandingWords {
   readonly summary?: string;
   readonly listDetail?: string;
   readonly button?: StripButton | null;
-  readonly namedAsk?: true;
+  readonly namedAsk?: string;
 }
 
 export interface MateStandingLine {
@@ -101,6 +101,7 @@ export interface ChangeStandingLine extends StandingRow {
   readonly title: string;
   readonly draftLabel: "Draft" | undefined;
   readonly words?: string | undefined;
+  readonly namedAsk?: string | undefined;
   readonly detail?: string | undefined;
   readonly button?: RowButton | undefined;
 }
@@ -228,6 +229,7 @@ export function changeStandingLine(
           ? "Draft"
           : (words?.summary ?? (words?.title === change.title ? undefined : words?.title)),
     detail: words?.listDetail,
+    namedAsk: words?.namedAsk,
     button: canViewChange(row) ? standingButton(row, words) : undefined,
   };
 }
@@ -382,7 +384,7 @@ export function mateStandingStrip(
         ? "their author"
         : "their authors"
       : new Intl.ListFormat("en").format(authors);
-  const namedAsk = asking.length === 1 && lead.words.namedAsk === true;
+  const namedAsk = asking.length === 1 && lead.words.namedAsk !== undefined;
   const title = namedAsk
     ? lead.words.title
     : asking.length > 0
@@ -590,14 +592,13 @@ function standingWords(
         };
       }
       if (recipient !== undefined && recipient === reader.userId && asks) {
+        const namedAsk =
+          author === undefined ? "You were asked to merge" : `${author} asks you to merge`;
         return {
-          title:
-            author === undefined
-              ? `You were asked to merge ${label}`
-              : `${author} asks you to merge ${label}`,
+          title: `${namedAsk} ${label}`,
           detail: `${change.title}${acceptedByRule ? " · accepted by rule" : ""}`,
           summary,
-          namedAsk: true,
+          namedAsk,
         };
       }
       if (!asks && (mayAsk || (someoneElses === false && waitingOn !== undefined))) {

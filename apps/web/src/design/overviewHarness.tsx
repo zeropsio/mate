@@ -15,6 +15,7 @@
  */
 import {
   flowStandingLine,
+  flowChange,
   type FlowPullRequest,
   type GroupFlow,
   type GroupFlowMate,
@@ -26,10 +27,12 @@ import { mateParts } from "@t3tools/client-runtime/zerops/mateParts";
 import {
   cutoverChangeLiterals,
   navigationStandingLiteral,
+  overviewStandingLiterals as boardLiteral,
   readyDraftReader,
   standingLiterals,
 } from "@t3tools/client-runtime/zerops/standingLiterals";
 import { MATE_SHAPE_OF_TINT, type MateMarkState, type MateTintId } from "@t3tools/shared/brand";
+import type { HqChange } from "@t3tools/shared/hqChanges";
 import type { ThreadStatusKind } from "@t3tools/shared/threadStatus";
 import {
   createMemoryHistory,
@@ -110,6 +113,14 @@ import {
 import type { SharedBirth } from "@t3tools/client-runtime/data";
 import { ASK_TO_ADD_MATES, ASK_TO_CREATE_PROJECTS } from "~/zerops/addMateDoor";
 import { sharedBirthPresentation } from "~/zerops/sharedBirths";
+
+import { BoardPageView } from "~/components/zerops/projectAutomation/BoardPage";
+import {
+  boardChangesLine,
+  overviewSections,
+} from "~/components/zerops/projectAutomation/boardChanges.logic";
+import type { BoardView } from "~/components/zerops/projectAutomation/boardView";
+import { boardOf } from "~/components/zerops/projectAutomation/taskBoard.logic";
 
 const params = new URLSearchParams(location.search);
 const standingState = params.get("state");
@@ -1424,6 +1435,126 @@ function harnessVault(place: PlaceVault) {
   );
 }
 
+const boardTints: ReadonlyArray<MateTintId> = ["sky", "rose", "olive", "amber", "violet", "slate"];
+const boardPeople = new Map([
+  ["dana", "Dana"],
+  ["ada", "Ada K."],
+  ["sam", "Sam R."],
+  ["ari", "Ari"],
+  ["lee", "Lee"],
+]);
+const boardNoop = () => {};
+const fixtureBoard: BoardView = {
+  read: { state: "known", board: boardOf([], 0, {}) },
+  spend: null,
+  onReadAgain: boardNoop,
+  onOpen: boardNoop,
+};
+
+interface BoardState {
+  readonly userId: string;
+  readonly changes: ReadonlyArray<HqChange>;
+  readonly stage?: string;
+}
+
+const boardStates: Readonly<Record<string, BoardState>> = {
+  "O-mateweb": { userId: "dana", changes: boardLiteral.readers.author },
+  "O-mateweb-bex": { userId: "sam", changes: boardLiteral.readers.conflictAuthor },
+  "O-mateweb-other": { userId: "lee", changes: boardLiteral.readers.colleague },
+  "O-merger": { userId: "ada", changes: boardLiteral.merger },
+  "O-stuck": { userId: "lee", changes: boardLiteral.stuck },
+  "O-empty": { userId: "lee", changes: boardLiteral.empty },
+  "O-stage": { userId: "dana", changes: boardLiteral.readers.author, stage: "Stage" },
+  "O-legend": { userId: "dana", changes: boardLiteral.legend },
+  "O-author": { userId: "dana", changes: boardLiteral.author },
+  "O-colleague": { userId: "lee", changes: boardLiteral.colleague },
+};
+
+function boardChangesState(state: string | null): BoardState | undefined {
+  return state === null ? undefined : boardStates[state];
+}
+
+function BoardChangesFixture({
+  state,
+  unread,
+  failed,
+}: {
+  readonly state: BoardState;
+  readonly unread: boolean;
+  readonly failed: boolean;
+}) {
+  const { userId } = state;
+  const person = (id: string) => boardPeople.get(id);
+  const mates = boardLiteral.mates.map((mate, index) => ({
+    ...mate,
+    owner: mate.owner === userId ? undefined : mate.owner,
+    tint: boardTints[index],
+    canOpen: true,
+  }));
+  const sections = overviewSections({
+    changeReadFailed: failed,
+    changes: unread
+      ? undefined
+      : state.changes.map((change) => flowChange(change, "https://hq.example")),
+    mates,
+    reader: { userId, person, clock: (at) => at },
+  });
+  const trail = usePageTrail({
+    project: { groupId: "postcards", name: "Postcards" },
+    here: "Board",
+  });
+  return (
+    <Page width="full">
+      <BoardPageView
+        board={fixtureBoard}
+        changes={{
+          sections,
+          failure: failed ? "Could not read changes" : undefined,
+          line: boardChangesLine(
+            sections.track,
+            state.stage === undefined ? undefined : { stage: state.stage },
+            (projectId) => mates.find((mate) => mate.projectId === projectId),
+          ),
+          person,
+          onOpenChange: boardNoop,
+          onOpenMate: boardNoop,
+        }}
+        list={null}
+        onClose={boardNoop}
+        trail={<PageTrail trail={trail} />}
+      />
+    </Page>
+  );
+}
+
+const boardState = boardChangesState(standingState);
+
+function HarnessSidebar() {
+  return (
+    <aside
+      className="shrink-0 border-e border-border bg-sidebar max-md:hidden"
+      style={{ width: MENU_WIDTH }}
+    >
+      {/* The menu's top. */}
+      {WORKS_CANNOT_CREATE ? (
+        <TooltipProvider delay={0}>
+          <SidebarChromeHeader
+            actions={
+              <span className="inline-flex">
+                <SidebarCreateButton why={ASK_TO_CREATE_PROJECTS} />
+              </span>
+            }
+            brand={<SidebarOverviewLink current />}
+            isElectron={false}
+          />
+        </TooltipProvider>
+      ) : (
+        <SidebarChiefRow current={false} onOpen={() => {}} />
+      )}
+    </aside>
+  );
+}
+
 function HarnessPage() {
   const placeVault = usePlaceVaultDrawer("harness", harnessVault);
   const { project: PAGE, place } = useHarnessPage();
@@ -1441,6 +1572,22 @@ function HarnessPage() {
         />
       </div>
     );
+  if (boardState !== undefined)
+    return (
+      <div
+        className="flex h-dvh bg-background text-foreground"
+        data-kit-state={`overview/${standingState}`}
+      >
+        <HarnessSidebar />
+        <main className="min-w-0 flex-1 overflow-y-auto bg-background" data-slot="sidebar-inset">
+          <BoardChangesFixture
+            failed={params.has("failed")}
+            state={boardState}
+            unread={params.has("reading")}
+          />
+        </main>
+      </div>
+    );
   return (
     <div
       className="flex h-dvh bg-background text-foreground"
@@ -1450,27 +1597,7 @@ function HarnessPage() {
           : undefined
       }
     >
-      <aside
-        className="shrink-0 border-e border-border bg-sidebar max-md:hidden"
-        style={{ width: MENU_WIDTH }}
-      >
-        {/* The menu's top. */}
-        {WORKS_CANNOT_CREATE ? (
-          <TooltipProvider delay={0}>
-            <SidebarChromeHeader
-              actions={
-                <span className="inline-flex">
-                  <SidebarCreateButton why={ASK_TO_CREATE_PROJECTS} />
-                </span>
-              }
-              brand={<SidebarOverviewLink current />}
-              isElectron={false}
-            />
-          </TooltipProvider>
-        ) : (
-          <SidebarChiefRow current={false} onOpen={() => {}} />
-        )}
-      </aside>
+      <HarnessSidebar />
       {/* The page's content region, as the app's frame marks it (`SidebarInset`). */}
       <main className="min-w-0 flex-1 overflow-y-auto bg-background" data-slot="sidebar-inset">
         <Page width={PAGE === null ? "full" : "page"}>

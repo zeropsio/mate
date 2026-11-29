@@ -33,7 +33,7 @@ import { useState } from "react";
 
 import { Button } from "~/components/ui/button";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
-import { ProjectLineFull, type ProjectLineFullActs } from "./ProjectLineFull";
+import { LineLegend, ProjectLineFull, type ProjectLineFullActs } from "./ProjectLineFull";
 import { Card } from "~/components/ui/card";
 import {
   Caption,
@@ -76,6 +76,8 @@ interface ProjectLineProps {
   readonly onShowGroup?: ShowLineGroup;
   readonly surface?: "page" | "panel" | undefined;
   readonly full?: ProjectLineFullDoor | undefined;
+  /** Explain the work marks on a Board, where a dashed mark is a Draft. */
+  readonly draftLegend?: boolean;
 }
 
 const UNREAD: ProjectLineView = { stations: [], segments: [] };
@@ -108,6 +110,7 @@ export function ProjectLine({
   onShowGroup,
   surface = "page",
   full,
+  draftLegend = false,
 }: ProjectLineProps) {
   const here = full?.kind === "here" ? full : undefined;
   const open = here?.open === true;
@@ -172,6 +175,9 @@ export function ProjectLine({
           ) : null}
         </div>
       )}
+      {draftLegend && !held && view !== undefined ? (
+        <LineLegend band={band} beads={view.segments[0]?.beads ?? []} drafts />
+      ) : null}
       {full === undefined ? null : (
         // The way to the line in full, in the card's corner, whichever of the two shows. Where it
         // leads to the project's page (a panel's picture, which never grows) it stands in the

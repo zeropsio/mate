@@ -206,7 +206,7 @@ export function ProjectLineFull({
           </ul>
         )}
       </div>
-      {held || view === undefined ? null : <Legend band={band} beads={marks} />}
+      {held || view === undefined ? null : <LineLegend band={band} beads={marks} />}
     </div>
   );
 }
@@ -284,19 +284,23 @@ function ProductionFoot({ station }: { readonly station: LineStationFull }) {
  * own line reads its checkout) — after a plain bead to tell them from. A line of plain beads
  * alone has no legend: its rows under it wear the same beads and name them.
  */
-function Legend({
+export function LineLegend({
   beads,
   band,
+  drafts = false,
 }: {
   readonly beads: ReadonlyArray<LineBead>;
   readonly band: boolean;
+  readonly drafts?: boolean;
 }) {
   const tint = beads.find((bead) => bead.tint !== undefined)?.tint;
   const drawn = (mark: LineBead["mark"]) => beads.some((bead) => bead.mark === mark);
   const marked: ReadonlyArray<{ readonly mark: LineBead["mark"]; readonly words: string }> = [
     ...(drawn("waits") ? [{ mark: "waits" as const, words: "waits on you" }] : []),
     ...(drawn("stuck") ? [{ mark: "stuck" as const, words: "stuck, its Mate’s to fix" }] : []),
-    ...(drawn("work") ? [{ mark: "work" as const, words: "work not yet a change" }] : []),
+    ...(drawn("work")
+      ? [{ mark: "work" as const, words: drafts ? "a draft" : "work not yet a change" }]
+      : []),
   ];
   if (marked.length === 0) return null;
   const keys = [{ mark: undefined, words: "a change, in its Mate’s colour" }, ...marked];

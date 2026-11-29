@@ -705,12 +705,6 @@ export const noticeStackLiterals = {
   },
 } as const;
 
-/** HQ's answers for a colleague without the private revision. */
-export const colleagueStandingLiterals = [
-  navigationStandingLiteral(1, "Colours", standingLiterals.mergeableOtherMerger),
-  navigationStandingLiteral(2, "Layout", standingLiterals.newerWorkReader),
-] as const;
-
 const overviewHead = "a".repeat(40);
 const overviewAt = "2026-01-15T08:15:00.000Z";
 
@@ -744,11 +738,34 @@ function overviewChange(
   };
 }
 
-const colours = overviewChange(25, "Colours", standingLiterals.mergeableAuthor);
+function overviewVersion(title: string): NonNullable<HqChange["acceptedVersion"]> {
+  return {
+    number: 1,
+    head: overviewHead,
+    title,
+    acceptedAt: overviewAt,
+    text: "",
+    main: overviewHead,
+    builtTree: overviewHead,
+    body: "",
+    buildId: "preview-build",
+    latestBuildId: "preview-build",
+    snapshot: { services: [], vaultDigest: "" },
+    headRef: "accepted-head",
+    builtRef: "accepted-tree",
+  };
+}
+
+const colours = overviewChange(25, "Colours", standingLiterals.mergeableAuthor, {
+  acceptedVersion: overviewVersion("Colours"),
+  pullRequest: { number: 25, url: "https://github.example/postcards/web/pull/25", state: "open" },
+});
 const layout = overviewChange(24, "Layout", standingLiterals.conflictReader, {
   mateProjectId: "lark",
+  acceptedVersion: overviewVersion("Layout"),
   authorUserId: "sam",
   mergeability: "conflict",
+  pullRequest: { number: 24, url: "https://github.example/postcards/web/pull/24", state: "open" },
 });
 const footer = overviewChange(26, "Footer", standingLiterals.ready, { head: null });
 const draftWhileWorking = overviewChange(27, "Links", standingLiterals.working);
@@ -777,7 +794,7 @@ const settled = [
 export const overviewStandingLiterals = {
   mates: [
     { projectId: "wren", name: "Wren", owner: "dana" },
-    { projectId: "finch", name: "Finch", owner: "dana" },
+    { projectId: "finch", name: "Finch", owner: "ari" },
     { projectId: "lark", name: "Lark", owner: "sam" },
     { projectId: "robin", name: "Robin", owner: "ada" },
     { projectId: "pip", name: "Pip", owner: "lee" },
@@ -798,12 +815,42 @@ export const overviewStandingLiterals = {
       ...standingLiterals.mergeableMergerAsked,
       asked: { userId: "ada", at: overviewAt },
     },
-    spacing,
+    { ...spacing, ...standingLiterals.mergeableOtherMerger },
   ],
   stuck: [layout],
   empty: settled,
   legend: [spacing, colours, layout, draftWhileWorking],
   drafts: [colours, footer, { ...draftWhileWorking, ...standingLiterals.ready }],
-  author: [colours, footer],
-  colleague: [{ ...colours, ...standingLiterals.mergeableReader }],
+  author: [
+    { ...footer, title: "Colours" },
+    { ...colours, title: "Layout", acceptedVersion: overviewVersion("Layout") },
+  ],
+  colleague: [
+    { ...footer, title: "Colours", ...readyDraftReader },
+    {
+      ...colours,
+      title: "Layout",
+      acceptedVersion: overviewVersion("Layout"),
+      ...standingLiterals.mergeableReader,
+    },
+  ],
+  newerWork: [{ ...colours, ...standingLiterals.newerWorkAuthor }],
+  rebuilding: [{ ...colours, ...standingLiterals.rebuilding }],
+  stuckBranches: [
+    { ...colours, ...standingLiterals.sendingDiverged },
+    { ...layout, ...standingLiterals.baseDropped },
+  ],
+  checksAndRebuild: [
+    {
+      ...colours,
+      ...standingLiterals.githubWaitChecks,
+      pullRequest: {
+        number: 1,
+        url: "https://github.example/postcards/web/pull/1",
+        state: "open",
+        checks: "failing",
+      },
+    },
+    { ...layout, ...standingLiterals.rebuildFailedReader },
+  ],
 } as const;

@@ -39,6 +39,7 @@ import {
   type TaskTone,
 } from "~/zerops/taskStatus";
 
+import { lineChangeKey } from "../system/projectLine.logic";
 import type { RowPress } from "./projectAutomation.logic";
 
 /** How many tasks Done shows until the rest are asked for; HQ answers more. */
@@ -174,6 +175,8 @@ export interface BoardRow {
    * way, as HQ says it (`nextOnItsMate`): taken, not started (`laneState` says Next).
    */
   readonly briefQueued: boolean;
+  /** HQ's identities of the task's linked changes, including where its door links to GitHub. */
+  readonly changeKeys?: ReadonlyArray<string> | undefined;
   /** Its pull request on GitHub, else its change in Mate; `null` where it made none. */
   readonly change: {
     readonly label: string;
@@ -486,6 +489,9 @@ export function boardOf(
     const lane = broken.length > 0 ? "waiting" : laneOf(status);
     const holder = holderOf(task, context);
     const change = changeLink(task, context.appId ?? "");
+    const changeKeys = (
+      task.change === null ? (task.changes ?? []) : [task.change, ...(task.changes ?? [])]
+    ).map(({ repo, number }) => lineChangeKey({ repository: repo, number }));
     const workedMs = now?.workedMs ?? task.workedMs;
     const time =
       lane === "queued"
@@ -532,6 +538,7 @@ export function boardOf(
       route: taskConversationRoute(task, carried),
       briefQueued: nextOnItsMate(task),
       change,
+      ...(changeKeys.length === 0 ? {} : { changeKeys }),
       why: task.state === "failed" || task.state === "stopped" ? task.detail : null,
       // A task whose need broke asks nothing: it waits on its putter to drop the need or stop it.
       question: lane === "waiting" && broken.length === 0 ? task.detail : null,

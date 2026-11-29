@@ -12,6 +12,7 @@
  * review done properly, if its even needed on top of some state indicator, given the review
  * requests are in the section below"; "dont think the mate card needs the top right arrow".
  */
+import type { MateLineStanding } from "@t3tools/client-runtime/zerops";
 import { GitPullRequestIcon, PlusIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
@@ -44,6 +45,44 @@ function changesWaitLine(count: number): string {
   return count === 1 ? "1 change to review" : `${count} changes to review`;
 }
 
+function mateLineWords(
+  standing: MateLineStanding,
+  person: ((userId: string) => string | undefined) | undefined,
+): { readonly text: string; readonly tone?: "failed" | "attention" } {
+  switch (standing.key) {
+    case "failed":
+      return { text: "Did not pass on the Preview", tone: "failed" };
+    case "ready":
+      return {
+        text: standing.count === 1 ? "Draft ready" : `${standing.count} drafts for you`,
+        tone: "attention",
+      };
+    case "mergeable":
+      return {
+        text: standing.count === 1 ? "Ready to merge" : `${standing.count} changes ready to merge`,
+        tone: "attention",
+      };
+    case "conflict":
+      return { text: "Conflicts with main", tone: "attention" };
+    case "blocked":
+      return { text: "Needs you", tone: "attention" };
+    case "newer-work":
+      return { text: "New version ready", tone: "attention" };
+    case "accepting":
+      return { text: "On its way to the Preview" };
+    case "merging":
+      return { text: "Merging" };
+    case "waits-for-person":
+      return { text: `Waits for ${person?.(standing.userId) ?? "a merger"}` };
+    case "waits-for-merge":
+      return { text: "Waits for a merger" };
+    case "waits-for-checks":
+      return { text: "Waits for GitHub’s checks" };
+    case "waits-for-github-review":
+      return { text: "Waits for a review on GitHub" };
+  }
+}
+
 /**
  * Props: `MateRowProps` less its previews (they are behind its Sites door), with `face` at 64 px;
  * `doors` (its `PlaceDoors`, `look="card"`); `changes` (its changes that wait for review, where
@@ -61,11 +100,16 @@ export function MateCard({
   mark,
   doors,
   changes,
+  standing,
+  person,
 }: Omit<MateRowProps, "parts"> & {
   readonly doors?: ReactNode;
   readonly changes?: MateCardChanges | undefined;
+  readonly standing?: MateLineStanding | undefined;
+  readonly person?: ((userId: string) => string | undefined) | undefined;
 }) {
   const footed = drawn(doors) || drawn(actions);
+  const summary = standing === undefined ? undefined : mateLineWords(standing, person);
   return (
     <li className="grid">
       <FaceCard
@@ -94,7 +138,11 @@ export function MateCard({
           </span>
         }
       >
-        {changes === undefined ? (
+        {summary !== undefined ? (
+          <FaceCardLine data-zerops-surface="card-mate-changes" lines={2} tone={summary.tone}>
+            {summary.text}
+          </FaceCardLine>
+        ) : changes === undefined ? (
           // Cut after two lines, its whole is the card's press away: its conversation.
           <FaceCardLine lines={2} tone={reading.tone}>
             {line ?? reading.text}
