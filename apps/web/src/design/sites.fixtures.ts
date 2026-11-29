@@ -107,12 +107,14 @@ function fixture(
     stages,
     mates = [],
     line,
-  }: Partial<Pick<SitesProps, "production" | "stages" | "mates" | "line">>,
+    answering = false,
+  }: Partial<Pick<SitesProps, "production" | "stages" | "mates" | "line" | "answering">>,
   evidence?: Omit<FlowEvidence, "viewer">,
 ): EvidenceFixture<SitesProps> {
   return {
     kind: "evidence",
     props: {
+      answering,
       groupId,
       projectName,
       production,
@@ -195,17 +197,28 @@ const SITE_DRAFT = {
   asks: false,
 } satisfies HqChange;
 
-const draftLease = {
-  alias: "apppool-1",
+const SITE_DRAFTS = [
+  SITE_DRAFT,
+  { ...SITE_DRAFT, number: 9, branch: "feature/filter", title: "Filter the results" },
+  { ...SITE_DRAFT, number: 10, branch: "feature/quick-add", title: "Add a shortcut" },
+];
+
+const draftLeases = SITE_DRAFTS.map((draft, index): ZeropsLease => ({
+  alias: `apppool-${index + 1}`,
   pool: SITE_REPO.name,
-  branch: SITE_DRAFT.branch,
+  branch: draft.branch,
   repo: SITE_REPO.url,
   acquiredAt: VERSION_AT,
   state: "held",
   devServers: [
-    { name: "web", url: "https://draft.sprig.example", status: "running", readAt: VERSION_AT },
+    {
+      name: "web",
+      url: `https://draft-${draft.number}.sprig.example`,
+      status: "running",
+      readAt: VERSION_AT,
+    },
   ],
-} satisfies ZeropsLease;
+}));
 
 const envelope = {
   phase: "idle",
@@ -256,7 +269,7 @@ const draftDetail = {
     {
       family: "hqAppDetail",
       id: "sprig/changes",
-      value: { kind: "changes", value: [SITE_DRAFT] },
+      value: { kind: "changes", value: SITE_DRAFTS },
       revision: hqRevision,
     },
   ],
@@ -313,14 +326,15 @@ const stagePublicAccess = [
   }),
 ];
 
-const versionFixture = (withDraftAndStage: boolean) =>
+const versionFixture = (withDraftsAndStage: boolean) =>
   fixture(
     "sprig",
     "Sprig",
     {
       mates: [VERSION_MATE],
-      ...(withDraftAndStage
+      ...(withDraftsAndStage
         ? {
+            answering: true,
             stages: () => ({
               stops: [stop({ name: "stage", projectId: stageProjectId, routes: [stageRoute] })],
             }),
@@ -362,7 +376,7 @@ const versionFixture = (withDraftAndStage: boolean) =>
                 value: {
                   snapshot: {
                     services: envelope.services,
-                    leases: withDraftAndStage ? [draftLease] : envelope.leases,
+                    leases: withDraftsAndStage ? draftLeases : envelope.leases,
                   },
                   observedAtMs: Date.parse(envelope.generated),
                 },
@@ -416,7 +430,7 @@ const versionFixture = (withDraftAndStage: boolean) =>
               },
             ],
           },
-          ...(withDraftAndStage ? [draftDetail, ...stagePublicAccess] : []),
+          ...(withDraftsAndStage ? [draftDetail, ...stagePublicAccess] : []),
         ],
       },
     },
@@ -649,5 +663,5 @@ export const sitesFixtures = {
     mates: [mate("fern", "Pip", ["olive", "clover"], { routes: [] })],
   }),
   version: versionFixture(false),
-  "preview-draft-stage": versionFixture(true),
+  "all-sites-with-drafts": versionFixture(true),
 };

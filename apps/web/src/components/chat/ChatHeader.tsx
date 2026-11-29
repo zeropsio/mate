@@ -66,7 +66,7 @@ import { ConversationOpeningWaits } from "./ConversationOpeningStage";
 import {
   useProjectPartsDrawn,
   useProjectReviewOf,
-  useProjectSitesOf,
+  useProjectSitesOfGroup,
 } from "~/components/zerops/projectPartsShown";
 import { useLoadFillComes } from "~/lib/loadFills";
 import { HeaderReviewDoor, HeaderReviewSeat } from "../zerops/SidebarProjectReview";
@@ -310,8 +310,9 @@ export const ChatHeader = memo(function ChatHeader({
   // Whether its project has a page, known from who the Mate is on the first frame: the header's
   // links never wait for the menu to say it, and never show one they would take back.
   const projectPage = mate === undefined || mate.chief === true ? undefined : mateProjectPage(mate);
-  // Sites opens the menu's panel for this Mate's project, with its ways to Zerops in it.
-  const headerSites = useProjectSitesOf(mate?.chief === true ? undefined : mate?.projectId);
+  const headerSites = useProjectSitesOfGroup(
+    projectPage?.kind === "page" ? projectPage.groupId : undefined,
+  );
   const { groupId: reviewGroupId, rows: standingRows } = useZeropsMateStanding(mate);
   const headerReview = mate === undefined ? undefined : mateHeaderReview(standingRows, mate.name);
   const headerRelease = useProjectReviewOf(
@@ -877,7 +878,6 @@ export const ChatHeader = memo(function ChatHeader({
           >
             <ChatHeaderLinks
               environmentId={activeThreadEnvironmentId}
-              mateProjectId={mate?.projectId}
               page={projectPage}
               projectInMenu={phone}
               sites={headerSites}

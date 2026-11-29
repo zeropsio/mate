@@ -71,21 +71,27 @@ it("MN114: Sites keeps a pool workspace address only for a Draft HQ shows; break
   ]);
 });
 
-// witness: apps/web/src/components/zerops/SidebarProjectSites.logic.ts | if (part.pooled && !preview && !draft) continue; → if (part.pooled && !preview) continue;
-it("MN+8: Sites lists the addresses of the Preview, open Drafts and shared environments, and counts those rows; breaks: an address a person was told about is missing.", () => {
-  const markup = renderToStaticMarkup(stateElement(sites, "preview-draft-stage"));
+// witness: apps/web/src/components/zerops/SidebarProjectSites.logic.ts | (service) => (!input.answering || service.url !== undefined) && unseen(service), → (service) => (!input.answering || (service.url !== undefined && service.draft !== true)) && unseen(service),
+it("MN+8: Both application Sites doors list and count the same Preview, open Draft and shared environment addresses; breaks: an open Draft's address is missing from All sites.", () => {
+  const markup = renderToStaticMarkup(stateElement(sites, "all-sites-with-drafts"));
   const rows = [
     ...markup.matchAll(
       /<a\b[^>]*data-zerops-surface="sidebar-project-sites-link"[^>]*>(.*?)<\/a>/gsu,
     ),
   ];
-  for (const host of ["appstage.sprig.example", "draft.sprig.example", "stage.sprig.example"]) {
+  for (const host of [
+    "appstage.sprig.example",
+    "draft-8.sprig.example",
+    "draft-9.sprig.example",
+    "draft-10.sprig.example",
+    "stage.sprig.example",
+  ]) {
     const row = rows.find(([html]) => html.includes(`href="https://${host}"`));
     expect(row?.[1]).toContain(host);
   }
-  expect(rows).toHaveLength(3);
+  expect(rows).toHaveLength(5);
   const heading = markup.match(/<header\b[^>]*data-slot="section-header"[^>]*>.*?<\/header>/su);
-  expect(heading?.[0]).toMatch(/>3\b/u);
+  expect(heading?.[0]).toMatch(/>5\b/u);
 });
 
 // witness: apps/web/src/components/zerops/SidebarProjectSites.logic.ts | ...(preview ? { yourApp: true as const } : {}), → ...(!preview ? { yourApp: true as const } : {}),

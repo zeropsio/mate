@@ -463,27 +463,14 @@ export type SitesSection =
     };
 
 /**
- * The sections of a list that says only where the project answers (its own page's Sites): a Mate's
- * service with nothing to open is left out, and so is a Mate left with no address. Why a service
- * has none is said where the Mate itself is named. A Mate not read yet keeps its reading section.
- */
-export function answeringSections(
-  sections: ReadonlyArray<SitesSection>,
-): ReadonlyArray<SitesSection> {
-  return sections.flatMap((section): ReadonlyArray<SitesSection> => {
-    if (section.kind !== "mate") return [section];
-    const services = section.services.filter((service) => service.url !== undefined);
-    return services.length === 0 && section.links?.length === 0 ? [] : [{ ...section, services }];
-  });
-}
-
-/**
  * The popover's sections, in order: production, each stage (and each being created), then each
  * Mate in the order given. Every address appears once, where it first appears. A Mate with no
  * address and no part's service shows no section; one not read yet shows a reading one, as does a place
  * the project has but has not read.
  */
 export function projectSitesSections(input: {
+  /** Both application doors list places and services with addresses. */
+  readonly answering?: boolean;
   readonly production: ChipMenuModel | undefined;
   /** The project has a production its chip has not read yet. */
   readonly productionUnread: boolean;
@@ -501,18 +488,23 @@ export function projectSitesSections(input: {
     seen.add(url);
     return true;
   };
-  const place = (stop: ChipMenuStop, kind: "production" | "stage"): SitesSection => {
+  const place = (stop: ChipMenuStop, kind: "production" | "stage"): ReadonlyArray<SitesSection> => {
+    // A listed address gives the section a place while it reads its current public access.
+    if (input.answering && stop.routes.length === 0) return [];
     const quiet = stop.git === undefined && stop.empty === true;
-    return {
-      kind: "place",
-      key: kind === "production" ? PRODUCTION : stageKey(stop.name),
-      title: kind === "production" ? "Production" : placeTitle(stop.name),
-      place: kind,
-      quiet,
-      stop,
-      links:
-        stop.git === undefined && !quiet ? placeLinks(input.placeRoutes(stop)).filter(unseen) : [],
-    };
+    const links =
+      stop.git === undefined && !quiet ? placeLinks(input.placeRoutes(stop)).filter(unseen) : [];
+    return [
+      {
+        kind: "place",
+        key: kind === "production" ? PRODUCTION : stageKey(stop.name),
+        title: kind === "production" ? "Production" : placeTitle(stop.name),
+        place: kind,
+        quiet,
+        stop,
+        links,
+      },
+    ];
   };
   const unread = (name: string, kind: "production" | "stage"): SitesSection => ({
     kind: "place",
@@ -523,16 +515,20 @@ export function projectSitesSections(input: {
     stop: undefined,
     links: undefined,
   });
+  const unreadStages = input.answering ? [] : input.unreadStages;
   const places: Array<SitesSection> = [
-    ...(input.production?.stops.map((stop) => place(stop, "production")) ??
-      (input.productionUnread ? [unread("production", "production")] : [])),
-    ...(input.stages?.stops.map((stop) => place(stop, "stage")) ??
-      input.unreadStages.map((name) => unread(name, "stage"))),
+    ...(input.production?.stops.flatMap((stop) => place(stop, "production")) ??
+      (input.productionUnread && !input.answering ? [unread("production", "production")] : [])),
+    ...(input.stages?.stops.flatMap((stop) => place(stop, "stage")) ??
+      unreadStages.map((name) => unread(name, "stage"))),
   ];
   const mates = input.mates.flatMap((mate): ReadonlyArray<SitesSection> => {
     const addresses = mateLinks(mate);
     // Its parts, then its other addresses; while those are unread, it reads.
-    const services = addresses?.services.filter(unseen) ?? [];
+    const services =
+      addresses?.services.filter(
+        (service) => (!input.answering || service.url !== undefined) && unseen(service),
+      ) ?? [];
     const kept = addresses?.links.filter(unseen);
     if (kept !== undefined && kept.length === 0 && services.length === 0) return [];
     return [

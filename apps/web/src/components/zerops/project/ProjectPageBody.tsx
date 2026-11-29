@@ -75,7 +75,7 @@ import { AddMateCard, ComingMateCard, MateCards } from "../system/MateCard";
 import type { ReleaseOffer } from "../ZeropsReleaseVerb";
 import { placeVaultOf } from "../vault/placeVault.logic";
 import { PlaceDoors, ProjectSitesDoor, usePlaceSitesDrawn } from "../place/PlaceDoors";
-import { placeSitesOf, projectAnswers } from "../place/placeDoors.logic";
+import { placeSitesOf } from "../place/placeDoors.logic";
 import { StopLine } from "../ZeropsGroupDetail";
 import {
   BROUGHT_SHOWN,
@@ -231,11 +231,7 @@ export function ProjectPageBody<T>({
             <BoardDoor count={setup.boardWaiting} groupId={group.groupId} place="page" />
             {/* Every address of the project, by where it runs: an address is reached through a
                 Sites door, the project's own here. */}
-            <ProjectSitesDoor
-              answers={projectAnswers(lines, flow.mates)}
-              groupId={group.groupId}
-              name={group.name}
-            />
+            <ProjectSitesDoor groupId={group.groupId} name={group.name} />
             {props.renderGroupMenu(entry, { page: true })}
           </>
         }
