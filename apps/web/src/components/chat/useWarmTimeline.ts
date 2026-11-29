@@ -38,7 +38,7 @@ import {
   projectKeptTimeline,
 } from "./conversationDerivations";
 import { resolveThreadSyncPhase } from "../../threadSync";
-import { useZeropsConversationChangeEvents } from "../../zerops/useZeropsChangeLandedEvents";
+import { useZeropsConversationChangeNotices } from "../../zerops/useZeropsChangeLandedEvents";
 import { useZeropsLifecycle } from "../../zerops/useZeropsFeeds";
 import { useDeployBuilds, useRunningBuildDemand } from "../../zerops/activity/useDeployBuilds";
 import { deriveDock, foldBackgroundTasks } from "./conversationDock.logic";
@@ -192,7 +192,7 @@ export function useWarmTimeline(
       project(message, (attachment) => urlById.get(attachment.id)),
     );
   }, [project, resources, serverMessages, urls]);
-  const changeEvents = useZeropsConversationChangeEvents(environmentId, messages, zeropsEntries);
+  const changeEvents = useZeropsConversationChangeNotices(environmentId, messages, zeropsEntries);
   const proposedPlans = thread?.proposedPlans;
   const entries = useMemo(
     () =>

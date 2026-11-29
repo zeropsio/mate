@@ -1,4 +1,4 @@
-import type { ChangeStandingEvent } from "~/zerops/changeStandingEvents";
+import type { ChangeNoticeRow } from "@t3tools/client-runtime/zerops";
 import {
   type EngineCardPaging,
   type EngineCardWait,
@@ -453,7 +453,7 @@ export function liveCallsOf(now: TurnHeaderActivity | null): ReadonlyArray<LiveC
 
 export type ConversationEvent =
   | { readonly type: "landed"; readonly event: ChangeLandedEvent }
-  | { readonly type: "change-standing"; readonly event: ChangeStandingEvent }
+  | { readonly type: "change-notice"; readonly event: ChangeNoticeRow }
   /** A production release of the Mate's application ended: live, or not, why, and what runs. */
   | { readonly type: "release"; readonly event: ReleaseEndedEvent }
   | { readonly type: "compaction"; readonly label: string }
@@ -2416,12 +2416,12 @@ function stretchRecord(input: {
           event: { type: "landed", event: entry.event },
         });
         break;
-      case "change-standing":
+      case "change-notice":
         push({
           kind: "event",
           key: `event:${entry.id}`,
           at: entry.createdAt,
-          event: { type: "change-standing", event: entry.event },
+          event: { type: "change-notice", event: entry.event },
         });
         break;
       case "release-ended":
@@ -4180,7 +4180,7 @@ export function deriveMessagesTimelineRows(input: {
         entry.createdAt,
         entry.id,
         entry.kind === "change-landed" ||
-          entry.kind === "change-standing" ||
+          entry.kind === "change-notice" ||
           entry.kind === "release-ended",
       );
       if (isUserMessageEntry(entry)) {
@@ -4205,12 +4205,12 @@ export function deriveMessagesTimelineRows(input: {
           createdAt: entry.createdAt,
           event: { type: "landed", event: entry.event },
         });
-      } else if (entry.kind === "change-standing") {
+      } else if (entry.kind === "change-notice") {
         rows.push({
           kind: "event",
           id: `event:${entry.id}`,
           createdAt: entry.createdAt,
-          event: { type: "change-standing", event: entry.event },
+          event: { type: "change-notice", event: entry.event },
         });
       } else if (entry.kind === "release-ended") {
         rows.push({

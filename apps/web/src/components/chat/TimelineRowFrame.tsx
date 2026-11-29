@@ -161,7 +161,7 @@ export function opensRoom(row: TimelineRow): boolean {
   if (row.kind === "event")
     return (
       row.event.type === "landed" ||
-      row.event.type === "change-standing" ||
+      row.event.type === "change-notice" ||
       row.event.type === "release"
     );
   if (row.kind === "record" || row.kind === "working" || row.kind === "card-end") return true;

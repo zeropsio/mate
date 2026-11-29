@@ -3,6 +3,7 @@ import type { HqChange } from "@t3tools/shared/hqChanges";
 import { HqNavigationChange } from "@t3tools/shared/hqStream";
 import { Schema } from "effect";
 import {
+  changeNoticeRows,
   changeReviewActions,
   changeStandingWords,
   mateStandingRows,
@@ -11,6 +12,7 @@ import {
 import { changeReviewLook } from "@t3tools/client-runtime/zerops/draftLook";
 import { flowChange } from "@t3tools/client-runtime/zerops/projectFlow";
 import {
+  changeNoticeLiterals as N,
   navigationStandingLiteral,
   navigationStandingLiterals,
   readyDraftReader,
@@ -18,8 +20,7 @@ import {
 } from "@t3tools/client-runtime/zerops/standingLiterals";
 import { standingRow } from "@t3tools/client-runtime/zerops/standingTable";
 import { deriveTimelineEntries } from "~/session-logic";
-import { changeStandingEvents } from "~/zerops/changeStandingEvents";
-import { conversationChangeEvents } from "~/zerops/useZeropsChangeLandedEvents";
+import { conversationChangeNotices } from "~/zerops/useZeropsChangeLandedEvents";
 import { deriveMessagesTimelineRows } from "../chat/MessagesTimeline.logic";
 import { chatStandingRow } from "../chat/runResult.logic";
 import { overviewStandingRows } from "./projects/projectsPageRows";
@@ -78,88 +79,42 @@ it("MN182: The overview, menu and chat use the strip's standing phrase and offer
   expect(chatStandingRow(unanswered, groupId, reader)).toBeNull();
 });
 
-const firstAt = "2026-01-15T08:00:00.000Z";
-const acceptedAt = "2026-01-15T08:10:00.000Z";
-const mergedAt = "2026-01-15T08:20:00.000Z";
-const droppedAt = "2026-01-15T08:30:00.000Z";
-const version = {
-  number: 1,
-  title: "Colours",
-  acceptedAt,
-  head: "b".repeat(40),
-  body: "",
-  text: "",
-  main: "a".repeat(40),
-  builtTree: "c".repeat(40),
-  buildId: "build-1",
-  latestBuildId: "build-1",
-  snapshot: { services: [], vaultDigest: "vault" },
-  headRef: "refs/keep/1",
-  builtRef: "refs/keep/built/1",
-} satisfies NonNullable<HqChange["acceptedVersion"]>;
-const changeDetail = {
-  appId: groupId,
-  repo: "web",
-  number: 1,
-  mateProjectId: "mate",
-  title: "Colours",
-  body: "",
-  state: "merged",
-  head: null,
-  mergedSha: null,
-  landedHead: null,
-  openedAt: firstAt,
-  mergedAt,
-  closedAt: mergedAt,
-  updatedAt: mergedAt,
-  mergeability: "clean",
-  behind: false,
-  comments: 0,
-  acceptedVersion: version,
-  versions: [version],
-  ...L.mergedInMate,
-} satisfies HqChange;
-const dropped = {
-  ...changeDetail,
-  number: 2,
-  mergedAt: null,
-  closedAt: droppedAt,
-  state: "closed",
-  ...L.droppedInMate,
-} satisfies HqChange;
-
-function chatEvents(changes: ReadonlyArray<HqChange>) {
-  const placed = conversationChangeEvents(
-    changeStandingEvents(changes, "mate"),
-    [{ text: "", createdAt: firstAt }],
+// witness: apps/web/src/zerops/useZeropsChangeLandedEvents.ts | mentioned.has(`${changeRef.repo}#${changeRef.number}`) && at >= first.createdAt, → at >= first.createdAt,
+it("MN183: Chat places each reader-visible Acceptance, Merge and Drop once in fact order; breaks: a merge is announced twice or a reader is told about a change they never saw.", () => {
+  const { acceptedVersion: _accepted, versions: _versions, ...record } = N.closedOnGitHub;
+  const dropped = {
+    ...record,
+    ...L.droppedInMate,
+    number: 2,
+    closedAt: "2026-01-15T08:30:00.000Z",
+  } satisfies HqChange;
+  const otherThread = { ...N.closedOnGitHub, number: 3 };
+  const { merge: _merge, ...merged } = N.merged;
+  const notices = changeNoticeRows([merged, dropped, otherThread, merged], "mate", "dana");
+  const placed = conversationChangeNotices(
+    notices,
+    [{ text: "", createdAt: record.openedAt }],
     undefined,
-    new Set(["web#1", "web#2", "web#3"]),
+    new Set(["web#1", "web#2"]),
   );
-  const timeline = deriveMessagesTimelineRows({
+  const rows = deriveMessagesTimelineRows({
     timelineEntries: deriveTimelineEntries([], [], [], [], [], placed),
     isWorking: false,
     activeTurnStartedAt: null,
   });
-  return timeline.flatMap((row) =>
-    row.kind === "event" && row.event.type === "change-standing" ? [row.event.event] : [],
-  );
-}
-
-// witness: apps/web/src/zerops/changeStandingEvents.ts | const fact = `${key}:accepted:${version.number}`; → const fact = `${key}:accepted:${version.number}:${events.size}`;
-it("MN183: Chat places each reader-visible Acceptance, Merge and Drop once in fact order; breaks: a merge is announced twice or a reader is told about a change they never saw.", () => {
-  const { acceptedVersion: _acceptedVersion, versions: _versions, ...withoutVersion } = dropped;
   expect(
-    chatEvents([withoutVersion, changeDetail, changeDetail]).map(({ phraseKey, number }) => [
-      phraseKey,
-      number,
-    ]),
-  ).toEqual([
-    ["accepted", 1],
-    ["merged-in-mate", 1],
-    ["dropped-in-mate", 2],
-  ]);
-  expect(chatEvents([withoutVersion]).map((event) => event.number)).toEqual([2]);
-  expect(chatEvents([])).toEqual([]);
+    rows.flatMap((row) =>
+      row.kind === "event" && row.event.type === "change-notice" ? [row.event.event.phraseKey] : [],
+    ),
+  ).toEqual(["accepted", "merged-in-mate", "dropped-in-mate"]);
+  expect(
+    conversationChangeNotices(
+      notices,
+      [{ text: "", createdAt: "2026-01-15T08:15:00.000Z" }],
+      undefined,
+      new Set(["web#1"]),
+    ).map((row) => row.phraseKey),
+  ).toEqual(["merged-in-mate"]);
 });
 
 // witness: apps/web/src/components/zerops/SidebarProjectSites.logic.ts | draftDisposition(change) === "open"; → draftDisposition(change) === "open" && (change.may?.length ?? 0) > 0;
@@ -167,7 +122,8 @@ it("MN181: Each reader surface shows an HQ Draft with View and no author presses
   const change = Schema.decodeSync(HqNavigationChange)(
     navigationStandingLiteral(1, "Colours", readyDraftReader),
   );
-  const { acceptedVersion: _accepted, versions: _versions, ...record } = changeDetail;
+  const { acceptedVersion: _accepted, versions: _versions, ...record } = N.accepted;
+  const firstAt = record.openedAt;
   const branch = "feature/colours";
   const author = {
     ...record,

@@ -1,5 +1,6 @@
 import {
   ZeropsUserId,
+  type MateMessageItem,
   type ZeropsLease,
   type ZeropsRunVersionCheck,
   type ZeropsVersionRun,
@@ -533,3 +534,173 @@ export const runVersionLiterals = {
   readonly otherRun: ZeropsVersionRun;
   readonly pools: ZeropsRunVersionCheck["pools"];
 };
+const noticeVersion = {
+  number: 1,
+  title: "Colours",
+  acceptedAt: "2026-01-15T08:10:00.000Z",
+  head: "b".repeat(40),
+  body: "",
+  text: "v1-text",
+  main: "a".repeat(40),
+  builtTree: "c".repeat(40),
+  buildId: "build-1",
+  latestBuildId: "build-1",
+  snapshot: { services: [], vaultDigest: "vault" },
+  headRef: "refs/changes/1/versions/1/head",
+  builtRef: "refs/changes/1/versions/1/built",
+} satisfies NonNullable<HqChange["acceptedVersion"]>;
+
+const noticeAccepted = {
+  ...standingLiterals.mergeableAuthor,
+  appId: "app",
+  repo: "web",
+  number: 1,
+  mateProjectId: "mate",
+  authorUserId: "dana",
+  title: noticeVersion.title,
+  body: "",
+  head: noticeVersion.head,
+  state: "open",
+  mergedSha: null,
+  landedHead: null,
+  openedAt: "2026-01-15T08:00:00.000Z",
+  updatedAt: noticeVersion.acceptedAt,
+  mergedAt: null,
+  closedAt: null,
+  mergeability: "clean",
+  behind: false,
+  comments: 0,
+  acceptedVersion: noticeVersion,
+  versions: [noticeVersion],
+} satisfies HqChange;
+
+const noticeMergedAt = "2026-01-15T08:20:00.000Z";
+const noticeMerged = {
+  ...noticeAccepted,
+  ...standingLiterals.mergedInMate,
+  state: "merged",
+  mergedSha: "e".repeat(40),
+  landedHead: noticeVersion.head,
+  closedAt: noticeMergedAt,
+  mergedAt: noticeMergedAt,
+  updatedAt: noticeMergedAt,
+  merge: { id: "merge-1", by: "ada", version: 1, via: "hq", state: "merged" },
+} satisfies HqChange;
+
+const noticeAsked = {
+  ...noticeAccepted,
+  ...standingLiterals.mergeableAuthorHasAsked,
+  asked: { userId: "ada", at: "2026-01-15T08:14:00.000Z" },
+} satisfies HqChange;
+
+const noticePull = {
+  ...noticeAccepted,
+  pullRequest: {
+    number: 358,
+    state: "open",
+    url: "https://github.com/example/web/pull/358",
+  },
+  mergeRoute: { via: "github" },
+} satisfies HqChange;
+
+const noticeVersionTwo = {
+  ...noticeVersion,
+  number: 2,
+  acceptedAt: "2026-01-15T08:16:00.000Z",
+  head: "d".repeat(40),
+  text: "v2-text",
+  buildId: "build-2",
+  latestBuildId: "build-2",
+  headRef: "refs/changes/1/versions/2/head",
+  builtRef: "refs/changes/1/versions/2/built",
+} satisfies NonNullable<HqChange["acceptedVersion"]>;
+
+const noticeLaterVersion = {
+  ...noticeAccepted,
+  head: noticeVersionTwo.head,
+  acceptedVersion: noticeVersionTwo,
+  versions: [noticeVersionTwo, noticeVersion],
+  updatedAt: noticeVersionTwo.acceptedAt,
+} satisfies HqChange;
+
+const noticeRefused = {
+  ...noticeAccepted,
+  ...change({ kind: "not-merged", reason: "conflict" }, reviewMergeAndDrop, true),
+  merge: { ...noticeMerged.merge, id: "merge-refused-1", state: "refused" },
+  updatedAt: "2026-01-15T08:17:00.000Z",
+} satisfies HqChange;
+
+export const changeNoticeLiterals = {
+  accepted: noticeAccepted,
+  acceptedByRule: { ...noticeAccepted, ...standingLiterals.mergeableWithRule },
+  asked: noticeAsked,
+  askedAgain: {
+    ...noticeAsked,
+    asked: { userId: "sam", at: "2026-01-15T08:15:00.000Z" },
+  },
+  laterVersion: noticeLaterVersion,
+  pullOpened: noticePull,
+  pullUpdated: {
+    ...noticeLaterVersion,
+    pullRequest: noticePull.pullRequest,
+    mergeRoute: noticePull.mergeRoute,
+  },
+  refused: noticeRefused,
+  refusedAgain: {
+    ...noticeRefused,
+    ...change({ kind: "not-merged", reason: "refused" }, reviewMergeAndDrop, true),
+    merge: { ...noticeRefused.merge, id: "merge-refused-2" },
+    updatedAt: "2026-01-15T08:18:00.000Z",
+  },
+  merged: noticeMerged,
+  mergedByRule: {
+    ...noticeMerged,
+    ...change({ kind: "merged", reason: "in Mate", note: "by rule" }, review, false),
+  },
+  mergedOnGitHub: {
+    ...noticeMerged,
+    ...standingLiterals.mergedOnGitHub,
+    landedOutside: true,
+  },
+  closedOnGitHub: {
+    ...noticeAccepted,
+    ...standingLiterals.droppedOnGitHub,
+    state: "closed",
+    closedAt: noticeMergedAt,
+    updatedAt: noticeMergedAt,
+  },
+} as const satisfies Record<string, HqChange>;
+
+/** A change the author saw first with its named ask, and later after its Merge. */
+export const noticeStackLiterals = {
+  changes: [
+    {
+      ...noticePull,
+      ...standingLiterals.mergeableAuthorHasAsked,
+      asked: noticeAsked.asked,
+    },
+    {
+      ...noticeMerged,
+      merge: { ...noticeMerged.merge, via: "github" },
+      pullRequest: { ...noticePull.pullRequest, state: "merged" },
+    },
+  ] as const satisfies ReadonlyArray<HqChange>,
+  people: { ada: { name: "Ada King", called: "Ada K.", clientUserId: "ada-member" } },
+  previewFailure: {
+    item: {
+      id: "preview-failure",
+      kind: "notice",
+      about: {
+        appId: noticeAccepted.appId,
+        repo: noticeAccepted.repo,
+        number: noticeAccepted.number,
+        branch: "colours",
+        head: noticeAccepted.head,
+        failed: ["preview-build"],
+        buildId: "build-2",
+      },
+    } satisfies MateMessageItem,
+    text: '"Colours" did not pass on the Preview: web · build · Type check failed.',
+    mateName: "Wren",
+  },
+} as const;

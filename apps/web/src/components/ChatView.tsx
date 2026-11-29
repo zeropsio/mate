@@ -276,7 +276,7 @@ import {
   useZeropsChangeLandedEvents,
   useZeropsFlowRead,
   useZeropsMateAppDetailHold,
-  useZeropsConversationChangeEvents,
+  useZeropsConversationChangeNotices,
   useZeropsConversationReleases,
   useZeropsProductionLive,
   useZeropsReleaseEnded,
@@ -2154,7 +2154,7 @@ function ConversationView(props: ChatViewProps) {
       vaultTurn.changes,
     ],
   );
-  const conversationChangeEvents = useZeropsConversationChangeEvents(
+  const conversationChangeNotices = useZeropsConversationChangeNotices(
     activeThreadEnvironmentId,
     timelineMessages,
     zeropsThreadModel.entries,
@@ -2179,13 +2179,13 @@ function ConversationView(props: ChatViewProps) {
   const conversationFlowEvents = useMemo<ReadonlyArray<TimelineFlowEvent>>(
     () =>
       conversationReleaseEvents.length === 0
-        ? conversationChangeEvents
-        : [...conversationChangeEvents, ...conversationReleaseEvents].toSorted((left, right) =>
+        ? conversationChangeNotices
+        : [...conversationChangeNotices, ...conversationReleaseEvents].toSorted((left, right) =>
             ("outcome" in left ? left.endedAt : left.at).localeCompare(
               "outcome" in right ? right.endedAt : right.at,
             ),
           ),
-    [conversationChangeEvents, conversationReleaseEvents],
+    [conversationChangeNotices, conversationReleaseEvents],
   );
   const timelineProjectionRef = useRef<{
     threadKey: string | null;

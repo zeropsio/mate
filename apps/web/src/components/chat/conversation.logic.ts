@@ -703,7 +703,7 @@ function isOwnEntry(entry: TimelineEntry): boolean {
   return (
     entry.kind !== "turn-plan" &&
     entry.kind !== "change-landed" &&
-    entry.kind !== "change-standing" &&
+    entry.kind !== "change-notice" &&
     entry.kind !== "release-ended" &&
     !(entry.kind === "message" && saysNothing(entry.message)) &&
     !(

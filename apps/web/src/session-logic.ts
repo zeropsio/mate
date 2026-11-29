@@ -1,4 +1,4 @@
-import type { ChangeStandingEvent } from "./zerops/changeStandingEvents";
+import type { ChangeNoticeRow } from "@t3tools/client-runtime/zerops";
 import {
   extractChangedFiles,
   extractWorkLogToolLifecycleStatus,
@@ -383,9 +383,9 @@ export type TimelineEntry =
     }
   | {
       id: string;
-      kind: "change-standing";
+      kind: "change-notice";
       createdAt: string;
-      event: ChangeStandingEvent;
+      event: ChangeNoticeRow;
     }
   | {
       id: string;
@@ -400,7 +400,7 @@ export type TimelineEntry =
     };
 
 /** What the forge and production say into a conversation: a change landing, a release ending. */
-export type TimelineFlowEvent = ChangeStandingEvent | ReleaseEndedEvent;
+export type TimelineFlowEvent = ChangeNoticeRow | ReleaseEndedEvent;
 
 export function workLogEntryIsToolLike(entry: WorkLogEntry): boolean {
   if (entry.tone === "tool" || entry.tone === "thinking" || entry.tone === "error") {
@@ -2073,7 +2073,7 @@ function timelineEntryFromFlowEvent(event: TimelineFlowEvent): TimelineEntry {
   return rememberedTimelineEntry(event, () =>
     "outcome" in event
       ? { id: `zerops:${event.key}`, kind: "release-ended", createdAt: event.endedAt, event }
-      : { id: `zerops:${event.key}`, kind: "change-standing", createdAt: event.at, event },
+      : { id: `zerops:${event.key}`, kind: "change-notice", createdAt: event.at, event },
   );
 }
 

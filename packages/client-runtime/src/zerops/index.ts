@@ -128,6 +128,7 @@ export {
   type GitCheckoutState,
 } from "./gitTab.ts";
 export { changeRunMessage, linkedChanges } from "./changeLinks.ts";
+export { changeNoticeRows, type ChangeNoticeRow } from "./changeNotices.ts";
 export {
   zeropsAccountDisplay,
   zeropsInitials,

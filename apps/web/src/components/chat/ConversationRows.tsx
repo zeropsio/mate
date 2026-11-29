@@ -1,5 +1,5 @@
-import type { ChangeStandingEvent } from "~/zerops/changeStandingEvents";
 import { mateNoticeVoice } from "~/zerops/mateNoticeVoice";
+import { useRecordedPerson } from "~/zerops/useZeropsMateOwners";
 import { MateConnectionState } from "../zerops/ZeropsMateEmptyState";
 import { NO_MATE_LIMIT, type MateLimit } from "@t3tools/client-runtime/data";
 /**
@@ -15,7 +15,11 @@ import { NO_MATE_LIMIT, type MateLimit } from "@t3tools/client-runtime/data";
  * Presentational: every word comes from the row. Every row here has its final
  * height from its first frame; only words and fixed-size marks change in place.
  */
-import type { ChangeLandedEvent, ReleaseEndedEvent } from "@t3tools/client-runtime/zerops";
+import type {
+  ChangeLandedEvent,
+  ChangeNoticeRow,
+  ReleaseEndedEvent,
+} from "@t3tools/client-runtime/zerops";
 import { useOpenReview } from "~/zerops/review";
 import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
 import type { TimestampFormat } from "@t3tools/contracts/settings";
@@ -24,6 +28,7 @@ import {
   CircleAlertIcon,
   ClockIcon,
   GitMergeIcon,
+  GitPullRequestIcon,
   Minimize2Icon,
   PauseIcon,
   PlayIcon,
@@ -33,7 +38,7 @@ import {
   TriangleAlertIcon,
   XIcon,
 } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 
 import { subscribeSecond } from "~/lib/secondTicker";
 import { cn } from "~/lib/utils";
@@ -323,7 +328,7 @@ function EventShell({
   readonly children: ReactNode;
   /** Its mark: what kind of thing happened. */
   readonly icon: ReactNode;
-  readonly at: string;
+  readonly at: string | undefined;
   readonly timestampFormat: TimestampFormat;
 }) {
   return (
@@ -334,10 +339,14 @@ function EventShell({
       data-conversation-event
     >
       <LineMark>{icon}</LineMark>
-      <Tooltip>
-        <TooltipTrigger render={<span className="min-w-0 truncate" />}>{children}</TooltipTrigger>
-        <TooltipPopup side="top">{formatChatTimestampTooltip(at, timestampFormat)}</TooltipPopup>
-      </Tooltip>
+      {at === undefined ? (
+        <span className="min-w-0 truncate">{children}</span>
+      ) : (
+        <Tooltip>
+          <TooltipTrigger render={<span className="min-w-0 truncate" />}>{children}</TooltipTrigger>
+          <TooltipPopup side="top">{formatChatTimestampTooltip(at, timestampFormat)}</TooltipPopup>
+        </Tooltip>
+      )}
     </Text>
   );
 }
@@ -444,20 +453,117 @@ function LandedLine({
   );
 }
 
-export function changeEventWords(event: ChangeStandingEvent): string {
-  switch (event.phraseKey) {
-    case "accepted":
-      return `${event.title} · Version ${String(event.version)} accepted`;
+function NoticePerson({
+  userId,
+  fallback = "Someone",
+}: {
+  readonly userId: string;
+  readonly fallback?: string;
+}) {
+  const person = useRecordedPerson(userId);
+  return person ?? fallback;
+}
+
+const mergeEndWords = {
+  conflict: "It conflicts with main.",
+  refused: "The merge was refused.",
+  "check-failed": "A required check failed.",
+  "no-right": "The person merging no longer has permission.",
+  "turned-off": "Automatic merge was turned off.",
+  "not-now": "Automatic merge was stopped.",
+};
+
+const changeNoticeIcons = {
+  accepted: CheckIcon,
+  "version-accepted": CheckIcon,
+  "accepted-by-rule": CheckIcon,
+  "asked-by-you": SendIcon,
+  "asks-you": SendIcon,
+  "pr-opened": GitPullRequestIcon,
+  "pr-updated": GitPullRequestIcon,
+  "merged-by-you": GitMergeIcon,
+  "merged-by-rule": GitMergeIcon,
+  "merged-by-person": GitMergeIcon,
+  "merged-in-mate": GitMergeIcon,
+  "merged-on-github": GitMergeIcon,
+  "merged-as-part-of": GitMergeIcon,
+  "dropped-in-mate": XIcon,
+  "closed-on-github": XIcon,
+  "not-merged": XIcon,
+} satisfies Record<ChangeNoticeRow["phraseKey"], typeof CheckIcon>;
+
+export function ChangeNoticeWords({
+  notice,
+  mateName,
+}: {
+  readonly notice: ChangeNoticeRow;
+  readonly mateName: string;
+}) {
+  const title = `"${notice.changeRef.title}"`;
+  switch (notice.phraseKey) {
+    case "accepted": {
+      const hint = notice.mergeHint;
+      return (
+        <>
+          {title} is on the Preview · it is a change now
+          {hint?.kind === "ready" ? " · ready to merge" : null}
+          {hint?.kind === "candidates" ? (
+            <>
+              {" · "}
+              {hint.userIds.map((id, index) => (
+                <Fragment key={id}>
+                  {index > 0 ? " or " : null}
+                  <NoticePerson userId={id} fallback="another person" />
+                </Fragment>
+              ))}
+              {" can merge it"}
+            </>
+          ) : null}
+        </>
+      );
+    }
+    case "version-accepted":
+      return `${title} on the Preview has the new version`;
+    case "accepted-by-rule":
+      return `Accepted by your setting · ${title}`;
+    case "asked-by-you":
+      return (
+        <>
+          You asked <NoticePerson userId={notice.personId} fallback="someone" /> to merge {title}
+        </>
+      );
+    case "asks-you":
+      return (
+        <>
+          <NoticePerson userId={notice.personId} /> asks you to merge {title}
+        </>
+      );
+    case "pr-opened":
+      return `PR #${notice.pullNumber} on GitHub opened for ${title}`;
+    case "pr-updated":
+      return `PR #${notice.pullNumber} on GitHub has the version you accepted`;
+    case "merged-by-you":
+      return `Merged ${title}`;
+    case "merged-by-rule":
+      return `Merged ${title} automatically`;
+    case "merged-by-person":
+      return (
+        <>
+          <NoticePerson userId={notice.personId} /> merged {title}
+        </>
+      );
     case "merged-in-mate":
-      return `${event.title} merged`;
+      return `${title} merged`;
     case "merged-on-github":
-      return `${event.title} merged on GitHub`;
+      return `${title} was merged on GitHub`;
     case "merged-as-part-of":
-      return `${event.title} merged as part of another change`;
+      return `${title} merged as part of another change`;
     case "dropped-in-mate":
-      return `${event.title} dropped`;
-    case "dropped-on-github":
-      return `${event.title} dropped on GitHub`;
+      return `${title} dropped`;
+    case "closed-on-github":
+      return `${title} was closed on GitHub${notice.keepsWork ? ` · your work stays in ${mateName}'s code` : ""}`;
+    case "not-merged":
+      return `${title} was not merged${notice.reasonKey === undefined ? "" : ` · ${mergeEndWords[notice.reasonKey]}`}`;
   }
 }
 
@@ -476,13 +582,20 @@ export function EventLine({
   switch (event.type) {
     case "landed":
       return <LandedLine at={at} event={event.event} timestampFormat={timestampFormat} />;
-    case "change-standing": {
+    case "change-notice": {
       const phrase = event.event.phraseKey;
-      const Icon =
-        phrase === "accepted" ? CheckIcon : phrase.startsWith("merged-") ? GitMergeIcon : XIcon;
+      const Icon = changeNoticeIcons[phrase];
+      const recordedAt =
+        phrase === "pr-opened" || phrase === "pr-updated" || phrase === "not-merged"
+          ? undefined
+          : at;
       return (
-        <EventShell at={at} icon={<Icon className="size-3.5" />} timestampFormat={timestampFormat}>
-          {changeEventWords(event.event)}
+        <EventShell
+          at={recordedAt}
+          icon={<Icon className="size-3.5" />}
+          timestampFormat={timestampFormat}
+        >
+          <ChangeNoticeWords notice={event.event} mateName={speaker.name} />
         </EventShell>
       );
     }

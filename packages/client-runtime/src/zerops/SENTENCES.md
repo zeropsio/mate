@@ -217,3 +217,11 @@ next: ZV248
 - ZV+42 — Lowering is offered only when a choice takes Merge from the rule and this reader has merges waiting
 - ZV+43 — An acceptance that will merge and the versions accepted or merged by rule keep HQ's notes alongside their standings
 - ZV+44 — An unrecognized reason keeps the not-merged row and only HQ's presses
+- ZV+45 — Change notices retain the shared Acceptance and attribute a landing from the Merge receipt; breaks: the chat credits someone else's Merge to this reader.
+- ZV+46 — A replay keeps the same notice keys after more facts arrive; breaks: the chat says the same Acceptance or Merge again on reconnect.
+- ZV+47 — A conversation can only show notices from its own reader-visible HQ changes; breaks: another Mate's change or a change the reader no longer sees appears in the chat.
+- ZV+48 — A named ask appears only to its author and recipient with the other person identified; breaks: another eligible merger is told to merge work that waits on somebody else.
+- ZV+49 — A later Acceptance, a replaced ask and a second refused Merge each introduce one fact key; breaks: another action on the same change is swallowed or a replay makes another row.
+- ZV+50 — An explicit automatic Acceptance or Merge uses its rule phrase on the same fact key as a person's action; breaks: one action appears with two wordings or loses its rule attribution on replay.
+- ZV+51 — Each refused Merge reaches the readers HQ names with a reason key when known; breaks: the wrong merger sees a refusal or a future reason loses the notice.
+- ZV+52 — A pull request opens one author notice and updates only for a published Accepted version; breaks: the chat claims GitHub has code that was accepted on the Preview but is still sending.
