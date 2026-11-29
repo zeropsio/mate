@@ -1,4 +1,4 @@
-next: MN190
+next: MN191
 
 - MN170 — The inventory and a render of its projects read the account's listing synchronously; breaks: a Kit state has no projects without mounting the product.
 - MN171 — Without a selected organization, the account inventory is null and a screen that requires it throws; breaks: a signed-out screen can read another organization's inventory.
@@ -174,3 +174,4 @@ next: MN190
 - MN187 — The project page's Waiting on you count counts each change row when one Mate has two drafts; breaks: the heading reads one over two rows.
 - MN188 — The chat pill counts all and only the rows HQ says ask this reader and lists them in strip order; breaks: a quiet merger's Review adds to the pill count
 - MN189 — Both application Sites doors list and count the same Preview, open Draft and shared environment addresses; breaks: an open Draft's address is missing from All sites.
+- MN190 — A delivered conflict notice settles when HQ says its change merged or was dropped; breaks: a merged change still looks like an open conflict

@@ -28,16 +28,16 @@ import { shownHqAppChangesAtom } from "@t3tools/client-runtime/data";
 import {
   type MateMessageFrom,
   type MateMessageItem,
-  mateMessageNoticeHeading,
   mateMessageSenderName,
   type ScopedThreadRef,
   type ServerProviderSkill,
 } from "@t3tools/contracts";
-import { Atom } from "effect/reactivity";
 import { CheckIcon, ChevronDownIcon, SendIcon } from "lucide-react";
-import { createContext, type ReactNode, use, useCallback, useMemo, useState } from "react";
+import { createContext, type ReactNode, use, useCallback, useState } from "react";
 
 import { mateActivityAtom } from "../../zerops/mateActivityAtoms";
+import { useHqAppDetail } from "../../zerops/useHqAppDetail";
+import { useLinkedChange } from "../../zerops/useLinkedChange";
 import { useMateLook } from "../../zerops/useMateLook";
 import { useOpenMate } from "../../zerops/useOpenMate";
 import ChatMarkdown from "../ChatMarkdown";
@@ -51,7 +51,7 @@ import { FOLD_FADE_MASK, foldsLikeAMessage } from "../chat/messageFold";
 import { InlineButton } from "../ui/button";
 import { Text } from "../ui/text";
 import { MateFace } from "./primitives";
-import { noticePersonSentence } from "./MateMessageRow.logic";
+import { mateNoticeLook, noticePersonSentence } from "./MateMessageRow.logic";
 
 /**
  * Opens another Mate's conversation by its project: the conversation pane gives it (`OpenMateProvider`
@@ -115,20 +115,9 @@ function NoticeMessageRow({
 }: MessageRowProps & {
   readonly item: Extract<MateMessageItem, { kind: "notice" }>;
 }) {
-  const { appId, repo, number } = item.about;
-  const titleAtom = useMemo(
-    () =>
-      Atom.make(
-        (get) =>
-          get(shownHqAppChangesAtom)[appId]?.find(
-            (change) => change.repo === repo && change.number === number,
-          )?.title,
-      ),
-    [appId, repo, number],
-  );
-  const title = useAtomValue(titleAtom);
+  const { heading, settled } = mateNoticeLook(item, useNoticeChange(item.about));
   const [open, setOpen] = useState(false);
-  if (item.settled !== undefined)
+  if (settled !== undefined)
     return (
       <SpeakerTurn
         face={
@@ -136,11 +125,12 @@ function NoticeMessageRow({
             <CheckIcon className="text-muted-foreground" />
           </LineMark>
         }
-        name={mateMessageNoticeHeading(item.about, title, item.settled)}
+        name={heading}
         quiet
         surface="mate-message"
       />
     );
+
   const conflict = "conflict" in item.about ? item.about.conflict : undefined;
   const files = conflict?.paths.join(", ") ?? "";
   const meta =
@@ -153,7 +143,7 @@ function NoticeMessageRow({
     <SpeakerTurn
       face={<NoteMark />}
       meta={meta}
-      name={mateMessageNoticeHeading(item.about, title)}
+      name={heading}
       quiet
       surface="mate-message"
       toggle={{ open, onToggle: () => setOpen((shown) => !shown) }}
@@ -172,6 +162,20 @@ function NoticeMessageRow({
       />
     </SpeakerTurn>
   );
+}
+
+function useNoticeChange(about: Extract<MateMessageItem, { kind: "notice" }>["about"]) {
+  const { appId, repo, number } = about;
+  const listed = useAtomValue(shownHqAppChangesAtom, (apps) =>
+    apps[appId]?.find((change) => change.repo === repo && change.number === number),
+  );
+  const { changes } = useHqAppDetail("conflict" in about ? appId : null);
+  const current = changes?.find((change) => change.repo === repo && change.number === number);
+  // The shared app stream has all visible open changes and bounded settled history.
+  const older = useLinkedChange(
+    changes !== undefined && current === undefined ? { appId, repo, number } : null,
+  );
+  return current ?? (older.kind === "read" ? older.pull : listed);
 }
 
 function PeerMessageRow({

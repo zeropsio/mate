@@ -1,6 +1,7 @@
 import { mateMessageNoticeHeading } from "@t3tools/contracts";
 import { expect, it } from "vite-plus/test";
-import { noticePersonSentence } from "./MateMessageRow.logic.ts";
+import { noticeChanges, repairNotice } from "../../design/mate-notice.fixtures.ts";
+import { mateNoticeLook, noticePersonSentence } from "./MateMessageRow.logic.ts";
 
 // witness: packages/contracts/src/mateMessage.ts | if (previewBuild && github) → if (previewBuild || github)
 it("MN116: A delivered check notice names which checks failed and that the Mate is fixing them, whether the change has a title or only a number; breaks: a Preview build failure looks like a GitHub failure", () => {
@@ -33,4 +34,13 @@ it("MN116: A delivered check notice names which checks failed and that the Mate 
       sentence: "Abel is fixing it.",
     });
   }
+});
+
+// witness: apps/web/src/components/zerops/MateMessageRow.logic.ts | if (standing === "merged") settled = "merged"; → if (standing === "merged") settled = item.settled;
+it("MN190: A delivered conflict notice settles when HQ says its change merged or was dropped; breaks: a merged change still looks like an open conflict", () => {
+  const { item } = repairNotice;
+
+  expect(mateNoticeLook(item, noticeChanges.conflict).settled).toBeUndefined();
+  expect(mateNoticeLook(item, noticeChanges.merged).settled).toBe("merged");
+  expect(mateNoticeLook(item, noticeChanges.dropped).settled).toBe("closed");
 });
