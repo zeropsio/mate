@@ -1,6 +1,13 @@
 next: HL20
 
 - HL+1 — The Mate reads the contract 2 inventory from zcp's last stdout line with all its copy facts; breaks: HQ loses the address of a running copy
+- HL+2 — Each connection sends its first whole inventory after the overview; breaks: HQ keeps the previous inventory or the Mate speaks before the overview
+- HL+3 — An equal inventory waits for a changed line or host; breaks: a fresh read time alone floods the link
+- HL+4 — A writer stopping sends the last inventory with the writer withdrawn; breaks: a writer-only change asks zcp or leaves a ready Draft working
+- HL+5 — A failed inventory read leaves the link and the last report standing; breaks: zcp going down clears HQ's work or takes the Mate offline
+- HL+6 — An older zcp is never asked for inventory and sends no frame; breaks: every run asks an older zcp for an unknown verb
+- HL+7 — An inventory over the byte limit leaves the entire report at HQ standing; breaks: an oversized frame closes the link
+- HL+8 — An inventory over the line limit leaves the link and the entire previous report standing; breaks: HQ forgets omitted copies or the sender closes the link
 - HL18 — The dial names the Mate's version and service to HQ in its upgrade headers, and leaves out one that is empty or holds a character outside a plain version's; breaks: HQ cannot tell which build a refused Mate runs, or a stray character in a version fails every dial and the Mate never links
 - HL19 — A change in who is connected goes up as its own section, and a link whose overview carries none sends none; breaks: HQ keeps showing people in a Mate they left
 - HL17 — A stand-up that changed goes up as its own section, also when it is no longer failed, and a link whose overview carries none sends none; breaks: HQ keeps showing a stand-up failure that was run again and stood

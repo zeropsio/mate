@@ -525,6 +525,8 @@ const zeropsCliFixtureLayer = () =>
       // Fixture scenes have no live pool.
       where: () => Effect.succeed(null),
       inventory: Effect.succeed(undefined),
+      leaseAnswers: Stream.empty,
+      noteLeaseAnswer: Effect.void,
       leaseAcquire: () =>
         Effect.succeed({ outcome: "refused", detail: "There is no dev pool here." }),
       leaseReleaseCopy: () =>

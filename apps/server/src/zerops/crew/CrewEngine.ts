@@ -40,6 +40,11 @@ export interface CrewEngineService {
   readonly nextLoginReconciliation: Effect.Effect<void>;
   /** The current snapshot at once, then one per change, coalesced. */
   readonly snapshot: Stream.Stream<CrewSnapshot>;
+  readonly inventory?: {
+    readonly snapshot: Effect.Effect<CrewSnapshot>;
+    /** Physical copy effects have settled, or the copy's holder has changed. */
+    readonly changes: Stream.Stream<"refresh" | "writers">;
+  };
   readonly updateFacts?: Effect.Effect<UpdateIdleFacts>;
   readonly updateChanges?: Stream.Stream<void>;
   readonly subscribeUpdateChanges?: SubscribeUpdateChanges;

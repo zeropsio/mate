@@ -644,6 +644,18 @@ export const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
     const latest = yield* Ref.make<CrewSnapshot>(first);
     /** Each commit the crew's frame was refreshed for: an update's drain reads its facts again. */
     const updateChanged = yield* PubSub.sliding<void>(1);
+    const inventoryChanged = yield* PubSub.unbounded<"refresh" | "writers">();
+    const copyEffects = new Set<string>([
+      "crew.lane.create",
+      "crew.lane.remove",
+      "crew.lane.reset",
+      "crew.lane.keep",
+      "crew.checkpoint",
+      "crew.mergeIn",
+      "crew.land",
+      "crew.app.run",
+      "crew.app.stop",
+    ]);
     /** What in the crew's record still holds an update back; an unreadable record holds it. */
     const updateFacts = Effect.flatMap(state, (current) =>
       Effect.map(frameOf(current), (frame) => crewEngineUpdateFacts(current, frame)),
@@ -669,13 +681,29 @@ export const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
       SubscriptionRef.changes(hub),
     ).pipe(Stream.changesWith((a, b) => crewFrameContent(a) === crewFrameContent(b)));
     yield* Stream.merge(
-      Stream.map(door.subscribe(CREW_OWNER_ID, (yield* state).headSeq), () => undefined).pipe(
-        Stream.catchCause(() => Stream.empty),
-      ),
+      Stream.map(door.subscribe(CREW_OWNER_ID, (yield* state).headSeq), (event) => {
+        if (event._tag === "EffectOutcomeRecorded" && copyEffects.has(event.kind)) {
+          return "refresh" as const;
+        }
+        if (
+          event._tag === "CrewApplied" ||
+          event._tag === "CrewRemoved" ||
+          event._tag === "TaskCreated" ||
+          event._tag === "TaskStepped"
+        ) {
+          return "writers" as const;
+        }
+        return undefined;
+      }).pipe(Stream.catchCause(() => Stream.empty)),
       Stream.map(SubscriptionRef.changes(devHosts), () => undefined),
     ).pipe(
-      Stream.runForEach(() =>
-        refresh.pipe(Effect.andThen(PubSub.publish(updateChanged, undefined))),
+      Stream.runForEach((inventory) =>
+        refresh.pipe(
+          Effect.andThen(PubSub.publish(updateChanged, undefined)),
+          Effect.andThen(
+            inventory === undefined ? Effect.void : PubSub.publish(inventoryChanged, inventory),
+          ),
+        ),
       ),
       Effect.forkIn(scope),
     );
@@ -1312,6 +1340,7 @@ export const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
       nextLoginReconciliation: Effect.never,
       // A feed opened reads what of the crew's landed work went out, beside its frames.
       snapshot: Stream.unwrap(Effect.as(readShippedOnce, frames)),
+      inventory: { snapshot: Ref.get(latest), changes: Stream.fromPubSub(inventoryChanged) },
       updateFacts,
       updateChanges: Stream.fromPubSub(updateChanged),
       subscribeUpdateChanges: subscribeUpdateChanges(updateChanged),

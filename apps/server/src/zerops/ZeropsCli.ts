@@ -14,7 +14,9 @@ import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as PubSub from "effect/PubSub";
 import * as Schema from "effect/Schema";
+import * as Stream from "effect/Stream";
 import {
   LeaseAlias,
   ZeropsDraftPreview,
@@ -312,6 +314,9 @@ export class ZeropsCli extends Context.Service<
     readonly where: (input: { readonly lease?: string }) => Effect.Effect<string | null>;
     /** Copies and branches as zcp read them. Call only with the installed zcp's inventory capability. */
     readonly inventory: Effect.Effect<ZcpInventory | undefined>;
+    /** A lease answer consumed here or by the provider tool result reader. */
+    readonly leaseAnswers: Stream.Stream<void>;
+    readonly noteLeaseAnswer: Effect.Effect<void>;
     /** DP-39: acquire or reuse the pool's default repository on this branch without a session. */
     readonly leaseAcquire: (input: {
       readonly pool: string;
@@ -611,6 +616,8 @@ export const make = (options: ZeropsCliOptions) =>
       return answer.value;
     });
 
+    const leaseAnswers = yield* PubSub.unbounded<void>();
+    const noteLeaseAnswer = PubSub.publish(leaseAnswers, undefined).pipe(Effect.asVoid);
     const leaseAcquire: ZeropsCli["Service"]["leaseAcquire"] = ({ pool, branch }) =>
       Effect.gen(function* (): Effect.fn.Return<LeaseAcquireResult> {
         if (!(yield* ableToAcquire))
@@ -632,6 +639,7 @@ export const make = (options: ZeropsCliOptions) =>
         if (result._tag === "Failure") return { outcome: "failed", detail: result.failure.message };
         const { stdout, code, stderr } = result.success;
         const read = Option.getOrUndefined(lastAnswer(stdout, decodeLeaseAcquireAnswer));
+        if (read !== undefined) yield* noteLeaseAnswer;
         if (
           code === 0 &&
           read &&
@@ -692,6 +700,7 @@ export const make = (options: ZeropsCliOptions) =>
         if (run._tag === "Failure") return run.failure;
         const { stdout, code } = run.success;
         const read = Option.getOrUndefined(lastAnswer(stdout, decodeCopyReleaseAnswer));
+        if (read !== undefined) yield* noteLeaseAnswer;
         if (code === 0 && read && "released" in read && read.released.length <= 1) {
           const entry = read.released[0];
           return {
@@ -716,24 +725,27 @@ export const make = (options: ZeropsCliOptions) =>
         input.branch,
         ...(input.repo === undefined ? [] : ["--repo", input.repo]),
       ]).pipe(
-        Effect.map((result): CliReleaseResult => {
-          const answer = lastAnswer(result.stdout, decodeLeaseReleaseAnswer);
-          if (Option.isSome(answer)) {
-            const read = answer.value;
-            if ("released" in read && result.code === 0) {
-              return { outcome: "released", leases: read.released };
+        Effect.flatMap(
+          Effect.fnUntraced(function* (result): Effect.fn.Return<CliReleaseResult> {
+            const answer = lastAnswer(result.stdout, decodeLeaseReleaseAnswer);
+            if (Option.isSome(answer)) {
+              yield* noteLeaseAnswer;
+              const read = answer.value;
+              if ("released" in read && result.code === 0) {
+                return { outcome: "released", leases: read.released };
+              }
+              if ("refused" in read && result.code === LEASE_REFUSED_EXIT) {
+                return { outcome: "refused", leases: read.refused };
+              }
+              if ("error" in read) {
+                return read.released === undefined || read.released.length === 0
+                  ? releaseFailed(read.error)
+                  : { outcome: "failed", reason: read.error, released: read.released };
+              }
             }
-            if ("refused" in read && result.code === LEASE_REFUSED_EXIT) {
-              return { outcome: "refused", leases: read.refused };
-            }
-            if ("error" in read) {
-              return read.released === undefined || read.released.length === 0
-                ? releaseFailed(read.error)
-                : { outcome: "failed", reason: read.error, released: read.released };
-            }
-          }
-          return releaseFailed("zcp gave no answer to read");
-        }),
+            return releaseFailed("zcp gave no answer to read");
+          }),
+        ),
         Effect.catch(Effect.succeed),
       );
 
@@ -769,13 +781,20 @@ export const make = (options: ZeropsCliOptions) =>
           );
         if (result.code === LEASE_REFUSED_EXIT) {
           const refusal = lastAnswer(result.stdout, decodeRunVersionRefusal);
-          if (Option.isSome(refusal)) return refusal.value;
+          if (Option.isSome(refusal)) {
+            yield* noteLeaseAnswer;
+            return refusal.value;
+          }
         } else {
           // A failed launch still returns the typed run, with zcp's reason.
           const answer = lastAnswer(result.stdout, decode);
-          if (Option.isSome(answer)) return answer.value;
+          if (Option.isSome(answer)) {
+            yield* noteLeaseAnswer;
+            return answer.value;
+          }
         }
         const failure = Option.getOrUndefined(lastAnswer(result.stdout, decodeRunVersionFailure));
+        if (failure !== undefined) yield* noteLeaseAnswer;
         return yield* new ZeropsCliFailed({
           command,
           reason: failure?.error ?? "zcp did not give a version run answer",
@@ -842,6 +861,8 @@ export const make = (options: ZeropsCliOptions) =>
       runVersion,
       where,
       inventory,
+      leaseAnswers: Stream.fromPubSub(leaseAnswers),
+      noteLeaseAnswer,
       leaseAcquire,
       leaseReleaseCopy,
       leaseRelease,

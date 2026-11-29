@@ -165,6 +165,8 @@ export interface MateEngineService {
   ) => Effect.Effect<ConversationView | undefined, ViewUnreadable>;
   /** The conversation whose record moved, each time it does: its view may have changed. */
   readonly changes: Stream.Stream<ConversationId>;
+  /** A committed writer change, or the settle of a turn or a helper. */
+  readonly inventoryChanges?: Stream.Stream<"writers" | "settled">;
   /** Stops every live session on these instances (a sign-out); best-effort, never fails. */
   readonly stopSessionsOn: (
     instanceIds: ReadonlyArray<string>,

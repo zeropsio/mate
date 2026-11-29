@@ -1,6 +1,7 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, expect, it } from "@effect/vitest";
 import {
+  ConversationId,
   EnvironmentId,
   type MateAttention,
   OrchestrationThreadShell,
@@ -8,7 +9,12 @@ import {
   type ThreadId,
   ZeropsUserId,
 } from "@t3tools/contracts";
-import type { LinkedMate, MateOverview } from "@t3tools/shared/mateLink";
+import {
+  MATE_INVENTORY_LINES_MAX,
+  MATE_LINK_FRAME_MAX,
+  type LinkedMate,
+  type MateOverview,
+} from "@t3tools/shared/mateLink";
 import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -24,9 +30,10 @@ import * as TestClock from "effect/testing/TestClock";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 import { ProcessRunner } from "../../processRunner.ts";
+import type { InventoryWriters } from "../hqInventory/composeInventory.ts";
 // zcp 046e9c2bc539ec6f1505a92f92da82a4a62ca09b:internal/tools/testdata/mate-contract/inventory.json
 import inventoryFixture from "../hqInventory/inventory.fixture.json" with { type: "json" };
-import { make as makeZeropsCli } from "../ZeropsCli.ts";
+import { make as makeZeropsCli, type ZcpInventory } from "../ZeropsCli.ts";
 import { type LinkSocket, lookupIpv6, makeZeropsHqLink, REFUSAL_REASK } from "../ZeropsHqLink.ts";
 import {
   type AttentionEvent,
@@ -187,6 +194,7 @@ const rig = (
     readonly publicOrigin?: string | undefined;
     readonly observeCredential?: (credential: string | null) => Effect.Effect<boolean>;
     readonly overview?: () => MateOverview;
+    readonly inventory?: Parameters<typeof makeZeropsHqLink>[0]["inventory"];
   } = {},
 ) =>
   Effect.gen(function* () {
@@ -218,6 +226,7 @@ const rig = (
         return Option.some(options.overview?.() ?? overview("Add a login page"));
       }),
       changes: Stream.fromPubSub(changes),
+      ...(options.inventory === undefined ? {} : { inventory: options.inventory }),
       attention: Stream.never,
       gitCredential: (credential) => Effect.sync(() => void credentials.push(credential)),
       ...(options.observeCredential === undefined
@@ -250,6 +259,217 @@ const linked = (sockets: ReadonlyArray<FakeSocket>, index: number) =>
     yield* TestClock.adjust(Duration.zero);
     return socket;
   });
+
+const INVENTORY_AT = "2026-11-29T08:00:00Z";
+const NEXT_INVENTORY_AT = "2026-11-29T08:00:01Z";
+const INVENTORY_CHAT = ConversationId.make("checkout-chat");
+const INVENTORY_LEASE = {
+  kind: "lease",
+  repo: "app",
+  host: "pool-1",
+  alias: "pool-1",
+  branch: "navigation",
+  head: "0123456789012345678901234567890123456789",
+  unsaved: 2,
+  unpushed: 1,
+} as const;
+const INVENTORY_READ: ZcpInventory = {
+  readAt: INVENTORY_AT,
+  hosts: [{ host: INVENTORY_LEASE.host, answered: true }],
+  lines: [INVENTORY_LEASE],
+};
+const INVENTORY_WRITER: InventoryWriters = {
+  bindings: [
+    {
+      kind: "lease",
+      alias: INVENTORY_LEASE.alias,
+      branch: INVENTORY_LEASE.branch,
+      conversationId: INVENTORY_CHAT,
+    },
+  ],
+  runs: [{ conversationId: INVENTORY_CHAT, running: true, helpers: [] }],
+  crew: [],
+};
+const inventoryFrame = (at: string, running: boolean) => ({
+  type: "inventory",
+  at,
+  lines: [
+    {
+      ...INVENTORY_LEASE,
+      holder: { conversationId: INVENTORY_CHAT },
+      ...(running ? { writes: INVENTORY_LEASE.branch } : {}),
+    },
+  ],
+  unobserved: [],
+});
+const inventories = (socket: FakeSocket) => socket.sent.filter(({ type }) => type === "inventory");
+
+const inventoryRig = (capabilities: ReadonlyArray<string> = ["inventory"]) =>
+  Effect.gen(function* () {
+    const observations = yield* Ref.make<ZcpInventory | undefined>(INVENTORY_READ);
+    const writers = yield* Ref.make(INVENTORY_WRITER);
+    const changes = yield* PubSub.unbounded<"refresh" | "writers" | "settled">();
+    const { sockets } = yield* rig({
+      inventory: {
+        status: Effect.succeed({ capabilities }),
+        read: capabilities.includes("inventory")
+          ? Ref.get(observations)
+          : Effect.die(new Error("An older zcp was asked for inventory")),
+        writers: Ref.get(writers),
+        changes: Stream.fromPubSub(changes),
+      },
+    });
+    return { sockets, observations, writers, changes };
+  });
+
+// witness: apps/server/src/zerops/ZeropsHqLink.ts | : Deferred.await(overviewSent).pipe( → : Deferred.await(answered).pipe(
+it.effect(
+  "HL+2: Each connection sends its first whole inventory after the overview; breaks: HQ keeps the previous inventory or the Mate speaks before the overview",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const { sockets, observations } = yield* inventoryRig();
+        const first = yield* opened(sockets, 0);
+        first.hear({ type: "state", mate: STATE, admission: ADMISSION });
+        yield* TestClock.adjust(Duration.zero);
+        expect(first.sent).toEqual([hello("zk-1")]);
+        first.hear({ type: "signers", signers: {} });
+        yield* TestClock.adjust(Duration.zero);
+        expect(first.sent.map(({ type }) => type)).toEqual(["hello", "overview", "inventory"]);
+        expect(inventories(first)).toEqual([inventoryFrame(INVENTORY_AT, true)]);
+
+        first.emit("close");
+        yield* Ref.set(observations, { ...INVENTORY_READ, readAt: NEXT_INVENTORY_AT });
+        yield* TestClock.adjust(Duration.millis(30));
+        const second = yield* linked(sockets, 1);
+        expect(second.sent.map(({ type }) => type)).toEqual(["hello", "overview", "inventory"]);
+        expect(inventories(second)).toEqual([inventoryFrame(NEXT_INVENTORY_AT, true)]);
+      }),
+    ),
+);
+
+// witness: apps/server/src/zerops/ZeropsHqLink.ts | if (sent !== undefined && sameInventoryContents(value, sent)) return; → if (sent !== undefined && value.at === sent.at && sameInventoryContents(value, sent)) return;
+it.effect(
+  "HL+3: An equal inventory waits for a changed line or host; breaks: a fresh read time alone floods the link",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const { sockets, observations, changes } = yield* inventoryRig();
+        const socket = yield* linked(sockets, 0);
+        yield* Ref.set(observations, { ...INVENTORY_READ, readAt: NEXT_INVENTORY_AT });
+        yield* PubSub.publish(changes, "refresh");
+        yield* TestClock.adjust(Duration.zero);
+        expect(inventories(socket)).toEqual([inventoryFrame(INVENTORY_AT, true)]);
+      }),
+    ),
+);
+
+// witness: apps/server/src/zerops/ZeropsHqLink.ts | if (change === "writers") return; → if (change === "settled") return;
+it.effect(
+  "HL+4: A writer stopping sends the last inventory with the writer withdrawn; breaks: a writer-only change asks zcp or leaves a ready Draft working",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const { sockets, observations, writers, changes } = yield* inventoryRig();
+        const socket = yield* linked(sockets, 0);
+        yield* Ref.set(observations, {
+          ...INVENTORY_READ,
+          readAt: NEXT_INVENTORY_AT,
+          lines: [{ ...INVENTORY_LEASE, unsaved: 0 }],
+        });
+        yield* Ref.set(writers, { ...INVENTORY_WRITER, runs: [] });
+        yield* PubSub.publish(changes, "writers");
+        yield* TestClock.adjust(Duration.zero);
+        expect(inventories(socket)).toEqual([
+          inventoryFrame(INVENTORY_AT, true),
+          inventoryFrame(INVENTORY_AT, false),
+        ]);
+      }),
+    ),
+);
+
+// witness: apps/server/src/zerops/ZeropsHqLink.ts | if (read === undefined) return; → if (read === undefined) return yield* publish();
+it.effect(
+  "HL+5: A failed inventory read leaves the link and the last report standing; breaks: zcp going down clears HQ's work or takes the Mate offline",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const { sockets, observations, writers, changes } = yield* inventoryRig();
+        const socket = yield* linked(sockets, 0);
+        yield* Ref.set(observations, undefined);
+        yield* Ref.set(writers, { ...INVENTORY_WRITER, runs: [] });
+        yield* PubSub.publish(changes, "refresh");
+        yield* TestClock.adjust(Duration.zero);
+        expect(inventories(socket)).toEqual([inventoryFrame(INVENTORY_AT, true)]);
+        socket.hear({ type: "ping" });
+        yield* TestClock.adjust(Duration.zero);
+        expect(socket.sent.at(-1)).toEqual({ type: "pong" });
+        yield* PubSub.publish(changes, "writers");
+        yield* TestClock.adjust(Duration.zero);
+        expect(inventories(socket).at(-1)).toEqual(inventoryFrame(INVENTORY_AT, false));
+      }),
+    ),
+);
+
+// witness: apps/server/src/zerops/ZeropsHqLink.ts | .capabilities?.includes("inventory")) return; → .capabilities?.includes("run-version")) return;
+it.effect(
+  "HL+6: An older zcp is never asked for inventory and sends no frame; breaks: every run asks an older zcp for an unknown verb",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const { sockets, changes } = yield* inventoryRig(["run-version"]);
+        const socket = yield* linked(sockets, 0);
+        yield* PubSub.publish(changes, "settled");
+        socket.hear({ type: "ping" });
+        yield* TestClock.adjust(Duration.zero);
+        expect(socket.sent.map(({ type }) => type)).toEqual(["hello", "overview", "pong"]);
+        expect(socket.closed).toBe(false);
+      }),
+    ),
+);
+
+// witness: apps/server/src/zerops/ZeropsHqLink.ts | const bytes = linkFrameBytes(frame); → const bytes = frame.length;
+it.effect(
+  "HL+7: An inventory over the byte limit leaves the entire report at HQ standing; breaks: an oversized frame closes the link",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const { sockets, observations, changes } = yield* inventoryRig();
+        const socket = yield* linked(sockets, 0);
+        yield* Ref.set(observations, {
+          ...INVENTORY_READ,
+          readAt: NEXT_INVENTORY_AT,
+          lines: [{ ...INVENTORY_LEASE, repo: "€".repeat(MATE_LINK_FRAME_MAX / 2) }],
+        });
+        yield* PubSub.publish(changes, "refresh");
+        yield* TestClock.adjust(Duration.zero);
+        expect(inventories(socket)).toEqual([inventoryFrame(INVENTORY_AT, true)]);
+      }),
+    ),
+);
+
+// witness: apps/server/src/zerops/ZeropsHqLink.ts | if (value.lines.length > MATE_INVENTORY_LINES_MAX) { → if (value.lines.length > MATE_INVENTORY_LINES_MAX + 1) {
+it.effect(
+  "HL+8: An inventory over the line limit leaves the link and the entire previous report standing; breaks: HQ forgets omitted copies or the sender closes the link",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const { sockets, observations, changes } = yield* inventoryRig();
+        const socket = yield* linked(sockets, 0);
+        yield* Ref.set(observations, {
+          ...INVENTORY_READ,
+          readAt: NEXT_INVENTORY_AT,
+          lines: Array.from({ length: MATE_INVENTORY_LINES_MAX + 1 }, () => INVENTORY_LEASE),
+        });
+        yield* PubSub.publish(changes, "refresh");
+        yield* TestClock.adjust(Duration.zero);
+        socket.hear({ type: "ping" });
+        yield* TestClock.adjust(Duration.zero);
+        expect(socket.sent.at(-1)).toEqual({ type: "pong" });
+        expect(inventories(socket)).toEqual([inventoryFrame(INVENTORY_AT, true)]);
+      }),
+    ),
+);
 
 /** The admission HQ names for the key, and a later one: a new admission, even of the same key. */
 const ADMISSION_A = "0b6f3c1e-2d4a-4e5f-8a7b-9c0d1e2f3a4b";

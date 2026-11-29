@@ -584,6 +584,7 @@ export const makeLiveMateEngine = (options: LiveEngineOptions = {}) =>
           ),
         ),
       changes: Stream.fromPubSub(signals.commits),
+      inventoryChanges: conversations.inventoryChanges,
       stopSessionsOn,
       wake,
       runOutcome,

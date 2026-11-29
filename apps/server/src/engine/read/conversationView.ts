@@ -157,6 +157,8 @@ export interface ConversationView {
    * a monitor, which watches for hours and is never waited on. Absent: none named.
    */
   readonly work?: ReadonlyArray<BackgroundWorkItem>;
+  /** A helper is still running in this conversation, including after its turn ended. */
+  readonly hasLiveHelpers?: true;
   /** Its background work ended and the agent's own turn on it is due (`AGENT_TURN_DUE_MS`). */
   readonly turnDue?: true;
   /**
@@ -430,6 +432,7 @@ export const readConversationView = (conversationId: ConversationId) =>
           : null,
       background: alive.length === 0 ? null : named.length === 0 ? "monitoring" : "working",
       ...(named.length === 0 ? {} : { work: named }),
+      ...(helpersAlive.size === 0 ? {} : { hasLiveHelpers: true as const }),
       ...(Object.values(state.wakes).some((wake) => wake.kind === "agent-turn-due")
         ? { turnDue: true as const }
         : {}),

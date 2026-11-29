@@ -17,6 +17,7 @@ import type * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as PubSub from "effect/PubSub";
 import * as RcMap from "effect/RcMap";
 import * as Stream from "effect/Stream";
 import * as SqlClient from "effect/sql/SqlClient";
@@ -28,6 +29,7 @@ import type {
   OwnerKind,
   Rejection,
 } from "@t3tools/contracts";
+import { WORK_ALIVE } from "@t3tools/contracts";
 
 import {
   CommandRejected,
@@ -70,6 +72,7 @@ export interface OwnerHandle<S, C, E> {
 
 export interface ConversationsShape {
   readonly updateAdmission?: UpdateAdmission;
+  readonly inventoryChanges: Stream.Stream<"writers" | "settled">;
   /** People and the wire: the accepted result, or why it was refused. */
   readonly ask: (
     envelope: Envelope,
@@ -146,6 +149,33 @@ export const makeConversations = Effect.fn("makeConversations")(function* (
     domain === conversationDomain ? conversationStore : store.owner(domain);
 
   const updateAdmission = yield* makeUpdateAdmission;
+  const inventoryChanges = yield* PubSub.unbounded<"writers" | "settled">();
+  const watchConversation = (owner: ConversationId, events: ReadonlyArray<KnownEngineEvent>) =>
+    Effect.gen(function* () {
+      yield* watchCommit(sql, owner, events);
+      for (const event of events) {
+        if (
+          event._tag === "RunEnded" ||
+          (event._tag === "ItemClosed" &&
+            event.body.kind === "work" &&
+            event.body.workKind === "helper")
+        ) {
+          yield* PubSub.publish(inventoryChanges, "settled");
+        } else if (
+          event._tag === "RunAdmitted" ||
+          event._tag === "RunStarted" ||
+          event._tag === "RunRequeued" ||
+          event._tag === "LeaseBound" ||
+          event._tag === "LeaseUnbound" ||
+          (event._tag === "ItemOpened" &&
+            event.body.kind === "work" &&
+            event.body.workKind === "helper" &&
+            WORK_ALIVE.has(event.body.status))
+        ) {
+          yield* PubSub.publish(inventoryChanges, "writers");
+        }
+      }
+    });
   const actors = yield* RcMap.make({
     lookup: (owner: ConversationId) =>
       Effect.gen(function* () {
@@ -163,8 +193,7 @@ export const makeConversations = Effect.fn("makeConversations")(function* (
           signals,
           options.mailboxCapacity === undefined ? {} : { mailboxCapacity: options.mailboxCapacity },
           domain === conversationDomain
-            ? // A conversation's commit writes its watch lines; an unknown event writes none.
-              (events) => watchCommit(sql, owner, events as ReadonlyArray<KnownEngineEvent>)
+            ? (events) => watchConversation(owner, events as ReadonlyArray<KnownEngineEvent>)
             : undefined,
         )) as AnyActor;
       }),
@@ -255,6 +284,7 @@ export const makeConversations = Effect.fn("makeConversations")(function* (
 
   return Conversations.of({
     updateAdmission,
+    inventoryChanges: Stream.fromPubSub(inventoryChanges),
     ask: (envelope) =>
       updateAdmission.run(envelope.command._tag, conversations.ask(envelope)).pipe(
         Effect.flatMap((accepted) =>

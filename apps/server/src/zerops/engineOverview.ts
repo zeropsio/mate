@@ -20,6 +20,7 @@ import {
   ThreadId,
   TurnId,
   type ConversationRow,
+  type CrewSnapshot,
   type OrchestrationLatestTurn,
   type OrchestrationSession,
   type OrchestrationShellSnapshot,
@@ -31,6 +32,7 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";
 import { messagePreviewText } from "@t3tools/shared/messagePreview";
+import { repoOfUrl } from "@t3tools/shared/hqChanges";
 import { taskQuestionOf } from "@t3tools/shared/taskQuestion";
 import { userAskPreviewText } from "@t3tools/shared/userAsk";
 
@@ -45,9 +47,69 @@ import {
   type ViewRun,
 } from "../engine/MateEngine.ts";
 import { TASKS_CONVERSATION_ID, taskIdOfConversation } from "./ZeropsTasks.ts";
+import type {
+  InventoryBinding,
+  InventoryCrewCopy,
+  InventoryWriters,
+} from "./hqInventory/composeInventory.ts";
 
 /** The project an engine conversation's shell names: the engine keeps no V1 project. */
 export const ENGINE_PROJECT_ID = ProjectId.make("mate-engine");
+
+export function inventoryWritersOf(
+  engine: Pick<MateEngineService, "conversations" | "leases">,
+  crewSnapshot: Effect.Effect<CrewSnapshot | undefined>,
+): Effect.Effect<InventoryWriters | undefined> {
+  return Effect.gen(function* () {
+    const [conversations, bindings, snapshot] = yield* Effect.all([
+      engine.conversations,
+      engine.leases,
+      crewSnapshot,
+    ]);
+    if (!conversations.complete || !bindings.complete) return undefined;
+    const running = new Set(
+      conversations.views.flatMap((view) => (view.activeRun === null ? [] : [view.conversationId])),
+    );
+    return {
+      bindings: bindings.leases.flatMap(
+        ({ conversationId, lease }): ReadonlyArray<InventoryBinding> =>
+          lease.branch === null
+            ? []
+            : [{ kind: "lease", alias: lease.alias, conversationId, branch: lease.branch }],
+      ),
+      runs: conversations.views.flatMap((view) => {
+        const live = running.has(view.conversationId);
+        if (!live && !view.hasLiveHelpers) return [];
+        const lease = view.lease;
+        const repo = lease?.repo === undefined ? undefined : repoOfUrl(lease.repo)?.repo;
+        return [
+          {
+            conversationId: view.conversationId,
+            running: live,
+            ...(lease?.branch == null
+              ? {}
+              : { piece: { branch: lease.branch, ...(repo === undefined ? {} : { repo }) } }),
+            helpers: view.hasLiveHelpers ? [{ running: true }] : [],
+          },
+        ];
+      }),
+      crew: (snapshot?.crewmates ?? []).flatMap((member): ReadonlyArray<InventoryCrewCopy> => {
+        if (member.host === null || member.lane === null) return [];
+        const conversation = member.conversationId ?? member.currentThreadId;
+        return [
+          {
+            host: member.host,
+            branch: member.lane.branch,
+            handle: member.handle,
+            name: member.displayName,
+            ...(member.openTaskId === null ? {} : { taskId: member.openTaskId }),
+            running: conversation !== null && running.has(ConversationId.make(conversation)),
+          },
+        ];
+      }),
+    };
+  });
+}
 
 const iso = (millis: number) => DateTime.formatIso(DateTime.makeUnsafe(millis));
 

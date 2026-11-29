@@ -61,6 +61,7 @@ import {
   type ZeropsServiceSnapshot,
   type ZeropsVersionRun,
   type SpiEvent,
+  type SpiToolCall,
   ThreadId,
   type ZeropsLifecycle as ZeropsLifecycleState,
 } from "@t3tools/contracts";
@@ -71,6 +72,7 @@ import {
   type ZeropsThreadLifecycleRow,
 } from "../persistence/ZeropsThreadLifecycle.ts";
 import { ProviderRuntimeEventBus } from "../spi/ProviderRuntimeEventBus.ts";
+import * as ZeropsCliModule from "./ZeropsCli.ts";
 import {
   checkedRead,
   leaseChangesFor,
@@ -305,6 +307,7 @@ export interface ZeropsLifecycleOptions {
   ) => Effect.Effect<void>;
   /** Told the aliases of every lease each read of zcp's leases names, and the last one at start. */
   readonly noteLeases?: (aliases: ReadonlyArray<string>) => Effect.Effect<void>;
+  readonly leaseAnswered?: Effect.Effect<void>;
   /**
    * Told the alias of every lease a call released, acquired or read ended, once its conversations'
    * records are told: a pool hands a container on under the same alias, so the checkout at
@@ -477,17 +480,9 @@ export const make = (options: ZeropsLifecycleOptions) =>
     // state is dropped instead; the next one reads again. Any other failure
     // or defect in the fold drops its event the same way: one bad event must
     // not stop the ingest for every other thread.
-    const fold = (event: SpiEvent) =>
+    const fold = (event: SpiEvent, call: SpiToolCall) =>
       writeMutex.withPermits(1)(
         Effect.gen(function* () {
-          if (event.type !== "item.started" && event.type !== "item.completed") {
-            return undefined;
-          }
-          const call = readZeropsToolCall(event);
-          if (call === undefined) {
-            return undefined;
-          }
-
           const owner = options.threadOwner?.(event.threadId);
           const threadId = ThreadId.make(owner ?? event.threadId);
           const previous = yield* load(threadId);
@@ -702,6 +697,8 @@ export const make = (options: ZeropsLifecycleOptions) =>
         // Each file observation has its own command identity, even when two
         // changes have the same second-resolution status timestamp.
         yield* applyFacts(facts, `status:${yield* random.uuidV4()}`);
+        if (statusObserved && facts?.held !== undefined)
+          yield* options.leaseAnswered ?? Effect.void;
       });
 
     const ingestCopies = (status: ZeropsCopyStatus | undefined) =>
@@ -715,42 +712,43 @@ export const make = (options: ZeropsLifecycleOptions) =>
       ingestMutex
         .withPermits(1)(
           Effect.gen(function* () {
+            if (event.type !== "item.started" && event.type !== "item.completed") return;
+            const call = readZeropsToolCall(event);
+            if (call === undefined) return;
             // zcp writes the file before returning a tool result, but the file watch
             // and provider stream can be delivered in either order.
-            if (
-              event.type === "item.completed" &&
-              readZeropsToolCall(event) !== undefined &&
-              options.readCopies !== undefined
-            ) {
+            if (event.type === "item.completed" && options.readCopies !== undefined) {
               yield* applyCopies(yield* options.readCopies);
             }
-            const facts = yield* fold(event);
-            if (facts === undefined || !(yield* Ref.get(statusHasLeases))) {
-              yield* applyFacts(facts, event.eventId);
-              return;
-            }
-            const held = (yield* Ref.get(shared)).leases ?? [];
-            const acquired = facts.acquired;
-            const ownsAcquisition =
-              acquired !== undefined &&
-              acquired.lease.acquiredAt !== undefined &&
-              held.some(
-                (lease) =>
-                  lease.alias === acquired.lease.alias &&
-                  lease.acquiredAt === acquired.lease.acquiredAt &&
-                  lease.branch === acquired.lease.branch,
-              );
-            const { acquired: _acquired, ...otherFacts } = facts;
-            yield* applyFacts(
-              {
+            let facts = yield* fold(event, call);
+            if (facts !== undefined && (yield* Ref.get(statusHasLeases))) {
+              const held = (yield* Ref.get(shared)).leases ?? [];
+              const { acquired, ...otherFacts } = facts;
+              const ownsAcquisition =
+                acquired !== undefined &&
+                acquired.lease.acquiredAt !== undefined &&
+                held.some(
+                  (lease) =>
+                    lease.alias === acquired.lease.alias &&
+                    lease.acquiredAt === acquired.lease.acquiredAt &&
+                    lease.branch === acquired.lease.branch,
+                );
+              facts = {
                 ...otherFacts,
                 released: facts.released.filter(
                   (alias) => !held.some((lease) => lease.alias === alias),
                 ),
                 ...(ownsAcquisition && acquired !== undefined ? { acquired } : {}),
-              },
-              event.eventId,
-            );
+              };
+            }
+            yield* applyFacts(facts, event.eventId);
+            if (
+              event.type === "item.completed" &&
+              call.name === "zerops_lease" &&
+              call.result !== undefined
+            ) {
+              yield* options.leaseAnswered ?? Effect.void;
+            }
           }),
         )
         .pipe(
@@ -837,6 +835,7 @@ export const layer = (
       const bus = yield* ProviderRuntimeEventBus;
       const repository = yield* ZeropsThreadLifecycleRepository;
       const roster = yield* ZeropsLeaseRoster;
+      const cli = yield* ZeropsCliModule.ZeropsCli;
       const setup = yield* ZeropsSetup;
       const copyChanges = Stream.unwrap(
         Effect.map(setup.statusChanges, (watch) => {
@@ -858,10 +857,11 @@ export const layer = (
         repository,
         threadOwner,
         noteLeases: roster.note,
+        leaseAnswered: cli.noteLeaseAnswer,
         copyChanges,
         readCopies: Effect.map(setup.status, (status) => status?.copies),
         readVersionRuns: Effect.map(setup.status, (status) => status?.runs),
         ...leases,
       });
     }),
-  );
+  ).pipe(Layer.provide(ZeropsCliModule.layer));
