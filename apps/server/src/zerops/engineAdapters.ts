@@ -28,6 +28,7 @@ import { serverThreadResume } from "../engineSessionDirectory.ts";
 import {
   AgentWorkspace,
   LeaseRelease,
+  LeaseTask,
   MessagePictures,
   PicturesRefused,
   ProviderUsageFeed,
@@ -305,6 +306,10 @@ const zeropsAdapters = Layer.mergeAll(
   zeropsRunAdmission,
   zeropsLeaseRelease,
   zeropsRunVersionArchiveStop,
+  Layer.effect(
+    LeaseTask,
+    Effect.map(ZeropsCli, (cli) => LeaseTask.of({ tell: cli.leaseTask })),
+  ),
   Layer.effect(
     TakenTasks,
     Effect.map(ZeropsTakenTasks.make, (told) => TakenTasks.of(told)),

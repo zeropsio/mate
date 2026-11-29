@@ -370,6 +370,19 @@ export const ZeropsLease = Schema.Struct({
 });
 export type ZeropsLease = typeof ZeropsLease.Type;
 
+export const LeaseTaskRefusal = Schema.Literals(["lease_not_found", "task_differs"]);
+
+/** What one tell of a lease's task established. A saved task can outlast an unconfirmed open. */
+export type LeaseTaskResult =
+  | {
+      readonly outcome: "told";
+      readonly opened?: { readonly repo: string; readonly number: number };
+      readonly openUnconfirmed?: true;
+    }
+  | { readonly outcome: "refused"; readonly code: typeof LeaseTaskRefusal.Type }
+  | { readonly outcome: "failed"; readonly reason: string }
+  | { readonly outcome: "unreachable"; readonly reason: string };
+
 /**
  * `workflow.StateEnvelope` — the state zcp computes once per workflow-aware
  * tool result and ships inside the result text as a fenced `json zcp-envelope`

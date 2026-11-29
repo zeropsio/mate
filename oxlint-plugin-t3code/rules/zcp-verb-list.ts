@@ -7,6 +7,7 @@
 // - `where` (ZeropsCli.ts: where the work stands, before a run's message);
 // - `inventory` (ZeropsCli.ts: the copies and branches reported to HQ, spec §2.8d);
 // - `lease acquire` (ZeropsCli.ts: a crew writer takes its own copy);
+// - `lease task` (ZeropsCli.ts: tells zcp the task of a particular lease holding);
 // - `lease release` (ZeropsCli.ts: a removed writer or archived conversation
 //   gives its workspace back; zcp refuses while work is unsaved);
 // - `lease run-check`, `lease run`, `lease run-stop` (ZeropsCli.ts, spec §2.8);
@@ -28,6 +29,7 @@ const ALLOWED_ARGV = [
   "mate update",
   "studio console serve",
   "lease acquire",
+  "lease task",
   "lease release",
   "lease run-check",
   "lease run",

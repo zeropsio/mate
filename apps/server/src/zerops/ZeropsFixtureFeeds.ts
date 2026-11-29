@@ -529,6 +529,8 @@ const zeropsCliFixtureLayer = () =>
       noteLeaseAnswer: Effect.void,
       leaseAcquire: () =>
         Effect.succeed({ outcome: "refused", detail: "There is no dev pool here." }),
+      leaseTask: () =>
+        Effect.succeed({ outcome: "failed", reason: "a fixture scene has no lease to tell" }),
       leaseReleaseCopy: () =>
         Effect.succeed({ outcome: "failed", reason: "a fixture scene releases nothing" }),
       leaseRelease: () =>

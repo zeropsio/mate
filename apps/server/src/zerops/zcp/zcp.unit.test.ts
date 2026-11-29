@@ -924,3 +924,26 @@ it.effect(
       }
     }),
 );
+
+// witness: apps/server/src/zerops/ZeropsCli.ts | const ZCP_LEASE_TASK_SINCE = "9.304.0"; → const ZCP_LEASE_TASK_SINCE = ZCP_LEASE_ACQUIRE_SINCE;
+it.effect(
+  "ZC+1: Only zcp 9.304.0 or later is asked to keep a lease's task, with the holding's exact ID, the task ID and stdin closed.",
+  () =>
+    Effect.gen(function* () {
+      const leaseId = "webpool-3/2026-11-28T08:42:00.123456789Z";
+      const input = { leaseId, taskId: "task-7" };
+      const old = zcpAnswering({ code: 1 }, "9.303.0");
+      expect(yield* (yield* old.cli).leaseTask(input)).toEqual({
+        outcome: "failed",
+        reason: "zcp too old",
+      });
+      expect(old.calls).toEqual([{ args: ["version"], stdin: "" }]);
+
+      const supported = zcpAnswering({ code: 1 }, "9.304.0");
+      yield* (yield* supported.cli).leaseTask(input);
+      expect(supported.calls.at(-1)).toEqual({
+        args: ["lease", "task", "--lease-id", leaseId, "--task", "task-7", "--json"],
+        stdin: "",
+      });
+    }),
+);

@@ -19,6 +19,8 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import {
   LeaseAlias,
+  LeaseTaskRefusal,
+  PositiveInt,
   ZeropsDraftPreview,
   ZeropsRunVersionCheck,
   ZeropsRunVersionRefusal,
@@ -32,6 +34,7 @@ import {
   type ZeropsRunVersionStopInput,
   type ZeropsUserId,
   type LeaseReleaseResult,
+  type LeaseTaskResult,
 } from "@t3tools/contracts";
 import { InventoryLine } from "@t3tools/shared/mateLink";
 
@@ -59,11 +62,12 @@ const DRAFT_PREVIEW_TIMEOUT = Duration.seconds(615);
 /** DP-39 reserves for up to 600 s and waits up to 20 s for warm work after answering. */
 const LEASE_ACQUIRE_TIMEOUT = Duration.seconds(630);
 export const ZCP_LEASE_ACQUIRE_SINCE = "9.271.0";
+const ZCP_LEASE_TASK_SINCE = "9.304.0";
 /**
  * `lease release` reads each lease's container over ssh for unsaved work (starting a parked one
- * first) before it releases any: minutes at worst, never an unbounded wait.
+ * first). Both `lease release` and `lease task` have an end-to-end budget in zcp.
  */
-const LEASE_RELEASE_TIMEOUT = Duration.minutes(3);
+const LEASE_CALL_TIMEOUT = Duration.minutes(3);
 const LEASE_MAX_OUTPUT_BYTES = 256 * 1024;
 // zcp bounds run-check and run-stop at 150 seconds and run at 900 seconds.
 const RUN_VERSION_CHECK_STOP_TIMEOUT = Duration.minutes(3);
@@ -192,6 +196,22 @@ const decodeLeaseAcquireAnswer = Schema.decodeUnknownOption(
   Schema.fromJsonString(LeaseAcquireAnswer),
 );
 
+const decodeLeaseTaskAnswer = Schema.decodeUnknownOption(
+  Schema.fromJsonString(
+    Schema.Union([
+      Schema.Struct({
+        leaseId: Schema.String,
+        task: Schema.String,
+        opened: Schema.optionalKey(
+          Schema.Struct({ repo: Schema.NonEmptyString, number: PositiveInt }),
+        ),
+        error: Schema.optionalKey(Schema.String),
+      }),
+      Schema.Struct({ refused: Schema.Struct({ code: LeaseTaskRefusal }) }),
+    ]),
+  ),
+);
+
 const decodeWhereAnswer = Schema.decodeUnknownOption(
   Schema.fromJsonString(
     Schema.Union([
@@ -268,7 +288,7 @@ export interface ZeropsCliOptions {
   readonly baseArgs: ReadonlyArray<string>;
   /** Where zcp resolves its project credentials from — `/var/www` in the container. */
   readonly cwd: string;
-  /** How long `lease release` is waited on; {@link LEASE_RELEASE_TIMEOUT} unless a test says. */
+  /** How long `lease release` is waited on; {@link LEASE_CALL_TIMEOUT} unless a test says. */
   readonly leaseReleaseTimeout?: Duration.Input;
 }
 
@@ -322,6 +342,11 @@ export class ZeropsCli extends Context.Service<
       readonly pool: string;
       readonly branch: string;
     }) => Effect.Effect<LeaseAcquireResult>;
+    /** Tells zcp the task of one lease holding, which zcp keeps until release. */
+    readonly leaseTask: (input: {
+      readonly leaseId: string;
+      readonly taskId: string;
+    }) => Effect.Effect<LeaseTaskResult>;
     /** DP-40: release one writer's holding, including its record after platform loss. */
     readonly leaseReleaseCopy: (input: {
       readonly leaseId: string;
@@ -527,14 +552,13 @@ export const make = (options: ZeropsCliOptions) =>
     };
     const ableToRelease = supports(ZCP_LEASE_RELEASE_SINCE).pipe(Effect.orElseSucceed(() => false));
     const ableToAcquire = supports(ZCP_LEASE_ACQUIRE_SINCE).pipe(Effect.orElseSucceed(() => false));
-    const ableToReadWhere = supports(
-      ZCP_WHERE_SINCE,
-      readVersion.pipe(
-        Effect.flatMap((read) =>
-          read === undefined ? Effect.fail("unreadable" as const) : Effect.succeed(read),
-        ),
+    const readableVersion = readVersion.pipe(
+      Effect.flatMap((read) =>
+        read === undefined ? Effect.fail("unreadable" as const) : Effect.succeed(read),
       ),
     );
+    const ableToTellTask = supports(ZCP_LEASE_TASK_SINCE, readableVersion);
+    const ableToReadWhere = supports(ZCP_WHERE_SINCE, readableVersion);
 
     const where: ZeropsCli["Service"]["where"] = (input) =>
       Effect.gen(function* () {
@@ -665,7 +689,51 @@ export const make = (options: ZeropsCliOptions) =>
         };
       });
 
-    const leaseReleaseTimeout = options.leaseReleaseTimeout ?? LEASE_RELEASE_TIMEOUT;
+    const leaseTask: ZeropsCli["Service"]["leaseTask"] = ({ leaseId, taskId }) =>
+      Effect.gen(function* (): Effect.fn.Return<LeaseTaskResult> {
+        const supported = yield* ableToTellTask.pipe(Effect.result);
+        if (supported._tag === "Failure")
+          return { outcome: "unreachable", reason: "zcp did not answer its version" };
+        if (!supported.success) return { outcome: "failed", reason: "zcp too old" };
+
+        const result = yield* processRunner
+          .run({
+            command,
+            args: [...baseArgs, "lease", "task", "--lease-id", leaseId, "--task", taskId, "--json"],
+            cwd,
+            stdin: "",
+            timeout: LEASE_CALL_TIMEOUT,
+            maxOutputBytes: LEASE_MAX_OUTPUT_BYTES,
+            outputMode: "error",
+          })
+          .pipe(Effect.result);
+        if (result._tag === "Failure")
+          return { outcome: "unreachable", reason: "zcp did not answer the lease task tell" };
+
+        const { stdout, code } = result.success;
+        const answer = Option.getOrUndefined(lastAnswer(stdout, decodeLeaseTaskAnswer));
+        if (code === LEASE_REFUSED_EXIT) {
+          return answer && "refused" in answer
+            ? { outcome: "refused", code: answer.refused.code }
+            : { outcome: "failed", reason: "zcp refused the lease task tell" };
+        }
+        if (
+          code === 0 &&
+          answer &&
+          "leaseId" in answer &&
+          answer.leaseId === leaseId &&
+          answer.task === taskId
+        ) {
+          // zcp can save the task and still fail to confirm an earlier Draft's open with HQ.
+          if (answer.error !== undefined) return { outcome: "told", openUnconfirmed: true };
+          return answer.opened === undefined
+            ? { outcome: "told" }
+            : { outcome: "told", opened: answer.opened };
+        }
+        return { outcome: "unreachable", reason: "zcp did not confirm the lease task tell" };
+      });
+
+    const leaseReleaseTimeout = options.leaseReleaseTimeout ?? LEASE_CALL_TIMEOUT;
     const runRelease = (args: ReadonlyArray<string>) =>
       processRunner
         .run({
@@ -864,6 +932,7 @@ export const make = (options: ZeropsCliOptions) =>
       leaseAnswers: Stream.fromPubSub(leaseAnswers),
       noteLeaseAnswer,
       leaseAcquire,
+      leaseTask,
       leaseReleaseCopy,
       leaseRelease,
     } satisfies ZeropsCli["Service"];

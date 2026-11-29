@@ -157,9 +157,19 @@ const changeOpened = (
 });
 
 /** A lease of `branch` the agent acquired, of kiln's repository in HQ unless `repo` names another. */
-const leased = (alias: string, branch: string, repo = "kiln"): Command => ({
+const leased = (
+  alias: string,
+  branch: string,
+  repo = "kiln",
+): Extract<Command, { _tag: "BindLease" }> => ({
   _tag: "BindLease",
-  lease: { alias, pool: "webpool", branch, repo: `${HQ_ADDRESS}/git/acme/app-1/${repo}` },
+  lease: {
+    alias,
+    pool: "webpool",
+    branch,
+    repo: `${HQ_ADDRESS}/git/acme/app-1/${repo}`,
+    acquiredAt: "2026-11-28T08:42:00.123456789Z",
+  },
 });
 
 /** A brief of the person's Take of `taskId` from the Board. */
@@ -368,15 +378,85 @@ it("ED+1: A task run starts without a branch preface until its task has a lease.
   }
 });
 
+const leaseTasks = (effects: ReadonlyArray<EffectDraft>) =>
+  effects.filter((effect) => effect.kind === "lease.task");
+
 // witness: apps/server/src/engine/domain/decide.taskChange.ts | const run = activeRun(b.state); → const run = isMateTaskConversation(b.state.conversationId) ? undefined : activeRun(b.state);
-it("ED+2: A lease acquired in an automated Mate's tasks conversation is bound with the task of the run that acquired it.", () => {
+it("ED+2: An automated Mate binds the lease with the task whose run acquired it and tells zcp that task.", () => {
   const chat = ConversationId.make("tasks");
   const taskId = "task-8";
-  const { state } = opening(chat, take(taskId), [leased("webpool-4", "feat-y")], {
+  const { state, effects } = opening(chat, take(taskId), [leased("webpool-4", "feat-y")], {
     kind: "task",
     taskId,
   });
   expect(state.leases).toMatchObject([{ taskId, lease: { alias: "webpool-4" } }]);
+  expect(leaseTasks(effects)).toMatchObject([
+    { payload: { taskId, leaseId: "webpool-4/2026-11-28T08:42:00.123456789Z" } },
+  ]);
+});
+
+// witness: apps/server/src/engine/domain/decide.lease.ts | leaseId: acquiredAt === undefined ? null : `${alias}/${acquiredAt}`, → leaseId: alias,
+it("ED+3: A new task-bound lease queues one replay-safe tell with the holding's exact ID.", () => {
+  const { effects } = opening(ConversationId.make("ana-chat"), take("task-7"), [
+    leased("webpool-3", "feat-x"),
+  ]);
+  expect(leaseTasks(effects)).toMatchObject([
+    {
+      class: "replay-safe",
+      lane: "workspace",
+      payload: { leaseId: "webpool-3/2026-11-28T08:42:00.123456789Z", taskId: "task-7" },
+    },
+  ]);
+});
+
+// witness: apps/server/src/engine/domain/decide.lease.ts | const taskId = command.task === undefined ? taskUnderWay(b) : command.task; → const taskId = command.task ?? taskUnderWay(b);
+it("ED+4: A lease bound without a task queues no tell, even when it succeeds an untasked lease during a task run.", () => {
+  const chat = ConversationId.make("ana-chat");
+  const rows = [
+    {
+      message: { _tag: "Send", text: "Check the menu." },
+      binding: leased("webpool-3", "feat-x"),
+    },
+    { message: take("task-7"), binding: { ...leased("webpool-4", "feat-y"), task: null } },
+  ] satisfies ReadonlyArray<{ readonly message: Command; readonly binding: Command }>;
+  for (const { message, binding } of rows) {
+    const { effects, state } = opening(chat, message, [binding]);
+    expect(state.leases).toMatchObject([{ taskId: null }]);
+    expect(leaseTasks(effects)).toEqual([]);
+  }
+});
+
+// witness: apps/server/src/engine/domain/decide.lease.ts | const taskId = command.task === undefined ? taskUnderWay(b) : command.task; → const taskId = taskUnderWay(b);
+it("ED+5: The next lease in a group tells zcp the task of the earlier lease using the new holding's ID.", () => {
+  const chat = ConversationId.make("ana-chat");
+  const { effects } = opening(chat, take("task-7"), [
+    leased("webpool-3", "feat-x"),
+    turnEnded(chat, 1),
+    take("task-8"),
+    ...started(chat, 2),
+    { _tag: "UnbindLease", ended: "webpool-3" },
+    { ...leased("webpool-4", "feat-x"), task: "task-7" },
+  ]);
+  expect(leaseTasks(effects).map(({ payload }) => payload)).toEqual([
+    { leaseId: "webpool-3/2026-11-28T08:42:00.123456789Z", taskId: "task-7" },
+    { leaseId: "webpool-4/2026-11-28T08:42:00.123456789Z", taskId: "task-7" },
+  ]);
+});
+
+// witness: apps/server/src/engine/domain/decide.lease.ts | if (b.state.leases.some(({ lease }) => lease.alias === command.lease.alias)) return; → if (b.state.leases.some(({ lease }) => lease === command.lease)) return;
+it("ED+6: A repeated binding of the same lease queues no second tell.", () => {
+  const chat = ConversationId.make("ana-chat");
+  const { effects, state } = opening(chat, take("task-7"), [
+    leased("webpool-3", "feat-x"),
+    turnEnded(chat, 1),
+    take("task-8"),
+    ...started(chat, 2),
+    leased("webpool-3", "feat-x"),
+  ]);
+  expect(leaseTasks(effects).map(({ payload }) => payload)).toEqual([
+    { leaseId: "webpool-3/2026-11-28T08:42:00.123456789Z", taskId: "task-7" },
+  ]);
+  expect(state.leases).toMatchObject([{ taskId: "task-7" }]);
 });
 
 const starts = (effects: ReadonlyArray<EffectDraft>) =>

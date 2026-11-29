@@ -5,9 +5,9 @@
  * (`AgentWorkspace`), how a call's pictures are claimed (`MessagePictures`), what a
  * session of a thread resumes (`ThreadResume`) and what each provider
  * reports of its signed-in account's usage (`ProviderUsageFeed`) and how an archived conversation's
- * branch goes back to its pool (`LeaseRelease`), what HQ is told of a taken task, its start and
- * the changes linked to it (`TakenTasks`), and where the work stands (`WorkWhere`). The engine imports these,
- * never `zerops/` and no provider file but `ProviderService`;
+ * branch goes back to its pool (`LeaseRelease`), the task zcp keeps on a lease (`LeaseTask`), what HQ
+ * is told of a taken task (`TakenTasks`), and where the work stands (`WorkWhere`). The engine imports
+ * these ports and `ProviderService`.
  * `zerops/engineAdapters.ts` implements them, and outside Zerops they allow
  * and read nothing.
  *
@@ -17,7 +17,12 @@ import * as Context from "effect/Context";
 import * as Data from "effect/Data";
 import type * as Effect from "effect/Effect";
 import type * as Stream from "effect/Stream";
-import type { LeaseReleaseResult, MateRestart, RunAdmissionRefusal } from "@t3tools/contracts";
+import type {
+  LeaseReleaseResult,
+  LeaseTaskResult,
+  MateRestart,
+  RunAdmissionRefusal,
+} from "@t3tools/contracts";
 import type {
   ChatAttachment,
   ConversationId,
@@ -215,6 +220,17 @@ export class LeaseRelease extends Context.Service<
     }) => Effect.Effect<LeaseReleaseResult>;
   }
 >()("t3/engine/ports/LeaseRelease") {}
+
+/** zcp keeps the task of this holding and includes it when opening the branch's Draft. */
+export class LeaseTask extends Context.Service<
+  LeaseTask,
+  {
+    readonly tell: (input: {
+      readonly leaseId: string;
+      readonly taskId: string;
+    }) => Effect.Effect<LeaseTaskResult>;
+  }
+>()("t3/engine/ports/LeaseTask") {}
 
 export class RunVersionArchiveStopError extends Data.TaggedError("RunVersionArchiveStopError")<{
   readonly reason: string;

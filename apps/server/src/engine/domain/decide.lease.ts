@@ -1,7 +1,6 @@
 /**
- * The conversation's leases: every pool container its agent leases binds it, with the task whose
- * run acquired it, until the lease ends; the first still bound is the one it works on
- * (`workingLease`), which an archive gives back.
+ * A conversation binds each pool lease its agent acquires, with the task of the run that acquired
+ * it, and tells zcp that task. An archive gives back the first lease still bound.
  *
  * @module engine/domain/decide.lease
  */
@@ -31,7 +30,19 @@ export const bindLease = (
   if (b.state.leases.some(({ lease }) => lease.alias === command.lease.alias)) return;
   const taskId = command.task === undefined ? taskUnderWay(b) : command.task;
   b.emit({ _tag: "LeaseBound", lease: command.lease, ...(taskId === null ? {} : { taskId }) });
+  if (taskId === null) return;
+  const { alias, acquiredAt } = command.lease;
+  b.effect("lease.task", `${b.state.conversationId}/lease/${alias}`, b.state.headSeq, null, {
+    leaseId: acquiredAt === undefined ? null : `${alias}/${acquiredAt}`,
+    taskId,
+  } satisfies LeaseTaskPayload);
 };
+
+/** The task and the identity of the holding zcp should tell it to. */
+export interface LeaseTaskPayload {
+  readonly leaseId: string | null;
+  readonly taskId: string;
+}
 
 /**
  * Archiving is the person's word that the conversation's work is done: the branch of the lease it
