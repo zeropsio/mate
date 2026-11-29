@@ -11,8 +11,8 @@
  * keeps only what is the organization's (its key, its GitHub apps, its Slack and Discord, its
  * limits and budget).
  *
- * An Owner or Admin sets it up on the Board's page; anyone else puts tasks and reads the pool, the
- * Board and the GitHub source.
+ * An Owner or Admin sets it up on the Board's page; anyone else puts tasks and reads the Board
+ * and the GitHub source. The project page holds the pool's roster.
  */
 import { couldntRead } from "@t3tools/client-runtime/zerops/hq";
 import type { MateMarkState, MateShapeId, MateTintId } from "@t3tools/shared/brand";
@@ -197,7 +197,7 @@ export function useAppBoard(groupId: string): {
 }
 
 /**
- * The Board's page's list: New task, the pool's line, every lane, and at its foot where the
+ * The Board's page's list: New task, automation spending, every lane, and at its foot where the
  * project takes tasks from — which an Owner or Admin sets up here, each source's form a dialog over
  * the page; anyone else reads the GitHub source.
  */
@@ -206,8 +206,6 @@ export function BoardAutomation({
   name,
   repos,
   board,
-  pool,
-  onOpenMate,
   addMate,
 }: {
   readonly groupId: string;
@@ -216,8 +214,6 @@ export function BoardAutomation({
   /** Its repositories, where GitHub issues come from once one mirrors there; undefined unread. */
   readonly repos: ReadonlyArray<RepoListEntry> | undefined;
   readonly board: BoardView;
-  readonly pool: ReadonlyArray<PoolMate>;
-  readonly onOpenMate: (projectId: string) => void;
   readonly addMate: (() => void) | undefined;
 }) {
   const { activeOrganization } = useZeropsSession();
@@ -241,8 +237,6 @@ export function BoardAutomation({
         board={board}
         mode="page"
         newTask={newTask}
-        onOpenMate={onOpenMate}
-        pool={pool}
         sources={{ rows, reading: intake.read.intake === undefined, withheld }}
       />
     );
@@ -255,8 +249,6 @@ export function BoardAutomation({
       intake={intake}
       name={name ?? "This project"}
       newTask={newTask}
-      onOpenMate={onOpenMate}
-      pool={pool}
       repos={repos}
     />
   );
@@ -562,22 +554,18 @@ function AdminAutomation({
   groupId,
   name,
   repos,
-  pool,
   intake,
   addMate,
   board,
   newTask,
-  onOpenMate,
 }: {
   readonly board: BoardView;
   readonly newTask: ReactNode;
   readonly groupId: string;
   readonly name: string;
   readonly repos: ReadonlyArray<RepoListEntry> | undefined;
-  readonly pool: ReadonlyArray<PoolMate>;
   readonly intake: ReturnType<typeof useAppIntake>;
   readonly addMate: (() => void) | undefined;
-  readonly onOpenMate: (projectId: string) => void;
 }) {
   const slack = useAppTaskSource("hqAppSlack", groupId);
   const discord = useAppTaskSource("hqAppDiscord", groupId);
@@ -645,8 +633,6 @@ function AdminAutomation({
           },
         }}
         board={board}
-        onOpenMate={onOpenMate}
-        pool={pool}
         sources={sources}
       />
       {open === null ? null : (
@@ -815,53 +801,39 @@ export interface AutomationControls {
   readonly sources?: SourceControls | undefined;
 }
 
-/**
- * The Board drawn — every read already done and handed in — so a test and the harness can look at
- * it with no account behind it. `workingOf` says which pool Mates work (a harness hands it).
- *
- * New task first, then a one-line masthead for the pool, then the Board: on the project page
- * (`compact`) the few tasks that need the reader and the way to the Board's page; on that page
- * (`page`) every lane, and the sources its tasks come from at its foot.
- */
-export function ProjectAutomationView({
-  mode,
-  newTask,
-  pool,
-  sources,
-  admin,
-  board,
-  onOpenMate,
-  onOpenBoard,
-  boardHref,
-  workingOf,
-}: {
-  readonly mode: "compact" | "page";
+type ProjectAutomationViewProps = {
   /** The Board's first line, New task (`NewBoardTask`); absent, none. */
   readonly newTask?: ReactNode;
   /** The task board; absent, none is drawn. */
   readonly board?: BoardView | undefined;
-  readonly pool: ReadonlyArray<PoolMate>;
-  /** Where its tasks come from, on the Board's page; the project page lists none. */
-  readonly sources?:
-    | {
+  readonly admin?: AutomationControls | undefined;
+} & (
+  | {
+      readonly mode: "compact";
+      readonly pool: ReadonlyArray<PoolMate>;
+      readonly onOpenMate: (projectId: string) => void;
+      readonly onOpenBoard?: (() => void) | undefined;
+      readonly boardHref?: string | undefined;
+      /** Which pool Mates work, supplied by the harness. */
+      readonly workingOf?: ((projectId: string) => boolean) | undefined;
+    }
+  | {
+      readonly mode: "page";
+      readonly sources?: {
         readonly rows: ReadonlyArray<SourceRow>;
         readonly reading: boolean;
-        /** Some sources are refused to the reader: what is shown is not every source. */
         readonly withheld: boolean;
-      }
-    | undefined;
-  readonly admin?: AutomationControls | undefined;
-  readonly onOpenMate: (projectId: string) => void;
-  /** The project page's way to the Board's own page, and its address. */
-  readonly onOpenBoard?: (() => void) | undefined;
-  readonly boardHref?: string | undefined;
-  readonly workingOf?: ((projectId: string) => boolean) | undefined;
-}) {
-  // The Mates HQ holds on a change that waits for review: the masthead says so, never that they are free.
-  const held = new Set(
-    board?.read.state === "known" ? board.read.board.blocked.map((line) => line.projectId) : [],
-  );
-  const waitsFor = pool.length > 0 ? pool.map((mate) => mate.name) : undefined;
+      };
+    }
+);
+
+/** The project page shows the pool and a short Board. The full Board shows every lane and its sources. */
+export function ProjectAutomationView(props: ProjectAutomationViewProps) {
+  const { admin, board, newTask } = props;
+  const project = props.mode === "compact" ? props : undefined;
+  const held = board?.read.state === "known" ? board.read.board.blocked : [];
+  const spend = board?.spend;
+  const addMate = admin?.onAddMate;
   return (
     <section
       aria-label="Board"
@@ -869,65 +841,78 @@ export function ProjectAutomationView({
       data-zerops-surface="project-automation"
     >
       {newTask}
-      {/* The masthead: the pool in one line, the month's money at its end; too narrow, the money
-          takes a line of its own. Flush in a dialog, it starts on the title's edge. */}
-      <div
-        className="flex min-h-13 min-w-0 items-center gap-2.5 px-4.5 py-3 @max-[520px]/automation:flex-wrap @max-[520px]/automation:gap-y-1 [[data-flush]_&]:px-6"
-        data-zerops-surface="project-automation-pool"
-      >
-        {pool.length === 0 ? null : (
-          <span className="flex flex-none gap-1">
-            {pool.map((mate) =>
-              workingOf === undefined ? (
-                <PoolFace key={mate.projectId} mate={mate} onOpen={onOpenMate} size={24} />
-              ) : (
-                <PoolFaceView
-                  key={mate.projectId}
-                  mate={mate}
-                  onOpen={onOpenMate}
-                  size={24}
-                  working={workingOf(mate.projectId)}
-                />
-              ),
+      {project === undefined && addMate === undefined && spend == null ? null : (
+        <>
+          <div
+            className="flex min-h-13 min-w-0 items-center gap-2.5 px-4.5 py-3 @max-[520px]/automation:flex-wrap @max-[520px]/automation:gap-y-1 [[data-flush]_&]:px-6"
+            data-zerops-surface={project === undefined ? undefined : "project-automation-pool"}
+          >
+            {project === undefined ? null : (
+              <>
+                {project.pool.length === 0 ? null : (
+                  <span className="flex flex-none gap-1">
+                    {project.pool.map((mate) =>
+                      project.workingOf === undefined ? (
+                        <PoolFace
+                          key={mate.projectId}
+                          mate={mate}
+                          onOpen={project.onOpenMate}
+                          size={24}
+                        />
+                      ) : (
+                        <PoolFaceView
+                          key={mate.projectId}
+                          mate={mate}
+                          onOpen={project.onOpenMate}
+                          size={24}
+                          working={project.workingOf(mate.projectId)}
+                        />
+                      ),
+                    )}
+                  </span>
+                )}
+                <span className="min-w-0 truncate text-body @max-[520px]/automation:flex-1 @max-[520px]/automation:whitespace-normal">
+                  {poolSummary(project.pool, new Set(held.map(({ projectId }) => projectId)))}
+                </span>
+              </>
             )}
-          </span>
-        )}
-        <span className="min-w-0 truncate text-body @max-[520px]/automation:flex-1 @max-[520px]/automation:whitespace-normal">
-          {poolSummary(pool, held)}
-        </span>
-        {admin?.onAddMate === undefined ? null : (
-          // Its words stand 6 px after the pool's: the press's own inset is the rest of the gap.
-          <span className="-ms-1.25 flex flex-none">
-            <Button aria-label="Add a Mate" onClick={admin.onAddMate} size="sm" variant="link">
-              <span>
-                + Add<span className={WIDE}>&nbsp;a Mate</span>
+            {addMate === undefined ? null : (
+              <span
+                className={project === undefined ? "flex flex-none" : "-ms-1.25 flex flex-none"}
+              >
+                <Button aria-label="Add a Mate" onClick={addMate} size="sm" variant="link">
+                  <span>
+                    + Add<span className={WIDE}>&nbsp;a Mate</span>
+                  </span>
+                </Button>
               </span>
-            </Button>
-          </span>
-        )}
-        {/* The organization's money, in a project's section: it says whose it is. */}
-        {board?.spend == null ? null : (
-          <span className="ms-auto flex-none text-caption leading-4.5 whitespace-nowrap text-muted-foreground tabular-nums @max-[520px]/automation:ms-0 @max-[520px]/automation:basis-full">
-            <span className={WIDE}>All automated Mates · </span>
-            {board.spend}
-          </span>
-        )}
-      </div>
-      <Separator />
+            )}
+            {spend == null ? null : (
+              <span className="ms-auto flex-none text-caption leading-4.5 whitespace-nowrap text-muted-foreground tabular-nums @max-[520px]/automation:ms-0 @max-[520px]/automation:basis-full">
+                <span className={WIDE}>All automated Mates · </span>
+                {spend}
+              </span>
+            )}
+          </div>
+          <Separator />
+        </>
+      )}
       <GrowsInPlace>
         <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] px-2 pt-2 pb-2 [[data-flush]_&]:px-3.5">
-          {board === undefined ? null : mode === "compact" ? (
+          {board === undefined ? null : project !== undefined ? (
             <CompactBoard
               board={board}
-              boardHref={boardHref}
-              onOpenBoard={onOpenBoard}
-              waitsFor={waitsFor}
+              boardHref={project.boardHref}
+              onOpenBoard={project.onOpenBoard}
+              waitsFor={
+                project.pool.length === 0 ? undefined : project.pool.map(({ name }) => name)
+              }
             />
           ) : (
-            <BoardLanes board={board} waitsFor={waitsFor} />
+            <BoardLanes board={board} />
           )}
-          {mode === "page" && sources !== undefined ? (
-            <BoardSources admin={admin?.sources} sources={sources} />
+          {props.mode === "page" && props.sources !== undefined ? (
+            <BoardSources admin={admin?.sources} sources={props.sources} />
           ) : null}
         </div>
       </GrowsInPlace>

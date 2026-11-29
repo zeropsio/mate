@@ -747,7 +747,7 @@ const STATES: ReadonlyArray<{
   ...(["rest", "open", "putting", "refused"] as const).map((state) => ({
     id: state === "rest" ? "new-task" : `new-task-${state}`,
     title: {
-      rest: "An empty Board: New task first, then the automated Mates and where tasks come from",
+      rest: "An empty Board: New task first, then where tasks come from",
       open: "New task focused: its brief and Put on board opened in place",
       putting: "New task put: HQ asked, the field held until the Board holds the task",
       refused: "New task refused: said in place, the draft kept",
@@ -757,10 +757,7 @@ const STATES: ReadonlyArray<{
         admin={ADMIN}
         board={board([], "$0.00 of $50")}
         newTask={<NewTask state={state} />}
-        onOpenMate={nothing}
-        pool={[]}
         sources={SOURCES(0)}
-        workingOf={working()}
       />
     ),
   })),
@@ -771,10 +768,7 @@ const STATES: ReadonlyArray<{
       <Automation
         admin={ADMIN}
         board={board(BOARD_TASKS, "$9.12 of $50", { live: BOARD_LIVE })}
-        onOpenMate={nothing}
-        pool={BUSY_POOL}
         sources={SOURCES(2)}
-        workingOf={working(SOL)}
       />
     ),
   },
@@ -786,10 +780,7 @@ const STATES: ReadonlyArray<{
       <Automation
         admin={ADMIN}
         board={board(DIRECT_TASKS, "$4.20 of $50", { live: DIRECT_LIVE })}
-        onOpenMate={nothing}
-        pool={[on(SOL, PICKUP.title, true), PIM]}
         sources={SOURCES(0)}
-        workingOf={working()}
       />
     ),
   },
@@ -801,10 +792,7 @@ const STATES: ReadonlyArray<{
       <Automation
         admin={ADMIN}
         board={board(NEEDS_TASKS, "$9.12 of $50", { live: new Map() })}
-        onOpenMate={nothing}
-        pool={[on(SOL, CARDS.title), PIM, BO]}
         sources={SOURCES(1)}
-        workingOf={working(SOL)}
       />
     ),
   },
@@ -815,10 +803,7 @@ const STATES: ReadonlyArray<{
       <Automation
         admin={ADMIN}
         board={board([LABELS, PICKUP], "$4.20 of $50", { live: DIRECT_LIVE })}
-        onOpenMate={nothing}
-        pool={[on(SOL, PICKUP.title, true), PIM]}
         sources={SOURCES(0)}
-        workingOf={working()}
       />
     ),
   },
@@ -841,10 +826,7 @@ const STATES: ReadonlyArray<{
             mates: MATES.filter((mate) => mate.projectId !== "p-quill"),
           },
         )}
-        onOpenMate={nothing}
-        pool={[on(SOL, CARDS.title), PIM, BO]}
         sources={{ rows: SOURCES(1).rows.slice(0, 1), reading: false, withheld: true }}
-        workingOf={working(SOL)}
       />
     ),
   },
@@ -858,10 +840,7 @@ const STATES: ReadonlyArray<{
           role: "BASIC_USER",
           mates: MATES.filter((mate) => mate.projectId !== "p-quill"),
         })}
-        onOpenMate={nothing}
-        pool={BUSY_POOL}
         sources={{ rows: SOURCES(2).rows.slice(0, 1), reading: false, withheld: true }}
-        workingOf={working(SOL)}
       />
     ),
   },
@@ -883,10 +862,7 @@ const STATES: ReadonlyArray<{
                   : { kind: "idle" },
           stranded: [REPOT.id],
         })}
-        onOpenMate={nothing}
-        pool={BUSY_POOL}
         sources={SOURCES(2)}
-        workingOf={working(SOL)}
       />
     ),
   },
@@ -899,10 +875,7 @@ const STATES: ReadonlyArray<{
           live: new Map(),
           role: "BASIC_USER",
         })}
-        onOpenMate={nothing}
-        pool={[]}
         sources={NO_SOURCES}
-        workingOf={working()}
       />
     ),
   },
@@ -913,10 +886,7 @@ const STATES: ReadonlyArray<{
       <Automation
         admin={ADMIN}
         board={board([SORT, IMAGES, GUIDES], "$6.44 of $50")}
-        onOpenMate={nothing}
-        pool={[SOL, PIM]}
         sources={SOURCES(0)}
-        workingOf={working()}
       />
     ),
   },
@@ -924,14 +894,7 @@ const STATES: ReadonlyArray<{
     id: "busy",
     title: "At work: one Mate working, one asking, two tasks queued",
     view: (
-      <Automation
-        admin={ADMIN}
-        board={board(BUSY_TASKS, "$7.94 of $50")}
-        onOpenMate={nothing}
-        pool={BUSY_POOL}
-        sources={SOURCES(1)}
-        workingOf={working(SOL)}
-      />
+      <Automation admin={ADMIN} board={board(BUSY_TASKS, "$7.94 of $50")} sources={SOURCES(1)} />
     ),
   },
   {
@@ -941,10 +904,7 @@ const STATES: ReadonlyArray<{
       <Automation
         admin={ADMIN}
         board={board([SORT, CATALOGUE, PRICE, RENAME, GUIDES], "$9.74 of $50")}
-        onOpenMate={nothing}
-        pool={[SOL, PIM]}
         sources={SOURCES(0)}
-        workingOf={working()}
       />
     ),
   },
@@ -955,39 +915,20 @@ const STATES: ReadonlyArray<{
       <Automation
         admin={ADMIN}
         board={board([SEARCH, ...FOURTEEN], "$21.40 of $50")}
-        onOpenMate={nothing}
-        pool={[SOL, PIM, WREN, on(BO, SEARCH.title)]}
         sources={SOURCES(0)}
-        workingOf={working(BO)}
       />
     ),
   },
   {
     id: "first",
-    title: "First run: one Mate, no source yet",
-    view: (
-      <Automation
-        admin={ADMIN}
-        board={board([], "$0.00 of $50")}
-        onOpenMate={nothing}
-        pool={[PIM]}
-        sources={NO_SOURCES}
-        workingOf={working()}
-      />
-    ),
+    title: "First run: no tasks or sources yet",
+    view: <Automation admin={ADMIN} board={board([], "$0.00 of $50")} sources={NO_SOURCES} />,
   },
   {
     id: "sources",
     title: "Several sources: seven, one not connected",
     view: (
-      <Automation
-        admin={ADMIN}
-        board={board([SORT, IMAGES], "$6.44 of $50")}
-        onOpenMate={nothing}
-        pool={[SOL, PIM]}
-        sources={SEVEN}
-        workingOf={working()}
-      />
+      <Automation admin={ADMIN} board={board([SORT, IMAGES], "$6.44 of $50")} sources={SEVEN} />
     ),
   },
   {
@@ -999,10 +940,7 @@ const STATES: ReadonlyArray<{
         board={board(BUSY_TASKS, "$7.94 of $50", {
           pressOf: (id) => (id === DATES.id ? { kind: "asking" } : { kind: "idle" }),
         })}
-        onOpenMate={nothing}
-        pool={BUSY_POOL}
         sources={SOURCES(1)}
-        workingOf={working(SOL)}
       />
     ),
   },
@@ -1022,27 +960,7 @@ const STATES: ReadonlyArray<{
                 : { kind: "idle" },
           },
         )}
-        onOpenMate={nothing}
-        pool={BUSY_POOL}
         sources={SOURCES(1)}
-        workingOf={working()}
-      />
-    ),
-  },
-  {
-    id: "held",
-    title: "A Mate held by its change: HQ gives Wren no task until it is merged or closed",
-    view: (
-      <Automation
-        admin={ADMIN}
-        board={board([PRICE, SORT, GUIDES], "$6.71 of $50", {
-          live: new Map([["40", { id: "40", title: PRICE.title, url: null, done: true as const }]]),
-          held: (projectId) => projectId === WREN.projectId,
-        })}
-        onOpenMate={nothing}
-        pool={[SOL, { ...WREN, automation: { task: { title: PRICE.title, done: true } } }]}
-        sources={SOURCES(0)}
-        workingOf={working()}
       />
     ),
   },
@@ -1059,10 +977,7 @@ const STATES: ReadonlyArray<{
             predicted: { queued: 2, progress: 1, waiting: 1, review: 0, done: 3 },
           },
         }}
-        onOpenMate={nothing}
-        pool={BUSY_POOL}
         sources={SOURCES(1)}
-        workingOf={working(SOL)}
       />
     ),
   },
@@ -1079,51 +994,24 @@ const STATES: ReadonlyArray<{
             words: "Couldn’t read its tasks: HQ is not answering right now.",
           },
         }}
-        onOpenMate={nothing}
-        pool={[SOL, PIM]}
         sources={SOURCES(0)}
-        workingOf={working()}
       />
     ),
   },
   {
     id: "empty",
     title: "Nothing set up yet",
-    view: (
-      <Automation
-        admin={ADMIN}
-        onOpenMate={nothing}
-        pool={[]}
-        sources={NO_SOURCES}
-        workingOf={working()}
-      />
-    ),
+    view: <Automation admin={ADMIN} sources={NO_SOURCES} />,
   },
   {
     id: "disconnected",
     title: "Slack not connected, a source's read failed",
-    view: (
-      <Automation
-        admin={ADMIN}
-        onOpenMate={nothing}
-        pool={[WREN, BO]}
-        sources={DISCONNECTED}
-        workingOf={working()}
-      />
-    ),
+    view: <Automation admin={ADMIN} sources={DISCONNECTED} />,
   },
   {
     id: "sources-reading",
     title: "Its sources still read",
-    view: (
-      <Automation
-        admin={ADMIN}
-        onOpenMate={nothing}
-        pool={[SOL]}
-        sources={{ rows: [], reading: true, withheld: false }}
-        workingOf={working()}
-      />
-    ),
+    view: <Automation admin={ADMIN} sources={{ rows: [], reading: true, withheld: false }} />,
   },
   {
     id: "member",
@@ -1134,10 +1022,7 @@ const STATES: ReadonlyArray<{
           role: "BASIC_USER",
           mates: MATES.filter((mate) => mate.ownerUserId !== ME),
         })}
-        onOpenMate={nothing}
-        pool={BUSY_POOL}
         sources={{ rows: SOURCES(1).rows.slice(0, 1), reading: false, withheld: true }}
-        workingOf={working(SOL)}
       />
     ),
   },
@@ -1183,13 +1068,11 @@ function LiveBoardPage() {
     <BoardPageAt
       admin={ADMIN}
       open={null}
-      pool={BUSY_POOL}
       view={board(
         BOARD_TASKS.map((each) => (each.id === GIFT_WRAP.id ? moved : each)),
         "$9.12 of $50",
         { live: BOARD_LIVE },
       )}
-      workingOf={working(SOL)}
     />
   );
 }
@@ -1222,9 +1105,7 @@ const PAGE_STATES: ReadonlyArray<{
       <BoardPageAt
         admin={ADMIN}
         open={open}
-        pool={BUSY_POOL}
         view={board(BOARD_TASKS, "$9.12 of $50", { live: BOARD_LIVE })}
-        workingOf={working(SOL)}
       />
     ),
   })),
@@ -1236,9 +1117,7 @@ const PAGE_STATES: ReadonlyArray<{
       <BoardPageAt
         admin={ADMIN}
         open={REPOT.id}
-        pool={BUSY_POOL}
         view={board(BOARD_TASKS, "$9.12 of $50", { live: BOARD_LIVE, queued: [REPOT.id] })}
-        workingOf={working(SOL)}
       />
     ),
   },
@@ -1249,9 +1128,7 @@ const PAGE_STATES: ReadonlyArray<{
       <BoardPageAt
         admin={ADMIN}
         open={PICKUP.id}
-        pool={[on(SOL, PICKUP.title, true), PIM]}
         view={board(DIRECT_TASKS, "$4.20 of $50", { live: DIRECT_LIVE })}
-        workingOf={working()}
       />
     ),
   },
@@ -1268,9 +1145,7 @@ const PAGE_STATES: ReadonlyArray<{
       <BoardPageAt
         admin={ADMIN}
         open={open}
-        pool={[on(SOL, CARDS.title), PIM, BO]}
         view={board(NEEDS_TASKS, "$9.12 of $50", { live: new Map() })}
-        workingOf={working(SOL)}
       />
     ),
   })),
@@ -1286,12 +1161,10 @@ const PAGE_STATES: ReadonlyArray<{
       <BoardPageAt
         admin={ADMIN}
         open={DATES.id}
-        pool={BUSY_POOL}
         view={board(BOARD_TASKS, "$9.12 of $50", {
           live: BOARD_LIVE,
           pressOf: (id) => (id === DATES.id ? { kind: "asking" } : { kind: "idle" }),
         })}
-        workingOf={working(SOL)}
       />
     ),
   },
@@ -1301,13 +1174,11 @@ const PAGE_STATES: ReadonlyArray<{
     view: (
       <BoardPageAt
         open={GIFT_WRAP.id}
-        pool={BUSY_POOL}
         view={board(BOARD_TASKS, "$9.12 of $50", {
           live: BOARD_LIVE,
           role: "BASIC_USER",
           mates: MATES.filter((mate) => mate.projectId !== "p-quill"),
         })}
-        workingOf={working(SOL)}
       />
     ),
   },
@@ -1471,12 +1342,14 @@ function DialogFor({ kind }: { readonly kind: SourceKind }) {
  * The whole Board as its page's list draws it: New task at rest leads it, unless a state draws its
  * own.
  */
-function Automation(props: Omit<Parameters<typeof ProjectAutomationView>[0], "mode">) {
+type AutomationProps = Parameters<typeof ProjectAutomationView>[0];
+
+function Automation(props: Omit<Extract<AutomationProps, { mode: "page" }>, "mode">) {
   return <ProjectAutomationView mode="page" newTask={<NewTask state="rest" />} {...props} />;
 }
 
 /** The project page's short Board: New task, the pool, what needs the reader, the way to the Board. */
-function ProjectBoard(props: Omit<Parameters<typeof ProjectAutomationView>[0], "mode">) {
+function ProjectBoard(props: Omit<Extract<AutomationProps, { mode: "compact" }>, "mode">) {
   return (
     <ProjectAutomationView
       boardHref="#board"
@@ -1496,14 +1369,10 @@ function ProjectBoard(props: Omit<Parameters<typeof ProjectAutomationView>[0], "
 function BoardPageAt({
   view,
   open,
-  pool,
-  workingOf,
   admin,
 }: {
   readonly view: BoardView;
   readonly open: string | null;
-  readonly pool: ReadonlyArray<PoolMate>;
-  readonly workingOf: (projectId: string) => boolean;
   readonly admin?: AutomationControls | undefined;
 }) {
   const [selected, setSelected] = useState(open);
@@ -1514,16 +1383,7 @@ function BoardPageAt({
       <Page width="full">
         <BoardPageView
           board={board}
-          list={
-            <Automation
-              admin={admin}
-              board={board}
-              onOpenMate={nothing}
-              pool={pool}
-              sources={SOURCES(2)}
-              workingOf={workingOf}
-            />
-          }
+          list={<Automation admin={admin} board={board} sources={SOURCES(2)} />}
           onClose={() => {
             setSelected(null);
           }}

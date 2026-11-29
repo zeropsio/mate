@@ -64,7 +64,7 @@ it("MN212: A combination counts as one draft in the strip and pill even when HQ 
 });
 
 // witness: apps/web/src/components/zerops/SidebarProjectReview.logic.ts | return waiting.count || undefined; → return new Set(waiting.rows.map(({ pull }) => pull.mateProjectId)).size || undefined;
-it("MN214: The application's menu count equals the overview's Waiting on you for the same reader across Mates", () => {
+it("MN214: The application's menu count equals the Board's For you count for the same reader across Mates", () => {
   const { author, conflictAuthor, colleague } = overviewStandingLiterals.readers;
   const cases = [
     { userId: "dana", answers: author, expected: 1 },
@@ -75,7 +75,8 @@ it("MN214: The application's menu count equals the overview's Waiting on you for
   for (const { userId, answers, expected } of cases) {
     const { waiting } = overviewSections({
       changes: answers.map((answer) => flowChange(answer, "https://hq.example")),
-      mates: overviewStandingLiterals.mates,
+      mateOf: (projectId) =>
+        overviewStandingLiterals.mates.find((mate) => mate.projectId === projectId),
       reader: { ...reader, userId },
     });
     expect(waiting.rows).toHaveLength(expected);

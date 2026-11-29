@@ -25,7 +25,10 @@ const read = (
   overviewSections({
     changeReadFailed: failed,
     changes: changes?.map((change) => flowChange(change, "https://hq.example")),
-    mates: mates.map((mate) => ({ ...mate, mine: mate.owner === userId })),
+    mateOf: (projectId) => {
+      const mate = mates.find((mate) => mate.projectId === projectId);
+      return mate === undefined ? undefined : { name: mate.name, mine: mate.owner === userId };
+    },
     workReports,
     reader: { userId, person: () => undefined, clock: (at) => at },
   });
@@ -51,7 +54,7 @@ it("MN200: The same open changes have one waiting or stuck bead per reader", () 
 });
 
 // witness: apps/web/src/components/zerops/projectAutomation/boardChanges.logic.ts | } else if (accepted) { → } if (accepted) {
-it("MN201: Each item asking this reader appears once and contributes one Waiting on you row", () => {
+it("MN201: Each item asking this reader appears once and contributes one For you row", () => {
   for (const { id, changes, waiting: expected } of readers) {
     const { waiting, inReview } = read(changes, id);
     expect(waiting.count).toBe(expected.length);
@@ -76,20 +79,6 @@ it("MN202: An unread or failed HQ read cannot announce an empty changes track", 
   expect(read([change]).track).toBeUndefined();
   expect(read([], "dana", true).track).toBeUndefined();
   expect(read([]).track).toMatchObject({ open: 0, waits: 0, stuck: 0, drafts: 0, beads: [] });
-});
-
-// witness: apps/web/src/components/zerops/projectAutomation/boardChanges.logic.ts | const mates = input.mates?.map((mate) => { → const mates = input.mates?.filter((mate) => activeByMate.has(mate.projectId)).map((mate) => {
-it("MN203: Two Mates with the same owner and two drafts on one Mate still give six Mate cards", () => {
-  const { mates } = read(literals.drafts);
-  expect(mates?.count).toBe(6);
-  expect(mates?.rows.map(({ mate }) => mate.projectId)).toEqual(
-    literals.mates.map(({ projectId }) => projectId),
-  );
-  expect(mates?.rows.filter(({ mate }) => mate.owner === "ari")).toHaveLength(2);
-  expect(mates?.rows.find(({ mate }) => mate.projectId === "wren")).toMatchObject({
-    quiet: true,
-    standing: undefined,
-  });
 });
 
 // witness: apps/web/src/components/zerops/projectAutomation/boardChanges.logic.ts | if (draft !== null) { → if (draft !== null && accepted) {
@@ -161,7 +150,7 @@ it("MN206: Review is the press on the requested merger's waiting row and the oth
 });
 
 // witness: apps/web/src/components/zerops/projectAutomation/boardChanges.logic.ts | const inReview = [...open, ...drafts] → const inReview = [...drafts, ...open]
-it("MN207: Not on main yet lists open changes newest first followed by visible Drafts", () => {
+it("MN207: In review lists open changes newest first followed by visible Drafts", () => {
   const { inReview } = read(literals.legend);
   expect(inReview.count).toBe(3);
   expect(numbers(inReview.rows)).toEqual([24, 23, 27]);
@@ -227,13 +216,9 @@ it("MN211: A shared Draft is counted for each reader and offers View to a collea
     [25, null],
     [26, "View"],
   ]);
-  expect(colleague.mates?.rows.find(({ mate }) => mate.projectId === "wren")).toMatchObject({
-    quiet: false,
-    standing: { key: "ready", count: 1 },
-  });
 });
 
-// witness: apps/web/src/components/zerops/projectAutomation/boardChanges.logic.ts | matesById.get(projectId)?.mine === true → matesById.has(projectId)
+// witness: apps/web/src/components/zerops/projectAutomation/boardChanges.logic.ts | input.mateOf?.(projectId)?.mine === true → input.mateOf?.(projectId) !== undefined
 it("MN218: The Board counts Draft rows for every reader and separately counts work without a Draft for its Mate's owner", () => {
   const workReports = { wren: { work: mateWorkLiterals.list, linked: true } };
   const cases = [

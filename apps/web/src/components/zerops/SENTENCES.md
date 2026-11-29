@@ -184,20 +184,19 @@ next: MN223
 - MN198 — Accepting a new version moves the Preview and leaves the Running version row.
 - MN199 — A retained Draft pane opens its Accepted version for review and drops the old frame when the Draft ends.
 - MN200 — The same open changes have one waiting or stuck bead per reader
-- MN201 — Each item asking this reader appears once and contributes one Waiting on you row
+- MN201 — Each item asking this reader appears once and contributes one For you row
 - MN202 — An unread or failed HQ read cannot announce an empty changes track
-- MN203 — Two Mates with the same owner and two drafts on one Mate still give six Mate cards
 - MN204 — An admitted Draft draws a dashed bead and a waiting ring is specific to the addressee
 - MN205 — A task whose change has a lane row keeps its deep link and does not add a review row
 - MN206 — Review is the press on the requested merger's waiting row and the other change opens from the open section
-- MN207 — Not on main yet lists open changes newest first followed by visible Drafts
+- MN207 — In review lists open changes newest first followed by visible Drafts
 - MN208 — An accepted change with a newer draft has separate beads and a single waiting row
 - MN209 — A Rebuild keeps its accepted change in open while HQ withholds its standing
 - MN210 — Failed GitHub checks and failed Rebuilds draw stuck beads for the reader they do not ask
 - MN211 — A shared Draft is counted for each reader and offers View to a colleague with no HQ presses
 - MN212 — A combination counts as one draft in the strip and pill even when HQ lists all four held drafts; breaks: the strip counts five drafts for one review
 - MN213 — The Preview's version names its change's base and the accepted work excluded from it; breaks: the Sites row hides a change the Preview leaves out
-- MN214 — The application's menu count equals the overview's Waiting on you for the same reader across Mates
+- MN214 — The application's menu count equals the Board's For you count for the same reader across Mates
 - MN215 — An open Draft takes the same Mate line for a colleague without asking them
 - MN217 — A work build draws progress while active and yields to the Preview place after it fails; breaks: a failed work build still appears on the Preview row
 - MN218 — The Board counts Draft rows for every reader and separately counts work without a Draft for its Mate's owner

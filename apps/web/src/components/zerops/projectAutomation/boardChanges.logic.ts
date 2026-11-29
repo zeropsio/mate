@@ -2,13 +2,12 @@ import {
   flowStandingLine,
   mateWorkLine,
   mateWorkRows,
-  mostUrgentStanding,
   type ChangeStandingLine,
   type FlowPullRequest,
   type StandingReader,
 } from "@t3tools/client-runtime/zerops";
 
-import type { MateTintId } from "@t3tools/shared/brand";
+import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
 import type { HqMateWork } from "@t3tools/shared/hqStream";
 
 import { changeRowLine } from "../system/ChangeRow.logic";
@@ -37,11 +36,14 @@ interface BoardBead {
   readonly words: string | undefined;
 }
 
-interface BoardLineMate {
-  readonly projectId: string;
-  readonly name: string;
-  readonly mine?: boolean | undefined;
-}
+export type BoardChangeMateOf = (projectId: string) =>
+  | {
+      readonly name: string;
+      readonly tint?: MateTintId | undefined;
+      readonly shape?: MateShapeId | undefined;
+      readonly mine?: boolean | undefined;
+    }
+  | undefined;
 
 const beadOrder = { draft: 0, solid: 1, stuck: 2, waits: 3 } satisfies Record<BeadKind, number>;
 
@@ -57,20 +59,19 @@ function isStuck(pull: FlowPullRequest) {
 }
 
 /** What HQ's change page puts before main on this reader's Board. */
-export function overviewSections<Mate extends BoardLineMate>(input: {
+export function overviewSections(input: {
   readonly changes: ReadonlyArray<FlowPullRequest> | undefined;
-  readonly mates: ReadonlyArray<Mate> | undefined;
+  readonly mateOf?: BoardChangeMateOf;
   readonly reader: Omit<StandingReader, "mateName">;
   readonly changeReadFailed?: boolean;
   readonly workReports?:
     | Readonly<Record<string, { readonly work: HqMateWork; readonly linked: boolean }>>
     | undefined;
 }) {
-  const matesById = new Map(input.mates?.map((mate) => [mate.projectId, mate]));
   const read = (input.changes ?? []).flatMap((pull) => {
     const reader = {
       ...input.reader,
-      mateName: matesById.get(pull.mateProjectId)?.name ?? "Its Mate",
+      mateName: input.mateOf?.(pull.mateProjectId)?.name ?? "Its Mate",
     };
     const line = flowStandingLine(pull, reader);
     return line === undefined || pull.standing === undefined
@@ -82,8 +83,6 @@ export function overviewSections<Mate extends BoardLineMate>(input: {
   const open: BoardChangeRow[] = [];
   const drafts: BoardChangeRow[] = [];
   const beads: BoardBead[] = [];
-  const activeByMate = new Map<string, FlowPullRequest[]>();
-  const quietMates = new Set<string>();
   let openCount = 0;
   let waitsCount = 0;
   let stuckCount = 0;
@@ -111,16 +110,11 @@ export function overviewSections<Mate extends BoardLineMate>(input: {
       const row: BoardChangeRow = { pull, words, press };
       if (asks) {
         waiting.push(row);
-        quietMates.add(pull.mateProjectId);
       } else if (accepted) {
         open.push(row);
       } else {
         drafts.push(row);
       }
-
-      const active = activeByMate.get(pull.mateProjectId);
-      if (active === undefined) activeByMate.set(pull.mateProjectId, [pull]);
-      else active.push(pull);
 
       if (accepted) {
         const kind = asks ? "waits" : isStuck(pull) ? "stuck" : "solid";
@@ -142,18 +136,10 @@ export function overviewSections<Mate extends BoardLineMate>(input: {
   }
 
   const inReview = [...open, ...drafts];
-  const mates = input.mates?.map((mate) => {
-    const quiet = quietMates.has(mate.projectId);
-    return {
-      mate,
-      quiet,
-      standing: mostUrgentStanding(activeByMate.get(mate.projectId) ?? [], quiet),
-    };
-  });
   const trackKnown = complete && (!input.changeReadFailed || beads.length > 0);
   const reports = trackKnown
     ? Object.entries(input.workReports ?? {}).filter(
-        ([projectId]) => matesById.get(projectId)?.mine === true,
+        ([projectId]) => input.mateOf?.(projectId)?.mine === true,
       )
     : [];
   const changesByMate =
@@ -185,23 +171,18 @@ export function overviewSections<Mate extends BoardLineMate>(input: {
         }
       : undefined,
     inReview: { count: inReview.length, rows: inReview },
-    mates: mates === undefined ? undefined : { count: mates.length, rows: mates },
   };
 }
 
-export type BoardChangeOverview<Mate extends BoardLineMate> = ReturnType<
-  typeof overviewSections<Mate>
->;
+export type BoardChangeOverview = ReturnType<typeof overviewSections>;
 
-type BoardWorkTrack = NonNullable<BoardChangeOverview<never>["track"]>;
+type BoardWorkTrack = NonNullable<BoardChangeOverview["track"]>;
 
 /** Places name the stations. The changes answer covers the track up to main. */
 export function boardChangesLine(
   track: BoardWorkTrack | undefined,
   delivery: { readonly stage: string | undefined } | undefined,
-  mateOf: (
-    projectId: string,
-  ) => { readonly name: string; readonly tint: MateTintId | undefined } | undefined,
+  mateOf: BoardChangeMateOf,
 ): ProjectLineView {
   const stations: LineStation[] = [
     { kind: "mates", name: "Mates' work", node: "solid" },
@@ -297,7 +278,7 @@ export function boardChangesLine(
 /** Review tasks whose change has a lane row remain linkable by task id. */
 export function boardTaskList(
   board: BoardView,
-  sections: Pick<BoardChangeOverview<never>, "waiting" | "inReview">,
+  sections: Pick<BoardChangeOverview, "waiting" | "inReview">,
 ): BoardView {
   if (board.read.state !== "known" || board.read.board.lanes.review.length === 0) return board;
   const keys = new Set(

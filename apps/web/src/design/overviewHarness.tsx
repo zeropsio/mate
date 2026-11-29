@@ -1453,7 +1453,11 @@ function harnessVault(place: PlaceVault) {
   );
 }
 
-const boardTints: ReadonlyArray<MateTintId> = ["sky", "rose", "olive", "amber", "violet", "slate"];
+const boardTints: Readonly<Record<string, MateTintId>> = {
+  wren: "sky",
+  finch: "rose",
+  lark: "olive",
+};
 const boardPeople = new Map([
   ["dana", "Dana"],
   ["ada", "Ada K."],
@@ -1510,22 +1514,18 @@ function BoardChangesFixture({
 }) {
   const { userId } = state;
   const person = (id: string) => boardPeople.get(id);
-  const mates = boardLiteral.mates.map((mate, index) => {
-    const mine = mate.owner === userId;
-    return {
-      ...mate,
-      mine,
-      owner: mine ? undefined : mate.owner,
-      tint: boardTints[index],
-      canOpen: true,
-    };
-  });
+  const mateOf = (projectId: string) => {
+    const mate = boardLiteral.mates.find((mate) => mate.projectId === projectId);
+    return mate === undefined
+      ? undefined
+      : { name: mate.name, mine: mate.owner === userId, tint: boardTints[projectId] };
+  };
   const sections = overviewSections({
     changeReadFailed: failed,
     changes: unread
       ? undefined
       : state.changes.map((change) => flowChange(change, "https://hq.example")),
-    mates,
+    mateOf,
     workReports: state.workReports,
     reader: { userId, person, clock: (at) => at },
   });
@@ -1543,11 +1543,10 @@ function BoardChangesFixture({
           line: boardChangesLine(
             sections.track,
             state.stage === undefined ? undefined : { stage: state.stage },
-            (projectId) => mates.find((mate) => mate.projectId === projectId),
+            mateOf,
           ),
-          person,
+          mateOf,
           onOpenChange: boardNoop,
-          onOpenMate: boardNoop,
         }}
         list={null}
         onClose={boardNoop}

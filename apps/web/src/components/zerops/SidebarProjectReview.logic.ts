@@ -24,7 +24,6 @@ import { overviewSections } from "./projectAutomation/boardChanges.logic";
 export function applicationWaitingCount(changes: ReadonlyArray<HqNavigationChange> | undefined) {
   const { waiting } = overviewSections({
     changes: changes?.map((change) => flowNavigationChange(change)),
-    mates: undefined,
     reader: { person: () => undefined, clock: (at) => at },
   });
   return waiting.count || undefined;

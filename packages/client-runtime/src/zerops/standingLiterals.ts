@@ -1167,9 +1167,6 @@ export const overviewStandingLiterals = {
     { projectId: "wren", name: "Wren", owner: "dana" },
     { projectId: "finch", name: "Finch", owner: "ari" },
     { projectId: "lark", name: "Lark", owner: "sam" },
-    { projectId: "robin", name: "Robin", owner: "ada" },
-    { projectId: "pip", name: "Pip", owner: "lee" },
-    { projectId: "sora", name: "Sora", owner: "ari" },
   ],
   readers: {
     author: [colours, layout, ...settled],

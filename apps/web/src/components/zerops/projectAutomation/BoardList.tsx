@@ -479,15 +479,14 @@ function ReadFailed({ board, words }: { readonly board: BoardView; readonly word
   );
 }
 
-/** A Board with no task: the New task above it is theirs, and who takes it. */
-function NoTasks({ waitsFor }: { readonly waitsFor: ReadonlyArray<string> | undefined }) {
-  if (waitsFor === undefined) return null;
+/** The project page can also name who takes the first task. */
+function NoTasks({ waitsFor }: { readonly waitsFor?: ReadonlyArray<string> }) {
+  const taker =
+    waitsFor?.length === 1 ? (waitsFor[0] ?? "its automated Mate") : "an automated Mate";
   return (
     <Text className="m-0 px-2.5 pt-2 pb-1.5" render={<p />} variant="description">
-      No tasks yet. Put one on the Board above, and{" "}
-      {waitsFor.length === 1
-        ? `${waitsFor[0] ?? "its automated Mate"} takes it.`
-        : "an automated Mate takes it."}
+      No tasks yet.
+      {waitsFor === undefined ? null : ` Put one on the Board above, and ${taker} takes it.`}
     </Text>
   );
 }
@@ -537,14 +536,7 @@ export function LaneHeading({
  * lanes, Enter or Space opens the row it stands on (`activeTask`). Done shows its latest few until the rest are asked for, in place. While the
  * Board reads, each lane holds the rows navigation says will land.
  */
-export function BoardLanes({
-  board,
-  waitsFor,
-}: {
-  readonly board: BoardView;
-  /** The pool's Mates by name: an empty Board says who takes a new task. */
-  readonly waitsFor: ReadonlyArray<string> | undefined;
-}) {
+export function BoardLanes({ board }: { readonly board: BoardView }) {
   const { read } = board;
   const [all, setAll] = useState(false);
   // The row the keyboard stands on: the task picked, else the one focused last, else the first.
@@ -645,7 +637,7 @@ export function BoardLanes({
     );
   }
   const { lanes } = read.board;
-  if (LANES.every((lane) => lanes[lane.id].length === 0)) return <NoTasks waitsFor={waitsFor} />;
+  if (LANES.every((lane) => lanes[lane.id].length === 0)) return <NoTasks />;
   return (
     <div
       aria-label="Tasks"
@@ -748,7 +740,9 @@ export function CompactBoard({
           <Placeholders count={compactPredicted(read.predicted)} />
         )
       ) : shown?.quiet === "no-tasks" ? (
-        <NoTasks waitsFor={waitsFor} />
+        waitsFor === undefined ? null : (
+          <NoTasks waitsFor={waitsFor} />
+        )
       ) : shown?.quiet === "nothing-waits" ? (
         // Tasks on the Board, none of them the reader's to act on: said once, quietly.
         <Text className="m-0 px-2.5 pt-1.5 pb-2" render={<p />} variant="description">

@@ -32,12 +32,7 @@ import { Sheet, SheetPopup } from "../../ui/sheet";
 import { ZeropsHostedFrame } from "../landing/ZeropsHostedFrame";
 import { PageTrail, usePageTrail } from "../system";
 import { useGroupName } from "../ZeropsGroupDetail";
-import {
-  BoardChangeLane,
-  BoardChangeStrip,
-  BoardMates,
-  type BoardChangesView,
-} from "./BoardChanges";
+import { BoardChangeLane, BoardChangeStrip, type BoardChangesView } from "./BoardChanges";
 import { boardChangesLine, boardTaskList, overviewSections } from "./boardChanges.logic";
 import type { BoardView } from "./boardView";
 import { BoardAutomation, useAppBoard } from "./ProjectAutomation";
@@ -73,7 +68,7 @@ export function BoardPage({
   const trail = usePageTrail({ project: { groupId, name }, here: "Board" });
   const { flows } = useProjectFlows(useMemo(() => [groupId], [groupId]));
   const flow = flows.get(groupId);
-  const { board, pool, onOpenMate, addMate } = useAppBoard(groupId);
+  const { board, addMate } = useAppBoard(groupId);
   const view: BoardView = { ...board, selected: task, onPick: (id) => onTask(id) };
   const detail = useHqAppDetail(groupId);
   const workReports = useHqAppMateWork(groupId);
@@ -86,35 +81,34 @@ export function BoardPage({
     menuTreeAtom,
     (tree) => tree.groups.find(({ id }) => id === groupId)?.members,
   );
-  const mates = useMemo(
-    () =>
+  const mateOf = useMemo(() => {
+    const mates = new Map(
       members?.flatMap((member) => {
         if (member.kind !== "mate" || member.projectId === null || member.placement?.mate == null)
           return [];
         const face = board.faceOf?.(member.projectId);
         return [
-          {
-            projectId: member.projectId,
-            name: member.placement.name ?? face?.name ?? "Mate",
-            tint: face?.tint,
-            shape: face?.shape,
-            mine: member.placement.person?.mine,
-            owner: member.placement.person?.mine
-              ? undefined
-              : (member.placement.person?.ownerUserId ?? undefined),
-            canOpen: member.visibility === "open",
-          },
+          [
+            member.projectId,
+            {
+              name: member.placement.name ?? face?.name ?? "Mate",
+              tint: face?.tint,
+              shape: face?.shape,
+              mine: member.placement.person?.mine,
+            },
+          ] as const,
         ];
       }),
-    [board.faceOf, members],
-  );
+    );
+    return (projectId: string) => mates.get(projectId);
+  }, [board.faceOf, members]);
   const failure = flow?.changesFailure ?? detail.failure?.message;
   const sections = useMemo(
     () =>
       overviewSections({
         changeReadFailed: failure !== undefined,
         changes: detail.changes?.map((change) => flowChange(change, address)),
-        mates,
+        mateOf,
         workReports,
         reader: {
           userId: user?.id,
@@ -122,7 +116,7 @@ export function BoardPage({
           clock: (at) => formatShortTimestamp(at, timestampFormat),
         },
       }),
-    [address, detail.changes, failure, mates, person, timestampFormat, user?.id, workReports],
+    [address, detail.changes, failure, mateOf, person, timestampFormat, user?.id, workReports],
   );
   const production = flow?.environments.find(({ tier }) => tier === "production");
   const stage =
@@ -133,13 +127,12 @@ export function BoardPage({
     line: boardChangesLine(
       sections.track,
       production === undefined ? undefined : { stage: stage?.name },
-      (projectId) => mates?.find((mate) => mate.projectId === projectId),
+      mateOf,
     ),
     failure,
-    person,
+    mateOf,
     onOpenChange: ({ repository, number }, from) =>
       openReview({ kind: "change", groupId, repository, number }, { from }),
-    onOpenMate,
   };
   return (
     <ZeropsHostedFrame bar={false} width="full">
@@ -152,8 +145,6 @@ export function BoardPage({
             board={boardTaskList(view, sections)}
             groupId={groupId}
             name={name}
-            onOpenMate={onOpenMate}
-            pool={pool}
             repos={flow?.codeRepos ?? flow?.repos}
           />
         }
@@ -261,7 +252,6 @@ export function BoardPageView({
               </>
             )}
             {list === null ? null : <Card>{list}</Card>}
-            {changes === undefined ? null : <BoardMates changes={changes} />}
           </div>
           {split ? (
             // A pane beside the list, held in view as the list scrolls under the page's top.
