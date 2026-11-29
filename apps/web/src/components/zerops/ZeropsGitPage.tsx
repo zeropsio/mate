@@ -29,7 +29,7 @@ import ProjectCard, {
   type GitGroup,
   type GitLinks,
 } from "./GitProjectCard";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { Button } from "../ui/button";
 import { Card } from "../ui/card";
 import { Loading } from "../ui/loading";
@@ -108,6 +108,43 @@ type OverviewProps = {
   readonly onOpenRepository?: ((appId: string, repo: string, view?: "changes") => void) | undefined;
 };
 
+function GitOverviewFilter({
+  filter,
+  onSearchChange,
+}: Pick<OverviewProps, "onSearchChange"> & { readonly filter: string }) {
+  const [text, setText] = useState(filter);
+  const [previousFilter, setPreviousFilter] = useState(filter);
+  if (filter !== previousFilter) {
+    setPreviousFilter(filter);
+    setText(filter);
+  }
+
+  return (
+    <InputGroup className="w-72">
+      <InputGroupAddon>
+        <SearchIcon aria-hidden />
+      </InputGroupAddon>
+      <InputGroupInput
+        type="search"
+        size="sm"
+        aria-label="Find a project or repository"
+        placeholder="Find a project or repository"
+        value={text}
+        onChange={(event) => {
+          const nextFilter = event.currentTarget.value;
+          // Preserve the browser's edit while the route applies the search.
+          setText(nextFilter);
+          onSearchChange(
+            ({ filter: _filter, ...current }) =>
+              nextFilter === "" ? current : { ...current, filter: nextFilter },
+            true,
+          );
+        }}
+      />
+    </InputGroup>
+  );
+}
+
 function ZeropsGitOverview(props: OverviewProps) {
   const { state, search, onSearchChange, standingOf, questions = [] } = props;
   const { tab, filter, needle, overview, shown, failure, reading, empty, showingLastReadList } =
@@ -165,26 +202,7 @@ function ZeropsGitOverview(props: OverviewProps) {
             state.kind === "unread" ||
             state.kind === "refused" ||
             empty === "organization" ? undefined : (
-              <InputGroup className="w-72">
-                <InputGroupAddon>
-                  <SearchIcon aria-hidden />
-                </InputGroupAddon>
-                <InputGroupInput
-                  type="search"
-                  size="sm"
-                  aria-label="Find a project or repository"
-                  placeholder="Find a project or repository"
-                  value={filter}
-                  onChange={(event) => {
-                    const filter = event.currentTarget.value;
-                    onSearchChange(
-                      ({ filter: _filter, ...current }) =>
-                        filter === "" ? current : { ...current, filter },
-                      true,
-                    );
-                  }}
-                />
-              </InputGroup>
+              <GitOverviewFilter filter={filter} onSearchChange={onSearchChange} />
             )
           }
         />
