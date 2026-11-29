@@ -20,7 +20,7 @@ import type { ChangeReviewLook, DraftDisposition } from "@t3tools/client-runtime
 import { classicCopyRead } from "@t3tools/client-runtime/zerops/serviceMap";
 import type { ChangeLink, ChangeMetadataResponse } from "@t3tools/shared/hqChanges";
 import { Atom } from "effect/reactivity";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { useAccountDataOptional, useDetailDemand, useProjection } from "~/zerops/ZeropsAccountData";
 import { useMatesLeases } from "~/zerops/useMatesLeases";
 import { useHqAppDetail, useHqAppReleases } from "~/zerops/useHqAppDetail";
@@ -34,15 +34,12 @@ import { useZeropsCandidates, useZeropsDetailCandidates } from "~/zerops/useZero
 
 const UNREAD_CHANGE = Atom.make<HqChangeMetadata>({ kind: "reading" });
 
-/** The metadata read owns the body. The app's live change events invalidate that read. */
+/** The held metadata read follows the change while the sheet is open. */
 export function useChangeReviewRead(link: ChangeLink, version?: number, versionsAfter?: string) {
   const account = useAccountDataOptional();
   const app = useHqAppDetail(link.appId);
   const mateRecipe = app.recipes.mate;
   const mateTier = mateRecipe?.state === "present" ? mateRecipe.importYaml : undefined;
-  const live = app.changes?.find(
-    (change) => change.repo === link.repo && change.number === link.number,
-  );
   const owner = changeReadOwner({
     link,
     ...(version === undefined ? {} : { snapshot: { version } }),
@@ -59,45 +56,6 @@ export function useChangeReviewRead(link: ChangeLink, version?: number, versions
     () => retryDetail?.({ family: "hqChangeMetadata", ownerId: owner }),
     [owner, retryDetail],
   );
-  const generation = read.kind === "read" ? read.generation : undefined;
-  const [previous, setPrevious] = useState({
-    live,
-    owner,
-    revokedAt: undefined as number | undefined,
-  });
-  const lostDraft =
-    previous.owner === owner &&
-    previous.live?.revision !== undefined &&
-    live?.revision === undefined &&
-    app.changes !== undefined;
-  const revokedAt =
-    previous.owner !== owner ? undefined : lostDraft ? generation : previous.revokedAt;
-  if (previous.owner !== owner || previous.live !== live) setPrevious({ live, owner, revokedAt });
-  const observed = useRef({ live, owner });
-  useEffect(() => {
-    const last = observed.current;
-    observed.current = { live, owner };
-    if (
-      last.owner === owner &&
-      last.live !== live &&
-      (last.live !== undefined || generation !== undefined)
-    )
-      readAgain();
-  }, [generation, live, owner, readAgain]);
-  if (
-    read.kind === "read" &&
-    version === undefined &&
-    read.detail.change.revision !== undefined &&
-    revokedAt !== undefined &&
-    (read.generation <= revokedAt || read.refreshing || read.unavailable)
-  ) {
-    return {
-      read: read.unavailable ? ({ kind: "gone" } as const) : ({ kind: "reading" } as const),
-      readAgain,
-      mateTier,
-      openChanges: app.openChanges,
-    };
-  }
   return { read, readAgain, mateTier, openChanges: app.openChanges };
 }
 
