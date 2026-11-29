@@ -183,3 +183,4 @@ next: ZV227
 - ZV+12 — Your app shows the Accepted version HQ reports on that Preview part, with details for that exact version when held; breaks: a partial deploy labels a part with a newer version it never ran.
 - ZV+13 — A change brought over before the Preview is waiting for its author and quiet for other readers, while a failed build stays stuck; breaks: a change that never ran tells every reader that its build failed
 - ZV+18 — A Draft names the person who can Accept it or who stopped it for each reader; breaks: a colleague is told they stopped the author's Draft
+- ZV+18 — A successful draft open settles earlier open refusals for that branch and target in its turn; breaks: a ready draft is shown as failed
