@@ -62,6 +62,7 @@ import { HqProblem, HqRecipeValidation } from "./hqProblems.ts";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as SchemaTransformation from "effect/SchemaTransformation";
+import { ItemTaskSource } from "@t3tools/contracts";
 import { HqPullRequest } from "./hqGithub.ts";
 import { HqDirectGitTarget, HqGitBranch, HqTargetTimestamp } from "./hqEnvironment.ts";
 
@@ -478,6 +479,9 @@ export type HqPreview = typeof HqPreview.Type;
 const HqChangeRecord = Schema.Struct({
   ...HqChangeLifecycleFields,
   authorUserId: Schema.optionalKey(Schema.NullOr(Schema.String)),
+  task: Schema.optionalKey(
+    Schema.Struct({ id: Schema.String, title: Schema.String, source: ItemTaskSource }),
+  ),
   acceptedVersion: Schema.optionalKey(HqAcceptedVersion),
   versions: Schema.optionalKey(Schema.Array(HqVersionSummary)),
   versionsNext: Schema.optionalKey(Schema.String),
@@ -865,6 +869,8 @@ export const OpenChangeRequest = Schema.Struct({
   branch: Schema.optionalKey(ChangeBranchName),
   /** Git's content hash of the candidate tree, before a change branch exists. */
   tree: Schema.optionalKey(Sha),
+  /** The task this Mate is working on or took. */
+  task: Schema.optionalKey(Schema.String),
 });
 const OpenChangeResponse = Schema.Union([
   Schema.Struct({ change: HqChange, created: Schema.Boolean }),
@@ -1109,19 +1115,17 @@ export const CommentBody = upTo(COMMENT_BODY_MAX).check(
   Schema.makeFilter((body: string) => (body.trim() === "" ? "Expected words" : undefined)),
 );
 
-/**
- * A comment on a change, by exactly one author: a person, or a Mate whose words on main's Gitea were
- * brought over by the one-time import (T13). Nothing writes a Mate's any more; a person comments
- * through HQ's API.
- */
+/** A comment on a change, from a person, a Mate or GitHub. */
 export const HqChangeComment = Schema.Struct({
   id: Schema.String,
-  /** The Zerops user who wrote it; none for a Mate's. */
+  /** The Zerops user who wrote it, when HQ names one. */
   authorUserId: Schema.NullOr(Schema.String),
   /** The Mate's project, for a Mate's. */
   authorMateProjectId: Schema.NullOr(Schema.String),
   body: CommentBody,
   createdAt: Instant,
+  /** HQ handed this comment to the named Mate at this time. */
+  told: Schema.optionalKey(Schema.Struct({ mateProjectId: Schema.String, at: Instant })),
 });
 export type HqChangeComment = typeof HqChangeComment.Type;
 

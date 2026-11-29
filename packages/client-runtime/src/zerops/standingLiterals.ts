@@ -8,6 +8,7 @@ import {
 import type {
   HqAcceptedChangeStanding,
   HqChange,
+  HqChangeComment,
   HqChangePress,
   HqDraftStanding,
   HqPreview,
@@ -795,6 +796,35 @@ const noticeAccepted = {
   versions: [noticeVersion],
 } satisfies HqChange;
 
+const pendingComment = {
+  id: "comment-1",
+  authorUserId: "sam",
+  authorMateProjectId: null,
+  body: "Could you increase the contrast of the secondary buttons?",
+  createdAt: "2026-01-15T08:12:00.000Z",
+} as const satisfies HqChangeComment;
+
+const toldComment = {
+  ...pendingComment,
+  told: { mateProjectId: "wren", at: "2026-01-15T08:13:00.000Z" },
+} as const satisfies HqChangeComment;
+
+const mateReply = {
+  id: "comment-2",
+  authorUserId: null,
+  authorMateProjectId: "wren",
+  body: "I increased the contrast in the draft.",
+  createdAt: "2026-01-15T08:14:00.000Z",
+} as const satisfies HqChangeComment;
+
+export const discussionLiterals = {
+  change: { ...noticeAccepted, mateProjectId: "wren", comments: 2 },
+  pendingComment,
+  toldComment,
+  mateReply,
+  comments: [toldComment, mateReply],
+} as const;
+
 const noticeMergedAt = "2026-01-15T08:20:00.000Z";
 const noticeMerged = {
   ...noticeAccepted,
@@ -1078,6 +1108,49 @@ const overviewAccepted = {
   acceptedVersion: overviewVersion("Layout"),
 };
 const newerWork = { ...colours, ...standingLiterals.newerWorkAuthor };
+
+const issueTask = {
+  id: "task-colours",
+  title: "Improve the contrast in the preview",
+  source: {
+    kind: "github-issue",
+    repo: "example/postcards",
+    number: 12,
+    url: "https://github.com/example/postcards/issues/12",
+    title: "Improve the contrast in the preview",
+    author: null,
+  },
+} as const satisfies NonNullable<HqChange["task"]>;
+
+const automatedMate = {
+  mateProjectId: "pax",
+  authorUserId: null,
+  task: issueTask,
+} as const;
+const automatedAccepted = { kind: "mergeable", notes: ["accepted by rule"] } as const;
+
+export const taskStandingLiterals = {
+  mergeableMerger: {
+    ...colours,
+    ...automatedMate,
+    ...change(automatedAccepted, reviewMergeAndDrop, true),
+  },
+  mergeableReader: {
+    ...colours,
+    ...automatedMate,
+    ...change(automatedAccepted, review, false),
+  },
+  ruleStopped: {
+    ...automatedMate,
+    ...draft({ kind: "rule-stopped" }, ["try-again", "accept", "drop"], true),
+  },
+  firstVersion: {
+    ...automatedMate,
+    ...draft({ kind: "ready", note: "first version" }, acceptAndDrop, true),
+  },
+  withoutTask: { ...colours, ...standingLiterals.mergeableWithRule },
+  taken: { ...colours, task: issueTask },
+} as const;
 
 /** The same application's HQ page as its readers see it, shared by the overview and its cases. */
 export const overviewStandingLiterals = {
