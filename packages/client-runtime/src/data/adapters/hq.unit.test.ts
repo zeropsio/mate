@@ -1,5 +1,6 @@
 import { assert, expect, it } from "@effect/vitest";
 import { ChangeMetadataResponse } from "@t3tools/shared/hqChanges";
+import { HqScopeDelivery } from "@t3tools/shared/hqStream";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
@@ -16,9 +17,9 @@ import {
   scopeReady,
 } from "../__fixtures__/hqProtocol2.ts";
 import { gitEnvironment, gitRemote, hqFixtureWire } from "../__fixtures__/hqWire.ts";
-import { recorded } from "../__fixtures__/recorded.ts";
+import { recorded, recordedValue } from "../__fixtures__/recorded.ts";
 import { settle } from "../__fixtures__/zeropsWire.ts";
-import { hqAppDetailScope } from "../families/hqAppDetail.ts";
+import { hqAppDetailFamily, hqAppDetailScope } from "../families/hqAppDetail.ts";
 import { changeReadOwner } from "../families/hqChangeRead.ts";
 import { hqMateScope } from "../families/hqMate.ts";
 import { hqAppsScope, placementsScope } from "../families/hqNavigation.ts";
@@ -56,6 +57,18 @@ const draftsOf = (store: ReturnType<typeof makeAccountStore>) => {
   const fact = readsOfState(store.state()).fact("hqAppDetail", "shop/changes");
   return fact.kind === "known" && fact.value.kind === "changes" ? fact.value.value : undefined;
 };
+
+// witness: packages/shared/src/hqChanges.ts | branchChanges: Schema.optionalKey(Schema.Record(Schema.String, RepoChangeRef)), →
+it("AD118: The recorded change stream frame decodes in full with its changes and repository links by branch and commit", () => {
+  const name = "mate-hq/change.stream";
+  const answer = recordedValue("WebSocket /api/structure/ws app-detail scope-values", name);
+  const frame = Schema.decodeUnknownSync(HqScopeDelivery)(answer);
+  const values = frame.values.map(({ key, value }) => {
+    const decoded = hqAppDetailFamily.hq?.decode(value, key);
+    return { key: decoded?.kind, value: decoded?.value };
+  });
+  expect({ ...frame, values }, name).toStrictEqual(answer);
+});
 
 // witness: packages/client-runtime/src/data/adapters/hq.ts | yield* Effect.logWarning("HQ sent an unreadable Mate entry", { projectId: id }); → return;
 it.effect(

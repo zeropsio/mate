@@ -1,4 +1,4 @@
-next: AD102
+next: AD119
 
 - AD95 — The first REST project roster uses the account's verified sign-in membership before the membership detail can answer; breaks: Shop is missing while the receiver opens.
 - AD1 — Every record of HQ's first navigation delivery, as HQ sends it, is held when it arrives: the organization, HQ's status, each placed project, the update policy and the persona templates; none is dropped
@@ -100,3 +100,20 @@ next: AD102
 - AD99 — An open change read follows a second Accept even when an earlier read is in flight; breaks: the review never shows version two or offers Merge
 - AD100 — One unreadable Mate entry leaves other placements readable, including a watcher, and leaves the affected project's other facts readable
 - AD101 — Where an application's merged tasks stand in production is asked of HQ for exactly the changes its tasks' read says merged, and asked again when another of its tasks merges; breaks: a task under way is asked about, or a task that just merged never learns where its change stands
+- AD102 — The author's recorded ready Draft decodes in full, including its readiness and reviewed revision
+- AD103 — A colleague's recorded ready Draft decodes in full and gains no presses
+- AD104 — The recorded accepting Draft decodes in full, including why it is still accepting
+- AD105 — The recorded failed Draft decodes in full, including its failed standing and build
+- AD106 — The recorded stopped Draft decodes in full and keeps the note that its build stopped
+- AD107 — The author's recorded Accepted version decodes in full and keeps the people they can ask to merge
+- AD108 — A colleague's recorded Accepted version decodes in full and offers Merge even when it does not wait on them
+- AD109 — The recorded merged change decodes in full and retains how it landed
+- AD110 — The recorded Accept receipt decodes in full with the Acceptance and build identities HQ issued
+- AD111 — The recorded Stop receipt decodes in full with the identity and outcome of the stopped build
+- AD112 — The recorded Rebuild receipt decodes in full with the new build identity HQ issued
+- AD113 — The recorded Merge receipt decodes in full and keeps the commit the Merge landed
+- AD114 — The recorded merge ask receipt decodes in full and keeps whom the author asked and when
+- AD115 — The recorded Take back receipt decodes in full and explicitly clears the merge ask
+- AD116 — The recorded moved revision refusal keeps revision_moved as both code and reason
+- AD117 — The recorded forbidden Accept keeps its forbidden code and the reason not_your_change
+- AD118 — The recorded change stream frame decodes in full with its changes and repository links by branch and commit

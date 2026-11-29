@@ -421,8 +421,7 @@ const HqChangePresses = Schema.Array(Schema.String).pipe(
   ),
 );
 
-// Shared with the compact navigation view. The legacy readers still construct records without
-// these fields until the coordinated protocol 2 cutover.
+// Shared with the compact navigation view.
 export const HqChangeLifecycleFields = {
   base: Schema.optionalKey(
     Schema.Struct({
@@ -442,6 +441,7 @@ export const HqChangeLifecycleFields = {
   heldBy: Schema.optionalKey(ChangeNumber),
   without: Schema.optionalKey(Schema.Array(ChangeNumber)),
   revision: Schema.optionalKey(HqRevision),
+  ready: Schema.optionalKey(Schema.Boolean),
   previewBuild: Schema.optionalKey(HqPreviewBuild),
   merge: Schema.optionalKey(HqMergeAttempt),
   asked: Schema.optionalKey(HqAsked),
@@ -764,6 +764,8 @@ export const AddGitEnvironmentRequest = Schema.Struct({
 );
 export type AddGitEnvironmentRequest = typeof AddGitEnvironmentRequest.Type;
 
+const RepoChangeRef = Schema.Struct({ mateId: Schema.String, number: ChangeNumber });
+
 /**
  * One of an application's repositories as a person reads it: `main`'s head as HQ last recorded it
  * (none before HQ has), and when `main` last moved — the repository's making, before it ever has.
@@ -787,6 +789,8 @@ export const RepoListEntry = Schema.Struct({
   ),
   mainHead: Schema.NullOr(Sha),
   updatedAt: Instant,
+  branchChanges: Schema.optionalKey(Schema.Record(Schema.String, RepoChangeRef)),
+  commitChanges: Schema.optionalKey(Schema.Record(Sha, RepoChangeRef)),
   /** Storage usage in bytes, absent while HQ has no figure for this repository. */
   usedBytes: Schema.optionalKey(Schema.Number),
   /** Where Git clones it, as HQ gives it; used as given (protocol §repos). */
