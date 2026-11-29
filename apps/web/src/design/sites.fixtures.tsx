@@ -157,6 +157,12 @@ const VERSION_MATE = mate("sprig", "Wren", ["olive", "clover"], {
 });
 const VERSION_ENVIRONMENT = EnvironmentId.make("env-sprig-wren");
 const VERSION_AT = sitesStandingLiterals.version.change.updatedAt;
+const VERSION_REPO = {
+  name: runVersionLiterals.change.repo,
+  url: "https://hq.example/git/team/sprig/web.git",
+  mainHead: null,
+  updatedAt: VERSION_AT,
+};
 
 const envelope = {
   phase: "idle",
@@ -429,7 +435,7 @@ function versionFixture(
               {
                 family: "hqAppDetail",
                 id: "sprig/repos",
-                value: { kind: "repos", value: [sitesDraftLiterals.repo] },
+                value: { kind: "repos", value: [sitesDraftLiterals.repo, VERSION_REPO] },
                 revision: hqRevision,
               },
               {
