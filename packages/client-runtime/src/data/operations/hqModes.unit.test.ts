@@ -134,3 +134,25 @@ it.effect(
       ]);
     }),
 );
+
+// witness: packages/client-runtime/src/zerops/hq/client.ts | putAppMode(appId, "new-work-start", { value }) → putAppMode(appId, "new-work-start", { value: "ask" })
+it.effect(
+  "OP+57: The new work start PUT sends the choice and keeps HQ's answer; breaks: the setting claims a value HQ does not hold",
+  () =>
+    Effect.gen(function* () {
+      const newWorkStart = { value: "main" } as const;
+      const { operations, writes, store } = modesSetup(() => Response.json({ newWorkStart }));
+      const id = yield* operations.submit({
+        kind: "set-new-work-start",
+        ...target,
+        value: "newest",
+      });
+      expect(writes).toEqual([
+        { path: "/api/apps/shop/new-work-start", method: "PUT", body: { value: "newest" } },
+      ]);
+      expect(store.state().operations.get(id)?.receipt?.acceptance).toEqual({
+        kind: "accepted",
+        result: { newWorkStart },
+      });
+    }),
+);

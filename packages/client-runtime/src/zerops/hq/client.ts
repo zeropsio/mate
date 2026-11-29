@@ -103,6 +103,9 @@ import {
   type HqDraftMode,
   HqDraftModeAnswer,
   type HqDraftModeValue,
+  type HqNewWorkStart,
+  HqNewWorkStartAnswer,
+  type HqNewWorkStartValue,
 } from "@t3tools/shared/hqModes";
 import {
   HqOutsideProductionAnswer,
@@ -309,6 +312,7 @@ export interface HqStructure {
     readonly mergers?: HqMergers;
     readonly draftMode?: HqDraftMode;
     readonly automaticSteps?: HqAutomaticSteps;
+    readonly newWorkStart?: HqNewWorkStart;
     /** Its stages and productions Zerops does not list to the person, to ask read access to. */
     readonly hiddenEnvironments?: ReadonlyArray<HqHiddenEnvironment>;
   }>;
@@ -1152,6 +1156,7 @@ export interface HqApi {
     value: HqAutomaticStepsValue,
   ) => Promise<HqAutomaticSteps>;
   readonly seeDraftModeHint: (appId: string) => Promise<void>;
+  readonly setNewWorkStart: (appId: string, value: HqNewWorkStartValue) => Promise<HqNewWorkStart>;
   /**
    * Says the application's production is deployed outside Mate
    * (`PUT /api/apps/:appId/outside-production`), at `address` or at none given; `null` lifts it.
@@ -1976,10 +1981,10 @@ export function makeHqApi(input: {
 
   const putAppMode = (
     appId: string,
-    key: "draft-mode" | "automatic-steps" | "draft-mode/hint",
+    key: "draft-mode" | "automatic-steps" | "draft-mode/hint" | "new-work-start",
     body:
       | { readonly mode: HqDraftModeValue }
-      | { readonly value: HqAutomaticStepsValue }
+      | { readonly value: HqAutomaticStepsValue | HqNewWorkStartValue }
       | { readonly seen: true },
   ) =>
     authorized(
@@ -2911,6 +2916,15 @@ export function makeHqApi(input: {
     },
     seeDraftModeHint: async (appId) => {
       await putAppMode(appId, "draft-mode/hint", { seen: true });
+    },
+    setNewWorkStart: async (appId, value) => {
+      const response = await putAppMode(appId, "new-work-start", { value });
+      try {
+        return (await decoded(HqNewWorkStartAnswer, "where new work starts")(response))
+          .newWorkStart;
+      } catch {
+        throw uncertain();
+      }
     },
     setOutsideProduction: async (appId, outside) => {
       const request: HqOutsideProductionRequest =

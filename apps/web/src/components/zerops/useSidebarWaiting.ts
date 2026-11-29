@@ -141,7 +141,7 @@ export function useWaitsOf<T extends ZeropsCandidate>(input: {
                       repository: change.repo,
                       number: change.number,
                     },
-                    buildsOn: change.buildsOn,
+                    baseNumber: change.base?.number,
                   })),
               );
         const first = targets[0];

@@ -108,6 +108,7 @@ export type HqWrites = Pick<
   | "approveProposal"
   | "setMergers"
   | "setDraftMode"
+  | "setNewWorkStart"
   | "setAutomaticSteps"
   | "seeDraftModeHint"
   | "setOutsideProduction"
@@ -1066,7 +1067,8 @@ export function makeHqExecutor(ports: {
         if (
           intent.kind === "set-draft-mode" ||
           intent.kind === "set-automatic-steps" ||
-          intent.kind === "see-draft-mode-hint"
+          intent.kind === "see-draft-mode-hint" ||
+          intent.kind === "set-new-work-start"
         ) {
           const api = ports.apiOf(intent.orgId);
           if (api === null)
@@ -1086,6 +1088,8 @@ export function makeHqExecutor(ports: {
                 case "see-draft-mode-hint":
                   await api.seeDraftModeHint(intent.appId);
                   return undefined;
+                case "set-new-work-start":
+                  return { newWorkStart: await api.setNewWorkStart(intent.appId, intent.value) };
               }
             },
             catch: (failure) => faultOf(failure, true),

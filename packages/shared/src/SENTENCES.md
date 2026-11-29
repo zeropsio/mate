@@ -24,3 +24,4 @@ next: SH26
 - SH23 — A held task's need is dropped by the person who put it or by an owner or admin, by no other member and on no task that is not held; breaks: a putter cannot free their own task from a need that broke, or any member drops what another's task waits for
 - SH24 — A Board read whose task history holds a moment of a kind this client does not know reads, that moment skipped and every other kept; breaks: a newer HQ's history kind blanks every Board
 - SH25 — Change standing keeps HQ's notes for an acceptance that will merge and a merge made by rule; breaks: the strip cannot say which work moves automatically
+- SH+2 — Change navigation keeps HQ's declared base, holdings, carrier and omissions; breaks: the Preview and the review describe different work

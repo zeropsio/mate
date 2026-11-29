@@ -33,12 +33,20 @@ export const HqAutomaticSteps = Schema.Struct({
 });
 export type HqAutomaticSteps = typeof HqAutomaticSteps.Type;
 
-/** The reader's mode and the application's switch, absent before HQ offers modes. */
+export const HqNewWorkStartValue = Schema.Literals(["ask", "newest", "main"]);
+export type HqNewWorkStartValue = typeof HqNewWorkStartValue.Type;
+
+export const HqNewWorkStart = Schema.Struct({ value: HqNewWorkStartValue });
+export type HqNewWorkStart = typeof HqNewWorkStart.Type;
+
+/** HQ's settings for this reader and application. */
 export const HqApplicationModes = Schema.Struct({
   draftMode: Schema.optionalKey(HqDraftMode),
   automaticSteps: Schema.optionalKey(HqAutomaticSteps),
+  newWorkStart: Schema.optionalKey(HqNewWorkStart),
 });
 export type HqApplicationModes = typeof HqApplicationModes.Type;
 
 export const HqDraftModeAnswer = Schema.Struct({ draftMode: HqDraftMode });
 export const HqAutomaticStepsAnswer = Schema.Struct({ automaticSteps: HqAutomaticSteps });
+export const HqNewWorkStartAnswer = Schema.Struct({ newWorkStart: HqNewWorkStart });

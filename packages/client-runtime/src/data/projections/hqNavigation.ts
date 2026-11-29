@@ -282,6 +282,7 @@ function structureOf(
         ...(app.mergers == null ? {} : { mergers: app.mergers }),
         ...(app.draftMode === undefined ? {} : { draftMode: app.draftMode }),
         ...(app.automaticSteps === undefined ? {} : { automaticSteps: app.automaticSteps }),
+        ...(app.newWorkStart === undefined ? {} : { newWorkStart: app.newWorkStart }),
         ...(app.hiddenEnvironments === undefined
           ? {}
           : { hiddenEnvironments: app.hiddenEnvironments }),

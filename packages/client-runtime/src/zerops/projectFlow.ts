@@ -124,11 +124,6 @@ export interface FlowPullRequest extends ChangeStandingRecord {
   readonly corePush?: HqCorePush | undefined;
   /** The pull request it is mirrored to on GitHub (`HqChange.pullRequest`); absent where none. */
   readonly pullRequest?: HqPullRequest | undefined;
-  /**
-   * The other open changes of its repository it merges after, nearest first
-   * (`HqChange.buildsOn`); absent where it builds on none.
-   */
-  readonly buildsOn?: ReadonlyArray<number> | undefined;
 }
 
 /**
@@ -192,7 +187,6 @@ export function flowChange(change: HqChange, hqAddress: string): FlowPullRequest
     commentCount: change.comments,
     ...(change.corePush === undefined ? {} : { corePush: change.corePush }),
     ...(change.pullRequest === undefined ? {} : { pullRequest: change.pullRequest }),
-    buildsOn: change.buildsOn,
   };
 }
 
@@ -251,7 +245,6 @@ function menuChange(appId: string, change: HqNavigationChange, hqAddress: string
         : `${change.repo} #${String(change.number)}`,
     updatedAt: change.updatedAt,
     ...(change.pullRequest === undefined ? {} : { pullRequest: change.pullRequest }),
-    buildsOn: change.buildsOn,
   };
 }
 

@@ -40,13 +40,13 @@ export function queuedKey(target: Pick<QueuedTarget, "repository" | "number">): 
 
 /**
  * The changes in the order they are reviewed: a change before every change built on it
- * (`buildsOn`, numbers in its own repository), otherwise the oldest first. Bases outside the queue
+ * (its declared base, in the same repository), otherwise the oldest first. Bases outside the queue
  * hold nothing; a cycle, which HQ never sends, falls back to the oldest.
  */
 export function reviewQueueOrder(
   changes: ReadonlyArray<{
     readonly target: QueuedTarget;
-    readonly buildsOn?: ReadonlyArray<number> | undefined;
+    readonly baseNumber?: number | undefined;
   }>,
 ): ReadonlyArray<QueuedTarget> {
   const oldest = [...changes].sort(
@@ -57,13 +57,17 @@ export function reviewQueueOrder(
   const queued = new Set(oldest.map((entry) => queuedKey(entry.target)));
   const placed = new Set<string>();
   const order: Array<QueuedTarget> = [];
-  const waitsOn = (entry: (typeof oldest)[number]) =>
-    (entry.buildsOn ?? [])
-      .map((number) => queuedKey({ ...entry.target, number }))
-      .filter((key) => queued.has(key) && !placed.has(key));
+  const baseInQueue = (entry: (typeof oldest)[number]) =>
+    entry.baseNumber === undefined
+      ? undefined
+      : queuedKey({ ...entry.target, number: entry.baseNumber });
   while (order.length < oldest.length) {
     const left = oldest.filter((entry) => !placed.has(queuedKey(entry.target)));
-    const next = left.find((entry) => waitsOn(entry).length === 0) ?? left[0];
+    const next =
+      left.find((entry) => {
+        const base = baseInQueue(entry);
+        return base === undefined || !queued.has(base) || placed.has(base);
+      }) ?? left[0];
     if (next === undefined) break;
     placed.add(queuedKey(next.target));
     order.push(next.target);

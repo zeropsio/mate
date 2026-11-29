@@ -74,6 +74,7 @@ function appOf(value: HqApp): HqApp {
     contents: held,
     draftMode: _draftMode,
     automaticSteps: _automaticSteps,
+    newWorkStart: _newWorkStart,
     ...app
   } = value as HqApp & {
     readonly environments?: unknown;

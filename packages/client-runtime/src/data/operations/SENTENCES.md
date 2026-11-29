@@ -100,3 +100,4 @@ next: OP131
 - OP128 — The switch PUT repeats only its value after a lost answer and returns HQ's answer; breaks: retry turns automatic steps back on
 - OP129 — Showing the same hint while navigation still says it is unseen sends a single value PUT; breaks: rendering a ready draft repeats the write
 - OP130 — A mode refusal retains HQ's reason and retry sends nothing; breaks: the rejected choice can be sent again without a new press
+- OP+57 — The new work start PUT sends the choice and keeps HQ's answer; breaks: the setting claims a value HQ does not hold

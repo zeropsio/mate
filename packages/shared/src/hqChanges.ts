@@ -427,6 +427,23 @@ const HqChangePresses = Schema.Array(Schema.String).pipe(
 // Shared with the compact navigation view. The legacy readers still construct records without
 // these fields until the coordinated protocol 2 cutover.
 export const HqChangeLifecycleFields = {
+  base: Schema.optionalKey(
+    Schema.Struct({
+      number: ChangeNumber,
+      version: HqAcceptedVersionNumber,
+      behind: Schema.optionalKey(Schema.Boolean),
+    }),
+  ),
+  holds: Schema.optionalKey(
+    Schema.Array(
+      Schema.Struct({
+        number: ChangeNumber,
+        admitted: Schema.Literals(["base", "combined", "none"]),
+      }),
+    ),
+  ),
+  heldBy: Schema.optionalKey(ChangeNumber),
+  without: Schema.optionalKey(Schema.Array(ChangeNumber)),
   revision: Schema.optionalKey(HqRevision),
   previewBuild: Schema.optionalKey(HqPreviewBuild),
   merge: Schema.optionalKey(HqMergeAttempt),
@@ -533,11 +550,6 @@ const HqChangeRecord = Schema.Struct({
    * while it has none, and on a merged or closed change.
    */
   lastComment: Schema.optionalKey(HqLastComment),
-  /**
-   * On an open change: the other open changes of its repository its head holds, nearest first, so
-   * it merges after them. Absent where it builds on none.
-   */
-  buildsOn: Schema.optionalKey(Schema.Array(ChangeNumber)),
   /**
    * On an open change described before a push: why it is a draft again ({@link HqDraftReason}).
    * Absent otherwise, and gone once it is described again.

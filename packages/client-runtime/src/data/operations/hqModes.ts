@@ -3,6 +3,8 @@ import type {
   HqAutomaticStepsValue,
   HqDraftMode,
   HqDraftModeValue,
+  HqNewWorkStart,
+  HqNewWorkStartValue,
 } from "@t3tools/shared/hqModes";
 import type { OperationKind } from "./kind.ts";
 
@@ -16,10 +18,12 @@ declare module "../model.ts" {
     readonly "set-draft-mode": AppModeTarget & { readonly mode: HqDraftModeValue };
     readonly "set-automatic-steps": AppModeTarget & { readonly value: HqAutomaticStepsValue };
     readonly "see-draft-mode-hint": AppModeTarget;
+    readonly "set-new-work-start": AppModeTarget & { readonly value: HqNewWorkStartValue };
   }
   interface OperationResults {
     readonly "set-draft-mode": { readonly draftMode: HqDraftMode };
     readonly "set-automatic-steps": { readonly automaticSteps: HqAutomaticSteps };
+    readonly "set-new-work-start": { readonly newWorkStart: HqNewWorkStart };
   }
 }
 
@@ -54,7 +58,22 @@ const seeDraftModeHint: OperationKind<"see-draft-mode-hint"> = {
   },
 };
 
-export const HQ_MODE_WRITE_KINDS = [setDraftMode, setAutomaticSteps, seeDraftModeHint] as const;
+const setNewWorkStart: OperationKind<"set-new-work-start"> = {
+  kind: "set-new-work-start",
+  executor: "hq",
+  replayByRequestId: true,
+  reflected: (read, intent) => {
+    const app = read.fact("hqApp", intent.appId);
+    return app.kind === "known" && app.value.newWorkStart?.value === intent.value;
+  },
+};
+
+export const HQ_MODE_WRITE_KINDS = [
+  setDraftMode,
+  setAutomaticSteps,
+  seeDraftModeHint,
+  setNewWorkStart,
+] as const;
 
 /** The confirmation only authorizes the choice the person was shown. */
 export function draftModeWrite(

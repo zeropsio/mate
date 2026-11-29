@@ -502,8 +502,6 @@ const NavigationChangeRecord = Schema.Struct({
   mergeRoute: HqChange.from.fields.mergeRoute,
   /** The newest comment a person left on it; absent while it has none. */
   lastComment: HqChange.from.fields.lastComment,
-  /** The other open changes of its repository it merges after; absent where none. */
-  buildsOn: HqChange.from.fields.buildsOn,
   checksGivenUp: HqChange.from.fields.checksGivenUp,
 });
 export const HqNavigationChange = NavigationChangeRecord.pipe(

@@ -45,8 +45,7 @@ export interface ProjectReviewItem {
   /** HQ marked this change as asking, or the crew task waits on the viewer. */
   readonly mine: boolean;
   readonly mateProjectId?: string | undefined;
-  /** The other open changes of its repository it merges after (`FlowPullRequest.buildsOn`). */
-  readonly buildsOn?: ReadonlyArray<number> | undefined;
+  readonly baseNumber?: number | undefined;
 }
 
 /** A change's row, as the menu keys it and the jump box finds it: `repository#number`. */
@@ -76,7 +75,7 @@ export function menuStandingItem(input: {
     mine: line.tone === "asks",
     mateProjectId: change.mateProjectId,
     standingLine: line,
-    buildsOn: change.buildsOn,
+    baseNumber: change.base?.number,
   };
 }
 
@@ -161,7 +160,7 @@ export function reviewTogether(
   const queue = reviewQueueOrder(
     items.flatMap((item) =>
       item.target.kind === "change" && item.mine && reviewItemButton(item) !== undefined
-        ? [{ target: item.target, buildsOn: item.buildsOn }]
+        ? [{ target: item.target, baseNumber: item.baseNumber }]
         : [],
     ),
   );
