@@ -169,8 +169,8 @@ export interface ResultRow {
    * tried before it lands (`useCrewTry`). Absent on every other row.
    */
   readonly tryIt?: { readonly environmentId: EnvironmentId; readonly handle: string };
-  /** A change's row: its number and its title apart, as its box says them. */
-  readonly change?: { readonly number: number; readonly title: string };
+  /** The two lines of a Draft or Change box name its title and numbered label separately. */
+  readonly change?: { readonly numberLabel: string; readonly title: string };
 }
 
 /** One page the run checked, with every take of it and how the last of them ended. */
@@ -505,7 +505,7 @@ export function chatStandingRow(
     mark: "change",
     tone: phraseKey === "preview-not-yet" && line.tone === "asks" ? "asks" : "muted",
     title: `#${number} ${title}`,
-    change: { number, title },
+    change: { numberLabel: line.numberLabel, title },
     words: words ?? null,
     version: null,
     sub: textSub(line.detail ?? null),

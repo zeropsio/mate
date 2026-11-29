@@ -168,6 +168,13 @@ export interface StandingRow {
   readonly basePresses?: ReadonlyArray<ChangeBasePress>;
 }
 
+/** A numbered reference uses the displayed standing. A link alone supplies only its number. */
+export function changeNumberLabel(number: number, row: StandingRow | undefined): string {
+  const label = `#${number}`;
+  if (row === undefined) return label;
+  return `${row.draft ? "Draft" : "Change"} ${label}`;
+}
+
 export type ChangeBaseRepair = {
   readonly kind:
     | "keep-base-work"

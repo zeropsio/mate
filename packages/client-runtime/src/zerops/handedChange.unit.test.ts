@@ -32,7 +32,7 @@ it("ZV217: The change a call hands the person is the one zcp's answer to its ope
   expect(call("open-change", answer(8))).toBeNull();
   expect(call("open-change", answer(7), { completed: false })).toBeNull();
   expect(call("open-change", undefined)).toBeNull();
-  expect(call("open-change", "Change #7 is open.")).toBeNull();
+  expect(call("open-change", "Draft #7 is open.")).toBeNull();
   expect(call("open-change", answer(7), { toolName: "zerops_deploy" })).toBeNull();
 });
 

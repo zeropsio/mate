@@ -26,6 +26,7 @@ import type { FlowPullRequest, MateFlowChange } from "./projectFlow.ts";
 import { askMateLabel } from "./changeAct.ts";
 import { isBrowsableUrl } from "./mateParts.ts";
 import {
+  changeNumberLabel,
   notMergedReasonWords,
   standingRow,
   type StandingPhraseKey,
@@ -118,6 +119,7 @@ export function changeWaitsOnViewer(
 export interface ChangeStandingLine extends StandingRow {
   readonly repository: string;
   readonly number: number;
+  readonly numberLabel: string;
   readonly title: string;
   readonly draftLabel: "Draft" | undefined;
   readonly words?: string | undefined;
@@ -240,6 +242,7 @@ export function changeStandingLine(
     ...row,
     repository: change.repo,
     number: change.number,
+    numberLabel: changeNumberLabel(change.number, row),
     title: change.title,
     draftLabel: readerWords.draftLabel,
     words:

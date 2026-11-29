@@ -185,9 +185,7 @@ function ResultBox({
   const sub =
     change === undefined
       ? row.words
-      : [`Change #${change.number}`, row.words, preview?.words]
-          .filter((part) => part != null)
-          .join(" · ");
+      : [change.numberLabel, row.words, preview?.words].filter((part) => part != null).join(" · ");
   return (
     <Card data-result-box={row.mark} ref={inView} variant="flat">
       <div

@@ -14,7 +14,7 @@ import {
   standingLiterals as baseLiterals,
   unknownReadyNoteLiteral,
 } from "./standingLiterals.ts";
-import { standingRow } from "./standingTable.ts";
+import { changeNumberLabel, standingRow } from "./standingTable.ts";
 
 const standingLiterals = { ...baseLiterals, ...readyNoteColleagueLiterals };
 type LiteralName = keyof typeof standingLiterals;
@@ -126,6 +126,19 @@ const withoutTone = new Set<LiteralName>([
   "unknownChange",
   "previewUnknown",
 ]);
+
+// witness: packages/client-runtime/src/zerops/standingTable.ts | return `${row.draft ? "Draft" : "Change"} ${label}`; → return `Change ${label}`;
+it("ZV335: A numbered reference says Draft for the displayed draft and Change for the accepted row; breaks: a draft is called a change before Accept", () => {
+  const cases = [
+    [standingLiterals.ready, "Draft #10"],
+    [standingLiterals.mergeableMergerAsked, "Change #10"],
+    [standingLiterals.newerWorkAuthor, "Draft #10"],
+    [undefined, "#10"],
+  ] as const;
+  for (const [answer, label] of cases) {
+    expect(changeNumberLabel(10, standingRow(answer))).toBe(label);
+  }
+});
 
 // witness: packages/client-runtime/src/zerops/standingTable.ts | stopped: "ready-stopped" → stopped: "ready-after-failure"
 it("ZV229: Each standing takes its phrase key from HQ's reason and note, with the Draft first when HQ answers both sides so a ready Draft keeps its phrase", () => {

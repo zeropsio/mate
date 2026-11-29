@@ -26,6 +26,7 @@ import type {
   TaskWriteAction,
 } from "@t3tools/client-runtime/data";
 import { SENDING_TAKEN_WORDS } from "@t3tools/client-runtime/zerops";
+import { changeNumberLabel } from "@t3tools/client-runtime/zerops/standingTable";
 import type { BoardSource, ConversationSource } from "@t3tools/contracts";
 
 import { pullRequestName } from "~/zerops/automatedMate.logic";
@@ -276,17 +277,17 @@ export function taskConversationRoute(
  * A task's change, as the board links it: its pull request on GitHub, else its change in Mate, else
  * the latest change a person's Mate linked to the task it took.
  */
-function changeLink(task: HqAppTask, appId: string): BoardRow["change"] {
+function changeLink(task: HqAppTask, context: BoardContext): BoardRow["change"] {
   if (task.pullRequest !== null)
     return { label: pullRequestName(task.pullRequest), href: task.pullRequest.url, external: true };
   const change = task.change ?? task.changes?.at(-1) ?? null;
-  if (change !== null)
-    return {
-      label: `Change #${String(change.number)}`,
-      href: changeRoutePath(appId, change.repo, change.number),
-      external: false,
-    };
-  return null;
+  if (change === null) return null;
+  const key = lineChangeKey({ repository: change.repo, number: change.number });
+  return {
+    label: context.changeLabels?.get(key) ?? changeNumberLabel(change.number, undefined),
+    href: changeRoutePath(context.appId ?? "", change.repo, change.number),
+    external: false,
+  };
 }
 
 /**
@@ -310,6 +311,8 @@ export interface BoardContext {
   readonly appId?: string;
   /** What navigation says of the tasks the pool is on now, by id. */
   readonly live?: ReadonlyMap<string, HqNavigationMateTask>;
+  /** Numbered labels from HQ's standing, keyed by repository and number. */
+  readonly changeLabels?: ReadonlyMap<string, string>;
   /** Whether HQ holds a Mate, by its project, on its open change (`heldOnItsChange`). */
   readonly held?: (projectId: string) => boolean;
   /** The reader's Zerops user id: a task they put or took says "you". */
@@ -488,7 +491,7 @@ export function boardOf(
     // A held task whose need broke waits on a person: drop that need, or stop the task.
     const lane = broken.length > 0 ? "waiting" : laneOf(status);
     const holder = holderOf(task, context);
-    const change = changeLink(task, context.appId ?? "");
+    const change = changeLink(task, context);
     const changeKeys = (
       task.change === null ? (task.changes ?? []) : [task.change, ...(task.changes ?? [])]
     ).map(({ repo, number }) => lineChangeKey({ repository: repo, number }));

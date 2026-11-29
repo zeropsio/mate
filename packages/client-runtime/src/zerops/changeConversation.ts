@@ -78,28 +78,6 @@ export function commentsToAnswer(input: {
 export const answerCommentsLabel = (mateName: string): string =>
   `Ask ${mateName} to answer the comments`;
 
-/**
- * What the Mate's composer is opened with for them: the change, each comment as it was written
- * under its speaker's name, and what to do. The person reads it and sends it.
- */
-export function answerCommentsRequest(input: {
-  readonly number: number;
-  readonly remarks: ReadonlyArray<ChangeRemark>;
-}): {
-  readonly what: string;
-  readonly logName: string;
-  readonly logLines: ReadonlyArray<string>;
-  readonly ask: string;
-} {
-  const one = input.remarks.length === 1;
-  return {
-    what: `Change #${String(input.number)} has ${one ? "a comment" : "comments"} you have not answered`,
-    logName: one ? "The comment" : "The comments",
-    logLines: input.remarks.flatMap((remark) => `${remark.speaker}: ${remark.body}`.split("\n")),
-    ask: `Answer ${one ? "it" : "them"}: make the changes ${one ? "it asks" : "they ask"} for, or say on the change why not, and deliver it again.`,
-  };
-}
-
 /** `Nothing said yet` / `1 comment` / `4 comments` — the section's own count. */
 export function changeConversationCount(remarks: ReadonlyArray<ChangeRemark>): string {
   if (remarks.length === 0) return "Nothing said yet";

@@ -27,6 +27,7 @@ import {
   STRANDED_TAKE_WORDS,
 } from "@t3tools/client-runtime/zerops";
 import { heldCandidates } from "@t3tools/client-runtime/zerops/projections";
+import { changeNumberLabel, standingRow } from "@t3tools/client-runtime/zerops/standingTable";
 import { useNavigate } from "@tanstack/react-router";
 import { useMemo, useState, type ReactNode } from "react";
 
@@ -49,6 +50,7 @@ import {
   useTakeTask,
 } from "~/zerops/useBoardTasks";
 import { useHqPersonNames } from "~/zerops/useZeropsMateOwners";
+import { useHqAppDetail } from "~/zerops/useHqAppDetail";
 import { useNewMateDialog } from "~/zerops/newMate";
 import { useAddMateOffer } from "~/zerops/useHqOffers";
 import { useOpenMate } from "~/zerops/useOpenMate";
@@ -73,6 +75,7 @@ import { intakeRepoChoices } from "../../settings/automatedMatesSettings.logic";
 import { appReaching } from "../../settings/automationSettings.logic";
 import { MateFace } from "../primitives";
 import { GrowsInPlace } from "../system";
+import { lineChangeKey } from "../system/projectLine.logic";
 import { mateAutomation, type MateAutomationLine } from "../SidebarMateRow.logic";
 import { boardAnswerState } from "../board/boardAsk.logic";
 import { BoardLanes, CompactBoard } from "./BoardList";
@@ -395,6 +398,17 @@ function useTaskBoard(
   pool: ReadonlyArray<PoolMate>,
 ): BoardView {
   const tasks = useAppTaskSource("hqAppTasks", groupId);
+  const { changes } = useHqAppDetail(groupId);
+  const changeLabels = useMemo(
+    () =>
+      new Map(
+        changes?.map((change) => [
+          lineChangeKey({ repository: change.repo, number: change.number }),
+          changeNumberLabel(change.number, standingRow(change)),
+        ]),
+      ),
+    [changes],
+  );
   const limits = useOrgTaskSource("hqTaskLimits");
   // HQ holds a Mate on its open change only where it runs a version before its change per task.
   const versions = useAtomValue(hqMateVersionsAtom);
@@ -419,6 +433,7 @@ function useTaskBoard(
     const made = boardOf(held, nowMs, {
       appId: groupId,
       live,
+      changeLabels,
       held: (projectId) => heldOnItsChange(versions[projectId]),
       viewerId,
       personName,
@@ -432,7 +447,18 @@ function useTaskBoard(
       broken: made.lanes.waiting.filter((row) => row.broken.length > 0).length,
     });
     return made;
-  }, [held, nowMs, groupId, live, versions, viewerId, personName, faces, takenConversations]);
+  }, [
+    held,
+    nowMs,
+    groupId,
+    live,
+    changeLabels,
+    versions,
+    viewerId,
+    personName,
+    faces,
+    takenConversations,
+  ]);
   const shownIds = useMemo(() => (held === null ? [] : held.map((task) => task.id)), [held]);
   // The reader's own Takes on this Board whose conversation none of their Mate's carries.
   const stranded = useMemo(() => {

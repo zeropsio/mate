@@ -308,7 +308,6 @@ export {
 } from "./projectAttention.ts";
 export {
   answerCommentsLabel,
-  answerCommentsRequest,
   changeAskLabel,
   commentsToAnswer,
   changeAskPrompt,
