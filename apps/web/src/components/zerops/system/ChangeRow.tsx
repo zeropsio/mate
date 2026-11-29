@@ -12,6 +12,7 @@ import { flowStandingLine, type FlowPullRequest } from "@t3tools/client-runtime/
 import { ArrowUpRightIcon, ChevronRightIcon, GitMergeIcon, GitPullRequestIcon } from "lucide-react";
 import { use, useEffect, useRef, useState, type ReactNode } from "react";
 
+import { Text } from "~/components/ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import { formatRelativeTimeLabel } from "~/timestampFormat";
 import { pullRequestLinkWords, pullRequestName } from "~/zerops/automatedMate.logic";
@@ -111,6 +112,8 @@ type ChangeRowProps = ChangeRowSubject & {
   readonly open?: boolean;
   /** Whose, and where it stands: `changeRowLine(mate, words)` — "Juno · Ready to merge". */
   readonly line?: string | undefined;
+  /** A description under the standing, where the row has more to say. */
+  readonly detail?: string | undefined;
   readonly tone?: CardChange["tone"] | undefined;
   /** When it last moved (ISO); no time where `undefined`. */
   readonly at?: string | undefined;
@@ -271,6 +274,7 @@ export function ChangeRow(props: ChangeRowProps) {
             {line}
           </span>
         )}
+        {props.detail === undefined ? null : <Text variant="note">{props.detail}</Text>}
       </span>
       {/* Review on a change still open, as the menu has it (the owner, 2026-10-12: "more
           limited in functionality than the left menu"); the row opens it too. */}

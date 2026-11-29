@@ -42,7 +42,7 @@ function GitHubLink({
   );
 }
 
-/** The same one-line row in the strip and the pill's list. */
+/** The same rows in the strip and the pill's list. */
 export function MateStandingList({
   rows,
   onOpen,
@@ -60,16 +60,21 @@ export function MateStandingList({
           data-composer-top-line=""
           key={JSON.stringify([row.repository, row.number])}
         >
-          <p className="truncate text-muted-foreground text-line leading-4.5">
-            <span className="text-foreground">{row.title}</span>
-            {row.words.summary === undefined ? null : <span> · {row.words.summary}</span>}
-            {row.github === undefined ? null : (
-              <>
-                {" "}
-                · <GitHubLink compact github={row.github} />
-              </>
+          <div className="min-w-0">
+            <p className="truncate text-muted-foreground text-line leading-4.5">
+              <span className="text-foreground">{row.title}</span>
+              {row.words.summary === undefined ? null : <span> · {row.words.summary}</span>}
+              {row.github === undefined ? null : (
+                <>
+                  {" "}
+                  · <GitHubLink compact github={row.github} />
+                </>
+              )}
+            </p>
+            {row.words.listDetail === undefined ? null : (
+              <p className="text-muted-foreground text-line leading-4.5">{row.words.listDetail}</p>
             )}
-          </p>
+          </div>
           <Button
             onClick={(event) => onOpen(row, event.currentTarget)}
             size="xs"

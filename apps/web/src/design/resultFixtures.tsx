@@ -20,6 +20,7 @@ import { assembleRecordCard } from "../components/chat/MessagesTimeline.logic";
  */
 import { EnvironmentId } from "@t3tools/contracts";
 import type { ZeropsOperation } from "@t3tools/client-runtime/zerops/model";
+import { cutoverChangeLiterals } from "@t3tools/client-runtime/zerops/standingLiterals";
 import { useEffect, useState } from "react";
 
 import type { AssetUrlState } from "~/assets/assetUrls";
@@ -220,11 +221,11 @@ function checked(
 
 const running: ResultServiceNow = { status: "ACTIVE", since: ago(60), versionAt: ago(60) };
 
-function forge(rows: ReadonlyArray<HqNavigationChange>): ResultFacts["changes"] {
+function forge(rows: ReadonlyArray<HqNavigationChange>, mateName = "Mate"): ResultFacts["changes"] {
   return {
     groupId: "group-snap",
     rows,
-    reader: { mateName: "Mate", person: () => undefined, clock: (at) => at },
+    reader: { mateName, person: () => undefined, clock: (at) => at },
   };
 }
 
@@ -533,6 +534,7 @@ const GONE_FILES_READ: ResultFiles = new Map([
 const LATE = new URLSearchParams(location.search).has("late");
 
 interface ResultState {
+  readonly id?: string;
   readonly label: string;
   readonly note: string;
   readonly outcome: OutcomeModel;
@@ -647,6 +649,22 @@ const STATES: ReadonlyArray<ResultState> = [
     minutes: 12,
     files: GONE_FILES,
   },
+  {
+    id: "R-preview-not-yet",
+    label: "Not on the Preview yet",
+    note: "The imported change waits on its author.",
+    outcome: outcome({ changes: [{ repository: "web", number: 1 }] }),
+    facts: { changes: forge([cutoverChangeLiterals.author], "Wren") },
+    minutes: 4,
+  },
+  {
+    id: "R-preview-not-yet-colleague",
+    label: "Not on the Preview yet, colleague",
+    note: "The same change as a colleague sees it.",
+    outcome: outcome({ changes: [{ repository: "web", number: 1 }] }),
+    facts: { changes: forge([cutoverChangeLiterals.colleague], "Wren") },
+    minutes: 4,
+  },
 ];
 
 type RecordRow = Extract<MessagesTimelineRow, { kind: "record" }>;
@@ -696,7 +714,7 @@ function record(key: string, state: ResultState): RecordRow {
   return { ...row, ...assembleRecordCard(row) };
 }
 
-export function ResultStates() {
+export function ResultStates({ state: selected }: { readonly state?: string }) {
   // A picture clicked opens the app's own viewer, on every picture of its run.
   const [preview, setPreview] = useState<ExpandedImagePreview | null>(null);
   const [answered, setAnswered] = useState(false);
@@ -705,10 +723,16 @@ export function ResultStates() {
     const timer = setTimeout(() => setAnswered(true), 1200);
     return () => clearTimeout(timer);
   }, []);
+  const states = selected === undefined ? STATES : STATES.filter((state) => state.id === selected);
   return (
     <>
-      {STATES.map((state, index) => (
-        <section key={state.label} className="grid gap-2" data-harness-state={state.label}>
+      {states.map((state, index) => (
+        <section
+          key={state.label}
+          className="grid gap-2"
+          data-harness-state={state.label}
+          data-kit-state={state.id}
+        >
           <div>
             <h2 className="font-medium text-foreground text-body">{state.label}</h2>
             <p className="text-muted-foreground text-caption">{state.note}</p>

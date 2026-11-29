@@ -2,6 +2,7 @@ import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 
 import { mateStandingRows, mateStandingStrip } from "../mateNextStep.ts";
 import {
+  cutoverChangeLiterals,
   navigationStandingLiteral,
   newerDraftReader,
   readyDraftReader,
@@ -160,6 +161,16 @@ export const composerStandingStates: Readonly<Record<string, Scenario>> = {
       previewBuild: { ...failedBuild, origin: "rebuild", version: 1 },
     }),
   ),
+  "S-preview-not-yet": one("Not on the Preview yet", cutoverChangeLiterals.author),
+  "S-preview-not-yet-colleague": one(
+    "Not on the Preview yet, colleague",
+    cutoverChangeLiterals.colleague,
+    "sam",
+  ),
+  "S-preview-not-yet-list": {
+    label: "A change waiting for its first Preview with other work",
+    changes: [cutoverChangeLiterals.author, layout],
+  },
   "S-newer-work": one(
     "New draft after accepting",
     colours(hq.newerWorkAuthor, { acceptedVersion: version }),

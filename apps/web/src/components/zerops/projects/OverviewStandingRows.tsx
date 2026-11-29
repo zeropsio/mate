@@ -19,6 +19,7 @@ export function OverviewStandingRows({
       <ChangeList label="Changes" look="ruled">
         {rows.map((row) => (
           <ChangeRow
+            detail={row.detail}
             face={
               <GitPullRequestIcon aria-hidden="true" className="size-4 text-muted-foreground" />
             }
@@ -35,7 +36,13 @@ export function OverviewStandingRows({
                     )
                   }
                   size="xs"
-                  variant={row.tone === "asks" ? "secondary" : "ghost"}
+                  variant={
+                    row.tone !== "asks"
+                      ? "ghost"
+                      : row.phraseKey === "preview-not-yet"
+                        ? "link"
+                        : "secondary"
+                  }
                 >
                   {row.button}
                 </Button>

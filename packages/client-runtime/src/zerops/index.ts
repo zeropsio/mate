@@ -148,6 +148,7 @@ export {
   changeWaitsOnViewer,
   mateStandingRows,
   mateStandingStrip,
+  previewNotYetWords,
   type ChangeStandingLine,
   type StandingReader,
   type MateStandingLine,

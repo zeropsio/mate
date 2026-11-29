@@ -4,6 +4,7 @@
  */
 import type { RunningLine } from "@t3tools/client-runtime/zerops/activity/runningNow";
 import {
+  cutoverPreviewBuild,
   newerDraftReader,
   readyDraftReader,
   standingLiterals,
@@ -318,6 +319,7 @@ type ChangeKitStateEntry = {
   readonly id: `B-${string}`;
   readonly label: string;
   readonly answer: Required<Pick<HqChange, "standing" | "may" | "asks">>;
+  readonly cutover?: true;
 };
 
 const B = standingLiterals;
@@ -336,6 +338,18 @@ export const CHANGE_KIT_STATES: ReadonlyArray<ChangeKitStateEntry> = [
   { id: "B-github-wait", label: "Waiting for GitHub", answer: B.githubWaitChecks },
   { id: "B-conflict", label: "Conflicts with main", answer: B.conflictAuthor },
   { id: "B-rebuild-failed", label: "Rebuild failed", answer: B.rebuildFailedAuthor },
+  {
+    id: "B-preview-not-yet",
+    label: "Not on the Preview yet",
+    answer: B.rebuildFailedAcceptAgain,
+    cutover: true,
+  },
+  {
+    id: "B-preview-not-yet-colleague",
+    label: "Not on the Preview yet, colleague",
+    answer: B.rebuildFailedReader,
+    cutover: true,
+  },
   { id: "B-newer-work", label: "New work since Accept", answer: B.newerWorkAuthor },
   { id: "B-newer-work-other", label: "The author has newer work", answer: newerDraftReader },
   { id: "B-merging", label: "Merging", answer: B.mergingClaimed },
@@ -430,12 +444,13 @@ function kitPreviewBuild(id: string): HqChange["previewBuild"] {
 }
 
 export function ChangeKitState({ state }: { readonly state: ChangeKitStateEntry }) {
-  const { answer, id } = state;
+  const { answer, id, cutover } = state;
   const viewerId =
     id === "B-versions" ||
     id === "B-conversation" ||
     id === "B-draft-other" ||
     id === "B-newer-work-other" ||
+    id === "B-preview-not-yet-colleague" ||
     id === "B-mergeable"
       ? "u-ada"
       : "u-dana";
@@ -444,8 +459,22 @@ export function ChangeKitState({ state }: { readonly state: ChangeKitStateEntry 
   const body = "Use the same colours in the web app and in email.";
   const pullRequest =
     id === "B-sending" || id === "B-github-wait" || id === "B-drop-change" ? KIT_PR : undefined;
-  const build = kitPreviewBuild(id);
-  const preview = reviewPreviewOf(KIT_LINK, hasVersion ? [B.previewVersion] : []);
+  const build = cutover ? { ...cutoverPreviewBuild, ...KIT_LINK, head: HEAD } : kitPreviewBuild(id);
+  const versions = cutover ? [{ ...KIT_VERSIONS[0]!, number: 1 }] : KIT_VERSIONS;
+  const version = accepted(versions[0]!, body);
+  const acceptedVersion = cutover
+    ? {
+        ...version,
+        main: null,
+        builtTree: null,
+        snapshot: null,
+        buildId: cutoverPreviewBuild.id,
+        latestBuildId: cutoverPreviewBuild.id,
+        headRef: `refs/changes/${KIT_LINK.number}/versions/1/head`,
+        builtRef: `refs/changes/${KIT_LINK.number}/versions/1/built`,
+      }
+    : version;
+  const preview = reviewPreviewOf(KIT_LINK, hasVersion && !cutover ? [B.previewVersion] : []);
   const { branch, ...record } = CHANGE;
   const value: ChangeMetadataResponse = {
     change: {
@@ -461,9 +490,9 @@ export function ChangeKitState({ state }: { readonly state: ChangeKitStateEntry 
             revision: { head: HEAD, text: "draft-text", state: "ready" } as const,
           }
         : {}),
-      ...(hasVersion ? { acceptedVersion: accepted(KIT_VERSIONS[0]!, body) } : {}),
+      ...(hasVersion ? { acceptedVersion } : {}),
       ...(build === undefined ? {} : { previewBuild: build }),
-      versions: hasVersion ? KIT_VERSIONS : [],
+      versions: hasVersion ? versions : [],
       ...(pullRequest === undefined ? {} : { pullRequest, mergeRoute: { via: "github" } as const }),
       ...(id === "B-mergeable-other" ? { mergeCandidates: ["u-ada", "u-sam"] } : {}),
       ...(id === "B-merged"
