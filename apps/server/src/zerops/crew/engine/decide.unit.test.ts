@@ -7,8 +7,8 @@ import { AGENT_STOPPED_ITSELF } from "../../../engine/MateEngine.ts";
 import { CrewIntegration } from "../CrewIntegration.ts";
 import { CrewStore } from "../CrewStore.ts";
 import { CrewWorkspace } from "../CrewWorkspace.ts";
-import { taskAssignment, type CrewDecision } from "./command.ts";
-import { decidePieceEnd } from "./decide.run.ts";
+import { taskAssignment, type CrewDecision, type CrewPieceHead } from "./command.ts";
+import { decidePieceEnd, pieceLandings, pieceTasks } from "./decide.run.ts";
 import { NEVER_RESUMED } from "./decide.step.ts";
 import { makeLand, type LandValue } from "./effects/land.ts";
 import { stampCrewEvents } from "./events.ts";
@@ -892,28 +892,28 @@ it("CD95: A run a crew run card started tells the card's conversation once, when
   ]).toEqual([0, 0, { kind: "crew", startedBy: "user-2" }, true]);
 });
 
-// witness: apps/server/src/zerops/crew/engine/decide.run.ts | if (integrated === null || landed.some((task) => !integrated.commits.includes(task.commit))) { → if (integrated === null) {
-it("CD+1: A crew piece names one Draft at the branch head containing every landing and says whose copy still holds work. Read-only work makes no Draft, and sent-back work or an unverified landing keeps the piece unfinished", () => {
+// witness: apps/server/src/zerops/crew/engine/decide.run.ts | if (checked.size !== commits.size || [...commits].some((commit) => !checked.has(commit))) { → if (checked.size === 0) {
+it("CD96: A crew piece names one Draft at the branch head containing every landing and says whose copy still holds work. Read-only work makes no Draft, and sent-back work or an unverified landing keeps the piece unfinished", () => {
   const earlier = "a".repeat(40);
-  const integration = { branch: "ui/navigation", head: COMMIT, commits: [earlier, COMMIT] };
+  const draft = { host: "appdev", branch: "ui/navigation", head: COMMIT };
+  const integration = { draft, commits: [earlier, COMMIT] };
   const landed = [
-    { kind: "landed", task: "Navigation", commit: earlier },
-    { kind: "landed", task: "Breadcrumbs", commit: COMMIT },
+    { kind: "landed", task: "Navigation", host: "appdev", commit: earlier },
+    { kind: "landed", task: "Breadcrumbs", host: "appdev", commit: COMMIT },
   ] as const;
   const holding = { kind: "in-copy", task: "Search", copy: "Rin" } as const;
   const rework = { kind: "unfinished", task: "Tabs", copy: "Ada" } as const;
-  const draft = { kind: "draft", branch: "ui/navigation", head: COMMIT };
   expect([
-    decidePieceEnd(landed, integration),
-    decidePieceEnd([...landed, holding], integration),
-    decidePieceEnd([{ kind: "read-only" }, { kind: "read-only" }], null),
-    decidePieceEnd([...landed, rework], integration),
-    decidePieceEnd(landed, { ...integration, commits: [COMMIT] }),
-    decidePieceEnd([holding], null),
-    decidePieceEnd(landed, integration, true),
+    decidePieceEnd(landed, [integration]),
+    decidePieceEnd([...landed, holding], [integration]),
+    decidePieceEnd([{ kind: "read-only" }, { kind: "read-only" }], []),
+    decidePieceEnd([...landed, rework], [integration]),
+    decidePieceEnd(landed, [{ ...integration, commits: [COMMIT] }]),
+    decidePieceEnd([holding], []),
+    decidePieceEnd(landed, [integration], true),
   ]).toEqual([
-    { ...draft, holding: [] },
-    { ...draft, holding: [{ task: "Search", copy: "Rin" }] },
+    { kind: "draft", drafts: [draft], holding: [] },
+    { kind: "draft", drafts: [draft], holding: [{ task: "Search", copy: "Rin" }] },
     { kind: "no-draft" },
     { kind: "not-finished", holding: [{ task: "Tabs", copy: "Ada" }] },
     { kind: "not-finished", holding: [] },
@@ -942,7 +942,7 @@ const landingsAsked = (decision: CrewDecision) =>
 
 // witness: apps/server/src/zerops/crew/engine/effects/land.ts | const value: LandValue = { _tag: "already-landed", commit }; → const value: LandValue = yield* integration.land(inputOf(payload));
 it.effect(
-  "CD+2: A lead's accept asks for one landing per task, and boot takes the stored receipt or adopts the assignment's trailer without asking to land again",
+  "CD97: A lead's accept asks for one landing per task, and boot takes the stored receipt or adopts the assignment's trailer without asking to land again",
   () =>
     Effect.gen(function* () {
       const w = underReview();
@@ -1032,7 +1032,7 @@ it.effect(
 );
 
 // witness: apps/server/src/zerops/crew/engine/decide.run.ts | if (finishing.kind !== "moved") throw wrongState(`the run is ${runFrom(run)}`); → if (finishing.kind !== "moved" && run.state !== "finished") throw wrongState(`the run is ${runFrom(run)}`);
-it("CD+3: Finishing tells the starting Mate once, at the verified head, even if the finish is pressed twice. An unverified finish tells it nothing", () => {
+it("CD98: Finishing tells the starting Mate once, at the verified head, even if the finish is pressed twice. An unverified finish tells it nothing", () => {
   const w = new CrewWorld();
   w.apply(home(writer("backend")));
   w.press({ _tag: "start", ...OPTIONS, from: { conversationId: "mate-thread" } });
@@ -1056,15 +1056,80 @@ it("CD+3: Finishing tells the starting Mate once, at the verified head, even if 
       door: { refusal: null },
       finishRead: {
         runId,
-        integration: { branch: "ui/navigation", head: COMMIT, commits: [COMMIT] },
+        integrations: [
+          { draft: { host: "appdev", branch: "ui/navigation", head: COMMIT }, commits: [COMMIT] },
+        ],
       },
     });
   end();
   end();
   expect(reports()).toEqual([
     {
-      end: { kind: "draft", branch: "ui/navigation", head: COMMIT, holding: [] },
+      end: {
+        kind: "draft",
+        drafts: [{ host: "appdev", branch: "ui/navigation", head: COMMIT }],
+        holding: [],
+      },
       landed: ["Navigation"],
+    },
+  ]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.run.ts | const verified = integrations.find(({ draft }) => draft.host === host); → const verified = integrations.find(({ draft }) => draft.host === host || integrations.length > 1);
+it("CD99: A crew on two dev services finishes when each head proves its own landings. A landing on the wrong host leaves the run open", () => {
+  const w = new CrewWorld();
+  w.apply(home(lead(), writer("backend"), writer("frontend", { host: "webdev" })));
+  w.press({ _tag: "start", ...OPTIONS, from: { conversationId: "mate-thread" } });
+  const run = w.state.run!;
+  const webCommit = "d".repeat(40);
+  for (const [handle, title, commit] of [
+    ["backend", "Navigation API", COMMIT],
+    ["frontend", "Navigation page", webCommit],
+  ] as const) {
+    newTask(w, handle, title);
+    w.start(handle);
+    finish(w, handle);
+    const task = Object.values(w.state.tasks).find((row) => row.owner === handle)!;
+    w.press({ _tag: "land", taskId: task.id });
+    w.settle("crew.land", handle, { _tag: "landed", commit });
+  }
+
+  const landings = pieceLandings(pieceTasks(w.state, run));
+  expect([...landings].map(([host, commits]) => [host, [...commits]])).toEqual([
+    ["appdev", [COMMIT]],
+    ["webdev", [webCommit]],
+  ]);
+
+  const api = { host: "appdev", branch: "work/navigation", head: COMMIT };
+  const web = { host: "webdev", branch: "work/navigation", head: webCommit };
+  const finishWith = (integrations: ReadonlyArray<CrewPieceHead>) =>
+    w.tell({
+      _tag: "Tool",
+      handle: "lead",
+      runId: null,
+      call: { tool: "finish" },
+      finishRead: { runId: run.id, integrations },
+    });
+  const reports = () =>
+    w.delivered.flatMap(({ command, handle }) =>
+      handle === null && command._tag === "Send" ? [command.card?.runEnd] : [],
+    );
+
+  finishWith([
+    { draft: { ...api, head: webCommit }, commits: [webCommit] },
+    { draft: { ...web, head: COMMIT }, commits: [COMMIT] },
+  ]);
+  expect([w.rejection(), w.state.run?.state, reports()]).toEqual(["wrong-state", "running", []]);
+
+  finishWith([
+    { draft: api, commits: [COMMIT] },
+    { draft: web, commits: [webCommit] },
+  ]);
+  expect(w.state.run?.state).toBe("finished");
+  expect(reports()).toEqual([
+    {
+      end: { kind: "draft", drafts: [api, web], holding: [] },
+      landed: ["Navigation API", "Navigation page"],
     },
   ]);
 });

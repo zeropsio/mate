@@ -30,8 +30,7 @@ it("CM63: A run's report names every task that landed together, and every task t
     ended: "finished",
     end: {
       kind: "draft",
-      branch: "ui/camera",
-      head: "abc",
+      drafts: [{ host: "appdev", branch: "ui/camera", head: "abc" }],
       holding: [{ task: "Search", copy: "Rin" }],
     },
     landed: ["Sign-in form", "Footer links"],
@@ -49,10 +48,10 @@ it("CM63: A run's report names every task that landed together, and every task t
 });
 
 // witness: apps/server/src/zerops/crew/crewCards.ts | runEnd: { end, landed }, → runEnd: { end: end.kind === "not-finished" ? { kind: "no-draft" } : end, landed },
-it("CM+1: The crew end card carries the run's end decision intact, including the branch and each holding copy, so the conversation draws the right last row", () => {
+it("CM64: The crew end card carries the run's end decision intact, including the branch and each holding copy, so the conversation draws the right last row", () => {
   const holding = [{ task: "Search box", copy: "Rin" }];
   const ends: ReadonlyArray<CrewRunEnd> = [
-    { kind: "draft", branch: "ui/nav", head: "abc", holding },
+    { kind: "draft", drafts: [{ host: "appdev", branch: "ui/nav", head: "abc" }], holding },
     { kind: "no-draft" },
     { kind: "not-finished", holding },
   ];
@@ -62,8 +61,7 @@ it("CM+1: The crew end card carries the run's end decision intact, including the
   expect(rows).toEqual([
     {
       kind: "draft",
-      branch: "ui/nav",
-      head: "abc",
+      drafts: [{ host: "appdev", branch: "ui/nav", head: "abc" }],
       holding: [{ task: "Search box", copy: "Rin" }],
     },
     { kind: "no-draft" },
@@ -72,7 +70,7 @@ it("CM+1: The crew end card carries the run's end decision intact, including the
 });
 
 // witness: apps/server/src/zerops/crew/crewTrailers.ts | return `${subject}\n\n${LANE_TRAILER}: ${lane}\n${ASSIGNMENT_TRAILER}: ${assignment}`; → return `${LANE_TRAILER}: ${lane}\n${ASSIGNMENT_TRAILER}: ${assignment}\n\n${subject}`;
-it("CM+2: The landing's final paragraph carries both crew trailers in the form HQ's and GitHub's squash retain, so a Mate can find the same assignments on main", () => {
+it("CM65: The landing's final paragraph carries both crew trailers in the form HQ's and GitHub's squash retain, so a Mate can find the same assignments on main", () => {
   const landing = landingMessage("Add a camera rig\nDetails", "rin", "task-4-k1");
   const block = landing.split("\n\n").at(-1);
   expect(block).toBe("Crew-Lane: rin\nCrew-Assignment: task-4-k1");

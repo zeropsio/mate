@@ -38,6 +38,7 @@ The provider bridge translates runtime evidence into engine terms. Missing provi
 stays unknown. New wire members require forward-compatible readers and an explicit protocol
 compatibility boundary.
 
-The crew owns the record of what its lead landed. Its end receipt names a Draft only when one
-branch head contains every landing in the piece. The Mate's conversation uses that branch and head
-to describe the Draft through zcp. HQ owns the Draft's standing and the author's Accept.
+The crew owns the record of what its lead landed. Its end receipt names one Draft per integration
+host once each branch head contains the piece's landings on that host. The Mate's conversation
+uses those hosts, branches and heads to describe the Drafts through zcp. HQ owns each Draft's
+standing and the author's Accept.

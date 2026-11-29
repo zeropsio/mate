@@ -105,11 +105,19 @@ function CrewReportEnd({
       ) : null}
       <p className="flex min-w-0 flex-wrap items-baseline gap-x-2">
         <Text variant="heading">{last}</Text>
-        {end.kind === "draft" ? (
-          <Text render={<code />} variant="code" chip className="break-all text-muted-foreground">
-            {end.branch}
-          </Text>
-        ) : null}
+        {end.kind === "draft"
+          ? end.drafts.map(({ host, branch }) => (
+              <Text
+                key={host}
+                render={<code />}
+                variant="code"
+                chip
+                className="break-all text-muted-foreground"
+              >
+                {end.drafts.length === 1 ? branch : `${host} · ${branch}`}
+              </Text>
+            ))
+          : null}
       </p>
     </div>
   );

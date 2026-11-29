@@ -136,7 +136,7 @@ export interface RefChange {
 }
 
 export interface CrewIntegrationService {
-  /** A named integration branch pinned at a head containing every given commit. */
+  /** A named integration branch pinned at a head containing every given commit on this host. */
   readonly pieceHead: (
     host: string,
     commits: ReadonlyArray<string>,
@@ -424,10 +424,10 @@ export const make = Effect.gen(function* () {
     run(
       host,
       "pieceHead",
-      `ref=$(${git("integration", ["symbolic-ref", "-q", "HEAD"])}) || exit 1\n` +
+      `ref=$(${git("integration", ["symbolic-ref", "-q", "HEAD"])}) || { status=$?; [ "$status" -eq 1 ] && exit 0; exit "$status"; }\n` +
         `H=$(${git("integration", ["rev-parse", "--verify", shellVariable("ref")])}) || exit 1\n` +
         `for commit in ${commits.map(shellQuote).join(" ")}; do\n` +
-        `  ${git("integration", ["merge-base", "--is-ancestor", shellVariable("commit"), H])} || exit "$?"\n` +
+        `  ${git("integration", ["merge-base", "--is-ancestor", shellVariable("commit"), H])} || { status=$?; [ "$status" -eq 1 ] && exit 0; exit "$status"; }\n` +
         `done\n` +
         `printf 'branch\\t%s\\nhead\\t%s\\n' "\${ref#refs/heads/}" "$H"\n`,
     ).pipe(

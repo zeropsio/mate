@@ -1,4 +1,4 @@
-next: CM64
+next: CM66
 
 - CM1 — A task the lead plans waits as a proposal for the person's Start unless the run lets the lead start tasks; a task from the person or from a message is queued at once, and Start queues a proposal
 - CM2 — A crewmate's turn that fails for infrastructure queues its task again once, as its next attempt; a second such ending parks the task
@@ -63,5 +63,5 @@ next: CM64
 - CM61 — A writer's packet reads its own copy on its host, and a writer whose copy is not ready yet is told so, never that it has no copy; a reader and the lead have none
 - CM62 — A reader's browser opens only the own app of the writer whose task it reviews: any other port or host is refused, as is the browser for a reader that reviews nothing
 - CM63 — A run's report names every task that landed together, and every task that did not apart from them; breaks: the Mate ships, or reports as shipped, work that never landed
-- CM+1 — The crew end card carries the run's end decision intact, including the branch and each holding copy, so the conversation draws the right last row
-- CM+2 — The landing's final paragraph carries both crew trailers in the form HQ's and GitHub's squash retain, so a Mate can find the same assignments on main
+- CM64 — The crew end card carries the run's end decision intact, including the branch and each holding copy, so the conversation draws the right last row
+- CM65 — The landing's final paragraph carries both crew trailers in the form HQ's and GitHub's squash retain, so a Mate can find the same assignments on main

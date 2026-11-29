@@ -244,11 +244,16 @@ export const carriedCard = (
 const quoted = (titles: ReadonlyArray<string>): string =>
   titles.map((title) => `“${title}”`).join(", ");
 
-/** The Mate's agent describes the one revision the crew actually finished. */
+/** The Mate's agent describes the revision the crew finished in each integration tree. */
 const pieceDescription = (end: CrewRunEnd): string => {
   switch (end.kind) {
     case "draft":
-      return `The integrated head is ${end.head} on branch ${JSON.stringify(end.branch)}.`;
+      return end.drafts
+        .map(
+          ({ host, branch, head }) =>
+            `The integrated head on ${JSON.stringify(host)} is ${head} on branch ${JSON.stringify(branch)}.`,
+        )
+        .join(" ");
     case "no-draft":
       return "The run has no changes to describe.";
     case "not-finished":
@@ -273,7 +278,12 @@ export const crewRunReport = (
   ].join(" ");
   const instruction =
     end.kind === "draft"
-      ? ` Verify that branch is still at the integrated head before describing its Draft with zerops_workflow action="describe-change" branch=${JSON.stringify(end.branch)}. If the head moved, stop and report the mismatch.`
+      ? ` Verify each named branch is still at its integrated head before describing its Draft. If a head moved, report the mismatch and skip that Draft. ${end.drafts
+          .map(
+            ({ host, branch }) =>
+              `Use zerops_workflow action="describe-change" service=${JSON.stringify(host)} branch=${JSON.stringify(branch)}.`,
+          )
+          .join(" ")}`
       : "";
   return {
     text: `${CREW_REPORT_OPENER}\n${summary}${instruction}`,

@@ -97,7 +97,7 @@ import { CrewThreadDirectory, CrewToolHost } from "../crewSeams.ts";
 import { CrewShell } from "../CrewShell.ts";
 import { CrewStoreError, type CrewMemoryRow } from "../CrewStore.ts";
 import { closedSeamWords, landedSeamWords, sweptSeamWords } from "../crewCards.ts";
-import type { CrewInput, HostRead } from "./command.ts";
+import type { CrewInput, CrewPieceHead, HostRead } from "./command.ts";
 import { CrewDeliveryContext, type CrewDeliveryContextShape } from "./CrewDeliveryContext.ts";
 import { CrewPlatformProcesses } from "../crewDeployState.ts";
 import { CrewInputUnrecorded, observeCrew } from "./CrewObserver.ts";
@@ -105,7 +105,7 @@ import { crewDomain, crewRefusalOf, type CrewAccepted } from "./CrewOwner.ts";
 import { makeEngineCrewDirectory } from "./crewEngineDirectory.ts";
 import { CrewWorkspaceDirectory } from "./CrewWorkspaceDirectory.ts";
 import { doorLogins, filesDoorLogins } from "./decide.home.ts";
-import { runTasks } from "./decide.run.ts";
+import { pieceLandings, pieceTasks } from "./decide.run.ts";
 import { noDevServerWords } from "./decide.claims.ts";
 import { makeCrewEngineEffectHandlers } from "./CrewEffectBridge.ts";
 import { movedPlanUsage } from "./planUsage.ts";
@@ -351,33 +351,21 @@ export const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
             run?.state === "running" &&
             (input._tag === "Tool" ||
               (input.press._tag === "finish" && input.press.runId === run.id))
-              ? runTasks(current, run)
+              ? pieceTasks(current, run)
               : [];
-          const landings = tasks.flatMap((task) =>
-            task.landedCommit !== null && task.landedAt !== null
-              ? [
-                  {
-                    commit: task.landedCommit,
-                    at: task.landedAt,
-                    host: current.members[task.owner]?.host,
-                  },
-                ]
-              : [],
-          );
-          const host = landings
-            .toSorted((a, b) => b.at - a.at)
-            .find((landing) => landing.host != null)?.host;
-          const commits = landings.map((landing) => landing.commit);
-          const head =
-            host == null
-              ? null
-              : yield* integration.pieceHead(host, commits).pipe(Effect.orElseSucceed(() => null));
+          const integrations: CrewPieceHead[] = [];
+          for (const [host, landed] of pieceLandings(tasks)) {
+            if (host === null) continue;
+            const commits = [...landed];
+            const head = yield* integration.pieceHead(host, commits);
+            if (head !== null) integrations.push({ draft: { host, ...head }, commits });
+          }
           command = {
             ...input,
-            // The owner matches the run and every landing again when it takes this input.
+            // The owner matches the run and each host's receipts again when it takes this input.
             finishRead: {
               runId: run?.id ?? null,
-              integration: head === null ? null : { ...head, commits },
+              integrations,
             },
           };
         }

@@ -441,12 +441,18 @@ export type CrewCardLink = typeof CrewCardLink.Type;
 
 const CrewRunHolding = Schema.Struct({ task: Schema.String, copy: Schema.NullOr(Schema.String) });
 
+const CrewRunDraft = Schema.Struct({
+  host: TrimmedNonEmptyString,
+  branch: TrimmedNonEmptyString,
+  head: TrimmedNonEmptyString,
+});
+export type CrewRunDraft = typeof CrewRunDraft.Type;
+
 /** The crew's end decision, carried by its report to the Mate that started the run. */
 export const CrewRunEnd = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("draft"),
-    branch: TrimmedNonEmptyString,
-    head: TrimmedNonEmptyString,
+    drafts: Schema.NonEmptyArray(CrewRunDraft),
     holding: Schema.Array(CrewRunHolding),
   }),
   Schema.Struct({ kind: Schema.Literal("no-draft") }),

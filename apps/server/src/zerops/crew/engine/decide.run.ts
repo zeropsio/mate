@@ -403,11 +403,11 @@ export const stopRun = (b: Builder, runId: string): void => {
   b.cancel("run-time", run.id, "the run stopped");
   interruptCrew(b);
   const tasks = pieceTasks(b.state, run);
-  reportRun(b, run, tasks, decidePieceEnd(tasks, null, true), "stopped");
+  reportRun(b, run, tasks, decidePieceEnd(tasks, [], true), "stopped");
 };
 
 /** The run owns the tasks it made and the work it landed from an earlier run. */
-export const runTasks = (state: CrewState, run: RunRecord): ReadonlyArray<TaskRecord> =>
+const runTasks = (state: CrewState, run: RunRecord): ReadonlyArray<TaskRecord> =>
   tasksInOrder(state).filter(
     (task) =>
       task.state !== "discarded" &&
@@ -415,19 +415,29 @@ export const runTasks = (state: CrewState, run: RunRecord): ReadonlyArray<TaskRe
   );
 
 type PieceTask =
-  | { readonly kind: "landed"; readonly task: string; readonly commit: string }
+  | {
+      readonly kind: "landed";
+      readonly task: string;
+      readonly host: string | null;
+      readonly commit: string;
+    }
   | { readonly kind: "read-only" }
   | { readonly kind: "in-copy"; readonly task: string; readonly copy: string }
   | { readonly kind: "unfinished"; readonly task: string; readonly copy: string | null };
 
-const pieceTasks = (state: CrewState, run: RunRecord): ReadonlyArray<PieceTask> =>
+export const pieceTasks = (state: CrewState, run: RunRecord): ReadonlyArray<PieceTask> =>
   runTasks(state, run).map((task) => {
+    const member = state.members[task.owner];
     if (task.state === "landed") {
       return task.landedCommit === null
         ? { kind: "read-only" }
-        : { kind: "landed", task: task.title, commit: task.landedCommit };
+        : {
+            kind: "landed",
+            task: task.title,
+            host: member?.host ?? null,
+            commit: task.landedCommit,
+          };
     }
-    const member = state.members[task.owner];
     if (
       member?.kind === "reader" &&
       task.report?.status === "done" &&
@@ -458,9 +468,23 @@ const pieceTasks = (state: CrewState, run: RunRecord): ReadonlyArray<PieceTask> 
     return { kind: "unfinished", task: task.title, copy };
   });
 
+/** Both the Git read and the decision use the same scope for each integration tree. */
+export const pieceLandings = (
+  tasks: ReadonlyArray<PieceTask>,
+): ReadonlyMap<string | null, ReadonlySet<string>> => {
+  const byHost = new Map<string | null, Set<string>>();
+  for (const task of tasks) {
+    if (task.kind !== "landed") continue;
+    const commits = byHost.get(task.host) ?? new Set<string>();
+    commits.add(task.commit);
+    byHost.set(task.host, commits);
+  }
+  return byHost;
+};
+
 export const decidePieceEnd = (
   tasks: ReadonlyArray<PieceTask>,
-  integrated: CrewPieceHead | null,
+  integrations: ReadonlyArray<CrewPieceHead>,
   stopped = false,
 ): CrewRunEnd => {
   const holding = tasks.flatMap((task) =>
@@ -468,17 +492,25 @@ export const decidePieceEnd = (
       ? [{ task: task.task, copy: task.copy }]
       : [],
   );
-  const landed = tasks.filter((task) => task.kind === "landed");
   if (stopped || tasks.some((task) => task.kind === "unfinished")) {
     return { kind: "not-finished", holding };
   }
-  if (landed.length === 0) {
+  const landed = pieceLandings(tasks);
+  if (landed.size === 0) {
     return holding.length === 0 ? { kind: "no-draft" } : { kind: "not-finished", holding };
   }
-  if (integrated === null || landed.some((task) => !integrated.commits.includes(task.commit))) {
+  const [first, ...rest] = integrations;
+  if (first === undefined || integrations.length !== landed.size) {
     return { kind: "not-finished", holding };
   }
-  return { kind: "draft", branch: integrated.branch, head: integrated.head, holding };
+  for (const [host, commits] of landed) {
+    const verified = integrations.find(({ draft }) => draft.host === host);
+    const checked = new Set(verified?.commits);
+    if (checked.size !== commits.size || [...commits].some((commit) => !checked.has(commit))) {
+      return { kind: "not-finished", holding };
+    }
+  }
+  return { kind: "draft", drafts: [first.draft, ...rest.map(({ draft }) => draft)], holding };
 };
 
 export const finishRun = (b: Builder, run: RunRecord): void => {
@@ -488,12 +520,12 @@ export const finishRun = (b: Builder, run: RunRecord): void => {
   const read = input._tag === "Press" || input._tag === "Tool" ? input.finishRead : undefined;
   if (read !== undefined && read.runId !== run.id) throw wrongState("that run is over");
   const tasks = pieceTasks(b.state, run);
-  const end = decidePieceEnd(tasks, read?.integration ?? null);
+  const end = decidePieceEnd(tasks, read?.integrations ?? []);
   if (end.kind === "not-finished") {
     throw wrongState(
       end.holding.length > 0
         ? `The crew still has work to finish: ${end.holding.map((entry) => entry.task).join(", ")}.`
-        : "The crew could not verify a branch head containing all its landed work.",
+        : "The crew could not verify the branch heads for all its landed work.",
     );
   }
   b.emit({

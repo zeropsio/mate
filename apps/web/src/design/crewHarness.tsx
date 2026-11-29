@@ -758,7 +758,11 @@ const MAXIMIZED = params.get("max") === "1";
 const MENU = Number(params.get("menu") ?? 435);
 
 const LANDED_REPORT = {
-  end: { kind: "draft", branch: "ui/navigation", head: "c".repeat(40), holding: [] },
+  end: {
+    kind: "draft",
+    drafts: [{ host: "appdev", branch: "ui/navigation", head: "c".repeat(40) }],
+    holding: [],
+  },
   landed: ["Main navigation", "Breadcrumbs"],
 } as const satisfies CrewRunEndReceipt;
 

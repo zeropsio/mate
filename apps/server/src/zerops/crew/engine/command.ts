@@ -24,6 +24,7 @@ import type {
   CrewCard,
   CrewCommand,
   CrewRefusalReason,
+  CrewRunDraft,
   CrewTaskState,
   EffectId,
   EffectOutcome,
@@ -71,16 +72,15 @@ export type CrewToolCall =
   | { readonly tool: "show-on-dev"; readonly reason: string | null }
   | { readonly tool: "memory"; readonly op: unknown };
 
-/** A branch and immutable head checked against these landing receipts. */
+/** A host's branch and immutable head checked against that host's landing receipts. */
 export interface CrewPieceHead {
-  readonly branch: string;
-  readonly head: string;
+  readonly draft: CrewRunDraft;
   readonly commits: ReadonlyArray<string>;
 }
 
 interface FinishRead {
   readonly runId: string | null;
-  readonly integration: CrewPieceHead | null;
+  readonly integrations: ReadonlyArray<CrewPieceHead>;
 }
 
 export type CrewInput =
