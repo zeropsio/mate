@@ -45,7 +45,7 @@ const notice = {
 
 // witness: apps/server/src/zerops/admission/conflictNotice.ts | if (branch === undefined) return "wait"; → if (branch === undefined) return "wait"; if (branch === null) return "run";
 it.effect(
-  "TA15: A taken conflict notice for a merged, closed or superseded change opens no run and appears once as settled after replay; only known conflict at the notice's Accepted version admits a run; breaks: an obsolete conflict spends a turn and appears as open in chat",
+  "TA15: A taken conflict notice for a merged, closed or superseded change opens no run and appears once as settled after replay; only known conflict at the notice's Accepted version admits a run, and merging or sending at it waits; breaks: an obsolete conflict spends a turn and appears as open in chat, or one HQ is still merging settles as obsolete",
   () =>
     Effect.gen(function* () {
       const ledger = yield* ZeropsMateMessageLedger;
@@ -106,6 +106,19 @@ it.effect(
           undefined,
         ),
       ).toBe("wait");
+      for (const change of [
+        { kind: "merging", reason: "claimed" },
+        { kind: "sending", reason: "pending" },
+      ] as const) {
+        expect(
+          conflictNoticeDelivery(
+            id,
+            about,
+            { ...open, standing: { draft: null, change } },
+            undefined,
+          ),
+        ).toBe("wait");
+      }
       expect(
         conflictNoticeDelivery(id, about, null, {
           appId: about.appId,

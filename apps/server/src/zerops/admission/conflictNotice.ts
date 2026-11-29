@@ -23,7 +23,8 @@ type ChangeOutcome = Pick<LinkedMate, "appId"> & {
 };
 
 /**
- * Only the currently open, still conflicting Accepted version can start this notice's run.
+ * Only the currently open, still conflicting Accepted version can start this notice's run; while
+ * HQ is merging or sending that version (both short-lived, ranked above conflict) the notice waits.
  * The branch read admits work. The link can name how a change that left the branch ended.
  */
 export function conflictNoticeDelivery(
@@ -36,7 +37,13 @@ export function conflictNoticeDelivery(
   const own = branch?.appId === about.appId && branch.number === about.number ? branch : null;
   const standing = own?.standing?.change;
   if (own?.acceptedVersion?.number === about.conflict.version) {
-    if (standing == null || standing.kind === "unknown") return "wait";
+    if (
+      standing == null ||
+      standing.kind === "unknown" ||
+      standing.kind === "merging" ||
+      standing.kind === "sending"
+    )
+      return "wait";
     if (standing.kind === "conflict") return "run";
   }
   const ended =
