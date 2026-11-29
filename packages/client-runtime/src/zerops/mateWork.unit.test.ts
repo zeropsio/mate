@@ -1,0 +1,124 @@
+import { HqNavigationMate, type HqMateWork } from "@t3tools/shared/hqStream";
+import * as Schema from "effect/Schema";
+import { expect, it } from "vite-plus/test";
+
+import { mateStandingStrip } from "./mateNextStep.ts";
+import { mateWorkRows, mateWorkStandingRows, type MateWorkRow } from "./mateWork.ts";
+import { mateWorkLiterals as literal } from "./standingLiterals.ts";
+
+const decodeMate = Schema.decodeUnknownSync(HqNavigationMate);
+const [footer] = literal.footer.lines;
+const [, rin] = literal.list.lines;
+const [colours, search] = literal.twoBranchChanges;
+const reader = { mateName: "Wren", person: () => undefined, clock: (at: string) => at };
+const fromHq = (work?: HqMateWork) =>
+  decodeMate({ ...literal.mate, ...(work === undefined ? {} : { work }) }).work;
+const rowValues = ({ branch, kind, phraseKey, unsaved, unpushed }: MateWorkRow) => [
+  branch,
+  kind,
+  phraseKey,
+  unsaved,
+  unpushed,
+];
+
+// witness: packages/client-runtime/src/zerops/mateWork.ts | beads: 0, → beads: 1,
+it("ZV+25: A Mate with no work report contributes zero inventory rows and beads", () => {
+  expect(fromHq()).toBeUndefined();
+  expect(mateWorkRows(fromHq(), [], false)).toEqual({
+    notDraftYet: [],
+    writersByChange: new Map(),
+    beads: 0,
+    lastSeen: null,
+  });
+});
+
+// witness: packages/client-runtime/src/zerops/mateWork.ts | line.unsaved > 0 || line.unpushed > 0 → line.unsaved > 0 && line.unpushed > 0
+it("ZV+26: Unsaved files on a lease without a change add a row and a bead", () => {
+  const work = mateWorkRows(fromHq(literal.footer), literal.twoBranchChanges, true);
+  expect(work.notDraftYet.map(rowValues)).toEqual([["footer-fix", "lease", "workspace", 3, 0]]);
+  expect(work.beads).toBe(1);
+});
+
+// witness: packages/client-runtime/src/zerops/mateWork.ts | if (line.change === undefined) { → if (line.change === undefined || line.kind === "lease") {
+it("ZV+27: A lease joined to a change contributes no inventory row or extra bead", () => {
+  const report = { at: literal.footer.at, lines: [{ ...footer, change: colours.number }] };
+  const work = mateWorkRows(fromHq(report), literal.twoBranchChanges, true);
+  expect(work.notDraftYet).toEqual([]);
+  expect(work.beads).toBe(0);
+});
+
+// witness: packages/client-runtime/src/zerops/mateWork.ts | line.unsaved > 0 || line.unpushed > 0 → line.unsaved >= 0 || line.unpushed > 0
+it("ZV+28: An idle clean copy contributes no inventory row or bead", () => {
+  const report = { at: literal.footer.at, lines: [{ ...footer, unsaved: 0 }] };
+  const work = mateWorkRows(fromHq(report), literal.twoBranchChanges, true);
+  expect(work.notDraftYet).toEqual([]);
+  expect(work.beads).toBe(0);
+});
+
+// witness: packages/client-runtime/src/zerops/mateWork.ts | Number(right.writes !== undefined) - Number(left.writes !== undefined) || → Number(left.writes !== undefined) - Number(right.writes !== undefined) ||
+it("ZV+29: Copies and branches keep their kind and counts with writers first and ties by branch", () => {
+  const report = {
+    at: literal.list.at,
+    lines: [
+      { ...footer, kind: "branch", branch: "sidebar", unsaved: 0, unpushed: 1 },
+      { ...literal.offline.lines[1], branch: "crew/idle" },
+      { ...footer, kind: "worktree", branch: "colours", unsaved: 0, unpushed: 2 },
+      { ...rin, unsaved: 0 },
+      footer,
+      { ...footer, kind: "helper", branch: "helper-a", writes: "search-box", unsaved: 1 },
+    ],
+  } satisfies HqMateWork;
+  const work = mateWorkRows(fromHq(report), literal.listChanges, true);
+  expect(work.notDraftYet.map(rowValues)).toEqual([
+    ["helper-a", "helper", "helper", 1, 0],
+    ["crew/rin", "crew-copy", "crew-copy", 0, 0],
+    ["crew/idle", "crew-copy", "crew-copy", 4, 0],
+    ["footer-fix", "lease", "workspace", 3, 0],
+    ["colours", "worktree", "workspace", 0, 2],
+    ["sidebar", "branch", "branch", 0, 1],
+  ]);
+  expect(work.notDraftYet[1]?.writer).toEqual({ name: "Rin", piece: "Search box" });
+  expect(work.notDraftYet[2]?.writer).toBeUndefined();
+  expect(work.beads).toBe(6);
+});
+
+// witness: packages/client-runtime/src/zerops/mateWork.ts | ...(linked && writes !== undefined → ...(writes !== undefined
+it("ZV+30: An offline Mate keeps inventory rows and counts and withdraws writer names", () => {
+  const online = mateWorkRows(fromHq(literal.list), literal.listChanges, true);
+  for (const report of [literal.list, literal.offline]) {
+    const offline = mateWorkRows(fromHq(report), literal.listChanges, false);
+    expect(offline.notDraftYet.map(rowValues)).toEqual(online.notDraftYet.map(rowValues));
+    expect(offline.notDraftYet.every(({ writer }) => writer === undefined)).toBe(true);
+    expect(offline).toMatchObject({ beads: 2, lastSeen: report.at });
+  }
+});
+
+// witness: packages/client-runtime/src/zerops/mateWork.ts | crewmates: writers.crewmates + Number(line.kind === "crew-copy"), → crewmates: writers.crewmates + 1,
+it("ZV+31: Live writers count only on their joined draft and leave another draft ready for Review", () => {
+  const [joined] = literal.twoBranches.lines;
+  const report = {
+    at: literal.twoBranches.at,
+    lines: [
+      joined,
+      { ...joined, branch: "crew/ada", holder: { crewmate: { handle: "ada", name: "Ada" } } },
+      { ...joined, branch: "helper/search", kind: "helper" },
+      { ...joined, repo: "styles", branch: "crew/sam" },
+    ],
+  } satisfies HqMateWork;
+  const work = mateWorkRows(fromHq(report), literal.twoBranchChanges, true);
+  expect(work.writersByChange.get("web")).toEqual(
+    new Map([[search.number, { crewmates: 2, helpers: 1 }]]),
+  );
+  expect(work.writersByChange.get("styles")?.get(search.number)).toEqual({
+    crewmates: 1,
+    helpers: 0,
+  });
+  expect(work.notDraftYet).toEqual([]);
+  const rows = mateWorkStandingRows(literal.twoBranchChanges, reader, work);
+  const strip = mateStandingStrip(rows, reader.mateName);
+  expect(strip?.rows.map(({ number, phraseKey, button }) => [number, phraseKey, button])).toEqual([
+    [colours.number, "ready", "Review"],
+    [search.number, "working", "View"],
+  ]);
+  expect(strip?.asking.map(({ number }) => number)).toEqual([colours.number]);
+});

@@ -259,3 +259,10 @@ next: ZV323
 - ZV320 — Newer work gives amber to the author HQ asks and stays quiet for a colleague
 - ZV321 — Accepting, merging and waiting give blue for an unseen reply and otherwise no dot
 - ZV322 — A Draft awaiting HQ’s reader answer leaves the Mate line without a standing
+- ZV+25 — A Mate with no work report contributes zero inventory rows and beads
+- ZV+26 — Unsaved files on a lease without a change add a row and a bead
+- ZV+27 — A lease joined to a change contributes no inventory row or extra bead
+- ZV+28 — An idle clean copy contributes no inventory row or bead
+- ZV+29 — Copies and branches keep their kind and counts with writers first and ties by branch
+- ZV+30 — An offline Mate keeps inventory rows and counts and withdraws writer names
+- ZV+31 — Live writers count only on their joined draft and leave another draft ready for Review
