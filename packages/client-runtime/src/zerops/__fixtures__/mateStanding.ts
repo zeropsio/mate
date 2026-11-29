@@ -2,6 +2,7 @@ import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 
 import { mateStandingRows, mateStandingStrip } from "../mateNextStep.ts";
 import {
+  baseStandingLiterals,
   cutoverChangeLiterals,
   navigationStandingLiteral,
   newerDraftReader,
@@ -68,12 +69,14 @@ interface Scenario {
   readonly mateName?: string;
   readonly viewerUserId?: string;
   readonly ownerUserId?: string;
+  readonly related?: ReadonlyArray<FixtureChange>;
 }
 
 const fixturePeople: Readonly<Record<string, string>> = {
   ada: "Ada K.",
   dana: "Dana",
   sam: "Sam R.",
+  "u-sam": "Sam R.",
 };
 
 export function standingFixture(scenario: Scenario) {
@@ -124,6 +127,26 @@ function one(label: string, change: FixtureChange, reader?: string): Scenario {
 }
 
 export const composerStandingStates: Readonly<Record<string, Scenario>> = {
+  "S-base-first": {
+    label: "Merge the base first",
+    changes: [baseStandingLiterals.baseFirst],
+    related: [baseStandingLiterals.layout],
+  },
+  "S-blocked-base": {
+    label: "Base draft awaits acceptance",
+    changes: [baseStandingLiterals.baseNotAccepted],
+    related: [baseStandingLiterals.layout],
+  },
+  "S-base-dropped": {
+    label: "Base dropped",
+    changes: [baseStandingLiterals.draftBaseDropped],
+    related: [baseStandingLiterals.layout],
+  },
+  "S-blocked-holds": {
+    label: "Holds other work",
+    changes: [baseStandingLiterals.holdsOtherWork],
+    related: [baseStandingLiterals.layout],
+  },
   "S-ready": one("Draft ready", draft),
   "S-after-failure": one("Draft revised after failure", colours(hq.readyAfterFailure)),
   "S-accepting": one("Putting the draft on the Preview", accepting),

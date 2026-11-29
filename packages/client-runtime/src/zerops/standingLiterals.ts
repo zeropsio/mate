@@ -254,8 +254,10 @@ const baseLayout = {
   authorUserId: "u-sam",
 };
 const declaredBase = { number: baseLayout.number, version: 1 };
-const baseFooter = (answer: Pick<HqNavigationChange, "standing" | "may" | "asks">) =>
-  navigationStandingLiteral(7, "Footer", answer);
+const baseFooter = (answer: Required<Pick<HqNavigationChange, "standing" | "may" | "asks">>) => ({
+  ...navigationStandingLiteral(7, "Footer", answer),
+  ...answer,
+});
 const combinedDraft = {
   ...navigationStandingLiteral(25, "Phone polish", standingLiterals.ready),
   holds: [
@@ -435,6 +437,19 @@ const sitesNextChange = {
 
 export const sitesStandingLiterals = {
   version: { preview: sitesVersion, change: sitesChange },
+  without: {
+    preview: sitesVersion,
+    change: {
+      ...baseStandingLiterals.without,
+      mateProjectId: sitesChange.mateProjectId,
+      updatedAt: sitesAcceptedAt,
+      acceptedVersion: {
+        ...sitesChange.acceptedVersion,
+        title: baseStandingLiterals.without.title,
+      },
+    },
+    related: [baseStandingLiterals.layout],
+  },
   next: { preview: sitesNextVersion, change: sitesNextChange },
   birth: { preview: standingLiterals.previewBirth, change: sitesChange },
   work: { preview: standingLiterals.previewWork, change: sitesChange },
@@ -451,7 +466,14 @@ export const sitesStandingLiterals = {
     preview: sitesVersion,
     change: { ...sitesChange, previewBuild: sitesRebuild },
   },
-} satisfies Record<string, { readonly preview: HqPreview; readonly change: HqNavigationChange }>;
+} satisfies Record<
+  string,
+  {
+    readonly preview: HqPreview;
+    readonly change: HqNavigationChange;
+    readonly related?: ReadonlyArray<HqNavigationChange>;
+  }
+>;
 
 const sitesRepo = {
   name: "dev",

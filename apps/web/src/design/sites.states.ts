@@ -21,5 +21,10 @@ export default {
     { id: "D-rebuilt", label: "Accepted version rebuilt" },
     { id: "D-building", label: "Preview build in progress" },
     { id: "D-running", label: "Accepted version running alongside Preview" },
+    {
+      id: "D-without",
+      label: "Preview without another accepted change",
+      search: "state=D-without",
+    },
   ],
 } as const;

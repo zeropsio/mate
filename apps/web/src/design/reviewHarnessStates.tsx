@@ -5,6 +5,7 @@
 import type { RunningLine } from "@t3tools/client-runtime/zerops/activity/runningNow";
 import { draftModeLiterals } from "@t3tools/client-runtime/zerops/__fixtures__/draftModes";
 import {
+  baseStandingLiterals,
   cutoverPreviewBuild,
   newerDraftReader,
   readyDraftReader,
@@ -319,7 +320,9 @@ const READ = detail();
 type ChangeKitStateEntry = {
   readonly id: `B-${string}` | "G-hint";
   readonly label: string;
-  readonly answer: Required<Pick<HqChange, "standing" | "may" | "asks">>;
+  readonly answer: Required<Pick<HqChange, "standing" | "may" | "asks">> &
+    Pick<HqChange, "base" | "holds"> &
+    Partial<Pick<HqChange, "title">>;
   readonly cutover?: true;
 };
 
@@ -349,6 +352,14 @@ export const CHANGE_KIT_STATES: ReadonlyArray<ChangeKitStateEntry> = [
   { id: "B-conflict-told", label: "Mate was told about the conflict", answer: B.conflictTold },
   { id: "B-conflict-other", label: "Colleague sees a conflict", answer: B.conflictReader },
   { id: "B-rebuild-failed", label: "Rebuild failed", answer: B.rebuildFailedAuthor },
+  { id: "B-base-first", label: "Merge the base first", answer: baseStandingLiterals.baseFirst },
+  {
+    id: "B-blocked-base",
+    label: "Base draft awaits acceptance",
+    answer: baseStandingLiterals.baseNotAccepted,
+  },
+  { id: "B-base-dropped", label: "Base dropped", answer: baseStandingLiterals.draftBaseDropped },
+  { id: "B-blocked-holds", label: "Holds other work", answer: baseStandingLiterals.holdsOtherWork },
   {
     id: "B-preview-not-yet",
     label: "Not on the Preview yet",
@@ -470,13 +481,19 @@ export function ChangeKitState({ state }: { readonly state: ChangeKitStateEntry 
       : "u-dana";
   const hasDraft = answer.standing.draft != null;
   const hasVersion = answer.standing.change != null;
-  const body = "Use the same colours in the web app and in email.";
+  const title = answer.title ?? "Colours";
+  const body =
+    answer.title === undefined
+      ? "Use the same colours in the web app and in email."
+      : "Add contact details to the footer.";
   const pullRequest =
     id === "B-sending" || id === "B-github-wait" || id === "B-merge-waits" || id === "B-drop-change"
       ? KIT_PR
       : undefined;
   const build = cutover ? { ...cutoverPreviewBuild, ...KIT_LINK, head: HEAD } : kitPreviewBuild(id);
-  const versions = cutover ? [{ ...KIT_VERSIONS[0]!, number: 1 }] : KIT_VERSIONS;
+  const versions = cutover
+    ? [{ ...KIT_VERSIONS[0]!, number: 1, title }]
+    : KIT_VERSIONS.map((version) => ({ ...version, title }));
   const version = accepted(versions[0]!, body);
   const acceptedVersion = cutover
     ? {
@@ -497,7 +514,7 @@ export function ChangeKitState({ state }: { readonly state: ChangeKitStateEntry 
       ...record,
       ...KIT_LINK,
       ...answer,
-      title: "Colours",
+      title,
       body,
       authorUserId: "u-dana",
       ...(hasDraft

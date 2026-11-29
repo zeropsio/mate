@@ -233,7 +233,15 @@ function zeropsBaseline(
 }
 
 function versionFixture(
-  { preview, change }: { readonly preview: HqPreview; readonly change: HqNavigationChange },
+  {
+    preview,
+    change,
+    related = [],
+  }: {
+    readonly preview: HqPreview;
+    readonly change: HqNavigationChange;
+    readonly related?: ReadonlyArray<HqNavigationChange>;
+  },
   leases: ReadonlyArray<ZeropsLease>,
   {
     places = false,
@@ -472,7 +480,7 @@ function versionFixture(
                   id: "sprig",
                   name: "Sprig",
                   projectIds: [envelope.project.id],
-                  changes: [change],
+                  changes: [change, ...related],
                 },
                 revision: { kind: "hq", incarnation: "fixture", revision: 1 },
               },
@@ -765,4 +773,7 @@ export const sitesFixtures = {
     sitesCopyLiterals.freed,
     { places: true, runs: [runVersionLiterals.running] },
   ),
+  "D-without": versionFixture(sitesStandingLiterals.without, sitesCopyLiterals.freed, {
+    places: true,
+  }),
 };

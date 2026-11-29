@@ -14,6 +14,7 @@ import type { MergersPeople } from "@t3tools/client-runtime/data";
 import type { ZeropsOrganizationMember } from "@t3tools/client-runtime/zerops";
 import { draftModeLiterals } from "@t3tools/client-runtime/zerops/__fixtures__/draftModes";
 import { draftModeRows } from "@t3tools/client-runtime/zerops/draftModes";
+import { newWorkStartLiteral } from "@t3tools/client-runtime/zerops/standingLiterals";
 import type { HqApplicationModes, HqDraftModeValue } from "@t3tools/shared/hqModes";
 import { useState, type ReactNode } from "react";
 
@@ -202,6 +203,12 @@ const MODE_STATES = {
     current: null,
     editable: true,
     modes: draftModeLiterals.off,
+  },
+  "G-base": {
+    title: "Where new work starts",
+    current: null,
+    editable: true,
+    modes: { ...draftModeLiterals.all, newWorkStart: newWorkStartLiteral },
   },
 } satisfies Readonly<Record<string, MergingState>>;
 
