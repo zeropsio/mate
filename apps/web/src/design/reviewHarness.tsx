@@ -9,7 +9,7 @@
  */
 import { mateWorkRows } from "@t3tools/client-runtime/zerops";
 import { EnvironmentId } from "@t3tools/contracts";
-import type { HqNavigationChange } from "@t3tools/shared/hqStream";
+import type { HqMateWork, HqNavigationChange } from "@t3tools/shared/hqStream";
 import {
   mateWorkLiterals,
   navigationStandingLiteral,
@@ -247,22 +247,39 @@ function Row({ project }: { readonly project: Project }) {
   );
 }
 
+const workStates: Readonly<
+  Record<
+    string,
+    { label: string; work: HqMateWork; changes: ReadonlyArray<HqNavigationChange>; linked: boolean }
+  >
+> = {
+  "P-list": {
+    label: "Work in the list",
+    work: mateWorkLiterals.list,
+    changes: mateWorkLiterals.listChanges,
+    linked: true,
+  },
+  "P-inventory-only": {
+    label: "Inventory only",
+    work: mateWorkLiterals.footer,
+    changes: [],
+    linked: true,
+  },
+  "P-list-offline": {
+    label: "Work last seen",
+    work: mateWorkLiterals.offline,
+    changes: mateWorkLiterals.listChanges,
+    linked: false,
+  },
+};
+
 function Harness() {
-  const work =
-    ONLY_STATE === "P-list"
-      ? mateWorkLiterals.list
-      : ONLY_STATE === "P-list-offline"
-        ? mateWorkLiterals.offline
-        : undefined;
-  const scenario =
-    work !== undefined
-      ? { label: "Work in the list", changes: mateWorkLiterals.listChanges }
-      : ONLY_STATE === null
-        ? undefined
-        : pillStandingStates[ONLY_STATE];
+  if (ONLY_STATE === null) return <ProjectReviews />;
+  const fixture = workStates[ONLY_STATE];
+  const scenario = fixture ?? pillStandingStates[ONLY_STATE];
   if (scenario === undefined) return <ProjectReviews />;
   const { mateName, ownerName, rows, strip } = standingFixture(scenario);
-  const inventory = mateWorkRows(work, scenario.changes, ONLY_STATE !== "P-list-offline");
+  const inventory = mateWorkRows(fixture?.work, scenario.changes, fixture?.linked ?? true);
   return (
     <TooltipProvider>
       <div
@@ -273,10 +290,10 @@ function Harness() {
           <MateFace size={24} state="idle" tint="olive" />
           <span className="ms-2 font-medium">{mateName}</span>
           <HeaderReviewDoor
-            defaultOpen={work !== undefined}
+            defaultOpen={fixture !== undefined}
             groupId="app"
             inventory={
-              work === undefined
+              fixture === undefined
                 ? undefined
                 : {
                     rows: inventory.notDraftYet,
