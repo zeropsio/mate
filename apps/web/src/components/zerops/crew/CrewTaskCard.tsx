@@ -25,7 +25,8 @@ import type {
 } from "@t3tools/contracts";
 import { createContext, use, useMemo, type ComponentProps } from "react";
 
-import { Card } from "../../ui/card";
+import { cn } from "~/lib/utils";
+import { TEXT_EDGE } from "../../chat/runTray";
 import type { CrewCard } from "../../chat/conversation.logic";
 import { crewTaskCardModel } from "./CrewTaskCard.logic";
 import { CrewRestartLine, CrewSeamLine } from "./CrewSeamLine";
@@ -77,23 +78,24 @@ export function CrewTaskCard({ id, card }: { readonly id: string; readonly card:
           text={origin.text}
         />
       )}
-      <Card data-crew-task-card>
-        <div className="flex flex-col gap-1 px-3.75 py-2.5 max-sm:px-2.75">
-          <Text className="min-w-0" render={<p />} truncate variant="heading">
-            {model.heading}
+      {/* A crewmate's task heads its chapter as a task heads one in the Mate's conversation: a
+          heading on the text edge, what it asks under it, never a box (a box is what waits on the
+          reader). */}
+      <div className={cn(TEXT_EDGE, "grid min-w-0 gap-1")} data-crew-task-card>
+        <Text className="min-w-0" render={<h3 />} variant="title">
+          {model.heading}
+        </Text>
+        {model.text.length === 0 || model.text.trim() === model.heading.trim() ? null : (
+          <Text className="whitespace-pre-wrap" render={<p />} variant="remark">
+            {model.text}
           </Text>
-          {model.text.length === 0 ? null : (
-            <Text className="whitespace-pre-wrap" render={<p />} variant="remark">
-              {model.text}
-            </Text>
-          )}
-          {model.doneWhen === null ? null : (
-            <Text render={<p />} variant="remark">
-              <span className="font-medium text-foreground">Done when:</span> {model.doneWhen}
-            </Text>
-          )}
-        </div>
-      </Card>
+        )}
+        {model.doneWhen === null ? null : (
+          <Text render={<p />} variant="remark">
+            <span className="font-medium text-foreground">Done when:</span> {model.doneWhen}
+          </Text>
+        )}
+      </div>
     </div>
   );
 }

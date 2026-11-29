@@ -41,6 +41,8 @@ import { ChangeChipMomentContext } from "../zerops/ZeropsChangeLinkChip";
 import { TurnChangeContext } from "../zerops/BareChangeNumber";
 import type { MessagesTimelineRow as TimelineRow } from "./MessagesTimeline.logic";
 import { Text } from "~/components/ui/text";
+import { MateFace } from "../zerops/primitives";
+import { HelperFace } from "./RunMarks";
 import { MessageBubble } from "~/components/ui/message-bubble";
 import { PictureFrame } from "~/components/ui/picture-frame";
 import { AnswerReport } from "./TimelineWorkingRows";
@@ -429,6 +431,8 @@ export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind
           message={row.message}
           report={row.report ?? null}
           showMeta={row.showAssistantMeta}
+          // `part-words`: under what is not its run's line (a task's heading, a seam, a message).
+          speaks={row.gap === "part-words"}
         />
       </TurnChangeContext>
     </>
@@ -517,15 +521,39 @@ function MateProseWords({
   );
 }
 
+/**
+ * The Mate's own line where no run's line stands over its words (a crewmate's answer, words with
+ * no record): its face and its name, as every voice leads its turn. Its name is read out by the
+ * words' own heading, so the line is for the eye.
+ */
+function SpeakerLine() {
+  const ctx = use(TimelineRowCtx);
+  return (
+    <div aria-hidden="true" className="mb-2 flex min-w-0 items-center gap-2">
+      {ctx.speaker.helper ? (
+        <HelperFace />
+      ) : (
+        <MateFace shape={ctx.speaker.shape} size={20} state="idle" tint={ctx.speaker.tint} />
+      )}
+      <Text truncate variant="heading">
+        {ctx.speaker.name}
+      </Text>
+    </div>
+  );
+}
+
 function MateProse({
   message: recorded,
   showMeta,
   report = null,
+  speaks = false,
 }: {
   readonly message: ChatMessage;
   readonly showMeta: boolean;
   /** What its run left, drawn under the words (`MessagesTimelineRow.report`). */
   readonly report?: OutcomeModel | null;
+  /** No line of its run stands over the words: they lead with the Mate's own (`SpeakerLine`). */
+  readonly speaks?: boolean;
 }) {
   const ctx = use(TimelineRowCtx);
   const message = useEngineLiveMessage(recorded);
@@ -554,6 +582,7 @@ function MateProse({
   );
   return (
     <div className="min-w-0">
+      {speaks ? <SpeakerLine /> : null}
       <div ref={wordsRef}>
         {/* Its answer to another Mate's message went to that Mate: its name line says to whom
             (`RunStatus.answerTo`), and its words read as any of its answers. */}

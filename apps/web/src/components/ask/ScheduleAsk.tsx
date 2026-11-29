@@ -21,7 +21,7 @@ import { useAppTaskSource } from "~/zerops/useTaskSourceSettings";
 import { useZeropsMate } from "~/zerops/useZeropsMates";
 import { useZeropsSessionOptional } from "~/zerops/ZeropsSessionProvider";
 import { scheduleLine } from "../settings/taskSourcesSettings.logic";
-import { Button } from "../ui/button";
+import { Button, InlineButton } from "../ui/button";
 import { Card } from "../ui/card";
 import { Fact, Facts } from "../ui/facts";
 import { Text } from "../ui/text";
@@ -279,9 +279,7 @@ export function ScheduleAskCardView({
         <AskFooter
           action={
             state.kind === "done" ? (
-              <Button onClick={onOpenAutomation} size="md" variant="secondary">
-                Open in Automation
-              </Button>
+              <InlineButton onClick={onOpenAutomation}>Open in Automation</InlineButton>
             ) : state.kind === "failed" && press.kind === "refused" ? (
               <Button onClick={onCreate} size="md" variant="secondary">
                 Try again

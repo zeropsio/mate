@@ -267,7 +267,9 @@ function ConversationAskCard(props: AskCardProps) {
           </div>
           {asking ? <div className="flex min-w-0 justify-end">{props.footer}</div> : null}
         </div>
-        <div className="grid min-w-0 gap-2.5 pt-3 empty:hidden">
+        {/* What the press needs stands under the title, on the title's edge: the kind's mark
+            hangs alone in its column, so the box reads down one line. */}
+        <div className="grid min-w-0 gap-2.5 ps-7 pt-3 empty:hidden">
           {asking ? null : props.footer}
           {body === undefined ? null : (
             <div className="grid min-w-0 gap-2 empty:hidden">{body}</div>

@@ -57,6 +57,12 @@ import {
 } from "@t3tools/contracts";
 import type { MateTintId } from "@t3tools/shared/brand";
 import { renderCrewHome, parseBrief, type CrewDefinition } from "@t3tools/shared/crewHome";
+import {
+  createMemoryHistory,
+  createRootRoute,
+  createRouter,
+  RouterProvider,
+} from "@tanstack/react-router";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 
@@ -924,11 +930,18 @@ function Harness() {
   );
 }
 
+// A crewmate's chat reads the address (a task's card to show): it needs a router; nothing here
+// navigates.
+const router = createRouter({
+  routeTree: createRootRoute({ component: Harness }),
+  history: createMemoryHistory({ initialEntries: ["/"] }),
+});
+
 const host = document.getElementById("design");
 if (host) {
   createRoot(host).render(
     <StrictMode>
-      <Harness />
+      <RouterProvider router={router} />
     </StrictMode>,
   );
 }

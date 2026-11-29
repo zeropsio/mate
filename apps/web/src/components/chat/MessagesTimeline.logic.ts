@@ -1386,7 +1386,7 @@ export function rowGap(
     // The card under the words that started its run is a part of their turn;
     // a run nobody wrote to start opens a turn of its own.
     // A task's heading hugs the work under it: the card starts close under the heading's line.
-    if (previous.kind === "task-ask") return "chapter-run";
+    if (previous.kind === "task-ask" || previous.kind === "crew-card") return "chapter-run";
     if (isPersonRow(previous) || opensRun(previous)) return "speaker";
     return isMateProse(previous) ? "run-after-words" : "run";
   }
@@ -1400,14 +1400,16 @@ export function rowGap(
     return "turn-after-words-folded";
   // A task's chapter opens with the same air over its heading whatever ends the chapter before:
   // under words, their copy line is part of it.
-  if (row.kind === "task-ask") return isMateProse(previous) ? "chapter-words" : "chapter";
+  if (row.kind === "task-ask" || row.kind === "crew-card")
+    return isMateProse(previous) ? "chapter-words" : "chapter";
   if (opensRun(row)) return isPersonRow(previous) ? "part" : turnAfter(previous);
   // A page the Mate published is a part of its turn, as its answer under it is.
   if (row.kind === "page") return previous.kind === "page" ? "block" : "part";
   // A change HQ refused, said under the answer, is that turn's: the words' copy line is its room.
   if (row.kind === "event" && row.id.startsWith("refused:") && isMateProse(previous)) return "none";
   // What happened to a task's run with no words (it never started) stands where its words would.
-  if (row.kind === "event" && previous.kind === "task-ask") return "part";
+  if (row.kind === "event" && (previous.kind === "task-ask" || previous.kind === "crew-card"))
+    return "part";
   // Something that happened outside the turn before it (a change landing, a release, a command,
   // a failure of the next run) stands a turn's room from it, as anything that opens a turn does.
   if (row.kind === "event") return turnAfter(previous);
@@ -2564,53 +2566,6 @@ export function bareLineDrops(rows: ReadonlyArray<MessagesTimelineRow>): Readonl
     for (const index of dates) if (index !== kept) drops.add(index);
     start = end;
   }
-  return drops;
-}
-
-/**
- * The rows of a run that only wrote: it did no work, nothing stands in its card and its words
- * follow, so a grey line saying "Wrote 22s" over them would open nothing. Its line and its card's
- * edge go; its words stand alone. A run that ended any other way (stopped, broke off, paused,
- * restarted) keeps its line: that line says how.
- */
-function silentRunDrops(
-  rows: ReadonlyArray<MessagesTimelineRow>,
-  cardRanges: ReadonlyArray<readonly [number, number]>,
-): ReadonlySet<number> {
-  const drops = new Set<number>();
-  for (const [start, end] of cardRanges) {
-    const head = rows[start];
-    const after = rows[end];
-    if (
-      head?.kind !== "record" ||
-      head.live ||
-      head.status === null ||
-      head.status.worked ||
-      head.status.interruption !== undefined ||
-      (head.status.face !== "idle" && head.status.face !== "produced") ||
-      end - start !== 2 ||
-      rows[start + 1]?.kind !== "card-end" ||
-      after?.kind !== "message" ||
-      after.message.role !== "assistant"
-    )
-      continue;
-    drops.add(start);
-    drops.add(start + 1);
-  }
-  // The same run where it has no chat: its line alone, with its words right under it.
-  rows.forEach((row, index) => {
-    const after = rows[index + 1];
-    if (
-      row.kind === "work-line" &&
-      !row.live &&
-      !row.worked &&
-      row.interruption === undefined &&
-      (row.face === "idle" || row.face === "produced") &&
-      after?.kind === "message" &&
-      after.message.role === "assistant"
-    )
-      drops.add(index);
-  });
   return drops;
 }
 
@@ -4392,7 +4347,6 @@ export function deriveMessagesTimelineRows(input: {
     ...bareLineDrops(rows),
     ...foldContinuationRows(rows, turnRanges, input.runCards),
     ...foldFailureRows(rows),
-    ...silentRunDrops(rows, cardRanges),
   ]);
   if (drops.size > 0) {
     const before = (index: number) => [...drops].filter((dropped) => dropped < index).length;

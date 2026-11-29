@@ -40,16 +40,16 @@ export function CrewRunLine({
   readonly onOpen: () => void;
 }) {
   return (
-    // It stands in an answer, on the speakers' edge: its faces go back out into the lead column,
-    // so the line reads as the crew's row among the speakers'.
+    // It stands in an answer, on the words' edge: the crew's faces lead it as a voice's face
+    // leads its line, so it reads as the crew's row among the speakers'.
     <Text
-      className="-ms-9 grid min-h-8 min-w-0 grid-cols-[28px_minmax(0,1fr)] items-center gap-x-2"
+      className="flex min-h-8 min-w-0 items-center gap-x-2"
       render={<div />}
       variant="remark"
       data-crew-run-line={state.tone}
     >
       <CrewFaces faces={faces} />
-      <span className="flex min-w-0 items-center gap-2.5">
+      <span className="flex min-w-0 flex-1 items-center gap-2.5">
         <span className="max-w-1/2 shrink-0 truncate font-medium text-foreground">{title}</span>
         <span className="flex min-w-0 flex-1 items-center gap-1.5">
           <Dot pulse={state.tone === "working"} tone={TONE[state.tone]} />
