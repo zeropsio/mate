@@ -1390,12 +1390,9 @@ const ZCP_CHANGE_PATH = /^\/changes\/([^/]+)\/([^/]+)\/([1-9]\d{0,8})$/u;
 
 /**
  * The change a zcp answer about one change names (`zerops_workflow` open-change, describe-change,
- * close-change): the HQ, application and repository its address (`pullRequestUrl`) names and the
- * number it answers (`pullRequest`), only where both agree; null for any other answer.
+ * close-change): the repository in `pullRequestUrl` and the number in `pullRequest` when they agree.
  */
 export function changeOfZcpAnswer(answer: Readonly<Record<string, unknown>>): {
-  readonly hq: string;
-  readonly appId: string;
   readonly repo: string;
   readonly number: number;
 } | null {
@@ -1418,7 +1415,5 @@ export function changeOfZcpAnswer(answer: Readonly<Record<string, unknown>>): {
   } catch {
     return null;
   }
-  return appId.trim() === "" || repo.trim() === ""
-    ? null
-    : { hq: address.origin, appId, repo, number };
+  return appId.trim() === "" || repo.trim() === "" ? null : { repo, number };
 }

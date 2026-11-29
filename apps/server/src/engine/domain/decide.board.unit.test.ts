@@ -13,7 +13,6 @@ import {
 import { BOARD_TITLE_MAX } from "@t3tools/shared/hqIntake";
 
 import { boardAskOfCall } from "../pump/boardAsk.ts";
-import { changeOpenedOfCall } from "../pump/changeOpened.ts";
 import type { Command, EffectDraft } from "./command.ts";
 import { decide } from "./decide.ts";
 import { fold, stampEvents } from "./evolve.ts";
@@ -132,44 +131,10 @@ const TAKEN = {
   },
 } as const;
 
-const HQ_ADDRESS = "https://hq.example.zerops.app";
-
-/** A change kiln#`number` on `branch` the agent opened in the turn of the conversation's `ordinal`th run. */
-const changeOpened = (
-  conversation: ConversationId,
-  ordinal: number,
-  number: number,
-  branch = "menu-cache",
-): Command => ({
-  _tag: "ProviderSignals",
-  sessionId: s1,
-  signals: [
-    {
-      kind: "change-opened",
-      turn: runId(conversation, ordinal) as string as TurnHandle,
-      hq: HQ_ADDRESS,
-      appId: "app-1",
-      repo: "kiln",
-      number,
-      branch,
-    },
-  ],
-});
-
-/** A lease of `branch` the agent acquired, of kiln's repository in HQ unless `repo` names another. */
-const leased = (
-  alias: string,
-  branch: string,
-  repo = "kiln",
-): Extract<Command, { _tag: "BindLease" }> => ({
+/** A lease the agent acquired. */
+const leased = (alias: string, branch: string): Extract<Command, { _tag: "BindLease" }> => ({
   _tag: "BindLease",
-  lease: {
-    alias,
-    pool: "webpool",
-    branch,
-    repo: `${HQ_ADDRESS}/git/acme/app-1/${repo}`,
-    acquiredAt: "2026-11-28T08:42:00.123456789Z",
-  },
+  lease: { alias, pool: "webpool", branch, acquiredAt: "2026-11-28T08:42:00.123456789Z" },
 });
 
 /** A brief of the person's Take of `taskId` from the Board. */
@@ -180,8 +145,8 @@ const take = (taskId: string): Command => ({
   taskId,
 });
 
-/** A conversation whose first message is `first`, at work, opening change kiln#4, then `rest`. */
-const opening = (
+/** A conversation with its first run at work, then `rest`. */
+const atWork = (
   conversation: ConversationId,
   first: Command,
   rest: ReadonlyArray<Command>,
@@ -201,15 +166,11 @@ const opening = (
         capabilities: { steer: false },
       }),
       settled(r1, "provider.send", { providerTurnId: "t1" }),
-      changeOpened(conversation, 1, 4),
       ...rest,
     ],
     principal,
   );
 };
-
-const links = (effects: ReadonlyArray<EffectDraft>) =>
-  effects.filter((effect) => effect.kind === "task.change").map((effect) => effect.payload);
 
 /** The turn of the conversation's `ordinal`th run ended, done. */
 const turnEnded = (conversation: ConversationId, ordinal: number): Command => ({
@@ -230,90 +191,6 @@ const started = (conversation: ConversationId, ordinal: number): ReadonlyArray<C
   const run = runId(conversation, ordinal);
   return [settled(run, "run.prepare"), settled(run, "provider.send", { providerTurnId: "t2" })];
 };
-
-// witness: apps/server/src/engine/domain/decide.taskChange.ts | const taskId = held?.taskId ?? runOfTurn(b.state, change.turn)?.taskId ?? null; → const taskId = runOfTurn(b.state, change.turn)?.taskId ?? null;
-it("ED156: A change opened on the repository and branch of a lease bound to the conversation with a task is linked to that task, the task whose run acquired the lease, whichever task's turn opens it; breaks: a change made for one task, opened after the next task's brief arrived, is attached to the next task and ends it when it merges", () => {
-  const chat = ConversationId.make("ana-chat");
-  const taken = opening(
-    chat,
-    { _tag: "Send", text: "The menu reads every visit; cache it.", ...TAKEN },
-    [
-      leased("webpool-3", "feat-x"),
-      take("task-8"),
-      turnEnded(chat, 1),
-      ...started(chat, 2),
-      changeOpened(chat, 2, 5, "feat-x"),
-      leased("webpool-4", "feat-y"),
-      changeOpened(chat, 2, 6, "feat-y"),
-    ],
-  );
-  expect(links(taken.effects)).toEqual([
-    { taskId: "task-7", repo: "kiln", number: 4 },
-    { taskId: "task-7", repo: "kiln", number: 5 },
-    { taskId: "task-8", repo: "kiln", number: 6 },
-  ]);
-});
-
-// witness: apps/server/src/engine/domain/decide.taskChange.ts | const taskId = held?.taskId ?? runOfTurn(b.state, change.turn)?.taskId ?? null; → const taskId = held?.taskId ?? runOfTurn(b.state, change.turn)?.personBody?.taskId ?? null;
-it("ED157: A change no lease bound to the conversation gives a task — work on a dev pair, another repository's lease of its branch, or a lease no taken task's run acquired — is linked to the task of the run whose turn opened it: its taken brief, or that of the run the agent's own turn carries on, never a brief waiting behind that turn; a run no taken brief started, such as the person's follow-up, links none; breaks: a person's Take on their main Mate, working on its dev pair, never ends when its change merges", () => {
-  const chat = ConversationId.make("ana-chat");
-  const own = "own" as TurnHandle;
-  const scene = opening(
-    chat,
-    { _tag: "Send", text: "The menu reads every visit; cache it.", ...TAKEN },
-    [
-      take("task-8"),
-      changeOpened(chat, 1, 5),
-      turnEnded(chat, 1),
-      // Bound while no run is under way: no task's run acquired it.
-      leased("webpool-2", "pair-work"),
-      ...started(chat, 2),
-      leased("webpool-3", "feat-x", "other"),
-      changeOpened(chat, 2, 6, "feat-x"),
-      changeOpened(chat, 2, 7, "pair-work"),
-      turnEnded(chat, 2),
-      {
-        _tag: "ProviderSignals",
-        sessionId: s1,
-        signals: [
-          {
-            kind: "turn-started",
-            turn: own,
-            origin: "self",
-            providerTurnId: "t3",
-            reportsOn: runId(chat, 2),
-          },
-        ],
-      },
-      {
-        _tag: "ProviderSignals",
-        sessionId: s1,
-        signals: [
-          {
-            kind: "change-opened",
-            turn: own,
-            hq: HQ_ADDRESS,
-            appId: "app-1",
-            repo: "kiln",
-            number: 8,
-            branch: "menu-cache",
-          },
-          { kind: "turn-ended", turn: own, outcome: { kind: "completed" }, source: "agent" },
-        ],
-      },
-      { _tag: "Send", text: "Also the footer." },
-      ...started(chat, 4),
-      changeOpened(chat, 4, 9),
-    ],
-  );
-  expect(links(scene.effects)).toEqual([
-    { taskId: "task-7", repo: "kiln", number: 4 },
-    { taskId: "task-7", repo: "kiln", number: 5 },
-    { taskId: "task-8", repo: "kiln", number: 6 },
-    { taskId: "task-8", repo: "kiln", number: 7 },
-    { taskId: "task-8", repo: "kiln", number: 8 },
-  ]);
-});
 
 // witness: apps/server/src/engine/domain/state.ts | : (state.leases.find(({ taskId }) => taskId === run.taskId)?.lease ?? null); → : workingLease(state);
 it("ED+1: A task run starts without a branch preface until its task has a lease. Its preface then selects the task's lease, including on a continuation after the brief's run leaves state. A run without a task uses the conversation's first lease.", () => {
@@ -365,7 +242,7 @@ it("ED+1: A task run starts without a branch preface until its task has a lease.
     readonly where: { readonly lease: string } | undefined;
   }>;
   for (const { name, steps, ordinal, where } of rows) {
-    const { effects } = opening(chat, take("task-7"), steps);
+    const { effects } = atWork(chat, take("task-7"), steps);
     const admission = effects.find(
       (effect) => effect.kind === "run.prepare" && effect.runId === runId(chat, ordinal),
     );
@@ -385,7 +262,7 @@ const leaseTasks = (effects: ReadonlyArray<EffectDraft>) =>
 it("ED+2: An automated Mate binds the lease with the task whose run acquired it and tells zcp that task.", () => {
   const chat = ConversationId.make("tasks");
   const taskId = "task-8";
-  const { state, effects } = opening(chat, take(taskId), [leased("webpool-4", "feat-y")], {
+  const { state, effects } = atWork(chat, take(taskId), [leased("webpool-4", "feat-y")], {
     kind: "task",
     taskId,
   });
@@ -397,7 +274,7 @@ it("ED+2: An automated Mate binds the lease with the task whose run acquired it 
 
 // witness: apps/server/src/engine/domain/decide.lease.ts | leaseId: acquiredAt === undefined ? null : `${alias}/${acquiredAt}`, → leaseId: alias,
 it("ED+3: A new task-bound lease queues one replay-safe tell with the holding's exact ID.", () => {
-  const { effects } = opening(ConversationId.make("ana-chat"), take("task-7"), [
+  const { effects } = atWork(ConversationId.make("ana-chat"), take("task-7"), [
     leased("webpool-3", "feat-x"),
   ]);
   expect(leaseTasks(effects)).toMatchObject([
@@ -420,7 +297,7 @@ it("ED+4: A lease bound without a task queues no tell, even when it succeeds an 
     { message: take("task-7"), binding: { ...leased("webpool-4", "feat-y"), task: null } },
   ] satisfies ReadonlyArray<{ readonly message: Command; readonly binding: Command }>;
   for (const { message, binding } of rows) {
-    const { effects, state } = opening(chat, message, [binding]);
+    const { effects, state } = atWork(chat, message, [binding]);
     expect(state.leases).toMatchObject([{ taskId: null }]);
     expect(leaseTasks(effects)).toEqual([]);
   }
@@ -429,7 +306,7 @@ it("ED+4: A lease bound without a task queues no tell, even when it succeeds an 
 // witness: apps/server/src/engine/domain/decide.lease.ts | const taskId = command.task === undefined ? taskUnderWay(b) : command.task; → const taskId = taskUnderWay(b);
 it("ED+5: The next lease in a group tells zcp the task of the earlier lease using the new holding's ID.", () => {
   const chat = ConversationId.make("ana-chat");
-  const { effects } = opening(chat, take("task-7"), [
+  const { effects } = atWork(chat, take("task-7"), [
     leased("webpool-3", "feat-x"),
     turnEnded(chat, 1),
     take("task-8"),
@@ -446,7 +323,7 @@ it("ED+5: The next lease in a group tells zcp the task of the earlier lease usin
 // witness: apps/server/src/engine/domain/decide.lease.ts | if (b.state.leases.some(({ lease }) => lease.alias === command.lease.alias)) return; → if (b.state.leases.some(({ lease }) => lease === command.lease)) return;
 it("ED+6: A repeated binding of the same lease queues no second tell.", () => {
   const chat = ConversationId.make("ana-chat");
-  const { effects, state } = opening(chat, take("task-7"), [
+  const { effects, state } = atWork(chat, take("task-7"), [
     leased("webpool-3", "feat-x"),
     turnEnded(chat, 1),
     take("task-8"),
@@ -466,10 +343,10 @@ const starts = (effects: ReadonlyArray<EffectDraft>) =>
 it("ED153: HQ is told a taken task's start, in its conversation, when its brief reaches the agent, never while it waits behind the turn under way; a message no task was taken with, and a task's brief in the Mate's tasks conversation, tell none; breaks: the Board says a task waiting in line is in progress, or a pool task is told started by a person's Take", () => {
   const chat = ConversationId.make("ana-chat");
   const brief = { _tag: "Send", text: "The menu reads every visit; cache it.", ...TAKEN } as const;
-  const waiting = opening(chat, brief, [take("task-8")]);
-  const reached = opening(chat, brief, [take("task-8"), turnEnded(chat, 1), ...started(chat, 2)]);
-  const plain = opening(ConversationId.make("ben-chat"), { _tag: "Send", text: "Cache it." }, []);
-  const pool = opening(ConversationId.make("tasks"), brief, []);
+  const waiting = atWork(chat, brief, [take("task-8")]);
+  const reached = atWork(chat, brief, [take("task-8"), turnEnded(chat, 1), ...started(chat, 2)]);
+  const plain = atWork(ConversationId.make("ben-chat"), { _tag: "Send", text: "Cache it." }, []);
+  const pool = atWork(ConversationId.make("tasks"), brief, []);
   expect({
     waiting: starts(waiting.effects),
     reached: starts(reached.effects),
@@ -488,7 +365,7 @@ it("ED153: HQ is told a taken task's start, in its conversation, when its brief 
 
 // witness: apps/server/src/engine/domain/evolve.ts | return { ...state, takenTasks: [...state.takenTasks.filter((id) => id !== taskId), taskId] }; → return { ...state, takenTasks: [...state.takenTasks, taskId] };
 it("ED151: A task taken into a conversation under way joins the tasks taken into it from the Take on, queued or not, and a task taken into it again comes last, listed once; breaks: a Take into the Mate's main conversation is refused, a queued Take is stranded, or a task taken twice stands twice on its conversation's row", () => {
-  const chat = opening(ConversationId.make("ana-chat"), { _tag: "Send", text: "Cache the menu." }, [
+  const chat = atWork(ConversationId.make("ana-chat"), { _tag: "Send", text: "Cache the menu." }, [
     take("task-7"),
     take("task-8"),
     take("task-7"),
@@ -497,63 +374,4 @@ it("ED151: A task taken into a conversation under way joins the tasks taken into
     takenTasks: ["task-8", "task-7"],
     refused: [],
   });
-});
-
-// witness: packages/shared/src/hqChanges.ts | if (matched === null || Number(matched[3]) !== number) return null; → if (matched === null) return null;
-it("ED148: A change the agent opened is read off zcp's `open-change` answer as the HQ, application and repository its address names and the number it answers, only where both agree, with the branch it names; any other answer or tool names no change", () => {
-  const opened = (pullRequest: unknown, pullRequestUrl: unknown) => ({
-    service: "appdev",
-    branch: "menu-cache",
-    pullRequest,
-    pullRequestUrl,
-    created: true,
-    message: "Change #4 is open.",
-  });
-  const HQ = "https://hq.example.invalid/changes/app-1";
-  const change = { hq: "https://hq.example.invalid", appId: "app-1", number: 4 };
-  const { branch: _branch, ...unbranched } = opened(4, `${HQ}/kiln/4`);
-  const rows: ReadonlyArray<readonly [ItemBody, unknown]> = [
-    [
-      zcpCall(opened(4, `${HQ}/kiln/4`), "zerops_workflow"),
-      { ...change, repo: "kiln", branch: "menu-cache" },
-    ],
-    [
-      zcpCall(opened(4, `${HQ}/kiln%20two/4`), "zerops_workflow"),
-      { ...change, repo: "kiln two", branch: "menu-cache" },
-    ],
-    [zcpCall(unbranched, "zerops_workflow"), { ...change, repo: "kiln" }],
-    [zcpCall(opened(4, `${HQ}/kiln/5`), "zerops_workflow"), null],
-    [zcpCall(opened(4, "https://hq.example.invalid/apps/app-1"), "zerops_workflow"), null],
-    [zcpCall(opened("4", `${HQ}/kiln/4`), "zerops_workflow"), null],
-    [zcpCall(opened(4, `${HQ}/kiln/4`), "zerops_deploy"), null],
-  ];
-  for (const [body, change] of rows)
-    expect(changeOpenedOfCall(body, { action: "open-change" })).toEqual(change);
-});
-// witness: apps/server/src/engine/pump/changeOpened.ts | if (args.action !== CHANGE_OPEN_ACTION) return null; → if (args.action === "close-change") return null;
-it("ED149: Only the agent's `open-change` call links a change to a taken task: its `describe-change`, a call without its action, or any other action naming the same change in the same fields links nothing; breaks: describing or closing a change links it to the task again, or a closed change is linked as if opened", () => {
-  const answer = {
-    service: "appdev",
-    branch: "menu-cache",
-    pullRequest: 4,
-    pullRequestUrl: "https://hq.example.invalid/changes/app-1/kiln/4",
-  };
-  const body = zcpCall(answer, "zerops_workflow");
-  const rows: ReadonlyArray<readonly [unknown, unknown]> = [
-    [
-      { action: "open-change" },
-      {
-        hq: "https://hq.example.invalid",
-        appId: "app-1",
-        repo: "kiln",
-        number: 4,
-        branch: "menu-cache",
-      },
-    ],
-    [{ action: "describe-change" }, null],
-    [{ action: "update-change" }, null],
-    [{}, null],
-    [undefined, null],
-  ];
-  for (const [args, change] of rows) expect(changeOpenedOfCall(body, args)).toEqual(change);
 });

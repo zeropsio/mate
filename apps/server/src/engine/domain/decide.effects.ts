@@ -68,7 +68,6 @@ export const effectSettled = (b: StepBuilder, id: EffectId, outcome: EffectOutco
   if (
     effect.kind === "lease.task" ||
     effect.kind === "task.started" ||
-    effect.kind === "task.change" ||
     effect.kind === "run-version.stop-origin"
   )
     return;

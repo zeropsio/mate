@@ -1,22 +1,13 @@
 /**
- * What HQ is told of a task a person took into a conversation: when its brief reached the agent
- * and which change the agent opened for it. A taken brief starts its own run. The link uses the
- * task of a bound lease on the change's branch or, without one, the opening run's task.
+ * A task a person takes into a conversation starts its own run. HQ is told when the brief reaches
+ * the agent. The conversation owns the task on each lease that its agent acquires.
  *
  * @module engine/domain/decide.taskChange
  */
-import { isMateTaskConversation, type TurnHandle } from "@t3tools/contracts";
-import { leaseMayBeOf } from "@t3tools/shared/hqChanges";
+import { isMateTaskConversation } from "@t3tools/contracts";
 
-import { activeRun, runOfTurn, type RunRecord } from "./state.ts";
+import { activeRun, type RunRecord } from "./state.ts";
 import { isLive, type StepBuilder } from "./decide.step.ts";
-
-/** What a `task.change` effect asks HQ: this Mate's change `repo#number` linked to `taskId`. */
-export interface TaskChangePayload {
-  readonly taskId: string;
-  readonly repo: string;
-  readonly number: number;
-}
 
 /** What a `task.started` effect tells HQ: `taskId`'s brief reached the agent in `conversationId`. */
 export interface TaskStartedPayload {
@@ -55,37 +46,4 @@ export const tellTaskStarted = (b: StepBuilder, run: RunRecord): void => {
     taskId,
     conversationId: b.state.conversationId,
   } satisfies TaskStartedPayload);
-};
-
-/**
- * A change the conversation opened, linked to the task of the lease that holds its repository and
- * branch, else to the task of the run whose turn opened it. zcp answers the change open on a
- * branch to every open of it, and each answer asks the link again: HQ takes a link it already
- * holds as done.
- */
-export const askTaskChangeLink = (
-  b: StepBuilder,
-  change: {
-    readonly turn: TurnHandle;
-    readonly hq: string;
-    readonly appId: string;
-    readonly repo: string;
-    readonly number: number;
-    readonly branch?: string;
-  },
-): void => {
-  if (isMateTaskConversation(b.state.conversationId)) return;
-  const held =
-    change.branch === undefined
-      ? undefined
-      : b.state.leases.find(
-          ({ lease }) => lease.branch === change.branch && leaseMayBeOf(lease.repo, change),
-        );
-  const taskId = held?.taskId ?? runOfTurn(b.state, change.turn)?.taskId ?? null;
-  if (taskId === null) return;
-  b.effect("task.change", `${b.state.conversationId}/task-change`, b.state.headSeq, null, {
-    taskId,
-    repo: change.repo,
-    number: change.number,
-  } satisfies TaskChangePayload);
 };

@@ -43,7 +43,6 @@ import type { ZeropsActivityResult } from "../../activity/zeropsActivityResult.t
 import type { ProviderSignal } from "../domain/command.ts";
 import { AGENT_TURN_DUE_MS } from "../domain/decide.sessions.ts";
 import { boardAskOfCall } from "./boardAsk.ts";
-import { changeOpenedOfCall } from "./changeOpened.ts";
 import { mirrorAskOfCall, mirrorSettledOfCall } from "./mirrorAsk.ts";
 import { originAskOfCall, originSettledOfCall } from "./originAsk.ts";
 import { vaultAskOfCall, vaultStoredOfCall } from "./vaultAsk.ts";
@@ -396,13 +395,6 @@ export const makeToCore = (options: ToCoreOptions = {}): ToCore => {
           // A call that finds the repository already on GitHub, or withdraws its ask, settles it.
           const mirrored = mirrorSettledOfCall(body);
           if (mirrored !== null) signals.push({ kind: "mirror-settled", ...mirrored });
-          // A call that opened a change in HQ (its `open-change`, never a describe or a close): a
-          // taken task's is linked.
-          const opened = changeOpenedOfCall(
-            body,
-            item.body.kind === "tool" ? item.body.call?.arguments : undefined,
-          );
-          if (opened !== null) signals.push({ kind: "change-opened", turn: item.turn, ...opened });
           if (images !== undefined) pictures.push({ key: signal.item, images });
           live.push({ _tag: "Settle", key: signal.item });
           // The record holds it now: its text and state are let go.
