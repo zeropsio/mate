@@ -10,6 +10,7 @@ import {
   newerDraftReader,
   readyDraftReader,
   standingLiterals as hq,
+  taskStandingLiterals,
   theoStandingLiterals,
 } from "../standingLiterals.ts";
 
@@ -35,7 +36,7 @@ export const composerLeaseStarts = {
 export const composerStartBase = { title: "Layout", acceptedAt: "2026-11-29T08:15:00.000Z" };
 
 type FixtureChange = HqNavigationChange & {
-  readonly authorUserId?: string;
+  readonly authorUserId?: string | null;
   readonly conflictPaths?: ReadonlyArray<string>;
 };
 
@@ -215,6 +216,14 @@ export const composerStandingStates: Readonly<Record<string, Scenario>> = {
   },
   "S-sending": one("Sending to GitHub", colours(hq.sendingPending)),
   "S-mergeable": one("Ready to merge", colours(hq.mergeableAuthor)),
+  "S-mergeable-automated": {
+    ...one(
+      "Automated task ready to merge",
+      { ...taskStandingLiterals.mergeableMerger, hasHead: true },
+      "ada",
+    ),
+    mateName: "Pax",
+  },
   "S-mergeable-github": one(
     "Ready to merge on GitHub",
     colours(hq.mergeableWithChecks, { pullRequest: { ...github, checks: "passing" } }),

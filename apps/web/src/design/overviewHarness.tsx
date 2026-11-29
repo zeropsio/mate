@@ -32,6 +32,7 @@ import {
   overviewStandingLiterals as boardLiteral,
   readyDraftReader,
   standingLiterals,
+  taskStandingLiterals,
 } from "@t3tools/client-runtime/zerops/standingLiterals";
 import { MATE_SHAPE_OF_TINT, type MateMarkState, type MateTintId } from "@t3tools/shared/brand";
 import type { HqChange } from "@t3tools/shared/hqChanges";
@@ -375,6 +376,8 @@ const STUCK_BIRTH: SharedBirth = {
 
 const standingProject = "postcards";
 const standingMate = "mate";
+const automatedReview =
+  standingState === "O-automated" ? taskStandingLiterals.mergeableMerger : null;
 const overviewStandingStates: Readonly<
   Record<string, ReadonlyArray<ReturnType<typeof navigationStandingLiteral>> | undefined>
 > = {
@@ -668,32 +671,42 @@ const DEFAULT_PROJECTS: ReadonlyArray<Project> = [
 ];
 
 const PROJECTS =
-  standingChanges === undefined
-    ? DEFAULT_PROJECTS
-    : [
+  automatedReview !== null
+    ? [
         project({
           id: standingProject,
           name: "Postcards",
-          mates: [mate(standingMate, "Wren", "sky")],
+          mates: [mate(automatedReview.mateProjectId, "Pax", "sky", { automated: true })],
           production: { kind: "absent" },
-          ...(standingState === "O-colleague"
-            ? {
-                pullRequests: standingChanges.map(
-                  ({ repo, number, title, standing, may, asks }) => ({
-                    pull: {
-                      ...change(number, title, standingMate),
-                      repository: repo,
-                      line: `${repo} #${number}`,
-                      standing,
-                      may,
-                      asks,
-                    },
-                  }),
-                ),
-              }
-            : {}),
+          pullRequests: [{ pull: flowChange(automatedReview, "https://hq.example") }],
         }),
-      ];
+      ]
+    : standingChanges === undefined
+      ? DEFAULT_PROJECTS
+      : [
+          project({
+            id: standingProject,
+            name: "Postcards",
+            mates: [mate(standingMate, "Wren", "sky")],
+            production: { kind: "absent" },
+            ...(standingState === "O-colleague"
+              ? {
+                  pullRequests: standingChanges.map(
+                    ({ repo, number, title, standing, may, asks }) => ({
+                      pull: {
+                        ...change(number, title, standingMate),
+                        repository: repo,
+                        line: `${repo} #${number}`,
+                        standing,
+                        may,
+                        asks,
+                      },
+                    }),
+                  ),
+                }
+              : {}),
+          }),
+        ];
 
 /** A change waiting for the viewer's review, as the flow lists it. */
 function toReview(number: number, title: string, mateProjectId: string) {
@@ -1368,7 +1381,9 @@ const ALL_WAITS: ReadonlyArray<WaitingItem> = [
 ];
 
 /** `?page=tea` (or another project's id) opens on that project's own page instead. */
-const FIRST_PAGE = params.get("page") ?? (standingState === "O-colleague" ? standingProject : null);
+const FIRST_PAGE =
+  params.get("page") ??
+  (standingState === "O-colleague" || automatedReview !== null ? standingProject : null);
 // `&picture=full`: the page arrives with the line of its changes in full, as this device left it.
 if (FIRST_PAGE !== null && params.get("picture") === "full")
   useUiStateStore.setState({ projectLineFullById: { [FIRST_PAGE]: true } });
@@ -1607,7 +1622,7 @@ function HarnessPage() {
     <div
       className="flex h-dvh bg-background text-foreground"
       data-kit-state={
-        WORKS_CANNOT_CREATE || standingChanges !== undefined
+        WORKS_CANNOT_CREATE || standingChanges !== undefined || automatedReview !== null
           ? `overview/${standingState}`
           : undefined
       }

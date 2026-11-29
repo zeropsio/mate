@@ -818,7 +818,12 @@ const mateReply = {
 } as const satisfies HqChangeComment;
 
 export const discussionLiterals = {
-  change: { ...noticeAccepted, mateProjectId: "wren", comments: 2 },
+  change: {
+    ...noticeAccepted,
+    ...standingLiterals.mergeableReader,
+    mateProjectId: "wren",
+    comments: 2,
+  },
   pendingComment,
   toldComment,
   mateReply,

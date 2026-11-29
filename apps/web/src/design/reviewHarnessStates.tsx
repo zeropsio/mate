@@ -7,6 +7,7 @@ import { draftModeLiterals } from "@t3tools/client-runtime/zerops/__fixtures__/d
 import {
   baseStandingLiterals,
   cutoverPreviewBuild,
+  discussionLiterals,
   newerDraftReader,
   readyDraftReader,
   standingLiterals,
@@ -416,6 +417,8 @@ const KIT_PR = {
   checks: "pending",
 } as const;
 const KIT_NAMES = new Map([
+  ["dana", "Dana"],
+  ["sam", "Sam R."],
   ["u-dana", "Dana"],
   ["u-ada", "Ada K."],
   ["u-sam", "Sam R."],
@@ -469,9 +472,10 @@ function kitPreviewBuild(id: string): HqChange["previewBuild"] {
 
 export function ChangeKitState({ state }: { readonly state: ChangeKitStateEntry }) {
   const { answer, id, cutover } = state;
+  const discussion = id === "B-conversation" ? discussionLiterals : undefined;
   const viewerId =
-    id === "B-versions" ||
-    id === "B-conversation" ||
+    discussion?.toldComment.authorUserId ??
+    (id === "B-versions" ||
     id === "B-draft-other" ||
     id === "B-stopped-other" ||
     id === "B-conflict-other" ||
@@ -479,7 +483,7 @@ export function ChangeKitState({ state }: { readonly state: ChangeKitStateEntry 
     id === "B-preview-not-yet-colleague" ||
     id === "B-mergeable"
       ? "u-ada"
-      : "u-dana";
+      : "u-dana");
   const hasDraft = answer.standing.draft != null;
   const hasVersion = answer.standing.change != null;
   const title = answer.title ?? "Colours";
@@ -511,7 +515,7 @@ export function ChangeKitState({ state }: { readonly state: ChangeKitStateEntry 
   const preview = reviewPreviewOf(KIT_LINK, hasVersion && !cutover ? [B.previewVersion] : []);
   const { branch, ...record } = CHANGE;
   const value: ChangeMetadataResponse = {
-    change: {
+    change: discussion?.change ?? {
       ...record,
       ...KIT_LINK,
       ...answer,
@@ -533,7 +537,6 @@ export function ChangeKitState({ state }: { readonly state: ChangeKitStateEntry 
         ? { state: "merged" as const, mergedAt: new Date(2026, 10, 28, 8, 25).toISOString() }
         : {}),
       ...(id === "B-dropped" ? { state: "closed" as const, closedByMate: true as const } : {}),
-      ...(id === "B-conversation" ? { comments: 2 } : {}),
     },
     review: {
       mergeBase: BASE,
@@ -545,7 +548,7 @@ export function ChangeKitState({ state }: { readonly state: ChangeKitStateEntry 
         answer.standing.change?.kind === "conflict" ? ["web/index.ts", "web/theme.ts"] : [],
     },
   };
-  const kitComments = [
+  const kitComments = discussion?.comments ?? [
     {
       ...said(1, "u-dana", "These colours should match the welcome email.", 8),
       createdAt: KIT_TIMES[0]!,
