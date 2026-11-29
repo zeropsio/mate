@@ -52,7 +52,7 @@ it("MN123: Opening a draft holds one request per act and shows only zcp's answer
 });
 
 // witness: apps/web/src/components/zerops/DraftPanel.logic.ts | look.kind === "accepted" && acceptedVersion !== undefined → look.kind === "dropped" && acceptedVersion !== undefined
-it("MN199: A retained Draft pane opens its Accepted version for review and drops the old frame when the Draft ends.", () => {
+it("MN199: A retained Draft pane opens its Accepted version for review and drops the old frame when the Draft ends; breaks: an accepted Draft's pane keeps its old frame and offers no Accepted version", () => {
   const state: DraftPaneState = {
     kind: "showing",
     copy: { kind: "service", hostname: "appdev", branch: "feature" },

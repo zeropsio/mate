@@ -250,7 +250,7 @@ function rows(
 }
 
 // witness: packages/client-runtime/src/zerops/yourAppHas.ts | ? "merged" → ? "dropped"
-it("MN191: Sites distinguishes an unmerged, merged and dropped change on the Preview.", () => {
+it("MN191: Sites distinguishes an unmerged, merged and dropped change on the Preview; breaks: a dropped change on the Preview reads as merged", () => {
   const { preview, places, services } = rows(L.version);
   expect(preview).toMatchObject({
     kind: "preview",
@@ -275,7 +275,7 @@ it("MN191: Sites distinguishes an unmerged, merged and dropped change on the Pre
 });
 
 // witness: apps/web/src/components/zerops/SidebarProjectSites.logic.ts | return { kind: preview?.kind ?? "unknown" }; → return { kind: preview?.kind === "birth" ? "unknown" : (preview?.kind ?? "unknown") };
-it("MN192: A Mate's first Preview build has its own place standing.", () => {
+it("MN192: A Mate's first Preview build has its own place standing; breaks: a Mate's first Preview build reads as an unknown Preview", () => {
   expect(rows(L.birth).preview?.standing).toEqual({ kind: "birth" });
 });
 
@@ -293,7 +293,7 @@ it("MN193: Sites names the change running on a work Preview for its author and a
 });
 
 // witness: apps/web/src/components/zerops/SidebarProjectSites.logic.ts | part.appVersionId === activeVersionId → part.appVersionId !== activeVersionId
-it("MN194: An unpassed Preview can show only the failure recorded for the active deploy of that part.", () => {
+it("MN194: An unpassed Preview can show only the failure recorded for the active deploy of that part; breaks: the Preview shows a failure recorded for another deploy of that part", () => {
   const part = L.unpassed.change.previewBuild.parts[0]!;
   const withVersion = (id: string) => ({
     activeVersions: new Map([[part.part, { id }]]),
@@ -307,7 +307,7 @@ it("MN194: An unpassed Preview can show only the failure recorded for the active
 });
 
 // witness: apps/web/src/components/zerops/SidebarProjectSites.logic.ts | return { kind: preview?.kind ?? "unknown" }; → return { kind: preview?.kind === "unknown" ? "birth" : (preview?.kind ?? "birth") };
-it("MN195: An unknown or absent Preview answer leaves an address with no standing detail.", () => {
+it("MN195: An unknown or absent Preview answer leaves an address with no standing detail; breaks: an unread Preview reads as a Mate's first build", () => {
   const expected = { kind: "unknown" };
   expect(rows(L.unknown).preview).toMatchObject({ url: previewRoute.url, standing: expected });
   const unread = rows({ change: L.unknown.change }).preview;
@@ -323,7 +323,7 @@ it("MN195: An unknown or absent Preview answer leaves an address with no standin
 });
 
 // witness: packages/client-runtime/src/zerops/mateParts.ts | servers.find((server) => server.status === "running") → servers.find((server) => server.status !== "starting")
-it("MN196: Sites removes a freed Draft address and keeps the Preview and other places.", () => {
+it("MN196: Sites removes a freed Draft address and keeps the Preview and other places; breaks: a stopped Draft's address stays in Sites", () => {
   const running = rows(L.version);
   expect(running.services.map(({ kind }) => kind)).toEqual(["draft", "preview"]);
   const stopped = copies.running.map((lease) => ({
@@ -339,7 +339,7 @@ it("MN196: Sites removes a freed Draft address and keeps the Preview and other p
 });
 
 // witness: apps/web/src/components/zerops/SidebarProjectSites.logic.ts | unsaved.fileCount > 0 || unsaved.unpushedCommits > 0 → unsaved.fileCount > 0 && unsaved.unpushedCommits > 0
-it("MN197: Unsaved files or unpushed commits keep the running Draft in Sites.", () => {
+it("MN197: Unsaved files or unpushed commits keep the running Draft in Sites; breaks: a Draft holding only unpushed commits leaves Sites", () => {
   const lease = copies.unsaved[0]!;
   for (const unsaved of [lease.unsaved, { fileCount: 0, unpushedCommits: 1 }]) {
     const kept = rows(L.version, { leases: [{ ...lease, unsaved }] });
@@ -353,7 +353,7 @@ it("MN197: Unsaved files or unpushed commits keep the running Draft in Sites.", 
 });
 
 // witness: apps/web/src/components/zerops/SidebarProjectSites.logic.ts | for (const run of runs) { → for (const run of runs.filter(() => false)) {
-it("MN198: Accepting a new version moves the Preview and leaves the Running version row.", () => {
+it("MN198: Accepting a new version moves the Preview and leaves the Running version row; breaks: the Running version row leaves Sites once a new version is accepted", () => {
   const facts = { versionRuns: [R.running], runVersions: [R.change], runOwner: true };
   const before = rows(L.version, facts);
   const after = rows(L.next, facts);

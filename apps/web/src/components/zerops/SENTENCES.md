@@ -173,15 +173,15 @@ next: MN243
 - MN188 — The chat pill counts all and only the rows HQ says ask this reader and lists them in strip order; breaks: a quiet merger's Review adds to the pill count
 - MN189 — Both application Sites doors list and count the same Preview, open Draft and shared environment addresses; breaks: an open Draft's address is missing from All sites.
 - MN190 — A delivered conflict notice settles when HQ says its change merged or was dropped and uses the title when known and the number otherwise; breaks: a settled notice loses its change title
-- MN191 — Sites distinguishes an unmerged, merged and dropped change on the Preview.
-- MN192 — A Mate's first Preview build has its own place standing.
+- MN191 — Sites distinguishes an unmerged, merged and dropped change on the Preview; breaks: a dropped change on the Preview reads as merged
+- MN192 — A Mate's first Preview build has its own place standing; breaks: a Mate's first Preview build reads as an unknown Preview
 - MN193 — Sites names the change running on a work Preview for its author and a colleague without an Accepted version; breaks: a colleague's Preview loses the draft title
-- MN194 — An unpassed Preview can show only the failure recorded for the active deploy of that part.
-- MN195 — An unknown or absent Preview answer leaves an address with no standing detail.
-- MN196 — Sites removes a freed Draft address and keeps the Preview and other places.
-- MN197 — Unsaved files or unpushed commits keep the running Draft in Sites.
-- MN198 — Accepting a new version moves the Preview and leaves the Running version row.
-- MN199 — A retained Draft pane opens its Accepted version for review and drops the old frame when the Draft ends.
+- MN194 — An unpassed Preview can show only the failure recorded for the active deploy of that part; breaks: the Preview shows a failure recorded for another deploy of that part
+- MN195 — An unknown or absent Preview answer leaves an address with no standing detail; breaks: an unread Preview reads as a Mate's first build
+- MN196 — Sites removes a freed Draft address and keeps the Preview and other places; breaks: a stopped Draft's address stays in Sites
+- MN197 — Unsaved files or unpushed commits keep the running Draft in Sites; breaks: a Draft holding only unpushed commits leaves Sites
+- MN198 — Accepting a new version moves the Preview and leaves the Running version row; breaks: the Running version row leaves Sites once a new version is accepted
+- MN199 — A retained Draft pane opens its Accepted version for review and drops the old frame when the Draft ends; breaks: an accepted Draft's pane keeps its old frame and offers no Accepted version
 - MN200 — The same open changes have one waiting or stuck bead per reader
 - MN201 — Each item asking this reader appears once and contributes one For you row
 - MN202 — An unread or failed HQ read cannot announce an empty changes track
