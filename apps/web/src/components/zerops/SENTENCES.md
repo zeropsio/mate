@@ -1,4 +1,4 @@
-next: MN229
+next: MN230
 
 - MN170 — The inventory and a render of its projects read the account's listing synchronously; breaks: a Kit state has no projects without mounting the product.
 - MN171 — Without a selected organization, the account inventory is null and a screen that requires it throws; breaks: a signed-out screen can read another organization's inventory.
@@ -210,4 +210,4 @@ next: MN229
 - MN226 — The project page and the Board say one changes caption
 - MN227 — A Mate's menu line is its standing while a Draft or change asks the reader
 - MN228 — The Overview card calls a Draft a draft
-- MN+1 — A Draft or change that waits on someone else leaves the Mate's question in ink or its task, sign-in or unsent draft visible in the menu
+- MN229 — A Draft or change that waits on someone else leaves the Mate's question in ink or its task, sign-in or unsent draft visible in the menu

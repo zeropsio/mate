@@ -106,7 +106,7 @@ it("MN227: A Mate's menu line is its standing while a Draft or change asks the r
 });
 
 // witness: apps/web/src/components/zerops/SidebarMateRow.logic.ts | const second = restingLine(); → const second = change?.key === "ready" && !change.asks ? { kind: "change" as const, standing: change, dotStanding: change } : restingLine();
-it("MN+1: A Draft or change that waits on someone else leaves the Mate's question in ink or its task, sign-in or unsent draft visible in the menu", () => {
+it("MN229: A Draft or change that waits on someone else leaves the Mate's question in ink or its task, sign-in or unsent draft visible in the menu", () => {
   const row = {
     askLine: undefined,
     outsideHq: false,

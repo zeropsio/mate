@@ -48,6 +48,12 @@ import { createRoot } from "react-dom/client";
 import { RegistryContext } from "@effect/atom-react";
 import { AtomRegistry } from "effect/reactivity";
 
+import { accountReadsAtom, makeAccountStore } from "@t3tools/client-runtime/data";
+import {
+  fixtureOrganization,
+  seedHqNavigation,
+  type SeededHq,
+} from "@t3tools/client-runtime/data/fixtures";
 import type { CandidateRow } from "@t3tools/client-runtime/zerops/projections";
 import type { AccountScope } from "@t3tools/client-runtime/zerops/data";
 import {
@@ -1219,13 +1225,21 @@ function waitingChangesSet() {
 function quietDraftSet() {
   const question = "Which apples should the catalogue show first?";
   const ready = { ...standingLiterals.ready, may: [], asks: false } as const;
+  const draftFlow = (mateProjectId: string, title: string): SidebarProjectFlow => ({
+    pullRequests: [],
+    changeStandings: [
+      { ...navigationStandingLiteral(1, title, ready), mateProjectId, hasHead: false },
+    ],
+    environments: new Map(),
+    releaseOffered: false,
+  });
   return {
     candidates: [
       candidate("orchard-finch", "Finch", group("orchard", "Orchard").mate()),
       candidate(
-        "orchard-lark",
+        "market-lark",
         "Lark",
-        automated("orchard", "Orchard", { number: 12, title: "Fix the checkout total" }),
+        automated("market", "Market", { number: 12, title: "Fix the checkout total" }),
       ),
     ],
     activity: new Map<string, ZeropsAgentActivity>([
@@ -1244,28 +1258,11 @@ function quietDraftSet() {
       ],
     ]),
     flows: new Map<string, SidebarProjectFlow>([
-      [
-        "orchard",
-        {
-          pullRequests: [],
-          changeStandings: [
-            {
-              ...navigationStandingLiteral(1, "Filter the catalogue", ready),
-              mateProjectId: "orchard-finch",
-              hasHead: false,
-            },
-            {
-              ...navigationStandingLiteral(2, "Tidy the checkout", ready),
-              mateProjectId: "orchard-lark",
-              hasHead: false,
-            },
-          ],
-          environments: new Map(),
-          releaseOffered: false,
-        },
-      ],
+      ["orchard", draftFlow("orchard-finch", "Filter the catalogue")],
+      ["market", draftFlow("market-lark", "Tidy the checkout")],
     ]),
     owners: new Map<string, ZeropsMateOwner>(),
+    person: { mine: true, ownerUserId: "u-harness", waitsOnViewer: true, unseen: null },
     active: "",
     collapsed: [],
   };
@@ -1273,7 +1270,15 @@ function quietDraftSet() {
 
 /** Which set of fixtures the menu draws. */
 const MENU_STATE = new URLSearchParams(location.search).get("state");
-const FIXTURES = COMING_SET
+const FIXTURES: {
+  readonly candidates: ReadonlyArray<CandidateRow>;
+  readonly activity: ReadonlyMap<string, ZeropsAgentActivity>;
+  readonly flows: ReadonlyMap<string, SidebarProjectFlow>;
+  readonly owners: ReadonlyMap<string, ZeropsMateOwner>;
+  readonly person?: SeededHq["person"];
+  readonly active: string;
+  readonly collapsed: ReadonlyArray<string>;
+} = COMING_SET
   ? {
       candidates: comingMenu(COMING_PHASE).candidates,
       activity: new Map<string, ZeropsAgentActivity>(),
@@ -1478,6 +1483,23 @@ function useReloadedRows(candidates: ReadonlyArray<CandidateRow>) {
     return () => clearTimeout(timer);
   }, []);
   const answered = useMemo(() => structureOf(candidates), [candidates]);
+  const registry = useMemo(() => {
+    if (!landed || COMING_SET) return null;
+    // The tree and its row details arrive with the same HQ answer.
+    const registry = AtomRegistry.make();
+    const store = makeAccountStore(registry);
+    seedHqNavigation(store, ORGANIZATION.id, {
+      structure: answered,
+      ...(FIXTURES.person === undefined ? {} : { person: FIXTURES.person }),
+    });
+    registry.set(accountReadsAtom, {
+      organization: fixtureOrganization(ORGANIZATION.id),
+      data: store.data,
+      demandDetail: () => () => {},
+      renewHeld: () => {},
+    });
+    return registry;
+  }, [answered, landed]);
   // The listing as read: each row's container known.
   const listed = useMemo(
     () => candidates.map((candidate) => ({ ...candidate, presence: "known" as const })),
@@ -1525,7 +1547,7 @@ function useReloadedRows(candidates: ReadonlyArray<CandidateRow>) {
     }
     if (landed) menuReload.landed = rowTops();
   }, [landed]);
-  return menu;
+  return { ...menu, registry };
 }
 
 /**
@@ -1662,7 +1684,7 @@ function SidebarFrame({
               setOpen("");
             }}
           />
-          <RegistryContext value={comingRegistry ?? outerRegistry}>
+          <RegistryContext value={comingRegistry ?? reloaded.registry ?? outerRegistry}>
             <SidebarZeropsTree
               candidates={RELOAD_MS === null ? candidates : reloaded.rows}
               className="mb-2"
