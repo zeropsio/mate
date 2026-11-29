@@ -1740,7 +1740,7 @@ function sheetStandingWords(
         tone: "failed",
       };
     case "rule-stopped": {
-      const explanation = "The rule reached its limit for this change.";
+      const explanation = "It did not pass on the Preview again.";
       const next = look.row?.presses.includes("accept")
         ? ` Tell ${mateName} what to change, or accept it yourself.`
         : "";
