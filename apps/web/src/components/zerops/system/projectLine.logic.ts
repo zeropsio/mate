@@ -22,6 +22,7 @@
  * before main comes from the same standing as the Board's. Pure: no React, no clock.
  */
 import {
+  displayChangeTitle,
   OUTSIDE_MATE,
   PRODUCTION_OUTSIDE_MATE,
   ASK_TO_MERGE,
@@ -234,7 +235,7 @@ export function projectLine(input: ProjectLineInput): ProjectLineView {
     key: lineChangeKey(change.pull),
     tint: input.tintOf(change.pull.mateProjectId),
     mark,
-    title: change.pull.title,
+    title: displayChangeTitle(change.pull),
     line: changeRowLine(mateName(change.pull.mateProjectId), change.words),
     pull: change.pull,
     ...(change.standing?.presses.includes("ask") === true ? { asks: true as const } : {}),

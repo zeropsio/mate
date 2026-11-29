@@ -1,6 +1,6 @@
 import { defaultStringifySearch } from "@tanstack/react-router";
 import { useMemo, type ReactNode } from "react";
-import type { GitOverviewRepository } from "@t3tools/client-runtime/zerops";
+import { displayChangeTitle, type GitOverviewRepository } from "@t3tools/client-runtime/zerops";
 import { appBasePath } from "~/basePath";
 import { useGitBrowse, useGitBrowseReads } from "~/zerops/useGitBrowse";
 import { GitBrowseView, gitView, pageRead, type GitBrowseSearch } from "./gitBrowser/GitBrowseView";
@@ -112,7 +112,12 @@ export function ZeropsRepositoryBrowser({
   const drawn = pageRead(view, query, home.view, { appId, repo });
   const page = useGitBrowseReads(drawn === null ? [] : [drawn], allowed);
   const changes = useMemo(
-    () => (repository?.changes ?? []).map(({ pull }) => pull),
+    () =>
+      (repository?.changes ?? []).map(({ pull }) => ({
+        number: pull.number,
+        mateProjectId: pull.mateProjectId,
+        title: displayChangeTitle(pull),
+      })),
     [repository?.changes],
   );
   const changesAnswer = repositoryChanges(repository);

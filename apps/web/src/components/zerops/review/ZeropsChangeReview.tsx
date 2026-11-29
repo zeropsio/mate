@@ -10,6 +10,7 @@ import {
   baseNote,
   baseNoteLines,
   changeReadoutOfRecord,
+  displayChangeTitle,
   askMateLabel,
   acceptedVersionOfRun,
   isVersionRun,
@@ -460,7 +461,10 @@ function AdmittedChangeReview({
       relatedChange={(number) => {
         const matches = (row: RelatedChange & { readonly repo: string; readonly number: number }) =>
           row.repo === change.repo && row.number === number;
-        return changes?.find(matches) ?? listed?.find(matches);
+        const related = changes?.find(matches) ?? listed?.find(matches);
+        return related === undefined
+          ? undefined
+          : { ...related, title: displayChangeTitle(related) };
       }}
       onAskMate={
         !watching &&

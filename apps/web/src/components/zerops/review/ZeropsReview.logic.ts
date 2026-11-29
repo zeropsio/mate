@@ -11,6 +11,7 @@
 import type { MessageAbout } from "@t3tools/contracts";
 import {
   deployedVersion,
+  displayChangeTitle,
   type Moved,
   type ProductionRun,
   type ReviewPrimary,
@@ -435,7 +436,10 @@ export function releaseChangeRows(input: {
       seen.add(key);
       rows.set(entry, {
         key,
-        title: change === null ? commit.subject : change.title.replace(LANDED_AS, ""),
+        title:
+          change === null
+            ? commit.subject
+            : displayChangeTitle({ repo: repository, title: change.title }).replace(LANDED_AS, ""),
         change: change === null ? undefined : { repository, number: change.number },
         ...(change === null ? { commit: { repository, sha: commit.sha } } : {}),
         mateProjectId: change?.mateProjectId,

@@ -36,7 +36,11 @@ import { Dialog, DialogHeader, DialogPanel, DialogPopup, DialogTitle } from "../
 import { Skeleton } from "../../ui/skeleton";
 import { EmptyState } from "../../ui/empty";
 import { GitDeliveryStatus } from "../GitDeliveryStatus";
-import { ENVIRONMENT_NOT_ADDED, PRODUCTION_OUTSIDE_MATE } from "@t3tools/client-runtime/zerops";
+import {
+  displayChangeTitle,
+  ENVIRONMENT_NOT_ADDED,
+  PRODUCTION_OUTSIDE_MATE,
+} from "@t3tools/client-runtime/zerops";
 import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
 import { ComingMateFace, drawn, matesOf, type FlowMateEntry } from "../projects/flowSteps";
 import {
@@ -766,7 +770,7 @@ function Brought({
   const more = brought.length - shown.length;
   return (
     <Text render={<p />} variant="remark" data-zerops-surface="project-brought">
-      <RealName>{version}</RealName> brought: {shown.map((pull) => pull.title).join(" · ")}
+      <RealName>{version}</RealName> brought: {shown.map(displayChangeTitle).join(" · ")}
       {more > 0 ? (
         <>
           {" · "}

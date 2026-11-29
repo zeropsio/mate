@@ -1,6 +1,7 @@
 import type { ZeropsDraftCopy, ZeropsLease } from "@t3tools/contracts";
 import { normalizeGitRemoteUrl } from "@t3tools/shared/git";
 import { leaseMayBeOf, repoOfUrl, type HqChange } from "@t3tools/shared/hqChanges";
+import { displayChangeTitle } from "./projectFlow.ts";
 import { standingRow } from "./standingTable.ts";
 
 /** A copy's preview-server state as zcp, its one writer, last emitted it (zcp spec-mate §1.0a). */
@@ -127,7 +128,7 @@ export function changeReviewLook(
   const version = draft ? undefined : change.acceptedVersion;
   return {
     row: standingRow(change, mayAskMate),
-    title: version?.title ?? change.title,
+    title: displayChangeTitle({ repo: change.repo, title: version?.title ?? change.title }),
     body: version?.body ?? change.body,
     head: version?.head ?? change.head,
     draft,

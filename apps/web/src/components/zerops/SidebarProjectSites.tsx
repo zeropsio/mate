@@ -486,8 +486,10 @@ export function SitesPanel({
   const [bound, setBound] = useState<ReadonlyMap<string, ReadonlyArray<ZeropsPublicRoute>>>(
     () => new Map(),
   );
-  // A Draft address needs HQ's recorded branch and the Mate's matching copy.
-  useHqAppDetailHold(mates.length === 0 ? [] : [groupId]);
+  // Drafts need HQ's recorded branches, and a running Stage uses the title of its merged change.
+  const needsChanges =
+    mates.length > 0 || stg?.stops.some((stop) => stop.stageCommit !== undefined);
+  useHqAppDetailHold(needsChanges ? [groupId] : []);
   const preview = usePreviewStandingRead(groupId);
   const runCommands = useRunVersionCommands();
   const services = useProjectsServiceValues(mates.map((mate) => mate.candidate.project.id));
@@ -522,6 +524,7 @@ export function SitesPanel({
     production: prod,
     productionUnread: prod === undefined && line?.production !== undefined,
     stages: stg,
+    stageChanges: preview.history,
     unreadStages: stg === undefined ? (line?.stages.map((stage) => stage.name) ?? []) : [],
     placeRoutes: (stop) =>
       (stop.projectId === undefined ? undefined : bound.get(stop.projectId)) ?? stop.routes,
@@ -755,6 +758,7 @@ export function SitesPanel({
                   }}
                   stop={section.stop}
                   title={section.title}
+                  version={section.version}
                 >
                   {body}
                 </PlaceSection>
@@ -877,6 +881,7 @@ type ManageDoor = (projectId: string, intent?: "add-domain") => void;
 function PlaceSection({
   stop,
   title,
+  version,
   place,
   quiet,
   manage,
@@ -890,6 +895,7 @@ function PlaceSection({
 }: {
   readonly stop: ChipMenuStop | undefined;
   readonly title: string;
+  readonly version: string | undefined;
   readonly place: "production" | "stage";
   /** Nothing deployed there: its head alone, title and state word. */
   readonly quiet: boolean;
@@ -917,9 +923,9 @@ function PlaceSection({
     title: (
       <>
         {title}
-        {stop?.version === undefined || running !== undefined ? null : (
+        {version === undefined || running !== undefined ? null : (
           <span className="ms-1.5 text-muted-foreground">
-            <RealName>{stop.version}</RealName>
+            <RealName>{version}</RealName>
           </span>
         )}
       </>
@@ -1503,7 +1509,7 @@ function SitesServices({
         {row.kind === "draft" ? (
           <div className="ms-7 pb-1.5">
             <Text render={<p />} variant="meta">
-              temporary address · only while the Mate works on it
+              temporary address · only while {mateName} works on it
             </Text>
             {row.unsaved ? (
               <Text render={<p />} variant="meta">

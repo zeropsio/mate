@@ -1,6 +1,7 @@
 import {
   changeKindTag,
   changeLineTone,
+  displayChangeTitle,
   type GitOverviewChange,
 } from "@t3tools/client-runtime/zerops";
 import { Button } from "../ui/button";
@@ -26,7 +27,7 @@ export function ZeropsGitChangeRow({
   return (
     <Row
       lead={<MateFace size={32} state="idle" {...look} />}
-      title={<span data-zerops-surface="pull-request-title">{pull.title}</span>}
+      title={<span data-zerops-surface="pull-request-title">{displayChangeTitle(pull)}</span>}
       line={
         <span className="flex items-center gap-1.5">
           <span>{line}</span>

@@ -1,9 +1,10 @@
 /** Recorded release membership supplies overview history; release states use the existing domain rows. */
-import type {
-  CanonicalEnvironmentRow as EnvironmentRow,
-  FlowPullRequest,
-  FlowReleaseRow,
-  ReleaseFailure,
+import {
+  displayChangeTitle,
+  type CanonicalEnvironmentRow as EnvironmentRow,
+  type FlowPullRequest,
+  type FlowReleaseRow,
+  type ReleaseFailure,
 } from "@t3tools/client-runtime/zerops";
 
 /** How many releases History shows before *Show all*. */
@@ -121,7 +122,7 @@ export function historyReleases<R extends HistoryReleaseInput>(input: {
       recorded: release.history?.changes.map((recorded) => ({
         repository: recorded.repo,
         number: recorded.number,
-        title: changeTitle(recorded.title),
+        title: changeTitle(displayChangeTitle(recorded)),
         pull: changes.find(
           (change) => change.repository === recorded.repo && change.number === recorded.number,
         ),

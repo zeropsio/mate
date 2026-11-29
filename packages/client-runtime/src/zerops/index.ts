@@ -368,6 +368,7 @@ export {
 } from "./servedAddresses.ts";
 export {
   changeKindTag,
+  displayChangeTitle,
   flowChange,
   flowAppChanges,
   flowChanges,

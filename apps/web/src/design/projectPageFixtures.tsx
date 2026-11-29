@@ -17,6 +17,7 @@ import {
 import { releaseNotCreatedWords } from "@t3tools/client-runtime/zerops/flow";
 import { standingRow } from "@t3tools/client-runtime/zerops/standingTable";
 import type { HqAppTask } from "@t3tools/shared/hqIntake";
+import { RECIPE_PROPOSAL_TITLE } from "@t3tools/shared/hqRecipe";
 import type { HqNavigationMateTask } from "@t3tools/shared/hqStream";
 import { MATE_SHAPE_OF_TINT, type MateTintId } from "@t3tools/shared/brand";
 import { useState, type ReactNode } from "react";
@@ -303,7 +304,7 @@ const JUNO_INPUT = {
       landed(5, "A notes list, an editor and tags to file notes under", "juno-n", 26 * DAY),
     ].map((change) => ({ ...change, pullRequest: undefined })),
     {
-      ...landed(2, "Mate: the project's import files", "juno-n", 12 * DAY),
+      ...landed(2, RECIPE_PROPOSAL_TITLE, "juno-n", 12 * DAY),
       repository: "group",
       kind: "recipe" as const,
       pullRequest: undefined,

@@ -65,7 +65,7 @@ const awaitsEnable = (input: ZeropsRowInput): boolean =>
 export const NOT_IN_HQ_LINE = "Not in this HQ";
 
 /** A Mate whose project holds no container: its body is gone, the tag declares it, nothing runs it. */
-export const NO_CONTAINER_LINE = "This Mate has no container yet.";
+export const NO_CONTAINER_LINE = "This Mate has no computer yet.";
 
 export interface ZeropsRowInput {
   readonly coming?: import("@t3tools/client-runtime/data").MateComing | undefined;
@@ -510,7 +510,7 @@ export function deriveZeropsRowPresentation(input: ZeropsRowInput): ZeropsRowPre
     // environment's row never shows this word at all, because for stage and
     // production a missing container is the default and not a fault.
     if (mateHasNoContainer(candidate)) {
-      return { status: { label: "No container", tone: "off" }, detail: NO_CONTAINER_LINE };
+      return { status: { label: "No computer", tone: "off" }, detail: NO_CONTAINER_LINE };
     }
     const transitional = transitionalStatus(candidate);
     if (transitional !== undefined) {

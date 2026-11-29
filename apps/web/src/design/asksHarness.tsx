@@ -779,7 +779,7 @@ type ChooseState = (typeof CHOOSE_STATES)[number][0];
 const ORIGIN = {
   url: "https://github.com/acme/shop",
   repo: "appdev",
-  reason: "So my changes open as pull requests where your team reviews them.",
+  reason: "So my changes open on GitHub where your team reviews them.",
 };
 
 function Choose({ density }: { readonly density: AskDensity }) {
@@ -838,7 +838,7 @@ const MIRROR_STATES = [
 type MirrorState = (typeof MIRROR_STATES)[number][0];
 const MIRROR = {
   repo: "shop",
-  reason: "You asked for pull requests on GitHub. shop isn't connected to a repository yet.",
+  reason: "You asked to review changes on GitHub. shop isn't connected to a repository yet.",
   remote: "https://github.com/acme/shop",
 };
 

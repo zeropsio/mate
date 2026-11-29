@@ -7,7 +7,7 @@ import {
   type StandingReader,
 } from "./mateNextStep.ts";
 import { isBrowsableUrl } from "./mateParts.ts";
-import type { MateFlowChange } from "./projectFlow.ts";
+import { displayChangeTitle, type MateFlowChange } from "./projectFlow.ts";
 import { standingRow } from "./standingTable.ts";
 
 type WorkLine = HqMateWork["lines"][number];
@@ -68,7 +68,7 @@ export function mateWorkRows(
     changes.flatMap((change) =>
       change.branch === undefined
         ? []
-        : [[JSON.stringify([change.repo, change.branch]), change.title] as const],
+        : [[JSON.stringify([change.repo, change.branch]), displayChangeTitle(change)] as const],
     ),
   );
   const unattached: WorkLine[] = [];
@@ -141,7 +141,7 @@ export function mateWorkStandingRows(
       {
         repository: change.repo,
         number: change.number,
-        title: change.title,
+        title: displayChangeTitle(change),
         kind: "draft",
         phraseKey: "working",
         asks: false,

@@ -1,5 +1,6 @@
 import { useDraftChange } from "./zerops/review/reviewReads";
 import type { ContextMenuItem, ResolvedKeybindingsConfig } from "@t3tools/contracts";
+import { displayChangeTitle } from "@t3tools/client-runtime/zerops";
 import { isStageHostname } from "@t3tools/client-runtime/zerops/servicePairs";
 import { getTerminalLabel } from "@t3tools/shared/terminalLabels";
 import {
@@ -597,7 +598,9 @@ function DraftTabFace(props: {
   readonly onClose: () => void;
 }) {
   const { pull } = useDraftChange(props.surface);
-  return <SurfaceTabFace {...props} title={pull?.title ?? "Draft"} />;
+  return (
+    <SurfaceTabFace {...props} title={pull === undefined ? "Draft" : displayChangeTitle(pull)} />
+  );
 }
 
 /**

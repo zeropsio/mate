@@ -13,7 +13,7 @@ import {
   type ZeropsStateEnvelope,
   type ZeropsVersionRun,
 } from "@t3tools/contracts";
-import type { HqPreview } from "@t3tools/shared/hqChanges";
+import type { HqChange, HqPreview } from "@t3tools/shared/hqChanges";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 import type { ComponentProps } from "react";
 
@@ -193,6 +193,15 @@ const envelope = {
 // The copy feed pairs the workspace and stage. HQ reports the version on that stage.
 const copyId = encodeURIComponent(JSON.stringify([VERSION_ENVIRONMENT, {}]));
 const STAGE = { id: "p-stage", name: "stage", host: "stage.sprig.example" };
+const STAGE_CHANGE = {
+  ...sitesDraftLiterals.change,
+  number: 11,
+  title: "Show notes by tag",
+  state: "merged",
+  standing: { draft: null, change: { kind: "merged", reason: "in Mate" } },
+  mergedSha: "a41c09e0123456789abcdef0123456789abcdef0",
+  mergedAt: VERSION_AT,
+} satisfies HqChange;
 const PRODUCTION = { id: "p-production", name: "production", host: "sprig.example" };
 const zeropsRevision = { kind: "zerops", version: 1 } as const;
 const hqRevision = { kind: "hq", incarnation: "fixture", revision: 1 } as const;
@@ -343,7 +352,12 @@ function versionFixture(
         ? {
             stages: () => ({
               stops: [
-                stop({ name: STAGE.name, projectId: STAGE.id, routes: [route("web", STAGE.host)] }),
+                stop({
+                  name: STAGE.name,
+                  projectId: STAGE.id,
+                  stageCommit: "a41c09e",
+                  routes: [route("web", STAGE.host)],
+                }),
               ],
             }),
           }
@@ -444,7 +458,10 @@ function versionFixture(
                 id: "sprig/changes",
                 value: {
                   kind: "changes",
-                  value: listAllDrafts ? allDrafts : [sitesDraftLiterals.change],
+                  value: [
+                    ...(listAllDrafts ? allDrafts : [sitesDraftLiterals.change]),
+                    ...(appPlaces.includes(STAGE) ? [STAGE_CHANGE] : []),
+                  ],
                 },
                 revision: hqRevision,
               },
@@ -595,7 +612,7 @@ export const sitesFixtures = {
       stops: [
         stop({
           name: "stage",
-          version: "a41c09e",
+          stageCommit: "a41c09e",
           word: "Deployed 3 h ago",
           routes: [route("app", "app-1f3a.prg1.zerops.app")],
         }),
@@ -701,12 +718,11 @@ export const sitesFixtures = {
       stops: [
         stop({
           name: "qa",
-          version: "3e9d1aa",
+          stageCommit: "3e9d1aa",
           routes: [route("storefront", "qa.atlas.example.app")],
         }),
         stop({
           name: "beta",
-          version: "release/4.13",
           routes: [route("storefront", "beta.atlas.example.app")],
         }),
       ],

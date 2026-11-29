@@ -152,6 +152,14 @@ export function isRecipeProposal(pull: Pick<FlowPullRequest, "kind" | "title">):
   return pull.kind === "recipe" && pull.title === RECIPE_PROPOSAL_TITLE;
 }
 
+/** The title a person reads. Recipe proposals retain their title in HQ for identification. */
+export function displayChangeTitle(
+  change: Pick<FlowPullRequest, "kind" | "title"> | Pick<HqChange, "repo" | "title">,
+): string {
+  const setup = "kind" in change ? change.kind === "recipe" : change.repo === RECIPE_REPO;
+  return setup ? "Setup files" : change.title;
+}
+
 /** Every change in HQ is onto `main`. */
 const FALLBACK_BASE = "main";
 
@@ -404,7 +412,7 @@ export function changeLandedEvents(
       groupId,
       repository: change.repository,
       number: change.number,
-      title: change.title,
+      title: displayChangeTitle(change),
       line: change.line,
       landedAt,
     });

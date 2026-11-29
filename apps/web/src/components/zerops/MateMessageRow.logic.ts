@@ -1,4 +1,5 @@
 import { mateMessageNoticeHeading, type MateMessageItem } from "@t3tools/contracts";
+import { displayChangeTitle } from "@t3tools/client-runtime/zerops";
 import type { HqChangeStanding } from "@t3tools/shared/hqChanges";
 
 /** What the person can expect after a delivered check notice. */
@@ -15,5 +16,9 @@ export function mateNoticeLook(
     if (standing === "merged") settled = "merged";
     if (standing === "dropped") settled = "closed";
   }
-  return { heading: mateMessageNoticeHeading(item.about, change?.title, settled), settled };
+  const title =
+    change === undefined
+      ? undefined
+      : displayChangeTitle({ repo: item.about.repo, title: change.title });
+  return { heading: mateMessageNoticeHeading(item.about, title, settled), settled };
 }

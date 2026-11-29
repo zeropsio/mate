@@ -11,6 +11,7 @@
  */
 import { standingRow } from "@t3tools/client-runtime/zerops/standingTable";
 import {
+  displayChangeTitle,
   addressComing,
   changeLineTone,
   flowStandingLine,
@@ -784,13 +785,14 @@ export function cardMateReading(input: {
   // words may be of another moment (a limit it hit).
   if (lift?.kind === "review") {
     const says = input.standing?.words;
+    const title = displayChangeTitle(lift.pull);
     return {
       text:
         (input.reviews ?? 1) > 1
           ? changesInReview(input.reviews ?? 1)
           : says === undefined
-            ? lift.pull.title
-            : `${lift.pull.title} · ${says}`,
+            ? title
+            : `${title} · ${says}`,
       tone: "ink",
       lift,
     };

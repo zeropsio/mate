@@ -1,4 +1,5 @@
 import { draftDisposition } from "@t3tools/client-runtime/zerops/draftLook";
+import { displayChangeTitle } from "@t3tools/client-runtime/zerops";
 import { useAtomValue } from "@effect/atom-react";
 import { makeDraftPreviewWire } from "@t3tools/client-runtime/data";
 import type { ScopedThreadRef } from "@t3tools/contracts";
@@ -192,7 +193,7 @@ function LoadedDraft({
   }, [state, draft, registry, environmentId]);
   return (
     <DraftPaneView
-      title={pull.title}
+      title={displayChangeTitle(pull)}
       face={draftPaneFace(draft, state, mateName, acceptedVersion)}
       onViewAccepted={(version, from) => {
         openReview(

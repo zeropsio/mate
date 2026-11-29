@@ -36,7 +36,7 @@ it("MN116: A delivered check notice names which checks failed and that the Mate 
   }
 });
 
-// witness: apps/web/src/components/zerops/MateMessageRow.logic.ts | mateMessageNoticeHeading(item.about, change?.title, settled) → mateMessageNoticeHeading(item.about, undefined, settled)
+// witness: apps/web/src/components/zerops/MateMessageRow.logic.ts | mateMessageNoticeHeading(item.about, title, settled) → mateMessageNoticeHeading(item.about, undefined, settled)
 it("MN190: A delivered conflict notice settles when HQ says its change merged or was dropped and uses the title when known and the number otherwise; breaks: a settled notice loses its change title", () => {
   const { item } = repairNotice;
   const number = `#${item.about.number}`;

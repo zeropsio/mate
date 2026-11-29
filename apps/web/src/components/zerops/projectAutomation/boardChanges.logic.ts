@@ -1,4 +1,5 @@
 import {
+  displayChangeTitle,
   flowStandingLine,
   mateWorkLine,
   mateWorkRows,
@@ -237,7 +238,7 @@ export function boardChangesLine(
             key,
             tint: mate?.tint,
             mark,
-            title: pull.title,
+            title: displayChangeTitle(pull),
             line: words === undefined ? (mate?.name ?? "") : changeRowLine(mate?.name, words),
             pull,
           };

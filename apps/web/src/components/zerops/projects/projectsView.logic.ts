@@ -8,6 +8,7 @@ import type { HqOutsideEnvironment } from "@t3tools/shared/hqEnvironment";
 import type { UnreadEnvironment } from "@t3tools/client-runtime/zerops/hq";
 import { mateParts, type MatePart } from "@t3tools/client-runtime/zerops/mateParts";
 import {
+  displayChangeTitle,
   deployWord,
   firstDeployLine,
   STAGE_SETTING_UP,
@@ -778,7 +779,7 @@ export function projectRowLine(input: {
     return {
       kind: "needs-you",
       text: step.text,
-      ...(pull === undefined ? {} : { detail: pull.title }),
+      ...(pull === undefined ? {} : { detail: displayChangeTitle(pull) }),
       tone: nextStepTone(step.kind),
     };
   };

@@ -1837,6 +1837,8 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
                 deployedAt: stopDeployedAt(stop.id),
                 down: downOf(serving),
                 routes: stopItem(stop.id)?.routes ?? [],
+                service: stopItem(stop.id)?.services?.statuses.find(({ runtime }) => runtime)
+                  ?.hostname,
               })),
               creating: projectFlow.creatingStages.map((creation) => ({
                 projectId: creation.projectId,

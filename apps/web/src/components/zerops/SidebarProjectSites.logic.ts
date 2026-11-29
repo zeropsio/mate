@@ -19,10 +19,12 @@ import { hqOperationOf } from "@t3tools/client-runtime/data";
 import {
   buildProgress,
   comingLine,
+  displayChangeTitle,
   isPlatformSubdomain,
   placeAddresses,
   acceptedVersionOfRun,
   runVersionOffer,
+  sameCommit,
   type AcceptedRunVersion,
   type RunVersionOffer,
   type BuildProgressStep,
@@ -37,6 +39,7 @@ import {
 import type { PoolPair } from "@t3tools/client-runtime/zerops/servicePairs";
 import { classicCopyRead, type mateCopiesRead } from "@t3tools/client-runtime/zerops/serviceMap";
 import { yourAppHas, type YourAppRead } from "@t3tools/client-runtime/zerops/yourAppHas";
+import { resolveCommit } from "@t3tools/client-runtime/zerops/versionName";
 import { baseNoteWords } from "@t3tools/client-runtime/zerops";
 import type { HqOperation } from "@t3tools/client-runtime/zerops/hq";
 import type { ZeropsLease, ZeropsVersionRun } from "@t3tools/contracts";
@@ -604,6 +607,21 @@ const placeLinks = (routes: ReadonlyArray<ZeropsPublicRoute>): ReadonlyArray<Sit
     })),
   );
 
+function stageVersionTitle(
+  stop: ChipMenuStop,
+  routes: ReadonlyArray<ZeropsPublicRoute>,
+  changes: ReadonlyArray<HqChange> | undefined,
+): string | undefined {
+  const fallback = routes[0]?.service ?? stop.stageService;
+  if (stop.stageCommit === undefined || changes === undefined) return fallback;
+  const sha = resolveCommit(
+    stop.stageCommit,
+    changes.map((change) => change.mergedSha ?? undefined),
+  );
+  const change = changes.find((change) => sameCommit(sha, change.mergedSha ?? undefined));
+  return change === undefined ? fallback : displayChangeTitle(change);
+}
+
 /** One section of the popover: a place with its state, or a Mate. */
 export type SitesSection =
   | {
@@ -611,6 +629,7 @@ export type SitesSection =
       readonly key: string;
       readonly title: string;
       readonly place: "production" | "stage";
+      readonly version: string | undefined;
       /**
        * Nothing is deployed there: one quiet row, its title and its state word — no address, no
        * domain or address offer, nothing to manage yet.
@@ -648,6 +667,7 @@ export function sitesRows(input: {
   readonly stages: ChipMenuModel | undefined;
   /** Stages the project has, by name, whose chip has not read them yet. */
   readonly unreadStages: ReadonlyArray<string>;
+  readonly stageChanges?: ReadonlyArray<HqChange> | undefined;
   /** A place's routes: its public access as read, else what its listing holds (`stop.routes`). */
   readonly placeRoutes: (stop: ChipMenuStop) => ReadonlyArray<ZeropsPublicRoute>;
   readonly mates: ReadonlyArray<SitesMateFacts>;
@@ -663,14 +683,18 @@ export function sitesRows(input: {
     // A listed address gives the section a place while it reads its current public access.
     if (input.answering && stop.routes.length === 0) return [];
     const quiet = stop.git === undefined && stop.empty === true;
-    const links =
-      stop.git === undefined && !quiet ? placeLinks(input.placeRoutes(stop)).filter(unseen) : [];
+    const routes = stop.git === undefined && !quiet ? input.placeRoutes(stop) : [];
+    const links = placeLinks(routes).filter(unseen);
     return [
       {
         kind: "place",
         key: kind === "production" ? PRODUCTION : stageKey(stop.name),
         title: kind === "production" ? "Production" : placeTitle(stop.name),
         place: kind,
+        version:
+          kind === "stage" && stop.git === undefined && !quiet
+            ? stageVersionTitle(stop, routes, input.stageChanges)
+            : stop.version,
         quiet,
         stop,
         links,
@@ -682,6 +706,7 @@ export function sitesRows(input: {
     key: kind === "production" ? PRODUCTION : stageKey(name),
     title: kind === "production" ? "Production" : placeTitle(name),
     place: kind,
+    version: undefined,
     quiet: false,
     stop: undefined,
     links: undefined,

@@ -6,6 +6,7 @@
  * Pure: no React.
  */
 import {
+  displayChangeTitle,
   type FlowPullRequest,
   type FlowReleaseRow,
   type GroupEnvironmentTier,
@@ -119,7 +120,7 @@ export function changesOfRelease(
         (change) =>
           !carried.some((pull) => pull.repository === change.repo && pull.number === change.number),
       )
-      .map((change) => change.title),
+      .map(displayChangeTitle),
     later: waiting.filter((pull) => !own(pull) && after(pull)).length,
   };
 }

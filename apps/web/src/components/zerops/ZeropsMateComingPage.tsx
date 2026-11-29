@@ -520,7 +520,7 @@ function ExistingMateComingPage({
   // Its first build's processes, read only while its container waits for that build.
   const firstBuilding = candidate?.service?.status === "READY_TO_DEPLOY";
   const { processes: firstBuildProcesses } = useProjectActivity(firstBuilding ? projectId : null);
-  // A press of it in another browser, as HQ holds it: no container yet is that press at work.
+  // A press of it in another browser, as HQ holds it: the container can still be coming up.
   const orgId = useAccountOrgId();
   const failedProcess = useProjection(
     setupFailureProjection,

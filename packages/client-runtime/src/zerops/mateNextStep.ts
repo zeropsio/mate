@@ -22,7 +22,7 @@ import type { ServiceStatusToneId } from "@t3tools/shared/brand";
 
 import { buildProgress } from "./buildProgress.ts";
 import { baseNote, baseNoteLines, blockingHolds, changeReference } from "./baseNote.ts";
-import type { FlowPullRequest, MateFlowChange } from "./projectFlow.ts";
+import { displayChangeTitle, type FlowPullRequest, type MateFlowChange } from "./projectFlow.ts";
 import { askMateLabel } from "./changeAct.ts";
 import { isBrowsableUrl } from "./mateParts.ts";
 import {
@@ -218,6 +218,7 @@ export function changeStandingLine(
 ): ChangeStandingLine | undefined {
   const row = standingRow(change);
   if (row === undefined) return undefined;
+  const title = displayChangeTitle(change);
   const github = change.pullRequest;
   const readerWords = changeStandingWords(change, row, reader);
   const words =
@@ -234,14 +235,14 @@ export function changeStandingLine(
     repository: change.repo,
     number: change.number,
     numberLabel: changeNumberLabel(change.number, row),
-    title: change.title,
+    title,
     draftLabel: readerWords.draftLabel,
     words:
       row.phraseKey === "unknown"
         ? "Change status unknown"
         : row.phraseKey === "working"
           ? "Draft"
-          : (words?.summary ?? (words?.title === change.title ? undefined : words?.title)),
+          : (words?.summary ?? (words?.title === title ? undefined : words?.title)),
     detail: words?.listDetail,
     namedAsk: words?.namedAsk,
     button: canViewChange(row) ? standingButton(row, words) : undefined,
@@ -275,15 +276,16 @@ export function mateStandingRows(
     const readerWords = changeStandingWords(change, row, reader);
     const words = standingWords(change, { reader, readerWords, github: link, row, surface });
     const { draftFor } = readerWords;
+    const title = displayChangeTitle(change);
     const titleOf = (number: number) =>
       reader.relatedChange?.(change.repo, number)?.title ??
       changes.find((other) => other.repo === change.repo && other.number === number)?.title;
-    const notes = baseNoteLines(baseNote(change), titleOf, change.title);
+    const notes = baseNoteLines(baseNote(change), titleOf, title);
     const viewBase = row.basePresses?.find((press) => press.kind === "view-base");
     const line: MateStandingLine = {
       repository: change.repo,
       number: change.number,
-      title: change.title,
+      title,
       kind: row.draft ? "draft" : "change",
       phraseKey,
       asks,
@@ -509,20 +511,21 @@ export function standingWords(
         readonly surface?: "pill" | "strip";
       },
 ): StandingWords {
+  const changeTitle = displayChangeTitle(change);
   if ("crewmates" in context) {
     const { crewmates } = context;
     const title =
       crewmates === 0
         ? "Working"
         : `${crewmates} ${crewmates === 1 ? "crewmate" : "crewmates"} building`;
-    return { title, detail: change.title, summary: title };
+    return { title, detail: changeTitle, summary: title };
   }
 
   const { reader, readerWords, github, row, surface } = context;
   const { phraseKey: phrase, noteKey: note, noteWords, tone, presses } = row;
   const asks = tone === "asks";
   const mayAsk = presses.includes("ask");
-  const label = `"${change.title}"`;
+  const label = `"${changeTitle}"`;
   const titleOf = (number: number) => reader.relatedChange?.(change.repo, number)?.title;
   const base =
     change.base === undefined ? "its base" : changeReference(change.base.number, titleOf);
@@ -557,28 +560,28 @@ export function standingWords(
       const title = phrase === "ready-first-version" ? "First version ready" : "Draft ready";
       const detail =
         phrase === "ready-built-while-working"
-          ? `${change.title} · changes the setup · already on the Preview`
+          ? `${changeTitle} · changes the setup · already on the Preview`
           : phrase === "ready-first-version"
-            ? `${change.title} · already on the Preview`
-            : change.title;
+            ? `${changeTitle} · already on the Preview`
+            : changeTitle;
       return { title, detail, ...(surface === "strip" ? { summary: title } : {}) };
     }
     case "ready-after-failure":
       return {
         title: "Draft ready",
-        detail: `${change.title} · changed since it did not pass`,
+        detail: `${changeTitle} · changed since it did not pass`,
         summary: "changed since it did not pass",
       };
     case "ready-stopped":
       return {
         title: "Draft ready",
-        detail: `${change.title} · ${readerWords.stopped}`,
+        detail: `${changeTitle} · ${readerWords.stopped}`,
         summary: "stopped",
       };
     case "ready-could-not-build":
       return {
         title: "Draft ready",
-        detail: `${change.title} · ${mateName} could not put it on the Preview`,
+        detail: `${changeTitle} · ${mateName} could not put it on the Preview`,
         summary: "could not go on the Preview",
       };
     case "accepting-already-built":
@@ -732,7 +735,7 @@ export function standingWords(
           author === undefined ? "You were asked to merge" : `${author} asks you to merge`;
         return {
           title: `${namedAsk} ${label}`,
-          detail: `${change.title}${acceptedByRule ? " · accepted by rule" : ""}`,
+          detail: `${changeTitle}${acceptedByRule ? " · accepted by rule" : ""}`,
           summary,
           namedAsk,
         };
@@ -752,7 +755,7 @@ export function standingWords(
         detail:
           noteWords ??
           (someoneElses
-            ? `${change.title}${acceptedByRule ? " · accepted by rule" : ""}`
+            ? `${changeTitle}${acceptedByRule ? " · accepted by rule" : ""}`
             : github === undefined
               ? accepted + "On the Preview"
               : pr(
@@ -869,6 +872,6 @@ export function standingWords(
     case "dropped-on-github":
       return { title: "Dropped on GitHub", detail: "" };
     default:
-      return { title: change.title, detail: "" };
+      return { title: changeTitle, detail: "" };
   }
 }
