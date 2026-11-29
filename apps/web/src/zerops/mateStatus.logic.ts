@@ -5,6 +5,7 @@ import { formatUpcomingTimestamp } from "../timestampFormat";
 import type { AgentAdmissionAttention } from "@t3tools/client-runtime/data";
 import { asksPerson } from "@t3tools/shared/threadStatus";
 import type { ZeropsAgentActivity } from "./agentActivity";
+import { mateStartQuestion } from "@t3tools/client-runtime/zerops";
 
 export type MateStatus = {
   readonly admission?: AgentAdmissionAttention;
@@ -14,7 +15,7 @@ export type MateStatus = {
 } & (
   | { readonly kind: "limit" | "sign-in" | "broken" }
   /** It waits on the person's answer: a question or an approval, or a key it asked for. */
-  | { readonly kind: "answer"; readonly key?: true }
+  | { readonly kind: "answer"; readonly key?: true; readonly start?: true }
   | {
       readonly kind: "interrupted";
       readonly interruption: import("@t3tools/contracts").MateInterruption;
@@ -48,6 +49,9 @@ export function mateStatus(
       kind: "answer",
       severity: "attention",
       ...(activity.kind === "input" && activity.asksFor === "key" ? { key: true as const } : {}),
+      ...(activity.kind === "input" && activity.asksFor === "start"
+        ? { start: true as const }
+        : {}),
     };
   }
   if (activity?.interruption?.continuation === "manual") {
@@ -96,6 +100,12 @@ export function mateStatusWords(
   timestampFormat: TimestampFormat = "locale",
   ask: MateStatusAsk = {},
 ) {
+  const start = mateStartQuestion(
+    status.kind === "answer" && status.start === true ? "start" : undefined,
+    false,
+    mateName,
+  );
+  if (start !== undefined) return { label: start.words, cause: start.title, action: "Open" };
   const label =
     status.kind === "interrupted"
       ? restartWords(mateName, status.interruption, timestampFormat)

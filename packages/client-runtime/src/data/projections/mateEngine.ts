@@ -888,6 +888,15 @@ function originAskActivity(
 /** The activity a repository asked to be connected to GitHub is: one card in its run. */
 export const MIRROR_ASK_ACTIVITY_KIND = "mirror.requested";
 
+export const START_ASK_ACTIVITY_KIND = "start.requested";
+
+export interface StartAskActivityPayload {
+  readonly requestId: Request["id"];
+  readonly start: Extract<RequestAsk, { readonly kind: "start" }>["start"];
+  readonly state: Request["state"];
+  readonly answer?: string | undefined;
+}
+
 /**
  * What the card for a repository asked to be connected to GitHub reads: the HQ repository, the
  * agent's why, and how the ask stands — open, connected (the GitHub address is HQ's remote, read
@@ -1002,6 +1011,25 @@ function requestActivities(
   if (ask.kind === "vault" || ask.kind === "secret") return [vaultAskActivity(request, ask, card)];
   if (ask.kind === "origin") return [originAskActivity(request, ask, card)];
   if (ask.kind === "mirror") return [mirrorAskActivity(request, ask, card)];
+  if (ask.kind === "start") {
+    const payload: StartAskActivityPayload = {
+      requestId: request.id,
+      start: ask.start,
+      state: request.state,
+      answer: request.answer?.summary,
+    };
+    return [
+      activity(
+        `${request.id}#start`,
+        START_ASK_ACTIVITY_KIND,
+        "Asked where to start",
+        { ...payload },
+        card,
+        request.at,
+        request.seq,
+      ),
+    ];
+  }
   if (ask.kind === "board" || ask.kind === "board-plan")
     return [boardAskActivity(request, ask, card)];
   const asked =

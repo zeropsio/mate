@@ -17,6 +17,7 @@ import {
   VaultRequestTimelineRow,
   OriginRequestTimelineRow,
   MirrorRequestTimelineRow,
+  StartRequestTimelineRow,
   BoardRequestTimelineRow,
   ProposalTimelineRow,
 } from "./TimelineAskRows";
@@ -106,6 +107,7 @@ function rowInset(row: TimelineRow): string {
     row.kind === "vault-request" ||
     row.kind === "origin-request" ||
     row.kind === "mirror-request" ||
+    row.kind === "start-request" ||
     row.kind === "board-request" ||
     row.kind === "proposal" ||
     row.kind === "crew-card" ||
@@ -414,6 +416,7 @@ function TimelineRowBody({ row }: { row: TimelineRow }) {
       {row.kind === "vault-request" ? <VaultRequestTimelineRow row={row} /> : null}
       {row.kind === "origin-request" ? <OriginRequestTimelineRow row={row} /> : null}
       {row.kind === "mirror-request" ? <MirrorRequestTimelineRow row={row} /> : null}
+      {row.kind === "start-request" ? <StartRequestTimelineRow row={row} /> : null}
       {row.kind === "board-request" ? <BoardRequestTimelineRow row={row} /> : null}
       {row.kind === "proposal" ? <ProposalTimelineRow row={row} /> : null}
       {row.kind === "seam" ? <SeamTimelineRow row={row} /> : null}

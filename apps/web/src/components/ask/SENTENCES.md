@@ -1,4 +1,4 @@
-next: AK9
+next: AK12
 
 - AK1 — A schedule ask proposes the schedule its fence names, its weekday and its clock as HQ counts them and its zone the Mate's or else the person's, and a fence with no brief, a cadence HQ has not, a week with no day or a time off the clock proposes none; breaks: the card offers a schedule HQ refuses, or makes one on another day or at another time than the Mate proposed
 - AK2 — A crew card says its crew is set up only once the Mate's own crew names that card as the one it was set up from; a crew set up otherwise, or one only HQ's last word names, says only that the Mate has a crew; breaks: a card nobody pressed says its crew is set up
@@ -7,6 +7,6 @@ next: AK9
 - AK5 — A crew run card's Start tells the crew's lead to plan the new goal once the run is on, and a crew with no lead has nobody to plan it, so its card offers no Start; breaks: the run starts and nobody works, its clock never moving
 - AK6 — The crew's report on a run a card started reads as the crew's words alone, its opener left out, and a person's message, one that only mentions the opener included, is no report; breaks: the report shows as the person's own message, or with the crew's bookkeeping in front of its words
 - AK8 — A crew run card whose run is on stands on what waits on the person first — the lead's plan waiting for Start by its proposed tasks, a crewmate's question, what broke — then on who works and on which of the run's own tasks, and an ended run on how it ended and what of it landed; a run the card did not start stands on nothing; breaks: the line says the crew is at work while the lead holds for the person's Start, or counts another run's tasks
-- AK+1 — The start card offers exactly zcp's candidate versions in its order and marks its likely choice and reason; breaks: the card offers a version or change the Mate was not offered, or reorders the choices
-- AK+2 — The start card offers only another request when any candidate moved or the current changes cannot be read; breaks: a press picks an accepted version already superseded or no longer open
-- AK+3 — A start choice answers its existing request with the single value of that press; breaks: the Mate starts from a version the person did not pick
+- AK9 — The start card offers exactly zcp's candidate versions in its order and marks its likely choice and reason; breaks: the card offers a version or change the Mate was not offered, or reorders the choices
+- AK10 — The start card offers only another request when any candidate moved or the current changes cannot be read; breaks: a press picks an accepted version already superseded or no longer open
+- AK11 — A start choice answers its existing request with the single value of that press; breaks: the Mate starts from a version the person did not pick

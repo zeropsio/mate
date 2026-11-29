@@ -116,6 +116,7 @@ import {
   workedMs,
 } from "./runCard.logic";
 import { type MirrorAskPlace, mirrorAskRowId } from "../zerops/mirror/mirrorAsk.logic";
+import type { StartAskPlace } from "../ask/startAsk.logic";
 import { type BoardAskPlace, boardAskRowId } from "../zerops/board/boardAsk.logic";
 import type { OriginAskPlace } from "../zerops/origin/originAsk.logic";
 import { vaultAskOf } from "../zerops/vault/vaultRequest.logic";
@@ -870,6 +871,7 @@ type MessagesTimelineRowBody =
       createdAt: string;
       requestId: string;
     }
+  | { kind: "start-request"; id: string; createdAt: string; ask: StartAskPlace }
   | {
       /**
        * Work the Mate proposed for the Board (`zerops_board_propose`): the person puts it there or
@@ -2975,6 +2977,7 @@ export function deriveMessagesTimelineRows(input: {
   originAsks?: ReadonlyArray<OriginAskPlace>;
   /** The repositories the engine asked the person to connect to GitHub, by run card. */
   mirrorAsks?: ReadonlyArray<MirrorAskPlace>;
+  startAsks?: ReadonlyArray<StartAskPlace> | undefined;
   /** The work the engine proposed for the Board, by run card. */
   boardAsks?: ReadonlyArray<BoardAskPlace>;
   /**
@@ -4125,6 +4128,15 @@ export function deriveMessagesTimelineRows(input: {
         id: mirrorAskRowId(ask.requestId),
         createdAt: ask.createdAt,
         requestId: ask.requestId,
+      });
+    }
+    for (const ask of input.startAsks ?? []) {
+      if (!turnIds.has(ask.turnId)) continue;
+      rows.push({
+        kind: "start-request",
+        id: `start-request:${ask.requestId}`,
+        createdAt: ask.createdAt,
+        ask,
       });
     }
     for (const ask of input.boardAsks ?? []) {

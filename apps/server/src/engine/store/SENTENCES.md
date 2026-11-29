@@ -1,4 +1,4 @@
-next: ES12
+next: ES14
 
 - ES1 — A step's events, its run and item rows and its queued effects are written by one commit; breaks: a run the record shows admitted with no effect queued to carry it never starts
 - ES2 — A write that fails anywhere inside a step leaves no receipt, event, run, item, effect or conversation row of it, and the same command then commits whole; breaks: a half-written receipt makes the retry a duplicate and the person's message is lost
@@ -11,5 +11,5 @@ next: ES12
 - ES9 — A step whose event this build cannot encode (a driver's call state the contracts do not know) is refused as invalid-signal, writing only its receipt, and the conversation still loads; breaks: one unreadable event makes the conversation unloadable for good
 - ES10 — A conversation's window carries the crew card that opened each run it holds, ended or not, beside the person's messages; breaks: a crewmate's conversation opens on a finished turn with no task, and its card drops in above it on Show work
 - ES11 — A conflict notice opens one visible notice item and one repair turn after the active turn ends, even when HQ repeats it; breaks: the author waits on a Mate that was never told
-- ES+1 — A lease acquire that requests a starting choice opens one answerable card with the choices zcp gave, even if another tool item repeats that request id. Breaks: one question has two cards or asks from the wrong versions.
-- ES+2 — Only the first answer to a starting choice settles it and tells the agent that exact choice. Breaks: two devices start the same work from different bases.
+- ES12 — A lease acquire that requests a starting choice opens one answerable card with the choices zcp gave, even if another tool item repeats that request id. Breaks: one question has two cards or asks from the wrong versions.
+- ES13 — Only the first answer to a starting choice settles it and tells the agent that exact choice. Breaks: two devices start the same work from different bases.

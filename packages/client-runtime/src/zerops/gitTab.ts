@@ -661,6 +661,7 @@ export interface CheckoutLease {
   readonly branch: string | null;
   /** The repository its group is keyed by beside the branch (zcp's `repo`); none where zcp named none. */
   readonly repo?: string | undefined;
+  readonly start?: ZeropsLease["start"];
 }
 
 /**
@@ -674,10 +675,16 @@ export interface CheckoutLease {
 export function threadLeases(
   lease: CheckoutLease | null | undefined,
   read:
-    | ReadonlyArray<Pick<ZeropsLease, "alias" | "pool" | "branch" | "state" | "repo">>
+    | ReadonlyArray<Pick<ZeropsLease, "alias" | "pool" | "branch" | "state" | "repo" | "start">>
     | undefined,
 ): ReadonlyArray<CheckoutLease> {
   if (lease == null) return [];
+  const bound = read?.find(
+    (other) =>
+      other.alias === lease.alias &&
+      isZeropsLeaseHeld(other.state) &&
+      sameZeropsLeaseGroup(lease, other),
+  );
   const others = (read ?? []).filter(
     (other) =>
       other.alias !== lease.alias &&
@@ -685,7 +692,7 @@ export function threadLeases(
       sameZeropsLeaseGroup(lease, other),
   );
   return [
-    lease,
+    bound?.start === undefined ? lease : { ...lease, start: bound.start },
     ...others.map(({ alias, pool, branch: checkedOut, repo }) => ({
       alias,
       pool,

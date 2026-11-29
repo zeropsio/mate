@@ -30,7 +30,7 @@ const reader = {
 };
 
 // witness: packages/client-runtime/src/zerops/mateNextStep.ts | button: mayAnswer ? "Answer" : undefined → button: "Answer"
-it("ZV+1: The Mate's start question is visible to readers and only its owner can Answer; breaks: colleagues cannot see the question or are offered a press into the Mate's chat", () => {
+it("ZV333: The Mate's start question is visible to readers and only its owner can Answer; breaks: colleagues cannot see the question or are offered a press into the Mate's chat", () => {
   expect(mateStartQuestion(composerStartQuestion.pendingAsk, true)).toMatchObject({
     kind: "question",
     button: "Answer",
@@ -44,7 +44,7 @@ it("ZV+1: The Mate's start question is visible to readers and only its owner can
 });
 
 // witness: packages/client-runtime/src/zerops/mateNextStep.ts | start === undefined || hasChange → start === undefined
-it("ZV+2: A branch with a start and no change says if it started on main, on a pinned base or leaving other work out; breaks: the start stays after the branch has its own change", () => {
+it("ZV334: A branch with a start and no change says if it started on main, on a pinned base or leaving other work out; breaks: the start stays after the branch has its own change", () => {
   const readChange = (id: { readonly number: number; readonly version: number } | number) => {
     expect(id).toEqual(typeof id === "number" ? 42 : { number: 42, version: 3 });
     return composerStartBase;

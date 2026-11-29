@@ -14,6 +14,7 @@ import {
   ASK_TO_MERGE,
   REVIEW_LABEL,
   REVIEW_RELEASE_LABEL,
+  mateStartQuestion,
 } from "@t3tools/client-runtime/zerops";
 import { crewPossessive } from "@t3tools/client-runtime/zerops/crew/phrases";
 import {
@@ -64,6 +65,7 @@ export interface WaitingMate {
   readonly kind: WaitingKind;
   /** Its words for it: the question, the plan, the error, the change's title, the sign-in. */
   readonly text?: string | undefined;
+  readonly startQuestion?: true;
   /** How many of its changes wait for review, where that is what waits (`mateReviewCount`). */
   readonly changes?: number | undefined;
   /** Where its conversation is, for the list to answer it in place. */
@@ -226,6 +228,7 @@ export type NeedsYouActivity = Pick<
   | "usageLimited"
   | "errorLine"
   | "question"
+  | "asksFor"
 > &
   /** When its conversation last moved: a new ask is a new revision of it (`snoozeOf`). */
   Partial<Pick<ZeropsAgentActivity, "at">>;
@@ -337,6 +340,9 @@ function conversationWait(mate: NeedsYouMate): WaitingMate | undefined {
     face,
     kind,
     ...(text === undefined ? {} : { text }),
+    ...(kind === "question" && activity?.asksFor === "start"
+      ? { startQuestion: true as const }
+      : {}),
     ...(activity?.at === undefined ? {} : { at: activity.at }),
     ...(kind === "change" ? { changes: mate.reviewCount } : {}),
     ...(activity?.threadId === undefined ? {} : { threadId: activity.threadId }),
@@ -585,7 +591,10 @@ export function waitingPhrase(item: WaitingItem): string {
     case "failed":
       return `Help ${name}`;
     case "question":
-      return `Answer ${name}`;
+      return (
+        mateStartQuestion(item.mate.startQuestion === true ? "start" : undefined, false, name)
+          ?.title ?? `Answer ${name}`
+      );
     case "sign-in":
       return `Sign ${name} in`;
   }

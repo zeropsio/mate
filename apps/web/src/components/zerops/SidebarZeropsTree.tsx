@@ -3755,6 +3755,7 @@ function useMateRowState<T extends RosterCandidate>({
     noContainer: mateHasNoContainer(candidate),
     mine: hqPeople?.waitsOnViewer,
     waitsOn,
+    startQuestion: activity?.asksFor === "start",
     asks,
     change: watch.updating || status?.kind === "limit" ? undefined : change,
     automated,

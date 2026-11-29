@@ -1595,6 +1595,7 @@ export function mateRowSecond(input: {
   readonly mine: boolean | undefined;
   /** A colleague's Mate waits on its person: their first name. */
   readonly waitsOn: string | undefined;
+  readonly startQuestion?: boolean;
   /** It asks something — a question, an approval, a plan — not only that its change waits. */
   readonly asks?: boolean;
   readonly change?: MateLineStanding | undefined;
@@ -1668,6 +1669,9 @@ export function mateRowSecond(input: {
     return automatedRowLine(automated, view.state);
   if (reply?.kind === "words" && reply.lastKnown === true && restLine === undefined)
     return said(reply.tone === "failed" ? "failed" : "muted");
+  if (input.startQuestion === true && view.state !== "failed") {
+    return said(input.mine === false ? "muted" : "ink");
+  }
   if (input.waitsOn !== undefined && view.state !== "failed") {
     return { kind: "waits-on", text: `Waits on ${input.waitsOn}` };
   }

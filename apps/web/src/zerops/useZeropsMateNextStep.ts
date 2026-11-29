@@ -3,6 +3,7 @@ import {
   accountReadsAtom,
   hqAppMateWork,
   shownHqAppChangesAtom,
+  shownHqNavigationAtom,
 } from "@t3tools/client-runtime/data";
 import {
   mateStandingRows,
@@ -73,6 +74,7 @@ export function useZeropsMateStanding(
     [groupId, data, orgId],
   );
   const changes = useAtomValue(changesAtom);
+  const hqLive = useAtomValue(shownHqNavigationAtom, (read) => read.link.kind === "live");
   const report = useHqAppMateWork(groupId)[projectId ?? ""];
   const appIds = useMemo(() => (groupId === undefined ? [] : [groupId]), [groupId]);
   const detail = useHqAppDetails(appIds)[groupId ?? ""]?.changes;
@@ -128,5 +130,5 @@ export function useZeropsMateStanding(
     timestampFormat,
     userId,
   ]);
-  return { groupId, orgId, rows, inventory };
+  return { groupId, orgId, rows, inventory, changes, detail, hqLive, person };
 }

@@ -224,6 +224,9 @@ import { ScheduleAskContext, useScheduleAsksSetAside } from "./ask/ScheduleAsk";
 import { useExpressGate } from "./express/useExpressGate";
 import { useThreadOnScreen } from "../zerops/threadOnScreen";
 import { useZeropsNextStepStrip } from "./zerops/ZeropsNextStepBanner";
+import { startAskPlaces } from "./ask/startAsk.logic";
+import { useZeropsMateStanding } from "~/zerops/useZeropsMateNextStep";
+import { formatShortTimestamp } from "~/timestampFormat";
 import { zeropsMateAt } from "../zerops/mateIdentities";
 import {
   automatedMateEntries,
@@ -1781,6 +1784,7 @@ function ConversationView(props: ChatViewProps) {
   const originAsks = useMemo(() => originAskPlaces(originAskKey), [originAskKey]);
   const mirrorAskKey = useMemo(() => mirrorAskPlacesKey(threadActivities), [threadActivities]);
   const mirrorAsks = useMemo(() => mirrorAskPlaces(mirrorAskKey), [mirrorAskKey]);
+  const startAsks = useMemo(() => startAskPlaces(threadActivities), [threadActivities]);
   const boardAskKey = useMemo(() => boardAskPlacesKey(threadActivities), [threadActivities]);
   const boardAsks = useMemo(() => boardAskPlaces(boardAskKey), [boardAskKey]);
   const activeContextWindow = useMemo(
@@ -2368,6 +2372,9 @@ function ConversationView(props: ChatViewProps) {
   });
   // Whose Mate it is, as HQ records it: a colleague's is read along, never written to.
   const admissionMate = zeropsMateAt(zeropsMates, environmentId);
+  const mateStanding = useZeropsMateStanding(
+    admissionMate.kind === "mate" ? admissionMate.mate : undefined,
+  );
   const pageMateName = admissionMate.kind === "mate" ? admissionMate.mate.name : undefined;
   // Its descriptor places a new Mate before HQ's overview can name its environment.
   const admissionProject = useEnvironmentProjectRef(environmentId);
@@ -4313,14 +4320,41 @@ function ConversationView(props: ChatViewProps) {
     void handleSwitchCheckoutToThread();
   }, [gitStatusQuery.data?.hasWorkingTreeChanges, handleSwitchCheckoutToThread]);
 
-  const composerTop = useZeropsNextStepStrip(
+  const pendingStart = activeThreadShell?.pendingAsk === "start";
+  const activeStart = pendingStart ? startAsks.findLast((ask) => ask.state === "open") : undefined;
+  const startUnavailable =
+    admissionOwner?.isViewer !== true
+      ? "Waiting for the Mate’s owner"
+      : admission.readOnly
+        ? (admission.sendBlockReason ?? MATE_READ_ACCESS_LINE)
+        : activeEnvironmentConnectionPhase !== "connected" || threadDetailLoading
+          ? "The Mate is offline"
+          : undefined;
+  const startReading = useMemo(
+    () => ({
+      changes: mateStanding.hqLive ? mateStanding.changes : undefined,
+      author: mateStanding.person,
+      unavailable: startUnavailable,
+    }),
+    [mateStanding.hqLive, mateStanding.changes, mateStanding.person, startUnavailable],
+  );
+  const nextStepStrip = useZeropsNextStepStrip(
     activeThreadRef,
     {
       question: activePendingUserInput !== null,
       approval: activePendingApproval !== null,
     },
     activeThreadMessages,
+    mateStanding,
+    {
+      pendingAsk: activeThreadShell?.pendingAsk,
+      ask: activeStart,
+      mayAnswer: startUnavailable === undefined,
+      lease: mateLeases[0],
+      clock: (iso) => formatShortTimestamp(iso, timestampFormat),
+    },
   );
+  const composerTop = threadDetailLoading && !pendingStart ? null : nextStepStrip;
   // Typing here while the Mate works in another of its chats, Send's hover says so
   // (`ConversationStrip.tsx`). A crewmate works on its own copy of the code, so another chat's
   // work is no warning there.
@@ -6229,7 +6263,7 @@ function ConversationView(props: ChatViewProps) {
   // would answer nothing and confuse the turn, so the queue holds until the
   // user resolves them.
   const queueBlockedByPendingRequest =
-    activePendingApproval !== null || pendingUserInputs.length > 0;
+    activePendingApproval !== null || pendingUserInputs.length > 0 || pendingStart;
   // A queued send in flight is waited for here: the next one never leaves on its boundary.
   const queuedSendInFlight = useQueuedMessageStore((state) =>
     activeThreadKey ? state.queuedSendByThreadKey[activeThreadKey] : undefined,
@@ -7420,6 +7454,8 @@ function ConversationView(props: ChatViewProps) {
                     isCompacting,
                     originAsks,
                     mirrorAsks,
+                    startAsks,
+                    startAsk: startReading,
                     boardAsks,
                     isStopping,
                     activeTurnStartedAt: activeWorkStartedAt,
@@ -7654,13 +7690,10 @@ function ConversationView(props: ChatViewProps) {
                             />
                           </div>
                           {zeropsFooter === "held" ? (
-                            <ComposerRoomHeld
-                              draft={zeropsHeldDraft}
-                              top={threadDetailLoading ? null : composerTop}
-                            />
+                            <ComposerRoomHeld draft={zeropsHeldDraft} top={composerTop} />
                           ) : colleagueReadOnly !== null ? (
                             <ZeropsReadOnlyConversationFooter
-                              change={threadDetailLoading ? null : composerTop}
+                              change={composerTop}
                               environmentId={environmentId}
                               pendingApprovals={pendingApprovals}
                               pendingUserInputs={pendingUserInputs}
@@ -7702,7 +7735,7 @@ function ConversationView(props: ChatViewProps) {
                                 inCrewChat ? (activeCrewmate?.crewmate.model ?? null) : undefined
                               }
                               mentionMates={mentionableMates}
-                              top={threadDetailLoading ? null : composerTop}
+                              top={composerTop}
                               {...(crewRunsOnLabel === null || activeCrewmate === null
                                 ? {}
                                 : {

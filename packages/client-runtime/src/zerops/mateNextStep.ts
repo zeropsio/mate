@@ -358,11 +358,13 @@ export type MateStandingStrip = {
 export function mateStartQuestion(
   pendingAsk: OrchestrationThreadShell["pendingAsk"],
   mayAnswer = false,
+  mateName?: string,
 ) {
   if (pendingAsk !== "start") return undefined;
   return {
     kind: "question",
     words: "Asks where to start",
+    title: mateName === undefined ? "Asks where to start" : `${mateName} asks where to start`,
     button: mayAnswer ? "Answer" : undefined,
   } as const;
 }

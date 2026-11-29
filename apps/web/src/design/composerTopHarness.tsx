@@ -230,7 +230,7 @@ function Harness() {
   const startLease = Object.entries(composerLeaseStarts).find(([key]) => key === ONLY_STATE)?.[1];
   const start =
     ONLY_STATE === "S-question"
-      ? mateStartQuestion(composerStartQuestion.pendingAsk, true)
+      ? mateStartQuestion(composerStartQuestion.pendingAsk, true, composerStartQuestion.mate)
       : mateStartingFrom(
           startLease,
           false,
@@ -250,7 +250,6 @@ function Harness() {
             top={
               <ZeropsStartStrip
                 choice={composerStartQuestion.choice}
-                mateName={composerStartQuestion.mate}
                 onAnswer={() => undefined}
                 step={start}
                 tint="sky"

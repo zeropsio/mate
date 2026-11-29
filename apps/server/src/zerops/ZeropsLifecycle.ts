@@ -511,6 +511,7 @@ export const make = (options: ZeropsLifecycleOptions) =>
                       {
                         ...lease,
                         ...read,
+                        start: read.start,
                         alias: lease.alias,
                         pool: lease.pool,
                         branch: lease.branch,

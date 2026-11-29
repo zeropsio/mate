@@ -25,6 +25,13 @@ import type { ExpandedImagePreview } from "./ExpandedImagePreview";
 import type { MateMentionMatcher } from "../../zerops/mateMentions";
 import type { MatePersonaAskView } from "../persona/useMatePersonaAsk";
 import type { ConversationTask } from "../../zerops/automatedMate.logic";
+import type { HqNavigationChange } from "@t3tools/shared/hqStream";
+
+export interface StartAskReading {
+  readonly changes: ReadonlyArray<HqNavigationChange> | undefined;
+  readonly author: (id: string) => string | undefined;
+  readonly unavailable?: string | undefined;
+}
 
 /** A conversation's rows that enter by opening their room (`opensRoom`). */
 export interface RowRooms {
@@ -71,6 +78,7 @@ export interface TimelineRowSharedState {
   onDismissEndNotice?: (() => void) | undefined;
   /** Who the conversation is with: the Mate's name and colour. */
   speaker: ConversationSpeaker;
+  startAsk?: StartAskReading | undefined;
   /**
    * The conversation's agent driver (its session's `providerName`): only its own sign-in failure
    * is said as one (`mateFailureWords`).

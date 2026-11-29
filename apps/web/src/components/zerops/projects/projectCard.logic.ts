@@ -14,6 +14,7 @@ import {
   addressComing,
   changeLineTone,
   flowStandingLine,
+  mateStartQuestion,
   type ChangeStandingLine,
   ENVIRONMENT_NOT_ADDED,
   OUTSIDE_MATE,
@@ -153,7 +154,12 @@ export function projectWaitWords(wait: ProjectWait): {
   }
   switch (wait.ask) {
     case "question":
-      return { text: text === undefined ? `${name} asks you` : `${name} asks: ${text}`, verb };
+      return {
+        text:
+          mateStartQuestion(wait.mate.startQuestion === true ? "start" : undefined, true, name)
+            ?.title ?? (text === undefined ? `${name} asks you` : `${name} asks: ${text}`),
+        verb,
+      };
     case "plan":
       return { text: `${name} has a plan for you to approve`, verb };
     case "failed":

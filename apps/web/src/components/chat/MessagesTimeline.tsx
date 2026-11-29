@@ -126,6 +126,7 @@ import { CrewTimelineContext } from "../zerops/crew/CrewTaskCard";
 import { CrewmateEmptyState } from "../zerops/crew/CrewmateEmptyState";
 import { NewestReleaseAskContext } from "../zerops/proposal/ProposalCardContainer";
 import { type MirrorAskPlace } from "../zerops/mirror/mirrorAsk.logic";
+import type { StartAskPlace } from "../ask/startAsk.logic";
 import { type BoardAskPlace } from "../zerops/board/boardAsk.logic";
 import { type OriginAskPlace } from "../zerops/origin/originAsk.logic";
 import { type TimelinePersonInput, useTimelinePersonInput } from "./useTimelinePersonInput";
@@ -176,6 +177,8 @@ interface MessagesTimelineProps {
   originAsks?: ReadonlyArray<OriginAskPlace>;
   /** The repositories the engine asked the person to connect to GitHub (`mirrorAskPlaces`). */
   mirrorAsks?: ReadonlyArray<MirrorAskPlace>;
+  startAsks?: ReadonlyArray<StartAskPlace>;
+  startAsk?: import("./timelineContext").StartAskReading;
   /** The work the engine proposed for the Board (`boardAskPlaces`). */
   boardAsks?: ReadonlyArray<BoardAskPlace>;
   /** A person's Stop is in force (`conversationStop`). */
@@ -299,6 +302,8 @@ export const MessagesTimeline = memo(function MessagesTimeline({
   isCompacting = false,
   originAsks = EMPTY_ORIGIN_ASKS,
   mirrorAsks = EMPTY_MIRROR_ASKS,
+  startAsks,
+  startAsk,
   boardAsks = EMPTY_BOARD_ASKS,
   isStopping = false,
   activeTurnStartedAt,
@@ -441,6 +446,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
         isCompacting,
         originAsks,
         mirrorAsks,
+        startAsks,
         boardAsks,
       }),
     [
@@ -449,6 +455,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
       liveLines,
       originAsks,
       mirrorAsks,
+      startAsks,
       boardAsks,
       isCompacting,
       runCards,
@@ -863,6 +870,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
       onRunShellCommand,
       onImageExpand,
       speaker,
+      startAsk,
       onDismissEndNotice,
       driver: provider,
       standUpAsk,
@@ -905,6 +913,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
       onRunShellCommand,
       onImageExpand,
       speaker,
+      startAsk,
       onDismissEndNotice,
       provider,
       standUpAsk,

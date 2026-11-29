@@ -31,7 +31,7 @@ import {
   candidateContainerRuns,
   type ZeropsCandidate,
 } from "@t3tools/client-runtime/zerops/candidates";
-import { matePose, type MatePoseFacts } from "@t3tools/client-runtime/zerops";
+import { matePose, mateStartQuestion, type MatePoseFacts } from "@t3tools/client-runtime/zerops";
 import {
   MATE_ANSWER_WAIT_MS,
   ThreadId,
@@ -183,8 +183,7 @@ export interface ZeropsAgentActivity {
    * nothing waits, or where it relays none (the row keeps its last words).
    */
   readonly question?: string | undefined;
-  /** It waits on a value its agent asked the person for, not on a question: "Needs a value". */
-  readonly asksFor?: "key";
+  readonly asksFor?: "key" | "start";
   /**
    * The Mates whose answer to a message it sent has not come yet, by their own names (its row's
    * `awaits`): theirs to answer, never the person's — no "needs you", and any work of its wins.
@@ -524,8 +523,14 @@ export function threadAgentActivity(
     ...(resolved.kind === "input" && thread.pendingAsk === "key"
       ? { asksFor: "key" as const }
       : {}),
+    ...startActivity(resolved.kind === "input" ? thread.pendingAsk : undefined),
     ...(limit.kind === "expired" ? {} : agentActivityErrorLine(thread, resolved.kind)),
   };
+}
+
+function startActivity(pendingAsk: AgentActivityThread["pendingAsk"]) {
+  const question = mateStartQuestion(pendingAsk);
+  return question === undefined ? {} : { asksFor: "start" as const, question: question.words };
 }
 
 /**
@@ -757,6 +762,7 @@ export function rowAgentActivity(
     ...(question === undefined || question.length === 0 ? {} : { question }),
     ...(errorLine === undefined ? {} : { errorLine: maskSecrets(errorLine) }),
     ...(state.kind === "waiting" && state.on === "vault" ? { asksFor: "key" as const } : {}),
+    ...startActivity(state.kind === "waiting" && state.on === "start" ? "start" : undefined),
     // Shown for a day at most, as of each time the row is read again.
     ...awaitsAnswerOf(row, nowMs),
   };

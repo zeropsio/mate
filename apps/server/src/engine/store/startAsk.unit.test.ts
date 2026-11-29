@@ -1,10 +1,15 @@
 import { expect, it } from "@effect/vitest";
 import { requestId, wakeId, type StartAskValue } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
 
 import type { ItemKey } from "../bridge/spi3.ts";
+import * as Conversations from "../Conversations.ts";
 import { initialState } from "../domain/state.ts";
+import * as EngineSignals from "../EngineSignals.ts";
 import { makeToCore } from "../pump/toCore.ts";
+import { rowStateOf } from "../read/conversationRow.ts";
+import { readConversationView } from "../read/conversationView.ts";
 import {
   conversation,
   drive,
@@ -21,7 +26,7 @@ import {
   turn,
 } from "../testing/fixtures.ts";
 import { makeRecords } from "../wire/records.ts";
-import { makeEngineStore } from "./EngineStore.ts";
+import { EngineStore, makeEngineStore } from "./EngineStore.ts";
 
 const start: StartAskValue = {
   id: "start-choices",
@@ -86,12 +91,23 @@ const readRequests = Effect.gen(function* () {
   return window([r(1)], { oldestOrdinal: 1, earlier: false }).requests;
 });
 
+const readRow = readConversationView(conversation).pipe(
+  Effect.map((view) => (view === undefined ? undefined : rowStateOf(view))),
+);
+
+const engine = Conversations.layer().pipe(
+  Layer.provideMerge(
+    Layer.mergeAll(Layer.effect(EngineStore, makeEngineStore()), EngineSignals.layer),
+  ),
+  Layer.provideMerge(sqliteWithEngineTables),
+);
+
 // witness: apps/server/src/engine/pump/toCore.ts | key: `${asked.kind}:${asked.kind === "start" ? asked.start.id : signal.item}`, → key: `${asked.kind}:${signal.item}`,
 it.effect(
-  "ES+1: A lease acquire that requests a starting choice opens one answerable card with the choices zcp gave, even if another tool item repeats that request id. Breaks: one question has two cards or asks from the wrong versions.",
+  "ES12: A lease acquire that requests a starting choice opens one answerable card with the choices zcp gave, even if another tool item repeats that request id. Breaks: one question has two cards or asks from the wrong versions.",
   () =>
     Effect.gen(function* () {
-      const store = yield* makeEngineStore();
+      const store = yield* EngineStore;
       yield* drive(store, initialState(conversation), [
         ...starting,
         ...leaseCalls({ candidates: { start } }, requested, requested),
@@ -100,15 +116,16 @@ it.effect(
       expect(yield* readRequests).toMatchObject([
         { id, state: "open", answerable: true, ask: { kind: "start", start } },
       ]);
-    }).pipe(Effect.provide(sqliteWithEngineTables)),
+      expect(yield* readRow).toMatchObject({ kind: "waiting", on: "start" });
+    }).pipe(Effect.provide(engine)),
 );
 
 // witness: apps/server/src/engine/domain/decide.asks.ts | text: choice, → text: "main",
 it.effect(
-  "ES+2: Only the first answer to a starting choice settles it and tells the agent that exact choice. Breaks: two devices start the same work from different bases.",
+  "ES13: Only the first answer to a starting choice settles it and tells the agent that exact choice. Breaks: two devices start the same work from different bases.",
   () =>
     Effect.gen(function* () {
-      const store = yield* makeEngineStore();
+      const store = yield* EngineStore;
       const openedAsk = yield* drive(store, initialState(conversation), [
         ...starting,
         ...leaseCalls(requested),
@@ -129,11 +146,14 @@ it.effect(
       expect(yield* readRequests).toMatchObject([
         { id, state: "answered", answer: { summary: choice } },
       ]);
+      const row = yield* readRow;
+      expect(row).toBeDefined();
+      expect(row).not.toMatchObject({ kind: "waiting", on: "start" });
       const fired = yield* drive(store, second.state, [
         { _tag: "WakeFired", wakeId: wakeId(conversation, "start-answer", id) },
       ]);
       expect(fired.last?.events.filter((event) => event._tag === "RunQueued")).toMatchObject([
         { runId: r(2), text: choice },
       ]);
-    }).pipe(Effect.provide(sqliteWithEngineTables)),
+    }).pipe(Effect.provide(engine)),
 );

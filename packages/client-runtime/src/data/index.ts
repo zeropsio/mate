@@ -598,6 +598,8 @@ export {
   overlayEngineShell,
   MIRROR_ASK_ACTIVITY_KIND,
   type MirrorAskActivityPayload,
+  START_ASK_ACTIVITY_KIND,
+  type StartAskActivityPayload,
   BOARD_ASK_ACTIVITY_KIND,
   type BoardAskActivityPayload,
   ORIGIN_ASK_ACTIVITY_KIND,

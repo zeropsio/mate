@@ -1,5 +1,15 @@
+import {
+  START_ASK_ACTIVITY_KIND,
+  type StartAskActivityPayload,
+} from "@t3tools/client-runtime/data";
 import { openAcceptedVersionNumber } from "@t3tools/client-runtime/zerops";
-import { startChangeAnswer, type StartAnswer, type StartAskValue } from "@t3tools/contracts";
+import {
+  startChangeAnswer,
+  type OrchestrationThreadActivity,
+  type StartAnswer,
+  type StartAskValue,
+  type TurnId,
+} from "@t3tools/contracts";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 
 type CurrentChange = Pick<HqNavigationChange, "number" | "state" | "acceptedVersion">;
@@ -30,4 +40,19 @@ export function startAskRows(
 
 export function startAskResponse(id: string, answer: StartAnswer): Record<string, StartAnswer> {
   return { [id]: answer };
+}
+
+export interface StartAskPlace extends StartAskActivityPayload {
+  readonly turnId: TurnId;
+  readonly createdAt: string;
+}
+
+export function startAskPlaces(
+  activities: ReadonlyArray<OrchestrationThreadActivity>,
+): ReadonlyArray<StartAskPlace> {
+  return activities.flatMap(({ kind, turnId, createdAt, payload }) =>
+    kind === START_ASK_ACTIVITY_KIND && turnId !== null
+      ? [{ ...(payload as StartAskActivityPayload), turnId, createdAt }]
+      : [],
+  );
 }

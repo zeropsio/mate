@@ -1,4 +1,10 @@
-import { memo, use } from "react";
+import { memo, use, useMemo, useRef, useState } from "react";
+import { ApprovalRequestId, type StartAnswer } from "@t3tools/contracts";
+import { threadEnvironment } from "~/state/threads";
+import { useAtomCommand } from "~/state/use-atom-command";
+import { formatShortTimestamp } from "~/timestampFormat";
+import { StartAsk } from "../ask/StartAsk";
+import { startAskResponse, startAskRows } from "../ask/startAsk.logic";
 import { ProposedPlanCard } from "./ProposedPlanCard";
 import { TimelineRowCtx } from "./timelineContext";
 import { ZeropsOperationCard } from "../zerops/ZeropsOperationCard";
@@ -116,6 +122,75 @@ export const MirrorRequestTimelineRow = memo(function MirrorRequestTimelineRow({
         environmentId={ctx.activeThreadEnvironmentId}
         requestId={row.requestId}
         threadRef={ctx.threadRef}
+      />
+    </div>
+  );
+});
+
+export const StartRequestTimelineRow = memo(function StartRequestTimelineRow({
+  row,
+}: {
+  row: Extract<TimelineRow, { kind: "start-request" }>;
+}) {
+  const { startAsk: reading, threadRef, speaker, timestampFormat } = use(TimelineRowCtx);
+  const reply = useAtomCommand(threadEnvironment.respondToUserInput, { reportFailure: false });
+  const sent = useRef(false);
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const { ask } = row;
+  const changes = reading?.changes;
+  const choices = useMemo(
+    () =>
+      startAskRows(
+        ask.start,
+        changes?.filter(({ repo }) => repo === ask.start.repo),
+      ),
+    [ask.start, changes],
+  );
+  if (reading === undefined) return null;
+  const unavailable = reading.unavailable;
+  const open = ask.state === "open";
+  const answer = async (choice: StartAnswer) => {
+    if (threadRef === null || sent.current) return;
+    sent.current = true;
+    setBusy(true);
+    setFailed(false);
+    const result = await reply({
+      environmentId: threadRef.environmentId,
+      input: {
+        threadId: threadRef.threadId,
+        requestId: ApprovalRequestId.make(ask.requestId),
+        answers: startAskResponse(ask.start.id, choice),
+      },
+    });
+    if (result._tag === "Failure") {
+      sent.current = false;
+      setBusy(false);
+      setFailed(true);
+    }
+  };
+  return (
+    <div className="min-w-0 py-0.5">
+      <StartAsk
+        askId={ask.requestId}
+        author={reading.author}
+        busy={busy}
+        choices={choices}
+        clock={(iso) => formatShortTimestamp(iso, timestampFormat)}
+        failure={
+          failed
+            ? "Could not send your answer. Try again if the question is still open."
+            : undefined
+        }
+        mateName={speaker.name}
+        onAnswer={open && unavailable === undefined ? (choice) => void answer(choice) : undefined}
+        standing={
+          open
+            ? { kind: "open", ...(unavailable === undefined ? {} : { unavailable }) }
+            : ask.answer === undefined
+              ? { kind: "closed" }
+              : { kind: "answered", answer: ask.answer }
+        }
       />
     </div>
   );

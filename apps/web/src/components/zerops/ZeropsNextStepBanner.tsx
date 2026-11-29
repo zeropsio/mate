@@ -1,16 +1,18 @@
-import { useAtomValue } from "@effect/atom-react";
-import { shownHqNavigationAtom } from "@t3tools/client-runtime/data";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import {
   changeReviewReceipt,
   mateStandingStrip,
+  mateStartingFrom,
+  mateStartQuestion,
+  type CheckoutLease,
   type MateStandingLine,
   type MateStandingStrip,
   type MateStartQuestion,
   type MateStartingFrom,
 } from "@t3tools/client-runtime/zerops";
-import type { ScopedThreadRef } from "@t3tools/contracts";
+import type { OrchestrationThreadShell, ScopedThreadRef } from "@t3tools/contracts";
 import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
+import { repoOfUrl } from "@t3tools/shared/hqChanges";
 import { ArrowUpRightIcon, XIcon } from "lucide-react";
 import { useReducer, useRef, useState, type ReactNode } from "react";
 
@@ -24,11 +26,12 @@ import { pullRequestName } from "~/zerops/automatedMate.logic";
 import { dismissComposerReview, dismissedComposerReview } from "~/zerops/composerReviewDismissal";
 import { useOpenReview } from "~/zerops/review";
 import { REVIEW_ALL_LABEL } from "~/zerops/reviewQueue.logic";
-import { useZeropsMateStanding } from "~/zerops/useZeropsMateNextStep";
+import type { useZeropsMateStanding } from "~/zerops/useZeropsMateNextStep";
 import { useZeropsMateDirectory } from "~/zerops/useZeropsMates";
 import { zeropsMateAt } from "~/zerops/mateIdentities";
 import { writeTrouble, type ZeropsWrite } from "~/zerops/zeropsWrite";
-import { changeCardId, useAskCardsOnScreen } from "../ask/askReveal";
+import { changeCardId, showAskInConversation, useAskCardsOnScreen } from "../ask/askReveal";
+import { startAskRows, type StartAskPlace } from "../ask/startAsk.logic";
 import { MateFace } from "./primitives";
 
 type OpenLine = (line: MateStandingLine, from: HTMLElement) => void;
@@ -167,21 +170,19 @@ function NotNowButton({
 
 export function ZeropsStartStrip({
   step,
-  mateName,
   choice,
   tint,
   shape,
   onAnswer,
 }: {
   readonly step: MateStartQuestion | MateStartingFrom;
-  readonly mateName: string;
   readonly choice?: string | undefined;
   readonly tint: MateTintId;
   readonly shape?: MateShapeId | undefined;
   readonly onAnswer?: (() => void) | undefined;
 }) {
   const question = step.kind === "question";
-  const title = question ? `${mateName} asks where to start` : step.title;
+  const title = step.title;
   return (
     <section
       aria-label={title}
@@ -387,20 +388,90 @@ export function useZeropsNextStepStrip(
   threadRef: ScopedThreadRef | null,
   pending: { readonly question: boolean; readonly approval: boolean },
   messages: Parameters<typeof mateStandingStrip>[2],
+  standing: ReturnType<typeof useZeropsMateStanding>,
+  start: {
+    readonly pendingAsk: OrchestrationThreadShell["pendingAsk"];
+    readonly ask: StartAskPlace | undefined;
+    readonly mayAnswer: boolean;
+    readonly lease: CheckoutLease | undefined;
+    readonly clock: (iso: string) => string;
+  },
 ): ReactNode {
   const mates = useZeropsMateDirectory();
   const at = threadRef === null ? undefined : zeropsMateAt(mates, threadRef.environmentId);
   const mate = at?.kind === "mate" ? at.mate : undefined;
-  const { groupId, orgId, rows } = useZeropsMateStanding(mate);
+  const { groupId, orgId, rows, hqLive, changes, detail } = standing;
   const openReview = useOpenReview();
   const operations = useAccountOperationsOptional();
-  const hqLive = useAtomValue(shownHqNavigationAtom, (read) => read.link.kind === "live");
   const [, redraw] = useReducer((count: number) => count + 1, 0);
   const boxesInView = useAskCardsOnScreen(
     groupId === undefined
       ? []
       : rows.map(({ repository, number }) => changeCardId({ groupId, repository, number })),
   );
+  if (mate !== undefined) {
+    const ask = start.ask;
+    const question = mateStartQuestion(
+      start.pendingAsk,
+      start.mayAnswer && ask !== undefined,
+      mate.name,
+    );
+    if (question !== undefined) {
+      const choices =
+        ask === undefined
+          ? undefined
+          : startAskRows(
+              ask.start,
+              hqLive ? changes?.filter(({ repo }) => repo === ask.start.repo) : undefined,
+            );
+      return (
+        <ZeropsStartStrip
+          choice={choices?.shape === "one" ? choices.rows[0]?.title : undefined}
+          onAnswer={
+            ask === undefined
+              ? undefined
+              : () =>
+                  showAskInConversation({
+                    askId: ask.requestId,
+                    holds: (row) =>
+                      row.kind === "start-request" &&
+                      "id" in row &&
+                      row.id === `start-request:${ask.requestId}`,
+                  })
+          }
+          shape={mate.shape}
+          step={question}
+          tint={mate.tint}
+        />
+      );
+    }
+    const lease = start.lease;
+    const origin = lease?.repo === undefined ? null : repoOfUrl(lease.repo);
+    if (lease?.start !== undefined && origin !== null && origin.appId === groupId) {
+      const repo = origin.repo;
+      const hasChange =
+        detail?.some((row) => row.repo === repo && row.branch === lease.branch) ?? false;
+      const from = mateStartingFrom(
+        lease.start,
+        hasChange,
+        (pin) => {
+          const number = typeof pin === "number" ? pin : pin.number;
+          const current = changes?.find((row) => row.repo === repo && row.number === number);
+          const found = detail?.find((row) => row.repo === repo && row.number === number);
+          if (typeof pin === "number") return found ?? current;
+          const latest = current?.acceptedVersion ?? found?.acceptedVersion;
+          const version =
+            latest?.number === pin.version
+              ? latest
+              : found?.versions?.find((version) => version.number === pin.version);
+          return version ?? found ?? current;
+        },
+        start.clock,
+      );
+      if (from !== undefined)
+        return <ZeropsStartStrip shape={mate.shape} step={from} tint={mate.tint} />;
+    }
+  }
   if (
     threadRef === null ||
     mate === undefined ||

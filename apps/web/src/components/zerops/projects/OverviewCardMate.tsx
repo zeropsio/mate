@@ -326,6 +326,7 @@ export function OverviewCardMate({
       owner,
       kind: activity?.kind,
     }),
+    startQuestion: activity?.asksFor === "start",
     asks,
     change: standing,
     automated,
