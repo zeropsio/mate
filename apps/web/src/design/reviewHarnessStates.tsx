@@ -801,7 +801,7 @@ function Change({
   readonly open?: ReadonlyArray<string>;
   readonly conversation?: ChangeDiscussion;
   readonly frame?: ChangeReviewViewProps["frame"];
-  readonly boardTask?: { readonly title: string; readonly href: string };
+  readonly boardTask?: HqChange["task"];
   readonly onClose?: () => void;
   readonly back?: ChangeReviewViewProps["back"];
   readonly titleId?: string | undefined;
@@ -823,6 +823,7 @@ function Change({
             title: item.title,
             body,
             authorUserId: "u-ada",
+            ...(boardTask === undefined ? {} : { task: boardTask }),
             ...(item.repository === "group"
               ? {}
               : { acceptedVersion: accepted({ ...KIT_VERSIONS[0]!, title: item.title }, body) }),
@@ -868,12 +869,8 @@ function Change({
       pictures={HARNESS_PICTURES}
       reading={readout.kind === "reading"}
       remarks={remarksOf(conversation)}
-      task={
-        boardTask === undefined ? undefined : (
-          <Button size="sm" variant="link" render={<a href={boardTask.href} />}>
-            {boardTask.title}
-          </Button>
-        )
+      taskHref={
+        boardTask === undefined ? undefined : `/group/${CHANGE.appId}/board?task=${boardTask.id}`
       }
       titleId={titleId}
       trail={frame === "page" ? HARNESS_TRAIL : undefined}
@@ -884,10 +881,14 @@ function Change({
 
 /** The Board task the change does, as the review links it. */
 const BOARD_TASK = {
+  id: "task-status",
   title: "Show the uptime and the last deploy on a status page",
-  href: "/group/beviro/board?task=42",
-  onOpen: noop,
-};
+  source: {
+    kind: "board",
+    putBy: "u-ada",
+    title: "Show the uptime and the last deploy on a status page",
+  },
+} as const satisfies NonNullable<HqChange["task"]>;
 
 /** The page's trail, as the app draws it over a change's title. */
 const HARNESS_TRAIL = (

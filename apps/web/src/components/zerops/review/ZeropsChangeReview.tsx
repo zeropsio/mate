@@ -85,7 +85,6 @@ import { useChangeDiscussion, type ChangeDiscussion } from "~/zerops/useChangeDi
 import { useChangeOffers } from "~/zerops/useChangeOffers";
 import { useNowMs } from "~/zerops/useNowMs";
 import { useHqPictureSource, type ChangePictureSource } from "~/zerops/useProjectedHqPicture";
-import { useAppTaskSource } from "~/zerops/useTaskSourceSettings";
 import { askMateThread, useAskMate } from "~/zerops/useAskMate";
 import { useZeropsChangeCommits } from "~/zerops/useZeropsChangeCommits";
 import { useZeropsChangeFileDiffs } from "~/zerops/useZeropsChangeFileDiffs";
@@ -101,7 +100,6 @@ import {
   type GitRepoAt,
 } from "../gitBrowser/GitBrowserLink";
 import { RunVersionDialog, versionRunLabel } from "../RunVersionDialog";
-import { taskOfChange } from "../projectAutomation/changeTask.logic";
 import { DRAFT_MODE_HASH } from "../projectMerging/projectMerging.logic";
 import { useChangeReviewRead, useMatePreviews, useReviewFiles } from "./reviewReads";
 import { ReviewDescription } from "./ReviewDescription";
@@ -379,13 +377,6 @@ function AdmittedChangeReview({
       : null,
   );
   const runRef = run.threadRef;
-  const board = useAppTaskSource("hqAppTasks", target.groupId).read.setting;
-  const task = taskOfChange(board.state === "known" ? board.held : null, link);
-  const taskRoute = {
-    to: "/group/$groupId/board",
-    params: { groupId: target.groupId },
-    search: task === null ? {} : { task: task.id },
-  } as const;
   const reviewQueue = useReviewQueue();
   const queue = frame === "dialog" ? reviewQueue : null;
   const reviewingTogether = queue !== null;
@@ -541,10 +532,14 @@ function AdmittedChangeReview({
       remarks={remarks}
       selectedVersion={version}
       versionRuns={versionRuns.controls}
-      task={
-        task === null ? undefined : (
-          <GitTask title={task.title} href={router.buildLocation(taskRoute).href} />
-        )
+      taskHref={
+        change.task === undefined
+          ? undefined
+          : router.buildLocation({
+              to: "/group/$groupId/board",
+              params: { groupId: change.appId },
+              search: { task: change.task.id },
+            }).href
       }
       onOlderVersions={
         change.versionsNext === undefined ? undefined : () => onCursor(change.versionsNext)
@@ -1057,7 +1052,7 @@ export interface ChangeReviewViewProps {
         readonly production: "outside" | "release" | undefined;
       }
     | undefined;
-  readonly task?: ReactNode;
+  readonly taskHref?: string | undefined;
   readonly openFold?: "conversation" | "versions" | undefined;
   readonly openFiles?: ReadonlyArray<string> | undefined;
   readonly queue?: ReviewQueueLine | undefined;
@@ -1376,7 +1371,9 @@ export function ChangeReviewView({
         )
       }
     >
-      {props.task}
+      {change.task === undefined || props.taskHref === undefined ? null : (
+        <GitTask href={props.taskHref} title={change.task.title} />
+      )}
       {selected === undefined ? null : (
         <ReviewSection
           title={`Version ${selected}`}
