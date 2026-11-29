@@ -36,6 +36,7 @@ import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
 import { Row } from "../ui/row";
 import { Section, SectionHeader } from "../ui/section";
 import { Spinner } from "../ui/spinner";
+import { Text } from "../ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { cn } from "~/lib/utils";
 import { MateOwnerMark } from "./MateOwnerMark";
@@ -284,7 +285,12 @@ function InventoryList({ rows, mateName, lastSeen }: HeaderInventory) {
           {rows.map((row) => {
             const { title, detail } = mateWorkLine(row, mateName);
             return (
-              <li className="min-w-0 wrap-anywhere text-line text-muted-foreground" key={row.key}>
+              <Text
+                className="min-w-0 wrap-anywhere"
+                key={row.key}
+                render={<li />}
+                variant="remark"
+              >
                 {row.address === undefined ? (
                   <span className="text-foreground">{title}</span>
                 ) : (
@@ -295,7 +301,7 @@ function InventoryList({ rows, mateName, lastSeen }: HeaderInventory) {
                 )}
                 {" · "}
                 {detail}
-              </li>
+              </Text>
             );
           })}
         </ul>
