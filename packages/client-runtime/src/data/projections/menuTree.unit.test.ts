@@ -457,8 +457,8 @@ it("PJ125: An application whose stages and productions the person reaches none o
   ).toEqual([[h1, h2], [h1], [h1], [], []]);
 });
 
-// witness: packages/client-runtime/src/zerops/mateAccess.ts | entry === undefined ? "unknown" : entry === "operates" ? "open" : "listed"; → entry === undefined ? "unknown" : "open";
-it("PJ127: A Mate member of the menu opens when HQ's entry says the person operates it, is only listed when HQ says read only or none, is judged neither way until the entry arrives, and stays a member whatever it says; breaks: a Read-only person is offered Open, or a Mate leaves the menu on the web's verdict", () => {
+// witness: packages/client-runtime/src/zerops/mateAccess.ts | entry === undefined ? "unknown" : mateConversationOffers(entry).read ? "open" : "listed"; → entry === undefined ? "unknown" : "open";
+it("PJ127: A Mate member of the menu opens when HQ's entry says the person operates or watches it, is only listed when HQ says read only or none, is judged neither way until the entry arrives, and stays a member whatever it says; breaks: a Read-only person is offered Open, or a Mate leaves the menu on the web's verdict", () => {
   const entered = (entry: HqPersonFacts["entry"] | undefined) => {
     const row = placed("quinn", null, "2026-11-01T10:02:00.000Z");
     return {
@@ -477,6 +477,7 @@ it("PJ127: A Mate member of the menu opens when HQ's entry says the person opera
     ];
   };
   expect(seen("operates")).toEqual([[["quinn", "open"]], "open"]);
+  expect(seen("watches")).toEqual([[["quinn", "open"]], "open"]);
   expect(seen("read_only")).toEqual([[["quinn", "listed"]], "listed"]);
   expect(seen("none")).toEqual([[["quinn", "listed"]], "listed"]);
   expect(seen(undefined)).toEqual([[["quinn", "unknown"]], undefined]);
