@@ -10,7 +10,7 @@ import { mateHeaderReview } from "./SidebarProjectReview.logic";
 const reader = { mateName: "Wren", person: () => undefined, clock: () => "" };
 
 // witness: apps/web/src/components/zerops/SidebarProjectReview.logic.ts | const asking = rows.filter((row) => row.asks).length; → const asking = rows.filter((row) => row.button === "Review").length;
-it("MN+8: The chat pill counts all and only the rows HQ says ask this reader and lists them in strip order; breaks: a quiet merger's Review adds to the pill count", () => {
+it("MN188: The chat pill counts all and only the rows HQ says ask this reader and lists them in strip order; breaks: a quiet merger's Review adds to the pill count", () => {
   const sets = [
     [],
     ...navigationStandingLiterals.map((change) => [change]),

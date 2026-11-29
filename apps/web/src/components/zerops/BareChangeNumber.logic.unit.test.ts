@@ -44,7 +44,7 @@ it("MN118: A Mate's bare change number links to the one change carrying it in it
 });
 
 // witness: apps/web/src/zerops/flowVerbs.ts | verb === "draft" && !row.draft → verb === "draft" && change.standing === undefined
-it("MN+6: Chat can open a Draft HQ answers to this reader, while a named write requires its offer; breaks: Open draft opens a change HQ only answered as accepted.", () => {
+it("MN184: Chat can open a Draft HQ answers to this reader, while a named write requires its offer; breaks: Open draft opens a change HQ only answered as accepted.", () => {
   const draft = navigationStandingLiteral(7, "Colours", L.newerWorkAuthor);
   const quietDraft = navigationStandingLiteral(7, "Colours", readyDraftReader);
   const accepted = navigationStandingLiteral(7, "Colours", L.newerWorkReader);

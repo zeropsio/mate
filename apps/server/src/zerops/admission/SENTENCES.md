@@ -1,4 +1,4 @@
-next: TA14
+next: TA16
 
 - TA1 — A turn on a login its person signed in here, or on an agent a project token authorizes, is admitted
 - TA2 — A turn on a login that is not signed in, whose sign-in nobody recorded, or that another member signed in is refused and names that login: an agent's own login by its agent id, a login beyond the defaults by its own id
@@ -13,4 +13,5 @@ next: TA14
 - TA11 — While HQ cannot say a starter's standing, the last standing heard for them decides for at most 15 minutes and nothing decides after; a later answer replaces an earlier one, and a verdict the server does not know never clears one heard
 - TA12 — A message to a Mate with no conversation, or whose main conversation has no agent, gives it the first admitted owner login with its model, driver and new-conversation effort, and waits while the stand-up or its provider snapshot is pending or no owner login admits it; breaks: a new Mate never works another Mate's message, runs it on the wrong model or opens a second conversation beside its stand-up's
 - TA13 — A check notice runs on its conversation's admitted owner login, or selects a ready owner login when none is selected; an unknown login or admission waits, a definitely unavailable login ends no-agent, and a known selected login at its usage limit ends usage-limit even with a wake or another login; a limited run with no known selected login and no wake can finish; breaks: a failed check waits forever or an unresolved sign-in is handed to a person too soon
-- TA+1 — The author's conflict notice can start on the conversation's configured OpenCode instance; breaks: the Mate takes the Ask and waits for a sign-in OpenCode does not use
+- TA14 — The author's conflict notice can start on the conversation's configured OpenCode instance; breaks: the Mate takes the Ask and waits for a sign-in OpenCode does not use
+- TA15 — A taken conflict notice for a merged, closed or superseded change opens no run and appears once as settled after replay; only known conflict at the notice's Accepted version admits a run; breaks: an obsolete conflict spends a turn and appears as open in chat

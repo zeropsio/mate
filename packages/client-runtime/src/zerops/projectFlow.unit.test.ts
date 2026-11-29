@@ -12,7 +12,7 @@ import { mateStandingRows, mateStandingStrip } from "./mateNextStep.ts";
 import { navigationStandingLiteral, standingLiterals } from "./standingLiterals.ts";
 
 // witness: packages/client-runtime/src/zerops/projectFlow.ts | .filter((change) => change.mateProjectId === mateProjectId && change.repo !== RECIPE_REPO) → .filter((change) => change.mateProjectId === mateProjectId && change.repo !== RECIPE_REPO && !changes?.some((row) => row.mateProjectId === mateProjectId && row.standing?.draft?.kind === "working"))
-it("ZV+6: A ready draft keeps its Review while the same Mate writes another branch; breaks: the ready draft vanishes until its Mate rests", () => {
+it("ZV234: A ready draft keeps its Review while the same Mate writes another branch; breaks: the ready draft vanishes until its Mate rests", () => {
   const changes = [
     navigationStandingLiteral(2, "Second draft", standingLiterals.working),
     navigationStandingLiteral(1, "First draft", standingLiterals.ready),

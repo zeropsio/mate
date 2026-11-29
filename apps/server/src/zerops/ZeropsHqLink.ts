@@ -711,7 +711,9 @@ export const makeZeropsHqLink = (
           automated ? send({ type: "task-state", report }) : Effect.void,
         );
       const tasks = options.tasks ? yield* options.tasks.open(reportTask) : undefined;
-      const messages = options.messages ? yield* options.messages.open(send) : undefined;
+      const messages = options.messages
+        ? yield* options.messages.open(send, SubscriptionRef.get(state))
+        : undefined;
       let requestSerial = 0;
       const policyRequests = new Map<string, Deferred.Deferred<void>>();
       // The answer reaches the holder in frame order, beside the state frames, so the later one wins.
@@ -821,6 +823,7 @@ export const makeZeropsHqLink = (
               Effect.andThen(SubscriptionRef.set(keyVerdict, undefined)),
               Effect.andThen(Ref.set(automatedHere, frame.mate.automated === true)),
               Effect.andThen(options.automation?.heard(frame.mate) ?? Effect.void),
+              Effect.andThen(messages?.standingChanged ?? Effect.void),
               Effect.andThen(options.chief?.(frame.mate.chief?.projectId ?? null) ?? Effect.void),
               Effect.andThen(
                 autoUpdatePolicy?.receive(Option.fromUndefinedOr(frame.autoUpdate)) ?? Effect.void,

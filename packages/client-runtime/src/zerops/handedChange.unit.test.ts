@@ -95,7 +95,7 @@ it("ZV226: A change HQ refused to open or describe is said in HQ's own words, an
 });
 
 // witness: packages/client-runtime/src/zerops/model/operations.ts | if (opened !== undefined && compareAnchors(anchorOf(call), anchorOf(opened)) < 0) return {}; → if (opened !== undefined && compareAnchors(anchorOf(call), anchorOf(opened)) > 0) return {};
-it("ZV+18: A successful draft open settles earlier open refusals for that branch and target in its turn; breaks: a ready draft is shown as failed", () => {
+it("ZV246: A successful draft open settles earlier open refusals for that branch and target in its turn; breaks: a ready draft is shown as failed", () => {
   const branch = "home-thanks-line";
   const reason = "This Mate already holds as many open changes as HQ keeps here.";
   const refused = (id: string, input: Record<string, unknown>, turnId = "turn-1"): ZeropsCall => ({

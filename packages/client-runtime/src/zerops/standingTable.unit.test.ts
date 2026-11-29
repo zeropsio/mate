@@ -105,7 +105,7 @@ const withoutTone = new Set<LiteralName>([
 ]);
 
 // witness: packages/client-runtime/src/zerops/standingTable.ts | stopped: "ready-stopped" → stopped: "ready-after-failure"
-it("ZV+13: Each standing takes its phrase key from HQ's reason and note, with the Draft first when HQ answers both sides so a ready Draft keeps its phrase", () => {
+it("ZV229: Each standing takes its phrase key from HQ's reason and note, with the Draft first when HQ answers both sides so a ready Draft keeps its phrase", () => {
   expectTypeOf<NonNullable<ChangeLiteral["standing"]["draft"]>["kind"]>().toEqualTypeOf<
     HqDraftStanding["kind"]
   >();
@@ -120,7 +120,7 @@ it("ZV+13: Each standing takes its phrase key from HQ's reason and note, with th
 });
 
 // witness: packages/client-runtime/src/zerops/standingTable.ts | ["working", "merged", "dropped", "unknown"] → ["working", "merged", "unknown"]
-it("ZV+14: Working, settled and unknown standings have no tone so a dropped change leaves the strip, and a missing HQ answer yields no row", () => {
+it("ZV230: Working, settled and unknown standings have no tone so a dropped change leaves the strip, and a missing HQ answer yields no row", () => {
   for (const name of withoutTone) {
     expect(standingRow(standingLiterals[name])?.tone, name).toBe("none");
   }
@@ -129,7 +129,7 @@ it("ZV+14: Working, settled and unknown standings have no tone so a dropped chan
 });
 
 // witness: packages/client-runtime/src/zerops/standingTable.ts | presses: may, → presses: may.toReversed(),
-it("ZV+3: The row keeps the exact presses in the order HQ offers them so Drop stays after the offered action", () => {
+it("ZV231: The row keeps the exact presses in the order HQ offers them so Drop stays after the offered action", () => {
   for (const name of names) {
     const answer = standingLiterals[name];
     expect(standingRow(answer)?.presses, name).toEqual("may" in answer ? answer.may : []);
@@ -137,7 +137,7 @@ it("ZV+3: The row keeps the exact presses in the order HQ offers them so Drop st
 });
 
 // witness: packages/client-runtime/src/zerops/standingTable.ts | asks ? "asks" : "quiet" → asks ? "quiet" : "asks"
-it("ZV+4: A visible standing counts in Waiting on you only when HQ says it waits on this reader, so two mergers can see the same presses and different counts", () => {
+it("ZV232: A visible standing counts in Waiting on you only when HQ says it waits on this reader, so two mergers can see the same presses and different counts", () => {
   for (const name of names) {
     if (withoutTone.has(name)) continue;
     const answer = standingLiterals[name];
@@ -148,7 +148,7 @@ it("ZV+4: A visible standing counts in Waiting on you only when HQ says it waits
 });
 
 // witness: packages/client-runtime/src/zerops/standingTable.ts | build.reason === "not on the Preview before go-live" → build.reason !== "not on the Preview before go-live"
-it("ZV+13: A change brought over before the Preview is waiting for its author and quiet for other readers, while a failed build stays stuck; breaks: a change that never ran tells every reader that its build failed", () => {
+it("ZV244: A change brought over before the Preview is waiting for its author and quiet for other readers, while a failed build stays stuck; breaks: a change that never ran tells every reader that its build failed", () => {
   const L = standingLiterals;
   const cases = [
     [L.rebuildFailedAcceptAgain, cutoverPreviewBuild, "preview-not-yet", "asks", "off"],

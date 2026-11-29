@@ -59,7 +59,7 @@ const draftsOf = (store: ReturnType<typeof makeAccountStore>) => {
 
 // witness: packages/client-runtime/src/data/adapters/hq.ts | phase === "baselining" && scopeSpec(scope).family === "hqChangeMetadata" → phase === "baselining" && scopeSpec(scope).family === "hqChangeCommits"
 it.effect(
-  "AD+4: An open change read follows a second Accept even when an earlier read is in flight; breaks: the review never shows version two or offers Merge",
+  "AD99: An open change read follows a second Accept even when an earlier read is in flight; breaks: the review never shows version two or offers Merge",
   () =>
     Effect.gen(function* () {
       const first = {
@@ -160,7 +160,7 @@ it.effect(
 
 // witness: packages/shared/src/hqChanges.ts | ? { ...change, may: [], asks: false } → ? change
 it.effect(
-  "AD+1: An unknown standing remains readable as unknown with no presses or Waiting on you entry; breaks: a later Core can offer a press the page does not understand",
+  "AD96: An unknown standing remains readable as unknown with no presses or Waiting on you entry; breaks: a later Core can offer a press the page does not understand",
   () =>
     Effect.gen(function* () {
       const { store, fixture, link } = yield* opened("org");
@@ -184,7 +184,7 @@ it.effect(
 
 // witness: packages/client-runtime/src/data/store.ts | if (closed) return []; → if (closed && input.kind !== "delivery") return [];
 it.effect(
-  "AD+2: An old HQ frame arriving after an account switch cannot install the earlier account's draft; breaks: switching accounts reveals another person's private change",
+  "AD97: An old HQ frame arriving after an account switch cannot install the earlier account's draft; breaks: switching accounts reveals another person's private change",
   () =>
     Effect.gen(function* () {
       const previous = yield* opened("org");
@@ -218,7 +218,7 @@ it.effect(
 
 // witness: packages/client-runtime/src/data/adapters/hq.ts | if (supportsChanges !== true && isChangeDetail(message.scope, recordKey)) continue; → if (supportsChanges === undefined && isChangeDetail(message.scope, recordKey)) continue;
 it.effect(
-  "AD+3: A Core on either side of protocol 2 shows the update requirement and admits no change values; breaks: a page reads a draft from a wire it cannot interpret",
+  "AD98: A Core on either side of protocol 2 shows the update requirement and admits no change values; breaks: a page reads a draft from a wire it cannot interpret",
   () =>
     Effect.gen(function* () {
       for (const protocol of [1, 3]) {

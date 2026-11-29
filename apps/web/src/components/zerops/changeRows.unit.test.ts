@@ -38,7 +38,7 @@ function handover(
 }
 
 // witness: apps/web/src/components/chat/conversation.logic.ts | changes: turnChanges(turn), → changes: turnChanges(turn).slice(-1),
-it("MN+8: A turn that makes two drafts offers a separate review for each, once per draft; breaks: the first draft has no card in chat.", () => {
+it("MN186: A turn that makes two drafts offers a separate review for each, once per draft; breaks: the first draft has no card in chat.", () => {
   const first = TurnId.make("two-drafts");
   const next = TurnId.make("update-one-draft");
   const { turns } = deriveConversationStructure({
@@ -75,7 +75,7 @@ it("MN+8: A turn that makes two drafts offers a separate review for each, once p
 });
 
 // witness: apps/web/src/components/zerops/project/ProjectWaits.tsx | <SectionHeader count={count} id="pp-waits" title="Waiting on you" /> → <SectionHeader count={groups.length} id="pp-waits" title="Waiting on you" />
-it("MN+9: The project page's Waiting on you count counts each change row when one Mate has two drafts; breaks: the heading reads one over two rows.", () => {
+it("MN187: The project page's Waiting on you count counts each change row when one Mate has two drafts; breaks: the heading reads one over two rows.", () => {
   const [group] = twoDraftWaits.groups;
   assert(group !== undefined);
   const flow = { pullRequests: group.rows.map((pull) => ({ pull })) };

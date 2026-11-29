@@ -39,7 +39,7 @@ function menuItem(
 }
 
 // witness: apps/web/src/components/chat/runResult.logic.ts | const { phraseKey, presses, number, title, words, button, repository } = line; → const { presses, number, title, words, button, repository } = line; const phraseKey = "mergeable";
-it("MN+3: The overview, menu and chat use the strip's standing phrase and offers for each HQ answer in their given order; breaks: the overview says ready to merge above a strip that says it conflicts.", () => {
+it("MN182: The overview, menu and chat use the strip's standing phrase and offers for each HQ answer in their given order; breaks: the overview says ready to merge above a strip that says it conflicts.", () => {
   const overview = overviewStandingRows(navigationStandingLiterals, "mate", reader);
   const menus = navigationStandingLiterals.map((change) => menuItem(change));
   const chats = navigationStandingLiterals.map((change) =>
@@ -146,7 +146,7 @@ function chatEvents(changes: ReadonlyArray<HqChange>) {
 }
 
 // witness: apps/web/src/zerops/changeStandingEvents.ts | const fact = `${key}:accepted:${version.number}`; → const fact = `${key}:accepted:${version.number}:${events.size}`;
-it("MN+4: Chat places each reader-visible Acceptance, Merge and Drop once in fact order; breaks: a merge is announced twice or a reader is told about a change they never saw.", () => {
+it("MN183: Chat places each reader-visible Acceptance, Merge and Drop once in fact order; breaks: a merge is announced twice or a reader is told about a change they never saw.", () => {
   const { acceptedVersion: _acceptedVersion, versions: _versions, ...withoutVersion } = dropped;
   expect(
     chatEvents([withoutVersion, changeDetail, changeDetail]).map(({ phraseKey, number }) => [
@@ -163,7 +163,7 @@ it("MN+4: Chat places each reader-visible Acceptance, Merge and Drop once in fac
 });
 
 // witness: apps/web/src/components/zerops/SidebarProjectSites.logic.ts | draftDisposition(change) === "open"; → draftDisposition(change) === "open" && (change.may?.length ?? 0) > 0;
-it("MN+1: Each reader surface shows an HQ Draft with View and no author presses when may is empty; breaks: a colleague loses a Draft on one surface.", () => {
+it("MN181: Each reader surface shows an HQ Draft with View and no author presses when may is empty; breaks: a colleague loses a Draft on one surface.", () => {
   const change = Schema.decodeSync(HqNavigationChange)(
     navigationStandingLiteral(1, "Colours", readyDraftReader),
   );

@@ -156,7 +156,7 @@ const review = {
 } satisfies ChangeMetadataResponse["review"];
 
 // witness: packages/client-runtime/src/zerops/changeAct.ts | if (change.acceptedVersion !== undefined) { → if (change.acceptedVersion !== undefined && !look.draft) {
-it("ZV+15: The review keeps the standing, versions and ordered presses HQ answered for its reader and pins Drop to the accepted version when a newer draft is visible; breaks: a colleague sees Merge, a conflicted version appears ready, or Drop sends the draft pin for an accepted change.", () => {
+it("ZV236: The review keeps the standing, versions and ordered presses HQ answered for its reader and pins Drop to the accepted version when a newer draft is visible; breaks: a colleague sees Merge, a conflicted version appears ready, or Drop sends the draft pin for an accepted change.", () => {
   const cases = [
     [L.working, "working", "none", ["drop"]],
     [L.ready, "ready", "asks", ["accept", "drop"]],
@@ -268,7 +268,7 @@ it("ZV+15: The review keeps the standing, versions and ordered presses HQ answer
 });
 
 // witness: packages/client-runtime/src/zerops/draftLook.ts | body: version?.body ?? change.body, → body: change.body,
-it("ZV+16: A reviewed version keeps the title and description it was accepted with after its draft moves; breaks: a version reads the unaccepted description.", () => {
+it("ZV237: A reviewed version keeps the title and description it was accepted with after its draft moves; breaks: a version reads the unaccepted description.", () => {
   const record = {
     ...change,
     ...L.newerWorkReader,
@@ -289,7 +289,7 @@ it("ZV+16: A reviewed version keeps the title and description it was accepted wi
 });
 
 // witness: packages/client-runtime/src/data/projections/hqChangeMetadata.ts | fault?.code === "not_found" → fault?.code === "change_unavailable"
-it("ZV+17: HQ's missing-change answer clears the previously shown change; breaks: a revoked change keeps its presses.", () => {
+it("ZV238: HQ's missing-change answer clears the previously shown change; breaks: a revoked change keeps its presses.", () => {
   const registry = AtomRegistry.make();
   const store = makeAccountStore(registry);
   const orgId = "org";
@@ -332,7 +332,7 @@ it("ZV+17: HQ's missing-change answer clears the previously shown change; breaks
 });
 
 // witness: packages/client-runtime/src/zerops/changeAct.ts | progress.code === "revision_moved" → progress.code === "head_moved"
-it("ZV+8: A stale revision press shows the moved refusal and an acknowledgement rereads HQ; breaks: the sheet shows acceptance before HQ accepts a version.", () => {
+it("ZV239: A stale revision press shows the moved refusal and an acknowledgement rereads HQ; breaks: the sheet shows acceptance before HQ accepts a version.", () => {
   expect(
     changeReviewReceipt({ stage: "refused", code: "revision_moved", reason: "Moved" }),
   ).toEqual({ kind: "moved" });
@@ -346,7 +346,7 @@ it("ZV+8: A stale revision press shows the moved refusal and an acknowledgement 
 });
 
 // witness: packages/client-runtime/src/zerops/changeAct.ts | return [reviewChangeVersion(look.version?.number)]; → return [reviewChangeVersion(undefined)];
-it("ZV+9: Review opens the selected version with no write intent; breaks: opening the sheet starts a build or opens the working draft.", () => {
+it("ZV240: Review opens the selected version with no write intent; breaks: opening the sheet starts a build or opens the working draft.", () => {
   const record = {
     ...change,
     ...L.mergeableReader,

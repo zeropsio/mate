@@ -385,289 +385,289 @@ const refusedPress = (code: keyof typeof CHANGE_REFUSALS) => () =>
 
 // witness: packages/client-runtime/src/zerops/hq/client.ts | changePress(link, "accept", request, decoded → changePress(link, "rebuild", request, decoded
 it.effect(
-  "OP+1: Accept pins the revision the author read and reuses its request id after a lost answer; breaks: the press can accept other text or queue two builds",
+  "OP75: Accept pins the revision the author read and reuses its request id after a lost answer; breaks: the press can accept other text or queue two builds",
   () => exercisePress("accept"),
 );
 
 // witness: packages/client-runtime/src/zerops/hq/client.ts | changePress(link, "stop", request, decoded → changePress(link, "accept", request, decoded
 it.effect(
-  "OP+2: Stop pins both the build and the revision or version it was building; breaks: Stop can affect the replacement build",
+  "OP76: Stop pins both the build and the revision or version it was building; breaks: Stop can affect the replacement build",
   () => Effect.andThen(exercisePress("stop"), exercisePress("stopRebuild")),
 );
 
 // witness: packages/client-runtime/src/zerops/hq/client.ts | changePress(link, "rebuild", request, decoded → changePress(link, "accept", request, decoded
 it.effect(
-  "OP+3: Rebuild pins the accepted version it was asked for; breaks: it builds a version the person did not see",
+  "OP77: Rebuild pins the accepted version it was asked for; breaks: it builds a version the person did not see",
   () => exercisePress("rebuild"),
 );
 
 // witness: packages/client-runtime/src/data/operations/executors/hq.ts | ? { requestId, expectedVersion: intent.expectedVersion } → ? { requestId, expectedVersion: intent.expectedVersion + 1 }
 it.effect(
-  "OP+4: Merge sends the version the person reviewed, or the reviewed head for a recipe; breaks: another version or recipe head lands",
+  "OP78: Merge sends the version the person reviewed, or the reviewed head for a recipe; breaks: another version or recipe head lands",
   () => Effect.andThen(exercisePress("merge"), exercisePress("mergeRecipe")),
 );
 
 // witness: packages/client-runtime/src/data/operations/executors/hq.ts | userId: intent.userId, → userId: requestId,
 it.effect(
-  "OP+5: Ask passes the reviewed version and the person selected; breaks: the request can ask someone else to merge",
+  "OP79: Ask passes the reviewed version and the person selected; breaks: the request can ask someone else to merge",
   () => exercisePress("ask"),
 );
 
 // witness: packages/client-runtime/src/data/operations/executors/hq.ts | api.takeBackVersionMergeAsk(link, { requestId, expectedVersion: intent.expectedVersion }) → api.takeBackVersionMergeAsk(link, { requestId, expectedVersion: intent.expectedVersion + 1 })
 it.effect(
-  "OP+6: Take back deletes the ask for the version the author reviewed; breaks: it creates an ask or takes back a newer one's ask",
+  "OP80: Take back deletes the ask for the version the author reviewed; breaks: it creates an ask or takes back a newer one's ask",
   () => exercisePress("takeBack"),
 );
 
 // witness: packages/client-runtime/src/data/operations/executors/hq.ts | ...(keepCode ? { code: cause.reason ?? cause.code } : {}) → ...(keepCode ? { code: "refused" } : {})
 it.effect(
-  "OP+7: A change press refused with revision_moved reaches its caller with that code and is never replayed",
+  "OP81: A change press refused with revision_moved reaches its caller with that code and is never replayed",
   refusedPress("revision_moved"),
 );
 
 // witness: packages/client-runtime/src/data/operations/executors/hq.ts | ...(keepCode ? { code: cause.reason ?? cause.code } : {}) → ...(keepCode ? { code: "refused" } : {})
 it.effect(
-  "OP+8: A change press refused with invalid reaches its caller with that code and is never replayed",
+  "OP82: A change press refused with invalid reaches its caller with that code and is never replayed",
   refusedPress("invalid"),
 );
 
 // witness: packages/client-runtime/src/data/operations/executors/hq.ts | ...(keepCode ? { code: cause.reason ?? cause.code } : {}) → ...(keepCode ? { code: "refused" } : {})
 it.effect(
-  "OP+9: A change press refused with session_required reaches its caller with that code and is never replayed",
+  "OP83: A change press refused with session_required reaches its caller with that code and is never replayed",
   refusedPress("session_required"),
 );
 
 // witness: packages/client-runtime/src/data/operations/executors/hq.ts | ...(keepCode ? { code: cause.reason ?? cause.code } : {}) → ...(keepCode ? { code: "refused" } : {})
 it.effect(
-  "OP+10: A change press refused with app_not_found reaches its caller with that code and is never replayed",
+  "OP84: A change press refused with app_not_found reaches its caller with that code and is never replayed",
   refusedPress("app_not_found"),
 );
 
 // witness: packages/client-runtime/src/data/operations/executors/hq.ts | ...(keepCode ? { code: cause.reason ?? cause.code } : {}) → ...(keepCode ? { code: "refused" } : {})
 it.effect(
-  "OP+11: A change press refused with change_not_found reaches its caller with that code and is never replayed",
+  "OP85: A change press refused with change_not_found reaches its caller with that code and is never replayed",
   refusedPress("change_not_found"),
 );
 
 // witness: packages/client-runtime/src/data/operations/executors/hq.ts | ...(keepCode ? { code: cause.reason ?? cause.code } : {}) → ...(keepCode ? { code: "refused" } : {})
 it.effect(
-  "OP+12: A change press refused with build_not_found reaches its caller with that code and is never replayed",
+  "OP86: A change press refused with build_not_found reaches its caller with that code and is never replayed",
   refusedPress("build_not_found"),
 );
 
 // witness: packages/client-runtime/src/data/operations/executors/hq.ts | ...(keepCode ? { code: cause.reason ?? cause.code } : {}) → ...(keepCode ? { code: "refused" } : {})
 it.effect(
-  "OP+13: A change press refused with too_large reaches its caller with that code and is never replayed",
+  "OP87: A change press refused with too_large reaches its caller with that code and is never replayed",
   refusedPress("too_large"),
 );
 
 // witness: packages/client-runtime/src/data/operations/executors/hq.ts | ...(keepCode ? { code: cause.reason ?? cause.code } : {}) → ...(keepCode ? { code: cause.code } : {})
 it.effect(
-  "OP+14: A change press refused with not_your_change reaches its caller with that code and is never replayed",
+  "OP88: A change press refused with not_your_change reaches its caller with that code and is never replayed",
   refusedPress("not_your_change"),
 );
 
 // witness: packages/client-runtime/src/data/operations/executors/hq.ts | ...(keepCode ? { code: cause.reason ?? cause.code } : {}) → ...(keepCode ? { code: cause.code } : {})
 it.effect(
-  "OP+15: A change press refused with not_your_mate reaches its caller with that code and is never replayed",
+  "OP89: A change press refused with not_your_mate reaches its caller with that code and is never replayed",
   refusedPress("not_your_mate"),
 );
 
 // witness: packages/client-runtime/src/data/operations/executors/hq.ts | ...(keepCode ? { code: cause.reason ?? cause.code } : {}) → ...(keepCode ? { code: cause.code } : {})
 it.effect(
-  "OP+16: A change press refused with not_author_or_admin reaches its caller with that code and is never replayed",
+  "OP90: A change press refused with not_author_or_admin reaches its caller with that code and is never replayed",
   refusedPress("not_author_or_admin"),
 );
 
 // witness: packages/client-runtime/src/data/operations/executors/hq.ts | ...(keepCode ? { code: cause.reason ?? cause.code } : {}) → ...(keepCode ? { code: cause.code } : {})
 it.effect(
-  "OP+17: A change press refused with not_app_developer reaches its caller with that code and is never replayed",
+  "OP91: A change press refused with not_app_developer reaches its caller with that code and is never replayed",
   refusedPress("not_app_developer"),
 );
 
 // witness: packages/client-runtime/src/data/operations/executors/hq.ts | ...(keepCode ? { code: cause.reason ?? cause.code } : {}) → ...(keepCode ? { code: cause.code } : {})
 it.effect(
-  "OP+18: A change press refused with not_app_merger reaches its caller with that code and is never replayed",
+  "OP92: A change press refused with not_app_merger reaches its caller with that code and is never replayed",
   refusedPress("not_app_merger"),
 );
 
 // witness: packages/client-runtime/src/data/operations/executors/hq.ts | ...(keepCode ? { code: cause.reason ?? cause.code } : {}) → ...(keepCode ? { code: cause.code } : {})
 it.effect(
-  "OP+19: A change press refused with not_active_member reaches its caller with that code and is never replayed",
+  "OP93: A change press refused with not_active_member reaches its caller with that code and is never replayed",
   refusedPress("not_active_member"),
 );
 
 // witness: packages/client-runtime/src/data/operations/executors/hq.ts | ...(keepCode ? { code: cause.reason ?? cause.code } : {}) → ...(keepCode ? { code: cause.code } : {})
 it.effect(
-  "OP+20: A change press refused with revision_not_ready reaches its caller with that code and is never replayed",
+  "OP94: A change press refused with revision_not_ready reaches its caller with that code and is never replayed",
   refusedPress("revision_not_ready"),
 );
 
 // witness: packages/client-runtime/src/data/operations/executors/hq.ts | ...(keepCode ? { code: cause.reason ?? cause.code } : {}) → ...(keepCode ? { code: cause.code } : {})
 it.effect(
-  "OP+21: A change press refused with change_not_open reaches its caller with that code and is never replayed",
+  "OP95: A change press refused with change_not_open reaches its caller with that code and is never replayed",
   refusedPress("change_not_open"),
 );
 
 // witness: packages/client-runtime/src/data/operations/executors/hq.ts | ...(keepCode ? { code: cause.reason ?? cause.code } : {}) → ...(keepCode ? { code: cause.code } : {})
 it.effect(
-  "OP+22: A change press refused with acceptance_open reaches its caller with that code and is never replayed",
+  "OP96: A change press refused with acceptance_open reaches its caller with that code and is never replayed",
   refusedPress("acceptance_open"),
 );
 
 // witness: packages/client-runtime/src/data/operations/executors/hq.ts | ...(keepCode ? { code: cause.reason ?? cause.code } : {}) → ...(keepCode ? { code: cause.code } : {})
 it.effect(
-  "OP+23: A change press refused with build_open reaches its caller with that code and is never replayed",
+  "OP97: A change press refused with build_open reaches its caller with that code and is never replayed",
   refusedPress("build_open"),
 );
 
 // witness: packages/client-runtime/src/data/operations/executors/hq.ts | ...(keepCode ? { code: cause.reason ?? cause.code } : {}) → ...(keepCode ? { code: cause.code } : {})
 it.effect(
-  "OP+24: A change press refused with change_merging reaches its caller with that code and is never replayed",
+  "OP98: A change press refused with change_merging reaches its caller with that code and is never replayed",
   refusedPress("change_merging"),
 );
 
 // witness: packages/client-runtime/src/data/operations/executors/hq.ts | ...(keepCode ? { code: cause.reason ?? cause.code } : {}) → ...(keepCode ? { code: cause.code } : {})
 it.effect(
-  "OP+25: A change press refused with mate_gone reaches its caller with that code and is never replayed",
+  "OP99: A change press refused with mate_gone reaches its caller with that code and is never replayed",
   refusedPress("mate_gone"),
 );
 
 // witness: packages/client-runtime/src/data/operations/executors/hq.ts | ...(keepCode ? { code: cause.reason ?? cause.code } : {}) → ...(keepCode ? { code: cause.code } : {})
 it.effect(
-  "OP+26: A change press refused with preview_not_showing_version reaches its caller with that code and is never replayed",
+  "OP100: A change press refused with preview_not_showing_version reaches its caller with that code and is never replayed",
   refusedPress("preview_not_showing_version"),
 );
 
 // witness: packages/client-runtime/src/data/operations/executors/hq.ts | ...(keepCode ? { code: cause.reason ?? cause.code } : {}) → ...(keepCode ? { code: cause.code } : {})
 it.effect(
-  "OP+27: A change press refused with build_not_passed reaches its caller with that code and is never replayed",
+  "OP101: A change press refused with build_not_passed reaches its caller with that code and is never replayed",
   refusedPress("build_not_passed"),
 );
 
 // witness: packages/client-runtime/src/data/operations/executors/hq.ts | ...(keepCode ? { code: cause.reason ?? cause.code } : {}) → ...(keepCode ? { code: "refused" } : {})
 it.effect(
-  "OP+28: A change press refused with conflict reaches its caller with that code and is never replayed",
+  "OP102: A change press refused with conflict reaches its caller with that code and is never replayed",
   refusedPress("conflict"),
 );
 
 // witness: packages/client-runtime/src/data/operations/executors/hq.ts | ...(keepCode ? { code: cause.reason ?? cause.code } : {}) → ...(keepCode ? { code: cause.code } : {})
 it.effect(
-  "OP+29: A change press refused with empty reaches its caller with that code and is never replayed",
+  "OP103: A change press refused with empty reaches its caller with that code and is never replayed",
   refusedPress("empty"),
 );
 
 // witness: packages/client-runtime/src/data/operations/executors/hq.ts | ...(keepCode ? { code: cause.reason ?? cause.code } : {}) → ...(keepCode ? { code: cause.code } : {})
 it.effect(
-  "OP+30: A change press refused with already_merged reaches its caller with that code and is never replayed",
+  "OP104: A change press refused with already_merged reaches its caller with that code and is never replayed",
   refusedPress("already_merged"),
 );
 
 // witness: packages/client-runtime/src/data/operations/executors/hq.ts | ...(keepCode ? { code: cause.reason ?? cause.code } : {}) → ...(keepCode ? { code: cause.code } : {})
 it.effect(
-  "OP+31: A change press refused with unrelated reaches its caller with that code and is never replayed",
+  "OP105: A change press refused with unrelated reaches its caller with that code and is never replayed",
   refusedPress("unrelated"),
 );
 
 // witness: packages/client-runtime/src/data/operations/executors/hq.ts | ...(keepCode ? { code: cause.reason ?? cause.code } : {}) → ...(keepCode ? { code: cause.code } : {})
 it.effect(
-  "OP+32: A change press refused with no_change reaches its caller with that code and is never replayed",
+  "OP106: A change press refused with no_change reaches its caller with that code and is never replayed",
   refusedPress("no_change"),
 );
 
 // witness: packages/client-runtime/src/data/operations/executors/hq.ts | ...(keepCode ? { code: cause.reason ?? cause.code } : {}) → ...(keepCode ? { code: cause.code } : {})
 it.effect(
-  "OP+33: A change press refused with github_no_pull reaches its caller with that code and is never replayed",
+  "OP107: A change press refused with github_no_pull reaches its caller with that code and is never replayed",
   refusedPress("github_no_pull"),
 );
 
 // witness: packages/client-runtime/src/data/operations/executors/hq.ts | ...(keepCode ? { code: cause.reason ?? cause.code } : {}) → ...(keepCode ? { code: cause.code } : {})
 it.effect(
-  "OP+34: A change press refused with github_branch_not_in_step reaches its caller with that code and is never replayed",
+  "OP108: A change press refused with github_branch_not_in_step reaches its caller with that code and is never replayed",
   refusedPress("github_branch_not_in_step"),
 );
 
 // witness: packages/client-runtime/src/data/operations/executors/hq.ts | ...(keepCode ? { code: cause.reason ?? cause.code } : {}) → ...(keepCode ? { code: cause.code } : {})
 it.effect(
-  "OP+35: A change press refused with github_closed reaches its caller with that code and is never replayed",
+  "OP109: A change press refused with github_closed reaches its caller with that code and is never replayed",
   refusedPress("github_closed"),
 );
 
 // witness: packages/client-runtime/src/data/operations/executors/hq.ts | ...(keepCode ? { code: cause.reason ?? cause.code } : {}) → ...(keepCode ? { code: cause.code } : {})
 it.effect(
-  "OP+36: A change press refused with github_wrong_base reaches its caller with that code and is never replayed",
+  "OP110: A change press refused with github_wrong_base reaches its caller with that code and is never replayed",
   refusedPress("github_wrong_base"),
 );
 
 // witness: packages/client-runtime/src/data/operations/executors/hq.ts | ...(keepCode ? { code: cause.reason ?? cause.code } : {}) → ...(keepCode ? { code: cause.code } : {})
 it.effect(
-  "OP+37: A change press refused with github_checks_required reaches its caller with that code and is never replayed",
+  "OP111: A change press refused with github_checks_required reaches its caller with that code and is never replayed",
   refusedPress("github_checks_required"),
 );
 
 // witness: packages/client-runtime/src/data/operations/executors/hq.ts | ...(keepCode ? { code: cause.reason ?? cause.code } : {}) → ...(keepCode ? { code: cause.code } : {})
 it.effect(
-  "OP+38: A change press refused with github_review_required reaches its caller with that code and is never replayed",
+  "OP112: A change press refused with github_review_required reaches its caller with that code and is never replayed",
   refusedPress("github_review_required"),
 );
 
 // witness: packages/client-runtime/src/data/operations/executors/hq.ts | ...(keepCode ? { code: cause.reason ?? cause.code } : {}) → ...(keepCode ? { code: cause.code } : {})
 it.effect(
-  "OP+39: A change press refused with head_moved reaches its caller with that code and is never replayed",
+  "OP113: A change press refused with head_moved reaches its caller with that code and is never replayed",
   refusedPress("head_moved"),
 );
 
 // witness: packages/client-runtime/src/data/operations/executors/hq.ts | ...(keepCode ? { code: cause.reason ?? cause.code } : {}) → ...(keepCode ? { code: cause.code } : {})
 it.effect(
-  "OP+40: A change press refused with main_moved reaches its caller with that code and is never replayed",
+  "OP114: A change press refused with main_moved reaches its caller with that code and is never replayed",
   refusedPress("main_moved"),
 );
 
 // witness: packages/client-runtime/src/data/operations/executors/hq.ts | ...(keepCode ? { code: cause.reason ?? cause.code } : {}) → ...(keepCode ? { code: cause.code } : {})
 it.effect(
-  "OP+41: A change press refused with github_blocked reaches its caller with that code and is never replayed",
+  "OP115: A change press refused with github_blocked reaches its caller with that code and is never replayed",
   refusedPress("github_blocked"),
 );
 
 // witness: packages/client-runtime/src/data/operations/executors/hq.ts | ...(keepCode ? { code: cause.reason ?? cause.code } : {}) → ...(keepCode ? { code: cause.code } : {})
 it.effect(
-  "OP+42: A change press refused with github_refused reaches its caller with that code and is never replayed",
+  "OP116: A change press refused with github_refused reaches its caller with that code and is never replayed",
   refusedPress("github_refused"),
 );
 
 // witness: packages/client-runtime/src/data/operations/executors/hq.ts | ...(keepCode ? { code: cause.reason ?? cause.code } : {}) → ...(keepCode ? { code: cause.code } : {})
 it.effect(
-  "OP+43: A change press refused with github_unreachable reaches its caller with that code and is never replayed",
+  "OP117: A change press refused with github_unreachable reaches its caller with that code and is never replayed",
   refusedPress("github_unreachable"),
 );
 
 // witness: packages/client-runtime/src/data/operations/executors/hq.ts | ...(keepCode ? { code: cause.reason ?? cause.code } : {}) → ...(keepCode ? { code: cause.code } : {})
 it.effect(
-  "OP+44: A change press refused with recipe_validation_invalid reaches its caller with that code and is never replayed",
+  "OP118: A change press refused with recipe_validation_invalid reaches its caller with that code and is never replayed",
   refusedPress("recipe_validation_invalid"),
 );
 
 // witness: packages/client-runtime/src/data/operations/executors/hq.ts | ...(keepCode ? { code: cause.reason ?? cause.code } : {}) → ...(keepCode ? { code: cause.code } : {})
 it.effect(
-  "OP+45: A change press refused with recipe_validation_unavailable reaches its caller with that code and is never replayed",
+  "OP119: A change press refused with recipe_validation_unavailable reaches its caller with that code and is never replayed",
   refusedPress("recipe_validation_unavailable"),
 );
 
 // witness: packages/client-runtime/src/data/operations/executors/hq.ts | ...(keepCode ? { code: cause.reason ?? cause.code } : {}) → ...(keepCode ? { code: cause.code } : {})
 it.effect(
-  "OP+46: A change press refused with ask_not_needed reaches its caller with that code and is never replayed",
+  "OP120: A change press refused with ask_not_needed reaches its caller with that code and is never replayed",
   refusedPress("ask_not_needed"),
 );
 
 // witness: packages/client-runtime/src/data/operations/executors/hq.ts | ...(keepCode ? { code: cause.reason ?? cause.code } : {}) → ...(keepCode ? { code: cause.code } : {})
 it.effect(
-  "OP+47: A change press refused with recipient_cannot_merge reaches its caller with that code and is never replayed",
+  "OP121: A change press refused with recipient_cannot_merge reaches its caller with that code and is never replayed",
   refusedPress("recipient_cannot_merge"),
 );
 
 // witness: packages/client-runtime/src/data/operations/executors/hq.ts | if (core === null || !supportsHqCore(core)) → if (core === null)
 it.effect(
-  "OP+48: A protocol 1 Core receives no version press; breaks: a pinned Merge is sent to an incompatible endpoint",
+  "OP122: A protocol 1 Core receives no version press; breaks: a pinned Merge is sent to an incompatible endpoint",
   () =>
     Effect.gen(function* () {
       const store = makeAccountStore(AtomRegistry.make());
@@ -691,7 +691,7 @@ it.effect(
 
 // witness: packages/client-runtime/src/zerops/hq/client.ts | if (write && response.status >= 500 && response.status !== 503) { → if (write && response.status >= 500) {
 it.effect(
-  "OP+49: A 503 leaves a change press unsent and retryable under the same id; breaks: HQ's outage shows a completed press or a lost outcome",
+  "OP123: A 503 leaves a change press unsent and retryable under the same id; breaks: HQ's outage shows a completed press or a lost outcome",
   () =>
     Effect.gen(function* () {
       const store = makeAccountStore(AtomRegistry.make());

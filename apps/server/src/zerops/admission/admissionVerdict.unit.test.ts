@@ -213,7 +213,7 @@ it("TA9: Another Mate's message runs only on a login its owner signed in here: o
 });
 
 // witness: apps/server/src/zerops/admission/admissionVerdict.ts | target.kind === "opencode" && → target.kind === "opencode" && false &&
-it("TA+1: The author's conflict notice can start on the conversation's configured OpenCode instance; breaks: the Mate takes the Ask and waits for a sign-in OpenCode does not use", () => {
+it("TA14: The author's conflict notice can start on the conversation's configured OpenCode instance; breaks: the Mate takes the Ask and waits for a sign-in OpenCode does not use", () => {
   const change = {
     appId: "example-app",
     repo: "app",

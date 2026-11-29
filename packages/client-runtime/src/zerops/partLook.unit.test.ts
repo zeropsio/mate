@@ -110,7 +110,7 @@ it("ZV215: A change's Draft carries the state zcp last wrote for its copy, and a
 });
 
 // witness: packages/client-runtime/src/zerops/partLook.ts | partOf(result.part).result = result; → if (result.outcome !== "failed") partOf(result.part).result = result;
-it("ZV+10: A review shows the parts and steps HQ recorded for the Preview; breaks: the sheet shows a step the build never ran or hides the failed part.", () => {
+it("ZV241: A review shows the parts and steps HQ recorded for the Preview; breaks: the sheet shows a step the build never ran or hides the failed part.", () => {
   const build = {
     id: "rebuild-7",
     repo: "web",
@@ -147,7 +147,7 @@ it("ZV+10: A review shows the parts and steps HQ recorded for the Preview; break
 });
 
 // witness: packages/client-runtime/src/zerops/partLook.ts | preview.number === link.number && → preview.number !== link.number &&
-it("ZV+11: A Preview points to the recorded version of this change on its recorded part; breaks: the review opens another change's Preview or labels unaccepted work as a version.", () => {
+it("ZV242: A Preview points to the recorded version of this change on its recorded part; breaks: the review opens another change's Preview or labels unaccepted work as a version.", () => {
   expect(
     reviewPreviewOf({ appId: "app", repo: "web", number: 7 }, [
       L.previewBirth,

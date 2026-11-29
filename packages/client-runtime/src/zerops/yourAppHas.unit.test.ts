@@ -43,7 +43,7 @@ const history: HqChange = {
 };
 
 // witness: packages/client-runtime/src/zerops/yourAppHas.ts | candidate.number === preview.version → candidate.number !== preview.version
-it("ZV+12: Your app shows the Accepted version HQ reports on that Preview part, with details for that exact version when held; breaks: a partial deploy labels a part with a newer version it never ran.", () => {
+it("ZV243: Your app shows the Accepted version HQ reports on that Preview part, with details for that exact version when held; breaks: a partial deploy labels a part with a newer version it never ran.", () => {
   const input = {
     mateProjectId: change.mateProjectId,
     part: L.previewVersion.part,

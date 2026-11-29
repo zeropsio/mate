@@ -34,7 +34,7 @@ import {
   type ServerProviderSkill,
 } from "@t3tools/contracts";
 import { Atom } from "effect/reactivity";
-import { ChevronDownIcon, SendIcon } from "lucide-react";
+import { CheckIcon, ChevronDownIcon, SendIcon } from "lucide-react";
 import { createContext, type ReactNode, use, useCallback, useMemo, useState } from "react";
 
 import { mateActivityAtom } from "../../zerops/mateActivityAtoms";
@@ -46,6 +46,7 @@ import type { AwaitedMateAnswer, MessagesTimelineRow } from "../chat/MessagesTim
 import { TimelineRowCtx } from "../chat/timelineContext";
 import { DetailRow, spanOf } from "../chat/DetailRow";
 import { NoteMark } from "../chat/ConversationRows";
+import { LineMark } from "../chat/LineMark";
 import { FOLD_FADE_MASK, foldsLikeAMessage } from "../chat/messageFold";
 import { InlineButton } from "../ui/button";
 import { Text } from "../ui/text";
@@ -127,6 +128,19 @@ function NoticeMessageRow({
   );
   const title = useAtomValue(titleAtom);
   const [open, setOpen] = useState(false);
+  if (item.settled !== undefined)
+    return (
+      <SpeakerTurn
+        face={
+          <LineMark>
+            <CheckIcon className="text-muted-foreground" />
+          </LineMark>
+        }
+        name={mateMessageNoticeHeading(item.about, title, item.settled)}
+        quiet
+        surface="mate-message"
+      />
+    );
   const conflict = "conflict" in item.about ? item.about.conflict : undefined;
   const files = conflict?.paths.join(", ") ?? "";
   const meta =

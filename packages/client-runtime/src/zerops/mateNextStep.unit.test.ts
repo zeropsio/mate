@@ -22,7 +22,7 @@ const reader = {
 };
 
 // witness: packages/client-runtime/src/zerops/mateNextStep.ts | stopped: authorId == null ? "It was stopped." : `${authorSubject} stopped it.`, → stopped: "You stopped it.",
-it("ZV+18: A Draft names the person who can Accept it or who stopped it for each reader; breaks: a colleague is told they stopped the author's Draft", () => {
+it("ZV245: A Draft names the person who can Accept it or who stopped it for each reader; breaks: a colleague is told they stopped the author's Draft", () => {
   const cases = [
     [standingLiterals.ready, "dana", "ready", "Accept puts this version on the Preview."],
     [
@@ -51,7 +51,7 @@ it("ZV+18: A Draft names the person who can Accept it or who stopped it for each
 });
 
 // witness: packages/client-runtime/src/zerops/mateNextStep.ts | row.presses.length > 0 || (row.draft && row.phraseKey !== "unknown") → row.presses.length > 0
-it("ZV+1: A Draft keeps its title and standing for every reader HQ answers, with View and no presses for a colleague; breaks: a colleague loses the Draft or can accept it", () => {
+it("ZV227: A Draft keeps its title and standing for every reader HQ answers, with View and no presses for a colleague; breaks: a colleague loses the Draft or can accept it", () => {
   for (const change of navigationStandingLiterals) {
     if (change.standing?.draft == null) continue;
     const known = change.standing.draft.kind !== "unknown";
@@ -80,7 +80,7 @@ it("ZV+1: A Draft keeps its title and standing for every reader HQ answers, with
 });
 
 // witness: packages/client-runtime/src/zerops/mateNextStep.ts | change.repo !== RECIPE_REPO && standingRow(change)?.tone === "asks" → change.repo !== RECIPE_REPO && (standingRow(change)?.tone === "asks" || standingRow(change)?.draft === true)
-it("ZV+2: A colleague's Draft adds nothing to Waiting on you or the count behind the menu dot; breaks: the menu tells a colleague a Draft waits on them", () => {
+it("ZV228: A colleague's Draft adds nothing to Waiting on you or the count behind the menu dot; breaks: the menu tells a colleague a Draft waits on them", () => {
   const author = navigationStandingLiteral(1, "Colours", standingLiterals.ready);
   const colleague = { ...author, asks: false, may: [] };
   for (const [change, waiting] of [
@@ -97,7 +97,7 @@ it("ZV+2: A colleague's Draft adds nothing to Waiting on you or the count behind
 });
 
 // witness: packages/client-runtime/src/zerops/mateNextStep.ts | if (row === undefined || row.tone === "none" || row.phraseKey === null) return []; → if (row === undefined || row.phraseKey === null) return [];
-it("ZV+5: The composer shows HQ's visible standing for each change and clears the strip when HQ gives no standing; breaks: a working draft or last account's row stays on screen", () => {
+it("ZV233: The composer shows HQ's visible standing for each change and clears the strip when HQ gives no standing; breaks: a working draft or last account's row stays on screen", () => {
   for (const change of navigationStandingLiterals) {
     const hq = standingRow(change);
     const strip = mateStandingStrip(mateStandingRows([change], reader), reader.mateName);
@@ -118,7 +118,7 @@ it("ZV+5: The composer shows HQ's visible standing for each change and clears th
 });
 
 // witness: packages/client-runtime/src/zerops/mateNextStep.ts | reviewAll: asking.length > 1, → reviewAll: asking.length > 0,
-it("ZV+7: Theo's two drafts keep their own buttons and Review all appears only once both ask; breaks: one draft waiting for a stage produces Review all", () => {
+it("ZV235: Theo's two drafts keep their own buttons and Review all appears only once both ask; breaks: one draft waiting for a stage produces Review all", () => {
   const waiting = mateStandingStrip(
     mateStandingRows(composerStandingStates["S-theo"]!.changes, reader),
     reader.mateName,

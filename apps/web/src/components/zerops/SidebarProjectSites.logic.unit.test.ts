@@ -72,7 +72,7 @@ it("MN114: Sites keeps a pool workspace address only for a Draft HQ shows; break
 });
 
 // witness: apps/web/src/components/zerops/SidebarProjectSites.logic.ts | (service) => (!input.answering || service.url !== undefined) && unseen(service), → (service) => (!input.answering || (service.url !== undefined && service.draft !== true)) && unseen(service),
-it("MN+8: Both application Sites doors list and count the same Preview, open Draft and shared environment addresses; breaks: an open Draft's address is missing from All sites.", () => {
+it("MN189: Both application Sites doors list and count the same Preview, open Draft and shared environment addresses; breaks: an open Draft's address is missing from All sites.", () => {
   const markup = renderToStaticMarkup(stateElement(sites, "all-sites-with-drafts"));
   const rows = [
     ...markup.matchAll(
@@ -117,7 +117,7 @@ it("MN135: Of a Mate's part, Sites takes its stage for Your app and never its de
 });
 
 // witness: apps/web/src/components/zerops/SidebarProjectSites.logic.ts | part: stage.service → part: part.devService
-it("MN+7: Sites shows the HQ version of each Preview on its own stage only; breaks: a stage's version is lost when its workspace and stage have different names.", () => {
+it("MN185: Sites shows the HQ version of each Preview on its own stage only; breaks: a stage's version is lost when its workspace and stage have different names.", () => {
   const sites = mateLinks({
     projectId: "mate",
     name: "Mate",

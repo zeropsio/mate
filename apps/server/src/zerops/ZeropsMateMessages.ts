@@ -20,6 +20,9 @@
  *   it as the sender's row or a notice, never as the person's. A run on takes nothing of it:
  *   the engine queues the message behind it, so it starts the next run and every driver gets it as
  *   a turn of its own, whether or not it queues words behind a turn itself.
+ * - **Settled:** a conflict notice reads its Accepted version's current standing from HQ before
+ *   delivery. If it no longer applies, the same delivery receipt records a closed item with no
+ *   run. If HQ cannot say, the taken message waits for standing.
  * - **Admitted for the owner:** the run is for the principal `mate`, with the owner HQ named when
  *   the Mate took the message. `ZeropsTurnAdmission.admitRun` admits that owner's personal login
  *   and admits the conversation's OpenCode instance for a conflict notice kept on the author's
@@ -60,6 +63,7 @@ import {
   type MateMessageEnd,
   type MateMessageFrom,
   type MateMessageNotAdmittedReason,
+  type MateSettledConflictNoticeItem,
   agentIdForDriverKind,
   agentIdForProviderInstance,
   type Principal,
@@ -70,7 +74,7 @@ import {
   mateMessageNamesOf,
   mateMessageSenderName,
 } from "@t3tools/contracts";
-import type { KeyLinkUp } from "@t3tools/shared/mateLink";
+import type { KeyLinkUp, LinkedMate } from "@t3tools/shared/mateLink";
 import { leaseMayBeOf } from "@t3tools/shared/hqChanges";
 import { classifyZeropsAgentAuth } from "@t3tools/shared/zeropsAgentAuth";
 import {
@@ -100,6 +104,7 @@ import {
   checkNoticeVerdict,
   type NoticeLogin,
 } from "./admission/checkNotice.ts";
+import { conflictNoticeDelivery, makeConflictNoticeRead } from "./admission/conflictNotice.ts";
 import { engineShellOf } from "./engineOverview.ts";
 import { ZeropsAgentAuth } from "./ZeropsAgentAuth.ts";
 import { ZeropsAgentLogin } from "./ZeropsAgentLogin.ts";
@@ -122,6 +127,8 @@ export interface MessageLink {
   readonly receive: (message: MateMessage) => Effect.Effect<void>;
   /** HQ's `message-ack`: the end it recorded is told no more. */
   readonly ack: (id: string) => Effect.Effect<void>;
+  /** A new HQ state can resolve a taken conflict notice that was waiting for standing. */
+  readonly standingChanged: Effect.Effect<void>;
   /** Once the link applied HQ's `signers`: every end HQ has not acknowledged, then each new one. */
   readonly run: Effect.Effect<never>;
 }
@@ -130,7 +137,10 @@ export class ZeropsMateMessages extends Context.Service<
   ZeropsMateMessages,
   {
     /** A link's side, telling HQ through `send`. */
-    readonly open: (send: (frame: MessageUp) => Effect.Effect<void>) => Effect.Effect<MessageLink>;
+    readonly open: (
+      send: (frame: MessageUp) => Effect.Effect<void>,
+      state: Effect.Effect<Option.Option<LinkedMate>>,
+    ) => Effect.Effect<MessageLink>;
   }
 >()("t3/zerops/ZeropsMateMessages") {}
 
@@ -235,6 +245,8 @@ export const make = Effect.gen(function* () {
   const { cwd } = yield* ServerConfig.ServerConfig;
   const standUp = yield* ZeropsStandUpReceipt;
   const crypto = yield* SecureRandom.SecureRandom;
+  const readConflictStanding = yield* makeConflictNoticeRead;
+  let linkedMate = Effect.succeed(Option.none<LinkedMate>());
   // Each end as it is kept, for every link that tells them.
   const ends = yield* PubSub.unbounded<EndedUp>();
   // Something a message may hang on moved: a burst is looked at once, by one fiber.
@@ -243,13 +255,14 @@ export const make = Effect.gen(function* () {
   // waiting message's admission reads did (its owner, a login, a signer). The first look reads all.
   const moved = new Set<string>();
   let admissionMoved = true;
+  let conflictStandingMoved = false;
   let everything = true;
   // The conversation a person's message goes to, as the last look found it.
   let mainSeen: string | undefined;
   // Each message whose end waits on its run's background work: looked at again at its deadline.
   const deadlines = yield* FiberMap.make<string>();
   // What each waiting message's wait was logged as: each wait said once.
-  const waitSaid = new Map<string, "sign-in" | "stand-up" | "provider">();
+  const waitSaid = new Map<string, "sign-in" | "stand-up" | "provider" | "standing">();
   // A selected login's provider snapshot can arrive after its sign-in is admitted.
   const providerWait = new Map<string, string>();
 
@@ -560,7 +573,11 @@ export const make = Effect.gen(function* () {
   );
 
   /** Logs a message's wait once for what it waits on. */
-  const sayWait = (id: string, on: "sign-in" | "stand-up" | "provider", reason: string) =>
+  const sayWait = (
+    id: string,
+    on: "sign-in" | "stand-up" | "provider" | "standing",
+    reason: string,
+  ) =>
     waitSaid.get(id) === on
       ? Effect.void
       : Effect.andThen(
@@ -570,12 +587,14 @@ export const make = Effect.gen(function* () {
               ? "zerops mate messages: a message waits for its owner's sign-in"
               : on === "stand-up"
                 ? "zerops mate messages: a message waits for the stand-up"
-                : "zerops mate messages: a message waits for its provider snapshot",
+                : on === "provider"
+                  ? "zerops mate messages: a message waits for its provider snapshot"
+                  : "zerops mate messages: a conflict notice waits for HQ standing",
             { reason },
           ),
         );
 
-  /** A message not in the engine yet: put there once its owner's login may run it. */
+  /** Admit a message or record that its conflict has already settled. */
   const start = (
     id: string,
     entry: MessageEntry,
@@ -590,9 +609,24 @@ export const make = Effect.gen(function* () {
       const found = yield* placeOf(id, entry, message);
       if (found === undefined) return;
       const { view, askedFrom } = found;
+      let settledConflict: MateSettledConflictNoticeItem | undefined;
+      if (message.kind === "notice" && "conflict" in message.about) {
+        const standing = Option.isSome(yield* linkedMate)
+          ? yield* readConflictStanding(message.about)
+          : undefined;
+        const verdict = conflictNoticeDelivery(
+          id,
+          message.about,
+          standing,
+          Option.getOrUndefined(yield* linkedMate),
+        );
+        if (verdict === "wait") return yield* sayWait(id, "standing", "HQ has no current standing");
+        if (verdict !== "run") settledConflict = verdict;
+      }
       // Taken back while background work lived in the session: sent again once it ended, or once
       // the conversation runs on another session.
       if (
+        settledConflict === undefined &&
         found.place !== undefined &&
         entry.held?.reason === "background-work" &&
         found.view.background !== null &&
@@ -629,7 +663,7 @@ export const make = Effect.gen(function* () {
       }
       // A conversation with no agent, or none at all: given its owner's first.
       let given: ConversationAgent | undefined;
-      if (view?.agent == null) {
+      if (settledConflict === undefined && view?.agent == null) {
         const candidates = noticeCandidates ?? (yield* messageLogins(ownerUserId, admitted));
         if (candidates === undefined) return;
         const mayRun = candidates
@@ -646,10 +680,14 @@ export const make = Effect.gen(function* () {
           return yield* sayWait(id, "provider", "the admitted login's snapshot has not arrived");
         given = chosen.agent;
       }
-      const instanceId = given?.instanceId ?? view?.agent?.instanceId;
-      if (instanceId === undefined) return;
-      const refused = yield* admitted(instanceId);
-      if (refused !== undefined) return yield* sayWait(id, "sign-in", refused.message);
+      if (settledConflict === undefined) {
+        const instanceId = given?.instanceId ?? view?.agent?.instanceId;
+        if (instanceId === undefined) return;
+        const refused = yield* admitted(instanceId);
+        if (refused !== undefined) return yield* sayWait(id, "sign-in", refused.message);
+      } else if (found.place === undefined && !(yield* standUp.settled)) {
+        return yield* sayWait(id, "stand-up", "the stand-up may open the conversation yet");
+      }
       // Its conversation is kept before the engine is touched: a restart never sends it to a
       // second one, nor opens a second one. One it opens is chosen once.
       const place = found.place ?? entry.opens ?? (yield* crypto.uuidV4());
@@ -663,12 +701,14 @@ export const make = Effect.gen(function* () {
       if (given !== undefined && !(yield* engine.assignAgent(conversationId, given))) return;
       const result = yield* engine.deliver(
         conversationId,
-        {
-          _tag: "Send",
-          text: wordsOf(message),
-          told: toldOf(message),
-          mateMessage: mateMessageItemOf(message),
-        },
+        settledConflict === undefined
+          ? {
+              _tag: "Send",
+              text: wordsOf(message),
+              told: toldOf(message),
+              mateMessage: mateMessageItemOf(message),
+            }
+          : { _tag: "RecordSettledConflictNotice", item: settledConflict },
         CommandId.make(
           entry.attempt === undefined
             ? `mate-message:${id}`
@@ -696,6 +736,8 @@ export const make = Effect.gen(function* () {
         return;
       }
       waitSaid.delete(id);
+      // A replay after the engine wrote the receipt keeps its result, even if HQ moved since.
+      if (result.runId === undefined) return yield* settle(id, "declined");
       yield* keep(id, ({ held: _held, ...kept }) => ({ ...kept, conversationId: place }));
       // An answer placed elsewhere than the conversation that asked: that one waits on it no more.
       if (askedFrom !== undefined && askedFrom !== place && message.inReplyTo !== undefined)
@@ -850,9 +892,11 @@ export const make = Effect.gen(function* () {
   const look = Effect.gen(function* () {
     const all = everything;
     const admissionDue = admissionMoved || all;
+    const conflictStandingDue = conflictStandingMoved;
     const conversations = new Set(moved);
     everything = false;
     admissionMoved = false;
+    conflictStandingMoved = false;
     moved.clear();
     const open = (yield* ledger.entries).filter(([, entry]) => entry.end === undefined);
     if (open.length === 0) return;
@@ -893,7 +937,9 @@ export const make = Effect.gen(function* () {
         if (now !== undefined && now !== ownerUserId) return settle(id, "declined");
         const place = entry.target ?? (message.kind === "notice" ? undefined : mainSeen);
         const placeMoved = place === undefined ? conversations.size > 0 : conversations.has(place);
-        return admissionDue || placeMoved
+        const conflictMoved =
+          conflictStandingDue && message.kind === "notice" && "conflict" in message.about;
+        return admissionDue || placeMoved || conflictMoved
           ? start(id, entry, message, ownerUserId, admit)
           : Effect.void;
       },
@@ -1027,22 +1073,28 @@ export const make = Effect.gen(function* () {
   yield* Queue.offer(wake, undefined);
   yield* Effect.forkScoped(Effect.forever(Effect.andThen(Queue.take(wake), look)));
 
-  const open: ZeropsMateMessages["Service"]["open"] = (send) =>
-    Effect.succeed({
-      receive: (message) => receive(message, send),
-      ack,
-      // Following the ends first, so one kept between the first read and them is told.
-      run: Effect.scoped(
-        Effect.gen(function* () {
-          const told = yield* PubSub.subscribe(ends);
-          const unheard = (yield* ledger.entries).flatMap(([id, entry]) => {
-            const up = entry.acked === true ? undefined : endedUp(id, entry);
-            return up === undefined ? [] : [up];
-          });
-          yield* Effect.forEach(unheard, send, { discard: true });
-          return yield* Effect.forever(Effect.flatMap(PubSub.take(told), send));
-        }),
-      ),
+  const open: ZeropsMateMessages["Service"]["open"] = (send, state) =>
+    Effect.sync(() => {
+      linkedMate = state;
+      return {
+        receive: (message) => receive(message, send),
+        ack,
+        standingChanged: Effect.sync(() => {
+          conflictStandingMoved = true;
+        }).pipe(Effect.andThen(Queue.offer(wake, undefined)), Effect.asVoid),
+        // Following the ends first, so one kept between the first read and them is told.
+        run: Effect.scoped(
+          Effect.gen(function* () {
+            const told = yield* PubSub.subscribe(ends);
+            const unheard = (yield* ledger.entries).flatMap(([id, entry]) => {
+              const up = entry.acked === true ? undefined : endedUp(id, entry);
+              return up === undefined ? [] : [up];
+            });
+            yield* Effect.forEach(unheard, send, { discard: true });
+            return yield* Effect.forever(Effect.flatMap(PubSub.take(told), send));
+          }),
+        ),
+      };
     });
 
   return ZeropsMateMessages.of({ open });

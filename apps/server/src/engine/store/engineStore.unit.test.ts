@@ -490,7 +490,7 @@ it.effect(
 
 // witness: apps/server/src/engine/domain/decide.send.ts | command.mateMessage === undefined ? {} : { mateMessage: command.mateMessage } → command.mateMessage?.kind === "notice" || command.mateMessage === undefined ? {} : { mateMessage: command.mateMessage }
 it.effect(
-  "ES+1: A conflict notice opens one visible notice item and one repair turn after the active turn ends, even when HQ repeats it; breaks: the author waits on a Mate that was never told",
+  "ES11: A conflict notice opens one visible notice item and one repair turn after the active turn ends, even when HQ repeats it; breaks: the author waits on a Mate that was never told",
   () =>
     Effect.gen(function* () {
       const conflict = { version: 1, paths: ["index.ts"] };
