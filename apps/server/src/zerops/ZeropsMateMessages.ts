@@ -21,9 +21,9 @@
  *   the engine queues the message behind it, so it starts the next run and every driver gets it as
  *   a turn of its own, whether or not it queues words behind a turn itself.
  * - **Admitted for the owner:** the run is for the principal `mate`, with the owner HQ named when
- *   the Mate took the message; it spends the conversation's agent login only where that login's
- *   recorded signer is that owner (`ZeropsTurnAdmission.admitRun`): never a project token, never an
- *   agent nobody signs in to. Until it is, a peer message waits, said once in the log, asked again
+ *   the Mate took the message. `ZeropsTurnAdmission.admitRun` admits that owner's personal login
+ *   and admits the conversation's OpenCode instance for a conflict notice kept on the author's
+ *   press. Until admission, a peer message waits, said once in the log, asked again
  *   only once a login, its signer, the owner, its conversation or the stand-up's wait moved. Where
  *   admission refused the run it opened before any run of it reached the agent (a sign-in that
  *   moved between, the door unable to say in time), it waits again; a continuation of work already
@@ -496,7 +496,7 @@ export const make = Effect.gen(function* () {
   /** Reads each possible owner login through the same admission that starts its run. */
   const messageLogins = (
     ownerUserId: string,
-    admitted: (instanceId: string, ownerUserId: string) => Effect.Effect<TurnRefused | undefined>,
+    admitted: (instanceId: string) => Effect.Effect<TurnRefused | undefined>,
   ) =>
     Effect.gen(function* () {
       const snapshot = yield* agentAuth.latest;
@@ -522,9 +522,7 @@ export const make = Effect.gen(function* () {
             (attempt.startedBy === undefined || attempt.startedBy === ownerUserId) &&
             !["succeeded", "failed", "cancelled"].includes(attempt.phase);
           const refusal =
-            row.state === "authorized" && !signingIn
-              ? yield* admitted(row.id, ownerUserId)
-              : undefined;
+            row.state === "authorized" && !signingIn ? yield* admitted(row.id) : undefined;
           const status = checkNoticeLogin({
             state: row.state,
             signingIn,
@@ -583,7 +581,7 @@ export const make = Effect.gen(function* () {
     entry: MessageEntry,
     message: MateMessage,
     ownerUserId: string,
-    admitted: (instanceId: string, ownerUserId: string) => Effect.Effect<TurnRefused | undefined>,
+    admitted: (instanceId: string) => Effect.Effect<TurnRefused | undefined>,
   ) =>
     Effect.gen(function* () {
       providerWait.delete(id);
@@ -650,7 +648,7 @@ export const make = Effect.gen(function* () {
       }
       const instanceId = given?.instanceId ?? view?.agent?.instanceId;
       if (instanceId === undefined) return;
-      const refused = yield* admitted(instanceId, ownerUserId);
+      const refused = yield* admitted(instanceId);
       if (refused !== undefined) return yield* sayWait(id, "sign-in", refused.message);
       // Its conversation is kept before the engine is touched: a restart never sends it to a
       // second one, nor opens a second one. One it opens is chosen once.
@@ -715,7 +713,7 @@ export const make = Effect.gen(function* () {
     entry: MessageEntry,
     conversation: string,
     ownerUserId: string,
-    admitted: (instanceId: string, ownerUserId: string) => Effect.Effect<TurnRefused | undefined>,
+    admitted: (instanceId: string) => Effect.Effect<TurnRefused | undefined>,
   ) =>
     Effect.gen(function* () {
       const conversationId = ConversationId.make(conversation);
@@ -846,7 +844,7 @@ export const make = Effect.gen(function* () {
   /**
    * The messages not ended yet, each looked at only where something it hangs on moved: a waiting
    * one's admission is asked again only once a login, a signer, its owner or its conversation
-   * moved, and once per login and owner in a look; a sent one's run only once its conversation's
+   * moved, and once per login for the message in a look; a sent one's run only once its conversation's
    * record moved. Nothing is read while no message is open.
    */
   const look = Effect.gen(function* () {
@@ -861,13 +859,13 @@ export const make = Effect.gen(function* () {
     const automated = yield* automation.automated;
     const now = yield* owner.owner;
     const answers = new Map<string, TurnRefused | undefined>();
-    const admitted = (instanceId: string, ownerUserId: string) => {
-      const key = `${instanceId}\n${ownerUserId}`;
+    const admitted = (instanceId: string, messageId: string, ownerUserId: string) => {
+      const key = `${instanceId}\n${messageId}`;
       if (answers.has(key)) return Effect.succeed(answers.get(key));
       return admission
         .admitRun({
           instanceId,
-          principal: { kind: "mate", messageId: "", ownerUserId: ZeropsUserId.make(ownerUserId) },
+          principal: { kind: "mate", messageId, ownerUserId: ZeropsUserId.make(ownerUserId) },
         })
         .pipe(
           Effect.as(undefined),
@@ -884,18 +882,19 @@ export const make = Effect.gen(function* () {
         const ownerUserId = entry.ownerUserId;
         if (automated || message === undefined || ownerUserId === undefined)
           return settle(id, "declined");
+        const admit = (instanceId: string) => admitted(instanceId, id, ownerUserId);
         if (entry.conversationId !== undefined)
           return all ||
             conversations.has(entry.conversationId) ||
             (message.kind === "notice" && admissionDue)
-            ? follow(id, entry, entry.conversationId, ownerUserId, admitted)
+            ? follow(id, entry, entry.conversationId, ownerUserId, admit)
             : Effect.void;
         // HQ names another owner while it waits: not theirs to run.
         if (now !== undefined && now !== ownerUserId) return settle(id, "declined");
         const place = entry.target ?? (message.kind === "notice" ? undefined : mainSeen);
         const placeMoved = place === undefined ? conversations.size > 0 : conversations.has(place);
         return admissionDue || placeMoved
-          ? start(id, entry, message, ownerUserId, admitted)
+          ? start(id, entry, message, ownerUserId, admit)
           : Effect.void;
       },
       { discard: true },

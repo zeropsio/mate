@@ -123,6 +123,7 @@ const ZeropsTurnAdmissionLive = ZeropsTurnAdmissionModule.layer.pipe(
   Layer.provide(ZeropsLoginsLive),
   Layer.provide(ZeropsProjectSignersModule.layer),
   Layer.provide(ZeropsSignerStandingModule.layer),
+  Layer.provide(ZeropsMateMessageLedgerModule.layer),
   Layer.provide(providerInstancesLayer),
 );
 
