@@ -120,8 +120,7 @@ import {
   sidebarAccountDestinationIcon,
 } from "./sidebar/SidebarChrome";
 import { newMateView, useAddAutomatedMates, useAddMate } from "../zerops/newMate";
-import { useAddMateOffer } from "../zerops/useHqOffers";
-import { useAddMateDoor } from "../zerops/addMateDoor";
+import { useNewProjectDoor } from "../zerops/addMateDoor";
 import { useOpenPutLive } from "../zerops/putLive";
 import { applicationOperationsAtom } from "../zerops/useEnvironmentOperation";
 import { releaseOffered } from "~/zerops/waiting.logic";
@@ -719,9 +718,9 @@ export default function Sidebar() {
   // Every *New project* in the menu — its header's button, its pinned row, its empty state — asks
   // for the New project page beside the menu (`ZeropsNewProjectHost`).
   const askNewProject = useAskNewProject();
-  // What the viewer's role makes here (`roleOffers`): a role that may not create projects is
-  // offered neither New project nor a Chief, which would be a project of their own.
+  // What the viewer's role can start here, and what the top row explains when it cannot.
   const roleOffered = useRoleOffers();
+  const newProjectDoor = useNewProjectDoor();
   const openNewZeropsProject = useCallback(() => {
     if (isMobile) {
       setOpenMobile(false);
@@ -771,17 +770,7 @@ export default function Sidebar() {
     [isMobile, router, setOpenMobile],
   );
 
-  // Keep the disabled + only where it already explained that no project takes a Mate.
   const zeropsMenuProjects = useMenuProjects();
-  const addMateOffer = useAddMateOffer();
-  const addMateDoor = useAddMateDoor();
-  const zeropsAddMateWhy = zeropsMenuProjects.some(
-    (project) => addMateOffer(project.id).kind === "allowed",
-  )
-    ? undefined
-    : zeropsMenuProjects
-        .map((project) => addMateDoor(project.id))
-        .find((door) => door.kind === "off")?.why;
   const addAutomatedMates = useAddAutomatedMates();
   const onZeropsNewAutomatedMates = useCallback(
     (groupId: string) => {
@@ -1768,8 +1757,8 @@ export default function Sidebar() {
   );
   const zeropsCreate = zeropsSignedIn ? (
     <SidebarCreateButton
-      onNewProject={roleOffered.newProject ? openNewZeropsProject : undefined}
-      why={zeropsAddMateWhy}
+      onNewProject={newProjectDoor.kind === "offered" ? openNewZeropsProject : undefined}
+      why={newProjectDoor.kind === "off" ? newProjectDoor.why : undefined}
     />
   ) : null;
   // The closed menu on a desktop; the open one stays drawn under it (`SidebarStage`).

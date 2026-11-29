@@ -19,6 +19,7 @@ const UNKNOWN = Atom.make({
   reachesEveryProject: false,
   manageOrganization: false,
   editFinances: false,
+  reach: "none" as const,
   projectAccessKnown: false,
   read: false,
   operate: false,
@@ -53,7 +54,7 @@ export function usePlatformCapabilities(environmentId: EnvironmentId | null) {
 
 /**
  * What the organization's surfaces offer by the viewer's role (`roleOffers`): New project and a
- * Chief of their own, each hidden once the role is known to forbid it.
+ * Chief of their own, each available while the role may start it.
  */
 export function useRoleOffers() {
   const capabilities = usePlatformCapabilities(null);

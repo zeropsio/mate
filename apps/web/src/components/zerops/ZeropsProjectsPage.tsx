@@ -2,7 +2,7 @@ import { ownerAtAdd } from "@t3tools/client-runtime/zerops/projectAccess";
 import { shownHqListNavigationAtom } from "@t3tools/client-runtime/data";
 import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
 import { useAddMateOffer } from "../../zerops/useHqOffers";
-import { useAddMateDoor } from "../../zerops/addMateDoor";
+import { useAddMateDoor, useNewProjectDoor, type AddMateDoor } from "../../zerops/addMateDoor";
 import { useCodeStandings } from "../../zerops/useCodeStandings";
 import { codeStandingLine } from "@t3tools/client-runtime/zerops";
 import { useNewMateGate } from "../../zerops/useNewMateGates";
@@ -45,6 +45,7 @@ import { PlayIcon, PlusIcon } from "lucide-react";
 import { Button } from "../ui/button";
 import { PageHeader } from "../ui/page-header";
 import { Spinner } from "../ui/spinner";
+import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import {
   menuMateVisibilities,
   shownHqPersonFactsAtom,
@@ -545,26 +546,41 @@ function SignedOutNotice({ message }: { readonly message: string }) {
  * (`projectsFreshnessNotice`), and New project on its end. The list keeps itself current.
  */
 export function ZeropsProjectsHeader({
-  newProject = true,
+  newProject = { kind: "offered" },
   notice = null,
   onRetry,
 }: {
-  /** New project, where the viewer's role creates projects (`roleOffers`). */
-  readonly newProject?: boolean;
+  readonly newProject?: AddMateDoor;
   readonly notice?: ProjectsListingNotice | null;
   readonly onRetry?: (() => void) | undefined;
 }) {
   const inBar = useInPhoneBar();
+  const why = newProject.kind === "off" ? newProject.why : undefined;
+  const action =
+    newProject.kind === "none" ? undefined : (
+      <Button
+        aria-disabled={why !== undefined || undefined}
+        aria-label={why === undefined ? undefined : `New project: ${why}`}
+        onClick={why === undefined ? askNewProject : undefined}
+        size="sm"
+        variant="secondary"
+      >
+        <PlusIcon />
+        New project
+      </Button>
+    );
   return (
     <InPhoneBar>
       <PageHeader
         actions={
-          newProject ? (
-            <Button onClick={askNewProject} size="sm" variant="secondary">
-              <PlusIcon />
-              New project
-            </Button>
-          ) : undefined
+          why === undefined ? (
+            action
+          ) : (
+            <Tooltip>
+              <TooltipTrigger closeOnClick={false} render={action} />
+              <TooltipPopup side="bottom">{why}</TooltipPopup>
+            </Tooltip>
+          )
         }
         // Its line stands on the menu's logo row, centre to centre, not a bar's height below it;
         // on a phone it is the bar's line, beside the menu's button.
@@ -960,9 +976,7 @@ export function ZeropsProjectsContent({
   // Whose a Mate this person may see and not open is, as HQ names its owner: no member list read.
   const projectPeople = useAtomValue(shownHqProjectPeopleAtom);
 
-  // What the viewer's role makes here.
-  const capabilities = usePlatformCapabilities(null);
-  const roleOffered = roleOffers(capabilities);
+  const newProjectDoor = useNewProjectDoor();
 
   /** The row whose connect failed: its line carries the failure and the retry. */
   const connectFailedOn = (candidate: ZeropsCandidate): boolean =>
@@ -1430,9 +1444,8 @@ export function ZeropsProjectsContent({
   // the person a Mate here, or the project's setup files not ready for another.
   const addMateGate = useNewMateGate();
   const addMateDoor = useAddMateDoor();
-  const addMateWhy = (groupId: string): string | null => {
-    // Refused to a person who works with a Mate here: whom to ask (`addMateDoor`).
-    const door = addMateDoor(groupId);
+  const addMateWhy = (groupId: string, door = addMateDoor(groupId)): string | null => {
+    // Refused to a person who works here: whom to ask (`addMateDoor`).
     if (door.kind === "off") return door.why;
     const entry = groupTree.groups.find((candidate) => candidate.group.groupId === groupId);
     if (entry === undefined) return null;
@@ -2409,7 +2422,7 @@ export function ZeropsProjectsContent({
         <OverviewFilters
           mine={flowGroups.filter((entry) => filterFacts.mine.has(entry.group.groupId)).length}
           onShow={onShow}
-          ownsMates={roleOffered.newProject}
+          ownsMates={newProjectDoor.kind === "offered"}
           show={search.show}
           // The things that wait on the viewer, the menu's badge's number at the same moment.
           waiting={waiting.items.length}
@@ -2534,16 +2547,19 @@ export function ZeropsProjectsContent({
         // As the project's own page offers it: always there, standing off with why where HQ says
         // one — never coming and going with what the platform says of its Mates.
         // A person who only reads is offered none (`addMateDoor`): not theirs to want.
-        addMate={({ group }) =>
-          addMateDoor(group.groupId).kind === "none"
-            ? undefined
-            : {
-                onAdd: () => {
-                  requestEnvironment(group.groupId, "dev");
-                },
-                why: creationRunning ? PUT_LIVE_AFTER_CREATION : addMateWhy(group.groupId),
-              }
-        }
+        addMate={({ group }) => {
+          const door = addMateDoor(group.groupId);
+          if (door.kind === "none") return undefined;
+          return {
+            onAdd: () => {
+              requestEnvironment(group.groupId, "dev");
+            },
+            why:
+              creationRunning && door.kind !== "off"
+                ? PUT_LIVE_AFTER_CREATION
+                : addMateWhy(group.groupId, door),
+          };
+        }}
         // A broken production waits on the viewer: their own Mate in the project is asked to fix
         // it, as the menu's production chip asks; with none of theirs there, its page says why.
         placeFix={(entry) => {
@@ -2810,7 +2826,7 @@ export function ZeropsProjectsContent({
       {/* A project's own page heads itself (`ProjectPageBody`). */}
       {painted && project === undefined ? (
         <ZeropsProjectsHeader
-          newProject={roleOffered.newProject}
+          newProject={newProjectDoor}
           notice={projectsFreshnessNotice(listing, nowMs)}
           onRetry={refreshCandidates}
         />

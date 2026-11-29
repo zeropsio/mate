@@ -1,4 +1,4 @@
-next: MN177
+next: MN179
 
 - MN170 — The inventory and a render of its projects read the account's listing synchronously; breaks: a Kit state has no projects without mounting the product.
 - MN171 — Without a selected organization, the account inventory is null and a screen that requires it throws; breaks: a signed-out screen can read another organization's inventory.
@@ -49,7 +49,6 @@ next: MN177
 - MN40 — A Mate's deletion takes its coming page while it runs, waits or failed, offering Continue only to the maker it waits for and Delete again after a failure only to a person HQ offers the record; breaks: the page of a Mate being deleted connects and hands over into a project that is going, or offers a press HQ refuses
 - MN42 — A Mate's row offers Set up Mate exactly where HQ offers it, whatever its container reads; breaks: a deleted setup's project with a zcp still coming up has no way on, or the verb is drawn where HQ would refuse it
 - MN43 — A project held plain draws Set up Mate on its card only where HQ offers it on that project of that application; breaks: its card holds only an Add that makes a second project beside it
-- MN44 — The Add a Mate door is not drawn while Set up Mate stands in for it, and otherwise reads HQ's add_mate; breaks: Add makes a second project beside the one to set up, or a permitted Add disappears
 - MN45 — A waiting rename, deletion or setup draws End only where HQ offers this reader its end, and that End ends this operation of this application; breaks: an application whose maker left stays held with no way out, or a reader HQ refuses is shown an End
 - MN72 — A waiting restart, move, deletion or approved effect on a project draws End only where HQ offers this reader its end, beside their Continue at an unknown outcome, and that End ends this operation of this project; breaks: a write no read can find holds its Mate for good, or a reader HQ refuses is shown an End
 - MN46 — A Mate's card whose line holds a verb is no press of its own, and any other card opens its Mate; breaks: Set up Mate on a card opens the Mate's page and its confirmation never appears
@@ -164,3 +163,5 @@ next: MN177
 - MN169 — A Mate's row read off the thread its page follows names a task's brief the same way, by its title after the Board's mark and nobody's name, and another Mate's message by that Mate alone; breaks: on the conversation's own page the row reads "You: <task>"
 - MN175 — Git's overview uses the tab and filter from its address and says when they leave no rows; breaks: opening Kept code from a saved address shows All projects, or a filter hides every row silently
 - MN176 — An invalid Git tab clears the search like the other invalid Git fields, and repository search stays separate from the overview filter; breaks: an invalid tab leaves Git filtered, or a repository search becomes an overview filter
+- MN177 — Add a Mate follows the offer and yields to Set up Mate, with a reason for a refused person who works on projects; breaks: a worker is told nothing, a reader sees a refused press, or Add duplicates Set up Mate
+- MN178 — New project explains a creation refusal to a person who works on projects and leaves readers without a press; breaks: the plus disappears for a worker, or a refused person can open New project

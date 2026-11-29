@@ -99,10 +99,18 @@ import { VAULT_FIXTURE, vaultFixtureImpact } from "~/components/zerops/vault/vau
 import type { WaitingItem } from "~/zerops/waiting.logic";
 import { overviewOrder } from "~/components/zerops/projects/projectsView.logic";
 import { Button } from "~/components/ui/button";
+import { TooltipProvider } from "~/components/ui/tooltip";
+import {
+  SidebarChromeHeader,
+  SidebarCreateButton,
+  SidebarOverviewLink,
+} from "~/components/sidebar/SidebarChrome";
 import type { SharedBirth } from "@t3tools/client-runtime/data";
+import { ASK_TO_ADD_MATES, ASK_TO_CREATE_PROJECTS } from "~/zerops/addMateDoor";
 import { sharedBirthPresentation } from "~/zerops/sharedBirths";
 
 const params = new URLSearchParams(location.search);
+const WORKS_CANNOT_CREATE = params.get("state") === "works-cannot-create";
 const MENU_WIDTH = 435;
 const NOW = Date.now();
 const ago = (minutes: number) => new Date(NOW - minutes * 60_000).toISOString();
@@ -1365,6 +1373,9 @@ function harnessVault(place: PlaceVault) {
 function HarnessPage() {
   const placeVault = usePlaceVaultDrawer("harness", harnessVault);
   const { project: PAGE, place } = useHarnessPage();
+  const projects = WORKS_CANNOT_CREATE
+    ? PROJECTS.filter(({ entry }) => entry.group.groupId === "tea")
+    : PROJECTS;
   const busy = FIRST_PAGE === "line-mine" ? byId.get("line-busy")?.entry : undefined;
   if (busy !== undefined)
     return (
@@ -1377,13 +1388,30 @@ function HarnessPage() {
       </div>
     );
   return (
-    <div className="flex h-dvh bg-background text-foreground">
+    <div
+      className="flex h-dvh bg-background text-foreground"
+      data-kit-state={WORKS_CANNOT_CREATE ? "overview/works-cannot-create" : undefined}
+    >
       <aside
         className="shrink-0 border-e border-border bg-sidebar max-md:hidden"
         style={{ width: MENU_WIDTH }}
       >
         {/* The menu's top. */}
-        <SidebarChiefRow current={false} onOpen={() => {}} />
+        {WORKS_CANNOT_CREATE ? (
+          <TooltipProvider delay={0}>
+            <SidebarChromeHeader
+              actions={
+                <span className="inline-flex">
+                  <SidebarCreateButton why={ASK_TO_CREATE_PROJECTS} />
+                </span>
+              }
+              brand={<SidebarOverviewLink current />}
+              isElectron={false}
+            />
+          </TooltipProvider>
+        ) : (
+          <SidebarChiefRow current={false} onOpen={() => {}} />
+        )}
       </aside>
       {/* The page's content region, as the app's frame marks it (`SidebarInset`). */}
       <main className="min-w-0 flex-1 overflow-y-auto bg-background" data-slot="sidebar-inset">
@@ -1391,14 +1419,22 @@ function HarnessPage() {
           {PAGE !== null && place !== null ? (
             <HarnessPlacePage groupId={PAGE} projectId={place} />
           ) : null}
-          {PAGE === null ? <ZeropsProjectsHeader /> : null}
+          {PAGE === null ? (
+            <ZeropsProjectsHeader
+              newProject={
+                WORKS_CANNOT_CREATE
+                  ? { kind: "off", why: ASK_TO_CREATE_PROJECTS }
+                  : { kind: "offered" }
+              }
+            />
+          ) : null}
           {/* The overview's body, as the app's stands it under its head (`ZeropsProjectsContent`). */}
           <div className="space-y-6">
             {PAGE === null ? (
               <OverviewFilters
-                mine={PROJECTS.filter(({ entry }) => [...entry.mates.values()].some(mineOf)).length}
+                mine={projects.filter(({ entry }) => [...entry.mates.values()].some(mineOf)).length}
                 onShow={() => {}}
-                ownsMates
+                ownsMates={!WORKS_CANNOT_CREATE}
                 show={undefined}
                 waiting={ALL_WAITS.length}
               />
@@ -1432,7 +1468,7 @@ function HarnessPage() {
                 }}
                 getKey={(entry) => entry.id}
                 groups={overviewOrder(
-                  PROJECTS.map((entry) => entry.entry),
+                  projects.map((entry) => entry.entry),
                   (entry) => ({
                     broken: ["down", "failed"].includes(
                       byId.get(entry.group.groupId)?.chip?.state ?? "",
@@ -1692,7 +1728,7 @@ function HarnessPage() {
                 }
                 addMate={(entry) => ({
                   onAdd: () => acted.push(`add-mate:${entry.group.groupId}`),
-                  why: null,
+                  why: WORKS_CANNOT_CREATE ? ASK_TO_ADD_MATES : null,
                 })}
                 openPlaceVault={placeVault.open}
                 ungrouped={[]}

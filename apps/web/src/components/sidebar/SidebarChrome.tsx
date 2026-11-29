@@ -117,8 +117,7 @@ export interface SidebarCreateProject {
 }
 
 /**
- * The top row's + opens New project at once. Where the viewer may not create a project it is
- * absent, except for the existing disabled door explaining why no Mate may be added anywhere.
+ * The top row's + opens New project or explains why it stands disabled.
  */
 export function SidebarCreateButton({
   onNewProject,
@@ -126,40 +125,20 @@ export function SidebarCreateButton({
 }: {
   /** New project, where the viewer's role creates projects. */
   readonly onNewProject?: (() => void) | undefined;
-  /**
-   * Why nothing can be made, said to a person who works with a Mate here and may not add one
-   * (`addMateDoor`): the + stands, disabled, with whom to ask. Absent, it is not drawn.
-   */
+  /** The New project door's reason, shown while disabled. */
   readonly why?: string | undefined;
 }) {
-  if (onNewProject === undefined) {
-    if (why === undefined) return null;
-    return (
-      <Tooltip>
-        <TooltipTrigger
-          render={
-            <Button
-              aria-disabled="true"
-              aria-label={`New Mate: ${why}`}
-              data-zerops-surface="sidebar-create"
-              size="icon-md"
-              variant="sidebar"
-            />
-          }
-        >
-          <CirclePlusIcon aria-hidden="true" className="size-5" />
-        </TooltipTrigger>
-        <TooltipPopup side="bottom">{why}</TooltipPopup>
-      </Tooltip>
-    );
-  }
+  const disabled = onNewProject === undefined;
+  if (disabled && why === undefined) return null;
   return (
     <Tooltip>
       <TooltipTrigger
+        closeOnClick={!disabled}
         render={
           <Button
-            aria-label="New project"
-            data-zerops-create="project"
+            aria-disabled={disabled || undefined}
+            aria-label={disabled ? `New project: ${why}` : "New project"}
+            data-zerops-create={disabled ? undefined : "project"}
             data-zerops-surface="sidebar-create"
             onClick={onNewProject}
             size="icon-md"
@@ -169,7 +148,7 @@ export function SidebarCreateButton({
       >
         <CirclePlusIcon aria-hidden="true" className="size-5" />
       </TooltipTrigger>
-      <TooltipPopup side="bottom">New project</TooltipPopup>
+      <TooltipPopup side="bottom">{disabled ? why : "New project"}</TooltipPopup>
     </Tooltip>
   );
 }

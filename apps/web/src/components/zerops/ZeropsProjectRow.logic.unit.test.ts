@@ -4,7 +4,7 @@ import { mateState } from "@t3tools/client-runtime/zerops/mateState";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vite-plus/test";
-import { addMateDoor } from "../../zerops/addMateDoor.ts";
+import { ASK_TO_ADD_MATES, ASK_TO_CREATE_PROJECTS, addMateDoor } from "../../zerops/addMateDoor.ts";
 import { createDialogReplies } from "../../zerops/useDialogState.ts";
 import { Dialog } from "../ui/dialog.tsx";
 import { openBirthLeft } from "./ZeropsDeleteMateDialog.logic.ts";
@@ -522,15 +522,45 @@ it("MN43: A project held plain draws Set up Mate on its card only where HQ offer
   expect(plainSetUpCandidates(candidates.slice(0, 3), "app")).toEqual([]);
 });
 
-// witness: apps/web/src/zerops/addMateDoor.ts | if (input.setUpOffered === true) return { kind: "none" }; → if (input.setUpOffered === false) return { kind: "none" };
-it("MN44: The Add a Mate door is not drawn while Set up Mate stands in for it, and otherwise reads HQ's add_mate; breaks: Add makes a second project beside the one to set up, or a permitted Add disappears", () => {
-  const allowed = { kind: "allowed" } as const;
-  expect(addMateDoor({ offer: allowed, worksWithMate: true, setUpOffered: true }).kind).toBe(
-    "none",
-  );
-  expect(addMateDoor({ offer: allowed, worksWithMate: true, setUpOffered: false }).kind).toBe(
-    "offered",
-  );
+// witness: apps/web/src/zerops/addMateDoor.ts | input.reach === "work" || input.reach === "administer" → input.reach === "administer"
+it("MN177: Add a Mate follows the offer and yields to Set up Mate, with a reason for a refused person who works on projects; breaks: a worker is told nothing, a reader sees a refused press, or Add duplicates Set up Mate", () => {
+  for (const [reach, refused] of [
+    ["none", "none"],
+    ["read", "none"],
+    ["work", "off"],
+    ["administer", "off"],
+  ] as const) {
+    for (const [offer, add, setUp] of [
+      [{ kind: "allowed" }, "offered", "none"],
+      [{ kind: "refused", reason: "cannot_create_projects" }, refused, "none"],
+      [{ kind: "unknown" }, "unknown", "unknown"],
+    ] as const) {
+      for (const [setUpOffered, kind] of [
+        [false, add],
+        [true, setUp],
+      ] as const) {
+        expect(
+          addMateDoor({ offer, reach, setUpOffered }),
+          `${reach}, ${offer.kind}, ${setUpOffered}`,
+        ).toEqual(kind === "off" ? { kind, why: ASK_TO_ADD_MATES } : { kind });
+      }
+    }
+  }
+});
+
+// witness: apps/web/src/zerops/addMateDoor.ts | if (input.createProject) return { kind: "offered" }; → if (!input.createProject) return { kind: "offered" };
+it("MN178: New project explains a creation refusal to a person who works on projects and leaves readers without a press; breaks: the plus disappears for a worker, or a refused person can open New project", () => {
+  for (const [reach, kind] of [
+    ["none", "none"],
+    ["read", "none"],
+    ["work", "off"],
+    ["administer", "off"],
+  ] as const) {
+    expect(addMateDoor({ createProject: false, reach }), reach).toEqual(
+      kind === "off" ? { kind, why: ASK_TO_CREATE_PROJECTS } : { kind },
+    );
+    expect(addMateDoor({ createProject: true, reach }), reach).toEqual({ kind: "offered" });
+  }
 });
 
 // witness: apps/web/src/components/zerops/ZeropsProjectRow.logic.ts | return mateLineHoldsVerb(action) ? undefined : open; → return open;

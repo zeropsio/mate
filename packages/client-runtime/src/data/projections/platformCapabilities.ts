@@ -12,14 +12,22 @@
  * - `manageOrganization` — an owner or an admin: the team, and who has access to what.
  * - `editFinances` — an owner, or a member Zerops lets edit finances: the organization's billing,
  *   its credit included.
+ * - `reach` — the viewer's effective reach on the named project, or their reach anywhere in the
+ *   organization when no project is named.
  * - `read`, `operate`, `administer` — the reach of the viewer's effective role on `projectId`
  *   (`projectReach`): any, `work` or above, `administer`; and
  *   `projectAccessKnown` whether that project's access is read: until it is, `false` is no refusal.
  */
-import { mayCreateProjects, projectReach, roleAtLeast } from "@t3tools/shared/zeropsRoles";
+import {
+  mayCreateProjects,
+  projectReach,
+  roleAtLeast,
+  type ProjectReach,
+} from "@t3tools/shared/zeropsRoles";
 import { zeropsClientsFromUser } from "../../zerops/api.ts";
 import { type ZeropsOrganization } from "../../zerops/api/account.ts";
-import type { Projection } from "../store.ts";
+import { projectsScope } from "../families/project.ts";
+import type { Projection, ProjectionReads } from "../store.ts";
 import { platformAccess } from "./platformAccess.ts";
 import { sameValue } from "./equal.ts";
 
@@ -67,11 +75,40 @@ interface PlatformCapabilities {
   readonly reachesEveryProject: boolean;
   readonly manageOrganization: boolean;
   readonly editFinances: boolean;
+  readonly reach: ProjectReach;
   readonly projectAccessKnown: boolean;
   readonly read: boolean;
   readonly operate: boolean;
   readonly administer: boolean;
 }
+
+function organizationProjectReach(
+  read: ProjectionReads,
+  orgId: string,
+  viewer: ZeropsOrganization | undefined,
+  base: ProjectReach,
+): ProjectReach {
+  if (viewer === undefined) return "none";
+  const roster = read.members(projectsScope(orgId));
+  // Until the roster names its projects, the organization role supplies their reach.
+  let reach: ProjectReach =
+    roster.coverage !== "complete" || roster.ids.length === 0 || roster.unverified.length > 0
+      ? base
+      : "none";
+  for (const projectId of roster.ids) {
+    const access = platformAccess.derive(read, { orgId, projectId, viewer });
+    const project =
+      access.kind === "allowed"
+        ? projectReach(access.role)
+        : access.kind === "unknown"
+          ? base
+          : "none";
+    if (project === "administer") return project;
+    if (project === "work" || (project === "read" && reach === "none")) reach = project;
+  }
+  return reach;
+}
+
 export const platformCapabilities: Projection<PlatformCapabilitiesKey, PlatformCapabilities> = {
   name: "platformCapabilities",
   keyOf: (key) => JSON.stringify(key),
@@ -82,15 +119,18 @@ export const platformCapabilities: Projection<PlatformCapabilitiesKey, PlatformC
         : platformAccess.derive(read, { orgId, projectId, viewer });
     const reach = projectReach(access?.kind === "allowed" ? access.role : undefined);
     const member = viewer !== undefined && viewer.id === orgId ? viewer : undefined;
+    const baseReach = projectReach(member?.roleCode);
     const createProject = member !== undefined && mayCreateProjects(member);
     return {
       membershipKnown: member !== undefined,
       createProject,
       setUpChief: createProject,
-      reachesEveryProject: member !== undefined && projectReach(member.roleCode) !== "none",
+      reachesEveryProject: baseReach !== "none",
       manageOrganization: member !== undefined && roleAtLeast(member.roleCode, "ADMIN"),
       editFinances:
         member !== undefined && (member.roleCode === "OWNER" || member.canEditFinances === true),
+      reach:
+        projectId === undefined ? organizationProjectReach(read, orgId, member, baseReach) : reach,
       projectAccessKnown: access !== undefined && access.kind !== "unknown",
       read: reach !== "none",
       operate: reach === "work" || reach === "administer",
@@ -101,10 +141,8 @@ export const platformCapabilities: Projection<PlatformCapabilitiesKey, PlatformC
 };
 
 /**
- * What the organization's own surfaces offer by the viewer's role — the menu's +, the overview's
- * header, an empty organization's first screen, the Chief's row: a verb the role is known to
- * forbid is not offered at all, and while the membership is not read what is drawn stays drawn,
- * so a reload takes nothing back from a role that may.
+ * Which creation actions the viewer's role can start. While the membership is not read what is
+ * drawn stays drawn, so a reload takes nothing back from a role that may.
  */
 export function roleOffers(
   capabilities: Pick<PlatformCapabilities, "membershipKnown" | "createProject" | "setUpChief">,
