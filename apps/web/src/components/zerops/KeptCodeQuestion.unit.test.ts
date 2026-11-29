@@ -48,7 +48,7 @@ it("MN166: A kept-code answer pressed in the design kit is recorded as unsent an
     { kind: "answer-kept-git", orgId, appId: question.appId, answer: "keep" },
     requestId,
   );
-  expect(progress).toMatchObject({ stage: "unsent", reason: expect.any(String) });
+  expect(progress).toMatchObject({ stage: "unsent", reason: "The design kit sends nothing." });
   expect(readQuestion()).toMatchObject({
     pending: false,
     message: progress.stage === "unsent" ? progress.reason : undefined,
