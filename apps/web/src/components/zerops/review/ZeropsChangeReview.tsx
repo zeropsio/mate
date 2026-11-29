@@ -1284,9 +1284,11 @@ export function ChangeReviewView({
           <Alert surface="tint" variant="warning">
             <AlertTitle>Drop “{look.title}”?</AlertTitle>
             <AlertDescription>
-              {droppingDraft ? "The draft ends." : "The change ends for everyone."} Its branch stays
-              in {mateName}'s code.
-              {pr?.state === "open" ? <> {github} closes.</> : null}
+              <p>
+                {droppingDraft ? "The draft ends." : "The change ends for everyone."} Its branch
+                stays in {mateName}'s code.
+                {pr?.state === "open" ? <> {github} closes.</> : null}
+              </p>
             </AlertDescription>
             <AlertAction>
               <Button
