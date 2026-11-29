@@ -37,7 +37,7 @@ import { useNavigate, useRouteContext, useSearch } from "@tanstack/react-router"
 import { EnvironmentId } from "@t3tools/contracts";
 import type { EnvironmentConnectionPhase } from "@t3tools/client-runtime/connection";
 import type * as React from "react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 
 import type { MateMarkState } from "@t3tools/shared/brand";
 import { PlayIcon, PlusIcon } from "lucide-react";
@@ -45,7 +45,6 @@ import { PlayIcon, PlusIcon } from "lucide-react";
 import { Button } from "../ui/button";
 import { PageHeader } from "../ui/page-header";
 import { Spinner } from "../ui/spinner";
-import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import {
   menuMateVisibilities,
   shownHqPersonFactsAtom,
@@ -554,11 +553,18 @@ export function ZeropsProjectsHeader({
 }) {
   const inBar = useInPhoneBar();
   const why = newProject.kind === "off" ? newProject.why : undefined;
+  const whyId = useId();
+  const reason =
+    why === undefined ? undefined : (
+      <Text className={inBar ? "text-end" : "max-w-[25cqi]"} id={whyId} variant="note">
+        {why}
+      </Text>
+    );
   const action =
     newProject.kind === "none" ? undefined : (
       <Button
-        aria-disabled={why !== undefined || undefined}
-        aria-label={why === undefined ? undefined : `New project: ${why}`}
+        aria-describedby={why === undefined ? undefined : whyId}
+        disabled={why !== undefined}
         onClick={why === undefined ? askNewProject : undefined}
         size="sm"
         variant="secondary"
@@ -568,28 +574,31 @@ export function ZeropsProjectsHeader({
       </Button>
     );
   return (
-    <InPhoneBar>
-      <PageHeader
-        actions={
-          why === undefined ? (
-            action
-          ) : (
-            <Tooltip>
-              <TooltipTrigger closeOnClick={false} render={action} />
-              <TooltipPopup side="bottom">{why}</TooltipPopup>
-            </Tooltip>
-          )
-        }
-        // Its line stands on the menu's logo row, centre to centre, not a bar's height below it;
-        // on a phone it is the bar's line, beside the menu's button.
-        className={inBar ? "min-w-0 flex-1" : "-mt-2"}
-        data-zerops-project-scope="true"
-        summary={
-          notice === null ? undefined : <ProjectsFreshness notice={notice} onRetry={onRetry} />
-        }
-        title="Overview"
-      />
-    </InPhoneBar>
+    <>
+      <InPhoneBar>
+        <PageHeader
+          actions={
+            inBar || reason === undefined ? (
+              action
+            ) : (
+              <>
+                {reason}
+                {action}
+              </>
+            )
+          }
+          // Its line stands on the menu's logo row, centre to centre, not a bar's height below it;
+          // on a phone it is the bar's line, beside the menu's button.
+          className={inBar ? "min-w-0 flex-1" : "@container -mt-2"}
+          data-zerops-project-scope="true"
+          summary={
+            notice === null ? undefined : <ProjectsFreshness notice={notice} onRetry={onRetry} />
+          }
+          title="Overview"
+        />
+      </InPhoneBar>
+      {inBar ? reason : undefined}
+    </>
   );
 }
 

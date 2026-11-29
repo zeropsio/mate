@@ -60,7 +60,7 @@ const controlVariants = cva(
          * pressable item and never swaps its ground for another.
          */
         secondary:
-          "[--control-icon-color:var(--contrast-muted-foreground)] border-input bg-popover text-foreground shadow-xs/5 [:disabled,:active,[data-pressed]]:shadow-none [:hover,[data-pressed]]:inset-shadow-[0_0_0_100vmax_var(--color-item-hover)]",
+          "[--control-icon-color:var(--contrast-muted-foreground)] border-input bg-popover text-foreground shadow-xs/5 [:disabled,[aria-disabled=true],:active,[data-pressed]]:shadow-none [:is(:disabled,[aria-disabled=true])]:bg-muted [:is(:disabled,[aria-disabled=true])]:text-muted-foreground [&:where(:not(:disabled,[aria-disabled=true])):is(:hover,[data-pressed])]:inset-shadow-[0_0_0_100vmax_var(--color-item-hover)]",
         /**
          * A quiet tool: under the pointer it lights on the item's hover ground (`bg-item-hover`), a
          * step of the ink over whatever it stands on, so it shows alike on a page, a card, a well
@@ -80,7 +80,7 @@ const controlVariants = cva(
          * A press for the page on view (`aria-current="page"`) stands on the menu's selected ground.
          */
         sidebar:
-          "[--control-icon-color:currentColor] border-transparent text-muted-foreground aria-[current=page]:bg-sidebar-row-selected aria-[current=page]:text-sidebar-foreground [:hover,[data-pressed],[data-popup-open]]:bg-sidebar-foreground/12 [:hover,[data-pressed],[data-popup-open]]:text-sidebar-foreground",
+          "[--control-icon-color:currentColor] border-transparent text-muted-foreground aria-[current=page]:bg-sidebar-row-selected aria-[current=page]:text-sidebar-foreground [&:where(:not(:disabled,[aria-disabled=true])):is(:hover,[data-pressed],[data-popup-open])]:bg-sidebar-foreground/12 [&:where(:not(:disabled,[aria-disabled=true])):is(:hover,[data-pressed],[data-popup-open])]:text-sidebar-foreground",
         /** A quiet press that deletes: the red word alone, beside the quiet presses it ends. */
         "destructive-ghost":
           "[--control-icon-color:currentColor] border-transparent text-destructive-foreground [:hover,[data-pressed]]:bg-destructive/8",
@@ -102,6 +102,13 @@ const controlVariants = cva(
         bare: "",
       },
     },
+    compoundVariants: [
+      {
+        variant: ["secondary", "sidebar"],
+        // A disabled tooltip trigger keeps its hover target and shares the disabled button's ink.
+        class: "disabled:opacity-48 aria-disabled:opacity-48",
+      },
+    ],
   },
 );
 
