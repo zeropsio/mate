@@ -90,7 +90,7 @@ export type RunDialog =
     }
   | { readonly kind: "running"; readonly runId: string }
   | { readonly kind: "failed"; readonly reason: string; readonly missingTree?: true }
-  | { readonly kind: "full"; readonly pools: RunPools };
+  | { readonly kind: "full"; readonly pools: RunPools; readonly placeFreed?: true };
 
 export type RunDialogEvent =
   | { readonly kind: "check"; readonly check: ZeropsRunVersionCheck }
@@ -111,7 +111,9 @@ export function runDialog(state: RunDialog, event: RunDialogEvent): RunDialog {
     case "close":
       return { kind: "closed" };
     case "again":
-      return state.kind === "failed" || state.kind === "full" ? { kind: "confirm" } : state;
+      return state.kind === "failed" || (state.kind === "full" && state.placeFreed)
+        ? { kind: "confirm" }
+        : state;
     case "check":
       return state.kind === "confirm" ? { ...state, check: event.check } : state;
     case "run":
@@ -126,10 +128,21 @@ export function runDialog(state: RunDialog, event: RunDialogEvent): RunDialog {
       return state.kind === "starting" && state.press.request === event.request && !state.seen
         ? { ...state, uncertain: event.reason }
         : state;
-    case "stopped":
+    case "stopped": {
+      if (state.kind === "full") {
+        const pools = state.pools.map((pool) => {
+          const holders = pool.holders.filter(({ run }) => run !== event.runId);
+          const released = pool.holders.length - holders.length;
+          return released === 0 ? pool : { ...pool, holders, free: pool.free + released };
+        });
+        return pools.some((pool, index) => pool !== state.pools[index])
+          ? { kind: "full", pools, placeFreed: true }
+          : state;
+      }
       return (state.kind === "starting" || state.kind === "running") && state.runId === event.runId
         ? { kind: "closed" }
         : state;
+    }
     case "unavailable":
     case "refused": {
       const answersCheck = state.kind === "confirm" && event.request === undefined;

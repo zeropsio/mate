@@ -1,6 +1,5 @@
 import {
   RUN_PHASES,
-  runHolderStop,
   runVersionOffer,
   type AcceptedRunVersion,
   type RunDialog,
@@ -23,6 +22,7 @@ import { RealName } from "~/components/ui/real-name";
 import { Row } from "~/components/ui/row";
 import { Text } from "~/components/ui/text";
 import { ProcessSteps, type ProcessStep } from "./primitives";
+import { fullRunOffer, type RunVersionHolderReads } from "./RunVersionDialog.logic";
 
 export type RunVersionLabel = Pick<AcceptedRunVersion, "title" | "acceptedAt">;
 const runDate = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short" });
@@ -80,7 +80,7 @@ export interface RunVersionDialogProps {
   readonly mateName: string;
   readonly warnings: ReadonlyArray<RunWarning>;
   readonly runs: ReadonlyArray<ZeropsVersionRun>;
-  readonly holderNames?: Readonly<Record<string, string>> | undefined;
+  readonly holderReads?: RunVersionHolderReads | undefined;
   readonly replacement?: string | undefined;
   readonly ownerId?: string | undefined;
   readonly stopFailure?: string | undefined;
@@ -96,7 +96,7 @@ export function RunVersionDialog({
   mateName,
   warnings,
   runs,
-  holderNames,
+  holderReads,
   replacement,
   ownerId,
   stopFailure,
@@ -203,43 +203,57 @@ export function RunVersionDialog({
         </>
       );
       break;
-    case "full":
-      title = `${mateName} has no free place to run it`;
-      body = (
-        <ul className="space-y-1" aria-label="Places in use">
-          {state.pools.flatMap(({ pool, holders }) =>
-            holders.map((holder) => {
-              const stop = runHolderStop(holder, ownerId, runs);
-              const title =
-                (holder.run === undefined ? undefined : holderNames?.[holder.run]) ??
-                holder.branch ??
-                holder.alias;
-              return (
-                <li
-                  className="flex items-center justify-between gap-2"
-                  key={`${pool}/${holder.alias}`}
-                >
-                  <Row size="sm" title={<RealName>{title}</RealName>} />
-                  {stop === undefined ? null : (
-                    <Button size="sm" variant="secondary" onClick={() => onStop?.(stop)}>
-                      Stop it
-                    </Button>
-                  )}
+    case "full": {
+      const full = fullRunOffer(state, mateName, ownerId, runs, holderReads);
+      title = state.placeFreed ? "A place was freed" : `${mateName} has no free place to run it`;
+      body =
+        full.rows.length === 0 ? null : (
+          <>
+            <DialogDescription>These hold one.</DialogDescription>
+            <ul className="space-y-1" aria-label="Places in use">
+              {full.rows.map(({ key, label, heldBy, stop }) => (
+                <li key={key}>
+                  <Row
+                    size="sm"
+                    title={
+                      <RealName>
+                        {label.kind === "title" ? label.title : `${label.mateName}'s unsaved work`}
+                      </RealName>
+                    }
+                    line={
+                      heldBy === undefined ? undefined : heldBy.kind === "viewer" ? (
+                        "Yours"
+                      ) : (
+                        <RealName>{`${heldBy.name ?? "A colleague"}'s`}</RealName>
+                      )
+                    }
+                    control={
+                      stop === undefined ? undefined : (
+                        <Button size="sm" variant="secondary" onClick={() => onStop?.(stop)}>
+                          Stop it
+                        </Button>
+                      )
+                    }
+                    controlStays
+                  />
                 </li>
-              );
-            }),
-          )}
-        </ul>
-      );
-      actions = (
-        <>
-          <Button onClick={onClose} variant="secondary">
+              ))}
+            </ul>
+          </>
+        );
+      actions = full.footer.map((press) =>
+        press === "close" ? (
+          <Button key={press} onClick={onClose} variant="secondary">
             Close
           </Button>
-          <Button onClick={onAgain}>Run it again</Button>
-        </>
+        ) : (
+          <Button key={press} onClick={onAgain}>
+            Run it again
+          </Button>
+        ),
       );
       break;
+    }
   }
   return (
     <Dialog

@@ -75,6 +75,7 @@ import {
 import { useChangeDiscussion, type ChangeDiscussion } from "~/zerops/useChangeDiscussion";
 import { useChangeOffers } from "~/zerops/useChangeOffers";
 import { useMateConversationOffers } from "~/zerops/useMateReadOnly";
+import { useMatesLeases } from "~/zerops/useMatesLeases";
 import { useNowMs } from "~/zerops/useNowMs";
 import { useHqPictureSource, type ChangePictureSource } from "~/zerops/useProjectedHqPicture";
 import { askMateThread, useAskMate } from "~/zerops/useAskMate";
@@ -272,10 +273,12 @@ function AdmittedChangeReview({
   const mateName = mate?.name ?? "Mate";
   const versionRuns = useReviewVersionRuns({
     change,
+    changes,
     source: runSource,
     viewerId: watching ? undefined : viewerId,
     ownerId: mateOwner?.userId,
     mateName,
+    nameOf,
     address: hqAddress,
   });
   const previews = useAtomValue(
@@ -574,17 +577,21 @@ interface ReviewVersionRuns {
 
 function useReviewVersionRuns({
   change,
+  changes,
   source,
   viewerId,
   ownerId,
   mateName,
+  nameOf,
   address,
 }: {
   readonly change: HqChange;
+  readonly changes: HqAppDetailRead["changes"];
   readonly source: ReturnType<typeof useRunVersionSource>;
   readonly viewerId: ZeropsUserId | undefined;
   readonly ownerId: string | undefined;
   readonly mateName: string;
+  readonly nameOf: (id: string) => string | undefined;
   readonly address: string | undefined;
 }) {
   const { environmentId, supported, runs } = source;
@@ -713,9 +720,11 @@ function useReviewVersionRuns({
         <LiveVersionRun
           key={`${environmentId}/${change.repo}/${change.number}/${selected.number}`}
           change={change}
+          changes={changes}
           commands={commands}
           environmentId={environmentId}
           mateName={mateName}
+          nameOf={nameOf}
           onClose={() => setSelected(undefined)}
           origin={ConversationId.make(thread.id)}
           owner={viewerId}
@@ -731,9 +740,11 @@ function useReviewVersionRuns({
 
 function LiveVersionRun({
   change,
+  changes,
   commands,
   environmentId,
   mateName,
+  nameOf,
   onClose,
   origin,
   owner,
@@ -744,9 +755,11 @@ function LiveVersionRun({
   version,
 }: {
   readonly change: HqChange;
+  readonly changes: HqAppDetailRead["changes"];
   readonly commands: NonNullable<ReturnType<typeof useRunVersionCommands>>;
   readonly environmentId: EnvironmentId;
   readonly mateName: string;
+  readonly nameOf: (id: string) => string | undefined;
   readonly onClose: () => void;
   readonly origin: ConversationId;
   readonly owner: ZeropsUserId;
@@ -793,24 +806,27 @@ function LiveVersionRun({
 
   const liveRuns = runs ?? NO_RUNS;
   const published = usePublishedRunVersions(change.appId, liveRuns);
-  const holderNames = Object.fromEntries(
+  const runVersions = new Map(
     liveRuns.flatMap((run) => {
       const accepted = acceptedVersionOfRun(run, change.mateProjectId, [change, ...published]);
-      return accepted === undefined ? [] : [[run.id, versionRunLabel(accepted)]];
+      return accepted === undefined ? [] : [[run.id, accepted] as const];
     }),
   );
+  const projectId = change.mateProjectId;
+  const full = state.kind === "full";
+  const leases = useMatesLeases(full ? [{ projectId }] : [])[projectId]?.leases;
   if (state.kind === "closed") return null;
   const mine = liveRuns.find(
     (run) => run.person === owner && (run.state === "starting" || run.state === "running"),
   );
   const replace = state.kind === "confirm" ? (state.replace ?? mine?.id) : undefined;
+  const replacing = replace === undefined ? undefined : runVersions.get(replace);
   const replacement =
     replace === undefined
       ? undefined
-      : (holderNames[replace] ??
-        (mine?.id === replace
-          ? `version ${mine.version} of change ${mine.change}`
-          : `run ${replace}`));
+      : replacing === undefined
+        ? "the version you're running"
+        : versionRunLabel({ ...replacing, title: `“${replacing.title}”` });
 
   return (
     <RunVersionDialog
@@ -829,7 +845,16 @@ function LiveVersionRun({
               keepsData: services?.some(isManagedDataService) === true,
             })
       }
-      holderNames={holderNames}
+      holderReads={
+        full
+          ? {
+              runTitles: Object.fromEntries([...runVersions].map(([id, { title }]) => [id, title])),
+              drafts: changes?.filter((draft) => draft.mateProjectId === projectId),
+              leases,
+              nameOf,
+            }
+          : undefined
+      }
       replacement={replacement}
       stopFailure={stopFailure}
       onClose={() => dispatch({ kind: "close" })}
@@ -838,9 +863,11 @@ function LiveVersionRun({
         setStopFailure(undefined);
         void commands.stop(environmentId, runId).then((answer) => {
           if (answer.kind !== "answer") setStopFailure(answer.reason);
-          else if (answer.value !== null && "refused" in answer.value)
-            setStopFailure(answer.value.refused.message);
-          else dispatch({ kind: "stopped", runId });
+          else if (answer.value === null) setStopFailure("This Mate could not find that version.");
+          else if ("refused" in answer.value) setStopFailure(answer.value.refused.message);
+          else if (answer.value.state === "stopped")
+            dispatch({ kind: "stopped", runId: answer.value.id });
+          else setStopFailure("This Mate could not confirm that the version stopped.");
         });
       }}
       onRun={() => {

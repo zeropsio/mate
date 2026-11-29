@@ -1,0 +1,103 @@
+import { runDialog, type RunDialog } from "@t3tools/client-runtime/zerops";
+import { ZeropsUserId, type ZeropsVersionRun } from "@t3tools/contracts";
+import { assert, expect, it } from "vite-plus/test";
+import { fullRunOffer } from "./RunVersionDialog.logic.ts";
+
+// witness: apps/web/src/components/zerops/RunVersionDialog.logic.ts | const footer = state.placeFreed ? → const footer = !state.placeFreed ?
+it("MN225: The full dialog names holders by title and offers Run it again only after a place is free", () => {
+  const viewer = ZeropsUserId.make("ada");
+  const dana = ZeropsUserId.make("dana");
+  const layout = {
+    id: "layout-run",
+    person: viewer,
+    change: 8,
+    version: 2,
+    commit: "layout-tree",
+    origin: "layout-chat",
+    state: "running",
+    phase: "start",
+    parts: [{ pool: "dev", alias: "dev-2", address: "https://layout.example.com" }],
+  } satisfies ZeropsVersionRun;
+  const colours = {
+    ...layout,
+    id: "colours-run",
+    person: dana,
+    change: 9,
+    commit: "colours-tree",
+    parts: [{ pool: "dev", alias: "dev-1", address: "https://colours.example.com" }],
+  } satisfies ZeropsVersionRun;
+  const cases = [
+    {
+      holder: { kind: "draft", alias: "dev-1", branch: "draft/footer" },
+      label: { kind: "title", title: "Footer" },
+      heldBy: { kind: "viewer" },
+    },
+    {
+      holder: { kind: "draft", alias: "dev-1", branch: "work-in-progress" },
+      label: { kind: "unsaved", mateName: "Wren" },
+      heldBy: undefined,
+    },
+    {
+      holder: { kind: "run", alias: "dev-1", run: colours.id },
+      label: { kind: "title", title: "Colours" },
+      heldBy: { kind: "colleague", name: "Dana" },
+    },
+  ];
+  const namedDraft = {
+    appId: "app",
+    repo: "web",
+    branch: "draft/footer",
+    title: "Footer",
+    authorUserId: viewer,
+  };
+  const reads = {
+    runTitles: { [layout.id]: "Layout", [colours.id]: "Colours" },
+    drafts: [{ ...namedDraft, repo: "api", title: "Other footer" }, namedDraft],
+    leases: [
+      {
+        pool: "dev",
+        alias: "dev-1",
+        branch: "draft/footer",
+        repo: "https://hq.example/git/app/web",
+      },
+    ],
+    nameOf: (person: string) => (person === dana ? "Dana" : undefined),
+  };
+
+  for (const { holder, label, heldBy } of cases) {
+    const blocked = {
+      kind: "full",
+      pools: [
+        {
+          pool: "dev",
+          capacity: 2,
+          free: 0,
+          holders: [holder, { kind: "run", alias: "dev-2", run: layout.id }],
+        },
+      ],
+    } satisfies RunDialog;
+    for (const freed of [false, true]) {
+      const state = runDialog(blocked, {
+        kind: "stopped",
+        runId: freed ? layout.id : "unrelated-run",
+      });
+      assert(state.kind === "full");
+      const offer = fullRunOffer(state, "Wren", viewer, [layout, colours], reads);
+      expect(offer.footer).toEqual(freed ? ["close", "again"] : ["close"]);
+      expect(offer.rows).toEqual([
+        { key: "dev/dev-1", label, heldBy, stop: undefined },
+        ...(freed
+          ? []
+          : [
+              {
+                key: "dev/dev-2",
+                label: { kind: "title", title: "Layout" },
+                heldBy: undefined,
+                stop: layout.id,
+              },
+            ]),
+      ]);
+      expect(runDialog(state, { kind: "again" })).toEqual(freed ? { kind: "confirm" } : blocked);
+    }
+  }
+});

@@ -1,4 +1,4 @@
-next: MN225
+next: MN226
 
 - MN170 — The inventory and a render of its projects read the account's listing synchronously; breaks: a Kit state has no projects without mounting the product.
 - MN171 — Without a selected organization, the account inventory is null and a screen that requires it throws; breaks: a signed-out screen can read another organization's inventory.
@@ -206,3 +206,4 @@ next: MN225
 - MN222 — A folded project leads with its working Mate while that Mate's run start is unknown
 - MN223 — A project page says not live yet once
 - MN224 — A sheet that offers Accept calls its work a draft and a blocked one opens its base
+- MN225 — The full dialog names holders by title and offers Run it again only after a place is free

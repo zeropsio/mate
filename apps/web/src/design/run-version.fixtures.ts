@@ -9,6 +9,35 @@ const shared = {
   runs: [] as const,
 };
 
+const [dev] = L.pools;
+const [footer, , layout] = dev.holders;
+const full = {
+  ...shared,
+  ownerId: L.otherRun.person,
+  runs: [L.otherRun],
+  holderReads: {
+    runTitles: { [L.otherRun.id]: "Layout" },
+    leases: [
+      {
+        pool: dev.pool,
+        alias: footer.alias,
+        branch: footer.branch,
+        repo: `https://hq.example.com/git/${L.change.appId}/${L.change.repo}`,
+      },
+    ],
+    drafts: [
+      {
+        appId: L.change.appId,
+        repo: L.change.repo,
+        branch: footer.branch,
+        title: "Footer",
+        authorUserId: L.running.person,
+      },
+    ],
+    nameOf: (id: string) => (id === L.running.person ? "Dana" : undefined),
+  },
+} satisfies Omit<RunVersionDialogProps, "state">;
+
 export const runVersionFixtures = {
   "H-confirm": {
     ...shared,
@@ -52,9 +81,16 @@ export const runVersionFixtures = {
     runs: [L.failed],
   },
   "H-full": {
-    ...shared,
-    state: { kind: "full", pools: L.pools },
-    runs: [L.running, L.otherRun],
-    holderNames: { [L.running.id]: L.version.title, [L.otherRun.id]: "Layout" },
+    ...full,
+    state: { kind: "full", pools: [{ ...dev, capacity: 2, holders: [footer, layout] }] },
+  },
+  "H-full-freed": {
+    ...full,
+    state: {
+      kind: "full",
+      placeFreed: true,
+      pools: [{ ...dev, capacity: 2, free: 1, holders: [footer] }],
+    },
+    runs: [],
   },
 } satisfies Record<string, RunVersionDialogProps>;

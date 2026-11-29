@@ -19,6 +19,7 @@ import {
   releaseOutcomeOf,
   releaseSteps,
   releaseVersionField,
+  runVersionOffer,
   RELEASE_NOTHING_MERGED,
   type ChangeReadout,
   type FlowPullRequest,
@@ -47,6 +48,7 @@ import {
 import { Button, InlineButton } from "~/components/ui/button";
 import { DraftPaneView } from "~/components/zerops/DraftPanel";
 import { draftPaneFace, type DraftPaneState } from "~/components/zerops/DraftPanel.logic";
+import { RunVersionDialog, type RunVersionLabel } from "~/components/zerops/RunVersionDialog";
 import type { DraftLook } from "@t3tools/client-runtime/zerops/draftLook";
 import { ReviewTry } from "~/components/zerops/review/ZeropsReviewSurface";
 import { CrewTaskReviewView } from "~/components/zerops/review/ZeropsCrewTaskReview";
@@ -80,6 +82,7 @@ import {
   HARNESS_PICTURE_REGISTRY,
   harnessDescription,
 } from "./reviewHarnessPictures";
+import { runVersionFixtures } from "./run-version.fixtures";
 
 /** Each made-up readout's diffs, by path: what unfolding a file reads from its repository. */
 const DIFFS = new WeakMap<ChangeReadout, ReadonlyMap<string, ReviewDiffState>>();
@@ -388,6 +391,7 @@ export const CHANGE_KIT_STATES: ReadonlyArray<ChangeKitStateEntry> = [
   { id: "B-drop-draft", label: "Drop a draft", answer: B.ready },
   { id: "B-drop-change", label: "Drop a change", answer: B.mergeableAuthor },
   { id: "B-versions", label: "Versions", answer: B.mergeableReader },
+  { id: "B-versions-owner", label: "Versions, Mate's owner", answer: B.mergeableAuthor },
   { id: "B-conversation", label: "Conversation", answer: B.mergeableReader },
 ];
 
@@ -486,6 +490,9 @@ export function ChangeKitState({ state }: { readonly state: ChangeKitStateEntry 
     openedBase.number === layout.number;
   const answer = showingBase ? { ...B.ready, title: layout.title } : state.answer;
   const discussion = id === "B-conversation" ? discussionLiterals : undefined;
+  const versionsOpen = id === "B-versions" || id === "B-versions-owner";
+  const mateOwnerId = id === "B-not-your-mate" ? "u-sam" : "u-dana";
+  const [runVersion, selectRunVersion] = useState<RunVersionLabel>();
   const viewerId =
     discussion?.toldComment.authorUserId ??
     (id === "B-versions" ||
@@ -587,7 +594,7 @@ export function ChangeKitState({ state }: { readonly state: ChangeKitStateEntry 
           detail={value}
           delivery={id === "B-merged" ? { stageBuilding: true, production: "release" } : undefined}
           mateName="Wren"
-          mateOwnerId={id === "B-not-your-mate" ? "u-sam" : "u-dana"}
+          mateOwnerId={mateOwnerId}
           modeHintLink={
             id === "G-hint" && draftModeLiterals.all.draftMode.hint ? (
               <InlineButton onClick={noop}>Choose how</InlineButton>
@@ -603,7 +610,7 @@ export function ChangeKitState({ state }: { readonly state: ChangeKitStateEntry 
           onReadAgain={noop}
           onSelect={noop}
           openFold={
-            id === "B-versions" ? "versions" : id === "B-conversation" ? "conversation" : undefined
+            versionsOpen ? "versions" : id === "B-conversation" ? "conversation" : undefined
           }
           operation={{ blocked: false, moved: id === "B-moved", reason: undefined }}
           previewVersions={preview.map(({ version }) => version)}
@@ -612,9 +619,31 @@ export function ChangeKitState({ state }: { readonly state: ChangeKitStateEntry 
               ? []
               : preview.map(({ service }) => ({ service, url: "https://preview.example.com" }))
           }
+          versionRuns={
+            versionsOpen
+              ? {
+                  offer: (number) =>
+                    runVersionOffer({
+                      owner: viewerId === mateOwnerId,
+                      accepted: versions.some((version) => version.number === number),
+                      builtTree: acceptedVersion.builtTree,
+                      supported: true,
+                    }),
+                  start: selectRunVersion,
+                  stop: noop,
+                }
+              : undefined
+          }
           viewerId={viewerId}
         />
       </ReviewStage>
+      {runVersion === undefined ? null : (
+        <RunVersionDialog
+          {...runVersionFixtures["H-confirm"]}
+          version={runVersion}
+          onClose={() => selectRunVersion(undefined)}
+        />
+      )}
     </div>
   );
 }

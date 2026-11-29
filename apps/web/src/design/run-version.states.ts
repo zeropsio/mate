@@ -8,5 +8,6 @@ export default {
     { id: "H-running", label: "The temporary address is open", shows: "running" },
     { id: "H-failed", label: "A version did not start", shows: "failed" },
     { id: "H-full", label: "Every place is held", shows: "full" },
+    { id: "H-full-freed", label: "A Stop freed a place", shows: "full" },
   ],
 } as const;
