@@ -94,3 +94,6 @@ next: CD96
 - CD92 — A person's message to a reader closes once the reader reports and is free: its answer is in its chat and nothing of it waits to be landed; breaks: every question to a reviewer waits in Needs you as work to review, with nothing to land
 - CD94 — A run a crew run card's press starts names that card, in the engine and in the crew's snapshot; any other start names none; breaks: the card in the Mate's chat never learns its press started the crew, and offers Start again while the crew works
 - CD95 — A run a crew run card started tells the card's conversation once, when it is stopped or finished, which of its tasks landed and which did not, as the person who started it; a pause tells it nothing; breaks: the Mate never hears its crew is done, or hears it in the name of whoever pressed Stop
+- CD+1 — A crew piece names one Draft at the branch head containing every landing and says whose copy still holds work. Read-only work makes no Draft, and sent-back work or an unverified landing keeps the piece unfinished
+- CD+2 — A lead's accept asks for one landing per task, and boot takes the stored receipt or adopts the assignment's trailer without asking to land again
+- CD+3 — Finishing tells the starting Mate once, at the verified head, even if the finish is pressed twice. An unverified finish tells it nothing

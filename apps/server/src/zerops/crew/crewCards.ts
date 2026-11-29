@@ -18,8 +18,8 @@
  * - the **carried** card a new conversation's first turn on an open task
  *   starts from, so every stint begins with a card for its seam line.
  *
- * The **run report** is no card: the one message a run started from a crew-run card sends that
- * card's conversation once the run ends, under `CREW_REPORT_OPENER` (`crewRunReport`).
+ * The **run report** is the one card a run sends the conversation that started it, with the
+ * run's typed receipt for the client and the words the Mate reads under `CREW_REPORT_OPENER`.
  *
  * A stint's seam line — why its conversation is new — is `stintReasonWords`;
  * the chat shows it verbatim above the stint's first card. The seam lines no
@@ -29,7 +29,13 @@
  *
  * @module crewCards
  */
-import type { CrewApplyChoice, CrewTaskSource } from "@t3tools/contracts";
+import type {
+  CrewApplyChoice,
+  CrewCard,
+  CrewRunEnd,
+  CrewRunEndReceipt,
+  CrewTaskSource,
+} from "@t3tools/contracts";
 import { CREW_CARD_OPENER, CREW_REPORT_OPENER } from "@t3tools/shared/userAsk";
 
 import type { TaskCard } from "./crewTaskData.ts";
@@ -238,23 +244,51 @@ export const carriedCard = (
 const quoted = (titles: ReadonlyArray<string>): string =>
   titles.map((title) => `“${title}”`).join(", ");
 
-/**
- * The run report: which of the run's tasks landed and which did not, by title, and that the
- * landed work waits to ship from the conversation it is told to. Never the crew's log. Its first
- * line is `CREW_REPORT_OPENER`, so a client draws it as the crew's, never as the person's; the
- * agent reads the paragraph under it.
- */
-export const crewRunReport = (run: {
-  readonly ended: "finished" | "stopped";
-  readonly landed: ReadonlyArray<string>;
-  readonly unlanded: ReadonlyArray<string>;
-}): string =>
-  `${CREW_REPORT_OPENER}\n${[
+/** The Mate's agent describes the one revision the crew actually finished. */
+const pieceDescription = (end: CrewRunEnd): string => {
+  switch (end.kind) {
+    case "draft":
+      return `The integrated head is ${end.head} on branch ${JSON.stringify(end.branch)}.`;
+    case "no-draft":
+      return "The run has no changes to describe.";
+    case "not-finished":
+      return "The piece is unfinished.";
+  }
+};
+
+export const crewRunReport = (
+  run: CrewRunEndReceipt & {
+    readonly ended: "finished" | "stopped";
+  },
+): { readonly text: string; readonly card: CrewCard } => {
+  const { end, landed } = run;
+  const holding = end.kind === "no-draft" ? [] : end.holding;
+  const summary = [
     run.ended === "finished" ? "The crew's run finished." : "The crew's run was stopped.",
     run.landed.length === 0 ? "Nothing landed." : `Landed: ${quoted(run.landed)}.`,
-    ...(run.unlanded.length === 0 ? [] : [`Did not land: ${quoted(run.unlanded)}.`]),
-    ...(run.landed.length === 0 ? [] : ["The landed work waits to ship from this conversation."]),
-  ].join(" ")}`;
+    ...(holding.length === 0
+      ? []
+      : [`Did not land: ${quoted(holding.map((entry) => entry.task))}.`]),
+    pieceDescription(end),
+  ].join(" ");
+  const instruction =
+    end.kind === "draft"
+      ? ` Verify that branch is still at the integrated head before describing its Draft with zerops_workflow action="describe-change" branch=${JSON.stringify(end.branch)}. If the head moved, stop and report the mismatch.`
+      : "";
+  return {
+    text: `${CREW_REPORT_OPENER}\n${summary}${instruction}`,
+    card: {
+      kind: "run-end",
+      taskId: null,
+      number: null,
+      title: "Crew run",
+      why: summary,
+      doneWhen: null,
+      links: [],
+      runEnd: { end, landed },
+    },
+  };
+};
 
 /** Why a run's report never reached its conversation, for the person's *Waiting on you* row. */
 export const crewRunReportFailed = (reason: string): string =>

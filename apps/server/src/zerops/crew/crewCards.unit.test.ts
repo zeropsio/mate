@@ -1,6 +1,8 @@
 import { expect, it } from "vite-plus/test";
+import type { CrewRunEnd } from "@t3tools/contracts";
 import { CREW_CARD_OPENER } from "@t3tools/shared/userAsk";
 import { carriedCard, crewRunReport, taskCard } from "./crewCards.ts";
+import { landingMessage } from "./crewTrailers.ts";
 
 // witness: apps/server/src/zerops/crew/crewCards.ts | [CREW_CARD_OPENER, `#${task.number} ${task.title} · ${label}`, ...lines] → [`#${task.number} ${task.title} · ${label}`, CREW_CARD_OPENER, ...lines]
 it("CM59: A task's card and a task carried into a new conversation reach the crewmate under the crew card opener, with the person's brief, Done when and text whole", () => {
@@ -22,13 +24,18 @@ it("CM59: A task's card and a task carried into a new conversation reach the cre
   expect(carried).toContain(text);
 });
 
-// witness: apps/server/src/zerops/crew/crewCards.ts | run.landed.length === 0 ? "Nothing landed." : `Landed: ${quoted(run.landed)}.`, → run.landed.length === 0 ? "Nothing landed." : `Landed: ${quoted(run.unlanded)}.`,
+// witness: apps/server/src/zerops/crew/crewCards.ts | run.landed.length === 0 ? "Nothing landed." : `Landed: ${quoted(run.landed)}.`, → run.landed.length === 0 ? "Nothing landed." : `Landed: ${quoted(holding.map((entry) => entry.task))}.`,
 it("CM63: A run's report names every task that landed together, and every task that did not apart from them; breaks: the Mate ships, or reports as shipped, work that never landed", () => {
   const report = crewRunReport({
     ended: "finished",
+    end: {
+      kind: "draft",
+      branch: "ui/camera",
+      head: "abc",
+      holding: [{ task: "Search", copy: "Rin" }],
+    },
     landed: ["Sign-in form", "Footer links"],
-    unlanded: ["Search"],
-  });
+  }).text;
   const sentencesNaming = (title: string) =>
     report.split(/(?<=\.)\s/u).filter((sentence) => sentence.includes(title));
   const [landed] = sentencesNaming("Sign-in form");
@@ -39,4 +46,44 @@ it("CM63: A run's report names every task that landed together, and every task t
     landed === undefined || landed.includes("Search"),
     unlanded === undefined || unlanded.includes("Footer links"),
   ]).toEqual([[landed], 1, false, false]);
+});
+
+// witness: apps/server/src/zerops/crew/crewCards.ts | runEnd: { end, landed }, → runEnd: { end: end.kind === "not-finished" ? { kind: "no-draft" } : end, landed },
+it("CM+1: The crew end card carries the run's end decision intact, including the branch and each holding copy, so the conversation draws the right last row", () => {
+  const holding = [{ task: "Search box", copy: "Rin" }];
+  const ends: ReadonlyArray<CrewRunEnd> = [
+    { kind: "draft", branch: "ui/nav", head: "abc", holding },
+    { kind: "no-draft" },
+    { kind: "not-finished", holding },
+  ];
+  const rows = ends.map(
+    (end) => crewRunReport({ ended: "finished", end, landed: [] }).card.runEnd?.end,
+  );
+  expect(rows).toEqual([
+    {
+      kind: "draft",
+      branch: "ui/nav",
+      head: "abc",
+      holding: [{ task: "Search box", copy: "Rin" }],
+    },
+    { kind: "no-draft" },
+    { kind: "not-finished", holding: [{ task: "Search box", copy: "Rin" }] },
+  ]);
+});
+
+// witness: apps/server/src/zerops/crew/crewTrailers.ts | return `${subject}\n\n${LANE_TRAILER}: ${lane}\n${ASSIGNMENT_TRAILER}: ${assignment}`; → return `${LANE_TRAILER}: ${lane}\n${ASSIGNMENT_TRAILER}: ${assignment}\n\n${subject}`;
+it("CM+2: The landing's final paragraph carries both crew trailers in the form HQ's and GitHub's squash retain, so a Mate can find the same assignments on main", () => {
+  const landing = landingMessage("Add a camera rig\nDetails", "rin", "task-4-k1");
+  const block = landing.split("\n\n").at(-1);
+  expect(block).toBe("Crew-Lane: rin\nCrew-Assignment: task-4-k1");
+  const messages = [
+    `Camera rig\n\nFollow the player.\n\n${block}\nTaken-by: Sam\nMate-Change: project/41`,
+    `Camera rig (#14)\n\nFollow the player.\n\n${block}\nCo-authored-by: Rin <rin@example.invalid>`,
+  ];
+  for (const message of messages) {
+    const trailers = message.split("\n\n").at(-1)?.split("\n") ?? [];
+    expect(trailers.filter((line) => line.startsWith("Crew-Assignment: "))).toEqual([
+      "Crew-Assignment: task-4-k1",
+    ]);
+  }
 });

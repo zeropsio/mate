@@ -1,9 +1,19 @@
+import { expect, it } from "@effect/vitest";
 import { BootId } from "@t3tools/contracts";
-import { expect, it } from "vite-plus/test";
+import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
 
 import { AGENT_STOPPED_ITSELF } from "../../../engine/MateEngine.ts";
+import { CrewIntegration } from "../CrewIntegration.ts";
+import { CrewStore } from "../CrewStore.ts";
+import { CrewWorkspace } from "../CrewWorkspace.ts";
+import { taskAssignment, type CrewDecision } from "./command.ts";
+import { decidePieceEnd } from "./decide.run.ts";
 import { NEVER_RESUMED } from "./decide.step.ts";
-import { appToOpen } from "./state.ts";
+import { makeLand, type LandValue } from "./effects/land.ts";
+import { stampCrewEvents } from "./events.ts";
+import { evolveCrew } from "./evolve.ts";
+import { appToOpen, type CrewState } from "./state.ts";
 import {
   CrewWorld,
   OPTIONS,
@@ -880,4 +890,181 @@ it("CD95: A run a crew run card started tells the card's conversation once, when
     report?.as,
     ["HUD", "Score"].every((title) => report?.text.includes(title)),
   ]).toEqual([0, 0, { kind: "crew", startedBy: "user-2" }, true]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.run.ts | if (integrated === null || landed.some((task) => !integrated.commits.includes(task.commit))) { → if (integrated === null) {
+it("CD+1: A crew piece names one Draft at the branch head containing every landing and says whose copy still holds work. Read-only work makes no Draft, and sent-back work or an unverified landing keeps the piece unfinished", () => {
+  const earlier = "a".repeat(40);
+  const integration = { branch: "ui/navigation", head: COMMIT, commits: [earlier, COMMIT] };
+  const landed = [
+    { kind: "landed", task: "Navigation", commit: earlier },
+    { kind: "landed", task: "Breadcrumbs", commit: COMMIT },
+  ] as const;
+  const holding = { kind: "in-copy", task: "Search", copy: "Rin" } as const;
+  const rework = { kind: "unfinished", task: "Tabs", copy: "Ada" } as const;
+  const draft = { kind: "draft", branch: "ui/navigation", head: COMMIT };
+  expect([
+    decidePieceEnd(landed, integration),
+    decidePieceEnd([...landed, holding], integration),
+    decidePieceEnd([{ kind: "read-only" }, { kind: "read-only" }], null),
+    decidePieceEnd([...landed, rework], integration),
+    decidePieceEnd(landed, { ...integration, commits: [COMMIT] }),
+    decidePieceEnd([holding], null),
+    decidePieceEnd(landed, integration, true),
+  ]).toEqual([
+    { ...draft, holding: [] },
+    { ...draft, holding: [{ task: "Search", copy: "Rin" }] },
+    { kind: "no-draft" },
+    { kind: "not-finished", holding: [{ task: "Tabs", copy: "Ada" }] },
+    { kind: "not-finished", holding: [] },
+    { kind: "not-finished", holding: [{ task: "Search", copy: "Rin" }] },
+    { kind: "not-finished", holding: [] },
+  ]);
+});
+
+const replay = (w: CrewWorld, from: CrewState, decision: CrewDecision) => {
+  if (decision._tag !== "Accept") throw new Error("expected recorded events");
+  w.state = stampCrewEvents(
+    from.headSeq,
+    { conversationId: from.ownerId, commandId: "replayed-command" },
+    decision.step.events,
+    w.now,
+  ).reduce(evolveCrew, from);
+  return restarted(w);
+};
+
+const landingsAsked = (decision: CrewDecision) =>
+  decision._tag === "Accept"
+    ? decision.step.effects.flatMap(({ payload }) =>
+        payload.kind === "crew.land" ? [payload] : [],
+      )
+    : [];
+
+// witness: apps/server/src/zerops/crew/engine/effects/land.ts | const value: LandValue = { _tag: "already-landed", commit }; → const value: LandValue = yield* integration.land(inputOf(payload));
+it.effect(
+  "CD+2: A lead's accept asks for one landing per task, and boot takes the stored receipt or adopts the assignment's trailer without asking to land again",
+  () =>
+    Effect.gen(function* () {
+      const w = underReview();
+      const beforeAccept = w.state;
+      const accept = w.tool("lead", {
+        tool: "review",
+        input: { task: 1, verdict: "accept", note: "" },
+      });
+      const task = w.task(1);
+      const pending = w.pending("crew.land", "backend")!;
+      expect(landingsAsked(accept).map(({ taskId, assignment }) => [taskId, assignment])).toEqual([
+        [task.id, taskAssignment(task)],
+      ]);
+      expect(landingsAsked(replay(w, beforeAccept, accept))).toEqual([]);
+
+      const unused = () => Effect.die("unexpected dependency in landing adoption");
+      const outcome = yield* Effect.flatMap(makeLand, (handler) =>
+        handler.adopt({
+          ...pending,
+          conversationId: w.state.ownerId,
+          ownerKind: "crew",
+          state: "running",
+          attempt: 2,
+          availableAt: w.now,
+          claimedBoot: BootId.make("boot-2"),
+          lastError: null,
+          outcome: null,
+          settleAttempt: 0,
+        }),
+      ).pipe(
+        Effect.provideService(CrewIntegration, {
+          pieceHead: unused,
+          landingEvidence: (host, assignment) =>
+            Effect.succeed(
+              host === "appdev" && assignment === taskAssignment(task) ? COMMIT : null,
+            ),
+          dropLandingAnchor: () => Effect.void,
+          land: () => Effect.succeed({ _tag: "landed", commit: "d".repeat(40) }),
+          mergeIn: unused,
+          snapshotRefs: unused,
+          police: unused,
+        }),
+        Effect.provideService(CrewStore, {
+          requireLane: (crew, lane) =>
+            Effect.succeed({
+              crew,
+              lane,
+              host: "appdev",
+              branch: `crew/${lane}`,
+              dispatchCommit: null,
+              recordedTip: "b".repeat(40),
+              lastLanding: null,
+              refSnapshot: null,
+              lockfileHash: null,
+              frozenSince: null,
+            }),
+          putLane: unused,
+          getLane: unused,
+          updateLane: unused,
+          deleteLane: unused,
+          lanes: unused,
+          lanesOnHost: unused,
+        }),
+        Effect.provideService(CrewWorkspace, {
+          adopt: (_key, input) => Effect.succeed({ _tag: "adopted", tip: input.landed! }),
+          rebuild: unused,
+          create: unused,
+          keepAndReset: unused,
+          prepareDispatch: unused,
+          freeze: unused,
+          unfreeze: unused,
+          recover: unused,
+          sweep: unused,
+          cleanup: unused,
+          orphanScan: unused,
+          commitTurn: unused,
+          trackedEdits: unused,
+        }),
+      );
+      const adopted = { _tag: "already-landed", commit: COMMIT } as const;
+      expect(outcome).toEqual(Option.some({ kind: "ok", value: adopted }));
+      const beforeReceipt = w.state;
+      const receipt = w.settle("crew.land", "backend", adopted satisfies LandValue);
+      expect(landingsAsked(replay(w, beforeReceipt, receipt))).toEqual([]);
+      expect([w.task(1).state, w.task(1).landedCommit]).toEqual(["landed", COMMIT]);
+    }),
+);
+
+// witness: apps/server/src/zerops/crew/engine/decide.run.ts | if (finishing.kind !== "moved") throw wrongState(`the run is ${runFrom(run)}`); → if (finishing.kind !== "moved" && run.state !== "finished") throw wrongState(`the run is ${runFrom(run)}`);
+it("CD+3: Finishing tells the starting Mate once, at the verified head, even if the finish is pressed twice. An unverified finish tells it nothing", () => {
+  const w = new CrewWorld();
+  w.apply(home(writer("backend")));
+  w.press({ _tag: "start", ...OPTIONS, from: { conversationId: "mate-thread" } });
+  const runId = w.state.run!.id;
+  newTask(w, "backend", "Navigation");
+  w.start("backend");
+  finish(w, "backend");
+  landIt(w, 1);
+
+  const reports = () =>
+    w.delivered.flatMap(({ command, handle }) =>
+      handle === null && command._tag === "Send" ? [command.card?.runEnd] : [],
+    );
+  w.press({ _tag: "finish", runId });
+  expect([w.rejection(), reports().length]).toEqual(["wrong-state", 0]);
+
+  const end = () =>
+    w.tell({
+      _tag: "Press",
+      press: { _tag: "finish", runId },
+      door: { refusal: null },
+      finishRead: {
+        runId,
+        integration: { branch: "ui/navigation", head: COMMIT, commits: [COMMIT] },
+      },
+    });
+  end();
+  end();
+  expect(reports()).toEqual([
+    {
+      end: { kind: "draft", branch: "ui/navigation", head: COMMIT, holding: [] },
+      landed: ["Navigation"],
+    },
+  ]);
 });

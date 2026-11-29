@@ -58,7 +58,7 @@ import {
   type CrewLaneRow,
   type CrewStoreError,
 } from "./CrewStore.ts";
-import { landingTrailers, operationMessage } from "./crewTrailers.ts";
+import { ASSIGNMENT_TRAILER, landingMessage, operationMessage } from "./crewTrailers.ts";
 import { EXCLUDE_LINE, type LaneKey } from "./CrewWorkspace.ts";
 
 export type CrewIntegrationError =
@@ -136,10 +136,22 @@ export interface RefChange {
 }
 
 export interface CrewIntegrationService {
+  /** A named integration branch pinned at a head containing every given commit. */
+  readonly pieceHead: (
+    host: string,
+    commits: ReadonlyArray<string>,
+  ) => Effect.Effect<
+    { readonly branch: string; readonly head: string } | null,
+    CrewIntegrationError
+  >;
   readonly landingEvidence: (
     host: string,
     assignment: string,
   ) => Effect.Effect<string | null, CrewIntegrationError>;
+  readonly dropLandingAnchor: (
+    host: string,
+    assignment: string,
+  ) => Effect.Effect<void, CrewIntegrationError>;
   /** `operation` names the merge commit's `Crew-Operation:` trailer. */
   readonly mergeIn: (
     key: LaneKey,
@@ -253,13 +265,24 @@ export const make = Effect.gen(function* () {
     });
 
   /** The first-parent commit of `revision` whose trailer names `assignment`, as `landed-commit`. */
-  const findLanding = (assignment: string) =>
-    `${git("integration", [
+  const findLanding = (assignment: string, revision: string | ShellVariable) =>
+    `matches=$(${git("integration", [
       "log",
       "--first-parent",
-      "--format=%H %(trailers:key=Crew-Assignment,valueonly,separator=%x20)",
-      "HEAD",
-    ])} | awk -v a=${shellQuote(assignment)} '{ for (i = 2; i <= NF; i++) if ($i == a) { print "landed-commit\\t" $1; exit } }'\n`;
+      "--fixed-strings",
+      `--grep=${ASSIGNMENT_TRAILER}: ${assignment}`,
+      `--format=%H %(trailers:key=${ASSIGNMENT_TRAILER},valueonly,separator=%x20)`,
+      revision,
+    ])}) || exit 1\n` +
+    `printf '%s\\n' "$matches" | awk -v a=${shellQuote(assignment)} '{ for (i = 2; i <= NF; i++) if ($i == a) { print "landed-commit\\t" $1; exit } }'\n`;
+
+  const landingAnchor = (assignment: string) => `refs/t3/crew/landing/${assignment}`;
+  const dropLandingAnchor: CrewIntegrationService["dropLandingAnchor"] = (host, assignment) =>
+    run(
+      host,
+      "land",
+      `${git("integration", ["update-ref", "-d", landingAnchor(assignment)])}\n`,
+    ).pipe(Effect.asVoid);
 
   const land: CrewIntegrationService["land"] = (input) =>
     Effect.flatMap(store.requireLane(input.crew, input.handle), (recorded) =>
@@ -272,14 +295,14 @@ export const make = Effect.gen(function* () {
       const row = yield* store.requireLane(input.crew, input.handle);
       if (row.frozenSince !== null) return { _tag: "frozen" } satisfies LandOutcome;
       const branch = `refs/heads/${laneBranch(row.lane)}`;
-      const anchor = `refs/t3/crew/landing/${input.assignment}`;
-      const subject = input.title.split("\n")[0]?.trim() || input.assignment;
+      const anchor = landingAnchor(input.assignment);
+      const message = landingMessage(input.title, row.lane, input.assignment);
       const out = yield* run(
         row.host,
         "land",
         EXCLUDE_LINE +
           `H=$(${git("integration", ["rev-parse", "--verify", "HEAD^{commit}"])}) || exit 1\n` +
-          `landed=$(${findLanding(input.assignment).trimEnd()})\n` +
+          `landed=$(${findLanding(input.assignment, H).trimEnd()}) || exit 1\n` +
           `[ -z "$landed" ] || { printf '%s\\n' "$landed"; exit 0; }\n` +
           laneReady(row, true) +
           (input.checkedTip === undefined
@@ -290,7 +313,7 @@ export const make = Effect.gen(function* () {
           `${git("integration", ["merge-base", "--is-ancestor", H, branch])} || { printf 'status\\thead-moved\\nhead\\t%s\\n' "$H"; exit 0; }\n` +
           `errors=$(mktemp) || exit 1\n` +
           `trap 'rm -f "$errors"' EXIT\n` +
-          `if S=$(${git("integration", ["commit-tree", `${branch}^{tree}`, "-p", H, "-m", subject, "-m", landingTrailers(row.lane, input.assignment)])} 2>"$errors") &&\n` +
+          `if S=$(${git("integration", ["commit-tree", `${branch}^{tree}`, "-p", H, "-m", message])} 2>"$errors") &&\n` +
           `  ${git("integration", ["update-ref", anchor, S])} 2>>"$errors" &&\n` +
           `  ${git("integration", ["merge", "--ff-only", "-q", S])} >/dev/null 2>>"$errors"; then\n` +
           `  ${git("integration", ["update-ref", "-d", anchor])}\n` +
@@ -304,11 +327,7 @@ export const make = Effect.gen(function* () {
       );
       const landed = field(out, "landed-commit");
       if (landed !== undefined) {
-        yield* run(
-          row.host,
-          "land",
-          `${git("integration", ["update-ref", "-d", anchor])} 2>/dev/null; true\n`,
-        );
+        yield* dropLandingAnchor(row.host, input.assignment);
         return { _tag: "already-landed", commit: landed } satisfies LandOutcome;
       }
       const status = field(out, "status");
@@ -397,11 +416,31 @@ export const make = Effect.gen(function* () {
     });
 
   const landingEvidence: CrewIntegrationService["landingEvidence"] = (host, assignment) =>
-    run(host, "landingEvidence", findLanding(assignment)).pipe(
+    run(host, "landingEvidence", findLanding(assignment, "HEAD")).pipe(
       Effect.map((out) => field(out, "landed-commit") ?? null),
     );
+
+  const pieceHead: CrewIntegrationService["pieceHead"] = (host, commits) =>
+    run(
+      host,
+      "pieceHead",
+      `ref=$(${git("integration", ["symbolic-ref", "-q", "HEAD"])}) || exit 1\n` +
+        `H=$(${git("integration", ["rev-parse", "--verify", shellVariable("ref")])}) || exit 1\n` +
+        `for commit in ${commits.map(shellQuote).join(" ")}; do\n` +
+        `  ${git("integration", ["merge-base", "--is-ancestor", shellVariable("commit"), H])} || exit "$?"\n` +
+        `done\n` +
+        `printf 'branch\\t%s\\nhead\\t%s\\n' "\${ref#refs/heads/}" "$H"\n`,
+    ).pipe(
+      Effect.map((out) => {
+        const branch = field(out, "branch");
+        const head = field(out, "head");
+        return branch && head ? { branch, head } : null;
+      }),
+    );
   return CrewIntegration.of({
+    pieceHead,
     landingEvidence,
+    dropLandingAnchor,
     mergeIn,
     land,
     snapshotRefs,

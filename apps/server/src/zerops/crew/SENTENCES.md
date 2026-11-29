@@ -63,3 +63,5 @@ next: CM64
 - CM61 — A writer's packet reads its own copy on its host, and a writer whose copy is not ready yet is told so, never that it has no copy; a reader and the lead have none
 - CM62 — A reader's browser opens only the own app of the writer whose task it reviews: any other port or host is refused, as is the browser for a reader that reviews nothing
 - CM63 — A run's report names every task that landed together, and every task that did not apart from them; breaks: the Mate ships, or reports as shipped, work that never landed
+- CM+1 — The crew end card carries the run's end decision intact, including the branch and each holding copy, so the conversation draws the right last row
+- CM+2 — The landing's final paragraph carries both crew trailers in the form HQ's and GitHub's squash retain, so a Mate can find the same assignments on main

@@ -71,6 +71,18 @@ export type CrewToolCall =
   | { readonly tool: "show-on-dev"; readonly reason: string | null }
   | { readonly tool: "memory"; readonly op: unknown };
 
+/** A branch and immutable head checked against these landing receipts. */
+export interface CrewPieceHead {
+  readonly branch: string;
+  readonly head: string;
+  readonly commits: ReadonlyArray<string>;
+}
+
+interface FinishRead {
+  readonly runId: string | null;
+  readonly integration: CrewPieceHead | null;
+}
+
 export type CrewInput =
   | {
       readonly _tag: "Press";
@@ -85,12 +97,14 @@ export type CrewInput =
        * and your tree's branch and head there.
        */
       readonly hosts?: Readonly<Record<string, HostRead>>;
+      readonly finishRead?: FinishRead;
     }
   | {
       readonly _tag: "Tool";
       readonly handle: string;
       readonly runId: RunId | null;
       readonly call: CrewToolCall;
+      readonly finishRead?: FinishRead;
     }
   /**
    * A range of an observed conversation's record, `from` (at most the crew's cursor + 1) to

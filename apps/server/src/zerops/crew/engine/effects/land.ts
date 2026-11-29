@@ -6,7 +6,7 @@
  * one landing per task, which HQ's squash merge carries onto main where a sha does not. Run again
  * after a crash, the handler first reads it; a landing that went through is adopted — the copy
  * moved to it as the landing would have, its anchor dropped, the copy's last landing recorded —
- * and answered as already landed, so a task lands once wherever the restart cut it.
+ * and answered as already landed without asking the integration to land it again.
  *
  * @module zerops/crew/engine/effects/land
  */
@@ -55,8 +55,8 @@ export const makeLand = Effect.gen(function* () {
       if (lane.lastLanding !== commit) {
         yield* workspace.adopt(key, { operation: row.effectId, landed: commit });
       }
-      // The landing itself answers `already-landed` and drops an anchor a cut script left.
-      const value: LandValue = yield* integration.land(inputOf(payload));
+      yield* integration.dropLandingAnchor(lane.host, payload.assignment);
+      const value: LandValue = { _tag: "already-landed", commit };
       return Option.some<EffectOutcome>({ kind: "ok", value });
     }).pipe(Effect.orElseSucceed(() => Option.none<EffectOutcome>()));
 

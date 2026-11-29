@@ -233,7 +233,7 @@ const FinishInput = Schema.Struct({
 const finish: CrewToolDefinition<typeof FinishInput.Type> = {
   name: "crew_finish",
   description:
-    "Finish the crew's work: every Done when line of the brief is met and every task has landed or been discarded.",
+    "Finish the crew's piece when the brief is met. The Mate that started the run gets its landed work together and the names of any copies still holding work. Finish after any task sent back or accepted for landing has landed.",
   input: FinishInput,
   run: (host, member, input) => host.finish(member, input),
 };

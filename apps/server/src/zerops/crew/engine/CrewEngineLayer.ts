@@ -89,6 +89,7 @@ import { CrewWorkspace } from "../CrewWorkspace.ts";
 import { subscribeUpdateChanges } from "../../../update/subscribeChanges.ts";
 import { CrewEngine, type CrewEngineService } from "../CrewEngine.ts";
 import { CREW_ID, CrewHome, refusalOf } from "../CrewHome.ts";
+import { CrewIntegration } from "../CrewIntegration.ts";
 import { makeOver, type CrewMemoryRecords } from "../CrewMemory.ts";
 import { CrewReads } from "../CrewReads.ts";
 import { CrewRuntime } from "../CrewRuntime.ts";
@@ -104,6 +105,7 @@ import { crewDomain, crewRefusalOf, type CrewAccepted } from "./CrewOwner.ts";
 import { makeEngineCrewDirectory } from "./crewEngineDirectory.ts";
 import { CrewWorkspaceDirectory } from "./CrewWorkspaceDirectory.ts";
 import { doorLogins, filesDoorLogins } from "./decide.home.ts";
+import { runTasks } from "./decide.run.ts";
 import { noDevServerWords } from "./decide.claims.ts";
 import { makeCrewEngineEffectHandlers } from "./CrewEffectBridge.ts";
 import { movedPlanUsage } from "./planUsage.ts";
@@ -312,6 +314,7 @@ export const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
     const shell = yield* CrewShell;
     const workspace = yield* CrewWorkspace;
     const reads = yield* CrewReads;
+    const integration = yield* CrewIntegration;
     const runtime = yield* CrewRuntime;
     const cli = yield* ZeropsCli;
     const repositories = yield* ZeropsRepositorySource;
@@ -337,11 +340,52 @@ export const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
 
     const askAs = (input: CrewInput, principal: Principal, id?: string) =>
       Effect.gen(function* () {
+        let command = input;
+        if (
+          (input._tag === "Press" && input.press._tag === "finish") ||
+          (input._tag === "Tool" && input.call.tool === "finish")
+        ) {
+          const current = yield* state;
+          const run = current.run;
+          const tasks =
+            run?.state === "running" &&
+            (input._tag === "Tool" ||
+              (input.press._tag === "finish" && input.press.runId === run.id))
+              ? runTasks(current, run)
+              : [];
+          const landings = tasks.flatMap((task) =>
+            task.landedCommit !== null && task.landedAt !== null
+              ? [
+                  {
+                    commit: task.landedCommit,
+                    at: task.landedAt,
+                    host: current.members[task.owner]?.host,
+                  },
+                ]
+              : [],
+          );
+          const host = landings
+            .toSorted((a, b) => b.at - a.at)
+            .find((landing) => landing.host != null)?.host;
+          const commits = landings.map((landing) => landing.commit);
+          const head =
+            host == null
+              ? null
+              : yield* integration.pieceHead(host, commits).pipe(Effect.orElseSucceed(() => null));
+          command = {
+            ...input,
+            // The owner matches the run and every landing again when it takes this input.
+            finishRead: {
+              runId: run?.id ?? null,
+              integration: head === null ? null : { ...head, commits },
+            },
+          };
+        }
         const accepted = yield* door.ask({
           commandId: id === undefined ? yield* commandId(input._tag) : CommandId.make(id),
           conversationId: CREW_OWNER_ID,
           principal,
-          command: input,
+          command,
         });
         return accepted as unknown as CrewAccepted;
       }).pipe(
