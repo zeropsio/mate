@@ -21,7 +21,7 @@
  *   nobody's.
  * - **Several addresses**: a dev service answering on several ports, or a workspace running several
  *   dev servers, is one entry: on the port its preview opens where it has that port (a workspace,
- *   the server `poolWorkspaceLink` opens), else its lowest; its other addresses are its tooltip's.
+ *   the server `poolWorkspaceLink` opens), else its lowest. Sites can list its other addresses too.
  * - **Stage**: the stage half's first route, labelled "stage"; one with no public address says
  *   so, muted, so a part that serves no page (a runner) still stands.
  *
@@ -46,8 +46,8 @@ export interface MatePartEntry {
   readonly url: string | undefined;
   /** The address without its scheme: what a row shows and what a person copies. */
   readonly host: string | undefined;
-  /** Its other ports' hosts, which a tooltip lists after its own. */
-  readonly more: ReadonlyArray<string>;
+  /** The browsable addresses besides its primary one. */
+  readonly otherAddresses: ReadonlyArray<{ readonly url: string; readonly host: string }>;
   /** Only where it has no address, in plain words: "Starting.", "Paused.", "No web address."… */
   readonly why: string | undefined;
 }
@@ -102,7 +102,7 @@ export interface MatePartsInput {
     readonly group?: string;
     readonly type?: string;
   }>;
-  /** Its public routes; a second port of a service is the same page, listed in its tooltip. */
+  /** Its public routes, including every port the service answers on. */
   readonly routes: ReadonlyArray<{
     readonly service: string;
     readonly url: string;
@@ -132,6 +132,7 @@ const STAGE_SUFFIX = "stage";
 const POOL_SUFFIX = "pool";
 
 const hostOf = (url: string) => url.replace(/^https?:\/\//u, "").replace(/\/$/u, "");
+const addressOf = (url: string) => ({ url, host: hostOf(url) });
 
 /** An http(s) address with no credentials in it: one a link may open. */
 export function isBrowsableUrl(value: string): boolean {
@@ -278,20 +279,19 @@ export function mateParts(input: MatePartsInput): MateParts {
   const entryOf = (key: string, label: string, service: string, why: string): MatePartEntry => {
     const [first, ...rest] = routesOf(service);
     return first === undefined
-      ? { key, label, service, url: undefined, host: undefined, more: [], why }
+      ? { key, label, service, url: undefined, host: undefined, otherAddresses: [], why }
       : {
           key,
           label,
           service,
-          url: first.url,
-          host: hostOf(first.url),
-          more: rest.map((route) => hostOf(route.url)),
+          ...addressOf(first.url),
+          otherAddresses: rest.map((route) => addressOf(route.url)),
           why: undefined,
         };
   };
   /**
    * A dev service's address: one link, on the port its preview opens where it has that port, else
-   * its lowest; its other ports' hosts are its tooltip's, as a preview's are.
+   * its lowest, with the remaining ports' URLs alongside it.
    */
   const serviceDev = (
     dev: string,
@@ -306,9 +306,8 @@ export function mateParts(input: MatePartsInput): MateParts {
         key: `dev:${dev}`,
         label: "dev",
         service: dev,
-        url: first.url,
-        host: hostOf(first.url),
-        more: own.filter((route) => route !== first).map((route) => hostOf(route.url)),
+        ...addressOf(first.url),
+        otherAddresses: own.filter((route) => route !== first).map((route) => addressOf(route.url)),
         why: undefined,
       },
     ];
@@ -321,9 +320,8 @@ export function mateParts(input: MatePartsInput): MateParts {
       .sort((left, right) => left.alias.localeCompare(right.alias, "en", { numeric: true }))
       .map((lease): MatePartEntry => {
         const link = poolWorkspaceLink(lease);
-        // One link a workspace, the server it opens (`poolWorkspaceLink`); its other running
-        // servers' hosts are its tooltip's.
-        const more =
+        // Keep the primary workspace link and the other running servers' addresses.
+        const otherAddresses =
           link.url === undefined
             ? []
             : (lease.devServers ?? []).flatMap((server) =>
@@ -331,7 +329,7 @@ export function mateParts(input: MatePartsInput): MateParts {
                 server.url !== undefined &&
                 server.url !== link.url &&
                 isBrowsableUrl(server.url)
-                  ? [hostOf(server.url)]
+                  ? [addressOf(server.url)]
                   : [],
               );
         return {
@@ -340,7 +338,7 @@ export function mateParts(input: MatePartsInput): MateParts {
           service: lease.alias,
           url: link.url,
           host: link.url === undefined ? undefined : hostOf(link.url),
-          more,
+          otherAddresses,
           why: link.why === undefined ? undefined : (PLAIN_WHY[link.why] ?? "Not running."),
         };
       });

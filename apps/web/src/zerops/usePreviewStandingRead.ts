@@ -5,7 +5,7 @@ import { useHqAppDetails } from "./useHqAppDetail";
 
 const NO_APPS: ReadonlyArray<string> = [];
 
-/** Read the Preview and its version labels from the application's existing HQ scopes. */
+/** Read the Preview and Draft evidence from the application's existing HQ scopes. */
 export function usePreviewStandingRead(groupId: string | undefined) {
   const appIds = useMemo(() => (groupId === undefined ? NO_APPS : [groupId]), [groupId]);
   const app = useAtomValue(shownHqNavigationAtom, (read) =>

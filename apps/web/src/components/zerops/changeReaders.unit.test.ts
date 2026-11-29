@@ -162,13 +162,13 @@ it("MN+4: Chat places each reader-visible Acceptance, Merge and Drop once in fac
   expect(chatEvents([])).toEqual([]);
 });
 
-// witness: apps/web/src/components/zerops/SidebarProjectSites.logic.ts | if (!draft?.draft || draft.button === undefined) continue; → if (!draft?.draft || draft.presses.length === 0 || draft.button === undefined) continue;
+// witness: apps/web/src/components/zerops/SidebarProjectSites.logic.ts | draftDisposition(change) === "open"; → draftDisposition(change) === "open" && (change.may?.length ?? 0) > 0;
 it("MN+1: Each reader surface shows an HQ Draft with View and no author presses when may is empty; breaks: a colleague loses a Draft on one surface.", () => {
   const change = Schema.decodeSync(HqNavigationChange)(
     navigationStandingLiteral(1, "Colours", readyDraftReader),
   );
   const { acceptedVersion: _accepted, versions: _versions, ...record } = changeDetail;
-  const branch = "mate/mate/1";
+  const branch = "feature/colours";
   const author = {
     ...record,
     ...L.ready,
@@ -187,8 +187,6 @@ it("MN+1: Each reader surface shows an HQ Draft with View and no author presses 
   const strip = mateStandingStrip(standing, reader.mateName);
   const menu = menuItem(change, [change])!;
   const site = mateLinks({
-    appId: groupId,
-    hqAddress: "https://hq.example",
     projectId: "mate",
     name: "Wren",
     owner: "Dana",
@@ -197,6 +195,14 @@ it("MN+1: Each reader surface shows an HQ Draft with View and no author presses 
     controlPlane: undefined,
     pools: ["webpool"],
     poolPairs: [{ pool: "webpool", stages: [{ hostname: "webstage" }] }],
+    repositories: [
+      {
+        name: detail.repo,
+        url: "https://hq.example/git/org/app/web.git",
+        mainHead: null,
+        updatedAt: firstAt,
+      },
+    ],
     leases: [
       {
         alias: "webpool-1",
@@ -212,10 +218,11 @@ it("MN+1: Each reader surface shows an HQ Draft with View and no author presses 
     ],
     yourApp: { preview: undefined, changes: [change], history: [detail] },
   })?.services.find((service) => service.url === "https://draft.example");
-  const doors = [pill?.rows[0], strip?.lead, overview, menu.standingLine, site?.draft];
+  const doors = [pill?.rows[0], strip?.lead, overview, menu.standingLine];
   for (const door of doors) {
     expect(door).toMatchObject({ number: change.number, title: change.title, button: "View" });
   }
+  expect(site?.draft).toBe(true);
   expect(chatStandingRow(change, groupId, reader)).toMatchObject({
     action: { label: "View", target: { repository: change.repo, number: change.number } },
     presses: [],

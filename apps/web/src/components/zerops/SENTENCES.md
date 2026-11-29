@@ -170,3 +170,4 @@ next: MN177
 - MN+8 — A turn that makes two drafts offers a separate review for each, once per draft; breaks: the first draft has no card in chat.
 - MN+9 — The project page's Waiting on you count counts each change row when one Mate has two drafts; breaks: the heading reads one over two rows.
 - MN+8 — The chat pill counts all and only the rows HQ says ask this reader and lists them in strip order; breaks: a quiet merger's Review adds to the pill count
+- MN+8 — Sites lists the addresses of the Preview, open Drafts and shared environments, and counts those rows; breaks: an address a person was told about is missing.

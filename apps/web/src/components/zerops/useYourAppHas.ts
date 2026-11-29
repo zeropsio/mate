@@ -26,7 +26,7 @@ export function useYourAppHas(
       : heldCandidates(listing).rows.find((entry) => entry.project.id === projectId);
   const { changes, history, projects } = usePreviewStandingRead(groupId);
   const preview = projects?.find((project) => project.projectId === projectId)?.mate?.preview;
-  // Only a dev pool's parts read zcp's leases, as Sites does (`readsLeases`).
+  // The copy feed supplies the mapping from a pool to its Preview parts.
   const pooled = projectId !== undefined && (row?.services?.pools ?? NONE).length > 0;
   const copies = useMatesLeases(pooled ? [{ projectId }] : [])[projectId ?? ""];
   return useMemo(() => {
