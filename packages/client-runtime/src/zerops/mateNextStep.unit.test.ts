@@ -15,6 +15,7 @@ import {
   mateStandingStrip,
   mateStartQuestion,
   mateStartingFrom,
+  type MateStandingLine,
 } from "./mateNextStep.ts";
 import {
   navigationStandingLiteral,
@@ -180,6 +181,62 @@ it("ZV235: Theo's two drafts keep their own buttons and Review all appears only 
   ]);
   expect(settled?.asking.map((row) => row.number)).toEqual([2, 1]);
   expect(settled?.reviewAll).toBe(true);
+});
+
+// witness: packages/client-runtime/src/zerops/mateNextStep.ts | const changes = asking.length - drafts; → const changes = rows.length - drafts;
+it("ZV359: The strip's title counts only what asks the reader", () => {
+  const changeView = {
+    repository: "web",
+    number: 1,
+    title: "Layout",
+    kind: "change",
+    phraseKey: "mergeable",
+    asks: false,
+    busy: false,
+    button: "View",
+    words: { title: "Layout", detail: "" },
+  } as const satisfies MateStandingLine;
+  const anotherView = {
+    ...changeView,
+    number: 2,
+    title: "Spacing",
+    words: { title: "Spacing", detail: "" },
+  };
+  const changeAsk = {
+    ...changeView,
+    number: 3,
+    title: "Footer",
+    asks: true,
+    button: "Review",
+    words: { title: "Footer is ready", detail: "" },
+  } as const satisfies MateStandingLine;
+  const draftAsk = {
+    ...changeAsk,
+    number: 4,
+    title: "Colours",
+    kind: "draft",
+    phraseKey: "ready",
+    words: { title: "Colours is ready", detail: "" },
+  } as const satisfies MateStandingLine;
+  const working = {
+    ...draftAsk,
+    number: 5,
+    title: "Search box",
+    phraseKey: "working",
+    asks: false,
+    busy: true,
+    button: "View",
+    words: { title: "Work in progress", detail: "" },
+  } as const satisfies MateStandingLine;
+
+  for (const [rows, title] of [
+    [[changeAsk, changeView, anotherView], changeAsk.words.title],
+    [[draftAsk, changeAsk, working], expect.stringMatching(/\b1 draft\b.*\b1 change\b/)],
+    [[changeView, anotherView], expect.stringMatching(/\b2 open\b/)],
+    [[draftAsk, working], draftAsk.words.title],
+  ] as const) {
+    expect(mateStandingStrip(rows, reader.mateName)).toMatchObject({ title, lines: rows });
+  }
 });
 
 // witness: packages/client-runtime/src/zerops/mateNextStep.ts | about.buildId === failureNoticeBuildId → about.buildId !== failureNoticeBuildId

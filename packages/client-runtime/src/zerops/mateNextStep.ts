@@ -462,9 +462,9 @@ export function mateStandingStrip(
     };
   }
 
-  const withPresses = rows.filter((row) => row.draftFor === undefined);
-  const drafts = withPresses.filter((row) => row.kind === "draft").length;
-  const changes = withPresses.length - drafts;
+  const [firstAsk, secondAsk] = asking;
+  const drafts = asking.filter((row) => row.kind === "draft").length;
+  const changes = asking.length - drafts;
   const counts = [
     drafts > 0 ? `${String(drafts)} ${drafts === 1 ? "draft" : "drafts"}` : "",
     changes > 0 ? `${String(changes)} ${changes === 1 ? "change" : "changes"}` : "",
@@ -480,14 +480,14 @@ export function mateStandingStrip(
         ? "their author"
         : "their authors"
       : new Intl.ListFormat("en").format(authors);
-  const namedAsk = asking.length === 1 && lead.words.namedAsk !== undefined;
-  const title = namedAsk
-    ? lead.words.title
-    : asking.length > 0
-      ? `${mateName} has ${counts} for you`
-      : relatedDrafts > 0
+  const title =
+    firstAsk === undefined
+      ? relatedDrafts > 0
         ? `${mateName} has ${relatedDrafts === 1 ? "a draft" : `${String(relatedDrafts)} drafts`} for ${draftRecipient}`
-        : `${mateName} has ${String(rows.length)} open`;
+        : `${mateName} has ${String(rows.length)} open`
+      : secondAsk === undefined
+        ? firstAsk.words.title
+        : `${mateName} has ${counts} for you`;
   return {
     title,
     detail: "",
