@@ -23,7 +23,7 @@ export default defineFlow<(typeof states.states)[number], ComponentProps<typeof 
             conflict: { version: 2, paths: ["web/index.ts", "web/theme.ts"] },
           },
         },
-        text: "Merge main into the colours branch and resolve web/index.ts and web/theme.ts.",
+        text: "Please merge main into the branch for change #6 of web, resolve the conflicts, and push the branch.",
         mateName: "Wren",
         markdownCwd: undefined,
         threadRef: undefined,

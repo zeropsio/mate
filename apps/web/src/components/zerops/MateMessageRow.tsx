@@ -128,6 +128,12 @@ function NoticeMessageRow({
   );
   const title = useAtomValue(titleAtom);
   const [open, setOpen] = useState(false);
+  const conflict = "conflict" in item.about ? item.about.conflict : undefined;
+  const files = conflict?.paths.join(", ") ?? "";
+  const meta =
+    conflict === undefined
+      ? noticePersonSentence(mateName)
+      : `${files === "" || open ? "" : `${files} · `}${mateName} was asked to merge main into it.`;
   // HQ's notice opens the Mate's next turn as a person's message would: a speaker row, its mark a
   // badge in the failed tone on the faces' axis, what happened on its name line and what the Mate
   // does about it after, the words HQ told the Mate folded under that line.
@@ -138,15 +144,16 @@ function NoticeMessageRow({
           <XIcon />
         </EventBadge>
       }
-      meta={
-        "conflict" in item.about
-          ? `${mateName} was asked to merge main into it.`
-          : noticePersonSentence(mateName)
-      }
+      meta={meta}
       name={mateMessageNoticeHeading(item.about, title)}
       surface="mate-message"
       toggle={{ open, onToggle: () => setOpen((shown) => !shown) }}
     >
+      {files === "" ? null : (
+        <Text className="mb-1.5 wrap-anywhere" render={<p />} variant="code">
+          {files}
+        </Text>
+      )}
       <ChatMarkdown
         cwd={markdownCwd}
         skills={skills}

@@ -493,22 +493,23 @@ it.effect(
   "ES+1: A conflict notice opens one visible notice item and one repair turn after the active turn ends, even when HQ repeats it; breaks: the author waits on a Mate that was never told",
   () =>
     Effect.gen(function* () {
-      const conflict = { version: 2, paths: ["src/routes.ts"] };
+      const conflict = { version: 1, paths: ["index.ts"] };
       const notice: MateMessage = {
-        id: "conflict-6-v2",
-        chainId: "conflict-6-v2",
-        hop: 0,
+        id: "conflict-11-v1",
+        chainId: "conflict-11-v1",
+        hop: 1,
         kind: "notice",
         about: {
-          appId: "site",
-          repo: "web",
-          number: 6,
-          branch: "routes",
+          appId: "example-app",
+          repo: "app",
+          number: 11,
+          branch: "beta-route",
           head: "a".repeat(40),
           conflict,
         },
-        words: "Merge main into routes and resolve src/routes.ts.",
-        sentAt: "2026-11-29T09:00:00.000Z",
+        words:
+          "Please merge main into the branch for change #11 of app, resolve the conflicts, and push the branch.",
+        sentAt: "2026-11-29T03:33:43.680Z",
       };
       const repair = envelope(
         {
@@ -539,7 +540,7 @@ it.effect(
       expect(repairItems).toHaveLength(1);
       expect(repairItems[0]).toMatchObject({
         kind: "person",
-        mateMessage: { id: "conflict-6-v2", kind: "notice", about: { number: 6, conflict } },
+        mateMessage: { id: notice.id, kind: "notice", about: { number: 11, conflict } },
       });
 
       const duplicate = yield* drive(store, queued.state, [repair]);
