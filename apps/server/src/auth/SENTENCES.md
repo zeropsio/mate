@@ -18,5 +18,5 @@ next: AU21
 - AU16 — Inside Zerops an HTTP request is admitted on a ticket's connection only while that connection lives and loses access at the same sign-out or refusal that ends the socket; a cookie or upgrade credential is refused even when it names a live connection
 - AU17 — A session token is accepted only with the server's signature and before its expiry on the injected clock, and a websocket token only while its parent session lives
 - AU18 — A ticket the Mate heard on a link that has since ended, superseded or closed for any reason, opens and extends no connection, while connections it already opened keep their grant
-- AU19 — A role-free watcher ticket opens the live conversation and the RPC gate gives every acting call and terminal read a typed refusal before its handler
+- AU19 — A role-free watcher ticket opens the live conversation and the RPC gate gives every acting call, terminal read and read of the container beyond the conversation (its files, data console, browser, processes) a typed refusal before its handler; breaks: a Read-only watcher reads the container's files or database
 - AU20 — An explicit extension replaces admission and ends a terminal stream when operation ends, while a ticket without standing keeps the current admission

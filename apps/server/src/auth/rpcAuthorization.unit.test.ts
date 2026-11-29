@@ -101,7 +101,7 @@ const ticketClaims = {
 
 // witness: apps/server/src/auth/RpcAuthorization.ts | return canWatch ? effect : Effect.fail(rpcWatcherError(requiredScope)); → return effect;
 it.effect(
-  "AU19: A role-free watcher ticket opens the live conversation and the RPC gate gives every acting call and terminal read a typed refusal before its handler",
+  "AU19: A role-free watcher ticket opens the live conversation and the RPC gate gives every acting call, terminal read and read of the container beyond the conversation (its files, data console, browser, processes) a typed refusal before its handler; breaks: a Read-only watcher reads the container's files or database",
   () =>
     Effect.gen(function* () {
       const connections = yield* registry;
@@ -126,8 +126,6 @@ it.effect(
         WS_METHODS.engineReadDetail,
         WS_METHODS.reviewGetDiffPreview,
         WS_METHODS.reviewGetDiffFileContents,
-        WS_METHODS.zeropsDataConsoleCall,
-        WS_METHODS.serverGetSettings,
       ];
       const writesAndTerminal = [
         WS_METHODS.engineSend,
@@ -156,6 +154,12 @@ it.effect(
         WS_METHODS.terminalClose,
         WS_METHODS.subscribeTerminalEvents,
         WS_METHODS.subscribeTerminalMetadata,
+        WS_METHODS.filesystemBrowse,
+        WS_METHODS.projectsReadFile,
+        WS_METHODS.projectsSearchContents,
+        WS_METHODS.zeropsDataConsoleCall,
+        WS_METHODS.subscribeZeropsBrowserStream,
+        WS_METHODS.serverGetProcessDiagnostics,
       ];
       expect(
         yield* verdicts(

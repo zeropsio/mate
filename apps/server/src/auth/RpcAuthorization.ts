@@ -300,17 +300,49 @@ export function zeropsConnectionAccess(
   };
 }
 
-// These calls write shared metadata despite their existing read scope. Grant extension is
-// admitted separately by the registry using a fresh ticket for the same socket's HQ session.
-const WATCHER_METADATA_WRITES = new Set<string>([
-  WS_METHODS.engineRecordPageHeight,
-  WS_METHODS.serverReportClientActivity,
-]);
-
-// The review scope currently also covers reading a diff. Grant only those reads to a watcher.
-const WATCHER_REVIEW_READS = new Set<string>([
+/**
+ * What a watcher (`watches`) may call, named one by one: the live conversation and the Mate's
+ * standing around it. Every other call is refused before its handler: each acting call and every
+ * terminal read (HQ's spec), a read-scoped call that writes shared metadata (a page height, client
+ * activity), and every read of the container beyond the conversation — its files, data console,
+ * screens, processes, Git remotes and configuration. Grant extension is admitted separately by the
+ * registry using a fresh ticket for the same socket's HQ session.
+ */
+const WATCHER_READS: ReadonlySet<string> = new Set<WsRpcMethod>([
+  ORCHESTRATION_WS_METHODS.subscribeShell,
+  ORCHESTRATION_WS_METHODS.getArchivedShellSnapshot,
+  ORCHESTRATION_WS_METHODS.searchThreads,
+  ORCHESTRATION_WS_METHODS.getWorkflowScript,
+  WS_METHODS.subscribeEngineConversation,
+  WS_METHODS.subscribeEngineRows,
+  WS_METHODS.engineReadEarlier,
+  WS_METHODS.engineGetArchivedShellSnapshot,
+  WS_METHODS.engineReadRun,
+  WS_METHODS.engineReadDetail,
+  WS_METHODS.engineReceipt,
+  WS_METHODS.threadsFileWrites,
+  WS_METHODS.threadsWrittenFile,
+  WS_METHODS.assetsCreateUrl,
   WS_METHODS.reviewGetDiffPreview,
   WS_METHODS.reviewGetDiffFileContents,
+  WS_METHODS.serverProbe,
+  WS_METHODS.serverGetConfig,
+  WS_METHODS.subscribeServerConfig,
+  WS_METHODS.subscribeServerLifecycle,
+  WS_METHODS.serverGetBackgroundPolicy,
+  WS_METHODS.subscribeBackgroundPolicy,
+  WS_METHODS.zeropsExtendGrant,
+  WS_METHODS.zeropsLifecycleGet,
+  WS_METHODS.subscribeZeropsLifecycle,
+  WS_METHODS.subscribeZeropsMateCopies,
+  WS_METHODS.subscribeZeropsAgentAuth,
+  WS_METHODS.subscribeZeropsHealth,
+  WS_METHODS.subscribeZeropsStandUpVerdict,
+  WS_METHODS.subscribeZeropsAttention,
+  WS_METHODS.subscribeZeropsCrew,
+  WS_METHODS.zeropsCrewTaskPage,
+  WS_METHODS.subscribeVcsStatus,
+  WS_METHODS.subscribeResourceTelemetry,
 ]);
 
 /**
@@ -325,9 +357,7 @@ export const rpcScopeAuthorizationLayer = (
 ) =>
   Layer.succeed(RpcScopeAuthorization)((effect, { rpc }) => {
     const requiredScope = requiredScopeForRpcMethod(rpc._tag);
-    const canWatch =
-      (WATCHER_SCOPES.includes(requiredScope) && !WATCHER_METADATA_WRITES.has(rpc._tag)) ||
-      WATCHER_REVIEW_READS.has(rpc._tag);
+    const canWatch = WATCHER_READS.has(rpc._tag);
     return Effect.flatMap(Effect.isEffect(access) ? access : Effect.succeed(access), (current) => {
       const inScope = current.scopes.includes(requiredScope);
       if (current.watching) {
