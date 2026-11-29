@@ -11,7 +11,8 @@
  * always within the application HQ holds the Mate in (`mate` or `devstage`):
  *
  * - `POST /api/mate/repos` {@link EnsureRepoRequest} → {@link HqRepo};
- * - `POST /api/mate/changes` {@link OpenChangeRequest} → {@link OpenChangeResponse};
+ * - `POST /api/mate/changes` → `{change, created}`: the change a delivery goes to (`mate-hq
+ *   spec/protocol.md`, Opening);
  * - `PATCH /api/mate/changes/:repo/:n` {@link EditChangeRequest} → {@link HqChange};
  * - `POST /api/mate/changes/:repo/:n/close`, no body → {@link HqChange}: its own open change closed
  *   without merging, its branch kept, said in the change's conversation in the Mate's name; another
@@ -863,41 +864,6 @@ export const AppReposGovernance = Schema.Struct({
 export const EnsureRepoRequest = Schema.Struct({ name: RepoName });
 
 /**
- * `POST /api/mate/changes`: the change a delivery goes to, or the next number opened with `title`.
- * On a task, the task's own open change (an automated Mate holds one per task it delivered, several
- * waiting for review at once). On none, the open change on the `branch` named — this Mate's, or one
- * handed to it — else a new change on it; naming no branch, the Mate's one default change in the
- * repository (released zcp names none), else a new default one. A new change of a Mate already
- * holding {@link MATE_OPEN_CHANGES_MAX} open ones in the repository off any task is refused
- * `too_many_open`; one answered as it is never is. An open change keeps its title: retitling it is
- * zcp's call, by `PATCH`.
- */
-export const OpenChangeRequest = Schema.Struct({
-  repo: RepoName,
-  title: ChangeTitle,
-  /**
-   * The branch the change is on, pushed already or not yet; `mate/<Mate's project id>/<number>`
-   * where none is named. Refused `branch_taken` while another Mate's open change is on it, and
-   * `protected_ref` for `main`, a name under `mate/` (those are HQ's) or under `refs/`. An open
-   * change answered as it is keeps its own.
-   */
-  branch: Schema.optionalKey(ChangeBranchName),
-  /** Git's content hash of the candidate tree, before a change branch exists. */
-  tree: Schema.optionalKey(Sha),
-  /** The task this Mate is working on or took. */
-  task: Schema.optionalKey(Schema.String),
-});
-const OpenChangeResponse = Schema.Union([
-  Schema.Struct({ change: HqChange, created: Schema.Boolean }),
-  Schema.Struct({
-    change: Schema.Null,
-    created: Schema.Literal(false),
-    reason: Schema.Literal("nothing_to_deliver"),
-  }),
-]);
-type OpenChangeResponse = typeof OpenChangeResponse.Type;
-
-/**
  * `PATCH /api/mate/changes/:repo/:n`: the Mate's open change's title or description.
  */
 const EditChangeRequest = Schema.Struct({
@@ -989,7 +955,7 @@ export const MateChanges = Schema.Struct({
   changes: Schema.Array(MateChange),
   /**
    * For a Mate in an application: this HQ keeps a Mate's open change per branch it names beside its
-   * default change ({@link OpenChangeRequest}). Absent for a Mate in no application.
+   * default change (`POST /api/mate/changes`). Absent for a Mate in no application.
    */
   openPerBranch: Schema.optionalKey(Schema.Literal(true)),
   /**
