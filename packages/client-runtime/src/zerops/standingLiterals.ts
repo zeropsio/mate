@@ -704,3 +704,106 @@ export const noticeStackLiterals = {
     mateName: "Wren",
   },
 } as const;
+
+/** HQ's answers for a colleague without the private revision. */
+export const colleagueStandingLiterals = [
+  navigationStandingLiteral(1, "Colours", standingLiterals.mergeableOtherMerger),
+  navigationStandingLiteral(2, "Layout", standingLiterals.newerWorkReader),
+] as const;
+
+const overviewHead = "a".repeat(40);
+const overviewAt = "2026-01-15T08:15:00.000Z";
+
+function overviewChange(
+  number: number,
+  title: string,
+  answer: Pick<HqChange, "standing" | "may" | "asks">,
+  fields: Partial<HqChange> = {},
+): HqChange {
+  return {
+    appId: "postcards",
+    repo: "web",
+    number,
+    title,
+    mateProjectId: "wren",
+    body: "",
+    state: "open",
+    head: overviewHead,
+    mergedSha: null,
+    landedHead: null,
+    openedAt: overviewAt,
+    mergedAt: null,
+    closedAt: null,
+    updatedAt: overviewAt,
+    mergeability: "clean",
+    behind: false,
+    comments: 0,
+    authorUserId: "dana",
+    ...answer,
+    ...fields,
+  };
+}
+
+const colours = overviewChange(25, "Colours", standingLiterals.mergeableAuthor);
+const layout = overviewChange(24, "Layout", standingLiterals.conflictReader, {
+  mateProjectId: "lark",
+  authorUserId: "sam",
+  mergeability: "conflict",
+});
+const footer = overviewChange(26, "Footer", standingLiterals.ready, { head: null });
+const draftWhileWorking = overviewChange(27, "Links", standingLiterals.working);
+const spacing = overviewChange(23, "Spacing", standingLiterals.mergeableReader, {
+  mateProjectId: "finch",
+});
+const merged = Array.from({ length: 18 }, (_, index) => {
+  const at = `2026-01-${String(index + 1).padStart(2, "0")}T08:15:00.000Z`;
+  return overviewChange(
+    index + 1,
+    ["Colours", "Layout", "Footer"][index % 3] ?? "Colours",
+    index === 17 ? standingLiterals.mergedOnGitHub : standingLiterals.mergedInMate,
+    { state: "merged", updatedAt: at, mergedAt: at, mergedSha: overviewHead },
+  );
+});
+const settled = [
+  ...merged,
+  overviewChange(19, "Margin", standingLiterals.mergedAsPartOf, {
+    state: "closed",
+    landedWith: 18,
+  }),
+  overviewChange(20, "Heading", standingLiterals.droppedInMate, { state: "closed" }),
+];
+
+/** The same application's HQ page as its readers see it, shared by the overview and its cases. */
+export const overviewStandingLiterals = {
+  mates: [
+    { projectId: "wren", name: "Wren", owner: "dana" },
+    { projectId: "finch", name: "Finch", owner: "dana" },
+    { projectId: "lark", name: "Lark", owner: "sam" },
+    { projectId: "robin", name: "Robin", owner: "ada" },
+    { projectId: "pip", name: "Pip", owner: "lee" },
+    { projectId: "sora", name: "Sora", owner: "ari" },
+  ],
+  readers: {
+    author: [colours, layout, ...settled],
+    conflictAuthor: [
+      { ...colours, ...standingLiterals.mergeableReader },
+      { ...layout, ...standingLiterals.conflictAuthor },
+      ...settled,
+    ],
+    colleague: [{ ...colours, ...standingLiterals.mergeableReader }, layout, ...settled],
+  },
+  merger: [
+    {
+      ...colours,
+      ...standingLiterals.mergeableMergerAsked,
+      asked: { userId: "ada", at: overviewAt },
+    },
+    spacing,
+  ],
+  stuck: [layout],
+  empty: settled,
+  legend: [spacing, colours, layout, draftWhileWorking],
+  drafts: [colours, footer, { ...draftWhileWorking, ...standingLiterals.ready }],
+  author: [colours, footer],
+  colleague: [{ ...colours, ...standingLiterals.mergeableReader }],
+} as const;
