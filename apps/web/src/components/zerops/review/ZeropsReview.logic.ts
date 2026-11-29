@@ -8,7 +8,6 @@
  *
  * Pure: no DOM, no clock.
  */
-import type { MessageAbout } from "@t3tools/contracts";
 import {
   deployedVersion,
   displayChangeTitle,
@@ -296,86 +295,6 @@ export function diffFold(input: { readonly total: number; readonly all: boolean 
   return { shown, rest: undefined };
 }
 
-/**
- * Where a change's code opens in the Git browser: an open change's files at its head; an added
- * one's commit on `main`, the page that says what it added there, its files read at that commit.
- * Both are its files to the person, never a commit on main. None where HQ named neither.
- */
-export function changeCode(pull: {
-  readonly merged: boolean;
-  readonly headSha?: string | undefined;
-  readonly mergeCommitSha?: string | undefined;
-}): { readonly sha: string; readonly view: "code" | "commit"; readonly words: string } | undefined {
-  if (pull.merged && pull.mergeCommitSha !== undefined)
-    return { sha: pull.mergeCommitSha, view: "commit", words: "Browse files" };
-  if (pull.headSha === undefined) return undefined;
-  return { sha: pull.headSha, view: "code", words: "Browse files" };
-}
-
-/**
- * Whom a change's Fix asks and about what: the conversation of the change's own branch in its
- * repository, never the one the review was opened from, about the change at its head.
- */
-export function changeFixOptions(pull: {
-  readonly branch?: string | undefined;
-  readonly repositoryUrl?: string | undefined;
-  readonly repository: string;
-  readonly number: number;
-  readonly headSha?: string | undefined;
-}): {
-  readonly branch: string | undefined;
-  readonly repositoryUrl: string | undefined;
-  readonly about: MessageAbout;
-} {
-  return {
-    branch: pull.branch,
-    repositoryUrl: pull.repositoryUrl,
-    // Once sent, its Mate's row names this change at this head until its run ends.
-    about: {
-      kind: "change",
-      repo: pull.repository,
-      number: pull.number,
-      ...(pull.headSha === undefined ? {} : { head: pull.headSha }),
-    },
-  };
-}
-
-/**
- * The branch a change's review names beside its number: the one its Mate named, so a Mate's
- * several changes in one repository read apart. None for HQ's own `mate/…` branch of a change that
- * named none, whose number already says which it is, nor where HQ named none.
- */
-export function reviewBranch(pull: { readonly branch?: string | undefined }): string | undefined {
-  const branch = pull.branch;
-  return branch === undefined || branch === "" || branch.startsWith("mate/") ? undefined : branch;
-}
-
-/**
- * Its Mate's other open changes in the change's repository, by number: the review links each, so
- * the person steps between a Mate's parallel work there. Never another Mate's.
- */
-export function otherOpenChanges<
-  T extends {
-    readonly repository: string;
-    readonly number: number;
-    readonly mateProjectId: string;
-    readonly merged: boolean;
-  },
->(
-  pull: Pick<T, "repository" | "number" | "mateProjectId">,
-  pullRequests: ReadonlyArray<T>,
-): ReadonlyArray<T> {
-  return pullRequests
-    .filter(
-      (other) =>
-        other.repository === pull.repository &&
-        other.mateProjectId === pull.mateProjectId &&
-        other.number !== pull.number &&
-        !other.merged,
-    )
-    .toSorted((left, right) => left.number - right.number);
-}
-
 /** The status letter in a file row's 16 px box. */
 export function changeFileLetter(status: string): "A" | "M" | "D" | "R" | "C" {
   switch (status) {
@@ -511,25 +430,6 @@ export function isField(target: EventTarget | null): boolean {
 // ---------------------------------------------------------------------------
 // The sheet: the line under the title and the footnote under the buttons
 // ---------------------------------------------------------------------------
-
-/**
- * Whether a stage deploys what merges into `main`, so the merge foot may say so: it follows
- * `main`, and it has deployed from it — it runs a commit, or HQ took a deploy of it live. A stage
- * and never deployed (Larkspur's, 2026-10-28: its stage tier waited in a
- * setup change) is promised nothing.
- */
-export function stageDeploysMerges(row: {
-  readonly tier: string;
-  readonly source: string;
-  readonly commit: string | undefined;
-  readonly deploys: ReadonlyArray<{ readonly kind: string; readonly state: string }>;
-}): boolean {
-  if (row.tier !== "stage" || row.source !== "main") return false;
-  return (
-    row.commit !== undefined ||
-    row.deploys.some((job) => job.kind === "deploy" && job.state === "live")
-  );
-}
 
 /**
  * The code production runs, per service, where it runs one whole commit of a repository it builds

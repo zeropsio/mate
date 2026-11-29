@@ -889,18 +889,6 @@ export function foldMates<M>(
   };
 }
 
-/** Production's address as a person reads it: no scheme, no trailing slash. */
-export function siteOf(route: string | undefined): string | undefined {
-  if (route === undefined) return undefined;
-  const host = route.replace(/^[a-z]+:\/\//iu, "").replace(/\/+$/u, "");
-  return host.length === 0 ? undefined : host;
-}
-
-/** The one address a place answers at, as a person reads it; none where several services serve. */
-export function soleSite(addresses: ReadonlyArray<GroupFlowAddress>): string | undefined {
-  return addresses.length === 1 ? siteOf(addresses[0]?.url) : undefined;
-}
-
 /** One of a card's latest changes: open, with what stops it; or merged, with where it went. */
 export interface CardChange {
   readonly pull: FlowPullRequest;

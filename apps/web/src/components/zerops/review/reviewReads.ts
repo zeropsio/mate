@@ -28,8 +28,6 @@ import { useGitBrowseReads } from "~/zerops/useGitBrowse";
 
 import { useHqAddress } from "~/zerops/projectFlows";
 import { useLinkedChange, type LinkedChangeState } from "~/zerops/useLinkedChange";
-import type { ZeropsProjectFlow } from "~/zerops/projectFlows";
-import { stageDeploysMerges } from "./ZeropsReview.logic";
 import { useZeropsCandidates, useZeropsDetailCandidates } from "~/zerops/useZeropsCandidates";
 
 const UNREAD_CHANGE = Atom.make<HqChangeMetadata>({ kind: "reading" });
@@ -195,18 +193,4 @@ export function useMatePreviews(
       classicState,
     ],
   );
-}
-
-/**
- * Every stage that deploys what merges into `main` (`stageDeploysMerges`): it follows `main` and
- * has deployed from it.
- */
-export function mainStagesOf(
-  flow: ZeropsProjectFlow,
-): ReadonlyArray<ZeropsProjectFlow["environmentInputs"][number]> {
-  return flow.environmentInputs.filter((entry) => {
-    if (entry.tier !== "stage") return false;
-    const row = flow.environments.find((candidate) => candidate.id === entry.id);
-    return row !== undefined && stageDeploysMerges(row);
-  });
 }

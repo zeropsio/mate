@@ -2003,25 +2003,6 @@ export function thoughtParagraphs(text: string): string[] {
 }
 
 /**
- * A thought's line in the record: its title where it has one (a long thought
- * opens with one in bold), else its first sentence — never the whole wall.
- */
-export function thoughtPreview(messages: ReadonlyArray<Pick<ChatMessage, "text">>): string | null {
-  const text = messages
-    .map((message) => message.text)
-    .join("\n\n")
-    .trim();
-  if (text.length === 0) return null;
-  const title = /^\*\*([^*\n]+)\*\*/.exec(text)?.[1]?.trim();
-  if (title !== undefined && title.length > 0) return title;
-  const plain = text
-    .replace(/[*_`#>]/g, "")
-    .replace(/\s+/g, " ")
-    .trim();
-  return /^(.+?[.!?])(?:\s|$)/.exec(plain)?.[1] ?? plain;
-}
-
-/**
  * A stretch's part of its run's record, each thing at the moment it happened
  * — the question the Mate asked, and the person's answer under it, among
  * them — and the rows it hands elsewhere: a plan to approve and a usage

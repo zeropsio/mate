@@ -14,16 +14,11 @@ import {
   type ZeropsProject,
 } from "@t3tools/client-runtime/zerops";
 import type { HqPlacement } from "@t3tools/client-runtime/zerops/hq";
-import { act, createElement as h, type ReactElement } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
+import { act, type ReactElement } from "react";
 import { create, type ReactTestRenderer } from "react-test-renderer";
 import { vi } from "vite-plus/test";
 
-import {
-  ZeropsProjectsFlow,
-  type ProjectsFlowGroup,
-  type ZeropsProjectsFlowProps,
-} from "./ZeropsProjectsFlow";
+import type { ProjectsFlowGroup } from "./ZeropsProjectsFlow";
 
 export interface Item {
   readonly project: ZeropsProject;
@@ -160,28 +155,6 @@ export function section(html: string, marker: string): string {
 export const MERGING = entry([WREN, STAGE], { pullRequests: [pull()], stops: [STAGE_STOP] });
 export const FRESH = entry([UMA]);
 
-/** Every slot, drawn as a marker the tests look for. */
-export const FLOW_PROPS: ZeropsProjectsFlowProps<Item> = {
-  getKey: (value) => value.project.id,
-  groups: [],
-  isMate: (value) => value.mate === true,
-  onRetryContainers: () => {},
-  renderEnvironment: (value) => h("li", { "data-test-environment": value.project.id }),
-  renderGroupMenu: (value) => h("span", { "data-test-menu": value.group.groupId }),
-  renderMate: (value, options) =>
-    h("div", {
-      "data-test-mate": value.project.id,
-      "data-test-layout": options.layout,
-      "data-test-review": options.review?.number,
-    }),
-  renderMateFace: (value, size) =>
-    h("span", { "data-test-face": value.project.id, "data-test-size": size }),
-  openMate: () => undefined,
-  renderReleaseVerb: () => h("button", { "data-test-release-verb": "true", type: "button" }),
-  hqCard: h("div", { "data-test-hq-card": "true" }),
-  ungrouped: [],
-};
-
 /** A tree to press and to walk — the markup alone cannot say what a click does. */
 export function mount(element: ReactElement): ReactTestRenderer {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
@@ -190,11 +163,6 @@ export function mount(element: ReactElement): ReactTestRenderer {
     renderer = create(element);
   });
   return renderer!;
-}
-
-/** The whole flow's markup, every slot a marker unless the test says otherwise. */
-export function renderFlow(props: Partial<ZeropsProjectsFlowProps<Item>> = {}): string {
-  return renderToStaticMarkup(h(ZeropsProjectsFlow<Item>, { ...FLOW_PROPS, ...props }));
 }
 
 /** Equal addresses model deployed Zerops rows; identity witnesses supply unequal addresses themselves. */

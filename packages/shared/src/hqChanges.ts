@@ -1193,11 +1193,6 @@ export const MERGE_REFUSALS = [
   "github_landing",
 ] as const;
 
-/** A merge's subject on `main`, as Gitea's squash wrote it: what a release reads as the task. */
-export function mergeSubject(title: string, number: number): string {
-  return `${title} (#${String(number)})`;
-}
-
 /**
  * The structure socket's snapshot (`/api/structure/ws`) carries this beside its applications, under
  * `changes`: by application id, each application's changes the reader may read (`read_change`): its
