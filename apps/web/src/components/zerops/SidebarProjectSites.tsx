@@ -83,7 +83,6 @@ import { ownerMark } from "./SidebarMateRow.logic";
 import { AskToFix, EnvDot, OpenInZerops, type ChipMate } from "./SidebarProductionChip";
 import type { ChipMenuModel, ChipMenuStop, ProductionChip } from "./SidebarProductionChip.logic";
 import {
-  answeringSections,
   filterSites,
   productionUrl,
   projectSitesSections,
@@ -448,7 +447,7 @@ export function SitesPanel({
   readonly onQuery: (query: string) => void;
   /** The section the tag spoke of: scrolled into view and lit as the popover opens. */
   readonly focusSection: string | undefined;
-  /** Only where the project answers (`answeringSections`): the project's own list. */
+  /** The application's address list, which leaves out places and services without addresses. */
   readonly answering?: boolean | undefined;
   readonly onAskToFix: ProjectSitesInput["onAskToFix"];
   readonly onOpenStop: ProjectSitesInput["onOpenStop"];
@@ -492,7 +491,8 @@ export function SitesPanel({
     },
   }));
   const leases = useMatesLeases(mateFacts.filter(readsLeases));
-  const every = projectSitesSections({
+  const sections = projectSitesSections({
+    answering,
     production: prod,
     productionUnread: prod === undefined && line?.production !== undefined,
     stages: stg,
@@ -501,7 +501,6 @@ export function SitesPanel({
       (stop.projectId === undefined ? undefined : bound.get(stop.projectId)) ?? stop.routes,
     mates: mateFacts.map((mate) => ({ ...mate, ...leases[mate.projectId] })),
   });
-  const sections = answering ? answeringSections(every) : every;
   const filtering = query.trim() !== "";
   const visible = filterSites(sections, query);
   const kept = new Map(visible.map((section) => [section.key, section]));
@@ -1464,78 +1463,25 @@ function SitesLinks({
   });
 }
 
-/**
- * The conversation header's Sites: the panel a row's globe opens, narrowed to production and this
- * conversation's own Mate. Each section's head carries its way to Zerops, so the header needs no
- * Open in Zerops of its own. The Mate's workspaces are read from the conversation it is in, the
- * one its person visits now.
- */
-export function HeaderSites({
-  sites,
-  mateProjectId,
-  threadKey,
-  trigger,
-  children,
-}: {
-  readonly sites: ProjectSitesInput;
-  readonly mateProjectId: string;
-  /** The conversation the header is in, by scoped key; absent, the Mate's last visited one. */
-  readonly threadKey?: string | undefined;
-  readonly trigger: ReactElement;
-  readonly children: ReactNode;
-}) {
-  const mates = sites.mates
-    .filter((mate) => mate.candidate.project.id === mateProjectId)
-    .map((mate) => (threadKey === undefined ? mate : { ...mate, threadKey }));
-  return (
-    <SitesPopover mates={mates} sites={sites} surface="chat-header-sites" trigger={trigger}>
-      {children}
-    </SitesPopover>
-  );
-}
-
 const NO_MATES: ReadonlyArray<SitesMate> = [];
 
 /**
- * The whole project's Sites, from its own page's header: every address it answers at in one list,
- * grouped by where it runs — each place that has any, then each Mate with its previews. A place
- * with no address, and a Mate's service with nothing to open, are left out: the list says where
- * the project answers, and its places say their state on the page under it. `sites` is the project as the menu drew it
- * (`useProjectSitesOfGroup`).
+ * Both application headers open the same list of addresses: its production, stages, and each
+ * Mate's Preview and open Drafts. The trigger and surface identify where the person opened it.
  */
-export function PageSites({
+export function ApplicationSites({
   sites,
+  surface,
   trigger,
   children,
 }: {
   readonly sites: ProjectSitesInput;
+  readonly surface: "project-sites" | "chat-header-sites";
   readonly trigger: ReactElement;
   readonly children: ReactNode;
 }) {
-  const { production, stages } = sites;
-  const listed = useMemo((): ProjectSitesInput => {
-    const answering = (model: ProjectSitesInput["production"]): ProjectSitesInput["production"] =>
-      model === undefined
-        ? undefined
-        : (nowMs) => ({
-            stops: model(nowMs).stops.filter((stop) => stop.routes.length > 0),
-          });
-    return {
-      ...sites,
-      // A place not read yet is not said here either: only where the project answers.
-      line: undefined,
-      production: answering(production),
-      stages: answering(stages),
-    };
-  }, [production, sites, stages]);
   return (
-    <SitesPopover
-      answering
-      mates={sites.mates}
-      sites={listed}
-      surface="project-sites"
-      trigger={trigger}
-    >
+    <SitesPopover answering mates={sites.mates} sites={sites} surface={surface} trigger={trigger}>
       {children}
     </SitesPopover>
   );

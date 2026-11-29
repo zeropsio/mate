@@ -13,29 +13,22 @@ interface ProjectParts {
   readonly review: ProjectReviewInput | undefined;
 }
 
-/**
- * Each project's parts as the menu drew them, by every one of its Mates' Zerops project: the
- * conversation's header opens the same Sites panel as its row's globe and the same Review as its
- * row's tag, without reading anything again.
- */
-let byMate: ReadonlyMap<string, ProjectParts> = new Map();
-/** The same parts by their application (`sites.groupId`), for a surface opened on a place. */
+/** Each Mate's project was drawn, with its Review input where there is one. */
+let byMate: ReadonlyMap<string, ProjectReviewInput | undefined> = new Map();
+/** Sites by application, for its headers and the doors on its places. */
 let byGroup: ReadonlyMap<string, ProjectSitesInput> = new Map();
 const listeners = new Set<() => void>();
 
 export function showProjectParts(drawn: Iterable<ProjectParts>): void {
-  const next = new Map<string, ProjectParts>();
+  const next = new Map<string, ProjectReviewInput | undefined>();
   const groups = new Map<string, ProjectSitesInput>();
   for (const parts of drawn) {
-    for (const mateId of parts.mateIds) next.set(mateId, parts);
+    for (const mateId of parts.mateIds) next.set(mateId, parts.review);
     if (parts.sites !== undefined) groups.set(parts.sites.groupId, parts.sites);
   }
   if (
     next.size === byMate.size &&
-    [...next].every(([id, parts]) => {
-      const was = byMate.get(id);
-      return was !== undefined && was.sites === parts.sites && was.review === parts.review;
-    }) &&
+    [...next].every(([id, review]) => byMate.has(id) && byMate.get(id) === review) &&
     groups.size === byGroup.size &&
     [...groups].every(([id, sites]) => byGroup.get(id) === sites)
   ) {
@@ -52,16 +45,6 @@ const subscribe = (listener: () => void) => {
     listeners.delete(listener);
   };
 };
-
-export function useProjectSitesOf(
-  mateProjectId: string | undefined,
-): ProjectSitesInput | undefined {
-  return useSyncExternalStore(
-    subscribe,
-    () => (mateProjectId === undefined ? undefined : byMate.get(mateProjectId)?.sites),
-    () => undefined,
-  );
-}
 
 /** An application's places as the menu drew them; `undefined` while its row is not drawn. */
 export function useProjectSitesOfGroup(groupId: string | undefined): ProjectSitesInput | undefined {
@@ -89,7 +72,7 @@ export function useProjectReviewOf(
 ): ProjectReviewInput | undefined {
   return useSyncExternalStore(
     subscribe,
-    () => (mateProjectId === undefined ? undefined : byMate.get(mateProjectId)?.review),
+    () => (mateProjectId === undefined ? undefined : byMate.get(mateProjectId)),
     () => undefined,
   );
 }
