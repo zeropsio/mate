@@ -1216,7 +1216,63 @@ function waitingChangesSet() {
   };
 }
 
+function quietDraftSet() {
+  const question = "Which apples should the catalogue show first?";
+  const ready = { ...standingLiterals.ready, may: [], asks: false } as const;
+  return {
+    candidates: [
+      candidate("orchard-finch", "Finch", group("orchard", "Orchard").mate()),
+      candidate(
+        "orchard-lark",
+        "Lark",
+        automated("orchard", "Orchard", { number: 12, title: "Fix the checkout total" }),
+      ),
+    ],
+    activity: new Map<string, ZeropsAgentActivity>([
+      [
+        "orchard-finch",
+        {
+          ...activity({
+            id: "orchard-finch",
+            subject: "Update the catalogue",
+            hours: 1,
+            face: "needs",
+            kind: "input",
+          }),
+          question,
+        },
+      ],
+    ]),
+    flows: new Map<string, SidebarProjectFlow>([
+      [
+        "orchard",
+        {
+          pullRequests: [],
+          changeStandings: [
+            {
+              ...navigationStandingLiteral(1, "Filter the catalogue", ready),
+              mateProjectId: "orchard-finch",
+              hasHead: false,
+            },
+            {
+              ...navigationStandingLiteral(2, "Tidy the checkout", ready),
+              mateProjectId: "orchard-lark",
+              hasHead: false,
+            },
+          ],
+          environments: new Map(),
+          releaseOffered: false,
+        },
+      ],
+    ]),
+    owners: new Map<string, ZeropsMateOwner>(),
+    active: "",
+    collapsed: [],
+  };
+}
+
 /** Which set of fixtures the menu draws. */
+const MENU_STATE = new URLSearchParams(location.search).get("state");
 const FIXTURES = COMING_SET
   ? {
       candidates: comingMenu(COMING_PHASE).candidates,
@@ -1250,18 +1306,20 @@ const FIXTURES = COMING_SET
         active: PLAN_ACTIVE,
         collapsed: PLAN_COLLAPSED,
       }
-    : new URLSearchParams(location.search).get("state") === "stage-coming"
+    : MENU_STATE === "stage-coming"
       ? stageComingSet()
-      : new URLSearchParams(location.search).get("state") === "waiting-changes"
+      : MENU_STATE === "waiting-changes"
         ? waitingChangesSet()
-        : {
-            candidates: CANDIDATES,
-            activity: ACTIVITY,
-            flows: FLOWS,
-            owners: OWNERS,
-            active: "links-enzo",
-            collapsed: [],
-          };
+        : MENU_STATE === "row-quiet-draft"
+          ? quietDraftSet()
+          : {
+              candidates: CANDIDATES,
+              activity: ACTIVITY,
+              flows: FLOWS,
+              owners: OWNERS,
+              active: "links-enzo",
+              collapsed: [],
+            };
 
 const activityOfCandidate = (item: CandidateRow) => FIXTURES.activity.get(item.project.id);
 

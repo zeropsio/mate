@@ -1019,13 +1019,19 @@ function mateRowState(activity: ZeropsAgentActivity, face: MateMarkState): MateR
  * | a question or a plan for the viewer      | the question, in ink                       |
  * | stopped on an error                      | the error: red if the viewer's, else muted |
  * | at its limit                             | "Paused until 1:00 PM"                     |
+ * | an automated Mate at rest                | its task line                             |
  * | nobody signed in                         | the sign-in                                |
  * | an unsent draft                          | *Draft* and its words                      |
  * | a change waits on someone else           | its standing, muted                        |
  * | finished, its result unseen               | its last words, in ink                     |
  * | otherwise                                | its last words, muted; else what was asked |
  */
-export type MateRowSecond =
+export type MateRowSecond = MateRowLine & {
+  /** The standing used for the dot. Undefined keeps the conversation dot. */
+  readonly dotStanding?: MateLineStanding | undefined;
+};
+
+type MateRowLine =
   | { readonly kind: "coming" }
   /**
    * On its way off Zerops (`mateDeletionLine`): deleting, or its deletion waiting for its maker.
@@ -1068,12 +1074,7 @@ export type MateRowSecond =
   | { readonly kind: "waits-on"; readonly text: string }
   | { readonly kind: "paused"; readonly until: string }
   /** The standing selected for this Mate and reader. */
-  | {
-      readonly kind: "change";
-      readonly standing: MateLineStanding;
-      /** The standing used for the dot. Undefined keeps the conversation dot. */
-      readonly dotStanding: MateLineStanding | undefined;
-    }
+  | { readonly kind: "change"; readonly standing: MateLineStanding }
   /**
    * An automated Mate's line where it says nothing of its own (`mateAutomatedLine`): the task it is
    * on, its change waiting for review, or what it waits for; in ink where `on`.
@@ -1626,12 +1627,6 @@ export function mateRowSecond(input: {
   const { view, askLine, change: standing, automated } = input;
   const change =
     standing !== undefined && "dotStanding" in standing ? standing.dotStanding : standing;
-  const draftChange =
-    change?.key === "failed" ||
-    change?.key === "ready" ||
-    change?.key === "blocked" ||
-    change?.key === "newer-work" ||
-    change?.key === "accepting";
   // A row says an automated Mate at work works, its clock how long.
   const automatedRowLine = (line: MateAutomationLine, state: MateRowState) =>
     mateAutomatedLine(line, state, { saysWorking: true });
@@ -1681,6 +1676,19 @@ export function mateRowSecond(input: {
       : line;
   };
   const startQuestion = input.startQuestion === true && view.state !== "failed";
+  const restingLine = (): MateRowSecond => {
+    if (automated !== undefined)
+      return automated.task === null && restLine !== undefined
+        ? restLine
+        : automatedRowLine(automated, view.state);
+    if (change?.asks === true) return { kind: "change", standing: change, dotStanding: change };
+    if (view.state === "needs") return said("ink");
+    if (askLine?.kind === "sign-in") return { kind: "sign-in" };
+    if (askLine?.kind === "draft") return { kind: "ask", pending: false };
+    if (change !== undefined) return { kind: "change", standing: change, dotStanding: change };
+    if (restLine !== undefined) return restLine;
+    return said(view.state === "unread" ? "ink" : "muted");
+  };
   const fallbackLine = (): MateRowSecond => {
     if (view.state === "working") return said(undefined);
     // A task waiting for a person's answer says so over its Mate's last words: the question is
@@ -1693,12 +1701,7 @@ export function mateRowSecond(input: {
     if (input.waitsOn !== undefined && view.state !== "failed") {
       return { kind: "waits-on", text: `Waits on ${input.waitsOn}` };
     }
-    if (
-      view.state === "needs" &&
-      (input.asks === true || (automated === undefined && change?.asks !== true && !draftChange))
-    ) {
-      return said("ink");
-    }
+    if (view.state === "needs" && input.asks === true) return said("ink");
     // A failed turn with nothing asked has no words; what its Mate waits for is the sign-in.
     if (view.state === "failed" && reply === undefined && askLine?.kind === "sign-in")
       return { kind: "sign-in" };
@@ -1709,18 +1712,19 @@ export function mateRowSecond(input: {
     if (view.state === "paused" && view.slot.kind === "paused") {
       return { kind: "paused", until: view.slot.until };
     }
-    if (draftChange) return { kind: "change", standing: change, dotStanding: change };
-    if (automated !== undefined)
-      return automated.task === null && restLine !== undefined
-        ? restLine
-        : automatedRowLine(automated, view.state);
-    if (change?.asks === true) return { kind: "change", standing: change, dotStanding: change };
-    if (askLine?.kind === "sign-in") return { kind: "sign-in" };
-    if (askLine?.kind === "draft") return { kind: "ask", pending: false };
-    if (change !== undefined) return { kind: "change", standing: change, dotStanding: change };
-    if (restLine !== undefined) return restLine;
-    // An unseen result is in ink, beside the unread dot.
-    return said(view.state === "unread" ? "ink" : "muted");
+    const second = restingLine();
+    if (second.kind === "change") return second;
+    // Keep the Draft's dot when a different line supplies the words.
+    switch (change?.key) {
+      case "failed":
+      case "ready":
+      case "blocked":
+      case "newer-work":
+      case "accepting":
+        return { ...second, dotStanding: change };
+      default:
+        return second;
+    }
   };
   const second = fallbackLine();
   const waiting = standing?.askedStanding ?? standing;
@@ -1729,7 +1733,7 @@ export function mateRowSecond(input: {
     return {
       kind: "change",
       standing: waiting,
-      dotStanding: second.kind === "change" ? second.dotStanding : undefined,
+      dotStanding: second.dotStanding,
     };
   }
   return second;

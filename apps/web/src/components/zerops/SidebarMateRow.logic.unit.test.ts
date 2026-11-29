@@ -105,6 +105,69 @@ it("MN227: A Mate's menu line is its standing while a Draft or change asks the r
   }
 });
 
+// witness: apps/web/src/components/zerops/SidebarMateRow.logic.ts | const second = restingLine(); → const second = change?.key === "ready" && !change.asks ? { kind: "change" as const, standing: change, dotStanding: change } : restingLine();
+it("MN+1: A Draft or change that waits on someone else leaves the Mate's question in ink or its task, sign-in or unsent draft visible in the menu", () => {
+  const row = {
+    askLine: undefined,
+    outsideHq: false,
+    noContainer: false,
+    mine: true,
+    waitsOn: undefined,
+  };
+  const needs = {
+    ...row,
+    view: {
+      state: "needs",
+      reply: { kind: "words", text: "Which dates should I use?", tone: "ink" },
+      slot: { kind: "age" },
+    },
+  } as const;
+  const idle = {
+    ...row,
+    view: { state: "idle", reply: undefined, slot: { kind: "none" } },
+  } as const;
+  const onTask = { ...idle, automated: { task: { number: 12, title: "Fix the checkout total" } } };
+
+  for (const key of ["failed", "ready", "blocked", "newer-work", "accepting"] as const) {
+    const change = { key, count: 1, asks: false };
+    expect(mateRowSecond({ ...needs, change }), key).toEqual({
+      kind: "reply",
+      tone: "ink",
+      dotStanding: change,
+    });
+    expect(mateRowSecond({ ...onTask, change }), key).toMatchObject({
+      kind: "task",
+      text: expect.stringContaining(onTask.automated.task.title),
+      dotStanding: change,
+    });
+    expect(
+      mateRowSecond({
+        ...idle,
+        askLine: { kind: "sign-in", text: "Sign in", waitsOnViewer: true },
+        change,
+      }),
+      key,
+    ).toEqual({ kind: "sign-in", dotStanding: change });
+    expect(
+      mateRowSecond({
+        ...idle,
+        askLine: { kind: "draft", text: "Please check the dates", ask: undefined },
+        change,
+      }),
+      key,
+    ).toEqual({ kind: "ask", pending: false, dotStanding: change });
+  }
+
+  const change = { key: "ready", count: 1, asks: true } as const;
+  for (const input of [needs, onTask]) {
+    expect(mateRowSecond({ ...input, change })).toEqual({
+      kind: "change",
+      standing: change,
+      dotStanding: change,
+    });
+  }
+});
+
 // witness: apps/web/src/components/zerops/SidebarMateRow.logic.ts | const runSince = activity.runSince; → const runSince = activity.runSince || activity.at;
 it("MN221: A Mate row shows its working words without a time until the displayed run has a start", () => {
   const at = "2026-11-21T15:24:00.000Z";

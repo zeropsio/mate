@@ -3952,7 +3952,7 @@ function MateRowView<T extends RosterCandidate>({
   const unread = activity?.unread === true;
   const standingLine =
     second.kind === "change" ? mateLineWords(second.standing, changePerson) : undefined;
-  const dotStanding = second.kind === "change" ? second.dotStanding : undefined;
+  const dotStanding = second.dotStanding;
   const standingDot = dotStanding === undefined ? undefined : mateDot(dotStanding, unread);
   const dot = dotStanding === undefined ? conversationDot : standingDot;
   const dotLabel =
