@@ -250,9 +250,11 @@ const HqPreviewBuild = Schema.Struct({
   head: Sha,
   main: Schema.optionalKey(Sha),
   origin: Schema.Literals(["accept", "rebuild", "work"]),
-  trigger: Schema.optionalKey(
-    Schema.Literals(["first_version", "setup_files", "parts_changed", "pair_missing", "asked"]),
-  ),
+  /**
+   * Why a work build runs: `first_version`, `setup_files`, `parts_changed`, `pair_missing` or
+   * `asked` today. Any string decodes, so a trigger HQ adds later keeps the change readable.
+   */
+  trigger: Schema.optionalKey(Schema.String),
   alreadyBuilt: Schema.optionalKey(Schema.Literal(true)),
   version: Schema.optionalKey(HqAcceptedVersionNumber),
   state: HqPreviewBuildState,
