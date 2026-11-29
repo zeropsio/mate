@@ -1819,17 +1819,40 @@ function harnessWaits(input: {
   ];
 }
 
+const MATE_WITH_DRAFTS: WaitingMate = {
+  projectId: "shop-mira",
+  name: "Mira",
+  tint: "violet",
+  shape: "squircle",
+  face: "needs",
+  kind: "change",
+  text: "Keep the basket after sign-in",
+  reviewCounts: { drafts: 2, changes: 0 },
+  change: {
+    groupId: "shop",
+    repository: "app",
+    number: 46,
+    title: "Keep the basket after sign-in",
+    queue: [
+      { repository: "app", number: 46 },
+      { repository: "app", number: 47 },
+    ],
+  },
+};
+
 /**
  * `?wait=all`: one of each thing that waits on the viewer, as the board drew them — a Mate of
  * theirs stopped on an error, a plan, a question, a change, a crewmate's finished work and its
  * question, an automated Mate's task, a task the viewer put whose Mate is in none of their lists
  * asking them, a held task of theirs whose need broke, a release. None has a conversation
  * here, so a question offers its conversation and a plan waits for its read.
+ * `&state=wait-drafts` puts the Mate with two Drafts first, where the summary names it.
  */
 const WAIT_ALL: ReadonlyArray<WaitingItem> | null =
   new URLSearchParams(location.search).get("wait") === "all"
     ? harnessWaits({
         mates: [
+          ...(MENU_STATE === "wait-drafts" ? [MATE_WITH_DRAFTS] : []),
           {
             projectId: "fen",
             name: "Fen",

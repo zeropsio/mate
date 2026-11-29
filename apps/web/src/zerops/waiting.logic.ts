@@ -55,7 +55,7 @@ export interface WaitingChange {
     | undefined;
 }
 
-export interface WaitingReviewCounts {
+interface WaitingReviewCounts {
   readonly drafts: number;
   readonly changes: number;
 }
@@ -569,9 +569,19 @@ export function needsYou(input: {
   return { items: shown, counts: { running, doneToday } };
 }
 
-/** The total across Drafts and accepted changes for an already-present review wait. */
-export function waitingReviewCount(counts: WaitingReviewCounts | undefined): number {
-  return counts === undefined ? 1 : counts.drafts + counts.changes;
+/** The words for Drafts and accepted changes in an existing review wait. */
+export function reviewWork(counts: WaitingReviewCounts | undefined): {
+  readonly words: string;
+  readonly single: boolean;
+} {
+  const { drafts, changes } = counts ?? { drafts: 0, changes: 1 };
+  if (drafts + changes === 1) {
+    return { words: drafts === 1 ? "draft" : "change", single: true };
+  }
+  const parts = [];
+  if (drafts > 0) parts.push(`${String(drafts)} ${drafts === 1 ? "draft" : "drafts"}`);
+  if (changes > 0) parts.push(`${String(changes)} ${changes === 1 ? "change" : "changes"}`);
+  return { words: parts.join(" and "), single: false };
 }
 
 /** What waits, in its leading words: the menu's line, a card's and a page's say these first. */
@@ -592,11 +602,8 @@ export function waitingPhrase(item: WaitingItem): string {
   switch (item.kind) {
     case "plan":
       return `Approve ${name}'s plan`;
-    case "change": {
-      const verb = waitingVerb(item);
-      const count = waitingReviewCount(reviewCounts);
-      return count > 1 ? `${verb} ${name}'s ${String(count)} changes` : `${verb} ${name}'s change`;
-    }
+    case "change":
+      return `${waitingVerb(item)} ${name}'s ${reviewWork(reviewCounts).words}`;
     case "failed":
       return `Help ${name}`;
     case "question":
@@ -607,6 +614,13 @@ export function waitingPhrase(item: WaitingItem): string {
     case "sign-in":
       return `Sign ${name} in`;
   }
+}
+
+/** What the Needs you row says under a Mate's name. */
+export function mateWaitLine(item: WaitingMateItem): string | undefined {
+  if (item.kind !== "change") return item.mate.text;
+  const work = reviewWork(item.mate.reviewCounts);
+  return work.single ? item.mate.text : `${work.words} waiting for you`;
 }
 
 /** The one verb a wait offers, by its kind, on every surface that offers one. */
@@ -673,10 +687,6 @@ export const needsYouTaskLine = (title: string): string => `${title} · waiting 
 
 /** A held task of the person's, under its project's name: one of the tasks it needs broke. */
 export const needsYouHeldLine = (title: string): string => `${title} · a task it needs broke`;
-
-/** A Mate's changes for the person's review, under its name, where there are several. */
-export const needsYouChangesLine = (count: number): string =>
-  `${String(count)} changes waiting for you`;
 
 /** A crewmate's finished work, under its name, and whether a review already passed it. */
 export const needsYouReadyLine = (title: string, reviewed: boolean): string =>

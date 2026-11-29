@@ -2,7 +2,7 @@ import { expect, it } from "vite-plus/test";
 
 import { projectWaitWords } from "./projects/projectCard.logic";
 
-// witness: apps/web/src/components/zerops/projects/projectCard.logic.ts | drafts === 1 ? "draft" : "change" → "change"
+// witness: apps/web/src/components/zerops/projects/projectCard.logic.ts | : `${name}'s ${work.words}: ${wait.change.title}`, → : `${name}'s change: ${wait.change.title}`,
 it("MN228: The Overview card calls a Draft a draft", () => {
   const change = { groupId: "tea", repository: "shop", number: 7, title: "Gift cards at checkout" };
   for (const [reviewCounts, words] of [

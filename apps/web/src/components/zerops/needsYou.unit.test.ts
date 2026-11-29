@@ -2,7 +2,15 @@ import { ThreadId, TurnId } from "@t3tools/contracts";
 import type { CrewDigest } from "@t3tools/shared/mateLink";
 import { expect, it } from "vite-plus/test";
 
-import { needsYou, type NeedsYouActivity, type NeedsYouMate } from "../../zerops/waiting.logic.ts";
+import {
+  mateWaitLine,
+  needsYou,
+  reviewWork,
+  waitingPhrase,
+  type NeedsYouActivity,
+  type NeedsYouMate,
+  type WaitingMateItem,
+} from "../../zerops/waiting.logic.ts";
 
 const DAY = Date.parse("2026-11-27T00:00:00Z");
 
@@ -256,4 +264,52 @@ it("MN145: A held task the viewer put whose need broke stands in Needs you, set 
     same: keysWhen("2026-11-27T09:00:00Z"),
     brokeAgain: keysWhen("2026-11-27T12:00:00Z"),
   }).toEqual({ same: [], brokeAgain: ["b:shop:task-4"] });
+});
+
+// witness: apps/web/src/zerops/waiting.logic.ts | return `${waitingVerb(item)} ${name}'s ${reviewWork(reviewCounts).words}`; → return `${waitingVerb(item)} ${name}'s ${reviewWork(undefined).words}`;
+it("MN239: A Mate's review wait names Drafts and accepted changes in Needs you, uses the Mate's text under its name for one, and treats absent counts as one change; breaks: a Draft waiting for Accept is called a change in the menu", () => {
+  const title = "Save a search";
+  for (const [reviewCounts, work, phrase, line] of [
+    [{ drafts: 1, changes: 0 }, { words: "draft", single: true }, "Review Wren's draft", title],
+    [
+      { drafts: 2, changes: 0 },
+      { words: "2 drafts", single: false },
+      "Review Wren's 2 drafts",
+      "2 drafts waiting for you",
+    ],
+    [{ drafts: 0, changes: 1 }, { words: "change", single: true }, "Review Wren's change", title],
+    [
+      { drafts: 0, changes: 3 },
+      { words: "3 changes", single: false },
+      "Review Wren's 3 changes",
+      "3 changes waiting for you",
+    ],
+    [
+      { drafts: 1, changes: 2 },
+      { words: "1 draft and 2 changes", single: false },
+      "Review Wren's 1 draft and 2 changes",
+      "1 draft and 2 changes waiting for you",
+    ],
+    [undefined, { words: "change", single: true }, "Review Wren's change", title],
+  ] as const) {
+    const item: WaitingMateItem = {
+      kind: "change",
+      key: "m:wren",
+      mate: {
+        projectId: "wren",
+        name: "Wren",
+        tint: "violet",
+        shape: "squircle",
+        face: "needs",
+        kind: "change",
+        reviewCounts,
+        text: title,
+      },
+    };
+    expect({
+      work: reviewWork(reviewCounts),
+      phrase: waitingPhrase(item),
+      line: mateWaitLine(item),
+    }).toEqual({ work, phrase, line });
+  }
 });

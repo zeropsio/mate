@@ -50,6 +50,7 @@ import {
 import { NO_CONTAINER_LINE, NOT_IN_HQ_LINE } from "../ZeropsProjectRow.logic";
 import {
   isMateWait,
+  reviewWork,
   waitingKindOf,
   waitingVerb,
   type WaitingChange,
@@ -57,7 +58,6 @@ import {
   type WaitingKind,
   type WaitingMate,
   type WaitingRelease,
-  type WaitingReviewCounts,
   type WaitingVerb,
 } from "~/zerops/waiting.logic";
 import {
@@ -126,20 +126,6 @@ function waitingItemOf(wait: ProjectWait): WaitingItem {
   return wait.kind === "review"
     ? { kind: "change", key: wait.key, mate: wait.mate }
     : { kind: wait.ask, key: wait.key, mate: wait.mate };
-}
-
-function reviewWork(counts: WaitingReviewCounts | undefined): {
-  readonly words: string;
-  readonly single: boolean;
-} {
-  const { drafts, changes } = counts ?? { drafts: 0, changes: 1 };
-  if (drafts + changes === 1) {
-    return { words: drafts === 1 ? "draft" : "change", single: true };
-  }
-  const parts = [];
-  if (drafts > 0) parts.push(`${String(drafts)} ${drafts === 1 ? "draft" : "drafts"}`);
-  if (changes > 0) parts.push(`${String(changes)} ${changes === 1 ? "change" : "changes"}`);
-  return { words: parts.join(" and "), single: false };
 }
 
 /**

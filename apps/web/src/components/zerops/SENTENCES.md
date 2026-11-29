@@ -1,4 +1,4 @@
-next: MN239
+next: MN240
 
 - MN170 — The inventory and a render of its projects read the account's listing synchronously; breaks: a Kit state has no projects without mounting the product.
 - MN171 — Without a selected organization, the account inventory is null and a screen that requires it throws; breaks: a signed-out screen can read another organization's inventory.
@@ -220,3 +220,4 @@ next: MN239
 - MN236 — A merged task says the same word in its conversation's chapter and on Usage as on the Board — Live, On main or Merged — and its chapter says nothing of it until HQ answered where its change stands; breaks: a chapter says a task waits for a release that went live, or says Merged and then changes its mind
 - MN237 — Where an application has no production Mate delivers to — deployed outside Mate, or none — a merged task stands under Merged, its last lane, never under On main or Live; it says Merged with the merge mark, shows the ones that merged this week until the earlier ones are asked for, and the lane says why under its heading; breaks: a merge that nothing will release reads as waiting for a release for ever, or sits among the failed and stopped tasks in Done
 - MN238 — Work without a draft opens the chat pill's list and contributes no count; breaks: the pill disappears when inventory is the only work
+- MN239 — A Mate's review wait names Drafts and accepted changes in Needs you, uses the Mate's text under its name for one, and treats absent counts as one change; breaks: a Draft waiting for Accept is called a change in the menu

@@ -60,9 +60,9 @@ import { crewLandCommand } from "./review/ZeropsReview.logic";
 import { RailTip } from "./SidebarRailTip";
 import { MateFace } from "./primitives";
 import {
+  mateWaitLine,
   NEEDS_YOU_LINE,
   NEEDS_YOU_TITLE,
-  needsYouChangesLine,
   needsYouCountsLine,
   needsYouCrewLine,
   needsYouCrewOf,
@@ -74,7 +74,6 @@ import {
   WAITING_VERBS,
   waitingVerb,
   waitingCountWords,
-  waitingReviewCount,
   waitingTitle,
   type NeedsYouCounts,
   type WaitingItem,
@@ -886,15 +885,6 @@ function MateEntry({
       ) : null}
     </EntryRow>
   );
-}
-
-/** What a Mate's row says under its name: its question, its plan, its error, its change. */
-function mateWaitLine(item: WaitingMateItem): string | undefined {
-  if (item.kind === "change") {
-    const count = waitingReviewCount(item.mate.reviewCounts);
-    return count > 1 ? needsYouChangesLine(count) : item.mate.text;
-  }
-  return item.mate.text;
 }
 
 /**
