@@ -172,7 +172,7 @@ function openRow(
 }
 
 /** The project's line for one Mate, less its work on disk (`ProjectLineInput` without `work`). */
-export type MateLine = Omit<ProjectLineInput, "work">;
+export type MateLine = Omit<Extract<ProjectLineInput, { readonly mine: string }>, "work">;
 
 /**
  * The project's line as a Mate's Code page draws it: the project's stations, this Mate's changes

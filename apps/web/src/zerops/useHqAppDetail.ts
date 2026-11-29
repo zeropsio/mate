@@ -75,6 +75,11 @@ export function useHqAppDetailHold(appIds: ReadonlyArray<string>): void {
 /** One application's detail, held while the caller is drawn; not read without one. */
 export function useHqAppDetail(appId: string | null): HqAppDetailRead {
   useHqAppDetailHold(appId === null ? [] : [appId]);
+  return useHeldHqAppDetail(appId);
+}
+
+/** One application's detail, as far as a detail surface already holds it. */
+export function useHeldHqAppDetail(appId: string | null): HqAppDetailRead {
   const orgId = useAccountOrgId();
   return useProjection(
     hqAppDetail,

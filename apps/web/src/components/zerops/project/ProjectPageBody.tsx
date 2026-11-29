@@ -23,6 +23,7 @@ import type {
 } from "@t3tools/client-runtime/zerops";
 import { prefersReducedMotion } from "~/lib/reducedMotion";
 import { environmentDoorLabel } from "~/zerops/putLive.logic";
+import { useHeldHqAppDetail } from "~/zerops/useHqAppDetail";
 import { useNowMs } from "~/zerops/useNowMs";
 import { comingKeyOf } from "~/zerops/projectsInventory";
 import { useOpenReview } from "~/zerops/review";
@@ -67,6 +68,7 @@ import {
   projectLineFull,
   SectionAction,
   usePageTrail,
+  type LineCaption,
   type LineCopy,
   type LineGroup,
   type NextReleaseView,
@@ -91,6 +93,8 @@ import {
 import { ProjectWaits } from "./ProjectWaits";
 import { SetupCard } from "./SetupCard";
 import { BoardDoor } from "../projectAutomation/BoardDoor";
+import { boardChangesCaption } from "../projectAutomation/boardChanges.logic";
+import { useAppChanges } from "../projectAutomation/useAppChanges";
 import {
   ALREADY_LIVE_ELSEWHERE,
   ProductionOutside,
@@ -194,15 +198,7 @@ export interface ProjectPageSetup {
   readonly merging: ReactNode;
 }
 
-export function ProjectPageBody<T>({
-  entry,
-  props,
-  addMateWhy,
-  addMateHidden = false,
-  onAddMate,
-  facts,
-  setup,
-}: {
+interface ProjectPageBodyProps<T> {
   readonly entry: ProjectsFlowGroup<T>;
   readonly props: ZeropsProjectsFlowProps<T>;
   /** Why the project takes no Mate now, known before the press. */
@@ -212,7 +208,25 @@ export function ProjectPageBody<T>({
   readonly onAddMate: () => void;
   readonly facts: ProjectPageFacts;
   readonly setup: ProjectPageSetup;
-}) {
+}
+
+export function ProjectPageBody<T>(props: ProjectPageBodyProps<T>) {
+  const groupId = props.entry.group.groupId;
+  const detail = useHeldHqAppDetail(groupId);
+  const { sections } = useAppChanges(groupId, detail);
+  return <ProjectPageBodyView {...props} workCaption={boardChangesCaption(sections.track)} />;
+}
+
+export function ProjectPageBodyView<T>({
+  entry,
+  props,
+  addMateWhy,
+  addMateHidden = false,
+  onAddMate,
+  facts,
+  setup,
+  workCaption,
+}: ProjectPageBodyProps<T> & { readonly workCaption: LineCaption }) {
   const { group, flow } = entry;
   const nowMs = useNowMs();
   const placeFacts = props.cardPlaces?.(entry);
@@ -265,6 +279,7 @@ export function ProjectPageBody<T>({
             lines={lines}
             props={props}
             waiting={waitingChangeKeys(waitGroups)}
+            workCaption={workCaption}
           />
           <ProjectMates
             addMateHidden={addMateHidden}
@@ -924,6 +939,7 @@ function ProjectChanges<T>({
   facts,
   lines,
   waiting,
+  workCaption,
 }: {
   readonly entry: ProjectsFlowGroup<T>;
   readonly props: ZeropsProjectsFlowProps<T>;
@@ -931,6 +947,7 @@ function ProjectChanges<T>({
   readonly lines: ReadonlyArray<PlaceLineData>;
   /** The changes Waiting on you lists for review (`changeKey`): said there, not here. */
   readonly waiting: ReadonlySet<string>;
+  readonly workCaption: LineCaption;
 }) {
   const [history, setHistory] = useState(false);
   const [all, setAll] = useState(false);
@@ -966,6 +983,7 @@ function ProjectChanges<T>({
     tintOf,
     changes: facts.changes,
     changesKnown: facts.changesUnknown === undefined && !entry.changesAwaiting,
+    workCaption,
     waiting,
     release: door,
   };

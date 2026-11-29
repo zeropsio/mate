@@ -18,6 +18,7 @@ export {
   lineMarkOf,
   projectLine,
   projectLineFull,
+  type LineCaption,
   type LineCopy,
   type LineGroup,
   type LineWork,

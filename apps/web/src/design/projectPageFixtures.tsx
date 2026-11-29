@@ -1,7 +1,7 @@
 /**
  * A project's own page for the overview harness (`?page=`): what its places, changes and side
  * column read beyond the overview's group — its environments, what its release brought, its
- * changes, repositories, automation, people and spend — as `ProjectPageBody` draws them once every
+ * changes, repositories, automation, people and spend — as `ProjectPageBodyView` draws them once every
  * read is in. Acme Store runs a production and three stages with two automated Mates; Tea Shop runs
  * a stage and a production; any other project has nothing released yet. Fixtures only: nothing
  * here ships.
@@ -26,6 +26,10 @@ import {
   type PoolMate,
 } from "~/components/zerops/projectAutomation/ProjectAutomation";
 import { NewBoardTaskView } from "~/components/zerops/projectAutomation/NewBoardTask";
+import {
+  boardChangesCaption,
+  overviewSections,
+} from "~/components/zerops/projectAutomation/boardChanges.logic";
 import { boardOf, boardWaitingCount } from "~/components/zerops/projectAutomation/taskBoard.logic";
 import type { AccessTableView } from "~/components/zerops/projects/accessTable.logic";
 import { ProjectAccessChips } from "~/components/zerops/projects/ProjectAccessChips";
@@ -48,7 +52,7 @@ import type { ProjectPerson } from "~/components/zerops/projects/projectPeople.l
 import { joinSpend } from "~/components/zerops/projects/projectSpend.logic";
 import type { ReleaseOffer } from "~/components/zerops/ZeropsReleaseVerb";
 import {
-  ProjectPageBody,
+  ProjectPageBodyView,
   type ProjectPageFacts,
 } from "~/components/zerops/project/ProjectPageBody";
 import { CHANGES_HELD, lineCopies } from "~/components/zerops/project/projectPage.logic";
@@ -935,6 +939,7 @@ function harnessFacts(groupId: string, flow: GroupFlow): ProjectPageFacts {
             ({ kind: "environment", tier: "stage", id: stage.id, note: undefined }) as const,
         )),
   ];
+  const reading = PAGE_PARAMS.has("reading");
   return {
     brought: input === undefined ? [] : broughtBy(input.merged, input.releases),
     changes: cardChanges({
@@ -947,7 +952,7 @@ function harnessFacts(groupId: string, flow: GroupFlow): ProjectPageFacts {
       limit: CHANGES_HELD,
     }),
     // `?reading`: its changes are not read yet; the line holds their room.
-    changesUnknown: PAGE_PARAMS.has("reading") ? "Reading its changes…" : undefined,
+    changesUnknown: reading ? "Reading its changes…" : undefined,
     repos: line?.repos ?? (released ? REPOS : []),
     copies: lineCopies(line?.repos, { orgName: "Acme", now: NOW }),
     releaseCause: line?.cause,
@@ -1131,6 +1136,14 @@ export function HarnessLineMine<T>({
   );
 }
 
+function harnessWorkCaption(flow: GroupFlow) {
+  const { track } = overviewSections({
+    changes: PAGE_PARAMS.has("reading") ? undefined : flow.pullRequests.map(({ pull }) => pull),
+    reader: { person: () => undefined, clock: (at) => at },
+  });
+  return boardChangesCaption(track);
+}
+
 /** The harness's project page body, as the page draws it from the flow's group and slots. */
 export function harnessProjectPage(
   groupId: string,
@@ -1142,7 +1155,7 @@ export function harnessProjectPage(
     (running ? REPOS : groupId === "juno-notes" ? KEPT_REPOS : undefined);
   return ({ entry, props, addMateWhy }) => (
     <Standins>
-      <ProjectPageBody
+      <ProjectPageBodyView
         addMateWhy={addMateWhy}
         // `?held`: the project's reads have not answered; the line keeps its shape.
         entry={PAGE_PARAMS.has("held") ? { ...entry, awaiting: true } : entry}
@@ -1193,6 +1206,7 @@ export function harnessProjectPage(
             <MergingBody state={running ? MERGING_STATES.limited : MERGING_STATES.everyone} />
           ),
         }}
+        workCaption={harnessWorkCaption(entry.flow)}
       />
     </Standins>
   );

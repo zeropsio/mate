@@ -14,6 +14,7 @@ import { changeRowLine } from "../system/ChangeRow.logic";
 import {
   lineChangeKey,
   type LineBead,
+  type LineCaption,
   type LineSegment,
   type LineStation,
   type LineWord,
@@ -84,7 +85,6 @@ export function overviewSections(input: {
   const drafts: BoardChangeRow[] = [];
   const beads: BoardBead[] = [];
   let openCount = 0;
-  let waitsCount = 0;
   let stuckCount = 0;
   let draftCount = 0;
 
@@ -120,7 +120,6 @@ export function overviewSections(input: {
         const kind = asks ? "waits" : isStuck(pull) ? "stuck" : "solid";
         beads.push({ key, pull, kind, words });
         openCount++;
-        if (kind === "waits") waitsCount++;
         if (kind === "stuck") stuckCount++;
       }
       if (draft !== null) {
@@ -161,9 +160,10 @@ export function overviewSections(input: {
     track: trackKnown
       ? {
           open: openCount,
-          waits: waitsCount,
+          waits: waiting.length,
           stuck: stuckCount,
           drafts: draftCount,
+          notDraftYet: inventory.reduce((total, { rows }) => total + rows.beads, 0),
           inventory,
           beads: beads
             .reverse()
@@ -176,21 +176,9 @@ export function overviewSections(input: {
 
 export type BoardChangeOverview = ReturnType<typeof overviewSections>;
 
-type BoardWorkTrack = NonNullable<BoardChangeOverview["track"]>;
-
-/** Places name the stations. The changes answer covers the track up to main. */
-export function boardChangesLine(
-  track: BoardWorkTrack | undefined,
-  delivery: { readonly stage: string | undefined } | undefined,
-  mateOf: BoardChangeMateOf,
-): ProjectLineView {
-  const stations: LineStation[] = [
-    { kind: "mates", name: "Mates' work", node: "solid" },
-    { kind: "main", name: "main", node: "solid" },
-  ];
-  const inventory = track?.inventory ?? [];
+/** The changes caption that the Board and the project page read from the same HQ standing. */
+export function boardChangesCaption(track: BoardChangeOverview["track"]): LineCaption {
   const counts: LineWord[] = [];
-  const workLegend: string[] = [];
   if (track !== undefined) {
     if (track.open > 0) counts.push({ text: `${track.open} open` });
     if (track.waits > 0)
@@ -200,19 +188,30 @@ export function boardChangesLine(
       });
     if (track.stuck > 0) counts.push({ text: `${track.stuck} stuck`, tone: "warning" });
     const { drafts } = track;
-    if (drafts > 0) {
-      counts.push({ text: `${drafts} ${drafts === 1 ? "draft" : "drafts"}` });
-      workLegend.push("a draft");
-    }
-    const notDraftYet = inventory.reduce((total, { rows }) => total + rows.beads, 0);
-    if (notDraftYet > 0) {
-      counts.push({ text: `${notDraftYet} not a draft yet` });
-      workLegend.push("work that is not a draft yet");
-    }
+    if (drafts > 0) counts.push({ text: `${drafts} ${drafts === 1 ? "draft" : "drafts"}` });
+    if (track.notDraftYet > 0) counts.push({ text: `${track.notDraftYet} not a draft yet` });
   }
   const caption = counts.flatMap((word, index) => (index === 0 ? [word] : [{ text: " · " }, word]));
   if (track !== undefined && counts.length === 0)
     caption.push({ text: "Nothing waits for review" });
+  return { caption, short: counts.slice(0, 1), label: counts.map(({ text }) => text).join(", ") };
+}
+
+/** Places name the stations. The changes answer covers the track up to main. */
+export function boardChangesLine(
+  track: BoardChangeOverview["track"],
+  delivery: { readonly stage: string | undefined } | undefined,
+  mateOf: BoardChangeMateOf,
+): ProjectLineView {
+  const stations: LineStation[] = [
+    { kind: "mates", name: "Mates' work", node: "solid" },
+    { kind: "main", name: "main", node: "solid" },
+  ];
+  const inventory = track?.inventory ?? [];
+  const workLegend = [
+    ...(track !== undefined && track.drafts > 0 ? ["a draft"] : []),
+    ...(track !== undefined && track.notDraftYet > 0 ? ["work that is not a draft yet"] : []),
+  ];
   const segments: LineSegment[] = [
     {
       key: "work",
@@ -246,10 +245,8 @@ export function boardChangesLine(
         }),
       ],
       more: 0,
-      caption,
-      short: counts.slice(0, 1),
+      ...boardChangesCaption(track),
       group: undefined,
-      label: counts.map(({ text }) => text).join(", "),
       held: false,
     },
   ];

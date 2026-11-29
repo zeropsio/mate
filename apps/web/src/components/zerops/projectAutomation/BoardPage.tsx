@@ -7,23 +7,15 @@
  * still centred, easing aside as it does; with less, a sheet over it; on a phone, from the foot.
  * Esc closes it and gives the keyboard back to its row.
  */
-import { useAtomValue } from "@effect/atom-react";
-import { flowChange } from "@t3tools/client-runtime/zerops";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { MOTION } from "@t3tools/shared/brand";
 
 import { useIsMobile } from "~/hooks/useMediaQuery";
 import { prefersReducedMotion } from "~/lib/reducedMotion";
-import { useClientSettings } from "~/hooks/useSettings";
-import { formatShortTimestamp } from "~/timestampFormat";
-import { menuTreeAtom } from "~/zerops/menuRows";
-import { useHqAddress, useProjectFlows } from "~/zerops/projectFlows";
+import { useProjectFlows } from "~/zerops/projectFlows";
 import { useOpenReview } from "~/zerops/review";
 import { useHqAppDetail } from "~/zerops/useHqAppDetail";
-import { useHqAppMateWork } from "~/zerops/useZeropsMateNextStep";
-import { useHqPersonNames } from "~/zerops/useZeropsMateOwners";
-import { useZeropsSession } from "~/zerops/ZeropsSessionProvider";
 import { cn } from "~/lib/utils";
 
 import { Card } from "../../ui/card";
@@ -33,11 +25,12 @@ import { ZeropsHostedFrame } from "../landing/ZeropsHostedFrame";
 import { PageTrail, usePageTrail } from "../system";
 import { useGroupName } from "../ZeropsGroupDetail";
 import { BoardChangeLane, BoardChangeStrip, type BoardChangesView } from "./BoardChanges";
-import { boardChangesLine, boardTaskList, overviewSections } from "./boardChanges.logic";
+import { boardChangesLine, boardTaskList } from "./boardChanges.logic";
 import type { BoardView } from "./boardView";
 import { BoardAutomation, useAppBoard } from "./ProjectAutomation";
 import { LANES, openCount, type BoardRow } from "./taskBoard.logic";
 import { TaskPanel } from "./TaskPanel";
+import { useAppChanges } from "./useAppChanges";
 
 /**
  * How wide the page's content must be for the panel to stand beside the list: the panel's 440 px,
@@ -71,53 +64,8 @@ export function BoardPage({
   const { board, addMate } = useAppBoard(groupId);
   const view: BoardView = { ...board, selected: task, onPick: (id) => onTask(id) };
   const detail = useHqAppDetail(groupId);
-  const workReports = useHqAppMateWork(groupId);
-  const address = useHqAddress();
-  const { user, activeOrganization } = useZeropsSession();
-  const person = useHqPersonNames(activeOrganization?.id);
-  const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
   const openReview = useOpenReview();
-  const members = useAtomValue(
-    menuTreeAtom,
-    (tree) => tree.groups.find(({ id }) => id === groupId)?.members,
-  );
-  const mateOf = useMemo(() => {
-    const mates = new Map(
-      members?.flatMap((member) => {
-        if (member.kind !== "mate" || member.projectId === null || member.placement?.mate == null)
-          return [];
-        const face = board.faceOf?.(member.projectId);
-        return [
-          [
-            member.projectId,
-            {
-              name: member.placement.name ?? face?.name ?? "Mate",
-              tint: face?.tint,
-              shape: face?.shape,
-              mine: member.placement.person?.mine,
-            },
-          ] as const,
-        ];
-      }),
-    );
-    return (projectId: string) => mates.get(projectId);
-  }, [board.faceOf, members]);
-  const failure = flow?.changesFailure ?? detail.failure?.message;
-  const sections = useMemo(
-    () =>
-      overviewSections({
-        changeReadFailed: failure !== undefined,
-        changes: detail.changes?.map((change) => flowChange(change, address)),
-        mateOf,
-        workReports,
-        reader: {
-          userId: user?.id,
-          person,
-          clock: (at) => formatShortTimestamp(at, timestampFormat),
-        },
-      }),
-    [address, detail.changes, failure, mateOf, person, timestampFormat, user?.id, workReports],
-  );
+  const { sections, mateOf } = useAppChanges(groupId, detail, board.faceOf);
   const production = flow?.environments.find(({ tier }) => tier === "production");
   const stage =
     flow?.environments.find(({ tier, source }) => tier === "stage" && source === "main") ??
@@ -129,7 +77,7 @@ export function BoardPage({
       production === undefined ? undefined : { stage: stage?.name },
       mateOf,
     ),
-    failure,
+    failure: flow?.changesFailure ?? detail.failure?.message,
     mateOf,
     onOpenChange: ({ repository, number }, from) =>
       openReview({ kind: "change", groupId, repository, number }, { from }),

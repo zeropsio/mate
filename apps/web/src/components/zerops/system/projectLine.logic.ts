@@ -18,9 +18,8 @@
  * counts. Which change a bead is, the Changes list under it says in words: a bead and its row
  * share a key (`lineChangeKey`).
  *
- * Read from what the project's page already reads: its flow (`GroupFlow`), its places
- * (`placeLines`), its changes (`pageChanges`), what waits on the viewer (`useViewerWaits`) and its
- * next release (`nextReleaseView`). Pure: no React, no clock.
+ * Read from the project's flow, its places, its change rows and its next release. The caption
+ * before main comes from the same standing as the Board's. Pure: no React, no clock.
  */
 import {
   OUTSIDE_MATE,
@@ -94,11 +93,13 @@ export interface LineSegment {
   readonly short: ReadonlyArray<LineWord>;
   /** The Changes list's group its caption counts; none where it counts no change. */
   readonly group: LineGroup | undefined;
-  /** Its beads, named for assistive tech: "14 open changes, 3 wait on you". */
+  /** The beads' accessible description. */
   readonly label: string;
   /** Its changes are not read yet: no bead and no count is said. */
   readonly held: boolean;
 }
+
+export type LineCaption = Pick<LineSegment, "caption" | "short" | "label">;
 
 export interface ProjectLineView {
   readonly stations: ReadonlyArray<LineStation>;
@@ -117,7 +118,7 @@ export interface LineWork {
   readonly words: string;
 }
 
-export interface ProjectLineInput {
+interface ProjectLineFacts {
   readonly flow: Pick<GroupFlow, "mates" | "production" | "stages">;
   /** Its places as lines (`placeLines`): the stage's name, and whether its deploy failed. */
   readonly places: ReadonlyArray<PlaceLine>;
@@ -128,15 +129,25 @@ export interface ProjectLineInput {
   readonly changesKnown: boolean;
   /** The changes that wait for the viewer's review, by `lineChangeKey`. */
   readonly waiting: ReadonlySet<string>;
-  readonly work?: ReadonlyArray<LineWork> | undefined;
   readonly release: {
     /** The next release as the page offers it (`nextReleaseView`); `none` where it offers none. */
     readonly view: NextReleaseView;
     readonly ready: CardReady | undefined;
   };
-  /** One Mate's line: its beads in full, everybody else's as "+N from others". */
-  readonly mine?: string | undefined;
 }
+
+interface AppProjectLineInput extends ProjectLineFacts {
+  readonly mine?: undefined;
+  readonly workCaption: LineCaption;
+}
+
+export type ProjectLineInput =
+  | AppProjectLineInput
+  | (ProjectLineFacts & {
+      /** One Mate's line: its beads in full, everybody else's as "+N from others". */
+      readonly mine: string;
+      readonly work?: ReadonlyArray<LineWork> | undefined;
+    });
 
 /** A change by its repository and number. */
 export const lineChangeKey = (pull: Pick<FlowPullRequest, "repository" | "number">) =>
@@ -264,7 +275,8 @@ export function projectLine(input: ProjectLineInput): ProjectLineView {
     .toSorted((left, right) => rank(left.mark) - rank(right.mark));
   const mineOnly = (beads: ReadonlyArray<LineBead>) =>
     beads.filter((bead) => bead.pull === undefined || owned(bead.pull.mateProjectId));
-  const working = (input.work ?? []).filter((work) => owned(work.mateProjectId));
+  const working =
+    input.mine === undefined ? [] : (input.work ?? []).filter((work) => owned(work.mateProjectId));
   const workBeads: ReadonlyArray<LineBead> = [
     ...working.map((work): LineBead => ({
       key: `work:${work.key}`,
@@ -276,51 +288,27 @@ export function projectLine(input: ProjectLineInput): ProjectLineView {
     })),
     ...mineOnly(opened),
   ];
-  const waits = opened.filter((bead) => bead.mark === "waits").length;
-  const stuck = opened.filter((bead) => bead.mark === "stuck").length;
-  const openOthers = others(open.map((change) => change.pull));
-  const drafts = open.filter((change) => change.standing?.draft === true).length;
-  const changes = open.length - drafts;
-  const draftWords: LineWord = { text: count(drafts, "draft", "drafts") };
-  const waitsWords: LineWord = { text: `${count(waits, "waits", "wait")} on you`, tone: "info" };
+  const otherMates =
+    mine === undefined || !input.changesKnown
+      ? []
+      : fromOthers(others(open.map((change) => change.pull)));
+  const workCaption =
+    input.mine === undefined
+      ? input.workCaption
+      : {
+          caption: otherMates,
+          short: otherMates,
+          label: "Changes before main",
+        };
   const workSegment: LineSegment = {
     key: "work",
     track: "solid",
     beads: input.changesKnown ? workBeads : [],
     more: 0,
-    caption: !input.changesKnown
-      ? []
-      : mine !== undefined
-        ? fromOthers(openOthers)
-        : open.length === 0
-          ? [{ text: "Nothing waits for review" }]
-          : between([
-              ...(changes > 0 ? [{ text: `${String(changes)} open` }] : []),
-              ...(waits === 0 ? [] : [waitsWords]),
-              ...(stuck === 0
-                ? []
-                : [{ text: `${String(stuck)} stuck`, tone: "warning" as const }]),
-              ...(drafts === 0 ? [] : [draftWords]),
-            ]),
-    short: !input.changesKnown
-      ? []
-      : mine !== undefined
-        ? fromOthers(openOthers)
-        : waits > 0
-          ? [waitsWords]
-          : changes > 0
-            ? [{ text: `${String(changes)} open` }]
-            : drafts > 0
-              ? [draftWords]
-              : [],
+    caption: workCaption.caption,
+    short: workCaption.short,
     group: mine === undefined && open.length > 0 ? "open" : undefined,
-    label: [
-      changes === 0 ? "No open changes" : count(changes, "open change", "open changes"),
-      ...(drafts === 0 ? [] : [draftWords.text]),
-      ...(waits === 0 ? [] : [`${count(waits, "waits", "wait")} on you`]),
-      ...(stuck === 0 ? [] : [`${String(stuck)} stuck`]),
-      ...(working.length === 0 ? [] : [`${String(working.length)} not a change yet`]),
-    ].join(", "),
+    label: workCaption.label,
     held: !input.changesKnown,
   };
 
@@ -537,7 +525,7 @@ export interface ProjectLineFullView {
 }
 
 /** What the line in full reads beyond its picture. Never one Mate's (`mine`). */
-interface ProjectLineFullInput extends Omit<ProjectLineInput, "mine" | "work"> {
+interface ProjectLineFullInput extends AppProjectLineInput {
   /** What a place's page is opened by (its environment); its line's project where not given. */
   readonly placeId?: ((line: PlaceLine) => string | undefined) | undefined;
   /** Its code repositories, by name. */

@@ -8,12 +8,15 @@ import type { HqAppTask } from "@t3tools/shared/hqIntake";
 import { expect, it } from "vite-plus/test";
 
 import {
+  boardChangesCaption,
   boardChangesLine,
   boardTaskList,
   overviewSections,
 } from "./projectAutomation/boardChanges.logic";
 import type { BoardView } from "./projectAutomation/boardView";
 import { boardOf } from "./projectAutomation/taskBoard.logic";
+import { pageChanges } from "./project/projectPage.logic";
+import { lineChangeKey, projectLine } from "./system/projectLine.logic";
 
 const { mates } = literals;
 const read = (
@@ -200,7 +203,7 @@ it("MN211: A shared Draft is counted for each reader and offers View to a collea
   const author = read(literals.author);
   const colleague = read(literals.colleague, "lee");
   const cases = [
-    { track: author.track, waits: 1, accepted: "waits" },
+    { track: author.track, waits: 2, accepted: "waits" },
     { track: colleague.track, waits: 0, accepted: "solid" },
   ];
   for (const { track, waits, accepted } of cases) {
@@ -225,7 +228,7 @@ it("MN218: The Board counts Draft rows for every reader and separately counts wo
     {
       userId: "dana",
       changes: [literals.author[0]],
-      caption: "1 draft · 2 not a draft yet",
+      caption: "1 waits on you · 1 draft · 2 not a draft yet",
       beads: [undefined, undefined, 26],
       waiting: [26],
       inReview: [],
@@ -269,5 +272,40 @@ it("MN218: The Board counts Draft rows for every reader and separately counts wo
     );
     expect(numbers(waiting.rows)).toEqual(scenario.waiting);
     expect(numbers(inReview.rows)).toEqual(scenario.inReview);
+  }
+});
+
+// witness: apps/web/src/components/zerops/system/projectLine.logic.ts | caption: workCaption.caption, → caption: workCaption.short,
+it("MN226: The project page and the Board say one changes caption", () => {
+  const cases = [
+    { userId: "dana", changes: [literals.author[0]], caption: "1 waits on you · 1 draft" },
+    { userId: "dana", changes: literals.author, caption: "1 open · 2 wait on you · 1 draft" },
+    {
+      userId: "lee",
+      changes: [literals.colleague[1], literals.merger[1]],
+      caption: "2 open",
+    },
+  ];
+  for (const { userId, changes, caption } of cases) {
+    const { track, waiting } = read(changes, userId);
+    const flow = {
+      mates: [],
+      stages: [],
+      production: { kind: "absent" as const },
+      pullRequests: changes.map((change) => ({ pull: flowChange(change, "https://hq.example") })),
+    };
+    const project = projectLine({
+      flow,
+      places: [],
+      tintOf: () => undefined,
+      changes: pageChanges({ flow, read: undefined }),
+      changesKnown: true,
+      waiting: new Set(waiting.rows.map(({ pull }) => lineChangeKey(pull))),
+      release: { view: { kind: "none" }, ready: undefined },
+      workCaption: boardChangesCaption(track),
+    });
+    const board = boardChangesLine(track, undefined, () => undefined);
+    expect(project.segments[0]?.caption).toEqual(board.segments[0]?.caption);
+    expect(project.segments[0]?.caption.map(({ text }) => text).join("")).toBe(caption);
   }
 });
