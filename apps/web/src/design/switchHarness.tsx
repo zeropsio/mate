@@ -391,16 +391,18 @@ const LANDED_ID = `${FLOW_THREAD}-landed`;
 const LANDED_ROW = `[data-timeline-row-id="event:${LANDED_ID}"]`;
 const novaLanding = (createdAt: string): TimelineEntry => ({
   id: LANDED_ID,
-  kind: "change-landed",
+  kind: "change-notice",
   createdAt,
   event: {
     key: `landed:${LANDED_ID}`,
-    groupId: "application-harness",
-    repository: "storefront",
-    number: 42,
-    title: "Show HQ's sign-in in the landing's card",
-    line: "storefront #42",
-    landedAt: createdAt,
+    phraseKey: "merged-in-mate",
+    changeRef: {
+      appId: "application-harness",
+      repo: "storefront",
+      number: 42,
+      title: "Show HQ's sign-in in the landing's card",
+    },
+    at: createdAt,
   },
 });
 

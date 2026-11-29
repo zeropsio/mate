@@ -161,11 +161,7 @@ const enteredMessages = new Set<string>();
  */
 export function opensRoom(row: TimelineRow): boolean {
   if (row.kind === "event")
-    return (
-      row.event.type === "landed" ||
-      row.event.type === "change-notice" ||
-      row.event.type === "release"
-    );
+    return row.event.type === "change-notice" || row.event.type === "release";
   if (row.kind === "record" || row.kind === "working" || row.kind === "card-end") return true;
   return row.kind === "seam" && row.flow === true;
 }

@@ -2,7 +2,7 @@ import type { TimestampFormat } from "@t3tools/contracts/settings";
 import { releaseEndedWords } from "@t3tools/client-runtime/zerops";
 import { use, type ReactNode } from "react";
 import { cn } from "~/lib/utils";
-import { ChangeNoticeWords, LandedTitle } from "./ConversationRows";
+import { ChangeNoticeWords } from "./ConversationRows";
 import { Bubble, META, rises } from "./RunBubble";
 import { DisclosureButton, Headline, OutputBlock, useDisclosure } from "./RunDisclosure";
 import { type WorkLogEntry } from "../../session-logic";
@@ -73,9 +73,6 @@ function recordEventWords(
       const [words, detail] = waitedWords(event.from, event.to, timestampFormat).split(" · ");
       return { words: words!, detail: detail ?? null };
     }
-    case "landed":
-      // Its title follows as the link to its review (`LandedTitle`).
-      return { words: `${event.event.repository} #${event.event.number} landed`, detail: null };
     case "change-notice":
       return { words: <ChangeNoticeWords notice={event.event} mateName={speaker} />, detail: null };
     case "release":
@@ -121,19 +118,10 @@ export function EventCaption({ event }: { readonly event: ConversationEvent }) {
   return (
     <div className={cn("flex min-w-0 items-center gap-3", META)} data-chat-kind="event">
       <Separator aria-hidden="true" className="min-w-4 flex-1" />
-      {event.type === "landed" ? (
-        <span className="flex min-w-0 text-muted-foreground">
-          <span className="shrink-0 whitespace-pre">
-            <span className="text-foreground/80">{words}</span> ·{" "}
-          </span>
-          <LandedTitle event={event.event} />
-        </span>
-      ) : (
-        <span className="min-w-0 truncate text-muted-foreground">
-          <span className="text-foreground/80">{words}</span>
-          {detail !== null ? ` · ${detail}` : null}
-        </span>
-      )}
+      <span className="min-w-0 truncate text-muted-foreground">
+        <span className="text-foreground/80">{words}</span>
+        {detail !== null ? ` · ${detail}` : null}
+      </span>
       <Separator aria-hidden="true" className="min-w-4 flex-1" />
     </div>
   );

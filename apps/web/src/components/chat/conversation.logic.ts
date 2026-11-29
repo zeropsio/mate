@@ -60,7 +60,21 @@ import { versionText } from "../zerops/operation/version";
 import { lookedAt, namedToolCall } from "~/zerops/runSteps/toolCalls";
 
 export type MessageEntry = Extract<TimelineEntry, { kind: "message" }>;
-type ChangeLandedEntry = Extract<TimelineEntry, { kind: "change-landed" }>;
+type ChangeNoticeEntry = Extract<TimelineEntry, { kind: "change-notice" }>;
+
+const MERGED_NOTICES: ReadonlySet<ChangeNoticeEntry["event"]["phraseKey"]> = new Set([
+  "merged-by-you",
+  "merged-by-rule",
+  "merged-by-person",
+  "merged-in-mate",
+  "merged-on-github",
+  "merged-as-part-of",
+]);
+
+/** HQ's notice that one of this Mate's changes merged: the turn it falls in produced it. */
+export function isLandedNotice(entry: TimelineEntry): entry is ChangeNoticeEntry {
+  return entry.kind === "change-notice" && MERGED_NOTICES.has(entry.event.phraseKey);
+}
 
 interface TimelineLatestTurnLike {
   readonly turnId: TurnId;
@@ -702,7 +716,6 @@ function lastOwnEntry(entries: ReadonlyArray<TimelineEntry>): TimelineEntry | un
 function isOwnEntry(entry: TimelineEntry): boolean {
   return (
     entry.kind !== "turn-plan" &&
-    entry.kind !== "change-landed" &&
     entry.kind !== "change-notice" &&
     entry.kind !== "release-ended" &&
     !(entry.kind === "message" && saysNothing(entry.message)) &&
@@ -1721,7 +1734,7 @@ export function stretchFace(input: {
     operations.some(
       (operation) => operation.phase === "done" && PRODUCING_KINDS.has(operation.kind),
     ) ||
-    stretch.entries.some((entry) => entry.kind === "change-landed")
+    stretch.entries.some(isLandedNotice)
   ) {
     return "produced";
   }
@@ -2806,7 +2819,7 @@ export function turnsAfter(
  */
 export function deriveOutcome(input: {
   readonly turn: ConversationTurn;
-  readonly landed: ReadonlyArray<ChangeLandedEntry>;
+  readonly landed: ReadonlyArray<ChangeNoticeEntry>;
   /** What its calls came to (`activityCounts`). */
   readonly activity?: ReadonlyArray<OutcomeActivity>;
   /** The conversation's turns after it (`turnsAfter`): what they took over since. */
@@ -2973,12 +2986,12 @@ export function deriveOutcome(input: {
     key: `outcome:${turn.key}`,
     turnKey: turn.key,
     live: [...services.values()],
-    landed: input.landed.map((entry) => ({
-      key: entry.event.key,
-      repository: entry.event.repository,
-      number: entry.event.number,
-      line: `${entry.event.repository} #${entry.event.number}`,
-      title: entry.event.title,
+    landed: input.landed.map(({ event: { key, changeRef } }) => ({
+      key,
+      repository: changeRef.repo,
+      number: changeRef.number,
+      line: `${changeRef.repo} #${changeRef.number}`,
+      title: changeRef.title,
     })),
     checks:
       checks.length > 0

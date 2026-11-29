@@ -60,7 +60,7 @@ import type {
   ZeropsOperation,
   ZeropsTimelineEntry,
 } from "@t3tools/client-runtime/zerops/model";
-import type { ChangeLandedEvent, ReleaseEndedEvent } from "@t3tools/client-runtime/zerops";
+import type { ReleaseEndedEvent } from "@t3tools/client-runtime/zerops";
 
 import {
   isImageAttachment,
@@ -367,19 +367,6 @@ export type TimelineEntry =
       kind: "generic-call";
       createdAt: string;
       entry: WorkLogEntry;
-    }
-  | {
-      id: string;
-      /**
-       * One of this Mate's changes landing, placed at the moment it landed.
-       *
-       * Not projected from an activity, because nothing the agent did caused
-       * it: a person merged, or HQ's Core did, and the conversation is where
-       * the person reads the work in order.
-       */
-      kind: "change-landed";
-      createdAt: string;
-      event: ChangeLandedEvent;
     }
   | {
       id: string;

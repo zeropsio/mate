@@ -22,11 +22,9 @@ import {
  */
 import {
   changeReference,
-  type ChangeLandedEvent,
   type ChangeNoticeRow,
   type ReleaseEndedEvent,
 } from "@t3tools/client-runtime/zerops";
-import { useOpenReview } from "~/zerops/review";
 import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
 import type { TimestampFormat } from "@t3tools/contracts/settings";
 import {
@@ -410,57 +408,6 @@ function ReleaseEndedLine({
   );
 }
 
-/**
- * A merged change's title, which opens its review as the change's page does. Its parent is a
- * flex row, so a long title ends in an ellipsis and the words after it stay.
- */
-export function LandedTitle({ event }: { readonly event: ChangeLandedEvent }) {
-  const openReview = useOpenReview();
-  return (
-    <InlineButton
-      className="min-w-0 shrink"
-      tone="muted"
-      onClick={(press) =>
-        openReview(
-          {
-            kind: "change",
-            groupId: event.groupId,
-            repository: event.repository,
-            number: event.number,
-          },
-          { from: press.currentTarget },
-        )
-      }
-    >
-      <span className="truncate">{event.title}</span>
-    </InlineButton>
-  );
-}
-
-/** The recorded merge of a change from this Mate. */
-function LandedLine({
-  event,
-  at,
-  timestampFormat,
-}: {
-  readonly event: ChangeLandedEvent;
-  readonly at: string;
-  readonly timestampFormat: TimestampFormat;
-}) {
-  return (
-    <EventShell
-      at={at}
-      icon={<GitMergeIcon className="text-status-ok" />}
-      timestampFormat={timestampFormat}
-    >
-      <span className="flex min-w-0">
-        <LandedTitle event={event} />
-        <span className="shrink-0 whitespace-pre"> merged</span>
-      </span>
-    </EventShell>
-  );
-}
-
 function NoticePerson({
   userId,
   fallback = "Someone",
@@ -649,8 +596,6 @@ export function EventLine({
   readonly timestampFormat: TimestampFormat;
 }) {
   switch (event.type) {
-    case "landed":
-      return <LandedLine at={at} event={event.event} timestampFormat={timestampFormat} />;
     case "change-notice": {
       const phrase = event.event.phraseKey;
       const Icon = changeNoticeIcons[phrase];

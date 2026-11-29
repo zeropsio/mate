@@ -20,7 +20,7 @@ import {
   type BatchRule,
   type LiveBatch,
 } from "@t3tools/shared/liveBatch";
-import type { ChangeLandedEvent, ReleaseEndedEvent } from "@t3tools/client-runtime/zerops";
+import type { ReleaseEndedEvent } from "@t3tools/client-runtime/zerops";
 import { newestPages } from "@t3tools/client-runtime/zerops/publishedPage";
 import {
   changeRefusalNotice,
@@ -71,6 +71,7 @@ import {
   checksStrip,
   deriveConversationStructure,
   deriveOutcome,
+  isLandedNotice,
   outcomeDraws,
   turnsAfter,
   isImageOnlyPlaceholder,
@@ -460,7 +461,6 @@ export function liveCallsOf(now: TurnHeaderActivity | null): ReadonlyArray<LiveC
 }
 
 export type ConversationEvent =
-  | { readonly type: "landed"; readonly event: ChangeLandedEvent }
   | { readonly type: "change-notice"; readonly event: ChangeNoticeRow }
   /** A production release of the Mate's application ended: live, or not, why, and what runs. */
   | { readonly type: "release"; readonly event: ReleaseEndedEvent }
@@ -2460,14 +2460,6 @@ function stretchRecord(input: {
         }
         break;
       }
-      case "change-landed":
-        push({
-          kind: "event",
-          key: `event:${entry.id}`,
-          at: entry.createdAt,
-          event: { type: "landed", event: entry.event },
-        });
-        break;
       case "change-notice":
         push({
           kind: "event",
@@ -3141,10 +3133,10 @@ export function deriveMessagesTimelineRows(input: {
 
   const landedByTurnKey = new Map<
     string,
-    Array<Extract<TimelineEntry, { kind: "change-landed" }>>
+    Array<Extract<TimelineEntry, { kind: "change-notice" }>>
   >();
   for (const [index, entry] of entries.entries()) {
-    if (entry.kind !== "change-landed") continue;
+    if (!isLandedNotice(entry)) continue;
     const stretch = structure.stretchByIndex.get(index);
     if (!stretch) continue;
     const list = landedByTurnKey.get(stretch.turnKey);
@@ -4235,9 +4227,7 @@ export function deriveMessagesTimelineRows(input: {
       seamBefore(
         entry.createdAt,
         entry.id,
-        entry.kind === "change-landed" ||
-          entry.kind === "change-notice" ||
-          entry.kind === "release-ended",
+        entry.kind === "change-notice" || entry.kind === "release-ended",
       );
       const refusal = changeRefusalRow(entry, input.mate);
       if (refusal !== null) {
@@ -4256,13 +4246,6 @@ export function deriveMessagesTimelineRows(input: {
           aside: false,
           imageOnly: false,
           showAssistantMeta: !entry.message.streaming,
-        });
-      } else if (entry.kind === "change-landed") {
-        rows.push({
-          kind: "event",
-          id: `event:${entry.id}`,
-          createdAt: entry.createdAt,
-          event: { type: "landed", event: entry.event },
         });
       } else if (entry.kind === "change-notice") {
         rows.push({
