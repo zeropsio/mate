@@ -241,7 +241,7 @@ function changePress(
     call: () => Promise<Answer>,
   ): Effect.Effect<OperationReceipt, SubmissionFault> =>
     Effect.map(Effect.tryPromise({ try: call, catch: (cause) => faultOf(cause, true) }), (answer) =>
-      answered(requestId, changeHandle(link), answer === undefined ? undefined : answer),
+      answered(requestId, changeHandle(link), answer),
     );
   // Only the reviewed pin and the operation's identity cross the HQ boundary.
   switch (kind) {
