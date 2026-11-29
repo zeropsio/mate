@@ -234,11 +234,13 @@ export function ProjectReviewTags({
 
 /** A Mate's review door and its application's existing release door. */
 export function HeaderReviewDoor({
+  defaultOpen = false,
   groupId,
   review,
   release,
   inventory,
 }: {
+  readonly defaultOpen?: boolean;
   readonly groupId: string;
   readonly review: MateHeaderReview | undefined;
   readonly release?: ReleaseWaiting | undefined;
@@ -255,7 +257,12 @@ export function HeaderReviewDoor({
         onPointerDown={stopPress}
       >
         {review === undefined ? null : (
-          <MateReviewTag groupId={groupId} inventory={inventory} review={review} />
+          <MateReviewTag
+            defaultOpen={defaultOpen}
+            groupId={groupId}
+            inventory={inventory}
+            review={review}
+          />
         )}
         {release === undefined ? null : (
           <ReleaseTag groupId={groupId} phase="rest" release={release} />
@@ -311,16 +318,18 @@ function InventoryList({ rows, mateName, lastSeen }: HeaderInventory) {
 }
 
 function MateReviewTag({
+  defaultOpen,
   groupId,
   review,
   inventory,
 }: {
+  readonly defaultOpen: boolean;
   readonly groupId: string;
   readonly review: MateHeaderReview;
   readonly inventory: HeaderInventory | undefined;
 }) {
   const openReview = useOpenReview();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(defaultOpen);
   const button = useRef<HTMLButtonElement>(null);
   const openingReview = useRef(false);
   const target = (row: MateHeaderReview["rows"][number]) => ({

@@ -273,6 +273,7 @@ function Harness() {
           <MateFace size={24} state="idle" tint="olive" />
           <span className="ms-2 font-medium">{mateName}</span>
           <HeaderReviewDoor
+            defaultOpen={work !== undefined}
             groupId="app"
             inventory={
               work === undefined
