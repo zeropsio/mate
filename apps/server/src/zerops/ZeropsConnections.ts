@@ -43,6 +43,17 @@ export interface ConnectionIdentity {
   /** Ends a stream that requires operating admission when this connection becomes a watcher. */
   readonly operatingEnded: Effect.Effect<void> | undefined;
 }
+
+interface OperatingPeriod {
+  readonly end: Deferred.Deferred<void>;
+  readonly ended: Effect.Effect<void>;
+}
+
+const newOperatingPeriod = (): OperatingPeriod => {
+  const end = Deferred.makeUnsafe<void>();
+  return { end, ended: Deferred.await(end) };
+};
+
 interface ConnectionInput {
   readonly connectionId: string;
   readonly id: string;
@@ -50,7 +61,7 @@ interface ConnectionInput {
   readonly sessionId: string;
   /** What the last ticket that named an admission gave it: what authorization reads. */
   admission: TicketAdmission;
-  operatingEnd: Deferred.Deferred<void> | undefined;
+  operatingPeriod: OperatingPeriod | undefined;
   /** When its grant runs out: the opening or last extending ticket's heard time plus its grant. */
   deadlineMs: number;
   readonly close: Effect.Effect<void>;
@@ -172,7 +183,7 @@ export const make = Effect.gen(function* () {
     userId: connection.userId,
     sessionId: connection.sessionId,
     admission: connection.admission,
-    operatingEnded: connection.operatingEnd && Deferred.await(connection.operatingEnd),
+    operatingEnded: connection.operatingPeriod?.ended,
   });
   const current = (id: string) =>
     Effect.sync(() => {
@@ -267,7 +278,7 @@ export const make = Effect.gen(function* () {
           userId,
           sessionId,
           admission,
-          operatingEnd: admission.entry === "operates" ? Deferred.makeUnsafe<void>() : undefined,
+          operatingPeriod: admission.entry === "operates" ? newOperatingPeriod() : undefined,
           deadlineMs: heardAtMs + grantSeconds * 1000,
           close,
         };
@@ -313,17 +324,17 @@ export const make = Effect.gen(function* () {
           yield* Effect.logInfo("connection extension refused", { connectionId, refused });
           return Option.none<number>();
         }
-        const previousOperatingEnd = connection.operatingEnd;
+        const previousOperatingPeriod = connection.operatingPeriod;
         if (consumed.admission !== undefined) {
           connection.admission = consumed.admission;
-          connection.operatingEnd =
+          connection.operatingPeriod =
             consumed.admission.entry === "operates"
-              ? (previousOperatingEnd ?? Deferred.makeUnsafe<void>())
+              ? (previousOperatingPeriod ?? newOperatingPeriod())
               : undefined;
         }
         connection.deadlineMs = deadlineMs;
-        if (connection.operatingEnd === undefined && previousOperatingEnd !== undefined)
-          yield* Deferred.succeed(previousOperatingEnd, undefined);
+        if (connection.operatingPeriod === undefined && previousOperatingPeriod !== undefined)
+          yield* Deferred.succeed(previousOperatingPeriod.end, undefined);
         if (consumed.admission !== undefined) yield* PubSub.publish(changed, undefined);
         yield* rearm;
         yield* Effect.logInfo("connection extended", {
