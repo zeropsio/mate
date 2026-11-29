@@ -258,6 +258,8 @@ const pieceDescription = (end: CrewRunEnd): string => {
       return "The run has no changes to describe.";
     case "not-finished":
       return "The piece is unfinished.";
+    case "unknown":
+      return "The run ended in a way this server cannot describe.";
   }
 };
 
@@ -267,7 +269,7 @@ export const crewRunReport = (
   },
 ): { readonly text: string; readonly card: CrewCard } => {
   const { end, landed } = run;
-  const holding = end.kind === "no-draft" ? [] : end.holding;
+  const holding = end.kind === "draft" || end.kind === "not-finished" ? end.holding : [];
   const summary = [
     run.ended === "finished" ? "The crew's run finished." : "The crew's run was stopped.",
     run.landed.length === 0 ? "Nothing landed." : `Landed: ${quoted(run.landed)}.`,

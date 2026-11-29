@@ -15,7 +15,6 @@ import { Component, StrictMode, useEffect, useState, type ReactNode } from "reac
 import { createRoot } from "react-dom/client";
 
 import { EnvironmentId } from "@t3tools/contracts";
-import type { AccountScope } from "@t3tools/client-runtime/zerops/data";
 import { emptyAgentPanelModel } from "@t3tools/client-runtime/state/subagentRuntime";
 
 import ChatMarkdown from "~/components/ChatMarkdown";
@@ -26,7 +25,6 @@ import {
 } from "~/components/chat/timelineContext";
 import { RegistryContext } from "@effect/atom-react";
 import { emptyInventoryRegistry } from "./harnessKit";
-import { ZeropsDataContext } from "~/zerops/zeropsDataContext";
 import type { MessagesTimelineRow, RecordItem } from "~/components/chat/MessagesTimeline.logic";
 import { RunChat } from "~/components/chat/RunChat";
 import { setRunFold } from "~/components/chat/runCard.logic";
@@ -204,33 +202,21 @@ const inventoryRegistry = emptyInventoryRegistry();
 
 /** The contexts a conversation row reads, with nothing behind them. */
 function Standins({ children }: { readonly children: ReactNode }) {
-  const notHere = () => {
-    throw new Error("not in the harness");
-  };
   return (
-    <ZeropsDataContext
-      value={{
-        scope: {} as AccountScope,
-        signals: { hidden: () => false, online: () => true, listen: () => () => undefined },
-        organizationRef: notHere,
-        projectRef: notHere,
-      }}
-    >
-      <RegistryContext value={inventoryRegistry}>
-        <TimelineRowCtx value={SHARED}>
-          <TimelineRowActivityCtx
-            value={{
-              isWorking: false,
-              isCompacting: false,
-              latestTurnId: null,
-              workingStepLabel: null,
-            }}
-          >
-            {children}
-          </TimelineRowActivityCtx>
-        </TimelineRowCtx>
-      </RegistryContext>
-    </ZeropsDataContext>
+    <RegistryContext value={inventoryRegistry}>
+      <TimelineRowCtx value={SHARED}>
+        <TimelineRowActivityCtx
+          value={{
+            isWorking: false,
+            isCompacting: false,
+            latestTurnId: null,
+            workingStepLabel: null,
+          }}
+        >
+          {children}
+        </TimelineRowActivityCtx>
+      </TimelineRowCtx>
+    </RegistryContext>
   );
 }
 

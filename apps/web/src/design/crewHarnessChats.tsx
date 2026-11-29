@@ -10,7 +10,6 @@
  * ships.
  */
 import { RegistryContext } from "@effect/atom-react";
-import type { AccountScope } from "@t3tools/client-runtime/zerops/data";
 import { emptyAgentPanelModel } from "@t3tools/client-runtime/state/subagentRuntime";
 import {
   type CrewCard,
@@ -24,7 +23,7 @@ import {
 import { MATE_SHAPE_OF_TINT, type MateTintId } from "@t3tools/shared/brand";
 import type { LegendListRef } from "@legendapp/list/react";
 import { AtomRegistry } from "effect/reactivity";
-import { type ReactNode, useMemo, useRef } from "react";
+import { useMemo, useRef } from "react";
 
 import { parseCrewAsk } from "~/components/ask/crewAsk.logic";
 import { ConversationStripView } from "~/components/chat/ConversationStrip";
@@ -38,7 +37,6 @@ import { zeropsFeeds } from "~/zerops/feeds";
 import { emptyInventoryRegistry } from "./harnessKit";
 import type { CrewRead } from "~/zerops/crew/useCrew";
 import { zeropsMatesAtom } from "~/zerops/useZeropsMates";
-import { ZeropsDataContext, type ZeropsDataContextValue } from "~/zerops/zeropsDataContext";
 import { harnessAppearance } from "./harnessPage";
 
 export interface CrewChatSeat {
@@ -195,21 +193,6 @@ function crewmateChat(
   return entries;
 }
 
-/** The markdown's commands ask the account's grant what they may do: stand-ins that answer nothing. */
-function Standins({ children }: { readonly children: ReactNode }) {
-  const data: ZeropsDataContextValue = {
-    scope: {} as AccountScope,
-    signals: { hidden: () => false, online: () => true, listen: () => () => undefined },
-    organizationRef: () => {
-      throw new Error("not in the harness");
-    },
-    projectRef: () => {
-      throw new Error("not in the harness");
-    },
-  };
-  return <ZeropsDataContext value={data}>{children}</ZeropsDataContext>;
-}
-
 const COMPOSER_HEIGHT = 132;
 const noop = () => {};
 const keptForever = () => true;
@@ -338,81 +321,79 @@ export function CrewChat({
   }));
   return (
     <RegistryContext value={registry}>
-      <Standins>
-        <main className="flex min-w-0 flex-1 flex-col">
-          <WorkspacePageHeader
-            className="relative bg-toolbar text-toolbar-foreground"
-            data-chat-header
-          >
-            <div className="flex min-w-0 flex-1 items-center">
-              <ConversationStripView
-                chats={null}
-                crew={crew.status === "applied" ? line : []}
-                mate={{
-                  name: mate.name,
-                  tint: mate.tint,
-                  face: "idle",
-                  open: seat === null,
-                  threadId: ThreadId.make("thread-fen"),
-                  tooltip: seat === null ? null : `${mate.name}'s own chat`,
-                }}
-                onCloseChat={noop}
-                onOpen={noop}
-                onRename={null}
-                renameField={null}
-                renderCrewmateMenu={() => null}
-              />
-            </div>
-          </WorkspacePageHeader>
-          <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
-            <div className="relative flex min-h-0 flex-1 flex-col">
-              <KeptTimelines
-                alive={keptForever}
-                crewTimeline={crewTimeline}
-                open={routeThreadKey}
-                Reader={readsNothing}
-                timeline={{
-                  isWorking: working,
-                  activeTurnStartedAt: working ? latestTurn.startedAt : null,
-                  listRef,
-                  timelineEntries: entries,
-                  latestTurn,
-                  runningTurnId: working ? latestTurn.turnId : null,
-                  working: dock,
-                  routeThreadKey,
-                  onImageExpand: noop,
-                  activeThreadEnvironmentId: environmentId,
-                  markdownCwd: undefined,
-                  resolvedTheme: harnessAppearance,
-                  timestampFormat: "locale",
-                  workspaceRoot: undefined,
-                  anchorMessageId: null,
-                  onAnchorReady: noop,
-                  contentInsetEndAdjustment: COMPOSER_HEIGHT,
-                  liveFollowEnabled: true,
-                  onIsAtEndChange: noop,
-                  onPersonInput: noop,
-                  onManualNavigation: noop,
-                  hideEmptyPlaceholder: false,
-                  loading: false,
-                  syncing: false,
-                  topFadeEnabled: true,
-                  flowRead: true,
-                }}
-              />
-            </div>
-            <div
-              className="pointer-events-none absolute inset-x-0 bottom-0 z-20 px-5 pt-2"
-              style={{ height: COMPOSER_HEIGHT }}
-            >
-              <div
-                className="mx-auto max-w-3xl rounded-sheet border border-border bg-card shadow-sm"
-                style={{ height: COMPOSER_HEIGHT - 20 }}
-              />
-            </div>
+      <main className="flex min-w-0 flex-1 flex-col">
+        <WorkspacePageHeader
+          className="relative bg-toolbar text-toolbar-foreground"
+          data-chat-header
+        >
+          <div className="flex min-w-0 flex-1 items-center">
+            <ConversationStripView
+              chats={null}
+              crew={crew.status === "applied" ? line : []}
+              mate={{
+                name: mate.name,
+                tint: mate.tint,
+                face: "idle",
+                open: seat === null,
+                threadId: ThreadId.make("thread-fen"),
+                tooltip: seat === null ? null : `${mate.name}'s own chat`,
+              }}
+              onCloseChat={noop}
+              onOpen={noop}
+              onRename={null}
+              renameField={null}
+              renderCrewmateMenu={() => null}
+            />
           </div>
-        </main>
-      </Standins>
+        </WorkspacePageHeader>
+        <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
+          <div className="relative flex min-h-0 flex-1 flex-col">
+            <KeptTimelines
+              alive={keptForever}
+              crewTimeline={crewTimeline}
+              open={routeThreadKey}
+              Reader={readsNothing}
+              timeline={{
+                isWorking: working,
+                activeTurnStartedAt: working ? latestTurn.startedAt : null,
+                listRef,
+                timelineEntries: entries,
+                latestTurn,
+                runningTurnId: working ? latestTurn.turnId : null,
+                working: dock,
+                routeThreadKey,
+                onImageExpand: noop,
+                activeThreadEnvironmentId: environmentId,
+                markdownCwd: undefined,
+                resolvedTheme: harnessAppearance,
+                timestampFormat: "locale",
+                workspaceRoot: undefined,
+                anchorMessageId: null,
+                onAnchorReady: noop,
+                contentInsetEndAdjustment: COMPOSER_HEIGHT,
+                liveFollowEnabled: true,
+                onIsAtEndChange: noop,
+                onPersonInput: noop,
+                onManualNavigation: noop,
+                hideEmptyPlaceholder: false,
+                loading: false,
+                syncing: false,
+                topFadeEnabled: true,
+                flowRead: true,
+              }}
+            />
+          </div>
+          <div
+            className="pointer-events-none absolute inset-x-0 bottom-0 z-20 px-5 pt-2"
+            style={{ height: COMPOSER_HEIGHT }}
+          >
+            <div
+              className="mx-auto max-w-3xl rounded-sheet border border-border bg-card shadow-sm"
+              style={{ height: COMPOSER_HEIGHT - 20 }}
+            />
+          </div>
+        </div>
+      </main>
     </RegistryContext>
   );
 }

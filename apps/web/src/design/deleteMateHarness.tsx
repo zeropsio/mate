@@ -5,7 +5,6 @@ import {
   createRouter,
   RouterProvider,
 } from "@tanstack/react-router";
-import type { AccountScope } from "@t3tools/client-runtime/zerops/data";
 import type { HqOperation } from "@t3tools/client-runtime/zerops/hq";
 import { hqRefusalWords } from "@t3tools/client-runtime/zerops/hq";
 import type { CandidateRow } from "@t3tools/client-runtime/zerops/projections";
@@ -43,7 +42,6 @@ import type { ZeropsAgentActivity } from "~/zerops/agentActivity";
 import { RegistryContext } from "@effect/atom-react";
 import { emptyInventoryRegistry } from "./harnessKit";
 import { ZeropsSessionContext } from "~/zerops/sessionContext";
-import { ZeropsDataContext, type ZeropsDataContextValue } from "~/zerops/zeropsDataContext";
 import type { ZeropsSessionValue } from "~/zerops/ZeropsSessionProvider";
 import type { ZeropsMateOwner } from "~/zerops/useZeropsMateOwners";
 import type { AppRouter } from "~/router";
@@ -745,16 +743,6 @@ openAccountLifetime("design-delete-harness");
 // The menu asks the account's projects which environments an application has: none here, the
 // fixtures' own structure says them.
 const inventoryRegistry = emptyInventoryRegistry();
-const NO_DATA: ZeropsDataContextValue = {
-  scope: {} as AccountScope,
-  signals: { hidden: () => false, online: () => true, listen: () => () => undefined },
-  organizationRef: () => {
-    throw new Error("not in the harness");
-  },
-  projectRef: () => {
-    throw new Error("not in the harness");
-  },
-};
 // The signed-in viewer the menu reads; whose each Mate is stays with `OWNERS`.
 const VIEWER = {
   user: { id: "u-harness" },
@@ -765,11 +753,9 @@ const router = createRouter({
   routeTree: createRootRoute({
     component: () => (
       <ZeropsSessionContext.Provider value={VIEWER}>
-        <ZeropsDataContext value={NO_DATA}>
-          <RegistryContext value={inventoryRegistry}>
-            <Harness />
-          </RegistryContext>
-        </ZeropsDataContext>
+        <RegistryContext value={inventoryRegistry}>
+          <Harness />
+        </RegistryContext>
       </ZeropsSessionContext.Provider>
     ),
   }),

@@ -55,7 +55,6 @@ import {
   type SeededHq,
 } from "@t3tools/client-runtime/data/fixtures";
 import type { CandidateRow } from "@t3tools/client-runtime/zerops/projections";
-import type { AccountScope } from "@t3tools/client-runtime/zerops/data";
 import {
   placedMenuRows,
   placedNames,
@@ -150,7 +149,6 @@ import { PROJECT_ORDER_STORAGE_KEY, ProjectOrderSchema } from "~/zerops/projectO
 import type { ZeropsMateOwner } from "~/zerops/useZeropsMateOwners";
 import { emptyInventoryRegistry } from "./harnessKit";
 import { ZeropsSessionContext } from "~/zerops/sessionContext";
-import { ZeropsDataContext, type ZeropsDataContextValue } from "~/zerops/zeropsDataContext";
 import { menuTreeAtom } from "~/zerops/menuRows";
 import type { ZeropsSessionValue } from "~/zerops/ZeropsSessionProvider";
 import type { AppRouter } from "~/router";
@@ -2488,16 +2486,6 @@ useSidebarJump.getState().setShowable(true);
 // The menu asks the account's projects which environments an application has: none here, the
 // fixtures' own structure says them.
 const inventoryRegistry = emptyInventoryRegistry();
-const NO_DATA: ZeropsDataContextValue = {
-  scope: {} as AccountScope,
-  signals: { hidden: () => false, online: () => true, listen: () => () => undefined },
-  organizationRef: () => {
-    throw new Error("not in the harness");
-  },
-  projectRef: () => {
-    throw new Error("not in the harness");
-  },
-};
 
 // The logo row's mark is a link home, so the harness stands in a router of
 // its own — one page, in memory — and in the sidebar's provider, as the app's
@@ -2518,11 +2506,9 @@ const router = createRouter({
             } as CSSProperties
           }
         >
-          <ZeropsDataContext value={NO_DATA}>
-            <RegistryContext value={inventoryRegistry}>
-              <Harness />
-            </RegistryContext>
-          </ZeropsDataContext>
+          <RegistryContext value={inventoryRegistry}>
+            <Harness />
+          </RegistryContext>
         </SidebarProvider>
       </ZeropsSessionContext.Provider>
     ),

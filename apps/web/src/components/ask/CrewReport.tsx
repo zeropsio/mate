@@ -78,13 +78,15 @@ function CrewReportEnd({
   readonly mateName: string;
   readonly receipt: CrewRunEndReceipt;
 }) {
-  const holding = end.kind === "no-draft" ? [] : end.holding;
+  const holding = end.kind === "draft" || end.kind === "not-finished" ? end.holding : [];
   const last =
     end.kind === "draft"
       ? `Added to ${mateName}’s code`
       : end.kind === "no-draft"
         ? "Finished with no changes to add"
-        : "The crew did not finish the piece";
+        : end.kind === "not-finished"
+          ? "The crew did not finish the piece"
+          : "The crew’s run ended";
   return (
     <div className="min-w-0 space-y-1.5">
       {landed.length > 0 ? (

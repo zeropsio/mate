@@ -5,14 +5,12 @@ import {
 } from "@t3tools/client-runtime/data/accountRuntime";
 import {
   AccountEpoch,
-  makeOrganizationRef,
   makeZeropsApiOrigin,
   ZeropsAccountId,
-  ZeropsProjectId,
   type AccountScope,
 } from "@t3tools/client-runtime/zerops/data";
 import * as Effect from "effect/Effect";
-import { useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useContext, useEffect, useState, type ReactNode } from "react";
 import { bindAccountEnvironments } from "./accountEnvironments";
 import { bindAccountFlow } from "./accountForge";
 import { bindAccountInvalidations } from "./accountInvalidations";
@@ -22,7 +20,6 @@ import { browserPlatformSignals } from "./browserSignals";
 import { webEnvironmentPorts } from "./environmentPorts";
 import { useAccountStoreForAdapters } from "./ZeropsAccountData";
 import { useZeropsSession } from "./ZeropsSessionProvider";
-import { ZeropsDataContext, type ZeropsDataContextValue } from "./zeropsDataContext";
 import { openMateTickets } from "./mateTickets";
 
 /** The verified session mounts the account's Mate adapter. Zerops has one transport, in AccountData. */
@@ -50,7 +47,6 @@ export function ZeropsAccountEnvironmentProvider({
   const [opened, setOpened] = useState<{
     readonly scope: AccountScope;
     readonly account: AccountRuntime;
-    readonly context: ZeropsDataContextValue;
   } | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [failure, setFailure] = useState<{
@@ -114,21 +110,7 @@ export function ZeropsAccountEnvironmentProvider({
         unbind = () => {
           for (const release of releases) release();
         };
-        const organizationRef = (id: string) => makeOrganizationRef(scope.account, id);
-        setOpened({
-          scope,
-          account,
-          context: {
-            scope,
-            signals,
-            organizationRef,
-            projectRef: (orgId, id) => ({
-              kind: "project",
-              organization: organizationRef(orgId),
-              projectId: ZeropsProjectId.make(id),
-            }),
-          },
-        });
+        setOpened({ scope, account });
       },
       (cause: unknown) => {
         finish();
@@ -149,13 +131,10 @@ export function ZeropsAccountEnvironmentProvider({
   useEffect(() => {
     opened?.account.environments.setActiveOrganization(activeOrganization?.id ?? null);
   }, [opened, activeOrganization?.id]);
-  const value = useMemo(
-    () => (opened?.scope.account.accountId === accountId ? opened.context : null),
-    [opened, accountId],
-  );
+  const ready = opened?.scope.account.accountId === accountId;
   const startupError =
     failure?.accountId === accountId && failure.attempt === attempt ? failure.message : null;
-  if (value === null)
+  if (!ready)
     return (
       <>
         {pending}
@@ -168,5 +147,5 @@ export function ZeropsAccountEnvironmentProvider({
             })}
       </>
     );
-  return <ZeropsDataContext value={value}>{children}</ZeropsDataContext>;
+  return children;
 }

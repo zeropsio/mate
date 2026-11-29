@@ -64,7 +64,6 @@ import {
   navigationOfOverviewLiteral,
 } from "@t3tools/client-runtime/zerops/standingLiterals";
 import type { MateTintId } from "@t3tools/shared/brand";
-import type { AccountScope } from "@t3tools/client-runtime/zerops/data";
 import { AtomRegistry } from "effect/reactivity";
 
 import { emptyAgentPanelModel } from "@t3tools/client-runtime/state/subagentRuntime";
@@ -86,7 +85,6 @@ import type { AppRouter } from "~/router";
 import { AccountDataContext, type AccountData } from "~/zerops/accountData";
 import { menuTreeAtom } from "~/zerops/menuRows";
 import { ZeropsSessionContext } from "~/zerops/sessionContext";
-import { ZeropsDataContext, type ZeropsDataContextValue } from "~/zerops/zeropsDataContext";
 import type { ZeropsSessionValue } from "~/zerops/ZeropsSessionProvider";
 import "../index.css";
 import { harnessAppearance, harnessFramed } from "./harnessPage";
@@ -1269,21 +1267,7 @@ function Standins({
   readonly children: ReactNode;
   readonly registry?: AtomRegistry.AtomRegistry;
 }) {
-  const data: ZeropsDataContextValue = {
-    scope: {} as AccountScope,
-    signals: { hidden: () => false, online: () => true, listen: () => () => undefined },
-    organizationRef: () => {
-      throw new Error("not in the harness");
-    },
-    projectRef: () => {
-      throw new Error("not in the harness");
-    },
-  };
-  return (
-    <ZeropsDataContext value={data}>
-      <RegistryContext value={registry}>{children}</RegistryContext>
-    </ZeropsDataContext>
-  );
+  return <RegistryContext value={registry}>{children}</RegistryContext>;
 }
 
 // The timeline reads the address (a task's card to show): it needs a router; nothing here

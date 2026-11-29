@@ -22,12 +22,10 @@ import {
 } from "@tanstack/react-router";
 import { StrictMode, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
-import type { AccountScope } from "@t3tools/client-runtime/zerops/data";
 
 import type { AppRouter } from "~/router";
 import { RegistryContext } from "@effect/atom-react";
 import { emptyInventoryRegistry } from "./harnessKit";
-import { ZeropsDataContext, type ZeropsDataContextValue } from "~/zerops/zeropsDataContext";
 
 import { SidebarProvider } from "~/components/ui/sidebar";
 import {
@@ -102,21 +100,7 @@ const inventoryRegistry = emptyInventoryRegistry();
 
 /** A description's markdown asks the account what its commands may do: stand-ins that answer nothing. */
 function Standins({ children }: { readonly children: ReactNode }) {
-  const data: ZeropsDataContextValue = {
-    scope: {} as AccountScope,
-    signals: { hidden: () => false, online: () => true, listen: () => () => undefined },
-    organizationRef: () => {
-      throw new Error("not in the harness");
-    },
-    projectRef: () => {
-      throw new Error("not in the harness");
-    },
-  };
-  return (
-    <ZeropsDataContext value={data}>
-      <RegistryContext value={inventoryRegistry}>{children}</RegistryContext>
-    </ZeropsDataContext>
-  );
+  return <RegistryContext value={inventoryRegistry}>{children}</RegistryContext>;
 }
 
 // The review dialog reads the location (a pipeline opened over it), so the harness stands in a

@@ -67,10 +67,8 @@ import type {
 } from "~/components/zerops/projects/ZeropsProjectsFlow";
 import { RepoRowsView } from "~/components/zerops/github/GithubRepoRows";
 import type { RepoListEntry } from "@t3tools/shared/hqChanges";
-import type { AccountScope } from "@t3tools/client-runtime/zerops/data";
 import { RegistryContext } from "@effect/atom-react";
 import { emptyInventoryRegistry } from "./harnessKit";
-import { ZeropsDataContext, type ZeropsDataContextValue } from "~/zerops/zeropsDataContext";
 
 const NOW = Date.now();
 const PAGE_PARAMS = new URLSearchParams(location.search);
@@ -745,21 +743,7 @@ const inventoryRegistry = emptyInventoryRegistry();
 
 /** A failed deploy's log reads the account's projects: stand-ins that hold none. */
 function Standins({ children }: { readonly children: ReactNode }) {
-  const data: ZeropsDataContextValue = {
-    scope: {} as AccountScope,
-    signals: { hidden: () => false, online: () => true, listen: () => () => undefined },
-    organizationRef: () => {
-      throw new Error("not in the harness");
-    },
-    projectRef: () => {
-      throw new Error("not in the harness");
-    },
-  };
-  return (
-    <ZeropsDataContext value={data}>
-      <RegistryContext value={inventoryRegistry}>{children}</RegistryContext>
-    </ZeropsDataContext>
-  );
+  return <RegistryContext value={inventoryRegistry}>{children}</RegistryContext>;
 }
 
 /** Who reaches a project: four people, three of them on its production. */

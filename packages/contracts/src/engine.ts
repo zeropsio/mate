@@ -450,16 +450,25 @@ const CrewRunDraft = Schema.Struct({
 });
 export type CrewRunDraft = typeof CrewRunDraft.Type;
 
-/** The crew's end decision, carried by its report to the Mate that started the run. */
-export const CrewRunEnd = Schema.Union([
-  Schema.Struct({
-    kind: Schema.Literal("draft"),
-    drafts: Schema.NonEmptyArray(CrewRunDraft),
-    holding: Schema.Array(CrewRunHolding),
-  }),
-  Schema.Struct({ kind: Schema.Literal("no-draft") }),
-  Schema.Struct({ kind: Schema.Literal("not-finished"), holding: Schema.Array(CrewRunHolding) }),
-]);
+/**
+ * The crew's end decision, carried by its report to the Mate that started the run. An end kind
+ * from a newer build decodes as `unknown`.
+ */
+export const CrewRunEnd = forwardCompatibleUnion({
+  key: "kind",
+  known: ["draft", "no-draft", "not-finished", "unknown"],
+  members: [
+    Schema.Struct({
+      kind: Schema.Literal("draft"),
+      drafts: Schema.NonEmptyArray(CrewRunDraft),
+      holding: Schema.Array(CrewRunHolding),
+    }),
+    Schema.Struct({ kind: Schema.Literal("no-draft") }),
+    Schema.Struct({ kind: Schema.Literal("not-finished"), holding: Schema.Array(CrewRunHolding) }),
+  ],
+  fallback: unknownKind,
+  toFallback: toUnknownKind,
+});
 export type CrewRunEnd = typeof CrewRunEnd.Type;
 
 export const CrewRunEndReceipt = Schema.Struct({

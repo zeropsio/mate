@@ -19,7 +19,6 @@ import { createRoot } from "react-dom/client";
 import { EnvironmentId, MessageId, TurnId, type BackgroundWork } from "@t3tools/contracts";
 import { reduceZeropsOperations, type ZeropsOperation } from "@t3tools/client-runtime/zerops/model";
 import THREE_DEV_SERVERS_RESULT from "../../../../packages/client-runtime/src/zerops/fixtures/zcp/dev-server.three-servers-one-crashed.json?raw";
-import type { AccountScope } from "@t3tools/client-runtime/zerops/data";
 import { enrollmentRefusalWords } from "@t3tools/client-runtime/zerops/hq";
 import { emptyAgentPanelModel } from "@t3tools/client-runtime/state/subagentRuntime";
 
@@ -53,7 +52,6 @@ import type { WorkLogEntry } from "~/session-logic";
 import type { ChatMessage } from "~/types";
 import { RegistryContext } from "@effect/atom-react";
 import { emptyInventoryRegistry } from "./harnessKit";
-import { ZeropsDataContext, type ZeropsDataContextValue } from "~/zerops/zeropsDataContext";
 import { StandupReadings } from "~/zerops/activity/useStandupReading";
 import {
   standupReadingOf,
@@ -1546,23 +1544,7 @@ const inventoryRegistry = emptyInventoryRegistry();
 
 /** The panel's deploy bars read the platform's pipeline: stand-ins that answer nothing. */
 function Standins({ children }: { readonly children: ReactNode }) {
-  const data: ZeropsDataContextValue = {
-    // The markdown's commands ask the account's grant what they may do: a
-    // grant that never answers, since nothing here is run.
-    scope: {} as AccountScope,
-    signals: { hidden: () => false, online: () => true, listen: () => () => undefined },
-    organizationRef: () => {
-      throw new Error("not in the harness");
-    },
-    projectRef: () => {
-      throw new Error("not in the harness");
-    },
-  };
-  return (
-    <ZeropsDataContext value={data}>
-      <RegistryContext value={inventoryRegistry}>{children}</RegistryContext>
-    </ZeropsDataContext>
-  );
+  return <RegistryContext value={inventoryRegistry}>{children}</RegistryContext>;
 }
 
 const host = document.getElementById("design");

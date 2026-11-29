@@ -23,7 +23,6 @@ import {
   RouterProvider,
 } from "@tanstack/react-router";
 import type { AppRouter } from "~/router";
-import type { AccountScope } from "@t3tools/client-runtime/zerops/data";
 import {
   NOT_READ_VAULT,
   type AppEnvironmentsRead,
@@ -33,7 +32,6 @@ import { Atom } from "effect/reactivity";
 import { showHarnessPlaces } from "./placeSitesFixtures";
 import { RegistryContext } from "@effect/atom-react";
 import { emptyInventoryRegistry } from "./harnessKit";
-import { ZeropsDataContext, type ZeropsDataContextValue } from "~/zerops/zeropsDataContext";
 import { createRoot } from "react-dom/client";
 
 import {
@@ -2317,21 +2315,7 @@ const inventoryRegistry = emptyInventoryRegistry();
 
 /** A failed deploy's log reads the account's projects: stand-ins that hold none. */
 function Standins({ children }: { readonly children: ReactNode }) {
-  const data: ZeropsDataContextValue = {
-    scope: {} as AccountScope,
-    signals: { hidden: () => false, online: () => true, listen: () => () => undefined },
-    organizationRef: () => {
-      throw new Error("not in the harness");
-    },
-    projectRef: () => {
-      throw new Error("not in the harness");
-    },
-  };
-  return (
-    <ZeropsDataContext value={data}>
-      <RegistryContext value={inventoryRegistry}>{children}</RegistryContext>
-    </ZeropsDataContext>
-  );
+  return <RegistryContext value={inventoryRegistry}>{children}</RegistryContext>;
 }
 
 /** The harness page, standing in the hosted frame inside a sidebar, so the frame draws no lockup. */
