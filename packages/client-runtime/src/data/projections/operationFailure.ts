@@ -13,8 +13,8 @@ const PROCESS_FAILED = new Map<string, string>([
   ["project_delete_failed", "Zerops could not delete the project."],
   ["build_failed", "Zerops could not build the Mate's service."],
   ["restart_failed", "Zerops could not restart the Mate's service."],
-  ["stop_failed", "A service failed to stop in Zerops."],
-  ["start_failed", "A service failed to start in Zerops."],
+  ["stop_failed", "A service failed to stop in Platform."],
+  ["start_failed", "A service failed to start in Platform."],
 ]);
 
 /** Zerops itself failed a process the step followed: nothing is wrong in the person's work. */
@@ -147,7 +147,7 @@ const DEPLOY_TOKEN_STOPPED = new Map<string, string>([
     "deploy_token_mint_failed",
     "HQ lost Zerops' answer about the new deploy token, and Zerops lists none.",
   ],
-  ["deploy_token_keep_failed", "HQ could not keep the deploy token and deleted it in Zerops."],
+  ["deploy_token_keep_failed", "HQ could not keep the deploy token and deleted it in Platform."],
 ]);
 
 /** The refused id precedes the remaining ids when HQ sends a list. */
@@ -163,10 +163,10 @@ const HQ_STOPPED = new Map<string, string>([
   [ZEROPS_NOT_ANSWERING, ZEROPS_NOT_ANSWERING_WORDS],
   [
     "project_create_failed",
-    "Zerops did not answer when the project was created. It may exist in Zerops: check there before trying again.",
+    "Zerops did not answer when the project was created. It may exist in Platform: check there before trying again.",
   ],
   ["project_not_gone", "Zerops still lists the project after its deletion ended."],
-  ["project_gone", "The project no longer exists in Zerops."],
+  ["project_gone", "The project no longer exists in Platform."],
   ["app_not_found", "HQ could no longer find the application."],
   [
     "app_has_mate",
@@ -198,14 +198,14 @@ const HQ_STOPPED = new Map<string, string>([
   ],
   ["several_containers", "The project holds several Mate services."],
   ["mate_service_unknown", "HQ could not find this Mate's service to give it a new key."],
-  ["not_failed", "The Mate's service is already active in Zerops. HQ did not restart it."],
+  ["not_failed", "The Mate's service is already active in Platform. HQ did not restart it."],
   [
     "busy",
-    "The Mate's service is busy in Zerops. HQ stopped the restart without sending another request.",
+    "The Mate's service is busy in Platform. HQ stopped the restart without sending another request.",
   ],
   [
     "renamed_since",
-    "The project's name changed in Zerops after this rename was planned. HQ did not rename it.",
+    "The project's name changed in Platform after this rename was planned. HQ did not rename it.",
   ],
   [
     "rename_refused",
@@ -217,7 +217,7 @@ const HQ_STOPPED = new Map<string, string>([
   ["chief_already_registered", "You already have a Chief."],
   [
     "invitation_moved",
-    "Their invitation changed in Zerops after this started, so nothing was sent again.",
+    "Their invitation changed in Platform after this started, so nothing was sent again.",
   ],
   ["not_invited", "They are no longer waiting on an invitation: they joined, or it was withdrawn."],
   [
@@ -250,7 +250,7 @@ export function operationFailureWords(failure: HqOperationFailure): string {
     if (ids.length > 0) {
       const token = ids.length === 1 ? "token" : "tokens";
       const next = restart ? ", then start it again." : ".";
-      return `${words} Delete ${token} ${ids.join(", ")} in Zerops${next}`;
+      return `${words} Delete ${token} ${ids.join(", ")} in Platform${next}`;
     }
     return restart ? `${words} Start it again.` : words;
   }

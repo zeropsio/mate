@@ -475,7 +475,7 @@ export function deletionReview(input: {
       badge: "Mate",
       fate: "goes",
       switchable: false,
-      line: `Goes first, with its conversations and its workspace in Zerops${mate.services === undefined || mate.services === 0 ? "" : mate.services === 1 ? " and its 1 service" : ` and its ${String(mate.services)} services`}`,
+      line: `Goes first, with its conversations and its workspace in Platform${mate.services === undefined || mate.services === 0 ? "" : mate.services === 1 ? " and its 1 service" : ` and its ${String(mate.services)} services`}`,
       summary: lastMateGoes(mate.name, mate.services),
     });
   const addPart = (part: {
@@ -513,7 +513,7 @@ export function deletionReview(input: {
           ? "You have no access to it."
           : "You are not an Admin of it."
         : letsGo
-          ? "Leaves this project. It keeps running in Zerops: Mate did not make it."
+          ? "Leaves this project. It keeps running in Platform: Mate did not make it."
           : fate === "stays"
             ? kind === "stage"
               ? "Stays in this project"
@@ -525,7 +525,7 @@ export function deletionReview(input: {
       fate === "stays"
         ? title
         : letsGo
-          ? `${title} stays in Zerops and keeps running. Mate lets go of it.`
+          ? `${title} stays in Platform and keeps running. Mate lets go of it.`
           : `${title} ${line.charAt(0).toLowerCase()}${line.slice(1)}`;
     rows.push({
       kind,
@@ -606,7 +606,7 @@ export function deletionReview(input: {
       fate,
       switchable,
       line: partStays
-        ? "Stays while the project keeps something in Zerops."
+        ? "Stays while the project keeps something in Platform."
         : fate === "goes"
           ? "Goes with its history and branches"
           : "Stays, with its history and branches",
@@ -1008,7 +1008,7 @@ export function deletionPageWords(name: string) {
     running:
       "You can leave this page. HQ finishes the deletion, and every device shows how far it got.",
     runningTitle: `Deleting ${name}`,
-    nothing: "Nothing in Zerops.",
+    nothing: "Nothing in Platform.",
     reading: "Reading the project from HQ…",
     gone: "This project is gone.",
     cancel: "Cancel",

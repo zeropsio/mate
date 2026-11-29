@@ -56,7 +56,7 @@ export function operationEndWords(
     case "birth":
       return {
         title: `End setting up ${name}?`,
-        description: `${unable} Ending it removes this setup. Its project may remain in Zerops and can be deleted there.`,
+        description: `${unable} Ending it removes this setup. Its project may remain in Platform and can be deleted there.`,
       };
     case "mate_restart":
       return {
@@ -102,7 +102,7 @@ export function operationEndWords(
     case "app_rename":
       return {
         title: `End renaming ${name}?`,
-        description: `${unable} Ending it frees ${name} for new work: projects already renamed in Zerops keep their new names, and the others keep their old ones.`,
+        description: `${unable} Ending it frees ${name} for new work: projects already renamed in Platform keep their new names, and the others keep their old ones.`,
       };
     case "app_deletion":
       return {
@@ -112,7 +112,7 @@ export function operationEndWords(
     case "deploy_key":
       return {
         title: `End setting up ${name}?`,
-        description: `${unable} Ending it frees the application for new work and deletes nothing in Zerops: a deploy key it already made stays.`,
+        description: `${unable} Ending it frees the application for new work and deletes nothing in Platform: a deploy key it already made stays.`,
       };
     case "access":
       return {
@@ -122,7 +122,7 @@ export function operationEndWords(
     case "put_live":
       return {
         title: `End putting ${name} live?`,
-        description: `${unable} Ending it frees the application for new work and deletes nothing in Zerops: what it already put in place stays.`,
+        description: `${unable} Ending it frees the application for new work and deletes nothing in Platform: what it already put in place stays.`,
       };
     case "production_removal":
       return {
@@ -132,7 +132,7 @@ export function operationEndWords(
     default:
       return {
         title: `End setting up ${name}?`,
-        description: `${unable} Ending it frees the application for new work and deletes nothing in Zerops: a stage it already made stays and can be deleted like any stage, and a half-made project may remain in Zerops outside the application; remove it there.`,
+        description: `${unable} Ending it frees the application for new work and deletes nothing in Platform: a stage it already made stays and can be deleted like any stage, and a half-made project may remain in Platform outside the application; remove it there.`,
       };
   }
 }

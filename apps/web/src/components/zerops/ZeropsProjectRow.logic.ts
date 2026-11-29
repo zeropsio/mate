@@ -231,7 +231,7 @@ const RUNNING_PROCESS_DETAIL: Readonly<
 };
 
 /** The line under a Mate whose project is gone on Zerops while HQ still holds it. */
-const MATE_PROJECT_GONE_LINE = "Its project is gone on Zerops. HQ still holds this Mate.";
+const MATE_PROJECT_GONE_LINE = "Its project is gone on Platform. HQ still holds this Mate.";
 
 /**
  * The line under a project the platform failed to create, with the

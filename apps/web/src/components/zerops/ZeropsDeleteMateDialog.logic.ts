@@ -177,7 +177,7 @@ const LEFT_WORDS: Readonly<Record<HqBirthLeft, string>> = {
 export function adoptedBirthDeleteBody(left: ReadonlyArray<HqBirthLeft> | undefined): string {
   const stops =
     "This removes the unfinished setup. HQ deletes its identified Mate key and imported service; the project and its existing services stay.";
-  const check = "Check the project in Zerops for any other changes the setup made.";
+  const check = "Check the project in Platform for any other changes the setup made.";
   if (left === undefined) return `${stops} HQ no longer holds this setup open. ${check}`;
   const remaining = left.filter((thing) => thing !== "mate_key" && thing !== "zcp_service");
   if (remaining.length === 0) return `${stops} ${check}`;

@@ -432,13 +432,13 @@ function IpSection({
             <Loading label="Its price" shape="line" />
           ) : price === undefined ? (
             <p>
-              Its price can't be read here. Check it in Zerops before you buy.{" "}
+              Its price can't be read here. Check it in Platform before you buy.{" "}
               <OpenInZerops url={zeropsUrl} />
             </p>
           ) : (
             <p>
               It renews on its own every 30 days and can't be refunded. It's paid from purchased
-              credit; promo credit doesn't count. To stop renewing it, turn it off in Zerops.
+              credit; promo credit doesn't count. To stop renewing it, turn it off in Platform.
             </p>
           )}
           <p className="text-caption">Only admins can buy it.</p>
@@ -446,7 +446,7 @@ function IpSection({
       ) : null}
       {ips.ownV4 === undefined ? null : (
         <Text className="flex flex-wrap items-center gap-x-2" render={<p />} variant="note">
-          Your own IPv4 renews on its own; turn it off in Zerops to stop it.
+          Your own IPv4 renews on its own; turn it off in Platform to stop it.
           <OpenInZerops url={zeropsUrl} />
         </Text>
       )}
@@ -468,7 +468,7 @@ function OpenInZerops({ url }: { readonly url: string }): ReactNode {
   return (
     <Button render={<a href={url} rel="noreferrer" target="_blank" />} size="sm" variant="link">
       <ZeropsMark className="size-3.25" />
-      Open in Zerops
+      Open in Platform
     </Button>
   );
 }

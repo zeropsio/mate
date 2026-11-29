@@ -26,7 +26,7 @@ export function mateHealthBannerItem(input: {
               size="md"
               variant="primary"
             >
-              Open in Zerops
+              Open in Platform
             </Button>
           ),
         }

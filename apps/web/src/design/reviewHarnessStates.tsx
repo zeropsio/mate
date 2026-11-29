@@ -1978,7 +1978,7 @@ export const RELEASE_SHEETS: ReadonlyArray<ReleaseSheet> = [
         {
           kind: "failed",
           words:
-            "Zerops did not confirm the new key; check production's access tokens in Zerops, then renew again.",
+            "Zerops did not confirm the new key; check production's access tokens in Platform, then renew again.",
         },
         true,
       ],

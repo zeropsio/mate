@@ -7,6 +7,7 @@ export const LEGACY_VOCABULARY_PATTERNS = [
   { name: "T3 Code", pattern: /\bT3 Code\b/u, say: "Zerops Mate" },
   { name: "T3 Connect", pattern: /\bT3 Connect\b/u, say: "nothing: omit it" },
   { name: "Tailscale", pattern: /\bTailscale\b/u, say: "nothing: omit it" },
+  { name: "Open in Zerops", pattern: /\bOpen in Zerops\b/u, say: "Open in Platform" },
   { name: "pairing", pattern: /\bpairing\b/iu, say: "Sign in with Zerops" },
   { name: "worktree", pattern: /\bworktrees?\b/iu, say: "its own copy of {Mate}'s code" },
   { name: "Local checkout", pattern: /\bLocal checkout\b/u, say: "its own copy of {Mate}'s code" },

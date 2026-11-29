@@ -137,7 +137,7 @@ export function setupFailureReason(
   const rule = rules.find(([, pattern]) => pattern.test(evidence));
   return {
     cause: rule?.[0] ?? "unknown",
-    text: `${name || "This Mate"} couldn't be set up: ${rule?.[2] ?? "the setup command failed. Open Details or the process in Zerops to see what happened."}`,
+    text: `${name || "This Mate"} couldn't be set up: ${rule?.[2] ?? "the setup command failed. Open Details or the process in Platform to see what happened."}`,
     details: lines.length === 0 ? (result ?? "") : lines.slice(-20).join("\n"),
   };
 }

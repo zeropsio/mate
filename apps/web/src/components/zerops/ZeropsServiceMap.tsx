@@ -969,7 +969,7 @@ export function ZeropsServiceMap({
                 size="sm"
                 variant="link"
               >
-                Open in Zerops
+                Open in Platform
                 <ArrowUpRightIcon aria-hidden="true" />
               </Button>
             </span>

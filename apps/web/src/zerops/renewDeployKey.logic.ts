@@ -38,7 +38,7 @@ export function keyRenewFailureWords(failure: HqOperationFailure): string {
     failure.code === "ownerRoleRequired"
       ? "the organisation's Owner"
       : "an owner or admin of the organization";
-  return `The new deploy key is kept. The previous deploy token stays in Zerops; ${who} deletes it.`;
+  return `The new deploy key is kept. The previous deploy token stays in Platform; ${who} deletes it.`;
 }
 
 /**

@@ -629,11 +629,11 @@ function stalledModel(input: {
         problem: {
           what: `The deploy status of ${input.what} ${input.tag} is unknown`,
           ...at,
-          ask: "Check how the deploy ended in Zerops, and resolve anything that needs attention.",
+          ask: "Check how the deploy ended in Platform, and resolve anything that needs attention.",
         },
       },
     },
-    consequence: "Check the deploy in Zerops.",
+    consequence: "Check the deploy in Platform.",
     primary: undefined,
   };
 }

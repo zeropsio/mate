@@ -30,7 +30,7 @@ export function writeTrouble(progress: OperationProgress, evidence: string | nul
     case "uncertain":
       return MAY_HAVE_LANDED;
     case "unresolved":
-      return `${progress.nextAction ?? "Check it in Zerops"}.`;
+      return `${progress.nextAction ?? "Check it in Platform"}.`;
     case "done":
       return progress.outcome === "succeeded"
         ? null

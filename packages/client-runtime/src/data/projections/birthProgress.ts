@@ -345,7 +345,7 @@ export function birthPresentation(birth: SharedBirth): {
     (failure === undefined
       ? null
       : cleanupRefused
-        ? `Mate could not delete the project${birth.intent?.projectName ? ` ${birth.intent.projectName}` : ""} it created: delete it in Zerops. ${operationFailureWords(failure)}`
+        ? `Mate could not delete the project${birth.intent?.projectName ? ` ${birth.intent.projectName}` : ""} it created: delete it in Platform. ${operationFailureWords(failure)}`
         : phase === "deleting-project" &&
             (failure.code === "chief_already_registered" ||
               failure.code === "another_persons_chief")
@@ -358,7 +358,7 @@ export function birthPresentation(birth: SharedBirth): {
       : {
           hq: null,
           "service-observation": "Waiting for Zerops service information",
-          service: "The Mate service has not appeared in Zerops",
+          service: "The Mate service has not appeared in Platform",
           "several-services": "Several Mate services are present in the project",
           container: "Waiting for the Mate container to start",
           hello: "Waiting for the Mate to link",

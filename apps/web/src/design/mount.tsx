@@ -1,6 +1,7 @@
 import { RegistryContext } from "@effect/atom-react";
 import {
   accountReadsAtom,
+  agentUsage,
   makeAccountStore,
   mateFeedReadsAtom,
   shownHqAppChangesAtom,
@@ -12,6 +13,7 @@ import {
 import { fixtureOrganization } from "@t3tools/client-runtime/data/fixtures";
 import type { RunningLine } from "@t3tools/client-runtime/zerops/activity/runningNow";
 import { AccountEpoch, ZeropsProjectId } from "@t3tools/client-runtime/zerops/data";
+import { UsageReportQuery, type UsageReport } from "@t3tools/contracts";
 import {
   createMemoryHistory,
   createRootRoute,
@@ -21,7 +23,9 @@ import {
   RouterProvider,
 } from "@tanstack/react-router";
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 import { AtomRegistry, type Atom } from "effect/reactivity";
+import { useEffect, useState } from "react";
 import type { ComponentProps, ComponentType, CSSProperties, ReactElement } from "react";
 
 import { RightPanelPage } from "~/components/RightPanelPage";
@@ -29,6 +33,7 @@ import { PreviewPanelShell } from "~/components/RightPanelShell";
 import { TEXT_EDGE } from "~/components/chat/runTray";
 import { Sidebar, SidebarProvider } from "~/components/ui/sidebar";
 import { StatusPage } from "~/components/ui/status-page";
+import { ToastProvider } from "~/components/ui/toast";
 import { cn } from "~/lib/utils";
 import { AccountDataContext, type AccountData } from "~/zerops/accountData";
 import {
@@ -76,6 +81,7 @@ const FRAMES = {
   popover:
     "m-4 w-96 max-w-[calc(100%-2rem)] overflow-hidden rounded-card bg-popover text-popover-foreground shadow-popup [--available-height:calc(100dvh-2rem)]",
   panel: "flex h-dvh justify-end bg-background text-foreground",
+  toast: "h-dvh bg-background text-foreground",
 };
 
 type StoreCommit =
@@ -90,6 +96,7 @@ export interface FlowEvidence {
   readonly account?: {
     readonly orgId: string;
     readonly commits: ReadonlyArray<StoreCommit>;
+    readonly usageReport?: Omit<UsageReport, "query">;
   };
   readonly atomSeeds?: {
     readonly mates?: ZeropsMateDirectory;
@@ -136,6 +143,7 @@ function isMountFixture<Props extends object>(
 const ignore = () => {};
 const noSessionChange = async () => {};
 const holdNothing = () => ignore;
+const decodeUsageQuery = Schema.decodeUnknownSync(Schema.fromJsonString(UsageReportQuery));
 const noAccountOperation = async () => {
   throw new Error("The design mount has no account connection.");
 };
@@ -182,17 +190,39 @@ function withEvidence(evidence: FlowEvidence, view: ReactElement): ReactElement 
   const operations = accountOperations(store, registry, kitExecutors);
   let account: AccountData | null = null;
   if (evidence.account !== undefined) {
-    for (const commit of evidence.account.commits) store.dispatch(commit);
+    const { orgId, commits, usageReport } = evidence.account;
+    for (const commit of commits) store.dispatch(commit);
     account = {
-      orgId: evidence.account.orgId,
-      organization: fixtureOrganization(evidence.account.orgId),
+      orgId,
+      organization: fixtureOrganization(orgId),
       data: store.data,
       retry: ignore,
       showHq: ignore,
       readNavigation: noAccountOperation,
       moveOffers: noAccountOperation,
       logs: null,
-      demandDetail: holdNothing,
+      demandDetail: ({ family, ownerId }) => {
+        if (family === "agentUsage" && usageReport !== undefined) {
+          // Keep the literal report attached to the period and grouping the page asks for.
+          const id = agentUsage.keyOf({ orgId, owner: ownerId });
+          store.dispatch({
+            kind: "baseline-commit",
+            scope: `hq:${orgId}:agent-usage:${ownerId}`,
+            generation: 0,
+            via: "hq-stream",
+            members: [id],
+            rows: [
+              {
+                family,
+                id,
+                value: { ...usageReport, query: decodeUsageQuery(ownerId) },
+                revision: { kind: "hq", incarnation: "fixture", revision: 1 },
+              },
+            ],
+          });
+        }
+        return ignore;
+      },
       readDetail: async () => false,
       renewHeld: ignore,
       revalidate: ignore,
@@ -286,7 +316,7 @@ export function legacyStateElement(view: ReactElement, evidence: FlowEvidence): 
 }
 
 type FlowFrame =
-  | { readonly frame: "menu" | "page" | "conversation" | "popover" }
+  | { readonly frame: "menu" | "page" | "conversation" | "popover" | "toast" }
   | {
       readonly frame: "panel";
       readonly panel: Omit<ComponentProps<typeof RightPanelPage>, "children">;
@@ -339,6 +369,13 @@ export function defineFlow<
   };
 }
 
+function ToastFrame({ children }: { readonly children: ReactElement }) {
+  const [ready, setReady] = useState(false);
+  // A view can publish a toast on mount. Let the provider subscribe before mounting it.
+  useEffect(() => setReady(true), []);
+  return <ToastProvider>{ready ? children : null}</ToastProvider>;
+}
+
 /** The frame around the selected state, shared by the browser and in-process readers. */
 export function stateElement(flow: DesignFlow, id: string): ReactElement {
   const state = flow.viewFor(id);
@@ -355,6 +392,8 @@ export function stateElement(flow: DesignFlow, id: string): ReactElement {
         </SidebarProvider>
       ) : flow.frame === "conversation" ? (
         <div className={cn("mx-auto w-full min-w-0 max-w-3xl", TEXT_EDGE)}>{content}</div>
+      ) : flow.frame === "toast" ? (
+        <ToastFrame>{content}</ToastFrame>
       ) : (
         content
       )}

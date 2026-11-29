@@ -1712,7 +1712,7 @@ export function ComingBelow({
           ) : null}
           {setupFailureDetails?.status === "error" ? (
             <Failure
-              cause="The setup log couldn't be read. Open the process in Zerops."
+              cause="The setup log couldn't be read. Open the process in Platform."
               size="line"
             />
           ) : null}
@@ -1740,7 +1740,7 @@ export function ComingBelow({
                 size="md"
                 variant="primary"
               >
-                Open the process in Zerops
+                Open the process in Platform
               </Button>
             )}
           </div>

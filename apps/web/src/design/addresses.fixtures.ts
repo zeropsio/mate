@@ -245,7 +245,7 @@ export default {
   }),
   fail: fixture(addresses, {
     startAdding: true,
-    trouble: new Map([["add-domain", "example.net is already in use on Zerops."]]),
+    trouble: new Map([["add-domain", "example.net is already in use on Platform."]]),
   }),
   reading: fixture(none, { ipv4: { state: "reading" } }),
   partial: fixture({ ...addresses, state: "reading" }),

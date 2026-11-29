@@ -136,7 +136,7 @@ export function historyReleases<R extends HistoryReleaseInput>(input: {
 /** A failure's one line: HQ's words, or — a stall HQ could not tell the end of — that it is unknown. */
 function releaseFailureWords(failure: ReleaseFailure): string | undefined {
   if (failure.error !== undefined) return failure.error;
-  return failure.kind === "stalled" ? "Deploy status unknown — check it in Zerops" : undefined;
+  return failure.kind === "stalled" ? "Deploy status unknown — check it in Platform" : undefined;
 }
 
 /** A release's second line: how many changes it put live, or where it went back to. */

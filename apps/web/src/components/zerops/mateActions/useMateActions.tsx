@@ -1757,7 +1757,7 @@ export function useMateActions({ serverVersions, levels }: MateActionsInput): Ma
             title: `Delete ${deletingBirth.name}?`,
             body: deletingBirth.adopted
               ? adoptedBirthDeleteBody(openBirthLeft(births, deletingBirth.birthId))
-              : "This removes the unfinished setup from the application. A project may still exist in Zerops.",
+              : "This removes the unfinished setup from the application. A project may still exist in Platform.",
             submit: `Delete ${deletingBirth.name}`,
             pending: "Deleting…",
           }}

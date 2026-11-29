@@ -1344,7 +1344,7 @@ it("MN100: A project's deletion page lists every part it holds, going or staying
   });
   expect(blocked.rows.find((row) => row.id === "docs")).toMatchObject({
     fate: "stays",
-    line: "Stays while the project keeps something in Zerops.",
+    line: "Stays while the project keeps something in Platform.",
   });
   const selected = review(
     bakery({ placements: [plain], environments: [production("prod")] }),
@@ -1467,7 +1467,7 @@ it("MN101: What the person set says what the project becomes, and the summary ag
     }
     if (row.label === "external Production leaves")
       expect(result.goes).toContain(
-        "Production attached stays in Zerops and keeps running. Mate lets go of it.",
+        "Production attached stays in Platform and keeps running. Mate lets go of it.",
       );
   }
   const gitStage = {

@@ -1205,7 +1205,7 @@ function ZeropsDoor({ projectId, name }: { readonly projectId: string; readonly 
       <TooltipTrigger
         render={
           <Button
-            aria-label={`Open ${name} in Zerops`}
+            aria-label={`Open ${name} in Platform`}
             className="group/zerops"
             data-zerops-surface="sidebar-project-sites-zerops"
             render={<a href={zeropsProjectUrl(projectId)} rel="noreferrer" target="_blank" />}
@@ -1217,7 +1217,7 @@ function ZeropsDoor({ projectId, name }: { readonly projectId: string; readonly 
         {/* The mark repeats down the list: quiet until pointed at, then in its own colour. */}
         <ZeropsMark className="size-3.5 opacity-50 grayscale transition-[opacity,filter] duration-150 ease-out-strong group-hover/zerops:opacity-100 group-hover/zerops:grayscale-0 group-focus-visible/zerops:opacity-100 group-focus-visible/zerops:grayscale-0" />
       </TooltipTrigger>
-      <TooltipPopup side="left">Open in Zerops</TooltipPopup>
+      <TooltipPopup side="left">Open in Platform</TooltipPopup>
     </Tooltip>
   );
 }

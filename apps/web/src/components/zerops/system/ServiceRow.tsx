@@ -162,7 +162,7 @@ function ServiceMenu({
         {menuItems}
         {opens ? (
           <MenuItem render={<a href={dashboard} rel="noreferrer" target="_blank" />}>
-            Open in Zerops
+            Open in Platform
           </MenuItem>
         ) : null}
       </MenuPopup>

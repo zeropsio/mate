@@ -270,7 +270,7 @@ export function ChosenProgress() {
             seconds={151}
             view={{
               state: "failed",
-              cause: "Deploying it stopped. Its build log in Zerops says why.",
+              cause: "Deploying it stopped. Its build log in Platform says why.",
               action: <Button size="sm">Try again</Button>,
               details: "Process 4f2a… ended FAILED: build step exited 1",
             }}

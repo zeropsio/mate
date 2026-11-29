@@ -68,7 +68,7 @@ const NOBODY_ACTS = "Until then, nobody can act here.";
 /** Any other refusal leaves who acts as it was; only the link is down, so tickets wait. */
 const SIGN_INS_WAIT = "New sign-ins wait until HQ accepts it.";
 /** A refused key is not tried again on a timer of seconds: the Mate asks HQ again only then. */
-const ASKS_AGAIN = `It asks HQ again as soon as its variables change in Zerops or it restarts, otherwise every ${MATE_REFUSAL_REASK_MS / 60_000} minutes.`;
+const ASKS_AGAIN = `It asks HQ again as soon as its variables change in Platform or it restarts, otherwise every ${MATE_REFUSAL_REASK_MS / 60_000} minutes.`;
 
 /**
  * What HQ's word on the Mate's key tells the people in it: which part said no or did not answer,
@@ -98,7 +98,7 @@ export function hqKeyWords(
     case "key_not_sensitive":
       return {
         headline: `HQ doesn't accept ${name}'s key.`,
-        secondary: `Its access token can be read in clear among the project's variables. Its owner can mark ZCP_API_KEY as sensitive in Zerops. ${NOBODY_ACTS} ${ASKS_AGAIN}`,
+        secondary: `Its access token can be read in clear among the project's variables. Its owner can mark ZCP_API_KEY as sensitive in Platform. ${NOBODY_ACTS} ${ASKS_AGAIN}`,
       };
     case "not_a_mate":
       return {

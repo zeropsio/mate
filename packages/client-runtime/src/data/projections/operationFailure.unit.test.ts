@@ -102,7 +102,7 @@ it("PJ164: An HQ stop names the deploy token ids HQ sent and what the person doe
         origin: "hq",
         tokenId: "T9",
       },
-      "It was ended while it waited. Anything it made stays and can be deleted, and a request already at Zerops may still finish. Delete token T9 in Zerops.",
+      "It was ended while it waited. Anything it made stays and can be deleted, and a request already at Zerops may still finish. Delete token T9 in Platform.",
     ],
     [
       {
@@ -112,7 +112,7 @@ it("PJ164: An HQ stop names the deploy token ids HQ sent and what the person doe
         origin: "hq",
         tokenId: "T9",
       },
-      "HQ lost Zerops' answer about the new deploy token, and Zerops lists none. Delete token T9 in Zerops, then start it again.",
+      "HQ lost Zerops' answer about the new deploy token, and Zerops lists none. Delete token T9 in Platform, then start it again.",
     ],
     [
       {
@@ -122,7 +122,7 @@ it("PJ164: An HQ stop names the deploy token ids HQ sent and what the person doe
         origin: "hq",
         tokenIds: ["T9", "T10"],
       },
-      "Only an organization owner can delete this environment's deploy token. Delete tokens T9, T10 in Zerops.",
+      "Only an organization owner can delete this environment's deploy token. Delete tokens T9, T10 in Platform.",
     ],
     [
       { step: "key", code: "ended", at: "2026-11-27T15:00:00.000Z", origin: "hq" },
@@ -150,7 +150,7 @@ it("PJ164: An HQ stop names the deploy token ids HQ sent and what the person doe
         origin: "hq",
         tokenId: "T1",
       },
-      "Only an organization owner can delete this environment's deploy token. Delete token T1 in Zerops.",
+      "Only an organization owner can delete this environment's deploy token. Delete token T1 in Platform.",
     ],
     [
       {
@@ -161,7 +161,7 @@ it("PJ164: An HQ stop names the deploy token ids HQ sent and what the person doe
         tokenId: "T1",
         tokenIds: ["T1", "T2"],
       },
-      "Only an organization owner can delete this environment's deploy token. Delete tokens T1, T2 in Zerops.",
+      "Only an organization owner can delete this environment's deploy token. Delete tokens T1, T2 in Platform.",
     ],
     [
       {
@@ -179,7 +179,7 @@ it("PJ164: An HQ stop names the deploy token ids HQ sent and what the person doe
         at: "2026-11-27T15:00:00.000Z",
         origin: "hq",
       },
-      "HQ could not keep the deploy token and deleted it in Zerops. Start it again.",
+      "HQ could not keep the deploy token and deleted it in Platform. Start it again.",
     ],
     [
       {
@@ -189,7 +189,7 @@ it("PJ164: An HQ stop names the deploy token ids HQ sent and what the person doe
         origin: "hq",
         tokenId: "T1",
       },
-      "HQ lost Zerops' answer about the new deploy token, and Zerops lists none. Delete token T1 in Zerops, then start it again.",
+      "HQ lost Zerops' answer about the new deploy token, and Zerops lists none. Delete token T1 in Platform, then start it again.",
     ],
     [
       {
@@ -199,7 +199,7 @@ it("PJ164: An HQ stop names the deploy token ids HQ sent and what the person doe
         origin: "hq",
         tokenIds: ["T1", "T2"],
       },
-      "HQ could not keep the deploy token and deleted it in Zerops. Delete tokens T1, T2 in Zerops, then start it again.",
+      "HQ could not keep the deploy token and deleted it in Platform. Delete tokens T1, T2 in Platform, then start it again.",
     ],
     [
       {
@@ -210,7 +210,7 @@ it("PJ164: An HQ stop names the deploy token ids HQ sent and what the person doe
         tokenId: "T1",
         tokenIds: [],
       },
-      "Only an organization owner can delete this environment's deploy token. Delete token T1 in Zerops.",
+      "Only an organization owner can delete this environment's deploy token. Delete token T1 in Platform.",
     ],
     [
       {
@@ -230,7 +230,7 @@ it("PJ164: An HQ stop names the deploy token ids HQ sent and what the person doe
         origin: "hq",
         tokenId: "T1",
       },
-      "Zerops still lists the project after its deletion ended. Delete token T1 in Zerops.",
+      "Zerops still lists the project after its deletion ended. Delete token T1 in Platform.",
     ],
     [
       {
@@ -254,7 +254,7 @@ it("PJ164: An HQ stop names the deploy token ids HQ sent and what the person doe
         origin: "hq",
         tokenIds: ["T9", "T10"],
       },
-      "HQ stopped it: future_code Delete tokens T9, T10 in Zerops.",
+      "HQ stopped it: future_code Delete tokens T9, T10 in Platform.",
     ],
   ];
   for (const [input, words] of cases) expect(operationFailureWords(input)).toBe(words);

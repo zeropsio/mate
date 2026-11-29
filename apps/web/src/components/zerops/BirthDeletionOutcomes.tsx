@@ -46,7 +46,7 @@ export function BirthDeletionOutcomes() {
         toastManager.add({
           id: requestId,
           type: "warning",
-          title: "Check the setup in Zerops",
+          title: "Check the setup in Platform",
           description: `HQ could not confirm ${names.length > 0 ? `the ${names.join(" and ")}` : "all setup resources"}${outcome.projectId === undefined ? "" : ` in project ${outcome.projectId}`}.`,
           timeout: 0,
         });

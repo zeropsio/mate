@@ -34,7 +34,7 @@ export function ZeropsProjectAccessDialog({
       <DialogPopup>
         <DialogHeader>
           <DialogTitle>Project access</DialogTitle>
-          <DialogDescription>Who reaches {name}’s project in Zerops, and how.</DialogDescription>
+          <DialogDescription>Who reaches {name}’s project in Platform, and how.</DialogDescription>
         </DialogHeader>
         <DialogPanel>
           {group === undefined ? (

@@ -383,7 +383,7 @@ export function reachabilityPhrase(
       if (verdict.chiefOwnerName !== undefined)
         return phrase(`This is ${verdict.chiefOwnerName}'s Chief Mate.`);
       // Asking again changes nothing: it is asked again on its own when their access changes.
-      return phrase("You can see this project in Zerops but can't operate its Mate.", [
+      return phrase("You can see this project in Platform but can't operate its Mate.", [
         "go-to-projects",
       ]);
     case "refused-configuration":

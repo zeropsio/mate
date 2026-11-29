@@ -4322,7 +4322,7 @@ function MateRowView<T extends RosterCandidate>({
             }
             tone="muted"
           >
-            Open in Zerops
+            Open in Platform
           </InlineButton>
         </span>
       )}

@@ -139,7 +139,7 @@ export function PlaceServicesWaiting() {
 const absentWords = (byRelease: boolean) =>
   byRelease
     ? "In the setup files · created by the next release"
-    : "In its setup files, not in Zerops yet";
+    : "In its setup files, not in Platform yet";
 
 /**
  * A service the recipe declares and the project lacks, as an empty slot: what it is for and the one
@@ -331,7 +331,7 @@ function PlaceServiceLine({
               render={<a href={code.drift.zerops} rel="noreferrer" target="_blank" />}
               tone="plain"
             >
-              Open in Zerops
+              Open in Platform
               <ExternalLinkIcon aria-hidden="true" className="text-muted-foreground" />
             </InlineButton>
           )}

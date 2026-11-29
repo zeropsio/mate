@@ -298,7 +298,7 @@ it("PJ159: A Chief cleanup reads each deletion phase and failure in one row and 
         origin: "zerops",
         zerops: { words: "Deletion denied." },
       },
-      row: "Mate could not delete the project Shop - Ada it created: delete it in Zerops. Zerops refused: Deletion denied.",
+      row: "Mate could not delete the project Shop - Ada it created: delete it in Platform. Zerops refused: Deletion denied.",
     },
     {
       failure: {

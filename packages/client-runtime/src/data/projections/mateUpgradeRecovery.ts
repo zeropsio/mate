@@ -41,7 +41,8 @@ export function upgradeRecoveryFromEvidence(input: {
   if ("overdue" in verdict && verdict.overdue)
     return {
       state: "unresolved",
-      reason: "The container has not come back yet. Check it in Zerops, then check the connection.",
+      reason:
+        "The container has not come back yet. Check it in Platform, then check the connection.",
     };
   return { state: "waiting" };
 }

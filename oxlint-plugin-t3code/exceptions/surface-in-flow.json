@@ -384,76 +384,12 @@
     "expires": "never"
   },
   {
-    "path": "apps/web/src/components/usage/UsageCoverage.tsx",
-    "kind": "surface",
-    "fingerprint": "missing-flow",
-    "owner": "kit",
-    "reason": "No flow reaches this surface through value imports.",
-    "expires": "surface:usage-coverage"
-  },
-  {
-    "path": "apps/web/src/components/usage/UsageDimensionViews.tsx",
-    "kind": "surface",
-    "fingerprint": "missing-flow",
-    "owner": "kit",
-    "reason": "No flow reaches this surface through value imports.",
-    "expires": "surface:usage-dimension-views"
-  },
-  {
-    "path": "apps/web/src/components/usage/UsageModelDialog.tsx",
-    "kind": "surface",
-    "fingerprint": "missing-flow",
-    "owner": "kit",
-    "reason": "No flow reaches this surface through value imports.",
-    "expires": "surface:usage-model-dialog"
-  },
-  {
-    "path": "apps/web/src/components/usage/UsagePage.tsx",
-    "kind": "surface",
-    "fingerprint": "missing-flow",
-    "owner": "kit",
-    "reason": "A route imports this surface and no flow draws it.",
-    "expires": "surface:usage-page"
-  },
-  {
-    "path": "apps/web/src/components/usage/UsageProviderChart.tsx",
-    "kind": "surface",
-    "fingerprint": "missing-flow",
-    "owner": "kit",
-    "reason": "No flow reaches this surface through value imports.",
-    "expires": "surface:usage-provider-chart"
-  },
-  {
-    "path": "apps/web/src/components/usage/UsageReadStatus.tsx",
-    "kind": "surface",
-    "fingerprint": "missing-flow",
-    "owner": "kit",
-    "reason": "No flow reaches this surface through value imports.",
-    "expires": "surface:usage-read-status"
-  },
-  {
-    "path": "apps/web/src/components/usage/UsageShareBar.tsx",
-    "kind": "surface",
-    "fingerprint": "missing-flow",
-    "owner": "kit",
-    "reason": "No flow reaches this surface through value imports.",
-    "expires": "surface:usage-share-bar"
-  },
-  {
     "path": "apps/web/src/components/zerops/addresses/AddressesSheetContainer.tsx",
     "kind": "surface",
     "fingerprint": "missing-flow",
     "owner": "kit",
     "reason": "A route imports this surface and no flow draws it.",
     "expires": "surface:addresses-sheet-container"
-  },
-  {
-    "path": "apps/web/src/components/zerops/BirthDeletionOutcomes.tsx",
-    "kind": "surface",
-    "fingerprint": "missing-flow",
-    "owner": "kit",
-    "reason": "A route imports this surface and no flow draws it.",
-    "expires": "surface:birth-deletion-outcomes"
   },
   {
     "path": "apps/web/src/components/zerops/chief/ChiefSetupHost.tsx",

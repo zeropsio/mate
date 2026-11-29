@@ -120,7 +120,7 @@ export function ZeropsRenameProjectDialog({
 
   return (
     <ZeropsRenameDialog
-      description="Mate shows the new name, and HQ renames its projects in Zerops to match."
+      description="Mate shows the new name, and HQ renames its projects in Platform to match."
       error={error}
       // An unread name's id is a handle, not a name to edit.
       initialValue={group.nameSource === "unread" ? "" : group.name}

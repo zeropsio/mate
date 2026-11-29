@@ -434,7 +434,7 @@ const STATES: ReadonlyArray<HeadState> = [
   },
   {
     id: "links-none",
-    title: "A Mate in no project — Open in Zerops, and only here",
+    title: "A Mate in no project — Open in Platform, and only here",
     chats: [{ title: FEN_TASK, activity: "idle" }],
     crew: [],
     on: 0,

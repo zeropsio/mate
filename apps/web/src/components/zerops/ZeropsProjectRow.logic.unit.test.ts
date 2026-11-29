@@ -285,7 +285,7 @@ it("MN117: A failed application rename, whatever its projects' results, still of
       words: [
         {
           projectId: "p1",
-          words: "Old - web: renamed since in Zerops, so it keeps that name",
+          words: "Old - web: renamed since in Platform, so it keeps that name",
           failed: true,
         },
       ],

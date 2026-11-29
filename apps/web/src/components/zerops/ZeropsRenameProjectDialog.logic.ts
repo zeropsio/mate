@@ -56,7 +56,7 @@ function projectWords(
   if (result === "renamed_since")
     return {
       projectId: project.projectId,
-      words: `${name}: renamed since in Zerops, so it keeps that name`,
+      words: `${name}: renamed since in Platform, so it keeps that name`,
       failed: true,
     };
   // HQ kept the name at planning (it does not begin with the application's), so it never sent it.
@@ -96,7 +96,7 @@ export function appRenameView(
   switch (rename.kind) {
     case "going":
       return {
-        line: { words: "Renaming its projects in Zerops…", failed: false },
+        line: { words: "Renaming its projects in Platform…", failed: false },
         projects,
       };
     case "failed":
@@ -104,8 +104,8 @@ export function appRenameView(
         line: {
           words:
             rename.failure.code === RENAMES_LEFT
-              ? "Not every project was renamed in Zerops."
-              : `Its projects were not renamed in Zerops · ${operationFailureWords(rename.failure)}`,
+              ? "Not every project was renamed in Platform."
+              : `Its projects were not renamed in Platform · ${operationFailureWords(rename.failure)}`,
           failed: true,
         },
         projects,

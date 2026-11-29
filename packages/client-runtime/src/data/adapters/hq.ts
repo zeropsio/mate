@@ -105,7 +105,7 @@ export function classifyHqClose(code: number): StreamFault {
       return {
         outcome: "definitive-refusal",
         code: failure.code,
-        message: "Zerops refused HQ's access. Check HQ's access in Zerops, then try again.",
+        message: "Zerops refused HQ's access. Check HQ's access in Platform, then try again.",
       };
     case "session-ended":
       // The API already forgets this session. The next ticket enters its door; a close code

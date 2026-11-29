@@ -177,7 +177,7 @@ function failureWords(
           ? `Zerops returned an error${verb}.`
           : process.status === "CANCELED"
             ? "Zerops canceled the process."
-            : "Open the process in Zerops to see what happened.",
+            : "Open the process in Platform to see what happened.",
     ...(reason === undefined ? {} : { details: reason }),
   };
 }
@@ -265,7 +265,7 @@ export function readRestartRecovery(
     verb: failed ? verb : null,
     cause: failed
       ? reading.failure.recoveryCause
-      : "Open the process in Zerops to see what happened.",
+      : "Open the process in Platform to see what happened.",
     ...(failed && reading.failure.details !== undefined
       ? { details: reading.failure.details }
       : {}),

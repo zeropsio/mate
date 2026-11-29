@@ -186,7 +186,7 @@ export const failedChange = {
   userId: "iva",
   state: "failed",
   phase: "Sending the invitation again",
-  failure: "Their invitation changed in Zerops after this started, so nothing was sent again.",
+  failure: "Their invitation changed in Platform after this started, so nothing was sent again.",
   details: null,
   mine: false,
 } satisfies AccessOperationRow;

@@ -342,7 +342,7 @@ export function mateNoticeVoice(
     case "no-address":
       return say(
         `${name} has no public address.`,
-        "Open the project in Zerops to check its address.",
+        "Open the project in Platform to check its address.",
         "sleep",
         actions,
       );
@@ -447,7 +447,7 @@ export function mateNoticeVoice(
         default:
           return say(
             `${name} isn't ready to start.`,
-            phrase.text ?? "Check the container in Zerops.",
+            phrase.text ?? "Check the container in Platform.",
             "sleep",
             actions,
           );

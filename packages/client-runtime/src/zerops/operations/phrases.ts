@@ -209,7 +209,7 @@ const DEV_SERVER_RUNNING_WORD: Readonly<Record<string, string>> = {
 };
 
 /** The label of a link to the project on the Zerops dashboard. */
-export const OPEN_IN_ZEROPS = "Open in Zerops";
+export const OPEN_IN_ZEROPS = "Open in Platform";
 
 /**
  * The status word for a kind × phase — the free-text word next to the status
@@ -631,7 +631,7 @@ export function operationClosing(
   if (phase === "uncertain") {
     // Only a deploy reaches it: a triggered build it cannot read, or a call the
     // agent's client stopped waiting on (`builders/deploy.ts`).
-    return "No result from the build. Check it in Zerops.";
+    return "No result from the build. Check it in Platform.";
   }
   if (phase === "failed") {
     switch (kind) {

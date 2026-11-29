@@ -1476,11 +1476,11 @@ export function mateMoveLine(
           : "Moving stopped: waiting for the person who moved it",
       };
     case "renamed-since":
-      return { kind: "moved", text: `Moved. Renamed since in Zerops, it keeps ${name}` };
+      return { kind: "moved", text: `Moved. Renamed since in Platform, it keeps ${name}` };
     case "failed":
       return {
         kind: "move-failed",
-        text: `Moved, but not renamed in Zerops · ${operationFailureWords(move.failure)}`,
+        text: `Moved, but not renamed in Platform · ${operationFailureWords(move.failure)}`,
       };
   }
 }

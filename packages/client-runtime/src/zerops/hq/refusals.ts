@@ -137,7 +137,7 @@ const ZEROPS_REFUSAL_WORDS: { readonly [R in ZeropsRefusal]: string } = {
   unauthorized:
     "Zerops no longer accepts HQ's access. An owner or admin of the organization sets HQ up again.",
   forbidden:
-    "Zerops does not let HQ read this. An owner or admin of the organization checks HQ's access in Zerops.",
+    "Zerops does not let HQ read this. An owner or admin of the organization checks HQ's access in Platform.",
   not_found: "Zerops has no such project or service any more.",
   invalid: "Zerops did not accept HQ's request. Tell an owner or admin of the organization.",
 };
@@ -347,7 +347,7 @@ const ENROLLMENT_WORDS: Readonly<Record<string, string>> = {
   unknown_nonce: "HQ could not check its Zerops project yet. It tries again on its own.",
   // One Mate per project (audit D2): zcp stops asking once HQ names another as its project's Mate.
   not_this_projects_mate:
-    "Another Zerops Control Plane in its project is the project's Mate, and a project holds one. Delete this one in Zerops, or delete the other and restart this one.",
+    "Another Zerops Control Plane in its project is the project's Mate, and a project holds one. Delete this one in Platform, or delete the other and restart this one.",
 };
 
 /** HQ's refusal of a Mate's enrollment, in words; a code this build has none for is named. */
@@ -373,7 +373,7 @@ export const GIT_BOX_UNAVAILABLE = "The Git box is not available right now. Try 
  * or Mate key covers it, so HQ decided nothing. Trying again changes nothing until one does.
  */
 export const ZEROPS_NO_CREDENTIAL =
-  "HQ has no access key for this project in Zerops, so it did nothing. Open the project's Mate, or renew its deploy token, then try again.";
+  "HQ has no access key for this project in Platform, so it did nothing. Open the project's Mate, or renew its deploy token, then try again.";
 
 /** What anything asked of the organization's HQ says where its official HQ is not open here. */
 export const HQ_NOT_OPEN = "This organization's HQ is not open here.";

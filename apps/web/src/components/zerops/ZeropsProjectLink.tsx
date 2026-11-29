@@ -11,9 +11,9 @@ export function ZeropsProjectLink({ projectUrl }: { readonly projectUrl: string 
   return (
     <Button
       render={
-        <a aria-label="Open in Zerops" href={projectUrl} rel="noreferrer" target="_blank">
+        <a aria-label="Open in Platform" href={projectUrl} rel="noreferrer" target="_blank">
           <ZeropsMark className="size-3.5 shrink-0" />
-          <span className="hidden text-line @3xl/header-actions:inline">Open in Zerops</span>
+          <span className="hidden text-line @3xl/header-actions:inline">Open in Platform</span>
         </a>
       }
       size="sm"

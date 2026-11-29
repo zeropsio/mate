@@ -29,8 +29,8 @@ export function deployFollowText(
     actor === "hq"
       ? "HQ is checking its status."
       : actor === "none"
-        ? "Check it in Zerops."
-        : "Check it in Zerops, or run it again.";
+        ? "Check it in Platform."
+        : "Check it in Platform, or run it again.";
   return `${waiting ? "Waiting for Zerops to start the build." : "HQ lost track of this deploy."} ${next}`;
 }
 

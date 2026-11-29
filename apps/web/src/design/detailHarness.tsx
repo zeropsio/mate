@@ -1804,7 +1804,7 @@ function HarnessStates() {
             {
               kind: "failed",
               words:
-                "Zerops did not confirm the new key; check production's access tokens in Zerops, then renew again.",
+                "Zerops did not confirm the new key; check production's access tokens in Platform, then renew again.",
             },
           ],
         ] as const

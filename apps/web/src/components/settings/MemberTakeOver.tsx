@@ -170,7 +170,7 @@ export function MemberTakeOverView({
                 list.list.otherTokens === 1
                   ? "They made 1 other token HQ does not use"
                   : `They made ${list.list.otherTokens} other tokens HQ does not use`
-              }; Zerops refuses the removal until it is deleted in Zerops.`}
+              }; Zerops refuses the removal until it is deleted in Platform.`}
               role="status"
               size="line"
             />

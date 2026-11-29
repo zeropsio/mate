@@ -818,7 +818,7 @@ function failureSentence(failure: ReleaseFailure, nowMs: number): string {
   const ago = failure.at === undefined ? undefined : deployedAgo(failure.at, nowMs);
   const when = ago === undefined ? "" : ` ${ago}`;
   if (failure.kind === "stalled" && failure.error === undefined)
-    return `Deploy status unknown for ${failure.tag}${when}: check it in Zerops.`;
+    return `Deploy status unknown for ${failure.tag}${when}: check it in Platform.`;
   const why = failure.error === undefined ? "" : `: ${failure.error.replace(/\.$/u, "")}`;
   const verb =
     failure.kind === "refused"
