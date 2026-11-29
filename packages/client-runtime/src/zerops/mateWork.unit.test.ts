@@ -82,15 +82,26 @@ it("ZV+29: Copies and branches keep their kind and counts with writers first and
   expect(work.beads).toBe(6);
 });
 
-// witness: packages/client-runtime/src/zerops/mateWork.ts | ...(linked && writes !== undefined → ...(writes !== undefined
-it("ZV+30: An offline Mate keeps unsaved rows and counts and withdraws writer names", () => {
-  const online = mateWorkRows(fromHq(literal.list), literal.listChanges, true);
-  for (const report of [literal.list, literal.offline]) {
-    const offline = mateWorkRows(fromHq(report), literal.listChanges, false);
-    expect(offline.notDraftYet.map(rowValues)).toEqual(online.notDraftYet.map(rowValues));
-    expect(offline.notDraftYet.every(({ writer }) => writer === undefined)).toBe(true);
-    expect(offline).toMatchObject({ beads: 2, lastSeen: report.at });
-  }
+// witness: packages/client-runtime/src/zerops/mateWork.ts | line.unpushed > 0 || line.writes !== undefined → (linked && line.unpushed > 0) || line.writes !== undefined
+it("ZV+30: An offline Mate keeps rows with unsaved files or unpushed commits in unsaved-count and branch order without naming writers", () => {
+  const report = {
+    ...literal.offline,
+    lines: [
+      { ...literal.offline.lines[1], unsaved: 1 },
+      { ...footer, kind: "worktree", branch: "titles", unsaved: 0, unpushed: 4 },
+      { ...footer, kind: "branch", branch: "sidebar", unsaved: 0, unpushed: 2 },
+      footer,
+    ],
+  } satisfies HqMateWork;
+  const offline = mateWorkRows(fromHq(report), literal.listChanges, false);
+  expect(offline.notDraftYet.map(rowValues)).toEqual([
+    ["footer-fix", "lease", "workspace", 3, 0],
+    ["crew/rin", "crew-copy", "crew-copy", 1, 0],
+    ["sidebar", "branch", "branch", 0, 2],
+    ["titles", "worktree", "workspace", 0, 4],
+  ]);
+  expect(offline.notDraftYet.every(({ writer }) => writer === undefined)).toBe(true);
+  expect(offline).toMatchObject({ beads: 4, lastSeen: report.at });
 });
 
 // witness: packages/client-runtime/src/zerops/mateWork.ts | crewmates: writers.crewmates + Number(line.kind === "crew-copy"), → crewmates: writers.crewmates + 1,
