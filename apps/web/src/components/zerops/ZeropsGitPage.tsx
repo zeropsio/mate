@@ -111,12 +111,13 @@ type OverviewProps = {
 
 function ZeropsGitOverview(props: OverviewProps) {
   const { state, search, onSearchChange, standingOf, questions = [] } = props;
-  const { tab, filter, needle, overview, shown, failure, reading, empty } = gitPageOverview(
-    state,
-    search,
-    (id) => standingOf(id).standing,
-    questions.map(({ question }) => question),
-  );
+  const { tab, filter, needle, overview, shown, failure, reading, empty, showingLastReadList } =
+    gitPageOverview(
+      state,
+      search,
+      (id) => standingOf(id).standing,
+      questions.map(({ question }) => question),
+    );
   const selectTab = (id: string) => {
     if (id === "all" || id === "open" || id === "kept") {
       onSearchChange(
@@ -250,10 +251,7 @@ function ZeropsGitOverview(props: OverviewProps) {
                 </Button>
               }
             >
-              {state.kind === "read" &&
-              state.apps.some((app) => app.repositories.some((repo) => repo.coverage !== "unread"))
-                ? "Showing the last read list."
-                : undefined}
+              {showingLastReadList ? "Showing the last read list." : undefined}
             </Failure>
           )}
           {shown.waiting.length === 0 ? null : (
@@ -301,7 +299,9 @@ function ZeropsGitOverview(props: OverviewProps) {
                 ? `No project or repository matches “${needle}”.`
                 : empty === "open"
                   ? "No open changes."
-                  : "No kept code."}
+                  : empty === "kept"
+                    ? "No kept code."
+                    : "No projects to show."}
             </EmptyState>
           ) : null}
           {reading ? <Reading count={overview.projects === 0 ? 3 : 1} /> : null}
@@ -552,32 +552,43 @@ export function ZeropsGitPage() {
   const search = useSearch({ from: "/git" });
   // Each application's repositories and changes are its detail: held while the page draws it.
   useHqAppDetailHold(registry.registry.groups.map(({ groupId }) => groupId));
-  // Every application the person may read the changes of: the one whose changes HQ's rule keeps
-  // from them is listed elsewhere, and is not read here.
   const apps = useMemo(
     () =>
       registry.registry.groups.map((group) => {
         const groupFlow = flow.flows.get(group.groupId);
         const offers = offersOf(group.groupId);
+        const changesFailure = groupFlow?.changesFailure;
         return {
           appId: group.groupId,
           name: group.name,
-          read: offers?.read,
+          read: offers?.read === true ? true : offers?.readRefused === true ? false : undefined,
           readReason: offers?.why.read,
           changes: groupFlow?.changesKnown === true ? groupFlow.pullRequests : undefined,
           repositories: groupFlow?.repos,
-          failure: flow.releaseFailures.get(group.groupId) ?? groupFlow?.changesFailure,
+          failure:
+            flow.releaseFailures.get(group.groupId) ??
+            (changesFailure === undefined
+              ? undefined
+              : { kind: "failed" as const, message: changesFailure }),
         };
       }),
     [flow.flows, flow.releaseFailures, offersOf, registry.registry.groups],
   );
+  const readFailure = flow.readFailure ?? inventory?.error ?? undefined;
   const state = gitPageState({
     now: nowMs,
     appsKnown: !registry.loading,
     apps,
-    failure: flow.readFailure ?? inventory?.error ?? undefined,
+    failure: readFailure,
     mateName: (projectId) => mateNames.get(projectId),
   });
+  if (search.appId !== undefined && state.deniedAppIds?.has(search.appId)) {
+    return (
+      <ZeropsHostedFrame bar={false} width="wide">
+        <ProjectCodeGone />
+      </ZeropsHostedFrame>
+    );
+  }
   const overviewApp =
     state.kind === "read" ? state.apps.find((app) => app.appId === search.appId) : undefined;
   const repository = overviewApp?.repositories.find((repo) => repo.name === search.repo);
@@ -588,7 +599,7 @@ export function ZeropsGitPage() {
     now: nowMs,
     appsKnown: !registry.loading,
     apps: selectedApp === undefined ? [] : [selectedApp],
-    failure: flow.readFailure ?? inventory?.error ?? undefined,
+    failure: readFailure,
     mateName: (projectId) => mateNames.get(projectId),
   });
   const selectedStanding = search.appId === undefined ? undefined : standingOf(search.appId);
@@ -690,7 +701,9 @@ export function ZeropsGitPage() {
           }
           project={selectedApp?.name ?? "Project"}
           repository={repository}
-          changesFailure={selectedApp?.failure ?? flow.readFailure ?? inventory?.error ?? undefined}
+          changesFailure={
+            projectState.kind === "refused" ? undefined : (projectState.failure ?? undefined)
+          }
           onReadChanges={readAgain}
           onOpenChange={(number) => openChange(search.appId!, search.repo!, number)}
           repo={search.repo}

@@ -1,4 +1,5 @@
 import { ZeropsUserId } from "@t3tools/contracts";
+import type { StreamFault } from "@t3tools/client-runtime/data";
 import type { HqChange, RepoListEntry } from "@t3tools/shared/hqChanges";
 
 import type { ZeropsSessionValue } from "~/zerops/ZeropsSessionProvider";
@@ -120,14 +121,20 @@ function detail(
   );
 }
 
-function detailFailure(appId: string): Commit {
+function detailFailure(
+  appId: string,
+  fault: StreamFault = {
+    outcome: "transient",
+    message: "Couldn't read the latest changes from HQ.",
+  },
+): Commit {
   return {
     kind: "stream",
     key: `hq:${orgId}:hq-app-detail:${appId}`,
     now: 0,
     event: {
       kind: "fault",
-      fault: { outcome: "transient", message: "Couldn't read the latest changes from HQ." },
+      fault,
       jitter: 0,
     },
   };
@@ -346,6 +353,32 @@ export const gitFixtures = {
   default: fixture("/git", apps, projects, details),
   "open-changes": fixture("/git?tab=open", apps, projects, details),
   "open-changes-empty": fixture("/git?tab=open", [docs], [docsMate], [docsDetail]),
+  "no-access-left-out": fixture(
+    "/git?tab=open",
+    [docs, payments],
+    [docsMate],
+    [
+      docsDetail,
+      detailFailure(payments.id, {
+        outcome: "definitive-refusal",
+        code: "app_not_found",
+        message: "no-access",
+      }),
+    ],
+  ),
+  "failed-empty": fixture(
+    "/git?tab=open",
+    [docs, payments],
+    [docsMate],
+    [
+      docsDetail,
+      detailFailure(payments.id, {
+        outcome: "transient",
+        code: "unavailable",
+        message: "unavailable",
+      }),
+    ],
+  ),
   "kept-tab": fixture("/git?tab=kept", apps, projects, details),
   "kept-tab-empty": fixture("/git?tab=kept", [store], [storeMate], [storeDetail]),
   asked: fixture("/git", askedApps, projects, askedDetails),

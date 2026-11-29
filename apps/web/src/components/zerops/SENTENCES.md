@@ -1,4 +1,4 @@
-next: MN179
+next: MN181
 
 - MN170 — The inventory and a render of its projects read the account's listing synchronously; breaks: a Kit state has no projects without mounting the product.
 - MN171 — Without a selected organization, the account inventory is null and a screen that requires it throws; breaks: a signed-out screen can read another organization's inventory.
@@ -165,3 +165,5 @@ next: MN179
 - MN176 — An invalid Git tab clears the search like the other invalid Git fields, and repository search stays separate from the overview filter; breaks: an invalid tab leaves Git filtered, or a repository search becomes an overview filter
 - MN177 — Add a Mate follows the offer and yields to Set up Mate, with a reason for a refused person who works on projects; breaks: a worker is told nothing, a reader sees a refused press, or Add duplicates Set up Mate
 - MN178 — New project explains a creation refusal to a person who works on projects and leaves readers without a press; breaks: the plus disappears for a worker, or a refused person can open New project
+- MN179 — Git keeps readable projects and change refusal rows and omits projects whose read was denied; breaks: Git names or counts an inaccessible project or shows a wire code
+- MN180 — A Git tab with no rows or pending reads shows its empty state beside any read failure; breaks: Open changes leaves a blank page under a banner

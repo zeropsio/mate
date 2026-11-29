@@ -1,7 +1,15 @@
 import { expect, it } from "vite-plus/test";
 import type { CodeStanding, GitRepositoryFacts } from "@t3tools/client-runtime/zerops";
+import { hqRefusalWords } from "@t3tools/client-runtime/zerops/hq";
 import { validateGitSearch } from "~/routes/git";
-import { gitPageOverview, repositoryWhere, type GitPageState } from "./ZeropsGitPage.logic";
+import type { GitSearch } from "~/routes/git";
+import {
+  gitPageOverview,
+  gitPageState,
+  repositoryWhere,
+  type GitPageApp,
+  type GitPageState,
+} from "./ZeropsGitPage.logic";
 
 const remote = (url: string): NonNullable<GitRepositoryFacts["remote"]> => ({
   url,
@@ -94,4 +102,180 @@ it("MN176: An invalid Git tab clears the search like the other invalid Git field
     [],
   );
   expect(answer.filter).toBe("");
+});
+
+const quiet: GitPageApp = {
+  appId: "docs",
+  name: "Library",
+  read: true,
+  repositories: [{ name: "docs", updatedAt }],
+  changes: [],
+  failure: undefined,
+};
+const changed: GitPageApp = {
+  ...quiet,
+  appId: "store",
+  name: "Store",
+  changes: [
+    {
+      repository: "docs",
+      number: 7,
+      title: "Update checkout",
+      kind: "code",
+      mateProjectId: "store-mate",
+      url: undefined,
+      mergeability: "mergeable",
+      behind: false,
+      merged: false,
+      mergedAt: undefined,
+      state: "open",
+      headSha: "head",
+      baseBranch: "main",
+      line: "#7",
+      updatedAt,
+    },
+  ],
+};
+const pending: GitPageApp = {
+  ...quiet,
+  appId: "waiting",
+  name: "Waiting workspace",
+  repositories: undefined,
+  changes: undefined,
+};
+const failed: GitPageApp = {
+  ...pending,
+  appId: "unconfirmed",
+  name: "Unconfirmed workspace",
+  failure: { kind: "failed", code: "unavailable", message: "upstream_timeout" },
+};
+const denied: GitPageApp = {
+  ...changed,
+  appId: "hidden-workspace",
+  name: "Private workspace",
+  failure: { kind: "denied", code: "app_not_found", message: "no-access" },
+};
+const forbidden: GitPageApp = {
+  ...changed,
+  appId: "hidden-team",
+  name: "Private team",
+  failure: { kind: "denied", code: "forbidden", message: "no-access" },
+};
+const notOffered: GitPageApp = {
+  ...quiet,
+  appId: "withheld",
+  name: "Team workspace",
+  read: false,
+  readReason: hqRefusalWords({ code: "forbidden", reason: "changes_not_seen" }),
+};
+
+const questions = [denied, forbidden].map(({ appId, name }) => ({ appId, appName: name }));
+const overviewOf = (apps: ReadonlyArray<GitPageApp>, search: GitSearch) =>
+  gitPageOverview(
+    gitPageState({ appsKnown: true, apps, mateName: () => undefined }),
+    search,
+    () => ({ kind: "in-use", mate: true, leaving: false }),
+    questions.filter(({ appId }) => apps.some((app) => app.appId === appId)),
+  );
+
+const answers = [
+  {
+    apps: [changed],
+    projects: ["docs", "store"],
+    open: ["store"],
+    refused: [],
+    failure: false,
+    reading: false,
+  },
+  { apps: [pending], projects: ["docs"], open: [], refused: [], failure: false, reading: true },
+  { apps: [failed], projects: ["docs"], open: [], refused: [], failure: true, reading: false },
+  {
+    apps: [denied, forbidden],
+    projects: ["docs"],
+    open: [],
+    refused: [],
+    failure: false,
+    reading: false,
+  },
+  {
+    apps: [notOffered],
+    projects: ["docs"],
+    open: [],
+    refused: ["withheld"],
+    failure: false,
+    reading: false,
+  },
+] as const;
+const searches: ReadonlyArray<GitSearch> = [{}, { tab: "open" }];
+const wireCodes =
+  /no-access|forbidden|app_not_found|unavailable|upstream_timeout|changes_not_seen/iu;
+
+// witness: apps/web/src/components/zerops/ZeropsGitPage.logic.ts | const apps = input.apps.filter((app) => !deniedAppIds.has(app.appId)); → const apps = input.apps.filter((app) => !deniedAppIds.has(app.appId) || app.read === true);
+it("MN179: Git keeps readable projects and change refusal rows and omits projects whose read was denied; breaks: Git names or counts an inaccessible project or shows a wire code", () => {
+  for (const answer of answers) {
+    for (const search of searches) {
+      const tab = search.tab ?? "all";
+      const view = overviewOf([quiet, ...answer.apps], search);
+      expect(view.shown.projects.map(({ appId }) => appId)).toEqual(
+        tab === "all" ? answer.projects : answer.open,
+      );
+      expect(view.shown.refusals.map(({ appId }) => appId)).toEqual(
+        tab === "all" ? answer.refused : [],
+      );
+      expect(view.overview.projects).toBe(answer.projects.length);
+      expect(view.overview.repositories).toBe(answer.projects.length);
+      expect(view.overview.openChanges).toBe(answer.open.length);
+      expect(view.failure !== null).toBe(answer.failure);
+      expect(view.failure ?? "").not.toContain(failed.name);
+      const output = JSON.stringify(view);
+      expect(output).not.toMatch(wireCodes);
+      for (const app of [denied, forbidden]) {
+        expect(output).not.toContain(app.name);
+        expect(output).not.toContain(app.appId);
+      }
+    }
+  }
+  for (const search of searches) {
+    const view = overviewOf([denied, forbidden], search);
+    expect(view.overview.projects).toBe(0);
+    expect(view.empty).toBe("organization");
+    expect(view.failure).toBeNull();
+    expect(JSON.stringify(view)).not.toMatch(wireCodes);
+  }
+  const refused = gitPageState({ appsKnown: true, apps: [notOffered], mateName: () => undefined });
+  expect(refused.kind).toBe("refused");
+  expect(JSON.stringify(refused)).not.toMatch(wireCodes);
+});
+
+// witness: apps/web/src/components/zerops/ZeropsGitPage.logic.ts | if (nothing && !reading && state.kind !== "refused") { → if (nothing && !reading && failure === null && state.kind !== "refused") {
+it("MN180: A Git tab with no rows or pending reads shows its empty state beside any read failure; breaks: Open changes leaves a blank page under a banner", () => {
+  for (const answer of answers) {
+    for (const search of searches) {
+      const tab = search.tab ?? "all";
+      const view = overviewOf([quiet, ...answer.apps], search);
+      const hasRows = tab === "all" || answer.open.length > 0;
+      expect(view.reading).toBe(answer.reading);
+      expect(view.empty).toBe(hasRows || answer.reading ? null : tab);
+      expect(view.showingLastReadList).toBe(answer.failure && hasRows);
+      expect(JSON.stringify(view)).not.toMatch(wireCodes);
+    }
+  }
+  for (const search of searches) {
+    const firstFailure = overviewOf([failed], search);
+    const tab = search.tab ?? "all";
+    expect(firstFailure.empty).toBe(tab);
+    expect(firstFailure.showingLastReadList).toBe(false);
+    const stillReading = overviewOf([failed, pending], search);
+    expect(stillReading.reading).toBe(true);
+    expect(stillReading.empty).toBeNull();
+  }
+  const lastRead = overviewOf([{ ...changed, failure: failed.failure }], { tab: "open" });
+  expect(lastRead.showingLastReadList).toBe(true);
+  expect(lastRead.failure).not.toContain(changed.name);
+  const filtered = overviewOf([{ ...changed, failure: failed.failure }], {
+    tab: "open",
+    filter: "library",
+  });
+  expect(filtered.empty).toBe("filter");
+  expect(filtered.showingLastReadList).toBe(false);
 });

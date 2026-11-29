@@ -20,6 +20,7 @@ import type { Projection, ProjectionReads } from "../store.ts";
 import { sameValue } from "./equal.ts";
 import type { StreamFault } from "../streamMachine.ts";
 import { scopeFreshness } from "./freshness.ts";
+import { accessEnded } from "../../zerops/hq/accessEnded.ts";
 import type { ScopeFreshness } from "../../zerops/scopeFreshness.ts";
 import type { RosterRead } from "./projects.ts";
 
@@ -50,8 +51,9 @@ export interface HqAppDetailRead extends Omit<ScopeFreshness, "complete"> {
   readonly failure: HqAppFailure | null;
 }
 
-/** Why HQ cannot read an application: its `scope-error` code where it named one, and its words. */
+/** Why HQ cannot read an application: the scope's verdict, and HQ's code and words. */
 export interface HqAppFailure {
+  readonly kind: "denied" | "failed";
   readonly code?: string;
   readonly message: string;
 }
@@ -84,12 +86,15 @@ const releaseOutsideOf = (value: HqAppDetailValue | undefined): HqReleaseOutside
 const tierOf = (value: HqAppDetailValue | undefined) =>
   value?.kind === "recipe" ? value.value : undefined;
 
-const failureOf = (fault: StreamFault | null | undefined): HqAppFailure | null =>
-  fault == null
-    ? null
-    : fault.code === undefined
-      ? { message: fault.message }
-      : { code: fault.code, message: fault.message };
+function failureOf(fault: StreamFault | null | undefined): HqAppFailure | null {
+  if (fault == null) return null;
+  const { outcome, code, message } = fault;
+  // An inaccessible application detail is also refused as though the application were absent.
+  const denied =
+    accessEnded(fault) === "scope-denied" ||
+    (outcome === "definitive-refusal" && code === "app_not_found");
+  return { kind: denied ? "denied" : "failed", message, ...(code === undefined ? {} : { code }) };
+}
 
 /** The records the application's scope lists now, by record key. */
 function recordsOf(read: ProjectionReads, { orgId, appId }: HqAppKey) {

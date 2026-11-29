@@ -10,6 +10,7 @@ import {
   appEnvironments,
   shownHqAppChangesAtom,
   type AppEnvironmentsRead,
+  type HqAppFailure,
   projectFlow,
   projectApplications,
 } from "@t3tools/client-runtime/data";
@@ -94,7 +95,7 @@ export interface ProjectFlows {
    * Why HQ's last read of an application's releases and repositories did not answer, by its id;
    * what was read before stands in its flow.
    */
-  readonly releaseFailures: ReadonlyMap<string, string>;
+  readonly releaseFailures: ReadonlyMap<string, HqAppFailure>;
 }
 
 const EMPTY_FLOWS: ReadonlyMap<string, ZeropsProjectFlow> = new Map();
