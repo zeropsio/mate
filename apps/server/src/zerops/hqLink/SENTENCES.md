@@ -1,5 +1,6 @@
 next: HL20
 
+- HL+1 — The Mate reads the contract 2 inventory from zcp's last stdout line with all its copy facts; breaks: HQ loses the address of a running copy
 - HL18 — The dial names the Mate's version and service to HQ in its upgrade headers, and leaves out one that is empty or holds a character outside a plain version's; breaks: HQ cannot tell which build a refused Mate runs, or a stray character in a version fails every dial and the Mate never links
 - HL19 — A change in who is connected goes up as its own section, and a link whose overview carries none sends none; breaks: HQ keeps showing people in a Mate they left
 - HL17 — A stand-up that changed goes up as its own section, also when it is no longer failed, and a link whose overview carries none sends none; breaks: HQ keeps showing a stand-up failure that was run again and stood

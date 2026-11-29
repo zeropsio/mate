@@ -1,5 +1,5 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import { assert, it } from "@effect/vitest";
+import { assert, expect, it } from "@effect/vitest";
 import {
   EnvironmentId,
   type MateAttention,
@@ -21,7 +21,12 @@ import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
+import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
+import { ProcessRunner } from "../../processRunner.ts";
+// zcp 046e9c2bc539ec6f1505a92f92da82a4a62ca09b:internal/tools/testdata/mate-contract/inventory.json
+import inventoryFixture from "../hqInventory/inventory.fixture.json" with { type: "json" };
+import { make as makeZeropsCli } from "../ZeropsCli.ts";
 import { type LinkSocket, lookupIpv6, makeZeropsHqLink, REFUSAL_REASK } from "../ZeropsHqLink.ts";
 import {
   type AttentionEvent,
@@ -35,6 +40,32 @@ const REASKED = Duration.millis(Duration.toMillis(REFUSAL_REASK) * 1.25 + 1);
 
 const decodeJson = Schema.decodeSync(Schema.fromJsonString(Schema.Unknown));
 const encodeHeard = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown));
+
+// witness: apps/server/src/zerops/ZeropsCli.ts | ({ holder: _holder, writes: _writes, ...fields }) → ({ address: _address, holder: _holder, writes: _writes, ...fields })
+it.effect(
+  "HL+1: The Mate reads the contract 2 inventory from zcp's last stdout line with all its copy facts; breaks: HQ loses the address of a running copy",
+  () =>
+    Effect.gen(function* () {
+      const cli = yield* makeZeropsCli({ command: "zcp", baseArgs: [], cwd: "/fixture" });
+      expect(yield* cli.inventory).toEqual(inventoryFixture);
+    }).pipe(
+      Effect.provideService(ProcessRunner, {
+        run: ({ args }) =>
+          args.join(" ") !== "inventory --json"
+            ? Effect.die(new Error(`Unexpected zcp verb: ${args.join(" ")}`))
+            : Effect.succeed({
+                code: ChildProcessSpawner.ExitCode(0),
+                stdout: `notice\n${JSON.stringify(inventoryFixture)}\n`,
+                stderr: "",
+                timedOut: false,
+                stdoutTruncated: false,
+                stderrTruncated: false,
+                stdoutInvalidUtf8: false,
+                stderrInvalidUtf8: false,
+              }),
+      }),
+    ),
+);
 
 type Sent = { readonly type: string } & Readonly<Record<string, unknown>>;
 

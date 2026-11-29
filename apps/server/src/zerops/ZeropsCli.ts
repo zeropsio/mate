@@ -21,6 +21,8 @@ import {
   ZeropsRunVersionCheck,
   ZeropsRunVersionRefusal,
   ZeropsVersionRun,
+  IsoDateTime,
+  TrimmedNonEmptyString,
   type ConversationId,
   type ZeropsDraftCopy,
   type ZeropsRunVersionCheckInput,
@@ -29,6 +31,7 @@ import {
   type ZeropsUserId,
   type LeaseReleaseResult,
 } from "@t3tools/contracts";
+import { InventoryLine } from "@t3tools/shared/mateLink";
 
 import { ServerConfig } from "../config.ts";
 import * as ProcessRunner from "../processRunner.ts";
@@ -67,6 +70,9 @@ const RUN_VERSION_START_TIMEOUT = Duration.seconds(960);
 const WHERE_TIMEOUT = Duration.seconds(5);
 const WHERE_MAX_OUTPUT_BYTES = 8 * 1024;
 const ZCP_WHERE_SINCE = "9.275.0";
+/** zcp owns the 3 s deadline. Allow its last stdout line to arrive after hosts time out. */
+const INVENTORY_TIMEOUT = Duration.seconds(4);
+const INVENTORY_MAX_OUTPUT_BYTES = 256 * 1024;
 /** zcp reserved or released nothing. */
 const LEASE_REFUSED_EXIT = 3;
 
@@ -193,6 +199,19 @@ const decodeWhereAnswer = Schema.decodeUnknownOption(
   ),
 );
 
+const ZcpInventory = Schema.Struct({
+  readAt: IsoDateTime,
+  hosts: Schema.Array(Schema.Struct({ host: TrimmedNonEmptyString, answered: Schema.Boolean })),
+  lines: Schema.Array(
+    InventoryLine.mapFields(({ holder: _holder, writes: _writes, ...fields }) => ({
+      ...fields,
+      kind: Schema.Literals(["lease", "worktree", "branch"]),
+    })),
+  ),
+});
+export type ZcpInventory = typeof ZcpInventory.Type;
+const decodeInventory = Schema.decodeUnknownOption(Schema.fromJsonString(ZcpInventory));
+
 /** Withdrawal belongs to the conversation, before it invokes zcp. */
 type CliReleaseResult = Exclude<LeaseReleaseResult, { readonly outcome: "withdrawn" }>;
 
@@ -291,6 +310,8 @@ export class ZeropsCli extends Context.Service<
     readonly runVersion: RunVersionCli;
     /** The work's current state, read by zcp for the agent at a run's start (W-5). */
     readonly where: (input: { readonly lease?: string }) => Effect.Effect<string | null>;
+    /** Copies and branches as zcp read them. Call only with the installed zcp's inventory capability. */
+    readonly inventory: Effect.Effect<ZcpInventory | undefined>;
     /** DP-39: acquire or reuse the pool's default repository on this branch without a session. */
     readonly leaseAcquire: (input: {
       readonly pool: string;
@@ -562,6 +583,34 @@ export const make = (options: ZeropsCliOptions) =>
         return answer.outcome === "text" ? answer.text : null;
       });
 
+    const inventory: ZeropsCli["Service"]["inventory"] = Effect.gen(function* () {
+      const result = yield* processRunner
+        .run({
+          command,
+          args: [...baseArgs, "inventory", "--json"],
+          cwd,
+          stdin: "",
+          timeout: INVENTORY_TIMEOUT,
+          maxOutputBytes: INVENTORY_MAX_OUTPUT_BYTES,
+          outputMode: "error",
+        })
+        .pipe(Effect.result);
+      if (result._tag === "Failure") {
+        yield* Effect.logWarning("zcp inventory did not answer", {
+          reason: processFailure(command, result.failure),
+        });
+        return undefined;
+      }
+      const { code, stdout } = result.success;
+      const answer =
+        code === 0 ? decodeInventory(stdout.trimEnd().split("\n").at(-1) ?? "") : Option.none();
+      if (Option.isNone(answer)) {
+        yield* Effect.logWarning("zcp inventory gave no observation", { code });
+        return undefined;
+      }
+      return answer.value;
+    });
+
     const leaseAcquire: ZeropsCli["Service"]["leaseAcquire"] = ({ pool, branch }) =>
       Effect.gen(function* (): Effect.fn.Return<LeaseAcquireResult> {
         if (!(yield* ableToAcquire))
@@ -792,6 +841,7 @@ export const make = (options: ZeropsCliOptions) =>
       draftPreview,
       runVersion,
       where,
+      inventory,
       leaseAcquire,
       leaseReleaseCopy,
       leaseRelease,

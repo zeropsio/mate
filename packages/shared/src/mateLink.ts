@@ -31,6 +31,7 @@
  * @module mateLink
  */
 import {
+  ConversationId,
   ZeropsUserId,
   ConversationRow,
   CrewAttention,
@@ -388,6 +389,38 @@ export const MateOverviewSections = Schema.Struct({
 });
 export type MateOverviewSections = typeof MateOverviewSections.Type;
 
+export const InventoryLine = Schema.Struct({
+  repo: TrimmedNonEmptyString,
+  host: TrimmedNonEmptyString,
+  branch: TrimmedNonEmptyString,
+  head: Schema.String,
+  kind: Schema.Literals(["lease", "worktree", "branch", "crew-copy", "helper"]),
+  alias: Schema.optionalKey(Schema.String),
+  path: Schema.optionalKey(Schema.String),
+  unsaved: Count,
+  unpushed: Count,
+  address: Schema.optionalKey(Schema.String),
+  holder: Schema.optionalKey(
+    Schema.Struct({
+      conversationId: Schema.optionalKey(ConversationId),
+      crewmate: Schema.optionalKey(Schema.Struct({ handle: Schema.String, name: Schema.String })),
+      taskId: Schema.optionalKey(Schema.String),
+    }),
+  ),
+  writes: Schema.optionalKey(TrimmedNonEmptyString),
+});
+
+/** The most inventory lines HQ admits, within the common link frame's byte limit. */
+export const MATE_INVENTORY_LINES_MAX = 752;
+
+export const InventoryUp = Schema.Struct({
+  type: Schema.Literal("inventory"),
+  at: IsoDateTime,
+  lines: Schema.Array(InventoryLine).check(Schema.isMaxLength(MATE_INVENTORY_LINES_MAX)),
+  unobserved: Schema.Array(TrimmedNonEmptyString),
+});
+export type InventoryUp = typeof InventoryUp.Type;
+
 export const MateLinkUp = Schema.Union([
   Schema.Struct({ type: Schema.Literal("auto-update-policy"), requestId: Schema.String }),
   UsageLinkUp,
@@ -404,6 +437,7 @@ export const MateLinkUp = Schema.Union([
   }),
   Schema.Struct({ type: Schema.Literal("health"), health: MateHealth }),
   Schema.Struct({ type: Schema.Literal("attention"), attention: MateAttention }),
+  InventoryUp,
   /** How a task HQ handed it stands (`MateTaskReport`): once taken, then on each move. */
   Schema.Struct({ type: Schema.Literal("task-state"), report: MateTaskReport }),
 ]);
