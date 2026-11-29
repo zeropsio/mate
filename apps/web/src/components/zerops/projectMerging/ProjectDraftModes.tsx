@@ -135,8 +135,6 @@ export function ProjectDraftModes({
         )}
         {refusal?.setting === "mode" ? (
           <Failure cause={refusal.words} role="alert" size="line" />
-        ) : controls.away ? (
-          <Failure cause="HQ is not answering right now." size="line" />
         ) : null}
         {modes.newWorkStart === undefined ? null : (
           <div className="mt-2 flex flex-col gap-2">

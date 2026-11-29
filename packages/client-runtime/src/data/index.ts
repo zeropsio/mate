@@ -50,12 +50,7 @@ export {
   matesAttention,
   type MateAttentionRead,
 } from "./projections/mateAttention.ts";
-export {
-  changeDiscussion,
-  discussionGate,
-  type ChangeDiscussionRead,
-  type DiscussionGate,
-} from "./projections/changeDiscussion.ts";
+export { changeDiscussion, type ChangeDiscussionRead } from "./projections/changeDiscussion.ts";
 export { discussionDemand } from "./families/hqDiscussion.ts";
 export {
   appEnvironments,

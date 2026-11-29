@@ -29,13 +29,16 @@ declare module "../model.ts" {
 
 const commentOf = (receipt: OperationReceipt) => receipt.handles[0] ?? "";
 
-const commentsOn = (read: ProjectionReads, link: ChangeLink) => {
-  const fact = read.fact("hqDiscussion", discussionId(link));
-  return fact.kind === "known" ? fact.value.comments : [];
-};
+const discussionOn = (read: ProjectionReads, link: ChangeLink) =>
+  read.fact("hqDiscussion", discussionId(link));
 
-const holds = (read: ProjectionReads, link: ChangeLink, receipt: OperationReceipt) =>
-  commentsOn(read, link).some((said) => said.id === commentOf(receipt));
+const holds = (read: ProjectionReads, link: ChangeLink, receipt: OperationReceipt) => {
+  const discussion = discussionOn(read, link);
+  return (
+    discussion.kind === "known" &&
+    discussion.value.comments.some((said) => said.id === commentOf(receipt))
+  );
+};
 
 export const changeComment: OperationKind<"change-comment"> = {
   kind: "change-comment",
@@ -44,12 +47,12 @@ export const changeComment: OperationKind<"change-comment"> = {
   settledBy: (read, intent, receipt) =>
     holds(read, intent.link, receipt) ? { kind: "succeeded" } : null,
   observedIn: (intent) => discussionDemand(intent.link),
-  // After a lost answer: the person's own comment in these very words; without the person's id,
-  // none can be told from anybody else's.
-  effectHandles: (read, intent) =>
-    intent.authorUserId === null
-      ? []
-      : commentsOn(read, intent.link)
-          .filter((said) => said.authorUserId === intent.authorUserId && said.body === intent.body)
-          .map((said) => said.id),
+  // After a lost answer, the person's own words are attributable only against a known discussion.
+  effectHandles: (read, intent) => {
+    const discussion = discussionOn(read, intent.link);
+    if (discussion.kind !== "known" || intent.authorUserId === null) return null;
+    return discussion.value.comments
+      .filter((said) => said.authorUserId === intent.authorUserId && said.body === intent.body)
+      .map((said) => said.id);
+  },
 };

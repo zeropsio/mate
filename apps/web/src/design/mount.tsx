@@ -137,11 +137,12 @@ const noAccountOperation = async () => {
   throw new Error("The design mount has no account connection.");
 };
 
+const KIT_WRITE_REFUSAL = "The design kit sends nothing.";
 const refuseKitWrite: OperationExecutor["submit"] = () =>
   Effect.fail({
     outcome: "transient",
     writeNotSent: true,
-    message: "The design kit sends nothing.",
+    message: KIT_WRITE_REFUSAL,
   });
 
 // Both HQ side doors record the intent through the same coordinator. The kit discards
@@ -154,6 +155,7 @@ const submitWithoutCredential = (
 
 export const kitExecutors: AccountOperationExecutors = {
   hq: {
+    sendBaseRepair: () => KIT_WRITE_REFUSAL,
     submit: refuseKitWrite,
     submitGitCandidate: submitWithoutCredential,
     submitChatLink: submitWithoutCredential,

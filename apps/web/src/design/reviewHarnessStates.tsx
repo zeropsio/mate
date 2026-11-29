@@ -602,7 +602,7 @@ export function ChangeKitState({ state }: { readonly state: ChangeKitStateEntry 
           }
           nameOf={(userId) => KIT_NAMES.get(userId)}
           relatedChange={(number) => (layout.number === number ? layout : undefined)}
-          onAskMate={answer?.title === undefined ? undefined : noop}
+          onAskMate={answer?.title === undefined ? undefined : () => undefined}
           onViewBase={id === "B-blocked-base" ? setOpenedBase : noop}
           now={KIT_NOW.getTime()}
           onClose={showingBase ? () => setOpenedBase(undefined) : noop}
@@ -690,7 +690,6 @@ function comments(state: ChangeDiscussion["state"]): ChangeDiscussion {
     state,
     say: async () => null,
     saying: false,
-    waiting: false,
     pending: null,
     landed: null,
     retry: noop,

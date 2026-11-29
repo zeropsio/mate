@@ -31,11 +31,15 @@ import { randomUUID } from "~/lib/utils";
 
 export interface AccountOperationExecutors {
   readonly hq: OperationExecutor &
-    Pick<ReturnType<typeof makeHqExecutor>, "submitGitCandidate" | "submitChatLink">;
+    Pick<
+      ReturnType<typeof makeHqExecutor>,
+      "sendBaseRepair" | "submitGitCandidate" | "submitChatLink"
+    >;
   readonly zerops: OperationExecutor;
 }
 
 export interface AccountOperations {
+  readonly sendBaseRepair: AccountOperationExecutors["hq"]["sendBaseRepair"];
   /** Records and sends one intent; resolves with where it stands once its owner has answered. */
   readonly submit: (
     intent: Parameters<Operations["submit"]>[0],
@@ -137,6 +141,7 @@ export function accountOperations(
       if (ended) cancel();
     });
   return {
+    sendBaseRepair: hqExecutor.sendBaseRepair,
     readProgress: (requestId) => registry.get(store.data.project(operationProgress, requestId)),
     untilEnd,
     untilEnvironment,

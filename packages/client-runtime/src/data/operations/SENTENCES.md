@@ -1,4 +1,4 @@
-next: OP132
+next: OP135
 
 - OP67 — A birth deletion sends its own id, follows its HQ navigation outcome and presents an unconfirmed-setup warning once before acknowledging it, staying ended afterward; breaks: an accepted start is mistaken for completion, another deletion is followed, the warning repeats, or an acknowledged deletion reopens
 - OP1 — A second retry press while its answer is pending sends no second write
@@ -101,3 +101,6 @@ next: OP132
 - OP129 — Showing the same hint while navigation still says it is unseen sends a single value PUT; breaks: rendering a ready draft repeats the write
 - OP130 — A mode refusal retains HQ's reason and retry sends nothing; breaks: the rejected choice can be sent again without a new press
 - OP131 — The new work start PUT sends the choice and keeps HQ's answer; breaks: the setting claims a value HQ does not hold
+- OP132 — A change comment posts once before HQ first answers and is refused without a post when HQ is away. A lost answer before the discussion was read cannot claim an earlier comment
+- OP133 — A base repair reaches the Mate once before HQ first answers and is refused without a handoff when HQ is restarting
+- OP134 — Each draft settings choice sends one value before HQ first answers and is refused without a write when HQ is away

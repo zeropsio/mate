@@ -18,7 +18,6 @@ type Answer<Value> = { readonly over: Value | undefined; readonly now: Value };
 
 export interface AppDraftModeControls {
   readonly blocked: boolean;
-  readonly away: boolean;
   readonly refusal?: { readonly setting: Setting; readonly words: string } | undefined;
   readonly choose: (row: ModeRow, answer?: "confirm" | "cancel") => void;
   readonly setAutomatic: (value: HqAutomaticStepsValue) => void;
@@ -33,7 +32,6 @@ export function useAppDraftModes(
   heldStart: HqNewWorkStart | undefined,
 ) {
   const orgId = useAtomValue(shownHqNavigationAtom, (read) => read.orgId);
-  const away = useAtomValue(shownHqNavigationAtom, (read) => read.link.kind !== "live");
   const operations = useAccountOperationsOptional();
   const inFlight = useRef(false);
   const [saving, setSaving] = useState(false);
@@ -49,7 +47,7 @@ export function useAppDraftModes(
     automatic !== null && automatic.over === heldAutomatic ? automatic.now : heldAutomatic,
     start !== null && start.over === heldStart ? start.now : heldStart,
   );
-  const blocked = away || saving || operations === null || orgId === null;
+  const blocked = saving || operations === null || orgId === null;
 
   const save = async (setting: Setting, send: () => Promise<void>) => {
     if (blocked || inFlight.current) return;
@@ -70,7 +68,6 @@ export function useAppDraftModes(
   };
   const controls: AppDraftModeControls = {
     blocked,
-    away,
     refusal,
     choose: (row, confirm) => {
       if (orgId === null || operations === null) return;

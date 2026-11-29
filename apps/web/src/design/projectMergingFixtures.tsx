@@ -264,7 +264,6 @@ export function MergingBody({ state }: { readonly state: MergingState }) {
       {modes === undefined ? null : (
         <ProjectDraftModes
           controls={{
-            away: false,
             blocked: false,
             choose: nothing,
             setAutomatic: nothing,

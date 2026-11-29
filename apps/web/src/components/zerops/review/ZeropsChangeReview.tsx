@@ -425,7 +425,6 @@ function AdmittedChangeReview({
     <ChangeReviewView
       {...props}
       commentable={!watching && offers?.comment === true}
-      commentUnavailable={!hqLive}
       comments={comments}
       commits={shownCommits}
       commitsFold={commitsFold}
@@ -464,22 +463,28 @@ function AdmittedChangeReview({
         return changes?.find(matches) ?? listed?.find(matches);
       }}
       onAskMate={
-        !watching && person?.mine === true && change.mateGone !== true
+        !watching &&
+        person?.mine === true &&
+        change.mateGone !== true &&
+        operations !== null &&
+        orgId != null
           ? (mateProjectId, prompt, subject) =>
-              askMate(mateProjectId, prompt, {
-                branch: change.branch,
-                repositoryUrl:
-                  hqAddress === undefined
-                    ? undefined
-                    : repoUrl(hqAddress, subject.appId, subject.repo),
-                about: {
-                  kind: "change",
-                  repo: subject.repo,
-                  number: subject.number,
-                  ...(look.head === null ? {} : { head: look.head }),
-                },
-                send: true,
-              })
+              operations.sendBaseRepair(orgId, () =>
+                askMate(mateProjectId, prompt, {
+                  branch: change.branch,
+                  repositoryUrl:
+                    hqAddress === undefined
+                      ? undefined
+                      : repoUrl(hqAddress, subject.appId, subject.repo),
+                  about: {
+                    kind: "change",
+                    repo: subject.repo,
+                    number: subject.number,
+                    ...(look.head === null ? {} : { head: look.head }),
+                  },
+                  send: true,
+                }),
+              )
           : undefined
       }
       onViewBase={(base, from) => {
@@ -521,7 +526,6 @@ function AdmittedChangeReview({
       onRetryCommits={commits.retry}
       onSelect={onSelect}
       operation={operation}
-      baseRepairsBlocked={!hqLive}
       pictures={pictures}
       previewLinks={previewLinks}
       previewVersions={previewVersions}
@@ -1058,7 +1062,6 @@ export interface ChangeReviewViewProps {
   readonly conversationFold?: ReviewFoldState | undefined;
   readonly comments?: ChangeDiscussion | undefined;
   readonly commentable?: boolean | undefined;
-  readonly commentUnavailable?: boolean | undefined;
   readonly pictures?: ChangePictureSource | undefined;
   readonly previewLinks?:
     | ReadonlyArray<{ readonly service: string; readonly url: string }>
@@ -1075,10 +1078,10 @@ export interface ChangeReviewViewProps {
   readonly onOlderVersions?: (() => void) | undefined;
   readonly onOpenRun?: (() => void) | undefined;
   readonly onOpenPage?: (() => void) | undefined;
+  /** Returns the refusal if the base repair cannot be handed to the Mate. */
   readonly onAskMate?:
-    | ((mateProjectId: string, prompt: string, link: ChangeLink) => void)
+    | ((mateProjectId: string, prompt: string, link: ChangeLink) => string | undefined)
     | undefined;
-  readonly baseRepairsBlocked?: boolean | undefined;
   readonly onViewBase?: ((link: ChangeLink, from: HTMLElement) => void) | undefined;
   readonly onPress?: ((action: WriteAction) => void) | undefined;
   readonly onSelect?: ((action: Extract<ReviewAction, { press: "review" }>) => void) | undefined;
@@ -1104,6 +1107,7 @@ export function ChangeReviewView({
   const now = props.now ?? clock;
   const [confirmation, setConfirmation] = useState<WriteAction | null>(null);
   const [initialConfirm, setInitialConfirm] = useState(props.confirmsDrop === true);
+  const [baseRefusal, setBaseRefusal] = useState<string>();
   const description = useReviewFold(true);
   const files = useReviewFold((props.openFiles?.length ?? 0) > 0);
   const checks = useReviewFold();
@@ -1135,6 +1139,11 @@ export function ChangeReviewView({
   }
 
   const { change } = detail;
+  const refused = baseRefusal ?? props.operation?.reason;
+  const pressWrite = (action: WriteAction) => {
+    setBaseRefusal(undefined);
+    props.onPress?.(action);
+  };
   const look = changeReviewLook(change, props.selectedVersion, props.onAskMate !== undefined);
   const titleOf = (number: number) => props.relatedChange?.(number)?.title;
   const notes = baseNoteLines(baseNote(change), titleOf, look.title);
@@ -1154,7 +1163,7 @@ export function ChangeReviewView({
     relatedChange: props.relatedChange,
     viewerId: props.viewerId,
     watching: props.watching,
-    writeRefused: props.operation?.reason !== undefined,
+    writeRefused: refused !== undefined,
   });
   const { acceptLabel, basePresses, firstAccept, writes } = copy;
   const moved = props.operation?.moved === true;
@@ -1179,7 +1188,6 @@ export function ChangeReviewView({
     ? undefined
     : `${readout.files.length}${readout.filesCut ? "+" : ""} ${readout.files.length === 1 ? "file" : "files"}`;
   const previewLinks = props.previewLinks ?? [];
-  const refused = props.operation?.reason;
   const writeDisabled = props.operation?.blocked === true;
   const selected = props.selectedVersion;
   const latest =
@@ -1287,7 +1295,7 @@ export function ChangeReviewView({
                 onClick={() => {
                   setConfirmation(null);
                   setInitialConfirm(false);
-                  props.onPress?.(drop);
+                  pressWrite(drop);
                 }}
               >
                 Drop it
@@ -1310,9 +1318,7 @@ export function ChangeReviewView({
               return (
                 <Button
                   disabled={
-                    viewing
-                      ? props.onViewBase === undefined
-                      : writeDisabled || props.baseRepairsBlocked
+                    viewing ? props.onViewBase === undefined : props.operation?.changing === true
                   }
                   key={press.kind}
                   variant={index === 0 ? "primary" : "secondary"}
@@ -1323,7 +1329,7 @@ export function ChangeReviewView({
                       title: `"${look.title}"`,
                       titleOf,
                       askMate: (mateProjectId, prompt, subject) =>
-                        props.onAskMate?.(mateProjectId, prompt, subject),
+                        setBaseRefusal(props.onAskMate?.(mateProjectId, prompt, subject)),
                       view: (base) => props.onViewBase?.(base, from),
                     });
                   }}
@@ -1341,7 +1347,7 @@ export function ChangeReviewView({
                     : action.press
                 }
                 onClick={() =>
-                  action.press === "drop" ? setConfirmation(action) : props.onPress?.(action)
+                  action.press === "drop" ? setConfirmation(action) : pressWrite(action)
                 }
                 variant={
                   action.press === firstAccept ||
@@ -1359,7 +1365,9 @@ export function ChangeReviewView({
               <ReviewFailed
                 what="HQ could not complete the request."
                 reason={refused}
-                onRetry={props.onRetry ?? props.onReadAgain}
+                onRetry={
+                  baseRefusal === undefined ? (props.onRetry ?? props.onReadAgain) : undefined
+                }
               />
             )}
           </>
@@ -1446,7 +1454,6 @@ export function ChangeReviewView({
             mateNameOf:
               props.mateNameOf ?? ((id) => (id === change.mateProjectId ? mateName : undefined)),
           }}
-          unavailable={props.commentUnavailable === true}
         />
       )}
       <ReviewSection title="Versions" count={String(look.versions.length)} fold={versions}>

@@ -33,7 +33,6 @@ export function ReviewConversation({
   frame,
   now,
   reader,
-  unavailable,
 }: {
   readonly change: Pick<HqChange, "authorUserId" | "mateProjectId">;
   readonly comments: ChangeDiscussion;
@@ -44,7 +43,6 @@ export function ReviewConversation({
   readonly frame: ReviewFrame;
   readonly now: number;
   readonly reader: ConversationReader;
-  readonly unavailable: boolean;
 }) {
   const { state } = comments;
   const { rows, field } = conversationRows(
@@ -75,7 +73,6 @@ export function ReviewConversation({
           draftKey={draftKey}
           key={draftKey}
           prompt={`Tell ${field.to.join(" and ")} what to change`}
-          unavailable={unavailable}
         />
       ) : null}
     </ReviewSection>
@@ -155,16 +152,14 @@ function SayBox({
   draftKey,
   comments,
   prompt,
-  unavailable,
 }: {
   readonly draftKey: string;
   readonly comments: ChangeDiscussion;
   readonly prompt: string;
-  readonly unavailable: boolean;
 }) {
   const [said, setSaid] = useState(() => drafts.get(draftKey) ?? "");
   const [trouble, setTrouble] = useState<string | null>(null);
-  const { say, saying, waiting, pending, landed } = comments;
+  const { say, saying, pending, landed } = comments;
   const empty = said.trim().length === 0;
 
   const write = (next: string) => {
@@ -181,7 +176,7 @@ function SayBox({
   }
   const comment = async () => {
     const body = said.trim();
-    if (body.length === 0 || saying || unavailable) return;
+    if (body.length === 0 || saying) return;
     const refusal = await say(body);
     setTrouble(refusal);
     if (refusal === null) write("");
@@ -209,27 +204,20 @@ function SayBox({
           size="line"
           value={pending?.body ?? said}
         />
-        {unavailable ? null : (
-          <Tooltip>
-            <TooltipTrigger
-              aria-disabled={saying || empty ? "true" : undefined}
-              onClick={() => void comment()}
-              render={<Button data-zerops-primary-action="Comment" size="sm" variant="ghost" />}
-            >
-              Comment
-            </TooltipTrigger>
-            <TooltipPopup>Comment for everyone on the change</TooltipPopup>
-          </Tooltip>
-        )}
+        <Tooltip>
+          <TooltipTrigger
+            aria-disabled={saying || empty ? "true" : undefined}
+            onClick={() => void comment()}
+            render={<Button data-zerops-primary-action="Comment" size="sm" variant="ghost" />}
+          >
+            Comment
+          </TooltipTrigger>
+          <TooltipPopup>Comment for everyone on the change</TooltipPopup>
+        </Tooltip>
       </ComposerFrame>
       {trouble === null ? null : (
         <Failure cause={trouble} className="mt-1.5" role="alert" size="line" />
       )}
-      {waiting ? (
-        <Text className="mt-1.5" render={<p />} role="status" variant="description">
-          Sends once HQ has read the conversation.
-        </Text>
-      ) : null}
       {pending?.reconnecting === true ? (
         <Text className="mt-1.5" render={<p />} role="status" variant="description">
           HQ is reconnecting. Your comment shows here once HQ has it.

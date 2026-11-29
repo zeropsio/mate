@@ -5,6 +5,8 @@ import { HqError, makeHqApi } from "../../zerops/hq/client.ts";
 import { liveZerops, ORG } from "../__fixtures__/account.ts";
 import { gitEnvironment } from "../__fixtures__/hqWire.ts";
 import { seedHqNavigation, type SeededHq } from "../__fixtures__/hqNavigation.ts";
+import { discussionId, hqDiscussionScope } from "../families/hqDiscussion.ts";
+import { HQ_AWAY_BUDGET_MS, hqAwayAnswer } from "../projections/hqLink.ts";
 import { operationProgress } from "../projections/operation.ts";
 import { mateProjectChangeOf } from "../projections/mateProjectChange.ts";
 import { recoveryOutcome } from "../projections/restartEvidence.ts";
@@ -51,11 +53,47 @@ type App = NonNullable<SeededHq["structure"]>["apps"][number];
 const shop: App = { id: "app-1", name: "Shop", projects: [], births: [], environments: [] };
 const lost = new HqError({ kind: "uncertain", code: "network", message: "HQ's answer was lost." });
 const expiry = "2099-01-01T00:00:00.000Z";
+const hqLostAt = 1_000;
+
+function beforeHqAnswers() {
+  const store = makeAccountStore(AtomRegistry.make());
+  const key = linkKeys.hq(ORG);
+  store.dispatch({ kind: "stream", key, now: 0, event: { kind: "demand", demanded: true } });
+  store.dispatch({ kind: "stream", key, now: 0, event: { kind: "handshake" } });
+  return store;
+}
+
+function afterHqLoss(kind: "restarting" | "unreachable") {
+  const store = account();
+  const key = linkKeys.hq(ORG);
+  store.dispatch({
+    kind: "stream",
+    key,
+    now: hqLostAt,
+    event: {
+      kind: "fault",
+      fault: {
+        outcome: "transient",
+        message: "reset",
+        ...(kind === "restarting" ? { plannedEnd: true } : {}),
+      },
+      jitter: 0,
+    },
+  });
+  store.dispatch({
+    kind: "stream",
+    key,
+    now: hqLostAt + HQ_AWAY_BUDGET_MS[kind] + 1,
+    event: { kind: "grace-over", since: hqLostAt },
+  });
+  return store;
+}
 
 function hqDoor(answer: NonNullable<Parameters<typeof makeHqApi>[0]["fetch"]>) {
   return makeHqApi({
     orgId: ORG,
     address: "https://hq.example",
+    now: () => 0,
     accessToken: async () => ({ token: "person-token", expiresAt: expiry }),
     openSocket: () => {
       throw new Error("No socket in this case");
@@ -733,6 +771,145 @@ it.effect(
             ? { stage: "done", outcome: "succeeded" }
             : { stage: "refused", reason: said },
         );
+      }
+    }),
+);
+
+// witness: packages/client-runtime/src/data/operations/changeComment.ts | if (discussion.kind !== "known" || intent.authorUserId === null) return null; → if (discussion.kind !== "known" || intent.authorUserId === null) return [];
+it.effect(
+  "OP132: A change comment posts once before HQ first answers and is refused without a post when HQ is away. A lost answer before the discussion was read cannot claim an earlier comment",
+  () =>
+    Effect.gen(function* () {
+      const link = { appId: shop.id, repo: "web", number: 7 };
+      const intent = {
+        kind: "change-comment",
+        orgId: ORG,
+        link,
+        body: "Ready for review",
+        authorUserId: "u1",
+      } as const;
+      const posts: unknown[] = [];
+      const api = hqDoor(async (url, init) => {
+        posts.push({
+          path: new URL(url).pathname,
+          method: init?.method,
+          body: JSON.parse(String(init?.body)),
+        });
+        throw lost;
+      });
+      const unreachable = afterHqLoss("unreachable");
+      const refused = operationsOf(unreachable, api);
+      const refusedId = yield* refused.submit(intent);
+      expect(progress(unreachable, refusedId)).toMatchObject({
+        stage: "refused",
+        reason: hqAwayAnswer({ kind: "unreachable", since: hqLostAt }),
+      });
+      yield* refused.retry(refusedId);
+      expect(posts).toEqual([]);
+
+      const first = beforeHqAnswers();
+      const sending = operationsOf(first, api);
+      const sentId = yield* sending.submit(intent);
+      first.dispatch({
+        kind: "delivery",
+        via: "hq-stream",
+        scopes: [{ scope: hqDiscussionScope(ORG, link), generation: 0 }],
+        reset: true,
+        rows: [
+          {
+            family: "hqDiscussion",
+            id: discussionId(link),
+            revision: { kind: "hq", incarnation: "first", revision: 1 },
+            value: {
+              comments: [
+                {
+                  id: "earlier-comment",
+                  authorUserId: intent.authorUserId,
+                  authorMateProjectId: null,
+                  body: intent.body,
+                  createdAt: "2026-10-06T10:00:00.000Z",
+                },
+              ],
+            },
+          },
+        ],
+        removals: [],
+      });
+      yield* sending.retry(sentId);
+      expect(progress(first, sentId)).toMatchObject({ stage: "uncertain" });
+      expect(posts).toEqual([
+        {
+          path: "/api/apps/app-1/changes/web/7/comments",
+          method: "POST",
+          body: { body: "Ready for review" },
+        },
+      ]);
+    }),
+);
+
+// witness: packages/client-runtime/src/data/operations/executors/hq.ts | const refusal = hqWriteRefusal(orgId); → const refusal = hqWriteRefusal("");
+it("OP133: A base repair reaches the Mate once before HQ first answers and is refused without a handoff when HQ is restarting", () => {
+  const requests: string[] = [];
+  const api = hqDoor(async (url) => {
+    requests.push(new URL(url).pathname);
+    return new Response(null, { status: 204 });
+  });
+  const ask = (store: AccountStore) =>
+    makeHqExecutor({ store, apiOf: () => api }).sendBaseRepair(ORG, () => {
+      requests.push("mate-1/web#7");
+    });
+  expect(ask(afterHqLoss("restarting"))).toBe(
+    hqAwayAnswer({ kind: "restarting", since: hqLostAt }),
+  );
+  expect(requests).toEqual([]);
+  expect(ask(beforeHqAnswers())).toBeUndefined();
+  expect(requests).toEqual(["mate-1/web#7"]);
+});
+
+// witness: packages/client-runtime/src/data/operations/executors/hq.ts | const refusal = hqWriteRefusal(intent.orgId); → const refusal = intent.kind === "set-draft-mode" ? undefined : hqWriteRefusal(intent.orgId);
+it.effect(
+  "OP134: Each draft settings choice sends one value before HQ first answers and is refused without a write when HQ is away",
+  () =>
+    Effect.gen(function* () {
+      const target = { orgId: ORG, appId: shop.id };
+      for (const [intent, path, body] of [
+        [
+          { kind: "set-draft-mode", ...target, mode: "step-by-step" },
+          "draft-mode",
+          { mode: "step-by-step" },
+        ],
+        [
+          { kind: "set-automatic-steps", ...target, value: "off" },
+          "automatic-steps",
+          { value: "off" },
+        ],
+        [
+          { kind: "set-new-work-start", ...target, value: "main" },
+          "new-work-start",
+          { value: "main" },
+        ],
+      ] as const) {
+        const puts: unknown[] = [];
+        const api = hqDoor(async (url, init) => {
+          puts.push({
+            path: new URL(url).pathname,
+            method: init?.method,
+            body: JSON.parse(String(init?.body)),
+          });
+          return Response.json({ code: "forbidden" }, { status: 403 });
+        });
+        const unreachable = afterHqLoss("unreachable");
+        const refused = operationsOf(unreachable, api);
+        const id = yield* refused.submit(intent);
+        expect(progress(unreachable, id)).toMatchObject({
+          stage: "refused",
+          reason: hqAwayAnswer({ kind: "unreachable", since: hqLostAt }),
+        });
+        yield* refused.retry(id);
+        expect(puts).toEqual([]);
+
+        yield* operationsOf(beforeHqAnswers(), api).submit(intent);
+        expect(puts).toEqual([{ path: `/api/apps/app-1/${path}`, method: "PUT", body }]);
       }
     }),
 );

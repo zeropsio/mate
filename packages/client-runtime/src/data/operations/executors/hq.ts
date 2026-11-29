@@ -129,6 +129,8 @@ export type HqWrites = Pick<
   FlowWrites;
 
 interface HqExecutor extends OperationExecutor {
+  /** Sends a base repair to the Mate once the press has passed the same gate as an HQ write. */
+  readonly sendBaseRepair: (orgId: string, askMate: () => void) => string | undefined;
   readonly submitGitCandidate: (
     operations: Operations,
     requestId: string,
@@ -147,6 +149,8 @@ interface HqExecutor extends OperationExecutor {
 }
 
 type Write = <A>(call: () => Promise<A>) => Effect.Effect<A, StreamFault | UncertainAcceptance>;
+
+const ACCOUNT_ENDED = "This Zerops sign-in has ended.";
 
 const receipt = (
   requestId: string,
@@ -410,6 +414,14 @@ export function makeHqExecutor(ports: {
   /** The account store: an acknowledged observe authorization fences status reads begun before. */
   readonly store?: AccountStore;
 }): HqExecutor {
+  const hqWriteRefusal = (orgId: string) => {
+    if (ports.store === undefined || ports.apiOf(orgId) === null) return undefined;
+    // A link that has not answered yet is no outage: the write is sent.
+    const message = hqAwayAnswer(hqLinkOf(readsOfState(ports.store.state()), orgId));
+    return message === null
+      ? undefined
+      : ({ outcome: "definitive-refusal", message, writeNotSent: true } as const);
+  };
   const candidates = new Map<string, { readonly intent: HqGitCandidateIntent; token: string }>();
   /** Each chat-link take's code by its request id, until its one send takes it out. */
   const chatLinkCodes = new Map<string, string>();
@@ -785,6 +797,13 @@ export function makeHqExecutor(ports: {
   };
 
   return {
+    sendBaseRepair: (orgId, askMate) => {
+      const refusal = hqWriteRefusal(orgId);
+      if (refusal !== undefined) return refusal.message;
+      if (ports.active?.() === false) return ACCOUNT_ENDED;
+      askMate();
+      return undefined;
+    },
     cancelGitCandidate,
     hasGitCandidate: (id) => candidates.has(id),
     submitChatLink: (operations, id, intent, code) => {
@@ -853,23 +872,15 @@ export function makeHqExecutor(ports: {
         (ports.active !== undefined && ports.hqProjectIdOf?.(intent.orgId) === intent.hqProjectId)),
     submit: (requestId, intent: OperationIntent) =>
       Effect.gen(function* () {
-        // HQ away since it last answered here: answered at once, nothing sent, the person tries
-        // again (`hqLink`). A link that has not answered yet is no outage: the write is sent.
-        const away =
-          "orgId" in intent && ports.store !== undefined && ports.apiOf(intent.orgId) !== null
-            ? hqAwayAnswer(hqLinkOf(readsOfState(ports.store.state()), intent.orgId))
-            : null;
-        if (away !== null)
-          return yield* Effect.fail<SubmissionFault>({
-            outcome: "definitive-refusal",
-            message: away,
-            writeNotSent: true,
-          });
+        if ("orgId" in intent) {
+          const refusal = hqWriteRefusal(intent.orgId);
+          if (refusal !== undefined) return yield* Effect.fail(refusal);
+        }
         if (isHqGitTargetIntent(intent)) return yield* gitWrite(requestId, intent);
         if (ports.active?.() === false)
           return yield* Effect.fail<StreamFault>({
             outcome: "definitive-refusal",
-            message: "This Zerops sign-in has ended.",
+            message: ACCOUNT_ENDED,
           });
         if (isChangePress(intent)) {
           const api = ports.apiOf(intent.orgId);
