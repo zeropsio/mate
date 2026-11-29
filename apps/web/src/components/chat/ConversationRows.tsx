@@ -64,6 +64,7 @@ import { waitedWords } from "./runCard.logic";
 import { Text } from "~/components/ui/text";
 import { Separator } from "~/components/ui/separator";
 import { CrewReport } from "../ask/CrewReport";
+import { FixAction } from "./FixAction";
 import { LineMark } from "./LineMark";
 
 /** Who the conversation is with: a Mate's colour, or the neutral one for a thread without a Mate. */
@@ -688,12 +689,24 @@ export function EventLine({
                 : ` in ${formatWorkDuration(Math.max(0, Date.parse(event.lastAt) - Date.parse(at)))}`
             }`;
       const { head, rest } = failureParts(event.words);
+      const refusal = event.changeRefusal;
       return (
         <NoteLine data-conversation-event="failed">
           <WrongWords>{head}</WrongWords>
-          {rest === "" ? null : ` ${rest}`}
+          {refusal === undefined ? (rest === "" ? null : ` ${rest}`) : ` · ${refusal.cause}`}
           {repeated === null ? null : ` · ${repeated}`}
           {event.next === undefined ? null : ` ${event.next}`}
+          {refusal === undefined ? null : (
+            <>
+              {" "}
+              <FixAction
+                inline
+                label={refusal.press}
+                mate={refusal.mate}
+                problem={refusal.problem}
+              />
+            </>
+          )}
         </NoteLine>
       );
     }

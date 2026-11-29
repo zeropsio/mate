@@ -11,6 +11,7 @@ import {
 } from "@t3tools/client-runtime/data";
 import { fixtureOrganization } from "@t3tools/client-runtime/data/fixtures";
 import type { RunningLine } from "@t3tools/client-runtime/zerops/activity/runningNow";
+import { AccountEpoch, ZeropsProjectId } from "@t3tools/client-runtime/zerops/data";
 import {
   createMemoryHistory,
   createRootRoute,
@@ -36,8 +37,10 @@ import { RunningNowFixture } from "~/zerops/activity/useRunningNow";
 import type { ZeropsMateDirectory } from "~/zerops/mateIdentities";
 import { OpenInMatePanelContext } from "~/zerops/openInMatePanel";
 import { ZeropsSessionContext } from "~/zerops/sessionContext";
+import { allCandidateListingAtom } from "~/zerops/useZeropsCandidates";
 import { zeropsMatesAtom } from "~/zerops/useZeropsMates";
 import type { ZeropsSessionValue } from "~/zerops/ZeropsSessionProvider";
+import { ZeropsDataContext, type ZeropsDataContextValue } from "~/zerops/zeropsDataContext";
 
 interface FlowState<Id extends string> {
   readonly id: Id;
@@ -85,6 +88,7 @@ export interface FlowEvidence {
   };
   readonly atomSeeds?: {
     readonly mates?: ZeropsMateDirectory;
+    readonly candidates?: Atom.Type<typeof allCandidateListingAtom>;
     readonly appChanges?: Atom.Type<typeof shownHqAppChangesAtom>;
   };
   readonly running?: Readonly<Record<string, ReadonlyArray<RunningLine>>>;
@@ -158,6 +162,9 @@ function withEvidence(evidence: FlowEvidence, view: ReactElement): ReactElement 
   const { atomSeeds, viewer, running } = evidence;
   const seeds = [
     ...(atomSeeds?.mates === undefined ? [] : [[zeropsMatesAtom, atomSeeds.mates] as const]),
+    ...(atomSeeds?.candidates === undefined
+      ? []
+      : [[allCandidateListingAtom, atomSeeds.candidates] as const]),
     ...(atomSeeds?.appChanges === undefined
       ? []
       : [[shownHqAppChangesAtom, atomSeeds.appChanges] as const]),
@@ -197,19 +204,32 @@ function withEvidence(evidence: FlowEvidence, view: ReactElement): ReactElement 
   }
   // Mount after setting the account so the first read keeps its seed over the account it depends on.
   for (const [atom] of seeds) registry.mount<unknown>(atom);
+  const { account: accountRef } = fixtureOrganization(evidence.account?.orgId ?? "design");
+  const data: ZeropsDataContextValue = {
+    scope: { account: accountRef, epoch: AccountEpoch.make(0) },
+    signals: { hidden: () => false, online: () => true, listen: holdNothing },
+    organizationRef: fixtureOrganization,
+    projectRef: (orgId, projectId) => ({
+      kind: "project",
+      organization: fixtureOrganization(orgId),
+      projectId: ZeropsProjectId.make(projectId),
+    }),
+  };
   return (
     <RegistryContext value={registry}>
       {/* The fixture supplies the viewer's facts. It has no session to change. */}
       <ZeropsSessionContext value={viewer as ZeropsSessionValue}>
-        <AccountDataContext value={account}>
-          <AccountOperationsContext value={operations}>
-            <OpenInMatePanelContext value={ignore}>
-              <RunningNowFixture value={running === undefined ? null : (id) => running[id] ?? []}>
-                {view}
-              </RunningNowFixture>
-            </OpenInMatePanelContext>
-          </AccountOperationsContext>
-        </AccountDataContext>
+        <ZeropsDataContext value={data}>
+          <AccountDataContext value={account}>
+            <AccountOperationsContext value={operations}>
+              <OpenInMatePanelContext value={ignore}>
+                <RunningNowFixture value={running === undefined ? null : (id) => running[id] ?? []}>
+                  {view}
+                </RunningNowFixture>
+              </OpenInMatePanelContext>
+            </AccountOperationsContext>
+          </AccountDataContext>
+        </ZeropsDataContext>
       </ZeropsSessionContext>
     </RegistryContext>
   );

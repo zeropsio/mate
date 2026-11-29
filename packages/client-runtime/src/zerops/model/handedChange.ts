@@ -5,7 +5,12 @@
 import { changeOfZcpAnswer } from "@t3tools/shared/hqChanges";
 
 import { readRecord, readString } from "../cards/decode.ts";
-import type { ZeropsCall, ZeropsOperationPullRequest, ZeropsTimelineEntry } from "./types.ts";
+import type {
+  ChangeRefusal,
+  ZeropsCall,
+  ZeropsOperationPullRequest,
+  ZeropsTimelineEntry,
+} from "./types.ts";
 
 /** zcp's tool whose actions open and describe a change. */
 const CHANGE_TOOL = "zerops_workflow";
@@ -20,19 +25,20 @@ interface ChangeCall {
   readonly resultText?: string | undefined;
 }
 
-function changeAnswerOfCall(call: Omit<ChangeCall, "completed">): Record<string, unknown> | null {
+function isHandoverCall(call: Pick<ChangeCall, "toolName" | "input">): boolean {
   const action = call.input?.action;
-  if (
-    call.toolName !== CHANGE_TOOL ||
-    typeof action !== "string" ||
-    !HANDOVER_ACTIONS.has(action) ||
-    call.resultText === undefined
-  )
-    return null;
+  return (
+    call.toolName === CHANGE_TOOL && typeof action === "string" && HANDOVER_ACTIONS.has(action)
+  );
+}
+
+function readChangeAnswer(resultText: string | undefined): Record<string, unknown> | null {
+  if (resultText === undefined) return null;
   try {
-    return readRecord(JSON.parse(call.resultText)) ?? null;
+    return readRecord(JSON.parse(resultText)) ?? null;
   } catch {
-    return null;
+    // A provider can return the failure as text instead of a zcp error document.
+    return { error: resultText };
   }
 }
 
@@ -42,21 +48,43 @@ function changeAnswerOfCall(call: Omit<ChangeCall, "completed">): Record<string,
  * normalized, as `ZeropsCall.toolName`.
  */
 export function handedChangeOfCall(call: ChangeCall): ZeropsOperationPullRequest | null {
-  if (!call.completed) return null;
-  const answer = changeAnswerOfCall(call);
+  if (!call.completed || !isHandoverCall(call)) return null;
+  const answer = readChangeAnswer(call.resultText);
   const change = answer === null ? null : changeOfZcpAnswer(answer);
   return change === null ? null : { repository: change.repo, number: change.number };
 }
 
 /**
- * Why HQ refused the change a `zerops_workflow` open-change or describe-change call asked for, in
- * HQ's own words (zcp's answer's `error`); none for a call that went through, any other call, or
- * an answer that names no reason.
+ * A failed handover's evidence for the fix request. Null when the call has no error to send,
+ * undefined when the call is not a failed handover.
  */
-export function refusedChangeOfCall(call: ChangeCall): string | null {
-  if (call.completed) return null;
-  const error = changeAnswerOfCall(call)?.error;
-  return typeof error === "string" && error.trim() !== "" ? error.trim() : null;
+export function refusedChangeOfCall(
+  call: Omit<ChangeCall, "completed"> & Pick<ZeropsCall, "status">,
+): ChangeRefusal | null | undefined {
+  if (call.status !== "failed" || !isHandoverCall(call)) return undefined;
+  const answer = readChangeAnswer(call.resultText);
+  const error = readString(answer?.error)?.trim();
+  if (!error) return null;
+  return {
+    class: readString(answer?.class),
+    apiCode: readString(answer?.apiCode),
+    error,
+    suggestion: readString(answer?.suggestion),
+  };
+}
+
+/** A failure class has one phrase for all of its HQ reason codes. */
+export function changeRefusalNotice(
+  { class: failureClass }: Pick<ChangeRefusal, "class" | "apiCode">,
+  mateName = "This Mate",
+) {
+  const cause =
+    failureClass === "refused"
+      ? `${mateName} couldn't hand the change over as it is.`
+      : failureClass === "unreachable"
+        ? `${mateName} couldn't reach HQ to hand the change over.`
+        : `${mateName} couldn't hand the change over.`;
+  return { title: "Didn't open the change", cause, press: `Ask ${mateName} to fix it` };
 }
 
 /** A retry names the same branch and service in the same turn. A service alone can move branches. */
@@ -80,7 +108,7 @@ export function latestDraftOpens(
     if (call.status !== "completed") continue;
     const request = draftOpenRequest(call);
     if (request === null) continue;
-    const answer = changeAnswerOfCall(call);
+    const answer = readChangeAnswer(call.resultText);
     if (answer?.branch === request.branch && changeOfZcpAnswer(answer) !== null) {
       opened.set(request.key, call);
     }

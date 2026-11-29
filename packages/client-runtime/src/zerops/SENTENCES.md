@@ -1,4 +1,4 @@
-next: ZV360
+next: ZV361
 
 - ZV1 — An agent's login is the viewer's only when the person on record as signing it in is the viewer; anybody else's sign-in makes it somebody else's
 - ZV2 — A login with no sign-in on record, or read by a viewer nobody can name, is nobody's to run and never said to be somebody else's
@@ -163,7 +163,7 @@ next: ZV360
 - ZV222 — A taken task one of its Mate's conversations carries is not stranded, and one none of them carries is; breaks: a task whose conversation opened still offers to open it again, or a Take whose conversation never opened offers no way to open it
 - ZV223 — A Take sends its brief into the Mate's main conversation where its server takes a brief into a conversation under way, and opens a new conversation for the task on an older server or for a Mate with no conversation yet; breaks: every Take strands on a Mate not yet updated, whose engine refuses a brief into its main conversation
 - ZV225 — A Take sends its task's brief into its Mate's main conversation itself, as a turn of that conversation's own model and modes that carries the task; breaks: a brief taken while the Mate works is steered into the turn under way, or never names its task there, so the task stands stranded on the Board
-- ZV226 — A change HQ refused to open or describe is said in HQ's own words, and a change that opened, or any other call, says none; breaks: a refused change open stands only inside the Mate's work while its reply never mentions it
+- ZV226 — Only a failed open-change or describe-change with an error has a refusal to show; breaks: a completed handover or a different tool call shows a change refusal
 - ZV227 — A Draft keeps its title and standing for every reader HQ answers, with View and no presses for a colleague; breaks: a colleague loses the Draft or can accept it
 - ZV228 — A colleague's Draft adds nothing to Waiting on you or the count behind the menu dot; breaks: the menu tells a colleague a Draft waits on them
 - ZV229 — Each standing takes its phrase key from HQ's reason and note, with the Draft first when HQ answers both sides so a ready Draft keeps its phrase
@@ -296,3 +296,4 @@ next: ZV360
 - ZV357 — Each delivered comment introduces one shared notice key across replays; breaks: a second comment is swallowed or every replay repeats the first.
 - ZV358 — Mate entry offers operators reading live work and writing, watchers reading and live work, and no offers when entry is refused or unknown
 - ZV359 — The strip's title counts only what asks the reader
+- ZV360 — A failed change handover explains its failure class and offers a fix draft to its Mate; breaks: the handover notice shows agent diagnostics or offers no fix

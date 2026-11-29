@@ -16,39 +16,42 @@ export function FixAction({
   problem,
   mate,
   inline = false,
+  label,
 }: {
   readonly problem: FixProblem;
   readonly mate: FixOrigin;
   /** In a line of words (a grey line of what went wrong): a link in it, not a press beside it. */
   readonly inline?: boolean;
+  readonly label?: string | undefined;
 }) {
   const session = useZeropsSessionOptional();
   if (session === null || mate === undefined) return null;
-  return <FixActionOffer inline={inline} mate={mate} problem={problem} />;
+  return <FixActionOffer inline={inline} label={label} mate={mate} problem={problem} />;
 }
 
 function FixActionOffer({
   problem,
   mate,
   inline,
+  label,
 }: {
   readonly problem: FixProblem;
   readonly mate: NonNullable<FixOrigin>;
   readonly inline: boolean;
+  readonly label: string | undefined;
 }) {
   const fixer = runFixMate(useFixMates(mate), mate.projectId);
   const askToFix = useAskMateToFix();
   if (fixer === undefined) return null;
+  const words = label ?? `Ask ${fixer.name} to fix it`;
   if (inline) {
     return (
-      <InlineButton onClick={() => askToFix(fixer.mateProjectId, problem)}>
-        Ask {fixer.name} to fix it
-      </InlineButton>
+      <InlineButton onClick={() => askToFix(fixer.mateProjectId, problem)}>{words}</InlineButton>
     );
   }
   return (
     <Button size="sm" variant="link" onClick={() => askToFix(fixer.mateProjectId, problem)}>
-      Ask {fixer.name} to fix it
+      {words}
     </Button>
   );
 }

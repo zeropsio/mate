@@ -26,8 +26,9 @@ export {
   type MateMessageSent,
 } from "./mateMessage.ts";
 export { deriveZeropsThreadModel } from "./deriveThreadModel.ts";
-export { changesLeftIn, handedChangeOfCall, refusedChangeOfCall } from "./handedChange.ts";
+export { changeRefusalNotice, changesLeftIn, handedChangeOfCall } from "./handedChange.ts";
 export type {
+  ChangeRefusal,
   ZeropsBrowserRead,
   ZeropsCall,
   ZeropsCallStatus,

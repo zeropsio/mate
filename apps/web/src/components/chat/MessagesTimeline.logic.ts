@@ -23,8 +23,10 @@ import {
 import type { ChangeLandedEvent, ReleaseEndedEvent } from "@t3tools/client-runtime/zerops";
 import { newestPages } from "@t3tools/client-runtime/zerops/publishedPage";
 import {
+  changeRefusalNotice,
   humanizeToolName,
   sentToName,
+  type ChangeRefusal,
   type ZeropsOperation,
   type ZeropsOperationPullRequest,
 } from "@t3tools/client-runtime/zerops/model";
@@ -59,6 +61,7 @@ import {
 } from "../../session-logic";
 import { type ChatMessage, type ProposedPlan } from "../../types";
 import type { ZeropsMateIdentity } from "../../zerops/mateIdentities";
+import type { FixProblem } from "../../zerops/fixRequest";
 import { isQuestionToolCall } from "~/zerops/runSteps/toolCalls";
 import type { ConversationSpeaker } from "./ConversationRows";
 import type { QueuedComposerMessage } from "../../queuedMessageStore";
@@ -472,6 +475,12 @@ export type ConversationEvent =
   | {
       readonly type: "failed";
       readonly words: string;
+      readonly changeRefusal?: {
+        readonly cause: string;
+        readonly press: string;
+        readonly mate: { readonly projectId: string; readonly groupId: undefined } | undefined;
+        readonly problem: FixProblem & { readonly error: string };
+      };
       /** What to do next, where the latest such failure says it. */
       readonly next?: string;
       /** The same failure, one after another: how many times, and when the last came. */
@@ -1894,21 +1903,39 @@ function isErrorEntry(entry: TimelineEntry): boolean {
   );
 }
 
-function changeRefusalRow(entry: TimelineEntry): MessagesTimelineRowBody | null {
-  const words =
-    entry.kind === "operation" && entry.operation.changeRefused !== undefined
-      ? `Didn't open the change: ${entry.operation.changeRefused}`
+function changeRefusalRow(
+  entry: TimelineEntry,
+  mate: Pick<ZeropsMateIdentity, "name" | "projectId"> | undefined,
+): MessagesTimelineRowBody | null {
+  const refusal: ChangeRefusal | null | undefined =
+    entry.kind === "operation"
+      ? entry.operation.changeRefused
       : entry.kind === "work" && entry.entry.sourceActivityKind === CHANGE_REFUSED_KIND
-        ? entry.entry.label
+        ? { error: entry.entry.label }
         : undefined;
-  return words === undefined
-    ? null
-    : {
-        kind: "event",
-        id: `refused:${entry.id}`,
-        createdAt: entry.createdAt,
-        event: { type: "failed", words },
-      };
+  if (refusal == null) return null;
+  const { title, cause, press } = changeRefusalNotice(refusal, mate?.name);
+  const projectId = mate?.projectId;
+  return {
+    kind: "event",
+    id: `refused:${entry.id}`,
+    createdAt: entry.createdAt,
+    event: {
+      type: "failed",
+      words: title,
+      changeRefusal: {
+        cause,
+        press,
+        mate: projectId === undefined ? undefined : { projectId, groupId: undefined },
+        problem: {
+          what: cause,
+          at: entry.createdAt,
+          error: refusal.error,
+          ask: refusal.suggestion ?? "Find out why, fix it, and try again.",
+        },
+      },
+    },
+  };
 }
 
 function isTaskActivityKind(kind: string | undefined): boolean {
@@ -2249,6 +2276,8 @@ function stretchRecord(input: {
     switch (entry.kind) {
       case "operation": {
         const op = entry.operation;
+        // The refusal row owns this answer. Its diagnostics go in the fix draft.
+        if (op.changeRefused !== undefined) break;
         const staleAt = staleOperationSince.get(op.key);
         if (op.kind === "browser") {
           // One an older batch left marked open joins where it went stale,
@@ -2912,9 +2941,11 @@ function foldContinuationRows(
  */
 function foldFailureRows(rows: MessagesTimelineRow[]): ReadonlySet<number> {
   const drops = new Set<number>();
-  const failures = rows.map((row) =>
-    row.kind === "event" && row.event.type === "failed" ? row.event.words : null,
-  );
+  const failures = rows.map((row) => {
+    if (row.kind !== "event" || row.event.type !== "failed") return null;
+    const { words, changeRefusal } = row.event;
+    return changeRefusal === undefined ? words : `${words}: ${changeRefusal.problem.error}`;
+  });
   for (const run of foldRepeatedFailures(failures)) {
     const first = rows[run.index]!;
     const last = rows[run.last]!;
@@ -2929,6 +2960,7 @@ function foldFailureRows(rows: MessagesTimelineRow[]): ReadonlySet<number> {
 }
 
 export function deriveMessagesTimelineRows(input: {
+  readonly mate?: Pick<ZeropsMateIdentity, "name" | "projectId"> | undefined;
   /**
    * A crewmate's conversation: an answer to its message to another Mate goes to its Mate's main
    * conversation (the crew is its only door), so it never waits on one here.
@@ -4090,7 +4122,7 @@ export function deriveMessagesTimelineRows(input: {
     }
     // Refusals about a change stand once under the answer, even if the Mate says nothing of them.
     for (const entry of turn.stretches.flatMap((stretch) => stretch.entries)) {
-      const refusal = changeRefusalRow(entry);
+      const refusal = changeRefusalRow(entry, input.mate);
       if (refusal !== null) rows.push(refusal);
     }
     // What it asked the person for follows its words: the person answers it there.
@@ -4207,7 +4239,7 @@ export function deriveMessagesTimelineRows(input: {
           entry.kind === "change-notice" ||
           entry.kind === "release-ended",
       );
-      const refusal = entry.kind === "work" ? changeRefusalRow(entry) : null;
+      const refusal = changeRefusalRow(entry, input.mate);
       if (refusal !== null) {
         rows.push(refusal);
       } else if (isUserMessageEntry(entry)) {
@@ -4259,7 +4291,7 @@ export function deriveMessagesTimelineRows(input: {
         });
       } else if (entry.kind === "work" && isErrorEntry(entry)) {
         rows.push({ kind: "error", id: entry.id, createdAt: entry.createdAt, entry: entry.entry });
-      } else if (entry.kind === "operation") {
+      } else if (entry.kind === "operation" && entry.operation.changeRefused === undefined) {
         // An operation no turn owns has no line to open: its card is all there is.
         rows.push({
           kind: "operation",

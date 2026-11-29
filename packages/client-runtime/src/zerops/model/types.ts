@@ -335,6 +335,14 @@ export type ZeropsReadResult =
       readonly rows: ReadonlyArray<ZeropsDiscoverRow>;
     };
 
+/** zcp's failure details for the Mate's fix request. */
+export interface ChangeRefusal {
+  readonly class?: string | undefined;
+  readonly apiCode?: string | undefined;
+  readonly error: string;
+  readonly suggestion?: string | undefined;
+}
+
 export interface ZeropsOperation {
   /** `op:<callId>` for every per-call kind; `bootstrap:<founderCallId>` for a session. Never re-keyed. */
   readonly key: string;
@@ -371,10 +379,10 @@ export interface ZeropsOperation {
   readonly statusWord: string;
   readonly closing?: string;
   /**
-   * `error` only: HQ refused the change the call asked for, in HQ's words (`refusedChangeOfCall`):
-   * the conversation says it outside the run's work until a later open settles it in this turn.
+   * A failed handover belongs outside the run's work. Null when it has no diagnostic or a later
+   * open settled it in this turn. Absent for other operations.
    */
-  readonly changeRefused?: string;
+  readonly changeRefused?: ChangeRefusal | null;
   readonly steps: ReadonlyArray<ZeropsOperationStep>;
   readonly links: ReadonlyArray<ZeropsOperationLink>;
   /** The operation's calls, anchor first: one per per-call kind, a bootstrap session's members and joined imports. */

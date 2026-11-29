@@ -156,23 +156,20 @@ function determineKind(call: ZeropsCall): ZeropsOperationKind {
   return "error";
 }
 
-/** A refused change that still needs its own notice after the turn's opens. */
+/** A failed handover still needs its notice until an open settles it in this turn. */
 function changeRefusedOf(
   kind: ZeropsOperationKind,
   call: ZeropsCall,
   draftOpens: ReadonlyMap<string, ZeropsCall>,
-): { readonly changeRefused?: string } {
+): Pick<ZeropsOperation, "changeRefused"> {
   if (kind !== "error") return {};
+  const refused = refusedChangeOfCall(call);
+  if (refused === undefined) return {};
   const request = draftOpenRequest(call);
   const opened = request === null ? undefined : draftOpens.get(request.key);
-  if (opened !== undefined && compareAnchors(anchorOf(call), anchorOf(opened)) < 0) return {};
-  const refused = refusedChangeOfCall({
-    toolName: call.toolName,
-    input: call.input,
-    completed: call.status === "completed",
-    resultText: call.resultText,
-  });
-  return refused === null ? {} : { changeRefused: refused };
+  if (opened !== undefined && compareAnchors(anchorOf(call), anchorOf(opened)) < 0)
+    return { changeRefused: null };
+  return { changeRefused: refused };
 }
 
 function anchorOf(call: ZeropsCall): { anchorAt: string; anchorActivityId: string } {

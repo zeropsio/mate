@@ -419,11 +419,16 @@ export const MessagesTimeline = memo(function MessagesTimeline({
   // only) is empty while it holds nothing but seams.
   const crew = use(CrewTimelineContext);
   const inCrewmate = crew !== null;
+  const whoLivesHere = useZeropsMate(activeThreadEnvironmentId);
+  const mate = whoLivesHere.kind === "mate" ? whoLivesHere.mate : undefined;
+  const mateName = mate?.name;
+  const mateProjectId = mate?.projectId;
   const rawRows = useMemo(
     () =>
       deriveMessagesTimelineRows({
         cache: rowsCache,
         crewmate: inCrewmate,
+        mate: mateName === undefined ? undefined : { name: mateName, projectId: mateProjectId },
         ...(runCards === null ? {} : { runCards }),
         limit,
         away: away ?? null,
@@ -453,6 +458,8 @@ export const MessagesTimeline = memo(function MessagesTimeline({
       }),
     [
       inCrewmate,
+      mateName,
+      mateProjectId,
       cardPaging,
       liveLines,
       originAsks,
@@ -738,8 +745,6 @@ export const MessagesTimeline = memo(function MessagesTimeline({
 
   // The Mate once the directory names it, a neutral speaker before; a crewmate's conversation is
   // the crewmate's: its name and its face speak on every line — the work line too (ARCHITECTURE §6).
-  const whoLivesHere = useZeropsMate(activeThreadEnvironmentId);
-  const mate = whoLivesHere.kind === "mate" ? whoLivesHere.mate : undefined;
   const crewmate = crew?.crewmate ?? null;
   const nobody = whoLivesHere.kind === "nobody";
   // The person's other Mates their messages name with `@`: one matcher for the list, none in a
