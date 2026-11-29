@@ -1,9 +1,12 @@
-import type {
-  HqAcceptedChangeStanding,
-  HqChangeStanding,
-  HqDraftStanding,
-  HqPreview,
+import { mateTaskSourceLabel, type MateTaskSource } from "@t3tools/contracts";
+import {
+  HqChange,
+  type HqAcceptedChangeStanding,
+  type HqChangeStanding,
+  type HqDraftStanding,
+  type HqPreview,
 } from "@t3tools/shared/hqChanges";
+import * as Schema from "effect/Schema";
 import { expect, expectTypeOf, it } from "vite-plus/test";
 import { changeLineTone } from "./mateNextStep.ts";
 import {
@@ -12,6 +15,7 @@ import {
   cutoverPreviewBuild,
   readyNoteColleagueLiterals,
   standingLiterals as baseLiterals,
+  taskStandingLiterals as T,
   unknownReadyNoteLiteral,
 } from "./standingLiterals.ts";
 import { changeNumberLabel, standingRow } from "./standingTable.ts";
@@ -344,4 +348,149 @@ it("ZV331: Accepting an already-built Draft uses HQ's check-only phrase and keep
     presses: ["stop", "drop"],
     draft: true,
   });
+});
+
+const decodeChange = Schema.decodeUnknownSync(HqChange);
+
+function expectSourceNamed(source: MateTaskSource) {
+  const label = mateTaskSourceLabel(source);
+  const row = standingRow({ ...T.mergeableMerger, task: { ...T.mergeableMerger.task, source } });
+  expect(row?.taskWords).toBe(`task from ${label}`);
+}
+
+// witness: packages/client-runtime/src/zerops/standingTable.ts | const tone = kind === undefined || withoutTone.has(kind) ? "none" : asks ? "asks" : "quiet"; → const tone = kind === undefined || withoutTone.has(kind) ? "none" : asks && !(kind === "mergeable" && task) ? "asks" : "quiet";
+it("ZV336: HQ asks the merger to review an automated Mate's accepted task; breaks: the accepted task disappears from the merger's waiting list.", () => {
+  expect(standingRow(T.mergeableMerger)).toMatchObject({
+    phraseKey: "mergeable",
+    noteKey: "accepted-by-rule",
+    tone: "asks",
+    presses: ["review", "merge", "drop"],
+  });
+});
+
+// witness: packages/client-runtime/src/zerops/standingTable.ts | const tone = kind === undefined || withoutTone.has(kind) ? "none" : asks ? "asks" : "quiet"; → const tone = kind === undefined || withoutTone.has(kind) ? "none" : asks || (kind === "mergeable" && task) ? "asks" : "quiet";
+it("ZV337: An automated Mate's accepted task stays quiet when HQ does not ask the reader; breaks: every teammate gets a merger's waiting row.", () => {
+  expect(standingRow(T.mergeableReader)).toMatchObject({ tone: "quiet", presses: ["review"] });
+});
+
+// witness: packages/client-runtime/src/zerops/standingTable.ts | presses: may, → presses: kind === "rule-stopped" && task ? may.filter((press) => press !== "try-again") : may,
+it("ZV338: A rule-stopped automated draft keeps HQ's Try again before Accept and Drop; breaks: the merger loses the recovery press.", () => {
+  expect(standingRow(T.ruleStopped)).toMatchObject({
+    phraseKey: "rule-stopped",
+    tone: "asks",
+    presses: ["try-again", "accept", "drop"],
+  });
+});
+
+// witness: packages/client-runtime/src/zerops/standingTable.ts | presses: may, → presses: kind === "ready" && task ? may.filter((press) => press !== "accept") : may,
+it("ZV339: An automated Mate's first draft or one with automation Off waits with HQ's Accept and Drop; breaks: a merger cannot accept the draft when the rule cannot.", () => {
+  expect(standingRow(T.firstVersion)).toMatchObject({
+    phraseKey: "ready-first-version",
+    tone: "asks",
+    presses: ["accept", "drop"],
+  });
+  expect(standingRow(T.automaticOff)).toMatchObject({
+    phraseKey: "ready",
+    tone: "asks",
+    presses: ["accept", "drop"],
+  });
+});
+
+// witness: packages/client-runtime/src/zerops/standingTable.ts | `GitHub issue #${source.number}` → `GitHub issue ${source.repo}`
+it("ZV340: An accepted GitHub task names its issue number on the rule line; breaks: a merger cannot identify the issue the change answers.", () => {
+  const { source } = T.mergeableMerger.task;
+  expect(standingRow(T.mergeableMerger)?.taskWords).toBe(
+    `task from GitHub issue #${source.number}`,
+  );
+});
+
+// witness: packages/client-runtime/src/zerops/standingTable.ts | if (source.kind === "unknown") return undefined; → if (source.kind === "unknown" || source.kind === "slack-thread") return undefined;
+it("ZV341: A Slack task's rule line identifies the thread's channel; breaks: a merger cannot identify where the task came from.", () => {
+  expectSourceNamed({
+    kind: "slack-thread",
+    title: "Improve contrast",
+    workspace: "Studio",
+    channel: "bugs",
+    url: "https://example.org/slack",
+    author: null,
+  });
+});
+
+// witness: packages/client-runtime/src/zerops/standingTable.ts | if (source.kind === "unknown") return undefined; → if (source.kind === "unknown" || source.kind === "discord-thread") return undefined;
+it("ZV342: A Discord task's rule line identifies the thread's channel; breaks: a merger cannot identify where the task came from.", () => {
+  expectSourceNamed({
+    kind: "discord-thread",
+    title: "Improve contrast",
+    server: "Studio",
+    channel: "review",
+    url: "https://example.org/discord",
+    author: null,
+  });
+});
+
+// witness: packages/client-runtime/src/zerops/standingTable.ts | if (source.kind === "unknown") return undefined; → if (source.kind === "unknown" || source.kind === "webhook") return undefined;
+it("ZV343: A webhook task's rule line identifies the configured name; breaks: a merger cannot identify where the task came from.", () => {
+  expectSourceNamed({
+    kind: "webhook",
+    title: "Improve contrast",
+    name: "Sentry",
+    url: null,
+    author: null,
+  });
+});
+
+// witness: packages/client-runtime/src/zerops/standingTable.ts | if (source.kind === "unknown") return undefined; → if (source.kind === "unknown" || source.kind === "schedule") return undefined;
+it("ZV344: A schedule task's rule line identifies the configured name; breaks: a merger cannot identify where the task came from.", () => {
+  expectSourceNamed({
+    kind: "schedule",
+    title: "Improve contrast",
+    name: "Weekly audit",
+  });
+});
+
+// witness: packages/client-runtime/src/zerops/standingTable.ts | if (source.kind === "unknown") return undefined; → if (source.kind === "unknown" || source.kind === "conversation") return undefined;
+it("ZV345: A conversation task's rule line identifies its source kind; breaks: a merger cannot identify where the task came from.", () => {
+  expectSourceNamed({
+    kind: "conversation",
+    title: "Improve contrast",
+    putBy: "sam",
+    mateProjectId: "wren",
+    conversationId: "thread-1",
+  });
+});
+
+// witness: packages/client-runtime/src/zerops/standingTable.ts | if (source.kind === "unknown") return undefined; → if (source.kind === "unknown" || source.kind === "board") return undefined;
+it("ZV346: A Board task's rule line identifies its source kind; breaks: a merger cannot identify where the task came from.", () => {
+  expectSourceNamed({
+    kind: "board",
+    title: "Improve contrast",
+    putBy: "sam",
+  });
+});
+
+// witness: packages/client-runtime/src/zerops/standingTable.ts | if (source.kind === "unknown") return undefined; → if (source.kind === "unknown") return source.kind;
+it("ZV347: An unfamiliar task source keeps the normal ready-to-merge row without source wording; breaks: a new source kind leaves the merger without a row.", () => {
+  const unknown = {
+    ...T.mergeableMerger,
+    task: { ...T.mergeableMerger.task, source: { kind: "other" } },
+  };
+  const row = standingRow(decodeChange(unknown));
+  expect(row).toMatchObject({
+    phraseKey: "mergeable",
+    tone: "asks",
+    presses: ["review", "merge", "drop"],
+  });
+  expect(row?.taskWords).toBeUndefined();
+});
+
+// witness: packages/client-runtime/src/zerops/standingTable.ts | const note = itemNote(item); → const note = kind === "mergeable" && task ? "accepted-by-rule" : itemNote(item);
+it("ZV348: A person who takes a task keeps their ordinary change standing and an older HQ answer needs no task source; breaks: the task link falsely credits the rule.", () => {
+  const taken = standingRow(T.taken);
+  expect(taken).toMatchObject({ phraseKey: "mergeable", tone: "asks", presses: T.taken.may });
+  expect(taken?.noteKey).toBeUndefined();
+  expect(standingRow(T.withoutTask)).toMatchObject({
+    phraseKey: "mergeable",
+    noteKey: "accepted-by-rule",
+  });
+  expect(standingRow(T.withoutTask)?.taskWords).toBeUndefined();
 });
