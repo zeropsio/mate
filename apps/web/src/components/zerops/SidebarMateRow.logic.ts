@@ -386,8 +386,14 @@ export function mateRowView(
     const text = answerAwaitedWords(activity);
     return text === undefined ? undefined : { kind: "words", text, tone };
   };
-  const age: MateRowSlot = ask === undefined ? { kind: "none" } : { kind: "age" };
   const state = mateRowState(activity, face);
+  const runSince = activity.runSince;
+  const clock: MateRowSlot =
+    runSince === undefined ? { kind: "none" } : { kind: "clock", since: runSince };
+  const age: MateRowSlot =
+    ask === undefined || (state === "working" && clock.kind === "none")
+      ? { kind: "none" }
+      : { kind: "age" };
   const unseen = activity.unread && (state === "unread" || state === "failed");
   const view = (reply: MateRowReply, slot: MateRowSlot = age) => ({
     state,
@@ -430,7 +436,7 @@ export function mateRowView(
   if (activity.standUp === true || ask === MATE_STAND_UP_MESSAGE) {
     if (state === "working") {
       return {
-        ...view(SETTING_UP_DEVELOPMENT, { kind: "clock", since: activity.runSince ?? activity.at }),
+        ...view(SETTING_UP_DEVELOPMENT, clock),
         ask: undefined,
         reply: SETTING_UP_DEVELOPMENT,
       };
@@ -466,7 +472,7 @@ export function mateRowView(
         activity.liveStep === undefined
           ? { kind: "pending" }
           : { kind: "live", words: activity.liveStep.words },
-        { kind: "clock", since: activity.runSince ?? activity.at },
+        clock,
       );
     case "needs":
       return view(
@@ -1138,12 +1144,13 @@ function lastTaskLine(last: MateLastTask): string {
  * its last word's time.
  */
 export function mateRowTime(input: {
-  readonly slot: MateRowSlot;
+  readonly view: Pick<MateRowView, "state" | "slot">;
   readonly at: string | undefined;
   readonly automated: MateAutomationLine | undefined;
 }): { readonly slot: MateRowSlot; readonly at: string | undefined } {
-  const { slot, at, automated } = input;
-  if (automated?.task !== null || slot.kind === "clock" || slot.kind === "paused")
+  const { view, at, automated } = input;
+  const { state, slot } = view;
+  if (automated?.task !== null || state === "working" || slot.kind === "paused")
     return { slot, at };
   if (automated.last === undefined) return { slot: { kind: "none" }, at: undefined };
   if (automated.last.endedAt === undefined) return { slot, at };

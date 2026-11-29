@@ -136,10 +136,12 @@ export interface ZeropsAgentActivity {
    */
   readonly at: string;
   /**
-   * When the run it is on started, as its clock counts (`runClockSince`): held from the first
-   * reading of the run, so the clock only moves forward. Absent while no run is on.
+   * The first reported start of the current run, held in the Mate's activity (`runClockOf`).
+   * Absent until its start is known and after the run ends.
    */
   readonly runSince?: string;
+  /** The run whose start is held, shared by the engine row and the shell's turn. */
+  readonly clockRunId?: string;
   /** Its date records conversation work, rather than an untouched chat's update. */
   readonly hasWork?: true | undefined;
   /**
@@ -240,12 +242,6 @@ export interface ZeropsAgentActivity {
    * (`ConversationRow.subjectTask`): nobody typed it, so nobody is named as asking it.
    */
   readonly askedByTask?: true;
-  /**
-   * When the person last wrote into it: the time their own browser stamped
-   * on the message, so a browser holding what it sent (`sentAsk.ts`) knows
-   * the echo by its own clock.
-   */
-  readonly askedAt?: string;
   /**
    * Not a word of now (`restingActivity`): HQ's last word of a Mate it holds no live link of, or a
    * reading whose socket does not stand — its words and its time, at rest, with nothing only true
@@ -511,7 +507,6 @@ export function threadAgentActivity(
     // Whose words its ask is, where its preview says they are not the person's.
     ...(thread.latestUserMessagePreview?.from === "task" ? { askedByTask: true as const } : {}),
     ...(thread.latestUserMessagePreview?.from === "mate" ? { askedByMate: true as const } : {}),
-    ...(thread.latestUserMessageAt === null ? {} : { askedAt: thread.latestUserMessageAt }),
     ...agentActivityLiveStep(thread, resolved.kind),
     ...(agentActivityWaitsOnHelpers(thread, resolved.kind)
       ? {
@@ -606,6 +601,8 @@ export function restingActivity(activity: ZeropsAgentActivity): ZeropsAgentActiv
     waitsOnHelpers: _helpers,
     backgroundWork: _work,
     errorLine: _error,
+    runSince: _runSince,
+    clockRunId: _clockRunId,
     ...words
   } = activity;
   return {

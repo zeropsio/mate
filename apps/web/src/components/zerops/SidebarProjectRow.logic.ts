@@ -116,10 +116,9 @@ function timeOf(at: string | undefined): number {
 }
 
 /**
- * Who leads a group, in `readings`' order (the group's own): the oldest ask the viewer can answer;
- * else the Mate whose run started last — not whose step came last, so two Mates at work never
- * trade places on every step; else the newest words — an automated Mate waiting for a task has
- * none to tell, so it leads only where no other Mate has words; else the first.
+ * The oldest ask the viewer can answer leads. Then prefer the latest known run start, or the
+ * first working Mate in the group's order if no start is known. At rest, prefer the newest words.
+ * An automated Mate waiting for a task leads only where no other Mate has words.
  */
 export function groupLead(readings: ReadonlyArray<LeadReading>): GroupLead {
   const asks = readings
@@ -139,6 +138,7 @@ export function groupLead(readings: ReadonlyArray<LeadReading>): GroupLead {
   const working = newest((reading) => (reading.working ? timeOf(reading.runSince) : -Infinity));
   const lead =
     working ??
+    readings.find((reading) => reading.working) ??
     newest((reading) => (reading.waitsForTask === true ? -Infinity : timeOf(reading.at))) ??
     newest((reading) => timeOf(reading.at)) ??
     readings[0];

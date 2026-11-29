@@ -167,7 +167,7 @@ export const mateActivityAtom = Atom.family((projectId: string) => {
     );
     // The conversation open and visible, when it is one of this Mate's: seen as it lands.
     const onScreen = get(threadOnScreenAtom);
-    // Its last reading: what its run's clock holds on to (`runClockSince`).
+    // Its last reading: what its run's clock holds on to (`runClockOf`).
     const before = Option.getOrUndefined(get.self<ZeropsAgentActivity | undefined>());
     const activity = matesActivityOf(
       {

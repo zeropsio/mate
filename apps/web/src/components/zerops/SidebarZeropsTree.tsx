@@ -3761,7 +3761,7 @@ function useMateRowState<T extends RosterCandidate>({
     automated,
   });
   // Its time slot: a free automated Mate's, when its last task ended (`mateRowTime`).
-  const time = mateRowTime({ slot: view.slot, at: activity?.at, automated });
+  const time = mateRowTime({ view, at: activity?.at, automated });
   const heldLines = mateRowHeldLines({ second, read: answered });
   // A new ask rises into the row's second line as the person sets it; the
   // ask this browser remembered gives way to the one read without a rise.

@@ -498,6 +498,7 @@ const ACTIVITY = new Map<string, ZeropsAgentActivity>([
         face: "working",
         kind: "working",
       }),
+      runSince: hoursAgo(0.05),
       liveStep: { words: "Run the checkout tests" },
     },
   ],
@@ -548,6 +549,7 @@ const ACTIVITY = new Map<string, ZeropsAgentActivity>([
         face: "working",
         kind: "working",
       }),
+      runSince: hoursAgo(0.053),
       liveStep: { words: "Bundle the search box" },
     },
   ],
@@ -691,12 +693,11 @@ const ACTIVITY = new Map<string, ZeropsAgentActivity>([
   [
     "notes-nora",
     {
-      // On a task taken from the Board, its brief running: the task by its title, nobody's name
-      // before it — nobody typed the brief.
+      // A Board task reads as working before its run's start arrives. Its previous result is old.
       ...activity({
         id: "notes-nora",
         subject: "Say how many notes there are",
-        hours: 0.01,
+        hours: 8 * 24,
         face: "working",
         kind: "working",
       }),

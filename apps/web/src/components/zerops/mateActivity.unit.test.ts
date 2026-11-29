@@ -1,0 +1,167 @@
+import {
+  ConversationId,
+  EnvironmentId,
+  RunId,
+  ThreadId,
+  TurnId,
+  type ConversationRow,
+  type MateAttention,
+} from "@t3tools/contracts";
+import type { MateLiveView } from "@t3tools/shared/hqMates";
+import { expect, it } from "vite-plus/test";
+import { matesActivityOf } from "../../zerops/mateActivity.ts";
+
+const PROJECT = "p-mate";
+const ENVIRONMENT = EnvironmentId.make("env-mate");
+const THREAD = ThreadId.make("main");
+const OLD = "2026-11-21T15:24:00.000Z";
+const START = "2026-11-29T15:40:09.000Z";
+const NOW = Date.parse("2026-11-29T15:40:15.000Z");
+const RUN = RunId.make("run-current");
+const SUBJECT = "Change the greeting";
+
+const idleRow: ConversationRow = {
+  conversationId: ConversationId.make(THREAD),
+  agent: null,
+  revision: { environmentId: ENVIRONMENT, epoch: 1, seq: 1 },
+  state: { kind: "idle" },
+  activeRunId: null,
+  latestRun: {
+    id: RunId.make("run-previous"),
+    end: { kind: "completed" },
+    endedAt: Date.parse(OLD),
+  },
+  subject: "Add a status page",
+  snippet: null,
+  at: Date.parse(OLD),
+  askedAt: null,
+};
+
+const workingRow: ConversationRow = {
+  ...idleRow,
+  state: { kind: "working", since: Date.parse(START), waitsOnHelpers: false },
+  activeRunId: RUN,
+  latestRun: { id: RUN, end: null, endedAt: null },
+  subject: SUBJECT,
+  at: NOW,
+};
+
+const turn = {
+  turnId: TurnId.make(RUN),
+  state: "running",
+  requestedAt: START,
+  startedAt: null,
+  completedAt: null,
+} as const;
+
+const main: NonNullable<MateLiveView["main"]> = {
+  id: THREAD,
+  title: "Greeting",
+  interactionMode: "default",
+  hasPendingApprovals: false,
+  hasPendingUserInput: false,
+  hasActionableProposedPlan: false,
+  backgroundLiveness: null,
+  session: null,
+  latestTurn: turn,
+  latestUserMessageAt: START,
+  updatedAt: START,
+  latestUserMessagePreview: { text: SUBJECT },
+  latestMessagePreview: null,
+  planProgress: null,
+  pendingQuestion: null,
+  usagePause: null,
+  liveStep: null,
+};
+
+function report(
+  working: number,
+  overview: Pick<MateLiveView, "conversations" | "main">,
+  previous?: Parameters<typeof matesActivityOf>[1],
+  questions: MateAttention["questions"] = [],
+) {
+  return matesActivityOf(
+    {
+      projectIds: [PROJECT],
+      attention: {
+        [PROJECT]: {
+          live: true,
+          unseen: 0,
+          attention: {
+            source: { environmentId: ENVIRONMENT, epoch: 1, incarnation: "mate", revision: 1 },
+            mainThreadId: THREAD,
+            lastThreadId: THREAD,
+            working,
+            waiting: questions.length,
+            results: [],
+            questions,
+            truncated: false,
+          },
+        },
+      },
+      overviews: new Map([
+        [PROJECT, { presence: { online: true, since: START, overview: "live" }, ...overview }],
+      ]),
+      threads: [],
+      sockets: new Map(),
+      standing: new Set(),
+      lastVisitedAtById: {},
+    },
+    previous,
+    NOW,
+  );
+}
+
+// witness: apps/web/src/zerops/mateActivity.ts | if (runId == null) return {}; → if (runId == null) return { runSince: activity.at };
+it("MN219: Working attention with an old result or a queued run has no clock until the displayed conversation reports its run start", () => {
+  const previous = report(0, { conversations: [idleRow] });
+  expect(previous.get(PROJECT)).toMatchObject({ kind: "idle", at: OLD });
+
+  const newWords = { ...idleRow, subject: SUBJECT, at: Date.parse(START) };
+  const attentionFirst = report(1, { conversations: [newWords] }, previous);
+  expect(attentionFirst.get(PROJECT)).toMatchObject({ kind: "working", at: OLD, task: SUBJECT });
+  expect(attentionFirst.get(PROJECT)?.runSince).toBeUndefined();
+  expect(report(1, { main }).get(PROJECT)?.runSince).toBeUndefined();
+
+  const queued: ConversationRow = {
+    ...workingRow,
+    state: { kind: "queued", since: Date.parse(START) - 1_000 },
+  };
+  const inQueue = report(1, { conversations: [queued] }, attentionFirst);
+  expect(inQueue.get(PROJECT)?.runSince).toBeUndefined();
+  expect(report(1, { conversations: [workingRow] }, inQueue).get(PROJECT)?.runSince).toBe(START);
+});
+
+// witness: apps/web/src/zerops/mateActivity.ts | return { runSince: previous.runSince, clockRunId: runId }; → return { runSince: activity.at, clockRunId: runId };
+it("MN220: Later readings of the same run keep its first reported start and a different run uses its own start", () => {
+  const running = report(1, { conversations: [workingRow] });
+  const newer = "2026-11-29T15:41:00.000Z";
+  const revised: ConversationRow = {
+    ...workingRow,
+    state: { kind: "working", since: Date.parse(newer), waitsOnHelpers: false },
+  };
+  const continuing = report(1, { conversations: [revised] }, running);
+  expect(continuing.get(PROJECT)?.runSince).toBe(START);
+
+  const waiting: ConversationRow = {
+    ...revised,
+    state: { kind: "waiting", on: "approval", words: null },
+  };
+  const awaitingApproval = report(0, { conversations: [waiting] }, continuing, [
+    { threadId: THREAD, turnId: TurnId.make(RUN), kind: "approval" },
+  ]);
+  const next = report(1, { conversations: [revised] }, awaitingApproval);
+  expect(next.get(PROJECT)?.runSince).toBe(START);
+
+  const newRun = RunId.make("run-next");
+  const replacement: ConversationRow = {
+    ...revised,
+    activeRunId: newRun,
+    latestRun: { id: newRun, end: null, endedAt: null },
+  };
+  expect(report(1, { conversations: [replacement] }, next).get(PROJECT)?.runSince).toBe(newer);
+
+  const mainTurn = { ...main, latestTurn: { ...turn, startedAt: newer } };
+  expect(report(1, { main: mainTurn }, continuing).get(PROJECT)?.runSince).toBe(START);
+  expect(report(1, { main: mainTurn }).get(PROJECT)?.runSince).toBe(newer);
+});

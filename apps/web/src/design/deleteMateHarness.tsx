@@ -445,6 +445,7 @@ const ACTIVITY = new Map<string, ZeropsAgentActivity>([
       kind: "working",
       face: "working",
       at: minutesAgo(3),
+      runSince: minutesAgo(3),
       liveStep: { words: "Running the tests" },
     }),
   ],

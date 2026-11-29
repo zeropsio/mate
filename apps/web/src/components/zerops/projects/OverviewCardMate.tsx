@@ -332,7 +332,7 @@ export function OverviewCardMate({
     automated,
   });
   // Its time: a free automated Mate's, when its last task ended (`mateRowTime`).
-  const time = mateRowTime({ slot: view.slot, at: activity?.at, automated });
+  const time = mateRowTime({ view, at: activity?.at, automated });
   // What its crew needs of the viewer takes its line as it takes its menu row's, in the same ink
   // (`crewMayTakeLine`): where the Mate asks the viewer nothing itself and says nothing more urgent.
   const crewMates = useMemo(() => [{ projectId, mine, read: undefined }], [projectId, mine]);

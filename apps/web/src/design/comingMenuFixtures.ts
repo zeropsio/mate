@@ -138,7 +138,7 @@ const ADA_WORDS = words("acme-ada", {
   subject: "Add search to the docs",
   task: "Add search to the docs",
   awaitingWords: true,
-  at: minutesAgo(3),
+  at: minutesAgo(8 * 24 * 60),
   liveStep: { words: "Build the search index" },
 });
 const QUINN_AT_WORK = words("acme-quinn", {
@@ -148,6 +148,7 @@ const QUINN_AT_WORK = words("acme-quinn", {
   task: "Stand up development of the project.",
   awaitingWords: true,
   at: minutesAgo(1),
+  runSince: minutesAgo(1),
   liveStep: { words: "Setting up the project" },
 });
 

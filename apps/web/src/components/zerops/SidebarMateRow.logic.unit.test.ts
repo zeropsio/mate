@@ -1,4 +1,4 @@
-import { ConversationRow, EnvironmentId } from "@t3tools/contracts";
+import { ConversationRow, EnvironmentId, ThreadId } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
 import { expect, it } from "vite-plus/test";
 import {
@@ -12,6 +12,7 @@ import {
   rowAgentActivity,
   threadAgentActivity,
   type AgentActivityThread,
+  type ZeropsAgentActivity,
 } from "../../zerops/agentActivity.ts";
 import { mateRestartSaid } from "../../zerops/mateMoments.logic.ts";
 import {
@@ -20,10 +21,52 @@ import {
   mateRowView,
   mateRowLife,
   mateRowSecond,
+  mateRowTime,
   sidebarMateVerbs,
   mateAutomation,
   mateAutomatedLine,
 } from "./SidebarMateRow.logic.ts";
+
+// witness: apps/web/src/components/zerops/SidebarMateRow.logic.ts | const runSince = activity.runSince; → const runSince = activity.runSince || activity.at;
+it("MN221: A Mate row shows its working words without a time until the displayed run has a start", () => {
+  const at = "2026-11-21T15:24:00.000Z";
+  const runSince = "2026-11-29T15:40:09.000Z";
+  const activity: ZeropsAgentActivity = {
+    threadId: ThreadId.make("main"),
+    threadKey: "env:main",
+    kind: "working",
+    status: null,
+    face: "working",
+    subject: "Change the greeting",
+    task: "Change the greeting",
+    liveStep: { words: "Checking the home page" },
+    at,
+    unread: false,
+    snippet: undefined,
+    pausedUntil: undefined,
+  };
+  const automated = {
+    task: null,
+    last: { title: "Add a status page", ended: "done", endedAt: at },
+  } as const;
+
+  for (const reading of [activity, { ...activity, standUp: true as const }]) {
+    const waitingForStart = mateRowView(reading, "working");
+    expect(waitingForStart).toMatchObject({
+      state: "working",
+      slot: { kind: "none" },
+      reply: { kind: "live" },
+    });
+    expect(mateRowTime({ view: waitingForStart, at, automated }).slot).toEqual({ kind: "none" });
+    expect(mateRowView({ ...reading, runSince }, "working").slot).toEqual({
+      kind: "clock",
+      since: runSince,
+    });
+  }
+  expect(mateRowView({ ...activity, kind: "idle", runSince }, "idle").slot).toEqual({
+    kind: "age",
+  });
+});
 
 // witness: apps/web/src/components/zerops/SidebarMateRow.logic.ts | return mateDeleting(project.status, mateGoing(mateDeletionOfProject(project))) → return mateDeleting(project.status, false)
 it("MN63: A listed Mate's life, the one its menu row, its find in the jump box and its face on a folded group wear, is deleting while HQ's deletion of it runs or Zerops lists its project DELETING, before anything of its coming up; breaks: a Mate HQ is deleting wears its conversation's face, or its coming up's, in the jump box and a folded group", () => {
