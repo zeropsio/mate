@@ -24,7 +24,7 @@ it("MN+1: The chat pill counts all and only the rows HQ says ask this reader and
   for (const changes of sets) {
     const rows = mateStandingRows(changes, reader);
     const pill = mateHeaderReview(rows, reader.mateName);
-    const strip = mateStandingStrip(rows, reader.mateName, false);
+    const strip = mateStandingStrip(rows, reader.mateName);
     if (strip === undefined) {
       expect(pill).toBeUndefined();
       continue;
@@ -46,7 +46,7 @@ it("MN+1: The chat pill counts all and only the rows HQ says ask this reader and
 it("MN+2: A colleague's strip and pill list accepted changes without surfacing private drafts; breaks: newer work draws a draft row for a colleague", () => {
   const rows = mateStandingRows(pillStandingStates["P-colleague"]!.changes, reader);
   const pill = mateHeaderReview(rows, reader.mateName);
-  const strip = mateStandingStrip(rows, reader.mateName, true);
+  const strip = mateStandingStrip(rows, reader.mateName);
   const expected = [
     [2, "change", "View"],
     [1, "change", "Review"],

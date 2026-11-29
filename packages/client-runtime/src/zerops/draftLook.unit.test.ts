@@ -156,7 +156,7 @@ const review = {
 } satisfies ChangeMetadataResponse["review"];
 
 // witness: packages/client-runtime/src/zerops/changeAct.ts | if (change.acceptedVersion !== undefined) { → if (change.acceptedVersion !== undefined && !look.draft) {
-it("ZV+5: The review keeps the standing, versions and ordered presses HQ answered for its reader and pins Drop to the accepted version when a newer draft is visible; breaks: a colleague sees Merge, a conflicted version appears ready, or Drop sends the draft pin for an accepted change.", () => {
+it("ZV+15: The review keeps the standing, versions and ordered presses HQ answered for its reader and pins Drop to the accepted version when a newer draft is visible; breaks: a colleague sees Merge, a conflicted version appears ready, or Drop sends the draft pin for an accepted change.", () => {
   const cases = [
     [L.working, "working", "none", ["drop"]],
     [L.ready, "ready", "asks", ["accept", "drop"]],
@@ -226,7 +226,7 @@ it("ZV+5: The review keeps the standing, versions and ordered presses HQ answere
       ...(answer === L.mergeableAuthorHasAsked ? { asked: { userId: "sam", at } } : {}),
     };
     const look = changeReviewLook(record, undefined);
-    expect(look.row).toEqual({ phraseKey, tone, presses });
+    expect(look.row).toMatchObject({ phraseKey, tone, presses });
     expect(look.versions).toEqual(versions);
     const actions = changeReviewActions(record, look, "sam");
     expect([...new Set(actions.map(({ press }) => press))]).toEqual(presses);
@@ -257,7 +257,7 @@ it("ZV+5: The review keeps the standing, versions and ordered presses HQ answere
 });
 
 // witness: packages/client-runtime/src/zerops/draftLook.ts | body: version?.body ?? change.body, → body: change.body,
-it("ZV+6: A reviewed version keeps the title and description it was accepted with after its draft moves; breaks: a version reads the unaccepted description.", () => {
+it("ZV+16: A reviewed version keeps the title and description it was accepted with after its draft moves; breaks: a version reads the unaccepted description.", () => {
   const record = {
     ...change,
     ...L.newerWorkReader,
@@ -278,7 +278,7 @@ it("ZV+6: A reviewed version keeps the title and description it was accepted wit
 });
 
 // witness: packages/client-runtime/src/data/projections/hqChangeMetadata.ts | fault?.code === "not_found" → fault?.code === "change_unavailable"
-it("ZV+7: HQ's missing-change answer exposes neither a private draft nor a press; breaks: a colleague opens or accepts another person's draft by link.", () => {
+it("ZV+17: HQ's missing-change answer clears the previously shown change; breaks: a revoked change keeps its presses.", () => {
   const registry = AtomRegistry.make();
   const store = makeAccountStore(registry);
   const orgId = "org";

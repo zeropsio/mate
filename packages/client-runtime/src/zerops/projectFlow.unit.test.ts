@@ -26,7 +26,7 @@ it("ZV+6: A ready draft keeps its Review while the same Mate writes another bran
     person: () => undefined,
     clock: () => "",
   });
-  const strip = mateStandingStrip(rows, "Wren", false);
+  const strip = mateStandingStrip(rows, "Wren");
   expect(strip?.rows.map((row) => [row.number, row.kind, row.button])).toEqual([
     [1, "draft", "Review"],
   ]);

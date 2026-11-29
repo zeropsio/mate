@@ -1,8 +1,17 @@
 import { expect, it } from "vite-plus/test";
 
 import { composerStandingStates } from "./__fixtures__/mateStanding.ts";
-import { mateStandingRows, mateStandingStrip } from "./mateNextStep.ts";
-import { navigationStandingLiteral, navigationStandingLiterals } from "./standingLiterals.ts";
+import {
+  changeStandingLine,
+  changeWaitsOnViewer,
+  mateStandingRows,
+  mateStandingStrip,
+} from "./mateNextStep.ts";
+import {
+  navigationStandingLiteral,
+  navigationStandingLiterals,
+  standingLiterals,
+} from "./standingLiterals.ts";
 import { standingRow } from "./standingTable.ts";
 
 const reader = {
@@ -11,11 +20,57 @@ const reader = {
   clock: (iso: string) => iso.slice(11, 16),
 };
 
+// witness: packages/client-runtime/src/zerops/mateNextStep.ts | row.presses.length > 0 || (row.draft && row.phraseKey !== "unknown") → row.presses.length > 0
+it("ZV+1: A Draft keeps its title and standing for every reader HQ answers, with View and no presses for a colleague; breaks: a colleague loses the Draft or can accept it", () => {
+  for (const change of navigationStandingLiterals) {
+    if (change.standing?.draft == null) continue;
+    const known = change.standing.draft.kind !== "unknown";
+    const facts = { ...change, authorUserId: "dana" };
+    const author = changeStandingLine(facts, { ...reader, userId: "dana" });
+    expect(author, change.title).toMatchObject({
+      title: change.title,
+      presses: change.may,
+      button: known ? (change.asks ? "Review" : "View") : undefined,
+    });
+    for (const userId of ["colleague", "merger"]) {
+      const colleague = changeStandingLine(
+        { ...facts, may: [], asks: false },
+        { ...reader, userId },
+      );
+      expect(colleague, `${userId}: ${change.title}`).toMatchObject({
+        title: change.title,
+        phraseKey: author?.phraseKey,
+        words: author?.words,
+        tone: author?.tone === "none" ? "none" : "quiet",
+        presses: [],
+        button: known ? "View" : undefined,
+      });
+    }
+  }
+});
+
+// witness: packages/client-runtime/src/zerops/mateNextStep.ts | change.repo !== RECIPE_REPO && standingRow(change)?.tone === "asks" → change.repo !== RECIPE_REPO && (standingRow(change)?.tone === "asks" || standingRow(change)?.draft === true)
+it("ZV+2: A colleague's Draft adds nothing to Waiting on you or the count behind the menu dot; breaks: the menu tells a colleague a Draft waits on them", () => {
+  const author = navigationStandingLiteral(1, "Colours", standingLiterals.ready);
+  const colleague = { ...author, asks: false, may: [] };
+  for (const [change, waiting] of [
+    [author, [1]],
+    [colleague, []],
+  ] as const) {
+    const changes = [change];
+    expect(changes.filter(changeWaitsOnViewer).map((row) => row.number)).toEqual(waiting);
+    const rows = mateStandingRows(changes, reader);
+    expect(mateStandingStrip(rows, reader.mateName)?.asking.map((row) => row.number)).toEqual(
+      waiting,
+    );
+  }
+});
+
 // witness: packages/client-runtime/src/zerops/mateNextStep.ts | if (row === undefined || row.tone === "none" || row.phraseKey === null) return []; → if (row === undefined || row.phraseKey === null) return [];
 it("ZV+5: The composer shows HQ's visible standing for each change and clears the strip when HQ gives no standing; breaks: a working draft or last account's row stays on screen", () => {
   for (const change of navigationStandingLiterals) {
     const hq = standingRow(change);
-    const strip = mateStandingStrip(mateStandingRows([change], reader), reader.mateName, false);
+    const strip = mateStandingStrip(mateStandingRows([change], reader), reader.mateName);
     if (hq?.tone === "none") {
       expect(strip, change.title).toBeUndefined();
     } else {
@@ -28,9 +83,7 @@ it("ZV+5: The composer shows HQ's visible standing for each change and clears th
       expect(strip?.reviewAll, change.title).toBe(false);
     }
     const unread = navigationStandingLiteral(change.number, change.title, {});
-    expect(
-      mateStandingStrip(mateStandingRows([unread], reader), reader.mateName, false),
-    ).toBeUndefined();
+    expect(mateStandingStrip(mateStandingRows([unread], reader), reader.mateName)).toBeUndefined();
   }
 });
 
@@ -39,12 +92,10 @@ it("ZV+7: Theo's two drafts keep their own buttons and Review all appears only o
   const waiting = mateStandingStrip(
     mateStandingRows(composerStandingStates["S-theo"]!.changes, reader),
     reader.mateName,
-    false,
   );
   const settled = mateStandingStrip(
     mateStandingRows(composerStandingStates["S-theo-after"]!.changes, reader),
     reader.mateName,
-    false,
   );
   expect(waiting?.lines.map((row) => [row.number, row.button])).toEqual([
     [2, "Review"],

@@ -38,6 +38,7 @@ export interface MateStandingLine {
   readonly kind: "draft" | "change";
   readonly phraseKey: StandingPhraseKey;
   readonly asks: boolean;
+  readonly draftFor?: string;
   readonly busy: boolean;
   readonly button: RowButton;
   readonly github?: GitHubLink;
@@ -122,6 +123,7 @@ export function changeLineTone(row: StandingRow | undefined): ServiceStatusToneI
 }
 
 function standingButton(row: StandingRow, words: StandingWords | undefined): RowButton {
+  if (row.draft && row.presses.length === 0) return "View";
   if (words?.button === "Review" || words?.button === "View") return words.button;
   return row.tone === "asks" || row.presses.includes("merge") || row.presses.includes("ask")
     ? "Review"
@@ -158,7 +160,10 @@ export function changeStandingLine(
         : row.phraseKey === "working"
           ? "Draft"
           : (words?.summary ?? (words?.title === change.title ? undefined : words?.title)),
-    button: row.presses.length === 0 ? undefined : standingButton(row, words),
+    button:
+      row.presses.length > 0 || (row.draft && row.phraseKey !== "unknown")
+        ? standingButton(row, words)
+        : undefined,
   };
 }
 
@@ -184,13 +189,19 @@ export function mateStandingRows(
           }
         : undefined;
     const words = standingWords(change, reader, phraseKey, asks, presses.includes("ask"), link);
+    const draftFor =
+      row.draft && presses.length === 0
+        ? ((change.authorUserId == null ? undefined : reader.person(change.authorUserId)) ??
+          "its author")
+        : undefined;
     const line: MateStandingLine = {
       repository: change.repo,
       number: change.number,
       title: change.title,
-      kind: change.standing?.draft == null ? "change" : "draft",
+      kind: row.draft ? "draft" : "change",
       phraseKey,
       asks,
+      ...(draftFor === undefined ? {} : { draftFor }),
       busy:
         phraseKey.startsWith("accepting-") ||
         phraseKey.startsWith("sending-") ||
@@ -229,7 +240,6 @@ export type MateStandingStrip = {
 export function mateStandingStrip(
   rows: ReadonlyArray<MateStandingLine>,
   mateName: string,
-  colleague: boolean,
 ): MateStandingStrip | undefined {
   const [lead] = rows;
   if (lead === undefined) return undefined;
@@ -237,14 +247,16 @@ export function mateStandingStrip(
   if (rows.length === 1) {
     const { title, detail, button } = lead.words;
     return {
-      title,
+      title: lead.draftFor === undefined ? title : `${mateName} has a draft for ${lead.draftFor}`,
       detail,
       button:
-        button === null
-          ? undefined
-          : button === "Stop" && lead.stop === undefined
-            ? "View"
-            : (button ?? lead.button),
+        lead.draftFor !== undefined
+          ? lead.button
+          : button === null
+            ? undefined
+            : button === "Stop" && lead.stop === undefined
+              ? "View"
+              : (button ?? lead.button),
       lead,
       rows,
       lines: [],
@@ -262,12 +274,17 @@ export function mateStandingStrip(
   ]
     .filter(Boolean)
     .join(" and ");
-  const namedAsk = colleague && asking.length === 1 && lead.words.namedAsk === true;
+  const draftFor = lead.draftFor;
+  const namedAsk = asking.length === 1 && lead.words.namedAsk === true;
   const title = namedAsk
     ? lead.words.title
-    : asking.length === 0 && !colleague
-      ? `${mateName} has ${String(rows.length)} open`
-      : `${mateName} has ${counts}${asking.length === 0 ? "" : " for you"}`;
+    : asking.length > 0
+      ? `${mateName} has ${counts} for you`
+      : draftFor !== undefined && rows.every((row) => row.draftFor === draftFor)
+        ? `${mateName} has ${counts} for ${draftFor === "its author" ? "their author" : draftFor}`
+        : rows.some((row) => row.draftFor !== undefined)
+          ? `${mateName} has ${counts}`
+          : `${mateName} has ${String(rows.length)} open`;
   return {
     title,
     detail: "",
@@ -324,7 +341,10 @@ function standingWords(
   ) {
     return {
       title: `New work since you accepted ${label}`,
-      detail: "The change still has the version you accepted",
+      detail:
+        change.may?.length === 0
+          ? "The change still has the accepted version"
+          : "The change still has the version you accepted",
       summary: "new work since you accepted it",
     };
   }
@@ -343,7 +363,7 @@ function standingWords(
     case "ready-stopped":
       return {
         title: "Draft ready",
-        detail: `${change.title} · you stopped it`,
+        detail: `${change.title} · ${change.may?.length === 0 ? "it was stopped" : "you stopped it"}`,
         summary: "stopped",
       };
     case "ready-could-not-build":
