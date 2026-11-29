@@ -1,5 +1,4 @@
 export default {
-  id: "persona",
   title: "Persona",
   area: "Settings",
   states: [

@@ -1,5 +1,4 @@
 export default {
-  id: "chat-link",
   title: "Chat link",
   area: "Settings",
   states: [

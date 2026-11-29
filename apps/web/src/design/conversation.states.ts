@@ -1,5 +1,4 @@
 export default {
-  id: "conversation",
   title: "Conversation",
   area: "Conversation",
   states: [

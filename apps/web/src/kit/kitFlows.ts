@@ -131,11 +131,15 @@ const htmlFlows = Object.entries(sources).map(([path, source]): KitFlow => {
   };
 });
 
+/** A flow's name is its states file's name, as the server that answers its address reads it (`vite.config.ts`). */
+const flowNameOf = (path: string): string =>
+  path.slice(path.lastIndexOf("/") + 1, -".states.ts".length);
+
 const definedFlows = Object.entries(definitions).map(([path, flow]): KitFlow => ({
-  id: `design-${flow.id}`,
+  id: `design-${flowNameOf(path)}`,
   title: flow.title,
   area: flow.area,
-  href: `${import.meta.env.BASE_URL}design-${flow.id}.html`,
+  href: `${import.meta.env.BASE_URL}design-${flowNameOf(path)}.html`,
   module: path.replace(/\.states\.ts$/u, ".flow.tsx"),
   states: flow.states.map(({ id, label }) => ({
     id,

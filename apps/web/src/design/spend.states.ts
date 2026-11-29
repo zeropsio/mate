@@ -1,5 +1,4 @@
 export default {
-  id: "spend",
   title: "Spend",
   area: "Settings",
   states: [

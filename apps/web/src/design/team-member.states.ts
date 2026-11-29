@@ -1,5 +1,4 @@
 export default {
-  id: "team-member",
   title: "Team member",
   area: "Settings",
   states: [

@@ -1,5 +1,4 @@
 export default {
-  id: "birth-deletion",
   title: "Setup deletion",
   area: "Project",
   states: [

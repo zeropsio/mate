@@ -1,5 +1,4 @@
 export default {
-  id: "sites",
   title: "Sites",
   area: "Project",
   states: [

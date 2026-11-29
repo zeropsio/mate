@@ -55,8 +55,8 @@ interface FlowState<Id extends string> {
   readonly label: string;
 }
 
+/** A flow's states file, `<name>.states.ts`: its file name is the flow's name and address. */
 export interface FlowStates<Id extends string = string> {
-  readonly id: string;
   readonly title: string;
   readonly area: string;
   readonly states: readonly [FlowState<Id>, ...FlowState<Id>[]];
@@ -323,7 +323,6 @@ type FlowFrame =
     };
 
 export type DesignFlow = FlowFrame & {
-  readonly id: string;
   readonly defaultState: string;
   readonly viewFor: (
     id: string,
@@ -353,7 +352,6 @@ export function defineFlow<
     definition.states.map(({ id }) => [id, states[id]]),
   );
   return {
-    id: definition.id,
     defaultState: definition.states[0].id,
     ...frame,
     viewFor(id) {
@@ -379,9 +377,9 @@ function ToastFrame({ children }: { readonly children: ReactElement }) {
 /** The frame around the selected state, shared by the browser and in-process readers. */
 export function stateElement(flow: DesignFlow, id: string): ReactElement {
   const state = flow.viewFor(id);
-  const content = state?.element ?? <StatusPage title={`no state ${id} in ${flow.id}`} />;
+  const content = state?.element ?? <StatusPage title={`no state ${id}`} />;
   const frame = (
-    <div className={FRAMES[flow.frame]} data-kit-state={`${flow.id}/${id}`}>
+    <div className={FRAMES[flow.frame]} data-kit-state={id}>
       {flow.frame === "panel" ? (
         <PreviewPanelShell mode="inline" widthStorageKey="mate:design:panel-width">
           <RightPanelPage {...flow.panel}>{content}</RightPanelPage>

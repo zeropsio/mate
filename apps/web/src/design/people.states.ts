@@ -1,5 +1,4 @@
 export default {
-  id: "people",
   title: "People",
   area: "Project",
   states: [

@@ -1,5 +1,4 @@
 export default {
-  id: "git",
   title: "Git",
   area: "Git",
   states: [

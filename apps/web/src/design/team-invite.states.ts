@@ -1,5 +1,4 @@
 export default {
-  id: "team-invite",
   title: "Team invitation",
   area: "Settings",
   states: [

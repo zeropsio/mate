@@ -1,5 +1,4 @@
 export default {
-  id: "mate-notice",
   title: "Mate notice",
   area: "Conversation",
   states: [

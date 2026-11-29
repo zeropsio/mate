@@ -1,5 +1,4 @@
 export default {
-  id: "addresses",
   title: "Addresses sheet",
   area: "Project",
   states: [

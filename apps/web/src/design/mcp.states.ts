@@ -1,5 +1,4 @@
 export default {
-  id: "mcp",
   title: "Tools",
   area: "Panels",
   states: [

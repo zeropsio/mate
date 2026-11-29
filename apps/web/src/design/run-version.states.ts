@@ -1,5 +1,4 @@
 export default {
-  id: "run-version",
   title: "Run this version",
   area: "Project",
   states: [
