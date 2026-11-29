@@ -7,6 +7,7 @@ import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 import {
   changeStandingLine,
+  flowNavigationChange,
   type FlowPullRequest,
   type MateStandingLine,
   REVIEW_LABEL,
@@ -17,6 +18,17 @@ import {
 import type { ReviewTarget } from "~/zerops/review";
 import { reviewQueueOrder, type QueuedTarget } from "~/zerops/reviewQueue.logic";
 import type { OwnerMark } from "./SidebarMateRow.logic";
+import { overviewSections } from "./projectAutomation/boardChanges.logic";
+
+/** The application's row counts the same HQ answers as its Board. */
+export function applicationWaitingCount(changes: ReadonlyArray<HqNavigationChange> | undefined) {
+  const { waiting } = overviewSections({
+    changes: changes?.map((change) => flowNavigationChange(change)),
+    mates: undefined,
+    reader: { person: () => undefined, clock: (at) => at },
+  });
+  return waiting.count || undefined;
+}
 
 export interface ProjectReviewItem {
   /** Stable: a change's `changeRowKey(pull)`, a crew task's `crew:<environmentId>:<taskId>`. */

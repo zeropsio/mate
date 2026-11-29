@@ -244,18 +244,25 @@ export function flowChanges(input: {
   };
 }
 
-/** An open change as HQ's navigation lists it for the menu: no head, words or comments. */
-function menuChange(appId: string, change: HqNavigationChange, hqAddress: string): FlowPullRequest {
+/** A change from HQ's compact navigation, including its standing before it has a head. */
+export function flowNavigationChange(
+  change: HqNavigationChange,
+  address?: { readonly appId: string; readonly hqAddress: string },
+): FlowPullRequest {
   return {
     ...changeStandingRecord(change),
     repository: change.repo,
-    repositoryUrl: repoUrl(hqAddress, appId, change.repo),
+    repositoryUrl:
+      address === undefined ? undefined : repoUrl(address.hqAddress, address.appId, change.repo),
+    url:
+      address === undefined
+        ? undefined
+        : changeUrl(address.hqAddress, address.appId, change.repo, change.number),
     number: change.number,
     title: change.title,
     kind: change.repo === RECIPE_REPO ? "recipe" : "code",
     mateProjectId: change.mateProjectId,
     ...(change.mateGone === true ? { mateGone: true } : {}),
-    url: changeUrl(hqAddress, appId, change.repo, change.number),
     merged: false,
     mergedAt: undefined,
     state: change.state,
@@ -307,7 +314,7 @@ export function flowAppChanges(input: {
         const detail = held?.pullRequests.find(
           (pull) => pull.repository === change.repo && pull.number === change.number,
         );
-        if (detail === undefined) return menuChange(input.appId, change, input.hqAddress);
+        if (detail === undefined) return flowNavigationChange(change, input);
         // Navigation owns which active state is listed; detail supplies its head and description.
         return {
           ...detail,

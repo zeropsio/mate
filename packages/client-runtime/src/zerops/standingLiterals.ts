@@ -1068,6 +1068,11 @@ export const menuStandingLiterals = {
     footer,
     { ...draftWhileWorking, ...standingLiterals.ready, mateProjectId: "lark" },
   ],
-  colleagueDraft: { ...footer, ...draft({ kind: "ready" }, [], false) },
+  colleagueDraft: { ...footer, ...readyDraftReader },
+  colleague: {
+    failed: draft({ kind: "failed" }, [], false),
+    blocked: draft({ kind: "blocked", reason: "not your Mate" }, [], false),
+    newerWork: newerDraftReader,
+  },
   person: { userId: "ada", called: "Ada K." },
 } as const;

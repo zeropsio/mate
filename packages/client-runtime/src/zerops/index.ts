@@ -368,6 +368,7 @@ export {
   flowChange,
   flowAppChanges,
   flowChanges,
+  flowNavigationChange,
   flowVerbKey,
   flowVerbLabel,
   pullRequestsByMate,
@@ -395,7 +396,7 @@ export {
   reviewChangeVersion,
   type ReviewAction,
 } from "./changeAct.ts";
-export { mostUrgentStanding, type MateLineStanding } from "./mateLine.ts";
+export { mateDot, mostUrgentStanding, type MateLineStanding } from "./mateLine.ts";
 export {
   baseNote,
   baseNoteLines,

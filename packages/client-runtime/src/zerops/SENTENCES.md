@@ -234,7 +234,7 @@ next: ZV315
 - ZV294 — An accepting draft takes the Mate line before a merging change
 - ZV295 — A merging change takes the Mate line before one waiting on GitHub
 - ZV296 — A quiet mergeable change names the merger HQ records, and a change waiting on checks names GitHub
-- ZV297 — The Mate line counts each ready draft once without counting a build still accepting
+- ZV297 — The Mate line counts each ready draft or mergeable change once in the selected standing
 - ZV298 — An already listed wait leaves its Mate card quiet
 - ZV300 — A described newer Draft has the same Mate line for its author and a colleague
 - ZV301 — A declared base is named even when it has no newer version; breaks: a current stack reads as work from main
@@ -251,3 +251,11 @@ next: ZV315
 - ZV312 — A newer accepted base version offers to bring it in alongside HQ's ordinary draft presses; breaks: the Mate is asked to choose a new base
 - ZV313 — A base repair sends its chosen instruction once to the change's Mate and View only opens the base; breaks: keeping the base's work sends the take-out instruction
 - ZV314 — The new work setting shows the value HQ holds and stays absent until HQ supplies one; breaks: the page offers a setting an older HQ cannot save
+- ZV+13 — A failed Draft gives a red dot to the author and a colleague even with an unseen reply
+- ZV+14 — A ready Draft asking its author gives amber before an unseen reply
+- ZV+15 — A mergeable change gives amber to the merger HQ asks and stays quiet for a colleague
+- ZV+16 — A conflict gives amber to the author HQ asks and stays quiet for a colleague
+- ZV+17 — A blocked Draft gives amber to the person HQ asks and stays quiet for a colleague
+- ZV+18 — Newer work gives amber to the author HQ asks and stays quiet for a colleague
+- ZV+19 — Accepting, merging and waiting give blue for an unseen reply and otherwise no dot
+- ZV+20 — A Draft awaiting HQ’s reader answer leaves the Mate line without a standing

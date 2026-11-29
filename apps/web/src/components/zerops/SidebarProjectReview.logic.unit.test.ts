@@ -1,12 +1,22 @@
-import { mateStandingRows, mateStandingStrip } from "@t3tools/client-runtime/zerops";
+import {
+  flowChange,
+  mateDot,
+  mateStandingRows,
+  mateStandingStrip,
+  mostUrgentStanding,
+} from "@t3tools/client-runtime/zerops";
 import {
   baseStandingLiterals,
+  menuStandingLiterals,
+  navigationOfOverviewLiteral,
   navigationStandingLiterals,
+  overviewStandingLiterals,
   theoStandingLiterals,
 } from "@t3tools/client-runtime/zerops/standingLiterals";
 import { expect, it } from "vite-plus/test";
 
-import { mateHeaderReview } from "./SidebarProjectReview.logic";
+import { applicationWaitingCount, mateHeaderReview } from "./SidebarProjectReview.logic";
+import { overviewSections } from "./projectAutomation/boardChanges.logic";
 
 const reader = { mateName: "Wren", person: () => undefined, clock: () => "" };
 
@@ -51,4 +61,39 @@ it("MN212: A combination counts as one draft in the strip and pill even when HQ 
   expect(strip?.rows.map(({ number }) => number)).toEqual([combinedDraft.number]);
   expect(strip?.asking.map(({ number }) => number)).toEqual([combinedDraft.number]);
   expect(strip).toMatchObject({ more: 0, reviewAll: false });
+});
+
+// witness: apps/web/src/components/zerops/SidebarProjectReview.logic.ts | return waiting.count || undefined; → return new Set(waiting.rows.map(({ pull }) => pull.mateProjectId)).size || undefined;
+it("MN+19: The application's menu count equals the overview's Waiting on you for the same reader across Mates", () => {
+  const { author, conflictAuthor, colleague } = overviewStandingLiterals.readers;
+  const cases = [
+    { userId: "dana", answers: author, expected: 1 },
+    { userId: "sam", answers: conflictAuthor, expected: 1 },
+    { userId: "ari", answers: colleague, expected: 0 },
+    { userId: "dana", answers: menuStandingLiterals.application, expected: 3 },
+  ];
+  for (const { userId, answers, expected } of cases) {
+    const { waiting } = overviewSections({
+      changes: answers.map((answer) => flowChange(answer, "https://hq.example")),
+      mates: overviewStandingLiterals.mates,
+      reader: { ...reader, userId },
+    });
+    expect(waiting.rows).toHaveLength(expected);
+    expect(applicationWaitingCount(answers.map(navigationOfOverviewLiteral))).toBe(
+      waiting.rows.length || undefined,
+    );
+  }
+  expect(applicationWaitingCount(undefined)).toBeUndefined();
+});
+
+// witness: packages/client-runtime/src/zerops/mateLine.ts | ({ standing }) => standing?.draft?.kind === "ready" && standing.change?.kind !== "newer-work", → ({ standing, asks }) => asks === true && standing?.draft?.kind === "ready" && standing.change?.kind !== "newer-work",
+it("MN+20: An open Draft takes the same Mate line for a colleague without asking them", () => {
+  const [, authorDraft] = menuStandingLiterals.application;
+  const author = navigationOfOverviewLiteral(authorDraft);
+  const colleague = navigationOfOverviewLiteral(menuStandingLiterals.colleagueDraft);
+  const line = mostUrgentStanding([colleague]);
+  expect(line).toMatchObject({ key: mostUrgentStanding([author])?.key, count: 1 });
+  expect(mateDot(line, false)).toBeUndefined();
+  expect(applicationWaitingCount([author])).toBe(1);
+  expect(applicationWaitingCount([colleague])).toBeUndefined();
 });

@@ -1,6 +1,10 @@
 import type { FlowPullRequest } from "./projectFlow.ts";
+import { standingRow } from "./standingTable.ts";
 
-type MateStanding = Pick<FlowPullRequest, "standing" | "asks" | "asked" | "mergeCandidates">;
+type MateStanding = Pick<
+  FlowPullRequest,
+  "standing" | "may" | "asks" | "asked" | "mergeCandidates"
+>;
 
 const urgency = [
   ["failed", ({ standing }) => standing?.draft?.kind === "failed"],
@@ -25,6 +29,7 @@ type Waiting =
 
 export type MateLineStanding = ({ readonly key: (typeof urgency)[number][0] } | Waiting) & {
   readonly count: number;
+  readonly asks: boolean;
 };
 
 function waitingFor({ standing, asked, mergeCandidates }: MateStanding): Waiting | undefined {
@@ -43,11 +48,24 @@ export function mostUrgentStanding(
   quiet = false,
 ): MateLineStanding | undefined {
   if (quiet) return undefined;
+  const answers = changes.filter((change) => standingRow(change) !== undefined);
   for (const [key, matches] of urgency) {
-    const count = changes.filter(matches).length;
-    if (count > 0) return { key, count };
+    const selected = answers.filter(matches);
+    if (selected.length > 0) {
+      return { key, count: selected.length, asks: selected.some((change) => change.asks === true) };
+    }
   }
-  const waits = changes.flatMap((change) => waitingFor(change) ?? []);
-  const first = waits[0];
-  return first === undefined ? undefined : { ...first, count: waits.length };
+  const waits = answers.flatMap((change) => waitingFor(change) ?? []);
+  const [first] = waits;
+  if (first === undefined) return undefined;
+  return { ...first, count: waits.filter((wait) => wait.key === first.key).length, asks: false };
+}
+
+const needsADot = new Set(["ready", "mergeable", "conflict", "blocked", "newer-work"]);
+
+/** The selected standing has the first claim on the dot, then an unseen reply. */
+export function mateDot(standing: MateLineStanding | undefined, unseen: boolean) {
+  if (standing?.key === "failed") return "failed";
+  if (standing?.asks === true && needsADot.has(standing.key)) return "attention";
+  return unseen ? "unread" : undefined;
 }

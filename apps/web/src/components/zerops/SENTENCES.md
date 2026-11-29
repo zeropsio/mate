@@ -198,3 +198,5 @@ next: MN214
 - MN211 — A shared Draft is counted for each reader and offers View to a colleague with no HQ presses
 - MN212 — A combination counts as one draft in the strip and pill even when HQ lists all four held drafts; breaks: the strip counts five drafts for one review
 - MN213 — The Preview's version names its change's base and the accepted work excluded from it; breaks: the Sites row hides a change the Preview leaves out
+- MN+19 — The application's menu count equals the overview's Waiting on you for the same reader across Mates
+- MN+20 — An open Draft takes the same Mate line for a colleague without asking them
