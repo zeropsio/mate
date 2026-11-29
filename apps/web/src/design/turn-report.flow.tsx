@@ -6,6 +6,6 @@ import states from "./turn-report.states";
 
 export default defineFlow(states, {
   view: TurnReport,
-  frame: "page",
+  frame: "conversation",
   states: { "two-drafts": twoDraftReport },
 });

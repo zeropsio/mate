@@ -26,8 +26,10 @@ import type { ComponentProps, ComponentType, CSSProperties, ReactElement } from 
 
 import { RightPanelPage } from "~/components/RightPanelPage";
 import { PreviewPanelShell } from "~/components/RightPanelShell";
+import { TEXT_EDGE } from "~/components/chat/runTray";
 import { Sidebar, SidebarProvider } from "~/components/ui/sidebar";
 import { StatusPage } from "~/components/ui/status-page";
+import { cn } from "~/lib/utils";
 import { AccountDataContext, type AccountData } from "~/zerops/accountData";
 import {
   accountOperations,
@@ -70,6 +72,7 @@ type DecisionCoverage<State, Kind extends string> = [Kind] extends [never]
 const FRAMES = {
   menu: "h-dvh bg-background text-foreground",
   page: "flex h-dvh flex-col bg-background text-foreground",
+  conversation: "flex h-dvh flex-col bg-background text-foreground px-3 pt-3 sm:px-5 sm:pt-4",
   popover:
     "m-4 w-96 max-w-[calc(100%-2rem)] overflow-hidden rounded-card bg-popover text-popover-foreground shadow-popup [--available-height:calc(100dvh-2rem)]",
   panel: "flex h-dvh justify-end bg-background text-foreground",
@@ -277,8 +280,13 @@ function withRouter(view: ReactElement, route: FlowRoute | undefined): ReactElem
   );
 }
 
+/** Give a legacy harness the same fixture account and router as a flow. */
+export function legacyStateElement(view: ReactElement, evidence: FlowEvidence): ReactElement {
+  return withRouter(withEvidence(evidence, view), undefined);
+}
+
 type FlowFrame =
-  | { readonly frame: "menu" | "page" | "popover" }
+  | { readonly frame: "menu" | "page" | "conversation" | "popover" }
   | {
       readonly frame: "panel";
       readonly panel: Omit<ComponentProps<typeof RightPanelPage>, "children">;
@@ -345,6 +353,8 @@ export function stateElement(flow: DesignFlow, id: string): ReactElement {
         <SidebarProvider className="h-full" style={{ "--sidebar-width": "435px" } as CSSProperties}>
           <Sidebar collapsible="none">{content}</Sidebar>
         </SidebarProvider>
+      ) : flow.frame === "conversation" ? (
+        <div className={cn("mx-auto w-full min-w-0 max-w-3xl", TEXT_EDGE)}>{content}</div>
       ) : (
         content
       )}

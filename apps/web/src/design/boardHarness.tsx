@@ -42,13 +42,11 @@ import { boardOf, type BoardRow } from "~/components/zerops/projectAutomation/ta
 import type { TaskSession } from "~/zerops/taskSession.logic";
 import type { BoardFace } from "~/zerops/useBoardTasks";
 import "../index.css";
+import { minutesAgo as ago, NOW } from "./time.fixtures";
 
 const params = new URLSearchParams(location.search);
 const STATE = params.get("state");
 const nothing = () => {};
-
-const NOW = Date.now();
-const ago = (minutes: number) => new Date(NOW - minutes * 60_000).toISOString();
 
 /** A made-up plant shop: Mara's Lark proposes, Rhea's Moss takes, Wren is the pool's. */
 const ME = "u-mara";

@@ -83,6 +83,7 @@ import {
   harnessDescription,
 } from "./reviewHarnessPictures";
 import { runVersionFixtures } from "./run-version.fixtures";
+import { minutesAgo, NOW } from "./time.fixtures";
 
 /** Each made-up readout's diffs, by path: what unfolding a file reads from its repository. */
 const DIFFS = new WeakMap<ChangeReadout, ReadonlyMap<string, ReviewDiffState>>();
@@ -96,8 +97,6 @@ function ChangeReviewView(props: ChangeReviewViewProps) {
   );
 }
 
-const NOW = Date.now();
-const minutesAgo = (minutes: number) => new Date(NOW - minutes * 60_000).toISOString();
 const noop = () => {};
 
 /** The review and the pane in every Draft state, together at the reference viewport. */
@@ -395,12 +394,7 @@ export const CHANGE_KIT_STATES: ReadonlyArray<ChangeKitStateEntry> = [
   { id: "B-conversation", label: "Conversation", answer: B.mergeableReader },
 ];
 
-const KIT_NOW = new Date(2026, 10, 28, 8, 27);
-const KIT_TIMES = [
-  new Date(2026, 10, 28, 8, 15).toISOString(),
-  new Date(2026, 10, 27, 17, 40).toISOString(),
-  new Date(2026, 10, 21, 10).toISOString(),
-];
+const KIT_TIMES = [minutesAgo(12), minutesAgo(15 * 60), minutesAgo(7 * 24 * 60)];
 const KIT_VERSIONS = KIT_TIMES.map((acceptedAt, index) => ({
   number: 3 - index,
   title: "Colours",
@@ -480,6 +474,26 @@ function kitPreviewBuild(id: string): HqChange["previewBuild"] {
   }
 }
 
+const { change: discussionChange, toldComment, mateReply } = discussionLiterals;
+const discussionVersion = { ...discussionChange.acceptedVersion, acceptedAt: minutesAgo(25) };
+const kitDiscussion = {
+  change: {
+    ...discussionChange,
+    openedAt: minutesAgo(35),
+    updatedAt: minutesAgo(10),
+    acceptedVersion: discussionVersion,
+    versions: [discussionVersion],
+  },
+  comments: [
+    {
+      ...toldComment,
+      createdAt: minutesAgo(18),
+      told: { ...toldComment.told, at: minutesAgo(17) },
+    },
+    { ...mateReply, createdAt: minutesAgo(10) },
+  ],
+} as const;
+
 export function ChangeKitState({ state }: { readonly state: ChangeKitStateEntry }) {
   const { id, cutover } = state;
   const [openedBase, setOpenedBase] = useState<ChangeLink>();
@@ -489,12 +503,12 @@ export function ChangeKitState({ state }: { readonly state: ChangeKitStateEntry 
     openedBase.repo === layout.repo &&
     openedBase.number === layout.number;
   const answer = showingBase ? { ...B.ready, title: layout.title } : state.answer;
-  const discussion = id === "B-conversation" ? discussionLiterals : undefined;
+  const discussion = id === "B-conversation" ? kitDiscussion : undefined;
   const versionsOpen = id === "B-versions" || id === "B-versions-owner";
   const mateOwnerId = id === "B-not-your-mate" ? "u-sam" : "u-dana";
   const [runVersion, selectRunVersion] = useState<RunVersionLabel>();
   const viewerId =
-    discussion?.toldComment.authorUserId ??
+    discussion?.comments[0].authorUserId ??
     (id === "B-versions" ||
     id === "B-draft-other" ||
     id === "B-stopped-other" ||
@@ -556,9 +570,7 @@ export function ChangeKitState({ state }: { readonly state: ChangeKitStateEntry 
       versions: hasVersion ? versions : [],
       ...(pullRequest === undefined ? {} : { pullRequest, mergeRoute: { via: "github" } as const }),
       ...(id === "B-mergeable-other" ? { mergeCandidates: ["u-ada", "u-sam"] } : {}),
-      ...(id === "B-merged"
-        ? { state: "merged" as const, mergedAt: new Date(2026, 10, 28, 8, 25).toISOString() }
-        : {}),
+      ...(id === "B-merged" ? { state: "merged" as const, mergedAt: minutesAgo(2) } : {}),
       ...(id === "B-dropped" ? { state: "closed" as const, closedByMate: true as const } : {}),
     },
     review: {
@@ -572,14 +584,10 @@ export function ChangeKitState({ state }: { readonly state: ChangeKitStateEntry 
     },
   };
   const kitComments = discussion?.comments ?? [
-    {
-      ...said(1, "u-dana", "These colours should match the welcome email.", 8),
-      createdAt: KIT_TIMES[0]!,
-    },
+    said(1, "u-dana", "These colours should match the welcome email.", 8),
     {
       ...said(2, "u-ada", "The text is easier to read on a small screen.", 3),
       authorUserId: null,
-      createdAt: KIT_TIMES[0]!,
     },
   ];
   return (
@@ -604,7 +612,7 @@ export function ChangeKitState({ state }: { readonly state: ChangeKitStateEntry 
           relatedChange={(number) => (layout.number === number ? layout : undefined)}
           onAskMate={answer?.title === undefined ? undefined : () => undefined}
           onViewBase={id === "B-blocked-base" ? setOpenedBase : noop}
-          now={KIT_NOW.getTime()}
+          now={NOW}
           onClose={showingBase ? () => setOpenedBase(undefined) : noop}
           onOpenDraft={hasDraft ? noop : undefined}
           onReadAgain={noop}

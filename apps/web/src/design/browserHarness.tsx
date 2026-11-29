@@ -11,7 +11,7 @@
  */
 import type { ZeropsTopologyService } from "@t3tools/client-runtime/zerops/topology";
 import { EnvironmentId, ThreadId } from "@t3tools/contracts";
-import { StrictMode } from "react";
+import { StrictMode, useState } from "react";
 import { createRoot } from "react-dom/client";
 
 import { RightPanelTabs } from "~/components/RightPanelTabs";
@@ -21,6 +21,8 @@ import { resolveRightPanelAvailability } from "~/rightPanelKinds";
 import type { RightPanelSurface } from "~/rightPanelStore";
 import { mateAddresses } from "@t3tools/client-runtime/zerops/mateAddresses";
 import "../index.css";
+import previewPage from "./browser-preview.htm?url&no-inline";
+import { minutesAgo } from "./time.fixtures";
 
 const params = new URLSearchParams(location.search);
 const TAB = params.get("tab") ?? "list";
@@ -33,8 +35,10 @@ const THREAD_REF = {
   threadId: ThreadId.make("thread-1"),
 };
 
-const url = (host: string) => `https://${host}.prg1.zerops.app`;
-const service = (hostname: string, host: string): ZeropsTopologyService => ({
+// A .htm asset stays a static document in the dev server and in the bundled kit.
+const preview = new URL(previewPage, location.href);
+const url = (name: string) => new URL(`?site=${name}`, preview).href;
+const service = (hostname: string): ZeropsTopologyService => ({
   hostname,
   serviceId: hostname,
   type: "nodejs@22",
@@ -42,15 +46,15 @@ const service = (hostname: string, host: string): ZeropsTopologyService => ({
   group: "runtimes",
   transient: false,
   ports: [],
-  routes: [{ url: url(host), host: `${host}.prg1.zerops.app`, port: 8000 }],
+  routes: [{ url: url(hostname), host: preview.host, port: 8000 }],
 });
 
 const SERVICES = [
-  service("medusadev", "medusadev-a1b2-9000"),
-  service("medusastage", "medusastage-a1b2-9000"),
-  service("nextstoredev", "nextstoredev-a1b2-8000"),
-  service("nextstorestage", "nextstorestage-a1b2-8000"),
-  service("mailpit", "mailpit-a1b2-8025"),
+  service("medusadev"),
+  service("medusastage"),
+  service("nextstoredev"),
+  service("nextstorestage"),
+  service("mailpit"),
 ];
 
 const ADDRESSES = mateAddresses({
@@ -61,8 +65,8 @@ const ADDRESSES = mateAddresses({
       name: "nextstore production",
       role: "prod",
       routes: [
-        { service: "medusa", url: url("medusa-c3d4-9000") },
-        { service: "nextstore", url: url("nextstore-c3d4-8000") },
+        { service: "medusa", url: url("medusa-production") },
+        { service: "nextstore", url: url("nextstore-production") },
       ],
     },
   ],
@@ -76,7 +80,7 @@ const SURFACES: RightPanelSurface[] = [
     id: "service:nextstorestage",
     kind: "browser",
     service: "nextstorestage",
-    url: url("nextstorestage-a1b2-8000"),
+    url: url("nextstorestage"),
   },
 ];
 const YOUR_APP = {
@@ -87,7 +91,7 @@ const YOUR_APP = {
       {
         phraseKey: "preview-version" as const,
         title: "Show how many people signed the guestbook",
-        at: "2026-11-27T08:15:00Z",
+        at: minutesAgo(38),
         version: 3,
       },
     ],
@@ -95,7 +99,9 @@ const YOUR_APP = {
 };
 
 function Harness() {
-  const active = TAB === "site" ? SURFACES[1]!.id : TAB === "app" ? SURFACES[2]!.id : "browser";
+  const [active, setActive] = useState(
+    TAB === "site" ? SURFACES[1]!.id : TAB === "app" ? SURFACES[2]!.id : "browser",
+  );
   return (
     <div className="flex h-screen bg-background text-foreground">
       <div className="shrink-0 border-e border-border bg-sidebar" style={{ width: MENU }} />
@@ -114,7 +120,7 @@ function Harness() {
         liveAgentCount={0}
         maximized={MAXIMIZED}
         mode="inline"
-        onActivate={noop}
+        onActivate={(surface) => setActive(surface.id)}
         onAdd={noop}
         onAddTerminal={noop}
         onCloseAllSurfaces={noop}
@@ -127,13 +133,13 @@ function Harness() {
         terminalLabelsById={new Map()}
         widthStorageKey="mate:design-browser:panel-width"
       >
-        {TAB === "site" || TAB === "app" ? null : (
+        {active === "browser" ? (
           <div className="min-h-0 flex-1 overflow-y-auto">
             <div className="px-4 pt-4 pb-6">
               <BrowserSites addresses={ADDRESSES} threadRef={THREAD_REF} />
             </div>
           </div>
-        )}
+        ) : null}
         <ServiceBrowserPanels
           activeSurfaceId={active}
           addresses={ADDRESSES}

@@ -16,12 +16,6 @@
  * imports this module.
  */
 import {
-  createMemoryHistory,
-  createRootRoute,
-  createRouter,
-  RouterProvider,
-} from "@tanstack/react-router";
-import {
   assignCandidateMateTints,
   changedMateFace,
   readZeropsMembership,
@@ -38,18 +32,16 @@ import { ZeropsChangeFaceDialog } from "~/components/zerops/ZeropsChangeFaceDial
 import { mateFaceOf } from "~/components/zerops/ZeropsChangeFaceDialog.logic";
 import { deleteMateVerb } from "~/components/zerops/ZeropsDeleteMateDialog.logic";
 import { SidebarContent, SidebarProvider } from "~/components/ui/sidebar";
-import { openAccountLifetime } from "~/zerops/accountLifetime";
 import type { ZeropsAgentActivity } from "~/zerops/agentActivity";
-import type { AppRouter } from "~/router";
 import "../index.css";
+import { legacyStateElement } from "./mount";
+import { minutesAgo } from "./time.fixtures";
 
 const params = new URLSearchParams(location.search);
-const STATE = params.get("state") ?? "idle";
+const STATE = params.get("state") ?? "default";
 /** The dialog stands open from the first paint, over the menu, in every state but the menu's. */
 const OPENS_AT_START = STATE !== "menu" && STATE !== "before";
 const MENU_WIDTH = 435;
-
-const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
 
 /** A Mate of Acme Docs as HQ places it, wearing `face` as HQ records it ("" where none was picked). */
 function mate(bot: string, face = ""): CandidateRow {
@@ -191,7 +183,7 @@ function Harness() {
   // The states past the first are reached the way a person reaches them: a colour and a shape
   // picked, Save pressed, the platform's refusal arriving.
   useEffect(() => {
-    if (!OPENS_AT_START || STATE === "idle") return;
+    if (STATE !== "picked" && STATE !== "saving" && STATE !== "refused") return;
     const form = '[data-zerops-surface="change-face-form"]';
     const picking = window.setTimeout(() => {
       click(`${form} [role="radio"][aria-label="Rose"]`);
@@ -315,18 +307,11 @@ function Harness() {
   );
 }
 
-openAccountLifetime("design-face-harness");
-
-const router = createRouter({
-  routeTree: createRootRoute({ component: Harness }),
-  history: createMemoryHistory({ initialEntries: ["/"] }),
-}) as unknown as AppRouter;
-
 const host = document.getElementById("design");
 if (host) {
   createRoot(host).render(
     <StrictMode>
-      <RouterProvider router={router} />
+      {legacyStateElement(<Harness />, { viewer: { activeOrganization: null, user: null } })}
     </StrictMode>,
   );
 }

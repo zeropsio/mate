@@ -26,6 +26,7 @@ import { SitesPanel, type SitesMate } from "~/components/zerops/SidebarProjectSi
 import type { ZeropsReviewProvider } from "~/components/zerops/review/ZeropsReviewProvider";
 
 import type { EvidenceFixture, FlowEvidence } from "./mount";
+import { minutesAgo } from "./time.fixtures";
 
 const route = (service: string, host: string, port = 80): ZeropsPublicRoute => ({
   service,
@@ -38,7 +39,7 @@ const stop = (over: Partial<ChipMenuStop> & Pick<ChipMenuStop, "name">): ChipMen
   projectId: `p-${over.name}`,
   version: undefined,
   dot: "ok",
-  word: "Healthy",
+  word: "Running",
   tone: "muted",
   note: undefined,
   fix: undefined,
@@ -537,7 +538,7 @@ const RUNNING: ReadonlyArray<RunningLine> = [
     trail: undefined,
     waiting: false,
     behind: undefined,
-    since: "2026-11-28T08:12:54.000Z",
+    since: minutesAgo(3),
     version: "v0.1.61",
     kind: "build",
     versionId: undefined,

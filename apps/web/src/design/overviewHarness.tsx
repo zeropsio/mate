@@ -127,6 +127,7 @@ import {
 import type { BoardView } from "~/components/zerops/projectAutomation/boardView";
 import { ProjectAutomationView } from "~/components/zerops/projectAutomation/ProjectAutomation";
 import { boardOf } from "~/components/zerops/projectAutomation/taskBoard.logic";
+import { minutesAgo as ago, NOW } from "./time.fixtures";
 
 const params = new URLSearchParams(location.search);
 const standingState = params.get("state");
@@ -137,8 +138,6 @@ document.documentElement.classList.toggle(
   theme === "dark" || (theme === null && window.matchMedia("(prefers-color-scheme: dark)").matches),
 );
 const MENU_WIDTH = 435;
-const NOW = Date.now();
-const ago = (minutes: number) => new Date(NOW - minutes * 60_000).toISOString();
 
 const acted: Array<string> = [];
 Object.assign(window, { __overviewHarness: { acted } });
@@ -355,14 +354,14 @@ const STUCK_BIRTH: SharedBirth = {
   projectId: null,
   importProcessId: null,
   intent: undefined,
-  startedAt: Date.parse("2026-11-09T11:04:30.000Z"),
+  startedAt: NOW - 26 * 60_000 - 1_000,
   progress: { phase: "creating-project", next: { kind: "wait", for: "hq" }, reason: null },
   state: "failed",
   offers: ["delete"],
   failure: {
     step: "create",
     code: "insufficientPermissions",
-    at: "2026-11-09T11:04:31.000Z",
+    at: ago(26),
     origin: "zerops",
     zerops: {
       words: "Cannot manage role 'OWNER' - your role 'ADMIN' has insufficient privileges.",
@@ -555,7 +554,7 @@ const DEFAULT_PROJECTS: ReadonlyArray<Project> = [
       stop("store-perf", "stage-perf", { state: "failed", source: "perf-budget" }),
     ],
     notLive: 2,
-    since: ago(60 * 24 * 19),
+    since: ago(60 * 24 * 9),
     merged: {
       by: mate("toby-s", "Toby", "amber"),
       title: "Gift cards at checkout",
@@ -1560,7 +1559,27 @@ const boardStates: Readonly<Record<string, BoardState>> = {
 };
 
 function boardChangesState(state: string | null): BoardState | undefined {
-  return state === null ? undefined : boardStates[state];
+  const board = state === null ? undefined : boardStates[state];
+  if (board === undefined) return undefined;
+  // The shared standing cases use fixed timestamps. Give the displayed changes a recent history.
+  const changes = board.changes
+    .toSorted((left, right) => right.number - left.number)
+    .map((change, index) => {
+      const age = 24 + index * 8 * 60;
+      const updatedAt = ago(age);
+      return {
+        ...change,
+        openedAt: ago(age + 4 * 60),
+        updatedAt,
+        mergedAt: change.mergedAt === null ? null : updatedAt,
+        closedAt: change.closedAt === null ? null : updatedAt,
+        ...(change.acceptedVersion === undefined
+          ? {}
+          : { acceptedVersion: { ...change.acceptedVersion, acceptedAt: ago(age + 60) } }),
+        ...(change.asked === undefined ? {} : { asked: { ...change.asked, at: updatedAt } }),
+      };
+    });
+  return { ...board, changes };
 }
 
 function BoardChangesFixture({

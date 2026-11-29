@@ -5,21 +5,21 @@ import type { ComponentProps } from "react";
 import type { TurnReport } from "~/components/chat/TurnReport";
 import type { ProjectWaits } from "~/components/zerops/project/ProjectWaits";
 import { MateFace } from "~/components/zerops/primitives/MateFace";
+import { minutesAgo } from "./time.fixtures";
 
 const readyDraft = {
   repo: "web",
   mateProjectId: "mate",
   state: "open",
   hasHead: true,
-  updatedAt: "2026-01-15T08:15:00.000Z",
   standing: { draft: { kind: "ready" }, change: null },
   may: ["accept", "drop"],
   asks: true,
-} satisfies Omit<HqNavigationChange, "number" | "title">;
+} satisfies Omit<HqNavigationChange, "number" | "title" | "updatedAt">;
 
 const DRAFTS = [
-  { ...readyDraft, number: 5, title: "Add a contact page" },
-  { ...readyDraft, number: 6, title: "Add a health check" },
+  { ...readyDraft, number: 5, title: "Add a contact page", updatedAt: minutesAgo(11) },
+  { ...readyDraft, number: 6, title: "Add a health check", updatedAt: minutesAgo(7) },
 ];
 
 const nothing = () => {};
