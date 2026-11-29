@@ -169,3 +169,5 @@ next: MN177
 - MN+5 — A colleague's overview, menu and chat show the HQ-visible changes without the author's private draft; breaks: another person's unfinished work appears in the overview.
 - MN+6 — A named chat verb opens the review of that exact change only when its HQ row offers the action; breaks: a colleague can open another person's Draft from a turn's old words.
 - MN+7 — Sites shows the HQ version of each Preview on its own stage only; breaks: a stage's version is lost when its workspace and stage have different names.
+- MN+8 — A turn that makes two drafts offers a separate review for each, once per draft; breaks: the first draft has no card in chat.
+- MN+9 — The project page's Waiting on you count counts each change row when one Mate has two drafts; breaks: the heading reads one over two rows.

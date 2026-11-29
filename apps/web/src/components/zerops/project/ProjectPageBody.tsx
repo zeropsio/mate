@@ -35,28 +35,20 @@ import { Dialog, DialogHeader, DialogPanel, DialogPopup, DialogTitle } from "../
 import { Skeleton } from "../../ui/skeleton";
 import { EmptyState } from "../../ui/empty";
 import { GitDeliveryStatus } from "../GitDeliveryStatus";
-import {
-  flowStandingLine,
-  ENVIRONMENT_NOT_ADDED,
-  PRODUCTION_OUTSIDE_MATE,
-} from "@t3tools/client-runtime/zerops";
+import { ENVIRONMENT_NOT_ADDED, PRODUCTION_OUTSIDE_MATE } from "@t3tools/client-runtime/zerops";
 import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
 import { ComingMateFace, drawn, matesOf, type FlowMateEntry } from "../projects/flowSteps";
 import {
   cardReady,
   mateChangeForReview,
-  mateChangesForReview,
   placeLabel,
   placeLines,
-  projectWaitWords,
   sinceWords,
   type CardChange,
   type PlaceLine as PlaceLineData,
-  type ProjectWait,
 } from "../projects/projectCard.logic";
 import { comingMateLine } from "../projects/projectsView.logic";
 import type {
-  CardWait,
   ComingBirthRow,
   ProjectsFlowGroup,
   ZeropsProjectsFlowProps,
@@ -64,7 +56,6 @@ import type {
 import {
   ChangeList,
   ChangeRow,
-  changeRowLine,
   lineChangeKey,
   lineMarkOf,
   NextRelease,
@@ -93,8 +84,11 @@ import {
   pageChangeRows,
   linesProductionFirst,
   productionFirst,
+  projectWaitGroups,
   type ChangeGroup,
+  type ProjectWaitGroup,
 } from "./projectPage.logic";
+import { ProjectWaits } from "./ProjectWaits";
 import { SetupCard } from "./SetupCard";
 import { BoardDoor } from "../projectAutomation/BoardDoor";
 import {
@@ -226,7 +220,8 @@ export function ProjectPageBody<T>({
   const lines = linesProductionFirst(placeLines({ flow, ...placeFacts, nowMs }));
   const trail = usePageTrail({ project: { groupId: group.groupId, name: group.name } });
   const [open, setOpen] = useOpenDetails();
-  const waits = props.cardWaits?.(entry) ?? NO_WAITS;
+  const waitGroups = projectWaitGroups(flow, props.cardWaits?.(entry) ?? []);
+  const openChange = useOpenChange();
   return (
     <div className={PAGE} data-zerops-surface="project-page">
       <PageHeader
@@ -261,14 +256,17 @@ export function ProjectPageBody<T>({
           {facts.readFailures}
           {facts.accessAsks}
           <ProjectCreditLine projectIds={spendProjectIds(entry.flow)} />
-          <ProjectWaits entry={entry} waits={waits} />
+          <ProjectWaits
+            groups={waitGroups}
+            onOpenChange={(pull, from) => openChange(group.groupId, pull, from)}
+          />
           <ProjectPlaces entry={entry} facts={facts} lines={lines} props={props} />
           <ProjectChanges
             entry={entry}
             facts={facts}
             lines={lines}
             props={props}
-            waiting={waitingChangeKeys(entry, waits)}
+            waiting={waitingChangeKeys(waitGroups)}
           />
           <ProjectMates
             addMateHidden={addMateHidden}
@@ -276,7 +274,7 @@ export function ProjectPageBody<T>({
             entry={entry}
             onAddMate={onAddMate}
             props={props}
-            waiting={new Set(waits.map(({ wait }) => wait.mate.projectId))}
+            waiting={new Set(waitGroups.map(({ wait }) => wait.mate.projectId))}
           />
           <section
             aria-labelledby={BOARD_HEADING}
@@ -341,16 +339,9 @@ function useOpenDetails() {
 const changeKey = lineChangeKey;
 
 /** The changes Waiting on you lists, each Mate's that wait for the person's review. */
-function waitingChangeKeys<T>(
-  entry: ProjectsFlowGroup<T>,
-  waits: ReadonlyArray<CardWait>,
-): ReadonlySet<string> {
+function waitingChangeKeys(groups: ReadonlyArray<ProjectWaitGroup>): ReadonlySet<string> {
   return new Set(
-    waits.flatMap(({ wait }) =>
-      wait.kind === "review"
-        ? mateChangesForReview(entry.flow, wait.mate.projectId).map(changeKey)
-        : [],
-    ),
+    groups.flatMap(({ rows }) => rows.flatMap((pull) => (pull === null ? [] : [changeKey(pull)]))),
   );
 }
 
@@ -364,116 +355,6 @@ function useOpenChange() {
     );
   };
 }
-
-const NO_WAITS: ReadonlyArray<CardWait> = [];
-
-/** How many rows of one Mate's changes to review stand before "+ N more from …". */
-const WAITS_SHOWN = 2;
-
-/**
- * What waits on the person here: Mates' questions, plans and errors, each with its one verb, then
- * each Mate's changes to review, a row each. The release is not here: it is Production's. Not drawn
- * while nothing waits.
- */
-function ProjectWaits<T>({
-  entry,
-  waits,
-}: {
-  readonly entry: ProjectsFlowGroup<T>;
-  readonly waits: ReadonlyArray<CardWait>;
-}) {
-  const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(() => new Set());
-  const openChange = useOpenChange();
-  if (waits.length === 0) return null;
-  // One per thing to act on, as the menu's badge counts: a Mate's changes are one.
-  return (
-    <section aria-labelledby="pp-waits" className={PAGE_GROUP} data-zerops-surface="project-waits">
-      <SectionHeader count={waits.length} id="pp-waits" title="Waiting on you" />
-      <Card>
-        {/* A card of rows: their hover runs to its edge less a hair. */}
-        <div className="grid gap-0.5 p-2">
-          <ChangeList look="flush" page>
-            {waits.map(({ wait, face, onVerb }) => {
-              if (wait.kind === "ask")
-                return (
-                  <ChangeRow
-                    face={face}
-                    key={wait.key}
-                    line={changeRowLine(wait.mate.name, ASK_LINE[wait.ask])}
-                    title={projectWaitWords(wait).text}
-                    verb={
-                      <Button
-                        onClick={(event) => {
-                          onVerb(event.currentTarget);
-                        }}
-                        size="sm"
-                        variant="secondary"
-                      >
-                        {projectWaitWords(wait).verb}
-                      </Button>
-                    }
-                  />
-                );
-              const changes = mateChangesForReview(entry.flow, wait.mate.projectId);
-              const all = unfolded.has(wait.key);
-              const shown = all ? changes : changes.slice(0, WAITS_SHOWN);
-              const more = changes.length - shown.length;
-              if (changes.length === 0)
-                return (
-                  <ChangeRow
-                    face={face}
-                    key={wait.key}
-                    line={wait.mate.name}
-                    onOpen={onVerb}
-                    open
-                    title={projectWaitWords(wait).text}
-                  />
-                );
-              return (
-                <Fragment key={wait.key}>
-                  {shown.map((pull) => (
-                    <ChangeRow
-                      at={pull.updatedAt}
-                      face={face}
-                      key={`${pull.repository}#${String(pull.number)}`}
-                      line={changeRowLine(
-                        wait.mate.name,
-                        flowStandingLine(pull)?.words ?? "Waiting on you",
-                      )}
-                      onOpen={(from) => {
-                        openChange(entry.group.groupId, pull, from);
-                      }}
-                      open
-                      pull={pull}
-                    />
-                  ))}
-                  {more > 0 ? (
-                    <li className="flex ps-9.5 pe-2">
-                      <SectionAction
-                        onClick={() => {
-                          setUnfolded((now) => new Set([...now, wait.key]));
-                        }}
-                      >
-                        + {more} more from {wait.mate.name}
-                      </SectionAction>
-                    </li>
-                  ) : null}
-                </Fragment>
-              );
-            })}
-          </ChangeList>
-        </div>
-      </Card>
-    </section>
-  );
-}
-
-const ASK_LINE: Record<Extract<ProjectWait, { kind: "ask" }>["ask"], string> = {
-  question: "Asks you",
-  plan: "Has a plan for you",
-  failed: "Stopped on an error",
-  "sign-in": "Waiting for your sign-in",
-};
 
 /**
  * One card per place, production first: its line (which opens it) ending in its Sites and its

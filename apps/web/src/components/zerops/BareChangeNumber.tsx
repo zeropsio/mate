@@ -39,7 +39,7 @@ interface ConversationChanges {
 const ConversationChangesContext = createContext<ConversationChanges | null>(null);
 
 /**
- * The change the turn whose answer this is left for the person (`OutcomeModel.change`); none in
+ * The last change the turn whose answer this is left for the person; none in
  * any other words, whose bold presses stay words.
  */
 export const TurnChangeContext = createContext<ZeropsOperationPullRequest | null>(null);

@@ -595,8 +595,7 @@ type MessagesTimelineRowBody =
       /** The Mate's last word under a run that has nothing to report: see `FoldsFrom`. */
       foldsFrom?: FoldsFrom;
       /**
-       * A turn's answer: the change its turn left for the person (`OutcomeModel.change`), which
-       * the answer's named Draft, Accept or Merge link.
+       * A turn's answer: its last change, which the answer's named Draft, Accept or Merge link.
        */
       change?: ZeropsOperationPullRequest;
     }
@@ -4054,6 +4053,7 @@ export function deriveMessagesTimelineRows(input: {
       });
     // The answer follows the card, settled or still streaming.
     if (answer !== null) {
+      const change = outcome?.changes.at(-1);
       rows.push({
         kind: "message",
         id: answer.id,
@@ -4064,7 +4064,7 @@ export function deriveMessagesTimelineRows(input: {
         imageOnly: false,
         showAssistantMeta: !answer.message.streaming,
         ...(foldsFrom === undefined ? {} : { foldsFrom }),
-        ...(outcome === null || outcome.change === null ? {} : { change: outcome.change }),
+        ...(change === undefined ? {} : { change }),
       });
     }
     // A change HQ refused to open is said once, under the answer, in HQ's words: the Mate's

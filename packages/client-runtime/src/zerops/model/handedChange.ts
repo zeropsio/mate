@@ -1,6 +1,6 @@
 /**
  * The change a call handed the person: the Draft zcp's handover names, which a turn's finishing
- * message invites them to open and add (`OutcomeModel.change`).
+ * message can link to.
  */
 import { changeOfZcpAnswer } from "@t3tools/shared/hqChanges";
 

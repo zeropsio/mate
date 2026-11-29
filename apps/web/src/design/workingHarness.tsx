@@ -453,7 +453,7 @@ const REPORT: OutcomeModel = {
   created: [],
   notDone: [],
   planLeft: [],
-  change: null,
+  changes: [],
   crewTask: null,
   activity: [],
   later: { services: [], changes: [], tasks: [], pages: [], views: [], files: [], answered: false },
@@ -1104,7 +1104,7 @@ const GUESTBOOK_RESULT: OutcomeModel = {
       failure: null,
     },
   ],
-  change: null,
+  changes: [],
   checks: { count: 2, views: 2, failures: 0, takes: STAGE_TAKES },
   pictures: STAGE_TAKES.map((take) => ({
     kind: "check" as const,
