@@ -18,7 +18,7 @@ import {
   type ThreadId,
 } from "@t3tools/contracts";
 import { ChevronRightIcon } from "lucide-react";
-import { useMemo, useState, type ComponentProps, type ComponentType, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 
 import { cn } from "~/lib/utils";
 import { useProposalDecisions } from "~/zerops/proposalRecord";
@@ -160,17 +160,12 @@ const MCP_WORDS = {
 } as const;
 
 /** One of the Mate's proposals still waiting on the person, with the card that answers it. */
-interface McpProposalRow<Props extends object> {
+interface McpProposalRow {
   readonly id: string;
   readonly name: string;
   readonly reason: string | null;
-  readonly card: McpPanelContent<Props>;
-}
-
-/** Row content mounts with the open row, so its reads stay scoped to that disclosure. */
-interface McpPanelContent<Props extends object> {
-  readonly View: ComponentType<Props>;
-  readonly props: Props;
+  /** Mounts with the open row, so its reads stay scoped to that disclosure. */
+  readonly card: ReactNode;
 }
 
 export function McpPanel(props: {
@@ -191,34 +186,31 @@ export function McpPanel(props: {
   const mateName = useKnownMate(props.environmentId)?.name;
   const all = props.proposals ?? [];
   const decided = useProposalDecisions(all.map((proposal) => proposal.id));
-  const proposals = all.flatMap(
-    (proposal): McpProposalRow<ComponentProps<typeof McpProposalCardContainer>>[] => {
-      const entry = decided(proposal.id);
-      if (!entry.known || entry.decision !== undefined) return [];
-      return [
-        {
-          id: proposal.id,
-          name: proposal.params.server.name,
-          reason: proposal.reason ?? proposal.summary,
-          card: {
-            View: McpProposalCardContainer,
-            props: {
-              driver: props.driver,
-              environmentId: props.environmentId,
-              proposal,
-              threadId: props.threadId ?? null,
-            },
-          },
-        },
-      ];
-    },
-  );
+  const proposals = all.flatMap((proposal): McpProposalRow[] => {
+    const entry = decided(proposal.id);
+    if (!entry.known || entry.decision !== undefined) return [];
+    return [
+      {
+        id: proposal.id,
+        name: proposal.params.server.name,
+        reason: proposal.reason ?? proposal.summary,
+        card: (
+          <McpProposalCardContainer
+            driver={props.driver}
+            environmentId={props.environmentId}
+            proposal={proposal}
+            threadId={props.threadId ?? null}
+          />
+        ),
+      },
+    ];
+  });
   return (
     <McpPanelBody
       act={act}
       driver={props.driver}
       mateName={mateName}
-      observe={{ View: ObserveLine, props: { environmentId: props.environmentId } }}
+      observe={<ObserveLine environmentId={props.environmentId} />}
       onRetry={refresh}
       proposals={proposals}
       signIn={signIn}
@@ -227,7 +219,7 @@ export function McpPanel(props: {
   );
 }
 
-export function McpPanelBody<ObserveProps extends object, ProposalProps extends object>(props: {
+export function McpPanelBody(props: {
   readonly state: McpTabState;
   readonly driver: ProviderDriverKind | null;
   readonly act: (action: McpAction) => Promise<McpActionResult>;
@@ -235,8 +227,8 @@ export function McpPanelBody<ObserveProps extends object, ProposalProps extends 
   readonly onRetry: () => void;
   readonly mateName?: string | undefined;
   /** Whose Zerops permissions the built-in row observes stage and production with. */
-  readonly observe?: McpPanelContent<ObserveProps>;
-  readonly proposals?: ReadonlyArray<McpProposalRow<ProposalProps>> | undefined;
+  readonly observe?: ReactNode;
+  readonly proposals?: ReadonlyArray<McpProposalRow> | undefined;
 }) {
   const { state, driver, act, observe } = props;
   const mate = props.mateName ?? "this Mate";
@@ -345,11 +337,7 @@ export function McpPanelBody<ObserveProps extends object, ProposalProps extends 
                     act={act}
                     agents={state.list?.agents ?? []}
                     key={row.name}
-                    observe={
-                      row.managed && observe !== undefined ? (
-                        <observe.View {...observe.props} />
-                      ) : undefined
-                    }
+                    observe={row.managed ? observe : undefined}
                     onOpenChange={(next) => toggleOpen(row.name, next)}
                     onRefresh={props.onRetry}
                     open={open.has(row.name)}
@@ -451,14 +439,13 @@ function RowHead(props: {
   );
 }
 
-function ProposalRowView<Props extends object>(props: {
-  readonly proposal: McpProposalRow<Props>;
+function ProposalRowView(props: {
+  readonly proposal: McpProposalRow;
   readonly mate: string;
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
 }) {
   const { proposal } = props;
-  const { View, props: cardProps } = proposal.card;
   return (
     <li data-mcp-proposal={proposal.id}>
       <Collapsible onOpenChange={props.onOpenChange} open={props.open}>
@@ -483,9 +470,7 @@ function ProposalRowView<Props extends object>(props: {
         />
         <CollapsiblePanel>
           {/* Content ends where the head's right column does: padding, chevron and gap (12 + 14 + 12). */}
-          <div className="pt-1 pr-9.5 pb-4 pl-13">
-            <View {...cardProps} />
-          </div>
+          <div className="pt-1 pr-9.5 pb-4 pl-13">{proposal.card}</div>
         </CollapsiblePanel>
       </Collapsible>
     </li>

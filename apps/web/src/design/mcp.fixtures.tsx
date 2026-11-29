@@ -248,12 +248,7 @@ const github = {
   },
 } satisfies ComponentProps<typeof McpProposalCardContent>["proposal"];
 
-export type McpFixtureProps = ComponentProps<
-  typeof McpPanelBody<
-    ComponentProps<typeof ObserveLineBody>,
-    ComponentProps<typeof McpProposalCardContent>
-  >
->;
+export type McpFixtureProps = ComponentProps<typeof McpPanelBody>;
 
 const idle: McpFixtureProps["state"] = {
   list: null,
@@ -270,22 +265,21 @@ const common = {
   act: async () => ({ ok: true }) as const,
   driver: CLAUDE,
   mateName,
-  observe: {
-    View: ObserveLineBody,
-    props: {
-      authorize: ignore,
-      available: true,
-      personName: () => "Dana",
-      press: null,
-      state: {
+  observe: (
+    <ObserveLineBody
+      authorize={ignore}
+      available
+      personName={() => "Dana"}
+      press={null}
+      state={{
         metadata: {
           state: "known",
           value: { authorized: true, userId: "p", expiresAt: "2026-12-04T10:00:00Z" },
           stale: false,
         },
-      },
-    },
-  },
+      }}
+    />
+  ),
   onRetry: ignore,
   signIn: async () => ({ ok: true, signIn: { kind: "signed-in" } }) as const,
 } satisfies Omit<McpFixtureProps, "state">;
@@ -299,20 +293,19 @@ const withProposal = {
       id: github.id,
       name: github.params.server.name,
       reason: github.reason,
-      card: {
-        View: McpProposalCardContent,
-        props: {
-          agents: mateServers.agents,
-          approveBlocked: undefined,
-          busy: false,
-          mateName,
-          onAdd: ignore,
-          onDecline: ignore,
-          proposal: github,
-          signing: { phase: "idle" },
-          status: { kind: "proposed" },
-        },
-      },
+      card: (
+        <McpProposalCardContent
+          agents={mateServers.agents}
+          approveBlocked={undefined}
+          busy={false}
+          mateName={mateName}
+          onAdd={ignore}
+          onDecline={ignore}
+          proposal={github}
+          signing={{ phase: "idle" }}
+          status={{ kind: "proposed" }}
+        />
+      ),
     },
   ],
 } satisfies McpFixtureProps;
