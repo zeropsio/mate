@@ -1,7 +1,12 @@
 import type { ZeropsPublicRoute } from "@t3tools/client-runtime/zerops";
 import type { RunningLine } from "@t3tools/client-runtime/zerops/activity/runningNow";
-import { EnvironmentId, ZeropsUserId, type ZeropsStateEnvelope } from "@t3tools/contracts";
-import type { HqPreview } from "@t3tools/shared/hqChanges";
+import {
+  EnvironmentId,
+  ZeropsUserId,
+  type ZeropsLease,
+  type ZeropsStateEnvelope,
+} from "@t3tools/contracts";
+import type { HqChange, HqPreview, RepoListEntry } from "@t3tools/shared/hqChanges";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 import type { ComponentProps } from "react";
 
@@ -159,6 +164,49 @@ const SITE_CHANGE = {
   },
 } satisfies HqNavigationChange;
 
+const SITE_REPO = {
+  name: "apppool",
+  url: "https://hq.example/git/team/sprig/apppool.git",
+  mainHead: null,
+  updatedAt: VERSION_AT,
+} satisfies RepoListEntry;
+
+const SITE_DRAFT = {
+  appId: "sprig",
+  mateProjectId: VERSION_MATE.candidate.project.id,
+  repo: SITE_REPO.name,
+  number: 8,
+  branch: "feature/extra-page",
+  title: "An extra page",
+  body: "",
+  state: "open",
+  head: null,
+  mergedSha: null,
+  landedHead: null,
+  openedAt: VERSION_AT,
+  mergedAt: null,
+  closedAt: null,
+  updatedAt: VERSION_AT,
+  mergeability: "unknown",
+  behind: false,
+  comments: 0,
+  standing: { draft: { kind: "working" }, change: null },
+  may: [],
+  asks: false,
+} satisfies HqChange;
+
+const draftLease = {
+  alias: "apppool-1",
+  pool: SITE_REPO.name,
+  branch: SITE_DRAFT.branch,
+  repo: SITE_REPO.url,
+  acquiredAt: VERSION_AT,
+  state: "held",
+  devServers: [
+    { name: "web", url: "https://draft.sprig.example", status: "running", readAt: VERSION_AT },
+  ],
+} satisfies ZeropsLease;
+
 const envelope = {
   phase: "idle",
   environment: "container",
@@ -186,100 +234,193 @@ const envelope = {
 
 // The copy feed pairs the workspace and stage. HQ reports the version on that stage.
 const copyId = encodeURIComponent(JSON.stringify([VERSION_ENVIRONMENT, {}]));
-const VERSION_FIXTURE = fixture(
-  "sprig",
-  "Sprig",
-  { mates: [VERSION_MATE] },
-  {
-    atomSeeds: {
-      mates: new Map([
-        [
-          VERSION_ENVIRONMENT,
+const hqRevision = { kind: "hq", incarnation: "fixture", revision: 1 } as const;
+type Baseline = Extract<
+  NonNullable<FlowEvidence["account"]>["commits"][number],
+  { kind: "baseline-commit" }
+>;
+
+const draftDetail = {
+  kind: "baseline-commit",
+  scope: "hq:sites-fixture:hq-app-detail:sprig",
+  generation: 0,
+  via: "hq-stream",
+  members: ["sprig/repos", "sprig/changes"],
+  rows: [
+    {
+      family: "hqAppDetail",
+      id: "sprig/repos",
+      value: { kind: "repos", value: [SITE_REPO] },
+      revision: hqRevision,
+    },
+    {
+      family: "hqAppDetail",
+      id: "sprig/changes",
+      value: { kind: "changes", value: [SITE_DRAFT] },
+      revision: hqRevision,
+    },
+  ],
+} satisfies Baseline;
+
+const stageProjectId = "p-sprig-stage";
+const stageServiceId = "stage-app";
+const stageRoute = route("app", "stage.sprig.example");
+
+function stageSnapshot(
+  listing: "projects" | "services" | "routings",
+  row: Baseline["rows"][number],
+): Baseline {
+  return {
+    kind: "baseline-commit",
+    scope: `zerops:sites-fixture:${listing}`,
+    generation: 0,
+    via: "zerops-read",
+    members: [row.id],
+    rows: [row],
+  };
+}
+
+const stageRevision = { kind: "zerops", version: 1 } as const;
+const stagePublicAccess = [
+  stageSnapshot("projects", {
+    family: "project",
+    id: stageProjectId,
+    value: { id: stageProjectId, name: "Sprig stage", clientId: "sites-fixture", status: "ACTIVE" },
+    revision: stageRevision,
+  }),
+  stageSnapshot("services", {
+    family: "service",
+    id: stageServiceId,
+    value: {
+      id: stageServiceId,
+      projectId: stageProjectId,
+      name: stageRoute.service,
+      status: "ACTIVE",
+      ports: [{ port: stageRoute.port, scheme: "http" }],
+    },
+    revision: stageRevision,
+  }),
+  stageSnapshot("routings", {
+    family: "publicRouting",
+    id: "sprig-stage-route",
+    value: {
+      projectId: stageProjectId,
+      sslEnabled: true,
+      domains: [{ domainName: stageRoute.host, sslStatus: "ACTIVE" }],
+      locations: [{ serviceStackId: stageServiceId, path: "/", port: stageRoute.port }],
+    },
+    revision: stageRevision,
+  }),
+];
+
+const versionFixture = (withDraftAndStage: boolean) =>
+  fixture(
+    "sprig",
+    "Sprig",
+    {
+      mates: [VERSION_MATE],
+      ...(withDraftAndStage
+        ? {
+            stages: () => ({
+              stops: [stop({ name: "stage", projectId: stageProjectId, routes: [stageRoute] })],
+            }),
+          }
+        : {}),
+    },
+    {
+      atomSeeds: {
+        mates: new Map([
+          [
+            VERSION_ENVIRONMENT,
+            {
+              serviceId: "zcp",
+              projectId: envelope.project.id,
+              name: VERSION_MATE.name,
+              tint: VERSION_MATE.tint,
+              shape: VERSION_MATE.shape,
+              project: "Sprig",
+              groupId: "sprig",
+              projectUrl: "https://app.zerops.io/project/sprig-elli",
+              connected: true,
+            },
+          ],
+        ]),
+      },
+      account: {
+        orgId: "sites-fixture",
+        commits: [
           {
-            serviceId: "zcp",
-            projectId: envelope.project.id,
-            name: VERSION_MATE.name,
-            tint: VERSION_MATE.tint,
-            shape: VERSION_MATE.shape,
-            project: "Sprig",
-            groupId: "sprig",
-            projectUrl: "https://app.zerops.io/project/sprig-elli",
-            connected: true,
-          },
-        ],
-      ]),
-    },
-    account: {
-      orgId: "sites-fixture",
-      commits: [
-        {
-          kind: "baseline-commit",
-          scope: `mate:mateCopies-${copyId}:mateCopies`,
-          generation: 0,
-          via: "mate-direct",
-          members: [copyId],
-          rows: [
-            {
-              family: "mateCopies",
-              id: copyId,
-              value: {
-                snapshot: { services: envelope.services, leases: envelope.leases },
-                observedAtMs: Date.parse(envelope.generated),
-              },
-              revision: { kind: "mate-link", sequence: 1 },
-            },
-          ],
-        },
-        {
-          kind: "baseline-commit",
-          scope: "hq:sites-fixture:hq-apps",
-          generation: 0,
-          via: "hq-stream",
-          members: ["sprig"],
-          rows: [
-            {
-              family: "hqApp",
-              id: "sprig",
-              value: {
-                id: "sprig",
-                name: "Sprig",
-                projectIds: [envelope.project.id],
-                changes: [SITE_CHANGE],
-              },
-              revision: { kind: "hq", incarnation: "fixture", revision: 1 },
-            },
-          ],
-        },
-        {
-          kind: "baseline-commit",
-          scope: "hq:sites-fixture:hq-placements",
-          generation: 0,
-          via: "hq-stream",
-          members: [envelope.project.id],
-          rows: [
-            {
-              family: "placement",
-              id: envelope.project.id,
-              value: {
-                projectId: envelope.project.id,
-                name: VERSION_MATE.name,
-                appId: "sprig",
-                kind: "mate",
-                mate: {
-                  madeBy: null,
-                  standupRequestedBy: null,
-                  bornAt: VERSION_AT,
-                  preview: [SITE_PREVIEW],
+            kind: "baseline-commit",
+            scope: `mate:mateCopies-${copyId}:mateCopies`,
+            generation: 0,
+            via: "mate-direct",
+            members: [copyId],
+            rows: [
+              {
+                family: "mateCopies",
+                id: copyId,
+                value: {
+                  snapshot: {
+                    services: envelope.services,
+                    leases: withDraftAndStage ? [draftLease] : envelope.leases,
+                  },
+                  observedAtMs: Date.parse(envelope.generated),
                 },
+                revision: { kind: "mate-link", sequence: 1 },
               },
-              revision: { kind: "hq", incarnation: "fixture", revision: 1 },
-            },
-          ],
-        },
-      ],
+            ],
+          },
+          {
+            kind: "baseline-commit",
+            scope: "hq:sites-fixture:hq-apps",
+            generation: 0,
+            via: "hq-stream",
+            members: ["sprig"],
+            rows: [
+              {
+                family: "hqApp",
+                id: "sprig",
+                value: {
+                  id: "sprig",
+                  name: "Sprig",
+                  projectIds: [envelope.project.id],
+                  changes: [SITE_CHANGE],
+                },
+                revision: hqRevision,
+              },
+            ],
+          },
+          {
+            kind: "baseline-commit",
+            scope: "hq:sites-fixture:hq-placements",
+            generation: 0,
+            via: "hq-stream",
+            members: [envelope.project.id],
+            rows: [
+              {
+                family: "placement",
+                id: envelope.project.id,
+                value: {
+                  projectId: envelope.project.id,
+                  name: VERSION_MATE.name,
+                  appId: "sprig",
+                  kind: "mate",
+                  mate: {
+                    madeBy: null,
+                    standupRequestedBy: null,
+                    bornAt: VERSION_AT,
+                    preview: [SITE_PREVIEW],
+                  },
+                },
+                revision: hqRevision,
+              },
+            ],
+          },
+          ...(withDraftAndStage ? [draftDetail, ...stagePublicAccess] : []),
+        ],
+      },
     },
-  },
-);
+  );
 
 const DOWN: ProductionChip = { label: "prod", state: "down", version: "v2.3.0" };
 
@@ -507,5 +648,6 @@ export const sitesFixtures = {
   "no-address": fixture("fern", "Fernway", {
     mates: [mate("fern", "Pip", ["olive", "clover"], { routes: [] })],
   }),
-  version: VERSION_FIXTURE,
+  version: versionFixture(false),
+  "preview-draft-stage": versionFixture(true),
 };

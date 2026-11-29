@@ -108,7 +108,6 @@ next: MN177
 - MN108 — the live warning says only that it goes offline at once for good; breaks: the warning promises backups for services without them
 - MN109 — End on a Mate's row names the project for a project's deletion, and the Mate for its own deletion or restart; breaks: a person ends the whole project deletion thinking only the Mate's ends.
 - MN113 — A task's row carries its change's handoff to a person even without a pull request; breaks: work that needs a person looks ready for review
-- MN114 — Sites lists a pool part's stage address but never its leased workspaces; breaks: a person keeps a pool address that ends when the lease does.
 - MN115 — A Mate's row whose latest ask is another Mate's message leads it with that Mate's name alone, never with the person as its asker, while the person's own ask is still led by them; breaks: the row reads "You: <Mate>: …" as if the person had written another Mate's words
 - MN123 — Opening a draft holds one request per act and shows only zcp's answer; an ended draft returns to availability instead of keeping its frame; breaks: a late answer shows an old copy or two openings overlap.
 - MN116 — A delivered check notice names which checks failed and that the Mate is fixing them, whether the change has a title or only a number; breaks: a Preview build failure looks like a GitHub failure
@@ -169,3 +168,4 @@ next: MN177
 - MN+5 — A colleague's overview, menu and chat show the HQ-visible changes without the author's private draft; breaks: another person's unfinished work appears in the overview.
 - MN+6 — A named chat verb opens the review of that exact change only when its HQ row offers the action; breaks: a colleague can open another person's Draft from a turn's old words.
 - MN+7 — Sites shows the HQ version of each Preview on its own stage only; breaks: a stage's version is lost when its workspace and stage have different names.
+- MN+8 — Sites lists the addresses of the Preview, open Drafts and shared environments, and counts those rows; breaks: an address a person was told about is missing.
