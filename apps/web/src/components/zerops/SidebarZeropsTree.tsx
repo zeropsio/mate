@@ -3952,8 +3952,9 @@ function MateRowView<T extends RosterCandidate>({
   const unread = activity?.unread === true;
   const standingLine =
     second.kind === "change" ? mateLineWords(second.standing, changePerson) : undefined;
-  const standingDot = second.kind === "change" ? mateDot(second.standing, unread) : undefined;
-  const dot = second.kind === "change" ? standingDot : conversationDot;
+  const dotStanding = second.kind === "change" ? second.dotStanding : undefined;
+  const standingDot = dotStanding === undefined ? undefined : mateDot(dotStanding, unread);
+  const dot = dotStanding === undefined ? conversationDot : standingDot;
   const dotLabel =
     dot === undefined ? undefined : status?.kind === "limit" ? "Provider limit" : mateDotLabel(dot);
   // Stopping from the row is two presses (`stopArmStep`): the ■ or x arms it, a second press
@@ -4088,7 +4089,7 @@ function MateRowView<T extends RosterCandidate>({
             : [
                 project === undefined || sameName(project, name) ? name : `${project} · ${name}`,
                 standingLine,
-                standingLine === undefined || dot === "unread" ? dotLabel : undefined,
+                dotStanding === undefined || dot === "unread" ? dotLabel : undefined,
                 waitingLine,
                 crewWords,
               ]
@@ -4266,7 +4267,7 @@ function MateRowView<T extends RosterCandidate>({
               <MateSlot
                 at={time.at}
                 slot={time.slot}
-                unseen={second.kind !== "change" && view.unseen}
+                unseen={dotStanding === undefined && view.unseen}
                 timestampFormat={timestampFormat}
                 tint={tint}
               />

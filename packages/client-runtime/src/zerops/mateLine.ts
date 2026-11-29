@@ -23,13 +23,32 @@ const urgency = [
   ["merging", ({ standing }) => standing?.change?.kind === "merging"],
 ] as const satisfies ReadonlyArray<readonly [string, (change: MateStanding) => boolean]>;
 
+const failureUrgency = [
+  ["rule-stopped", ({ standing }) => standing?.draft?.kind === "rule-stopped"],
+  ["not-merged", ({ standing }) => standing?.change?.kind === "not-merged"],
+  ["rebuild-failed", ({ standing }) => standing?.change?.kind === "rebuild-failed"],
+] as const satisfies ReadonlyArray<readonly [string, (change: MateStanding) => boolean]>;
+
 type Waiting =
   | { readonly key: "waits-for-person"; readonly userId: string }
   | { readonly key: "waits-for-checks" | "waits-for-github-review" | "waits-for-merge" };
 
-export type MateLineStanding = ({ readonly key: (typeof urgency)[number][0] } | Waiting) & {
+type Standing<T> = T & {
   readonly count: number;
   readonly asks: boolean;
+};
+
+type MarkedStanding = Standing<{ readonly key: (typeof urgency)[number][0] } | Waiting>;
+
+export type MateLineStanding = (
+  | MarkedStanding
+  | Standing<{
+      readonly key: (typeof failureUrgency)[number][0];
+      readonly dotStanding: MarkedStanding | undefined;
+    }>
+) & {
+  /** When the leading standing is quiet, the highest one HQ asks this reader to act on. */
+  readonly askedStanding?: MarkedStanding;
 };
 
 function waitingFor({ standing, asked, mergeCandidates }: MateStanding): Waiting | undefined {
@@ -42,23 +61,42 @@ function waitingFor({ standing, asked, mergeCandidates }: MateStanding): Waiting
   return userId === undefined ? { key: "waits-for-merge" } : { key: "waits-for-person", userId };
 }
 
-/** The card and menu use HQ's standing for this reader, with the overview's waits said once. */
+function firstStanding<Key extends string>(
+  changes: ReadonlyArray<MateStanding>,
+  order: ReadonlyArray<readonly [Key, (change: MateStanding) => boolean]>,
+): Standing<{ readonly key: Key }> | undefined {
+  for (const [key, matches] of order) {
+    const selected = changes.filter(matches);
+    if (selected.length > 0) {
+      return { key, count: selected.length, asks: selected.some((change) => change.asks === true) };
+    }
+  }
+}
+
+function markedStanding(answers: ReadonlyArray<MateStanding>): MarkedStanding | undefined {
+  const standing = firstStanding(answers, urgency);
+  if (standing !== undefined) return standing;
+  const waits = answers.flatMap((change) => waitingFor(change) ?? []);
+  const [first] = waits;
+  if (first === undefined) return undefined;
+  return { ...first, count: waits.filter((wait) => wait.key === first.key).length, asks: false };
+}
+
+/** The card and menu use HQ's standing for this reader. The menu keeps its existing dot. */
 export function mostUrgentStanding(
   changes: ReadonlyArray<MateStanding>,
   quiet = false,
 ): MateLineStanding | undefined {
   if (quiet) return undefined;
   const answers = changes.filter((change) => standingRow(change) !== undefined);
-  for (const [key, matches] of urgency) {
-    const selected = answers.filter(matches);
-    if (selected.length > 0) {
-      return { key, count: selected.length, asks: selected.some((change) => change.asks === true) };
-    }
-  }
-  const waits = answers.flatMap((change) => waitingFor(change) ?? []);
-  const [first] = waits;
-  if (first === undefined) return undefined;
-  return { ...first, count: waits.filter((wait) => wait.key === first.key).length, asks: false };
+  const dotStanding = markedStanding(answers);
+  if (dotStanding?.key === "failed" && dotStanding.asks) return dotStanding;
+  const asking = answers.filter((change) => change.asks === true);
+  const failure = firstStanding(asking, failureUrgency);
+  if (failure !== undefined) return { ...failure, dotStanding };
+  if (dotStanding?.asks !== false) return dotStanding;
+  const askedStanding = firstStanding(asking, urgency);
+  return askedStanding === undefined ? dotStanding : { ...dotStanding, askedStanding };
 }
 
 const needsADot = new Set(["ready", "mergeable", "conflict", "blocked", "newer-work"]);

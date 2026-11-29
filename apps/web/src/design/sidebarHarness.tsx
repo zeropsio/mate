@@ -69,7 +69,10 @@ import {
 } from "@t3tools/client-runtime/zerops";
 import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { crewSnapshotFixture } from "@t3tools/client-runtime/zerops/crew/testing/fixtures";
-import { standingLiterals } from "@t3tools/client-runtime/zerops/standingLiterals";
+import {
+  navigationStandingLiteral,
+  standingLiterals,
+} from "@t3tools/client-runtime/zerops/standingLiterals";
 import { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts";
 import type { MateTintId } from "@t3tools/shared/brand";
 import { changeUrl } from "@t3tools/shared/hqChanges";
@@ -1122,6 +1125,97 @@ function stageComingSet() {
   };
 }
 
+function waitingChangesSet() {
+  const rows = [
+    {
+      id: "orchard",
+      project: "Orchard",
+      mate: "Finch",
+      kind: "input",
+      words: "Which apple varieties should the catalogue show first?",
+      answer: standingLiterals.ready,
+    },
+    {
+      id: "mosaic",
+      project: "Mosaic",
+      mate: "Lark",
+      kind: "idle",
+      words: "I have finished the new colour palette.",
+      answer: standingLiterals.ready,
+    },
+    {
+      id: "harbor",
+      project: "Harbor",
+      mate: "Wren",
+      kind: "failed",
+      words: "I could not rebuild the preview.",
+      answer: standingLiterals.rebuildFailedAuthor,
+    },
+    {
+      id: "lantern",
+      project: "Lantern",
+      mate: "Dove",
+      kind: "input",
+      words: "Should the filter include archived books?",
+      answer: undefined,
+    },
+    {
+      id: "cedar",
+      project: "Cedar",
+      mate: "Robin",
+      kind: "failed",
+      words: "The build could not load the stylesheet.",
+      answer: undefined,
+    },
+  ] as const;
+  const mateId = (id: string) => `${id}-mate`;
+  return {
+    candidates: rows.map(({ id, project, mate }) =>
+      candidate(mateId(id), mate, group(id, project).mate()),
+    ),
+    activity: new Map<string, ZeropsAgentActivity>(
+      rows.map(({ id, kind, words }, index) => [
+        mateId(id),
+        {
+          ...activity({
+            id: mateId(id),
+            subject: "Update the application",
+            snippet: words,
+            hours: index + 1,
+            face: kind === "idle" ? "idle" : "needs",
+            kind,
+          }),
+          ...(kind === "input" ? { question: words } : {}),
+          ...(kind === "failed" ? { errorLine: words } : {}),
+        },
+      ]),
+    ),
+    flows: new Map<string, SidebarProjectFlow>(
+      rows.map(({ id, answer }) => [
+        id,
+        {
+          pullRequests: [],
+          changeStandings:
+            answer === undefined
+              ? []
+              : [
+                  {
+                    ...navigationStandingLiteral(1, "Update the application", answer),
+                    mateProjectId: mateId(id),
+                    hasHead: answer.standing.change !== null,
+                  },
+                ],
+          environments: new Map(),
+          releaseOffered: false,
+        },
+      ]),
+    ),
+    owners: new Map<string, ZeropsMateOwner>(),
+    active: "",
+    collapsed: [],
+  };
+}
+
 /** Which set of fixtures the menu draws. */
 const FIXTURES = COMING_SET
   ? {
@@ -1158,14 +1252,16 @@ const FIXTURES = COMING_SET
       }
     : new URLSearchParams(location.search).get("state") === "stage-coming"
       ? stageComingSet()
-      : {
-          candidates: CANDIDATES,
-          activity: ACTIVITY,
-          flows: FLOWS,
-          owners: OWNERS,
-          active: "links-enzo",
-          collapsed: [],
-        };
+      : new URLSearchParams(location.search).get("state") === "waiting-changes"
+        ? waitingChangesSet()
+        : {
+            candidates: CANDIDATES,
+            activity: ACTIVITY,
+            flows: FLOWS,
+            owners: OWNERS,
+            active: "links-enzo",
+            collapsed: [],
+          };
 
 const activityOfCandidate = (item: CandidateRow) => FIXTURES.activity.get(item.project.id);
 

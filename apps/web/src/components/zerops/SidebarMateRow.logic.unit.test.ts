@@ -1,6 +1,8 @@
 import { ConversationRow, EnvironmentId, ThreadId } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
 import { expect, it } from "vite-plus/test";
+import { mostUrgentStanding } from "@t3tools/client-runtime/zerops";
+import { standingLiterals } from "@t3tools/client-runtime/zerops/standingLiterals";
 import {
   initialContainer,
   transitionContainer,
@@ -26,6 +28,82 @@ import {
   mateAutomation,
   mateAutomatedLine,
 } from "./SidebarMateRow.logic.ts";
+
+// witness: apps/web/src/components/zerops/SidebarMateRow.logic.ts | const asksForChange = waiting?.asks === true; → const asksForChange = waiting?.asks === true && input.asks !== true;
+it("MN227: A Mate's menu line is its standing while a Draft or change asks the reader", () => {
+  const cases = [
+    {
+      state: "needs",
+      answers: [standingLiterals.ready],
+      expected: "ready",
+      dotStanding: undefined,
+    },
+    { state: "needs", answers: [], expected: undefined, dotStanding: undefined },
+    {
+      state: "idle",
+      answers: [standingLiterals.ready],
+      expected: "ready",
+      dotStanding: "ready",
+    },
+    { state: "failed", answers: [], expected: undefined, dotStanding: undefined },
+    {
+      state: "failed",
+      answers: [standingLiterals.rebuildFailedAuthor],
+      expected: "rebuild-failed",
+      dotStanding: undefined,
+    },
+    {
+      state: "needs",
+      answers: [standingLiterals.ruleStopped],
+      expected: "rule-stopped",
+      dotStanding: undefined,
+    },
+    {
+      state: "needs",
+      answers: [standingLiterals.notMergedAuthor],
+      expected: "not-merged",
+      dotStanding: undefined,
+    },
+    {
+      state: "needs",
+      answers: [standingLiterals.conflictReader, standingLiterals.blockedBaseNotAccepted],
+      expected: "blocked",
+      dotStanding: undefined,
+    },
+  ] as const;
+  for (const mine of [true, false]) {
+    for (const { state, answers, expected, dotStanding } of cases) {
+      const waitsOn = !mine && state === "needs" ? "Lee" : undefined;
+      const line = mateRowSecond({
+        view: {
+          state,
+          reply: {
+            kind: "words",
+            text: "Here is what I found.",
+            tone: state === "failed" ? "failed" : "ink",
+          },
+          slot: { kind: "age" },
+        },
+        askLine: undefined,
+        outsideHq: false,
+        noContainer: false,
+        mine,
+        waitsOn,
+        asks: state === "needs",
+        change: mostUrgentStanding(answers),
+      });
+      if (expected !== undefined) {
+        expect(line).toMatchObject({ kind: "change", standing: { key: expected, asks: true } });
+        expect(line.kind === "change" ? line.dotStanding?.key : undefined).toBe(dotStanding);
+      } else if (waitsOn !== undefined) {
+        expect(line.kind).toBe("waits-on");
+      } else {
+        const tone = state === "failed" ? (mine ? "failed" : "muted") : "ink";
+        expect(line).toEqual({ kind: "reply", tone });
+      }
+    }
+  }
+});
 
 // witness: apps/web/src/components/zerops/SidebarMateRow.logic.ts | const runSince = activity.runSince; → const runSince = activity.runSince || activity.at;
 it("MN221: A Mate row shows its working words without a time until the displayed run has a start", () => {
