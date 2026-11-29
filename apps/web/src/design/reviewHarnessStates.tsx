@@ -3,7 +3,11 @@
  * the app runs, with made-up reads. Fixtures only — no route imports this module.
  */
 import type { RunningLine } from "@t3tools/client-runtime/zerops/activity/runningNow";
-import { standingLiterals } from "@t3tools/client-runtime/zerops/standingLiterals";
+import {
+  newerDraftReader,
+  readyDraftReader,
+  standingLiterals,
+} from "@t3tools/client-runtime/zerops/standingLiterals";
 import { reviewPreviewOf } from "@t3tools/client-runtime/zerops/partLook";
 import {
   changeReadoutOfRecord,
@@ -313,7 +317,7 @@ const READ = detail();
 type ChangeKitStateEntry = {
   readonly id: `B-${string}`;
   readonly label: string;
-  readonly answer: Required<Pick<HqChange, "standing" | "may" | "asks">> | null;
+  readonly answer: Required<Pick<HqChange, "standing" | "may" | "asks">>;
 };
 
 const B = standingLiterals;
@@ -321,7 +325,7 @@ export const CHANGE_KIT_STATES: ReadonlyArray<ChangeKitStateEntry> = [
   { id: "B-ready", label: "Draft ready", answer: B.ready },
   { id: "B-ready-limited", label: "Draft ready, limited merge", answer: B.ready },
   { id: "B-ready-nothing", label: "Draft ready, no recorded parts", answer: B.ready },
-  { id: "B-draft-other", label: "Change unavailable", answer: null },
+  { id: "B-draft-other", label: "Colleague's draft", answer: readyDraftReader },
   { id: "B-accepting", label: "On its way to the Preview", answer: B.acceptingBuilding },
   { id: "B-failed", label: "Preview failed", answer: B.failed },
   { id: "B-not-your-mate", label: "Mate handed over", answer: B.blockedNotYourMate },
@@ -333,7 +337,7 @@ export const CHANGE_KIT_STATES: ReadonlyArray<ChangeKitStateEntry> = [
   { id: "B-conflict", label: "Conflicts with main", answer: B.conflictAuthor },
   { id: "B-rebuild-failed", label: "Rebuild failed", answer: B.rebuildFailedAuthor },
   { id: "B-newer-work", label: "New work since Accept", answer: B.newerWorkAuthor },
-  { id: "B-newer-work-other", label: "The author has newer work", answer: B.newerWorkReader },
+  { id: "B-newer-work-other", label: "The author has newer work", answer: newerDraftReader },
   { id: "B-merging", label: "Merging", answer: B.mergingClaimed },
   { id: "B-merged", label: "Merged", answer: B.mergedInMate },
   { id: "B-dropped", label: "Dropped", answer: B.droppedInMate },
@@ -435,55 +439,48 @@ export function ChangeKitState({ state }: { readonly state: ChangeKitStateEntry 
     id === "B-mergeable"
       ? "u-ada"
       : "u-dana";
-  const hasDraft = answer?.standing.draft != null;
-  const hasVersion = answer?.standing.change != null;
+  const hasDraft = answer.standing.draft != null;
+  const hasVersion = answer.standing.change != null;
   const body = "Use the same colours in the web app and in email.";
   const pullRequest =
     id === "B-sending" || id === "B-github-wait" || id === "B-drop-change" ? KIT_PR : undefined;
   const build = kitPreviewBuild(id);
   const preview = reviewPreviewOf(KIT_LINK, hasVersion ? [B.previewVersion] : []);
   const { branch, ...record } = CHANGE;
-  const value: ChangeMetadataResponse | undefined =
-    answer === null
-      ? undefined
-      : {
-          change: {
-            ...record,
-            ...KIT_LINK,
-            ...answer,
-            title: "Colours",
-            body,
-            authorUserId: "u-dana",
-            ...(hasDraft
-              ? {
-                  branch: branch ?? "colours",
-                  revision: { head: HEAD, text: "draft-text", state: "ready" } as const,
-                }
-              : {}),
-            ...(hasVersion ? { acceptedVersion: accepted(KIT_VERSIONS[0]!, body) } : {}),
-            ...(build === undefined ? {} : { previewBuild: build }),
-            versions: hasVersion ? KIT_VERSIONS : [],
-            ...(pullRequest === undefined
-              ? {}
-              : { pullRequest, mergeRoute: { via: "github" } as const }),
-            ...(id === "B-mergeable-other" ? { mergeCandidates: ["u-ada", "u-sam"] } : {}),
-            ...(id === "B-merged"
-              ? { state: "merged" as const, mergedAt: new Date(2026, 10, 28, 8, 25).toISOString() }
-              : {}),
-            ...(id === "B-dropped"
-              ? { state: "closed" as const, closedByMate: true as const }
-              : {}),
-            ...(id === "B-conversation" ? { comments: 2 } : {}),
-          },
-          review: {
-            mergeBase: BASE,
-            files: FILES.files.slice(0, 3),
-            filesTruncated: false,
-            commits: commits(3),
-            commitsTruncated: false,
-            conflictPaths: id === "B-conflict" ? ["web/index.ts", "web/theme.ts"] : [],
-          },
-        };
+  const value: ChangeMetadataResponse = {
+    change: {
+      ...record,
+      ...KIT_LINK,
+      ...answer,
+      title: "Colours",
+      body,
+      authorUserId: "u-dana",
+      ...(hasDraft
+        ? {
+            branch: branch ?? "colours",
+            revision: { head: HEAD, text: "draft-text", state: "ready" } as const,
+          }
+        : {}),
+      ...(hasVersion ? { acceptedVersion: accepted(KIT_VERSIONS[0]!, body) } : {}),
+      ...(build === undefined ? {} : { previewBuild: build }),
+      versions: hasVersion ? KIT_VERSIONS : [],
+      ...(pullRequest === undefined ? {} : { pullRequest, mergeRoute: { via: "github" } as const }),
+      ...(id === "B-mergeable-other" ? { mergeCandidates: ["u-ada", "u-sam"] } : {}),
+      ...(id === "B-merged"
+        ? { state: "merged" as const, mergedAt: new Date(2026, 10, 28, 8, 25).toISOString() }
+        : {}),
+      ...(id === "B-dropped" ? { state: "closed" as const, closedByMate: true as const } : {}),
+      ...(id === "B-conversation" ? { comments: 2 } : {}),
+    },
+    review: {
+      mergeBase: BASE,
+      files: FILES.files.slice(0, 3),
+      filesTruncated: false,
+      commits: commits(3),
+      commitsTruncated: false,
+      conflictPaths: id === "B-conflict" ? ["web/index.ts", "web/theme.ts"] : [],
+    },
+  };
   const kitComments = [
     {
       ...said(1, "u-dana", "These colours should match the welcome email.", 8),

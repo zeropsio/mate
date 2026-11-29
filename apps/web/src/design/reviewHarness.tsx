@@ -20,6 +20,7 @@ import {
 import { StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 
+import { colleagueMateReadOnly } from "~/components/ChatView.logic";
 import { Row as KitRow } from "~/components/ui/row";
 import { Button } from "~/components/ui/button";
 import { MateFace } from "~/components/zerops/primitives";
@@ -32,6 +33,7 @@ import {
 } from "~/components/zerops/SidebarProjectReview";
 import { mateHeaderReview } from "~/components/zerops/SidebarProjectReview.logic";
 import { ZeropsNextStepStrip } from "~/components/zerops/ZeropsNextStepBanner";
+import { ZeropsReadOnlyConversationFooter } from "~/components/zerops/ZeropsReadOnlyConversationFooter";
 import { TooltipProvider } from "~/components/ui/tooltip";
 import { ReviewContext, reviewTargetKey, type OpenReview } from "~/zerops/review";
 import "../index.css";
@@ -246,7 +248,7 @@ function Row({ project }: { readonly project: Project }) {
 function Harness() {
   const scenario = ONLY_STATE === null ? undefined : pillStandingStates[ONLY_STATE];
   if (scenario === undefined) return <ProjectReviews />;
-  const { mateName, rows, strip } = standingFixture(scenario);
+  const { mateName, ownerName, rows, strip } = standingFixture(scenario);
   return (
     <TooltipProvider>
       <div
@@ -260,7 +262,13 @@ function Harness() {
         </div>
         {ONLY_STATE === "P-colleague" && strip !== undefined ? (
           <div className="w-full max-w-3xl rounded-card border border-rule">
-            <ZeropsNextStepStrip onOpen={() => {}} strip={strip} tint="olive" />
+            <ZeropsReadOnlyConversationFooter
+              change={<ZeropsNextStepStrip onOpen={() => {}} strip={strip} tint="olive" />}
+              environmentId={EnvironmentId.make("environment-wren")}
+              pendingApprovals={[]}
+              pendingUserInputs={[]}
+              readOnly={colleagueMateReadOnly({ mateName, ownerName })}
+            />
           </div>
         ) : null}
       </div>

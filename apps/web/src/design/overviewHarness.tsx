@@ -25,6 +25,7 @@ import {
 import { mateParts } from "@t3tools/client-runtime/zerops/mateParts";
 import {
   navigationStandingLiteral,
+  readyDraftReader,
   standingLiterals,
 } from "@t3tools/client-runtime/zerops/standingLiterals";
 import { MATE_SHAPE_OF_TINT, type MateMarkState, type MateTintId } from "@t3tools/shared/brand";
@@ -49,7 +50,7 @@ import type { MateRowView } from "~/components/zerops/SidebarMateRow.logic";
 import type { ProductionChip } from "~/components/zerops/SidebarProductionChip.logic";
 import { MateAutomatedMark } from "~/components/zerops/MateAutomatedMark";
 import { MateOwnerMark } from "~/components/zerops/MateOwnerMark";
-import { ownerMark } from "~/components/zerops/SidebarMateRow.logic";
+import { mateDraftLine, ownerMark } from "~/components/zerops/SidebarMateRow.logic";
 import { GitPullRequestIcon } from "lucide-react";
 import { CardMateLiftActions } from "~/components/zerops/projects/ProjectCards";
 import { MateCard } from "~/components/zerops/system/MateCard";
@@ -359,7 +360,7 @@ const standingChanges =
         navigationStandingLiteral(1, "Layout", standingLiterals.mergeableAuthor),
       ]
     : standingState === "O-colleague"
-      ? [navigationStandingLiteral(1, "Layout", standingLiterals.mergeableReader)]
+      ? [navigationStandingLiteral(1, "Colours", readyDraftReader)]
       : undefined;
 const standingRows = overviewStandingRows(standingChanges, standingMate, {
   mateName: "Wren",
@@ -649,6 +650,22 @@ const PROJECTS =
           name: "Postcards",
           mates: [mate(standingMate, "Wren", "sky")],
           production: { kind: "absent" },
+          ...(standingState === "O-colleague"
+            ? {
+                pullRequests: standingChanges.map(
+                  ({ repo, number, title, standing, may, asks }) => ({
+                    pull: {
+                      ...change(number, title, standingMate),
+                      repository: repo,
+                      line: `${repo} #${number}`,
+                      standing,
+                      may,
+                      asks,
+                    },
+                  }),
+                ),
+              }
+            : {}),
         }),
       ];
 
@@ -1324,7 +1341,7 @@ const ALL_WAITS: ReadonlyArray<WaitingItem> = [
 ];
 
 /** `?page=tea` (or another project's id) opens on that project's own page instead. */
-const FIRST_PAGE = params.get("page");
+const FIRST_PAGE = params.get("page") ?? (standingState === "O-colleague" ? standingProject : null);
 // `&picture=full`: the page arrives with the line of its changes in full, as this device left it.
 if (FIRST_PAGE !== null && params.get("picture") === "full")
   useUiStateStore.setState({ projectLineFullById: { [FIRST_PAGE]: true } });
@@ -1593,6 +1610,8 @@ function HarnessPage() {
                   if (card) {
                     const waits = review !== null;
                     const own = waits && !mineOf(entry);
+                    const draftStanding =
+                      entry.id === standingMate ? mateDraftLine(standingRows) : undefined;
                     const said = own
                       ? cardMateReading({
                           view: entry.view,
@@ -1605,13 +1624,15 @@ function HarnessPage() {
                       <MateCard
                         actions={reading.lift?.kind === "review" ? null : lifted}
                         changes={
-                          own
-                            ? {
-                                count: 1,
-                                mine: row?.tone === "asks",
-                                ...(row?.words === undefined ? {} : { says: row.words }),
-                              }
-                            : undefined
+                          draftStanding !== undefined && row?.tone !== "asks"
+                            ? { count: 1, mine: false, says: draftStanding }
+                            : own
+                              ? {
+                                  count: 1,
+                                  mine: row?.tone === "asks",
+                                  ...(row?.words === undefined ? {} : { says: row.words }),
+                                }
+                              : undefined
                         }
                         doors={
                           <PlaceDoors
