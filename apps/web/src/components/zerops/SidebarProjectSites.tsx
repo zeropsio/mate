@@ -53,6 +53,7 @@ import {
 
 import { isMacPlatform } from "~/lib/utils";
 import { useAddressesSheet } from "~/zerops/addressesSheet";
+import { configuredHq } from "~/zerops/accountHq";
 import { OpenInMatePanelContext } from "~/zerops/openInMatePanel";
 import type { FixProblem } from "~/zerops/fixRequest";
 import { usePublicAccess } from "~/zerops/usePublicAccess";
@@ -154,6 +155,11 @@ const factsOf = (
   mate: SitesMate,
   leases: MatesLeases = {},
   yourApp?: SitesMateFacts["yourApp"],
+  app?: {
+    readonly appId: string;
+    readonly hqAddress: string;
+    readonly repositories: SitesMateFacts["repositories"];
+  },
 ): SitesMateFacts => ({
   projectId: mate.candidate.project.id,
   name: mate.name,
@@ -165,7 +171,9 @@ const factsOf = (
   leases: leases[mate.candidate.project.id]?.leases,
   poolPairs: leases[mate.candidate.project.id]?.poolPairs,
   standIns: leases[mate.candidate.project.id]?.standIns,
+  copies: leases[mate.candidate.project.id]?.copies,
   yourApp,
+  ...app,
 });
 
 /** The section a key names, else — for a stage named differently — the first stage's. */
@@ -492,6 +500,11 @@ export function SitesPanel({
       .map((mate) => ({ projectId: mate.candidate.project.id })),
   );
   const preview = usePreviewStandingRead(groupId);
+  const app = {
+    appId: groupId,
+    hqAddress: configuredHq().address,
+    repositories: preview.repositories,
+  };
   const every = projectSitesSections({
     production: prod,
     productionUnread: prod === undefined && line?.production !== undefined,
@@ -500,13 +513,18 @@ export function SitesPanel({
     placeRoutes: (stop) =>
       (stop.projectId === undefined ? undefined : bound.get(stop.projectId)) ?? stop.routes,
     mates: mates.map((mate) =>
-      factsOf(mate, leases, {
-        preview: preview.projects?.find(
-          (project) => project.projectId === mate.candidate.project.id,
-        )?.mate?.preview,
-        changes: preview.changes,
-        history: preview.history,
-      }),
+      factsOf(
+        mate,
+        leases,
+        {
+          preview: preview.projects?.find(
+            (project) => project.projectId === mate.candidate.project.id,
+          )?.mate?.preview,
+          changes: preview.changes,
+          history: preview.history,
+        },
+        app,
+      ),
     ),
   });
   const sections = answering ? answeringSections(every) : every;
@@ -1184,12 +1202,14 @@ function SitesLinkRow({
   title,
   onCopyKey,
   onPreview,
+  view,
   ...trigger
 }: Omit<ComponentProps<typeof Row>, "title"> & {
   readonly href: string;
   readonly title: ReactNode;
   readonly onCopyKey: () => void;
   readonly onPreview?: (() => void) | undefined;
+  readonly view?: boolean | undefined;
 }) {
   return (
     <Row
@@ -1204,7 +1224,13 @@ function SitesLinkRow({
         )
       }
       meta={
-        <span aria-hidden="true" className={onPreview === undefined ? "block w-6" : "block w-12"} />
+        <span className="flex items-center gap-2">
+          {view ? <span className="text-muted-foreground">View</span> : null}
+          <span
+            aria-hidden="true"
+            className={onPreview === undefined ? "block w-6" : "block w-12"}
+          />
+        </span>
       }
       onClick={(event) => {
         trigger.onClick?.(event);
@@ -1334,6 +1360,7 @@ function SitesServices({
     const host = row.host ?? url;
     const link = {
       href: url,
+      view: row.draft !== undefined,
       onCopyKey: () => {
         onCopy({ key: row.key, url });
       },
@@ -1356,6 +1383,11 @@ function SitesServices({
                 <YourAppVersionWords has={row.has} />
               </span>
             )}
+          </span>
+        ) : row.draft !== undefined ? (
+          <span className="flex min-w-0 items-baseline gap-2">
+            <span className="shrink-0 font-medium">Draft</span>
+            <span className="truncate font-normal text-muted-foreground">{host}</span>
           </span>
         ) : (
           <>

@@ -3,7 +3,7 @@ import type { ReleaseServicePlan } from "@t3tools/shared/hqRelease";
 /** Release and environment presses keep their progress in the account data layer. */
 import { RegistryContext } from "@effect/atom-react";
 import { flowAnswer, releaseRequestOf, type FlowWriteIntent } from "@t3tools/client-runtime/data";
-import { flowVerbKey, type FlowVerb } from "@t3tools/client-runtime/zerops";
+import { canViewChange, flowVerbKey, type FlowVerb } from "@t3tools/client-runtime/zerops";
 import {
   HQ_WRITE_UNCERTAIN,
   hqRefusalWords,
@@ -23,15 +23,15 @@ import { useAccountDataOptional } from "./ZeropsAccountData";
 export type ChangeVerb = "draft" | "accept" | "merge";
 type ChangeOffer = Pick<HqNavigationChange, "repo" | "number" | "standing" | "may" | "asks">;
 
-/** Chat references open the offered review. The sheet owns its pinned write presses. */
+/** Chat references open a readable change. Named writes require HQ's offer. */
 export function changeReviewTarget(
   groupId: string,
   change: ChangeOffer | undefined,
   verb?: ChangeVerb,
 ): Extract<ReviewTarget, { kind: "change" }> | undefined {
   const row = standingRow(change);
-  if (change === undefined || row === undefined || row.presses.length === 0) return undefined;
-  if (verb === "draft" && change.standing?.draft == null) return undefined;
+  if (change === undefined || row === undefined || !canViewChange(row)) return undefined;
+  if (verb === "draft" && !row.draft) return undefined;
   if (verb !== undefined && verb !== "draft" && !row.presses.includes(verb)) {
     return undefined;
   }

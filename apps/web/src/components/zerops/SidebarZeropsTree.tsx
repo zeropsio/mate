@@ -153,7 +153,7 @@ import {
 import { cn } from "~/lib/utils";
 import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
-import { standingRow } from "@t3tools/client-runtime/zerops/standingTable";
+import { changeStandingLine, type ChangeStandingLine } from "@t3tools/client-runtime/zerops";
 import { formatShortTimestamp, formatUpcomingTimestamp } from "~/timestampFormat";
 import { useComposerDraftStore } from "~/composerDraftStore";
 import { useChangedSinceShown } from "~/hooks/useChangedSinceShown";
@@ -333,6 +333,7 @@ import {
   mateRowHeldLines,
   mateAsker,
   mateRowSecond,
+  mateDraftLine,
   mateRowTime,
   mateAutomation,
   changeLineWords,
@@ -1134,7 +1135,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
       const change = flow?.changeStandings?.find(
         (entry) => `${entry.repo}#${String(entry.number)}` === land.key,
       );
-      if (change !== undefined && (standingRow(change)?.presses.length ?? 0) > 0) {
+      if (change !== undefined && changeStandingLine(change)?.button !== undefined) {
         flow?.onOpenChange?.({ repository: change.repo, number: change.number });
       }
       return;
@@ -1701,6 +1702,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
           shownMates.has(change.mateProjectId)),
     );
     const changeCounts = new Map<string, number>();
+    const draftRows = new Map<string, ChangeStandingLine[]>();
     const changeItems = changes.flatMap((change) => {
       const projectId = change.mateProjectId;
       const mate = projectId == null ? undefined : shownMates.get(projectId);
@@ -1729,13 +1731,19 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
         },
       });
       if (item === undefined) return [];
-      if (item.mine && projectId != null) {
-        changeCounts.set(projectId, (changeCounts.get(projectId) ?? 0) + 1);
+      if (projectId != null) {
+        if (item.mine) changeCounts.set(projectId, (changeCounts.get(projectId) ?? 0) + 1);
+        if (item.standingLine?.draft === true) {
+          const rows = draftRows.get(projectId);
+          if (rows === undefined) draftRows.set(projectId, [item.standingLine]);
+          else rows.push(item.standingLine);
+        }
       }
       return [item];
     });
     const inReview = (item: T) => changeCounts.get(item.project.id) ?? 0;
     const reviewWaits = (item: T) => inReview(item) > 0;
+    const draftLine = (item: T) => mateDraftLine(draftRows.get(item.project.id) ?? []);
     indexSection({
       id,
       group,
@@ -1967,6 +1975,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
             projectMenu={at === "solo" ? refs.menu : undefined}
             review={at === "solo" ? review : undefined}
             reviewWaits={reviewWaits(item)}
+            draftStanding={draftLine(item)}
             inReview={inReview(item)}
             sites={at === "solo" ? sites : undefined}
             timestampFormat={timestampFormat}
@@ -2179,6 +2188,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
                 conversationsRead: getConversationsRead?.(leadEntry.item) === true,
                 owner: keyedReadings ? undefined : getOwner?.(leadEntry.item),
                 reviewWaits: reviewWaits(leadEntry.item),
+                draftStanding: draftLine(leadEntry.item),
                 tint: faceOf(leadEntry.item.project).tint,
                 asks: asks.length > 0,
                 crew: crewRows.get(leadEntry.projectId),
@@ -2900,6 +2910,7 @@ interface GroupLeadInput<T extends RosterCandidate> {
   readonly conversationsRead: boolean;
   readonly owner: ZeropsMateOwner | undefined;
   readonly reviewWaits: boolean;
+  readonly draftStanding: string | undefined;
   readonly tint: MateTintId;
   /** It asks the viewer something they can answer: the line says the ask. */
   readonly asks: boolean;
@@ -2938,6 +2949,7 @@ function GroupRowWords<T extends RosterCandidate>({
     owner: lead.owner,
     timestampFormat,
     reviewWaits: lead.reviewWaits,
+    draftStanding: lead.draftStanding,
   });
   // What its crew needs of the viewer, where the lead itself asks them nothing.
   const crewNeed = state.asksViewer ? undefined : lead.crew?.need;
@@ -3504,6 +3516,7 @@ function useMateRowState<T extends RosterCandidate>({
   timestampFormat,
   reviewWaits,
   inReview,
+  draftStanding,
 }: {
   readonly candidate: T;
   readonly activity: ZeropsAgentActivity | undefined;
@@ -3515,6 +3528,7 @@ function useMateRowState<T extends RosterCandidate>({
   readonly reviewWaits: boolean;
   /** How many of its changes wait for review (`mateReviewCount`). */
   readonly inReview?: number | undefined;
+  readonly draftStanding?: string | undefined;
 }) {
   const tags = readZeropsMembership(candidate.project);
   const name = projectNameInApp(candidate.project);
@@ -3706,7 +3720,7 @@ function useMateRowState<T extends RosterCandidate>({
     mine: hqPeople?.waitsOnViewer,
     waitsOn,
     asks,
-    // Its open changes stand on its project's row (Review), so the row's lines stay the Mate's.
+    draftStanding,
     change: undefined,
     automated,
   });
@@ -3769,6 +3783,7 @@ function MateRowView<T extends RosterCandidate>({
   numbers = false,
   reviewWaits = false,
   inReview,
+  draftStanding,
   project,
   kid = false,
   review,
@@ -3811,6 +3826,7 @@ function MateRowView<T extends RosterCandidate>({
   readonly reviewWaits?: boolean;
   /** How many of its changes wait so (`mateReviewCount`): its line says how many, past one. */
   readonly inReview?: number | undefined;
+  readonly draftStanding?: string | undefined;
   /**
    * The project it is the one Mate of: its row is the project's, "Project · Mate" (the owner,
    * 2026-10-12: "one mate = project would look like a mate named with project and name").
@@ -3864,6 +3880,7 @@ function MateRowView<T extends RosterCandidate>({
     timestampFormat,
     reviewWaits,
     inReview,
+    draftStanding,
   });
   const projectMenu = offered?.setupOnly === true ? undefined : groupMenu;
   const actions: MateRowActions | undefined = outsideHq

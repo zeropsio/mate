@@ -1,10 +1,18 @@
 import { expect, it } from "vite-plus/test";
 import type { HqChange } from "@t3tools/shared/hqChanges";
-import { mateStandingRows } from "@t3tools/client-runtime/zerops";
+import { HqNavigationChange } from "@t3tools/shared/hqStream";
+import { Schema } from "effect";
 import {
-  colleagueStandingLiterals,
+  changeReviewActions,
+  mateStandingRows,
+  mateStandingStrip,
+} from "@t3tools/client-runtime/zerops";
+import { changeReviewLook } from "@t3tools/client-runtime/zerops/draftLook";
+import { flowChange } from "@t3tools/client-runtime/zerops/projectFlow";
+import {
   navigationStandingLiteral,
   navigationStandingLiterals,
+  readyDraftReader,
   standingLiterals as L,
 } from "@t3tools/client-runtime/zerops/standingLiterals";
 import { standingRow } from "@t3tools/client-runtime/zerops/standingTable";
@@ -14,7 +22,11 @@ import { conversationChangeEvents } from "~/zerops/useZeropsChangeLandedEvents";
 import { deriveMessagesTimelineRows } from "../chat/MessagesTimeline.logic";
 import { chatStandingRow } from "../chat/runResult.logic";
 import { overviewStandingRows } from "./projects/projectsPageRows";
-import { menuStandingItem } from "./SidebarProjectReview.logic";
+import { mateHeaderReview, menuStandingItem, reviewMarkOf } from "./SidebarProjectReview.logic";
+import { mateDraftLine } from "./SidebarMateRow.logic";
+import { mateLinks } from "./SidebarProjectSites.logic";
+import { draftReviewAsk } from "./review/ZeropsChangeReview";
+import { lineMarkOf } from "./system/projectLine.logic";
 
 const groupId = "app";
 const reader = { mateName: "Wren", person: () => undefined, clock: (at: string) => at };
@@ -150,22 +162,75 @@ it("MN+4: Chat places each reader-visible Acceptance, Merge and Drop once in fac
   expect(chatEvents([])).toEqual([]);
 });
 
-// witness: apps/web/src/components/zerops/projects/projectsPageRows.ts | if (change.mateProjectId !== mateProjectId || change.repo === RECIPE_REPO) return []; → if (change.mateProjectId !== mateProjectId || change.repo === RECIPE_REPO || change.standing?.draft === null) return [];
-it("MN+5: A colleague's overview, menu and chat show the HQ-visible changes without the author's private draft; breaks: another person's unfinished work appears in the overview.", () => {
-  const draft = navigationStandingLiteral(3, "Private revision", L.ready);
-  const authored = [draft, ...colleagueStandingLiterals];
-  const colleague = [...colleagueStandingLiterals];
-  expect(overviewStandingRows(undefined, "mate", reader)).toEqual([]);
-  expect(overviewStandingRows(authored, "mate", reader).map((row) => row.number)).toEqual([
-    3, 1, 2,
-  ]);
-  expect(overviewStandingRows(colleague, "mate", reader).map((row) => row.number)).toEqual([1, 2]);
-  expect(colleague.map((change) => menuItem(change, colleague)?.standingLine?.number)).toEqual([
-    1, 2,
-  ]);
-  expect(colleague.map((change) => chatStandingRow(change, groupId, reader)?.action)).toEqual(
-    [1, 2].map((number) =>
-      expect.objectContaining({ target: { kind: "change", groupId, repository: "web", number } }),
-    ),
+// witness: apps/web/src/components/zerops/SidebarProjectSites.logic.ts | if (!draft?.draft || draft.button === undefined) continue; → if (!draft?.draft || draft.presses.length === 0 || draft.button === undefined) continue;
+it("MN+1: Each reader surface shows an HQ Draft with View and no author presses when may is empty; breaks: a colleague loses a Draft on one surface.", () => {
+  const change = Schema.decodeSync(HqNavigationChange)(
+    navigationStandingLiteral(1, "Colours", readyDraftReader),
   );
+  const { acceptedVersion: _accepted, versions: _versions, ...record } = changeDetail;
+  const branch = "mate/mate/1";
+  const author = {
+    ...record,
+    ...L.ready,
+    state: "open",
+    title: change.title,
+    body: "Bring back the original palette.",
+    branch,
+    authorUserId: "dana",
+    revision: { head: "a".repeat(40), text: "words-1", state: "ready" },
+  } satisfies HqChange;
+  const detail = { ...author, ...readyDraftReader };
+  const [overview] = overviewStandingRows([change], "mate", reader);
+  const named = { ...reader, person: () => "Dana" };
+  const standing = mateStandingRows([{ ...change, authorUserId: "dana" }], named);
+  const pill = mateHeaderReview(standing, reader.mateName);
+  const strip = mateStandingStrip(standing, reader.mateName);
+  const menu = menuItem(change, [change])!;
+  const site = mateLinks({
+    appId: groupId,
+    hqAddress: "https://hq.example",
+    projectId: "mate",
+    name: "Wren",
+    owner: "Dana",
+    routes: [],
+    hostnames: ["webpool", "webstage"],
+    controlPlane: undefined,
+    pools: ["webpool"],
+    poolPairs: [{ pool: "webpool", stages: [{ hostname: "webstage" }] }],
+    leases: [
+      {
+        alias: "webpool-1",
+        pool: "webpool",
+        state: "held",
+        acquiredAt: firstAt,
+        branch,
+        repo: "https://hq.example/git/org/app/web.git",
+        devServers: [
+          { name: "web", status: "running", url: "https://draft.example", readAt: firstAt },
+        ],
+      },
+    ],
+    yourApp: { preview: undefined, changes: [change], history: [detail] },
+  })?.services.find((service) => service.url === "https://draft.example");
+  const doors = [pill?.rows[0], strip?.lead, overview, menu.standingLine, site?.draft];
+  for (const door of doors) {
+    expect(door).toMatchObject({ number: change.number, title: change.title, button: "View" });
+  }
+  expect(chatStandingRow(change, groupId, reader)).toMatchObject({
+    action: { label: "View", target: { repository: change.repo, number: change.number } },
+    presses: [],
+  });
+  expect(mateDraftLine([overview!])).toBeDefined();
+  expect(reviewMarkOf([menu], reader.mateName).asks).toBe(false);
+  expect(strip).toMatchObject({ asking: [], reviewAll: false, button: "View" });
+  expect(
+    lineMarkOf(
+      { pull: flowChange(detail, "https://hq.example"), tone: "off", standing: overview },
+      new Set(),
+    ),
+  ).toBe("work");
+  const look = changeReviewLook(detail, undefined);
+  expect(look).toMatchObject({ body: author.body, title: author.title, draft: true });
+  expect(draftReviewAsk(look, "Dana")).toBe("Dana");
+  expect(changeReviewActions(detail, look, "dana")).toEqual([]);
 });

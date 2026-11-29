@@ -41,8 +41,8 @@ it("MN26: A project's menu row says Setting up while HQ's frame shows its applic
   }
 });
 
-// witness: apps/web/src/components/zerops/SidebarProjectSites.logic.ts | part.pooled ? [] : part.dev.length === 0 → part.pooled ? part.dev : part.dev.length === 0
-it("MN114: Sites lists a pool part's stage address but never its leased workspaces; breaks: a person keeps a pool address that ends when the lease does.", () => {
+// witness: apps/web/src/components/zerops/SidebarProjectSites.logic.ts | if (part.pooled && entry !== stage && draft === undefined) continue; → if (part.pooled && entry !== stage && draft === undefined && entry.url === undefined) continue;
+it("MN114: Sites keeps a pool workspace address only for a Draft HQ shows; breaks: an unrelated pool address appears in the site's list.", () => {
   const mate = {
     projectId: "mate",
     name: "Mate",
