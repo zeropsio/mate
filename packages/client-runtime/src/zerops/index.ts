@@ -393,6 +393,7 @@ export {
   reviewChangeVersion,
   type ReviewAction,
 } from "./changeAct.ts";
+export { mostUrgentStanding, type MateLineStanding } from "./mateLine.ts";
 export {
   codeStanding,
   codeStandingOffers,

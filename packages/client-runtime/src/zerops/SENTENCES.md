@@ -225,3 +225,15 @@ next: ZV288
 - ZV285 — An automatic Acceptance or Merge uses a rule phrase on the same key for each reader; breaks: a replay repeats the action or loses its rule attribution.
 - ZV286 — A refused automatic Merge has a shared key and reason while HQ names who it waits on; breaks: another eligible merger is addressed or an unknown reason loses the notice.
 - ZV287 — Every reader sees a pull request open and update for published Accepted versions; breaks: the chat claims GitHub has code that was accepted on the Preview but is still sending.
+- ZV+1 — A failed draft takes the Mate line before a ready draft
+- ZV+2 — A ready draft takes the Mate line before a change asking for a merge
+- ZV+3 — A change asking for a merge takes the Mate line before a conflict
+- ZV+4 — A conflict takes the Mate line before a blocked draft
+- ZV+5 — A blocked draft takes the Mate line before newer work ready to accept
+- ZV+6 — A described newer revision takes the Mate line before an accepting draft
+- ZV+7 — An accepting draft takes the Mate line before a merging change
+- ZV+8 — A merging change takes the Mate line before one waiting on GitHub
+- ZV+9 — A quiet mergeable change names the merger HQ records, and a change waiting on checks names GitHub
+- ZV+10 — The Mate line counts each ready draft once without counting a build still accepting
+- ZV+11 — An already listed wait leaves its Mate card quiet
+- ZV+12 — A colleague sees no draft line for newer work or a quiet Draft-free standing
