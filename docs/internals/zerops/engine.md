@@ -34,6 +34,8 @@ lost-work turn for it. Server sequences order the record; client clocks are for 
 Only evidence ends work. A timer may schedule observation or mark unresponsiveness, but cannot
 settle an outcome. Store the context given to the agent without storing vault secrets.
 
+The inventory sent to HQ takes its live writers from the engine's runs and the crew's copy and task observations.
+
 The provider bridge translates runtime evidence into engine terms. Missing provider evidence
 stays unknown. New wire members require forward-compatible readers and an explicit protocol
 compatibility boundary.
