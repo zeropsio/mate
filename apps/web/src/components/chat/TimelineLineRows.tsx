@@ -14,6 +14,7 @@ import {
 } from "./timelineContext";
 import { ErrorLine, EventLine, NoticeLine, Seam } from "./ConversationRows";
 import { TimelineEarlierSeam } from "./TimelineEarlierSeam";
+import { CrewReport } from "../ask/CrewReport";
 import { CrewTaskCard } from "../zerops/crew/CrewTaskCard";
 import { TaskChapter } from "../zerops/MateTaskCard";
 import { useRightPanelStore } from "~/rightPanelStore";
@@ -148,9 +149,14 @@ export function NoticeTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "
   return notice === undefined ? null : <NoticeLine notice={notice} />;
 }
 
-/** The task the server handed a crewmate, drawn as a task (`CrewTaskCard.tsx`). */
+/** The crew's end report or the task it handed a crewmate. */
 export function CrewCardTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "crew-card" }> }) {
-  return <CrewTaskCard card={row.task} id={row.id} />;
+  const receipt = row.task.typed?.runEnd;
+  return receipt === undefined ? (
+    <CrewTaskCard card={row.task} id={row.id} />
+  ) : (
+    <CrewReport receipt={receipt} />
+  );
 }
 
 /** A page the Mate published, right above its answer. */

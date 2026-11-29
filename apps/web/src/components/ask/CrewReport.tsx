@@ -1,25 +1,30 @@
 /**
- * The crew's report on a run this conversation's card started, as the crew speaking to the Mate:
- * the crew's faces and "The crew" on one line, with Open crew run, the same way into the run as its
- * line (`CrewRunLine`); then its words ("Landed: …"). The report arrives as a message to the Mate
- * (`crewReportOf`), so it is never drawn as the person's, nor addressed to them.
+ * The crew reports to the Mate that started its run. The receipt says how the piece ended and
+ * names the work still in a copy. Reports recorded as text use their original words.
  */
+import type { CrewRunEndReceipt } from "@t3tools/contracts";
 import { UsersIcon } from "lucide-react";
 import { use } from "react";
 
 import { openCrewTab } from "~/zerops/crew/crewTab";
 import { useCrew } from "~/zerops/crew/useCrew";
-import { TimelineRowCtx } from "../chat/timelineContext";
 import { SpeakerTurn } from "../chat/SpeakerTurn";
+import { TimelineRowCtx } from "../chat/timelineContext";
 import { InlineButton } from "../ui/button";
+import { Text } from "../ui/text";
 import { MateFace } from "../zerops/primitives";
 import type { CrewRunLineFace } from "./CrewRunLine";
 
-export function CrewReport({ text }: { readonly text: string }) {
-  const { threadRef, activeThreadEnvironmentId } = use(TimelineRowCtx);
+type CrewReportBody =
+  | { readonly text: string; readonly receipt?: never }
+  | { readonly receipt: CrewRunEndReceipt; readonly text?: never };
+
+export function CrewReport(body: CrewReportBody) {
+  const { threadRef, activeThreadEnvironmentId, speaker } = use(TimelineRowCtx);
   const { view } = useCrew(activeThreadEnvironmentId);
   return (
     <CrewReportView
+      {...body}
       faces={
         view === null
           ? []
@@ -30,25 +35,24 @@ export function CrewReport({ text }: { readonly text: string }) {
               working: row.working,
             }))
       }
+      mateName={speaker.name}
       onOpen={threadRef === null ? undefined : () => openCrewTab(threadRef, { setUp: false })}
-      text={text}
     />
   );
 }
 
 export function CrewReportView({
-  text,
+  mateName,
   faces,
   onOpen,
-}: {
-  readonly text: string;
+  ...body
+}: CrewReportBody & {
+  readonly mateName: string;
   readonly faces: ReadonlyArray<CrewRunLineFace>;
   /** The Crew tab, at the run; absent where there is none to open. */
   readonly onOpen?: (() => void) | undefined;
 }) {
   return (
-    // The crew speaks as any voice that is not the conversation's Mate does: its mark and name on
-    // one line, the way to its run with it, its words under it on the same edge.
     <div data-conversation-event="crew-report">
       <SpeakerTurn
         face={<CrewFaces faces={faces} />}
@@ -57,8 +61,56 @@ export function CrewReportView({
         }
         name="The crew"
       >
-        <p className="min-w-0 text-prose text-pretty text-foreground">{text}</p>
+        {body.receipt === undefined ? (
+          <p className="min-w-0 text-prose text-pretty text-foreground">{body.text}</p>
+        ) : (
+          <CrewReportEnd mateName={mateName} receipt={body.receipt} />
+        )}
       </SpeakerTurn>
+    </div>
+  );
+}
+
+function CrewReportEnd({
+  mateName,
+  receipt: { end, landed },
+}: {
+  readonly mateName: string;
+  readonly receipt: CrewRunEndReceipt;
+}) {
+  const holding = end.kind === "no-draft" ? [] : end.holding;
+  const last =
+    end.kind === "draft"
+      ? `Added to ${mateName}’s code`
+      : end.kind === "no-draft"
+        ? "Finished with no changes to add"
+        : "The crew did not finish the piece";
+  return (
+    <div className="min-w-0 space-y-1.5">
+      {landed.length > 0 ? (
+        <Text render={<p />} variant="description">
+          {landed.join(" · ")}
+        </Text>
+      ) : null}
+      {holding.length > 0 ? (
+        <Text render={<p />} variant="remark">
+          {holding
+            .map(({ task, copy }) =>
+              copy === null
+                ? `${task} remains open`
+                : `${copy}’s own copy of ${mateName}’s code still holds ${task}`,
+            )
+            .join(". ")}
+        </Text>
+      ) : null}
+      <p className="flex min-w-0 flex-wrap items-baseline gap-x-2">
+        <Text variant="heading">{last}</Text>
+        {end.kind === "draft" ? (
+          <Text render={<code />} variant="code" chip className="break-all text-muted-foreground">
+            {end.branch}
+          </Text>
+        ) : null}
+      </p>
     </div>
   );
 }

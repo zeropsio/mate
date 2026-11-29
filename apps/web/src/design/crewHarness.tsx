@@ -50,6 +50,7 @@ import {
   type CrewAttention,
   type CrewFiles,
   type CrewRun,
+  type CrewRunEndReceipt,
   type CrewSnapshot,
   type CrewTask,
   type Crewmate,
@@ -68,6 +69,7 @@ import { createRoot } from "react-dom/client";
 
 import { RightPanelPage } from "~/components/RightPanelPage";
 import { RightPanelTabs } from "~/components/RightPanelTabs";
+import { CrewReportView } from "~/components/ask/CrewReport";
 import { CrewGoal } from "~/components/zerops/crew/CrewGoal";
 import { crewGoalMarkdown } from "~/components/zerops/crew/CrewGoal.logic";
 import { CrewmateJob } from "~/components/zerops/crew/CrewmateJob";
@@ -755,6 +757,20 @@ const MAXIMIZED = params.get("max") === "1";
 /** The left menu's width: the owner's 435 by default, `?menu=` for another. */
 const MENU = Number(params.get("menu") ?? 435);
 
+const LANDED_REPORT = {
+  end: { kind: "draft", branch: "ui/navigation", head: "c".repeat(40), holding: [] },
+  landed: ["Main navigation", "Breadcrumbs"],
+} as const satisfies CrewRunEndReceipt;
+
+const RUN_ENDS: Readonly<Record<string, CrewRunEndReceipt>> = {
+  landed: LANDED_REPORT,
+  "landed-holding": {
+    ...LANDED_REPORT,
+    end: { ...LANDED_REPORT.end, holding: [{ task: "Search", copy: "Rin" }] },
+  },
+  "read-only": { end: { kind: "no-draft" }, landed: [] },
+};
+
 const COLUMN = STATES[STATE === "own" ? "plan" : STATE] ?? STATES.idle!;
 const SNAPSHOT = snapshotOf(COLUMN);
 const SHELLS: ReadonlyArray<EnvironmentThreadShell> = SEATS.map((seat) =>
@@ -874,6 +890,25 @@ function Column() {
  * the Zerops and Crew tabs — which, maximized, takes the conversation's room.
  */
 function Harness() {
+  const receipt = RUN_ENDS[STATE];
+  if (receipt !== undefined) {
+    return (
+      <div
+        className="flex min-h-screen bg-background text-foreground"
+        data-kit-state={`crew/${STATE}`}
+      >
+        <div className="shrink-0 border-e border-border bg-sidebar" style={{ width: MENU }} />
+        <main className="mx-auto w-full min-w-0 max-w-3xl px-6 py-10">
+          <CrewReportView
+            faces={SEATS.slice(0, 3).map((seat) => ({ ...seat, working: false }))}
+            mateName="Wren"
+            onOpen={noop}
+            receipt={receipt}
+          />
+        </main>
+      </div>
+    );
+  }
   const status =
     STATE === "off" ? "off" : STATE === "none" || STATE.startsWith("setup") ? "none" : "applied";
   return (
