@@ -335,6 +335,8 @@ export const ZeropsLease = Schema.Struct({
    * `main` hold leases of one branch: their repositories tell the groups apart.
    */
   repo: Schema.optional(Schema.String),
+  /** The task zcp keeps on this lease after the Mate tells it. */
+  task: Schema.optional(TrimmedNonEmptyString),
   /**
    * The dev servers zcp read on the lease's supervisor, only on a `zerops_dev_server` call for its
    * alias (the preview server's `url` is the pool's per-port subdomain). Absent means not read in
