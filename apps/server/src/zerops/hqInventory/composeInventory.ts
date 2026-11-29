@@ -39,7 +39,7 @@ type Line = InventoryUp["lines"][number];
 export function composeInventory(
   observed: ZcpInventory,
   { bindings, runs, crew }: InventoryWriters,
-): Omit<InventoryUp, "type"> {
+): Pick<InventoryUp, "lines" | "unobserved"> {
   const runsByChat = new Map(runs.map((run) => [run.conversationId, run]));
   const lines = observed.lines.map((line): Line => {
     if (line.kind === "worktree") {
@@ -98,7 +98,6 @@ export function composeInventory(
     };
   });
   return {
-    at: observed.readAt,
     lines,
     unobserved: observed.hosts.filter(({ answered }) => !answered).map(({ host }) => host),
   };

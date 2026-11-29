@@ -102,6 +102,7 @@ import {
 } from "@t3tools/shared/mateLink";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
+import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -457,11 +458,13 @@ const sameInventoryContents = Schema.toEquivalence(
   Schema.Struct({ lines: InventoryUp.fields.lines, unobserved: InventoryUp.fields.unobserved }),
 );
 
-const reportInventory = (source: InventorySource, send: (frame: string) => Effect.Effect<void>) =>
-  Effect.gen(function* () {
+const makeInventoryReporter = (source: InventorySource) => {
+  // HQ orders a Mate's reports across links. Only one link reports at a time.
+  let lastSentAt = Number.NEGATIVE_INFINITY;
+  return Effect.fnUntraced(function* (send: (frame: string) => Effect.Effect<void>) {
     if (!(yield* source.status)?.capabilities?.includes("inventory")) return;
     let observed: ZcpInventory | undefined;
-    let sent: Omit<InventoryUp, "type"> | undefined;
+    let sent: ReturnType<typeof composeInventory> | undefined;
     const publish = Effect.fnUntraced(function* () {
       if (observed === undefined) return;
       const writers = yield* source.writers;
@@ -474,16 +477,28 @@ const reportInventory = (source: InventorySource, send: (frame: string) => Effec
         );
         return;
       }
-      // A new read time alone does not change the report.
       if (sent !== undefined && sameInventoryContents(value, sent)) return;
-      const frame = encodeUp({ type: "inventory", ...value });
+      const now = yield* Clock.currentTimeMillis;
+      const at = Math.max(now, lastSentAt + 1);
+      const frame = encodeUp({
+        type: "inventory",
+        at: DateTime.formatIso(DateTime.makeUnsafe(at)),
+        ...value,
+      });
       const bytes = linkFrameBytes(frame);
       if (bytes > MATE_LINK_FRAME_MAX) {
         yield* Effect.logWarning("Mate inventory exceeds the link's byte limit", bytes);
         return;
       }
-      yield* send(frame);
-      sent = value;
+      yield* send(frame).pipe(
+        Effect.andThen(
+          Effect.sync(() => {
+            lastSentAt = at;
+            sent = value;
+          }),
+        ),
+        Effect.uninterruptible,
+      );
     });
     yield* Stream.merge(source.changes, Stream.make("refresh" as const)).pipe(
       Stream.runForEach(
@@ -498,6 +513,7 @@ const reportInventory = (source: InventorySource, send: (frame: string) => Effec
       ),
     );
   });
+};
 
 /** The `mate` a `state` frame carries, read past what of it this build cannot decode. */
 const decodeHeardState = Schema.decodeUnknownOption(
@@ -643,6 +659,8 @@ export const makeZeropsHqLink = (
     // A command outlives the link it came on: its result goes up the link stated when it ends.
     const commands = yield* Effect.scope;
     let stated: ((message: KeyLinkUp) => Effect.Effect<void>) | undefined;
+    const reportInventory =
+      options.inventory === undefined ? undefined : makeInventoryReporter(options.inventory);
     const url = `${options.hqOrigin.replace(/^http/u, "ws").replace(/\/+$/u, "")}/api/mate/link`;
 
     /**
@@ -805,10 +823,10 @@ export const makeZeropsHqLink = (
       const seeded = yield* Deferred.make<void>();
       const overviewSent = yield* Deferred.make<void>();
       const inventory =
-        options.inventory === undefined
+        reportInventory === undefined
           ? Effect.never
           : Deferred.await(overviewSent).pipe(
-              Effect.andThen(reportInventory(options.inventory, (frame) => sendFrame(() => frame))),
+              Effect.andThen(reportInventory((frame) => sendFrame(() => frame))),
             );
       // The tasks' reports, from HQ's first state on, on a link whose HQ does automated Mates.
       const reporting =

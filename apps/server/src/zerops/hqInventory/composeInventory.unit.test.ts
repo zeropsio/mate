@@ -56,18 +56,18 @@ const observed = (...lines: ZcpInventory["lines"]): ZcpInventory => ({
 const noWriters: InventoryWriters = { bindings: [], runs: [], crew: [] };
 
 // witness: apps/server/src/zerops/hqInventory/composeInventory.ts | ? { writes: line.branch } : {} → ? { writes: line.head } : {}
-it("HI+1: A lease's running chat writes that lease's branch; breaks: a described Draft offers Accept while the turn works on it", () => {
+it("HI1: A lease's running chat writes that lease's branch; breaks: a described Draft offers Accept while the turn works on it", () => {
   expect(
     composeInventory(observed(lease), {
       ...noWriters,
       bindings,
       runs: [{ conversationId, running: true, helpers: [] }],
     }),
-  ).toEqual({ at: readAt, lines: [{ ...held, writes: "navigation" }], unobserved: [] });
+  ).toEqual({ lines: [{ ...held, writes: "navigation" }], unobserved: [] });
 });
 
 // witness: apps/server/src/zerops/hqInventory/composeInventory.ts | run?.running || helperOnPiece → run !== undefined || helperOnPiece
-it("HI+2: An idle chat still holds its lease with no writer; breaks: the Draft stays working after the turn settled", () => {
+it("HI2: An idle chat still holds its lease with no writer; breaks: the Draft stays working after the turn settled", () => {
   expect(
     composeInventory(observed(lease), {
       ...noWriters,
@@ -78,7 +78,7 @@ it("HI+2: An idle chat still holds its lease with no writer; breaks: the Draft s
 });
 
 // witness: apps/server/src/zerops/hqInventory/composeInventory.ts | { writes: run.piece.branch } → { writes: line.branch }
-it("HI+3: A helper with its own branch writes the piece of the chat that launched it; breaks: a helper's work holds another Draft", () => {
+it("HI3: A helper with its own branch writes the piece of the chat that launched it; breaks: a helper's work holds another Draft", () => {
   const helper = { ...crew, branch: "navigation-helper", kind: "branch" } as const;
   const otherDraft = { ...helper, branch: "colours" };
   expect(
@@ -102,14 +102,14 @@ it("HI+3: A helper with its own branch writes the piece of the chat that launche
 });
 
 // witness: apps/server/src/zerops/hqInventory/composeInventory.ts | { writes: copy.pieceBranch } → { writes: line.branch }
-it("HI+4: A crewmate's copy names its task and writes the piece while its turn runs; breaks: HQ reads its crew branch as the Draft's writer", () => {
+it("HI4: A crewmate's copy names its task and writes the piece while its turn runs; breaks: HQ reads its crew branch as the Draft's writer", () => {
   expect(composeInventory(observed(crew), { ...noWriters, crew: [crewCopy] }).lines).toEqual([
     { ...heldCrew, writes: "navigation" },
   ]);
 });
 
 // witness: apps/server/src/zerops/hqInventory/composeInventory.ts | copy.running && copy.pieceBranch !== undefined → copy.pieceBranch !== undefined
-it("HI+5: An idle crewmate's copy still lists its unsaved files with no writer; breaks: the rest of the team cannot see work the crewmate left in the copy", () => {
+it("HI5: An idle crewmate's copy still lists its unsaved files with no writer; breaks: the rest of the team cannot see work the crewmate left in the copy", () => {
   expect(
     composeInventory(observed(crew), {
       ...noWriters,
@@ -119,7 +119,7 @@ it("HI+5: An idle crewmate's copy still lists its unsaved files with no writer; 
 });
 
 // witness: apps/server/src/zerops/hqInventory/composeInventory.ts | filter(({ answered }) => !answered) → filter(({ answered }) => answered)
-it("HI+6: A host that did not answer is unobserved in the report; breaks: HQ removes the host's last known lines", () => {
+it("HI6: A host that did not answer is unobserved in the report; breaks: HQ removes the host's last known lines", () => {
   expect(
     composeInventory(
       {
@@ -131,11 +131,11 @@ it("HI+6: A host that did not answer is unobserved in the report; breaks: HQ rem
       },
       noWriters,
     ),
-  ).toEqual({ at: readAt, lines: [lease], unobserved: ["devpool-2"] });
+  ).toEqual({ lines: [lease], unobserved: ["devpool-2"] });
 });
 
 // witness: apps/server/src/zerops/hqInventory/composeInventory.ts | branch === undefined || branch === line.branch → branch === line.branch
-it("HI+7: A helper with no separate branch writes its chat's worktree after the turn ends; breaks: a Draft offers Accept while the helper still works in its copy", () => {
+it("HI7: A helper with no separate branch writes its chat's worktree after the turn ends; breaks: a Draft offers Accept while the helper still works in its copy", () => {
   const worktree = { ...crew, branch: "navigation", path: "/tmp/wt-navigation" };
   expect(
     composeInventory(observed(worktree), {
