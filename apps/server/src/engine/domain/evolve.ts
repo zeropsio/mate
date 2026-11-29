@@ -471,6 +471,9 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
               ? { origin: { url: event.ask.url, repo: event.ask.repo } }
               : {}),
             ...(event.ask.kind === "mirror" ? { mirror: { repo: event.ask.repo } } : {}),
+            ...(event.ask.kind === "start"
+              ? { start: { id: event.ask.start.id, candidates: event.ask.start.candidates } }
+              : {}),
             ...(event.ask.kind === "board" ? { board: { title: event.ask.title } } : {}),
             ...(event.ask.kind === "board-plan"
               ? { boardPlan: { titles: event.ask.tasks.map((task) => task.title) } }

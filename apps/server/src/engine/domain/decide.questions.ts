@@ -24,6 +24,7 @@ import {
   answerSecret,
   answerOrigin,
   answerMirror,
+  answerStart,
 } from "./decide.asks.ts";
 
 export const answer = (b: StepBuilder, command: Extract<Command, { _tag: "Answer" }>): void => {
@@ -34,6 +35,7 @@ export const answer = (b: StepBuilder, command: Extract<Command, { _tag: "Answer
   if (request.kind === "secret") return answerSecret(b, request, command);
   if (request.kind === "origin") return answerOrigin(b, request, command);
   if (request.kind === "mirror") return answerMirror(b, request, command);
+  if (request.kind === "start") return answerStart(b, request, command);
   if (request.kind === "board" || request.kind === "board-plan")
     return answerBoard(b, request, command);
   if (request.dismissible === true) return answerByMessage(b, request, command);

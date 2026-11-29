@@ -15,6 +15,7 @@ import * as SchemaTransformation from "effect/SchemaTransformation";
 import {
   CommandId,
   ForwardCompatibleOptional,
+  IsoDateTime,
   PositiveInt,
   TrimmedNonEmptyString,
 } from "./baseSchemas.ts";
@@ -22,6 +23,7 @@ import { ProviderOptionSelection } from "./model.ts";
 import {
   AgentAdmissionRefusal,
   BackgroundWork,
+  ChangeStartVersion,
   ChatFileAttachment,
   ChatImageAttachment,
   LeaseAlias,
@@ -767,6 +769,29 @@ export type Item = typeof Item.Type;
 
 // ── requests ────────────────────────────────────────────────────────────────────────────────
 
+/** The starting choices as zcp offered them on an acquire. */
+export const StartAskValue = Schema.Struct({
+  id: TrimmedNonEmptyString,
+  repo: TrimmedNonEmptyString,
+  candidates: Schema.Array(
+    Schema.Struct({
+      ...ChangeStartVersion.fields,
+      title: Schema.String,
+      authorUserId: Schema.NullOr(Schema.String),
+      acceptedAt: IsoDateTime,
+    }),
+  ),
+  likely: Schema.optionalKey(Schema.Union([Schema.Literal("main"), PositiveInt])),
+  reason: Schema.optionalKey(Schema.Literals(["same-files", "nothing-in-common"])),
+});
+export type StartAskValue = typeof StartAskValue.Type;
+export type StartAnswer = "main" | `change:${number}@${number}` | "again";
+
+export const startChangeAnswer = ({
+  number,
+  version,
+}: ChangeStartVersion): `change:${number}@${number}` => `change:${number}@${version}`;
+
 export const RequestAsk = forwardCompatibleUnion({
   key: "kind",
   known: [
@@ -776,6 +801,7 @@ export const RequestAsk = forwardCompatibleUnion({
     "secret",
     "origin",
     "mirror",
+    "start",
     "board",
     "board-plan",
     "plan",
@@ -851,6 +877,7 @@ export const RequestAsk = forwardCompatibleUnion({
       repo: Schema.String,
       reason: Schema.NullOr(Schema.String),
     }),
+    Schema.Struct({ kind: Schema.Literal("start"), start: StartAskValue }),
     /**
      * Work the agent proposes to put on its application's Board (`zerops_board_propose`): a title
      * and a self-contained brief, which the person may edit on its card before their client puts it
@@ -886,16 +913,15 @@ export const RequestAsk = forwardCompatibleUnion({
 export type RequestAsk = typeof RequestAsk.Type;
 
 /**
- * Asked of the person on a card — a value, an origin to connect, a repository to connect to
- * GitHub, or work or a plan to put on the Board: it outlives the turn that
- * asked, holds no run, no session and no update, and is answered with how it ended, never with
- * the value or a token. Takes an ask's kind, as a request or a row's `on` names it.
+ * Asked of the person on a card. It outlives the turn that asked and holds no run, session or
+ * update. Takes an ask's kind, as a request or a row's `on` names it.
  */
 export const isCardAsk = (kind: string | undefined): boolean =>
   kind === "vault" ||
   kind === "secret" ||
   kind === "origin" ||
   kind === "mirror" ||
+  kind === "start" ||
   kind === "board" ||
   kind === "board-plan";
 
@@ -999,6 +1025,7 @@ export const ConversationRowState = forwardCompatibleUnion({
         "vault",
         "origin",
         "mirror",
+        "start",
         "board",
         "plan",
       ]),

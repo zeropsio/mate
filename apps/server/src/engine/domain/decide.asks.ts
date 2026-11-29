@@ -4,7 +4,11 @@
  * @module engine/domain/decide.asks
  */
 import * as Schema from "effect/Schema";
-import { wakeId as deriveWakeId } from "@t3tools/contracts";
+import {
+  ProviderUserInputAnswers,
+  startChangeAnswer,
+  wakeId as deriveWakeId,
+} from "@t3tools/contracts";
 import { HqRemoteUrl } from "@t3tools/shared/hqChanges";
 
 import type { Command } from "./command.ts";
@@ -352,6 +356,38 @@ const answerOnCard = (
     text: ended.text,
   });
   b.result = { ...b.result, requestId: request.id, runId: request.runId, wakeId: wake };
+};
+
+const isUserInputAnswers = Schema.is(ProviderUserInputAnswers);
+
+export const answerStart = (
+  b: StepBuilder,
+  request: OpenRequest,
+  command: Extract<Command, { _tag: "Answer" }>,
+): void => {
+  const start = request.start;
+  const answer = command.answer;
+  const answers =
+    typeof answer === "object" && answer !== null && "answers" in answer
+      ? answer.answers
+      : undefined;
+  if (start === undefined || !isUserInputAnswers(answers) || Object.keys(answers).length !== 1)
+    throw new Rejected("not-answerable");
+  const choice = answers[start.id];
+  if (
+    typeof choice !== "string" ||
+    (choice !== "main" &&
+      choice !== "again" &&
+      !start.candidates.some((candidate) => startChangeAnswer(candidate) === choice))
+  ) {
+    throw new Rejected("not-answerable");
+  }
+  answerOnCard(b, request, {
+    declined: false,
+    summary: choice,
+    wake: "start-answer",
+    text: choice,
+  });
 };
 
 export const answerVault = (

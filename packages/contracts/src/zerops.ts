@@ -33,7 +33,7 @@ import {
   TrimmedNonEmptyString,
 } from "./baseSchemas.ts";
 import { ZeropsUserId } from "./auth.ts";
-import { LeaseAlias } from "./orchestration.ts";
+import { ChangeStartVersion, LeaseAlias } from "./orchestration.ts";
 import {
   defaultInstanceIdForDriver,
   ProviderDriverKind,
@@ -310,6 +310,13 @@ const ZeropsCopyStateFields = {
   copyStateAt: Schema.optional(Schema.String),
 };
 
+/** Where zcp cut a new branch and which accepted changes it left out. */
+export const ZeropsLeaseStart = Schema.Struct({
+  base: Schema.optionalKey(ChangeStartVersion),
+  without: Schema.Array(PositiveInt),
+});
+export type ZeropsLeaseStart = typeof ZeropsLeaseStart.Type;
+
 /**
  * One pool container this project's zcp holds a lease on (`zerops_lease`) — zcp
  * `workflow.LeaseSnapshot`. zcp mounts it at `/var/www/<alias>` and checks `branch` out there.
@@ -337,6 +344,7 @@ export const ZeropsLease = Schema.Struct({
   repo: Schema.optional(Schema.String),
   /** The task zcp keeps on this lease after the Mate tells it. */
   task: Schema.optional(TrimmedNonEmptyString),
+  start: ForwardCompatibleOptional(ZeropsLeaseStart),
   /**
    * The dev servers zcp read on the lease's supervisor, only on a `zerops_dev_server` call for its
    * alias (the preview server's `url` is the pool's per-port subdomain). Absent means not read in

@@ -79,6 +79,7 @@ export type AgentActivityThread = Pick<
   | "backgroundWork"
   | "stopping"
   | "latestUserMessageAt"
+  | "pendingAsk"
   | "updatedAt"
 > & {
   readonly session: {
@@ -100,8 +101,6 @@ export type AgentActivityThread = Pick<
   readonly latestMessagePreview?: Pick<ThreadMessagePreview, "role" | "text"> | null | undefined;
   readonly planProgress?: { readonly step: string } | null | undefined;
   readonly pendingQuestion?: string | null | undefined;
-  /** It waits on a value its agent asked for (`key`), not a question. */
-  readonly pendingAsk?: "key" | null | undefined;
   readonly usagePause?:
     | { readonly resetsAt: string; readonly pausedAt?: string | undefined }
     | null

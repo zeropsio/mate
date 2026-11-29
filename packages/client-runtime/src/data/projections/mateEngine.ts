@@ -1985,7 +1985,14 @@ export function overlayEngineRow(
     hasPendingApprovals: row.state.kind === "waiting" && row.state.on === "approval",
     hasPendingUserInput:
       row.state.kind === "waiting" && (row.state.on === "question" || isCardAsk(row.state.on)),
-    pendingAsk: row.state.kind === "waiting" && row.state.on === "vault" ? "key" : null,
+    pendingAsk:
+      row.state.kind !== "waiting"
+        ? null
+        : row.state.on === "vault"
+          ? "key"
+          : row.state.on === "start"
+            ? "start"
+            : null,
     updatedAt: iso(row.at),
   };
 }

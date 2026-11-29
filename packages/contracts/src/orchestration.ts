@@ -556,6 +556,10 @@ export const LeaseAlias = TrimmedNonEmptyString.check(
 );
 export type LeaseAlias = typeof LeaseAlias.Type;
 
+/** The accepted version of a starting change, relative to one repository. */
+export const ChangeStartVersion = Schema.Struct({ number: PositiveInt, version: PositiveInt });
+export type ChangeStartVersion = typeof ChangeStartVersion.Type;
+
 /**
  * The pool container a thread's agent leased (zcp's `zerops_lease`), which the thread works in
  * from then on: its first lease (a group acquire's first), until that lease is released, lost or
@@ -860,10 +864,10 @@ export const OrchestrationThreadShell = Schema.Struct({
   pendingQuestion: Schema.optional(Schema.NullOr(TrimmedNonEmptyString)),
   /**
    * What the thread waits on the person for when it is no question: `key`, a value its agent asked
-   * for (a vault request), set while `hasPendingUserInput` is for it. Optional so old
-   * servers/clients interop; absent or null = a question, or nothing asked.
+   * for (a vault request), or `start`, where its new work starts. Set while
+   * `hasPendingUserInput` is for it.
    */
-  pendingAsk: Schema.optional(Schema.NullOr(Schema.Literal("key"))),
+  pendingAsk: ForwardCompatibleOptional(Schema.NullOr(Schema.Literals(["key", "start"]))),
   /**
    * The usage limit pausing the thread, while it does (see ThreadUsagePause).
    * Optional so old servers/clients interop; absent or null = not paused.

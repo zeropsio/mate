@@ -218,6 +218,8 @@ export interface OpenRequest {
   readonly origin?: Pick<OriginAsk, "url" | "repo">;
   /** A repository asked to be connected to GitHub: its name, to word the agent's line. */
   readonly mirror?: Pick<MirrorAsk, "repo">;
+  /** Where zcp offered to start: the question id and the versions it will take as an answer. */
+  readonly start?: Pick<Extract<RequestAsk, { kind: "start" }>["start"], "id" | "candidates">;
   /** Work proposed for the Board: its title as proposed, to word the agent's line. */
   readonly board?: Pick<BoardAsk, "title">;
   /** A plan proposed for the Board: its tasks' titles as proposed, in order, for the agent's line. */
