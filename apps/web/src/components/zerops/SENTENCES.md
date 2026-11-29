@@ -1,4 +1,4 @@
-next: MN223
+next: MN224
 
 - MN170 — The inventory and a render of its projects read the account's listing synchronously; breaks: a Kit state has no projects without mounting the product.
 - MN171 — Without a selected organization, the account inventory is null and a screen that requires it throws; breaks: a signed-out screen can read another organization's inventory.
@@ -204,3 +204,4 @@ next: MN223
 - MN220 — Later readings of the same run keep its first reported start and a different run uses its own start
 - MN221 — A Mate row shows its working words without a time until the displayed run has a start
 - MN222 — A folded project leads with its working Mate while that Mate's run start is unknown
+- MN223 — A project page says not live yet once

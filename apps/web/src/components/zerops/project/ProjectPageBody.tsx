@@ -105,7 +105,6 @@ import {
   HERO,
   HERO_ICON,
   HERO_TEXT,
-  HERO_TITLE,
   HERO_WHY,
   PAGE,
   PAGE_COLS,
@@ -609,7 +608,7 @@ function ProjectPlaces<T>({
 }
 
 /**
- * A project with no production here. Not live yet: what putting it live gives, and its one verb;
+ * A project with no production here: what putting it live gives, and its one verb;
  * a Put it live run stands in the card while it goes. Once somebody said its production is
  * deployed outside Mate (`productionOutside`), the same card is production's quiet row (`ProductionOutside`).
  * Whoever may say so does from the section's own action, as a side row's *Manage*: *Already live
@@ -661,7 +660,6 @@ function GoingLive({
               <GlobeIcon className="size-5" />
             </span>
             <div className={HERO_TEXT}>
-              <p className={HERO_TITLE}>{name} isn’t live yet</p>
               <p className={HERO_WHY}>
                 Putting it live gives {name} a production of its own: its own address, and every
                 release after it.
@@ -909,7 +907,7 @@ const GROUP_LIT_MS = 1400;
  * says what stops it where anything does; labelled only beside another group — alone, the line's
  * count over it is its label), then merged ones — the group's label says where once ("On stage,
  * ready for production · 12"), and with one group and nothing live the section's label is it ("On
- * main, not live yet · 5"). What is live is the record under it, on the page's own ground: a
+ * main · 5"). What is live is the record under it, on the page's own ground: a
  * group for each release with when it was made, rows between hairlines, in the muted ink. With
  * nothing on its way the card says so in one line; with nothing live there is no record. Setup
  * files stand last, quiet. A row names its Mate only in a project of several: in a project of one

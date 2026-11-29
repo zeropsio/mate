@@ -399,18 +399,21 @@ export function putLiveProgress(
       };
     case "review":
       return {
-        title: `${project} isn't live yet`,
+        title: `Review ${project}'s first release`,
         step: "Production is made. Its release waits for your review.",
       };
     case "waiting":
       return {
-        title: `${project} isn't live yet`,
+        title: `Putting ${project} live is on hold`,
         step: standing.yours
           ? standing.line
           : "It waits for the person who started it to continue it.",
       };
     case "failed":
-      return { title: `${project} isn't live yet`, step: operationFailureWords(standing.failure) };
+      return {
+        title: `Couldn't put ${project} live`,
+        step: operationFailureWords(standing.failure),
+      };
   }
 }
 

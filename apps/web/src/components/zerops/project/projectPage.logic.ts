@@ -13,7 +13,6 @@ import type { ZeropsProjectFlow } from "~/zerops/projectFlows";
 
 import { hostWords, repoState } from "../gitMirror.logic";
 import { applicationStage } from "../system/applicationPlaces.logic";
-import { mergedChangeWords } from "../system/ChangeRow.logic";
 import type { LineCopy, LineGroup } from "../system/projectLine.logic";
 import type { CardWait } from "../projects/ZeropsProjectsFlow";
 import {
@@ -116,10 +115,8 @@ export function changeGroups(changes: ReadonlyArray<CardChange>): {
   };
 }
 
-const ON_MAIN_NOT_LIVE = "On main, not live yet";
 const ON_STAGE_READY = "On stage, ready for production";
 const ON_MAIN_READY = "On main, ready for production";
-/** Where production is deployed outside Mate: on `main`, and nothing here says more of it. */
 const ON_MAIN = "On main";
 
 /**
@@ -128,11 +125,17 @@ const ON_MAIN = "On main";
  * is deployed outside Mate.
  */
 function groupLabel({ words, where }: Pick<CardChange, "words" | "where">): string {
-  if (where?.kind === "on-main") return ON_MAIN;
-  if (words === mergedChangeWords({ kind: "merged" })) return ON_MAIN_NOT_LIVE;
-  if (words === mergedChangeWords({ kind: "waits-for-production" })) return ON_MAIN_READY;
-  if (words === mergedChangeWords({ kind: "on-stage" })) return ON_STAGE_READY;
-  return words;
+  switch (where?.kind) {
+    case "on-main":
+    case "merged":
+      return ON_MAIN;
+    case "waits-for-production":
+      return ON_MAIN_READY;
+    case "on-stage":
+      return ON_STAGE_READY;
+    default:
+      return words;
+  }
 }
 
 /**
@@ -140,12 +143,16 @@ function groupLabel({ words, where }: Pick<CardChange, "words" | "where">): stri
  * their way to the stage, or merged and not live.
  */
 export function lineGroupOf(group: ChangeGroup): LineGroup | undefined {
-  if (group.label === mergedChangeWords({ kind: "deploying-to-stage" })) return "deploying";
-  return group.label === ON_STAGE_READY ||
-    group.label === ON_MAIN_READY ||
-    group.label === ON_MAIN_NOT_LIVE
-    ? "ready"
-    : undefined;
+  switch (group.changes[0]?.where?.kind) {
+    case "deploying-to-stage":
+      return "deploying";
+    case "on-stage":
+    case "waits-for-production":
+    case "merged":
+      return "ready";
+    default:
+      return undefined;
+  }
 }
 
 /**
