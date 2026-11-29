@@ -211,7 +211,7 @@ it("ZV267: In a full pool only this owner's running version has Stop it.", () =>
 
 const evidence = {
   version: L.version,
-  versions: [L.version],
+  latest: L.version.number,
   keepsData: false,
   check: undefined,
 };
@@ -225,15 +225,15 @@ it("ZV268: The current data and vault line is always offered first.", () => {
   expect(warningKeys({ check: L.check })).toEqual(["today", "service-changed", "dependencies"]);
 });
 
-// witness: packages/client-runtime/src/zerops/runVersion.ts | if (keepsData && latest > version.number) → if (latest > version.number)
+// witness: packages/client-runtime/src/zerops/runVersion.ts | if (keepsData && latest !== undefined && latest > version.number) → if (latest !== undefined && latest > version.number)
 it("ZV269: Later versions warn only when the project keeps data.", () => {
-  const versions = [L.version, { number: L.version.number + 2 }];
-  expect(runWarnings({ ...evidence, keepsData: true, versions })).toContainEqual({
+  const latest = L.version.number + 2;
+  expect(runWarnings({ ...evidence, keepsData: true, latest })).toContainEqual({
     kind: "later",
     count: 2,
   });
   expect(warningKeys({ keepsData: true })).toEqual(["today"]);
-  expect(warningKeys({ versions })).toEqual(["today"]);
+  expect(warningKeys({ latest })).toEqual(["today"]);
 });
 
 // witness: packages/client-runtime/src/zerops/runVersion.ts | previous.type !== now.type || previous.version !== now.version → previous.type !== now.type

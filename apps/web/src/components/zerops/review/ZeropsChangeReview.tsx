@@ -841,7 +841,7 @@ function LiveVersionRun({
           ? [{ kind: "today" }]
           : runWarnings({
               version,
-              versions: change.versions ?? [],
+              latest: change.acceptedVersion?.number,
               check: state.kind === "confirm" ? state.check : undefined,
               keepsData: services?.some(isManagedDataService) === true,
             })

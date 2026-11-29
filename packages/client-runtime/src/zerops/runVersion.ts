@@ -210,25 +210,22 @@ export type RunWarning =
 
 export function runWarnings({
   version,
-  versions,
+  latest,
   check,
   keepsData,
   vaultChangeCount,
 }: {
   readonly version: Pick<AcceptedRunVersion, "number" | "snapshot">;
-  readonly versions: ReadonlyArray<{ readonly number: number }>;
+  /** HQ's newest accepted version of the change, whichever page of versions is loaded. */
+  readonly latest: number | undefined;
   readonly check: ZeropsRunVersionCheck | undefined;
   readonly keepsData: boolean;
   /** Only where the vault's owner supplies a count for the compared digests. */
   readonly vaultChangeCount?: number;
 }): ReadonlyArray<RunWarning> {
   const warnings: RunWarning[] = [{ kind: "today" }];
-  // HQ numbers accepted versions contiguously. One page can omit intervening versions.
-  const latest = versions.reduce(
-    (number, version) => Math.max(number, version.number),
-    version.number,
-  );
-  if (keepsData && latest > version.number)
+  // HQ numbers accepted versions contiguously, so the newest says how many came later.
+  if (keepsData && latest !== undefined && latest > version.number)
     warnings.push({ kind: "later", count: latest - version.number });
   if (check === undefined) return warnings;
   if (version.snapshot !== null) {
