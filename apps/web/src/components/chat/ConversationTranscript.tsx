@@ -1,5 +1,4 @@
 import type { ComponentProps, ReactNode } from "react";
-import { OpenMateProvider } from "../zerops/MateMessageRow";
 import { ZeropsReadOnlyConversationFooter } from "../zerops/ZeropsReadOnlyConversationFooter";
 import { KeptTimelines } from "./KeptTimelines";
 import { ConversationWatchContext } from "./conversationWatch";
@@ -23,14 +22,10 @@ export function ConversationTranscript({
 }) {
   return (
     <>
-      <ConversationWatchContext value={watcher !== undefined}>
-        <div className="relative flex min-h-0 flex-1 flex-col">
-          <OpenMateProvider>
-            <KeptTimelines {...timeline} />
-          </OpenMateProvider>
-          {overlay}
-        </div>
-      </ConversationWatchContext>
+      <div className="relative flex min-h-0 flex-1 flex-col">
+        <KeptTimelines {...timeline} />
+        <ConversationWatchContext value={watcher !== undefined}>{overlay}</ConversationWatchContext>
+      </div>
       {watcher === undefined ? null : (
         <div
           className="shrink-0 ps-(--workspace-gutter-start) pe-(--workspace-gutter-end) pb-4 sm:pb-5"

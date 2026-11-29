@@ -56,6 +56,7 @@ import { rememberedTimelineInset } from "./timelineInsets";
 import { ConversationOpeningLayer } from "./ConversationOpeningStage";
 import { MessagesTimeline } from "./MessagesTimeline";
 import { forgetRunFolds } from "./runCard.logic";
+import { ConversationWatchContext } from "./conversationWatch";
 
 type TimelineProps = ComponentProps<typeof MessagesTimeline>;
 
@@ -315,7 +316,9 @@ const TimelineSlot = memo(function TimelineSlot({
         {props === null ? null : (
           <KeptTimelineContext key="list" value={kept}>
             <CrewTimelineContext value={crewTimeline}>
-              <MessagesTimeline {...props} listRef={listRef} />
+              <ConversationWatchContext value={props.watching === true}>
+                <MessagesTimeline {...props} listRef={listRef} />
+              </ConversationWatchContext>
             </CrewTimelineContext>
           </KeptTimelineContext>
         )}

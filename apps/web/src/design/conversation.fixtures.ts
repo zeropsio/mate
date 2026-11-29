@@ -59,6 +59,7 @@ export const watchedConversation: ComponentProps<typeof ConversationTranscript> 
       onAnchorReady: ignore,
       contentInsetEndAdjustment: 0,
       liveFollowEnabled: true,
+      watching: true,
       onIsAtEndChange: ignore,
       onPersonInput: ignore,
       onManualNavigation: ignore,

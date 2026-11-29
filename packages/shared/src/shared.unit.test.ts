@@ -1005,5 +1005,5 @@ it("SH+1: HQ person facts decode a watcher's entry without replacing it with the
     unseen: null,
     waitsOnViewer: false,
   };
-  expect(Schema.decodeUnknownSync(HqPersonFacts)(fact)).toEqual(fact);
+  expect(Option.getOrUndefined(Schema.decodeUnknownOption(HqPersonFacts)(fact))).toEqual(fact);
 });

@@ -290,6 +290,8 @@ interface MessagesTimelineProps {
   /** An automated Mate's current task (`TimelineRowSharedState.automatedTask`). */
   automatedTask?: ConversationTask | null;
   onRemoveQueuedMessage?: ((id: string) => void) | undefined;
+  /** The entry projection for this list's Mate, including while the list is kept. */
+  watching?: boolean;
 }
 
 // ---------------------------------------------------------------------------
