@@ -329,6 +329,7 @@ type ChangeKitStateEntry = {
 const B = standingLiterals;
 export const CHANGE_KIT_STATES: ReadonlyArray<ChangeKitStateEntry> = [
   { id: "B-ready", label: "Draft ready", answer: B.ready },
+  { id: "B-first", label: "First version ready", answer: B.readyFirstVersion },
   { id: "G-hint", label: "Draft modes hint", answer: B.readyAcceptFirst },
   { id: "B-ready-limited", label: "Draft ready, limited merge", answer: B.ready },
   { id: "B-ready-nothing", label: "Draft ready, no recorded parts", answer: B.ready },

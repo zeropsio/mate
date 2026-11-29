@@ -17,6 +17,8 @@ export default {
     { id: "D-freed", label: "Draft freed at Accept" },
     { id: "D-unsaved", label: "Draft with unsaved work" },
     { id: "D-birth", label: "First build on Preview" },
+    { id: "D-work", label: "Built while working" },
+    { id: "D-work-building", label: "Work build in progress" },
     { id: "D-unpassed", label: "Unpassed build on Preview" },
     { id: "D-rebuilt", label: "Accepted version rebuilt" },
     { id: "D-building", label: "Preview build in progress" },

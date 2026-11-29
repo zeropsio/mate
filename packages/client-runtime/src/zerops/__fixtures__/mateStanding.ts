@@ -2,6 +2,7 @@ import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 
 import { mateStandingRows, mateStandingStrip } from "../mateNextStep.ts";
 import {
+  acceptingAlreadyBuiltLiteral,
   baseStandingLiterals,
   cutoverChangeLiterals,
   navigationStandingLiteral,
@@ -150,11 +151,21 @@ export const composerStandingStates: Readonly<Record<string, Scenario>> = {
     related: [baseStandingLiterals.layout],
   },
   "S-ready": one("Draft ready", draft),
+  "S-first": one("First version ready", colours(hq.readyFirstVersion)),
+  "S-built": one("Built while working", colours(hq.readyBuiltWhileWorking)),
   "S-after-failure": one("Draft revised after failure", colours(hq.readyAfterFailure)),
   "S-accepting": one("Putting the draft on the Preview", accepting),
   "S-accepting-merge": one(
     "Putting the draft on the Preview, then merging",
     colours(hq.acceptingThenMerges, { revision, previewBuild: build }),
+  ),
+  "S-accepting-built": one(
+    "Checking an already-built draft",
+    colours(acceptingAlreadyBuiltLiteral, {
+      number: acceptingAlreadyBuiltLiteral.previewBuild.number,
+      revision,
+      previewBuild: acceptingAlreadyBuiltLiteral.previewBuild,
+    }),
   ),
   "S-waiting-offline": one("Waiting for its Mate", { ...accepting, ...hq.acceptingOffline }),
   "S-waiting-stage": one("Waiting for a stage", { ...accepting, ...hq.acceptingStage }),

@@ -764,6 +764,10 @@ export const sitesFixtures = {
     places: true,
   }),
   "D-birth": versionFixture(sitesStandingLiterals.birth, sitesCopyLiterals.freed, { places: true }),
+  "D-work": versionFixture(sitesStandingLiterals.work, sitesCopyLiterals.running, { places: true }),
+  "D-work-building": versionFixture(sitesStandingLiterals.workBuilding, sitesCopyLiterals.running, {
+    places: true,
+  }),
   "D-unpassed": versionFixture(sitesStandingLiterals.unpassed, sitesCopyLiterals.freed, {
     places: true,
     activeVersionId: sitesStandingLiterals.unpassed.change.previewBuild.parts[0]?.appVersionId,
