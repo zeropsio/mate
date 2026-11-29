@@ -48,6 +48,7 @@ import {
   browserCheckPassed,
   pageView,
   browserTakeState,
+  turnChangeKey,
   unsettledUnfinishedChecks,
   type ActivityKind,
   type OutcomeModel,
@@ -484,15 +485,6 @@ function pagesRow(host: string, pages: ReadonlyArray<CheckedPage>): ResultRow {
   };
 }
 
-const changeKey = (change: { readonly repository: string; readonly number: number }) =>
-  `${change.repository}#${change.number}`;
-
-/** This run's change, while it is this run's: no later run pushed to it since. */
-function ownChange(outcome: OutcomeModel): OutcomeModel["change"] {
-  const { change } = outcome;
-  return change !== null && !outcome.later.changes.includes(changeKey(change)) ? change : null;
-}
-
 /** The change row as HQ reads it for this conversation's reader. */
 export function chatStandingRow(
   change: HqNavigationChange,
@@ -506,7 +498,7 @@ export function chatStandingRow(
   return {
     phraseKey,
     presses,
-    key: `change:${changeKey(line)}`,
+    key: `change:${turnChangeKey(line)}`,
     group: line.tone === "asks" ? "waiting" : "running",
     mark: "change",
     tone: "muted",
@@ -526,14 +518,19 @@ export function chatStandingRow(
   };
 }
 
-function changeRow(outcome: OutcomeModel, facts: ResultFacts): ResultRow | null {
-  const own = ownChange(outcome);
+/** Each change this run still owns, in the standing HQ gives this reader. */
+function changeRows(outcome: OutcomeModel, facts: ResultFacts): ResultRow[] {
   const changes = facts.changes;
-  if (own === null || changes === undefined) return null;
-  const change = changes.rows.find(
-    (candidate) => candidate.repo === own.repository && candidate.number === own.number,
-  );
-  return change === undefined ? null : chatStandingRow(change, changes.groupId, changes.reader);
+  if (changes === undefined) return [];
+  return outcome.changes.flatMap((own) => {
+    if (outcome.later.changes.includes(turnChangeKey(own))) return [];
+    const change = changes.rows.find(
+      (candidate) => candidate.repo === own.repository && candidate.number === own.number,
+    );
+    const row =
+      change === undefined ? null : chatStandingRow(change, changes.groupId, changes.reader);
+    return row === null ? [] : [row];
+  });
 }
 
 /** Crew tasks that wait on the person's press, in the result's words. */
@@ -574,16 +571,13 @@ function taskRow(outcome: OutcomeModel, facts: ResultFacts): ResultRow | null {
 
 /**
  * The rows a run's result shows now, most important first — broken, then
- * waiting for the person (the change, a crew task, what did not go through,
+ * waiting for the person (its changes, a crew task, what did not go through,
  * steps of its plan it left), then running; within each, in the order the
  * run left them.
  */
 export function resultRows(outcome: OutcomeModel, facts: ResultFacts = NO_FACTS): ResultRow[] {
   const { later } = outcome;
-  const rows: ResultRow[] = [];
-
-  const change = changeRow(outcome, facts);
-  if (change !== null) rows.push(change);
+  const rows = changeRows(outcome, facts);
   const task = taskRow(outcome, facts);
   if (task !== null) rows.push(task);
   // What waited on the person is answered once they write again.
@@ -872,19 +866,17 @@ function effortParts(
   outcome: OutcomeModel | null | undefined,
 ): ReadonlyArray<{ readonly words: string; readonly changed: boolean }> {
   if (outcome === null || outcome === undefined) return [];
-  const changed = outcome.change !== null || outcome.landed.length > 0;
-  return [
-    ...outcome.activity.flatMap((activity) =>
-      activity.count <= 0 || (activity.kind === "edit" && changed)
-        ? []
-        : [
-            {
-              words: EFFORT_WORDS[activity.kind](activity.count),
-              changed: activity.kind === "edit",
-            },
-          ],
-    ),
-  ];
+  const changed = outcome.changes.length > 0 || outcome.landed.length > 0;
+  return outcome.activity.flatMap((activity) =>
+    activity.count <= 0 || (activity.kind === "edit" && changed)
+      ? []
+      : [
+          {
+            words: EFFORT_WORDS[activity.kind](activity.count),
+            changed: activity.kind === "edit",
+          },
+        ],
+  );
 }
 
 /** How many facts a finished run's closed line holds beside its time. */

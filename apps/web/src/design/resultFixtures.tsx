@@ -18,7 +18,7 @@ import { assembleRecordCard } from "../components/chat/MessagesTimeline.logic";
  *
  * Fixtures only: names, hosts, changes and pictures are invented.
  */
-import { EnvironmentId, TurnId } from "@t3tools/contracts";
+import { EnvironmentId } from "@t3tools/contracts";
 import type { ZeropsOperation } from "@t3tools/client-runtime/zerops/model";
 import { useEffect, useState } from "react";
 
@@ -184,7 +184,7 @@ function outcome(overrides: Partial<OutcomeModel>): OutcomeModel {
     created: [],
     notDone: [],
     planLeft: [],
-    change: null,
+    changes: [],
     crewTask: null,
     activity: [],
     later: NOTHING_LATER,
@@ -239,7 +239,7 @@ const NOVA = outcome({
   live: [service("appdev", { word: "Dev server running" })],
   checks: { count: 1, views: 1, failures: 0, takes: [take("op:b1", `${APPDEV}/status`)] },
   pictures: [checked("op:b1", `${APPDEV}/status`, PICTURE.src)],
-  change: { repository: "app", number: 2 },
+  changes: [{ repository: "app", number: 2 }],
   activity: [
     { kind: "edit", count: 3 },
     { kind: "command", count: 2 },
@@ -288,7 +288,7 @@ const FEN = outcome({
       shapeOf(TABLET),
     ),
   ],
-  change: { repository: "world", number: 4 },
+  changes: [{ repository: "world", number: 4 }],
   activity: [
     { kind: "edit", count: 59 },
     { kind: "command", count: 102 },

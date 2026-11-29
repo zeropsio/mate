@@ -15,9 +15,11 @@ import { hostWords, repoState } from "../gitMirror.logic";
 import { applicationStage } from "../system/applicationPlaces.logic";
 import { mergedChangeWords } from "../system/ChangeRow.logic";
 import type { LineCopy, LineGroup } from "../system/projectLine.logic";
+import type { CardWait } from "../projects/ZeropsProjectsFlow";
 import {
   broughtBy,
   cardChanges,
+  mateChangesForReview,
   type CardChange,
   type PlaceLine,
 } from "../projects/projectCard.logic";
@@ -27,6 +29,23 @@ const PAGE_CHANGES = 6;
 
 /** How many recent changes the page holds for *All changes*. */
 export const CHANGES_HELD = 40;
+
+export type ProjectWaitGroup = CardWait & {
+  /** Each change to review, or one Mate row when the wait names no individual change. */
+  readonly rows: ReadonlyArray<FlowPullRequest | null>;
+};
+
+/** The project page expands each Mate's review into the changes that wait on this reader. */
+export function projectWaitGroups(
+  flow: Pick<GroupFlow, "pullRequests">,
+  waits: ReadonlyArray<CardWait>,
+): ReadonlyArray<ProjectWaitGroup> {
+  return waits.map((card) => {
+    const { wait } = card;
+    const changes = wait.kind === "review" ? mateChangesForReview(flow, wait.mate.projectId) : [];
+    return { ...card, rows: changes.length === 0 ? [null] : changes };
+  });
+}
 
 /**
  * The page's recent changes: the open ones first, then the merged ones newest first, each by where

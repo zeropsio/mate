@@ -307,7 +307,7 @@ const OUTCOME: OutcomeModel = {
   created: [],
   notDone: [],
   planLeft: [],
-  change: { repository: "app", number: 2 },
+  changes: [{ repository: "app", number: 2 }],
   crewTask: null,
   activity: [
     { kind: "edit", count: 3 },
@@ -466,7 +466,7 @@ const TESTS_OUTCOME: OutcomeModel = {
   created: [],
   notDone: [],
   planLeft: [],
-  change: null,
+  changes: [],
   crewTask: null,
   activity: [{ kind: "command", count: 1 }],
   later: NOTHING_LATER,
