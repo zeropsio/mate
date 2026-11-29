@@ -21,6 +21,7 @@ import {
   navigationStandingLiteral,
   navigationStandingLiterals,
   standingLiterals,
+  taskStandingLiterals,
 } from "./standingLiterals.ts";
 import { standingRow } from "./standingTable.ts";
 
@@ -29,6 +30,87 @@ const reader = {
   person: () => undefined,
   clock: (iso: string) => iso.slice(11, 16),
 };
+
+// witness: packages/client-runtime/src/zerops/mateNextStep.ts | const summary = `ready to merge${acceptedSuffix}${task}`; → const summary = taskWords === undefined ? `ready to merge${acceptedSuffix}` : accepted + taskWords;
+it("ZV365: A task's note joins a change's standing words and never replaces them; breaks: a change ready to merge reads only where its task came from", () => {
+  const { task, pullRequest: _pullRequest, ...change } = taskStandingLiterals.mergeableMerger;
+  const author = { ...change, hasHead: true, authorUserId: "dana" };
+  const github = { number: 25, url: "https://github.example/postcards/web/pull/25" };
+  const openPr = { ...github, state: "open" } as const;
+  const asked = { userId: "ada", at: change.updatedAt };
+  const ready = "ready to merge · accepted by rule";
+  const cases = [
+    ["author on the Preview", author, "dana", ready, "Accepted by rule · On the Preview"],
+    [
+      "author with passing checks",
+      { ...author, pullRequest: { ...openPr, checks: "passing" } },
+      "dana",
+      ready,
+      { github, after: " · Accepted by rule · checks passing" },
+    ],
+    [
+      "author with failed checks",
+      { ...author, pullRequest: { ...openPr, checks: "failing" } },
+      "dana",
+      ready,
+      { github, after: " · Accepted by rule · checks failed" },
+    ],
+    [
+      "colleague",
+      { ...author, asks: false, may: standingLiterals.mergeableReader.may },
+      "ada",
+      ready,
+      "Colours · accepted by rule",
+    ],
+    ["asked merger", { ...author, asked }, "ada", ready, "Colours · accepted by rule"],
+    [
+      "author waiting for a merger",
+      { ...author, asked, asks: false, may: standingLiterals.mergeableAuthorHasAsked.may },
+      "dana",
+      "waits for Ada",
+      "Accepted by rule · Waits for Ada",
+    ],
+    [
+      "author who can ask a merger",
+      {
+        ...author,
+        asks: false,
+        may: standingLiterals.mergeableAuthorMayAsk.may,
+        mergeCandidates: ["ada"],
+      },
+      "dana",
+      ready,
+      "Accepted by rule · Ada can merge it",
+    ],
+    [
+      "author who accepted manually",
+      { ...author, standing: standingLiterals.mergeableAuthor.standing },
+      "dana",
+      "ready to merge",
+      "On the Preview",
+    ],
+  ] as const;
+  for (const [name, facts, userId, summary, detail] of cases) {
+    const viewer = { ...reader, userId, person: (id: string) => (id === "ada" ? "Ada" : "Dana") };
+    for (const [taskFacts, suffix] of [
+      [{}, ""],
+      [{ task }, " · task from GitHub issue #12"],
+    ] as const) {
+      const row = { ...facts, ...taskFacts };
+      const description = `${name} ${suffix.length === 0 ? "without" : "with"} a task`;
+      expect(changeStandingLine(row, viewer)?.words, description).toBe(summary + suffix);
+      const strip = mateStandingStrip(mateStandingRows([row], viewer), viewer.mateName);
+      if (typeof detail === "string") {
+        expect(strip?.detail, description).toBe(detail + suffix);
+      } else {
+        expect(strip?.detail, description).toMatchObject({
+          ...detail,
+          after: detail.after + suffix,
+        });
+      }
+    }
+  }
+});
 
 // witness: packages/client-runtime/src/zerops/mateNextStep.ts | button: mayAnswer ? "Answer" : undefined → button: "Answer"
 it("ZV333: The Mate's start question is visible to readers and only its owner can Answer; breaks: colleagues cannot see the question or are offered a press into the Mate's chat", () => {

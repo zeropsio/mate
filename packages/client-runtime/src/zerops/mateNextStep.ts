@@ -540,7 +540,7 @@ export function standingWords(
   }
 
   const { reader, readerWords, github, row, surface } = context;
-  const { phraseKey: phrase, noteKey: note, noteWords, tone, presses } = row;
+  const { phraseKey: phrase, noteKey: note, taskWords, tone, presses } = row;
   const asks = tone === "asks";
   const mayAsk = presses.includes("ask");
   const label = `"${changeTitle}"`;
@@ -726,8 +726,10 @@ export function standingWords(
     case "mergeable": {
       const acceptedByRule = note === "accepted-by-rule";
       const accepted = acceptedByRule ? "Accepted by rule · " : "";
-      const summary =
-        noteWords ?? (acceptedByRule ? "ready to merge · accepted by rule" : "ready to merge");
+      const acceptedSuffix = acceptedByRule ? " · accepted by rule" : "";
+      const task = taskWords === undefined ? "" : ` · ${taskWords}`;
+      const summary = `ready to merge${acceptedSuffix}${task}`;
+      const titleDetail = `${changeTitle}${acceptedSuffix}${task}`;
       const recipient = change.asked?.userId;
       const candidates = change.mergeCandidates ?? [];
       const waitingOn = recipient ?? (candidates.length === 1 ? candidates[0] : undefined);
@@ -740,7 +742,7 @@ export function standingWords(
             : "a merger";
         return {
           ...preview,
-          detail: `${acceptedByRule ? "Accepted by rule" : "It is a change now"} · ${people} can merge it`,
+          detail: `${acceptedByRule ? "Accepted by rule" : "It is a change now"} · ${people} can merge it${task}`,
           summary,
           button: ASK_TO_MERGE,
         };
@@ -750,37 +752,34 @@ export function standingWords(
           author === undefined ? "You were asked to merge" : `${author} asks you to merge`;
         return {
           title: `${namedAsk} ${label}`,
-          detail: `${changeTitle}${acceptedByRule ? " · accepted by rule" : ""}`,
+          detail: titleDetail,
           summary,
           namedAsk,
         };
       }
       if (!asks && (mayAsk || (someoneElses === false && waitingOn !== undefined))) {
-        const wait = `Waits for ${waitingOnName ?? "a merger"}`;
+        const merger = waitingOnName ?? "a merger";
         return {
           ...preview,
-          detail: accepted + wait,
-          summary: `waits for ${waitingOnName ?? "a merger"}`,
+          detail: `${accepted}Waits for ${merger}${task}`,
+          summary: `waits for ${merger}${task}`,
           button: "View",
         };
       }
       const checks = change.pullRequest?.checks;
+      const checkWords =
+        checks === undefined
+          ? "no checks"
+          : checks === "pending"
+            ? "checks running"
+            : `checks ${checks === "passing" ? "passing" : "failed"}`;
       return {
         title: someoneElses ? `${named} is ready to merge` : `${label} is ready to merge`,
-        detail:
-          noteWords ??
-          (someoneElses
-            ? `${changeTitle}${acceptedByRule ? " · accepted by rule" : ""}`
-            : github === undefined
-              ? accepted + "On the Preview"
-              : pr(
-                  accepted +
-                    (checks === undefined
-                      ? "no checks"
-                      : checks === "pending"
-                        ? "checks running"
-                        : `checks ${checks === "passing" ? "passing" : "failed"}`),
-                )),
+        detail: someoneElses
+          ? titleDetail
+          : github === undefined
+            ? `${accepted}On the Preview${task}`
+            : pr(`${accepted}${checkWords}${task}`),
         summary,
       };
     }

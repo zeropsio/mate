@@ -235,8 +235,8 @@ it("ZV339: An automated Mate's first draft or one with automation Off waits with
 // witness: packages/client-runtime/src/zerops/standingTable.ts | `GitHub issue #${source.number}` → `GitHub issue ${source.repo}`
 it("ZV340: An accepted GitHub task names its issue number on the rule line; breaks: a merger cannot identify the issue the change answers.", () => {
   const row = standingRow(Schema.decodeUnknownSync(HqChange)(T.mergeableMerger));
-  expect(row?.noteWords).toContain("GitHub");
-  expect(row?.noteWords).toContain("#12");
+  expect(row?.taskWords).toContain("GitHub");
+  expect(row?.taskWords).toContain("#12");
 });
 
 // witness: packages/client-runtime/src/zerops/standingTable.ts | if (source.kind === "unknown") return undefined; → if (source.kind === "unknown" || source.kind === "slack-thread") return undefined;
@@ -248,7 +248,7 @@ it("ZV341: A Slack task's rule line identifies the thread's channel; breaks: a m
     channel: "bugs",
     url: "https://example.org/slack",
     author: null,
-  })?.noteWords;
+  })?.taskWords;
   expect(note).toContain("#bugs");
   expect(note).toContain("Slack");
 });
@@ -262,7 +262,7 @@ it("ZV342: A Discord task's rule line identifies the thread's channel; breaks: a
     channel: "review",
     url: "https://example.org/discord",
     author: null,
-  })?.noteWords;
+  })?.taskWords;
   expect(note).toContain("#review");
   expect(note).toContain("Discord");
 });
@@ -275,7 +275,7 @@ it("ZV343: A webhook task's rule line identifies the configured name; breaks: a 
     name: "Sentry",
     url: null,
     author: null,
-  })?.noteWords;
+  })?.taskWords;
   expect(note).toContain("Sentry");
 });
 
@@ -285,7 +285,7 @@ it("ZV344: A schedule task's rule line identifies the configured name; breaks: a
     kind: "schedule",
     title: "Improve contrast",
     name: "Weekly audit",
-  })?.noteWords;
+  })?.taskWords;
   expect(note).toContain("Weekly audit");
 });
 
@@ -297,7 +297,7 @@ it("ZV345: A conversation task's rule line identifies its source kind; breaks: a
     putBy: "sam",
     mateProjectId: "wren",
     conversationId: "thread-1",
-  })?.noteWords;
+  })?.taskWords;
   expect(note).toContain("conversation");
 });
 
@@ -307,7 +307,7 @@ it("ZV346: A Board task's rule line identifies its source kind; breaks: a merger
     kind: "board",
     title: "Improve contrast",
     putBy: "sam",
-  })?.noteWords;
+  })?.taskWords;
   expect(note).toContain("Board");
 });
 
@@ -323,17 +323,19 @@ it("ZV347: An unfamiliar task source keeps the normal ready-to-merge row without
     tone: "asks",
     presses: ["review", "merge", "drop"],
   });
-  expect(row?.noteWords).toBeUndefined();
+  expect(row?.taskWords).toBeUndefined();
 });
 
-// witness: packages/client-runtime/src/zerops/standingTable.ts | note === "accepted-by-rule" && task ? changeTaskSourceWords(task.source) : undefined; → task ? changeTaskSourceWords(task.source) : undefined;
+// witness: packages/client-runtime/src/zerops/standingTable.ts | const note = itemNote(item); → const note = kind === "mergeable" && task ? "accepted-by-rule" : itemNote(item);
 it("ZV348: A person who takes a task keeps their ordinary change standing and an older HQ answer needs no task source; breaks: the task link falsely credits the rule.", () => {
-  expect(standingRow(T.taken)).toEqual(standingRow({ ...T.taken, task: undefined }));
+  const taken = standingRow(T.taken);
+  expect(taken).toMatchObject({ phraseKey: "mergeable", tone: "asks", presses: T.taken.may });
+  expect(taken?.noteKey).toBeUndefined();
   expect(standingRow(T.withoutTask)).toMatchObject({
     phraseKey: "mergeable",
     noteKey: "accepted-by-rule",
   });
-  expect(standingRow(T.withoutTask)?.noteWords).toBeUndefined();
+  expect(standingRow(T.withoutTask)?.taskWords).toBeUndefined();
 });
 
 const names = {

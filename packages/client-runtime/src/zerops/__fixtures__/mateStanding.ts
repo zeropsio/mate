@@ -1,7 +1,7 @@
-import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 import type { ZeropsLeaseStart } from "@t3tools/contracts";
 
 import { mateStandingRows, mateStandingStrip } from "../mateNextStep.ts";
+import type { MateFlowChange } from "../projectFlow.ts";
 import {
   acceptingAlreadyBuiltLiteral,
   baseStandingLiterals,
@@ -34,11 +34,6 @@ export const composerLeaseStarts = {
 } as const satisfies Record<string, ZeropsLeaseStart>;
 
 export const composerStartBase = { title: "Layout", acceptedAt: "2026-11-29T08:15:00.000Z" };
-
-type FixtureChange = HqNavigationChange & {
-  readonly authorUserId?: string | null;
-  readonly conflictPaths?: ReadonlyArray<string>;
-};
 
 const head = "a".repeat(40);
 const build = {
@@ -74,19 +69,19 @@ const failedBuild = {
 
 function colours(
   answer: Parameters<typeof navigationStandingLiteral>[2],
-  evidence: Partial<FixtureChange> = {},
-): FixtureChange {
+  evidence: Partial<MateFlowChange> = {},
+): MateFlowChange {
   return { ...navigationStandingLiteral(1, "Colours", answer), authorUserId: "dana", ...evidence };
 }
 
 interface Scenario {
   readonly label: string;
-  readonly changes: ReadonlyArray<FixtureChange>;
+  readonly changes: ReadonlyArray<MateFlowChange>;
   readonly messages?: Parameters<typeof mateStandingStrip>[2];
   readonly mateName?: string;
   readonly viewerUserId?: string;
   readonly ownerUserId?: string;
-  readonly related?: ReadonlyArray<FixtureChange>;
+  readonly related?: ReadonlyArray<MateFlowChange>;
 }
 
 const fixturePeople: Readonly<Record<string, string>> = {
@@ -141,7 +136,7 @@ const search = {
 };
 const namedMerger = colours(hq.mergeableMergerAsked, { asked });
 
-function one(label: string, change: FixtureChange, reader?: string): Scenario {
+function one(label: string, change: MateFlowChange, reader?: string): Scenario {
   return { label, changes: [change], ...(reader === undefined ? {} : { viewerUserId: reader }) };
 }
 
@@ -227,6 +222,13 @@ export const composerStandingStates: Readonly<Record<string, Scenario>> = {
   "S-mergeable-github": one(
     "Ready to merge on GitHub",
     colours(hq.mergeableWithChecks, { pullRequest: { ...github, checks: "passing" } }),
+  ),
+  "S-mergeable-task": one(
+    "Your change from a task",
+    colours(hq.mergeableWithRule, {
+      task: taskStandingLiterals.mergeableMerger.task,
+      pullRequest: { ...github, checks: "passing" },
+    }),
   ),
   "S-mergeable-asked": one("Asked to merge", namedMerger, "ada"),
   "S-mergeable-colleague": one(

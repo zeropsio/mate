@@ -169,7 +169,11 @@ export function changeSheetVerdict(
   const stepLine = buildSteps(parts);
   const note = look.row?.noteKey;
   const thenMerges = note === "then-merges" ? "Then it merges." : "";
-  const rule = note === "accepted-by-rule" ? `${look.row?.noteWords ?? "Accepted by rule"}.` : "";
+  const taskWords = look.row?.taskWords;
+  const rule =
+    note === "accepted-by-rule"
+      ? `Accepted by rule${taskWords === undefined ? "" : ` · ${taskWords}`}.`
+      : "";
   const accepting = (body: string) =>
     sheet({
       title: "On its way to the Preview",
