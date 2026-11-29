@@ -38,6 +38,7 @@ import { Conversations } from "../Conversations.ts";
 import { isUsageWake } from "../domain/evolve.ts";
 import type { AwaitedAnswer } from "../domain/mateAsks.ts";
 import { workingLease } from "../domain/state.ts";
+import { taskTitleOf } from "./conversationRow.ts";
 
 /** How many of the person's newest messages the last ask looks through: past this many commands
  * in a row it is none. */
@@ -468,7 +469,7 @@ const conversationIds = Effect.gen(function* () {
 });
 
 /**
- * Every lease bound to a conversation, with the task whose run acquired it, and whether every
+ * Every lease bound to a conversation, with the task whose run acquired it and its title, and whether every
  * conversation's record was read.
  */
 export interface ConversationLeases {
@@ -476,14 +477,44 @@ export interface ConversationLeases {
     readonly conversationId: ConversationId;
     readonly lease: ThreadLease;
     readonly taskId: string | null;
+    /** That task's title, as the conversation heads it; `null`: no task, or none it holds. */
+    readonly taskTitle: string | null;
   }>;
   /** False when a record could not be read: what it holds is not known, never none. */
   readonly complete: boolean;
 }
 
 /**
- * The leases each conversation the engine holds a record of is bound to, from its record alone —
- * never its view, which reads its runs, requests and items besides. One whose record cannot be
+ * The title of a task a conversation took, as the conversation heads it: from the newest brief that
+ * brought it. None where no brief of it is held, or it could not be read (logged).
+ */
+const takenTaskTitle = (conversationId: ConversationId, taskId: string) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const [row] = yield* sql<{ readonly body_json: string }>`
+      SELECT body_json FROM engine_item
+      WHERE conversation_id = ${conversationId} AND kind = 'person'
+        AND json_extract(body_json, '$.taskId') = ${taskId}
+        AND json_extract(body_json, '$.task') IS NOT NULL
+      ORDER BY opened_seq DESC LIMIT 1
+    `;
+    if (row === undefined) return null;
+    const body = yield* decodeBody(row.body_json);
+    return body.kind === "person" ? taskTitleOf(body.task) : null;
+  }).pipe(
+    Effect.catchCause((cause) =>
+      Effect.logWarning("Mate engine: a taken task's title could not be read", {
+        conversationId,
+        taskId,
+        cause,
+      }).pipe(Effect.as(null)),
+    ),
+  );
+
+/**
+ * The leases each conversation the engine holds a record of is bound to, from its record, and the
+ * title of each lease's task from the brief that brought it — never its view, which reads its runs,
+ * requests and items besides. One whose record cannot be
  * read is logged and leaves the list incomplete; the next read tries it again.
  */
 export const readConversationLeases = Effect.gen(function* () {
@@ -501,7 +532,12 @@ export const readConversationLeases = Effect.gen(function* () {
       ),
     );
     if (bound === undefined) complete = false;
-    else for (const { lease, taskId } of bound) leases.push({ conversationId, lease, taskId });
+    else {
+      for (const { lease, taskId } of bound) {
+        const taskTitle = taskId === null ? null : yield* takenTaskTitle(conversationId, taskId);
+        leases.push({ conversationId, lease, taskId, taskTitle });
+      }
+    }
   }
   return { leases, complete } satisfies ConversationLeases;
 });

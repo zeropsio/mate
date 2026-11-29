@@ -287,10 +287,11 @@ const ZeropsLifecycleLive = Layer.unwrap(
       checkoutChanged: (alias) => vcsStatus.forgetStatus(`${ZEROPS_WORKSPACE_ROOT}/${alias}`),
       // A conversation whose record could not be read leaves the list incomplete, never unbound.
       leaseBindings: Effect.map(engine.leases, ({ leases, complete }) => ({
-        bindings: leases.map(({ conversationId, lease, taskId }) => ({
+        bindings: leases.map(({ conversationId, lease, taskId, taskTitle }) => ({
           conversation: ThreadId.make(conversationId),
           alias: lease.alias,
           taskId,
+          taskTitle,
           branch: lease.branch,
           repo: lease.repo,
           acquiredAt: lease.acquiredAt,

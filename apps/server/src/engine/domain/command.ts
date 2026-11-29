@@ -247,6 +247,15 @@ export interface ProviderUsageReport {
   }>;
 }
 
+/**
+ * A task already working on a branch, by the title its own conversation heads it with; `null`:
+ * this server holds no conversation bound to it.
+ */
+export interface HeldTask {
+  readonly taskId: string;
+  readonly title: string | null;
+}
+
 export type Command =
   | {
       readonly _tag: "Send";
@@ -370,12 +379,12 @@ export type Command =
       readonly lease: ThreadLease;
       readonly task?: string | null;
       readonly providerTurnId?: string;
-      readonly heldTasks?: ReadonlyArray<string>;
+      readonly heldTasks?: ReadonlyArray<HeldTask>;
     }
   /** The agent acquired a branch whose leases zcp already held. */
   | {
       readonly _tag: "LeaseReused";
-      readonly heldTasks: ReadonlyArray<string>;
+      readonly heldTasks: ReadonlyArray<HeldTask>;
       readonly providerTurnId?: string;
     }
   /**

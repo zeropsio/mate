@@ -149,6 +149,6 @@ next: ED167
 - ED161 — A lease bound without a task queues no tell, even when it succeeds an untasked lease during a task run.
 - ED162 — The next lease in a group tells zcp the task of the earlier lease using the new holding's ID.
 - ED163 — A repeated binding of the same lease queues no second tell.
-- ED164 — A task acquiring another task's branch records a change refusal on its own run and queues no tell or binding, even when the group gained a lease or the run has since ended.
+- ED164 — A task acquiring another task's branch records a change refusal on its own run, naming that task by its title or as another task when none is held, never by its id, and queues no tell or binding, even when the group gained a lease or the run has since ended.
 - ED165 — A final zcp lease task refusal keeps its receipt and says why on the acquiring run without ending the run or asking another effect.
 - ED166 — An unreadable saved event holds the Mate's restart and reports the store's decode stage and error tag without exposing the notice data. Once corrected, the idle conversation permits the update. Breaks: a Mate stays postponed without a cause its operator can act on.

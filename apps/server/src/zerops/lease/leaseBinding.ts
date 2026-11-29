@@ -30,15 +30,24 @@ export type LeaseChange =
       readonly lease: ThreadLease;
       readonly task?: string | null;
       readonly providerTurnId?: string;
-      readonly heldTasks?: ReadonlyArray<string>;
+      readonly heldTasks?: ReadonlyArray<HeldTask>;
     }
   | {
       readonly _tag: "LeaseReused";
-      readonly heldTasks: ReadonlyArray<string>;
+      readonly heldTasks: ReadonlyArray<HeldTask>;
       readonly providerTurnId?: string;
     }
   /** A lease the conversation is bound to ended: released, lost, gone, or taken again. */
   | { readonly _tag: "UnbindLease"; readonly ended: string };
+
+/**
+ * A task already working on the branch, by the title its bound conversation heads it with; `null`:
+ * no conversation here is bound to it. The engine's command of the same shape takes it.
+ */
+interface HeldTask {
+  readonly taskId: string;
+  readonly title: string | null;
+}
 
 /** A conversation bound to a lease, as its record holds it: one binding per lease. */
 export interface LeaseBinding {
@@ -46,6 +55,8 @@ export interface LeaseBinding {
   readonly alias: string;
   /** The task whose run acquired the lease; `null`: none. */
   readonly taskId: string | null;
+  /** That task's title, as the conversation heads it; `null`: no task, or none it holds. */
+  readonly taskTitle: string | null;
   /**
    * The lease's branch (null: none) and repository (none where zcp named none): the group whose
    * other leases the conversation is bound to next.
@@ -361,6 +372,13 @@ export const leaseChangesFor = (
       heldTasks.add(binding.taskId);
     }
   }
+  // A task's title is its bound conversation's; a task zcp names that none here is bound to has none.
+  const held = [...heldTasks].map((taskId): HeldTask => ({
+    taskId,
+    title:
+      bindings.find((binding) => binding.taskId === taskId && binding.taskTitle !== null)
+        ?.taskTitle ?? null,
+  }));
   const providerTurnId = origin?.providerTurnId;
   const acquireRun = providerTurnId === undefined ? {} : { providerTurnId };
   const acquisition: LeaseChange | undefined =
@@ -369,11 +387,11 @@ export const leaseChangesFor = (
           _tag: "BindLease",
           lease: acquired.lease,
           ...acquireRun,
-          ...(heldTasks.size === 0 ? {} : { heldTasks: [...heldTasks] }),
+          ...(held.length === 0 ? {} : { heldTasks: held }),
         }
-      : heldTasks.size === 0
+      : held.length === 0
         ? undefined
-        : { _tag: "LeaseReused", heldTasks: [...heldTasks], ...acquireRun };
+        : { _tag: "LeaseReused", heldTasks: held, ...acquireRun };
   return [
     ...ended.map(({ conversation, alias }) => ({
       conversation,

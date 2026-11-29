@@ -270,7 +270,7 @@ export const attributedLine = (line: string, from: MateMessageItem | undefined):
  * The task a brief is of, by its title, the way its conversation heads it; none for a source of a
  * kind this build cannot read, whose brief is then quoted as any message.
  */
-const taskTitleOf = (task: ItemTaskSource | undefined): string | null =>
+export const taskTitleOf = (task: ItemTaskSource | undefined): string | null =>
   task !== undefined && "title" in task && typeof task.title === "string"
     ? rowText(task.title)
     : null;

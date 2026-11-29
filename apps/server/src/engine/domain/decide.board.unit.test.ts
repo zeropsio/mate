@@ -340,7 +340,7 @@ it("ED163: A repeated binding of the same lease queues no second tell.", () => {
 });
 
 // witness: apps/server/src/engine/domain/decide.lease.ts | run.providerTurnId === providerTurnId → run.id === state.activeRunId
-it("ED164: A task acquiring another task's branch records a change refusal on its own run and queues no tell or binding, even when the group gained a lease or the run has since ended.", () => {
+it("ED164: A task acquiring another task's branch records a change refusal on its own run, naming that task by its title or as another task when none is held, never by its id, and queues no tell or binding, even when the group gained a lease or the run has since ended.", () => {
   const chat = ConversationId.make("ana-chat");
   const { state } = atWork(chat, take("task-7"), [
     leased("webpool-3", "feat-x"),
@@ -351,16 +351,25 @@ it("ED164: A task acquiring another task's branch records a change refusal on it
     { _tag: "Send", text: "Read the notes." },
     ...started(chat, 3),
   ]);
-  const heldTasks = ["task-7"];
+  const heldTasks = [{ taskId: "task-7", title: "Phone menu" }];
+  const titled = 'This work went onto the branch of "Phone menu".';
   const cases = [
-    { command: { _tag: "LeaseReused", heldTasks, providerTurnId: "t2" }, refused: true },
+    { command: { _tag: "LeaseReused", heldTasks, providerTurnId: "t2" }, refused: titled },
     {
       command: { ...leased("apipool-1", "feat-x"), heldTasks, providerTurnId: "t2" },
-      refused: true,
+      refused: titled,
     },
-    { command: { _tag: "LeaseReused", heldTasks, providerTurnId: "t1" }, refused: false },
-    { command: { _tag: "LeaseReused", heldTasks, providerTurnId: "t3" }, refused: false },
-  ] satisfies ReadonlyArray<{ readonly command: Command; readonly refused: boolean }>;
+    {
+      command: {
+        _tag: "LeaseReused",
+        heldTasks: [{ taskId: "task-7", title: null }],
+        providerTurnId: "t2",
+      },
+      refused: "This work went onto the branch of another task.",
+    },
+    { command: { _tag: "LeaseReused", heldTasks, providerTurnId: "t1" }, refused: null },
+    { command: { _tag: "LeaseReused", heldTasks, providerTurnId: "t3" }, refused: null },
+  ] satisfies ReadonlyArray<{ readonly command: Command; readonly refused: string | null }>;
   for (const { command, refused } of cases) {
     const decision = decide(
       state,
@@ -369,17 +378,14 @@ it("ED164: A task acquiring another task's branch records a change refusal on it
     );
     if (decision._tag === "Reject") throw new Error("The acquisition observation was rejected");
     expect(decision.step.effects).toEqual([]);
-    if (!refused) {
+    if (refused === null) {
       expect(decision.step.events).toEqual([]);
       continue;
     }
     expect(decision.step.events.map(({ _tag }) => _tag)).toEqual(["ItemOpened", "ItemClosed"]);
     expect(decision.step.events[1]).toMatchObject({
       runId: runId(chat, 2),
-      body: {
-        kind: "marker",
-        marker: { kind: "change.refused", reason: expect.stringContaining("task-7") },
-      },
+      body: { kind: "marker", marker: { kind: "change.refused", reason: refused } },
     });
   }
 });

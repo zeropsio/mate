@@ -14,3 +14,4 @@ next: LB15
 - LB12 — The conversation that acquired an alias handed out again stays bound at a later read of that lease, even while the last checked read still names the lease before
 - LB13 — A conversation keeps every lease bound to it: its acquire binds the lease it leased beside the ones it holds, and when one of those ends in the same call it is bound to the next of that lease's group, with that lease's task
 - LB14 — An acquire carries the tasks of the exact holdings it reused and of the held siblings in its branch to the acquiring turn.
+- LB+1 — A task an acquire finds on its branch carries the title of the conversation bound to that task, and a task no conversation here is bound to carries none; breaks: the refusal names another task by the wrong title

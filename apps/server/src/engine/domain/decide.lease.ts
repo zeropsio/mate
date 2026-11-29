@@ -15,7 +15,7 @@ import {
   TrimmedNonEmptyString,
 } from "@t3tools/contracts";
 
-import type { Command } from "./command.ts";
+import type { Command, HeldTask } from "./command.ts";
 import { isLive, type StepBuilder } from "./decide.step.ts";
 import { activeRun, workingLease, type ConversationState, type RunRecord } from "./state.ts";
 
@@ -35,12 +35,19 @@ const recordChangeRefusal = (b: StepBuilder, runId: RunId | null, reason: string
 const refuseOtherTask = (
   b: StepBuilder,
   run: RunRecord | undefined,
-  heldTasks: ReadonlyArray<string> | undefined,
+  heldTasks: ReadonlyArray<HeldTask> | undefined,
 ): boolean => {
   if (run === undefined || run.taskId === null) return false;
-  const other = heldTasks?.find((taskId) => taskId !== run.taskId);
+  const other = heldTasks?.find(({ taskId }) => taskId !== run.taskId);
   if (other === undefined) return false;
-  recordChangeRefusal(b, run.id, `This work went onto the branch of task ${other}.`);
+  // The person knows a task by its title, never by its id.
+  recordChangeRefusal(
+    b,
+    run.id,
+    other.title === null
+      ? "This work went onto the branch of another task."
+      : `This work went onto the branch of "${other.title}".`,
+  );
   return true;
 };
 
