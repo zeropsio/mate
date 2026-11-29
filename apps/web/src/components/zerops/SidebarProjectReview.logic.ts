@@ -20,13 +20,13 @@ import { reviewQueueOrder, type QueuedTarget } from "~/zerops/reviewQueue.logic"
 import type { OwnerMark } from "./SidebarMateRow.logic";
 import { overviewSections } from "./projectAutomation/boardChanges.logic";
 
-/** The application's row counts the same HQ answers as its Board. */
+/** The application's row counts the changes that ask the reader in the Board's For you lane. */
 export function applicationWaitingCount(changes: ReadonlyArray<HqNavigationChange> | undefined) {
   const { waiting } = overviewSections({
     changes: changes?.map((change) => flowNavigationChange(change)),
     reader: { person: () => undefined, clock: (at) => at },
   });
-  return waiting.count || undefined;
+  return waiting.length || undefined;
 }
 
 export interface ProjectReviewItem {

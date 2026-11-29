@@ -2,7 +2,7 @@
  * The Board's tasks as rows: each two lines — its title across the row's whole width, and under it
  * one quiet line (`rowMeta`) — led by who has it wearing its state, else the task's own mark
  * (`rowLead`), and ended by the reader's one press, if any (`taskVerbs`). On the Board's page the
- * rows stand in their lanes, Waiting for you first, as one list the keyboard walks (↑ ↓ or j k,
+ * rows stand in their lanes, For you first, and the keyboard walks the task rows (↑ ↓ or j k,
  * Enter opens a task's panel); on the project page the few that need the reader stand alone over
  * the way to the Board.
  */
@@ -31,15 +31,15 @@ import { Skeleton } from "../../ui/skeleton";
 import { Text } from "../../ui/text";
 import { MateFace } from "../primitives";
 import { TaskGlyph } from "../board/TaskGlyph";
+import { BoardChangeRows, type BoardChangesView } from "./BoardChanges";
 import { useRowMotion } from "./useRowMotion";
 import type { BoardVerbs, BoardView } from "./boardView";
 import type { RowPress } from "./projectAutomation.logic";
 import {
   activeTask,
+  boardLanes,
   compactBoard,
   compactPredicted,
-  LANES,
-  RECENT_SHOWN,
   rowLead,
   rowMeta,
   taskVerbs,
@@ -491,7 +491,7 @@ function NoTasks({ waitsFor }: { readonly waitsFor?: ReadonlyArray<string> }) {
   );
 }
 
-/** A lane's heading: its name and count; Waiting for you's carries the attention dot while it holds a task. */
+/** A lane's name and count, with the attention dot when it asks the reader. */
 export function LaneHeading({
   id,
   name,
@@ -531,12 +531,16 @@ export function LaneHeading({
 }
 
 /**
- * Every lane of the Board, Waiting for you first, each led by its sticky heading: one list of
- * options the keyboard walks as soon as the page shows — ↑ ↓ or j k from row to row across the
- * lanes, Enter or Space opens the row it stands on (`activeTask`). Done shows its latest few until the rest are asked for, in place. While the
- * Board reads, each lane holds the rows navigation says will land.
+ * Every lane of the Board, For you first, each led by its sticky heading. The keyboard walks tasks
+ * across lanes with ↑ ↓ or j k and opens their panel with Enter or Space (`activeTask`).
  */
-export function BoardLanes({ board }: { readonly board: BoardView }) {
+export function BoardLanes({
+  board,
+  changes,
+}: {
+  readonly board: BoardView;
+  readonly changes?: BoardChangesView | undefined;
+}) {
   const { read } = board;
   const [all, setAll] = useState(false);
   // The row the keyboard stands on: the task picked, else the one focused last, else the first.
@@ -563,14 +567,8 @@ export function BoardLanes({ board }: { readonly board: BoardView }) {
             onPick(taskId, answer);
           },
         };
-  const lanesRead = read.state === "known" ? read.board.lanes : null;
-  const shownOf = (lane: (typeof LANES)[number]) =>
-    lanesRead === null
-      ? []
-      : lane.id === "done" && !all
-        ? lanesRead.done.slice(0, RECENT_SHOWN)
-        : lanesRead[lane.id];
-  const shown = LANES.flatMap((lane) => shownOf(lane).map((row) => row.id));
+  const lanes = boardLanes(read, changes?.sections, all);
+  const shown = lanes.flatMap((lane) => lane.tasks.map((row) => row.id));
   const stop = activeTask(shown, cursor, selected);
   // What the page's keys read as they are pressed: the last paint's rows and where the keyboard
   // stands.
@@ -615,72 +613,52 @@ export function BoardLanes({ board }: { readonly board: BoardView }) {
       document.removeEventListener("keydown", onKey);
     };
   }, []);
-  if (read.state === "none") return null;
-  if (read.state === "failed") return <ReadFailed board={board} words={read.words} />;
-  if (read.state === "reading") {
-    const { predicted } = read;
-    if (LANES.every((lane) => predicted[lane.id] === 0)) return null;
-    return (
-      <div className={LANES_CLASS} data-zerops-surface="project-automation-board">
-        {LANES.map((lane) =>
-          predicted[lane.id] === 0 ? null : (
-            <div className={LANE} data-zerops-board={lane.name} key={lane.id}>
-              <LaneHeading name={lane.name} />
-              <Placeholders count={predicted[lane.id]} />
-              {lane.id === "done" && predicted.doneMore === true ? (
-                <div aria-hidden="true" className={MORE} />
-              ) : null}
-            </div>
-          ),
-        )}
-      </div>
-    );
+  if (lanes.length === 0) {
+    if (read.state === "known") return <NoTasks />;
+    if (read.state !== "failed") return null;
   }
-  const { lanes } = read.board;
-  if (LANES.every((lane) => lanes[lane.id].length === 0)) return <NoTasks />;
   return (
-    <div
-      aria-label="Tasks"
-      className={LANES_CLASS}
-      data-zerops-surface="project-automation-board"
-      ref={list}
-      role="listbox"
-    >
-      {LANES.map((lane) => {
-        const rows = lanes[lane.id];
-        if (rows.length === 0) return null;
+    <div className={LANES_CLASS} data-zerops-surface="project-automation-board" ref={list}>
+      {read.state === "failed" ? <ReadFailed board={board} words={read.words} /> : null}
+      {lanes.map((lane) => {
         const heading = `${ids}-${lane.id}`;
         return (
-          <div
+          <section
             aria-labelledby={heading}
             className={LANE}
             data-zerops-board={lane.name}
             key={lane.id}
-            role="group"
           >
             <LaneHeading
-              attention={lane.id === "waiting"}
-              count={rows.length}
+              attention={lane.attention}
+              count={lane.count === 0 ? undefined : lane.count}
               id={heading}
               name={lane.name}
             />
-            <ul className={ROWS} role="none">
-              {shownOf(lane).map((row) => (
-                <TaskRow
-                  board={view}
-                  key={row.id}
-                  option={{
-                    tabIndex: row.id === stop ? 0 : -1,
-                    onFocus: () => {
-                      setCursor(row.id);
-                    },
-                  }}
-                  picked={row.id === board.selected}
-                  row={row}
-                />
-              ))}
-            </ul>
-            {lane.id === "done" && rows.length > RECENT_SHOWN ? (
+            {changes !== undefined && lane.changes.length > 0 ? (
+              <BoardChangeRows changes={changes} rows={lane.changes} />
+            ) : null}
+            {lane.tasks.length === 0 ? null : (
+              <ul aria-labelledby={heading} className={ROWS} role="listbox">
+                {lane.tasks.map((row) => (
+                  <TaskRow
+                    board={view}
+                    key={row.id}
+                    option={{
+                      tabIndex: row.id === stop ? 0 : -1,
+                      onFocus: () => {
+                        setCursor(row.id);
+                      },
+                    }}
+                    picked={row.id === board.selected}
+                    row={row}
+                  />
+                ))}
+              </ul>
+            )}
+            {lane.placeholders > 0 ? <Placeholders count={lane.placeholders} /> : null}
+            {lane.pendingMore ? <div aria-hidden="true" className={MORE} /> : null}
+            {lane.doneMore ? (
               // Done past its latest few: opened in place, its words on the titles' edge in the
               // rows' meta ink, so it reads as the list going on rather than a link of its own.
               <Text className={MORE} render={<div />} variant="remark">
@@ -691,7 +669,7 @@ export function BoardLanes({ board }: { readonly board: BoardView }) {
                   }}
                   tone="muted"
                 >
-                  {all ? "Show fewer" : `Show all ${String(rows.length)}`}
+                  {all ? "Show fewer" : `Show all ${String(lane.count)}`}
                   <ChevronDownIcon
                     aria-hidden="true"
                     className={cn("transition-transform duration-150", all && "rotate-180")}
@@ -699,7 +677,7 @@ export function BoardLanes({ board }: { readonly board: BoardView }) {
                 </InlineButton>
               </Text>
             ) : null}
-          </div>
+          </section>
         );
       })}
     </div>

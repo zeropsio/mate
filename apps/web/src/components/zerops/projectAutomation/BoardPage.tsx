@@ -24,8 +24,8 @@ import { Sheet, SheetPopup } from "../../ui/sheet";
 import { ZeropsHostedFrame } from "../landing/ZeropsHostedFrame";
 import { PageTrail, usePageTrail } from "../system";
 import { useGroupName } from "../ZeropsGroupDetail";
-import { BoardChangeLane, BoardChangeStrip, type BoardChangesView } from "./BoardChanges";
-import { boardChangesLine, boardTaskList } from "./boardChanges.logic";
+import { BoardChangeStrip, type BoardChangesView } from "./BoardChanges";
+import { boardChangesLine } from "./boardChanges.logic";
 import type { BoardView } from "./boardView";
 import { BoardAutomation, useAppBoard } from "./ProjectAutomation";
 import { LANES, openCount, type BoardRow } from "./taskBoard.logic";
@@ -90,7 +90,8 @@ export function BoardPage({
         list={
           <BoardAutomation
             addMate={addMate}
-            board={boardTaskList(view, sections)}
+            board={view}
+            changes={changes}
             groupId={groupId}
             name={name}
             repos={flow?.codeRepos ?? flow?.repos}
@@ -192,14 +193,8 @@ export function BoardPageView({
           ref={body}
         >
           <div className="flex min-w-0 flex-col gap-6">
-            {changes === undefined ? null : (
-              <>
-                <BoardChangeStrip changes={changes} />
-                <BoardChangeLane changes={changes} lane="waiting" />
-                <BoardChangeLane changes={changes} lane="inReview" />
-              </>
-            )}
-            {list === null ? null : <Card>{list}</Card>}
+            {changes === undefined ? null : <BoardChangeStrip changes={changes} />}
+            <Card>{list}</Card>
           </div>
           {split ? (
             // A pane beside the list, held in view as the list scrolls under the page's top.

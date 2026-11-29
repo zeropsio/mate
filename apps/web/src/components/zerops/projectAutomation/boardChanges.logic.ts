@@ -20,11 +20,10 @@ import {
   type LineWord,
   type ProjectLineView,
 } from "../system/projectLine.logic";
-import type { BoardView } from "./boardView";
 
 type BeadKind = "solid" | "waits" | "stuck" | "draft";
 
-interface BoardChangeRow {
+export interface BoardChangeRow {
   readonly pull: FlowPullRequest;
   readonly words: string | undefined;
   readonly press: ChangeStandingLine["button"] | null;
@@ -156,7 +155,7 @@ export function overviewSections(input: {
     ),
   }));
   return {
-    waiting: { count: waiting.length, rows: waiting },
+    waiting,
     track: trackKnown
       ? {
           open: openCount,
@@ -170,7 +169,7 @@ export function overviewSections(input: {
             .sort((left, right) => beadOrder[left.kind] - beadOrder[right.kind]),
         }
       : undefined,
-    inReview: { count: inReview.length, rows: inReview },
+    inReview,
   };
 }
 
@@ -270,22 +269,4 @@ export function boardChangesLine(
     segments.push(emptySegment("release"));
   }
   return { stations, segments, legend: { work: workLegend.join(" or ") || undefined } };
-}
-
-/** Review tasks whose change has a lane row remain linkable by task id. */
-export function boardTaskList(
-  board: BoardView,
-  sections: Pick<BoardChangeOverview, "waiting" | "inReview">,
-): BoardView {
-  if (board.read.state !== "known" || board.read.board.lanes.review.length === 0) return board;
-  const keys = new Set(
-    [...sections.waiting.rows, ...sections.inReview.rows].map(({ pull }) => lineChangeKey(pull)),
-  );
-  const { lanes } = board.read.board;
-  const review = lanes.review.filter((row) => !row.changeKeys?.some((key) => keys.has(key)));
-  if (review.length === lanes.review.length) return board;
-  return {
-    ...board,
-    read: { ...board.read, board: { ...board.read.board, lanes: { ...lanes, review } } },
-  };
 }

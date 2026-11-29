@@ -1,7 +1,7 @@
 /**
  * The Board in a conversation: Send's split with **Put on board**, the board ask card from the
  * proposal to the task it becomes (its row following the task: queued, in progress by the pool or
- * a person's Mate, asking its putter with the answer field, up for review, merged, stopped), a
+ * a person's Mate, asking its putter with the answer field, in review, merged, stopped), a
  * taken task's own chat — its header with Done and Release, and its card saying where it came from
  * (a conversation, or the Board itself) — and, in the Mate's conversation, a Take whose
  * conversation did not open, with Open its conversation.
@@ -234,7 +234,7 @@ const CARDS: ReadonlyArray<CardState> = [
   { id: "taken", title: "Taken by Rhea for her Moss", state: putState(TAKEN), record: TAKEN },
   {
     id: "review",
-    title: "Up for review: Moss linked its change",
+    title: "In review: Moss linked its change",
     state: putState(REVIEW),
     record: REVIEW,
   },
@@ -497,7 +497,7 @@ const TAKEN_SOURCE: MateTaskSource = { ...SOURCE, putBy: "u-rhea", mateProjectId
 const TAKEN_ON_BOARD = { groupId: "acme-store", taskId: "50" } as const;
 /** A taken task's presses, from its chat: Mark done, Put back, and its panel on the Board. */
 const TAKEN_ACTS = { board: TAKEN_ON_BOARD, onDone: nothing, onRelease: nothing } as const;
-/** The same task once its taker's Mate linked a change: Up for review. */
+/** The same task once its taker's Mate linked a change: In review. */
 const TAKEN_IN_REVIEW: TaskSession = {
   ...TAKEN_SESSION,
   status: "review",
@@ -619,7 +619,7 @@ const STATES: ReadonlyArray<{
   },
   {
     id: "taken-review",
-    title: "A taken task's chat, its change up for review",
+    title: "A taken task's chat, its change in review",
     view: (
       <div className="grid gap-3">
         <TaskChapterView

@@ -78,6 +78,7 @@ import { GrowsInPlace } from "../system";
 import { lineChangeKey } from "../system/projectLine.logic";
 import { mateAutomation, type MateAutomationLine } from "../SidebarMateRow.logic";
 import { boardAnswerState } from "../board/boardAsk.logic";
+import type { BoardChangesView } from "./BoardChanges";
 import { BoardLanes, CompactBoard } from "./BoardList";
 import { BoardSources } from "./BoardSources";
 import type { BoardView, Predicted, SourceControls } from "./boardView";
@@ -206,6 +207,7 @@ export function BoardAutomation({
   name,
   repos,
   board,
+  changes,
   addMate,
 }: {
   readonly groupId: string;
@@ -214,6 +216,7 @@ export function BoardAutomation({
   /** Its repositories, where GitHub issues come from once one mirrors there; undefined unread. */
   readonly repos: ReadonlyArray<RepoListEntry> | undefined;
   readonly board: BoardView;
+  readonly changes: BoardChangesView;
   readonly addMate: (() => void) | undefined;
 }) {
   const { activeOrganization } = useZeropsSession();
@@ -235,6 +238,7 @@ export function BoardAutomation({
     return (
       <ProjectAutomationView
         board={board}
+        changes={changes}
         mode="page"
         newTask={newTask}
         sources={{ rows, reading: intake.read.intake === undefined, withheld }}
@@ -245,6 +249,7 @@ export function BoardAutomation({
     <AdminAutomation
       addMate={addMate}
       board={board}
+      changes={changes}
       groupId={groupId}
       intake={intake}
       name={name ?? "This project"}
@@ -354,7 +359,7 @@ const landed = new Map<
     readonly done: number;
     readonly doneMore: boolean;
     /**
-     * Its tasks that wait for others (Queued) and whose need broke (Waiting for you): HQ's
+     * Its tasks that wait for others (Queued) and whose need broke (For you): HQ's
      * navigation counts neither, so the next read's placeholders take them from the last answer.
      */
     readonly held: number;
@@ -557,9 +562,11 @@ function AdminAutomation({
   intake,
   addMate,
   board,
+  changes,
   newTask,
 }: {
   readonly board: BoardView;
+  readonly changes: BoardChangesView;
   readonly newTask: ReactNode;
   readonly groupId: string;
   readonly name: string;
@@ -614,6 +621,7 @@ function AdminAutomation({
   return (
     <>
       <ProjectAutomationView
+        changes={changes}
         mode="page"
         newTask={newTask}
         admin={{
@@ -819,6 +827,7 @@ type ProjectAutomationViewProps = {
     }
   | {
       readonly mode: "page";
+      readonly changes?: BoardChangesView | undefined;
       readonly sources?: {
         readonly rows: ReadonlyArray<SourceRow>;
         readonly reading: boolean;
@@ -899,17 +908,15 @@ export function ProjectAutomationView(props: ProjectAutomationViewProps) {
       )}
       <GrowsInPlace>
         <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] px-2 pt-2 pb-2 [[data-flush]_&]:px-3.5">
-          {board === undefined ? null : project !== undefined ? (
+          {board === undefined ? null : props.mode === "compact" ? (
             <CompactBoard
               board={board}
-              boardHref={project.boardHref}
-              onOpenBoard={project.onOpenBoard}
-              waitsFor={
-                project.pool.length === 0 ? undefined : project.pool.map(({ name }) => name)
-              }
+              boardHref={props.boardHref}
+              onOpenBoard={props.onOpenBoard}
+              waitsFor={props.pool.length === 0 ? undefined : props.pool.map(({ name }) => name)}
             />
           ) : (
-            <BoardLanes board={board} />
+            <BoardLanes board={board} changes={props.changes} />
           )}
           {props.mode === "page" && props.sources !== undefined ? (
             <BoardSources admin={admin?.sources} sources={props.sources} />

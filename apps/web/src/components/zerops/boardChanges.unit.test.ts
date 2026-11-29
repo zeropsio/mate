@@ -10,11 +10,11 @@ import { expect, it } from "vite-plus/test";
 import {
   boardChangesCaption,
   boardChangesLine,
-  boardTaskList,
   overviewSections,
+  type BoardChangeRow,
 } from "./projectAutomation/boardChanges.logic";
 import type { BoardView } from "./projectAutomation/boardView";
-import { boardOf } from "./projectAutomation/taskBoard.logic";
+import { boardLanes, boardOf } from "./projectAutomation/taskBoard.logic";
 import { pageChanges } from "./project/projectPage.logic";
 import { lineChangeKey, projectLine } from "./system/projectLine.logic";
 
@@ -35,8 +35,7 @@ const read = (
     workReports,
     reader: { userId, person: () => undefined, clock: (at) => at },
   });
-const numbers = (rows: ReturnType<typeof read>["waiting"]["rows"]) =>
-  rows.map(({ pull }) => pull.number);
+const numbers = (rows: ReadonlyArray<BoardChangeRow>) => rows.map(({ pull }) => pull.number);
 
 const readers = [
   { id: "dana", changes: literals.readers.author, counts: [2, 1, 1], waiting: [25] },
@@ -60,19 +59,17 @@ it("MN200: The same open changes have one waiting or stuck bead per reader", () 
 it("MN201: Each item asking this reader appears once and contributes one For you row", () => {
   for (const { id, changes, waiting: expected } of readers) {
     const { waiting, inReview } = read(changes, id);
-    expect(waiting.count).toBe(expected.length);
-    expect(numbers(waiting.rows)).toEqual(expected);
-    expect(numbers(inReview.rows).toSorted()).toEqual(
+    expect(numbers(waiting)).toEqual(expected);
+    expect(numbers(inReview).toSorted()).toEqual(
       [24, 25].filter((number) => !(expected as readonly number[]).includes(number)),
     );
     expect(
-      numbers(inReview.rows).filter((number) => (expected as readonly number[]).includes(number)),
+      numbers(inReview).filter((number) => (expected as readonly number[]).includes(number)),
     ).toEqual([]);
   }
   const { waiting, inReview } = read(literals.drafts);
-  expect(numbers(waiting.rows)).toEqual([27, 26, 25]);
-  expect(waiting.count).toBe(3);
-  expect(inReview.rows).toEqual([]);
+  expect(numbers(waiting)).toEqual([27, 26, 25]);
+  expect(inReview).toEqual([]);
 });
 
 // witness: apps/web/src/components/zerops/projectAutomation/boardChanges.logic.ts | const complete = read.length === input.changes?.length; → const complete = read.length === (input.changes?.length ?? 0);
@@ -105,11 +102,11 @@ it("MN204: An admitted Draft draws a dashed bead and a waiting ring is specific 
   expect(colleague).toMatchObject({ waits: 0, drafts: 0 });
 });
 
-// witness: apps/web/src/components/zerops/projectAutomation/boardChanges.logic.ts | !row.changeKeys?.some((key) => keys.has(key)) → row.changeKeys?.some((key) => keys.has(key))
-it("MN205: A task whose change has a lane row keeps its deep link and does not add a review row", () => {
+// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | !row.changeKeys?.some((key) => keys.has(key)) → row.changeKeys?.some((key) => keys.has(key))
+it("MN205: The Board puts waiting changes and tasks in one lane and gives a linked review task one row through its listed change", () => {
   const task: HqAppTask = {
-    id: "postcards-task",
-    title: "Colours",
+    id: "layout-task",
+    title: "Layout",
     label: "Board",
     url: null,
     state: "done",
@@ -121,42 +118,91 @@ it("MN205: A task whose change has a lane row keeps its deep link and does not a
     spentUsd: null,
     workedMs: null,
     detail: null,
-    change: { repo: "web", number: 25 },
+    change: { repo: "web", number: 24 },
     pullRequest: { number: 61, url: "https://github.example/postcards/web/pull/61" },
     link: null,
   };
   const board = boardOf(
-    [task, { ...task, id: "other-repo", change: { repo: "docs", number: 25 } }],
+    [
+      task,
+      { ...task, id: "other-repo", change: { repo: "docs", number: 24 } },
+      {
+        ...task,
+        id: "question",
+        state: "waiting",
+        change: null,
+        pullRequest: null,
+        detail: "Which colour should we use?",
+        source: { kind: "board", putBy: "dana", title: "Pick a colour" },
+      },
+    ],
     0,
-    {},
+    { viewerId: "dana" },
   );
-  const view: BoardView = {
-    read: { state: "known", board },
-    spend: null,
-    onReadAgain: () => {},
-    onOpen: () => {},
+  const known = { state: "known", board } as const;
+  const reading: BoardView["read"] = {
+    state: "reading",
+    predicted: { waiting: 1, progress: 0, review: 0, queued: 0, done: 0 },
   };
-  for (const { id, changes } of readers) {
-    const list = boardTaskList(view, read(changes, id)).read;
-    expect(list.state === "known" && list.board.lanes.review.map((row) => row.id)).toEqual([
-      "other-repo",
-    ]);
+  const cases = [
+    {
+      tasks: known,
+      changes: read(literals.readers.author),
+      lanes: [
+        ["waiting", 2, [25], ["question"], 0],
+        ["review", 2, [24], ["other-repo"], 0],
+      ],
+    },
+    {
+      tasks: known,
+      changes: read(literals.readers.conflictAuthor, "sam"),
+      lanes: [
+        ["waiting", 2, [24], ["question"], 0],
+        ["review", 2, [25], ["other-repo"], 0],
+      ],
+    },
+    {
+      tasks: known,
+      changes: read(undefined),
+      lanes: [
+        ["waiting", 1, [], ["question"], 0],
+        ["review", 2, [], ["layout-task", "other-repo"], 0],
+      ],
+    },
+    {
+      tasks: reading,
+      changes: read(literals.readers.author),
+      lanes: [
+        ["waiting", 1, [25], [], 1],
+        ["review", 1, [24], [], 0],
+      ],
+    },
+  ];
+  for (const { tasks, changes, lanes } of cases) {
+    expect(
+      boardLanes(tasks, changes, false).map((lane) => [
+        lane.id,
+        lane.count,
+        numbers(lane.changes),
+        lane.tasks.map((row) => row.id),
+        lane.placeholders,
+      ]),
+    ).toEqual(lanes);
   }
-  expect(board.lanes.review.map((row) => row.id)).toEqual(["postcards-task", "other-repo"]);
+  expect(board.lanes.review.map((row) => row.id)).toEqual(["layout-task", "other-repo"]);
 });
 
 // witness: apps/web/src/components/zerops/projectAutomation/boardChanges.logic.ts | asks || (line.draft && line.presses.length === 0) → line.draft && line.presses.length === 0
 it("MN206: Review is the press on the requested merger's waiting row and the other change opens from the open section", () => {
   const { waiting, inReview } = read(literals.merger, "ada");
-  expect(waiting.rows.map(({ pull, press }) => [pull.number, press])).toEqual([[25, "Review"]]);
-  expect(inReview.rows.map(({ pull, press }) => [pull.number, press])).toEqual([[23, null]]);
+  expect(waiting.map(({ pull, press }) => [pull.number, press])).toEqual([[25, "Review"]]);
+  expect(inReview.map(({ pull, press }) => [pull.number, press])).toEqual([[23, null]]);
 });
 
 // witness: apps/web/src/components/zerops/projectAutomation/boardChanges.logic.ts | const inReview = [...open, ...drafts] → const inReview = [...drafts, ...open]
 it("MN207: In review lists open changes newest first followed by visible Drafts", () => {
   const { inReview } = read(literals.legend);
-  expect(inReview.count).toBe(3);
-  expect(numbers(inReview.rows)).toEqual([24, 23, 27]);
+  expect(numbers(inReview)).toEqual([24, 23, 27]);
 });
 
 // witness: apps/web/src/components/zerops/projectAutomation/boardChanges.logic.ts | key: accepted ? `${key}:draft` : key, → key,
@@ -167,8 +213,8 @@ it("MN208: An accepted change with a newer draft has separate beads and a single
     ["web#25:draft", "draft"],
     ["web#25", "waits"],
   ]);
-  expect(numbers(waiting.rows)).toEqual([25]);
-  expect(inReview.rows).toEqual([]);
+  expect(numbers(waiting)).toEqual([25]);
+  expect(inReview).toEqual([]);
 
   const colleague = read(literals.newerWorkColleague, "lee");
   expect(colleague.track).toMatchObject({ open: 1, waits: 0, stuck: 0, drafts: 1 });
@@ -176,8 +222,8 @@ it("MN208: An accepted change with a newer draft has separate beads and a single
     ["web#25:draft", "draft"],
     ["web#25", "solid"],
   ]);
-  expect(colleague.waiting.rows).toEqual([]);
-  expect(numbers(colleague.inReview.rows)).toEqual([25]);
+  expect(colleague.waiting).toEqual([]);
+  expect(numbers(colleague.inReview)).toEqual([25]);
 });
 
 // witness: apps/web/src/components/zerops/projectAutomation/boardChanges.logic.ts | const accepted = change !== null || pull.acceptedVersion !== undefined; → const accepted = change !== null;
@@ -185,7 +231,7 @@ it("MN209: A Rebuild keeps its accepted change in open while HQ withholds its st
   const { track, inReview } = read(literals.rebuilding);
   expect(track).toMatchObject({ open: 1, waits: 0, stuck: 0, drafts: 0 });
   expect(track?.beads[0]?.kind).toBe("solid");
-  expect(numbers(inReview.rows)).toEqual([25]);
+  expect(numbers(inReview)).toEqual([25]);
 });
 
 // witness: apps/web/src/components/zerops/projectAutomation/boardChanges.logic.ts | pull.pullRequest?.checks === "failing" → pull.pullRequest?.checks === "pending"
@@ -193,7 +239,7 @@ it("MN210: Failed GitHub checks and failed Rebuilds draw stuck beads for the rea
   const { track, waiting } = read(literals.checksAndRebuild, "lee");
   expect(track).toMatchObject({ open: 2, waits: 0, stuck: 2 });
   expect(track?.beads.map(({ kind }) => kind)).toEqual(["stuck", "stuck"]);
-  expect(waiting.count).toBe(0);
+  expect(waiting.length).toBe(0);
   const branches = read(literals.stuckBranches, "lee");
   expect(branches.track).toMatchObject({ open: 2, waits: 0, stuck: 2 });
 });
@@ -213,9 +259,9 @@ it("MN211: A shared Draft is counted for each reader and offers View to a collea
       [25, accepted],
     ]);
   }
-  expect(numbers(author.waiting.rows)).toEqual([26, 25]);
-  expect(colleague.waiting).toEqual({ count: 0, rows: [] });
-  expect(colleague.inReview.rows.map(({ pull, press }) => [pull.number, press])).toEqual([
+  expect(numbers(author.waiting)).toEqual([26, 25]);
+  expect(colleague.waiting).toEqual([]);
+  expect(colleague.inReview.map(({ pull, press }) => [pull.number, press])).toEqual([
     [25, null],
     [26, "View"],
   ]);
@@ -270,8 +316,8 @@ it("MN218: The Board counts Draft rows for every reader and separately counts wo
     expect(line?.beads.map(({ mark, pull }) => [mark, pull?.number])).toEqual(
       scenario.beads.map((number) => ["work", number]),
     );
-    expect(numbers(waiting.rows)).toEqual(scenario.waiting);
-    expect(numbers(inReview.rows)).toEqual(scenario.inReview);
+    expect(numbers(waiting)).toEqual(scenario.waiting);
+    expect(numbers(inReview)).toEqual(scenario.inReview);
   }
 });
 
@@ -300,7 +346,7 @@ it("MN226: The project page and the Board say one changes caption", () => {
       tintOf: () => undefined,
       changes: pageChanges({ flow, read: undefined }),
       changesKnown: true,
-      waiting: new Set(waiting.rows.map(({ pull }) => lineChangeKey(pull))),
+      waiting: new Set(waiting.map(({ pull }) => lineChangeKey(pull))),
       release: { view: { kind: "none" }, ready: undefined },
       workCaption: boardChangesCaption(track),
     });

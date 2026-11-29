@@ -1,14 +1,10 @@
 /**
- * An application's Board, in words: its tasks in five lanes — Queued (by place, then the tasks that
- * wait for others, saying for which), In progress (a
- * pool Mate on it, or a person's own Mate since they took it), Waiting for you (it asks a person, or
- * a task it needs ended without its work),
- * Up for review (its change waits), Done — each row saying where the task came from, who has it,
- * its state in the one vocabulary every surface says it in (`taskStatus`), how long a live task
- * worked and what it cost (from HQ's navigation, which says each report), and when an ended one
- * ended; and where each opens. Above it, the pool as one line and the organization's spend this
- * month against its budget. What the reader may do with each task is not decided here
- * (`boardOffers`).
+ * An application's Board, in words: its tasks in five lanes. For you holds tasks that ask a person
+ * or whose need ended without its work. In progress holds work a pool Mate has or a person took.
+ * In review holds work with a change waiting. Queued is by place, then the tasks that wait for
+ * others, saying for which. Done holds ended tasks. Each row says where the task came from, who
+ * has it, its state (`taskStatus`), how long it worked and what it cost, and where it opens.
+ * The Board also shows the pool and the organization's spend this month against its budget.
  */
 import { DEFAULT_HOSTED_APP_URL } from "@t3tools/shared/connectAuth";
 import { changeRoutePath } from "@t3tools/shared/hqChanges";
@@ -41,6 +37,8 @@ import {
 } from "~/zerops/taskStatus";
 
 import { lineChangeKey } from "../system/projectLine.logic";
+import type { BoardChangeOverview, BoardChangeRow } from "./boardChanges.logic";
+import type { BoardView } from "./boardView";
 import type { RowPress } from "./projectAutomation.logic";
 
 /** How many tasks Done shows until the rest are asked for; HQ answers more. */
@@ -54,9 +52,9 @@ export type Lane = "queued" | "progress" | "waiting" | "review" | "done";
  * way and what waits for their review, then what is next in line, then what ended.
  */
 export const LANES: ReadonlyArray<{ readonly id: Lane; readonly name: string }> = [
-  { id: "waiting", name: "Waiting for you" },
+  { id: "waiting", name: "For you" },
   { id: "progress", name: "In progress" },
-  { id: "review", name: "Up for review" },
+  { id: "review", name: "In review" },
   { id: "queued", name: "Queued" },
   { id: "done", name: "Done" },
 ];
@@ -559,9 +557,46 @@ export function boardOf(
   return { lanes, blocked };
 }
 
+/** The Board's rows by lane, with changes above tasks. A listed change represents its review task. */
+export function boardLanes(
+  read: BoardView["read"],
+  sections: Pick<BoardChangeOverview, "waiting" | "inReview"> | undefined,
+  showAllDone: boolean,
+) {
+  const waiting = sections?.waiting ?? [];
+  const review = sections?.inReview ?? [];
+  const changesByLane: Partial<Record<Lane, ReadonlyArray<BoardChangeRow>>> = { waiting, review };
+  const keys = new Set([...waiting, ...review].map(({ pull }) => lineChangeKey(pull)));
+  return LANES.flatMap((lane) => {
+    const changes = changesByLane[lane.id] ?? [];
+    const tasks = read.state === "known" ? read.board.lanes[lane.id] : [];
+    const listed =
+      lane.id === "review" && keys.size > 0
+        ? tasks.filter((row) => !row.changeKeys?.some((key) => keys.has(key)))
+        : tasks;
+    const count = changes.length + listed.length;
+    const placeholders = read.state === "reading" ? read.predicted[lane.id] : 0;
+    if (count === 0 && placeholders === 0) return [];
+    const doneMore = lane.id === "done" && listed.length > RECENT_SHOWN;
+    return [
+      {
+        ...lane,
+        attention: lane.id === "waiting",
+        changes,
+        tasks: doneMore && !showAllDone ? listed.slice(0, RECENT_SHOWN) : listed,
+        count,
+        placeholders,
+        doneMore,
+        pendingMore:
+          lane.id === "done" && read.state === "reading" && read.predicted.doneMore === true,
+      },
+    ];
+  });
+}
+
 /**
  * How many of the application's tasks wait for the reader, as every *Board* door counts them: the
- * ones Waiting for you, in the lane the Board stands each in (`live` as `boardOf` reads it). A
+ * ones in For you (`live` as `boardOf` reads it). A
  * queued task waits for a Mate, not a person: the door never counts it.
  */
 export function boardWaitingCount(
@@ -697,7 +732,7 @@ const LANE_TONE: Readonly<Record<Exclude<Lane, "done">, TaskTone>> = {
 /**
  * Where a task stands, as every surface that heads it says it — its panel on the Board, its card
  * and bar in its conversation: the name of the lane the Board stands it in, in that lane's tone,
- * so a task under Up for review says Up for review wherever it is drawn, whoever has it (who does
+ * so a task under In review says In review wherever it is drawn, whoever has it (who does
  * is a fact of its own). Done holds every ended task, so there it says how it ended; a stop under
  * way says Stopping, the one answer the reader's own Stop gets; and a task taken while its Mate was
  * on another, its brief still queued behind that turn (`briefQueued`), says Next, quietly: the
@@ -1044,7 +1079,7 @@ export type PredictedBoard = Readonly<Record<Lane, number>>;
  * How many rows each lane will hold, from HQ's navigation while the Board reads, so it keeps its
  * height when the read lands: In progress and Waiting, a row per Mate on a live task (asking or
  * not), and per task its people took; Queued, its waiting tasks; Done, the tasks navigation says
- * ended, up to what it shows. Up for review is not predicted: navigation does not say it.
+ * ended, up to what it shows. In review is not predicted: navigation does not say it.
  */
 export function predictedBoard(
   tasks: ReadonlyArray<HqNavigationMateTask | null | undefined>,

@@ -63,8 +63,8 @@ it("MN212: A combination counts as one draft in the strip and pill even when HQ 
   expect(strip).toMatchObject({ more: 0, reviewAll: false });
 });
 
-// witness: apps/web/src/components/zerops/SidebarProjectReview.logic.ts | return waiting.count || undefined; → return new Set(waiting.rows.map(({ pull }) => pull.mateProjectId)).size || undefined;
-it("MN214: The application's menu count equals the Board's For you count for the same reader across Mates", () => {
+// witness: apps/web/src/components/zerops/SidebarProjectReview.logic.ts | return waiting.length || undefined; → return new Set(waiting.map(({ pull }) => pull.mateProjectId)).size || undefined;
+it("MN214: The application's menu counts the changes that ask the reader across Mates, the same changes as in the Board's For you lane", () => {
   const { author, conflictAuthor, colleague } = overviewStandingLiterals.readers;
   const cases = [
     { userId: "dana", answers: author, expected: 1 },
@@ -79,9 +79,9 @@ it("MN214: The application's menu count equals the Board's For you count for the
         overviewStandingLiterals.mates.find((mate) => mate.projectId === projectId),
       reader: { ...reader, userId },
     });
-    expect(waiting.rows).toHaveLength(expected);
+    expect(waiting).toHaveLength(expected);
     expect(applicationWaitingCount(answers.map(navigationOfOverviewLiteral))).toBe(
-      waiting.rows.length || undefined,
+      waiting.length || undefined,
     );
   }
   expect(applicationWaitingCount(undefined)).toBeUndefined();

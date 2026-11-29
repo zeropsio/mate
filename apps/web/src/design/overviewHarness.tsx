@@ -37,6 +37,7 @@ import {
 } from "@t3tools/client-runtime/zerops/standingLiterals";
 import { MATE_SHAPE_OF_TINT, type MateMarkState, type MateTintId } from "@t3tools/shared/brand";
 import type { HqChange } from "@t3tools/shared/hqChanges";
+import type { HqAppTask } from "@t3tools/shared/hqIntake";
 import type { ThreadStatusKind } from "@t3tools/shared/threadStatus";
 import {
   createMemoryHistory,
@@ -124,6 +125,7 @@ import {
   overviewSections,
 } from "~/components/zerops/projectAutomation/boardChanges.logic";
 import type { BoardView } from "~/components/zerops/projectAutomation/boardView";
+import { ProjectAutomationView } from "~/components/zerops/projectAutomation/ProjectAutomation";
 import { boardOf } from "~/components/zerops/projectAutomation/taskBoard.logic";
 
 const params = new URLSearchParams(location.search);
@@ -1488,16 +1490,41 @@ const boardPeople = new Map([
   ["lee", "Lee"],
 ]);
 const boardNoop = () => {};
-const fixtureBoard: BoardView = {
-  read: { state: "known", board: boardOf([], 0, {}) },
-  spend: null,
-  onReadAgain: boardNoop,
-  onOpen: boardNoop,
+const colourQuestion: HqAppTask = {
+  id: "colour-question",
+  title: "Choose the summary accent",
+  label: "Board",
+  url: null,
+  state: "waiting",
+  mate: { projectId: "wren", name: "Wren" },
+  requestedBy: null,
+  createdAt: ago(30),
+  startedAt: ago(20),
+  endedAt: null,
+  spentUsd: null,
+  workedMs: null,
+  detail: "Should the summary use the project colour?",
+  change: null,
+  pullRequest: null,
+  link: null,
+  source: { kind: "board", putBy: "dana", title: "Choose the summary accent" },
+};
+const layoutTask: HqAppTask = {
+  ...colourQuestion,
+  id: "layout-task",
+  title: "Update the Overview layout",
+  state: "done",
+  mate: { projectId: "lark", name: "Lark" },
+  endedAt: ago(6),
+  detail: null,
+  change: { repo: "web", number: 24 },
+  source: { kind: "board", putBy: "sam", title: "Update the Overview layout" },
 };
 
 interface BoardState {
   readonly userId: string;
   readonly changes: ReadonlyArray<HqChange>;
+  readonly tasks?: ReadonlyArray<HqAppTask>;
   readonly stage?: string;
   readonly workReports?: Parameters<typeof overviewSections>[0]["workReports"];
 }
@@ -1505,7 +1532,11 @@ interface BoardState {
 const boardWorkReports = { wren: { work: mateWorkLiterals.list, linked: true } };
 
 const boardStates: Readonly<Record<string, BoardState>> = {
-  "O-mateweb": { userId: "dana", changes: boardLiteral.readers.author },
+  "O-mateweb": {
+    userId: "dana",
+    changes: boardLiteral.readers.author,
+    tasks: [colourQuestion, layoutTask],
+  },
   "O-mateweb-bex": { userId: "sam", changes: boardLiteral.readers.conflictAuthor },
   "O-mateweb-other": { userId: "lee", changes: boardLiteral.readers.colleague },
   "O-merger": { userId: "ada", changes: boardLiteral.merger },
@@ -1558,23 +1589,30 @@ function BoardChangesFixture({
     workReports: state.workReports,
     reader: { userId, person, clock: (at) => at },
   });
+  const board: BoardView = {
+    read: { state: "known", board: boardOf(state.tasks ?? [], NOW, { viewerId: userId }) },
+    spend: null,
+    onReadAgain: boardNoop,
+    onOpen: boardNoop,
+  };
+  const changes = {
+    sections,
+    failure: failed ? "Could not read changes" : undefined,
+    line: boardChangesLine(
+      sections.track,
+      state.stage === undefined ? undefined : { stage: state.stage },
+      mateOf,
+    ),
+    mateOf,
+    onOpenChange: boardNoop,
+  };
   const trail = usePageTrail({ project: standingProject, here: "Board" });
   return (
     <Page width="full">
       <BoardPageView
-        board={fixtureBoard}
-        changes={{
-          sections,
-          failure: failed ? "Could not read changes" : undefined,
-          line: boardChangesLine(
-            sections.track,
-            state.stage === undefined ? undefined : { stage: state.stage },
-            mateOf,
-          ),
-          mateOf,
-          onOpenChange: boardNoop,
-        }}
-        list={null}
+        board={board}
+        changes={changes}
+        list={<ProjectAutomationView board={board} changes={changes} mode="page" />}
         onClose={boardNoop}
         trail={<PageTrail trail={trail} />}
       />

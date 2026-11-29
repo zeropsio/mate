@@ -67,7 +67,7 @@ const linked = task({
 });
 
 // witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | lane === "queued" || holder?.kind === "person" → lane === "queued"
-it("MN129: A task a person took stands In progress under their name and their Mate, Up for review once their Mate linked a change, and never with the organization's cost; one put from a chat names who put it, and leads back to that chat only for a reader whose list holds its Mate; breaks: a person's own work is billed to the organization on the Board, or a reader is sent into a Mate they cannot open", () => {
+it("MN129: A task a person took stands In progress under their name and their Mate, In review once their Mate linked a change, and never with the organization's cost; one put from a chat names who put it, and leads back to that chat only for a reader whose list holds its Mate; breaks: a person's own work is billed to the organization on the Board, or a reader is sent into a Mate they cannot open", () => {
   const { lanes } = boardOf([taken, linked], NOW, {
     appId: "shop",
     viewerId: "u-mara",
@@ -106,7 +106,7 @@ it("MN129: A task a person took stands In progress under their name and their Ma
 });
 
 // witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | const lane = broken.length > 0 ? "waiting" : laneOf(status); → const lane = laneOf(status);
-it("MN136: A task that waits for others stands in Queued after the tasks the queue hands out, saying what it waits for; one whose need broke stands in Waiting for you on the person who put it; one whose needs were met is queued like any other; and a task others wait for says how many; breaks: a task stuck on a failed need sits quietly in the queue forever, or a held task looks next in line", () => {
+it("MN136: A task that waits for others stands in Queued after the tasks the queue hands out, saying what it waits for; one whose need broke stands in For you on the person who put it; one whose needs were met is queued like any other; and a task others wait for says how many; breaks: a task stuck on a failed need sits quietly in the queue forever, or a held task looks next in line", () => {
   const plan = { ...put, putBy: "u-mara" };
   const { lanes } = boardOf(
     [
@@ -157,8 +157,8 @@ it("MN136: A task that waits for others stands in Queued after the tasks the que
 const IDLE = { kind: "idle" } as const;
 const sol = { projectId: "p-sol", name: "Sol" };
 
-// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts |   { id: "waiting", name: "Waiting for you" }, →   { id: "queued", name: "Waiting for you" },
-it("MN146: The Board draws Waiting for you first, then In progress, Up for review, Queued and Done; breaks: what waits for the reader sits under the queue, scrolled past", () => {
+// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts |   { id: "waiting", name: "For you" }, →   { id: "queued", name: "For you" },
+it("MN146: The Board draws For you first, then In progress, In review, Queued and Done; breaks: what waits for the reader sits under the queue, scrolled past", () => {
   expect(LANES.map((lane) => lane.id)).toEqual(["waiting", "progress", "review", "queued", "done"]);
 });
 
@@ -223,7 +223,7 @@ it("MN148: A row leads with the Mate that has the task wearing its state — a p
 });
 
 // witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts |   if (row.lane === "waiting") { →   if (row.lane === "waiting" && row.question === null) {
-it("MN149: The line under a row's title says, in place of the rest, what its Mate asks and of whom, which need broke, what it waits for, why it failed, or that it waits for review with its change where no lane's heading says so, else its change, who has it and its cost; else where it came from, who has it and for how long, and its cost, an ended task saying how it ended and its change first; breaks: a question to the reader is hidden behind where the task came from, a failure reads like any other ended task, or a row under Up for review says so a second time", () => {
+it("MN149: The line under a row's title says, in place of the rest, what its Mate asks and of whom, which need broke, what it waits for, why it failed, or that it waits for review with its change where no lane's heading says so, else its change, who has it and its cost; else where it came from, who has it and for how long, and its cost, an ended task saying how it ended and its change first; breaks: a question to the reader is hidden behind where the task came from, a failure reads like any other ended task, or a row under In review says so a second time", () => {
   const { lanes } = boardOf(
     [
       task({ id: "a", state: "waiting", mate: sol, detail: "Paid at checkout?", source: put }),
@@ -466,7 +466,7 @@ it("MN160: A task a person took while their Mate was on another says Next, quiet
     reached: [{ words: "In progress", tone: "working" }],
     cardWaiting: { words: "Next", tone: "quiet" },
     cardReached: { words: "In progress", tone: "working" },
-    review: { words: "Up for review", tone: "review" },
+    review: { words: "In review", tone: "review" },
     merged: { words: "Merged", tone: "finished" },
   });
 });
