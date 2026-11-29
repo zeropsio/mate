@@ -47,15 +47,29 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
+import {
+  accountReadsAtom,
+  MENU_LOADING,
+  NOT_READ_HQ,
+  shownHqNavigationAtom,
+} from "@t3tools/client-runtime/data";
 import type { LegendListRef } from "@legendapp/list/react";
 import { EnvironmentId, MessageId, ThreadId, TurnId } from "@t3tools/contracts";
 import { crewmateRoleWords } from "@t3tools/client-runtime/zerops/crew/phrases";
+import type { CandidateRow } from "@t3tools/client-runtime/zerops/projections";
+import {
+  menuStandingLiterals,
+  navigationOfOverviewLiteral,
+} from "@t3tools/client-runtime/zerops/standingLiterals";
 import type { MateTintId } from "@t3tools/shared/brand";
 import type { AccountScope } from "@t3tools/client-runtime/zerops/data";
+import { AtomRegistry } from "effect/reactivity";
 
 import { emptyAgentPanelModel } from "@t3tools/client-runtime/state/subagentRuntime";
 import { nextTimelineFollow } from "@t3tools/client-runtime/zerops/timelineFollow";
 import { Button } from "~/components/ui/button";
+import { SidebarContent, SidebarProvider } from "~/components/ui/sidebar";
+import { SidebarZeropsTree, type SidebarProjectFlow } from "~/components/zerops/SidebarZeropsTree";
 import { ConversationStripView } from "~/components/chat/ConversationStrip";
 import { deriveDock } from "~/components/chat/conversationDock.logic";
 import type { LineCrewmate } from "~/components/chat/ConversationStrip.logic";
@@ -66,6 +80,9 @@ import { readTimelinePosition } from "~/components/chat/timelineScrollAnchoring"
 import type { TimelineEntry } from "~/session-logic";
 import { RegistryContext } from "@effect/atom-react";
 import { emptyInventoryRegistry } from "./harnessKit";
+import type { AppRouter } from "~/router";
+import { AccountDataContext, type AccountData } from "~/zerops/accountData";
+import { menuTreeAtom } from "~/zerops/menuRows";
 import { ZeropsDataContext, type ZeropsDataContextValue } from "~/zerops/zeropsDataContext";
 import "../index.css";
 import { harnessAppearance, harnessFramed } from "./harnessPage";
@@ -1124,6 +1141,118 @@ function Harness() {
 
 const inventoryRegistry = emptyInventoryRegistry();
 
+function standingMenu(state: "M-rows" | "M-app") {
+  const app = { id: "postcards", name: "Postcards" };
+  const changes =
+    state === "M-rows"
+      ? menuStandingLiterals.rows.flatMap((mate) => mate.changes)
+      : menuStandingLiterals.application.map(navigationOfOverviewLiteral);
+  const ids = new Set(changes.map((change) => change.mateProjectId));
+  const candidates: ReadonlyArray<CandidateRow> = menuStandingLiterals.rows.flatMap(
+    ({ name, projectId }) =>
+      ids.has(projectId)
+        ? [
+            {
+              key: `${projectId}:zcp`,
+              presence: "known",
+              group: "connected",
+              environmentId: EnvironmentId.make(`env-${projectId}`),
+              project: {
+                id: projectId,
+                name,
+                status: "ACTIVE",
+                tagList: ["mate"],
+                hq: { appId: app.id, appName: app.name, kind: "mate", mate: { face: "" } },
+              },
+              service: { id: `zcp-${projectId}`, name: "zcp", status: "ACTIVE" },
+            },
+          ]
+        : [],
+  );
+  const { userId, called } = menuStandingLiterals.person;
+  const registry = emptyInventoryRegistry(
+    AtomRegistry.make({
+      initialValues: [
+        [
+          menuTreeAtom,
+          {
+            ...MENU_LOADING,
+            state: "known",
+            groups: [{ ...app, createdAt: undefined, hiddenEnvironments: [], members: [] }],
+          },
+        ],
+        [
+          shownHqNavigationAtom,
+          {
+            ...NOT_READ_HQ,
+            orgId: "org",
+            read: "read",
+            people: { [userId]: { name: called, called, clientUserId: "member-ada" } },
+          },
+        ],
+      ],
+    }),
+  );
+  const reads = registry.get(accountReadsAtom);
+  if (reads === null) throw new Error("The menu fixture has no account reads");
+  const noOperation = () => {
+    throw new Error("The design menu has no account connection");
+  };
+  const account: AccountData = {
+    ...reads,
+    retry: () => {},
+    showHq: () => {},
+    readNavigation: noOperation,
+    moveOffers: noOperation,
+    logs: null,
+    readDetail: async () => false,
+    revalidate: () => {},
+    retryDetail: () => {},
+    compare: noOperation,
+  };
+  const flow: SidebarProjectFlow = {
+    pullRequests: [],
+    changeStandings: changes,
+    environments: new Map(),
+    releaseOffered: false,
+  };
+  const router = createRouter({
+    routeTree: createRootRoute({
+      component: () => (
+        <SidebarProvider className="block" data-kit-state={`switch/${state}`}>
+          <aside
+            className="flex h-screen flex-col border-e border-border bg-sidebar text-sidebar-foreground"
+            data-sidebar="sidebar"
+            style={{ width: 435 }}
+          >
+            <SidebarContent>
+              <div className="ps-2.25 pe-2 pt-4 pb-1">
+                <SidebarZeropsTree
+                  activeProjectId="wren"
+                  candidates={candidates}
+                  complete
+                  getFlow={(groupId) => (groupId === app.id ? flow : undefined)}
+                  onBrowseProjects={() => {}}
+                  onSelect={() => {}}
+                  timestampFormat="24-hour"
+                />
+              </div>
+            </SidebarContent>
+          </aside>
+        </SidebarProvider>
+      ),
+    }),
+    history: createMemoryHistory({ initialEntries: ["/"] }),
+  }) as unknown as AppRouter;
+  return (
+    <RegistryContext value={registry}>
+      <AccountDataContext value={account}>
+        <RouterProvider router={router} />
+      </AccountDataContext>
+    </RegistryContext>
+  );
+}
+
 /** The markdown's commands ask the account's grant what they may do: stand-ins that answer nothing. */
 function Standins({ children }: { readonly children: ReactNode }) {
   const data: ZeropsDataContextValue = {
@@ -1152,11 +1281,16 @@ const router = createRouter({
 
 const host = document.getElementById("design");
 if (host) {
+  const state = params.get("state");
   createRoot(host).render(
     <StrictMode>
-      <Standins>
-        <RouterProvider router={router} />
-      </Standins>
+      {state === "M-rows" || state === "M-app" ? (
+        standingMenu(state)
+      ) : (
+        <Standins>
+          <RouterProvider router={router} />
+        </Standins>
+      )}
     </StrictMode>,
   );
 }

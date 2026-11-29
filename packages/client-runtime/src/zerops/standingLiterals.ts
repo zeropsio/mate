@@ -990,3 +990,84 @@ export const overviewStandingLiterals = {
     { ...layout, ...standingLiterals.rebuildFailedReader },
   ],
 } as const;
+
+/** The same standing in navigation and in an application's detail. */
+export function navigationOfOverviewLiteral(change: HqChange): HqNavigationChange {
+  const {
+    repo,
+    number,
+    title,
+    mateProjectId,
+    state,
+    head,
+    updatedAt,
+    standing,
+    may,
+    asks,
+    asked,
+    mergeCandidates,
+    acceptedVersion,
+    pullRequest,
+  } = change;
+  return {
+    repo,
+    number,
+    title,
+    mateProjectId,
+    state,
+    hasHead: head !== null,
+    updatedAt,
+    ...(standing === undefined ? {} : { standing }),
+    ...(may === undefined ? {} : { may }),
+    ...(asks === undefined ? {} : { asks }),
+    ...(asked === undefined ? {} : { asked }),
+    ...(mergeCandidates === undefined ? {} : { mergeCandidates }),
+    ...(acceptedVersion === undefined ? {} : { acceptedVersion }),
+    ...(pullRequest === undefined ? {} : { pullRequest }),
+  };
+}
+
+const menuMateAnswers = [
+  ["Wren", [standingLiterals.ready, standingLiterals.failed]],
+  ["Finch", [standingLiterals.ready]],
+  ["Lark", [standingLiterals.ready, standingLiterals.readyFirstVersion]],
+  ["Robin", [standingLiterals.mergeableAuthor]],
+  ["Pip", [standingLiterals.mergeableAuthor, standingLiterals.mergeableWithChecks]],
+  ["Sora", [standingLiterals.conflictAuthor]],
+  ["Swift", [standingLiterals.blockedNotYourMate]],
+  ["Tern", [standingLiterals.newerWorkAuthor]],
+  ["Dove", [standingLiterals.acceptingBuilding]],
+  ["Kestrel", [standingLiterals.mergingClaimed]],
+  [
+    "Heron",
+    [
+      {
+        ...standingLiterals.mergeableAuthorHasAsked,
+        asked: { userId: "ada", at: overviewAt },
+      },
+    ],
+  ],
+  ["Linnet", [standingLiterals.githubWaitChecks]],
+] as const;
+
+const menuTitles = ["Colours", "Layout", "Footer"] as const;
+
+/** HQ's navigation answers for the menu's two states, and the same Draft for another reader. */
+export const menuStandingLiterals = {
+  rows: menuMateAnswers.map(([name, answers], row) => ({
+    name,
+    projectId: name.toLowerCase(),
+    changes: answers.map((answer, index) => ({
+      ...navigationStandingLiteral(row * 2 + index + 1, menuTitles[index] ?? "Footer", answer),
+      mateProjectId: name.toLowerCase(),
+      hasHead: answer.standing.change !== null,
+    })),
+  })),
+  application: [
+    colours,
+    footer,
+    { ...draftWhileWorking, ...standingLiterals.ready, mateProjectId: "lark" },
+  ],
+  colleagueDraft: { ...footer, ...draft({ kind: "ready" }, [], false) },
+  person: { userId: "ada", called: "Ada K." },
+} as const;
