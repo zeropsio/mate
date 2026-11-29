@@ -11,6 +11,7 @@ import { useZeropsSession } from "~/zerops/ZeropsSessionProvider";
 import { useHqAppMateWork } from "~/zerops/useZeropsMateNextStep";
 import { useHqPersonNames } from "~/zerops/useZeropsMateOwners";
 
+import { applicationChangeStandings } from "../SidebarProjectReview.logic";
 import { overviewSections } from "./boardChanges.logic";
 import type { BoardView } from "./boardView";
 
@@ -56,7 +57,7 @@ export function useAppChanges(
     () =>
       overviewSections({
         changeReadFailed,
-        changes: changes?.map((change) => flowChange(change, address)),
+        changes: applicationChangeStandings(changes)?.map((change) => flowChange(change, address)),
         mateOf,
         workReports,
         reader: {

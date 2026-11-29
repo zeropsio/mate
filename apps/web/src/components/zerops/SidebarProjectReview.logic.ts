@@ -4,6 +4,7 @@
  */
 import type { EnvironmentId } from "@t3tools/contracts";
 import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
+import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 import {
   changeStandingLine,
@@ -19,6 +20,13 @@ import type { ReviewTarget } from "~/zerops/review";
 import { reviewQueueOrder, type QueuedTarget } from "~/zerops/reviewQueue.logic";
 import type { OwnerMark } from "./SidebarMateRow.logic";
 import { overviewSections } from "./projectAutomation/boardChanges.logic";
+
+/** The changes the application menu and Board show for review. */
+export function applicationChangeStandings<Change extends Pick<HqNavigationChange, "repo">>(
+  changes: ReadonlyArray<Change> | undefined,
+): ReadonlyArray<Change> | undefined {
+  return changes?.filter(({ repo }) => repo !== RECIPE_REPO);
+}
 
 /** The application's row counts the changes that ask the reader in the Board's For you lane. */
 export function applicationWaitingCount(changes: ReadonlyArray<HqNavigationChange> | undefined) {

@@ -13,9 +13,14 @@ import {
   overviewStandingLiterals,
   theoStandingLiterals,
 } from "@t3tools/client-runtime/zerops/standingLiterals";
+import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
 import { expect, it } from "vite-plus/test";
 
-import { applicationWaitingCount, mateHeaderReview } from "./SidebarProjectReview.logic";
+import {
+  applicationChangeStandings,
+  applicationWaitingCount,
+  mateHeaderReview,
+} from "./SidebarProjectReview.logic";
 import { overviewSections } from "./projectAutomation/boardChanges.logic";
 
 const reader = { mateName: "Wren", person: () => undefined, clock: () => "" };
@@ -97,4 +102,21 @@ it("MN215: An open Draft takes the same Mate line for a colleague without asking
   expect(mateDot(line, false)).toBeUndefined();
   expect(applicationWaitingCount([author])).toBe(1);
   expect(applicationWaitingCount([colleague])).toBeUndefined();
+});
+
+// witness: apps/web/src/components/zerops/SidebarProjectReview.logic.ts | return changes?.filter(({ repo }) => repo !== RECIPE_REPO); → return changes;
+it("MN230: The application menu takes its waiting count and Mate standings from code changes", () => {
+  const [, draft] = menuStandingLiterals.application;
+  const change = navigationOfOverviewLiteral(draft);
+  const recipeStandings = applicationChangeStandings([{ ...change, repo: RECIPE_REPO }]);
+  expect(applicationWaitingCount(recipeStandings)).toBeUndefined();
+  expect(recipeStandings).toEqual([]);
+
+  const codeStandings = applicationChangeStandings([change]);
+  expect(applicationWaitingCount(codeStandings)).toBe(1);
+  expect(mostUrgentStanding(codeStandings ?? [])).toMatchObject({
+    key: "ready",
+    count: 1,
+    asks: true,
+  });
 });

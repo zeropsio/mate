@@ -153,7 +153,6 @@ import {
 } from "react";
 
 import { cn } from "~/lib/utils";
-import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 import { changeStandingLine } from "@t3tools/client-runtime/zerops";
 import { formatShortTimestamp, formatUpcomingTimestamp } from "~/timestampFormat";
@@ -255,7 +254,7 @@ import {
   crewTaskReviewItem,
   type ProjectReviewItem,
 } from "./SidebarProjectReview";
-import { applicationWaitingCount } from "./SidebarProjectReview.logic";
+import { applicationChangeStandings, applicationWaitingCount } from "./SidebarProjectReview.logic";
 import { SidebarSelectedBand, slideSelectedBandTo } from "./SidebarSelectedBand";
 import { InlineButton } from "../ui/button";
 import { Kbd } from "../ui/kbd";
@@ -1698,7 +1697,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
           ].map((projectId) => <StopDemand key={projectId} projectId={projectId} />);
     const shownMates = new Map(ordered.map(({ item, projectId }) => [projectId, item]));
     const allMateIds = new Set(everyMate.map(({ item }) => item.project.id));
-    const standings = flow?.changeStandings ?? [];
+    const standings = applicationChangeStandings(flow?.changeStandings) ?? [];
     const changesByMate = new Map<string, HqNavigationChange[]>();
     for (const standing of standings) {
       const projectId = standing.mateProjectId;
@@ -1709,13 +1708,11 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
     }
     const changes = standings.filter(
       (change) =>
-        change.repo !== RECIPE_REPO &&
-        (change.mateProjectId == null ||
-          !allMateIds.has(change.mateProjectId) ||
-          shownMates.has(change.mateProjectId)),
+        change.mateProjectId == null ||
+        !allMateIds.has(change.mateProjectId) ||
+        shownMates.has(change.mateProjectId),
     );
-    const waiting =
-      group === undefined ? undefined : applicationWaitingCount(flow?.changeStandings);
+    const waiting = group === undefined ? undefined : applicationWaitingCount(standings);
     const waitingLine = waiting === undefined ? undefined : `${String(waiting)} waiting for you`;
     const changeCounts = new Map<string, number>();
     const changeItems = changes.flatMap((change) => {
