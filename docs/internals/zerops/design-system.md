@@ -368,7 +368,8 @@ numbered steps of these. Every ask is the same card, in two densities, both comp
   - _Enforced by:_ `t3code/flow-renders-only` (in `apps/web/src/design` outside the mount and the page: a module
     that is not a flow, its states or its fixtures; in those, a value import of a product function, hook or
     atom, a mount of its own, a read of the address or of a `window` global); its ledger holds the pages written
-    before the rule, and only shrinks
+    before the rule, and only shrinks. A flow names its decision's closed set (`shows`) by a type import
+    from the decision's own module, never through a re-export the product keeps for the kit
 
 - **R28** — A key state has one name
   - _Enforced by:_ the typechecker (`defineFlow` in `apps/web/src/design/mount.tsx`: a state without a fixture, a

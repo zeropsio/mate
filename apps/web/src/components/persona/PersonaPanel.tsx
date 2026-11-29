@@ -83,8 +83,6 @@ import {
 } from "./PersonaPanel.logic";
 import { Text } from "~/components/ui/text";
 
-export type { PersonaPageModel };
-
 const PERSONA_PAGE_WORDS = {
   none: "No persona",
   noneLine: (mate: MateName) => `${mateLeads(mate)} works its own way.`,

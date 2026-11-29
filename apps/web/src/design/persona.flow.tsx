@@ -1,4 +1,5 @@
-import { PersonaPanelBody, type PersonaPageModel } from "~/components/persona/PersonaPanel";
+import { PersonaPanelBody } from "~/components/persona/PersonaPanel";
+import type { PersonaPageModel } from "~/components/persona/PersonaPanel.logic";
 
 import { defineFlow } from "./mount";
 import { personaFixtures, type PersonaPanelProps } from "./persona.fixtures";
