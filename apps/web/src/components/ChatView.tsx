@@ -225,7 +225,7 @@ import { ScheduleAskContext, useScheduleAsksSetAside } from "./ask/ScheduleAsk";
 import { useExpressGate } from "./express/useExpressGate";
 import { useThreadOnScreen } from "../zerops/threadOnScreen";
 import { useZeropsNextStepStrip } from "./zerops/ZeropsNextStepBanner";
-import { startAskPlaces } from "./ask/startAsk.logic";
+import { startAskPlaces, startAskPlacesKey } from "./ask/startAsk.logic";
 import { useZeropsMateStanding } from "~/zerops/useZeropsMateNextStep";
 import { formatShortTimestamp } from "~/timestampFormat";
 import { zeropsMateAt } from "../zerops/mateIdentities";
@@ -1789,7 +1789,8 @@ function ConversationView(props: ChatViewProps) {
   const originAsks = useMemo(() => originAskPlaces(originAskKey), [originAskKey]);
   const mirrorAskKey = useMemo(() => mirrorAskPlacesKey(threadActivities), [threadActivities]);
   const mirrorAsks = useMemo(() => mirrorAskPlaces(mirrorAskKey), [mirrorAskKey]);
-  const startAsks = useMemo(() => startAskPlaces(threadActivities), [threadActivities]);
+  const startAskKey = useMemo(() => startAskPlacesKey(threadActivities), [threadActivities]);
+  const startAsks = useMemo(() => startAskPlaces(startAskKey), [startAskKey]);
   const boardAskKey = useMemo(() => boardAskPlacesKey(threadActivities), [threadActivities]);
   const boardAsks = useMemo(() => boardAskPlaces(boardAskKey), [boardAskKey]);
   const activeContextWindow = useMemo(

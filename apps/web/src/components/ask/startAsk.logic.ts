@@ -47,12 +47,21 @@ export interface StartAskPlace extends StartAskActivityPayload {
   readonly createdAt: string;
 }
 
-export function startAskPlaces(
-  activities: ReadonlyArray<OrchestrationThreadActivity>,
-): ReadonlyArray<StartAskPlace> {
-  return activities.flatMap(({ kind, turnId, createdAt, payload }) =>
-    kind === START_ASK_ACTIVITY_KIND && turnId !== null
-      ? [{ ...(payload as StartAskActivityPayload), turnId, createdAt }]
-      : [],
+/**
+ * The thread's start asks as one string, so the conversation draws nothing new for a change
+ * elsewhere in the thread.
+ */
+export function startAskPlacesKey(activities: ReadonlyArray<OrchestrationThreadActivity>): string {
+  return JSON.stringify(
+    activities.flatMap(({ kind, turnId, createdAt, payload }) =>
+      kind === START_ASK_ACTIVITY_KIND && turnId !== null
+        ? [{ ...(payload as StartAskActivityPayload), turnId, createdAt }]
+        : [],
+    ),
   );
+}
+
+/** The places back from their string: a card per ask. */
+export function startAskPlaces(key: string): ReadonlyArray<StartAskPlace> {
+  return JSON.parse(key) as ReadonlyArray<StartAskPlace>;
 }
