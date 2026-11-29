@@ -204,6 +204,11 @@ export interface TaskRecord {
   readonly verdict?: { readonly verdict: CrewReview["verdict"]; readonly note: string };
   readonly check: (CrewCheck & { readonly tip: string | null }) | null;
   readonly landedCommit: string | null;
+  /**
+   * The dev service whose tree took its landing, as it landed: what the run finishes and reads as
+   * shipped there, wherever its crewmate is since. Null until it lands, or when it landed nothing.
+   */
+  readonly landedHost: string | null;
   readonly landedAt: number | null;
   /**
    * Whether its landing went out: its patch is on a branch of the copy's origin, as the Mate last

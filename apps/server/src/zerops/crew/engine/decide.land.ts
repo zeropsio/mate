@@ -91,6 +91,7 @@ export const land = (
       { type: "fast-forward" },
       {
         landedCommit: null,
+        landedHost: null,
         landedAt: b.now,
         wait: null,
         landAs: null,

@@ -50,6 +50,7 @@ const task = (id: string, number: number, fields: Partial<TaskRecord> = {}): Tas
   review: null,
   check: null,
   landedCommit: null,
+  landedHost: null,
   landedAt: null,
   cantStart: null,
   midway: null,
@@ -329,6 +330,7 @@ it("CD91: What shipped is read of at most a dev service's 20 newest landings not
     task(`t-${n}`, n, {
       state: "landed",
       landedCommit: String(n % 10).repeat(40) + String(n),
+      landedHost: "appdev",
       landedAt,
       ...fields,
     });

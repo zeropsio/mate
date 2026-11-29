@@ -511,7 +511,13 @@ const landSettled = (
         b,
         task,
         { type: outcome._tag === "landed" ? "fast-forward" : "trailer-found" },
-        { landedCommit: outcome.commit, landedAt: b.now, wait: null, landAs: null },
+        {
+          landedCommit: outcome.commit,
+          landedHost: member.host,
+          landedAt: b.now,
+          wait: null,
+          landAs: null,
+        },
       );
       if (done !== undefined) {
         seam(b, member, {
@@ -530,6 +536,7 @@ const landSettled = (
         { type: "fast-forward" },
         {
           landedCommit: null,
+          landedHost: null,
           landedAt: b.now,
           wait: null,
           landAs: null,

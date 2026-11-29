@@ -268,6 +268,7 @@ export const createTask = (
     review: null,
     check: null,
     landedCommit: null,
+    landedHost: null,
     landedAt: null,
     cantStart: null,
     midway: null,

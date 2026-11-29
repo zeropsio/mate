@@ -24,8 +24,8 @@ export const landingsToRead = (
     if (task.state !== "landed" || task.landedCommit === null || task.landedAt === null) continue;
     if (task.shipRead?.commit === task.landedCommit && task.shipRead.shipped) continue;
     if (nowMs - task.landedAt > SHIP_READ_MAX_AGE_MS) continue;
-    const host = state.members[task.owner]?.host;
-    if (host == null) continue;
+    const host = task.landedHost;
+    if (host === null) continue;
     byHost.set(host, [...(byHost.get(host) ?? []), task]);
   }
   return new Map(

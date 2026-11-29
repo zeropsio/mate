@@ -439,7 +439,7 @@ export const pieceTasks = (state: CrewState, run: RunRecord): ReadonlyArray<Piec
         : {
             kind: "landed",
             task: task.title,
-            host: member?.host ?? null,
+            host: task.landedHost,
             commit: task.landedCommit,
           };
     }
