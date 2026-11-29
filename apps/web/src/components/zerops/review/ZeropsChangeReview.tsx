@@ -13,7 +13,6 @@ import {
   blockingHolds,
   changeReference,
   changeReadoutOfRecord,
-  changeRemarks,
   historyAge,
   askMateLabel,
   acceptedVersionOfRun,
@@ -28,7 +27,7 @@ import {
   changeStandingWords,
   previewNotYetWords,
   reviewChangeVersion,
-  type ChangeRemark,
+  type ConversationReader,
   type ReviewAction,
 } from "@t3tools/client-runtime/zerops";
 import {
@@ -262,7 +261,8 @@ function AdmittedChangeReview({
   }, [change.appId, hqLive, operations, orgId, showHint]);
   const viewerId = session?.user?.id;
   const nameOf = useHqPersonNames(session?.activeOrganization?.id);
-  const mate = useZeropsReviewMates(change.appId).get(change.mateProjectId);
+  const mates = useZeropsReviewMates(change.appId);
+  const mate = mates.get(change.mateProjectId);
   const person = useHqProjectPerson(change.mateProjectId);
   const mateOwner = person?.owner;
   const mateName = mate?.name ?? "Mate";
@@ -319,24 +319,11 @@ function AdmittedChangeReview({
 
   const commitsFold = useReviewFold();
   const conversationFold = useReviewFold();
+  // HQ chooses the working discussion until the reader explicitly selects a version.
   const comments = useChangeDiscussion(
-    !conversationFold.open
-      ? null
-      : {
-          ...link,
-          ...(look.version === undefined ? {} : { version: look.version.number }),
-        },
+    !conversationFold.open ? null : { ...link, ...(version === undefined ? {} : { version }) },
   );
   const offers = useChangeOffers()(change.appId);
-  const remarks =
-    comments.state.kind === "read"
-      ? changeRemarks({
-          comments: comments.state.comments,
-          nameOf,
-          me: viewerId,
-          mateNameOf: (id) => (id === mate?.mateProjectId ? mate.name : undefined),
-        })
-      : [];
   const lastCommentAt = change.lastComment?.at;
   useEffect(() => {
     if (lastCommentAt !== undefined) {
@@ -430,6 +417,7 @@ function AdmittedChangeReview({
     <ChangeReviewView
       {...props}
       commentable={offers?.comment === true}
+      commentUnavailable={!hqLive}
       comments={comments}
       commits={shownCommits}
       commitsFold={commitsFold}
@@ -461,6 +449,7 @@ function AdmittedChangeReview({
         ) : undefined
       }
       nameOf={nameOf}
+      mateNameOf={(id) => mates.get(id)?.name}
       relatedChange={(number) => {
         const matches = (row: RelatedChange & { readonly repo: string; readonly number: number }) =>
           row.repo === change.repo && row.number === number;
@@ -529,7 +518,6 @@ function AdmittedChangeReview({
       previewLinks={previewLinks}
       previewVersions={previewVersions}
       queue={queueLine}
-      remarks={remarks}
       selectedVersion={version}
       versionRuns={versionRuns.controls}
       taskHref={
@@ -1014,6 +1002,7 @@ export interface ChangeReviewViewProps {
   readonly modeHintLink?: ReactNode;
   readonly viewerId?: string | undefined;
   readonly nameOf?: ((userId: string) => string | undefined) | undefined;
+  readonly mateNameOf?: ConversationReader["mateNameOf"] | undefined;
   readonly relatedChange?: ((number: number) => RelatedChange | undefined) | undefined;
   readonly face?: ReviewFaceProps | undefined;
   readonly hqAddress?: string | undefined;
@@ -1037,8 +1026,8 @@ export interface ChangeReviewViewProps {
   readonly commitsFold?: ReviewFoldState | undefined;
   readonly conversationFold?: ReviewFoldState | undefined;
   readonly comments?: ChangeDiscussion | undefined;
-  readonly remarks?: ReadonlyArray<ChangeRemark> | undefined;
   readonly commentable?: boolean | undefined;
+  readonly commentUnavailable?: boolean | undefined;
   readonly pictures?: ChangePictureSource | undefined;
   readonly previewLinks?:
     | ReadonlyArray<{ readonly service: string; readonly url: string }>
@@ -1142,7 +1131,7 @@ export function ChangeReviewView({
     userId: props.viewerId,
     person: nameOf,
   });
-  const { authorName, draftFor, isAuthor } = readerWords;
+  const { draftFor } = readerWords;
   const copy = sheetStandingWords(change, look, {
     readerWords,
     mateName,
@@ -1184,7 +1173,6 @@ export function ChangeReviewView({
     props.onSelect === undefined
       ? undefined
       : () => props.onSelect?.(reviewChangeVersion(undefined));
-  const tell = authorName === undefined ? mateName : `${authorName} and ${mateName}`;
   return (
     <ZeropsReviewSurface
       back={props.back}
@@ -1437,22 +1425,21 @@ export function ChangeReviewView({
       />
       {props.comments === undefined ? null : (
         <ReviewConversation
-          asker={undefined}
+          change={change}
           commentable={props.commentable === true}
           comments={props.comments}
           count={change.comments}
-          draftKey={JSON.stringify([
-            change.appId,
-            change.repo,
-            change.number,
-            look.version?.number,
-          ])}
+          draftKey={JSON.stringify([change.appId, change.repo, change.number, selected])}
           fold={props.conversationFold ?? conversation}
           frame={frame}
           now={now}
-          onAsk={async () => {}}
-          prompt={isAuthor ? undefined : `Tell ${tell} what to change`}
-          remarks={props.remarks ?? []}
+          reader={{
+            userId: props.viewerId,
+            nameOf,
+            mateNameOf:
+              props.mateNameOf ?? ((id) => (id === change.mateProjectId ? mateName : undefined)),
+          }}
+          unavailable={props.commentUnavailable === true}
         />
       )}
       <ReviewSection title="Versions" count={String(look.versions.length)} fold={versions}>
@@ -1691,7 +1678,7 @@ function sheetStandingWords(
   const stepLine = buildSteps(parts);
   const note = look.row?.noteKey;
   const thenMerges = note === "then-merges" ? "Then it merges." : "";
-  const acceptedByRule = note === "accepted-by-rule";
+  const rule = note === "accepted-by-rule" ? `${look.row?.noteWords ?? "Accepted by rule"}.` : "";
   const accepting = (body: string): StandingWords => ({
     title: "On its way to the Preview",
     body: [body, thenMerges].filter(Boolean).join(" "),
@@ -1830,7 +1817,7 @@ function sheetStandingWords(
         return {
           title: "Change · waiting for a merge",
           body: [
-            acceptedByRule ? "Accepted by rule." : "",
+            rule,
             who,
             asked === undefined
               ? ""
@@ -1843,11 +1830,12 @@ function sheetStandingWords(
       const changeSide = change.standing?.change;
       const notes = changeSide?.kind === "mergeable" ? changeSide.notes : undefined;
       const at = reviewAge(acceptedAt, now);
-      const accepted = acceptedByRule
-        ? "Accepted by rule. "
-        : at === undefined
-          ? ""
-          : `${authorSubject} accepted this version ${at}. `;
+      const accepted =
+        rule !== ""
+          ? `${rule} `
+          : at === undefined
+            ? ""
+            : `${authorSubject} accepted this version ${at}. `;
       const main = notes?.includes("main moved") ? " Main has changed since this was built." : "";
       const tested =
         change.previewBuild?.state === "passed" &&

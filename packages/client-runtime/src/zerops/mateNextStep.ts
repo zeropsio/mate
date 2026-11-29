@@ -106,6 +106,7 @@ type ChangeStandingFacts = Pick<MateFlowChange, "repo" | "number" | "title"> & {
       | "acceptedVersion"
       | "base"
       | "holds"
+      | "task"
   ]?: MateFlowChange[Field] | undefined;
 };
 
@@ -236,7 +237,7 @@ export function changeStandingLine(
           row.tone === "asks",
           row.presses.includes("ask"),
           github !== undefined && isBrowsableUrl(github.url) ? github : undefined,
-          row.noteKey,
+          row,
         );
   return {
     ...row,
@@ -289,7 +290,7 @@ export function mateStandingRows(
       asks,
       presses.includes("ask"),
       link,
-      row.noteKey,
+      row,
     );
     const { draftFor } = readerWords;
     const titleOf = (number: number) =>
@@ -517,7 +518,7 @@ function standingWords(
   asks: boolean,
   mayAsk: boolean,
   github: GitHubLink | undefined,
-  note: StandingRow["noteKey"],
+  { noteKey: note, noteWords }: Pick<StandingRow, "noteKey" | "noteWords">,
 ): StandingWords {
   const label = `"${change.title}"`;
   const titleOf = (number: number) => reader.relatedChange?.(change.repo, number)?.title;
@@ -702,7 +703,8 @@ function standingWords(
     case "mergeable": {
       const acceptedByRule = note === "accepted-by-rule";
       const accepted = acceptedByRule ? "Accepted by rule · " : "";
-      const summary = acceptedByRule ? "ready to merge · accepted by rule" : "ready to merge";
+      const summary =
+        noteWords ?? (acceptedByRule ? "ready to merge · accepted by rule" : "ready to merge");
       const recipient = change.asked?.userId;
       const candidates = change.mergeCandidates ?? [];
       const waitingOn = recipient ?? (candidates.length === 1 ? candidates[0] : undefined);
@@ -742,18 +744,20 @@ function standingWords(
       const checks = change.pullRequest?.checks;
       return {
         title: someoneElses ? `${named} is ready to merge` : `${label} is ready to merge`,
-        detail: someoneElses
-          ? `${change.title}${acceptedByRule ? " · accepted by rule" : ""}`
-          : github === undefined
-            ? accepted + "On the Preview"
-            : pr(
-                accepted +
-                  (checks === undefined
-                    ? "no checks"
-                    : checks === "pending"
-                      ? "checks running"
-                      : `checks ${checks === "passing" ? "passing" : "failed"}`),
-              ),
+        detail:
+          noteWords ??
+          (someoneElses
+            ? `${change.title}${acceptedByRule ? " · accepted by rule" : ""}`
+            : github === undefined
+              ? accepted + "On the Preview"
+              : pr(
+                  accepted +
+                    (checks === undefined
+                      ? "no checks"
+                      : checks === "pending"
+                        ? "checks running"
+                        : `checks ${checks === "passing" ? "passing" : "failed"}`),
+                )),
         summary,
       };
     }

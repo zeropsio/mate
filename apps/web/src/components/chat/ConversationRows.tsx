@@ -1,8 +1,12 @@
 import { mateNoticeVoice } from "~/zerops/mateNoticeVoice";
 import { useRecordedPerson } from "~/zerops/useZeropsMateOwners";
-import { useZeropsReviewMates } from "~/zerops/useZeropsReviewMates";
 import { MateConnectionState } from "../zerops/ZeropsMateEmptyState";
-import { NO_MATE_LIMIT, type MateLimit } from "@t3tools/client-runtime/data";
+import { useAtomValue } from "@effect/atom-react";
+import {
+  NO_MATE_LIMIT,
+  shownHqMateIdentitiesAtom,
+  type MateLimit,
+} from "@t3tools/client-runtime/data";
 /**
  * The conversation's own rows — the line for each stretch of the Mate's work,
  * the receipt on a message it has not read yet, the quiet seams between days,
@@ -474,10 +478,12 @@ function CommentedNoticeWords({
   readonly title: string;
 }) {
   const person = useRecordedPerson(notice.personId ?? "");
-  const mates = useZeropsReviewMates(notice.changeRef.appId);
   const by = notice.personId === null ? "GitHub" : person === "you" ? "You" : (person ?? "Someone");
-  const mate = mates.get(notice.toldMateProjectId)?.name ?? "Mate";
-  return `${by} commented on ${title} · ${mate} was told`;
+  const mate = useAtomValue(
+    shownHqMateIdentitiesAtom,
+    (mates) => mates[notice.toldMateProjectId]?.name,
+  );
+  return `${by} commented on ${title} · ${mate ?? "Mate"} was told`;
 }
 
 const mergeEndWords = {

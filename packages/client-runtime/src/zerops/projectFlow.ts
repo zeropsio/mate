@@ -59,6 +59,7 @@ type ChangeStandingRecord = {
 /** One open pull request of the project, as every surface shows it. */
 export interface FlowPullRequest extends ChangeStandingRecord {
   readonly authorUserId?: string | null | undefined;
+  readonly task?: HqChange["task"];
   readonly recipeValidation?: HqChange["recipeValidation"] | undefined;
   readonly problems?: HqChange["problems"] | undefined;
   /** The repository's name in the group's org. */
@@ -160,6 +161,7 @@ export function flowChange(change: HqChange, hqAddress: string): FlowPullRequest
   return {
     ...changeStandingRecord(change),
     ...(change.authorUserId === undefined ? {} : { authorUserId: change.authorUserId }),
+    ...(change.task === undefined ? {} : { task: change.task }),
     ...(change.recipeValidation === undefined ? {} : { recipeValidation: change.recipeValidation }),
     ...(change.problems === undefined ? {} : { problems: change.problems }),
     repository: change.repo,
@@ -330,9 +332,10 @@ export function flowAppChanges(input: {
 export type MateFlowChange = HqNavigationChange & {
   readonly authorUserId?: string | null | undefined;
   readonly conflictPaths?: ReadonlyArray<string> | undefined;
+  readonly task?: HqChange["task"];
 };
 
-/** Navigation owns the chat's rows. Held detail can name the author of the same visible record. */
+/** Navigation owns the chat's rows. Held detail names their task and author. */
 export function flowMateChanges(
   changes: ReadonlyArray<HqNavigationChange> | undefined,
   mateProjectId: string,
@@ -341,13 +344,18 @@ export function flowMateChanges(
   return (changes ?? [])
     .filter((change) => change.mateProjectId === mateProjectId && change.repo !== RECIPE_REPO)
     .map((change) => {
-      const author = detail?.find(
-        (row) =>
-          row.repo === change.repo &&
-          row.number === change.number &&
-          row.updatedAt === change.updatedAt,
-      )?.authorUserId;
-      return author === undefined ? change : { ...change, authorUserId: author };
+      const record = detail?.find(
+        (row) => row.repo === change.repo && row.number === change.number,
+      );
+      const author = record?.updatedAt === change.updatedAt ? record.authorUserId : undefined;
+      const task = record?.task;
+      return author === undefined && task === undefined
+        ? change
+        : {
+            ...change,
+            ...(author === undefined ? {} : { authorUserId: author }),
+            ...(task === undefined ? {} : { task }),
+          };
     });
 }
 

@@ -15,7 +15,6 @@ import {
 import { reviewPreviewOf } from "@t3tools/client-runtime/zerops/partLook";
 import {
   changeReadoutOfRecord,
-  changeRemarks,
   parseChangeDiff,
   releaseOutcomeOf,
   releaseSteps,
@@ -597,12 +596,6 @@ export function ChangeKitState({ state }: { readonly state: ChangeKitStateEntry 
               ? []
               : preview.map(({ service }) => ({ service, url: "https://preview.example.com" }))
           }
-          remarks={changeRemarks({
-            comments: kitComments,
-            nameOf: (id) => KIT_NAMES.get(id),
-            me: viewerId,
-            mateNameOf: () => "Wren",
-          })}
           viewerId={viewerId}
         />
       </ReviewStage>
@@ -664,17 +657,6 @@ const MEMBERS = new Map([
   ["u-ada", "Ada"],
   ["u-wren", "Wren"],
 ]);
-
-function remarksOf(conversation: ChangeDiscussion) {
-  return conversation.state.kind === "read"
-    ? changeRemarks({
-        comments: conversation.state.comments,
-        nameOf: (userId) => MEMBERS.get(userId),
-        mateNameOf: () => NOVA.name,
-        me: "u-ada",
-      })
-    : [];
-}
 
 const TALKING = comments({ kind: "read", comments: TALK });
 const NOVA = { name: "Nova", tint: "slate" } as const;
@@ -871,7 +853,6 @@ function Change({
       openFold="conversation"
       pictures={HARNESS_PICTURES}
       reading={readout.kind === "reading"}
-      remarks={remarksOf(conversation)}
       taskHref={
         boardTask === undefined ? undefined : `/group/${CHANGE.appId}/board?task=${boardTask.id}`
       }

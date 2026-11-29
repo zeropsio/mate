@@ -307,14 +307,12 @@ export {
   type MateWhose,
 } from "./projectAttention.ts";
 export {
-  answerCommentsLabel,
   changeAskLabel,
-  commentsToAnswer,
-  changeAskPrompt,
   changeHandedPrompt,
   changeConversationCount,
-  changeRemarks,
-  type ChangeRemark,
+  conversationRows,
+  type ConversationReader,
+  type ConversationRow,
 } from "./changeConversation.ts";
 export {
   REVIEW_LABEL,
