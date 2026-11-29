@@ -13,10 +13,14 @@ import {
   navigationStandingLiteral,
   standingLiterals,
 } from "@t3tools/client-runtime/zerops/standingLiterals";
-import { ApprovalRequestId } from "@t3tools/contracts";
+import { ApprovalRequestId, EnvironmentId } from "@t3tools/contracts";
 import { type ReactNode, StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 
+import {
+  colleagueMateReadOnly,
+  type ZeropsConversationReadOnly,
+} from "~/components/ChatView.logic";
 import { ComposerPendingApprovalActions } from "~/components/chat/ComposerPendingApprovalActions";
 import { ComposerPendingApprovalPanel } from "~/components/chat/ComposerPendingApprovalPanel";
 import {
@@ -34,6 +38,7 @@ import {
   vaultAskView,
 } from "~/components/zerops/vault/vaultRequest.logic";
 import { ZeropsNextStepStrip } from "~/components/zerops/ZeropsNextStepBanner";
+import { ZeropsReadOnlyConversationFooter } from "~/components/zerops/ZeropsReadOnlyConversationFooter";
 import { TooltipProvider } from "~/components/ui/tooltip";
 import "../index.css";
 
@@ -175,10 +180,12 @@ function stripOf(count: number): MateStandingStrip | undefined {
 
 function Composer({
   name,
+  readOnly,
   state,
   top,
 }: {
   readonly name: string;
+  readonly readOnly?: ZeropsConversationReadOnly | undefined;
   readonly state: string;
   readonly top: ReactNode;
 }) {
@@ -189,10 +196,20 @@ function Composer({
         className="w-full max-w-3xl overflow-hidden rounded-sheet border border-border bg-card"
         data-chat-composer-main-surface="true"
       >
-        <div data-chat-composer-surface="true">
-          {top}
-          <div className="px-4 pt-3 pb-12 text-placeholder text-body">Ask anything...</div>
-        </div>
+        {readOnly === undefined ? (
+          <div data-chat-composer-surface="true">
+            {top}
+            <div className="px-4 pt-3 pb-12 text-placeholder text-body">Ask anything...</div>
+          </div>
+        ) : (
+          <ZeropsReadOnlyConversationFooter
+            change={top}
+            environmentId={EnvironmentId.make("environment-wren")}
+            pendingApprovals={[]}
+            pendingUserInputs={[]}
+            readOnly={readOnly}
+          />
+        )}
       </div>
     </section>
   );
@@ -201,7 +218,11 @@ function Composer({
 function Harness() {
   const scenario = ONLY_STATE === null ? undefined : composerStandingStates[ONLY_STATE];
   if (scenario !== undefined) {
-    const { mateName, rows, strip } = standingFixture(scenario);
+    const { mateName, ownerName, rows, strip } = standingFixture(scenario);
+    const readOnly =
+      scenario.viewerUserId === undefined
+        ? undefined
+        : colleagueMateReadOnly({ mateName, ownerName });
     return (
       <TooltipProvider>
         <div
@@ -215,7 +236,12 @@ function Harness() {
               <HeaderReviewDoor groupId="app" review={mateHeaderReview(rows, mateName)} />
             </div>
           ) : null}
-          <Composer name={scenario.label} state={ONLY_STATE ?? ""} top={fixtureStrip(strip)} />
+          <Composer
+            name={scenario.label}
+            readOnly={readOnly}
+            state={ONLY_STATE ?? ""}
+            top={fixtureStrip(strip)}
+          />
         </div>
       </TooltipProvider>
     );

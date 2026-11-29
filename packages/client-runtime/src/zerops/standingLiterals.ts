@@ -166,6 +166,12 @@ export const standingLiterals = {
 
 export const readyDraftReader = draft({ kind: "ready" }, [], false);
 
+export const newerDraftReader = {
+  standing: standingLiterals.newerWorkAuthor.standing,
+  may: [],
+  asks: false,
+} as const;
+
 /** An HQ navigation record with the standing supplied by its case. */
 export function navigationStandingLiteral(
   number: number,
@@ -214,9 +220,3 @@ export const theoStandingLiterals = {
   waiting: [theoUnavailable, theoReady],
   settled: [{ ...theoUnavailable, ...standingLiterals.readyCouldNotBuild }, theoReady],
 } as const;
-
-/** HQ's answers for a colleague without the private revision. */
-export const colleagueStandingLiterals = [
-  navigationStandingLiteral(1, "Colours", standingLiterals.mergeableOtherMerger),
-  navigationStandingLiteral(2, "Layout", standingLiterals.newerWorkReader),
-] as const;

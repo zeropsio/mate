@@ -2,8 +2,9 @@ import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 
 import { mateStandingRows, mateStandingStrip } from "../mateNextStep.ts";
 import {
-  colleagueStandingLiterals,
   navigationStandingLiteral,
+  newerDraftReader,
+  readyDraftReader,
   standingLiterals as hq,
   theoStandingLiterals,
 } from "../standingLiterals.ts";
@@ -70,21 +71,25 @@ export function standingFixture(scenario: Scenario) {
   const mateName = scenario.mateName ?? "Wren";
   const userId = scenario.viewerUserId ?? "dana";
   const ownerId = scenario.ownerUserId ?? "dana";
+  const ownerName = fixturePeople[ownerId] ?? ownerId;
   const rows = mateStandingRows(scenario.changes, {
     mateName,
     userId,
-    ownerName: fixturePeople[ownerId],
+    ownerName,
     person: (id) => fixturePeople[id],
     clock: (time) => time.slice(11, 16),
   });
   return {
     mateName,
+    ownerName,
     rows,
     strip: mateStandingStrip(rows, mateName),
   };
 }
 
 const draft = colours(hq.ready);
+const colleagueDraft = colours(readyDraftReader);
+const colleagueLayout = colours(readyDraftReader, { number: 2, title: "Layout" });
 const accepting = colours(hq.acceptingBuilding, { revision, previewBuild: build });
 const conflict = colours(hq.conflictAuthor, { conflictPaths: ["palette.css", "header.css"] });
 const footer = {
@@ -160,8 +165,8 @@ export const composerStandingStates: Readonly<Record<string, Scenario>> = {
     colours(hq.newerWorkAuthor, { acceptedVersion: version }),
   ),
   "S-newer-work-other": one(
-    "An earlier version on the Preview",
-    colours(hq.newerWorkReader, { acceptedVersion: version }),
+    "New draft with an earlier version on the Preview",
+    colours(newerDraftReader, { acceptedVersion: version }),
     "sam",
   ),
   "S-merging": one("Merging", colours(hq.mergingClaimed)),
@@ -185,14 +190,10 @@ export const composerStandingStates: Readonly<Record<string, Scenario>> = {
       navigationStandingLiteral(5, "Cards", hq.ready),
     ],
   },
-  "S-colleague": {
-    label: "Colleague's changes",
-    changes: colleagueStandingLiterals.map((change) => ({ ...change, authorUserId: "dana" })),
-    viewerUserId: "sam",
-  },
+  "S-colleague": one("Colleague's draft", colleagueDraft, "sam"),
   "S-colleague-merger": {
-    label: "One colleague's change asks",
-    changes: [namedMerger, { ...layout, ...hq.newerWorkReader }],
+    label: "A colleague's draft and a change to merge",
+    changes: [namedMerger, colleagueLayout],
     viewerUserId: "ada",
   },
   "S-theo": {
@@ -215,5 +216,9 @@ export const pillStandingStates: Readonly<Record<string, Scenario>> = {
     label: "Three items ask",
     changes: [draft, footer, search, layout],
   },
-  "P-colleague": composerStandingStates["S-colleague"]!,
+  "P-colleague": {
+    label: "A colleague's drafts",
+    changes: [colleagueDraft, colleagueLayout],
+    viewerUserId: "sam",
+  },
 };
