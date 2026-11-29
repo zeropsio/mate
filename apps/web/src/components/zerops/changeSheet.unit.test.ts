@@ -137,3 +137,33 @@ it("MN224: A sheet that offers Accept calls its work a draft and a blocked one o
     expect(opened).toEqual(row.opens);
   }
 });
+
+// witness: apps/web/src/components/zerops/review/ZeropsChangeReview.logic.ts | firstAccept === "accept-merge" → firstAccept === "accept"
+it("MN+1: The sheet's primary Accept is the first Accept HQ offers, and plain Accept reads Accept only where Accept and merge comes first; breaks: the primary button and Accept only invert against HQ's order", () => {
+  const { acceptedVersion, versions: _versions, ...record } = changeNoticeLiterals.accepted;
+  const draft = {
+    ...record,
+    revision: { head: acceptedVersion.head, text: "draft-text", state: "ready" },
+  } as const;
+  const rows = [
+    { answer: S.readyMergeFirst, first: "accept-merge", label: "Accept only" },
+    { answer: S.readyAcceptFirst, first: "accept", label: "Accept" },
+  ] as const;
+  for (const { answer, first, label } of rows) {
+    const change = { ...draft, ...answer };
+    const sheet = changeSheetVerdict(change, changeReviewLook(change, undefined, true), {
+      canViewBase: true,
+      conflictCount: 0,
+      mateName: "Wren",
+      nameOf: () => "Dana",
+      now: Date.parse("2026-01-15T08:30:00Z"),
+      parts: [],
+      viewerId: "dana",
+    });
+    expect([sheet.writes.map(({ press }) => press), sheet.firstAccept, sheet.acceptLabel]).toEqual([
+      answer.may,
+      first,
+      label,
+    ]);
+  }
+});

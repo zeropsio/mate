@@ -222,3 +222,4 @@ next: MN243
 - MN240 — Git settles and leaves out a listed project whose change offer is unstated; breaks: the page never settles
 - MN241 — Where a project's 30 days of spend went is said as production's compute, the stages', and the Mates' with every model token, adding up to the figure, a part the project lacks unnamed and nothing while production's or the stages' compute is unread; breaks: the parts under the Spend chart add up to more or less than its figure, or name a stage the project does not have
 - MN242 — The review dialog shows the newest three of five or more comments until the reader opens the earlier ones, and the change page shows all comments; breaks: a long conversation pushes the sheet's presses out of the dialog
+- MN+1 — The sheet's primary Accept is the first Accept HQ offers, and plain Accept reads Accept only where Accept and merge comes first; breaks: the primary button and Accept only invert against HQ's order
