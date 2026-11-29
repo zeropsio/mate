@@ -164,6 +164,8 @@ export const standingLiterals = {
   previewUnknown: { repo: "web", part: "web", kind: "unknown" } satisfies HqPreview,
 } as const;
 
+export const readyDraftReader = draft({ kind: "ready" }, [], false);
+
 /** An HQ navigation record with the standing supplied by its case. */
 export function navigationStandingLiteral(
   number: number,

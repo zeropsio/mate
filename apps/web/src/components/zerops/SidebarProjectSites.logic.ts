@@ -6,7 +6,7 @@
  * Sites is addresses: the places a person opens to follow along. Shared environments keep their
  * own sections. Under each Mate, one row per service by its real hostname, as production's and a
  * stage's are (the owner, 2026-10-29): each part's ordinary dev service then its stage; then the Mate's
- * other addresses. A pool workspace is live only while its lease is held and is not an app address. A
+ * other addresses. A Draft's workspace is live only while its lease is held. A
  * service with nothing to open is its hostname, muted, its tooltip saying why. A dev on several
  * addresses is a row per address. A pool's per-slot routes are never a workspace's address, and no
  * work, status or lease shows outside a muted row's tooltip.
@@ -20,23 +20,30 @@
  */
 import { hqOperationOf } from "@t3tools/client-runtime/data";
 import {
+  changeStandingLine,
   comingLine,
   isPlatformSubdomain,
   placeAddresses,
+  type ChangeStandingLine,
   type ZeropsPublicRoute,
 } from "@t3tools/client-runtime/zerops";
+import { draftLook } from "@t3tools/client-runtime/zerops/draftLook";
 import {
   mateParts,
   type MatePart,
   type MatePartLease,
 } from "@t3tools/client-runtime/zerops/mateParts";
 import type { PoolPair } from "@t3tools/client-runtime/zerops/servicePairs";
+import { classicCopyRead, type mateCopiesRead } from "@t3tools/client-runtime/zerops/serviceMap";
 import {
   yourAppHas,
   type YourAppHas,
   type YourAppRead,
 } from "@t3tools/client-runtime/zerops/yourAppHas";
 import type { HqOperation } from "@t3tools/client-runtime/zerops/hq";
+import type { ZeropsLease } from "@t3tools/contracts";
+import { repoUrl, type RepoListEntry } from "@t3tools/shared/hqChanges";
+import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
 
 import {
   chipFace,
@@ -245,7 +252,7 @@ export interface SitesLink {
 }
 
 /** A lease zcp holds on one of a Mate's dev pools, as its newest envelope names it (`leases[]`). */
-export type SitesLease = MatePartLease;
+export type SitesLease = MatePartLease & Pick<ZeropsLease, "repo" | "copyState">;
 
 /**
  * One of a Mate's services as its section lists it, by its real hostname — a dev pool's workspace
@@ -268,6 +275,7 @@ export interface SitesService {
   readonly yourApp?: true | undefined;
   /** A stage that is Your app: the change it has (`yourAppHas`); none where that is not known. */
   readonly has?: YourAppHas | undefined;
+  readonly draft?: ChangeStandingLine | undefined;
 }
 
 /** A Mate's addresses: its parts' services, then its other addresses. */
@@ -301,6 +309,10 @@ export interface SitesMateFacts {
   /** The services its envelope marks as a repository's stand-in (`standInsOf`); none unread. */
   readonly standIns?: ReadonlyArray<string> | undefined;
   readonly yourApp?: YourAppRead | undefined;
+  readonly copies?: ReturnType<typeof mateCopiesRead>["copies"] | undefined;
+  readonly repositories?: ReadonlyArray<RepoListEntry> | undefined;
+  readonly hqAddress?: string | undefined;
+  readonly appId?: string | undefined;
 }
 
 /**
@@ -311,8 +323,8 @@ export const readsLeases = (mate: Pick<SitesMateFacts, "pools">): boolean =>
   (mate.pools ?? []).length > 0;
 
 /**
- * A Mate's addresses: its parts' services (`mateParts`, the one reader every surface shows them
- * from), each ordinary dev then its stage, then every other public service. Never the control plane.
+ * A Mate's addresses: its parts' services (`mateParts`), each Draft or ordinary dev then its
+ * stage, then every other public service. Never the control plane.
  * `undefined` while its routes are unread — never none before the answer. Sites is addresses only
  * (the owner, 2026-10-27).
  */
@@ -327,7 +339,37 @@ export function mateLinks(mate: SitesMateFacts): SitesMateAddresses | undefined 
     standIns: mate.standIns,
     leases: mate.leases,
   });
-  // Pool workspaces end with their lease; only a part's stage is its durable address.
+  const devWithAddress = new Set(
+    parts.flatMap((part) =>
+      part.dev.flatMap((entry) => (entry.url === undefined ? [] : [entry.service])),
+    ),
+  );
+  const drafts = new Map<string, ChangeStandingLine>();
+  const history = mate.yourApp?.history;
+  const leases = mate.leases?.filter((lease) => devWithAddress.has(lease.alias));
+  for (const change of mate.yourApp?.changes ?? []) {
+    if (change.mateProjectId !== mate.projectId || change.repo === RECIPE_REPO) continue;
+    const draft = changeStandingLine(change);
+    if (!draft?.draft || draft.button === undefined) continue;
+    const detail = history?.find((row) => row.repo === change.repo && row.number === change.number);
+    const repository = mate.repositories?.find((repo) => repo.name === change.repo);
+    const appId = mate.appId ?? detail?.appId;
+    const copy = draftLook({
+      disposition: "open",
+      mateGone: change.mateGone === true,
+      branch: detail?.branch ?? `mate/${mate.projectId}/${String(change.number)}`,
+      repositoryUrl:
+        mate.hqAddress === undefined || appId === undefined
+          ? undefined
+          : repoUrl(mate.hqAddress, appId, change.repo),
+      repositoryRemote: repository?.remote?.url ?? repository?.follows,
+      leases,
+      classic: { hostname: change.repo, ...classicCopyRead(change.repo, mate.copies) },
+    });
+    if (copy.kind === "openable") {
+      drafts.set(copy.copy.kind === "lease" ? copy.copy.alias : copy.copy.hostname, draft);
+    }
+  }
   const services = new Map<string, SitesService>();
   for (const part of parts) {
     const stage = part.preview;
@@ -336,9 +378,12 @@ export function mateLinks(mate: SitesMateFacts): SitesMateAddresses | undefined 
         ? undefined
         : yourAppHas({ ...mate.yourApp, mateProjectId: mate.projectId, part: stage.service });
     for (const entry of [
-      ...(part.pooled ? [] : part.dev.length === 0 ? [devPlaceholder(mate, part)] : part.dev),
+      ...(part.dev.length === 0 && !part.pooled ? [devPlaceholder(mate, part)] : part.dev),
       ...(stage === undefined ? [] : [stage]),
-    ])
+    ]) {
+      const draft =
+        entry === stage || entry.url === undefined ? undefined : drafts.get(entry.service);
+      if (part.pooled && entry !== stage && draft === undefined) continue;
       if (!services.has(entry.key))
         services.set(entry.key, {
           key: entry.key,
@@ -349,7 +394,9 @@ export function mateLinks(mate: SitesMateFacts): SitesMateAddresses | undefined 
           why: entry.why,
           ...(entry === stage ? { yourApp: true as const } : {}),
           ...(entry === stage && has !== undefined ? { has } : {}),
+          ...(draft === undefined ? {} : { draft }),
         });
+    }
   }
   return { services: [...services.values()], links: ownDomainsFirst(others) };
 }

@@ -1,5 +1,6 @@
 import {
   navigationStandingLiteral,
+  readyDraftReader,
   standingLiterals as L,
 } from "@t3tools/client-runtime/zerops/standingLiterals";
 import { expect, it } from "vite-plus/test";
@@ -42,18 +43,25 @@ it("MN118: A Mate's bare change number links to the one change carrying it in it
   ]);
 });
 
-// witness: apps/web/src/zerops/flowVerbs.ts | verb === "draft" && change.standing?.draft == null → verb === "draft" && change.standing === undefined
-it("MN+6: A named chat verb opens the review of that exact change only when its HQ row offers the action; breaks: a colleague can open another person's Draft from a turn's old words.", () => {
+// witness: apps/web/src/zerops/flowVerbs.ts | verb === "draft" && !row.draft → verb === "draft" && change.standing === undefined
+it("MN+6: Chat can open a Draft HQ answers to this reader, while a named write requires its offer; breaks: Open draft opens a change HQ only answered as accepted.", () => {
   const draft = navigationStandingLiteral(7, "Colours", L.newerWorkAuthor);
+  const quietDraft = navigationStandingLiteral(7, "Colours", readyDraftReader);
   const accepted = navigationStandingLiteral(7, "Colours", L.newerWorkReader);
   const mergeable = navigationStandingLiteral(8, "Layout", L.mergeableOtherMerger);
   const turn = { repository: "web", number: 7 };
   const author = indexChangeNumbers([draft]);
-  const colleague = indexChangeNumbers([accepted, mergeable]);
+  const colleague = indexChangeNumbers([quietDraft, mergeable]);
   expect(turnChangeTarget(app, author, turn, "draft")).toEqual(target("web", 7));
   expect(turnChangeTarget(app, author, turn, "accept")).toEqual(target("web", 7));
   expect(turnChangeTarget(app, author, turn, "merge")).toBeUndefined();
-  expect(turnChangeTarget(app, colleague, turn, "draft")).toBeUndefined();
+  expect(turnChangeTarget(app, colleague, turn, "draft")).toEqual(target("web", 7));
+  expect(resolveChangeNumbers("See #7.", app, colleague)).toEqual([
+    { text: "See " },
+    { text: "#7", target: target("web", 7) },
+    { text: "." },
+  ]);
+  expect(turnChangeTarget(app, indexChangeNumbers([accepted]), turn, "draft")).toBeUndefined();
   expect(turnChangeTarget(app, colleague, turn, "accept")).toBeUndefined();
   expect(turnChangeTarget(app, colleague, { ...turn, number: 8 }, "merge")).toEqual(
     target("web", 8),

@@ -619,9 +619,13 @@ export function ChangeReviewView({
     parts,
     delivery: props.delivery,
   });
+  const draftAsks = draftReviewAsk(look, authorName);
   const moved = props.operation?.moved === true;
+  const offeredDrop = writes.find((action) => action.press === "drop");
   const drop =
-    confirmation ?? (initialConfirm ? writes.find((action) => action.press === "drop") : undefined);
+    offeredDrop === undefined
+      ? undefined
+      : (confirmation ?? (initialConfirm ? offeredDrop : undefined));
   const droppingDraft =
     drop?.write.kind === "close-reviewed-change" && "expectedText" in drop.write;
   const readout = props.files?.readout ?? changeReadoutOfRecord(change, detail.review);
@@ -665,7 +669,11 @@ export function ChangeReviewView({
       verdict={{
         state: look.row?.phraseKey ?? "unknown",
         tone: moved ? "attention" : (copy.tone ?? "quiet"),
-        title: moved ? `${mateName} changed this since you opened it` : copy.title,
+        title: moved
+          ? `${mateName} changed this since you opened it`
+          : draftAsks === undefined
+            ? copy.title
+            : `Draft · only ${draftAsks} is asked`,
         why: moved
           ? props.operation?.movedPress === undefined || props.operation.movedPress === "accept"
             ? "Nothing was accepted."
@@ -701,7 +709,7 @@ export function ChangeReviewView({
         )
       }
       answers={
-        moved ? (
+        writes.length === 0 && refused === undefined && !moved ? undefined : moved ? (
           <Button onClick={props.onReadAgain}>Show the new version</Button>
         ) : drop != null ? (
           <Alert surface="tint" variant="warning">
@@ -1025,6 +1033,15 @@ function reviewAge(at: string | undefined, now: number): string | undefined {
   return age.endsWith("m") ? `${age.slice(0, -1)} min ago` : `${age} ago`;
 }
 
+export function draftReviewAsk(look: ChangeReviewLook, authorName: string | undefined) {
+  return look.draft &&
+    look.row?.draft &&
+    look.row.phraseKey !== "unknown" &&
+    look.row.presses.length === 0
+    ? (authorName ?? "the author")
+    : undefined;
+}
+
 function standingWords(
   change: HqChange,
   look: ChangeReviewLook,
@@ -1073,7 +1090,7 @@ function standingWords(
     case "ready-after-failure":
     case "ready-could-not-build":
       return {
-        title: isAuthor && look.row?.tone === "asks" ? "Draft · only you are asked" : "Draft",
+        title: look.row?.tone === "asks" ? "Draft · only you are asked" : "Draft",
         body: readyBody,
       };
     case "accepting-building":

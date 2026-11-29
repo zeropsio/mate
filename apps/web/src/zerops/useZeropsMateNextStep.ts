@@ -62,5 +62,5 @@ export function useZeropsMateStanding(mate: ZeropsMateIdentity | undefined) {
       clock: (iso) => formatShortTimestamp(iso, timestampFormat),
     });
   }, [changes, detail, mateName, ownerName, person, projectId, timestampFormat, userId]);
-  return { groupId, orgId, rows, colleague: owner?.userId != null && owner.userId !== userId };
+  return { groupId, orgId, rows };
 }

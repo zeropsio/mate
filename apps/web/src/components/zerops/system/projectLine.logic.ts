@@ -142,13 +142,14 @@ export const lineChangeKey = (pull: Pick<FlowPullRequest, "repository" | "number
 
 /**
  * A change's mark, on the line and on its row under it: the ring of one that waits on the person
- * (`waiting`, by `lineChangeKey`), the ring of a stuck one; none for any other.
+ * (`waiting`, by `lineChangeKey`), the dashed outline of a Draft, or the ring of a stuck change.
  */
 export function lineMarkOf(
-  change: Pick<CardChange, "pull" | "tone">,
+  change: Pick<CardChange, "pull" | "tone" | "standing">,
   waiting: ReadonlySet<string>,
 ): LineBead["mark"] {
   if (waiting.has(lineChangeKey(change.pull))) return "waits";
+  if (change.standing?.draft === true) return "work";
   return change.tone === "attention" || change.tone === "failed" ? "stuck" : undefined;
 }
 
@@ -276,6 +277,9 @@ export function projectLine(input: ProjectLineInput): ProjectLineView {
   const waits = opened.filter((bead) => bead.mark === "waits").length;
   const stuck = opened.filter((bead) => bead.mark === "stuck").length;
   const openOthers = others(open.map((change) => change.pull));
+  const drafts = open.filter((change) => change.standing?.draft === true).length;
+  const changes = open.length - drafts;
+  const draftWords: LineWord = { text: count(drafts, "draft", "drafts") };
   const waitsWords: LineWord = { text: `${count(waits, "waits", "wait")} on you`, tone: "info" };
   const workSegment: LineSegment = {
     key: "work",
@@ -289,11 +293,12 @@ export function projectLine(input: ProjectLineInput): ProjectLineView {
         : open.length === 0
           ? [{ text: "Nothing waits for review" }]
           : between([
-              { text: `${String(open.length)} open` },
+              ...(changes > 0 ? [{ text: `${String(changes)} open` }] : []),
               ...(waits === 0 ? [] : [waitsWords]),
               ...(stuck === 0
                 ? []
                 : [{ text: `${String(stuck)} stuck`, tone: "warning" as const }]),
+              ...(drafts === 0 ? [] : [draftWords]),
             ]),
     short: !input.changesKnown
       ? []
@@ -301,12 +306,15 @@ export function projectLine(input: ProjectLineInput): ProjectLineView {
         ? fromOthers(openOthers)
         : waits > 0
           ? [waitsWords]
-          : open.length > 0
-            ? [{ text: `${String(open.length)} open` }]
-            : [],
+          : changes > 0
+            ? [{ text: `${String(changes)} open` }]
+            : drafts > 0
+              ? [draftWords]
+              : [],
     group: mine === undefined && open.length > 0 ? "open" : undefined,
     label: [
-      open.length === 0 ? "No open changes" : count(open.length, "open change", "open changes"),
+      changes === 0 ? "No open changes" : count(changes, "open change", "open changes"),
+      ...(drafts === 0 ? [] : [draftWords.text]),
       ...(waits === 0 ? [] : [`${count(waits, "waits", "wait")} on you`]),
       ...(stuck === 0 ? [] : [`${String(stuck)} stuck`]),
       ...(working.length === 0 ? [] : [`${String(working.length)} not a change yet`]),

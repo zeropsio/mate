@@ -108,7 +108,7 @@ next: MN177
 - MN108 — the live warning says only that it goes offline at once for good; breaks: the warning promises backups for services without them
 - MN109 — End on a Mate's row names the project for a project's deletion, and the Mate for its own deletion or restart; breaks: a person ends the whole project deletion thinking only the Mate's ends.
 - MN113 — A task's row carries its change's handoff to a person even without a pull request; breaks: work that needs a person looks ready for review
-- MN114 — Sites lists a pool part's stage address but never its leased workspaces; breaks: a person keeps a pool address that ends when the lease does.
+- MN114 — Sites keeps a pool workspace address only for a Draft HQ shows; breaks: an unrelated pool address appears in the site's list.
 - MN115 — A Mate's row whose latest ask is another Mate's message leads it with that Mate's name alone, never with the person as its asker, while the person's own ask is still led by them; breaks: the row reads "You: <Mate>: …" as if the person had written another Mate's words
 - MN123 — Opening a draft holds one request per act and shows only zcp's answer; an ended draft returns to availability instead of keeping its frame; breaks: a late answer shows an old copy or two openings overlap.
 - MN116 — A delivered check notice names which checks failed and that the Mate is fixing them, whether the change has a title or only a number; breaks: a Preview build failure looks like a GitHub failure
@@ -162,10 +162,9 @@ next: MN177
 - MN169 — A Mate's row read off the thread its page follows names a task's brief the same way, by its title after the Board's mark and nobody's name, and another Mate's message by that Mate alone; breaks: on the conversation's own page the row reads "You: <task>"
 - MN175 — Git's overview uses the tab and filter from its address and says when they leave no rows; breaks: opening Kept code from a saved address shows All projects, or a filter hides every row silently
 - MN176 — An invalid Git tab clears the search like the other invalid Git fields, and repository search stays separate from the overview filter; breaks: an invalid tab leaves Git filtered, or a repository search becomes an overview filter
-- MN+1 — The chat pill counts all and only the rows HQ says ask this reader and lists them in strip order; breaks: a quiet merger's Review adds to the pill count
-- MN+2 — A colleague's strip and pill list accepted changes without surfacing private drafts; breaks: newer work draws a draft row for a colleague
+- MN+1 — Each reader surface shows an HQ Draft with View and no author presses when may is empty; breaks: a colleague loses a Draft on one surface.
 - MN+3 — The overview, menu and chat use the strip's standing phrase and offers for each HQ answer in their given order; breaks: the overview says ready to merge above a strip that says it conflicts.
 - MN+4 — Chat places each reader-visible Acceptance, Merge and Drop once in fact order; breaks: a merge is announced twice or a reader is told about a change they never saw.
-- MN+5 — A colleague's overview, menu and chat show the HQ-visible changes without the author's private draft; breaks: another person's unfinished work appears in the overview.
-- MN+6 — A named chat verb opens the review of that exact change only when its HQ row offers the action; breaks: a colleague can open another person's Draft from a turn's old words.
+- MN+6 — Chat can open a Draft HQ answers to this reader, while a named write requires its offer; breaks: Open draft opens a change HQ only answered as accepted.
 - MN+7 — Sites shows the HQ version of each Preview on its own stage only; breaks: a stage's version is lost when its workspace and stage have different names.
+- MN+8 — The chat pill counts all and only the rows HQ says ask this reader and lists them in strip order; breaks: a quiet merger's Review adds to the pill count

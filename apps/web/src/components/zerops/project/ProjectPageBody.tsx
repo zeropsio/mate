@@ -1297,8 +1297,8 @@ function ProjectChanges<T>({
               )}
               {open.length === 0 ? null : (
                 <div className={CHANGE_GROUP} data-group="" data-zerops-change-group="open">
-                  {/* Alone in the card, the line's count right over them is their label. */}
-                  {groups.length === 0 ? null : (
+                  {/* The line's count labels accepted changes when they stand alone. */}
+                  {groups.length === 0 && !open.some((change) => change.standing?.draft) ? null : (
                     <SectionHeader
                       count={whole.open.length}
                       level={3}

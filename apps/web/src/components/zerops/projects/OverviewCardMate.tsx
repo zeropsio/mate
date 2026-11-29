@@ -92,6 +92,7 @@ import {
   mateRowDraft,
   mateRowReading,
   mateRowSecond,
+  mateDraftLine,
   mateAutomation,
   mateRowTime,
   ownerBadge,
@@ -186,6 +187,7 @@ export function OverviewCardMate({
     clock: (at: string) => formatShortTimestamp(at, timestampFormat),
   };
   const standingRows = overviewStandingRows(flow?.changeStandings, projectId, reader);
+  const draftStanding = mateDraftLine(standingRows);
   const deletion = mateDeletionOfProject(candidate.project);
   const deleting = mateGoing(deletion);
   const pose = matePoseOf(candidate, nowMs, deleting ? "deleting" : "up");
@@ -321,6 +323,7 @@ export function OverviewCardMate({
       kind: activity?.kind,
     }),
     asks,
+    draftStanding: card ? undefined : draftStanding,
     change:
       change === undefined
         ? undefined
@@ -481,13 +484,17 @@ export function OverviewCardMate({
       <MateCard
         actions={answers ?? containerActions}
         changes={
-          review === undefined || marked
+          quiet || !standing
             ? undefined
-            : {
-                count: Math.max(1, inReview),
-                mine: review.tone === "asks",
-                ...(says === undefined ? {} : { says }),
-              }
+            : draftStanding !== undefined && review?.tone !== "asks"
+              ? { count: 1, mine: false, says: draftStanding }
+              : review === undefined || marked
+                ? undefined
+                : {
+                    count: Math.max(1, inReview),
+                    mine: review.tone === "asks",
+                    ...(says === undefined ? {} : { says }),
+                  }
         }
         doors={
           standing ? (

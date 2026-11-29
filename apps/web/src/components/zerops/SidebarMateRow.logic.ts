@@ -19,6 +19,7 @@ import { mateFailureWords, usageLimitWords } from "../../zerops/noticeWords";
 import { parseScopedThreadKey } from "@t3tools/client-runtime/environment";
 import {
   matePose,
+  type ChangeStandingLine,
   type MateLife,
   type MatePoseFacts,
   type ZeropsGroupPendingMember,
@@ -1064,6 +1065,7 @@ export type MateRowSecond =
       readonly kind: "change";
       readonly title: string;
       readonly mine: boolean;
+      readonly draft?: true;
       readonly count?: number;
       /** Whose press it waits for, after its title (`standingWord`): "Waiting for Ada K.". */
       readonly says?: string | undefined;
@@ -1218,6 +1220,17 @@ export function changesInReview(count: number): string {
   return `${String(count)} changes open`;
 }
 
+/** The menu and Mates card say the same standing for the Drafts HQ showed. */
+export function mateDraftLine(rows: ReadonlyArray<ChangeStandingLine>): string | undefined {
+  const drafts = rows.filter(
+    (row) => row.draft && row.phraseKey !== "unknown" && row.phraseKey !== "working",
+  );
+  const [first] = drafts;
+  if (first === undefined) return undefined;
+  if (drafts.length === 1) return first.words ?? "Draft ready";
+  return `${String(drafts.length)} drafts${drafts.every((row) => row.tone === "asks") ? " for you" : ""}`;
+}
+
 /**
  * The line of a Mate's open change: its title — after it "· open" where the change is not the
  * viewer's to merge, as the menu's tag says of it — or, where several wait, how many. Never "in
@@ -1226,6 +1239,7 @@ export function changesInReview(count: number): string {
 export function changeLineWords(
   change: Extract<MateRowSecond, { readonly kind: "change" }>,
 ): string {
+  if (change.draft === true) return change.title;
   if ((change.count ?? 1) > 1) return changesInReview(change.count ?? 1);
   if (change.says !== undefined) return `${change.title} · ${change.says}`;
   return change.mine ? change.title : `${change.title} · open`;
@@ -1579,6 +1593,7 @@ export function mateRowSecond(input: {
   readonly waitsOn: string | undefined;
   /** It asks something — a question, an approval, a plan — not only that its change waits. */
   readonly asks?: boolean;
+  readonly draftStanding?: string | undefined;
   /**
    * Its open change: `mine` where it waits on the viewer's review (`mateReviewWaits`); `count`
    * where several of its changes wait.
@@ -1661,7 +1676,8 @@ export function mateRowSecond(input: {
   }
   if (
     view.state === "needs" &&
-    (input.asks === true || (automated === undefined && input.change?.mine !== true))
+    (input.asks === true ||
+      (automated === undefined && input.change?.mine !== true && input.draftStanding === undefined))
   ) {
     return said("ink");
   }
@@ -1675,6 +1691,8 @@ export function mateRowSecond(input: {
   if (view.state === "paused" && view.slot.kind === "paused") {
     return { kind: "paused", until: view.slot.until };
   }
+  if (input.draftStanding !== undefined)
+    return { kind: "change", draft: true, title: input.draftStanding, mine: false };
   if (automated !== undefined)
     return automated.task === null && restLine !== undefined
       ? restLine

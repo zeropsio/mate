@@ -130,10 +130,15 @@ function standingButton(row: StandingRow, words: StandingWords | undefined): Row
     : "View";
 }
 
+/** A Draft can be read even when HQ offers the reader no presses. */
+export function canViewChange(row: StandingRow): boolean {
+  return row.presses.length > 0 || (row.draft && row.phraseKey !== "unknown");
+}
+
 /** The same reading as the strip's list, including rows it has no reason to surface. */
 export function changeStandingLine(
   change: ChangeStandingFacts,
-  reader: StandingReader,
+  reader: StandingReader = unnamedReader,
 ): ChangeStandingLine | undefined {
   const row = standingRow(change);
   if (row === undefined) return undefined;
@@ -160,10 +165,7 @@ export function changeStandingLine(
         : row.phraseKey === "working"
           ? "Draft"
           : (words?.summary ?? (words?.title === change.title ? undefined : words?.title)),
-    button:
-      row.presses.length > 0 || (row.draft && row.phraseKey !== "unknown")
-        ? standingButton(row, words)
-        : undefined,
+    button: canViewChange(row) ? standingButton(row, words) : undefined,
   };
 }
 
@@ -266,25 +268,32 @@ export function mateStandingStrip(
     };
   }
 
-  const drafts = rows.filter((row) => row.kind === "draft").length;
-  const changes = rows.length - drafts;
+  const withPresses = rows.filter((row) => row.draftFor === undefined);
+  const drafts = withPresses.filter((row) => row.kind === "draft").length;
+  const changes = withPresses.length - drafts;
   const counts = [
     drafts > 0 ? `${String(drafts)} ${drafts === 1 ? "draft" : "drafts"}` : "",
     changes > 0 ? `${String(changes)} ${changes === 1 ? "change" : "changes"}` : "",
   ]
     .filter(Boolean)
     .join(" and ");
-  const draftFor = lead.draftFor;
+  const draftAuthors = rows.flatMap((row) => (row.draftFor === undefined ? [] : [row.draftFor]));
+  const relatedDrafts = draftAuthors.length;
+  const authors = [...new Set(draftAuthors)];
+  const draftRecipient =
+    authors.includes("its author") && relatedDrafts > 1
+      ? authors.length === 1
+        ? "their author"
+        : "their authors"
+      : new Intl.ListFormat("en").format(authors);
   const namedAsk = asking.length === 1 && lead.words.namedAsk === true;
   const title = namedAsk
     ? lead.words.title
     : asking.length > 0
       ? `${mateName} has ${counts} for you`
-      : draftFor !== undefined && rows.every((row) => row.draftFor === draftFor)
-        ? `${mateName} has ${counts} for ${draftFor === "its author" ? "their author" : draftFor}`
-        : rows.some((row) => row.draftFor !== undefined)
-          ? `${mateName} has ${counts}`
-          : `${mateName} has ${String(rows.length)} open`;
+      : relatedDrafts > 0
+        ? `${mateName} has ${relatedDrafts === 1 ? "a draft" : `${String(relatedDrafts)} drafts`} for ${draftRecipient}`
+        : `${mateName} has ${String(rows.length)} open`;
   return {
     title,
     detail: "",

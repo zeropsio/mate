@@ -143,6 +143,7 @@ export {
   ASK_TO_MERGE,
   changeLineTone,
   changeStandingLine,
+  canViewChange,
   flowStandingLine,
   changeWaitsOnViewer,
   mateStandingRows,
