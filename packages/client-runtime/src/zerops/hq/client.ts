@@ -45,6 +45,7 @@ import { RASTER_CONTENT_TYPES } from "@t3tools/shared/hqAttachments";
  * @module hq/client
  */
 import {
+  type AcceptChangePin,
   AcceptChangeReceipt,
   AskMateReceipt,
   AskMergeReceipt,
@@ -58,7 +59,6 @@ import {
   type ChangeDiscussionLink,
   type ChangeMetadataQuery,
   type ChangePressRequest,
-  type ChangeRevisionPin,
   type ChangeVersionPin,
   type CloseChangePin,
   CloseChangeReceipt,
@@ -96,6 +96,14 @@ import type {
   HqNavigationTakenTask,
 } from "@t3tools/shared/hqStream";
 import { HqMergersAnswer, type HqMergers, type HqMergersRequest } from "@t3tools/shared/hqMergers";
+import {
+  type HqAutomaticSteps,
+  HqAutomaticStepsAnswer,
+  type HqAutomaticStepsValue,
+  type HqDraftMode,
+  HqDraftModeAnswer,
+  type HqDraftModeValue,
+} from "@t3tools/shared/hqModes";
 import {
   HqOutsideProductionAnswer,
   type HqOutsideProductionRequest,
@@ -299,6 +307,8 @@ export interface HqStructure {
      * people it names. Absent: whoever may push merges.
      */
     readonly mergers?: HqMergers;
+    readonly draftMode?: HqDraftMode;
+    readonly automaticSteps?: HqAutomaticSteps;
     /** Its stages and productions Zerops does not list to the person, to ask read access to. */
     readonly hiddenEnvironments?: ReadonlyArray<HqHiddenEnvironment>;
   }>;
@@ -1136,6 +1146,12 @@ export interface HqApi {
     appId: string,
     people: ReadonlyArray<string> | null,
   ) => Promise<HqMergers | null>;
+  readonly setDraftMode: (appId: string, mode: HqDraftModeValue) => Promise<HqDraftMode>;
+  readonly setAutomaticSteps: (
+    appId: string,
+    value: HqAutomaticStepsValue,
+  ) => Promise<HqAutomaticSteps>;
+  readonly seeDraftModeHint: (appId: string) => Promise<void>;
   /**
    * Says the application's production is deployed outside Mate
    * (`PUT /api/apps/:appId/outside-production`), at `address` or at none given; `null` lifts it.
@@ -1202,8 +1218,13 @@ export interface HqApi {
   readonly commentOnChange: (link: ChangeDiscussionLink, body: string) => Promise<HqChangeComment>;
   readonly acceptRevision: (
     link: ChangeLink,
-    request: ChangePressRequest<ChangeRevisionPin>,
+    request: ChangePressRequest<AcceptChangePin>,
   ) => Promise<AcceptChangeReceipt>;
+  readonly stopAutomaticMerge: (
+    link: ChangeLink,
+    request: ChangePressRequest<ChangeVersionPin>,
+  ) => Promise<void>;
+  readonly resumeDraftRule: (link: ChangeLink, request: ChangePressRequest) => Promise<void>;
   readonly stopPreviewBuild: (
     link: ChangeLink,
     request: ChangePressRequest<StopBuildPin>,
@@ -1927,6 +1948,8 @@ export function makeHqApi(input: {
     link: ChangeLink,
     action:
       | "accept"
+      | "not-now"
+      | "try-again"
       | "stop"
       | "rebuild"
       | "merge"
@@ -1950,6 +1973,20 @@ export function makeHqApi(input: {
       throw uncertain();
     });
   };
+
+  const putAppMode = (
+    appId: string,
+    key: "draft-mode" | "automatic-steps" | "draft-mode/hint",
+    body:
+      | { readonly mode: HqDraftModeValue }
+      | { readonly value: HqAutomaticStepsValue }
+      | { readonly seen: true },
+  ) =>
+    authorized(
+      `/api/apps/${encodeURIComponent(appId)}/${key}`,
+      { method: "PUT", body: JSON.stringify(body) },
+      true,
+    );
 
   /**
    * A write whose answer was lost, decided by what HQ holds now: `holds` reads it back — what the
@@ -2428,6 +2465,10 @@ export function makeHqApi(input: {
       ),
     acceptRevision: (link, request) =>
       changePress(link, "accept", request, decoded(AcceptChangeReceipt, "an Acceptance receipt")),
+    stopAutomaticMerge: (link, request) =>
+      changePress(link, "not-now", request, () => Promise.resolve()),
+    resumeDraftRule: (link, request) =>
+      changePress(link, "try-again", request, () => Promise.resolve()),
     stopPreviewBuild: (link, request) =>
       changePress(link, "stop", request, decoded(StopBuildReceipt, "a Stop receipt")),
     rebuildVersion: (link, request) =>
@@ -2851,6 +2892,25 @@ export function makeHqApi(input: {
       } catch {
         throw uncertain();
       }
+    },
+    setDraftMode: async (appId, mode) => {
+      const response = await putAppMode(appId, "draft-mode", { mode });
+      try {
+        return (await decoded(HqDraftModeAnswer, "how your drafts move")(response)).draftMode;
+      } catch {
+        throw uncertain();
+      }
+    },
+    setAutomaticSteps: async (appId, value) => {
+      const response = await putAppMode(appId, "automatic-steps", { value });
+      try {
+        return (await decoded(HqAutomaticStepsAnswer, "automatic steps")(response)).automaticSteps;
+      } catch {
+        throw uncertain();
+      }
+    },
+    seeDraftModeHint: async (appId) => {
+      await putAppMode(appId, "draft-mode/hint", { seen: true });
     },
     setOutsideProduction: async (appId, outside) => {
       const request: HqOutsideProductionRequest =

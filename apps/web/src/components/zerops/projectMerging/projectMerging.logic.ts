@@ -10,16 +10,62 @@ import {
   type MergersPeople,
   type RepoGovernanceProjection,
 } from "@t3tools/client-runtime/data";
+import type { DraftModeRows } from "@t3tools/client-runtime/zerops/draftModes";
 import { zeropsRoleWords, type ZeropsOrganizationMember } from "@t3tools/client-runtime/zerops";
 import { isTokenMember, mateMemberName } from "@t3tools/client-runtime/zerops/mateAccess";
 import type { HqRepoGovernance, RepoListEntry } from "@t3tools/shared/hqChanges";
 import { HQ_MERGERS_MAX } from "@t3tools/shared/hqMergers";
+import type { HqDraftModeValue } from "@t3tools/shared/hqModes";
 import { roleAtLeast, ZEROPS_ACTIVE_MEMBER_STATUS } from "@t3tools/shared/zeropsRoles";
 
 import { githubName } from "../gitMirror.logic";
 
 /** What the section is called, above its card and as its choice's name. */
 export const MERGING_TITLE = "Who can merge and release";
+export const DRAFT_MODE_HASH = "draft-mode";
+
+export const DRAFT_MODE_WORDS = {
+  "step-by-step": {
+    title: "Step by step",
+    description: "You accept each draft. You or a colleague can then merge the change.",
+  },
+  "accept-and-merge": {
+    title: "Accept and merge",
+    description: "You accept each draft. Mate merges the change when it is ready.",
+  },
+  "changes-by-themselves": {
+    title: "Changes by themselves",
+    description: "Finished drafts go on the Preview and become changes. You merge them yourself.",
+  },
+  "straight-to-main": {
+    title: "Straight to main",
+    description: "Finished drafts go on the Preview and merge by themselves when ready.",
+  },
+} satisfies Record<HqDraftModeValue, { readonly title: string; readonly description: string }>;
+
+const listMergers = new Intl.ListFormat("en", { type: "disjunction" });
+
+export function draftModeReason(
+  reason: DraftModeRows["rows"][number]["reasonKey"],
+  mergers: MergersPeople,
+  nameOf: (id: string) => string | undefined,
+  setBy: string | undefined,
+) {
+  switch (reason) {
+    case "not-merger": {
+      const names = mergers?.map(nameOf);
+      return names !== undefined && names.length > 0 && names.every((name) => name !== undefined)
+        ? `${listMergers.format(names)} ${names.length === 1 ? "merges" : "merge"} here.`
+        : "Only this project's mergers can choose this mode.";
+    }
+    case "automatic-off":
+      return setBy === undefined
+        ? "Automatic steps are off for this project."
+        : `${setBy} turned automatic steps off for this project.`;
+    case undefined:
+      return undefined;
+  }
+}
 
 /**
  * A connected repository whose `main`, on GitHub, takes a push or a merge nobody merged in Mate: a

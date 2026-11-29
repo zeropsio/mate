@@ -139,6 +139,10 @@
       "types": "./src/hqMergers.ts",
       "import": "./src/hqMergers.ts"
     },
+    "./hqModes": {
+      "types": "./src/hqModes.ts",
+      "import": "./src/hqModes.ts"
+    },
     "./hqOutsideProduction": {
       "types": "./src/hqOutsideProduction.ts",
       "import": "./src/hqOutsideProduction.ts"

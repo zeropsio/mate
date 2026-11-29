@@ -280,6 +280,8 @@ function structureOf(
         ...(app.births === undefined ? {} : { births: app.births }),
         ...(app.intake === undefined ? {} : { intake: app.intake }),
         ...(app.mergers == null ? {} : { mergers: app.mergers }),
+        ...(app.draftMode === undefined ? {} : { draftMode: app.draftMode }),
+        ...(app.automaticSteps === undefined ? {} : { automaticSteps: app.automaticSteps }),
         ...(app.hiddenEnvironments === undefined
           ? {}
           : { hiddenEnvironments: app.hiddenEnvironments }),

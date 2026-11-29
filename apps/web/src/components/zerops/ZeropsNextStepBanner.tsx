@@ -1,5 +1,8 @@
+import { useAtomValue } from "@effect/atom-react";
+import { shownHqNavigationAtom } from "@t3tools/client-runtime/data";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import {
+  changeReviewReceipt,
   mateStandingStrip,
   type MateStandingLine,
   type MateStandingStrip,
@@ -125,6 +128,36 @@ function StandingPressButton({
   );
 }
 
+function NotNowButton({
+  send,
+}: {
+  readonly send: ((retryOf: string | undefined) => Promise<string | undefined>) | undefined;
+}) {
+  const inFlight = useRef(false);
+  const [busy, setBusy] = useState(false);
+  const [retryOf, setRetryOf] = useState<string>();
+  return (
+    <Button
+      disabled={busy || send === undefined}
+      onClick={() => {
+        if (send === undefined || inFlight.current) return;
+        inFlight.current = true;
+        setBusy(true);
+        void send(retryOf)
+          .then(setRetryOf)
+          .finally(() => {
+            inFlight.current = false;
+            setBusy(false);
+          });
+      }}
+      size="xs"
+      variant="secondary"
+    >
+      Not now
+    </Button>
+  );
+}
+
 export function ZeropsNextStepStrip({
   strip,
   tint,
@@ -133,6 +166,7 @@ export function ZeropsNextStepStrip({
   onReviewAll,
   onStop,
   onAskMate,
+  onNotNow,
   onDismiss,
 }: {
   readonly strip: MateStandingStrip;
@@ -142,6 +176,9 @@ export function ZeropsNextStepStrip({
   readonly onReviewAll?: (rows: ReadonlyArray<MateStandingLine>, from: HTMLElement) => void;
   readonly onStop?: ((row: MateStandingLine) => Promise<void>) | undefined;
   readonly onAskMate?: AskMate | undefined;
+  readonly onNotNow?:
+    | ((row: MateStandingLine, retryOf: string | undefined) => Promise<string | undefined>)
+    | undefined;
   readonly onDismiss?: () => void;
 }) {
   const asking = strip.asking.length > 0;
@@ -208,6 +245,15 @@ export function ZeropsNextStepStrip({
           key={strip.lead.stop?.buildId}
           label="Stop"
           send={onStop === undefined ? undefined : () => onStop(strip.lead)}
+        />
+      ) : strip.button === "Not now" ? (
+        <NotNowButton
+          key={JSON.stringify([
+            strip.lead.repository,
+            strip.lead.number,
+            strip.lead.waitingVersion,
+          ])}
+          send={onNotNow === undefined ? undefined : (retryOf) => onNotNow(strip.lead, retryOf)}
         />
       ) : strip.button === undefined ? (
         <span />
@@ -288,6 +334,7 @@ export function useZeropsNextStepStrip(
   const { groupId, orgId, rows } = useZeropsMateStanding(mate);
   const openReview = useOpenReview();
   const operations = useAccountOperationsOptional();
+  const hqLive = useAtomValue(shownHqNavigationAtom, (read) => read.link.kind === "live");
   const [, redraw] = useReducer((count: number) => count + 1, 0);
   const boxesInView = useAskCardsOnScreen(
     groupId === undefined
@@ -355,6 +402,7 @@ export function useZeropsNextStepStrip(
   };
   return (
     <ZeropsNextStepStrip
+      key={threadKey}
       onDismiss={() => {
         dismissComposerReview(threadKey, key);
         redraw();
@@ -365,7 +413,7 @@ export function useZeropsNextStepStrip(
         if (first !== undefined) openReview(target(first), { from, queue: queue.map(target) });
       }}
       onStop={
-        operations === null || orgId === null
+        operations === null || orgId === null || !hqLive
           ? undefined
           : async (row) => {
               if (row.stop === undefined) return;
@@ -385,6 +433,41 @@ export function useZeropsNextStepStrip(
                 { kind: "ask-mate", link: link(row), expectedVersion: row.askMate.expectedVersion },
                 `Could not ask ${mate.name}`,
               );
+            }
+      }
+      onNotNow={
+        operations === null || orgId === null || !hqLive
+          ? undefined
+          : async (row, retryOf) => {
+              if (row.waitingVersion === undefined) return undefined;
+              try {
+                const { requestId, progress } =
+                  retryOf === undefined
+                    ? await operations.submit({
+                        kind: "stop-automatic-merge",
+                        orgId,
+                        link: link(row),
+                        expectedVersion: row.waitingVersion,
+                      })
+                    : await operations.askAgain(retryOf).then(() => ({
+                        requestId: retryOf,
+                        progress: operations.readProgress(retryOf),
+                      }));
+                const receipt = changeReviewReceipt(progress);
+                if (receipt.kind === "read" || receipt.kind === "pending") return undefined;
+                toastManager.add({
+                  type: "error",
+                  title: "Could not stop the automatic merge",
+                  description:
+                    receipt.kind === "moved"
+                      ? "The version changed. Review the change again."
+                      : (receipt.reason ?? "HQ did not confirm the request."),
+                });
+                return receipt.kind === "retry" ? requestId : undefined;
+              } catch {
+                toastManager.add({ type: "error", title: "HQ did not confirm the request" });
+                return retryOf;
+              }
             }
       }
       shape={mate.shape}

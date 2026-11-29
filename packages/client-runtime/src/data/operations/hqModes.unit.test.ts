@@ -1,0 +1,136 @@
+import { expect, it } from "@effect/vitest";
+import * as Effect from "effect/Effect";
+import { AtomRegistry } from "effect/reactivity";
+import { draftModeLiterals } from "../../zerops/__fixtures__/draftModes.ts";
+import { draftModeRows } from "../../zerops/draftModes.ts";
+import { makeHqApi } from "../../zerops/hq/client.ts";
+import { makeAccountStore } from "../store.ts";
+import { makeOperations } from "./coordinator.ts";
+import { makeHqExecutor } from "./executors/hq.ts";
+import { draftModeHintWrite, draftModeWrite } from "./hqModes.ts";
+
+const target = { orgId: "org", appId: "shop" };
+
+function modesSetup(respond: () => Response) {
+  const store = makeAccountStore(AtomRegistry.make());
+  const writes: Array<{ path: string; method: string | undefined; body: unknown }> = [];
+  const expiresAt = "2026-11-29T10:00:00Z";
+  const api = makeHqApi({
+    orgId: target.orgId,
+    address: "https://hq.example",
+    now: () => Date.parse("2026-11-28T10:00:00Z"),
+    accessToken: async () => ({ token: "person-token", expiresAt }),
+    openSocket: () => {
+      throw new Error("This write requires no socket");
+    },
+    fetch: async (url, init) => {
+      const path = new URL(url).pathname;
+      if (path === "/api/door") return Response.json({ session: "session", expiresAt });
+      const body: unknown = typeof init?.body === "string" ? JSON.parse(init.body) : null;
+      writes.push({ path, method: init?.method, body });
+      return respond();
+    },
+  });
+  let next = 0;
+  const operations = makeOperations({
+    store,
+    makeId: () => `write-${++next}`,
+    executors: { hq: makeHqExecutor({ apiOf: () => api, store }) },
+  });
+  return { operations, writes, store };
+}
+
+// witness: packages/client-runtime/src/data/operations/hqModes.ts | || answer === "cancel" || (row.lowering && answer !== "confirm") → || (row.lowering && answer === undefined)
+it.effect(
+  "OP+53: Cancelling a lower mode sends nothing and confirming sends its value; breaks: a cancelled press stops waiting merges",
+  () =>
+    Effect.gen(function* () {
+      const { draftMode } = draftModeLiterals.all;
+      const { operations, writes, store } = modesSetup(() => Response.json({ draftMode }));
+      const { draftMode: held, automaticSteps } = draftModeLiterals.waiting;
+      const row = draftModeRows(held, automaticSteps)?.rows.find(
+        ({ mode }) => mode === "step-by-step",
+      );
+      if (row === undefined) throw new Error("The lowering choice is missing");
+      const cancelled = draftModeWrite(target, row, "cancel");
+      if (cancelled !== undefined) yield* operations.submit(cancelled);
+      expect(writes).toEqual([]);
+      const confirmed = draftModeWrite(target, row, "confirm");
+      expect(confirmed).toBeDefined();
+      if (confirmed === undefined) return;
+      const id = yield* operations.submit(confirmed);
+      expect(writes).toEqual([
+        { path: "/api/apps/shop/draft-mode", method: "PUT", body: { mode: "step-by-step" } },
+      ]);
+      expect(store.state().operations.get(id)?.receipt?.acceptance).toEqual({
+        kind: "accepted",
+        result: { draftMode },
+      });
+    }),
+);
+
+// witness: packages/client-runtime/src/zerops/hq/client.ts | putAppMode(appId, "automatic-steps", { value }) → putAppMode(appId, "automatic-steps", { value: "allowed" })
+it.effect(
+  "OP+54: The switch PUT repeats only its value after a lost answer and returns HQ's answer; breaks: retry turns automatic steps back on",
+  () =>
+    Effect.gen(function* () {
+      const { automaticSteps } = draftModeLiterals.off;
+      let lost = true;
+      const { operations, writes, store } = modesSetup(() => {
+        if (lost) {
+          lost = false;
+          throw new Error("The response was lost");
+        }
+        return Response.json({ automaticSteps });
+      });
+      const id = yield* operations.submit({ kind: "set-automatic-steps", ...target, value: "off" });
+      expect(writes).toHaveLength(1);
+      yield* operations.retry(id);
+      const put = { path: "/api/apps/shop/automatic-steps", method: "PUT", body: { value: "off" } };
+      expect(writes).toEqual([put, put]);
+      expect(store.state().operations.get(id)?.receipt?.acceptance).toEqual({
+        kind: "accepted",
+        result: { automaticSteps },
+      });
+    }),
+);
+
+// witness: packages/client-runtime/src/data/operations/hqModes.ts | requestId: `draft-mode-hint/${encodeURIComponent(target.orgId)}/${encodeURIComponent(target.appId)}`, → requestId: undefined,
+it.effect(
+  "OP+55: Showing the same hint while navigation still says it is unseen sends a single value PUT; breaks: rendering a ready draft repeats the write",
+  () =>
+    Effect.gen(function* () {
+      const { operations, writes } = modesSetup(() => new Response(null, { status: 204 }));
+      for (const shown of [false, true, true]) {
+        const write = draftModeHintWrite(target, shown);
+        if (write !== undefined) yield* operations.submit(write.intent, write.requestId);
+      }
+      expect(writes).toEqual([
+        { path: "/api/apps/shop/draft-mode/hint", method: "PUT", body: { seen: true } },
+      ]);
+    }),
+);
+
+// witness: packages/client-runtime/src/data/operations/executors/hq.ts | catch: (failure) => faultOf(failure, true), → catch: (failure) => faultOf(failure),
+it.effect(
+  "OP+56: A mode refusal retains HQ's reason and retry sends nothing; breaks: the rejected choice can be sent again without a new press",
+  () =>
+    Effect.gen(function* () {
+      const { operations, writes, store } = modesSetup(() =>
+        Response.json({ code: "forbidden", reason: "mode_not_allowed" }, { status: 403 }),
+      );
+      const id = yield* operations.submit({
+        kind: "set-draft-mode",
+        ...target,
+        mode: "straight-to-main",
+      });
+      expect(store.state().operations.get(id)?.receipt?.acceptance).toMatchObject({
+        kind: "refused",
+        code: "mode_not_allowed",
+      });
+      yield* operations.retry(id);
+      expect(writes).toEqual([
+        { path: "/api/apps/shop/draft-mode", method: "PUT", body: { mode: "straight-to-main" } },
+      ]);
+    }),
+);

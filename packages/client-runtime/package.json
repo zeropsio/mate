@@ -547,6 +547,14 @@
       "types": "./src/zerops/standingTable.ts",
       "default": "./src/zerops/standingTable.ts"
     },
+    "./zerops/draftModes": {
+      "types": "./src/zerops/draftModes.ts",
+      "default": "./src/zerops/draftModes.ts"
+    },
+    "./zerops/__fixtures__/draftModes": {
+      "types": "./src/zerops/__fixtures__/draftModes.ts",
+      "default": "./src/zerops/__fixtures__/draftModes.ts"
+    },
     "./zerops/standingLiterals": {
       "types": "./src/zerops/standingLiterals.ts",
       "default": "./src/zerops/standingLiterals.ts"

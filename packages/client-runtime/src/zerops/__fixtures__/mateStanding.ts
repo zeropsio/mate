@@ -127,6 +127,10 @@ export const composerStandingStates: Readonly<Record<string, Scenario>> = {
   "S-ready": one("Draft ready", draft),
   "S-after-failure": one("Draft revised after failure", colours(hq.readyAfterFailure)),
   "S-accepting": one("Putting the draft on the Preview", accepting),
+  "S-accepting-merge": one(
+    "Putting the draft on the Preview, then merging",
+    colours(hq.acceptingThenMerges, { revision, previewBuild: build }),
+  ),
   "S-waiting-offline": one("Waiting for its Mate", { ...accepting, ...hq.acceptingOffline }),
   "S-waiting-stage": one("Waiting for a stage", { ...accepting, ...hq.acceptingStage }),
   "S-unavailable": one("A stage did not answer", { ...accepting, ...hq.acceptingUnavailable }),
@@ -150,6 +154,10 @@ export const composerStandingStates: Readonly<Record<string, Scenario>> = {
       },
     ],
   },
+  "S-rule-stopped": one(
+    "Automatic accept stopped",
+    colours(hq.ruleStopped, { previewBuild: failedBuild }),
+  ),
   "S-not-your-mate": {
     ...one("Draft after a hand-over", colours(hq.blockedNotYourMate)),
     ownerUserId: "sam",
@@ -216,6 +224,20 @@ export const composerStandingStates: Readonly<Record<string, Scenario>> = {
     "sam",
   ),
   "S-merging": one("Merging", colours(hq.mergingClaimed)),
+  "S-merge-waits": one(
+    "Merges when ready",
+    colours(hq.mergeWaitsChecks, {
+      acceptedVersion: version,
+      pullRequest: { ...github, checks: "pending" },
+    }),
+  ),
+  "S-not-merged": one(
+    "Automatic merge ended",
+    colours(hq.notMergedCheck, {
+      acceptedVersion: version,
+      pullRequest: { ...github, checks: "failing" },
+    }),
+  ),
   "S-many-drafts": {
     label: "Two drafts",
     changes: [draft, navigationStandingLiteral(2, "Layout", hq.ready)],

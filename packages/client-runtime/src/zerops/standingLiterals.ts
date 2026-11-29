@@ -53,6 +53,11 @@ export const cutoverPreviewBuild = {
 export const standingLiterals = {
   working: draft({ kind: "working" }, ["drop"], false),
   acceptingBuilding: draft({ kind: "accepting", reason: "building" }, stopAndDrop, false),
+  acceptingThenMerges: draft(
+    { kind: "accepting", reason: "building", note: "then merges" },
+    stopAndDrop,
+    false,
+  ),
   acceptingOffline: draft(
     { kind: "accepting", reason: "waiting", wait: "offline" },
     stopAndDrop,
@@ -70,6 +75,7 @@ export const standingLiterals = {
   ),
   failed: draft({ kind: "failed" }, acceptAndDrop, true),
   ruleStopped: draft({ kind: "rule-stopped" }, acceptAndDrop, true),
+  ruleStoppedWithResume: draft({ kind: "rule-stopped" }, ["accept", "try-again", "drop"], true),
   blockedNotYourMate: draft(
     { kind: "blocked", reason: "not your Mate" },
     ["drop", "hand-author"],
@@ -79,6 +85,8 @@ export const standingLiterals = {
   blockedBaseDropped: draft({ kind: "blocked", reason: "base dropped" }, ["drop"], true),
   blockedHoldsOtherWork: draft({ kind: "blocked", reason: "holds other work" }, ["drop"], true),
   ready: draft({ kind: "ready" }, acceptAndDrop, true),
+  readyAcceptFirst: draft({ kind: "ready" }, ["accept", "accept-merge", "drop"], true),
+  readyMergeFirst: draft({ kind: "ready" }, ["accept-merge", "accept", "drop"], true),
   readyFirstVersion: draft({ kind: "ready", note: "first version" }, acceptAndDrop, true),
   readyBuiltWhileWorking: draft(
     { kind: "ready", note: "built while working" },
@@ -90,6 +98,7 @@ export const standingLiterals = {
   readyCouldNotBuild: draft({ kind: "ready", note: "could not build" }, acceptAndDrop, true),
 
   mergedInMate: change({ kind: "merged", reason: "in Mate" }, review, false),
+  mergedByRule: change({ kind: "merged", reason: "in Mate", note: "by rule" }, review, false),
   mergedOnGitHub: change({ kind: "merged", reason: "on GitHub" }, review, false),
   mergedAsPartOf: change({ kind: "merged", reason: "as part of" }, review, false),
   droppedInMate: change({ kind: "dropped", reason: "in Mate" }, review, false),
@@ -111,20 +120,31 @@ export const standingLiterals = {
   baseFirst: change({ kind: "base-first" }, reviewAndDrop, false),
   githubWaitChecks: change({ kind: "github-wait", reason: "checks" }, reviewAndDrop, false),
   githubWaitReview: change({ kind: "github-wait", reason: "review" }, reviewAndDrop, false),
-  mergeWaitsChecks: change({ kind: "merge-waits", reason: "checks" }, reviewAndDrop, false),
+  mergeWaitsChecks: change(
+    { kind: "merge-waits", reason: "checks" },
+    ["review", "not-now", "drop"],
+    false,
+  ),
+  mergeWaitsChecksReader: change({ kind: "merge-waits", reason: "checks" }, review, false),
   mergeWaitsReview: change({ kind: "merge-waits", reason: "review" }, reviewAndDrop, false),
   mergeWaitsBase: change({ kind: "merge-waits", reason: "base" }, reviewAndDrop, false),
-  notMergedAuthor: change({ kind: "not-merged", reason: "github_refused" }, reviewAndDrop, true),
+  notMergedAuthor: change({ kind: "not-merged", reason: "refused" }, reviewAndDrop, true),
   notMergedRefusedMerger: change(
-    { kind: "not-merged", reason: "github_refused" },
+    { kind: "not-merged", reason: "refused" },
     reviewMergeAndDrop,
     true,
   ),
   notMergedOtherMerger: change(
-    { kind: "not-merged", reason: "github_refused" },
+    { kind: "not-merged", reason: "refused" },
     reviewMergeAndDrop,
     false,
   ),
+  notMergedConflict: change({ kind: "not-merged", reason: "conflict" }, reviewAndDrop, true),
+  notMergedCheck: change({ kind: "not-merged", reason: "check failed" }, reviewAndDrop, true),
+  notMergedNoRight: change({ kind: "not-merged", reason: "no right" }, reviewAndDrop, true),
+  notMergedTurnedOff: change({ kind: "not-merged", reason: "turned off" }, reviewAndDrop, true),
+  notMergedNotNow: change({ kind: "not-merged", reason: "not now" }, reviewMergeAndDrop, true),
+  notMergedUnknown: change({ kind: "not-merged", reason: "future answer" }, reviewAndDrop, true),
   newerWorkAuthor: {
     standing: { draft: { kind: "ready" }, change: { kind: "newer-work" } },
     may: acceptAndDrop,

@@ -69,7 +69,22 @@ const ask = { asked: { userId: "user-9", at: AT } };
 const takeBack = { asked: null };
 
 export const CHANGE_PRESSES = {
-  accept: { method: "POST", path: "accept", pin: DRAFT_PIN, status: 202, body: acceptance },
+  accept: {
+    method: "POST",
+    path: "accept",
+    pin: { ...DRAFT_PIN, wish: "change" },
+    status: 202,
+    body: acceptance,
+  },
+  acceptAndMerge: {
+    method: "POST",
+    path: "accept",
+    pin: { ...DRAFT_PIN, wish: "merge" },
+    status: 202,
+    body: acceptance,
+  },
+  notNow: { method: "POST", path: "not-now", pin: VERSION_PIN, status: 204, body: undefined },
+  tryAgain: { method: "POST", path: "try-again", pin: {}, status: 204, body: undefined },
   stop: {
     method: "POST",
     path: "stop",

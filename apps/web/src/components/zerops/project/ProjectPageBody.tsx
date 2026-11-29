@@ -6,7 +6,7 @@
  * card does, so a place, a Mate and a change say the same on both; nothing on it is said twice.
  * Production's state is its Places card's; *Review release* is its `NextRelease`'s.
  */
-import { useRouterState } from "@tanstack/react-router";
+import { useNavigate, useRouterState } from "@tanstack/react-router";
 import { ZeropsMateVerb } from "../ZeropsMateCard";
 import { FileIcon, GlobeIcon } from "lucide-react";
 import { Fragment, useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
@@ -97,7 +97,7 @@ import {
   OutsideProductionForm,
   type OutsideControl,
 } from "./OutsideProduction";
-import { MERGING_TITLE } from "../projectMerging/projectMerging.logic";
+import { DRAFT_MODE_HASH, MERGING_TITLE } from "../projectMerging/projectMerging.logic";
 import { spendProjectIds } from "../projects/projectSpend.logic";
 import { ProjectCreditLine } from "../projects/ProjectCreditLine";
 import { RealName } from "~/components/ui/real-name";
@@ -219,7 +219,10 @@ export function ProjectPageBody<T>({
   const placeFacts = props.cardPlaces?.(entry);
   const lines = linesProductionFirst(placeLines({ flow, ...placeFacts, nowMs }));
   const trail = usePageTrail({ project: { groupId: group.groupId, name: group.name } });
-  const [open, setOpen] = useOpenDetails();
+  const hash = useRouterState({ select: (state) => state.location.hash });
+  const [open, setOpen] = useState(() => ({ access: hash.startsWith("access-"), merging: false }));
+  const modeLinked = hash === DRAFT_MODE_HASH;
+  const navigate = useNavigate();
   const waitGroups = projectWaitGroups(flow, props.cardWaits?.(entry) ?? []);
   const openChange = useOpenChange();
   return (
@@ -305,11 +308,13 @@ export function ProjectPageBody<T>({
         {setup.access}
       </SetupDialog>
       <SetupDialog
+        focusAt={modeLinked ? DRAFT_MODE_HASH : undefined}
         label={MERGING_TITLE}
         onClose={() => {
           setOpen((now) => ({ ...now, merging: false }));
+          if (modeLinked) void navigate({ hash: "", replace: true, hashScrollIntoView: false });
         }}
-        open={open.merging}
+        open={open.merging || modeLinked}
       >
         {setup.merging}
       </SetupDialog>
@@ -319,18 +324,6 @@ export function ProjectPageBody<T>({
 
 /** The Board section's heading, which names the section. */
 const BOARD_HEADING = "project-board";
-
-/**
- * Which of the side rows' dialogs stand open. A place's page links to its column of who has
- * access (`#access-<projectId>`): that opens it.
- */
-function useOpenDetails() {
-  const hash = useRouterState({ select: (state) => state.location.hash });
-  return useState(() => ({
-    access: hash.startsWith("access-"),
-    merging: false,
-  }));
-}
 
 const changeKey = lineChangeKey;
 
@@ -1362,6 +1355,7 @@ function useMarksItsChange(root: RefObject<HTMLElement | null>) {
  */
 function SetupDialog({
   label,
+  focusAt,
   open,
   onClose,
   wide = false,
@@ -1369,6 +1363,7 @@ function SetupDialog({
   children,
 }: {
   readonly label: string;
+  readonly focusAt?: string | undefined;
   readonly open: boolean;
   readonly onClose: () => void;
   readonly wide?: boolean;
@@ -1385,7 +1380,14 @@ function SetupDialog({
       }}
       open={open}
     >
-      <DialogPopup className={wide ? "max-w-3xl" : "max-w-lg"} initialFocus={body}>
+      <DialogPopup
+        className={wide ? "max-w-3xl" : "max-w-lg"}
+        initialFocus={
+          focusAt === undefined
+            ? body
+            : () => body.current?.querySelector<HTMLElement>(`#${focusAt}`) ?? body.current
+        }
+      >
         <DialogHeader>
           <DialogTitle>{label}</DialogTitle>
         </DialogHeader>

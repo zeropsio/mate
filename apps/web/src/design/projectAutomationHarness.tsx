@@ -52,7 +52,7 @@ import {
 
 import type { TaskSession } from "~/zerops/taskSession.logic";
 import type { BoardFace } from "~/zerops/useBoardTasks";
-import { MergingHarness } from "./projectMergingFixtures";
+import { isModeState, MergingHarness } from "./projectMergingFixtures";
 import "../index.css";
 import { Card } from "~/components/ui/card";
 import { PAGE_GROUP } from "~/components/zerops/project/pageLayout";
@@ -1627,7 +1627,8 @@ function Harness() {
 
 const host = document.getElementById("design");
 if (host) {
+  const merging = STATE !== null && isModeState(STATE) ? STATE : MERGING;
   createRoot(host).render(
-    <StrictMode>{MERGING === null ? <Harness /> : <MergingHarness show={MERGING} />}</StrictMode>,
+    <StrictMode>{merging === null ? <Harness /> : <MergingHarness show={merging} />}</StrictMode>,
   );
 }

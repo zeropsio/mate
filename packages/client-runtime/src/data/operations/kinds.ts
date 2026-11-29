@@ -37,6 +37,7 @@ import {
 } from "./hqGithubRemote.ts";
 import { setRepoCap } from "./hqRepoStorage.ts";
 import { setMergers } from "./hqMergers.ts";
+import { HQ_MODE_WRITE_KINDS } from "./hqModes.ts";
 import { setOutsideProduction } from "./hqOutsideProduction.ts";
 import { FLOW_WRITE_KINDS } from "./flowWrites.ts";
 import type { RegisteredOperationKind } from "./kind.ts";
@@ -97,6 +98,7 @@ export const OPERATION_KINDS = defineOperationKinds([
   deleteRepository,
   setRepoCap,
   setMergers,
+  ...HQ_MODE_WRITE_KINDS,
   setOutsideProduction,
   vaultWrite,
   serviceRestart,

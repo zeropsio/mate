@@ -12,6 +12,9 @@
  */
 import type { MergersPeople } from "@t3tools/client-runtime/data";
 import type { ZeropsOrganizationMember } from "@t3tools/client-runtime/zerops";
+import { draftModeLiterals } from "@t3tools/client-runtime/zerops/__fixtures__/draftModes";
+import { draftModeRows } from "@t3tools/client-runtime/zerops/draftModes";
+import type { HqApplicationModes, HqDraftModeValue } from "@t3tools/shared/hqModes";
 import { useState, type ReactNode } from "react";
 
 import {
@@ -19,6 +22,7 @@ import {
   ProjectMergingView,
   type MergingPeopleView,
 } from "~/components/zerops/projectMerging/ProjectMerging";
+import { ProjectDraftModes } from "~/components/zerops/projectMerging/ProjectDraftModes";
 import {
   MERGING_TITLE,
   mergingDraft,
@@ -53,6 +57,11 @@ const MEMBERS = [
 ];
 
 const TWO_NAMED: MergersPeople = ["u-ada", "u-sam"];
+const MODE_NAMES: Readonly<Record<string, string>> = {
+  "u-ada": "Ada K.",
+  "u-sam": "Sam R.",
+  owner: "The Owner",
+};
 
 /** A repository on GitHub through the organization's app, as GitHub's rules on its main stand. */
 const onGithub = (governance: "no_ruleset" | "permission_not_approved") =>
@@ -88,6 +97,8 @@ interface MergingState {
   readonly unseen?: boolean;
   /** The project's repositories whose main is open on GitHub. */
   readonly open?: ReadonlyArray<OpenMain>;
+  readonly modes?: HqApplicationModes;
+  readonly confirmMode?: HqDraftModeValue;
 }
 
 export const MERGING_STATES = {
@@ -160,6 +171,44 @@ export const MERGING_STATES = {
   },
 } satisfies Readonly<Record<string, MergingState>>;
 
+const MODE_STATES = {
+  "G-modes": {
+    title: "Draft modes",
+    current: null,
+    editable: true,
+    modes: draftModeLiterals.all,
+  },
+  "G-modes-limited": {
+    title: "Draft modes, merge rights limited",
+    current: TWO_NAMED,
+    editable: false,
+    modes: draftModeLiterals.limited,
+  },
+  "G-modes-off": {
+    title: "Draft modes, automatic steps off",
+    current: null,
+    editable: false,
+    modes: draftModeLiterals.off,
+  },
+  "G-lower": {
+    title: "Lower a mode while merges wait",
+    current: null,
+    editable: true,
+    modes: draftModeLiterals.waiting,
+    confirmMode: "step-by-step",
+  },
+  "G-switch": {
+    title: "Automatic steps",
+    current: null,
+    editable: true,
+    modes: draftModeLiterals.off,
+  },
+} satisfies Readonly<Record<string, MergingState>>;
+
+type ModeStateName = keyof typeof MODE_STATES;
+export const isModeState = (name: string): name is ModeStateName =>
+  Object.hasOwn(MODE_STATES, name);
+
 export type MergingStateName = keyof typeof MERGING_STATES;
 
 export const isMergingState = (name: string): name is MergingStateName =>
@@ -180,6 +229,7 @@ function Section({ children }: { readonly children: ReactNode }) {
 /** The section's body in one state; where it can be edited, the draft is live. */
 export function MergingBody({ state }: { readonly state: MergingState }) {
   const [draft, setDraft] = useState(state.draft ?? mergingDraft(state.current));
+  const modes = draftModeRows(state.modes?.draftMode, state.modes?.automaticSteps);
   const choices: MergingPeopleView =
     state.reading === true
       ? { kind: "reading" }
@@ -199,7 +249,17 @@ export function MergingBody({ state }: { readonly state: MergingState }) {
       onSave={nothing}
       open={state.open}
       press={state.press ?? { kind: "idle" }}
-    />
+    >
+      {modes === undefined ? null : (
+        <ProjectDraftModes
+          controls={{ away: false, blocked: false, choose: nothing, setAutomatic: nothing }}
+          initialConfirmation={state.confirmMode}
+          mergers={state.current}
+          modes={modes}
+          nameOf={(id) => MODE_NAMES[id]}
+        />
+      )}
+    </ProjectMergingView>
   );
 }
 
@@ -214,7 +274,11 @@ export function MergingRow({
   return (
     <ProjectMergingRow
       builders={state.current === null ? 16 : undefined}
-      merging={{ people: state.current, editable: state.editable }}
+      merging={{
+        people: state.current,
+        editable: state.editable,
+        modes: { rows: draftModeRows(state.modes?.draftMode, state.modes?.automaticSteps) },
+      }}
       onManage={onManage}
       open={state.open}
     />
@@ -222,10 +286,15 @@ export function MergingRow({
 }
 
 /** One state: its row at the side column's width beside its section at the main column's. */
-function MergingStatePanel({ name }: { readonly name: MergingStateName }) {
-  const state: MergingState = MERGING_STATES[name];
+function MergingStatePanel({ name }: { readonly name: MergingStateName | ModeStateName }) {
+  const modes = isModeState(name);
+  const state: MergingState = modes ? MODE_STATES[name] : MERGING_STATES[name];
   return (
-    <section className="grid content-start gap-3" data-merging-state={name}>
+    <section
+      className="grid content-start gap-3"
+      data-merging-state={name}
+      data-kit-state={modes ? `project-automation/${name}` : undefined}
+    >
       <h2 className="text-caption font-medium tracking-wide text-muted-foreground uppercase">
         {state.title}
       </h2>
@@ -243,9 +312,10 @@ function MergingStatePanel({ name }: { readonly name: MergingStateName }) {
 
 /** `?merging=all`, or one state by its name. */
 export function MergingHarness({ show }: { readonly show: string }) {
-  const names = isMergingState(show)
-    ? [show]
-    : (Object.keys(MERGING_STATES) as ReadonlyArray<MergingStateName>);
+  const names =
+    isMergingState(show) || isModeState(show)
+      ? [show]
+      : (Object.keys(MERGING_STATES) as ReadonlyArray<MergingStateName>);
   return (
     <div className="grid content-start gap-10 bg-background p-8 text-foreground">
       {names.map((name) => (

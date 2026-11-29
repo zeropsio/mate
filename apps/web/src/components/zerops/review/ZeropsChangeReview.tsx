@@ -1,5 +1,9 @@
 import { useAtomValue } from "@effect/atom-react";
-import { shownHqNavigationAtom, type HqAppDetailRead } from "@t3tools/client-runtime/data";
+import {
+  draftModeHintWrite,
+  shownHqNavigationAtom,
+  type HqAppDetailRead,
+} from "@t3tools/client-runtime/data";
 import {
   changeReadoutOfRecord,
   changeRemarks,
@@ -36,19 +40,22 @@ import {
   type ZeropsUserId,
   type ZeropsVersionRun,
 } from "@t3tools/contracts";
+import { notMergedReasonWords } from "@t3tools/client-runtime/zerops/standingTable";
 import { isManagedDataService } from "@t3tools/client-runtime/zerops/topology";
 import { repoUrl, type HqChange, type ChangeMetadataResponse } from "@t3tools/shared/hqChanges";
-import { useParams, useRouter } from "@tanstack/react-router";
+import { Link, useParams, useRouter } from "@tanstack/react-router";
 import { useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from "react";
 
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "~/components/ui/alert";
 import { Button, InlineButton } from "~/components/ui/button";
+import { Text } from "~/components/ui/text";
 import { toastManager } from "~/lib/toasts";
 import { randomUUID } from "~/lib/utils";
 import { useThreadShells } from "~/state/entities";
 import { buildThreadRouteParams, resolveThreadRouteRef } from "~/threadRoutes";
 import { useOfficialHq } from "~/zerops/accountHq";
 import { useAccountDataOptional, useProjectServices } from "~/zerops/accountData";
+import { useAccountOperationsOptional } from "~/zerops/accountOperations";
 import { pullRequestName } from "~/zerops/automatedMate.logic";
 import { useChangeReviewPress } from "~/zerops/changeActs";
 import { changeSeenKey, markChangeSeen } from "~/zerops/changeSeen";
@@ -83,6 +90,7 @@ import {
 } from "../gitBrowser/GitBrowserLink";
 import { RunVersionDialog, versionRunLabel } from "../RunVersionDialog";
 import { taskOfChange } from "../projectAutomation/changeTask.logic";
+import { DRAFT_MODE_HASH } from "../projectMerging/projectMerging.logic";
 import { useChangeReviewRead, useMatePreviews, useReviewFiles } from "./reviewReads";
 import { ReviewDescription } from "./ReviewDescription";
 import { ReviewConversation } from "./ReviewConversation";
@@ -221,6 +229,21 @@ function AdmittedChangeReview({
   const router = useRouter();
   const hqAddress = useOfficialHq()?.address;
   const session = useZeropsSessionOptional();
+  const orgId = useAccountDataOptional()?.orgId;
+  const operations = useAccountOperationsOptional();
+  const hint = useAtomValue(
+    shownHqNavigationAtom,
+    (read) => read.structure?.apps.find((app) => app.id === change.appId)?.draftMode?.hint === true,
+  );
+  const hqLive = useAtomValue(shownHqNavigationAtom, (read) => read.link.kind === "live");
+  const showHint = hint && look.draft && change.standing?.draft?.kind === "ready";
+  useEffect(() => {
+    if (!hqLive || !showHint || orgId == null || operations === null) return;
+    const seen = draftModeHintWrite({ orgId, appId: change.appId }, showHint);
+    if (seen === undefined) return;
+    // The account coordinator folds every showing of this application hint into one send.
+    void operations.submit(seen.intent, seen.requestId).catch(() => undefined);
+  }, [change.appId, hqLive, operations, orgId, showHint]);
   const viewerId = session?.user?.id;
   const nameOf = useHqPersonNames(session?.activeOrganization?.id);
   const mate = useZeropsReviewMates(change.appId).get(change.mateProjectId);
@@ -410,6 +433,23 @@ function AdmittedChangeReview({
       hqAddress={hqAddress}
       mateName={mateName}
       mateOwnerId={mateOwner?.userId}
+      modeHintLink={
+        showHint ? (
+          <InlineButton
+            onClick={props.onClose}
+            render={
+              <Link
+                hash={DRAFT_MODE_HASH}
+                hashScrollIntoView={false}
+                params={{ groupId: change.appId }}
+                to="/group/$groupId/flow"
+              />
+            }
+          >
+            Choose how
+          </InlineButton>
+        ) : undefined
+      }
       nameOf={nameOf}
       onOpenDraft={
         targets.draft.kind === "openable" && targets.draft.state === "running" && look.draft
@@ -915,6 +955,7 @@ export interface ChangeReviewViewProps {
   readonly selectedVersion?: number | undefined;
   readonly mateName?: string | undefined;
   readonly mateOwnerId?: string | undefined;
+  readonly modeHintLink?: ReactNode;
   readonly viewerId?: string | undefined;
   readonly nameOf?: ((userId: string) => string | undefined) | undefined;
   readonly face?: ReviewFaceProps | undefined;
@@ -1024,6 +1065,15 @@ export function ChangeReviewView({
   const actions = changeReviewActions(change, look, props.mateOwnerId);
   const parts = previewBuildParts(change.previewBuild);
   const writes = actions.flatMap((action) => (action.press === "review" ? [] : [action]));
+  const firstAccept = writes.find(
+    ({ press }) => press === "accept" || press === "accept-merge",
+  )?.press;
+  const acceptLabel =
+    firstAccept === "accept-merge"
+      ? "Accept only"
+      : look.row?.phraseKey === "failed" && !writes.some(({ press }) => press === "accept-merge")
+        ? "Accept again"
+        : "Accept";
   const readerWords = changeStandingWords(change, look.row, {
     userId: props.viewerId,
     person: nameOf,
@@ -1040,6 +1090,7 @@ export function ChangeReviewView({
     delivery: props.delivery,
   });
   const moved = props.operation?.moved === true;
+  const movedPress = props.operation?.movedPress;
   const offeredDrop = writes.find((action) => action.press === "drop");
   const drop =
     offeredDrop === undefined
@@ -1079,6 +1130,13 @@ export function ChangeReviewView({
       kind="change"
       kindLabel={label}
       meta={fileCount === undefined ? mateName : `${mateName} · ${fileCount}`}
+      notice={
+        props.modeHintLink === undefined ? undefined : (
+          <Text className="mt-2" render={<p />} variant="remark">
+            You can let {mateName}'s drafts move by themselves. {props.modeHintLink}
+          </Text>
+        )
+      }
       onClose={props.onClose}
       onOpenPage={props.onOpenPage}
       queue={props.queue}
@@ -1094,7 +1152,7 @@ export function ChangeReviewView({
             ? copy.title
             : `Draft · only ${draftFor} is asked`,
         why: moved
-          ? props.operation?.movedPress === undefined || props.operation.movedPress === "accept"
+          ? movedPress === undefined || movedPress === "accept" || movedPress === "accept-merge"
             ? "Nothing was accepted."
             : "The request did not change it."
           : copy.body,
@@ -1185,10 +1243,15 @@ export function ChangeReviewView({
                   action.press === "drop" ? setConfirmation(action) : props.onPress?.(action)
                 }
                 variant={
-                  action.press === "accept" || action.press === "merge" ? "primary" : "secondary"
+                  action.press === firstAccept ||
+                  action.press === "merge" ||
+                  action.press === "not-now" ||
+                  action.press === "try-again"
+                    ? "primary"
+                    : "secondary"
                 }
               >
-                {actionWords(action, look, change, nameOf, mateName)}
+                {actionWords(action, change, nameOf, mateName, acceptLabel)}
               </Button>
             ))}
             {refused === undefined ? null : (
@@ -1368,14 +1431,20 @@ function versionTime(at: string, now: number): string {
 
 function actionWords(
   action: WriteAction,
-  look: ChangeReviewLook,
   change: HqChange,
   nameOf: NonNullable<ChangeReviewViewProps["nameOf"]>,
   mateName: string,
+  acceptLabel: string,
 ): string {
   switch (action.press) {
     case "accept":
-      return look.row?.phraseKey === "failed" ? "Accept again" : "Accept";
+      return acceptLabel;
+    case "accept-merge":
+      return "Accept and merge";
+    case "not-now":
+      return "Not now";
+    case "try-again":
+      return "Let it try again";
     case "stop":
       return "Stop";
     case "rebuild":
@@ -1507,6 +1576,14 @@ function sheetStandingWords(
   const acceptedAt = change.acceptedVersion?.acceptedAt;
   const acceptedTime = acceptedAt === undefined ? undefined : CLOCK.format(new Date(acceptedAt));
   const stepLine = buildSteps(parts);
+  const note = look.row?.noteKey;
+  const thenMerges = note === "then-merges" ? "Then it merges." : "";
+  const acceptedByRule = note === "accepted-by-rule";
+  const accepting = (body: string): StandingWords => ({
+    title: "On its way to the Preview",
+    body: [body, thenMerges].filter(Boolean).join(" "),
+    tone: "busy",
+  });
   const failure = failedParts(parts);
   const failureLine = failure !== "" ? `${failure} ` : "";
   if ((key === "ready" || key === "working") && change.standing?.change?.kind === "newer-work") {
@@ -1528,31 +1605,35 @@ function sheetStandingWords(
         body: `${ready} If it passes there, it becomes a change${change.mergeRoute?.via === "github" ? " and Mate opens its PR on GitHub" : ""}.`,
       };
     case "accepting-building":
-      return { title: "On its way to the Preview", body: stepLine, tone: "busy" };
+      return accepting(stepLine);
     case "accepting-waiting-offline":
-      return { title: "On its way to the Preview", body: `${mateName} is offline.`, tone: "busy" };
+      return accepting(`${mateName} is offline.`);
     case "accepting-waiting-stage":
-      return {
-        title: "On its way to the Preview",
-        body: `${mateName} waits for a stage.`,
-        tone: "busy",
-      };
+      return accepting(`${mateName} waits for a stage.`);
     case "accepting-unavailable":
-      return {
-        title: "On its way to the Preview",
-        body:
-          change.standing?.draft?.kind === "accepting" &&
+      return accepting(
+        change.standing?.draft?.kind === "accepting" &&
           change.standing.draft.reason === "unavailable"
-            ? `A stage did not answer. ${mateName} tries again at ${CLOCK.format(new Date(change.standing.draft.retryAt))}.`
-            : "A stage did not answer.",
-        tone: "busy",
-      };
+          ? `A stage did not answer. ${mateName} tries again at ${CLOCK.format(new Date(change.standing.draft.retryAt))}.`
+          : "A stage did not answer.",
+      );
     case "failed":
       return {
         title: "Did not pass on the Preview",
         body: `${failureLine}This version did not become a change.${acceptedAt === undefined ? "" : ` The change still has the version ${authorInSentence} accepted before.`}`,
         tone: "failed",
       };
+    case "rule-stopped": {
+      const explanation = "The rule reached its limit for this change.";
+      const next = look.row?.presses.includes("accept")
+        ? ` Tell ${mateName} what to change, or accept it yourself.`
+        : "";
+      return {
+        title: "Automatic accept stopped",
+        body: `${explanation}${next}`,
+        tone: "failed",
+      };
+    }
     case "blocked-not-your-mate": {
       const who = mateOwnerId === undefined ? undefined : nameOf(mateOwnerId);
       return {
@@ -1594,17 +1675,25 @@ function sheetStandingWords(
             : `${new Intl.ListFormat("en", { type: "disjunction" }).format(candidates)} can merge it.`;
         return {
           title: "Change · waiting for a merge",
-          body:
-            who +
-            (asked === undefined
+          body: [
+            acceptedByRule ? "Accepted by rule." : "",
+            who,
+            asked === undefined
               ? ""
-              : ` ${authorSubject} asked ${asked}${ago === undefined ? "" : ` ${ago}`}.`),
+              : `${authorSubject} asked ${asked}${ago === undefined ? "" : ` ${ago}`}.`,
+          ]
+            .filter(Boolean)
+            .join(" "),
         };
       }
       const changeSide = change.standing?.change;
       const notes = changeSide?.kind === "mergeable" ? changeSide.notes : undefined;
       const at = reviewAge(acceptedAt, now);
-      const accepted = at === undefined ? "" : `${authorSubject} accepted this version ${at}. `;
+      const accepted = acceptedByRule
+        ? "Accepted by rule. "
+        : at === undefined
+          ? ""
+          : `${authorSubject} accepted this version ${at}. `;
       const main = notes?.includes("main moved") ? " Main has changed since this was built." : "";
       const tested =
         change.previewBuild?.state === "passed" &&
@@ -1638,6 +1727,32 @@ function sheetStandingWords(
       return {
         title: "A review is required on GitHub",
         body: "It can merge once GitHub allows it.",
+      };
+    case "merge-waits-checks":
+    case "merge-waits-review": {
+      const github = change.pullRequest;
+      const reason = key === "merge-waits-checks" ? "checks running" : "waiting for a review";
+      return {
+        title: "Merges when ready",
+        body:
+          github === undefined
+            ? key === "merge-waits-checks"
+              ? "Waiting for GitHub's checks."
+              : "Waiting for a review on GitHub."
+            : `PR #${String(github.number)} on GitHub · ${reason}.`,
+      };
+    }
+    case "not-merged":
+    case "not-merged-conflict":
+    case "not-merged-refused":
+    case "not-merged-check-failed":
+    case "not-merged-no-right":
+    case "not-merged-turned-off":
+    case "not-merged-not-now":
+      return {
+        title: "Was not merged",
+        body: notMergedReasonWords(key) ?? "",
+        tone: "failed",
       };
     case "conflict": {
       const standing = change.standing?.change;
@@ -1690,11 +1805,13 @@ function sheetStandingWords(
             : "";
       return {
         title:
-          key === "merged-on-github"
-            ? "Merged on GitHub"
-            : at === undefined
-              ? "Merged"
-              : `Merged ${at}`,
+          note === "merged-by-rule"
+            ? "Merged by rule"
+            : key === "merged-on-github"
+              ? "Merged on GitHub"
+              : at === undefined
+                ? "Merged"
+                : `Merged ${at}`,
         body: [stage, production].filter(Boolean).join(" "),
         tone: "done",
       };

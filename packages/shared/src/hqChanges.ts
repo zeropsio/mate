@@ -291,21 +291,26 @@ const UnrecognizedStanding = Schema.Struct({ kind: Schema.String }).pipe(
   ),
 );
 
+const AcceptanceNote = Schema.optionalKey(Schema.Literal("then merges"));
+
 export const HqDraftStanding = Schema.Union([
   Schema.Struct({ kind: Schema.Literals(["working", "failed", "rule-stopped"]) }),
   Schema.Struct({
     kind: Schema.Literal("accepting"),
     reason: Schema.Literal("building"),
+    note: AcceptanceNote,
   }),
   Schema.Struct({
     kind: Schema.Literal("accepting"),
     reason: Schema.Literal("waiting"),
     wait: BuildWait,
+    note: AcceptanceNote,
   }),
   Schema.Struct({
     kind: Schema.Literal("accepting"),
     reason: Schema.Literal("unavailable"),
     retryAt: Instant,
+    note: AcceptanceNote,
   }),
   Schema.Struct({
     kind: Schema.Literal("blocked"),
@@ -332,10 +337,21 @@ export const HqDraftStanding = Schema.Union([
 ]);
 export type HqDraftStanding = typeof HqDraftStanding.Type;
 
+export const HqNotMergedReason = Schema.Literals([
+  "conflict",
+  "refused",
+  "check failed",
+  "no right",
+  "turned off",
+  "not now",
+]);
+export type HqNotMergedReason = typeof HqNotMergedReason.Type;
+
 export const HqAcceptedChangeStanding = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("merged"),
     reason: Schema.Literals(["in Mate", "on GitHub", "as part of"]),
+    note: Schema.optionalKey(Schema.Literal("by rule")),
   }),
   Schema.Struct({
     kind: Schema.Literal("dropped"),
@@ -384,6 +400,9 @@ export type HqChangeStanding = typeof HqChangeStanding.Type;
 const HqChangePress = Schema.Literals([
   "review",
   "accept",
+  "accept-merge",
+  "not-now",
+  "try-again",
   "stop",
   "rebuild",
   "merge",
@@ -1111,6 +1130,8 @@ export interface ChangeVersionPin {
   readonly expectedVersion: number;
 }
 
+export type AcceptChangeWish = "change" | "merge";
+export type AcceptChangePin = ChangeRevisionPin & { readonly wish?: AcceptChangeWish };
 export type StopBuildPin = { readonly buildId: string } & (ChangeRevisionPin | ChangeVersionPin);
 export type MergeChangePin = ChangeVersionPin | { readonly expectedHead: string };
 export type MergeRecipientPin = ChangeVersionPin & { readonly userId: string };
@@ -1118,7 +1139,7 @@ export type CloseChangePin =
   | ChangeVersionPin
   | { readonly expectedHead: string | null; readonly expectedText?: string };
 export type HandDraftAuthorPin = ChangeRevisionPin & { readonly userId: string };
-export type ChangePressRequest<Pin> = Pin & { readonly requestId: string };
+export type ChangePressRequest<Pin = unknown> = Pin & { readonly requestId: string };
 
 export const AcceptChangeReceipt = Schema.Struct({
   acceptanceId: Schema.String,

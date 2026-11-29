@@ -424,6 +424,7 @@ export { activityPage, type ActivityPageRead } from "./projections/hqActivity.ts
 export { makeTakeOver } from "./adapters/hqTakeOver.ts";
 export { memberTakeOver, type MemberTakeOverRead } from "./projections/hqTakeOver.ts";
 export { sameMergers, shownMergers, type MergersPeople } from "./operations/hqMergers.ts";
+export { draftModeHintWrite, draftModeWrite } from "./operations/hqModes.ts";
 export {
   appOutsideProduction,
   sameOutsideProduction,

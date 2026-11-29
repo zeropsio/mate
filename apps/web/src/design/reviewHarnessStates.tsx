@@ -3,6 +3,7 @@
  * the app runs, with made-up reads. Fixtures only — no route imports this module.
  */
 import type { RunningLine } from "@t3tools/client-runtime/zerops/activity/runningNow";
+import { draftModeLiterals } from "@t3tools/client-runtime/zerops/__fixtures__/draftModes";
 import {
   cutoverPreviewBuild,
   newerDraftReader,
@@ -41,7 +42,7 @@ import {
   ChangeReviewView as ProjectedChangeReviewView,
   type ChangeReviewViewProps,
 } from "~/components/zerops/review/ZeropsChangeReview";
-import { Button } from "~/components/ui/button";
+import { Button, InlineButton } from "~/components/ui/button";
 import { DraftPaneView } from "~/components/zerops/DraftPanel";
 import { draftPaneFace, type DraftPaneState } from "~/components/zerops/DraftPanel.logic";
 import type { DraftLook } from "@t3tools/client-runtime/zerops/draftLook";
@@ -316,7 +317,7 @@ function detail(
 const READ = detail();
 
 type ChangeKitStateEntry = {
-  readonly id: `B-${string}`;
+  readonly id: `B-${string}` | "G-hint";
   readonly label: string;
   readonly answer: Required<Pick<HqChange, "standing" | "may" | "asks">>;
   readonly cutover?: true;
@@ -325,11 +326,13 @@ type ChangeKitStateEntry = {
 const B = standingLiterals;
 export const CHANGE_KIT_STATES: ReadonlyArray<ChangeKitStateEntry> = [
   { id: "B-ready", label: "Draft ready", answer: B.ready },
+  { id: "G-hint", label: "Draft modes hint", answer: B.readyAcceptFirst },
   { id: "B-ready-limited", label: "Draft ready, limited merge", answer: B.ready },
   { id: "B-ready-nothing", label: "Draft ready, no recorded parts", answer: B.ready },
   { id: "B-draft-other", label: "Colleague's draft", answer: readyDraftReader },
   { id: "B-accepting", label: "On its way to the Preview", answer: B.acceptingBuilding },
   { id: "B-failed", label: "Preview failed", answer: B.failed },
+  { id: "B-rule-stopped", label: "Automatic accept stopped", answer: B.ruleStopped },
   { id: "B-not-your-mate", label: "Mate handed over", answer: B.blockedNotYourMate },
   { id: "B-stopped", label: "Stopped", answer: B.readyStopped },
   {
@@ -341,6 +344,7 @@ export const CHANGE_KIT_STATES: ReadonlyArray<ChangeKitStateEntry> = [
   { id: "B-mergeable", label: "Ready to merge", answer: B.mergeableOtherMerger },
   { id: "B-mergeable-other", label: "Waiting for a merge", answer: B.mergeableAuthorMayAsk },
   { id: "B-github-wait", label: "Waiting for GitHub", answer: B.githubWaitChecks },
+  { id: "B-merge-waits", label: "Merges when ready", answer: B.mergeWaitsChecks },
   { id: "B-conflict", label: "Conflicts with main", answer: B.conflictAuthor },
   { id: "B-conflict-told", label: "Mate was told about the conflict", answer: B.conflictTold },
   { id: "B-conflict-other", label: "Colleague sees a conflict", answer: B.conflictReader },
@@ -427,10 +431,11 @@ function kitPreviewBuild(id: string): HqChange["previewBuild"] {
     case "B-accepting":
       return WEB_PREVIEW_BUILD;
     case "B-failed":
+    case "B-rule-stopped":
     case "B-rebuild-failed":
       return {
         ...WEB_PREVIEW_BUILD,
-        origin: id === "B-failed" ? "accept" : "rebuild",
+        origin: id === "B-rebuild-failed" ? "rebuild" : "accept",
         ...(id === "B-rebuild-failed" ? { version: 3 } : {}),
         state: "failed",
         steps: [{ part: "web", phase: "build", state: "failed" }],
@@ -467,7 +472,9 @@ export function ChangeKitState({ state }: { readonly state: ChangeKitStateEntry 
   const hasVersion = answer.standing.change != null;
   const body = "Use the same colours in the web app and in email.";
   const pullRequest =
-    id === "B-sending" || id === "B-github-wait" || id === "B-drop-change" ? KIT_PR : undefined;
+    id === "B-sending" || id === "B-github-wait" || id === "B-merge-waits" || id === "B-drop-change"
+      ? KIT_PR
+      : undefined;
   const build = cutover ? { ...cutoverPreviewBuild, ...KIT_LINK, head: HEAD } : kitPreviewBuild(id);
   const versions = cutover ? [{ ...KIT_VERSIONS[0]!, number: 1 }] : KIT_VERSIONS;
   const version = accepted(versions[0]!, body);
@@ -543,6 +550,11 @@ export function ChangeKitState({ state }: { readonly state: ChangeKitStateEntry 
           delivery={id === "B-merged" ? { stageBuilding: true, production: "release" } : undefined}
           mateName="Wren"
           mateOwnerId={id === "B-not-your-mate" ? "u-sam" : "u-dana"}
+          modeHintLink={
+            id === "G-hint" && draftModeLiterals.all.draftMode.hint ? (
+              <InlineButton onClick={noop}>Choose how</InlineButton>
+            ) : undefined
+          }
           nameOf={(userId) => KIT_NAMES.get(userId)}
           now={KIT_NOW.getTime()}
           onClose={noop}

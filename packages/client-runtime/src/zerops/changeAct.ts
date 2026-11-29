@@ -27,9 +27,20 @@ function reviewWrite(
     case "review":
       return undefined;
     case "accept":
+    case "accept-merge":
       return described === undefined
         ? undefined
-        : { kind: "accept-revision" as const, ...described };
+        : {
+            kind: "accept-revision" as const,
+            ...described,
+            wish: press === "accept" ? ("change" as const) : ("merge" as const),
+          };
+    case "not-now":
+      return version === undefined
+        ? undefined
+        : { kind: "stop-automatic-merge" as const, ...version };
+    case "try-again":
+      return { kind: "resume-draft-rule" as const };
     case "stop": {
       const build = change.previewBuild;
       const pin = build?.origin === "accept" ? described : version;

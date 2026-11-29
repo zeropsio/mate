@@ -59,6 +59,8 @@ type FlowWrites = Pick<
   | "redeploy"
   | "addService"
   | "acceptRevision"
+  | "stopAutomaticMerge"
+  | "resumeDraftRule"
   | "stopPreviewBuild"
   | "rebuildVersion"
   | "mergeReviewedChange"
@@ -105,6 +107,9 @@ export type HqWrites = Pick<
   | "decideProposal"
   | "approveProposal"
   | "setMergers"
+  | "setDraftMode"
+  | "setAutomaticSteps"
+  | "seeDraftModeHint"
   | "setOutsideProduction"
   | "recordReveal"
   | "repoRemoteViaApp"
@@ -227,11 +232,11 @@ function changePress(
   intent: ChangePressIntent,
 ): Effect.Effect<OperationReceipt, SubmissionFault> {
   const { kind, link } = intent;
-  const result = <Answer extends OperationResult>(
+  const result = <Answer extends OperationResult | void>(
     call: () => Promise<Answer>,
   ): Effect.Effect<OperationReceipt, SubmissionFault> =>
     Effect.map(Effect.tryPromise({ try: call, catch: (cause) => faultOf(cause, true) }), (answer) =>
-      answered(requestId, changeHandle(link), answer),
+      answered(requestId, changeHandle(link), answer === undefined ? undefined : answer),
     );
   // Only the reviewed pin and the operation's identity cross the HQ boundary.
   switch (kind) {
@@ -241,8 +246,15 @@ function changePress(
           requestId,
           expectedHead: intent.expectedHead,
           expectedText: intent.expectedText,
+          wish: intent.wish,
         }),
       );
+    case "stop-automatic-merge":
+      return result(() =>
+        api.stopAutomaticMerge(link, { requestId, expectedVersion: intent.expectedVersion }),
+      );
+    case "resume-draft-rule":
+      return result(() => api.resumeDraftRule(link, { requestId }));
     case "stop-preview-build":
       return result(() =>
         api.stopPreviewBuild(
@@ -1048,6 +1060,38 @@ export function makeHqExecutor(ports: {
           });
           return {
             ...answered(requestId, intent.appId, { mergers }),
+            affected: [{ family: "hqApp", id: intent.appId }],
+          };
+        }
+        if (
+          intent.kind === "set-draft-mode" ||
+          intent.kind === "set-automatic-steps" ||
+          intent.kind === "see-draft-mode-hint"
+        ) {
+          const api = ports.apiOf(intent.orgId);
+          if (api === null)
+            return yield* Effect.fail<StreamFault>({
+              outcome: "definitive-refusal",
+              message: HQ_NOT_OPEN,
+            });
+          const answer = yield* Effect.tryPromise({
+            try: async () => {
+              switch (intent.kind) {
+                case "set-draft-mode":
+                  return { draftMode: await api.setDraftMode(intent.appId, intent.mode) };
+                case "set-automatic-steps":
+                  return {
+                    automaticSteps: await api.setAutomaticSteps(intent.appId, intent.value),
+                  };
+                case "see-draft-mode-hint":
+                  await api.seeDraftModeHint(intent.appId);
+                  return undefined;
+              }
+            },
+            catch: (failure) => faultOf(failure, true),
+          });
+          return {
+            ...answered(requestId, intent.appId, answer),
             affected: [{ family: "hqApp", id: intent.appId }],
           };
         }

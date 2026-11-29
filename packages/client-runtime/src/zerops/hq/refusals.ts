@@ -176,6 +176,7 @@ const RELEASE_WORDS: { readonly [R in ReleaseRefusal]: string } = {
  * and Mate observation) and its changes' (`mate-hq spec/protocol.md` § Changes) — in words.
  */
 const STRUCTURE_WORDS: Readonly<Record<string, string>> = {
+  mode_not_allowed: "This project no longer offers that mode.",
   name_length: "A name has 1 to 100 characters.",
   face_length: "A face has at most 64 characters.",
   hq_project: "HQ's own project belongs to no project.",

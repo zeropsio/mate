@@ -24,7 +24,7 @@ export type IntentOf<Kind extends keyof OperationIntents & string> = Extract<
 export interface OperationKind<Kind extends keyof OperationIntents & string> {
   readonly kind: Kind;
   readonly executor: Authority;
-  /** The owner keeps the first answer and returns it if this exact request is sent again. */
+  /** The owner admits this exact request again by request id or as a PUT of the same value. */
   readonly replayByRequestId?: true;
   /**
    * Whether the scope the intent changes shows it now — read with the owner's receipt, whose

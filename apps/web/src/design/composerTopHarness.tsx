@@ -275,6 +275,7 @@ function fixtureStrip(strip: MateStandingStrip | undefined) {
       onAskMate={nothing}
       onOpen={nothing}
       onDismiss={nothing}
+      onNotNow={() => Promise.resolve(undefined)}
       onReviewAll={nothing}
       onStop={() => Promise.resolve()}
       strip={strip}

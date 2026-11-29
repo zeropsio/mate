@@ -17,16 +17,20 @@ const names = Object.keys(standingLiterals) as LiteralName[];
 const phrases = {
   working: "working",
   acceptingBuilding: "accepting-building",
+  acceptingThenMerges: "accepting-building",
   acceptingOffline: "accepting-waiting-offline",
   acceptingStage: "accepting-waiting-stage",
   acceptingUnavailable: "accepting-unavailable",
   failed: "failed",
   ruleStopped: "rule-stopped",
+  ruleStoppedWithResume: "rule-stopped",
   blockedNotYourMate: "blocked-not-your-mate",
   blockedBaseNotAccepted: "blocked-base-not-accepted",
   blockedBaseDropped: "blocked-base-dropped",
   blockedHoldsOtherWork: "blocked-holds-other-work",
   ready: "ready",
+  readyAcceptFirst: "ready",
+  readyMergeFirst: "ready",
   readyFirstVersion: "ready-first-version",
   readyBuiltWhileWorking: "ready-built-while-working",
   readyAfterFailure: "ready-after-failure",
@@ -34,6 +38,7 @@ const phrases = {
   readyCouldNotBuild: "ready-could-not-build",
 
   mergedInMate: "merged-in-mate",
+  mergedByRule: "merged-in-mate",
   mergedOnGitHub: "merged-on-github",
   mergedAsPartOf: "merged-as-part-of",
   droppedInMate: "dropped-in-mate",
@@ -56,11 +61,18 @@ const phrases = {
   githubWaitChecks: "github-wait-checks",
   githubWaitReview: "github-wait-review",
   mergeWaitsChecks: "merge-waits-checks",
+  mergeWaitsChecksReader: "merge-waits-checks",
   mergeWaitsReview: "merge-waits-review",
   mergeWaitsBase: "merge-waits-base",
-  notMergedAuthor: "not-merged",
-  notMergedRefusedMerger: "not-merged",
-  notMergedOtherMerger: "not-merged",
+  notMergedAuthor: "not-merged-refused",
+  notMergedRefusedMerger: "not-merged-refused",
+  notMergedOtherMerger: "not-merged-refused",
+  notMergedConflict: "not-merged-conflict",
+  notMergedCheck: "not-merged-check-failed",
+  notMergedNoRight: "not-merged-no-right",
+  notMergedTurnedOff: "not-merged-turned-off",
+  notMergedNotNow: "not-merged-not-now",
+  notMergedUnknown: "not-merged",
   newerWorkAuthor: "ready",
   newerWorkAuthorWorking: "working",
   newerWorkMerger: "newer-work",
@@ -94,6 +106,7 @@ const withoutTone = new Set<LiteralName>([
   "working",
   "newerWorkAuthorWorking",
   "mergedInMate",
+  "mergedByRule",
   "mergedOnGitHub",
   "mergedAsPartOf",
   "droppedInMate",
@@ -174,4 +187,22 @@ it("ZV244: A change brought over before the Preview is waiting for its author an
     expect(row).toEqual({ phraseKey, tone, presses: answer.may, draft: false });
     expect(changeLineTone(row)).toBe(status);
   }
+});
+
+// witness: packages/client-runtime/src/zerops/standingTable.ts | noteKey: note → noteKey: undefined
+it("ZV+43: An acceptance that will merge and the versions accepted or merged by rule keep HQ's notes alongside their standings", () => {
+  expect(standingRow(standingLiterals.acceptingThenMerges)?.noteKey).toBe("then-merges");
+  expect(standingRow(standingLiterals.mergeableWithRule)?.noteKey).toBe("accepted-by-rule");
+  expect(standingRow(standingLiterals.mergedByRule)?.noteKey).toBe("merged-by-rule");
+  expect(standingRow(standingLiterals.acceptingBuilding)?.noteKey).toBeUndefined();
+});
+
+// witness: packages/client-runtime/src/zerops/standingTable.ts | : "not-merged"; → : "not-merged-refused";
+it("ZV+44: An unrecognized reason keeps the not-merged row and only HQ's presses", () => {
+  expect(standingRow(standingLiterals.notMergedUnknown)).toEqual({
+    phraseKey: "not-merged",
+    tone: "asks",
+    presses: ["review", "drop"],
+    draft: false,
+  });
 });

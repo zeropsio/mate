@@ -4,6 +4,7 @@ import type {
   HqChangePress,
   HqChangeStanding,
   HqDraftStanding,
+  HqNotMergedReason,
   HqPreview,
 } from "@t3tools/shared/hqChanges";
 
@@ -39,6 +40,19 @@ const readyPhrases = {
   NonNullable<Extract<HqDraftStanding, { kind: "ready" }>["note"]>,
   string
 >;
+
+const notMergedPhrases = {
+  conflict: "not-merged-conflict",
+  refused: "not-merged-refused",
+  "check failed": "not-merged-check-failed",
+  "no right": "not-merged-no-right",
+  "turned off": "not-merged-turned-off",
+  "not now": "not-merged-not-now",
+} as const satisfies Record<HqNotMergedReason, string>;
+
+function isNotMergedReason(reason: string): reason is HqNotMergedReason {
+  return Object.hasOwn(notMergedPhrases, reason);
+}
 
 const mergedPhrases = {
   "in Mate": "merged-in-mate",
@@ -87,6 +101,8 @@ function itemPhrase(standing: ItemStanding, build: PreviewBuildEvidence | undefi
       return `github-wait-${standing.reason}` as const;
     case "merge-waits":
       return `merge-waits-${standing.reason}` as const;
+    case "not-merged":
+      return isNotMergedReason(standing.reason) ? notMergedPhrases[standing.reason] : "not-merged";
     case "mergeable":
       // HQ's ordered notes can apply together alongside this phrase.
       return "mergeable";
@@ -101,7 +117,6 @@ function itemPhrase(standing: ItemStanding, build: PreviewBuildEvidence | undefi
     case "conflict":
     case "base-dropped":
     case "base-first":
-    case "not-merged":
     case "newer-work":
     case "question":
     case "running":
@@ -115,8 +130,28 @@ export type StandingPhraseKey =
   | ReturnType<typeof itemPhrase>
   | (typeof previewPhrases)[HqPreview["kind"]];
 
+const notMergedWords: Readonly<Partial<Record<StandingPhraseKey, string>>> = {
+  "not-merged-conflict": "It conflicts with main.",
+  "not-merged-refused": "The merge was refused.",
+  "not-merged-check-failed": "GitHub's checks failed.",
+  "not-merged-no-right": "The merge limit no longer allows it.",
+  "not-merged-turned-off": "Automatic steps were turned off.",
+  "not-merged-not-now": "The automatic merge was stopped.",
+};
+
+export const notMergedReasonWords = (key: StandingPhraseKey) => notMergedWords[key];
+
+function itemNote(item: ItemStanding | null) {
+  if (item?.kind === "accepting" && item.note === "then merges") return "then-merges";
+  if (item?.kind === "mergeable" && item.notes?.includes("accepted by rule"))
+    return "accepted-by-rule";
+  if (item?.kind === "merged" && item.note === "by rule") return "merged-by-rule";
+  return undefined;
+}
+
 export interface StandingRow {
   readonly phraseKey: StandingPhraseKey | null;
+  readonly noteKey?: Exclude<ReturnType<typeof itemNote>, undefined>;
   readonly tone: "asks" | "quiet" | "none";
   readonly presses: ReadonlyArray<HqChangePress>;
   readonly draft: boolean;
@@ -144,9 +179,11 @@ export function standingRow(
   const item = "draft" in standing ? (standing.draft ?? standing.change) : standing;
   const kind = item?.kind;
   const tone = kind === undefined || withoutTone.has(kind) ? "none" : asks ? "asks" : "quiet";
+  const note = itemNote(item);
 
   // The HQ decoder clears may when either standing is unknown.
   return {
+    ...(note === undefined ? {} : { noteKey: note }),
     phraseKey: item === null ? null : itemPhrase(item, previewBuild),
     tone,
     presses: may,

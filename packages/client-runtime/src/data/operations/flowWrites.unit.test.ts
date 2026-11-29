@@ -2,16 +2,21 @@ import { expect, it } from "@effect/vitest";
 import { it as plainIt } from "vite-plus/test";
 import type { Release, HqGitReleasePreflight } from "@t3tools/shared/hqRelease";
 import { HqEnvironmentId } from "@t3tools/contracts";
+import { HqChange, type HqChangePress } from "@t3tools/shared/hqChanges";
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 import { AtomRegistry } from "effect/reactivity";
 import { mountRoster } from "../../zerops/testing/accountRoster.ts";
 import { GIT_PREFLIGHT_PENDING } from "../../zerops/release.ts";
 import { makeHqApi } from "../../zerops/hq/client.ts";
+import { changeReviewActions } from "../../zerops/changeAct.ts";
+import { changeReviewLook } from "../../zerops/draftLook.ts";
 import { seedHqNavigation } from "../__fixtures__/hqNavigation.ts";
 import {
   CHANGE_LINK,
   CHANGE_PRESSES,
   CHANGE_REFUSALS,
+  DRAFT_CHANGE,
   HQ_STANDING_UNAVAILABLE,
   PROTOCOL_2_CORE,
 } from "../__fixtures__/hqProtocol2.ts";
@@ -270,8 +275,54 @@ function gitProduction(preflight: ReadonlyArray<HqGitReleasePreflight>) {
 
 type Press = keyof typeof CHANGE_PRESSES;
 const reviewed = { orgId: ORG, link: CHANGE_LINK };
+
+function offeredWrite(press: HqChangePress): ChangePressIntent {
+  const { revision, ...acceptedChange } = DRAFT_CHANGE;
+  const accepted = {
+    number: 2,
+    title: DRAFT_CHANGE.title,
+    body: DRAFT_CHANGE.body,
+    text: revision.text,
+    head: DRAFT_CHANGE.head,
+    acceptedAt: DRAFT_CHANGE.updatedAt,
+    main: SHA,
+    builtTree: SHA,
+    buildId: "build-2",
+    latestBuildId: "build-2",
+    snapshot: { services: [], vaultDigest: "vault" },
+    headRef: "refs/keep/2",
+    builtRef: "refs/keep/built/2",
+  };
+  const answer =
+    press === "not-now"
+      ? {
+          ...acceptedChange,
+          acceptedVersion: accepted,
+          standing: { draft: null, change: { kind: "merge-waits", reason: "checks" } },
+        }
+      : press === "try-again"
+        ? { ...DRAFT_CHANGE, standing: { draft: { kind: "rule-stopped" }, change: null } }
+        : DRAFT_CHANGE;
+  const change = Schema.decodeUnknownSync(HqChange)({ ...answer, may: [press] });
+  const [action] = changeReviewActions(change, changeReviewLook(change, undefined), undefined);
+  if (action === undefined || action.press === "review")
+    throw new Error(`The sheet does not offer ${press}`);
+  return { orgId: ORG, ...action.write };
+}
+
 const pressIntents: Record<Press, ChangePressIntent> = {
-  accept: { kind: "accept-revision", ...reviewed, ...CHANGE_PRESSES.accept.pin },
+  get accept() {
+    return offeredWrite("accept");
+  },
+  get acceptAndMerge() {
+    return offeredWrite("accept-merge");
+  },
+  get notNow() {
+    return offeredWrite("not-now");
+  },
+  get tryAgain() {
+    return offeredWrite("try-again");
+  },
   stop: { kind: "stop-preview-build", ...reviewed, ...CHANGE_PRESSES.stop.pin },
   stopRebuild: { kind: "stop-preview-build", ...reviewed, ...CHANGE_PRESSES.stopRebuild.pin },
   rebuild: { kind: "rebuild-version", ...reviewed, ...CHANGE_PRESSES.rebuild.pin },
@@ -343,14 +394,18 @@ const exercisePress = (press: Press) =>
     const operations = changeOperations(store, (request) => {
       seen.push(request);
       if (seen.length === 1) throw new Error("The HTTP response was lost");
-      return Response.json(example.body, { status: example.status });
+      return example.status === 204
+        ? new Response(null, { status: 204 })
+        : Response.json(example.body, { status: example.status });
     });
     const requestId = yield* operations.submit(intent);
     expect(store.state().operations.get(requestId)?.receipt).toBeNull();
     yield* operations.retry(requestId);
     expect(store.state().operations.get(requestId)?.receipt?.acceptance).toEqual({
       kind: "accepted",
-      result: "result" in example ? example.result : example.body,
+      ...(example.status === 204
+        ? {}
+        : { result: "result" in example ? example.result : example.body }),
     });
     yield* operations.submit(intent);
     const { appId, repo, number } = intent.link;
@@ -383,10 +438,28 @@ const refusedPress = (code: keyof typeof CHANGE_REFUSALS) => () =>
     expect(writes).toEqual([{ requestId, ...CHANGE_PRESSES[refusal.press].pin }]);
   });
 
-// witness: packages/client-runtime/src/zerops/hq/client.ts | changePress(link, "accept", request, decoded → changePress(link, "rebuild", request, decoded
+// witness: packages/client-runtime/src/data/operations/executors/hq.ts | wish: intent.wish, → wish: "merge",
 it.effect(
   "OP75: Accept pins the revision the author read and reuses its request id after a lost answer; breaks: the press can accept other text or queue two builds",
   () => exercisePress("accept"),
+);
+
+// witness: packages/client-runtime/src/data/operations/executors/hq.ts | wish: intent.wish, → wish: "change",
+it.effect(
+  "OP+50: Accept and merge sends the merge wish with the reviewed revision under the same request id on retry; breaks: the press only accepts",
+  () => exercisePress("acceptAndMerge"),
+);
+
+// witness: packages/client-runtime/src/data/operations/executors/hq.ts | api.stopAutomaticMerge(link, { requestId, expectedVersion: intent.expectedVersion }) → api.stopAutomaticMerge(link, { requestId, expectedVersion: intent.expectedVersion + 1 })
+it.effect(
+  "OP+51: Not now pins the version the person reviewed under the same request id on retry; breaks: it stops a different automatic merge",
+  () => exercisePress("notNow"),
+);
+
+// witness: packages/client-runtime/src/zerops/hq/client.ts | changePress(link, "try-again", request, () => Promise.resolve()) → changePress(link, "not-now", request, () => Promise.resolve())
+it.effect(
+  "OP+52: Let it try again resumes the rule with the original request id on retry; breaks: the press stops a merge or resumes the rule twice",
+  () => exercisePress("tryAgain"),
 );
 
 // witness: packages/client-runtime/src/zerops/hq/client.ts | changePress(link, "stop", request, decoded → changePress(link, "accept", request, decoded

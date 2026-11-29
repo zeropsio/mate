@@ -210,3 +210,10 @@ next: ZV248
 - ZV+35 — Services warn separately when changed, newly present or gone.
 - ZV+36 — The vault warns only with differing digests and a count and emits no names.
 - ZV+37 — Dependencies warn only when zcp reports a changed lockfile.
+- ZV+38 — The settings list all four HQ choices in order and mark the one HQ holds, so an available choice is not mistaken for the saved one
+- ZV+39 — A reader outside the merge limit is offered HQ's two remaining modes, with the merge limit reason on the other two
+- ZV+40 — When HQ withholds automatic steps the three withheld modes carry its reason and the person who set Off, and Step by step stays chosen
+- ZV+41 — The switch is changeable only when HQ offers it to this reader
+- ZV+42 — Lowering is offered only when a choice takes Merge from the rule and this reader has merges waiting
+- ZV+43 — An acceptance that will merge and the versions accepted or merged by rule keep HQ's notes alongside their standings
+- ZV+44 — An unrecognized reason keeps the not-merged row and only HQ's presses

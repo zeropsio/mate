@@ -10,6 +10,7 @@
 import { ProjectId } from "@t3tools/contracts";
 import type {
   AcceptChangeReceipt,
+  AcceptChangeWish,
   AskMateReceipt,
   AskMergeReceipt,
   ChangeLink,
@@ -100,7 +101,10 @@ declare module "../model.ts" {
       readonly environment: string;
       readonly service: string;
     };
-    readonly "accept-revision": ChangePressTarget & ChangeRevisionPin;
+    readonly "accept-revision": ChangePressTarget &
+      ChangeRevisionPin & { readonly wish: AcceptChangeWish };
+    readonly "stop-automatic-merge": ChangePressTarget & ChangeVersionPin;
+    readonly "resume-draft-rule": ChangePressTarget;
     readonly "stop-preview-build": ChangePressTarget & StopBuildPin;
     readonly "rebuild-version": ChangePressTarget & ChangeVersionPin;
     readonly "merge-reviewed-change": ChangePressTarget & MergeChangePin;
@@ -280,6 +284,8 @@ const addServiceWrite: OperationKind<"add-service"> = {
 
 const CHANGE_PRESS_KINDS = [
   "accept-revision",
+  "stop-automatic-merge",
+  "resume-draft-rule",
   "stop-preview-build",
   "rebuild-version",
   "merge-reviewed-change",

@@ -1,0 +1,143 @@
+import type { DraftModeRows } from "@t3tools/client-runtime/zerops/draftModes";
+import type { HqDraftModeValue } from "@t3tools/shared/hqModes";
+import { useId, useState } from "react";
+
+import { Alert, AlertAction, AlertDescription } from "~/components/ui/alert";
+import { Button } from "~/components/ui/button";
+import { Failure } from "~/components/ui/failure";
+import { RadioGroup, RadioRow } from "~/components/ui/radio-group";
+import { Text } from "~/components/ui/text";
+import type { AppDraftModeControls } from "~/zerops/useAppDraftModes";
+import { draftModeReason, DRAFT_MODE_HASH, DRAFT_MODE_WORDS } from "./projectMerging.logic";
+
+export function ProjectDraftModes({
+  modes,
+  controls,
+  mergers,
+  nameOf,
+  initialConfirmation,
+}: {
+  readonly modes: DraftModeRows;
+  readonly controls: AppDraftModeControls;
+  readonly mergers: ReadonlyArray<string> | null;
+  readonly nameOf: (id: string) => string | undefined;
+  readonly initialConfirmation?: HqDraftModeValue | undefined;
+}) {
+  const modeHeading = useId();
+  const automaticHeading = useId();
+  const [pending, setPending] = useState(initialConfirmation);
+  const confirmation = modes.rows.find(
+    (row) => row.mode === pending && row.lowering && !row.chosen,
+  );
+  if (pending !== undefined && confirmation === undefined) setPending(undefined);
+  const automatic = modes.switch;
+  const setBy = automatic?.setBy === undefined ? undefined : nameOf(automatic.setBy);
+  const { blocked, refusal } = controls;
+  return (
+    <div className="flex flex-col gap-5">
+      {automatic === undefined ? null : (
+        <section className="flex flex-col gap-2 border-t border-border pt-4">
+          <Text id={automaticHeading} render={<h3 />} variant="heading">
+            Automatic steps
+          </Text>
+          <RadioGroup
+            aria-labelledby={automaticHeading}
+            disabled={blocked || !automatic.offered || confirmation !== undefined}
+            layout="list"
+            onValueChange={(value) => {
+              if ((value === "allowed" || value === "off") && value !== automatic.value)
+                controls.setAutomatic(value);
+            }}
+            value={automatic.value}
+          >
+            <RadioRow title="Allowed" value="allowed" />
+            <RadioRow title="Off" value="off" line="Everyone accepts and merges by hand." />
+          </RadioGroup>
+          {refusal?.setting === "switch" ? (
+            <Failure cause={refusal.words} role="alert" size="line" />
+          ) : null}
+        </section>
+      )}
+      <section
+        className="flex flex-col gap-2 border-t border-border pt-4 outline-none"
+        id={DRAFT_MODE_HASH}
+        tabIndex={-1}
+      >
+        <Text id={modeHeading} render={<h3 />} variant="heading">
+          How your drafts move
+        </Text>
+        <RadioGroup
+          aria-labelledby={modeHeading}
+          disabled={blocked || confirmation !== undefined}
+          layout="list"
+          onValueChange={(value) => {
+            const choice = modes.rows.find(
+              (row) => row.mode === value && row.offered && !row.chosen,
+            );
+            if (choice === undefined) return;
+            if (choice.lowering) setPending(choice.mode);
+            else controls.choose(choice);
+          }}
+          value={modes.rows.find(({ chosen }) => chosen)?.mode}
+        >
+          {modes.rows.map((row) => {
+            const words = DRAFT_MODE_WORDS[row.mode];
+            const reason = draftModeReason(row.reasonKey, mergers, nameOf, setBy);
+            return (
+              <RadioRow
+                key={row.mode}
+                disabled={!row.offered}
+                line={
+                  <>
+                    {words.description}
+                    {reason === undefined ? null : <span className="block">{reason}</span>}
+                  </>
+                }
+                lineWraps
+                title={words.title}
+                value={row.mode}
+              />
+            );
+          })}
+        </RadioGroup>
+        <Text render={<p />} variant="note">
+          A first version is always yours to accept. Production always needs your release.
+        </Text>
+        {confirmation === undefined ? null : (
+          <Alert surface="tint" variant="warning">
+            <AlertDescription>
+              Changes waiting to merge by themselves will wait for a Merge.
+            </AlertDescription>
+            <AlertAction>
+              <Button
+                disabled={blocked}
+                onClick={() => {
+                  controls.choose(confirmation, "confirm");
+                  setPending(undefined);
+                }}
+                size="sm"
+              >
+                Confirm
+              </Button>
+              <Button
+                onClick={() => {
+                  controls.choose(confirmation, "cancel");
+                  setPending(undefined);
+                }}
+                size="sm"
+                variant="ghost"
+              >
+                Cancel
+              </Button>
+            </AlertAction>
+          </Alert>
+        )}
+        {refusal?.setting === "mode" ? (
+          <Failure cause={refusal.words} role="alert" size="line" />
+        ) : controls.away ? (
+          <Failure cause="HQ is not answering right now." size="line" />
+        ) : null}
+      </section>
+    </div>
+  );
+}

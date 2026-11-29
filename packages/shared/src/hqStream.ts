@@ -8,6 +8,7 @@ import { AgentUsageScope, AGENT_USAGE_REPORT_PROTOCOL } from "@t3tools/contracts
 import { usageCanonical } from "./agentUsage.ts";
 import { MatePresence } from "./hqMates.ts";
 import { HqMergers } from "./hqMergers.ts";
+import { HqApplicationModes } from "./hqModes.ts";
 import { MateOverview } from "./mateLink.ts";
 import { RecipeTierResponse } from "./hqRecipe.ts";
 import { HqDecision } from "./hqOffers.ts";
@@ -643,6 +644,7 @@ export const HqNavigationApp = Schema.Struct({
    * Owner and Admins, and the people it names. Absent, or null: whoever may push merges.
    */
   mergers: Schema.optionalKey(Schema.NullOr(HqMergers)),
+  ...HqApplicationModes.fields,
   /**
    * Its recent rollouts, newest first, to whoever reads its environments. A rollout not listed: not
    * known, never planned.

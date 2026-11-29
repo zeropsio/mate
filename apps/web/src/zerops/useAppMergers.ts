@@ -19,6 +19,7 @@ import { useState } from "react";
 import { useAccountOrgId, useDetailDemand, useProjection } from "./accountData";
 import { useAccountOperationsOptional } from "./accountOperations";
 import { useZeropsSessionOptional } from "./sessionContext";
+import { useAppDraftModes } from "./useAppDraftModes";
 import { useHqStructure } from "./useHqOffers";
 
 /** Save, as pressed: under way, or refused in plain words. */
@@ -35,12 +36,15 @@ export interface AppMergers {
   readonly press: MergingPress;
   /** Sets who merges; `onSaved` once HQ answered. Absent outside an account. */
   readonly save: ((people: MergersPeople, onSaved: () => void) => void) | undefined;
+  /** The draft controls on the same section. Their write state lasts across closing it. */
+  readonly modes: ReturnType<typeof useAppDraftModes>;
 }
 
 const IDLE: MergingPress = { kind: "idle" };
 
 export function useAppMergers(appId: string): AppMergers {
   const app = useHqStructure()?.apps.find((candidate) => candidate.id === appId);
+  const modes = useAppDraftModes(appId, app?.draftMode, app?.automaticSteps);
   const offer = hqOffer(app?.can, "structure");
   const operations = useAccountOperationsOptional();
   const orgId = useAccountOrgId();
@@ -77,6 +81,7 @@ export function useAppMergers(appId: string): AppMergers {
     editable: offer.kind === "unknown" ? undefined : offer.kind === "allowed",
     press,
     save: operations === null || orgId === null ? undefined : save,
+    modes,
   };
 }
 

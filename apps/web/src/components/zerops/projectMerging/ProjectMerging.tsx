@@ -13,9 +13,11 @@
 import type { MergersPeople, MembersRead } from "@t3tools/client-runtime/data";
 import { MERGERS_WRITERS } from "@t3tools/client-runtime/zerops/hq";
 import { TriangleAlertIcon } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 
+import { useZeropsSessionOptional } from "~/zerops/sessionContext";
 import { useMergingMembers, type AppMergers, type MergingPress } from "~/zerops/useAppMergers";
+import { useHqPersonNames } from "~/zerops/useZeropsMateOwners";
 
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "../../ui/alert";
 import { Button } from "../../ui/button";
@@ -26,6 +28,7 @@ import { Radio, RadioGroup } from "../../ui/radio-group";
 import { Skeleton } from "../../ui/skeleton";
 import { SetupRow } from "../project/SetupCard";
 import { SectionAction } from "../system";
+import { ProjectDraftModes } from "./ProjectDraftModes";
 import {
   draftPicked,
   draftSends,
@@ -56,14 +59,17 @@ export function ProjectMergingRow({
   builders,
   onManage,
 }: {
-  readonly merging: Pick<AppMergers, "people" | "editable">;
+  readonly merging: Pick<AppMergers, "people" | "editable"> & {
+    readonly modes: Pick<AppMergers["modes"], "rows">;
+  };
   /** The project's repositories whose `main` is open on GitHub (`openMains`). */
   readonly open?: ReadonlyArray<OpenMain> | undefined;
   /** How many people work in the project (`buildersCount`); none while it is not read. */
   readonly builders?: number | null | undefined;
   readonly onManage: (from: HTMLElement) => void;
 }) {
-  const { people, editable } = merging;
+  const { people, editable, modes } = merging;
+  const hasDraftModes = modes.rows !== undefined;
   const everyone = everyoneLine(people, builders);
   // Said to whoever can close it, and only where a limit stands for it to undo.
   const stillOpen = editable === true && people != null && open.length > 0;
@@ -71,8 +77,11 @@ export function ProjectMergingRow({
     <SetupRow
       action={
         // Where nothing is limited the line is all a reader's section would say.
-        people === undefined || (editable === false && people === null) ? undefined : (
-          <SectionAction onClick={onManage}>{editable === false ? "View" : "Manage"}</SectionAction>
+        people === undefined ||
+        (!hasDraftModes && editable === false && people === null) ? undefined : (
+          <SectionAction onClick={onManage}>
+            {editable === false && !hasDraftModes ? "View" : "Manage"}
+          </SectionAction>
         )
       }
       busy={people === undefined}
@@ -130,9 +139,10 @@ export function ProjectMerging({
   readonly open?: ReadonlyArray<OpenMain> | undefined;
 }) {
   const members = useMergingMembers();
+  const nameOf = useHqPersonNames(useZeropsSessionOptional()?.activeOrganization?.id);
   // `null`: nothing edited, so the choice follows what stands.
   const [edited, setEdited] = useState<MergingDraft | null>(null);
-  const { people } = merging;
+  const { people, modes } = merging;
   const draft = useMemo(() => edited ?? mergingDraft(people ?? null), [edited, people]);
   // Whoever stands named stays in the list while unchecked, until the save.
   const choices = useMemo(
@@ -155,7 +165,16 @@ export function ProjectMerging({
         });
       }}
       press={merging.press}
-    />
+    >
+      {modes.rows === undefined ? null : (
+        <ProjectDraftModes
+          controls={modes.controls}
+          mergers={people}
+          modes={modes.rows}
+          nameOf={nameOf}
+        />
+      )}
+    </ProjectMergingView>
   );
 }
 
@@ -172,6 +191,7 @@ export function ProjectMergingView({
   open = NONE_OPEN,
   onDraft,
   onSave,
+  children,
 }: {
   /** Who merges as it stands: what Save is measured against. */
   readonly current: MergersPeople;
@@ -184,9 +204,15 @@ export function ProjectMergingView({
   readonly open?: ReadonlyArray<OpenMain> | undefined;
   readonly onDraft: (draft: MergingDraft) => void;
   readonly onSave: () => void;
+  readonly children?: ReactNode;
 }) {
   const saving = press.kind === "saving";
-  if (editable === false) return <MergingRead choices={choices} current={current} />;
+  if (editable === false)
+    return (
+      <MergingRead choices={choices} current={current}>
+        {children}
+      </MergingRead>
+    );
   const locked = editable !== true || saving;
   const { enabled, tooMany } = mergingSave(current, draft);
   const picked = new Set(draft.people);
@@ -261,6 +287,7 @@ export function ProjectMergingView({
           )}
         </div>
       ) : null}
+      {children}
     </div>
   );
 }
@@ -309,9 +336,11 @@ function OpenMainNote({ main }: { readonly main: OpenMain }) {
 function MergingRead({
   current,
   choices,
+  children,
 }: {
   readonly current: MergersPeople;
   readonly choices: MergingPeopleView;
+  readonly children?: ReactNode;
 }) {
   return (
     <div className="flex flex-col gap-3" data-zerops-surface="project-merging">
@@ -349,6 +378,7 @@ function MergingRead({
       <Text render={<p />} variant="description">
         {MERGERS_WRITERS}
       </Text>
+      {children}
     </div>
   );
 }
