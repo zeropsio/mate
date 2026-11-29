@@ -64,6 +64,7 @@ type FlowWrites = Pick<
   | "mergeReviewedChange"
   | "askVersionMerge"
   | "takeBackVersionMergeAsk"
+  | "askMate"
   | "closeReviewedChange"
   | "handDraftAuthor"
 > & {
@@ -280,6 +281,10 @@ function changePress(
     case "take-back-version-merge-ask":
       return result(() =>
         api.takeBackVersionMergeAsk(link, { requestId, expectedVersion: intent.expectedVersion }),
+      );
+    case "ask-mate":
+      return result(() =>
+        api.askMate(link, { requestId, expectedVersion: intent.expectedVersion }),
       );
     case "close-reviewed-change": {
       const pin =

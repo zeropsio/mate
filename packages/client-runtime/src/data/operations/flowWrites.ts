@@ -10,6 +10,7 @@
 import { ProjectId } from "@t3tools/contracts";
 import type {
   AcceptChangeReceipt,
+  AskMateReceipt,
   AskMergeReceipt,
   ChangeLink,
   ChangeRevisionPin,
@@ -105,6 +106,7 @@ declare module "../model.ts" {
     readonly "merge-reviewed-change": ChangePressTarget & MergeChangePin;
     readonly "ask-version-merge": ChangePressTarget & MergeRecipientPin;
     readonly "take-back-version-merge-ask": ChangePressTarget & ChangeVersionPin;
+    readonly "ask-mate": ChangePressTarget & ChangeVersionPin;
     readonly "close-reviewed-change": ChangePressTarget & CloseChangePin;
     readonly "hand-draft-author": ChangePressTarget & HandDraftAuthorPin;
   }
@@ -120,6 +122,7 @@ declare module "../model.ts" {
     readonly "merge-reviewed-change": MergeVersionReceipt | Asked<HqChange>;
     readonly "ask-version-merge": AskMergeReceipt;
     readonly "take-back-version-merge-ask": TakeBackMergeReceipt;
+    readonly "ask-mate": AskMateReceipt;
     readonly "close-reviewed-change": CloseChangeReceipt;
     readonly "hand-draft-author": HandDraftAuthorReceipt;
   }
@@ -282,6 +285,7 @@ const CHANGE_PRESS_KINDS = [
   "merge-reviewed-change",
   "ask-version-merge",
   "take-back-version-merge-ask",
+  "ask-mate",
   "close-reviewed-change",
   "hand-draft-author",
 ] as const;

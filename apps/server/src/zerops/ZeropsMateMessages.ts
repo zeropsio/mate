@@ -608,7 +608,7 @@ export const make = Effect.gen(function* () {
             readonly status: NoticeLogin;
           }>
         | undefined;
-      if (message.kind === "notice") {
+      if (message.kind === "notice" && "failed" in message.about) {
         noticeCandidates = yield* messageLogins(ownerUserId, admitted);
         if (noticeCandidates === undefined) return;
         const current =
@@ -741,6 +741,7 @@ export const make = Effect.gen(function* () {
       }
       if (
         entry.message?.kind === "notice" &&
+        "failed" in entry.message.about &&
         (run.end === null ||
           run.end.kind === "usage-limit" ||
           (run.end.kind === "failed" &&

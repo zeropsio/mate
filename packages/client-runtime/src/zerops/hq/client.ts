@@ -46,6 +46,7 @@ import { RASTER_CONTENT_TYPES } from "@t3tools/shared/hqAttachments";
  */
 import {
   AcceptChangeReceipt,
+  AskMateReceipt,
   AskMergeReceipt,
   AppReposGovernance,
   type HqRepoGovernance,
@@ -1223,6 +1224,10 @@ export interface HqApi {
     link: ChangeLink,
     request: ChangePressRequest<ChangeVersionPin>,
   ) => Promise<TakeBackMergeReceipt>;
+  readonly askMate: (
+    link: ChangeLink,
+    request: ChangePressRequest<ChangeVersionPin>,
+  ) => Promise<AskMateReceipt>;
   readonly closeReviewedChange: (
     link: ChangeLink,
     request: ChangePressRequest<CloseChangePin>,
@@ -1920,7 +1925,15 @@ export function makeHqApi(input: {
 
   const changePress = async <Answer, Pin>(
     link: ChangeLink,
-    action: "accept" | "stop" | "rebuild" | "merge" | "merge-ask" | "close" | "hand-author",
+    action:
+      | "accept"
+      | "stop"
+      | "rebuild"
+      | "merge"
+      | "merge-ask"
+      | "ask-mate"
+      | "close"
+      | "hand-author",
     request: ChangePressRequest<Pin>,
     readReceipt: (response: Response) => Promise<Answer>,
     method: "POST" | "DELETE" = "POST",
@@ -2433,6 +2446,8 @@ export function makeHqApi(input: {
         decoded(TakeBackMergeReceipt, "a take-back receipt"),
         "DELETE",
       ),
+    askMate: (link, request) =>
+      changePress(link, "ask-mate", request, decoded(AskMateReceipt, "an Ask Mate receipt")),
     closeReviewedChange: (link, request) =>
       changePress(link, "close", request, decoded(CloseChangeReceipt, "a Drop receipt")),
     handDraftAuthor: (link, request) =>

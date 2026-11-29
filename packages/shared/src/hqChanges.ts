@@ -348,13 +348,11 @@ export const HqAcceptedChangeStanding = Schema.Union([
     reason: Schema.Literals(["pending", "behind", "diverged"]),
   }),
   Schema.Struct({
-    kind: Schema.Literals([
-      "conflict",
-      "rebuild-failed",
-      "base-dropped",
-      "base-first",
-      "newer-work",
-    ]),
+    kind: Schema.Literal("conflict"),
+    mateAsked: Schema.optionalKey(Schema.Literal(true)),
+  }),
+  Schema.Struct({
+    kind: Schema.Literals(["rebuild-failed", "base-dropped", "base-first", "newer-work"]),
   }),
   Schema.Struct({
     kind: Schema.Literal("github-wait"),
@@ -389,6 +387,7 @@ const HqChangePress = Schema.Literals([
   "merge",
   "ask",
   "take-back",
+  "ask-mate",
   "drop",
   "hand-author",
 ]);
@@ -1139,6 +1138,9 @@ export type AskMergeReceipt = typeof AskMergeReceipt.Type;
 
 export const TakeBackMergeReceipt = Schema.Struct({ asked: Schema.Null });
 export type TakeBackMergeReceipt = typeof TakeBackMergeReceipt.Type;
+
+export const AskMateReceipt = Schema.Struct({});
+export type AskMateReceipt = typeof AskMateReceipt.Type;
 
 export const CloseChangeReceipt = Schema.Struct({ state: Schema.Literal("closed") });
 export type CloseChangeReceipt = typeof CloseChangeReceipt.Type;

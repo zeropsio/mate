@@ -5,11 +5,12 @@
  */
 
 import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
-import type { StopBuildPin } from "@t3tools/shared/hqChanges";
+import type { ChangeVersionPin, StopBuildPin } from "@t3tools/shared/hqChanges";
 import type { HqPullRequest } from "@t3tools/shared/hqGithub";
 import type { ServiceStatusToneId } from "@t3tools/shared/brand";
 
 import type { FlowPullRequest, MateFlowChange } from "./projectFlow.ts";
+import { askMateLabel } from "./changeAct.ts";
 import { isBrowsableUrl } from "./mateParts.ts";
 import { standingRow, type StandingPhraseKey, type StandingRow } from "./standingTable.ts";
 
@@ -21,7 +22,7 @@ type StandingDetail = string | { readonly github: GitHubLink; readonly after?: s
 export const ASK_TO_MERGE = "Ask to merge";
 
 type RowButton = "Review" | "View";
-type StripButton = RowButton | "Stop" | typeof ASK_TO_MERGE | `Ask ${string} to merge main into it`;
+type StripButton = RowButton | "Stop" | typeof ASK_TO_MERGE | ReturnType<typeof askMateLabel>;
 
 interface StandingWords {
   readonly title: string;
@@ -42,6 +43,7 @@ export interface MateStandingLine {
   readonly button: RowButton;
   readonly github?: GitHubLink;
   readonly stop?: StopBuildPin;
+  readonly askMate?: ChangeVersionPin & { readonly label: ReturnType<typeof askMateLabel> };
   readonly words: StandingWords;
 }
 
@@ -198,6 +200,14 @@ export function mateStandingRows(
       button: standingButton(row, words),
       ...(link === undefined ? {} : { github: link }),
       ...(stop === undefined ? {} : { stop }),
+      ...(presses.includes("ask-mate") && change.acceptedVersion !== undefined
+        ? {
+            askMate: {
+              expectedVersion: change.acceptedVersion.number,
+              label: askMateLabel(reader.mateName),
+            },
+          }
+        : {}),
       words,
     };
     return [{ line, updatedAt: change.updatedAt }];
@@ -240,11 +250,12 @@ export function mateStandingStrip(
       title,
       detail,
       button:
-        button === null
+        lead.askMate?.label ??
+        (button === null
           ? undefined
           : button === "Stop" && lead.stop === undefined
             ? "View"
-            : (button ?? lead.button),
+            : (button ?? lead.button)),
       lead,
       rows,
       lines: [],
@@ -399,7 +410,7 @@ function standingWords(
       );
       return {
         title: `${label} did not pass on the Preview`,
-        detail: [failure, health ? `Tell ${mateName} what to change` : `${mateName} was told`]
+        detail: [failure, health ? `Tell ${mateName} what to change` : ""]
           .filter(Boolean)
           .join(" · "),
         summary: "did not pass on the Preview",
@@ -497,7 +508,7 @@ function standingWords(
       return failed
         ? {
             title: `GitHub's checks failed on ${label}`,
-            detail: pr(handoff ? `Tell ${mateName} what to change` : `${mateName} was told`),
+            detail: pr(handoff ? `Tell ${mateName} what to change` : undefined),
             summary: "GitHub's checks failed",
             ...(handoff ? { button: "Review" as const } : {}),
           }
@@ -523,12 +534,13 @@ function standingWords(
         files === undefined || files === 0
           ? ""
           : `${String(files)} ${files === 1 ? "file" : "files"}`;
-      const fix = !asks && author !== undefined ? `${author}'s ${mateName} fixes it` : "";
+      const standing = change.standing?.change;
+      const told = standing?.kind === "conflict" && standing.mateAsked === true;
       return {
         title: `${label} conflicts with main`,
-        detail: [count, fix].filter(Boolean).join(" · "),
+        detail: [count, told ? `${mateName} was told` : ""].filter(Boolean).join(" · "),
         summary: "conflicts with main",
-        button: asks ? `Ask ${mateName} to merge main into it` : "View",
+        button: asks ? "Review" : "View",
       };
     }
     case "rebuild-failed":
