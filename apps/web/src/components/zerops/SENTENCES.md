@@ -1,4 +1,4 @@
-next: MN216
+next: MN217
 
 - MN170 — The inventory and a render of its projects read the account's listing synchronously; breaks: a Kit state has no projects without mounting the product.
 - MN171 — Without a selected organization, the account inventory is null and a screen that requires it throws; breaks: a signed-out screen can read another organization's inventory.
@@ -200,4 +200,4 @@ next: MN216
 - MN213 — The Preview's version names its change's base and the accepted work excluded from it; breaks: the Sites row hides a change the Preview leaves out
 - MN214 — The application's menu count equals the overview's Waiting on you for the same reader across Mates
 - MN215 — An open Draft takes the same Mate line for a colleague without asking them
-- MN+19 — The author and a colleague each count reported inventory beside the same Draft without adding to the pill or the open-change counts; breaks: the overview draws an inventory bead and undercounts drafts
+- MN216 — The author and a colleague each count reported inventory beside the same Draft without adding to the pill or the open-change counts; breaks: the overview draws an inventory bead and undercounts drafts

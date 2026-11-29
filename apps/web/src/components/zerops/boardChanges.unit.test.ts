@@ -235,7 +235,7 @@ it("MN211: A shared Draft is counted for each reader and offers View to a collea
 });
 
 // witness: apps/web/src/components/zerops/projectAutomation/boardChanges.logic.ts | const drafts = track.drafts + inventory.reduce((total, { rows }) => total + rows.beads, 0); → const drafts = track.drafts;
-it("MN+19: The author and a colleague each count reported inventory beside the same Draft without adding to the pill or the open-change counts; breaks: the overview draws an inventory bead and undercounts drafts", () => {
+it("MN216: The author and a colleague each count reported inventory beside the same Draft without adding to the pill or the open-change counts; breaks: the overview draws an inventory bead and undercounts drafts", () => {
   const workReports = { wren: { work: mateWorkLiterals.footer, linked: true } };
   const segment = (track: ReturnType<typeof read>["track"]) =>
     boardChangesLine(track, undefined, (id) => {

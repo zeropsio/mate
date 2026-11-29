@@ -13,7 +13,7 @@ interface WorkWriter {
   readonly name?: string | undefined;
 }
 
-export interface MateWorkRow {
+interface MateWorkRow {
   readonly key: string;
   readonly branch: string;
   readonly kind: WorkLine["kind"];

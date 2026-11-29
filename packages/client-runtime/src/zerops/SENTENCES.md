@@ -1,4 +1,4 @@
-next: ZV323
+next: ZV330
 
 - ZV1 — An agent's login is the viewer's only when the person on record as signing it in is the viewer; anybody else's sign-in makes it somebody else's
 - ZV2 — A login with no sign-in on record, or read by a viewer nobody can name, is nobody's to run and never said to be somebody else's
@@ -259,10 +259,10 @@ next: ZV323
 - ZV320 — Newer work gives amber to the author HQ asks and stays quiet for a colleague
 - ZV321 — Accepting, merging and waiting give blue for an unseen reply and otherwise no dot
 - ZV322 — A Draft awaiting HQ’s reader answer leaves the Mate line without a standing
-- ZV+25 — A Mate with no work report contributes zero inventory rows and beads
-- ZV+26 — Unsaved files on a lease without a change add a row and a bead
-- ZV+27 — A lease joined to a change contributes no inventory row or extra bead
-- ZV+28 — An idle clean copy contributes no inventory row or bead
-- ZV+29 — Copies and branches keep their kind and counts with writers first and ties by branch
-- ZV+30 — An offline Mate keeps rows with unsaved files or unpushed commits in unsaved-count and branch order without naming writers
-- ZV+31 — Live writers count only on their joined draft and leave another draft ready for Review
+- ZV323 — A Mate with no work report contributes zero inventory rows and beads
+- ZV324 — Unsaved files on a lease without a change add a row and a bead
+- ZV325 — A lease joined to a change contributes no inventory row or extra bead
+- ZV326 — An idle clean copy contributes no inventory row or bead
+- ZV327 — Copies and branches keep their kind and counts with writers first and ties by branch
+- ZV328 — An offline Mate keeps rows with unsaved files or unpushed commits in unsaved-count and branch order without naming writers
+- ZV329 — Live writers count only on their joined draft and leave another draft ready for Review

@@ -3,7 +3,7 @@ import * as Schema from "effect/Schema";
 import { expect, it } from "vite-plus/test";
 
 import { mateStandingStrip } from "./mateNextStep.ts";
-import { mateWorkRows, mateWorkStandingRows, type MateWorkRow } from "./mateWork.ts";
+import { mateWorkRows, mateWorkStandingRows, type MateWorkRows } from "./mateWork.ts";
 import { mateWorkLiterals as literal } from "./standingLiterals.ts";
 
 const decodeMate = Schema.decodeUnknownSync(HqNavigationMate);
@@ -13,16 +13,16 @@ const [colours, search] = literal.twoBranchChanges;
 const reader = { mateName: "Wren", person: () => undefined, clock: (at: string) => at };
 const fromHq = (work?: HqMateWork) =>
   decodeMate({ ...literal.mate, ...(work === undefined ? {} : { work }) }).work;
-const rowValues = ({ branch, kind, phraseKey, unsaved, unpushed }: MateWorkRow) => [
+const rowValues = ({
   branch,
   kind,
   phraseKey,
   unsaved,
   unpushed,
-];
+}: MateWorkRows["notDraftYet"][number]) => [branch, kind, phraseKey, unsaved, unpushed];
 
 // witness: packages/client-runtime/src/zerops/mateWork.ts | beads: 0, → beads: 1,
-it("ZV+25: A Mate with no work report contributes zero inventory rows and beads", () => {
+it("ZV323: A Mate with no work report contributes zero inventory rows and beads", () => {
   expect(fromHq()).toBeUndefined();
   expect(mateWorkRows(fromHq(), [], false)).toEqual({
     notDraftYet: [],
@@ -33,14 +33,14 @@ it("ZV+25: A Mate with no work report contributes zero inventory rows and beads"
 });
 
 // witness: packages/client-runtime/src/zerops/mateWork.ts | line.unsaved > 0 || line.unpushed > 0 → line.unsaved > 0 && line.unpushed > 0
-it("ZV+26: Unsaved files on a lease without a change add a row and a bead", () => {
+it("ZV324: Unsaved files on a lease without a change add a row and a bead", () => {
   const work = mateWorkRows(fromHq(literal.footer), literal.twoBranchChanges, true);
   expect(work.notDraftYet.map(rowValues)).toEqual([["footer-fix", "lease", "workspace", 3, 0]]);
   expect(work.beads).toBe(1);
 });
 
 // witness: packages/client-runtime/src/zerops/mateWork.ts | if (line.change === undefined) { → if (line.change === undefined || line.kind === "lease") {
-it("ZV+27: A lease joined to a change contributes no inventory row or extra bead", () => {
+it("ZV325: A lease joined to a change contributes no inventory row or extra bead", () => {
   const report = { at: literal.footer.at, lines: [{ ...footer, change: colours.number }] };
   const work = mateWorkRows(fromHq(report), literal.twoBranchChanges, true);
   expect(work.notDraftYet).toEqual([]);
@@ -48,7 +48,7 @@ it("ZV+27: A lease joined to a change contributes no inventory row or extra bead
 });
 
 // witness: packages/client-runtime/src/zerops/mateWork.ts | line.unsaved > 0 || line.unpushed > 0 → line.unsaved >= 0 || line.unpushed > 0
-it("ZV+28: An idle clean copy contributes no inventory row or bead", () => {
+it("ZV326: An idle clean copy contributes no inventory row or bead", () => {
   const report = { at: literal.footer.at, lines: [{ ...footer, unsaved: 0 }] };
   const work = mateWorkRows(fromHq(report), literal.twoBranchChanges, true);
   expect(work.notDraftYet).toEqual([]);
@@ -56,7 +56,7 @@ it("ZV+28: An idle clean copy contributes no inventory row or bead", () => {
 });
 
 // witness: packages/client-runtime/src/zerops/mateWork.ts | Number(right.writes !== undefined) - Number(left.writes !== undefined) || → Number(left.writes !== undefined) - Number(right.writes !== undefined) ||
-it("ZV+29: Copies and branches keep their kind and counts with writers first and ties by branch", () => {
+it("ZV327: Copies and branches keep their kind and counts with writers first and ties by branch", () => {
   const report = {
     at: literal.list.at,
     lines: [
@@ -83,7 +83,7 @@ it("ZV+29: Copies and branches keep their kind and counts with writers first and
 });
 
 // witness: packages/client-runtime/src/zerops/mateWork.ts | line.unpushed > 0 || line.writes !== undefined → (linked && line.unpushed > 0) || line.writes !== undefined
-it("ZV+30: An offline Mate keeps rows with unsaved files or unpushed commits in unsaved-count and branch order without naming writers", () => {
+it("ZV328: An offline Mate keeps rows with unsaved files or unpushed commits in unsaved-count and branch order without naming writers", () => {
   const report = {
     ...literal.offline,
     lines: [
@@ -105,7 +105,7 @@ it("ZV+30: An offline Mate keeps rows with unsaved files or unpushed commits in 
 });
 
 // witness: packages/client-runtime/src/zerops/mateWork.ts | crewmates: writers.crewmates + Number(line.kind === "crew-copy"), → crewmates: writers.crewmates + 1,
-it("ZV+31: Live writers count only on their joined draft and leave another draft ready for Review", () => {
+it("ZV329: Live writers count only on their joined draft and leave another draft ready for Review", () => {
   const [joined] = literal.twoBranches.lines;
   const report = {
     at: literal.twoBranches.at,
