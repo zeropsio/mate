@@ -43,7 +43,6 @@ import * as ProcessRunner from "../processRunner.ts";
 import {
   parseMateStatusOutput,
   parseMateUpdateOutput,
-  zcpSupportsRunVersion,
   type MateStatusResult,
   type MateUpdateResult,
 } from "./zeropsMateUpdateParse.ts";
@@ -329,6 +328,7 @@ export class ZeropsCli extends Context.Service<
     readonly draftPreview: (
       copy: ZeropsDraftCopy,
     ) => Effect.Effect<ZeropsDraftPreview, ZeropsCliError>;
+    /** Call only with the installed zcp's run-version capability (`ZeropsMateUpdate`). */
     readonly runVersion: RunVersionCli;
     /** The work's current state, read by zcp for the agent at a run's start (W-5). */
     readonly where: (input: { readonly lease?: string }) => Effect.Effect<string | null>;
@@ -831,13 +831,6 @@ export const make = (options: ZeropsCliOptions) =>
       timeout: Duration.Input,
     ): Effect.Effect<A | ZeropsRunVersionRefusal, ZeropsCliError> =>
       Effect.gen(function* () {
-        const status = yield* mateStatus({ local: true });
-        if (!zcpSupportsRunVersion(status)) {
-          return yield* new ZeropsCliFailed({
-            command,
-            reason: "This Mate cannot run versions yet.",
-          });
-        }
         const result = yield* processRunner
           .run({ command, args, cwd, stdin: "", timeout, maxOutputBytes: LEASE_MAX_OUTPUT_BYTES })
           .pipe(

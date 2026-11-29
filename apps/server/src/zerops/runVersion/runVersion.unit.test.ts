@@ -153,18 +153,20 @@ it.effect(
           ),
         ),
       );
-      const descriptorOf = (cli: ZeropsCli.ZeropsCli["Service"]) =>
-        makeMateStatus({ cli, isZeropsEnvironment: true }).pipe(
-          Effect.flatMap((status) =>
-            descriptor.pipe(Effect.provideService(ZeropsMateUpdate, status)),
-          ),
-        );
+      const descriptorOf = (status: ZeropsMateUpdate["Service"]) =>
+        descriptor.pipe(Effect.provideService(ZeropsMateUpdate, status));
 
       for (const capabilities of [undefined, ["preview"]]) {
         const cli = yield* fixtureCli(capabilities);
-        const result = yield* descriptorOf(cli);
+        const status = yield* makeMateStatus({ cli, isZeropsEnvironment: true });
+        const result = yield* descriptorOf(status);
         expect(result.capabilities?.runVersion).toBeUndefined();
-        const handlers = registerRunVersionRpc(cli.runVersion, person, rpcAdmitOf(undefined));
+        const handlers = registerRunVersionRpc(
+          cli.runVersion,
+          status.runVersionSupported,
+          person,
+          rpcAdmitOf(undefined),
+        );
         for (const call of [
           Effect.asVoid(handlers[WS_METHODS.zeropsRunVersionCheck](target)),
           Effect.asVoid(handlers[WS_METHODS.zeropsRunVersionStart](start)),
@@ -178,7 +180,7 @@ it.effect(
       }
 
       const cli = yield* fixtureCli(["preview", "run-version"], [checkAnswer]);
-      const result = yield* descriptorOf(cli);
+      const result = yield* descriptorOf(yield* makeMateStatus({ cli, isZeropsEnvironment: true }));
       expect(result.capabilities?.runVersion).toBe(true);
       expect(yield* cli.runVersion.check(target)).toEqual(checkAnswer.value);
     }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
@@ -224,7 +226,12 @@ it.effect(
           },
         ],
       );
-      const handlers = registerRunVersionRpc(cli.runVersion, person, rpcAdmitOf(undefined));
+      const handlers = registerRunVersionRpc(
+        cli.runVersion,
+        Effect.succeed(true),
+        person,
+        rpcAdmitOf(undefined),
+      );
       const answer = yield* handlers[WS_METHODS.zeropsRunVersionStart](start);
       expect(answer).toMatchObject({ refused: { code: "run_exists", run: "run-1" } });
       expect(
@@ -283,7 +290,12 @@ it.effect(
     Effect.gen(function* () {
       const authorize = yield* RpcScopeAuthorization;
       const cli = yield* fixtureCli(["run-version"], [checkAnswer]);
-      const handlers = registerRunVersionRpc(cli.runVersion, person, rpcAdmitOf(undefined));
+      const handlers = registerRunVersionRpc(
+        cli.runVersion,
+        Effect.succeed(true),
+        person,
+        rpcAdmitOf(undefined),
+      );
       const calls = [
         [
           WS_METHODS.zeropsRunVersionCheck,

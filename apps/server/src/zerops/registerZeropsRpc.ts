@@ -423,27 +423,43 @@ const runCrewPropose = (
 ) =>
   deps.admit(WS_METHODS.zeropsCrewPropose, deps.zeropsCrewProposals.propose(input, deps.subject));
 
-/** The RPC authorization middleware has already admitted this Mate's owner. */
+/**
+ * The RPC authorization middleware has already admitted this Mate's owner. `supported` is the
+ * installed zcp's capability as the Mate's status read holds it: an older zcp is refused before
+ * any lease command.
+ */
 export const registerRunVersionRpc = (
   cli: ZeropsCli["Service"]["runVersion"],
+  supported: ZeropsMateUpdate["Service"]["runVersionSupported"],
   subject: SessionSubject,
   admit: RpcAdmit,
 ) => {
   const person = zeropsUserIdOf(subject);
-  const mapError = (error: ZeropsCliError) => new ZeropsRunVersionError({ message: error.message });
+  const capable = <A>(run: Effect.Effect<A, ZeropsCliError>) =>
+    supported.pipe(
+      Effect.flatMap((able) =>
+        able
+          ? run.pipe(
+              Effect.mapError((error) => new ZeropsRunVersionError({ message: error.message })),
+            )
+          : Effect.fail(
+              new ZeropsRunVersionError({ message: "This Mate cannot run versions yet." }),
+            ),
+      ),
+    );
   return {
     [WS_METHODS.zeropsRunVersionCheck]: (input: ZeropsRunVersionCheckInput) =>
-      cli.check(input).pipe(Effect.mapError(mapError)),
+      capable(cli.check(input)),
     [WS_METHODS.zeropsRunVersionStart]: (input: ZeropsRunVersionStartInput) =>
       // A dropped reply does not cancel zcp's bounded launch or its update admission.
       admit(
         WS_METHODS.zeropsRunVersionStart,
         person === undefined
           ? Effect.fail(new ZeropsRunVersionError({ message: "A Zerops session is required." }))
-          : cli.start({ ...input, person }).pipe(Effect.mapError(mapError)),
+          : capable(cli.start({ ...input, person })),
       ).pipe(Effect.forkDetach, Effect.flatMap(Fiber.join)),
     [WS_METHODS.zeropsRunVersionStop]: (input: ZeropsRunVersionStopInput) =>
-      admit(WS_METHODS.zeropsRunVersionStop, cli.stop(input).pipe(Effect.mapError(mapError)), true),
+      admit(WS_METHODS.zeropsRunVersionStop, capable(cli.stop(input)), true),
   };
 };
 
@@ -465,7 +481,12 @@ export const registerZeropsRpc = (deps: RegisterZeropsRpcDeps): ZeropsRpcHandler
   } = deps;
 
   return {
-    ...registerRunVersionRpc(deps.zeropsCli.runVersion, subject, admit),
+    ...registerRunVersionRpc(
+      deps.zeropsCli.runVersion,
+      deps.zeropsMateUpdate.runVersionSupported,
+      subject,
+      admit,
+    ),
     [WS_METHODS.zeropsStandUpRetry]: () => {
       // The record names its asker as HQ does, by Zerops user id; a session that carries none
       // (a non-Zerops session) has no setup of its own to start again.
