@@ -44,8 +44,8 @@ it("ZV333: The Mate's start question is visible to readers and only its owner ca
     expect(mateStartQuestion(state, true)).toBeUndefined();
 });
 
-// witness: packages/client-runtime/src/zerops/mateNextStep.ts | start === undefined || hasChange → start === undefined
-it("ZV334: A branch with a start and no change says if it started on main, on a pinned base or leaving other work out; breaks: the start stays after the branch has its own change", () => {
+// witness: packages/client-runtime/src/zerops/mateNextStep.ts | start === undefined || hasChange !== false → start === undefined || hasChange
+it("ZV334: The composer shows where a lease started only when HQ confirms the branch has no change; breaks: a start line appears while the change read is unavailable or after a Draft exists", () => {
   const readChange = (id: { readonly number: number; readonly version: number } | number) => {
     expect(id).toEqual(typeof id === "number" ? 42 : { number: 42, version: 3 });
     return composerStartBase;
@@ -57,8 +57,14 @@ it("ZV334: A branch with a start and no change says if it started on main, on a 
   ] as const;
   for (const [state, kind] of cases) {
     const start = composerLeaseStarts[state];
-    expect(mateStartingFrom(start, false, readChange, reader.clock)).toMatchObject({ kind });
-    expect(mateStartingFrom(start, true, readChange, reader.clock)).toBeUndefined();
+    for (const [hasChange, expected] of [
+      [false, kind],
+      [true, undefined],
+      [undefined, undefined],
+    ] as const) {
+      const line = mateStartingFrom(start, hasChange, readChange, reader.clock);
+      expect(line?.kind, `${state}, hasChange=${hasChange}`).toBe(expected);
+    }
   }
   expect(mateStartingFrom(undefined, false, readChange, reader.clock)).toBeUndefined();
 });

@@ -386,13 +386,13 @@ export function openAcceptedVersionNumber(
 /** The base stays pinned even if that change has accepted a version since the lease began. */
 export function mateStartingFrom(
   start: ZeropsLeaseStart | undefined,
-  hasChange: boolean,
+  hasChange: boolean | undefined,
   change: (
     pin: ChangeStartVersion | number,
   ) => { readonly title: string; readonly acceptedAt?: string | undefined } | undefined,
   clock: StandingReader["clock"],
 ) {
-  if (start === undefined || hasChange) return undefined;
+  if (start === undefined || hasChange !== false) return undefined;
   if (start.base !== undefined) {
     const base = start.base;
     const found = change(base);

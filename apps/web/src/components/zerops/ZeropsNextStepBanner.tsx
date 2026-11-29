@@ -449,8 +449,7 @@ export function useZeropsNextStepStrip(
     const origin = lease?.repo === undefined ? null : repoOfUrl(lease.repo);
     if (lease?.start !== undefined && origin !== null && origin.appId === groupId) {
       const repo = origin.repo;
-      const hasChange =
-        detail?.some((row) => row.repo === repo && row.branch === lease.branch) ?? false;
+      const hasChange = detail?.some((row) => row.repo === repo && row.branch === lease.branch);
       const from = mateStartingFrom(
         lease.start,
         hasChange,

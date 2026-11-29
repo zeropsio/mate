@@ -77,7 +77,8 @@ export function useZeropsMateStanding(
   const hqLive = useAtomValue(shownHqNavigationAtom, (read) => read.link.kind === "live");
   const report = useHqAppMateWork(groupId)[projectId ?? ""];
   const appIds = useMemo(() => (groupId === undefined ? [] : [groupId]), [groupId]);
-  const detail = useHqAppDetails(appIds)[groupId ?? ""]?.changes;
+  const detailRead = useHqAppDetails(appIds)[groupId ?? ""];
+  const detail = detailRead?.changes;
   const owner = useHqProjectPerson(projectId ?? "")?.owner;
   const person = useHqPersonNames(orgId ?? undefined);
   const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
@@ -130,5 +131,15 @@ export function useZeropsMateStanding(
     timestampFormat,
     userId,
   ]);
-  return { groupId, orgId, rows, inventory, changes, detail, hqLive, person };
+  return {
+    groupId,
+    orgId,
+    rows,
+    inventory,
+    changes,
+    // The start strip needs a successful read. The standing rows can use held detail.
+    detail: detailRead?.failure === null ? detail : undefined,
+    hqLive,
+    person,
+  };
 }
