@@ -62,8 +62,8 @@ export interface ProjectReviewItem {
     | undefined;
   /** "#12", with its repository where the project's changes span several. */
   readonly label: string;
-  /** HQ marked this change as asking, or the crew task waits on the viewer. */
-  readonly mine: boolean;
+  /** HQ says this change asks this reader, or the crew task waits on their Land. */
+  readonly asks: boolean;
   readonly mateProjectId?: string | undefined;
   readonly baseNumber?: number | undefined;
 }
@@ -92,7 +92,7 @@ export function menuStandingItem(input: {
       ? `${line.repository} ${number}`
       : number,
     by,
-    mine: line.tone === "asks",
+    asks: line.tone === "asks",
     mateProjectId: change.mateProjectId,
     standingLine: line,
     baseNumber: change.base?.number,
@@ -105,7 +105,7 @@ export function crewTaskReviewItem(input: {
   readonly taskId: string;
   readonly title: string;
   readonly by: ProjectReviewItem["by"];
-  readonly mine: boolean;
+  readonly asks: boolean;
   /** The Mate whose crew it is, by its Zerops project. */
   readonly mateProjectId?: string | undefined;
 }): ProjectReviewItem {
@@ -115,7 +115,7 @@ export function crewTaskReviewItem(input: {
     title: input.title,
     by: input.by,
     label: "",
-    mine: input.mine,
+    asks: input.asks,
     mateProjectId: input.mateProjectId,
   };
 }
@@ -186,7 +186,7 @@ export function reviewTagLabel(
 
 /** The button uses the shared change row. Crew reviews keep their own door. */
 export function reviewItemButton(item: ProjectReviewItem): "Review" | "View" | undefined {
-  if (item.target.kind === "crew-task") return item.mine ? "Review" : "View";
+  if (item.target.kind === "crew-task") return item.asks ? "Review" : "View";
   return item.standingLine?.button;
 }
 
@@ -196,7 +196,7 @@ export function reviewTogether(
 ): ReadonlyArray<QueuedTarget> {
   const queue = reviewQueueOrder(
     items.flatMap((item) =>
-      item.target.kind === "change" && item.mine && reviewItemButton(item) !== undefined
+      item.target.kind === "change" && item.asks && reviewItemButton(item) !== undefined
         ? [{ target: item.target, baseNumber: item.baseNumber }]
         : [],
     ),
@@ -219,7 +219,7 @@ export function reviewTagOf(
   items: ReadonlyArray<ProjectReviewItem>,
   projectName: string,
 ): ReviewTagRead {
-  const asks = items.filter((item) => item.mine);
+  const asks = items.filter((item) => item.asks);
   const quiet = asks.length === 0;
   const counted = quiet ? items.length : asks.length;
   const [only] = items;
@@ -233,7 +233,7 @@ export function reviewTagOf(
         ? `Open ${only.title}`
         : `${String(counted)} changes in ${projectName}`
       : reviewTagLabel(asks, projectName),
-    listed: [...asks, ...items.filter((item) => !item.mine)],
+    listed: [...asks, ...items.filter((item) => !item.asks)],
   };
 }
 
@@ -248,7 +248,7 @@ export function reviewPopoverTitle(
 ): string {
   const count = items.length;
   if (items.some((item) => item.target.kind === "crew-task")) {
-    return `${String(items.filter((item) => item.mine).length)} to review in ${projectName}`;
+    return `${String(items.filter((item) => item.asks).length)} to review in ${projectName}`;
   }
   return `${String(count)} ${count === 1 ? "change" : "changes"} in ${projectName}`;
 }

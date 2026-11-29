@@ -1742,7 +1742,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
         },
       });
       if (item === undefined) return [];
-      if (projectId != null && item.mine)
+      if (projectId != null && item.asks)
         changeCounts.set(projectId, (changeCounts.get(projectId) ?? 0) + 1);
       return [item];
     });
@@ -1771,7 +1771,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
               shape: review.crewmate.shape,
               crewOf: projectNameInApp(item.project),
             },
-            mine: own,
+            asks: own,
             mateProjectId: projectId,
           }),
         ),

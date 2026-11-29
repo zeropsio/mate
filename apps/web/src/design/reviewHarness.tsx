@@ -100,7 +100,7 @@ const CREW_TASK = crewTaskReviewItem({
   taskId: "task-7",
   title: "Write the scoring rules",
   by: { name: "Sid", tint: "amber", shape: "seal", crewOf: "Nova" },
-  mine: true,
+  asks: true,
 });
 
 const WREN = { name: "Wren", tint: "olive", shape: "gem" } as const;

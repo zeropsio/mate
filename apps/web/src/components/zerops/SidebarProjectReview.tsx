@@ -913,7 +913,7 @@ function ReviewListItem({
   const [truncated, setTruncated] = useState(false);
   const Mark = item.target.kind === "crew-task" ? UsersIcon : GitPullRequestIcon;
   const { standingLine } = item;
-  const waits = !item.mine;
+  const waits = !item.asks;
   const verb = reviewItemButton(item);
   return (
     <Row
