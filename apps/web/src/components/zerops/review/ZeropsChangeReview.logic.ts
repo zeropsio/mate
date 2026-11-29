@@ -5,6 +5,7 @@ import {
   changeReviewActions,
   changeStandingWords,
   historyAge,
+  mateWasToldOfPreviewFailure,
   previewNotYetWords,
 } from "@t3tools/client-runtime/zerops";
 import type { ChangeReviewLook } from "@t3tools/client-runtime/zerops/draftLook";
@@ -28,6 +29,7 @@ const CLOCK = new Intl.DateTimeFormat("en-GB", {
   hourCycle: "h23",
 });
 const DATE = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short" });
+const MERGER_NAMES = new Intl.ListFormat("en", { type: "disjunction" });
 export function versionTime(at: string, now: number): string {
   const time = new Date(at);
   const today = new Date(now);
@@ -90,9 +92,11 @@ export function changeSheetVerdict(
     delivery,
     mateName,
     mateOwnerId,
+    mayMerge,
     nameOf,
     now,
     parts,
+    previewFailureMessages,
     relatedChange,
     viewerId,
     watching,
@@ -103,9 +107,13 @@ export function changeSheetVerdict(
     readonly delivery?: ChangeReviewDelivery | undefined;
     readonly mateName: string;
     readonly mateOwnerId?: string | undefined;
+    readonly mayMerge?: boolean | undefined;
     readonly nameOf: (userId: string) => string | undefined;
     readonly now: number;
     readonly parts: ReadonlyArray<PreviewBuildPart>;
+    readonly previewFailureMessages?:
+      | ReadonlyArray<NonNullable<Parameters<typeof mateWasToldOfPreviewFailure>[1]>>
+      | undefined;
     readonly relatedChange?: ((number: number) => RelatedChange | undefined) | undefined;
     readonly viewerId?: string | undefined;
     readonly watching?: boolean | undefined;
@@ -171,6 +179,8 @@ export function changeSheetVerdict(
   const failure = failedParts(parts);
   const failureLine = failure !== "" ? `${failure} ` : "";
   const readyTitle = look.row?.tone === "asks" ? "Draft · only you are asked" : "Draft";
+  const namedMergers = () =>
+    MERGER_NAMES.format((change.mergeCandidates ?? []).flatMap((id) => nameOf(id) ?? []));
   if ((key === "ready" || key === "working") && change.standing?.change?.kind === "newer-work") {
     return sheet({
       title: `New work since ${authorInSentence} accepted it`,
@@ -182,11 +192,17 @@ export function changeSheetVerdict(
       return sheet({ title: "Draft", body: `${mateName} has not described this work yet.` });
     case "ready":
     case "ready-after-failure":
-    case "ready-could-not-build":
+    case "ready-could-not-build": {
+      const canMerge = readerWords.isAuthor && mayMerge === true;
+      const outcome =
+        change.mergeRoute?.via === "github"
+          ? "and Mate opens its PR on GitHub"
+          : `${canMerge ? "you" : namedMergers() || "a merger"} can merge`;
       return sheet({
         title: readyTitle,
-        body: `${ready} If it passes there, it becomes a change${change.mergeRoute?.via === "github" ? " and Mate opens its PR on GitHub" : ""}.`,
+        body: `${ready} If it passes there, it becomes a change ${outcome}.`,
       });
+    }
     case "ready-first-version":
     case "ready-built-while-working":
       return sheet({
@@ -208,12 +224,16 @@ export function changeSheetVerdict(
           ? `A stage did not answer. ${mateName} tries again at ${CLOCK.format(new Date(change.standing.draft.retryAt))}.`
           : "A stage did not answer.",
       );
-    case "failed":
+    case "failed": {
+      const told = previewFailureMessages?.some((messages) =>
+        mateWasToldOfPreviewFailure(change.previewBuild, messages),
+      );
       return sheet({
         title: "Did not pass on the Preview",
-        body: `${failureLine}This version did not become a change.${acceptedAt === undefined ? "" : ` The change still has the version ${authorInSentence} accepted before.`}`,
+        body: `${failureLine}This version did not become a change.${acceptedAt === undefined ? "" : ` The change still has the version ${authorInSentence} accepted before.`}${told ? ` ${mateName} was told.` : ""}`,
         tone: "failed",
       });
+    }
     case "rule-stopped": {
       const explanation = "It did not pass on the Preview again.";
       const next = look.row?.presses.includes("accept")
@@ -293,16 +313,10 @@ export function changeSheetVerdict(
       });
     case "mergeable": {
       if (!look.row?.presses.includes("merge")) {
-        const candidates = (change.mergeCandidates ?? []).flatMap((id) => {
-          const name = nameOf(id);
-          return name === undefined ? [] : [name];
-        });
+        const names = namedMergers();
         const asked = change.asked === undefined ? undefined : nameOf(change.asked.userId);
         const ago = reviewAge(change.asked?.at, now);
-        const who =
-          candidates.length === 0
-            ? ""
-            : `${new Intl.ListFormat("en", { type: "disjunction" }).format(candidates)} can merge it.`;
+        const who = names === "" ? "" : `${names} can merge it.`;
         return sheet({
           title: "Change · waiting for a merge",
           body: [
@@ -395,7 +409,7 @@ export function changeSheetVerdict(
             ? ""
             : `${conflictCount} ${conflictCount === 1 ? "file" : "files"}. `) +
           (told ? `${mateName} was told. ` : "") +
-          "Merging main creates a new version to accept.",
+          `${mateName} merges main into it; that is a new version to accept.`,
         tone: "attention",
       });
     }

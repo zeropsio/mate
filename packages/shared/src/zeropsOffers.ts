@@ -101,6 +101,7 @@ export function applicationOffers(facts: PermissionFacts, app: ApplicationFacts)
     release: releasePermission(facts, app.projectIds, app.production, app.mergers),
     read_change: changePermission(facts, "read_change", app.projectIds),
     comment_change: changePermission(facts, "comment_change", app.projectIds),
+    merge_change: changePermission(facts, "merge_change", app.projectIds, app.mergers),
     add_stage: newEnvironmentOffer(facts, "stage", app),
     add_production: newEnvironmentOffer(facts, "production", app),
     add_git_environment: structure,

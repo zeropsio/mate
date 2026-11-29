@@ -153,6 +153,7 @@ export {
   mateStandingStrip,
   mateStartQuestion,
   mateStartingFrom,
+  mateWasToldOfPreviewFailure,
   openAcceptedVersionNumber,
   previewNotYetWords,
   type ChangeStandingLine,

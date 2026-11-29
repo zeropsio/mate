@@ -1,4 +1,4 @@
-next: RV16
+next: RV17
 
 - RV2 — A description picture is read as the person's only when it is a change's picture at the official HQ's own origin, and none is while the official HQ is unknown
 - RV3 — A release's rows open each change in the repository it was compared in, change numbers being per repository
@@ -9,3 +9,4 @@ next: RV16
 - RV13 — A review offers an openable draft through a button inside Mate; breaks: a person opens a lease address or has no way into a draft.
 - RV14 — Before approval production shows only the reviewed service plan, and after approval the creation step follows HQ's release receipt
 - RV15 — "Try it" holds a Your app press for each address the app answers at, or while it answers at none the line naming it in that press's slot, then Open draft while the draft can open; breaks: the line says no address under a working Open draft as if the draft could not open, or a press stands that cannot act
+- RV16 — The sheet's body names who can merge a ready draft, that the Mate was told of a failure, and who merges main

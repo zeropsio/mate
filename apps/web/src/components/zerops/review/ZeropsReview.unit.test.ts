@@ -4,12 +4,156 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { ReviewTry } from "./ZeropsReviewSurface.tsx";
 import { keyRenewFailureWords, keyRenewOffer } from "../../../zerops/renewDeployKey.logic.ts";
 import { operationFailureWords, type HqOperationStanding } from "@t3tools/client-runtime/data";
+import { changeReviewLook } from "@t3tools/client-runtime/zerops/draftLook";
+import { previewBuildParts } from "@t3tools/client-runtime/zerops/partLook";
+import { standingLiterals } from "@t3tools/client-runtime/zerops/standingLiterals";
+import type { HqChange } from "@t3tools/shared/hqChanges";
+import { changeSheetVerdict } from "./ZeropsChangeReview.logic.ts";
 import {
   crewLandCommand,
   descriptionPicture,
   releaseChangeRows,
   reviewTryRow,
 } from "./ZeropsReview.logic.ts";
+
+// witness: apps/web/src/components/zerops/review/ZeropsChangeReview.logic.ts | const canMerge = readerWords.isAuthor && mayMerge === true; → const canMerge = readerWords.isAuthor && mayMerge === false;
+it("RV16: The sheet's body names who can merge a ready draft, that the Mate was told of a failure, and who merges main", () => {
+  const at = "2026-11-29T08:15:00Z";
+  const head = "a".repeat(40);
+  const base = {
+    appId: "app",
+    repo: "web",
+    number: 7,
+    branch: "colours",
+    mateProjectId: "p-wren",
+    authorUserId: "dana",
+    title: "Colours",
+    body: "Use the same palette in the web app and in email.",
+    state: "open",
+    head,
+    mergedSha: null,
+    landedHead: null,
+    openedAt: at,
+    updatedAt: at,
+    mergedAt: null,
+    closedAt: null,
+    mergeability: "clean",
+    behind: false,
+    comments: 0,
+    receipt: null,
+  } as const satisfies HqChange;
+  const failed = {
+    ...base,
+    ...standingLiterals.failed,
+    previewBuild: {
+      id: "preview-3",
+      repo: "web",
+      number: 7,
+      head,
+      state: "failed",
+      origin: "accept",
+      at,
+      parts: [
+        {
+          part: "web",
+          setup: "web",
+          stage: "web-wren.example.com",
+          outcome: "failed",
+          phase: "build",
+          reason: "The colour check failed",
+        },
+      ],
+    },
+  } as const satisfies HqChange;
+  const notice = {
+    kind: "notice",
+    id: "preview-failure-3",
+    about: {
+      appId: "app",
+      repo: "web",
+      number: 7,
+      branch: "colours",
+      head,
+      failed: ["preview-build"],
+      buildId: "preview-3",
+    },
+  } as const;
+  const rows: ReadonlyArray<{
+    readonly label: string;
+    readonly change: HqChange;
+    readonly mayMerge?: boolean;
+    readonly messages?: Parameters<typeof changeSheetVerdict>[2]["previewFailureMessages"];
+    readonly body: string;
+  }> = [
+    {
+      label: "ready, may merge",
+      change: { ...base, ...standingLiterals.ready },
+      mayMerge: true,
+      body: "Accept puts this version on the Preview. If it passes there, it becomes a change you can merge.",
+    },
+    {
+      label: "ready, limited to two named mergers",
+      change: { ...base, ...standingLiterals.ready, mergeCandidates: ["ada", "sam"] },
+      mayMerge: false,
+      body: "Accept puts this version on the Preview. If it passes there, it becomes a change Ada K. or Sam R. can merge.",
+    },
+    {
+      label: "ready, merger unnamed",
+      change: { ...base, ...standingLiterals.ready },
+      mayMerge: false,
+      body: "Accept puts this version on the Preview. If it passes there, it becomes a change a merger can merge.",
+    },
+    {
+      label: "ready on GitHub",
+      change: { ...base, ...standingLiterals.readyAcceptFirst, mergeRoute: { via: "github" } },
+      mayMerge: true,
+      body: "Accept puts this version on the Preview. If it passes there, it becomes a change and Mate opens its PR on GitHub.",
+    },
+    {
+      label: "failed, matching notice",
+      change: failed,
+      messages: [[{ mateMessage: notice }]],
+      body: "web · build failed: The colour check failed. This version did not become a change. Wren was told.",
+    },
+    {
+      label: "failed, notice for an earlier build",
+      change: failed,
+      messages: [
+        [{ mateMessage: { ...notice, about: { ...notice.about, buildId: "preview-2" } } }],
+      ],
+      body: "web · build failed: The colour check failed. This version did not become a change.",
+    },
+    {
+      label: "conflict",
+      change: { ...base, ...standingLiterals.conflictAuthor },
+      body: "2 files. Wren merges main into it; that is a new version to accept.",
+    },
+    {
+      label: "conflict, Mate already asked",
+      change: { ...base, ...standingLiterals.conflictTold },
+      body: "2 files. Wren was told. Wren merges main into it; that is a new version to accept.",
+    },
+  ];
+  const names = new Map([
+    ["dana", "Dana"],
+    ["ada", "Ada K."],
+    ["sam", "Sam R."],
+  ]);
+  for (const { label, change, mayMerge, messages, body } of rows) {
+    const verdict = changeSheetVerdict(change, changeReviewLook(change, undefined), {
+      canViewBase: false,
+      conflictCount: 2,
+      mateName: "Wren",
+      mayMerge,
+      nameOf: (id) => names.get(id),
+      now: Date.parse(at),
+      parts: previewBuildParts(change.previewBuild),
+      previewFailureMessages: messages,
+      viewerId: "dana",
+    });
+    expect(verdict.body, label).toBe(body);
+  }
+});
 
 // witness: apps/web/src/components/zerops/review/ZeropsReviewSurface.tsx | {reviewTryRow(builds, draft.kind === "openable").map((item) => → {reviewTryRow(builds, draft.kind !== "openable").map((item) =>
 it("RV13: A review offers an openable draft through a button inside Mate; breaks: a person opens a lease address or has no way into a draft.", () => {

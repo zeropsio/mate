@@ -16,6 +16,7 @@ import { usePersonNames } from "./useZeropsMateOwners";
 type ZeropsChangeOffers = {
   readonly read: boolean | undefined;
   readonly comment: boolean;
+  readonly merge: boolean;
   readonly why: { readonly read: string | undefined };
 };
 
@@ -29,6 +30,7 @@ export function useChangeOffers(): (appId: string) => ZeropsChangeOffers | undef
       return {
         read: read.kind === "allowed" ? true : read.kind === "refused" ? false : undefined,
         comment: hqOffer(app.can, "comment_change").kind === "allowed",
+        merge: hqOffer(app.can, "merge_change").kind === "allowed",
         why: { read: hqOfferWords(read) },
       };
     },

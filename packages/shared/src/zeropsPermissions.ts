@@ -237,16 +237,22 @@ export interface MergeLimit {
 const mergesWithin = (member: Member, limit: MergeLimit) =>
   writer(member) || (member.userId !== undefined && limit.people.includes(member.userId));
 
-/** Application-wide change reads and comments. HQ publishes per-change presses separately. */
+/** Application-wide change grants. HQ publishes per-change presses separately. */
 export function changePermission(
   facts: PermissionFacts,
-  verb: "read_change" | "comment_change",
+  verb: "read_change" | "comment_change" | "merge_change",
   projectIds: ReadonlyArray<string>,
+  mergers?: MergeLimit | null,
 ): Decision {
   const read = appPermission(facts, "read_app", projectIds);
   if (!read.allow || verb === "read_change") return read;
-  if (projectIds.length === 0) return appPermission(facts, "push_repo", projectIds);
-  return developsIn(facts, facts.member!, projectIds) ? ALLOW : refuse("not_app_developer");
+  if (verb === "comment_change" && projectIds.length === 0)
+    return appPermission(facts, "push_repo", projectIds);
+  const member = facts.member!;
+  if (!developsIn(facts, member, projectIds)) return refuse("not_app_developer");
+  return verb === "merge_change" && mergers != null && !mergesWithin(member, mergers)
+    ? refuse("not_app_merger")
+    : ALLOW;
 }
 
 /**

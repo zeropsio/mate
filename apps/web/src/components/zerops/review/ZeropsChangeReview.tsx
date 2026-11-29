@@ -362,16 +362,7 @@ function AdmittedChangeReview({
   const at: GitRepoAt = { appId: change.appId, repo: change.repo };
   const code = ref === undefined ? undefined : { ...at, sha: ref };
   const pictures = useHqPictureSource();
-  const run = useZeropsChangeRun(
-    look.draft
-      ? {
-          appId: change.appId,
-          mateProjectId: change.mateProjectId,
-          number: change.number,
-          repository: change.repo,
-        }
-      : null,
-  );
+  const run = useZeropsChangeRun(look.draft ? change : null);
   const runRef = run.threadRef;
   const reviewQueue = useReviewQueue();
   const queue = frame === "dialog" ? reviewQueue : null;
@@ -439,6 +430,7 @@ function AdmittedChangeReview({
       hqAddress={hqAddress}
       mateName={mateName}
       mateOwnerId={mateOwner?.userId}
+      mayMerge={offers?.merge}
       modeHintLink={
         showHint ? (
           <InlineButton
@@ -531,6 +523,7 @@ function AdmittedChangeReview({
       onSelect={onSelect}
       operation={operation}
       pictures={pictures}
+      previewFailureMessages={run.previewFailureMessages}
       previewLinks={previewLinks}
       previewVersions={previewVersions}
       queue={queueLine}
@@ -1038,6 +1031,7 @@ export interface ChangeReviewViewProps {
   readonly selectedVersion?: number | undefined;
   readonly mateName?: string | undefined;
   readonly mateOwnerId?: string | undefined;
+  readonly mayMerge?: boolean | undefined;
   readonly modeHintLink?: ReactNode;
   readonly viewerId?: string | undefined;
   readonly nameOf?: ((userId: string) => string | undefined) | undefined;
@@ -1067,6 +1061,9 @@ export interface ChangeReviewViewProps {
   readonly comments?: ChangeDiscussion | undefined;
   readonly commentable?: boolean | undefined;
   readonly pictures?: ChangePictureSource | undefined;
+  readonly previewFailureMessages?: Parameters<
+    typeof changeSheetVerdict
+  >[2]["previewFailureMessages"];
   readonly previewLinks?:
     | ReadonlyArray<{ readonly service: string; readonly url: string }>
     | undefined;
@@ -1161,9 +1158,11 @@ export function ChangeReviewView({
     delivery: props.delivery,
     mateName,
     mateOwnerId: props.mateOwnerId,
+    mayMerge: props.mayMerge,
     nameOf,
     now,
     parts,
+    previewFailureMessages: props.previewFailureMessages,
     relatedChange: props.relatedChange,
     viewerId: props.viewerId,
     watching: props.watching,

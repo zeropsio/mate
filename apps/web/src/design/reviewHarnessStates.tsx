@@ -324,7 +324,7 @@ type ChangeKitStateEntry = {
   readonly id: `B-${string}` | "G-hint";
   readonly label: string;
   readonly answer: Required<Pick<HqChange, "standing" | "may" | "asks">> &
-    Pick<HqChange, "base" | "holds"> &
+    Pick<HqChange, "base" | "holds" | "mergeCandidates"> &
     Partial<Pick<HqChange, "title">>;
   readonly cutover?: true;
 };
@@ -334,7 +334,11 @@ export const CHANGE_KIT_STATES: ReadonlyArray<ChangeKitStateEntry> = [
   { id: "B-ready", label: "Draft ready", answer: B.ready },
   { id: "B-first", label: "First version ready", answer: B.readyFirstVersion },
   { id: "G-hint", label: "Draft modes hint", answer: B.readyAcceptFirst },
-  { id: "B-ready-limited", label: "Draft ready, limited merge", answer: B.ready },
+  {
+    id: "B-ready-limited",
+    label: "Draft ready, limited merge",
+    answer: { ...B.ready, mergeCandidates: ["u-ada", "u-sam"] },
+  },
   { id: "B-ready-nothing", label: "Draft ready, no recorded parts", answer: B.ready },
   { id: "B-draft-other", label: "Colleague's draft", answer: readyDraftReader },
   { id: "B-accepting", label: "On its way to the Preview", answer: B.acceptingBuilding },
@@ -443,6 +447,23 @@ const WEB_PREVIEW_BUILD = {
   ],
 } as const satisfies HqChange["previewBuild"];
 const WEB_PART = { part: "web", setup: "web", stage: "web-wren.example.com" };
+const FAILED_PREVIEW_MESSAGES = [
+  [
+    {
+      mateMessage: {
+        id: "preview-failure-3",
+        kind: "notice",
+        about: {
+          ...KIT_LINK,
+          branch: CHANGE.branch ?? "colours",
+          head: HEAD,
+          failed: ["preview-build"],
+          buildId: WEB_PREVIEW_BUILD.id,
+        },
+      },
+    },
+  ],
+] as const satisfies ChangeReviewViewProps["previewFailureMessages"];
 
 function kitPreviewBuild(id: string): HqChange["previewBuild"] {
   switch (id) {
@@ -608,6 +629,7 @@ export function ChangeKitState({ state }: { readonly state: ChangeKitStateEntry 
               <InlineButton onClick={noop}>Choose how</InlineButton>
             ) : undefined
           }
+          mayMerge={id === "B-ready" || id === "B-ready-nothing" || id === "G-hint"}
           nameOf={(userId) => KIT_NAMES.get(userId)}
           relatedChange={(number) => (layout.number === number ? layout : undefined)}
           onAskMate={answer?.title === undefined ? undefined : () => undefined}
@@ -621,6 +643,7 @@ export function ChangeKitState({ state }: { readonly state: ChangeKitStateEntry 
             versionsOpen ? "versions" : id === "B-conversation" ? "conversation" : undefined
           }
           operation={{ blocked: false, moved: id === "B-moved", reason: undefined }}
+          previewFailureMessages={id === "B-failed" ? FAILED_PREVIEW_MESSAGES : undefined}
           previewVersions={preview.map(({ version }) => version)}
           previewLinks={
             hasDraft

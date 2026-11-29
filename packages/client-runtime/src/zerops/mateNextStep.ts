@@ -46,7 +46,7 @@ type StripButton = RowButton | "Stop" | "Not now" | typeof ASK_TO_MERGE;
 interface StandingWords {
   readonly title: string;
   readonly detail: StandingDetail;
-  readonly failureNoticeBuildId?: string;
+  readonly failedPreviewBuild?: ChangeStandingFacts["previewBuild"];
   readonly summary?: string;
   readonly listDetail?: string;
   readonly button?: StripButton | null;
@@ -400,27 +400,45 @@ export function mateStartingFrom(
 
 export type MateStartingFrom = NonNullable<ReturnType<typeof mateStartingFrom>>;
 
+type NoticeMessages = ReadonlyArray<{ readonly mateMessage?: MateMessageItem | undefined }>;
+
+function previewHealthFailed(build: ChangeStandingFacts["previewBuild"]): boolean {
+  return (
+    build?.parts?.some((part) => part.outcome === "failed" && part.phase === "health") === true
+  );
+}
+
+/** A notice in the conversation proves this build's failure was delivered to the Mate. */
+export function mateWasToldOfPreviewFailure(
+  build: ChangeStandingFacts["previewBuild"],
+  messages?: NoticeMessages,
+): boolean {
+  const failureNoticeBuildId = build?.id;
+  if (failureNoticeBuildId === undefined || previewHealthFailed(build)) return false;
+  return (
+    messages?.some(({ mateMessage }) => {
+      if (mateMessage?.kind !== "notice") return false;
+      const { about } = mateMessage;
+      return (
+        "failed" in about &&
+        about.failed.includes("preview-build") &&
+        about.buildId === failureNoticeBuildId
+      );
+    }) ?? false
+  );
+}
+
 export function mateStandingStrip(
   rows: ReadonlyArray<MateStandingLine>,
   mateName: string,
-  messages?: ReadonlyArray<{ readonly mateMessage?: MateMessageItem | undefined }>,
+  messages?: NoticeMessages,
 ): MateStandingStrip | undefined {
   const [lead] = rows;
   if (lead === undefined) return undefined;
   const asking = rows.filter((row) => row.asks);
   if (rows.length === 1) {
-    const { title, detail, button, failureNoticeBuildId } = lead.words;
-    const told =
-      failureNoticeBuildId !== undefined &&
-      messages?.some(({ mateMessage }) => {
-        if (mateMessage?.kind !== "notice") return false;
-        const { about } = mateMessage;
-        return (
-          "failed" in about &&
-          about.failed.includes("preview-build") &&
-          about.buildId === failureNoticeBuildId
-        );
-      });
+    const { title, detail, button, failedPreviewBuild } = lead.words;
+    const told = mateWasToldOfPreviewFailure(failedPreviewBuild, messages);
     const { askMate } = lead;
     const viewBase = askMate === undefined ? lead.viewBase : undefined;
     const offeredButton =
@@ -622,16 +640,13 @@ export function standingWords(
     }
     case "failed": {
       const failure = buildFailure(change);
-      const health = change.previewBuild?.parts?.some(
-        (part) => part.outcome === "failed" && part.phase === "health",
-      );
-      const failureNoticeBuildId = health ? undefined : change.previewBuild?.id;
+      const health = previewHealthFailed(change.previewBuild);
       return {
         title: `${label} did not pass on the Preview`,
         detail: [failure, health ? `Tell ${mateName} what to change` : ""]
           .filter(Boolean)
           .join(" · "),
-        ...(failureNoticeBuildId === undefined ? {} : { failureNoticeBuildId }),
+        failedPreviewBuild: change.previewBuild,
         summary: "did not pass on the Preview",
       };
     }
