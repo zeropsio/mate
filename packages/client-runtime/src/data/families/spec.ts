@@ -217,9 +217,9 @@ export interface FamilySpec<F extends Family> {
     readonly mode?: "realtime" | "sampled" | "once";
     /**
      * What a detail scope's last release leaves: by default its facts are forgotten, back to
-     * unknown; `kept` where its adapter keeps them on purpose and forgets them itself.
+     * unknown. `kept` leaves the decision to its adapter. `forgotten` also drops a sampled answer.
      */
-    readonly released?: "kept";
+    readonly released?: "kept" | "forgotten";
   };
   /**
    * The indexes the reducer keeps for it. A member's `listed` is how this family's own scope lists

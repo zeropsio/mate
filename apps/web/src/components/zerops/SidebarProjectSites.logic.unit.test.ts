@@ -1,5 +1,9 @@
 import type { HqOperation } from "@t3tools/client-runtime/zerops/hq";
+import { standingLiterals as L } from "@t3tools/client-runtime/zerops/standingLiterals";
+import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vite-plus/test";
+import sites from "../../design/sites.flow.tsx";
+import { stateElement } from "../../design/mount.tsx";
 import { applicationSetupOf, mateLinks, projectSitesStatus } from "./SidebarProjectSites.logic.ts";
 
 const AT = "2026-11-23T10:00:00.000Z";
@@ -40,8 +44,8 @@ it("MN26: A project's menu row says Setting up while HQ's frame shows its applic
   }
 });
 
-// witness: apps/web/src/components/zerops/SidebarProjectSites.logic.ts | part.pooled ? [] : part.dev.length === 0 → part.pooled ? part.dev : part.dev.length === 0
-it("MN114: Sites lists a pool part's stage address but never its leased workspaces; breaks: a person keeps a pool address that ends when the lease does.", () => {
+// witness: apps/web/src/components/zerops/SidebarProjectSites.logic.ts | if (part.pooled && !preview && !draft) continue; → if (part.pooled && !preview && !draft && entry.url === undefined) continue;
+it("MN114: Sites keeps a pool workspace address only for a Draft HQ shows; breaks: an unrelated pool address appears in the site's list.", () => {
   const mate = {
     projectId: "mate",
     name: "Mate",
@@ -67,7 +71,24 @@ it("MN114: Sites lists a pool part's stage address but never its leased workspac
   ]);
 });
 
-// witness: apps/web/src/components/zerops/SidebarProjectSites.logic.ts | ...(entry === stage ? { yourApp: true as const } : {}), → ...(entry !== stage ? { yourApp: true as const } : {}),
+// witness: apps/web/src/components/zerops/SidebarProjectSites.logic.ts | if (part.pooled && !preview && !draft) continue; → if (part.pooled && !preview) continue;
+it("MN+8: Sites lists the addresses of the Preview, open Drafts and shared environments, and counts those rows; breaks: an address a person was told about is missing.", () => {
+  const markup = renderToStaticMarkup(stateElement(sites, "preview-draft-stage"));
+  const rows = [
+    ...markup.matchAll(
+      /<a\b[^>]*data-zerops-surface="sidebar-project-sites-link"[^>]*>(.*?)<\/a>/gsu,
+    ),
+  ];
+  for (const host of ["appstage.sprig.example", "draft.sprig.example", "stage.sprig.example"]) {
+    const row = rows.find(([html]) => html.includes(`href="https://${host}"`));
+    expect(row?.[1]).toContain(host);
+  }
+  expect(rows).toHaveLength(3);
+  const heading = markup.match(/<header\b[^>]*data-slot="section-header"[^>]*>.*?<\/header>/su);
+  expect(heading?.[0]).toMatch(/>3\b/u);
+});
+
+// witness: apps/web/src/components/zerops/SidebarProjectSites.logic.ts | ...(preview ? { yourApp: true as const } : {}), → ...(!preview ? { yourApp: true as const } : {}),
 it("MN135: Of a Mate's part, Sites takes its stage for Your app and never its dev; breaks: Sites names the app by its stage container, or calls the dev service Your app", () => {
   const mate = {
     projectId: "mate",
@@ -86,5 +107,40 @@ it("MN135: Of a Mate's part, Sites takes its stage for Your app and never its de
   expect(mateLinks(mate)?.services.map((row) => [row.service, row.yourApp === true])).toEqual([
     ["appdev", false],
     ["appstage", true],
+  ]);
+});
+
+// witness: apps/web/src/components/zerops/SidebarProjectSites.logic.ts | part: stage.service → part: part.devService
+it("MN+7: Sites shows the HQ version of each Preview on its own stage only; breaks: a stage's version is lost when its workspace and stage have different names.", () => {
+  const sites = mateLinks({
+    projectId: "mate",
+    name: "Mate",
+    owner: undefined,
+    routes: [
+      { service: "apistage", url: "https://api.example", host: "api.example", port: 443 },
+      { service: "webstage", url: "https://web.example", host: "web.example", port: 443 },
+    ],
+    hostnames: ["apipool", "apistage", "webpool", "webstage"],
+    controlPlane: undefined,
+    pools: ["apipool", "webpool"],
+    poolPairs: [
+      { pool: "apipool", stages: [{ hostname: "apistage" }] },
+      { pool: "webpool", stages: [{ hostname: "webstage" }] },
+    ],
+    leases: [],
+    yourApp: {
+      preview: [
+        { ...L.previewVersion, part: "webstage" },
+        { ...L.previewUnpassed, part: "apistage" },
+      ],
+      changes: [],
+      history: undefined,
+    },
+  });
+  expect(
+    sites?.services.map(({ service, yourApp, has }) => [service, yourApp, has?.version]),
+  ).toEqual([
+    ["apistage", true, undefined],
+    ["webstage", true, L.previewVersion.version],
   ]);
 });

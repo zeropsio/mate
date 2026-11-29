@@ -24,6 +24,8 @@ export type IntentOf<Kind extends keyof OperationIntents & string> = Extract<
 export interface OperationKind<Kind extends keyof OperationIntents & string> {
   readonly kind: Kind;
   readonly executor: Authority;
+  /** The owner keeps the first answer and returns it if this exact request is sent again. */
+  readonly replayByRequestId?: true;
   /**
    * Whether the scope the intent changes shows it now — read with the owner's receipt, whose
    * handles (a Zerops process id) name what to look for: its reflection, never its outcome.
@@ -84,6 +86,7 @@ export type Settlement =
 export interface RegisteredOperationKind {
   readonly kind: string;
   readonly executor: Authority;
+  readonly replayByRequestId?: true;
   // Methods, not properties: each kind narrows the intent it is called with to its own.
   reflected(read: ProjectionReads, intent: OperationIntent, receipt: OperationReceipt): boolean;
   settledBy?(

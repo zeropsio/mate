@@ -2,6 +2,7 @@ import { MateHealth, ZeropsUserId } from "@t3tools/contracts";
 import { MateAttention as HqAttentionValue } from "@t3tools/contracts";
 import { HqProblem } from "./hqProblems.ts";
 import * as Schema from "effect/Schema";
+import * as SchemaTransformation from "effect/SchemaTransformation";
 import { HqDirectGitTarget, HqEnvironmentIdentity } from "./hqEnvironment.ts";
 import { AgentUsageScope, AGENT_USAGE_REPORT_PROTOCOL } from "@t3tools/contracts";
 import { usageCanonical } from "./agentUsage.ts";
@@ -12,7 +13,17 @@ import { RecipeTierResponse } from "./hqRecipe.ts";
 import { HqDecision } from "./hqOffers.ts";
 import { AppReadValue } from "./hqAppReads.ts";
 import { HqPullRequest } from "./hqGithub.ts";
-import { CompareQuery, CompareResponse, RepoName, HqChange } from "./hqChanges.ts";
+import {
+  CompareQuery,
+  CompareResponse,
+  HqAcceptedVersionNumber,
+  HqChange,
+  HqChangeLifecycleFields,
+  HqPreview,
+  HqVersionSummary,
+  RepoName,
+  withoutUnknownStandingOffers,
+} from "./hqChanges.ts";
 import { EnvironmentBirth, HqDeployOutcome, HqPushOutcome } from "./hqDeploys.ts";
 import { ReleaseRollout, HqReleaseTarget, TierStop } from "./hqRelease.ts";
 
@@ -54,6 +65,7 @@ export const HqScope = Schema.Union([
     appId: Schema.String,
     repo: Schema.String,
     number: Schema.Int,
+    version: Schema.optionalKey(HqAcceptedVersionNumber),
   }),
   Schema.Struct({
     kind: Schema.Literal("attention"),
@@ -164,7 +176,7 @@ export const HqScopeChanged = Schema.Struct({
   scope: HqScope,
 });
 /** Raised when the client requires new navigation facts; independent of the build label. */
-export const HQ_NAVIGATION_PROTOCOL = 1;
+export const HQ_NAVIGATION_PROTOCOL = 2;
 export const AUTO_UPDATE_POLICY_PROTOCOL = 1;
 export const HqCoreProtocol = Schema.Struct({
   protocol: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
@@ -241,7 +253,13 @@ export const hqScopeKey = (scope: HqScope): string => {
     case "app-detail":
       return JSON.stringify([scope.kind, scope.appId]);
     case "discussion":
-      return JSON.stringify([scope.kind, scope.appId, scope.repo, scope.number]);
+      return JSON.stringify([
+        scope.kind,
+        scope.appId,
+        scope.repo,
+        scope.number,
+        ...(scope.version === undefined ? [] : [scope.version]),
+      ]);
     case "attention":
       return JSON.stringify([scope.kind, scope.projectId]);
   }
@@ -293,9 +311,9 @@ export const HqNavigationMateTask = Schema.Struct({
    * merged or closed. Absent: at work, waiting, stopping, or ended (`ended`).
    */
   done: Schema.optionalKey(Schema.Literal(true)),
-  /** The current change’s Review build and whether its checks need a person. */
-  reviewBuild: HqChange.fields.reviewBuild,
-  checksGivenUp: HqChange.fields.checksGivenUp,
+  /** The visible change’s Preview build and whether its checks need a person. */
+  previewBuild: HqChange.from.fields.previewBuild,
+  checksGivenUp: HqChange.from.fields.checksGivenUp,
   /** The pull request its change is mirrored to on GitHub; absent where none. */
   pullRequest: Schema.optionalKey(HqPullRequest),
   /**
@@ -343,6 +361,7 @@ export const HqNavigationMate = Schema.Struct({
   importProcessId: Schema.optionalKey(Schema.String),
   /** An automated Mate (`LinkedMate.automated`); absent: not one. */
   automated: Schema.optionalKey(Schema.Boolean),
+  preview: Schema.optionalKey(Schema.Array(HqPreview)),
   /**
    * Zerops refused the Mate's key and HQ has admitted none since: it cannot connect until somebody
    * hands it over. Present only as `true`.
@@ -465,30 +484,36 @@ export const HqGitNavigationEnvironment = Schema.Struct({
 });
 export type HqGitNavigationEnvironment = typeof HqGitNavigationEnvironment.Type;
 /** Only what the menu draws and orders; commit contents and history belong to detail scopes. */
-export const HqNavigationChange = Schema.Struct({
-  repo: HqChange.fields.repo,
-  number: HqChange.fields.number,
-  mateProjectId: HqChange.fields.mateProjectId,
-  mateGone: HqChange.fields.mateGone,
-  title: HqChange.fields.title,
-  state: Schema.Literals(["open", "adding", "merging"]),
-  addingError: HqChange.fields.addingError,
+const NavigationChangeRecord = Schema.Struct({
+  ...HqChangeLifecycleFields,
+  acceptedVersion: Schema.optionalKey(HqVersionSummary),
+  repo: HqChange.from.fields.repo,
+  number: HqChange.from.fields.number,
+  mateProjectId: HqChange.from.fields.mateProjectId,
+  mateGone: HqChange.from.fields.mateGone,
+  title: HqChange.from.fields.title,
+  state: HqChange.from.fields.state,
   hasHead: Schema.Boolean,
-  updatedAt: HqChange.fields.updatedAt,
-  mergeability: HqChange.fields.mergeability,
-  ready: Schema.Boolean,
+  updatedAt: HqChange.from.fields.updatedAt,
+  mergeability: Schema.optionalKey(HqChange.from.fields.mergeability),
   /** The pull request it is mirrored to on GitHub; absent where none. */
-  pullRequest: HqChange.fields.pullRequest,
-  mergeRoute: HqChange.fields.mergeRoute,
+  pullRequest: HqChange.from.fields.pullRequest,
+  mergeRoute: HqChange.from.fields.mergeRoute,
   /** The newest comment a person left on it; absent while it has none. */
-  lastComment: HqChange.fields.lastComment,
-  /** Somebody asked for it to be merged; absent where nobody did. */
-  mergeAsk: HqChange.fields.mergeAsk,
+  lastComment: HqChange.from.fields.lastComment,
   /** The other open changes of its repository it merges after; absent where none. */
-  buildsOn: HqChange.fields.buildsOn,
-  reviewBuild: HqChange.fields.reviewBuild,
-  checksGivenUp: HqChange.fields.checksGivenUp,
+  buildsOn: HqChange.from.fields.buildsOn,
+  checksGivenUp: HqChange.from.fields.checksGivenUp,
 });
+export const HqNavigationChange = NavigationChangeRecord.pipe(
+  Schema.decodeTo(
+    Schema.toType(NavigationChangeRecord),
+    SchemaTransformation.transform({
+      decode: withoutUnknownStandingOffers,
+      encode: (change) => change,
+    }),
+  ),
+);
 export type HqNavigationChange = typeof HqNavigationChange.Type;
 export const HqNavigationChanges = Schema.Array(HqNavigationChange);
 /** Compact navigation offer; review contents and service entries remain in detail. */

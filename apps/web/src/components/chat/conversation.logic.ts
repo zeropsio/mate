@@ -703,6 +703,7 @@ function isOwnEntry(entry: TimelineEntry): boolean {
   return (
     entry.kind !== "turn-plan" &&
     entry.kind !== "change-landed" &&
+    entry.kind !== "change-standing" &&
     entry.kind !== "release-ended" &&
     !(entry.kind === "message" && saysNothing(entry.message)) &&
     !(
@@ -2387,8 +2388,8 @@ export interface OutcomeModel {
   readonly notDone: ReadonlyArray<OutcomeNotDone>;
   /** Steps of its plan it did not finish. */
   readonly planLeft: ReadonlyArray<string>;
-  /** The change it left for the person (`turnChanges`): its last push's, or the Draft it handed over. */
-  readonly change: { readonly repository: string; readonly number: number } | null;
+  /** The changes it left for the person, each once, in the order it last touched them. */
+  readonly changes: ReadonlyArray<ZeropsOperationPullRequest>;
   /** The crew task it worked, as its card named it. */
   readonly crewTask: { readonly number: number; readonly title: string } | null;
   /** What its calls came to, by kind: the effort its worked line counts (`runEffortWords`). */
@@ -2596,12 +2597,15 @@ interface TurnClaims {
 
 const claimsByTurn = new WeakMap<ConversationTurn, TurnClaims>();
 
+export const turnChangeKey = (change: ZeropsOperationPullRequest) =>
+  `${change.repository}#${change.number}`;
+
 /**
  * The changes a turn left for the person, in the order it left them: each its settled pushes
  * landed through, and each Draft zcp's handover named (open-change, describe-change).
  */
 function turnChanges(turn: ConversationTurn): ReadonlyArray<ZeropsOperationPullRequest> {
-  return turn.stretches
+  const changes = turn.stretches
     .flatMap((stretch) => stretch.entries)
     .flatMap((entry) => {
       if (entry.kind === "operation")
@@ -2619,16 +2623,22 @@ function turnChanges(turn: ConversationTurn): ReadonlyArray<ZeropsOperationPullR
       });
       return handed === null ? [] : [handed];
     });
+  const byKey = new Map<string, ZeropsOperationPullRequest>();
+  for (const change of changes) {
+    const key = turnChangeKey(change);
+    byKey.delete(key);
+    byKey.set(key, change);
+  }
+  return [...byKey.values()];
 }
 
 function turnClaims(turn: ConversationTurn): TurnClaims {
   const known = claimsByTurn.get(turn);
   if (known !== undefined) return known;
   const services: string[] = [];
-  const changes: string[] = [];
+  const changes = turnChanges(turn).map(turnChangeKey);
   const pages: string[] = [];
   const views: string[] = [];
-  for (const change of turnChanges(turn)) changes.push(`${change.repository}#${change.number}`);
   for (const operation of turn.stretches.flatMap(stretchOperations).flatMap(splitBatchDeploy)) {
     if (operation.phase === "running") continue;
     services.push(...takenServices(operation));
@@ -2983,7 +2993,7 @@ export function deriveOutcome(input: {
     created,
     notDone,
     planLeft: planLeftOf(turn),
-    change: turnChanges(turn).at(-1) ?? null,
+    changes: turnChanges(turn),
     crewTask: crewTaskOf(turn),
     activity: input.activity ?? [],
     later: laterClaims(input.later ?? []),
@@ -3014,7 +3024,7 @@ export function outcomeDraws(outcome: OutcomeModel): boolean {
     outcome.created.length > 0 ||
     outcome.notDone.length > 0 ||
     outcome.planLeft.length > 0 ||
-    outcome.change !== null ||
+    outcome.changes.length > 0 ||
     outcome.crewTask !== null ||
     (outcome.asks?.length ?? 0) > 0
   );

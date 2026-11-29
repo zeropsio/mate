@@ -1,3 +1,4 @@
+import { changeWaitsOnViewer } from "@t3tools/client-runtime/zerops";
 import { ownerAtAdd } from "@t3tools/client-runtime/zerops/projectAccess";
 import { shownHqListNavigationAtom } from "@t3tools/client-runtime/data";
 import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
@@ -107,7 +108,6 @@ import { useZeropsSession, type ZeropsSessionStatus } from "~/zerops/ZeropsSessi
 import { withheldProjectNotices, useInventoryRead } from "~/zerops/inventoryContext";
 import { useProjectCreations } from "~/zerops/useProjectCreations";
 import { useZeropsFirstBuilds } from "~/zerops/useZeropsFirstBuilds";
-import { useChangeStandingOf } from "~/zerops/useChangeStandingOf";
 import { useNowMs } from "~/zerops/useNowMs";
 import { mateUpdateStatus } from "~/zerops/mateUpdate";
 import { useMateUpdateStates } from "~/zerops/useMateUpdate";
@@ -118,7 +118,6 @@ import {
   activityMomentOf,
   activityOfNow,
   listedMateFace,
-  mateReviewWaits,
   type ZeropsAgentActivity,
 } from "~/zerops/agentActivity";
 import { mateAutomation } from "./SidebarMateRow.logic";
@@ -1483,8 +1482,6 @@ export function ZeropsProjectsContent({
   const projectFlow = useCompactProjectFlows("every");
   const verbs = useFlowVerbs();
   const deployments = useStopDeploymentsShown();
-  // Whose press each change waits for where its application limits who merges.
-  const standingOf = useChangeStandingOf();
   // What HQ's rule shows this person of each project's changes: a project listed to them whose
   // changes it does not says so in their steps, never "None yet".
 
@@ -1499,11 +1496,14 @@ export function ZeropsProjectsContent({
       candidate,
       hqMates,
       activity: activityOf(candidate),
-      reviewWaits: mateReviewWaits(
-        groupId === undefined ? undefined : projectFlow.flows.get(groupId),
-        candidate.project.id,
-        (pull) => standingOf(groupId, pull),
-      ),
+      reviewWaits:
+        groupId !== undefined &&
+        projectFlow.flows
+          .get(groupId)
+          ?.changeStandings?.some(
+            (change) =>
+              change.mateProjectId === candidate.project.id && changeWaitsOnViewer(change),
+          ) === true,
       mine: projectPeople[candidate.project.id]?.waitsOnViewer === true,
       // Waking while it comes up and arrives, as its row in the menu.
       pose: matePoseOf(candidate, nowMs),
@@ -2107,7 +2107,7 @@ export function ZeropsProjectsContent({
         <OverviewCardMate
           candidate={candidate}
           card={layout === "page-card"}
-          change={review}
+          change={layout === "page-card" ? review : undefined}
           coming={input.coming}
           // A Mate whose container has something to say first says it: coming up, a failed
           // connect and its retry, an update under way.

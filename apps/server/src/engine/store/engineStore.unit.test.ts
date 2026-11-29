@@ -3,7 +3,13 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
-import { ConversationAgent, ConversationId, type ThreadLease } from "@t3tools/contracts";
+import {
+  ConversationAgent,
+  ConversationId,
+  type MateMessage,
+  type ThreadLease,
+  mateMessageItemOf,
+} from "@t3tools/contracts";
 
 import type { Command } from "../domain/command.ts";
 import { decide } from "../domain/decide.ts";
@@ -479,5 +485,68 @@ it.effect(
         { run: r(1), kind: "note", card: "Build the page" },
         { run: r(2), kind: "person", card: null },
       ]);
+    }).pipe(Effect.provide(sqliteWithEngineTables)),
+);
+
+// witness: apps/server/src/engine/domain/decide.send.ts | command.mateMessage === undefined ? {} : { mateMessage: command.mateMessage } → command.mateMessage?.kind === "notice" || command.mateMessage === undefined ? {} : { mateMessage: command.mateMessage }
+it.effect(
+  "ES+1: A conflict notice opens one visible notice item and one repair turn after the active turn ends, even when HQ repeats it; breaks: the author waits on a Mate that was never told",
+  () =>
+    Effect.gen(function* () {
+      const conflict = { version: 2, paths: ["src/routes.ts"] };
+      const notice: MateMessage = {
+        id: "conflict-6-v2",
+        chainId: "conflict-6-v2",
+        hop: 0,
+        kind: "notice",
+        about: {
+          appId: "site",
+          repo: "web",
+          number: 6,
+          branch: "routes",
+          head: "a".repeat(40),
+          conflict,
+        },
+        words: "Merge main into routes and resolve src/routes.ts.",
+        sentAt: "2026-11-29T09:00:00.000Z",
+      };
+      const repair = envelope(
+        {
+          _tag: "Send",
+          text: notice.words,
+          told: notice.words,
+          mateMessage: mateMessageItemOf(notice),
+        },
+        {
+          id: `mate-message:${notice.id}`,
+          by: { kind: "mate", messageId: notice.id, ownerUserId: "ana" },
+        },
+      );
+      const store = yield* makeEngineStore();
+      const queued = yield* drive(store, initialState(conversation), [
+        send(),
+        prepared(1),
+        opened(1),
+        sent(1),
+        repair,
+      ]);
+      expect(queued.state.runs[r(1)]?.state).toBe("running");
+      expect(queued.state.queue).toEqual([r(2)]);
+      const records = yield* makeRecords;
+      const window = yield* records.windowsOf(conversation, [r(1), r(2)]);
+      const shown = window([r(1), r(2)], { oldestOrdinal: 1, earlier: false });
+      const repairItems = shown.items.filter((item) => item.runId === r(2));
+      expect(repairItems).toHaveLength(1);
+      expect(repairItems[0]).toMatchObject({
+        kind: "person",
+        mateMessage: { id: "conflict-6-v2", kind: "notice", about: { number: 6, conflict } },
+      });
+
+      const duplicate = yield* drive(store, queued.state, [repair]);
+      expect(duplicate.last).toMatchObject({ duplicate: true, events: [] });
+      const started = yield* drive(store, duplicate.state, [ended(1), prepared(2), sent(2)]);
+      expect(started.state.runs[r(2)]?.state).toBe("running");
+      expect(started.state.nextRunOrdinal).toBe(3);
+      expect(started.state.queue).toEqual([]);
     }).pipe(Effect.provide(sqliteWithEngineTables)),
 );

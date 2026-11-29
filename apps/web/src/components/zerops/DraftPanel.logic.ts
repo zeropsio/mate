@@ -117,13 +117,11 @@ export function unheldDraftFace(read: LinkedChangeState): DraftPaneFace {
 }
 
 /**
- * Where the pane of a draft that is in the app now goes: Your app, the first stage of its part, as
- * an old Open draft of an added draft opens it (the chat script's rows 6 and 10). None for a draft
- * still open or discarded, or while Your app has no address, and the pane stays, saying why.
+ * When the draft is accepted, its pane can open Your app at the first stage of its part.
  */
 export function draftPaneHandover(
   look: DraftLook,
   app: PartLook["app"],
 ): PartLook["app"][number] | undefined {
-  return look.kind === "added" ? app[0] : undefined;
+  return look.kind === "accepted" ? app[0] : undefined;
 }

@@ -20,7 +20,6 @@ next: OP75
 - OP32 — A lost policy answer is never sent again, nor adopted from another admin's matching choice
 - OP33 — A save over a revision HQ no longer holds offers HQ's version and is never sent again
 - OP34 — Deleting an application sends HQ one start under one id naming its last Mate, exactly the stages, Zerops projects and productions set to go and the repositories kept, and the web deletes no Mate, stage or production project itself
-- OP35 — A colleague's merge ends a pending Close without claiming it was closed
 - OP36 — A release HQ records as refused ends failed, in HQ's words
 - OP37 — A Git production release waits for HQ's ready preflight
 - OP38 — A Git credential candidate reaches the executor once and never enters the intent, the store, the receipt or a retained transcript
@@ -37,7 +36,6 @@ next: OP75
 - OP62 — A lost End answer counts as ended only when HQ shows that operation ended or no longer shows it, never while it runs on; breaks: an End that lost to the maker's Continue is reported done while the operation keeps acting
 - OP63 — A lost answer to ending a production's removal is adopted only once HQ shows that removal ended or no longer shows it; breaks: an End HQ never took reads as done while the application stays held
 - OP64 — After a lost answer a Mate's deletion and an application's deletion are adopted only when HQ's navigation shows the operation under the id their press fixed, whatever its state, or their target gone; breaks: a colleague's running deletion is taken for the person's refused one, or the person's own start that failed at once stays uncertain.
-- OP65 — An accepted Add is acknowledged as adding, and Stop adding finishes when HQ reopens that change; breaks: an active build is reported as a closed change or a stop acts on another change.
 - OP66 — A birth's End is sent once and a lost answer stays uncertain even when it disappears from navigation; a refusal keeps HQ's words; breaks: a cleanup the maker continued reads as ended or a refused End goes again
 - OP68 — After a lost answer a service deletion adopts only a deletion running for that service
 - OP69 — After a lost answer a canceled build is adopted only when its own process says it is canceling
@@ -46,3 +44,52 @@ next: OP75
 - OP72 — Renaming a Mate sends the full name and the person's token to HQ's project rename once
 - OP73 — A plain stage asks HQ to create the named stage from its recipe and keeps HQ's refusal when the tier is gone
 - OP74 — The approved creation of production services travels with the reviewed plan hash in the release to HQ
+- OP+1 — Accept pins the revision the author read and reuses its request id after a lost answer; breaks: the press can accept other text or queue two builds
+- OP+2 — Stop pins both the build and the revision or version it was building; breaks: Stop can affect the replacement build
+- OP+3 — Rebuild pins the accepted version it was asked for; breaks: it builds a version the person did not see
+- OP+4 — Merge sends the version the person reviewed, or the reviewed head for a recipe; breaks: another version or recipe head lands
+- OP+5 — Ask passes the reviewed version and the person selected; breaks: the request can ask someone else to merge
+- OP+6 — Take back deletes the ask for the version the author reviewed; breaks: it creates an ask or takes back a newer one's ask
+- OP+7 — A change press refused with revision_moved reaches its caller with that code and is never replayed
+- OP+8 — A change press refused with invalid reaches its caller with that code and is never replayed
+- OP+9 — A change press refused with session_required reaches its caller with that code and is never replayed
+- OP+10 — A change press refused with app_not_found reaches its caller with that code and is never replayed
+- OP+11 — A change press refused with change_not_found reaches its caller with that code and is never replayed
+- OP+12 — A change press refused with build_not_found reaches its caller with that code and is never replayed
+- OP+13 — A change press refused with too_large reaches its caller with that code and is never replayed
+- OP+14 — A change press refused with not_your_change reaches its caller with that code and is never replayed
+- OP+15 — A change press refused with not_your_mate reaches its caller with that code and is never replayed
+- OP+16 — A change press refused with not_author_or_admin reaches its caller with that code and is never replayed
+- OP+17 — A change press refused with not_app_developer reaches its caller with that code and is never replayed
+- OP+18 — A change press refused with not_app_merger reaches its caller with that code and is never replayed
+- OP+19 — A change press refused with not_active_member reaches its caller with that code and is never replayed
+- OP+20 — A change press refused with revision_not_ready reaches its caller with that code and is never replayed
+- OP+21 — A change press refused with change_not_open reaches its caller with that code and is never replayed
+- OP+22 — A change press refused with acceptance_open reaches its caller with that code and is never replayed
+- OP+23 — A change press refused with build_open reaches its caller with that code and is never replayed
+- OP+24 — A change press refused with change_merging reaches its caller with that code and is never replayed
+- OP+25 — A change press refused with mate_gone reaches its caller with that code and is never replayed
+- OP+26 — A change press refused with preview_not_showing_version reaches its caller with that code and is never replayed
+- OP+27 — A change press refused with build_not_passed reaches its caller with that code and is never replayed
+- OP+28 — A change press refused with conflict reaches its caller with that code and is never replayed
+- OP+29 — A change press refused with empty reaches its caller with that code and is never replayed
+- OP+30 — A change press refused with already_merged reaches its caller with that code and is never replayed
+- OP+31 — A change press refused with unrelated reaches its caller with that code and is never replayed
+- OP+32 — A change press refused with no_change reaches its caller with that code and is never replayed
+- OP+33 — A change press refused with github_no_pull reaches its caller with that code and is never replayed
+- OP+34 — A change press refused with github_branch_not_in_step reaches its caller with that code and is never replayed
+- OP+35 — A change press refused with github_closed reaches its caller with that code and is never replayed
+- OP+36 — A change press refused with github_wrong_base reaches its caller with that code and is never replayed
+- OP+37 — A change press refused with github_checks_required reaches its caller with that code and is never replayed
+- OP+38 — A change press refused with github_review_required reaches its caller with that code and is never replayed
+- OP+39 — A change press refused with head_moved reaches its caller with that code and is never replayed
+- OP+40 — A change press refused with main_moved reaches its caller with that code and is never replayed
+- OP+41 — A change press refused with github_blocked reaches its caller with that code and is never replayed
+- OP+42 — A change press refused with github_refused reaches its caller with that code and is never replayed
+- OP+43 — A change press refused with github_unreachable reaches its caller with that code and is never replayed
+- OP+44 — A change press refused with recipe_validation_invalid reaches its caller with that code and is never replayed
+- OP+45 — A change press refused with recipe_validation_unavailable reaches its caller with that code and is never replayed
+- OP+46 — A change press refused with ask_not_needed reaches its caller with that code and is never replayed
+- OP+47 — A change press refused with recipient_cannot_merge reaches its caller with that code and is never replayed
+- OP+48 — A protocol 1 Core receives no version press; breaks: a pinned Merge is sent to an incompatible endpoint
+- OP+49 — A 503 leaves a change press unsent and retryable under the same id; breaks: HQ's outage shows a completed press or a lost outcome

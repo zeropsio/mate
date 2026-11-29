@@ -43,7 +43,7 @@ export function changeRemarks(input: {
   const nameOf = (comment: HqChangeComment): string | undefined => {
     if (comment.authorUserId !== null) return input.nameOf(comment.authorUserId);
     if (comment.authorMateProjectId !== null) return input.mateNameOf(comment.authorMateProjectId);
-    return undefined;
+    return "GitHub";
   };
   return input.comments.map((comment) => ({
     id: comment.id,

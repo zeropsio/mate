@@ -124,8 +124,6 @@ const changed: GitPageApp = {
       kind: "code",
       mateProjectId: "store-mate",
       url: undefined,
-      mergeability: "mergeable",
-      behind: false,
       merged: false,
       mergedAt: undefined,
       state: "open",

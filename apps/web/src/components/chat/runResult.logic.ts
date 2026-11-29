@@ -13,7 +13,7 @@
  * deploys, starts or stops the same service, pushes to the same change,
  * works the same crew task or checks the same page takes the row over; the
  * person writing again answers what waited on them. From outside the run:
- * the change merged leaves its row and the worked line says "added to your app";
+ * the timeline places the change lifecycle facts where they happened;
  * a service the platform says stopped or failed comes back in red with its
  * fix; one removed, or deployed past by someone else since, leaves.
  *
@@ -21,6 +21,10 @@
  * facts from outside it, each undefined while unread — a row stays as the run
  * left it until its fact is known.
  */
+import { changeStandingLine, type StandingReader } from "@t3tools/client-runtime/zerops";
+import type { StandingRow } from "@t3tools/client-runtime/zerops/standingTable";
+import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
+import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 import type { VaultView } from "@t3tools/client-runtime/data";
 import type { EnvironmentId, OrchestrationThreadActivity } from "@t3tools/contracts";
 import {
@@ -44,6 +48,7 @@ import {
   browserCheckPassed,
   pageView,
   browserTakeState,
+  turnChangeKey,
   unsettledUnfinishedChecks,
   type ActivityKind,
   type OutcomeModel,
@@ -54,15 +59,6 @@ import {
 // ---------------------------------------------------------------------------
 // The facts from outside the run
 // ---------------------------------------------------------------------------
-
-/** A change on the project's forge, as the result names it. */
-export interface ResultChange {
-  readonly repository: string;
-  readonly number: number;
-  readonly title: string;
-  /** Whether it asks for review: its Mate described it at its head. Absent reads as ready. */
-  readonly ready?: boolean;
-}
 
 /** A service of the Mate's project, as the platform has it now. */
 export interface ResultServiceNow {
@@ -86,14 +82,12 @@ export interface ResultTask {
 export interface ResultFacts {
   /** Whose run it is: its Mate's project, and the project (group) that is in. */
   readonly mate?: { readonly projectId: string; readonly groupId: string | undefined } | undefined;
-  /** The project's changes on its forge. */
+  /** The current reader's navigation standing, supplied for this Mate's application. */
   readonly changes?:
     | {
         readonly groupId: string;
-        readonly open: ReadonlyArray<ResultChange>;
-        readonly merged: ReadonlyArray<ResultChange>;
-        /** The forge has answered: a change in neither list was closed. */
-        readonly known: boolean;
+        readonly rows: ReadonlyArray<HqNavigationChange>;
+        readonly reader: StandingReader;
       }
     | undefined;
   /** The Mate's project's services, by hostname. */
@@ -132,8 +126,8 @@ const GROUP_ORDER: Readonly<Record<ResultGroup, number>> = { broken: 0, waiting:
 /** What stands in the mark column: a state's dot, or a glyph for what the thing is. */
 export type ResultMark = "dot" | "alert" | "change" | "task";
 
-/** The mark's colour: green runs, amber waits on the person, red is still broken. */
-export type ResultTone = "ok" | "attention" | "failed" | "muted";
+/** The mark's colour: green runs, blue asks, amber needs attention, red is broken. */
+export type ResultTone = "ok" | "asks" | "attention" | "failed" | "muted";
 
 export type ResultSub =
   | { readonly kind: "text"; readonly text: string }
@@ -142,7 +136,7 @@ export type ResultSub =
 
 export type ResultAction =
   /** Review: the one door to merging and landing (R1). */
-  | { readonly kind: "review"; readonly target: ReviewTarget }
+  | { readonly kind: "review"; readonly target: ReviewTarget; readonly label?: "View" | "Review" }
   /** Ask the person's Mate to fix it, the problem written for it (S6). */
   | { readonly kind: "fix"; readonly problem: FixProblem }
   /** Restart the apps that run a value's old copy, so they use the new one. */
@@ -493,49 +487,53 @@ function pagesRow(host: string, pages: ReadonlyArray<CheckedPage>): ResultRow {
   };
 }
 
-const changeKey = (change: { readonly repository: string; readonly number: number }) =>
-  `${change.repository}#${change.number}`;
-
-/** This run's change, while it is this run's: no later run pushed to it since. */
-function ownChange(outcome: OutcomeModel): OutcomeModel["change"] {
-  const { change } = outcome;
-  return change !== null && !outcome.later.changes.includes(changeKey(change)) ? change : null;
+/** The change row as HQ reads it for this conversation's reader. */
+export function chatStandingRow(
+  change: HqNavigationChange,
+  groupId: string,
+  reader: StandingReader,
+): (ResultRow & Pick<StandingRow, "phraseKey" | "presses">) | null {
+  if (change.repo === RECIPE_REPO) return null;
+  const line = changeStandingLine(change, reader);
+  if (line === undefined) return null;
+  const { phraseKey, presses, number, title, words, button, repository } = line;
+  return {
+    phraseKey,
+    presses,
+    key: `change:${turnChangeKey(line)}`,
+    group: line.tone === "asks" ? "waiting" : "running",
+    mark: "change",
+    tone: phraseKey === "preview-not-yet" && line.tone === "asks" ? "asks" : "muted",
+    title: `#${number} ${title}`,
+    change: { number, title },
+    words: words ?? null,
+    version: null,
+    sub: textSub(line.detail ?? null),
+    url: null,
+    action:
+      button === undefined
+        ? null
+        : {
+            kind: "review",
+            label: button,
+            target: { kind: "change", groupId, repository, number },
+          },
+  };
 }
 
-/**
- * The change a run pushed, while it waits for the person's review — or, a
- * draft its Mate has not described yet, while it asks nothing of them.
- */
-function changeRow(outcome: OutcomeModel, facts: ResultFacts): ResultRow | null {
-  const change = ownChange(outcome);
-  const forge = facts.changes;
-  if (change === null || forge === undefined) return null;
-  const open = forge.open.find((candidate) => changeKey(candidate) === changeKey(change));
-  if (open === undefined) return null;
-  const draft = open.ready === false;
-  return {
-    key: `change:${changeKey(change)}`,
-    group: draft ? "running" : "waiting",
-    mark: "change",
-    tone: "muted",
-    title: `#${open.number} ${open.title}`,
-    change: { number: open.number, title: open.title },
-    words: draft ? "Draft" : null,
-    version: null,
-    sub: null,
-    url: null,
-    action: draft
-      ? null
-      : {
-          kind: "review",
-          target: {
-            kind: "change",
-            groupId: forge.groupId,
-            repository: open.repository,
-            number: open.number,
-          },
-        },
-  };
+/** Each change this run still owns, in the standing HQ gives this reader. */
+function changeRows(outcome: OutcomeModel, facts: ResultFacts): ResultRow[] {
+  const changes = facts.changes;
+  if (changes === undefined) return [];
+  return outcome.changes.flatMap((own) => {
+    if (outcome.later.changes.includes(turnChangeKey(own))) return [];
+    const change = changes.rows.find(
+      (candidate) => candidate.repo === own.repository && candidate.number === own.number,
+    );
+    const row =
+      change === undefined ? null : chatStandingRow(change, changes.groupId, changes.reader);
+    return row === null ? [] : [row];
+  });
 }
 
 /** Crew tasks that wait on the person's press, in the result's words. */
@@ -576,16 +574,13 @@ function taskRow(outcome: OutcomeModel, facts: ResultFacts): ResultRow | null {
 
 /**
  * The rows a run's result shows now, most important first — broken, then
- * waiting for the person (the change, a crew task, what did not go through,
+ * waiting for the person (its changes, a crew task, what did not go through,
  * steps of its plan it left), then running; within each, in the order the
  * run left them.
  */
 export function resultRows(outcome: OutcomeModel, facts: ResultFacts = NO_FACTS): ResultRow[] {
   const { later } = outcome;
-  const rows: ResultRow[] = [];
-
-  const change = changeRow(outcome, facts);
-  if (change !== null) rows.push(change);
+  const rows = changeRows(outcome, facts);
   const task = taskRow(outcome, facts);
   if (task !== null) rows.push(task);
   // What waited on the person is answered once they write again.
@@ -872,59 +867,32 @@ const EFFORT_WORDS: Readonly<Record<ActivityKind, (count: number) => string>> = 
 };
 
 /**
- * The changes of a run that were merged: its own change once the forge says
- * so, and — for a run that pushed no change of its own — what landed while it
- * ran. Another run's change landing meanwhile is that run's to say.
- */
-function mergedNumbers(outcome: OutcomeModel, facts: ResultFacts): ReadonlyArray<number> {
-  const own = ownChange(outcome);
-  if (outcome.change === null) return outcome.landed.map((change) => change.number);
-  if (own === null) return [];
-  const landed =
-    outcome.landed.some((change) => changeKey(change) === changeKey(own)) ||
-    (facts.changes?.merged.some((change) => changeKey(change) === changeKey(own)) ?? false);
-  return landed ? [own.number] : [];
-}
-
-/**
  * What a finished run leaves in its card's foot, beside its time: the effort,
  * counting only what its result doesn't already show as a row — "2 commands ·
  * 1 file read" (K6). Checks and deploys are result rows and never calls; its
- * edits are its change's whenever it has one (a change it pushed, one that
- * landed), and are counted only when nothing else holds them. A change of its
- * that was merged is said once, first: "added to your app · 2 commands". Null
- * while there is nothing left to count.
+ * edits are counted when they were not already named by the run's change.
  */
-export function runEffortWords(
-  outcome: OutcomeModel | null | undefined,
-  facts: ResultFacts = NO_FACTS,
-): string | null {
-  const parts = effortParts(outcome, facts);
+export function runEffortWords(outcome: OutcomeModel | null | undefined): string | null {
+  const parts = effortParts(outcome);
   return parts.length === 0 ? null : parts.map((part) => part.words).join(" · ");
 }
 
 /** The effort in its parts, in the order it is said; `changed` what changed something for the person. */
 function effortParts(
   outcome: OutcomeModel | null | undefined,
-  facts: ResultFacts,
 ): ReadonlyArray<{ readonly words: string; readonly changed: boolean }> {
   if (outcome === null || outcome === undefined) return [];
-  const merged = mergedNumbers(outcome, facts);
-  const changed = outcome.change !== null || outcome.landed.length > 0;
-  return [
-    // A change goes by its title, never its number; a merge is the person's Add to your app.
-    ...(merged.length > 0 ? [{ words: "added to your app", changed: true }] : []),
-    ...outcome.activity.flatMap((activity) =>
-      activity.count <= 0 || (activity.kind === "edit" && changed)
-        ? []
-        : [
-            {
-              words: EFFORT_WORDS[activity.kind](activity.count),
-              changed: activity.kind === "edit",
-            },
-          ],
-    ),
-  ];
+  const changed = outcome.changes.length > 0 || outcome.landed.length > 0;
+  return outcome.activity.flatMap((activity) =>
+    activity.count <= 0 || (activity.kind === "edit" && changed)
+      ? []
+      : [
+          {
+            words: EFFORT_WORDS[activity.kind](activity.count),
+            changed: activity.kind === "edit",
+          },
+        ],
+  );
 }
 
 /** How many facts a finished run's closed line holds beside its time. */
@@ -933,15 +901,14 @@ const WORKED_LINE_FACTS = 2;
 /**
  * A finished run's effort as its line shows it (the board, 2026-11-10: five
  * counts in one line, "none of them what changed for you"): at most two facts
- * stand on the closed line — what changed for the person first, a change
- * merged or files edited, then the counts in the order they are said — and
- * the rest are the opened work's, said in its head.
+ * stand on the closed line. File edits come first, then the counts in the
+ * order they are said. The rest appear in the opened work.
  */
-export function runEffortFacts(
-  outcome: OutcomeModel | null | undefined,
-  facts: ResultFacts = NO_FACTS,
-): { readonly facts: ReadonlyArray<string>; readonly rest: ReadonlyArray<string> } {
-  const parts = effortParts(outcome, facts);
+export function runEffortFacts(outcome: OutcomeModel | null | undefined): {
+  readonly facts: ReadonlyArray<string>;
+  readonly rest: ReadonlyArray<string>;
+} {
+  const parts = effortParts(outcome);
   // The Mate's own bookkeeping ("the workflow checked", "the Zerops guides read") is never one of
   // the line's facts: it said nothing the reader acts on, on every line of a page of tasks.
   const quiet = new Set(["the workflow checked", "the Zerops guides read"]);

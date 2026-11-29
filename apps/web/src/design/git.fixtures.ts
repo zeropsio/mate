@@ -13,6 +13,7 @@ type Baseline = Extract<Commit, { kind: "baseline-commit" }>;
 type Row = Baseline["rows"][number];
 type HqApp = Extract<Row, { family: "hqApp" }>["value"] & { readonly id: string };
 type HqDetail = Extract<Row, { family: "hqAppDetail" }>["value"];
+type GitChange = HqChange & Required<Pick<HqChange, "standing" | "may" | "asks">>;
 type Project = Extract<Row, { family: "project" }>["value"];
 type KeptQuestion = Extract<Row, { family: "hqKeptGit" }>["value"];
 type Session = Pick<ZeropsSessionValue, "status" | "user" | "activeOrganization">;
@@ -38,8 +39,8 @@ function app(
   id: string,
   name: string,
   projectIds: ReadonlyArray<string> = [],
-  changes: ReadonlyArray<HqChange> = [],
-): HqApp {
+  changes: ReadonlyArray<GitChange> = [],
+): HqApp & { readonly name: string } {
   return {
     id,
     name,
@@ -56,7 +57,9 @@ function app(
       hasHead: row.head !== null,
       updatedAt: row.updatedAt,
       mergeability: row.mergeability,
-      ready: row.ready,
+      standing: row.standing,
+      may: row.may,
+      asks: row.asks,
     })),
     releaseOffer: null,
     projectIds,
@@ -77,7 +80,7 @@ function change(
   mateProjectId: string,
   number: number,
   conflicting = false,
-): HqChange {
+): GitChange {
   return {
     appId,
     repo,
@@ -96,9 +99,15 @@ function change(
     updatedAt: at,
     mergeability: conflicting ? "conflict" : "clean",
     behind: false,
-    ready: true,
     comments: 0,
+    standing: { draft: null, change: { kind: conflicting ? "conflict" : "mergeable" } },
+    may: conflicting ? ["review", "drop"] : ["review", "merge", "drop"],
+    asks: true,
   };
+}
+
+function readerChange({ branch: _draftBranch, ...row }: GitChange): GitChange {
+  return { ...row, may: ["review"], asks: false };
 }
 
 function detail(
@@ -234,28 +243,22 @@ const storeChanges = [
 ];
 const store = app("store", "Acme Store", ["store-mate"], storeChanges);
 const storeMate = project("store-mate", "Store Mate");
-const storeDetail = detail(
-  "store",
-  [
-    repo("group", 512),
-    repo("storefront", 12_400_000, "https://github.com/acme/storefront.git"),
-    repo("api", 3_500_000),
-    repo("admin", 942_000),
-  ],
-  storeChanges,
-);
+const storeRepos = [
+  repo("group", 512),
+  repo("storefront", 12_400_000, "https://github.com/acme/storefront.git"),
+  repo("api", 3_500_000),
+  repo("admin", 942_000),
+];
+const storeDetail = detail(store.id, storeRepos, storeChanges);
 
 const harborChanges = [change("harbor", "stream", "harbor-mate", 3)];
 const harbor = app("harbor", "Harbor Radio", ["harbor-mate"], harborChanges);
-const harborDetail = detail(
-  "harbor",
-  [
-    repo("group", 512),
-    repo("stream", 50_500_000, "https://github.com/harbor-radio/stream.git"),
-    repo("site", 2_200_000),
-  ],
-  harborChanges,
-);
+const harborRepos = [
+  repo("group", 512),
+  repo("stream", 50_500_000, "https://github.com/harbor-radio/stream.git"),
+  repo("site", 2_200_000),
+];
+const harborDetail = detail(harbor.id, harborRepos, harborChanges);
 
 const docs = app("docs", "Documentation", ["docs-mate"]);
 const docsDetail = detail("docs", [repo("group", 512), repo("docs", 655_360)]);
@@ -281,6 +284,8 @@ const projects = [
   { ...project("chief-project", "Chief · Ada"), tagList: ["mate", "chief"] },
 ];
 const details = [storeDetail, harborDetail, docsDetail, chiefDetail, archiveDetail, setupDetail];
+const readerStoreChanges = storeChanges.map(readerChange);
+const readerHarborChanges = harborChanges.map(readerChange);
 
 const old = {
   ...app("old", "Old site"),
@@ -399,7 +404,27 @@ export const gitFixtures = {
     failedDetail,
   ]),
   "deleting-waits": fixture("/git", [...apps, waiting], projects, [...details, waitingDetail]),
-  reader: fixture("/git", apps, projects, details, "READ_ONLY"),
+  reader: fixture(
+    "/git",
+    [
+      app(store.id, store.name, store.projectIds, readerStoreChanges),
+      app(harbor.id, harbor.name, harbor.projectIds, readerHarborChanges),
+      docs,
+      chief,
+      archive,
+      setup,
+    ],
+    projects,
+    [
+      detail(store.id, storeRepos, readerStoreChanges),
+      detail(harbor.id, harborRepos, readerHarborChanges),
+      docsDetail,
+      chiefDetail,
+      archiveDetail,
+      setupDetail,
+    ],
+    "READ_ONLY",
+  ),
   search: fixture("/git?filter=store", apps, projects, details),
   "search-none": fixture("/git?filter=zzz", apps, projects, details),
   reading: fixture("/git", [store, harbor], projects, [storeDetail]),

@@ -56,7 +56,6 @@ import { Row } from "~/components/ui/row";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "~/components/ui/collapsible";
 import { Failure } from "~/components/ui/failure";
 import { Button, InlineButton } from "~/components/ui/button";
-import { useCopyToClipboard } from "~/hooks/useCopyToClipboard";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "~/components/ui/menu";
 import { Spinner } from "~/components/ui/spinner";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
@@ -168,6 +167,7 @@ export interface ZeropsReviewSurfaceProps {
   /** The title as it is drawn, where it sets a name apart; `title` is its text. */
   readonly titleWords?: ReactNode;
   readonly titleId?: string | undefined;
+  readonly headerActions?: ReactNode;
   /**
    * The one line under the title, where the review says where it stands itself: it takes the
    * place of the verdict's line and its why, and never wraps, so the head keeps its height.
@@ -181,10 +181,10 @@ export interface ZeropsReviewSurfaceProps {
   readonly code?: ReactNode;
   /** The line's last words, after the verdict's: "✓ checks passed". */
   readonly status?: ReactNode;
-  readonly verdict: ReviewVerdict;
+  readonly verdict: Omit<ReviewVerdict, "state"> & { readonly state: string };
   /** Whether the line says the verdict's title; a release ready to go says its own line only. */
   readonly verdictInLine?: boolean | undefined;
-  /** Whether the verdict's why is said under the line (`whySaid`). */
+  /** Whether the verdict's why is said under the line. */
   readonly whySaid?: boolean | undefined;
   /**
    * Facts said under the line, before the verdict's why: the Board task a change does, and one the
@@ -259,6 +259,7 @@ export function ZeropsReviewSurface({
   title,
   titleWords,
   titleId,
+  headerActions,
   subtitle,
   meta,
   elsewhere,
@@ -294,7 +295,6 @@ export function ZeropsReviewSurface({
   const Title = frame === "page" ? "h1" : "h2";
   const buttonsRow = useRef<HTMLDivElement | null>(null);
   const pressed = useHeldButtons(held, buttonsRow);
-  const { copyToClipboard, isCopied } = useCopyToClipboard({ target: "the refusal" });
   // Where the foot's words stood as the review opened: only what replaces them eases in.
   const [openedAt] = useState(noteKey);
   const [moved, setMoved] = useState(false);
@@ -305,12 +305,6 @@ export function ZeropsReviewSurface({
   // buttons keep their one row.
   const leadingFix = primary?.plain === true ? fix : undefined;
   const linkedFix = leadingFix === undefined ? fix : undefined;
-  const whyCopy =
-    whySaid && verdict.copyWhy === true ? (
-      <Button onClick={() => copyToClipboard(verdict.why)} size="sm" variant="link">
-        {isCopied ? "Copied" : "Copy"}
-      </Button>
-    ) : null;
   const softAsk = leadingFix === undefined ? ask : undefined;
   const line: Array<{ readonly key: string; readonly node: ReactNode }> = [];
   if (meta !== undefined && meta !== null) line.push({ key: "meta", node: meta });
@@ -444,14 +438,11 @@ export function ZeropsReviewSurface({
               {fix !== undefined || fixNote === undefined ? null : (
                 <AlertDescription>{fixNote}</AlertDescription>
               )}
-              {whyCopy === null && linkedFix === undefined ? null : (
+              {linkedFix === undefined ? null : (
                 <AlertAction>
-                  {whyCopy}
-                  {linkedFix === undefined ? null : (
-                    <Button onClick={linkedFix.onPress} size="sm" variant="link">
-                      {linkedFix.label}
-                    </Button>
-                  )}
+                  <Button onClick={linkedFix.onPress} size="sm" variant="link">
+                    {linkedFix.label}
+                  </Button>
                 </AlertAction>
               )}
             </Alert>
@@ -459,7 +450,6 @@ export function ZeropsReviewSurface({
             // All is well: the why is a quiet line under the title.
             <div className={WHY}>
               {whySaid ? <span>{verdict.why}</span> : null}
-              {whyCopy}
               {linkedFix === undefined ? null : (
                 <Button onClick={linkedFix.onPress} size="sm" variant="link">
                   {linkedFix.label}
@@ -469,6 +459,9 @@ export function ZeropsReviewSurface({
             </div>
           )
         ) : null}
+        {headerActions === undefined ? null : (
+          <div className="mt-2 flex flex-wrap items-center gap-2">{headerActions}</div>
+        )}
       </header>
       <div
         className={`${frame === "page" ? BODY_PAGE : BODY_SHEET} ${QUEUE_IN_SLIDES}`}
@@ -681,6 +674,7 @@ const LINE_PART_AFTER_DOT = `${LINE_PART} max-sm:before:absolute max-sm:before:s
 /** The verdict's words in the line, in their tone. */
 const VERDICT_TONE: Record<ReviewVerdict["tone"], string> = {
   ok: "inline-flex items-center gap-1.5",
+  asks: "inline-flex items-center gap-1.5 text-primary",
   done: "inline-flex items-center gap-1.5",
   quiet: "inline-flex items-center gap-1.5",
   attention: "inline-flex items-center gap-1.5 text-status-attention-text",
@@ -922,12 +916,14 @@ export function useReviewFold(initiallyOpen = false): ReviewFoldState & {
   };
 }
 
+const NO_PREVIEW_LINKS: ReadonlyArray<{ readonly service: string; readonly url: string }> = [];
+
 /** "Try it": the app's stage and, while the change is open, its draft. */
 export function ReviewTry({
   draft,
   mateName,
   onOpenDraft,
-  builds = [],
+  builds = NO_PREVIEW_LINKS,
 }: {
   readonly draft: DraftLook;
   /** The change's Mate, as the review names it. */

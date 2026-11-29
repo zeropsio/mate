@@ -34,10 +34,11 @@ export const LEGACY_VOCABULARY_PATTERNS = [
     say: "approve it; it runs on Stage",
   },
   { name: "landed", pattern: /\blanded\b/iu, say: "merged, or in {Mate}'s code" },
+  { name: "Add to your app", pattern: /\badd to your app\b/iu, say: "Accept, then Merge" },
   {
     name: "appdev",
     pattern: /\bapp(?:dev|stage)\b/iu,
-    say: "{Mate}'s Preview for its workspace, or Review build for its stage",
+    say: "working copy for its workspace, or {Mate}'s Preview for its stage",
   },
   { name: "recipe", pattern: /\brecipes?\b/iu, say: "setup, or setup files" },
   { name: "import files", pattern: /\bimport files?\b/iu, say: "setup files" },

@@ -543,6 +543,18 @@
       "types": "./src/zerops/reviewVerdict.ts",
       "default": "./src/zerops/reviewVerdict.ts"
     },
+    "./zerops/standingTable": {
+      "types": "./src/zerops/standingTable.ts",
+      "default": "./src/zerops/standingTable.ts"
+    },
+    "./zerops/standingLiterals": {
+      "types": "./src/zerops/standingLiterals.ts",
+      "default": "./src/zerops/standingLiterals.ts"
+    },
+    "./zerops/__fixtures__/mateStanding": {
+      "types": "./src/zerops/__fixtures__/mateStanding.ts",
+      "default": "./src/zerops/__fixtures__/mateStanding.ts"
+    },
     "./zerops/publicRoutes": {
       "types": "./src/zerops/publicRoutes.ts",
       "default": "./src/zerops/publicRoutes.ts"

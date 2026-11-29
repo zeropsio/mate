@@ -12,8 +12,9 @@
  * @module gitOverview
  */
 
-import { byNewest, changeState, type FlowPullRequest } from "./projectFlow.ts";
-import { isActiveChange, type RepoListEntry } from "@t3tools/shared/hqChanges";
+import { byNewest, type FlowPullRequest } from "./projectFlow.ts";
+import type { RepoListEntry } from "@t3tools/shared/hqChanges";
+import { changeLineTone, flowStandingLine, type ChangeStandingLine } from "./mateNextStep.ts";
 import { codeStandingLine, type CodeStanding } from "./codeStanding.ts";
 
 export type GitRepositoryFacts = Pick<
@@ -26,7 +27,7 @@ export interface GitOverviewChange {
   readonly pull: FlowPullRequest;
   /** `#4 · Vera`; `#4` where the Mate cannot be named. */
   readonly line: string;
-  readonly status: ReturnType<typeof changeState>;
+  readonly standing: ChangeStandingLine | undefined;
 }
 
 export interface GitOverviewRepository {
@@ -55,7 +56,6 @@ function byName(left: string, right: string): number {
  * dropped it would be quieter than HQ.
  */
 export function gitOverview(input: {
-  readonly now?: number | undefined;
   readonly apps: ReadonlyArray<{
     readonly appId: string;
     readonly name: string;
@@ -93,7 +93,7 @@ export function gitOverview(input: {
         changes.push({
           pull,
           line: mate === undefined ? number : `${number} · ${mate}`,
-          status: changeState(pull, input.now),
+          standing: flowStandingLine(pull),
         });
       }
       return {
@@ -106,9 +106,7 @@ export function gitOverview(input: {
             facts: facts.get(name),
             changes,
             coverage: app.coverage ?? "complete",
-            open:
-              (app.coverage !== undefined && app.coverage !== "complete") ||
-              changes.some(({ pull }) => isActiveChange(pull.state)),
+            open: (app.coverage !== undefined && app.coverage !== "complete") || changes.length > 0,
           })),
       };
     });
@@ -164,12 +162,7 @@ export function gitOverviewGroups(
     repositories: groups.reduce((count, group) => count + group.repositoryCount, 0),
     openChanges: apps.reduce(
       (count, app) =>
-        count +
-        app.repositories.reduce(
-          (sum, repository) =>
-            sum + repository.changes.filter(({ pull }) => isActiveChange(pull.state)).length,
-          0,
-        ),
+        count + app.repositories.reduce((sum, repository) => sum + repository.changes.length, 0),
       0,
     ),
     keptCount: kept.length,
@@ -207,7 +200,7 @@ export function gitOverviewView(
       tab === "open"
         ? group.repositories.filter((repository) => repository.open)
         : group.repositories;
-    const setupOpen = group.setup?.changes.some(({ pull }) => isActiveChange(pull.state)) === true;
+    const setupOpen = (group.setup?.changes.length ?? 0) > 0;
     if (tab === "open" && repositories.length === 0 && !setupOpen) return [];
     if (matchesName(group.name)) return [{ ...group, repositories }];
     const matches = repositories.filter((repository) => matchesName(repository.name));
@@ -246,17 +239,19 @@ export function gitOverviewView(
 }
 
 /** Open-change words and the most serious tone, in newest-first order. */
-export function gitChangesStatus(changes: ReadonlyArray<GitOverviewChange>) {
-  const open = changes.filter(({ pull }) => isActiveChange(pull.state));
+export function gitChangesStatus(open: ReadonlyArray<GitOverviewChange>) {
   if (open.length === 0) return undefined;
   const counts = new Map<string, number>();
-  for (const { status } of open)
-    if (status !== undefined) counts.set(status.word, (counts.get(status.word) ?? 0) + 1);
+  for (const { standing } of open) {
+    const word = standing?.words;
+    if (word !== undefined) counts.set(word, (counts.get(word) ?? 0) + 1);
+  }
   const words = [...counts]
     .map(([word, count]) => (open.length === 1 ? word : `${String(count)} ${word}`))
     .join(", ");
   const tones = ["failed", "attention", "busy", "ok", "off"] as const;
-  const tone = tones.find((tone) => open.some(({ status }) => status?.tone === tone)) ?? "off";
+  const tone =
+    tones.find((tone) => open.some(({ standing }) => changeLineTone(standing) === tone)) ?? "off";
   return { open: open.length, words, tone };
 }
 

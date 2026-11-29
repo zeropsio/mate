@@ -1,3 +1,4 @@
+import type { ChangeStandingEvent } from "~/zerops/changeStandingEvents";
 import {
   type EngineCardPaging,
   type EngineCardWait,
@@ -452,6 +453,7 @@ export function liveCallsOf(now: TurnHeaderActivity | null): ReadonlyArray<LiveC
 
 export type ConversationEvent =
   | { readonly type: "landed"; readonly event: ChangeLandedEvent }
+  | { readonly type: "change-standing"; readonly event: ChangeStandingEvent }
   /** A production release of the Mate's application ended: live, or not, why, and what runs. */
   | { readonly type: "release"; readonly event: ReleaseEndedEvent }
   | { readonly type: "compaction"; readonly label: string }
@@ -593,8 +595,7 @@ type MessagesTimelineRowBody =
       /** The Mate's last word under a run that has nothing to report: see `FoldsFrom`. */
       foldsFrom?: FoldsFrom;
       /**
-       * A turn's answer: the change its turn left for the person (`OutcomeModel.change`), which
-       * the answer's bold Open draft and Add to your app press.
+       * A turn's answer: its last change, which the answer's named Draft, Accept or Merge link.
        */
       change?: ZeropsOperationPullRequest;
       /**
@@ -2415,6 +2416,14 @@ function stretchRecord(input: {
           event: { type: "landed", event: entry.event },
         });
         break;
+      case "change-standing":
+        push({
+          kind: "event",
+          key: `event:${entry.id}`,
+          at: entry.createdAt,
+          event: { type: "change-standing", event: entry.event },
+        });
+        break;
       case "release-ended":
         push({
           kind: "event",
@@ -4040,6 +4049,7 @@ export function deriveMessagesTimelineRows(input: {
       });
     // The answer follows the card, settled or still streaming.
     if (answer !== null) {
+      const change = outcome?.changes.at(-1);
       rows.push({
         kind: "message",
         id: answer.id,
@@ -4050,7 +4060,7 @@ export function deriveMessagesTimelineRows(input: {
         imageOnly: false,
         showAssistantMeta: !answer.message.streaming,
         ...(foldsFrom === undefined ? {} : { foldsFrom }),
-        ...(outcome === null || outcome.change === null ? {} : { change: outcome.change }),
+        ...(change === undefined ? {} : { change }),
         ...(result === null ? {} : { report: result }),
       });
     }
@@ -4169,7 +4179,9 @@ export function deriveMessagesTimelineRows(input: {
       seamBefore(
         entry.createdAt,
         entry.id,
-        entry.kind === "change-landed" || entry.kind === "release-ended",
+        entry.kind === "change-landed" ||
+          entry.kind === "change-standing" ||
+          entry.kind === "release-ended",
       );
       if (isUserMessageEntry(entry)) {
         const person = personRow(entry, index, false);
@@ -4192,6 +4204,13 @@ export function deriveMessagesTimelineRows(input: {
           id: `event:${entry.id}`,
           createdAt: entry.createdAt,
           event: { type: "landed", event: entry.event },
+        });
+      } else if (entry.kind === "change-standing") {
+        rows.push({
+          kind: "event",
+          id: `event:${entry.id}`,
+          createdAt: entry.createdAt,
+          event: { type: "change-standing", event: entry.event },
         });
       } else if (entry.kind === "release-ended") {
         rows.push({

@@ -65,6 +65,7 @@ export function ReviewConversation({
   now,
   onAsk,
   fold,
+  prompt,
 }: {
   readonly frame: ReviewFrame;
   /** The change the draft belongs to. */
@@ -91,6 +92,7 @@ export function ReviewConversation({
   readonly onAsk: (said: string) => Promise<void>;
   /** Folded to its row, in the sheet: one click away. */
   readonly fold?: ReviewFoldState | undefined;
+  readonly prompt?: string | undefined;
 }) {
   const { state } = comments;
   return (
@@ -121,7 +123,13 @@ export function ReviewConversation({
         </Button>
       )}
       {commentable ? (
-        <SayBox asker={asker} comments={comments} draftKey={draftKey} onAsk={onAsk} />
+        <SayBox
+          asker={asker}
+          comments={comments}
+          draftKey={draftKey}
+          onAsk={onAsk}
+          prompt={prompt}
+        />
       ) : readOnly ? (
         <Text className="mt-1.5" render={<p />} variant="description">
           You have Read access, so you can read this conversation.
@@ -226,11 +234,13 @@ function SayBox({
   comments,
   asker,
   onAsk,
+  prompt,
 }: {
   readonly draftKey: string;
   readonly comments: ChangeDiscussion;
   readonly asker: Asker | undefined;
   readonly onAsk: (said: string) => Promise<void>;
+  readonly prompt?: string | undefined;
 }) {
   const [said, setSaid] = useState(() => drafts.get(draftKey) ?? "");
   const [trouble, setTrouble] = useState<string | null>(null);
@@ -281,9 +291,10 @@ function SayBox({
           }}
           onKeyDown={onKeyDown}
           placeholder={
-            asker === undefined
+            prompt ??
+            (asker === undefined
               ? "Comment on this change…"
-              : `Comment, or tell ${asker.name} what to change…`
+              : `Comment, or tell ${asker.name} what to change…`)
           }
           readOnly={pending !== null}
           rows={1}

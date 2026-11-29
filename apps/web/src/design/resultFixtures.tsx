@@ -1,3 +1,8 @@
+import type { HqNavigationChange } from "@t3tools/shared/hqStream";
+import {
+  navigationStandingLiteral,
+  standingLiterals,
+} from "@t3tools/client-runtime/zerops/standingLiterals";
 import { cn } from "~/lib/utils";
 import { RUN_BAND, RUN_TRAY_SLICE } from "~/components/chat/runTray";
 import { assembleRecordCard } from "../components/chat/MessagesTimeline.logic";
@@ -13,8 +18,9 @@ import { assembleRecordCard } from "../components/chat/MessagesTimeline.logic";
  *
  * Fixtures only: names, hosts, changes and pictures are invented.
  */
-import { EnvironmentId, TurnId } from "@t3tools/contracts";
+import { EnvironmentId } from "@t3tools/contracts";
 import type { ZeropsOperation } from "@t3tools/client-runtime/zerops/model";
+import { cutoverChangeLiterals } from "@t3tools/client-runtime/zerops/standingLiterals";
 import { useEffect, useState } from "react";
 
 import type { AssetUrlState } from "~/assets/assetUrls";
@@ -28,11 +34,7 @@ import { ExpandedImageDialog } from "~/components/chat/ExpandedImageDialog";
 import type { ExpandedImagePreview } from "~/components/chat/ExpandedImagePreview";
 import type { MessagesTimelineRow } from "~/components/chat/MessagesTimeline.logic";
 import { RunChat } from "~/components/chat/RunChat";
-import type {
-  ResultChange,
-  ResultFacts,
-  ResultServiceNow,
-} from "~/components/chat/runResult.logic";
+import type { ResultFacts, ResultServiceNow } from "~/components/chat/runResult.logic";
 import { TurnReport, type ResultFiles } from "~/components/chat/TurnReport";
 import { stepOf } from "~/zerops/runSteps/steps";
 
@@ -183,7 +185,7 @@ function outcome(overrides: Partial<OutcomeModel>): OutcomeModel {
     created: [],
     notDone: [],
     planLeft: [],
-    change: null,
+    changes: [],
     crewTask: null,
     activity: [],
     later: NOTHING_LATER,
@@ -219,22 +221,26 @@ function checked(
 
 const running: ResultServiceNow = { status: "ACTIVE", since: ago(60), versionAt: ago(60) };
 
-function forge(
-  open: ReadonlyArray<ResultChange>,
-  merged: ReadonlyArray<ResultChange> = [],
-): ResultFacts["changes"] {
-  return { groupId: "group-snap", open, merged, known: true };
+function forge(rows: ReadonlyArray<HqNavigationChange>, mateName = "Mate"): ResultFacts["changes"] {
+  return {
+    groupId: "group-snap",
+    rows,
+    reader: { mateName, person: () => undefined, clock: (at) => at },
+  };
 }
 
 const APPDEV = "https://appdev-1f3c-3000.prg1.example.app";
 const WORLDSTAGE = "https://worldstage-2b7d.prg1.example.app";
 
-const STATUS_PAGE: ResultChange = { repository: "app", number: 2, title: "Add a /status page" };
+const STATUS_PAGE = {
+  ...navigationStandingLiteral(2, "Add a /status page", standingLiterals.mergeableAuthor),
+  repo: "app",
+};
 const NOVA = outcome({
   live: [service("appdev", { word: "Dev server running" })],
   checks: { count: 1, views: 1, failures: 0, takes: [take("op:b1", `${APPDEV}/status`)] },
   pictures: [checked("op:b1", `${APPDEV}/status`, PICTURE.src)],
-  change: { repository: "app", number: 2 },
+  changes: [{ repository: "app", number: 2 }],
   activity: [
     { kind: "edit", count: 3 },
     { kind: "command", count: 2 },
@@ -242,10 +248,13 @@ const NOVA = outcome({
   ],
 });
 
-const WORLD_STATE: ResultChange = {
-  repository: "world",
-  number: 4,
-  title: "Move the world state into its own service",
+const WORLD_STATE = {
+  ...navigationStandingLiteral(
+    4,
+    "Move the world state into its own service",
+    standingLiterals.mergeableAuthor,
+  ),
+  repo: "world",
 };
 const FEN = outcome({
   live: [
@@ -280,7 +289,7 @@ const FEN = outcome({
       shapeOf(TABLET),
     ),
   ],
-  change: { repository: "world", number: 4 },
+  changes: [{ repository: "world", number: 4 }],
   activity: [
     { kind: "edit", count: 59 },
     { kind: "command", count: 102 },
@@ -525,6 +534,7 @@ const GONE_FILES_READ: ResultFiles = new Map([
 const LATE = new URLSearchParams(location.search).has("late");
 
 interface ResultState {
+  readonly id?: string;
   readonly label: string;
   readonly note: string;
   readonly outcome: OutcomeModel;
@@ -544,16 +554,16 @@ const STATES: ReadonlyArray<ResultState> = [
   },
   {
     label: "After you merge #2",
-    note: "The change left the result once it was merged; in the app, the line says added to your app.",
+    note: "The merge belongs to the chat timeline, leaving the workspace rows in the result.",
     outcome: NOVA,
-    facts: { changes: forge([], [STATUS_PAGE]), services: new Map([["appdev", running]]) },
+    facts: { changes: forge([]), services: new Map([["appdev", running]]) },
     minutes: 1.34,
   },
   {
     label: "After a later run redeploys its workspace",
     note: "appdev shows under that run now; what this run saw stays, in its strip.",
     outcome: { ...NOVA, later: { ...NOTHING_LATER, services: ["appdev"], answered: true } },
-    facts: { changes: forge([], [STATUS_PAGE]), services: new Map([["appdev", running]]) },
+    facts: { changes: forge([]), services: new Map([["appdev", running]]) },
     minutes: 1.34,
   },
   {
@@ -561,7 +571,7 @@ const STATES: ReadonlyArray<ResultState> = [
     note: "Still this run's service, and broken now: back in red, with its fix.",
     outcome: NOVA,
     facts: {
-      changes: forge([], [STATUS_PAGE]),
+      changes: forge([]),
       services: new Map([["appdev", { status: "STOPPED", since: ago(95), versionAt: ago(60) }]]),
     },
     minutes: 1.34,
@@ -639,6 +649,22 @@ const STATES: ReadonlyArray<ResultState> = [
     minutes: 12,
     files: GONE_FILES,
   },
+  {
+    id: "R-preview-not-yet",
+    label: "Not on the Preview yet",
+    note: "The imported change waits on its author.",
+    outcome: outcome({ changes: [{ repository: "web", number: 1 }] }),
+    facts: { changes: forge([cutoverChangeLiterals.author], "Wren") },
+    minutes: 4,
+  },
+  {
+    id: "R-preview-not-yet-colleague",
+    label: "Not on the Preview yet, colleague",
+    note: "The same change as a colleague sees it.",
+    outcome: outcome({ changes: [{ repository: "web", number: 1 }] }),
+    facts: { changes: forge([cutoverChangeLiterals.colleague], "Wren") },
+    minutes: 4,
+  },
 ];
 
 type RecordRow = Extract<MessagesTimelineRow, { kind: "record" }>;
@@ -688,7 +714,7 @@ function record(key: string, state: ResultState): RecordRow {
   return { ...row, ...assembleRecordCard(row) };
 }
 
-export function ResultStates() {
+export function ResultStates({ state: selected }: { readonly state?: string }) {
   // A picture clicked opens the app's own viewer, on every picture of its run.
   const [preview, setPreview] = useState<ExpandedImagePreview | null>(null);
   const [answered, setAnswered] = useState(false);
@@ -697,10 +723,16 @@ export function ResultStates() {
     const timer = setTimeout(() => setAnswered(true), 1200);
     return () => clearTimeout(timer);
   }, []);
+  const states = selected === undefined ? STATES : STATES.filter((state) => state.id === selected);
   return (
     <>
-      {STATES.map((state, index) => (
-        <section key={state.label} className="grid gap-2" data-harness-state={state.label}>
+      {states.map((state, index) => (
+        <section
+          key={state.label}
+          className="grid gap-2"
+          data-harness-state={state.label}
+          data-kit-state={state.id}
+        >
           <div>
             <h2 className="font-medium text-foreground text-body">{state.label}</h2>
             <p className="text-muted-foreground text-caption">{state.note}</p>

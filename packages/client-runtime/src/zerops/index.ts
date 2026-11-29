@@ -119,7 +119,6 @@ export {
   GIT_UNREADABLE_LINE,
   mateChangeIn,
   NO_REPOSITORY_LINE,
-  pullRequestBlocked,
   leaseOfRepository,
   threadCheckoutHostnames,
   type CheckoutLease,
@@ -140,7 +139,21 @@ export {
   typeWord,
   type VaultServiceKind,
 } from "./serviceTypeWords.ts";
-export { mateNextStep, type MateNextStep } from "./mateNextStep.ts";
+export {
+  ASK_TO_MERGE,
+  changeLineTone,
+  changeStandingLine,
+  canViewChange,
+  flowStandingLine,
+  changeWaitsOnViewer,
+  mateStandingRows,
+  mateStandingStrip,
+  previewNotYetWords,
+  type ChangeStandingLine,
+  type StandingReader,
+  type MateStandingLine,
+  type MateStandingStrip,
+} from "./mateNextStep.ts";
 export {
   SEND_TAKEN_LABEL,
   SENDING_TAKEN_WORDS,
@@ -275,7 +288,15 @@ export {
   type StopComing,
 } from "./stopComing.ts";
 export { stageMarks, stageRead, stageStandings } from "./stageMarks.ts";
-export { cannotTellWhatRuns, changesCountWords, serviceNames } from "./projectAttention.ts";
+export {
+  cannotTellWhatRuns,
+  changesCountWords,
+  mateWaitsOnOwner,
+  releaseWaitsOnViewer,
+  serviceNames,
+  viewerOwnsMate,
+  type MateWhose,
+} from "./projectAttention.ts";
 export {
   answerCommentsLabel,
   answerCommentsRequest,
@@ -289,35 +310,21 @@ export {
 } from "./changeConversation.ts";
 export {
   REVIEW_LABEL,
-  MERGE_AS_IT_IS,
-  MERGE_CHECK_LATE_MS,
-  mergeCheckWait,
-  type MergeCheckWait,
   RELEASE_ESTIMATE_MS,
   RELEASE_READING,
   RELEASE_READING_LATE,
   RELEASE_READING_WORKING,
   RELEASE_TAKES,
   REVIEW_RELEASE_LABEL,
-  changeReview,
   crewTaskReview,
   releaseReview,
   gitRemoteExpiry,
   reviewAge,
   rollbackReview,
-  type ChangeReviewInput,
-  type MergeCheckRefusal,
-  type ReviewGithubChecks,
   type ReleaseOutcome,
   type ReleaseReplaces,
-  type ReviewClose,
-  type ReviewAskPress,
-  type ReviewHand,
   type ReviewPress,
   type ReviewPrimary,
-  PRODUCTION_OUTSIDE_DECIDES,
-  type ReviewQuestion,
-  type ReviewState,
   type ReviewVerdict,
 } from "./reviewVerdict.ts";
 export {
@@ -339,7 +346,6 @@ export { releaseCreationsFailed, releaseEndedEvents } from "./releaseEnded.ts";
 export { formatRunClock } from "./runClock.ts";
 export {
   changeCommitRows,
-  changeReadoutJudged,
   changeReadoutOfCompare,
   changeReadoutOfRecord,
   type ChangeReadout,
@@ -372,51 +378,18 @@ export {
   type ChangeLandedEvent,
   type ProductionLive,
   type ReleaseEndedEvent,
-  changeAsksForReview,
-  changeInMateReview,
-  changeShowsReview,
-  changeState,
-  changeStateFor,
-  READY_TO_MERGE,
   type ReleaseContentsSummary,
-  waitingForProduction,
   releaseContentsSummary,
-  sidebarChangeLabel,
   type FlowPullRequest,
   type FlowVerb,
 } from "./projectFlow.ts";
 export {
-  changeActBusy,
-  changeActOf,
-  changeActStands,
-  changeActWords,
-  worksOnChange,
-  type ChangeAct,
-  type ChangeFacts,
-  type ChangeVerbRead,
+  askMateLabel,
+  changeReviewActions,
+  changeReviewReceipt,
+  reviewChangeVersion,
+  type ReviewAction,
 } from "./changeAct.ts";
-export {
-  ASKED,
-  ASK_TO_MERGE,
-  VIEW_CHANGE,
-  changeStanding,
-  changeStandingOf,
-  changeTheirs,
-  shownMergeAsk,
-  standingPressLabel,
-  standingWaits,
-  standingWord,
-  viewerMerges,
-  viewerOwnsMate,
-  mateWaitsOnOwner,
-  releaseWaitsOnViewer,
-  type ChangeStanding,
-  type ChangeStandingFacts,
-  type ChangeStandingOf,
-  type ChangeStandingRead,
-  type MateWhose,
-  type ViewerMerges,
-} from "./changeStanding.ts";
 export {
   codeStanding,
   codeStandingOffers,

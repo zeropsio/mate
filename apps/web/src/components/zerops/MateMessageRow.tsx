@@ -132,7 +132,11 @@ function NoticeMessageRow({
   return (
     <SpeakerTurn
       face={<NoteMark />}
-      meta={noticePersonSentence(mateName)}
+      meta={
+        "conflict" in item.about
+          ? `${mateName} was asked to merge main into it.`
+          : noticePersonSentence(mateName)
+      }
       name={mateMessageNoticeHeading(item.about, title)}
       quiet
       surface="mate-message"

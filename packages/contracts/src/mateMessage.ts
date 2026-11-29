@@ -12,7 +12,7 @@
 import * as Schema from "effect/Schema";
 
 /** The protocol a Mate that takes messages advertises in its overview (`identity.messages`). */
-export const MATE_MESSAGES_PROTOCOL = 2;
+export const MATE_MESSAGES_PROTOCOL = 3;
 
 /** How long a conversation shows it waits for another Mate's answer at most. */
 export const MATE_ANSWER_WAIT_MS = 24 * 60 * 60_000;
@@ -54,15 +54,26 @@ export type MateMessageFrom = typeof MateMessageFrom.Type;
  */
 export const MateMessageApproval = Schema.Struct({ id: Schema.String });
 
-/** The change HQ's notice concerns. */
-export const MateMessageAbout = Schema.Struct({
+const noticeChangeFields = {
   appId: Schema.String,
   repo: Schema.String,
   number: Schema.Int,
   branch: Schema.String,
   head: Schema.String,
-  failed: Schema.Array(Schema.Literals(["review-build", "github"])),
+};
+
+const CheckNotice = Schema.Struct({
+  ...noticeChangeFields,
+  failed: Schema.Array(Schema.Literals(["preview-build", "github"])),
+  buildId: Schema.optionalKey(Schema.String),
 });
+const ConflictNotice = Schema.Struct({
+  ...noticeChangeFields,
+  conflict: Schema.Struct({ version: Schema.Int, paths: Schema.Array(Schema.String) }),
+});
+
+/** The change HQ's notice concerns and what HQ asks the Mate to fix. */
+export const MateMessageAbout = Schema.Union([CheckNotice, ConflictNotice]);
 
 const peerFields = { kind: Schema.Literals(["ask", "answer"]), from: MateMessageFrom };
 const noticeFields = {
@@ -144,14 +155,17 @@ export const mateMessageSenderName = (from: MateMessageFrom): string => {
 
 /** The heading used wherever a notice's conversation is shown. */
 export const mateMessageNoticeHeading = (
-  about: Pick<typeof MateMessageAbout.Type, "number" | "failed">,
+  about:
+    | Pick<typeof CheckNotice.Type, "number" | "failed">
+    | Pick<typeof ConflictNotice.Type, "number" | "conflict">,
   title?: string,
 ): string => {
   const change = title?.trim() || `#${about.number}`;
-  const reviewBuild = about.failed.includes("review-build");
+  if ("conflict" in about) return `${change} conflicts with main`;
+  const previewBuild = about.failed.includes("preview-build");
   const github = about.failed.includes("github");
-  if (reviewBuild && github)
-    return `Your app did not build, and GitHub's checks failed, on ${change}`;
-  if (reviewBuild) return `Your app did not build with "${change}"`;
+  if (previewBuild && github)
+    return `Preview build failed, and GitHub's checks failed, on ${change}`;
+  if (previewBuild) return `Preview build failed with "${change}"`;
   return `GitHub's checks failed on ${change}`;
 };

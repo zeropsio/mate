@@ -5,11 +5,10 @@
 import type { YourAppHas } from "@t3tools/client-runtime/zerops/yourAppHas";
 import { heldCandidates } from "@t3tools/client-runtime/zerops/projections";
 import { useMemo } from "react";
-import { useProjectsServiceValues } from "~/zerops/accountData";
-import { useAppsChanges } from "~/zerops/projectFlows";
+import { usePreviewStandingRead } from "~/zerops/usePreviewStandingRead";
 import { useMatesLeases } from "~/zerops/useMatesLeases";
 import { useZeropsDetailCandidates } from "~/zerops/useZeropsCandidates";
-import { deploysOf, mateLinks } from "./SidebarProjectSites.logic";
+import { mateLinks } from "./SidebarProjectSites.logic";
 
 const NONE: ReadonlyArray<string> = [];
 const NOTHING: ReadonlyMap<string, YourAppHas> = new Map();
@@ -25,11 +24,9 @@ export function useYourAppHas(
     projectId === undefined
       ? undefined
       : heldCandidates(listing).rows.find((entry) => entry.project.id === projectId);
-  const appIds = useMemo(() => (groupId === undefined ? NONE : [groupId]), [groupId]);
-  const merged = useAppsChanges(appIds).changes.get(groupId ?? "")?.merged;
-  const projectIds = useMemo(() => (projectId === undefined ? NONE : [projectId]), [projectId]);
-  const services = useProjectsServiceValues(projectIds)[projectId ?? ""];
-  // Only a dev pool's parts read zcp's leases, as Sites does (`readsLeases`).
+  const { changes, history, projects } = usePreviewStandingRead(groupId);
+  const preview = projects?.find((project) => project.projectId === projectId)?.mate?.preview;
+  // The copy feed supplies the mapping from a pool to its Preview parts.
   const pooled = projectId !== undefined && (row?.services?.pools ?? NONE).length > 0;
   const copies = useMatesLeases(pooled ? [{ projectId }] : [])[projectId ?? ""];
   return useMemo(() => {
@@ -45,14 +42,12 @@ export function useYourAppHas(
       leases: copies?.leases,
       poolPairs: copies?.poolPairs,
       standIns: copies?.standIns,
-      versions: copies?.stageVersions,
-      merged,
-      deployedAt: deploysOf(services),
+      yourApp: { preview, changes, history },
     });
     return new Map(
       (links?.services ?? []).flatMap((entry) =>
         entry.yourApp === true && entry.has !== undefined ? [[entry.service, entry.has]] : [],
       ),
     );
-  }, [projectId, row, copies, merged, services]);
+  }, [changes, copies, history, preview, projectId, row]);
 }

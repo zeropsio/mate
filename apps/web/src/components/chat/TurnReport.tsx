@@ -175,6 +175,7 @@ function ResultBox({
   const openReview = useOpenReview();
   const previewUrl = useLinkDestination(preview?.url ?? undefined).href ?? null;
   const { action, tryIt, change } = row;
+  const reviewLabel = action?.kind === "review" ? (action.label ?? "Review") : undefined;
   // In view, a change's box is where it is reviewed: the strip above the composer gives way.
   const inView = useReportAskOnScreen(
     action?.kind === "review" && action.target.kind === "change"
@@ -184,7 +185,7 @@ function ResultBox({
   const sub =
     change === undefined
       ? row.words
-      : [`Change #${change.number}`, preview?.words ?? null]
+      : [`Change #${change.number}`, row.words, preview?.words]
           .filter((part) => part != null)
           .join(" · ");
   return (
@@ -206,6 +207,11 @@ function ResultBox({
                 <GitPullRequestIcon aria-hidden="true" className="size-3.5 shrink-0" />
               )}
               <span className="min-w-0">{sub}</span>
+            </Text>
+          )}
+          {row.sub?.kind !== "text" ? null : (
+            <Text render={<p />} variant="remark">
+              {row.sub.text}
             </Text>
           )}
         </div>
@@ -238,12 +244,12 @@ function ResultBox({
           )}
           {action?.kind !== "review" ? null : (
             <Button
-              aria-label={`Review ${row.title}`}
+              aria-label={`${reviewLabel} ${row.title}`}
               size="sm"
-              variant="primary"
+              variant={reviewLabel === "View" ? "secondary" : "primary"}
               onClick={(event) => openReview(action.target, { from: event.currentTarget })}
             >
-              Review
+              {reviewLabel}
             </Button>
           )}
         </span>
@@ -561,10 +567,11 @@ function Report({
   const boxes = rows.filter(isBox);
   const wrong = rows.filter((row) => !isBox(row) && isWrong(row));
   const runs = rows.filter((row) => !isBox(row) && !isWrong(row));
-  // A change's box carries the way to what runs it: that service's own line is not drawn.
-  const changeBox = boxes.find((row) => row.change !== undefined);
+  // A run with one change can show its running service inside the change's box.
+  const changes = boxes.filter((row) => row.change !== undefined);
+  const changeBox = changes.length === 1 ? changes[0] : undefined;
   const preview = changeBox === undefined ? null : (runs.find((row) => row.url !== null) ?? null);
-  const lines = changeBox === undefined ? runs : runs.filter((row) => row.url === null);
+  const lines = runs.filter((row) => row !== preview);
   if (rows.length === 0 && pictures.length === 0) return null;
   const strip = (tiles?: number) => (
     <PictureStrip

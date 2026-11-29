@@ -4,7 +4,7 @@ import { runningShort } from "@t3tools/client-runtime/zerops/activity/runningNow
 import { useProjectRoleOffers } from "~/zerops/usePlatformCapabilities";
 import { GitDeliveryStatus } from "./GitDeliveryStatus";
 import { RunningClock } from "./system";
-import { useHqAppDetail } from "~/zerops/useHqAppDetail";
+import { useHqAppDetail, useHqAppDetailHold } from "~/zerops/useHqAppDetail";
 /**
  * A project's places on its row (the menu by project): one popover of every address the app knows
  * for the project — production's, each stage's, every Mate's — with two doors to it. The globe sits
@@ -13,9 +13,8 @@ import { useHqAppDetail } from "~/zerops/useHqAppDetail";
  *
  * A place's section is what its chip's menu said (`ChipMenu`): its state, what went wrong, the fix
  * for the viewer's own Mate, its public access, its links and its way to Zerops. A Mate's section
- * is one row per service by its real hostname (`mateParts`), as a place's addresses are — each
- * part's dev, then its stage; a pool's dev is each workspace zcp holds on it, by its alias, read
- * from the Mate's copy feed (`useMatesLeases`) — then its other addresses. A place with nothing
+ * lists its Preview and dev addresses (`mateParts`), including the running copies of open Drafts
+ * from the Mate's copy feed (`useMatesLeases`), then its other addresses. A place with nothing
  * deployed is its head alone. Each address is listed once and copies from its row or its link
  * (`c`, ⌘C, or the button an address row's hover shows). An address opens in a Mate's side panel
  * (`openInMatePanel`): a Mate's in its own, a place's in one of its application's Mates' — and, from
@@ -23,7 +22,7 @@ import { useHqAppDetail } from "~/zerops/useHqAppDetail";
  *
  * What it says is `SidebarProjectSites.logic.ts`'s; this draws it.
  */
-import type { ZeropsPublicRoute, ZeropsService } from "@t3tools/client-runtime/zerops";
+import type { ZeropsPublicRoute } from "@t3tools/client-runtime/zerops";
 import { zeropsProjectUrl } from "@t3tools/client-runtime/zerops/gui";
 import {
   ArrowUpRightIcon,
@@ -60,9 +59,8 @@ import type { ZeropsMateOwner } from "~/zerops/useZeropsMateOwners";
 import { useRunningNow } from "~/zerops/activity/useRunningNow";
 import { useLacksOwnDomain } from "~/zerops/ownDomain";
 import { useAccountOrgId } from "~/zerops/ZeropsAccountData";
-import { useMatesLeases, type MatesLeases } from "~/zerops/useMatesLeases";
-import { useAppsChanges } from "~/zerops/projectFlows";
-import { useProjectsServiceValues } from "~/zerops/accountData";
+import { useMatesLeases } from "~/zerops/useMatesLeases";
+import { usePreviewStandingRead } from "~/zerops/usePreviewStandingRead";
 import { usePutLiveStanding } from "~/zerops/putLive";
 import { applicationOperationAtom } from "~/zerops/useEnvironmentOperation";
 
@@ -86,7 +84,6 @@ import { AskToFix, EnvDot, OpenInZerops, type ChipMate } from "./SidebarProducti
 import type { ChipMenuModel, ChipMenuStop, ProductionChip } from "./SidebarProductionChip.logic";
 import {
   answeringSections,
-  deploysOf,
   filterSites,
   productionUrl,
   projectSitesSections,
@@ -104,7 +101,7 @@ import {
 import { StopPublicAccessStatus } from "./StopPublicAccess";
 import { StopReadAgain } from "./StopReadAgain";
 import { RealName } from "~/components/ui/real-name";
-import { formatDayAwareTimestamp } from "~/timestampFormat";
+import { YourAppVersionWords } from "./YourAppVersionWords";
 import { Text } from "~/components/ui/text";
 
 /** One of the project's Mates, as its section and the fix list it. */
@@ -151,20 +148,8 @@ const COPIED_MS = 1_200;
 /** How long the section the tag spoke of stays lit. */
 const FLASH_MS = 1_200;
 
-/** What a Mate's stage that is Your app has: its application's merged changes, its deploys. */
-interface SitesYourApp {
-  readonly merged: SitesMateFacts["merged"];
-  readonly services: Readonly<
-    Record<string, ReadonlyArray<Pick<ZeropsService, "name" | "activeAppVersion">> | undefined>
-  >;
-}
-
-/** A Mate as its section is read, with zcp's leases and pool pairs where a conversation of it read them. */
-const factsOf = (
-  mate: SitesMate,
-  leases: MatesLeases = {},
-  app?: SitesYourApp,
-): SitesMateFacts => ({
+/** A Mate's listing facts, available even before Sites opens. */
+const factsOf = (mate: SitesMate): SitesMateFacts => ({
   projectId: mate.candidate.project.id,
   name: mate.name,
   owner: mate.owner === undefined || mate.owner.isViewer ? undefined : mate.owner.called,
@@ -172,12 +157,8 @@ const factsOf = (
   hostnames: mate.candidate.services?.hostnames,
   controlPlane: mate.candidate.service?.name,
   pools: mate.candidate.services?.pools,
-  leases: leases[mate.candidate.project.id]?.leases,
-  poolPairs: leases[mate.candidate.project.id]?.poolPairs,
-  standIns: leases[mate.candidate.project.id]?.standIns,
-  versions: leases[mate.candidate.project.id]?.stageVersions,
-  merged: app?.merged,
-  deployedAt: deploysOf(app?.services[mate.candidate.project.id]),
+  leases: undefined,
+  poolPairs: undefined,
 });
 
 /** The section a key names, else — for a stage named differently — the first stage's. */
@@ -497,18 +478,20 @@ export function SitesPanel({
   const [bound, setBound] = useState<ReadonlyMap<string, ReadonlyArray<ZeropsPublicRoute>>>(
     () => new Map(),
   );
-  // Each Mate's dev pools list their parts' previews, as a conversation of the Mate read zcp's leases.
-  const leases = useMatesLeases(
-    mates
-      .filter((mate) => readsLeases(factsOf(mate)))
-      .map((mate) => ({ projectId: mate.candidate.project.id })),
-  );
-  // What each Mate's stage that is Your app has: the application's merges and the stage's deploy.
-  const appIds = useMemo(() => [groupId], [groupId]);
-  const merged = useAppsChanges(appIds).changes.get(groupId)?.merged;
-  const mateServices = useProjectsServiceValues(
-    useMemo(() => mates.map((mate) => mate.candidate.project.id), [mates]),
-  );
+  // A Draft address needs HQ's recorded branch and the Mate's matching copy.
+  useHqAppDetailHold(mates.length === 0 ? [] : [groupId]);
+  const preview = usePreviewStandingRead(groupId);
+  const mateFacts = mates.map((mate): SitesMateFacts => ({
+    ...factsOf(mate),
+    repositories: preview.repositories,
+    yourApp: {
+      preview: preview.projects?.find((project) => project.projectId === mate.candidate.project.id)
+        ?.mate?.preview,
+      changes: preview.changes,
+      history: preview.history,
+    },
+  }));
+  const leases = useMatesLeases(mateFacts.filter(readsLeases));
   const every = projectSitesSections({
     production: prod,
     productionUnread: prod === undefined && line?.production !== undefined,
@@ -516,12 +499,14 @@ export function SitesPanel({
     unreadStages: stg === undefined ? (line?.stages.map((stage) => stage.name) ?? []) : [],
     placeRoutes: (stop) =>
       (stop.projectId === undefined ? undefined : bound.get(stop.projectId)) ?? stop.routes,
-    mates: mates.map((mate) => factsOf(mate, leases, { merged, services: mateServices })),
+    mates: mateFacts.map((mate) => ({ ...mate, ...leases[mate.projectId] })),
   });
   const sections = answering ? answeringSections(every) : every;
   const filtering = query.trim() !== "";
-  const kept = new Map(filterSites(sections, query).map((section) => [section.key, section]));
+  const visible = filterSites(sections, query);
+  const kept = new Map(visible.map((section) => [section.key, section]));
   const total = sitesLinkCount(sections);
+  const shown = filtering ? sitesLinkCount(visible) : total;
   const faces = new Map(mates.map((mate) => [mate.candidate.project.id, mate]));
   // An address opens in the side panel of a Mate that knows it, as the popover closes: a Mate's in
   // its own, a place's in one of its application's Mates'. A project with no Mate has no panel.
@@ -641,7 +626,7 @@ export function SitesPanel({
     >
       <div className="flex-none px-4 pt-3 pb-2">
         <SectionHeader
-          count={total === 0 ? undefined : total === 1 ? "1 address" : `${String(total)} addresses`}
+          count={shown === 0 ? undefined : shown === 1 ? "1 address" : `${String(shown)} addresses`}
           level={3}
           title={projectName}
         />
@@ -747,7 +732,6 @@ export function SitesPanel({
                     title={section.title}
                   />
                   <SitesServices
-                    appName={projectName}
                     copied={copied}
                     onCopy={copy}
                     onPreview={preview}
@@ -1193,12 +1177,14 @@ function SitesLinkRow({
   title,
   onCopyKey,
   onPreview,
+  view,
   ...trigger
 }: Omit<ComponentProps<typeof Row>, "title"> & {
   readonly href: string;
   readonly title: ReactNode;
   readonly onCopyKey: () => void;
   readonly onPreview?: (() => void) | undefined;
+  readonly view?: boolean | undefined;
 }) {
   return (
     <Row
@@ -1213,7 +1199,13 @@ function SitesLinkRow({
         )
       }
       meta={
-        <span aria-hidden="true" className={onPreview === undefined ? "block w-6" : "block w-12"} />
+        <span className="flex items-center gap-2">
+          {view ? <span className="text-muted-foreground">View</span> : null}
+          <span
+            aria-hidden="true"
+            className={onPreview === undefined ? "block w-6" : "block w-12"}
+          />
+        </span>
       }
       onClick={(event) => {
         trigger.onClick?.(event);
@@ -1286,20 +1278,15 @@ function RowButtons({
 }
 
 /**
- * A Mate's services, one row each as a place's addresses are: its hostname, its host — opening in
- * the Mate's side panel where `onPreview` is given, else in a new tab — its other ports' hosts in
- * its tooltip, copying on `c` or ⌘C. A service with nothing to open is its hostname, muted, with
- * why in its host's place: never only on a hover.
+ * A Mate's addresses open in its side panel where `onPreview` is given and copy on `c` or ⌘C.
+ * A service with nothing to open gives the reason in place of its address.
  */
 function SitesServices({
-  appName,
   services,
   copied,
   onCopy,
   onPreview,
 }: {
-  /** The application, as Your app's row names it. */
-  readonly appName: string;
   readonly services: ReadonlyArray<SitesService>;
   readonly copied: string | undefined;
   readonly onCopy: (link: CopiedLink) => void;
@@ -1323,9 +1310,8 @@ function SitesServices({
                   size="xs"
                   title={
                     <>
-                      {/* Nothing to open: its hostname muted, why in its host's place. */}
                       <span className="me-2 inline-block max-w-[45%] truncate align-top font-medium text-muted-foreground">
-                        <RealName>{row.service}</RealName>
+                        <RealName>{row.label}</RealName>
                       </span>
                       <span className="font-normal text-muted-foreground" data-sites-why="">
                         {row.why?.replace(/\.$/u, "")}
@@ -1343,6 +1329,7 @@ function SitesServices({
     const host = row.host ?? url;
     const link = {
       href: url,
+      view: row.draft,
       onCopyKey: () => {
         onCopy({ key: row.key, url });
       },
@@ -1352,32 +1339,26 @@ function SitesServices({
           : () => {
               onPreview(row.service, url);
             },
-      // Your app goes by the app and says what it has (`yourAppHas`), in the chat script's words:
-      // "guestbook · Add a guestbook page · added 08:15 · version abc1234", never by its container
-      // or its host.
+      line: row.yourApp === true ? host : undefined,
       title:
         row.yourApp === true ? (
-          // The title gives way, then the time, never the app or the version: a cut version names
-          // none. As wide as its words: the title takes only what the time and the version leave.
           <span className="flex min-w-0">
-            <span className="flex-none font-medium text-foreground">{appName}</span>
+            <span className="flex-none font-medium text-foreground">{row.label}</span>
             {row.has === undefined ? null : (
               <span className="flex min-w-0 font-normal text-muted-foreground">
-                <span className="min-w-0 flex-1 truncate">&nbsp;· {row.has.title}</span>
-                <span className="min-w-0 truncate whitespace-pre">
-                  {" · added "}
-                  {formatDayAwareTimestamp(row.has.at, "locale")}
-                </span>
-                {row.has.version === undefined ? null : (
-                  <span className="flex-none whitespace-pre">{` · version ${row.has.version}`}</span>
-                )}
+                <YourAppVersionWords has={row.has} />
               </span>
             )}
+          </span>
+        ) : row.draft === true ? (
+          <span className="flex min-w-0 items-baseline gap-2">
+            <span className="shrink-0 font-medium">{row.label}</span>
+            <span className="truncate font-normal text-muted-foreground">{host}</span>
           </span>
         ) : (
           <>
             <span className="me-2 inline-block max-w-[45%] truncate align-top font-medium text-foreground">
-              <RealName>{row.service}</RealName>
+              <RealName>{row.label}</RealName>
             </span>
             <span className="font-normal text-muted-foreground">{host}</span>
           </>
@@ -1390,18 +1371,7 @@ function SitesServices({
         data-zerops-surface="sidebar-project-sites-service"
         key={row.key}
       >
-        {row.more.length === 0 ? (
-          <SitesLinkRow {...link} />
-        ) : (
-          <Tooltip>
-            <TooltipTrigger render={<SitesLinkRow {...link} />} />
-            <TooltipPopup side="top">
-              {[host, ...row.more].map((each) => (
-                <div key={each}>{each}</div>
-              ))}
-            </TooltipPopup>
-          </Tooltip>
-        )}
+        <SitesLinkRow {...link} />
         <RowButtons
           done={done}
           host={host}

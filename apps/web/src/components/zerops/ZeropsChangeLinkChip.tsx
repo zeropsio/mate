@@ -1,4 +1,3 @@
-import { useNowMs } from "~/zerops/useNowMs";
 /**
  * A change's address in a conversation, drawn as the change it names.
  *
@@ -20,7 +19,11 @@ import { useNowMs } from "~/zerops/useNowMs";
  * application, repository and number are in it — and takes its word from the
  * flow, or from HQ for one the flow does not carry (`useLinkedChange`).
  */
-import { changeStateFor, type FlowPullRequest } from "@t3tools/client-runtime/zerops";
+import {
+  changeLineTone,
+  flowStandingLine,
+  type FlowPullRequest,
+} from "@t3tools/client-runtime/zerops";
 import { parseChangeUrl } from "@t3tools/shared/hqChanges";
 import type { ServiceStatusToneId } from "@t3tools/shared/brand";
 import { GitMergeIcon, GitPullRequestArrow, GitPullRequestClosed } from "lucide-react";
@@ -32,7 +35,6 @@ import { Button, InlineButton } from "../ui/button";
 import { Dot } from "../ui/dot";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { useAppsChanges, useHqAddress } from "../../zerops/projectFlows";
-import { useChangeStandingOf } from "../../zerops/useChangeStandingOf";
 import { useLinkedChange } from "../../zerops/useLinkedChange";
 import { Text } from "~/components/ui/text";
 
@@ -42,9 +44,6 @@ import { Text } from "~/components/ui/text";
  * landed glyph read as history, not a contradiction.
  */
 export const ChangeChipMomentContext = createContext<string | null>(null);
-
-/** A change closed without merging, as its review says it. */
-const CLOSED_WITHOUT_MERGING = "Closed without merging";
 
 const TONE_GLYPH: Record<ServiceStatusToneId, string> = {
   ok: "text-status-ok",
@@ -67,7 +66,6 @@ export function ZeropsChangeLinkChip({
   readonly words?: ReactNode;
   readonly children: ReactNode;
 }) {
-  const nowMs = useNowMs();
   const openInApp = useContext(AppLinkContext);
   const writtenAt = useContext(ChangeChipMomentContext);
   const hqAddress = useHqAddress();
@@ -84,10 +82,6 @@ export function ZeropsChangeLinkChip({
   // Only a change the flow does not carry is asked for.
   const landed = useLinkedChange(link === null || held !== undefined ? null : link);
   const pull = held ?? (landed.kind === "read" ? landed.pull : undefined);
-  // An open change nothing stops says whose press it waits for (`changeStanding`): "Ready" and
-  // "Waiting for Ada K." to a person who cannot merge it, never "Ready to merge".
-  // Only this change's act: a press on another redraws no chip of this one.
-  const standingOf = useChangeStandingOf({ appId, repository: link?.repo, number: link?.number });
   const follow = href === undefined ? null : (openInApp?.(href) ?? null);
   // Drawn from the url while HQ is still answering: the repository and the
   // number are in the address, so the chip does not have to arrive as a
@@ -127,30 +121,15 @@ export function ZeropsChangeLinkChip({
   // The state is a glyph of one size, never a word of its own width: a change
   // landing reflows nothing in the sentence around it. The words are the
   // tooltip's.
-  // A change closed without merging is over: what it last conflicted with is no longer true.
-  const closed = pull !== undefined && !pull.merged && pull.state === "closed";
-  // Closed because another change's landing carried all of it: merged, and it says as part of which.
-  const landedWith = closed ? pull.landedWith : undefined;
-  const openState =
-    pull === undefined || pull.merged || closed
-      ? undefined
-      : changeStateFor(pull, standingOf(appId, pull), nowMs);
+  const row = pull === undefined ? undefined : flowStandingLine(pull);
+  const phrase = row?.phraseKey;
+  const kind = phrase?.startsWith("merged-")
+    ? "landed"
+    : phrase?.startsWith("dropped-")
+      ? "closed"
+      : "open";
   const state =
-    pull === undefined
-      ? undefined
-      : pull.merged
-        ? { word: "Merged", tone: "ok" as const, kind: "landed" as const }
-        : landedWith !== undefined
-          ? {
-              word: `Merged as part of #${String(landedWith)}`,
-              tone: "ok" as const,
-              kind: "landed" as const,
-            }
-          : closed
-            ? { word: CLOSED_WITHOUT_MERGING, tone: "off" as const, kind: "closed" as const }
-            : openState === undefined
-              ? undefined
-              : { word: openState.word, tone: openState.tone, kind: "open" as const };
+    row?.words === undefined ? undefined : { word: row.words, tone: changeLineTone(row), kind };
   const landedSince =
     pull?.merged === true &&
     writtenAt !== null &&

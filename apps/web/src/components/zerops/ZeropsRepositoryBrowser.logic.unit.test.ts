@@ -46,8 +46,6 @@ it("MN89: A repository's Changes tab says its changes are not read until the ove
       kind: "code",
       mateProjectId: "m1",
       url: undefined,
-      mergeability: "mergeable",
-      behind: false,
       merged: false,
       mergedAt: undefined,
       state: "open",
@@ -55,19 +53,13 @@ it("MN89: A repository's Changes tab says its changes are not read until the ove
       baseBranch: "main",
       line: "",
       updatedAt: "2026-11-20T00:00:00Z",
-      ready: true,
     },
     line: "#1",
-    status: undefined,
-  };
-  const two: GitOverviewChange = {
-    pull: { ...one.pull, number: 2, title: "Two", state: "merged", merged: true },
-    line: "#2",
-    status: undefined,
+    standing: undefined,
   };
   const repository: GitOverviewRepository = {
     name: "code",
-    changes: [one, two],
+    changes: [one],
     coverage: "complete",
     open: true,
   };

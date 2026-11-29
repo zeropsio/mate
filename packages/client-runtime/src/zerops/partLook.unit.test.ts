@@ -1,5 +1,7 @@
 import { expect, it } from "vite-plus/test";
-import { partLook } from "./partLook.ts";
+import type { HqChange } from "@t3tools/shared/hqChanges";
+import { partLook, previewBuildParts, reviewPreviewOf } from "./partLook.ts";
+import { standingLiterals as L } from "./standingLiterals.ts";
 
 const webRepo = "https://hq.example/git/org/app/web.git";
 const tinyRepo = "https://hq.example/git/org/app/tiny.git";
@@ -32,7 +34,7 @@ const pooled = {
     { pool: "webpool", stages: [{ hostname: "webstage" }] },
     { pool: "tinypool", stages: [{ hostname: "tinystage" }] },
   ],
-  state: "open" as const,
+  disposition: "open" as const,
   mateGone: false,
   branch: "c1",
   leases: [
@@ -105,4 +107,60 @@ it("ZV215: A change's Draft carries the state zcp last wrote for its copy, and a
   }
   const draft = partLook({ ...classic, classic: { branch: "c1", copyState: "failed" } }).draft;
   expect(draft.kind === "openable" ? draft.state : "none").toBe("failed");
+});
+
+// witness: packages/client-runtime/src/zerops/partLook.ts | partOf(result.part).result = result; → if (result.outcome !== "failed") partOf(result.part).result = result;
+it("ZV+10: A review shows the parts and steps HQ recorded for the Preview; breaks: the sheet shows a step the build never ran or hides the failed part.", () => {
+  const build = {
+    id: "rebuild-7",
+    repo: "web",
+    number: 7,
+    head: "a".repeat(40),
+    origin: "rebuild",
+    version: 2,
+    state: "failed",
+    at,
+    steps: [
+      { part: "webstage", phase: "build", state: "passed" },
+      { part: "webstage", phase: "deploy", state: "failed" },
+    ],
+    parts: [
+      {
+        part: "webstage",
+        setup: "web",
+        stage: "webstage.example",
+        outcome: "failed",
+        phase: "deploy",
+        reason: "The image was refused.",
+      },
+      { part: "apistage", setup: "api", stage: "apistage.example", outcome: "not_run" },
+    ],
+  } satisfies NonNullable<HqChange["previewBuild"]>;
+  expect(previewBuildParts(build)).toEqual([
+    { name: "webstage", result: build.parts[0], steps: build.steps },
+    { name: "apistage", result: build.parts[1], steps: [] },
+  ]);
+  expect(previewBuildParts({ ...build, parts: [], steps: [] })).toEqual([]);
+  expect(previewBuildParts({ ...build, parts: [] })).toEqual([
+    { name: "webstage", steps: build.steps },
+  ]);
+});
+
+// witness: packages/client-runtime/src/zerops/partLook.ts | preview.number === link.number && → preview.number !== link.number &&
+it("ZV+11: A Preview points to the recorded version of this change on its recorded part; breaks: the review opens another change's Preview or labels unaccepted work as a version.", () => {
+  expect(
+    reviewPreviewOf({ appId: "app", repo: "web", number: 7 }, [
+      L.previewBirth,
+      L.previewWork,
+      L.previewUnknown,
+      L.previewUnpassed,
+      { ...L.previewVersion, repo: "api" },
+      { ...L.previewVersion, number: 9 },
+      L.previewVersion,
+      { ...L.previewVersion, part: "second-web", version: 2 },
+    ]),
+  ).toEqual([
+    { service: "web", version: 3 },
+    { service: "second-web", version: 2 },
+  ]);
 });

@@ -32,6 +32,7 @@ import {
 import { changesLeftIn, type ZeropsTimelineEntry } from "@t3tools/client-runtime/zerops/model";
 import { useMemo, useState } from "react";
 
+import { changeStandingEvents, type ChangeStandingEvent } from "./changeStandingEvents";
 import { useProductionAddresses } from "./useProductionAddresses";
 import {
   useAppsChanges,
@@ -47,6 +48,7 @@ import {
 import { useZeropsSession } from "./ZeropsSessionProvider";
 
 const NONE: ReadonlyArray<ChangeLandedEvent> = [];
+const NO_CHANGE_EVENTS: ReadonlyArray<ChangeStandingEvent> = [];
 
 /**
  * Holds the application detail of the Mate that lives in `environmentId` while its conversation is
@@ -197,20 +199,15 @@ function mentionedChanges(message: SaidMessage, hqAddress: string): ReadonlyArra
   return changes;
 }
 
-/**
- * The landings a conversation places: the changes its loaded messages link to or its own runs
- * left for the person (`changesLeftIn`), landed after the first of them. A landing earlier than that would sit above
- * everything that is loaded, cut off from the message that named it; it is placed once the turns
- * before it are.
- */
-export function conversationLandings(
-  events: ReadonlyArray<ChangeLandedEvent>,
+/** A conversation places only reader-visible facts about changes it named. */
+export function conversationChangeEvents(
+  events: ReadonlyArray<ChangeStandingEvent>,
   messages: ReadonlyArray<SaidMessage>,
   hqAddress: string | undefined,
   left: ReadonlySet<string>,
-): ReadonlyArray<ChangeLandedEvent> {
+): ReadonlyArray<ChangeStandingEvent> {
   const first = messages[0];
-  if (events.length === 0 || first === undefined) return NONE;
+  if (events.length === 0 || first === undefined) return NO_CHANGE_EVENTS;
   const mentioned = new Set([
     ...left,
     ...(hqAddress === undefined
@@ -219,21 +216,30 @@ export function conversationLandings(
   ]);
   const placed = events.filter(
     (event) =>
-      mentioned.has(`${event.repository}#${String(event.number)}`) &&
-      event.landedAt >= first.createdAt,
+      mentioned.has(`${event.repository}#${String(event.number)}`) && event.at >= first.createdAt,
   );
-  return placed.length === 0 ? NONE : placed;
+  return placed.length === 0 ? NO_CHANGE_EVENTS : placed;
 }
 
-export function useZeropsConversationLandings(
-  events: ReadonlyArray<ChangeLandedEvent>,
+export function useZeropsConversationChangeEvents(
+  environmentId: string | null | undefined,
   messages: ReadonlyArray<SaidMessage>,
   entries: ReadonlyArray<ZeropsTimelineEntry>,
-): ReadonlyArray<ChangeLandedEvent> {
+): ReadonlyArray<ChangeStandingEvent> {
+  const mate = useMateOfEnvironment(environmentId);
+  const groupId = mate === undefined ? undefined : readZeropsMembership(mate.project).groupId;
+  const appIds = useMemo(() => (groupId === undefined ? NO_APPS : [groupId]), [groupId]);
+  const detail = useHqAppDetails(appIds)[groupId ?? ""];
+  const changes = detail?.failure === null ? detail.changes : undefined;
+  const projectId = mate?.project.id;
+  const events = useMemo(
+    () => (projectId === undefined ? NO_CHANGE_EVENTS : changeStandingEvents(changes, projectId)),
+    [changes, projectId],
+  );
   const hqAddress = useHqAddress();
   const left = useMemo(() => changesLeftIn(entries), [entries]);
   return useMemo(
-    () => conversationLandings(events, messages, hqAddress, left),
+    () => conversationChangeEvents(events, messages, hqAddress, left),
     [events, messages, hqAddress, left],
   );
 }

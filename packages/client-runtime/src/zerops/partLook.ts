@@ -1,5 +1,6 @@
 import type { ZeropsLease } from "@t3tools/contracts";
-import { draftLook, type DraftLook, type DraftState } from "./draftLook.ts";
+import type { ChangeLink, HqChange, HqPreview } from "@t3tools/shared/hqChanges";
+import { draftLook, type DraftDisposition, type DraftLook, type DraftState } from "./draftLook.ts";
 import { mateParts } from "./mateParts.ts";
 import type { ZeropsPublicRoute } from "./publicRoutes.ts";
 import type { PoolPair } from "./servicePairs.ts";
@@ -13,6 +14,46 @@ import { tryItTargets, type ReviewTryTargets } from "./tryItTargets.ts";
 export interface PartLook {
   readonly app: ReviewTryTargets["builds"];
   readonly draft: DraftLook;
+}
+
+type PreviewBuild = NonNullable<HqChange["previewBuild"]>;
+type PartResult = NonNullable<PreviewBuild["parts"]>[number];
+type PartStep = NonNullable<PreviewBuild["steps"]>[number];
+
+export interface PreviewBuildPart {
+  readonly name: string;
+  readonly result?: PartResult;
+  readonly steps: ReadonlyArray<PartStep>;
+}
+
+/** Parts appear from either report. A terminal result never invents progress steps. */
+export function previewBuildParts(
+  build: HqChange["previewBuild"],
+): ReadonlyArray<PreviewBuildPart> {
+  const parts = new Map<string, { name: string; result?: PartResult; steps: PartStep[] }>();
+  const partOf = (name: string) => {
+    const part = parts.get(name) ?? { name, steps: [] };
+    parts.set(name, part);
+    return part;
+  };
+  for (const step of build?.steps ?? []) partOf(step.part).steps.push(step);
+  for (const result of build?.parts ?? []) partOf(result.part).result = result;
+  return [...parts.values()];
+}
+
+/** Only HQ's placement observations identify a version presently on a Preview. */
+export function reviewPreviewOf(
+  link: ChangeLink,
+  observations: ReadonlyArray<HqPreview> | undefined,
+) {
+  return (observations ?? []).flatMap((preview) =>
+    preview.kind === "version" &&
+    preview.repo === link.repo &&
+    preview.number === link.number &&
+    preview.version !== undefined
+      ? [{ service: preview.part, version: preview.version }]
+      : [],
+  );
 }
 
 /** The one decision behind Try it, the Draft pane and the change's chat buttons. */
@@ -33,7 +74,7 @@ export function partLook(input: {
   /** The external repository HQ says this repository follows or mirrors. */
   readonly repositoryRemote: string | undefined;
   readonly poolPairs: ReadonlyArray<PoolPair> | undefined;
-  readonly state: "open" | "adding" | "merging" | "merged" | "closed";
+  readonly disposition: DraftDisposition;
   readonly mateGone: boolean;
   readonly branch: string | undefined;
   readonly leases: ReadonlyArray<ZeropsLease> | undefined;
@@ -69,7 +110,7 @@ export function partLook(input: {
   return {
     app: builds,
     draft: draftLook({
-      state: input.state,
+      disposition: input.disposition,
       mateGone: input.mateGone,
       branch: input.branch,
       repositoryUrl: input.repositoryUrl,
@@ -113,8 +154,10 @@ export function draftAbsentLine(
   mateName: string,
 ): string {
   if (look.kind !== "unavailable")
-    return look.kind === "added" ? "This draft is in your app now." : "This draft was discarded.";
+    return look.kind === "accepted" ? "This draft was accepted." : "This draft was dropped.";
   switch (look.why) {
+    case "change-unread":
+      return "There is no draft to open.";
     case "unreported":
       return `Waiting for ${mateName} to report its drafts.`;
     case "none":

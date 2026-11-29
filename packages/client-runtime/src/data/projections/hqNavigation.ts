@@ -9,7 +9,7 @@
  * @module data/projections/hqNavigation
  */
 import { HQ_OFFER_SET_UP_MATE, type HqOffers } from "@t3tools/shared/hqOffers";
-import { HQ_NAVIGATION_PROTOCOL, type HqNavigationEnvironment } from "@t3tools/shared/hqStream";
+import type { HqNavigationEnvironment } from "@t3tools/shared/hqStream";
 import {
   applicationOffers,
   environmentOffers,
@@ -32,7 +32,7 @@ import {
   type HqStatusValue,
   type PlacementValue,
 } from "../families/hqNavigation.ts";
-import { hqProtocolScope } from "../families/hqProtocol.ts";
+import { hqProtocolOf, supportsHqCore } from "../families/hqProtocol.ts";
 import { projectsScope } from "../families/project.ts";
 import { linkKeys } from "../model.ts";
 import type { Projection, ProjectionReads } from "../store.ts";
@@ -146,6 +146,7 @@ function mateOf(
     ...(mate.birthId === undefined ? {} : { birthId: mate.birthId }),
     ...(mate.importProcessId === undefined ? {} : { importProcessId: mate.importProcessId }),
     ...(mate.automated === undefined ? {} : { automated: mate.automated }),
+    ...(mate.preview === undefined ? {} : { preview: mate.preview }),
     ...(mate.task === undefined ? {} : { task: mate.task }),
     ...(mate.taken === undefined ? {} : { taken: mate.taken }),
     // Who last signed each of its agents in, as HQ's record keeps it (`Mine` without an owner).
@@ -330,15 +331,9 @@ function navigationOf(
   const phase = read.stream(scope).phase;
   const link = read.stream(linkKeys.hq(orgId));
   const refused = [link, read.stream(scope)].find((stream) => stream.phase === "refused");
-  const protocol = read.fact("hqProtocol", orgId);
-  const declared =
-    protocol.kind === "known" && read.members(hqProtocolScope(orgId)).ids.includes(orgId)
-      ? protocol.value
-      : null;
+  const declared = hqProtocolOf(read, orgId);
   return {
-    updateRequired:
-      declared !== null &&
-      (declared.protocol === undefined || declared.protocol < HQ_NAVIGATION_PROTOCOL),
+    updateRequired: declared !== null && !supportsHqCore(declared),
     coreBuild: declared?.build,
     structure: structureOf(read, orgId, organization),
     deliveryEnvironments: Object.fromEntries(
@@ -423,15 +418,20 @@ export const hqStatus: Projection<string, HqStatusValue | null> = {
 
 /**
  * Each application's open changes as HQ's navigation says them, for the menu's change rows: what
- * the menu draws and orders, never a change's contents. HQ's refusal with its reason to one who
- * may not read them.
+ * the menu draws and orders, never a change's contents. An application whose record holds no
+ * readable changes (unsaid, or one this build cannot decode) is absent: not told yet.
  */
-export const hqAppChanges: Projection<string, Readonly<Record<string, HqAppValue["changes"]>>> = {
+export const hqAppChanges: Projection<
+  string,
+  Readonly<Record<string, NonNullable<HqAppValue["changes"]>>>
+> = {
   name: "hqAppChanges",
   keyOf: (orgId) => orgId,
   derive: (read, orgId) =>
     Object.fromEntries(
-      listed(read, "hqApp", hqAppsScope(orgId)).map(({ id, value }) => [id, value.changes]),
+      listed(read, "hqApp", hqAppsScope(orgId)).flatMap(({ id, value }) =>
+        value.changes === undefined ? [] : [[id, value.changes]],
+      ),
     ),
   equals: sameValue,
 };

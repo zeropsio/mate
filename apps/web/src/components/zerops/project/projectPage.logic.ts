@@ -3,8 +3,6 @@
  * what the live release brought and its code's copies elsewhere. Pure: no React.
  */
 import {
-  standingWaits,
-  type ChangeStandingRead,
   type EnvironmentSlotRow,
   type FlowPullRequest,
   type GroupFlow,
@@ -17,6 +15,7 @@ import { hostWords, repoState } from "../gitMirror.logic";
 import { applicationStage } from "../system/applicationPlaces.logic";
 import { mergedChangeWords } from "../system/ChangeRow.logic";
 import type { LineCopy, LineGroup } from "../system/projectLine.logic";
+import type { CardWait } from "../projects/ZeropsProjectsFlow";
 import {
   broughtBy,
   cardChanges,
@@ -31,21 +30,33 @@ const PAGE_CHANGES = 6;
 /** How many recent changes the page holds for *All changes*. */
 export const CHANGES_HELD = 40;
 
+export type ProjectWaitGroup = CardWait & {
+  /** Each change to review, or one Mate row when the wait names no individual change. */
+  readonly rows: ReadonlyArray<FlowPullRequest | null>;
+};
+
+/** The project page expands each Mate's review into the changes that wait on this reader. */
+export function projectWaitGroups(
+  flow: Pick<GroupFlow, "pullRequests">,
+  waits: ReadonlyArray<CardWait>,
+): ReadonlyArray<ProjectWaitGroup> {
+  return waits.map((card) => {
+    const { wait } = card;
+    const changes = wait.kind === "review" ? mateChangesForReview(flow, wait.mate.projectId) : [];
+    return { ...card, rows: changes.length === 0 ? [null] : changes };
+  });
+}
+
 /**
  * The page's recent changes: the open ones first, then the merged ones newest first, each by where
  * it went — "Merged · waits for production", "Live in v0.1.3".
  */
 export function pageChanges(input: {
-  readonly now?: number | undefined;
   readonly flow: Pick<GroupFlow, "pullRequests" | "stages" | "production">;
   readonly read: ZeropsProjectFlow | undefined;
-  /** Where each open change stands for the person looking (`useChangeStandingOf`). */
-  readonly standingOf?: Parameters<typeof cardChanges>[0]["standingOf"];
 }): ReadonlyArray<CardChange> {
   const { flow, read } = input;
   return cardChanges({
-    now: input.now,
-    standingOf: input.standingOf,
     open: flow.pullRequests.map((change) => change.pull),
     merged: read?.merged ?? [],
     releases: read?.releasesKnown === true ? read.releases : [],
@@ -177,23 +188,6 @@ export const BROUGHT_SHOWN = 3;
 export function liveBrought(read: ZeropsProjectFlow | undefined): ReadonlyArray<FlowPullRequest> {
   if (read === undefined || !read.releasesKnown) return [];
   return broughtBy(read.merged, read.releases);
-}
-
-/**
- * A Mate's changes that wait for the person's review, newest first, as its wait counts them: none
- * the person already asked the people who merge for (`standingOf`, `changeStanding` `waiting`) —
- * those wait on them.
- */
-export function waitingChanges(
-  flow: Pick<GroupFlow, "pullRequests">,
-  mateProjectId: string,
-  standingOf?: (pull: FlowPullRequest) => ChangeStandingRead,
-): ReadonlyArray<FlowPullRequest> {
-  return mateChangesForReview(flow, mateProjectId).filter((pull) => {
-    const read = standingOf?.(pull);
-    // One somebody commented on since is theirs to read again.
-    return !standingWaits(read?.standing) || read?.comment !== undefined;
-  });
 }
 
 /** Production's slot, then every stage's — the order the project's card says them in. */

@@ -10,7 +10,12 @@
  */
 import type { ProductionShape } from "@t3tools/shared/hqRelease";
 import { hqOperationOf } from "@t3tools/client-runtime/data";
+import { standingFixture } from "@t3tools/client-runtime/zerops/__fixtures__/mateStanding";
 import type { HqOperation } from "@t3tools/client-runtime/zerops/hq";
+import {
+  navigationStandingLiteral,
+  standingLiterals,
+} from "@t3tools/client-runtime/zerops/standingLiterals";
 import { type ReactNode, StrictMode, useState } from "react";
 import { createRoot } from "react-dom/client";
 
@@ -59,6 +64,10 @@ const TIER = [
 const NOW = Date.now();
 
 const TITLE = "Cookbook: add, browse and search dishes by ingredient";
+const { strip: draftStrip } = standingFixture({
+  label: "Cookbook's draft",
+  changes: [navigationStandingLiteral(1, TITLE, standingLiterals.ready)],
+});
 
 const ROWS: ReadonlyArray<{
   readonly name: string;
@@ -209,15 +218,9 @@ function Harness() {
         <Composer
           name="The change waiting, no production yet"
           top={
-            <ZeropsNextStepStrip
-              onReview={noop}
-              strip={{
-                title: "Draft ready",
-                detail: TITLE,
-                tint: "coral",
-                target: { kind: "change", groupId: "g-1", repository: "app", number: 1 },
-              }}
-            />
+            draftStrip === undefined ? null : (
+              <ZeropsNextStepStrip onOpen={noop} strip={draftStrip} tint="coral" />
+            )
           }
         />
         {/* A run is its project's production's: drawn there, never above a composer. */}

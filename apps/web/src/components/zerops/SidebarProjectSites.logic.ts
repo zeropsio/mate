@@ -4,12 +4,9 @@
  * once.
  *
  * Sites is addresses: the places a person opens to follow along. Shared environments keep their
- * own sections. Under each Mate, one row per service by its real hostname, as production's and a
- * stage's are (the owner, 2026-10-29): each part's ordinary dev service then its stage; then the Mate's
- * other addresses. A pool workspace is live only while its lease is held and is not an app address. A
- * service with nothing to open is its hostname, muted, its tooltip saying why. A dev on several
- * addresses is a row per address. A pool's per-slot routes are never a workspace's address, and no
- * work, status or lease shows outside a muted row's tooltip.
+ * own sections. Under each Mate, each part's dev addresses precede its Preview addresses, then
+ * the Mate's other addresses. A pool workspace contributes addresses only for an open Draft that
+ * HQ lists and whose copy zcp reports running. A service with nothing to open says why.
  *
  * The tag says one thing, the highest of: production down; an environment that did not come up;
  * the newest release failed while the old one serves; a release going out or production
@@ -24,21 +21,20 @@ import {
   isPlatformSubdomain,
   placeAddresses,
   type ZeropsPublicRoute,
-  type ZeropsService,
 } from "@t3tools/client-runtime/zerops";
-import {
-  mateParts,
-  type MatePart,
-  type MatePartLease,
-} from "@t3tools/client-runtime/zerops/mateParts";
+import { draftDisposition, draftLook } from "@t3tools/client-runtime/zerops/draftLook";
+import { mateParts, type MatePart } from "@t3tools/client-runtime/zerops/mateParts";
 import type { PoolPair } from "@t3tools/client-runtime/zerops/servicePairs";
+import { classicCopyRead, type mateCopiesRead } from "@t3tools/client-runtime/zerops/serviceMap";
 import {
   yourAppHas,
-  type YourAppChange,
   type YourAppHas,
-  type YourAppVersion,
+  type YourAppRead,
 } from "@t3tools/client-runtime/zerops/yourAppHas";
 import type { HqOperation } from "@t3tools/client-runtime/zerops/hq";
+import type { ZeropsLease } from "@t3tools/contracts";
+import type { HqChange, RepoListEntry } from "@t3tools/shared/hqChanges";
+import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
 
 import {
   chipFace,
@@ -246,9 +242,6 @@ export interface SitesLink {
   readonly url: string;
 }
 
-/** A lease zcp holds on one of a Mate's dev pools, as its newest envelope names it (`leases[]`). */
-export type SitesLease = MatePartLease;
-
 /**
  * One of a Mate's services as its section lists it, by its real hostname — a dev pool's workspace
  * by its alias — with its address, or with why it has none.
@@ -257,19 +250,18 @@ export interface SitesService {
   readonly key: string;
   /** The service's hostname; a workspace's alias. */
   readonly service: string;
+  /** The name of the row: Preview, Draft or the service's own hostname. */
+  readonly label: string;
   readonly url: string | undefined;
   readonly host: string | undefined;
-  /** Its other ports' hosts, which its tooltip lists after its own. */
-  readonly more: ReadonlyArray<string>;
   /** Only where it has no address, in plain words: its tooltip. */
   readonly why: string | undefined;
-  /**
-   * A part's stage: Your app, which a row names by the app, never by its container (the chat
-   * script's Sites).
-   */
+  /** The Preview of one of the Mate's parts. */
   readonly yourApp?: true | undefined;
   /** A stage that is Your app: the change it has (`yourAppHas`); none where that is not known. */
   readonly has?: YourAppHas | undefined;
+  /** An address serving an open Draft. */
+  readonly draft?: true | undefined;
 }
 
 /** A Mate's addresses: its parts' services, then its other addresses. */
@@ -297,45 +289,27 @@ export interface SitesMateFacts {
    * zcp's leases as a conversation of the Mate last read them — zcp keeps one set for the whole
    * Mate; `undefined` while none is read, never none.
    */
-  readonly leases: ReadonlyArray<SitesLease> | undefined;
+  readonly leases: ReadonlyArray<ZeropsLease> | undefined;
   /** The pairs its envelope keys by a dev pool; none unread. */
   readonly poolPairs: ReadonlyArray<PoolPair> | undefined;
   /** The services its envelope marks as a repository's stand-in (`standInsOf`); none unread. */
   readonly standIns?: ReadonlyArray<string> | undefined;
-  /** Its application's merged changes, as HQ lists them; undefined unread. */
-  readonly merged?: ReadonlyArray<YourAppChange> | undefined;
-  /**
-   * When the deploy each of its services runs was made, by hostname (null: it runs none);
-   * undefined unread.
-   */
-  readonly deployedAt?: ReadonlyMap<string, string | null> | undefined;
-  /**
-   * The version each of its stages runs, by hostname, as its last envelope read it; a stage
-   * missing is not read.
-   */
-  readonly versions?: ReadonlyMap<string, YourAppVersion> | undefined;
+  readonly yourApp?: YourAppRead | undefined;
+  readonly copies?: ReturnType<typeof mateCopiesRead>["copies"] | undefined;
+  readonly repositories?: ReadonlyArray<RepoListEntry> | undefined;
 }
 
-/** When each service's running deploy was made, by hostname; undefined while unread. */
-export const deploysOf = (
-  services: ReadonlyArray<Pick<ZeropsService, "name" | "activeAppVersion">> | undefined,
-): ReadonlyMap<string, string | null> | undefined =>
-  services === undefined
-    ? undefined
-    : new Map(
-        services.flatMap((service) =>
-          service.activeAppVersion === undefined
-            ? []
-            : [[service.name, service.activeAppVersion?.created ?? null] as const],
-        ),
-      );
+const isMateDraft = (change: HqChange, projectId: string): boolean =>
+  change.mateProjectId === projectId &&
+  change.repo !== RECIPE_REPO &&
+  draftDisposition(change) === "open";
 
 /**
- * Whether a Sites list reads a Mate's lifecycle: only a dev pool's workspaces come from its leases,
- * so any other Mate (or one whose listing is not read yet) holds no lifecycle feed open.
+ * Sites needs copies for pool parts and to identify the classic dev service serving an open Draft.
  */
-export const readsLeases = (mate: Pick<SitesMateFacts, "pools">): boolean =>
-  (mate.pools ?? []).length > 0;
+export const readsLeases = (mate: SitesMateFacts): boolean =>
+  (mate.pools ?? []).length > 0 ||
+  (mate.yourApp?.history?.some((change) => isMateDraft(change, mate.projectId)) ?? false);
 
 /**
  * A Mate's addresses: its parts' services (`mateParts`, the one reader every surface shows them
@@ -354,53 +328,83 @@ export function mateLinks(mate: SitesMateFacts): SitesMateAddresses | undefined 
     standIns: mate.standIns,
     leases: mate.leases,
   });
-  // Pool workspaces end with their lease; only a part's stage is its durable address.
+  const drafts = mate.yourApp?.history?.filter((change) => isMateDraft(change, mate.projectId));
+  const leasesByAlias = new Map(mate.leases?.map((lease) => [lease.alias, lease]));
   const services = new Map<string, SitesService>();
-  const stages = parts.filter((part) => part.preview !== undefined).length;
   for (const part of parts) {
     const stage = part.preview;
     const has =
-      stage === undefined
+      stage === undefined || mate.yourApp === undefined
         ? undefined
-        : yourAppHas({
-            mateProjectId: mate.projectId,
-            repository: stages === 1 ? undefined : part.devService,
-            merged: mate.merged,
-            deployedAt:
-              mate.deployedAt === undefined ? undefined : mate.deployedAt.get(stage.service),
-            version: mate.versions?.get(stage.service),
-          });
+        : yourAppHas({ ...mate.yourApp, mateProjectId: mate.projectId, part: stage.service });
     for (const entry of [
-      ...(part.pooled ? [] : part.dev.length === 0 ? [devPlaceholder(mate, part)] : part.dev),
+      ...(part.dev.length === 0 && !part.pooled ? [devPlaceholder(part)] : part.dev),
       ...(stage === undefined ? [] : [stage]),
-    ])
-      if (!services.has(entry.key))
-        services.set(entry.key, {
-          key: entry.key,
-          service: entry.service,
-          url: entry.url,
-          host: entry.host,
-          more: entry.more,
-          why: entry.why,
-          ...(entry === stage ? { yourApp: true as const } : {}),
-          ...(entry === stage && has !== undefined ? { has } : {}),
-        });
+    ]) {
+      if (services.has(entry.key)) continue;
+      const preview = entry === stage;
+      const draft =
+        !preview &&
+        entry.url !== undefined &&
+        drafts?.some((change) =>
+          servesDraft(mate, part, entry.service, leasesByAlias.get(entry.service), change),
+        );
+      if (part.pooled && !preview && !draft) continue;
+      const row: SitesService = {
+        key: entry.key,
+        service: entry.service,
+        label: preview ? "Preview" : draft ? "Draft" : entry.service,
+        url: entry.url,
+        host: entry.host,
+        why: entry.why,
+        ...(preview ? { yourApp: true as const } : {}),
+        ...(preview && has !== undefined ? { has } : {}),
+        ...(draft ? { draft: true as const } : {}),
+      };
+      services.set(row.key, row);
+      for (const address of entry.otherAddresses) {
+        const key = `${entry.key}:${address.url}`;
+        services.set(key, { ...row, key, ...address });
+      }
+    }
   }
   return { services: [...services.values()], links: ownDomainsFirst(others) };
 }
 
-/**
- * A part's dev with nothing to open: a pool's (or a holder's) workspace exists only while the Mate
- * works on it, so it has an address only then; a dev service's has no public address.
- */
-function devPlaceholder(mate: SitesMateFacts, part: MatePart): SitesService {
+/** Match a running address to HQ's recorded Draft branch and repository via the copy owner. */
+function servesDraft(
+  mate: SitesMateFacts,
+  part: MatePart,
+  service: string,
+  lease: ZeropsLease | undefined,
+  change: HqChange,
+): boolean {
+  const repository = mate.repositories?.find((repo) => repo.name === change.repo);
+  return (
+    draftLook({
+      disposition: "open",
+      mateGone: change.mateGone === true,
+      branch: change.branch,
+      repositoryUrl: repository?.url,
+      repositoryRemote: repository?.remote?.url ?? repository?.follows,
+      leases: lease === undefined ? [] : [lease],
+      classic:
+        !part.pooled && service === change.repo
+          ? { hostname: service, ...classicCopyRead(service, mate.copies) }
+          : null,
+    }).kind === "openable"
+  );
+}
+
+/** A classic dev service with nothing to open says why in its row. */
+function devPlaceholder(part: MatePart) {
   return {
     key: `dev:${part.devService}`,
     service: part.devService,
     url: undefined,
     host: undefined,
-    more: [],
-    why: part.pooled ? `Only while ${mate.name} works on it.` : "No web address.",
+    otherAddresses: [],
+    why: "No web address.",
   };
 }
 
@@ -491,12 +495,12 @@ export function projectSitesSections(input: {
   readonly mates: ReadonlyArray<SitesMateFacts>;
 }): ReadonlyArray<SitesSection> {
   const seen = new Set<string>();
-  const once = (links: ReadonlyArray<SitesLink>) =>
-    links.filter((link) => {
-      if (seen.has(link.url)) return false;
-      seen.add(link.url);
-      return true;
-    });
+  const unseen = ({ url }: { readonly url: string | undefined }) => {
+    if (url === undefined) return true;
+    if (seen.has(url)) return false;
+    seen.add(url);
+    return true;
+  };
   const place = (stop: ChipMenuStop, kind: "production" | "stage"): SitesSection => {
     const quiet = stop.git === undefined && stop.empty === true;
     return {
@@ -506,7 +510,8 @@ export function projectSitesSections(input: {
       place: kind,
       quiet,
       stop,
-      links: stop.git === undefined && !quiet ? once(placeLinks(input.placeRoutes(stop))) : [],
+      links:
+        stop.git === undefined && !quiet ? placeLinks(input.placeRoutes(stop)).filter(unseen) : [],
     };
   };
   const unread = (name: string, kind: "production" | "stage"): SitesSection => ({
@@ -527,8 +532,8 @@ export function projectSitesSections(input: {
   const mates = input.mates.flatMap((mate): ReadonlyArray<SitesSection> => {
     const addresses = mateLinks(mate);
     // Its parts, then its other addresses; while those are unread, it reads.
-    const kept = addresses === undefined ? undefined : once(addresses.links);
-    const services = addresses?.services ?? [];
+    const services = addresses?.services.filter(unseen) ?? [];
+    const kept = addresses?.links.filter(unseen);
     if (kept !== undefined && kept.length === 0 && services.length === 0) return [];
     return [
       {
@@ -587,7 +592,7 @@ export function filterSites(
     };
     const links = (section.links ?? []).filter((link) => holds([link.service, link.host]));
     if (section.kind === "place") return links.length === 0 ? [] : [{ ...section, links }];
-    const services = section.services.filter((row) => holds([row.service, row.host]));
+    const services = section.services.filter((row) => holds([row.label, row.service, row.host]));
     return links.length === 0 && services.length === 0 ? [] : [{ ...section, links, services }];
   });
 }

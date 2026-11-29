@@ -27,9 +27,10 @@
  * @module projectAttention
  */
 
-import { pullRequestBlocked } from "./gitTab.ts";
-import { recipeProposalRedone, type FlowPullRequest } from "./projectFlow.ts";
-import { REVIEW_LABEL } from "./reviewVerdict.ts";
+import { asksPerson, type ThreadStatusKind } from "@t3tools/shared/threadStatus";
+
+import type { FlowPullRequest } from "./projectFlow.ts";
+import { flowStandingLine } from "./mateNextStep.ts";
 
 export type ProjectAttentionKind =
   | "mate-waiting"
@@ -115,26 +116,22 @@ export function projectAttention(
   }
 
   for (const pull of input.pullRequests) {
-    // Its Mate gone, nobody can be asked: its review closes it or hands it to another Mate.
-    if (pull.mateGone === true) {
-      items.push({
-        kind: "change-blocked",
-        text: `#${String(pull.number)}'s Mate is gone`,
-        verb: REVIEW_LABEL,
-        target: { kind: "change", repository: pull.repository, number: pull.number },
-      });
-      continue;
-    }
-    // Its Mate composes it again from main by itself: nobody is asked.
-    if (recipeProposalRedone(pull)) continue;
-    const blocked = pullRequestBlocked(pull);
-    // Checks merely running are not waiting on anybody: waiting is correct.
-    if (blocked === null || blocked.ask === undefined) continue;
     const mate = input.mateNames.get(pull.mateProjectId);
+    const row = flowStandingLine(pull);
+    if (row?.tone !== "asks" || row.words === undefined) continue;
+    const verb =
+      row.phraseKey === "conflict"
+        ? mate === undefined
+          ? "Ask the Mate"
+          : `Ask ${mate}`
+        : row.phraseKey === "blocked-not-your-mate"
+          ? row.button
+          : undefined;
+    if (verb === undefined) continue;
     items.push({
       kind: "change-blocked",
-      text: `#${String(pull.number)} ${blocked.word.toLocaleLowerCase()}`,
-      verb: mate === undefined ? "Ask the Mate" : `Ask ${mate}`,
+      text: `#${String(pull.number)} ${row.words}`,
+      verb,
       target: { kind: "change", repository: pull.repository, number: pull.number },
     });
   }
@@ -194,3 +191,61 @@ export function serviceNames(services: ReadonlyArray<string>): string {
  * look identical.
  */
 export const PROJECT_ALL_CLEAR = "Nothing needs you here.";
+
+/** A project's Mate as HQ says whose it is: the person looking's own, or somebody's at all. */
+export interface MateWhose {
+  /** HQ names the person looking as its person. */
+  readonly mine?: boolean | undefined;
+  /** HQ names an owner of it; an automated Mate has none. */
+  readonly owned?: boolean | undefined;
+}
+
+/** Whether a project is the person's: they own a Mate in it. The overview's *Mine* is this. */
+export function viewerOwnsMate(mates: ReadonlyArray<MateWhose>): boolean {
+  return mates.some((mate) => mate.mine === true);
+}
+
+/**
+ * Whether something a person is allowed to do in a project — release it — waits on them: being
+ * permitted is not being asked. It does where the project is theirs (they own a Mate in it), where
+ * the project limits who merges and releases and names them, or where nobody else can: its limit
+ * names nobody, or no person owns a Mate in it, and they are the organization's Owner or Admin.
+ * Anywhere else it is somebody else's move, and the person only sees that it is ready.
+ */
+export function releaseWaitsOnViewer(input: {
+  /** The project's Mates, each as HQ says whose it is. */
+  readonly mates: ReadonlyArray<MateWhose>;
+  /** The people its limit on who merges and releases names; absent where it limits nothing. */
+  readonly mergers: ReadonlyArray<string> | null | undefined;
+  /** The person looking, by their Zerops user id. */
+  readonly userId: string | undefined;
+  /** They are the organization's Owner or Admin. */
+  readonly manages: boolean;
+}): boolean {
+  const { mates, mergers, userId } = input;
+  if (viewerOwnsMate(mates)) return true;
+  if (mergers != null && userId !== undefined && mergers.includes(userId)) return true;
+  const nobodyElse =
+    (mergers != null && mergers.length === 0) || !mates.some((mate) => mate.owned === true);
+  return input.manages && nobodyElse;
+}
+
+/**
+ * Whom a Mate that asks waits on when that is not the person looking: its owner's name where HQ
+ * says the Mate waits on somebody else (`waitsOnViewer === false`), it has an owner who is not the
+ * person looking, and it asks its person. Undefined anywhere else, the activity unread included.
+ */
+export function mateWaitsOnOwner(input: {
+  readonly waitsOnViewer: boolean | undefined;
+  readonly owner: { readonly isViewer: boolean; readonly called: string } | undefined;
+  readonly kind: ThreadStatusKind | undefined;
+}): string | undefined {
+  const { waitsOnViewer, owner, kind } = input;
+  return waitsOnViewer === false &&
+    owner !== undefined &&
+    !owner.isViewer &&
+    kind !== undefined &&
+    asksPerson(kind)
+    ? owner.called
+    : undefined;
+}

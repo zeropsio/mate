@@ -70,7 +70,6 @@ import { mateBrowserFrameFamily } from "./mateBrowserFrame.ts";
 import { mateMacViewFamily } from "./mateMacView.ts";
 import { hqChangeMetadataFamily } from "./hqChangeMetadata.ts";
 import { hqChangeCommitsFamily } from "./hqChangeCommits.ts";
-import { hqChangeVerdictFamily } from "./hqChangeVerdict.ts";
 import type { Family, MemberState, ScopeKey } from "../model.ts";
 import {
   hqAppFamily,
@@ -235,7 +234,6 @@ export const FAMILIES = defineFamilies([
   hqPictureFamily,
   hqChangeCommitsFamily,
   hqChangeMetadataFamily,
-  hqChangeVerdictFamily,
   hqReleaseReviewFamily,
   projectVariablesFamily,
   serviceVariableFamily,
@@ -289,6 +287,7 @@ export function forgottenOnRelease(scope: ScopeKey): boolean {
   const listing = bySuffix.get(scope.split(":")[2] ?? "");
   if (listing?.detail !== null || listing.spec.scope.demand !== "detail") return false;
   const { spec } = listing;
+  if (spec.scope.released === "forgotten") return true;
   return (
     spec.scope.released !== "kept" && (spec.sampled === undefined || spec.sampled.freshMs === 0)
   );

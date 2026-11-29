@@ -1,6 +1,7 @@
 import type { ZeropsDraftCopy, ZeropsLease } from "@t3tools/contracts";
 import { normalizeGitRemoteUrl } from "@t3tools/shared/git";
-import { leaseMayBeOf, repoOfUrl } from "@t3tools/shared/hqChanges";
+import { leaseMayBeOf, repoOfUrl, type HqChange } from "@t3tools/shared/hqChanges";
+import { standingRow } from "./standingTable.ts";
 
 /** A copy's preview-server state as zcp, its one writer, last emitted it (zcp spec-mate §1.0a). */
 export type DraftState = "parked" | "starting" | "running" | "stopped" | "failed" | "unknown";
@@ -13,19 +14,33 @@ const DRAFT_STATES: ReadonlyArray<DraftState> = [
   "unknown",
 ];
 
+export type DraftDisposition = "open" | "accepted" | "dropped" | "unread";
+
+export function draftDisposition(change: {
+  readonly standing?: HqChange["standing"] | undefined;
+  readonly acceptedVersion?: { readonly number: number } | undefined;
+  readonly state?: string | undefined;
+}): DraftDisposition {
+  const draft = change.standing?.draft;
+  if (draft?.kind === "unknown") return "unread";
+  if (draft != null) return "open";
+  if (change.standing?.change?.kind === "dropped" || change.state === "closed") return "dropped";
+  return change.acceptedVersion === undefined ? "unread" : "accepted";
+}
+
 /**
  * Why a change offers no copy to open: its Mate has not reported its copies yet (`unreported`),
  * reports none of the change's branch and repository (`none`), or is no longer one of the
  * application's (`mate-gone`). None describes the draft server's condition.
  */
-export type DraftAbsence = "unreported" | "none" | "mate-gone";
+export type DraftAbsence = "unreported" | "none" | "mate-gone" | "change-unread";
 
 /**
  * Unavailable selects no copy and says why. An openable copy carries zcp's state for it; none
  * where zcp wrote none, or one this build does not know.
  */
 export type DraftLook =
-  | { readonly kind: "added" | "discarded" }
+  | { readonly kind: "accepted" | "dropped" }
   | { readonly kind: "unavailable"; readonly why: DraftAbsence }
   | { readonly kind: "openable"; readonly copy: ZeropsDraftCopy; readonly state?: DraftState };
 
@@ -36,7 +51,7 @@ const withState = (copyState: string | undefined): { readonly state?: DraftState
 
 /** A change's copy, from copy identities, never from a server's last observation. */
 export function draftLook(input: {
-  readonly state: "open" | "adding" | "merging" | "merged" | "closed";
+  readonly disposition: DraftDisposition;
   /** HQ's word that the change's Mate is no longer the application's (`HqChange.mateGone`). */
   readonly mateGone: boolean;
   readonly branch: string | undefined;
@@ -54,8 +69,9 @@ export function draftLook(input: {
     | null
     | undefined;
 }): DraftLook {
-  if (input.state === "merged") return { kind: "added" };
-  if (input.state === "closed") return { kind: "discarded" };
+  if (input.disposition === "accepted" || input.disposition === "dropped")
+    return { kind: input.disposition };
+  if (input.disposition === "unread") return { kind: "unavailable", why: "change-unread" };
   if (input.mateGone) return { kind: "unavailable", why: "mate-gone" };
   if (input.branch === undefined) return { kind: "unavailable", why: "none" };
   const changeRepo = input.repositoryUrl === undefined ? null : repoOfUrl(input.repositoryUrl);
@@ -100,3 +116,21 @@ export function draftLook(input: {
     return { kind: "unavailable", why: "unreported" };
   return { kind: "unavailable", why: "none" };
 }
+
+/** The one HQ read a review draws. Its accepted text stays with its version. */
+export function changeReviewLook(change: HqChange, selectedVersion: number | undefined) {
+  const draft = selectedVersion === undefined && change.revision !== undefined;
+  const version = draft ? undefined : change.acceptedVersion;
+  return {
+    row: standingRow(change),
+    title: version?.title ?? change.title,
+    body: version?.body ?? change.body,
+    head: version?.head ?? change.head,
+    draft,
+    version,
+    versions: change.versions ?? [],
+    revision: draft ? change.revision : undefined,
+  };
+}
+
+export type ChangeReviewLook = ReturnType<typeof changeReviewLook>;

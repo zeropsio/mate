@@ -12,5 +12,6 @@ export default {
     { id: "nothing-deployed", label: "Nothing deployed yet" },
     { id: "no-address", label: "No address anywhere yet" },
     { id: "version", label: "Your app version" },
+    { id: "preview-draft-stage", label: "Preview, Draft and stage addresses" },
   ],
 } as const;

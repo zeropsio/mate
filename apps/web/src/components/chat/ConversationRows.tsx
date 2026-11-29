@@ -1,3 +1,4 @@
+import type { ChangeStandingEvent } from "~/zerops/changeStandingEvents";
 import { mateNoticeVoice } from "~/zerops/mateNoticeVoice";
 import { MateConnectionState } from "../zerops/ZeropsMateEmptyState";
 import { NO_MATE_LIMIT, type MateLimit } from "@t3tools/client-runtime/data";
@@ -19,6 +20,7 @@ import { useOpenReview } from "~/zerops/review";
 import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
 import type { TimestampFormat } from "@t3tools/contracts/settings";
 import {
+  CheckIcon,
   CircleAlertIcon,
   ClockIcon,
   GitMergeIcon,
@@ -418,10 +420,7 @@ export function LandedTitle({ event }: { readonly event: ChangeLandedEvent }) {
   );
 }
 
-/**
- * A change of this Mate's that merged: one added through Add to your app says the app has it now
- * (the chat script's row 6), any other that it merged.
- */
+/** The recorded merge of a change from this Mate. */
 function LandedLine({
   event,
   at,
@@ -437,20 +436,29 @@ function LandedLine({
       icon={<GitMergeIcon className="text-status-ok" />}
       timestampFormat={timestampFormat}
     >
-      {event.added ? (
-        <span className="flex min-w-0">
-          <span className="shrink-0 whitespace-pre">Your app now has "</span>
-          <LandedTitle event={event} />
-          <span className="shrink-0">".</span>
-        </span>
-      ) : (
-        <span className="flex min-w-0">
-          <LandedTitle event={event} />
-          <span className="shrink-0 whitespace-pre"> merged</span>
-        </span>
-      )}
+      <span className="flex min-w-0">
+        <LandedTitle event={event} />
+        <span className="shrink-0 whitespace-pre"> merged</span>
+      </span>
     </EventShell>
   );
+}
+
+export function changeEventWords(event: ChangeStandingEvent): string {
+  switch (event.phraseKey) {
+    case "accepted":
+      return `${event.title} · Version ${String(event.version)} accepted`;
+    case "merged-in-mate":
+      return `${event.title} merged`;
+    case "merged-on-github":
+      return `${event.title} merged on GitHub`;
+    case "merged-as-part-of":
+      return `${event.title} merged as part of another change`;
+    case "dropped-in-mate":
+      return `${event.title} dropped`;
+    case "dropped-on-github":
+      return `${event.title} dropped on GitHub`;
+  }
 }
 
 /** Something that happened in the conversation, not something the Mate wrote. */
@@ -468,6 +476,16 @@ export function EventLine({
   switch (event.type) {
     case "landed":
       return <LandedLine at={at} event={event.event} timestampFormat={timestampFormat} />;
+    case "change-standing": {
+      const phrase = event.event.phraseKey;
+      const Icon =
+        phrase === "accepted" ? CheckIcon : phrase.startsWith("merged-") ? GitMergeIcon : XIcon;
+      return (
+        <EventShell at={at} icon={<Icon className="size-3.5" />} timestampFormat={timestampFormat}>
+          {changeEventWords(event.event)}
+        </EventShell>
+      );
+    }
     case "release":
       return <ReleaseEndedLine at={at} event={event.event} timestampFormat={timestampFormat} />;
     case "compaction":

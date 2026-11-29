@@ -276,7 +276,7 @@ import {
   useZeropsChangeLandedEvents,
   useZeropsFlowRead,
   useZeropsMateAppDetailHold,
-  useZeropsConversationLandings,
+  useZeropsConversationChangeEvents,
   useZeropsConversationReleases,
   useZeropsProductionLive,
   useZeropsReleaseEnded,
@@ -444,7 +444,7 @@ import { shouldTypeToFocusComposer } from "./chat/typeToFocus";
 import { rememberTimelineInset, rememberedTimelineInset } from "./chat/timelineInsets";
 import { resolveTimelineIsAtEnd, type MateAway } from "./chat/MessagesTimeline.logic";
 import { ChatHeader } from "./chat/ChatHeader";
-import { useAlsoWorkingHint, useMateWorks } from "./chat/ConversationStrip";
+import { useAlsoWorkingHint } from "./chat/ConversationStrip";
 import { PanelLayoutControls } from "./chat/PanelLayoutControls";
 import { type ExpandedImagePreview } from "./chat/ExpandedImagePreview";
 import { NoActiveThreadState } from "./NoActiveThreadState";
@@ -2154,9 +2154,8 @@ function ConversationView(props: ChatViewProps) {
       vaultTurn.changes,
     ],
   );
-  // The Mate hears of every landing; this conversation shows the ones it named.
-  const conversationLandedEvents = useZeropsConversationLandings(
-    changeLandedEvents,
+  const conversationChangeEvents = useZeropsConversationChangeEvents(
+    activeThreadEnvironmentId,
     timelineMessages,
     zeropsThreadModel.entries,
   );
@@ -2180,13 +2179,13 @@ function ConversationView(props: ChatViewProps) {
   const conversationFlowEvents = useMemo<ReadonlyArray<TimelineFlowEvent>>(
     () =>
       conversationReleaseEvents.length === 0
-        ? conversationLandedEvents
-        : [...conversationLandedEvents, ...conversationReleaseEvents].toSorted((left, right) =>
-            ("outcome" in left ? left.endedAt : left.landedAt).localeCompare(
-              "outcome" in right ? right.endedAt : right.landedAt,
+        ? conversationChangeEvents
+        : [...conversationChangeEvents, ...conversationReleaseEvents].toSorted((left, right) =>
+            ("outcome" in left ? left.endedAt : left.at).localeCompare(
+              "outcome" in right ? right.endedAt : right.at,
             ),
           ),
-    [conversationLandedEvents, conversationReleaseEvents],
+    [conversationChangeEvents, conversationReleaseEvents],
   );
   const timelineProjectionRef = useRef<{
     threadKey: string | null;
@@ -4314,25 +4313,10 @@ function ConversationView(props: ChatViewProps) {
     void handleSwitchCheckoutToThread();
   }, [gitStatusQuery.data?.hasWorkingTreeChanges, handleSwitchCheckoutToThread]);
 
-  /**
-   * The composer's top: this Mate's change waiting for the person's review,
-   * from the project's flow rather than from what the agent said
-   * (`ZeropsNextStepBanner.tsx`); it gives way while a question or an
-   * approval waits on the person, and while the Mate works in any of its chats.
-   * Dismissed, the change still waits in the header's Review.
-   */
-  const mateAtWork = useMateWorks(environmentId);
-  const composerTop = useZeropsNextStepStrip(
-    activeThreadRef,
-    {
-      question: activePendingUserInput !== null,
-      approval: activePendingApproval !== null,
-      working: isWorking || mateAtWork,
-    },
-    colleagueReadOnly === null,
-    // Its own work leads: the change on the branch of the lease this conversation is bound to.
-    activeThread?.lease?.branch ?? undefined,
-  );
+  const composerTop = useZeropsNextStepStrip(activeThreadRef, {
+    question: activePendingUserInput !== null,
+    approval: activePendingApproval !== null,
+  });
   // Typing here while the Mate works in another of its chats, Send's hover says so
   // (`ConversationStrip.tsx`). A crewmate works on its own copy of the code, so another chat's
   // work is no warning there.

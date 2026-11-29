@@ -14,7 +14,6 @@ next: AD96
 - AD11 — HQ's ping, as HQ sends it, is answered with a pong on the same socket, so HQ does not close the stream for silence
 - AD12 — HQ's 401 to a stream ticket asked with an ended session, as HQ sends it, when the session the account keeps is refused again, fails the socket's opening as HQ's refusal of the session, never as an outage
 - AD13 — Each application and project of HQ's first navigation delivery to a person who sees placed Mates, as HQ sends it, is held with its place: an application names its projects, a project its application, and HQ is asked for the attention of each Mate and of no other project
-- AD14 — HQ's answer that a change's repository is withheld by its box reaches the review as the box being unavailable, never as a repository too large for HQ
 - AD15 — A Mate's conversation whose subscription drops resumes from its cursor, keeping what it held
 - AD16 — A reset makes a conversation forget what it held, then take the next snapshot whole
 - AD17 — A snapshot from another sequence space or an older epoch makes a conversation forget what it held first
@@ -95,3 +94,7 @@ next: AD96
 - AD92 — A navigation read asked after a write waits for HQ's new snapshot to be committed, even when an earlier subscription or retry is still answering; breaks: a completed deletion is mistaken for the state before it started
 - AD93 — A draft that cannot open says whether its Mate lacks the method, its socket is unavailable, or the opening failed; breaks: a person is told a Mate is offline or too old when the opening itself failed
 - AD94 — A navigation read waiting when HQ's stream closes, or asked while it is closed, is answered by the reopened stream's first navigation snapshot and by nothing before it, and keeps waiting while HQ fails the navigation transiently; it ends otherwise only by HQ's refusal, the link's stop or the reader leaving, and a read left asks HQ nothing; breaks: a project deletion HQ accepted shows the dropped stream as its error and never lands
+- AD+1 — An unknown standing remains readable as unknown with no presses or Waiting on you entry; breaks: a later Core can offer a press the page does not understand
+- AD+2 — An old HQ frame arriving after an account switch cannot install the earlier account's draft; breaks: switching accounts reveals another person's private change
+- AD+3 — A Core on either side of protocol 2 shows the update requirement and admits no change values; breaks: a page reads a draft from a wire it cannot interpret
+- AD+4 — An open change read follows a second Accept even when an earlier read is in flight; breaks: the review never shows version two or offers Merge

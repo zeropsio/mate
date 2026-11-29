@@ -7,22 +7,18 @@ import {
   gitOverviewView,
   gitStandingNotice,
 } from "./gitOverview.ts";
-import { changeState, type FlowPullRequest } from "./projectFlow.ts";
+import type { FlowPullRequest } from "./projectFlow.ts";
+import { flowStandingLine } from "./mateNextStep.ts";
+import { standingLiterals } from "./standingLiterals.ts";
 import type { CodeStanding } from "./codeStanding.ts";
 
-const pull = (
-  repository: string,
-  number: number,
-  mergeability: "mergeable" | "conflicting" = "mergeable",
-): FlowPullRequest => ({
+const pull = (repository: string, number: number, conflict = false): FlowPullRequest => ({
   repository,
   number,
   title: "Change",
   kind: "code",
   mateProjectId: "m1",
   url: undefined,
-  mergeability,
-  behind: false,
   merged: false,
   mergedAt: undefined,
   state: "open",
@@ -30,7 +26,7 @@ const pull = (
   baseBranch: "main",
   line: "",
   updatedAt: `2026-11-2${number}T00:00:00Z`,
-  ready: true,
+  ...(conflict ? standingLiterals.conflictAuthor : standingLiterals.mergeableAuthor),
 });
 const repo = (name: string) => ({ name, updatedAt: "2026-11-20T00:00:00Z" });
 const standingOf = (id: string): CodeStanding =>
@@ -152,26 +148,22 @@ it("ZV183: The Git overview lists each project once with its code repositories a
   ]).toEqual([7, 5, 3, 4]);
 });
 
-// witness: packages/client-runtime/src/zerops/gitOverview.ts | open.some(({ status }) => status?.tone === tone) → open[0]?.status?.tone === tone
+// witness: packages/client-runtime/src/zerops/gitOverview.ts | open.some(({ standing }) => changeLineTone(standing) === tone) → changeLineTone(open[0]?.standing) === tone
 it("ZV184: A repository's open changes are said as their count, each status with how many hold it, and the tone of the worst of them, and nothing where none is open; breaks: a repository with a conflicting change among ready ones reads as calm as one ready to merge", () => {
   const row = (change: FlowPullRequest) => ({
     pull: change,
     line: "",
-    status: changeState(change),
+    standing: flowStandingLine(change),
   });
   expect(gitChangesStatus([])).toBeUndefined();
   expect(gitChangesStatus([row(pull("app", 3))])).toEqual({
     open: 1,
-    words: "Ready to merge",
+    words: "ready to merge",
     tone: "off",
   });
   expect(
-    gitChangesStatus([
-      row(pull("app", 3)),
-      row(pull("app", 2)),
-      row(pull("app", 1, "conflicting")),
-    ]),
-  ).toEqual({ open: 3, words: "2 Ready to merge, 1 Conflicts with main", tone: "attention" });
+    gitChangesStatus([row(pull("app", 3)), row(pull("app", 2)), row(pull("app", 1, true))]),
+  ).toEqual({ open: 3, words: "2 ready to merge, 1 conflicts with main", tone: "attention" });
 });
 
 // witness: packages/client-runtime/src/zerops/gitOverview.ts | tab === "open" || → false ||

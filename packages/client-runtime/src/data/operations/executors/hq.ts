@@ -34,6 +34,7 @@ import {
   outsideProductionRefusalWords,
 } from "../../../zerops/hq/refusals.ts";
 import { discussionId } from "../../families/hqDiscussion.ts";
+import { HQ_PROTOCOL_MISMATCH, hqProtocolOf, supportsHqCore } from "../../families/hqProtocol.ts";
 import { observeCredentialId, observeRequestScope } from "../../families/hqObserveCredential.ts";
 import { commitOwn } from "../../adapters/hqSettingsReads.ts";
 import type { OperationIntent, OperationReceipt, OperationResult } from "../../model.ts";
@@ -46,6 +47,8 @@ import {
   changeHandle,
   environmentHandle,
   FLOW_WRITE_KINDS,
+  isChangePress,
+  type ChangePressIntent,
   type FlowWriteIntent,
 } from "../flowWrites.ts";
 
@@ -55,12 +58,15 @@ type FlowWrites = Pick<
   | "rollback"
   | "redeploy"
   | "addService"
-  | "mergeChange"
-  | "stopAdding"
-  | "closeChange"
-  | "handChange"
-  | "askMerge"
-  | "takeBackMergeAsk"
+  | "acceptRevision"
+  | "stopPreviewBuild"
+  | "rebuildVersion"
+  | "mergeReviewedChange"
+  | "askVersionMerge"
+  | "takeBackVersionMergeAsk"
+  | "askMate"
+  | "closeReviewedChange"
+  | "handDraftAuthor"
 > & {
   readonly release: (
     ...input: Parameters<HqApi["release"]>
@@ -210,50 +216,94 @@ function flowWrite(
             { kind: "succeeded", evidence: "HQ answered the write." },
           ),
       );
-    case "merge-change":
-      return Effect.map(
-        write(() => api.mergeChange(intent.link, intent.expectedHead)),
-        ({ made, deploys }) =>
-          receipt(
-            requestId,
-            changeHandle(intent.link),
-            { deploys, mergedSha: made.mergedSha, state: made.state },
-            PENDING,
-          ),
-      );
-    case "stop-adding":
-      return Effect.map(
-        write(() => api.stopAdding(intent.link)),
-        () => receipt(requestId, changeHandle(intent.link), undefined, PENDING),
-      );
-    case "close-change":
-      return Effect.map(
-        write(() => api.closeChange(intent.link, intent.expectedHead)),
-        () => receipt(requestId, changeHandle(intent.link), undefined, PENDING),
-      );
-    case "hand-change":
-      return Effect.map(
-        write(() => api.handChange(intent.link, intent.mateProjectId)),
-        () => receipt(requestId, changeHandle(intent.link), undefined, PENDING),
-      );
-    case "ask-merge":
-    case "take-back-merge-ask": {
-      const call = intent.kind === "ask-merge" ? api.askMerge : api.takeBackMergeAsk;
-      return Effect.map(
-        Effect.tryPromise({ try: () => call(intent.link), catch: (cause) => faultOf(cause, true) }),
-        (change) =>
-          receipt(
-            requestId,
-            changeHandle(intent.link),
-            { mergeAsk: change.mergeAsk ?? null },
-            { kind: "succeeded", evidence: "HQ answered the write." },
-          ),
-      );
-    }
   }
 }
 
 const FLOW_KINDS: ReadonlySet<string> = new Set(FLOW_WRITE_KINDS.map(({ kind }) => kind));
+
+function changePress(
+  requestId: string,
+  api: FlowWrites,
+  intent: ChangePressIntent,
+): Effect.Effect<OperationReceipt, SubmissionFault> {
+  const { kind, link } = intent;
+  const result = <Answer extends OperationResult>(
+    call: () => Promise<Answer>,
+  ): Effect.Effect<OperationReceipt, SubmissionFault> =>
+    Effect.map(Effect.tryPromise({ try: call, catch: (cause) => faultOf(cause, true) }), (answer) =>
+      answered(requestId, changeHandle(link), answer),
+    );
+  // Only the reviewed pin and the operation's identity cross the HQ boundary.
+  switch (kind) {
+    case "accept-revision":
+      return result(() =>
+        api.acceptRevision(link, {
+          requestId,
+          expectedHead: intent.expectedHead,
+          expectedText: intent.expectedText,
+        }),
+      );
+    case "stop-preview-build":
+      return result(() =>
+        api.stopPreviewBuild(
+          link,
+          "expectedVersion" in intent
+            ? { requestId, buildId: intent.buildId, expectedVersion: intent.expectedVersion }
+            : {
+                requestId,
+                buildId: intent.buildId,
+                expectedHead: intent.expectedHead,
+                expectedText: intent.expectedText,
+              },
+        ),
+      );
+    case "rebuild-version":
+      return result(() =>
+        api.rebuildVersion(link, { requestId, expectedVersion: intent.expectedVersion }),
+      );
+    case "merge-reviewed-change":
+      return result(() =>
+        api.mergeReviewedChange(
+          link,
+          "expectedVersion" in intent
+            ? { requestId, expectedVersion: intent.expectedVersion }
+            : { requestId, expectedHead: intent.expectedHead },
+        ),
+      );
+    case "ask-version-merge":
+      return result(() =>
+        api.askVersionMerge(link, {
+          requestId,
+          expectedVersion: intent.expectedVersion,
+          userId: intent.userId,
+        }),
+      );
+    case "take-back-version-merge-ask":
+      return result(() =>
+        api.takeBackVersionMergeAsk(link, { requestId, expectedVersion: intent.expectedVersion }),
+      );
+    case "ask-mate":
+      return result(() =>
+        api.askMate(link, { requestId, expectedVersion: intent.expectedVersion }),
+      );
+    case "close-reviewed-change": {
+      const pin =
+        "expectedVersion" in intent
+          ? { expectedVersion: intent.expectedVersion }
+          : {
+              expectedHead: intent.expectedHead,
+              ...(intent.expectedText === undefined ? {} : { expectedText: intent.expectedText }),
+            };
+      return result(() => api.closeReviewedChange(link, { requestId, ...pin }));
+    }
+    case "hand-draft-author": {
+      const { expectedHead, expectedText, userId } = intent;
+      return result(() =>
+        api.handDraftAuthor(link, { requestId, expectedHead, expectedText, userId }),
+      );
+    }
+  }
+}
 
 function faultOf(cause: unknown, keepCode = false): StreamFault | UncertainAcceptance {
   const message = cause instanceof Error ? cause.message : String(cause);
@@ -808,6 +858,21 @@ export function makeHqExecutor(ports: {
             outcome: "definitive-refusal",
             message: "This Zerops sign-in has ended.",
           });
+        if (isChangePress(intent)) {
+          const api = ports.apiOf(intent.orgId);
+          if (api === null)
+            return yield* Effect.fail<StreamFault>({
+              outcome: "definitive-refusal",
+              message: HQ_NOT_OPEN,
+            });
+          const core =
+            ports.store === undefined
+              ? null
+              : hqProtocolOf(readsOfState(ports.store.state()), intent.orgId);
+          if (core === null || !supportsHqCore(core))
+            return yield* Effect.fail(HQ_PROTOCOL_MISMATCH);
+          return yield* changePress(requestId, api, intent);
+        }
         if (FLOW_KINDS.has(intent.kind)) {
           const flow = intent as FlowWriteIntent;
           const api = ports.apiOf(flow.orgId);

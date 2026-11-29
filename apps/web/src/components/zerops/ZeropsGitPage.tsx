@@ -1,4 +1,3 @@
-import { useNowMs } from "~/zerops/useNowMs";
 /** The organization Git overview renders the shared project and repository decisions. */
 import {
   gitOverviewGroups,
@@ -521,7 +520,6 @@ function ProjectCodeGone() {
 }
 
 export function ZeropsGitPage() {
-  const nowMs = useNowMs();
   const { activeOrganization } = useZeropsSession();
   const retryAccount = useAccountDataOptional()?.retry;
   const flow = useProjectFlows("every");
@@ -561,7 +559,7 @@ export function ZeropsGitPage() {
         return {
           appId: group.groupId,
           name: group.name,
-          read: offers?.read === true ? true : offers?.readRefused === true ? false : undefined,
+          read: offers?.read,
           readReason: offers?.why.read,
           changes: groupFlow?.changesKnown === true ? groupFlow.pullRequests : undefined,
           repositories: groupFlow?.repos,
@@ -576,7 +574,6 @@ export function ZeropsGitPage() {
   );
   const readFailure = flow.readFailure ?? inventory?.error ?? undefined;
   const state = gitPageState({
-    now: nowMs,
     appsKnown: !registry.loading,
     apps,
     failure: readFailure,
@@ -596,7 +593,6 @@ export function ZeropsGitPage() {
   const detailOpen = search.appId !== undefined && search.repo !== undefined;
   const projectOpen = search.appId !== undefined && search.repo === undefined;
   const projectState = gitPageState({
-    now: nowMs,
     appsKnown: !registry.loading,
     apps: selectedApp === undefined ? [] : [selectedApp],
     failure: readFailure,

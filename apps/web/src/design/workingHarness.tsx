@@ -453,7 +453,7 @@ const REPORT: OutcomeModel = {
   created: [],
   notDone: [],
   planLeft: [],
-  change: null,
+  changes: [],
   crewTask: null,
   activity: [],
   later: { services: [], changes: [], tasks: [], pages: [], views: [], files: [], answered: false },
@@ -1104,7 +1104,7 @@ const GUESTBOOK_RESULT: OutcomeModel = {
       failure: null,
     },
   ],
-  change: null,
+  changes: [],
   checks: { count: 2, views: 2, failures: 0, takes: STAGE_TAKES },
   pictures: STAGE_TAKES.map((take) => ({
     kind: "check" as const,
@@ -1145,6 +1145,16 @@ const REPORT_WITH_ACTIVITY: OutcomeModel = {
 };
 
 function Harness() {
+  const state = new URLSearchParams(location.search).get("state");
+  if (state !== null) {
+    return (
+      <div className="min-h-screen bg-background px-6 py-8">
+        <div className="mx-auto grid w-full max-w-3xl gap-16">
+          <ResultStates state={state} />
+        </div>
+      </div>
+    );
+  }
   return (
     <div className="min-h-screen bg-background px-6 py-8">
       <div className="mx-auto grid w-full max-w-3xl gap-16">

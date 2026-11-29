@@ -4,21 +4,92 @@
  */
 import {
   buildCanonicalGroupTree,
+  changeReadoutOfCompare,
+  changeReadoutOfRecord,
   flowChange,
   type FlowPullRequest,
 } from "@t3tools/client-runtime/zerops";
 import { heldCandidates } from "@t3tools/client-runtime/zerops/projections";
+import {
+  changeReadOwner,
+  hqChangeMetadata,
+  type HqChangeMetadata,
+} from "@t3tools/client-runtime/data";
 import { partLook, type PartLook } from "@t3tools/client-runtime/zerops/partLook";
+import type { ChangeReviewLook, DraftDisposition } from "@t3tools/client-runtime/zerops/draftLook";
 import { classicCopyRead } from "@t3tools/client-runtime/zerops/serviceMap";
-import { useMemo, useState } from "react";
+import type { ChangeLink, ChangeMetadataResponse } from "@t3tools/shared/hqChanges";
+import { Atom } from "effect/reactivity";
+import { useCallback, useMemo, useState } from "react";
+import { useAccountDataOptional, useDetailDemand, useProjection } from "~/zerops/ZeropsAccountData";
 import { useMatesLeases } from "~/zerops/useMatesLeases";
 import { useHqAppDetail, useHqAppReleases } from "~/zerops/useHqAppDetail";
+import { useGitBrowseReads } from "~/zerops/useGitBrowse";
 
 import { useHqAddress } from "~/zerops/projectFlows";
 import { useLinkedChange, type LinkedChangeState } from "~/zerops/useLinkedChange";
 import type { ZeropsProjectFlow } from "~/zerops/projectFlows";
 import { stageDeploysMerges } from "./ZeropsReview.logic";
 import { useZeropsCandidates, useZeropsDetailCandidates } from "~/zerops/useZeropsCandidates";
+
+const UNREAD_CHANGE = Atom.make<HqChangeMetadata>({ kind: "reading" });
+
+/** The held metadata read follows the change while the sheet is open. */
+export function useChangeReviewRead(link: ChangeLink, version?: number, versionsAfter?: string) {
+  const account = useAccountDataOptional();
+  const app = useHqAppDetail(link.appId);
+  const mateRecipe = app.recipes.mate;
+  const mateTier = mateRecipe?.state === "present" ? mateRecipe.importYaml : undefined;
+  const owner = changeReadOwner({
+    link,
+    ...(version === undefined ? {} : { snapshot: { version } }),
+    ...(versionsAfter === undefined ? {} : { versionsAfter }),
+  });
+  useDetailDemand("hqChangeMetadata", undefined, owner);
+  const read = useProjection(
+    hqChangeMetadata,
+    account?.orgId == null ? null : { orgId: account.orgId, owner },
+    UNREAD_CHANGE,
+  );
+  const retryDetail = account?.retryDetail;
+  const readAgain = useCallback(
+    () => retryDetail?.({ family: "hqChangeMetadata", ownerId: owner }),
+    [owner, retryDetail],
+  );
+  return { read, readAgain, mateTier, openChanges: app.openChanges };
+}
+
+/** Files that HQ hasn't recorded can be compared at the displayed ref when asked. */
+export function useReviewFiles(detail: ChangeMetadataResponse, look: ChangeReviewLook) {
+  const ref = look.version?.headRef ?? look.head;
+  const [askedRef, setAskedRef] = useState<string>();
+  const waiting = detail.review.files === null;
+  const asked = waiting && ref !== null && askedRef === ref;
+  const { views, again } = useGitBrowseReads(
+    asked
+      ? [
+          {
+            appId: detail.change.appId,
+            repo: detail.change.repo,
+            read: "compare",
+            params: { base: look.version?.main ?? "main", head: ref },
+          },
+        ]
+      : [],
+    true,
+  );
+  const compared = views[0];
+  const recorded = changeReadoutOfRecord(detail.change, detail.review);
+  return {
+    readout:
+      compared?.state === "known" ? changeReadoutOfCompare(recorded, compared.answer) : recorded,
+    show: waiting && ref !== null && !asked ? () => setAskedRef(ref) : undefined,
+    loading: asked && (compared === undefined || compared.state === "unread"),
+    reason:
+      compared?.state === "failed" || compared?.state === "refused" ? compared.words : undefined,
+    retry: again,
+  };
+}
 
 /** The project's name, as the menu names it. */
 export function useGroupName(groupId: string): string | undefined {
@@ -57,8 +128,9 @@ export function useDraftChange(change: {
     [record, linkedPull, address],
   );
   const [held, setHeld] = useState(current);
-  if (current !== undefined && current !== held) setHeld(current);
-  return { pull: current ?? held, read: linked };
+  const visible = linked.kind === "gone" ? undefined : (current ?? held);
+  if (visible !== held) setHeld(visible);
+  return { pull: visible, read: linked };
 }
 
 /** Your app and the change's Draft, as `partLook` decides them for every surface. */
@@ -68,7 +140,7 @@ export function useMatePreviews(
   mateTier: string | undefined,
   repository: string,
   repositoryUrl: string | undefined,
-  state: "open" | "adding" | "merging" | "merged" | "closed",
+  disposition: DraftDisposition,
   mateGone: boolean,
   branch: string | undefined,
 ): PartLook {
@@ -102,7 +174,7 @@ export function useMatePreviews(
         repositoryUrl,
         repositoryRemote,
         poolPairs,
-        state,
+        disposition,
         mateGone,
         branch,
         leases,
@@ -114,7 +186,7 @@ export function useMatePreviews(
       repository,
       repositoryUrl,
       repositoryRemote,
-      state,
+      disposition,
       mateGone,
       branch,
       leases,

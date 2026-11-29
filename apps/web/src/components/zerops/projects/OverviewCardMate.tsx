@@ -23,11 +23,8 @@ import {
   mateArrivingUntil,
   matePoseOf,
   mateWaitsOnOwner,
-  READY_TO_MERGE,
+  flowStandingLine,
   readZeropsMembership,
-  REVIEW_LABEL,
-  standingPressLabel,
-  standingWaits,
   type FlowPullRequest,
 } from "@t3tools/client-runtime/zerops";
 import { asksPerson } from "@t3tools/shared/threadStatus";
@@ -57,13 +54,12 @@ import { useAccountOrgId, useProjection } from "~/zerops/ZeropsAccountData";
 import { useComposerDraftStore } from "~/composerDraftStore";
 import { useClientSettings } from "~/hooks/useSettings";
 import { cn } from "~/lib/utils";
-import { formatUpcomingTimestamp } from "~/timestampFormat";
-import { mateReviewCount, mateReviewWaits, type ZeropsAgentActivity } from "~/zerops/agentActivity";
+import { formatShortTimestamp, formatUpcomingTimestamp } from "~/timestampFormat";
+import type { ZeropsAgentActivity } from "~/zerops/agentActivity";
 import { useAskMateToFix } from "~/zerops/fixRequest";
 import { mateFace } from "~/zerops/mateFace.logic";
 import { useOpenReview } from "~/zerops/review";
 import { useAskMate } from "~/zerops/useAskMate";
-import { useChangeStandingOf } from "~/zerops/useChangeStandingOf";
 import { useMateFaceWatch, useMateRestartSaid } from "~/zerops/useMateMoments";
 import {
   useMateAwayNow,
@@ -74,7 +70,11 @@ import {
 import { useNowMs, useSecondsNowMs } from "~/zerops/useNowMs";
 import { usePendingSentAsk } from "~/zerops/sentAsk";
 import { useProjectMateActivity } from "~/zerops/useZeropsAgentActivity";
-import { useHqProjectPerson, zeropsMateOwnerOf } from "~/zerops/useZeropsMateOwners";
+import {
+  useHqPersonNames,
+  useHqProjectPerson,
+  zeropsMateOwnerOf,
+} from "~/zerops/useZeropsMateOwners";
 import { useZeropsSessionOptional } from "~/zerops/ZeropsSessionProvider";
 import { MateAutomatedMark } from "../MateAutomatedMark";
 import { MateOwnerMark } from "../MateOwnerMark";
@@ -92,6 +92,7 @@ import {
   mateRowDraft,
   mateRowReading,
   mateRowSecond,
+  mateDraftLine,
   mateAutomation,
   mateRowTime,
   ownerBadge,
@@ -100,10 +101,11 @@ import { MateDeletionWaitingWords } from "../SidebarMateDeletingLine";
 import { CardMateSlot, CardMateWrite } from "./overviewSlots";
 import { Button } from "../../ui/button";
 import { PlaceDoors } from "../place/PlaceDoors";
-import { changesReadyLine, MateCard } from "../system/MateCard";
-import { changeReviewable, rowStanding } from "../system/ChangeRow.logic";
+import { MateCard } from "../system/MateCard";
 import { MateRow, MateRowTime } from "../system/MateRow";
 import { cardMateReading, cardSecondWords, type CardMateReading } from "./projectCard.logic";
+import { OverviewStandingRows } from "./OverviewStandingRows";
+import { overviewStandingRows } from "./projectsPageRows";
 
 const NO_ADMISSION = Atom.make<AgentAdmissionAttention | null>(null);
 
@@ -133,7 +135,7 @@ export function OverviewCardMate({
   readonly groupId: string | undefined;
   /** Its project's flow, whose changes say whether its own waits on the viewer's review. */
   readonly flow: import("~/zerops/projectFlows").ZeropsProjectFlow | undefined;
-  /** Its open change that asks for review (`changeShowsReview`). */
+  /** The change selected for its project page card. */
   readonly change: FlowPullRequest | undefined;
   /** Still coming up, or never came, as its menu row reads it (`useMateComingOf`). */
   readonly coming?: MateComing | undefined;
@@ -173,24 +175,26 @@ export function OverviewCardMate({
   const awayNowMs = useMateAwayNow(offlineSince);
   const nowMs = useNowMs();
   // How its deletion stands, as its menu row reads it (`mateDeletionOf`).
-  const viewer = useZeropsSessionOptional()?.user?.id;
+  const session = useZeropsSessionOptional();
+  const viewer = session?.user?.id;
+  const person = useHqPersonNames(session?.activeOrganization?.id);
+  const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
+  const reader = {
+    mateName: name,
+    ownerName: people?.owner?.called,
+    userId: viewer,
+    person,
+    clock: (at: string) => formatShortTimestamp(at, timestampFormat),
+  };
+  const standingRows = overviewStandingRows(flow?.changeStandings, projectId, reader);
+  const draftStanding = mateDraftLine(standingRows);
   const deletion = mateDeletionOfProject(candidate.project);
   const deleting = mateGoing(deletion);
   const pose = matePoseOf(candidate, nowMs, deleting ? "deleting" : "up");
-  // Whose press its change waits for where its application limits who merges (`changeStanding`):
-  // one the viewer already asked for waits on the people who merge, not on them.
-  const standingOf = useChangeStandingOf({ appId: groupId });
-  const standingHere = (pull: FlowPullRequest) => standingOf(groupId, pull);
-  const stands = change === undefined ? undefined : standingHere(change);
-  // Said, and pressed, only of a change nothing stops: one that conflicts waits on its Mate.
-  const press = change === undefined ? undefined : rowStanding(change, stands);
-  const says =
-    change === undefined || stands === undefined || !changeReviewable(change)
-      ? undefined
-      : (stands.comment ?? (stands.word === READY_TO_MERGE ? undefined : stands.word));
-  const reviewWaits = mateReviewWaits(flow, projectId, standingHere);
-  // How many of its changes wait so: an automated Mate holds one per task, several at once.
-  const inReview = mateReviewCount(flow, projectId, standingHere);
+  const row = change === undefined ? undefined : flowStandingLine(change, reader);
+  const says = row?.words;
+  const inReview = standingRows.filter((row) => row.tone === "asks").length;
+  const reviewWaits = inReview > 0;
   const restartSaid = useMateRestartSaid(candidate.key);
   const watch = useMateFaceWatch({
     environmentId: candidate.environmentId ?? null,
@@ -208,7 +212,6 @@ export function OverviewCardMate({
     watched: watch.watched,
     free: mateAutomation(candidate.project.hq?.mate)?.task === null,
   });
-  const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
   const read = mateRowReading({
     name,
     connected: up,
@@ -320,12 +323,13 @@ export function OverviewCardMate({
       kind: activity?.kind,
     }),
     asks,
+    draftStanding: card ? undefined : draftStanding,
     change:
       change === undefined
         ? undefined
         : {
             title: change.title,
-            mine: people?.waitsOnViewer !== false && !standingWaits(press),
+            mine: row?.tone === "asks",
             ...(inReview > 1 ? { count: inReview } : {}),
             ...(says === undefined ? {} : { says }),
           },
@@ -349,8 +353,8 @@ export function OverviewCardMate({
           view,
           status: activity?.kind,
           mine,
-          review: mine ? change : undefined,
-          standing: stands,
+          review: change,
+          standing: row,
           reviews: inReview,
           read: answered,
           line:
@@ -381,22 +385,20 @@ export function OverviewCardMate({
   // empty. While its line says something else, a step on its way, the Review keeps the time's
   // place: a change never goes without its button.
   const review =
-    quiet || change === undefined || groupId === undefined || deleting || outsideHq
-      ? undefined
-      : { mine: people?.waitsOnViewer !== false };
+    quiet || row === undefined || groupId === undefined || deleting || outsideHq ? undefined : row;
   const marked =
     view.coming === undefined && (second.kind === "change" || reading.lift?.kind === "review");
   const reviewButton =
-    review === undefined || reading.lift?.kind === "review" ? null : (
+    review?.button === undefined || reading.lift?.kind === "review" ? null : (
       <Button
         data-zerops-surface="card-mate-review"
         onClick={(event) => {
           openChange(event.currentTarget);
         }}
         size="xs"
-        variant={standingWaits(press) ? "ghost" : "secondary"}
+        variant={review.tone === "asks" ? "secondary" : "ghost"}
       >
-        {standingPressLabel(press, REVIEW_LABEL)}
+        {review.button}
       </Button>
     );
   const write =
@@ -482,17 +484,17 @@ export function OverviewCardMate({
       <MateCard
         actions={answers ?? containerActions}
         changes={
-          review === undefined || marked
+          quiet || !standing
             ? undefined
-            : {
-                count: Math.max(1, inReview),
-                mine: review.mine && !standingWaits(press),
-                // To a person who cannot merge it, never theirs to review: ready for their ask,
-                // or waiting for the people who merge.
-                ...(press === undefined
-                  ? {}
-                  : { says: press === "to-ask" ? changesReadyLine(Math.max(1, inReview)) : says }),
-              }
+            : draftStanding !== undefined && review?.tone !== "asks"
+              ? { count: 1, mine: false, says: draftStanding }
+              : review === undefined || marked
+                ? undefined
+                : {
+                    count: Math.max(1, inReview),
+                    mine: review.tone === "asks",
+                    ...(says === undefined ? {} : { says }),
+                  }
         }
         doors={
           standing ? (
@@ -519,23 +521,28 @@ export function OverviewCardMate({
     );
   }
   return (
-    <MateRow
-      actions={write ?? containerActions}
-      face={faceDrawn}
-      line={line}
-      mark={mark}
-      name={name}
-      onOpen={onOpen}
-      parts={parts}
-      reading={reading}
-      time={
-        reading.lift?.kind === "review"
-          ? null
-          : reviewButton !== null && !marked
-            ? reviewButton
-            : stamp
-      }
-    />
+    <>
+      <MateRow
+        actions={write ?? containerActions}
+        face={faceDrawn}
+        line={line}
+        mark={mark}
+        name={name}
+        onOpen={onOpen}
+        parts={parts}
+        reading={reading}
+        time={
+          reading.lift?.kind === "review"
+            ? null
+            : reviewButton !== null && !marked
+              ? reviewButton
+              : stamp
+        }
+      />
+      {groupId === undefined || quiet || deleting || outsideHq ? null : (
+        <OverviewStandingRows groupId={groupId} rows={standingRows} />
+      )}
+    </>
   );
 }
 

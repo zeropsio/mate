@@ -445,8 +445,6 @@ function change(number: number, title: string, mateProjectId: string): FlowPullR
     kind: "code",
     mateProjectId,
     url: undefined,
-    mergeability: "mergeable",
-    behind: false,
     merged: false,
     mergedAt: undefined,
     headSha: "3f9c1b2",

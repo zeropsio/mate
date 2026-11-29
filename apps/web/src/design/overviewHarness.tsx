@@ -14,9 +14,7 @@
  * imports this module.
  */
 import {
-  REVIEW_LABEL,
-  standingPressLabel,
-  standingWaits,
+  flowStandingLine,
   type FlowPullRequest,
   type GroupFlow,
   type GroupFlowMate,
@@ -25,6 +23,12 @@ import {
   type CanonicalGroup,
 } from "@t3tools/client-runtime/zerops";
 import { mateParts } from "@t3tools/client-runtime/zerops/mateParts";
+import {
+  cutoverChangeLiterals,
+  navigationStandingLiteral,
+  readyDraftReader,
+  standingLiterals,
+} from "@t3tools/client-runtime/zerops/standingLiterals";
 import { MATE_SHAPE_OF_TINT, type MateMarkState, type MateTintId } from "@t3tools/shared/brand";
 import type { ThreadStatusKind } from "@t3tools/shared/threadStatus";
 import {
@@ -47,11 +51,10 @@ import type { MateRowView } from "~/components/zerops/SidebarMateRow.logic";
 import type { ProductionChip } from "~/components/zerops/SidebarProductionChip.logic";
 import { MateAutomatedMark } from "~/components/zerops/MateAutomatedMark";
 import { MateOwnerMark } from "~/components/zerops/MateOwnerMark";
-import { ownerMark } from "~/components/zerops/SidebarMateRow.logic";
+import { mateDraftLine, ownerMark } from "~/components/zerops/SidebarMateRow.logic";
 import { GitPullRequestIcon } from "lucide-react";
 import { CardMateLiftActions } from "~/components/zerops/projects/ProjectCards";
-import { rowStanding } from "~/components/zerops/system/ChangeRow.logic";
-import { changesReadyLine, MateCard } from "~/components/zerops/system/MateCard";
+import { MateCard } from "~/components/zerops/system/MateCard";
 import { PlaceDoors } from "~/components/zerops/place/PlaceDoors";
 import { MateRow, MateRowTime } from "~/components/zerops/system/MateRow";
 import { PageHeader } from "~/components/ui/page-header";
@@ -69,6 +72,8 @@ import {
   projectWaits,
 } from "~/components/zerops/projects/projectCard.logic";
 import { OverviewFilters } from "~/components/zerops/projects/OverviewFilters";
+import { OverviewStandingRows } from "~/components/zerops/projects/OverviewStandingRows";
+import { overviewStandingRows } from "~/components/zerops/projects/projectsPageRows";
 import {
   MATE_CHANGE,
   OWNER_ON_CARD,
@@ -79,14 +84,11 @@ import {
   ZeropsProjectsFlow,
   type ProjectsFlowGroup,
 } from "~/components/zerops/projects/ZeropsProjectsFlow";
-import { ChangeStandingContext } from "~/zerops/useChangeStandingOf";
 import "../index.css";
 import { showHarnessPlaces } from "./placeSitesFixtures";
 import {
   CROWD_MATES,
   crowdTitle,
-  HARNESS_ASK,
-  HARNESS_STANDING,
   HARNESS_VIEWER,
   HarnessLineMine,
   harnessProjectPage,
@@ -110,7 +112,13 @@ import { ASK_TO_ADD_MATES, ASK_TO_CREATE_PROJECTS } from "~/zerops/addMateDoor";
 import { sharedBirthPresentation } from "~/zerops/sharedBirths";
 
 const params = new URLSearchParams(location.search);
-const WORKS_CANNOT_CREATE = params.get("state") === "works-cannot-create";
+const standingState = params.get("state");
+const WORKS_CANNOT_CREATE = standingState === "works-cannot-create";
+const theme = params.get("theme");
+document.documentElement.classList.toggle(
+  "dark",
+  theme === "dark" || (theme === null && window.matchMedia("(prefers-color-scheme: dark)").matches),
+);
 const MENU_WIDTH = 435;
 const NOW = Date.now();
 const ago = (minutes: number) => new Date(NOW - minutes * 60_000).toISOString();
@@ -295,27 +303,17 @@ const change = (number: number, title: string, mateProjectId: string): FlowPullR
   kind: "code",
   mateProjectId,
   url: undefined,
-  mergeability: "mergeable",
-  behind: false,
   merged: false,
   mergedAt: undefined,
   headSha: "abc",
   baseBranch: "main",
   line: `app #${String(number)}`,
   updatedAt: undefined,
+  ...standingLiterals.mergeableAuthor,
 });
 
 const inReview = (number: number, title: string, mateProjectId: string) => ({
   pull: change(number, title, mateProjectId),
-  blocked: null,
-  state: undefined,
-  review: false,
-});
-
-/** A change somebody asked the people who merge for (`HARNESS_ASK`). */
-const asked = (entry: ReturnType<typeof inReview>) => ({
-  ...entry,
-  pull: { ...entry.pull, mergeAsk: HARNESS_ASK },
 });
 
 const JUNO_ASKS = mate("juno", "Juno", "sky", {
@@ -362,7 +360,27 @@ const STUCK_BIRTH: SharedBirth = {
   },
 };
 
-const PROJECTS: ReadonlyArray<Project> = [
+const standingProject = "postcards";
+const standingMate = "mate";
+const overviewStandingStates: Readonly<
+  Record<string, ReadonlyArray<ReturnType<typeof navigationStandingLiteral>> | undefined>
+> = {
+  "O-author": [
+    navigationStandingLiteral(2, "Colours", standingLiterals.ready),
+    navigationStandingLiteral(1, "Layout", standingLiterals.mergeableAuthor),
+  ],
+  "O-colleague": [navigationStandingLiteral(1, "Colours", readyDraftReader)],
+  "O-preview-not-yet": [cutoverChangeLiterals.author],
+  "O-preview-not-yet-colleague": [cutoverChangeLiterals.colleague],
+};
+const standingChanges = standingState === null ? undefined : overviewStandingStates[standingState];
+const standingRows = overviewStandingRows(standingChanges, standingMate, {
+  mateName: "Wren",
+  person: () => undefined,
+  clock: () => "",
+});
+
+const DEFAULT_PROJECTS: ReadonlyArray<Project> = [
   // (a) Setting up: its first Mate on its way, nothing runs.
   project({
     id: "acme",
@@ -433,10 +451,16 @@ const PROJECTS: ReadonlyArray<Project> = [
     ],
     pullRequests: [
       inReview(51, "Gift cards at checkout", "raya-t"),
-      // `?viewer=limited|asked`: Dana L. asked the people who merge here for this one.
-      HARNESS_STANDING === null
-        ? inReview(52, "Tea of the month banner", "vale-t")
-        : asked(inReview(52, "Tea of the month banner", "vale-t")),
+      {
+        pull: {
+          ...change(52, "Tea of the month banner", "vale-t"),
+          ...(HARNESS_VIEWER === "limited"
+            ? { ...standingLiterals.mergeableAuthorHasAsked, asked: { userId: "ada", at: ago(25) } }
+            : HARNESS_VIEWER === "asked"
+              ? { ...standingLiterals.mergeableMergerAsked, asked: { userId: "ada", at: ago(25) } }
+              : standingLiterals.mergeableAuthor),
+        },
+      },
     ],
     production: {
       kind: "ready-to-release",
@@ -629,6 +653,34 @@ const PROJECTS: ReadonlyArray<Project> = [
     : []),
 ];
 
+const PROJECTS =
+  standingChanges === undefined
+    ? DEFAULT_PROJECTS
+    : [
+        project({
+          id: standingProject,
+          name: "Postcards",
+          mates: [mate(standingMate, "Wren", "sky")],
+          production: { kind: "absent" },
+          ...(standingState === "O-colleague"
+            ? {
+                pullRequests: standingChanges.map(
+                  ({ repo, number, title, standing, may, asks }) => ({
+                    pull: {
+                      ...change(number, title, standingMate),
+                      repository: repo,
+                      line: `${repo} #${number}`,
+                      standing,
+                      may,
+                      asks,
+                    },
+                  }),
+                ),
+              }
+            : {}),
+        }),
+      ];
+
 /** A change waiting for the viewer's review, as the flow lists it. */
 function toReview(number: number, title: string, mateProjectId: string) {
   return { ...inReview(number, title, mateProjectId), review: true };
@@ -638,7 +690,7 @@ function toReview(number: number, title: string, mateProjectId: string) {
 function conflicting(number: number, title: string, mateProjectId: string) {
   const pull: FlowPullRequest = {
     ...change(number, title, mateProjectId),
-    mergeability: "conflicting",
+    ...standingLiterals.conflictAuthor,
   };
   return { ...inReview(number, title, mateProjectId), pull };
 }
@@ -1227,7 +1279,9 @@ for (const { entry } of PROJECTS) {
     production.kind === "outside" ? production.address : null,
   );
 }
-const mineOf = (entry: Mate) => entry.owner === NOVA;
+const overviewViewer =
+  standingState === "O-colleague" || standingState === "O-preview-not-yet-colleague" ? INES : NOVA;
+const mineOf = (entry: Mate) => entry.owner === overviewViewer;
 
 /**
  * What waits on the viewer in a project, as the menu's Waiting on you list holds it: each of their
@@ -1300,7 +1354,7 @@ const ALL_WAITS: ReadonlyArray<WaitingItem> = [
 ];
 
 /** `?page=tea` (or another project's id) opens on that project's own page instead. */
-const FIRST_PAGE = params.get("page");
+const FIRST_PAGE = params.get("page") ?? (standingState === "O-colleague" ? standingProject : null);
 // `&picture=full`: the page arrives with the line of its changes in full, as this device left it.
 if (FIRST_PAGE !== null && params.get("picture") === "full")
   useUiStateStore.setState({ projectLineFullById: { [FIRST_PAGE]: true } });
@@ -1390,7 +1444,11 @@ function HarnessPage() {
   return (
     <div
       className="flex h-dvh bg-background text-foreground"
-      data-kit-state={WORKS_CANNOT_CREATE ? "overview/works-cannot-create" : undefined}
+      data-kit-state={
+        WORKS_CANNOT_CREATE || standingChanges !== undefined
+          ? `overview/${standingState}`
+          : undefined
+      }
     >
       <aside
         className="shrink-0 border-e border-border bg-sidebar max-md:hidden"
@@ -1516,35 +1574,38 @@ function HarnessPage() {
                   />
                 )}
                 renderMate={(entry, options) => {
-                  // Whose press its change waits for, as `OverviewCardMate` reads it.
-                  const stands =
-                    options.review === undefined || HARNESS_STANDING === null
+                  const row =
+                    options.review === undefined
                       ? undefined
-                      : HARNESS_STANDING(PAGE ?? "tea", options.review);
-                  const press =
-                    options.review === undefined ? undefined : rowStanding(options.review, stands);
+                      : flowStandingLine(options.review, {
+                          mateName: entry.name,
+                          userId: HARNESS_VIEWER === "asked" ? "ada" : "dana",
+                          person: (id) =>
+                            id === "ada" ? "Ada K." : id === "dana" ? "Dana L." : undefined,
+                          clock: (at) => at,
+                        });
                   const read = cardMateReading({
                     view: entry.view,
                     status: entry.status,
                     mine: mineOf(entry),
                     review: options.review,
-                    standing: stands,
+                    standing: row,
                   });
                   // On a card its wait stands in Waiting on you: the row is never lifted.
                   const reading = options.quiet === true ? { ...read, lift: undefined } : read;
                   // A change waiting for review that is not lifted carries its own Review, at the
                   // change's end, as the app's row has it (`OverviewCardMate`).
                   const review =
-                    options.review === undefined ||
+                    row?.button === undefined ||
                     options.quiet === true ||
                     reading.lift !== undefined ? null : (
                       <Button
                         data-zerops-surface="card-mate-review"
                         onClick={() => acted.push(`review:${entry.id}`)}
                         size="xs"
-                        variant={standingWaits(press) ? "ghost" : "secondary"}
+                        variant={row.tone === "asks" ? "secondary" : "ghost"}
                       >
-                        {standingPressLabel(press, REVIEW_LABEL)}
+                        {row.button}
                       </Button>
                     );
                   const lifted =
@@ -1591,6 +1652,8 @@ function HarnessPage() {
                   if (card) {
                     const waits = review !== null;
                     const own = waits && !mineOf(entry);
+                    const draftStanding =
+                      entry.id === standingMate ? mateDraftLine(standingRows) : undefined;
                     const said = own
                       ? cardMateReading({
                           view: entry.view,
@@ -1603,17 +1666,15 @@ function HarnessPage() {
                       <MateCard
                         actions={reading.lift?.kind === "review" ? null : lifted}
                         changes={
-                          own
-                            ? {
-                                count: 1,
-                                mine: !standingWaits(press),
-                                ...(press === undefined
-                                  ? {}
-                                  : {
-                                      says: press === "to-ask" ? changesReadyLine(1) : stands?.word,
-                                    }),
-                              }
-                            : undefined
+                          draftStanding !== undefined && row?.tone !== "asks"
+                            ? { count: 1, mine: false, says: draftStanding }
+                            : own
+                              ? {
+                                  count: 1,
+                                  mine: row?.tone === "asks",
+                                  ...(row?.words === undefined ? {} : { says: row.words }),
+                                }
+                              : undefined
                         }
                         doors={
                           <PlaceDoors
@@ -1655,26 +1716,34 @@ function HarnessPage() {
                     );
                   }
                   return (
-                    <MateRow
-                      actions={lifted}
-                      face={face}
-                      key={entry.id}
-                      line={
-                        review === null ? undefined : (
-                          <span className={MATE_CHANGE} data-zerops-surface="card-mate-change">
-                            <GitPullRequestIcon aria-hidden="true" className="size-3.5 flex-none" />
-                            <span className="min-w-0 flex-1 truncate">{reading.text}</span>
-                            {review}
-                          </span>
-                        )
-                      }
-                      mark={mark}
-                      name={entry.name}
-                      onOpen={() => acted.push(`open:${entry.id}`)}
-                      parts={options.parts}
-                      reading={reading}
-                      time={time}
-                    />
+                    <>
+                      <MateRow
+                        actions={lifted}
+                        face={face}
+                        key={entry.id}
+                        line={
+                          review === null ? undefined : (
+                            <span className={MATE_CHANGE} data-zerops-surface="card-mate-change">
+                              <GitPullRequestIcon
+                                aria-hidden="true"
+                                className="size-3.5 flex-none"
+                              />
+                              <span className="min-w-0 flex-1 truncate">{reading.text}</span>
+                              {review}
+                            </span>
+                          )
+                        }
+                        mark={mark}
+                        name={entry.name}
+                        onOpen={() => acted.push(`open:${entry.id}`)}
+                        parts={options.parts}
+                        reading={reading}
+                        time={time}
+                      />
+                      {entry.id === standingMate ? (
+                        <OverviewStandingRows groupId={standingProject} rows={standingRows} />
+                      ) : null}
+                    </>
                   );
                 }}
                 renderComingBirth={(projectId) =>
@@ -1759,8 +1828,6 @@ const router = createRouter({
 Object.assign(window, { __overviewRouter: router });
 createRoot(document.getElementById("design")!).render(
   <StrictMode>
-    <ChangeStandingContext value={HARNESS_STANDING}>
-      <RouterProvider router={router} />
-    </ChangeStandingContext>
+    <RouterProvider router={router} />
   </StrictMode>,
 );

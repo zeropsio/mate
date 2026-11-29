@@ -1,3 +1,4 @@
+import { useOpenReview } from "~/zerops/review";
 import { ownChiefCandidateAtom } from "~/zerops/useZeropsCandidates";
 import { useAnswerPutTask } from "../zerops/useBoardTasks";
 import {
@@ -301,8 +302,7 @@ export default function Sidebar() {
       if (flow === undefined) return undefined;
       return {
         pullRequests: flow.pullRequests,
-        // Until HQ tells them, the tree draws the change rows it remembers.
-        changesKnown: flow.changesKnown,
+        changeStandings: flow.changeStandings,
         // The pull requests that have landed on `main`: without it `groupFlow`
         // never sees a group's own merged code, so it read `main` as empty.
         merged: flow.merged,
@@ -359,20 +359,7 @@ export default function Sidebar() {
     },
     [router],
   );
-  /** A change's own page: what it carries, and the verb that moves it. */
-  const openChange = useCallback(
-    (groupId: string, pull: { readonly repository: string; readonly number: number }) => {
-      void router.navigate({
-        to: "/change/$groupId/$repository/$number",
-        params: {
-          groupId,
-          repository: pull.repository,
-          number: String(pull.number),
-        },
-      });
-    },
-    [router],
-  );
+  const openReview = useOpenReview();
   const zeropsSidebarFlowWithPages = useCallback(
     (groupId: string): SidebarProjectFlow | undefined => {
       const base = zeropsSidebarFlow(groupId);
@@ -383,12 +370,12 @@ export default function Sidebar() {
             onOpenStop: (row) => {
               openStop(groupId, row);
             },
-            onOpenChange: (pull) => {
-              openChange(groupId, pull);
+            onOpenChange: (change) => {
+              openReview({ kind: "change", groupId, ...change });
             },
           };
     },
-    [zeropsSidebarFlow, openStop, openChange],
+    [zeropsSidebarFlow, openStop, openReview],
   );
   const keybindings = useAtomValue(primaryServerKeybindingsAtom);
   const confirmThreadArchive = useClientSettings((s) => s.confirmThreadArchive);

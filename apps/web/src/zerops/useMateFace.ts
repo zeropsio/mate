@@ -3,20 +3,22 @@
  * same records the row reads (its activity, its link to HQ, whose it is, its change's review, its
  * life), so the two wear the same face at the same moment (`mateFace`).
  */
-import { mateDeletionOfProject, mateGoing } from "@t3tools/client-runtime/data";
-import { readZeropsMembership } from "@t3tools/client-runtime/zerops";
+import {
+  mateDeletionOfProject,
+  mateGoing,
+  shownHqAppChangesAtom,
+} from "@t3tools/client-runtime/data";
+import { changeWaitsOnViewer, readZeropsMembership } from "@t3tools/client-runtime/zerops";
 import type { EnvironmentId } from "@t3tools/contracts";
 import { useAtomValue } from "@effect/atom-react";
 import { Atom } from "effect/reactivity";
 import { useMemo } from "react";
 
-import { mateReviewWaits, type ZeropsAgentActivity } from "./agentActivity";
+import type { ZeropsAgentActivity } from "./agentActivity";
 import { mateActivityAtom } from "./mateActivityAtoms";
 import type { MateFaceFacts } from "./mateFace.logic";
 import { mateIdentityPose, type ZeropsMateIdentity } from "./mateIdentities";
-import { useAppsChanges } from "./projectFlows";
 import { useInventoryRead } from "./inventoryContext";
-import { useChangeStandingOf } from "./useChangeStandingOf";
 import { useMateFaceWatch } from "./useMateMoments";
 import { useMateLinkedInHq } from "./useMenuMateReadings";
 import { useNowMs } from "./useNowMs";
@@ -38,10 +40,19 @@ export function useMateFaceFacts(
   const mine = useHqProjectPerson(projectId ?? "")?.waitsOnViewer === true;
   const project = useInventoryRead()?.projects.find((entry) => entry.id === projectId);
   const groupId = readZeropsMembership(project).groupId;
-  const { changes } = useAppsChanges(
-    useMemo(() => (groupId === undefined ? [] : [groupId]), [groupId]),
+  const reviewWaitsAtom = useMemo(
+    () =>
+      Atom.make(
+        (get) =>
+          groupId !== undefined &&
+          projectId !== undefined &&
+          (get(shownHqAppChangesAtom)[groupId] ?? []).some(
+            (change) => change.mateProjectId === projectId && changeWaitsOnViewer(change),
+          ),
+      ),
+    [groupId, projectId],
   );
-  const standingOf = useChangeStandingOf({ appId: groupId });
+  const reviewWaits = useAtomValue(reviewWaitsAtom);
   const deleting = project !== undefined && mateGoing(mateDeletionOfProject(project));
   const nowMs = useNowMs();
   const connected = mate?.connected ?? false;
@@ -55,14 +66,7 @@ export function useMateFaceFacts(
     // Up as its row reads it (`mateAwake`): its container runs, or HQ holds its link open.
     connected: connected || mate?.running === true || linked,
     activity,
-    reviewWaits:
-      projectId !== undefined &&
-      mateReviewWaits(
-        groupId === undefined ? undefined : changes.get(groupId),
-        projectId,
-        // A change its person already asked the people who merge for waits on them.
-        (pull) => standingOf(groupId, pull),
-      ),
+    reviewWaits,
     mine,
     pose: {
       ...(mate === null ? {} : mateIdentityPose(mate, nowMs)),
