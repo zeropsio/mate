@@ -6,5 +6,11 @@ import { defineFlow } from "./mount";
 export default defineFlow(states, {
   view: ConversationTranscript,
   frame: "page",
-  states: { watcher: watchedConversation },
+  states: {
+    watcher: {
+      kind: "route",
+      props: watchedConversation,
+      route: { path: "/conversation", entry: "/conversation" },
+    },
+  },
 });

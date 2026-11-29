@@ -3,7 +3,7 @@ import { expect, it } from "vite-plus/test";
 import { mateConversationOffers } from "./mateAccess.ts";
 
 // witness: packages/client-runtime/src/zerops/mateAccess.ts | return WATCHING_CONVERSATION; → return OPERATING_CONVERSATION;
-it("ZV+1: Mate entry offers operators reading live work and writing, watchers reading and live work, and no offers when entry is refused or unknown", () => {
+it("ZV358: Mate entry offers operators reading live work and writing, watchers reading and live work, and no offers when entry is refused or unknown", () => {
   const cases = [
     ["operates", { read: true, live: true, write: true }],
     ["watches", { read: true, live: true, write: false }],

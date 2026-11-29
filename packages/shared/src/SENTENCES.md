@@ -1,4 +1,4 @@
-next: SH28
+next: SH29
 
 - SH1 — A link frame from a newer HQ or Mate is read by the keys this build knows, a frame of an unknown type is passed by, and a known type whose body does not decode is refused
 - SH2 — Projects may be created by Zerops' own flag on the account or by an owner's or admin's role, and by no other role
@@ -26,4 +26,4 @@ next: SH28
 - SH25 — Change standing keeps HQ's notes for an acceptance that will merge and a merge made by rule; breaks: the strip cannot say which work moves automatically
 - SH26 — Change navigation keeps HQ's declared base, holdings, carrier and omissions; breaks: the Preview and the review describe different work
 - SH27 — The application change list and Preview places keep HQ's work builds, already-built Accepts and ready notes; breaks: reporting a work build blanks the change list
-- SH+1 — HQ person facts decode a watcher's entry without replacing it with the old role refusal
+- SH28 — HQ person facts decode a watcher's entry without replacing it with the old role refusal

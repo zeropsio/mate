@@ -101,7 +101,7 @@ const ticketClaims = {
 
 // witness: apps/server/src/auth/RpcAuthorization.ts | return canWatch ? effect : Effect.fail(rpcWatcherError(requiredScope)); → return effect;
 it.effect(
-  "AU+1: A role-free watcher ticket opens the live conversation and the RPC gate gives every acting call and terminal read a typed refusal before its handler",
+  "AU19: A role-free watcher ticket opens the live conversation and the RPC gate gives every acting call and terminal read a typed refusal before its handler",
   () =>
     Effect.gen(function* () {
       const connections = yield* registry;
@@ -172,7 +172,7 @@ it.effect(
 
 // witness: apps/server/src/zerops/ZeropsConnections.ts | connection.admission = consumed.admission; → connection.admission = connection.admission;
 it.effect(
-  "AU+2: An explicit extension replaces admission and ends a terminal stream when operation ends, while a ticket without standing keeps the current admission",
+  "AU20: An explicit extension replaces admission and ends a terminal stream when operation ends, while a ticket without standing keeps the current admission",
   () =>
     Effect.gen(function* () {
       const connections = yield* registry;

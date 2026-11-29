@@ -59,7 +59,7 @@ const draftsOf = (store: ReturnType<typeof makeAccountStore>) => {
 
 // witness: packages/client-runtime/src/data/adapters/hq.ts | yield* Effect.logWarning("HQ sent an unreadable Mate entry", { projectId: id }); → return;
 it.effect(
-  "AD+1: One unreadable Mate entry leaves other placements readable, including a watcher, and leaves the affected project's other facts readable",
+  "AD100: One unreadable Mate entry leaves other placements readable, including a watcher, and leaves the affected project's other facts readable",
   () =>
     Effect.gen(function* () {
       const frame = recorded("scope-reset", "mate-hq/navigation.scope-reset");

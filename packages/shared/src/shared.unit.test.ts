@@ -997,7 +997,7 @@ it("SH27: The application change list and Preview places keep HQ's work builds, 
 });
 
 // witness: packages/shared/src/hqStream.ts | Schema.Literals(["operates", "watches", "read_only", "none"]) → Schema.Literals(["operates", "read_only", "none"])
-it("SH+1: HQ person facts decode a watcher's entry without replacing it with the old role refusal", () => {
+it("SH28: HQ person facts decode a watcher's entry without replacing it with the old role refusal", () => {
   const fact = {
     entry: "watches",
     mine: false,
