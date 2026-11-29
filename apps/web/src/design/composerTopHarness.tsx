@@ -6,12 +6,17 @@
  */
 import {
   mateStandingStrip,
+  mateStartingFrom,
+  mateStartQuestion,
   mateWorkRows,
   mateWorkStandingRows,
   type MateStandingStrip,
 } from "@t3tools/client-runtime/zerops";
 import {
+  composerLeaseStarts,
   composerStandingStates,
+  composerStartBase,
+  composerStartQuestion,
   standingFixture,
 } from "@t3tools/client-runtime/zerops/__fixtures__/mateStanding";
 import {
@@ -43,7 +48,7 @@ import {
   vaultAskState,
   vaultAskView,
 } from "~/components/zerops/vault/vaultRequest.logic";
-import { ZeropsNextStepStrip } from "~/components/zerops/ZeropsNextStepBanner";
+import { ZeropsNextStepStrip, ZeropsStartStrip } from "~/components/zerops/ZeropsNextStepBanner";
 import { ZeropsReadOnlyConversationFooter } from "~/components/zerops/ZeropsReadOnlyConversationFooter";
 import { TooltipProvider } from "~/components/ui/tooltip";
 import "../index.css";
@@ -222,6 +227,40 @@ function Composer({
 }
 
 function Harness() {
+  const startLease = Object.entries(composerLeaseStarts).find(([key]) => key === ONLY_STATE)?.[1];
+  const start =
+    ONLY_STATE === "S-question"
+      ? mateStartQuestion(composerStartQuestion.pendingAsk, true)
+      : mateStartingFrom(
+          startLease,
+          false,
+          () => composerStartBase,
+          (iso) => iso.slice(11, 16),
+        );
+  if (start !== undefined) {
+    return (
+      <TooltipProvider>
+        <div
+          className="flex min-h-screen flex-col items-center bg-background p-10 text-foreground"
+          data-kit-state={`composer-top/${ONLY_STATE}`}
+        >
+          <Composer
+            name={start.kind === "question" ? "Start question" : "Starting point"}
+            state={ONLY_STATE ?? ""}
+            top={
+              <ZeropsStartStrip
+                choice={composerStartQuestion.choice}
+                mateName={composerStartQuestion.mate}
+                onAnswer={() => undefined}
+                step={start}
+                tint="sky"
+              />
+            }
+          />
+        </div>
+      </TooltipProvider>
+    );
+  }
   const twoBranches = ONLY_STATE === "S-two-branches";
   const scenario: Parameters<typeof standingFixture>[0] | undefined = twoBranches
     ? { label: "Two branches", changes: mateWorkLiterals.twoBranchChanges }

@@ -6,6 +6,8 @@ import {
   mateStandingStrip,
   type MateStandingLine,
   type MateStandingStrip,
+  type MateStartQuestion,
+  type MateStartingFrom,
 } from "@t3tools/client-runtime/zerops";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
@@ -160,6 +162,47 @@ function NotNowButton({
     >
       Not now
     </Button>
+  );
+}
+
+export function ZeropsStartStrip({
+  step,
+  mateName,
+  choice,
+  tint,
+  shape,
+  onAnswer,
+}: {
+  readonly step: MateStartQuestion | MateStartingFrom;
+  readonly mateName: string;
+  readonly choice?: string | undefined;
+  readonly tint: MateTintId;
+  readonly shape?: MateShapeId | undefined;
+  readonly onAnswer?: (() => void) | undefined;
+}) {
+  const question = step.kind === "question";
+  const title = question ? `${mateName} asks where to start` : step.title;
+  return (
+    <section
+      aria-label={title}
+      className="grid grid-cols-[28px_minmax(0,1fr)_auto] items-center gap-x-3 border-rule border-b pt-3 pe-2.5 pb-2.5 ps-4"
+      data-composer-top={question ? "start-question" : "starting-from"}
+    >
+      <MateFace shape={shape} size={24} state={question ? "needs" : "idle"} tint={tint} />
+      <div className="min-w-0 text-line leading-4.5">
+        <p className={question ? "font-medium text-foreground" : "text-muted-foreground"}>
+          {title}
+        </p>
+        {question && choice !== undefined ? (
+          <p className="text-muted-foreground">&quot;{choice}&quot; is accepted but not merged.</p>
+        ) : null}
+      </div>
+      {question && step.button !== undefined && onAnswer !== undefined ? (
+        <Button onClick={onAnswer} size="xs" variant="secondary">
+          {step.button}
+        </Button>
+      ) : null}
+    </section>
   );
 }
 

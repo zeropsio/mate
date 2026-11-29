@@ -49,6 +49,8 @@ import {
   parseCrewAsk,
 } from "~/components/ask/crewAsk.logic";
 import { ScheduleAskCardView, type SchedulePress } from "~/components/ask/ScheduleAsk";
+import { StartAsk } from "~/components/ask/StartAsk";
+import { startAskRows } from "~/components/ask/startAsk.logic";
 import { parseScheduleAsk, scheduleAskRequest } from "~/components/ask/scheduleAsk.logic";
 import { SourceDialog } from "~/components/zerops/projectAutomation/ProjectAutomation";
 import { AppSchedulesView } from "~/components/zerops/projectAutomation/sourceForms";
@@ -81,6 +83,7 @@ import {
 import type { GitMirrorApps } from "~/zerops/useGitMirrorApps";
 import "../index.css";
 import { harnessFramed } from "./harnessPage";
+import { startAskFixtures } from "./startAsk.fixtures";
 
 const params = new URLSearchParams(location.search);
 const MENU = Number(params.get("menu") ?? 435);
@@ -1499,6 +1502,28 @@ function Harness() {
   const [density, setDensity] = useState<AskDensity>(
     params.get("density") === "compact" ? "compact" : "full",
   );
+  const state = params.get("state");
+  const start = Object.entries(startAskFixtures).find(([key]) => key === state)?.[1];
+  if (start !== undefined) {
+    return (
+      <div className="flex h-screen bg-background text-foreground" data-kit-state={`asks/${state}`}>
+        <div className="shrink-0 border-e border-border bg-sidebar" style={{ width: MENU }} />
+        <div className="min-w-0 flex-1 px-5 py-8">
+          <div className="mx-auto w-full max-w-3xl">
+            <StartAsk
+              askId={start.ask.id}
+              author={(id) => (id === "dana" ? "Dana" : "Ada")}
+              choices={startAskRows(start.ask, start.changes)}
+              clock={(iso) => iso.slice(11, 16)}
+              mateName="Wren"
+              onAnswer={() => undefined}
+              standing={{ kind: "open" }}
+            />
+          </div>
+        </div>
+      </div>
+    );
+  }
   return (
     <div className="flex h-screen bg-background text-foreground">
       <div className="shrink-0 border-e border-border bg-sidebar" style={{ width: MENU }} />
