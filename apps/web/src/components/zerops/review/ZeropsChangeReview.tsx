@@ -5,6 +5,7 @@ import {
   changeRemarks,
   historyAge,
   changeReviewActions,
+  previewNotYetWords,
   reviewChangeVersion,
   type ChangeRemark,
   type ReviewAction,
@@ -956,7 +957,7 @@ function actionWords(
 interface StandingWords {
   readonly title: string;
   readonly body: string;
-  readonly tone?: "attention" | "failed" | "busy" | "done";
+  readonly tone?: "asks" | "attention" | "failed" | "busy" | "done" | "quiet";
 }
 
 type BuildPhase = PreviewBuildPart["steps"][number]["phase"];
@@ -1201,6 +1202,10 @@ function standingWords(
           `${mateName} needs to merge main into it. That creates a new version to accept.`,
         tone: "attention",
       };
+    case "preview-not-yet": {
+      const { title, detail } = previewNotYetWords(mateName);
+      return { title, body: detail, tone: look.row?.tone === "asks" ? "asks" : "quiet" };
+    }
     case "rebuild-failed":
       return {
         title: "Did not pass on the current main",

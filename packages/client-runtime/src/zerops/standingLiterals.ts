@@ -29,6 +29,18 @@ const reviewAndDrop = ["review", "drop"] as const;
 const reviewMergeAndDrop = ["review", "merge", "drop"] as const;
 const mergeable = { kind: "mergeable" } as const;
 
+export const cutoverPreviewBuild = {
+  id: "preview-1",
+  repo: "web",
+  number: 1,
+  head: "a".repeat(40),
+  origin: "rebuild",
+  version: 1,
+  state: "unavailable",
+  reason: "not on the Preview before go-live",
+  at: "2026-01-15T08:15:00.000Z",
+} as const satisfies NonNullable<HqNavigationChange["previewBuild"]>;
+
 /** HQ answers shared by the table's cases and the change surfaces' fixtures. */
 export const standingLiterals = {
   working: draft({ kind: "working" }, ["drop"], false),
@@ -181,6 +193,22 @@ export function navigationStandingLiteral(
     ...answer,
   };
 }
+
+const cutoverChange = {
+  ...navigationStandingLiteral(1, "Colours", standingLiterals.rebuildFailedAcceptAgain),
+  acceptedVersion: {
+    number: 1,
+    title: "Colours",
+    head: cutoverPreviewBuild.head,
+    acceptedAt: cutoverPreviewBuild.at,
+  },
+  previewBuild: cutoverPreviewBuild,
+};
+
+export const cutoverChangeLiterals = {
+  author: cutoverChange,
+  colleague: { ...cutoverChange, ...standingLiterals.rebuildFailedReader },
+};
 
 /** Change answers only, as they would arrive on the chat's navigation scope. */
 export const navigationStandingLiterals = Object.entries(standingLiterals).flatMap(

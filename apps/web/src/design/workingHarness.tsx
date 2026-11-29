@@ -1145,6 +1145,16 @@ const REPORT_WITH_ACTIVITY: OutcomeModel = {
 };
 
 function Harness() {
+  const state = new URLSearchParams(location.search).get("state");
+  if (state !== null) {
+    return (
+      <div className="min-h-screen bg-background px-6 py-8">
+        <div className="mx-auto grid w-full max-w-3xl gap-16">
+          <ResultStates state={state} />
+        </div>
+      </div>
+    );
+  }
   return (
     <div className="min-h-screen bg-background px-6 py-8">
       <div className="mx-auto grid w-full max-w-3xl gap-16">

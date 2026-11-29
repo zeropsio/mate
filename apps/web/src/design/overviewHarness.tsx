@@ -24,6 +24,7 @@ import {
 } from "@t3tools/client-runtime/zerops";
 import { mateParts } from "@t3tools/client-runtime/zerops/mateParts";
 import {
+  cutoverChangeLiterals,
   navigationStandingLiteral,
   standingLiterals,
 } from "@t3tools/client-runtime/zerops/standingLiterals";
@@ -352,15 +353,18 @@ const STUCK_BIRTH: SharedBirth = {
 
 const standingProject = "postcards";
 const standingMate = "mate";
-const standingChanges =
-  standingState === "O-author"
-    ? [
-        navigationStandingLiteral(2, "Colours", standingLiterals.ready),
-        navigationStandingLiteral(1, "Layout", standingLiterals.mergeableAuthor),
-      ]
-    : standingState === "O-colleague"
-      ? [navigationStandingLiteral(1, "Layout", standingLiterals.mergeableReader)]
-      : undefined;
+const overviewStandingStates: Readonly<
+  Record<string, ReadonlyArray<ReturnType<typeof navigationStandingLiteral>> | undefined>
+> = {
+  "O-author": [
+    navigationStandingLiteral(2, "Colours", standingLiterals.ready),
+    navigationStandingLiteral(1, "Layout", standingLiterals.mergeableAuthor),
+  ],
+  "O-colleague": [navigationStandingLiteral(1, "Layout", standingLiterals.mergeableReader)],
+  "O-preview-not-yet": [cutoverChangeLiterals.author],
+  "O-preview-not-yet-colleague": [cutoverChangeLiterals.colleague],
+};
+const standingChanges = standingState === null ? undefined : overviewStandingStates[standingState];
 const standingRows = overviewStandingRows(standingChanges, standingMate, {
   mateName: "Wren",
   person: () => undefined,
@@ -1250,7 +1254,8 @@ for (const { entry } of PROJECTS) {
     production.kind === "outside" ? production.address : null,
   );
 }
-const overviewViewer = standingState === "O-colleague" ? INES : NOVA;
+const overviewViewer =
+  standingState === "O-colleague" || standingState === "O-preview-not-yet-colleague" ? INES : NOVA;
 const mineOf = (entry: Mate) => entry.owner === overviewViewer;
 
 /**

@@ -66,6 +66,7 @@ const PICTURES = "pictures";
 /** A row's dot in the status tone its state means: running, waiting on the person, broken, at rest. */
 const DOT_TONE: Record<ResultRow["tone"], { readonly tone: BadgeTone; readonly label: string }> = {
   ok: { tone: "success", label: "Running" },
+  asks: { tone: "info", label: "Waits on you" },
   attention: { tone: "warning", label: "Waits on you" },
   failed: { tone: "danger", label: "Broken" },
   muted: { tone: "neutral", label: "At rest" },
@@ -77,7 +78,7 @@ function RowMark({ row }: { readonly row: ResultRow }) {
       aria-hidden="true"
       // The mark in the card's 28 px column: a broken row's glyph is red, a thing's stays muted;
       // its dot is a Badge in its tone.
-      className="flex h-full items-center justify-center text-muted-foreground in-data-tall:h-5 data-[tone=failed]:text-status-failed"
+      className="flex h-full items-center justify-center text-muted-foreground in-data-tall:h-5 data-[tone=asks]:text-primary data-[tone=failed]:text-status-failed"
       data-result-mark={row.mark}
       data-tone={row.tone}
     >

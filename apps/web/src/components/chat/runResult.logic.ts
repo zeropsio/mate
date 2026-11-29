@@ -125,8 +125,8 @@ const GROUP_ORDER: Readonly<Record<ResultGroup, number>> = { broken: 0, waiting:
 /** What stands in the mark column: a state's dot, or a glyph for what the thing is. */
 export type ResultMark = "dot" | "alert" | "change" | "task";
 
-/** The mark's colour: green runs, amber waits on the person, red is still broken. */
-export type ResultTone = "ok" | "attention" | "failed" | "muted";
+/** The mark's colour: green runs, blue asks, amber needs attention, red is broken. */
+export type ResultTone = "ok" | "asks" | "attention" | "failed" | "muted";
 
 export type ResultSub =
   | { readonly kind: "text"; readonly text: string }
@@ -509,11 +509,11 @@ export function chatStandingRow(
     key: `change:${changeKey(line)}`,
     group: line.tone === "asks" ? "waiting" : "running",
     mark: "change",
-    tone: "muted",
+    tone: phraseKey === "preview-not-yet" && line.tone === "asks" ? "asks" : "muted",
     title: `#${number} ${title}`,
     words: words ?? null,
     version: null,
-    sub: null,
+    sub: textSub(line.detail ?? null),
     url: null,
     action:
       button === undefined

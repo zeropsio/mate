@@ -1,5 +1,6 @@
 import type {
   HqAcceptedChangeStanding,
+  HqChange,
   HqChangePress,
   HqChangeStanding,
   HqDraftStanding,
@@ -8,10 +9,13 @@ import type {
 
 type AskStanding = { readonly kind: "question" | "running" };
 
+type PreviewBuildEvidence = Pick<NonNullable<HqChange["previewBuild"]>, "state" | "reason">;
+
 type StandingAnswer = {
   readonly standing?: HqChangeStanding | AskStanding | undefined;
   readonly may?: ReadonlyArray<HqChangePress> | undefined;
   readonly asks?: boolean | undefined;
+  readonly previewBuild?: PreviewBuildEvidence | undefined;
 };
 
 type ItemStanding = HqDraftStanding | HqAcceptedChangeStanding | AskStanding;
@@ -61,7 +65,7 @@ const previewPhrases = {
   unknown: "unknown",
 } as const satisfies Record<HqPreview["kind"], string>;
 
-function itemPhrase(standing: ItemStanding) {
+function itemPhrase(standing: ItemStanding, build: PreviewBuildEvidence | undefined) {
   switch (standing.kind) {
     case "accepting":
       return standing.reason === "waiting"
@@ -86,11 +90,15 @@ function itemPhrase(standing: ItemStanding) {
     case "mergeable":
       // HQ's ordered notes can apply together alongside this phrase.
       return "mergeable";
+    case "rebuild-failed":
+      // On the change side HQ supplies the latest build of the latest Accepted version.
+      return build?.state === "unavailable" && build.reason === "not on the Preview before go-live"
+        ? "preview-not-yet"
+        : "rebuild-failed";
     case "working":
     case "failed":
     case "rule-stopped":
     case "conflict":
-    case "rebuild-failed":
     case "base-dropped":
     case "base-first":
     case "not-merged":
@@ -129,12 +137,12 @@ export function standingRow(
     };
   }
 
-  const { standing, may, asks } = value;
+  const { standing, may, asks, previewBuild } = value;
   if (standing === undefined || may === undefined || asks === undefined) return undefined;
   const item = "draft" in standing ? (standing.draft ?? standing.change) : standing;
   const kind = item?.kind;
   const tone = kind === undefined || withoutTone.has(kind) ? "none" : asks ? "asks" : "quiet";
 
   // The HQ decoder clears may when either standing is unknown.
-  return { phraseKey: item === null ? null : itemPhrase(item), tone, presses: may };
+  return { phraseKey: item === null ? null : itemPhrase(item, previewBuild), tone, presses: may };
 }

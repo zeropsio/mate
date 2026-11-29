@@ -27,6 +27,7 @@ interface StandingWords {
   readonly title: string;
   readonly detail: StandingDetail;
   readonly summary?: string;
+  readonly listDetail?: string;
   readonly button?: StripButton | null;
   readonly namedAsk?: true;
 }
@@ -82,6 +83,7 @@ export interface ChangeStandingLine extends StandingRow {
   readonly number: number;
   readonly title: string;
   readonly words?: string | undefined;
+  readonly detail?: string | undefined;
   readonly button?: RowButton | undefined;
 }
 
@@ -90,6 +92,14 @@ const unnamedReader: StandingReader = {
   person: () => undefined,
   clock: (iso) => iso,
 };
+
+/** The standing of an imported change whose accepted version has never been on the Preview. */
+export function previewNotYetWords(mateName: string) {
+  return {
+    title: "Not on the Preview yet",
+    detail: `${mateName} built it before the Preview existed. Accept puts it there.`,
+  };
+}
 
 /** The same row when a surface reads a change through the application flow. */
 export function flowStandingLine(
@@ -158,6 +168,7 @@ export function changeStandingLine(
         : row.phraseKey === "working"
           ? "Draft"
           : (words?.summary ?? (words?.title === change.title ? undefined : words?.title)),
+    detail: words?.listDetail,
     button: row.presses.length === 0 ? undefined : standingButton(row, words),
   };
 }
@@ -530,6 +541,10 @@ function standingWords(
         summary: "conflicts with main",
         button: asks ? `Ask ${mateName} to merge main into it` : "View",
       };
+    }
+    case "preview-not-yet": {
+      const words = previewNotYetWords(mateName);
+      return { ...words, summary: words.title, listDetail: words.detail };
     }
     case "rebuild-failed":
       return {

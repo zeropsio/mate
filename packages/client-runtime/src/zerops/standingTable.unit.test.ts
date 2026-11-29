@@ -5,7 +5,8 @@ import type {
   HqPreview,
 } from "@t3tools/shared/hqChanges";
 import { expect, expectTypeOf, it } from "vite-plus/test";
-import { standingLiterals } from "./standingLiterals.ts";
+import { changeLineTone } from "./mateNextStep.ts";
+import { cutoverPreviewBuild, standingLiterals } from "./standingLiterals.ts";
 import { standingRow } from "./standingTable.ts";
 
 type LiteralName = keyof typeof standingLiterals;
@@ -142,5 +143,34 @@ it("ZV+4: A visible standing counts in Waiting on you only when HQ says it waits
     expect(standingRow(answer)?.tone, name).toBe(
       "asks" in answer && answer.asks ? "asks" : "quiet",
     );
+  }
+});
+
+// witness: packages/client-runtime/src/zerops/standingTable.ts | build.reason === "not on the Preview before go-live" → build.reason !== "not on the Preview before go-live"
+it("ZV+13: A change brought over before the Preview is waiting for its author and quiet for other readers, while a failed build stays stuck; breaks: a change that never ran tells every reader that its build failed", () => {
+  const L = standingLiterals;
+  const cases = [
+    [L.rebuildFailedAcceptAgain, cutoverPreviewBuild, "preview-not-yet", "asks", "off"],
+    [L.rebuildFailedMerger, cutoverPreviewBuild, "preview-not-yet", "quiet", "off"],
+    [L.rebuildFailedReader, cutoverPreviewBuild, "preview-not-yet", "quiet", "off"],
+    [
+      L.rebuildFailedAuthor,
+      { ...cutoverPreviewBuild, state: "failed" },
+      "rebuild-failed",
+      "asks",
+      "attention",
+    ],
+    [
+      L.rebuildFailedReader,
+      { ...cutoverPreviewBuild, reason: "a stage did not answer" },
+      "rebuild-failed",
+      "quiet",
+      "attention",
+    ],
+  ] as const;
+  for (const [answer, previewBuild, phraseKey, tone, status] of cases) {
+    const row = standingRow({ ...answer, previewBuild });
+    expect(row).toEqual({ phraseKey, tone, presses: answer.may });
+    expect(changeLineTone(row)).toBe(status);
   }
 });

@@ -27,7 +27,7 @@ export const REVIEW_RELEASE_LABEL = "Review release";
  * The verdict box's look: green passed, amber needs you, red broken, a
  * spinner while it moves, ink for what is over, and grey for no signal.
  */
-export type ReviewTone = "ok" | "attention" | "failed" | "busy" | "done" | "quiet";
+export type ReviewTone = "ok" | "asks" | "attention" | "failed" | "busy" | "done" | "quiet";
 
 type ReviewState =
   | "checking"

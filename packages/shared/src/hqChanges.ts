@@ -209,22 +209,24 @@ export const HqVersionSummary = Schema.Struct({
 const HqAcceptedVersion = Schema.Struct({
   ...HqVersionSummary.fields,
   text: Schema.String,
-  main: Sha,
-  builtTree: Sha,
+  main: Schema.NullOr(Sha),
+  builtTree: Schema.NullOr(Sha),
   body: ChangeBody,
   buildId: Schema.String,
   latestBuildId: Schema.String,
-  snapshot: Schema.Struct({
-    services: Schema.Array(
-      Schema.Struct({
-        name: Schema.String,
-        type: Schema.String,
-        version: Schema.optionalKey(Schema.String),
-      }),
-    ),
-    vaultDigest: Schema.String,
-    lockfileDigest: Schema.optionalKey(Schema.String),
-  }),
+  snapshot: Schema.NullOr(
+    Schema.Struct({
+      services: Schema.Array(
+        Schema.Struct({
+          name: Schema.String,
+          type: Schema.String,
+          version: Schema.optionalKey(Schema.String),
+        }),
+      ),
+      vaultDigest: Schema.String,
+      lockfileDigest: Schema.optionalKey(Schema.String),
+    }),
+  ),
   headRef: Schema.String,
   builtRef: Schema.String,
 });
