@@ -249,8 +249,14 @@ export function changeSheetVerdict(
       return accepting(stepLine);
     case "accepting-waiting-offline":
       return accepting(`${mateName} is offline.`);
-    case "accepting-waiting-stage":
-      return accepting(stageWaitWords, true);
+    case "accepting-waiting-stage": {
+      if (change.previewBuild?.reason === "stage_lock") return accepting(stageWaitWords, true);
+      const retryAt = change.previewBuild?.retryAt;
+      return accepting(
+        `The Preview stage did not answer.${retryAt === undefined ? "" : ` ${mateName} tries again at ${CLOCK.format(new Date(retryAt))}.`}`,
+        true,
+      );
+    }
     case "accepting-unavailable":
       return accepting(
         change.standing?.draft?.kind === "accepting" &&

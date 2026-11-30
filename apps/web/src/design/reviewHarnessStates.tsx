@@ -356,6 +356,11 @@ export const CHANGE_KIT_STATES: ReadonlyArray<ChangeKitStateEntry> = [
   { id: "B-draft-other", label: "Colleague's draft", answer: readyDraftReader },
   { id: "B-accepting", label: "On its way to the Preview", answer: B.acceptingBuilding },
   { id: "B-accepting-stage", label: "Waiting for the Preview stage", answer: B.acceptingStage },
+  {
+    id: "B-accepting-stage-unavailable",
+    label: "Preview stage did not answer",
+    answer: B.acceptingStage,
+  },
   { id: "B-failed", label: "Preview failed", answer: failedDraftTold },
   { id: "B-rule-stopped", label: "Automatic accept stopped", answer: B.ruleStopped },
   { id: "B-not-your-mate", label: "Mate handed over", answer: B.blockedNotYourMate },
@@ -490,6 +495,14 @@ function kitPreviewBuild(id: string): HqChange["previewBuild"] {
         ...WEB_PREVIEW_BUILD,
         wait: "stage",
         reason: "stage_lock",
+        steps: [],
+      };
+    case "B-accepting-stage-unavailable":
+      return {
+        ...WEB_PREVIEW_BUILD,
+        wait: "stage",
+        reason: "stage_unavailable",
+        retryAt: "2026-11-29T08:21:00+01:00",
         steps: [],
       };
     case "B-work-stopped":
