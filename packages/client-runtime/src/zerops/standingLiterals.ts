@@ -99,11 +99,7 @@ export const standingLiterals = {
   failed: draft({ kind: "failed" }, acceptAndDrop, true),
   ruleStopped: draft({ kind: "rule-stopped" }, acceptAndDrop, true),
   ruleStoppedWithResume: draft({ kind: "rule-stopped" }, ["accept", "try-again", "drop"], true),
-  blockedNotYourMate: draft(
-    { kind: "blocked", reason: "not your Mate" },
-    ["drop", "hand-author"],
-    true,
-  ),
+  blockedNotYourMate: draft({ kind: "blocked", reason: "not your Mate" }, ["drop"], true),
   blockedBaseNotAccepted: draft({ kind: "blocked", reason: "base not accepted" }, ["drop"], true),
   blockedBaseDropped: draft({ kind: "blocked", reason: "base dropped" }, ["drop"], true),
   blockedHoldsOtherWork: draft({ kind: "blocked", reason: "holds other work" }, ["drop"], true),

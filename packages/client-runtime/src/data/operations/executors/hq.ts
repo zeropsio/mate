@@ -69,7 +69,6 @@ type FlowWrites = Pick<
   | "takeBackVersionMergeAsk"
   | "askMate"
   | "closeReviewedChange"
-  | "handDraftAuthor"
 > & {
   readonly release: (
     ...input: Parameters<HqApi["release"]>
@@ -313,12 +312,6 @@ function changePress(
               ...(intent.expectedText === undefined ? {} : { expectedText: intent.expectedText }),
             };
       return result(() => api.closeReviewedChange(link, { requestId, ...pin }));
-    }
-    case "hand-draft-author": {
-      const { expectedHead, expectedText, userId } = intent;
-      return result(() =>
-        api.handDraftAuthor(link, { requestId, expectedHead, expectedText, userId }),
-      );
     }
   }
 }

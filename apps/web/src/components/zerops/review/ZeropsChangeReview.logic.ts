@@ -134,7 +134,7 @@ export function changeSheetVerdict(
     readonly writeRefused?: boolean | undefined;
   },
 ) {
-  const actions = changeReviewActions(change, look, mateOwnerId);
+  const actions = changeReviewActions(change, look);
   const writes = actions.filter((action) => action.press !== "review");
   const firstAccept = writes.find(
     ({ press }) => press === "accept" || press === "accept-merge",

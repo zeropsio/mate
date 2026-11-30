@@ -1682,11 +1682,6 @@ function actionWords(
       return askMateLabel(mateName);
     case "drop":
       return "Drop it";
-    case "hand-author": {
-      const name =
-        action.write.kind === "hand-draft-author" ? nameOf(action.write.userId) : undefined;
-      return name === undefined ? "Hand to the Mate's owner" : `Hand to ${name}`;
-    }
   }
 }
 

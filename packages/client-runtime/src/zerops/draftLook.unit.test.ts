@@ -188,7 +188,7 @@ it("ZV236: The review keeps the standing, versions and ordered presses HQ answer
     [L.working, "working", "none", ["drop"]],
     [L.ready, "ready", "asks", ["accept", "drop"]],
     [L.readyStopped, "ready-stopped", "asks", ["accept", "drop"]],
-    [L.blockedNotYourMate, "blocked-not-your-mate", "asks", ["drop", "hand-author"]],
+    [L.blockedNotYourMate, "blocked-not-your-mate", "asks", ["drop"]],
     [L.acceptingBuilding, "accepting-building", "quiet", ["stop", "drop"]],
     [L.acceptingOffline, "accepting-waiting-offline", "quiet", ["stop", "drop"]],
     [L.acceptingStage, "accepting-waiting-stage", "quiet", ["stop", "drop"]],
@@ -256,7 +256,7 @@ it("ZV236: The review keeps the standing, versions and ordered presses HQ answer
     const look = changeReviewLook(record, undefined);
     expect(look.row).toMatchObject({ phraseKey, tone, presses });
     expect(look.versions).toEqual(versions);
-    const actions = changeReviewActions(record, look, "sam");
+    const actions = changeReviewActions(record, look);
     expect([...new Set(actions.map(({ press }) => press))]).toEqual(presses);
     if (answer === L.conflictAuthor) {
       expect(actions.find(({ press }) => press === "ask-mate")).toEqual({
@@ -326,7 +326,7 @@ it("ZV+1: Stop pins the described revision of an Accept's and a work build and t
         at,
       },
     };
-    const actions = changeReviewActions(record, changeReviewLook(record, undefined), undefined);
+    const actions = changeReviewActions(record, changeReviewLook(record, undefined));
     expect(actions).toEqual([
       {
         press: "stop",
@@ -359,7 +359,7 @@ it("ZV237: A reviewed version keeps the title and description it was accepted wi
     row: { phraseKey: "newer-work", presses: ["review"] },
   });
   expect(look.revision).toBeUndefined();
-  expect(changeReviewActions(record, look, undefined)).toEqual([{ press: "review", version: 1 }]);
+  expect(changeReviewActions(record, look)).toEqual([{ press: "review", version: 1 }]);
 });
 
 // witness: packages/client-runtime/src/data/projections/hqChangeMetadata.ts | fault?.code === "not_found" → fault?.code === "change_unavailable"
@@ -429,7 +429,7 @@ it("ZV240: Review opens the selected version with no write intent; breaks: openi
   };
   const look = changeReviewLook(record, 2);
   expect(look.row).toMatchObject({ phraseKey: "mergeable", presses: ["review"] });
-  expect(changeReviewActions(record, look, undefined)).toEqual([{ press: "review", version: 2 }]);
+  expect(changeReviewActions(record, look)).toEqual([{ press: "review", version: 2 }]);
 });
 
 // witness: packages/client-runtime/src/zerops/changeAct.ts | baseRepairWords(press.kind, to.mate, to.title, related) → baseRepairWords(press.kind === "keep-base-work" ? "take-out-base-work" : press.kind, to.mate, to.title, related)
