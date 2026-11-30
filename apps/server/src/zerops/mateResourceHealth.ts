@@ -16,13 +16,34 @@ export const TASK_LIMIT_WARNING_RATIO = 0.9;
 
 const growing = (value: number, previous: number | undefined) =>
   previous === undefined ? 0 : Math.max(0, value - previous);
+
+function memoryEventsOf(text: string) {
+  const fields = Object.fromEntries(
+    text
+      .trim()
+      .split("\n")
+      .map((line) => line.split(/\s+/)),
+  );
+  return {
+    high: numberOf(fields.high ?? ""),
+    max: numberOf(fields.max ?? ""),
+    oom: numberOf(fields.oom ?? ""),
+    oomKill: numberOf(fields.oom_kill ?? ""),
+  };
+}
+
+interface ResourceHealthSample {
+  readonly evidence: MateResourceHealth;
+  readonly containerOom: number | undefined;
+}
+
 /** Read the visible hierarchy: ancestor limits include sibling/container work, not only Mate's unit. */
 export async function readResourceHealth(
   cgroups: ReadonlyArray<string>,
   stateDir: string,
-  previous: MateResourceHealth | undefined,
+  previous: ResourceHealthSample | undefined,
   now: number,
-): Promise<MateResourceHealth> {
+): Promise<ResourceHealthSample> {
   const unavailable = new Set<string>();
   async function read<T>(
     dir: string,
@@ -36,26 +57,18 @@ export async function readResourceHealth(
       return undefined;
     }
   }
+  const root = cgroups.at(-1);
+  const containerOomRead =
+    root === undefined
+      ? undefined
+      : read(root, "memory.events.local", (text) => memoryEventsOf(text).oom);
   const memories = await Promise.all(
     cgroups.map(async (dir) => {
       const [current, high, max, events, pressure, swapCurrent, swapMax] = await Promise.all([
         read(dir, "memory.current", numberOf),
         read(dir, "memory.high", limitOf),
         read(dir, "memory.max", limitOf),
-        read(dir, "memory.events", (text) => {
-          const fields = Object.fromEntries(
-            text
-              .trim()
-              .split("\n")
-              .map((line) => line.split(/\s+/)),
-          );
-          return {
-            high: numberOf(fields.high ?? ""),
-            max: numberOf(fields.max ?? ""),
-            oom: numberOf(fields.oom ?? ""),
-            oomKill: numberOf(fields.oom_kill ?? ""),
-          };
-        }),
+        read(dir, "memory.events", memoryEventsOf),
         read(dir, "memory.pressure", pressureOf),
         read(dir, "memory.swap.current", numberOf),
         read(dir, "memory.swap.max", limitOf),
@@ -74,6 +87,7 @@ export async function readResourceHealth(
       };
     }),
   );
+  const containerOom = await containerOomRead;
   // The root of a cgroup namespace can omit the memory controller. A readable descendant still
   // supplies evidence; unreadable ancestors stay explicitly unavailable.
   const known = memories.filter((memory) => memory !== null);
@@ -81,7 +95,16 @@ export async function readResourceHealth(
   // scope. A child's limit cannot describe the container's allocation. Events
   // cannot identify which threshold was crossed (memory.events is hierarchical).
   const container = known.at(-1);
-  const root = cgroups.at(-1);
+  const previousMemory =
+    previous?.evidence.memory?.scope === container?.scope ? previous?.evidence.memory : undefined;
+  const oomKillGrowth = growing(container?.events.oomKill ?? 0, previousMemory?.events.oomKill);
+  // The limiting cgroup records oom locally. Its victim may be in a child cgroup,
+  // so the kill counter covers the hierarchy.
+  const containerOomKilled =
+    container?.scope === root &&
+    containerOom !== undefined &&
+    growing(containerOom, previous?.containerOom) > 0 &&
+    oomKillGrowth > 0;
   // cgroup.pressure is independently configurable at each level. A quiet or
   // unreadable ancestor cannot erase measured descendant stalls. Keep the
   // strongest actual PSI reading, rather than summing overlapping accounting.
@@ -103,44 +126,18 @@ export async function readResourceHealth(
           max: container.scope === root ? container.max : null,
           high: container.scope === root ? container.high : null,
           pressure,
-          swapGrowth: growing(
-            container.swapCurrent ?? 0,
-            previous?.memory?.scope === container.scope
-              ? (previous.memory.swapCurrent ?? undefined)
-              : undefined,
-          ),
-          oomKilledAt:
-            growing(
-              container.events.oomKill,
-              previous?.memory?.scope === container.scope
-                ? previous.memory.events.oomKill
-                : undefined,
-            ) > 0
-              ? now
-              : previous?.memory?.scope === container.scope &&
-                  previous.memory.oomKilledAt != null &&
-                  now - previous.memory.oomKilledAt < OOM_NOTICE_DURATION_MS
-                ? previous.memory.oomKilledAt
-                : null,
+          swapGrowth: growing(container.swapCurrent ?? 0, previousMemory?.swapCurrent ?? undefined),
+          oomKilledAt: containerOomKilled
+            ? now
+            : previousMemory?.oomKilledAt != null &&
+                now - previousMemory.oomKilledAt < OOM_NOTICE_DURATION_MS
+              ? previousMemory.oomKilledAt
+              : null,
           growth: {
-            max: growing(
-              container.events.max,
-              previous?.memory?.scope === container.scope ? previous.memory.events.max : undefined,
-            ),
-            high: growing(
-              container.events.high,
-              previous?.memory?.scope === container.scope ? previous.memory.events.high : undefined,
-            ),
-            oom: growing(
-              container.events.oom,
-              previous?.memory?.scope === container.scope ? previous.memory.events.oom : undefined,
-            ),
-            oomKill: growing(
-              container.events.oomKill,
-              previous?.memory?.scope === container.scope
-                ? previous.memory.events.oomKill
-                : undefined,
-            ),
+            max: growing(container.events.max, previousMemory?.events.max),
+            high: growing(container.events.high, previousMemory?.events.high),
+            oom: growing(container.events.oom, previousMemory?.events.oom),
+            oomKill: oomKillGrowth,
           },
         };
   const [pidReadings, ioReadings, disk] = await Promise.all([
@@ -190,14 +187,17 @@ export async function readResourceHealth(
     resources.push("pids");
   const critical = killed || disk?.free === 0;
   return {
-    status: resources.length > 0 ? "strained" : unavailable.size > 0 ? "unknown" : "ok",
-    severity: critical ? "critical" : "warning",
-    resources,
-    memory,
-    pids,
-    io,
-    disk,
-    unavailable: [...unavailable].sort(),
+    containerOom,
+    evidence: {
+      status: resources.length > 0 ? "strained" : unavailable.size > 0 ? "unknown" : "ok",
+      severity: critical ? "critical" : "warning",
+      resources,
+      memory,
+      pids,
+      io,
+      disk,
+      unavailable: [...unavailable].sort(),
+    },
   };
 }
 
@@ -311,16 +311,16 @@ export function resourceHealthChanges(
           helper?.kill();
         }),
       );
-      let previous: MateResourceHealth | undefined;
+      let previous: ResourceHealthSample | undefined;
       notify();
       return Stream.fromQueue(wake).pipe(
         Stream.mapEffect(() =>
           Effect.gen(function* () {
             const now = yield* Clock.currentTimeMillis;
-            const value = yield* Effect.promise(() =>
+            previous = yield* Effect.promise(() =>
               readResourceHealth(groups, stateDir, previous, now),
             );
-            previous = value;
+            const value = previous.evidence;
             if (!eventsUnavailable) return value;
             return {
               ...value,
