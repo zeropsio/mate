@@ -54,3 +54,28 @@ export const twoDraftReport = {
   },
   onOpenImage: nothing,
 } satisfies ComponentProps<typeof TurnReport>;
+
+export const draftAddressUrl = "https://apppool-9abc-4001.prg1.example.app/contact";
+export const previewAddressUrl = "https://appstage-9abc-3000.prg1.example.app/contact";
+
+export const resolveReportAddress = (url: string) =>
+  url === draftAddressUrl ? { href: url, role: "draft" as const, open: nothing } : null;
+
+export const draftAddressReport = {
+  ...twoDraftReport,
+  outcome: {
+    ...twoDraftReport.outcome,
+    changes: twoDraftReport.outcome.changes.slice(0, 1),
+    live: [
+      {
+        hostname: "apppool-1",
+        tone: "ok",
+        word: "Dev server running",
+        version: null,
+        url: draftAddressUrl,
+        at: minutesAgo(8),
+        failure: null,
+      },
+    ],
+  },
+} satisfies ComponentProps<typeof TurnReport>;

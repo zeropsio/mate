@@ -18,6 +18,7 @@ import { createRoot } from "react-dom/client";
 
 import ChatMarkdown from "~/components/ChatMarkdown";
 import { ServiceBrowserScope } from "~/components/ServiceBrowserLink";
+import { draftAddressUrl, previewAddressUrl } from "./change-rows.fixtures";
 import "../index.css";
 
 const host = "webdev-1a2b-3000.prg1.zerops.app";
@@ -56,6 +57,7 @@ const ANSWER = [
 ].join("\n");
 
 function Harness() {
+  const movedDraft = new URLSearchParams(location.search).get("state") === "moved-draft";
   return (
     <div className="flex min-h-screen bg-background text-foreground">
       <div className="w-[435px] shrink-0 border-e border-border bg-sidebar" />
@@ -63,10 +65,19 @@ function Harness() {
         threadRef={{ environmentId: EnvironmentId.make("env-h"), threadId: ThreadId.make("t-h") }}
         services={services}
         resolveAppLink={openChange}
+        resolveDraftAddress={(url) =>
+          movedDraft && url === draftAddressUrl
+            ? { href: previewAddressUrl, role: "preview", open: () => {} }
+            : null
+        }
         className="min-w-0 flex-1 px-8 py-10"
       >
         <div className="mx-auto w-full max-w-3xl" data-links-harness="answer">
-          <ChatMarkdown variant="answer" text={ANSWER} cwd={undefined} />
+          <ChatMarkdown
+            variant="answer"
+            text={movedDraft ? `See the [deployed page](${draftAddressUrl}).` : ANSWER}
+            cwd={undefined}
+          />
         </div>
       </ServiceBrowserScope>
     </div>

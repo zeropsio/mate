@@ -238,3 +238,5 @@ next: MN261
 - MN+5 — A draft repair press prefills the summary and action without copying the tool's diagnostic into the composer
 - MN+6 — A project with no production shows how much on main waits for its first release when that count is known
 - MN+7 — A setup failure offers a repair only while its conversation is at rest
+- MN+8 — A turn report labels its address as Draft or Preview only when the link goes there
+- MN+9 — A chat link redirected from a former Draft address labels the destination by its current address

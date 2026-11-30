@@ -76,8 +76,9 @@ function rowWhy(row: ResultRow, timestampFormat: TimestampFormat): string | null
 /** A row's way to what it runs: a quiet link at the line's end, or nothing where none opens. */
 function OpenLink({ row }: { readonly row: ResultRow }) {
   // A draft's address it checked opens what stands there now, or nothing (`useDraftAddresses`).
-  const url = useLinkDestination(row.url ?? undefined).href ?? null;
-  if (url === null) return null;
+  const url = row.url ?? undefined;
+  const address = useLinkDestination(url);
+  if (address.href === undefined) return null;
   return (
     <>
       {" · "}
@@ -173,7 +174,14 @@ function ResultBox({
   readonly picture: ReactNode;
 }) {
   const openReview = useOpenReview();
-  const previewUrl = useLinkDestination(preview?.url ?? undefined).href ?? null;
+  const url = preview?.url ?? undefined;
+  const address = useLinkDestination(url);
+  const addressLabel =
+    address.role === "draft"
+      ? "Draft address"
+      : address.role === "preview"
+        ? "Preview"
+        : "Open address";
   const { action, tryIt, change } = row;
   const reviewLabel = action?.kind === "review" ? (action.label ?? "Review") : undefined;
   // In view, a change's box is where it is reviewed: the strip above the composer gives way.
@@ -223,11 +231,11 @@ function ResultBox({
               title={row.title}
             />
           )}
-          {previewUrl === null ? null : (
+          {address.href === undefined ? null : (
             <Button
               render={
                 <ServiceBrowserLink
-                  href={previewUrl}
+                  href={url}
                   rel="noreferrer"
                   showIndicator={false}
                   target="_blank"
@@ -236,7 +244,7 @@ function ResultBox({
               size="sm"
               variant="secondary"
             >
-              Preview
+              {addressLabel}
               <ArrowUpRightIcon aria-hidden="true" />
             </Button>
           )}

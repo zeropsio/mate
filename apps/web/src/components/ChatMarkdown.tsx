@@ -2548,14 +2548,16 @@ const CHAT_MARKDOWN_COMPONENTS = {
       fileLinkChip,
       text,
     } = use(ChatMarkdownRendererContext);
-    const { destination } = useLinkDestination(href);
+    const { destination, href: resolvedHref } = useLinkDestination(href);
     const normalizedHref = href ? normalizeMarkdownLinkHrefKey(href) : "";
     const fileLinkMeta = normalizedHref
       ? (markdownFileLinkMetaByHref.get(normalizedHref) ??
         resolveMarkdownFileLinkMeta(normalizedHref, cwd))
       : null;
     if (!fileLinkMeta) {
-      const faviconHost = resolveExternalWebLinkHost(href);
+      const displayedHref = resolvedHref ?? href;
+      const faviconHost = resolveExternalWebLinkHost(displayedHref);
+      const redirected = displayedHref !== href ? faviconHost : undefined;
       const isSameDocumentLink = href?.startsWith("#") ?? false;
       const onClick = props.onClick;
       const plainText = plainHastText(node);
@@ -2564,7 +2566,9 @@ const CHAT_MARKDOWN_COMPONENTS = {
       const link = (
         <ServiceBrowserLink
           {...props}
-          data-markdown-copy={bareUrl === null ? undefined : href}
+          data-markdown-copy={
+            bareUrl === null && redirected === undefined ? undefined : displayedHref
+          }
           href={href}
           // In a sentence the link's leading mark says where it goes; a mark
           // after its words would sit between them and the full stop.
@@ -2581,22 +2585,23 @@ const CHAT_MARKDOWN_COMPONENTS = {
             if (href) openChangeRequestLink(event, href);
           }}
           onContextMenu={(event) => {
-            if (!href || !faviconHost) return;
+            if (!resolvedHref || !faviconHost) return;
             event.preventDefault();
             event.stopPropagation();
             const api = readLocalApi();
             if (!api) return;
-            const pullRequest = resolveThreadPullRequest(href);
+            const pullRequest = resolveThreadPullRequest(resolvedHref);
             const currentPullRequest =
               threadRef === undefined ? null : readThreadShell(threadRef)?.linkedPullRequest;
             const threadLinkAction =
-              currentPullRequest != null && matchesLinkedPullRequestUrl(currentPullRequest, href)
+              currentPullRequest != null &&
+              matchesLinkedPullRequestUrl(currentPullRequest, resolvedHref)
                 ? "unlink-from-thread"
                 : pullRequest === null
                   ? undefined
                   : "link-to-thread";
             void showExternalLinkContextMenu({
-              href,
+              href: resolvedHref,
               threadLinkAction,
               position: { x: event.clientX, y: event.clientY },
               showContextMenu: (items, position) => api.contextMenu.show(items, position),
@@ -2604,7 +2609,7 @@ const CHAT_MARKDOWN_COMPONENTS = {
               copyLink: (target) => writeTextToClipboard(target, "link"),
               updateThreadLink: updateThreadPullRequestLink,
               reportFailure: (operation, cause) => {
-                reportMarkdownActionFailure({ operation, target: href }, cause);
+                reportMarkdownActionFailure({ operation, target: resolvedHref }, cause);
                 if (
                   operation === "link-pull-request-to-thread" ||
                   operation === "unlink-pull-request-from-thread"
@@ -2626,7 +2631,7 @@ const CHAT_MARKDOWN_COMPONENTS = {
         >
           {faviconHost && hastHasText(node) ? (
             <MarkdownExternalLinkContent host={faviconHost} service={destination === "preview"}>
-              {bareUrl ?? plainText ?? children}
+              {redirected ?? bareUrl ?? plainText ?? children}
             </MarkdownExternalLinkContent>
           ) : (
             children
@@ -2638,12 +2643,12 @@ const CHAT_MARKDOWN_COMPONENTS = {
       return (
         <ExpressDesignLinkChip href={href} words={bareUrl === null ? children : undefined}>
           <ZeropsChangeLinkChip href={href} words={bareUrl === null ? children : undefined}>
-            {!faviconHost || !href ? (
+            {!faviconHost || !resolvedHref ? (
               link
             ) : (
               <Tooltip>
                 <TooltipTrigger render={link} />
-                <TooltipPopup side="top">{href}</TooltipPopup>
+                <TooltipPopup side="top">{resolvedHref}</TooltipPopup>
               </Tooltip>
             )}
           </ZeropsChangeLinkChip>
