@@ -541,10 +541,14 @@ function changeRows(outcome: OutcomeModel, facts: ResultFacts): ResultRow[] {
     if (outcome.later.changes.includes(turnChangeKey(own))) return [];
     const same = (candidate: { readonly repo: string; readonly number: number }) =>
       candidate.repo === own.repository && candidate.number === own.number;
-    // Open, navigation lists it; ended, only HQ's detail still has it, and its box says how it ended.
+    // Open, navigation lists it; ended, only HQ's detail still has it, and its box says how it
+    // ended — unless it is a task's: the task's heading over the turn says where that stands.
     const change =
       changes.rows.find(same) ??
-      changes.ended?.find((candidate) => same(candidate) && standingEnded(standingRow(candidate)));
+      changes.ended?.find(
+        (candidate) =>
+          same(candidate) && candidate.task == null && standingEnded(standingRow(candidate)),
+      );
     const row =
       change === undefined ? null : chatStandingRow(change, changes.groupId, changes.reader);
     return row === null ? [] : [row];

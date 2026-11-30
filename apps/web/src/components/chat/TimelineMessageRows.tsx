@@ -29,6 +29,7 @@ import {
 } from "./MessagesTimeline.logic";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { deriveDisplayedUserMessageState } from "~/lib/terminalContext";
+import { Card } from "~/components/ui/card";
 import { cn } from "~/lib/utils";
 import { useEngineLiveMessage } from "./useEngineLiveMessage";
 import { formatChatTimestampTooltip, formatDayAwareTimestamp } from "../../timestampFormat";
@@ -600,14 +601,21 @@ function MateProse({
   return (
     <div className="min-w-0">
       {speaks ? <SpeakerLine /> : null}
-      <div ref={wordsRef}>
-        {/* Its answer to another Mate's message went to that Mate: its name line says to whom
-            (`RunStatus.answerTo`), and its words read as any of its answers. */}
-        {words}
+      {/* What the Mate said is the conversation's one card on its side, as the person's words are
+          the one bubble on theirs: its edges the column's (the composer's), its words on the text
+          edge, and what the turn left as its foot. */}
+      <div className={cn(TEXT_EDGE_OUT, speaks ? "mt-2" : null)}>
+        <Card data-mate-answer="" variant="flat">
+          <div className="px-3 py-3.5 sm:px-4" ref={wordsRef}>
+            {/* Its answer to another Mate's message went to that Mate: its name line says to whom
+                (`RunStatus.answerTo`), and its words read as any of its answers. */}
+            {words}
+          </div>
+          {report === null ? null : (
+            <AnswerReport outcome={report} wordsShowPictures={wordsShowPicture(messageText)} />
+          )}
+        </Card>
       </div>
-      {report === null ? null : (
-        <AnswerReport outcome={report} wordsShowPictures={wordsShowPicture(messageText)} />
-      )}
       {showMeta ? (
         <div
           className="-ms-1.5 mt-1 flex h-6 items-center gap-1 text-muted-foreground text-caption tabular-nums opacity-0 transition-opacity duration-200 pointer-coarse:opacity-100 focus-within:opacity-100 group-hover/assistant:opacity-100"
