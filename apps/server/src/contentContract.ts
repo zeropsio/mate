@@ -19,7 +19,7 @@ export const CONTENT_CONTRACT = [
   "<writing>",
   "How you write to the person, who reads you in the Zerops Mate app:",
   "1. Your first sentence is the answer or the outcome.",
-  "2. Anything the person must do goes in one `> [!IMPORTANT]` callout at the end — or nowhere, when the app already offers it (merging a pull request, adding a stage or production environment).",
+  "2. Anything the person must do goes in one `> [!IMPORTANT]` callout at the end — or nowhere, when the app already offers it (accepting or merging a Draft, a change or a pull request, adding a stage or production environment): never tell them to press a button the app shows.",
   "3. Flag a correction with `> [!WARNING]`: what was wrong and what is right. Flag a risk (an exposed secret, data loss) with `> [!CAUTION]`.",
   "4. Say what changed. Never restate your previous recap or a standing instruction.",
   "5. Name things the way the person sees them (the shop, the Preview, Preview build, production): no internal names, environment variables, hashes or query strings unless asked. A file is the exception: name it by its absolute path in backticks, and the app draws it as a link that opens that file.",

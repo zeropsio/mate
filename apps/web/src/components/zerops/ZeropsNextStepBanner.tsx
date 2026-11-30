@@ -32,7 +32,7 @@ import type { useZeropsMateStanding } from "~/zerops/useZeropsMateNextStep";
 import { useZeropsMateDirectory } from "~/zerops/useZeropsMates";
 import { zeropsMateAt } from "~/zerops/mateIdentities";
 import { writeTrouble, type ZeropsWrite } from "~/zerops/zeropsWrite";
-import { changeCardId, showAskInConversation, useAskCardsOnScreen } from "../ask/askReveal";
+import { changeCardId, showAskInConversation, useAskCardsInView } from "../ask/askReveal";
 import { startAskRows, type StartAskPlace } from "../ask/startAsk.logic";
 import { MateFace } from "./primitives";
 
@@ -438,15 +438,29 @@ export function useZeropsNextStepStrip(
   const mates = useZeropsMateDirectory();
   const at = threadRef === null ? undefined : zeropsMateAt(mates, threadRef.environmentId);
   const mate = at?.kind === "mate" ? at.mate : undefined;
-  const { groupId, orgId, rows, hqLive, changes, detail } = standing;
+  const { groupId, orgId, rows: standingRows, hqLive, changes, detail } = standing;
   const openReview = useOpenReview();
   const operations = useAccountOperationsOptional();
   const [, redraw] = useReducer((count: number) => count + 1, 0);
-  const boxesInView = useAskCardsOnScreen(
+  const boxesInView = useAskCardsInView(
     groupId === undefined
       ? []
-      : rows.map(({ repository, number }) => changeCardId({ groupId, repository, number })),
+      : standingRows.map(({ repository, number }) => changeCardId({ groupId, repository, number })),
   );
+  // A change whose box is in view is reviewed there: its row gives way, unless it offers what the
+  // box doesn't (a build to stop, the Mate to ask).
+  const rows =
+    watching || groupId === undefined
+      ? standingRows
+      : standingRows.filter(
+          (row) =>
+            !boxesInView.has(
+              changeCardId({ groupId, repository: row.repository, number: row.number }),
+            ) ||
+            row.busy ||
+            row.stop !== undefined ||
+            row.askMate !== undefined,
+        );
   if (mate !== undefined) {
     const ask = start.ask;
     const question = mateStartQuestion(
@@ -519,12 +533,6 @@ export function useZeropsNextStepStrip(
 
   const strip = mateStandingStrip(rows, mate.name);
   if (strip === undefined) return null;
-  if (
-    !watching &&
-    boxesInView &&
-    !rows.some((row) => row.busy || row.stop !== undefined || row.askMate !== undefined)
-  )
-    return null;
   const threadKey = scopedThreadKey(threadRef);
   const key = JSON.stringify([
     groupId,

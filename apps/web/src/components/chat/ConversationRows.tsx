@@ -20,31 +20,22 @@ import {
  * Presentational: every word comes from the row. Every row here has its final
  * height from its first frame; only words and fixed-size marks change in place.
  */
-import {
-  changeReference,
-  type ChangeNoticeRow,
-  releaseEndedWords,
-  type ReleaseEndedEvent,
-} from "@t3tools/client-runtime/zerops";
+import { type ReleaseEndedEvent } from "@t3tools/client-runtime/zerops";
 import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
 import type { TimestampFormat } from "@t3tools/contracts/settings";
 import {
-  CheckIcon,
   CircleAlertIcon,
   ClockIcon,
-  GitMergeIcon,
-  GitPullRequestIcon,
   MessageSquareIcon,
   Minimize2Icon,
   PauseIcon,
   PlayIcon,
-  RocketIcon,
   SendIcon,
   TerminalIcon,
   TriangleAlertIcon,
   XIcon,
 } from "lucide-react";
-import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { subscribeSecond } from "~/lib/secondTicker";
 import { cn } from "~/lib/utils";
@@ -58,7 +49,7 @@ import { usageLimitWords, usageLimitHistoryWords } from "../../zerops/noticeWord
 import { Alert, AlertAction } from "../ui/alert";
 import { Button, InlineButton } from "../ui/button";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
-import { formatWorkDuration } from "./conversation.logic";
+import { type DrawnChangeNotice, formatWorkDuration } from "./conversation.logic";
 import type { ConversationEvent, MessagesTimelineRow } from "./MessagesTimeline.logic";
 import { waitedWords } from "./runCard.logic";
 import { Text } from "~/components/ui/text";
@@ -359,9 +350,9 @@ function EventShell({
 }
 
 /**
- * How a production release ended, said into the conversation between two rules, as a day's seam
- * is: nobody here did it, and the Mate's next words follow from it. One line at one height, so it
- * moves nothing as it arrives.
+ * How a production release the Mate asked for ended, or one carrying its work that didn't go live:
+ * one line on the text edge as every event is, its version in code ink; red only where it failed.
+ * One line at one height, so it moves nothing as it arrives.
  */
 function ReleaseEndedLine({
   event,
@@ -373,64 +364,36 @@ function ReleaseEndedLine({
   readonly timestampFormat: TimestampFormat;
 }) {
   const tag = (name: string) => <Text variant="code">{name}</Text>;
-  const live = event.outcome === "live";
+  if (event.outcome !== "live")
+    return (
+      <NoteLine data-conversation-event="release" data-release-outcome={event.outcome}>
+        <WrongWords>Release {tag(event.tag)} didn't go live</WrongWords>
+        {event.cause === undefined ? null : ` · ${event.cause}`}
+        {event.stillRuns === undefined ? null : <> · {tag(event.stillRuns)} still runs</>}
+      </NoteLine>
+    );
   return (
-    // A release is a break in the conversation, as a day is: a rule across the column, its words
-    // and its mark in it.
-    <Separator
-      aria-label={releaseEndedWords(event)}
-      data-conversation-event="release"
-      data-release-outcome={event.outcome}
-    >
-      <Tooltip>
-        <TooltipTrigger render={<span className="flex min-w-0 items-center gap-1.5" />}>
-          {live ? (
-            <LineMark>
-              <RocketIcon className="text-status-ok" />
-            </LineMark>
-          ) : (
-            <NoteMark />
-          )}
-          <span className="min-w-0 truncate">
-            {live && event.rollbackOf !== undefined ? (
-              <>
-                Rolled back to {tag(event.rollbackOf)} as {tag(event.tag)}
-              </>
-            ) : live ? (
-              <>
-                {tag(event.tag)} {event.historical === true ? "went live" : "is live"}
-              </>
-            ) : (
-              <>
-                Release {tag(event.tag)} didn't go live
-                {event.cause === undefined ? null : `: ${event.cause}`}
-                {event.stillRuns === undefined ? null : <> · {tag(event.stillRuns)} still runs</>}
-              </>
-            )}
-          </span>
-        </TooltipTrigger>
-        <TooltipPopup side="top">{formatChatTimestampTooltip(at, timestampFormat)}</TooltipPopup>
-      </Tooltip>
-    </Separator>
+    <EventShell at={at} icon={null} timestampFormat={timestampFormat}>
+      <span data-conversation-event="release" data-release-outcome={event.outcome}>
+        {event.rollbackOf !== undefined ? (
+          <>
+            Rolled back to {tag(event.rollbackOf)} as {tag(event.tag)}
+          </>
+        ) : (
+          <>
+            {tag(event.tag)} {event.historical === true ? "went live" : "is live"}
+          </>
+        )}
+      </span>
+    </EventShell>
   );
-}
-
-function NoticePerson({
-  userId,
-  fallback = "Someone",
-}: {
-  readonly userId: string;
-  readonly fallback?: string;
-}) {
-  const person = useRecordedPerson(userId);
-  return person ?? fallback;
 }
 
 function CommentedNoticeWords({
   notice,
   title,
 }: {
-  readonly notice: Extract<ChangeNoticeRow, { phraseKey: "commented" }>;
+  readonly notice: DrawnChangeNotice;
   readonly title: string;
 }) {
   const person = useRecordedPerson(notice.personId);
@@ -442,152 +405,8 @@ function CommentedNoticeWords({
   return `${by} commented on ${title} · ${mate ?? "Mate"} was told`;
 }
 
-const mergeEndWords = {
-  conflict: "It conflicts with main.",
-  refused: "The merge was refused.",
-  "check-failed": "A required check failed.",
-  "no-right": "The person merging no longer has permission.",
-  "turned-off": "Automatic merge was turned off.",
-  "not-now": "Automatic merge was stopped.",
-};
-
-const changeNoticeIcons = {
-  accepted: CheckIcon,
-  "version-accepted": CheckIcon,
-  "accepted-by-your-setting": CheckIcon,
-  "accepted-by-rule": CheckIcon,
-  "asked-by-you": SendIcon,
-  "asks-you": SendIcon,
-  "asked-by-person": SendIcon,
-  "pr-opened": GitPullRequestIcon,
-  "pr-updated-for-author": GitPullRequestIcon,
-  "pr-updated": GitPullRequestIcon,
-  "merged-by-you": GitMergeIcon,
-  "merged-by-rule": GitMergeIcon,
-  "merged-by-person": GitMergeIcon,
-  "merged-in-mate": GitMergeIcon,
-  "merged-on-github": GitMergeIcon,
-  "merged-as-part-of": GitMergeIcon,
-  "dropped-in-mate": XIcon,
-  "closed-on-github": XIcon,
-  "your-change-closed-on-github": XIcon,
-  "not-merged": XIcon,
-  "automatic-merge-ended": XIcon,
-  commented: MessageSquareIcon,
-} satisfies Record<ChangeNoticeRow["phraseKey"], typeof CheckIcon>;
-
-export function ChangeNoticeWords({
-  notice,
-  mateName,
-}: {
-  readonly notice: ChangeNoticeRow;
-  readonly mateName: string;
-}) {
-  const title = `"${notice.changeRef.title}"`;
-  switch (notice.phraseKey) {
-    case "accepted": {
-      const hint = notice.mergeHint;
-      return (
-        <>
-          {title} is on the Preview
-          {hint?.kind === "ready" ? " · ready to merge" : null}
-          {hint?.kind === "candidates" ? (
-            <>
-              {" · "}
-              {hint.userIds.map((id, index) => (
-                <Fragment key={id}>
-                  {index > 0 ? " or " : null}
-                  <NoticePerson userId={id} fallback="another person" />
-                </Fragment>
-              ))}
-              {" can merge it"}
-            </>
-          ) : null}
-        </>
-      );
-    }
-    case "version-accepted":
-      return `Accepted version ${notice.version} of ${title}`;
-    case "accepted-by-your-setting":
-      return `Accepted by your setting · ${title}`;
-    case "accepted-by-rule":
-      return `Accepted by rule · ${title}`;
-    case "commented":
-      return <CommentedNoticeWords notice={notice} title={title} />;
-    case "asked-by-you":
-      return (
-        <>
-          You asked <NoticePerson userId={notice.recipientId} fallback="someone" /> to merge {title}
-        </>
-      );
-    case "asks-you":
-    case "asked-by-person": {
-      const asker =
-        notice.authorId === null ? "Someone" : <NoticePerson userId={notice.authorId} />;
-      return (
-        <>
-          {asker}{" "}
-          {notice.phraseKey === "asks-you" ? (
-            <>asks you to merge {title}</>
-          ) : (
-            <>
-              asked <NoticePerson userId={notice.recipientId} fallback="someone" /> to merge {title}
-            </>
-          )}
-        </>
-      );
-    }
-    case "pr-opened":
-      return `PR #${notice.pullNumber} on GitHub opened for ${title}`;
-    case "pr-updated-for-author":
-      return `PR #${notice.pullNumber} on GitHub has the version you accepted`;
-    case "pr-updated":
-      return `PR #${notice.pullNumber} on GitHub has the new version of ${title}`;
-    case "merged-by-you":
-      return `Merged ${title}`;
-    case "merged-by-rule":
-      return `Merged ${title} automatically`;
-    case "merged-by-person":
-      return (
-        <>
-          <NoticePerson userId={notice.personId} /> merged {title}
-        </>
-      );
-    case "merged-in-mate":
-      return `${title} merged`;
-    case "merged-on-github":
-      return `${title} was merged on GitHub`;
-    case "merged-as-part-of": {
-      const { landing } = notice;
-      const partOf =
-        landing === undefined
-          ? "another change"
-          : changeReference(landing.number, () => landing.title);
-      return `${title} was merged as part of ${partOf}`;
-    }
-    case "dropped-in-mate":
-      return `${title} was dropped`;
-    case "your-change-closed-on-github":
-      return `${title} was closed on GitHub · your work stays in ${mateName}'s code`;
-    case "closed-on-github":
-      return (
-        <>
-          {title} was closed on GitHub ·{" "}
-          {notice.authorId === null ? (
-            "the work"
-          ) : (
-            <>
-              <NoticePerson userId={notice.authorId} fallback="someone" />
-              {"'s work"}
-            </>
-          )}
-          {` stays in ${mateName}'s code`}
-        </>
-      );
-    case "not-merged":
-    case "automatic-merge-ended":
-      return `${title} was not merged${notice.reasonKey === undefined ? "" : ` · ${mergeEndWords[notice.reasonKey]}`}`;
-  }
+export function ChangeNoticeWords({ notice }: { readonly notice: DrawnChangeNotice }) {
+  return <CommentedNoticeWords notice={notice} title={`"${notice.changeRef.title}"`} />;
 }
 
 /** Something that happened in the conversation, not something the Mate wrote. */
@@ -603,27 +422,16 @@ export function EventLine({
   readonly timestampFormat: TimestampFormat;
 }) {
   switch (event.type) {
-    case "change-notice": {
-      const phrase = event.event.phraseKey;
-      const Icon = changeNoticeIcons[phrase];
-      const recordedAt =
-        phrase === "pr-opened" ||
-        phrase === "pr-updated" ||
-        phrase === "pr-updated-for-author" ||
-        phrase === "not-merged" ||
-        phrase === "automatic-merge-ended"
-          ? undefined
-          : at;
+    case "change-notice":
       return (
         <EventShell
-          at={recordedAt}
-          icon={<Icon className="size-3.5" />}
+          at={at}
+          icon={<MessageSquareIcon className="size-3.5" />}
           timestampFormat={timestampFormat}
         >
-          <ChangeNoticeWords notice={event.event} mateName={speaker.name} />
+          <ChangeNoticeWords notice={event.event} />
         </EventShell>
       );
-    }
     case "release":
       return <ReleaseEndedLine at={at} event={event.event} timestampFormat={timestampFormat} />;
     case "compaction":

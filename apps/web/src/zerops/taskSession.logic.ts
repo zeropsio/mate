@@ -61,6 +61,11 @@ export interface TaskSession {
    * (`nextOnItsMate`): it says Next (`laneState`). Absent: not.
    */
   readonly briefQueued?: true;
+  /**
+   * A task the person took that its Mate answered without a change: taken, its Mate at rest, no
+   * change linked, its brief not waiting. HQ ends such a task only on its taker's Mark done.
+   */
+  readonly answered?: true;
 }
 
 const UNKNOWN: TaskSession = {
@@ -158,15 +163,20 @@ export function taskSession(input: TaskSessionInput): TaskSession {
   const shown: TaskStatus = pressed ? "stopping" : status;
   const taskId = input.taskId ?? mine?.id ?? record?.id ?? null;
   const recordPr = record?.pullRequest ?? null;
+  const briefQueued = record !== undefined && nextOnItsMate(record);
+  const change = record?.change ?? record?.changes?.at(-1) ?? null;
   return {
     status: shown,
-    ...(record !== undefined && nextOnItsMate(record) ? { briefQueued: true as const } : {}),
+    ...(briefQueued ? { briefQueued: true as const } : {}),
+    ...(shown === "taken" && !input.working && change === null && !briefQueued
+      ? { answered: true as const }
+      : {}),
     taskId,
     stoppable: input.canStop && taskId !== null && isStoppableStatus(shown),
     workedMs: mine?.workedMs ?? record?.workedMs ?? null,
     spentUsd: mine?.spentUsd ?? record?.spentUsd ?? null,
     // A taken task's change is the latest its taker's Mate linked to it.
-    change: record?.change ?? record?.changes?.at(-1) ?? null,
+    change,
     pullRequest:
       mine?.pullRequest ??
       (recordPr === null

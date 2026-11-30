@@ -22,8 +22,13 @@
  * left it until its fact is known.
  */
 import { changeStandingLine, type StandingReader } from "@t3tools/client-runtime/zerops";
-import type { StandingRow } from "@t3tools/client-runtime/zerops/standingTable";
+import {
+  standingEnded,
+  standingRow,
+  type StandingRow,
+} from "@t3tools/client-runtime/zerops/standingTable";
 import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
+import type { HqChange } from "@t3tools/shared/hqChanges";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 import type { VaultView } from "@t3tools/client-runtime/data";
 import type { EnvironmentId, OrchestrationThreadActivity } from "@t3tools/contracts";
@@ -87,6 +92,11 @@ export interface ResultFacts {
     | {
         readonly groupId: string;
         readonly rows: ReadonlyArray<HqNavigationChange>;
+        /**
+         * The application's changes as HQ's detail reads them, the ended ones included: a change
+         * navigation stopped listing once it merged or was dropped still stands in its box, ended.
+         */
+        readonly ended?: ReadonlyArray<HqChange> | undefined;
         readonly reader: StandingReader;
       }
     | undefined;
@@ -489,7 +499,7 @@ function pagesRow(host: string, pages: ReadonlyArray<CheckedPage>): ResultRow {
 
 /** The change row as HQ reads it for this conversation's reader. */
 export function chatStandingRow(
-  change: HqNavigationChange,
+  change: HqNavigationChange | HqChange,
   groupId: string,
   reader: StandingReader,
 ): (ResultRow & Pick<StandingRow, "phraseKey" | "presses">) | null {
@@ -510,8 +520,10 @@ export function chatStandingRow(
     version: null,
     sub: textSub(line.detail ?? null),
     url: null,
+    // An ended change offers nothing: its box only says how it ended, and its number in the words
+    // still opens it.
     action:
-      button === undefined
+      button === undefined || standingEnded(line)
         ? null
         : {
             kind: "review",
@@ -527,9 +539,12 @@ function changeRows(outcome: OutcomeModel, facts: ResultFacts): ResultRow[] {
   if (changes === undefined) return [];
   return outcome.changes.flatMap((own) => {
     if (outcome.later.changes.includes(turnChangeKey(own))) return [];
-    const change = changes.rows.find(
-      (candidate) => candidate.repo === own.repository && candidate.number === own.number,
-    );
+    const same = (candidate: { readonly repo: string; readonly number: number }) =>
+      candidate.repo === own.repository && candidate.number === own.number;
+    // Open, navigation lists it; ended, only HQ's detail still has it, and its box says how it ended.
+    const change =
+      changes.rows.find(same) ??
+      changes.ended?.find((candidate) => same(candidate) && standingEnded(standingRow(candidate)));
     const row =
       change === undefined ? null : chatStandingRow(change, changes.groupId, changes.reader);
     return row === null ? [] : [row];

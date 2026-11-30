@@ -1,4 +1,4 @@
-next: MN290
+next: MN291
 
 - MN170 — The inventory and a render of its projects read the account's listing synchronously; breaks: a Kit state has no projects without mounting the product.
 - MN171 — Without a selected organization, the account inventory is null and a screen that requires it throws; breaks: a signed-out screen can read another organization's inventory.
@@ -162,7 +162,7 @@ next: MN290
 - MN180 — A Git tab with no rows or pending reads shows its empty state beside any read failure; breaks: Open changes leaves a blank page under a banner
 - MN181 — Each reader surface shows an HQ Draft with View and no author presses when may is empty; breaks: a colleague loses a Draft on one surface.
 - MN182 — The overview, menu and chat use the strip's standing phrase and offers for each HQ answer in their given order; breaks: the overview says ready to merge above a strip that says it conflicts.
-- MN183 — Chat places each reader-visible Acceptance, Merge and Drop once in fact order; breaks: a merge is announced twice or a reader is told about a change they never saw.
+- MN183 — Chat keeps each reader-visible Acceptance, Merge and Drop of a change it named once, in fact order, and draws none of them as a row: the change's box says how it stands; breaks: a merge is counted twice, a reader is told about a change they never saw, or a merge line lands under a turn it isn't about.
 - MN184 — Chat can open a Draft HQ answers to this reader, while a named write requires its offer; breaks: Open draft opens a change HQ only answered as accepted.
 - MN185 — Sites shows the HQ version of each Preview on its own stage only; breaks: a stage's version is lost when its workspace and stage have different names.
 - MN186 — A turn that makes two drafts offers a separate review for each, once per draft. A newer turn takes over the review when its own result can show it.
@@ -218,7 +218,7 @@ next: MN290
 - MN246 — Sites keeps the Preview HQ names when the Mate has no local part pair yet
 - MN247 — Sites keeps a declared Stage visible while its addresses are unread or empty
 - MN248 — The version check and run address the selected change's repository and its accepted tree
-- MN249 — A Merge or Drop in the transcript also settles the repair notice for that exact change in one row
+- MN249 — A Merge or Drop in the transcript also settles the repair notice for that exact change, and draws no row of its own: the change's box says how it ended
 - MN250 — The Board's crew line names its automated Mates, which of them are free to take the next task — never one at work or one HQ holds on a change that waits for review — and the month's spend; breaks: the Board says a Mate is free while HQ will hand it nothing, so a queued task looks stuck for no reason
 - MN251 — A conversation that names its Mate's change by number alone places that change's notices; breaks: the author drops or accepts a change in the chat that made it and the chat says nothing.
 - MN252 — The menu's empty place offers the organization's New project as its door answers, says why where it is refused, and draws nothing under an organization HQ refuses or with no project at all; breaks: a person whose list draws no Mate is offered a press that creates nothing or that HQ will refuse, or the menu says No Mate yet over Mates HQ refuses to list
@@ -258,3 +258,4 @@ next: MN290
 - MN286 — A draft receipt from before a disconnect cannot finish the new opening attempt
 - MN287 — A failed first opening stays visible until retry and then prepares a new attempt
 - MN289 — Every menu door for a Mate not being deleted enters its page, where an existing conversation opens for any viewer, an operator starts the first and a watcher waits without a draft or sees the required sign-in
+- MN290 — A task its Mate answered without a change offers its taker Mark done on its heading, and nobody else; breaks: a question task stays In progress with its only way to finish behind a hover menu, or a watcher is offered a press HQ refuses

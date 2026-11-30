@@ -450,15 +450,25 @@ export function conversationReleases(input: {
   const failed = new Set(
     events.flatMap((event) => (event.outcome === "failed" ? [event.tag] : [])),
   );
+  // The release the Mate asked for here is answered here, however it ended: its first release made
+  // after the ask, or each one up to the first that didn't fail.
+  const asked = new Set<string>();
   const oldestFirst = releases.toReversed();
   for (const askedAt of input.asks) {
     for (const release of oldestFirst) {
       if (!(Date.parse(release.taggedAt) > Date.parse(askedAt))) continue;
-      ours.add(release.tag);
+      asked.add(release.tag);
       if (!failed.has(release.tag)) break;
     }
   }
-  const placed = events.filter((event) => ours.has(event.tag) && event.endedAt >= first.createdAt);
+  // A release that carried its work is told only where it didn't go live, or rolled its work back
+  // out: a live one is said on each change's own box and task heading, never again at the end.
+  const placed = events.filter(
+    (event) =>
+      (asked.has(event.tag) ||
+        (ours.has(event.tag) && (failed.has(event.tag) || event.rollbackOf !== undefined))) &&
+      event.endedAt >= first.createdAt,
+  );
   return placed.length === 0 ? NO_ENDS : placed;
 }
 

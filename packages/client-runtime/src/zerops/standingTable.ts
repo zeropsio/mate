@@ -245,6 +245,16 @@ function basePresses(
   }
 }
 
+const ENDED_PHRASES: ReadonlySet<string> = new Set([
+  ...Object.values(mergedPhrases),
+  ...Object.values(droppedPhrases),
+]);
+
+/** Whether a row's phrase says its change ended: merged, or dropped in Mate or on GitHub. */
+export function standingEnded(row: Pick<StandingRow, "phraseKey"> | undefined): boolean {
+  return row?.phraseKey != null && ENDED_PHRASES.has(row.phraseKey);
+}
+
 /** The displayed Draft takes the row when HQ's answer has both sides. */
 export function standingRow(
   value: StandingAnswer | HqPreview | null | undefined,

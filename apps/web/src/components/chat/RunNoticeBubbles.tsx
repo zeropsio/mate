@@ -74,7 +74,7 @@ function recordEventWords(
       return { words: words!, detail: detail ?? null };
     }
     case "change-notice":
-      return { words: <ChangeNoticeWords notice={event.event} mateName={speaker} />, detail: null };
+      return { words: <ChangeNoticeWords notice={event.event} />, detail: null };
     case "release":
       return { words: releaseEndedWords(event.event), detail: null };
     case "compaction":

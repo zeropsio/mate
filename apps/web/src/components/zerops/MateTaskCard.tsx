@@ -212,11 +212,16 @@ export function TaskHeadingEnd({
   readonly quiet?: boolean;
 }) {
   const { status } = session;
+  // Answered without a change, a taken task waits for its taker's Mark done: it says so.
   const state =
-    status === null ? null : laneState(laneOf(status), status, session.briefQueued === true);
+    status === null
+      ? null
+      : session.answered === true
+        ? { words: "Answered", tone: "needs" as const }
+        : laneState(laneOf(status), status, session.briefQueued === true);
   const [asking, setAsking] = useState(false);
   const { board, onStop, onDone, onRelease } = acts;
-  const press = taskChapterPress(session, onOpenChange !== undefined);
+  const press = taskChapterPress(session, onOpenChange !== undefined, onDone !== undefined);
   const link = mateTaskSourceLink(task);
   const { pullRequest } = session;
   if (asking && onStop !== undefined)
@@ -273,7 +278,7 @@ export function TaskHeadingEnd({
           <EllipsisIcon aria-hidden="true" />
         </MenuTrigger>
         <MenuPopup align="end">
-          {onDone === undefined ? null : (
+          {onDone === undefined || press?.kind === "done" ? null : (
             <MenuItem onClick={onDone}>{TAKEN_TASK_PRESSES.done}</MenuItem>
           )}
           {onRelease === undefined ? null : (
@@ -316,11 +321,15 @@ export function TaskHeadingEnd({
     </span>
   );
   // The chapter's heading says where the task stands right after its title, its menu at the end.
+  // Its Mark done stands on the chapter's own heading too: no box under the answer carries it.
   if (quiet)
     return (
       <>
         <span className="flex shrink-0 items-center text-prose">{standing}</span>
-        <span className="ms-auto flex shrink-0 items-center">{menu}</span>
+        <span className="ms-auto flex shrink-0 items-center gap-1.5">
+          {press?.kind === "done" ? <ChapterPress onDone={onDone} press={press} /> : null}
+          {menu}
+        </span>
       </>
     );
   return (
@@ -328,7 +337,7 @@ export function TaskHeadingEnd({
       {quiet ? null : (
         <>
           {standing}
-          <ChapterPress onOpenChange={onOpenChange} press={press} />
+          <ChapterPress onDone={onDone} onOpenChange={onOpenChange} press={press} />
           {menu}
         </>
       )}
@@ -340,11 +349,19 @@ export function TaskHeadingEnd({
 function ChapterPress({
   press,
   onOpenChange,
+  onDone,
 }: {
   readonly press: TaskChapterPress;
-  readonly onOpenChange: (() => void) | undefined;
+  readonly onOpenChange?: (() => void) | undefined;
+  readonly onDone: (() => void) | undefined;
 }) {
   if (press === null) return null;
+  if (press.kind === "done")
+    return (
+      <Button onClick={onDone} size="sm" variant="primary">
+        {TAKEN_TASK_PRESSES.done}
+      </Button>
+    );
   if (press.kind === "change")
     return (
       <Button onClick={onOpenChange} size="sm" variant="primary">

@@ -37,3 +37,18 @@ it("MN165: A task's heading offers Review only once the task is up for review: i
     merged: null,
   });
 });
+
+// witness: apps/web/src/components/zerops/taskChapter.logic.ts | if (session.answered === true && canMarkDone) return { kind: "done" }; → if (session.answered === true) return { kind: "done" };
+it("MN290: A task its Mate answered without a change offers its taker Mark done on its heading, and nobody else; breaks: a question task stays In progress with its only way to finish behind a hover menu, or a watcher is offered a press HQ refuses", () => {
+  const press = (answered: boolean, canMarkDone: boolean) =>
+    taskChapterPress(
+      { status: "taken", change: null, pullRequest: null, ...(answered ? { answered: true } : {}) },
+      true,
+      canMarkDone,
+    );
+  expect({
+    taker: press(true, true),
+    watcher: press(true, false),
+    working: press(false, true),
+  }).toEqual({ taker: { kind: "done" }, watcher: null, working: null });
+});

@@ -1,4 +1,3 @@
-import type { ChangeNoticeRow } from "@t3tools/client-runtime/zerops";
 import {
   type EngineCardPaging,
   type EngineCardWait,
@@ -71,7 +70,9 @@ import {
   checksStrip,
   deriveConversationStructure,
   deriveOutcome,
+  drawsNotice,
   isLandedNotice,
+  type DrawnChangeNotice,
   outcomeDraws,
   turnsAfter,
   isImageOnlyPlaceholder,
@@ -453,7 +454,7 @@ export function liveCallsOf(now: TurnHeaderActivity | null): ReadonlyArray<LiveC
 }
 
 export type ConversationEvent =
-  | { readonly type: "change-notice"; readonly event: ChangeNoticeRow }
+  | { readonly type: "change-notice"; readonly event: DrawnChangeNotice }
   /** A production release of the Mate's application ended: live, or not, why, and what runs. */
   | { readonly type: "release"; readonly event: ReleaseEndedEvent }
   | { readonly type: "compaction"; readonly label: string }
@@ -2451,6 +2452,7 @@ function stretchRecord(input: {
         break;
       }
       case "change-notice":
+        if (!drawsNotice(entry.event)) break;
         push({
           kind: "event",
           key: `event:${entry.id}`,
@@ -4115,6 +4117,8 @@ export function deriveMessagesTimelineRows(input: {
       ) {
         continue;
       }
+      // A notice the conversation doesn't draw marks no time either.
+      if (entry.kind === "change-notice" && !drawsNotice(entry.event)) continue;
       seamBefore(
         entry.createdAt,
         entry.id,
@@ -4138,7 +4142,7 @@ export function deriveMessagesTimelineRows(input: {
           imageOnly: false,
           showAssistantMeta: !entry.message.streaming,
         });
-      } else if (entry.kind === "change-notice") {
+      } else if (entry.kind === "change-notice" && drawsNotice(entry.event)) {
         rows.push({
           kind: "event",
           id: `event:${entry.id}`,

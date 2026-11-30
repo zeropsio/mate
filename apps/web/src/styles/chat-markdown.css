@@ -281,45 +281,24 @@
   color: var(--contrast-muted-foreground);
 }
 
-/* GitHub's alerts (`> [!NOTE]` to `> [!CAUTION]`) as the chat's one bubble
-   (a `MessageBubble`: 12 px round, 10 px down) on a faint tint
-   of their tone, their words 20 px in, on the edge a list item's start, the
-   label run into the first line in the tone's ink: no edge bar, no heading of
-   its own (the owner, 2026-09-28: "it looks like some default card of some
-   basic docs software"). A note is neutral, a tip the ok green, the important
-   thing the blue of what the person can act on, a warning the attention
-   amber, a caution the failure red. */
+/* GitHub's alerts (`> [!NOTE]` to `> [!CAUTION]`) as words, not a card: no
+   fill, no edge bar, no heading of their own (the owner, 2026-09-28: "it looks
+   like some default card of some basic docs software"; 2026-11-30: "colored
+   letter soups"), the label run into the first line in its weight. Only a
+   warning and a caution keep their tone, on the label alone: a correction
+   and a risk are the two things the person must not miss. */
 .chat-markdown .chat-markdown-callout {
   display: flow-root;
   border: 0;
-  border-radius: var(--radius-card);
-  background: color-mix(in srgb, var(--callout-tone) 9%, transparent);
-  padding: 0.625rem 1.25rem;
+  padding: 0;
   color: inherit;
 }
 
-.chat-markdown .chat-markdown-callout[data-alert="note"] {
-  --callout-tone: var(--zerops-status-off);
-  --callout-ink: var(--contrast-muted-foreground);
-}
-
-.chat-markdown .chat-markdown-callout[data-alert="tip"] {
-  --callout-tone: var(--zerops-status-ok);
-  --callout-ink: var(--zerops-status-ok-text);
-}
-
-.chat-markdown .chat-markdown-callout[data-alert="important"] {
-  --callout-tone: var(--message-action);
-  --callout-ink: var(--message-action);
-}
-
 .chat-markdown .chat-markdown-callout[data-alert="warning"] {
-  --callout-tone: var(--zerops-status-attention);
   --callout-ink: var(--zerops-status-attention-text);
 }
 
 .chat-markdown .chat-markdown-callout[data-alert="caution"] {
-  --callout-tone: var(--zerops-status-failed);
   --callout-ink: var(--zerops-status-failed-text);
 }
 
@@ -329,7 +308,11 @@
    both themes. It stands on its own line over what follows. */
 .chat-markdown .chat-markdown-callout-label {
   margin: 0 0 0.25em;
-  color: color-mix(in oklab, var(--callout-ink) 75%, var(--contrast-foreground));
+  color: color-mix(
+    in oklab,
+    var(--callout-ink, var(--contrast-foreground)) 75%,
+    var(--contrast-foreground)
+  );
   font-weight: 600;
 }
 

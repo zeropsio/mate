@@ -25,7 +25,7 @@ import {
   readyDraftReader,
   standingLiterals as L,
 } from "@t3tools/client-runtime/zerops/standingLiterals";
-import { standingRow } from "@t3tools/client-runtime/zerops/standingTable";
+import { standingEnded, standingRow } from "@t3tools/client-runtime/zerops/standingTable";
 import { deriveTimelineEntries } from "~/session-logic";
 import {
   conversationChangeNotices,
@@ -131,7 +131,7 @@ const groupId = "app";
 const reader = { mateName: "Wren", person: () => undefined, clock: (at: string) => at };
 
 // witness: apps/web/src/components/chat/MessagesTimeline.logic.ts | if (endedChanges.has(changeRoutePath(appId, repo, number))) return null; → if (endedChanges.has(changeRoutePath(appId, repo, number)) && fromMate.settled !== undefined) return null;
-it("MN249: A Merge or Drop in the transcript also settles the repair notice for that exact change in one row", () => {
+it("MN249: A Merge or Drop in the transcript also settles the repair notice for that exact change, and draws no row of its own: the change's box says how it ended", () => {
   const visible = (timelineEntries: ReadonlyArray<TimelineEntry>) =>
     deriveMessagesTimelineRows({
       timelineEntries,
@@ -149,7 +149,7 @@ it("MN249: A Merge or Drop in the transcript also settles the repair notice for 
     const [repair, ending] = props.timelineEntries;
     if (repair?.kind !== "message" || ending?.kind !== "change-notice")
       throw new Error("Expected a repair and its change outcome");
-    expect(visible([repair, ending])).toEqual([ending.event.key]);
+    expect(visible([repair, ending])).toEqual([]);
     expect(visible([repair])).toEqual([repair.id]);
     for (const other of [{ appId: "another-app" }, { repo: "another-repo" }, { number: 7 }]) {
       expect(
@@ -160,7 +160,7 @@ it("MN249: A Merge or Drop in the transcript also settles the repair notice for 
             event: { ...ending.event, changeRef: { ...ending.event.changeRef, ...other } },
           },
         ]),
-      ).toEqual([repair.id, ending.event.key]);
+      ).toEqual([repair.id]);
     }
   }
 });
@@ -203,13 +203,15 @@ it("MN182: The overview, menu and chat use the strip's standing phrase and offer
       expect(button).toBeDefined();
       if (stripRow !== undefined) expect(button).toBe(stripRow.button);
       expect(menu?.standingLine?.button).toBe(button);
-      expect(chat?.action).toMatchObject({ label: button, target: { number: change.number } });
+      // An ended change's box offers nothing in the chat: its number in the words opens it.
+      if (standingEnded(standing)) expect(chat?.action).toBeNull();
+      else expect(chat?.action).toMatchObject({ label: button, target: { number: change.number } });
     }
   }
 });
 
 // witness: apps/web/src/zerops/useZeropsChangeLandedEvents.ts | mentioned.has(`${changeRef.repo}#${changeRef.number}`) && at >= first.createdAt, → at >= first.createdAt,
-it("MN183: Chat places each reader-visible Acceptance, Merge and Drop once in fact order; breaks: a merge is announced twice or a reader is told about a change they never saw.", () => {
+it("MN183: Chat keeps each reader-visible Acceptance, Merge and Drop of a change it named once, in fact order, and draws none of them as a row: the change's box says how it stands; breaks: a merge is counted twice, a reader is told about a change they never saw, or a merge line lands under a turn it isn't about.", () => {
   const { acceptedVersion: _accepted, versions: _versions, ...record } = N.closedOnGitHub;
   const dropped = {
     ...record,
@@ -242,11 +244,13 @@ it("MN183: Chat places each reader-visible Acceptance, Merge and Drop once in fa
     isWorking: false,
     activeTurnStartedAt: null,
   });
-  expect(
-    rows.flatMap((row) =>
-      row.kind === "event" && row.event.type === "change-notice" ? [row.event.event.phraseKey] : [],
-    ),
-  ).toEqual(["accepted", "merged-in-mate", "merged-as-part-of", "dropped-in-mate"]);
+  expect(placed.map((row) => row.phraseKey)).toEqual([
+    "accepted",
+    "merged-in-mate",
+    "merged-as-part-of",
+    "dropped-in-mate",
+  ]);
+  expect(rows.filter((row) => row.kind === "event")).toEqual([]);
   expect(
     conversationChangeNotices(
       notices,
