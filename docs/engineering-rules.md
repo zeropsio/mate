@@ -44,6 +44,12 @@ that repository, or from GitHub.
   Readers go through the owner. A projection (below) is not a second owner: it holds keys, codes and times only.
 - **One derivation per verdict.** A domain answer (an owner, a role, an access decision, the state
   of a change) is computed in one place; consumers read that answer and never recompute it.
+- **One responsibility, nothing beyond it.** A function, action or component answers for what it
+  does and for nothing outside it. What another part's action or a person's own choice leads to (a
+  reload, a deploy, a restart, a press) is never prepared for, guarded against or recovered from in
+  the parts it passes through. What must be true afterwards is guaranteed once, by the part that
+  owns the action or the fact, or it is left to the person whose choice it is. A design in which
+  several parts each cope with one event is wrong: find the owner, or leave it out.
 - **One pattern per kind of problem.** Each kind of problem is solved with the one established
   pattern named here, so a reader knows the shape before reading the code:
   - a thing with a lifecycle: one explicit state machine (a closed set of states, the allowed
