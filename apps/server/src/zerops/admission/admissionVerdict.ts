@@ -119,7 +119,7 @@ type MessageSignIn = "own" | "project" | "signingIn" | "refused" | "unknown";
 const MESSAGES: Record<MessageClass, Record<MessageSignIn, MessageAnswer["kind"]>> = {
   peer: { own: "run", project: "wait", signingIn: "wait", refused: "wait", unknown: "wait" },
   conflict: { own: "run", project: "run", signingIn: "wait", refused: "wait", unknown: "wait" },
-  check: { own: "run", project: "end", signingIn: "wait", refused: "end", unknown: "wait" },
+  check: { own: "run", project: "run", signingIn: "wait", refused: "end", unknown: "wait" },
 };
 
 /** The change a conflict notice is about; none for any other message. */

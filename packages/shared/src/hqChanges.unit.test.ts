@@ -16,7 +16,7 @@ it("SH25: Change standing keeps HQ's notes for an acceptance that will merge and
 });
 
 // witness: packages/shared/src/hqChanges.ts | const MateTold = Schema.optionalKey(Schema.Literal(true)); → const MateTold = Schema.optionalKey(Schema.Literal(false));
-it("SH+1: Change standing keeps HQ's word that the Mate was told of a failed build, on a Draft and on a change; breaks: no reader sees that the Mate already has the failure", () => {
+it("SH29: Change standing keeps HQ's word that the Mate was told of a failed build, on a Draft and on a change; breaks: no reader sees that the Mate already has the failure", () => {
   const told = {
     draft: { kind: "failed", mateTold: true },
     change: { kind: "rebuild-failed", mateTold: true },

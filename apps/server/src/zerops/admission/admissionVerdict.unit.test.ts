@@ -260,7 +260,7 @@ const answers = (
 const each = (targets: ReadonlyArray<unknown>, answer: string) => targets.map(() => answer);
 
 // witness: apps/server/src/zerops/admission/admissionVerdict.ts | peer: { own: "run", project: "wait" → peer: { own: "run", project: "run"
-it("TA+1: Another Mate's message runs only on a login its owner signed in here; on a project token, OpenCode, another member's login, one not signed in or one nobody can answer for yet it waits, for a sign-in to move or for a conversation's missing instance to appear; breaks: a peer spends a sign-in its owner never gave it", () => {
+it("TA18: Another Mate's message runs only on a login its owner signed in here; on a project token, OpenCode, another member's login, one not signed in or one nobody can answer for yet it waits, for a sign-in to move or for a conversation's missing instance to appear; breaks: a peer spends a sign-in its owner never gave it", () => {
   for (const message of [peer, { ...peer, kind: "answer" } as const, undefined]) {
     expect(answers(message, own)).toEqual(each(own, "run"));
     for (const target of [...project, ...refused, ...signingIn, unheard, unlisted])
@@ -271,7 +271,7 @@ it("TA+1: Another Mate's message runs only on a login its owner signed in here; 
 });
 
 // witness: apps/server/src/zerops/admission/admissionVerdict.ts | conflict: { own: "run", project: "run" → conflict: { own: "run", project: "wait"
-it("TA+2: HQ's conflict notice runs on a login its owner signed in here, on a project token and on OpenCode, and waits on any other; breaks: the Mate takes the Ask and waits for a personal sign-in its agent does not use", () => {
+it("TA19: HQ's conflict notice runs on a login its owner signed in here, on a project token and on OpenCode, and waits on any other; breaks: the Mate takes the Ask and waits for a personal sign-in its agent does not use", () => {
   for (const target of [...own, ...project]) expect(answers(conflict, [target])).toEqual(["run"]);
   for (const target of [...refused, ...signingIn, unheard, unlisted])
     expect(answers(conflict, [target])).toEqual(["wait for sign-in"]);
@@ -282,15 +282,15 @@ it("TA+2: HQ's conflict notice runs on a login its owner signed in here, on a pr
     expect(answers(conflict, [target], true)).toEqual(["wait for sign-in"]);
 });
 
-// witness: apps/server/src/zerops/admission/admissionVerdict.ts | check: { own: "run", project: "end" → check: { own: "run", project: "wait"
-it("TA+3: HQ's notice of a failed Preview build or failed checks runs on a login its owner signed in here, ends no-agent on a project token, OpenCode, another member's login or one not signed in, and waits only while its owner is signing in or nobody can answer yet; breaks: a taken failure notice on OpenCode never runs and never ends", () => {
+// witness: apps/server/src/zerops/admission/admissionVerdict.ts | check: { own: "run", project: "run" → check: { own: "run", project: "end"
+it("TA20: HQ's notice of a failed Preview build or failed checks runs on a login its owner signed in here, on a project token and on OpenCode, ends no-agent on another member's login or one not signed in, and waits only while its owner is signing in or nobody can answer yet; breaks: the Mate is told of a failed build and never works it, though its agent needs no personal sign-in", () => {
   for (const message of [
     checks(["preview-build"]),
     checks(["github"]),
     checks(["preview-build", "github"]),
   ]) {
     expect(answers(message, own)).toEqual(each(own, "run"));
-    expect(answers(message, project)).toEqual(each(project, "end no-agent"));
+    expect(answers(message, project)).toEqual(each(project, "run"));
     expect(answers(message, refused)).toEqual(each(refused, "end no-agent"));
     expect(answers(message, signingIn)).toEqual(each(signingIn, "wait for sign-in"));
     for (const target of [unheard, unlisted])
@@ -299,13 +299,13 @@ it("TA+3: HQ's notice of a failed Preview build or failed checks runs on a login
 });
 
 // witness: apps/server/src/zerops/admission/admissionVerdict.ts | return absent ? "refused" : "unknown"; → return "unknown";
-it("TA+6: A check notice on an instance no longer in the settings ends no-agent, and one on an instance listed but not live waits for its snapshot; breaks: a failed check waits forever on a login its person removed", () => {
+it("TA23: A check notice on an instance no longer in the settings ends no-agent, and one on an instance listed but not live waits for its snapshot; breaks: a failed check waits forever on a login its person removed", () => {
   expect(answers(checks(["preview-build"]), [removed])).toEqual(["end no-agent"]);
   expect(answers(checks(["preview-build"]), [notLive])).toEqual(["wait for provider"]);
 });
 
 // witness: apps/server/src/zerops/admission/admissionVerdict.ts | if (row?.verification?.status === "checking") return true; → if (row?.verification?.status === "unknown") return true;
-it("TA+7: A login's sign-in is in progress while its person is signing it in, its registration is pending or its check has not answered, and no longer once the attempt ended, the registration failed or the check answered; breaks: a restart hands a failed check to a person before a second login's check has answered", () => {
+it("TA24: A login's sign-in is in progress while its person is signing it in, its registration is pending or its check has not answered, and no longer once the attempt ended, the registration failed or the check answered; breaks: a restart hands a failed check to a person before a second login's check has answered", () => {
   const progress = (
     row: Parameters<typeof signInInProgress>[0],
     attempt?: Parameters<typeof signInInProgress>[1],
@@ -327,7 +327,7 @@ const wait = { kind: "wait", until: "sign-in", reason: "Not yet." } as const;
 const end = { kind: "end", reason: "no-agent" } as const;
 
 // witness: apps/server/src/zerops/admission/admissionVerdict.ts | answers.find((answer) => answer.kind === "wait") ?? → answers.find((answer) => answer.kind === "end") ??
-it("TA+4: A message to a conversation with no agent runs where one login may run it, waits while one may yet, and ends only where every login ends it; breaks: a failure is handed to a person while a sign-in that could repair it is in progress", () => {
+it("TA21: A message to a conversation with no agent runs where one login may run it, waits while one may yet, and ends only where every login ends it; breaks: a failure is handed to a person while a sign-in that could repair it is in progress", () => {
   expect(bestAnswer([end, wait, run])).toEqual(run);
   expect(bestAnswer([end, wait])).toEqual(wait);
   expect(bestAnswer([end, end])).toEqual(end);
@@ -335,7 +335,7 @@ it("TA+4: A message to a conversation with no agent runs where one login may run
 });
 
 // witness: apps/server/src/zerops/admission/admissionVerdict.ts | answer !== undefined && answer.kind !== "wait" → answer !== undefined && answer.kind !== "wait" && !resumes
-it("TA+5: A check notice held at a usage limit ends usage-limit at once, a wake or not, on any login admission can speak for; every other message waits for the wake that resumes its run and fails with none; breaks: a failed check waits out a limit in silence", () => {
+it("TA22: A check notice held at a usage limit ends usage-limit at once, a wake or not, on any login admission can speak for; every other message waits for the wake that resumes its run and fails with none; breaks: a failed check waits out a limit in silence", () => {
   const check = checks(["preview-build"]);
   for (const resumes of [true, false]) {
     const otherwise = resumes ? "wait" : "failed";
