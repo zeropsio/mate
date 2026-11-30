@@ -5,8 +5,8 @@
  * gate and CI's `T1` job run it with `--budget` to enforce the child CPU-time limit. The units
  * come from `check-sentences.ts`; nothing selects them.
  *
- * `replay <base>` is CI's witness replay: the unit files the diff `<base>..HEAD` touches directly or
- * through a witness's owner, replayed in one `witness-replay.ts` call with a workload-based deadline.
+ * `replay <base>` selects CI's unit files from `<base>..HEAD`. `replay-files <file>…` takes the
+ * local gate's selection. Both run `witness-replay.ts` with a workload-based deadline.
  */
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
@@ -99,7 +99,7 @@ function runUnits(root: string) {
 }
 
 /** The diff `<base>..HEAD`'s unit replay; CI's checkout holds only the two commits, so no merge-base. */
-function replay(root: string, base: string): number {
+function replayChanged(root: string, base: string): number {
   const diff = NodeChildProcess.spawnSync(
     "git",
     ["diff", "--name-only", "--no-renames", "-z", base, "HEAD"],
@@ -109,7 +109,10 @@ function replay(root: string, base: string): number {
     console.error(diff.stderr || diff.error?.message || `git diff ${base} HEAD failed`);
     return 1;
   }
-  const files = unitReplaySelection(root, diff.stdout.split("\0").filter(Boolean));
+  return replayFiles(root, unitReplaySelection(root, diff.stdout.split("\0").filter(Boolean)));
+}
+
+function replayFiles(root: string, files: string[]): number {
   if (!files.length) {
     console.log("T1 replay: no unit file selected");
     return 0;
@@ -128,11 +131,16 @@ function replay(root: string, base: string): number {
 }
 
 if (import.meta.main) {
+  // Give all test subprocesses the same time zone in the landing gate and in CI.
+  process.env.TZ = "UTC";
   const root = NodePath.resolve(import.meta.dirname, "..");
   const args = process.argv.slice(2);
-  if (args[0] === "replay" && args.length === 2) process.exit(replay(root, args[1]!));
+  if (args[0] === "replay" && args.length === 2) process.exit(replayChanged(root, args[1]!));
+  if (args[0] === "replay-files" && args.length > 1) process.exit(replayFiles(root, args.slice(1)));
   if (args.length > 1 || (args.length === 1 && args[0] !== "--budget")) {
-    console.error("Usage: node scripts/t1.ts [--budget] | node scripts/t1.ts replay <base sha>");
+    console.error(
+      "Usage: node scripts/t1.ts [--budget] | replay <base sha> | replay-files <file>…",
+    );
     process.exit(1);
   }
   const started = process.hrtime.bigint();

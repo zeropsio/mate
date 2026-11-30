@@ -451,7 +451,7 @@ it("RV20: A Draft whose Preview stage did not answer says so and names when its 
 
   expect({ title: verdict.title, body: verdict.body, whySaid: verdict.whySaid }).toEqual({
     title: "On its way to the Preview",
-    body: "The Preview stage did not answer. Wren tries again at 09:21.",
+    body: "The Preview stage did not answer. Wren tries again at 08:21.",
     whySaid: true,
   });
 });
