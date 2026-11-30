@@ -261,7 +261,13 @@ export function HeaderReviewDoor({
           <MateReviewTag defaultOpen={defaultOpen} groupId={groupId} review={review} />
         )}
         {progress !== undefined ? (
-          <span className={TAG} data-quiet="" data-menu-tag="" data-release-progress="">
+          <span
+            className={TAG}
+            data-quiet=""
+            data-menu-tag=""
+            data-release-progress=""
+            role="status"
+          >
             <RocketIcon aria-hidden="true" className="block size-3.5 flex-none" />
             {progress}
           </span>

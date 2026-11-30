@@ -23,8 +23,6 @@ import { StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 
 import { conversationReadOnly } from "~/components/ChatView.logic";
-import { NoticeLine } from "~/components/chat/ConversationRows";
-import { releaseProgressNotice } from "~/components/chat/conversationNotices";
 import { Row as KitRow } from "~/components/ui/row";
 import { Button } from "~/components/ui/button";
 import { MateFace } from "~/components/zerops/primitives";
@@ -318,7 +316,6 @@ function Harness() {
           <span className="ms-2 font-medium">Wren</span>
           <HeaderReviewDoor groupId="app" review={undefined} progress={progress} />
         </div>
-        <NoticeLine notice={releaseProgressNotice("app", progress)} />
       </div>
     );
   const fixture = workStates[ONLY_STATE];

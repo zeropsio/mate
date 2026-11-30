@@ -13,7 +13,6 @@ import {
   GitBranchIcon,
   Minimize2Icon,
   RefreshCwIcon,
-  RocketIcon,
   SquareKanbanIcon,
 } from "lucide-react";
 
@@ -22,10 +21,6 @@ import type { MateSetupFailure, MateSetupHandOver } from "../../zerops/mateStand
 import type { CrewChatNotices } from "../zerops/crew/crewChatNotices";
 import type { TimelineEntry } from "../../session-logic";
 import type { ConversationNotice } from "./ConversationRows";
-
-export function releaseProgressNotice(groupId: string, words: string): ConversationNotice {
-  return { id: `release-progress:${groupId}`, icon: <RocketIcon />, words, announce: words };
-}
 
 /** An older session that holds a lot of context: Compact, or keep its whole history. */
 export function resumeCompactionNotice(input: {
