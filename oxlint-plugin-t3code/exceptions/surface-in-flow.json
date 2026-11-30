@@ -528,14 +528,6 @@
     "expires": "surface:zerops-new-mate-host"
   },
   {
-    "path": "apps/web/src/components/zerops/ZeropsNewProjectComingPage.tsx",
-    "kind": "surface",
-    "fingerprint": "missing-flow",
-    "owner": "kit",
-    "reason": "A route imports this surface and no flow draws it.",
-    "expires": "surface:zerops-new-project-coming-page"
-  },
-  {
     "path": "apps/web/src/components/zerops/ZeropsNewProjectHost.tsx",
     "kind": "surface",
     "fingerprint": "missing-flow",

@@ -51,10 +51,12 @@ export type ComingPhase = (typeof COMING_PHASES)[number];
 
 const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
 
+const ACME_DOCS = { id: "acme", name: "Acme Docs" };
+
 /** A Mate of Acme Docs as HQ places it, wearing `face`, its record saying `record` too. */
 const acme = (face: string, record: Partial<HqMate>): HqPlacement => ({
-  appId: "acme",
-  appName: "Acme Docs",
+  appId: ACME_DOCS.id,
+  appName: ACME_DOCS.name,
   kind: "mate",
   mate: { face, ...record },
 });
@@ -164,8 +166,8 @@ function birth(over: Partial<ZeropsPlacedBirth> = {}): ZeropsPlacedBirth {
     projectId: "acme-quinn",
     startedAt: BORN_AT,
     placement: {
-      groupId: "acme",
-      groupName: "Acme Docs",
+      groupId: ACME_DOCS.id,
+      groupName: ACME_DOCS.name,
       kind: "mate",
       displayName: "Quinn",
       face: { tint: "coral", shape: "gem" },
@@ -211,6 +213,8 @@ const QUINN_STOPPED_BIRTH = {
   },
   state: "failed",
 } satisfies NonNullable<MenuMate["birth"]>;
+
+export const QUINN_STOPPED_APP = { ...ACME_DOCS, births: [QUINN_STOPPED_BIRTH] } as const;
 
 /** HQ's placement of a candidate's project, from its `project.hq`; a born Mate names its birth. */
 function placementOf(
@@ -288,8 +292,8 @@ export interface ComingMenu {
 /** Quinn's birth row once its setup stopped, as `getBirth` reads it from HQ's birth. */
 const quinnStopped = birthPresentation({
   id: QUINN_BIRTH_ID,
-  appId: "acme",
-  appName: "Acme Docs",
+  appId: ACME_DOCS.id,
+  appName: ACME_DOCS.name,
   face: QUINN_FACE,
   projectId: null,
   importProcessId: null,
@@ -364,8 +368,7 @@ export function comingMenu(phase: ComingPhase): ComingMenu {
       state: "known",
       groups: [
         {
-          id: "acme",
-          name: "Acme Docs",
+          ...ACME_DOCS,
           createdAt: minutesAgo(60),
           hiddenEnvironments: [],
           members: [
