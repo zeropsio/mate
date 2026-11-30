@@ -1,4 +1,4 @@
-next: MN256
+next: MN257
 
 - MN170 — The inventory and a render of its projects read the account's listing synchronously; breaks: a Kit state has no projects without mounting the product.
 - MN171 — Without a selected organization, the account inventory is null and a screen that requires it throws; breaks: a signed-out screen can read another organization's inventory.
@@ -226,3 +226,4 @@ next: MN256
 - MN253 — Add a Mate opens over a project HQ lists whether or not the menu draws it; breaks: the press on a kept project does nothing
 - MN254 — A Mate container on a project HQ holds no record of offers Set up Mate to a person HQ offers its record, and its menu opens the project in Zerops; breaks: a person who may take it in has no verb, or the verb is drawn where HQ refuses it
 - MN255 — The Overview and the first run say in one line how many projects HQ holds with no Mate, and say nothing of one that is unread, asked about, in use or being deleted; breaks: a person never learns a project they started still exists, or the same project is counted beside its kept-code question
+- MN256 — A Mate nobody signed in offers its sign-in only to a person HQ lets operate it, and tells a watcher who can; breaks: a colleague is promised the Mate and every sign-in press is refused

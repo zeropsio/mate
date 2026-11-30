@@ -39,6 +39,7 @@ import { hasCrewSurface, useCrew, type CrewRead } from "~/zerops/crew/useCrew";
 import { askMateThread, useAskMate } from "~/zerops/useAskMate";
 import { useEnvironmentProjectRef, useZeropsAgentAuth } from "~/zerops/useZeropsFeeds";
 import { useZeropsMate } from "~/zerops/useZeropsMates";
+import type { ArrivalOffer } from "~/zerops/mateArrival";
 
 import { ZeropsMateEmptyState } from "../ZeropsMateEmptyState";
 import { CrewSectionHost } from "./CrewSectionHost";
@@ -48,9 +49,12 @@ import { Text } from "~/components/ui/text";
 /** The Crew tab beside one conversation. */
 export function CrewPanel({
   threadRef,
+  arrivalOffer,
   onSignIn,
 }: {
   readonly threadRef: ScopedThreadRef;
+  /** What HQ's entry offers the viewer, as the conversation beside it reads it. */
+  readonly arrivalOffer: ArrivalOffer;
   /** The conversation's one sign-in dialog, opened on an agent. */
   readonly onSignIn: (agentId: ZeropsAgentId) => void;
 }) {
@@ -85,6 +89,7 @@ export function CrewPanel({
         <ZeropsMateEmptyState
           environmentId={environmentId}
           mate={whoLivesHere.mate}
+          offer={arrivalOffer}
           threadRef={threadRef}
         />
       </div>

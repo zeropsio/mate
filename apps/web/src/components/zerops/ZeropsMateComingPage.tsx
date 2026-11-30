@@ -130,7 +130,10 @@ import {
   onSetupClock,
   SETUP_FAILURE_WORDS,
   type ArrivalSubstep,
+  arrivalOffer,
 } from "~/zerops/mateArrival";
+import { useMateConversationOffers } from "~/zerops/useMateReadOnly";
+import { zeropsMateOwnerOf } from "~/zerops/useZeropsMateOwners";
 import { MATE_STAND_UP_RETRY_LABEL, mateStandUpPhase } from "~/zerops/mateStandUp";
 import { useCreations } from "~/zerops/creations";
 import { useMateHandOver } from "~/zerops/newMate";
@@ -639,7 +642,12 @@ function ExistingMateComingPage({
     [environmentId, primaryId],
   );
   const status = useThreadStatus(threadRef);
-  const empty = useMateEmptyState({ environmentId, mate, threadRef, projectId });
+  const projectPerson = useAtomValue(shownHqProjectPeopleAtom)[projectId];
+  const offer = arrivalOffer(
+    useMateConversationOffers(environmentId, projectPerson?.entry),
+    viewer === undefined ? undefined : zeropsMateOwnerOf(projectPerson?.owner, viewer),
+  );
+  const empty = useMateEmptyState({ environmentId, mate, threadRef, projectId, offer });
   // The Mate on screen: its socket goes first, though this path names no environment.
   usePreferredConnection(showingDeletion ? null : environmentId);
   const shellStatus = useAtomValue(
@@ -1206,7 +1214,6 @@ function ExistingMateComingPage({
   // A Mate whose key Zerops refused cannot connect until somebody hands it over (HQ's
   // `keyRefused`): its page says so, its hand-over the primary action for an owner or admin of the
   // organization (`handsOverMates`).
-  const projectPerson = useAtomValue(shownHqProjectPeopleAtom)[projectId];
   const keyRefused =
     shown === undefined
       ? mateKeyRefused(projectPerson, named.name, handsOverMates(activeOrganization ?? undefined))
@@ -1334,6 +1341,7 @@ function ExistingMateComingPage({
                 phase={handingArrival ? empty.phase : phaseAhead}
                 standUpFailure={empty.standUpFailure}
                 signIn={handingArrival ? empty.signIn : null}
+                offer={offer}
                 runtimes={empty.runtimes}
                 signInRequired={empty.signInRequired}
                 agentReady={empty.agentReady}
