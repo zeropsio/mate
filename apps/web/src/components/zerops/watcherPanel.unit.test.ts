@@ -1,6 +1,8 @@
 import { expect, it } from "vite-plus/test";
 
+import { mateParts } from "@t3tools/client-runtime/zerops/mateParts";
 import type { RightPanelSurface, ThreadRightPanelState } from "~/rightPanelStore";
+import { draftOpening, draftSite } from "~/zerops/draftOpening";
 import { watcherDraws, watcherPanel } from "./watcherPanel.logic.ts";
 
 const CHANGE: RightPanelSurface = {
@@ -48,6 +50,40 @@ const UNDRAWN: ReadonlyArray<RightPanelSurface> = [
   { id: "draft:app/site/7", kind: "draft", groupId: "app", repository: "site", number: 7 },
 ];
 
+const PARTS = mateParts({
+  services: [{ hostname: "apppool" }],
+  routes: [],
+  pools: ["apppool"],
+  leases: [
+    {
+      alias: "apppool-1",
+      pool: "apppool",
+      state: "held",
+      devServers: [
+        {
+          name: "web",
+          status: "running",
+          url: "https://apppool-1a.example",
+          readAt: "2026-01-01T00:00:00Z",
+        },
+      ],
+    },
+    {
+      alias: "apppool-2",
+      pool: "apppool",
+      state: "parked",
+      devServers: [
+        {
+          name: "web",
+          status: "running",
+          url: "https://apppool-2a.example",
+          readAt: "2026-01-01T00:00:00Z",
+        },
+      ],
+    },
+  ],
+}).parts;
+
 const state = (
   surfaces: ReadonlyArray<RightPanelSurface>,
   activeSurfaceId: string | null,
@@ -55,13 +91,24 @@ const state = (
 ): ThreadRightPanelState => ({ isOpen, activeSurfaceId, surfaces: [...surfaces] });
 
 // witness: apps/web/src/components/zerops/watcherPanel.logic.ts | return surface.url !== undefined; → return true;
-it("MN+1: A watcher's panel draws a change and a site and no surface that reads the Mate's container; breaks: a watcher's press opens nothing, or a watcher is shown the container's files or terminal.", () => {
+it("MN259: A watcher's panel draws a draft's address, a change and a site and no surface that reads the Mate's container; breaks: a watcher's press opens nothing, or a watcher is shown the container's files or terminal.", () => {
   expect(DRAWN.filter((surface) => !watcherDraws(surface))).toEqual([]);
   expect(UNDRAWN.filter((surface) => watcherDraws(surface))).toEqual([]);
+  const change = { groupId: "app", repository: "site", number: 7 };
+  const page = "https://apppool-1a.example/menu?x=1";
+  const site = draftSite(PARTS, { url: page });
+  expect(draftOpening(watcherDraws, change, site)).toEqual({
+    kind: "site",
+    site: { service: "apppool-1", url: page },
+  });
+  expect(draftSite(PARTS, { service: "apppool-1" })?.url).toBe("https://apppool-1a.example");
+  const parked = draftSite(PARTS, { url: "https://apppool-2a.example/" });
+  expect(draftOpening(watcherDraws, change, parked)).toBeUndefined();
+  expect(draftOpening(() => true, change, site)).toEqual({ kind: "draft", change });
 });
 
 // witness: apps/web/src/components/zerops/watcherPanel.logic.ts | surfaces[0] ?? null → null
-it("MN+2: Tabs a watcher cannot be shown stay stored and undrawn: the panel shows the first tab they can be shown, and stays closed without one; breaks: a panel opens on a tab a watcher may not see, or closing it loses the Mate's person's tabs.", () => {
+it("MN260: Tabs a watcher cannot be shown stay stored and undrawn: the panel shows the first tab they can be shown, and stays closed without one; breaks: a panel opens on a tab a watcher may not see, or closing it loses the Mate's person's tabs.", () => {
   const stored = state([TERMINAL, FILE, CHANGE], TERMINAL.id);
   expect(watcherPanel(stored, false).panel).toBe(stored);
   expect(watcherPanel(stored, true).panel).toEqual(state([CHANGE], CHANGE.id));

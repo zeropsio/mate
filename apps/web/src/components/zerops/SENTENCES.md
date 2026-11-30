@@ -1,4 +1,4 @@
-next: MN259
+next: MN261
 
 - MN170 — The inventory and a render of its projects read the account's listing synchronously; breaks: a Kit state has no projects without mounting the product.
 - MN171 — Without a selected organization, the account inventory is null and a screen that requires it throws; breaks: a signed-out screen can read another organization's inventory.
@@ -229,5 +229,5 @@ next: MN259
 - MN256 — A Mate nobody signed in offers its sign-in only to a person HQ lets operate it, and tells a watcher who can; breaks: a colleague is promised the Mate and every sign-in press is refused
 - MN257 — Every refusal of a Create HQ's spec lists is said in words and has one way on: what was asked is edited, only an unanswered or a busy one is sent again, and any other, one this build does not know included, offers no press; breaks: Try again resends a Create HQ refused for certain, or a person reads a bare code
 - MN258 — Hand over tells each person apart by their address and organization role under the name; breaks: two members of one name are two identical rows
-- MN+1 — A watcher's panel draws a change and a site and no surface that reads the Mate's container; breaks: a watcher's press opens nothing, or a watcher is shown the container's files or terminal.
-- MN+2 — Tabs a watcher cannot be shown stay stored and undrawn: the panel shows the first tab they can be shown, and stays closed without one; breaks: a panel opens on a tab a watcher may not see, or closing it loses the Mate's person's tabs.
+- MN259 — A watcher's panel draws a draft's address, a change and a site and no surface that reads the Mate's container; breaks: a watcher's press opens nothing, or a watcher is shown the container's files or terminal.
+- MN260 — Tabs a watcher cannot be shown stay stored and undrawn: the panel shows the first tab they can be shown, and stays closed without one; breaks: a panel opens on a tab a watcher may not see, or closing it loses the Mate's person's tabs.

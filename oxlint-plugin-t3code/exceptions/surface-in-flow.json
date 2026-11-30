@@ -16,14 +16,6 @@
     "expires": "surface:app-sidebar-layout"
   },
   {
-    "path": "apps/web/src/components/chat/ConversationPanelStandIn.tsx",
-    "kind": "surface",
-    "fingerprint": "missing-flow",
-    "owner": "kit",
-    "reason": "No flow reaches this surface through value imports.",
-    "expires": "surface:conversation-panel-stand-in"
-  },
-  {
     "path": "apps/web/src/components/ChatViewBoundary.tsx",
     "kind": "surface",
     "fingerprint": "missing-flow",
@@ -40,36 +32,12 @@
     "expires": "surface:collection-read"
   },
   {
-    "path": "apps/web/src/components/CommandPalette.tsx",
-    "kind": "surface",
-    "fingerprint": "missing-flow",
-    "owner": "kit",
-    "reason": "A route imports this surface and no flow draws it.",
-    "expires": "surface:command-palette"
-  },
-  {
-    "path": "apps/web/src/components/CommandPaletteResults.tsx",
-    "kind": "surface",
-    "fingerprint": "missing-flow",
-    "owner": "kit",
-    "reason": "No flow reaches this surface through value imports.",
-    "expires": "surface:command-palette-results"
-  },
-  {
     "path": "apps/web/src/components/ConfirmDialogHost.tsx",
     "kind": "surface",
     "fingerprint": "missing-flow",
     "owner": "kit",
     "reason": "A route imports this surface and no flow draws it.",
     "expires": "surface:confirm-dialog-host"
-  },
-  {
-    "path": "apps/web/src/components/files/ProjectFilePicker.tsx",
-    "kind": "surface",
-    "fingerprint": "missing-flow",
-    "owner": "kit",
-    "reason": "No flow reaches this surface through value imports.",
-    "expires": "surface:project-file-picker"
   },
   {
     "path": "apps/web/src/components/ProviderUpdatePrimaryNotification.tsx",
@@ -102,14 +70,6 @@
     "owner": "kit",
     "reason": "A route imports this surface directly, and flows reach it only through another module.",
     "expires": "surface:route-pending"
-  },
-  {
-    "path": "apps/web/src/components/search/ProjectContentSearchDialog.tsx",
-    "kind": "surface",
-    "fingerprint": "missing-flow",
-    "owner": "kit",
-    "reason": "No flow reaches this surface through value imports.",
-    "expires": "surface:project-content-search-dialog"
   },
   {
     "path": "apps/web/src/components/settings/ActivitySettings.tsx",
@@ -368,14 +328,6 @@
     "expires": "never"
   },
   {
-    "path": "apps/web/src/components/ThreadCommandSubtitle.tsx",
-    "kind": "surface",
-    "fingerprint": "missing-flow",
-    "owner": "kit",
-    "reason": "No flow reaches this surface through value imports.",
-    "expires": "surface:thread-command-subtitle"
-  },
-  {
     "path": "apps/web/src/components/ThreadNotificationCoordinator.tsx",
     "kind": "surface",
     "fingerprint": "missing-flow",
@@ -440,14 +392,6 @@
     "expires": "surface:zerops-hq-overlay"
   },
   {
-    "path": "apps/web/src/components/zerops/MateLinkStage.tsx",
-    "kind": "surface",
-    "fingerprint": "missing-flow",
-    "owner": "kit",
-    "reason": "A route imports this surface and no flow draws it.",
-    "expires": "surface:mate-link-stage"
-  },
-  {
     "path": "apps/web/src/components/zerops/pipeline/PipelineDialog.tsx",
     "kind": "surface",
     "fingerprint": "missing-flow",
@@ -494,14 +438,6 @@
     "owner": "kit",
     "reason": "A route imports this surface and no flow draws it.",
     "expires": "surface:route-stand-in"
-  },
-  {
-    "path": "apps/web/src/components/zerops/SidebarJumpBox.tsx",
-    "kind": "surface",
-    "fingerprint": "missing-flow",
-    "owner": "kit",
-    "reason": "No flow reaches this surface through value imports.",
-    "expires": "surface:sidebar-jump-box"
   },
   {
     "path": "apps/web/src/components/zerops/SidebarRevealBridge.tsx",

@@ -16,7 +16,7 @@ export function watcherDraws(surface: PanelTarget): boolean {
     case "browser":
       return surface.url !== undefined;
     // Opening it runs `zcp preview` in the container (`zerops.draft.preview`), which the Mate
-    // refuses a watcher (AU19).
+    // refuses a watcher (AU19): a press on a draft opens its address instead (`draftOpening`).
     case "draft":
     case "terminal":
     case "files":
@@ -42,18 +42,23 @@ export function panelDraws(surface: PanelTarget, watching: boolean): boolean {
   return !watching || watcherDraws(surface);
 }
 
+/** Which surfaces the conversation's panel draws for the person in it. */
+type PanelDraws = (surface: PanelTarget) => boolean;
+
+const drawsAll: PanelDraws = () => true;
+
 export interface WatcherPanel {
   readonly panel: ThreadRightPanelState;
   /** The header's toggle: a watcher's only while there is a surface to show. */
   readonly toggle: boolean;
   /** The "+" and its cards. */
   readonly launcher: boolean;
-  readonly draws: (surface: PanelTarget) => boolean;
+  readonly draws: PanelDraws;
 }
 
 /** The conversation's panel as drawn. Tabs a watcher cannot be shown stay in the store, undrawn. */
 export function watcherPanel(state: ThreadRightPanelState, watching: boolean): WatcherPanel {
-  if (!watching) return { panel: state, toggle: true, launcher: true, draws: () => true };
+  if (!watching) return { panel: state, toggle: true, launcher: true, draws: drawsAll };
   const surfaces = state.surfaces.filter(watcherDraws);
   const active =
     surfaces.find((surface) => surface.id === state.activeSurfaceId) ?? surfaces[0] ?? null;

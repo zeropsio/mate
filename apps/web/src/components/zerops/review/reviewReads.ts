@@ -16,6 +16,7 @@ import {
   type HqChangeMetadata,
 } from "@t3tools/client-runtime/data";
 import { partLook, type PartLook } from "@t3tools/client-runtime/zerops/partLook";
+import { mateParts } from "@t3tools/client-runtime/zerops/mateParts";
 import type { ChangeReviewLook, DraftDisposition } from "@t3tools/client-runtime/zerops/draftLook";
 import { classicCopyRead } from "@t3tools/client-runtime/zerops/serviceMap";
 import type { ChangeLink, ChangeMetadataResponse } from "@t3tools/shared/hqChanges";
@@ -26,6 +27,7 @@ import { useMatesLeases } from "~/zerops/useMatesLeases";
 import { useHqAppDetail, useHqAppReleases } from "~/zerops/useHqAppDetail";
 import { useGitBrowseReads } from "~/zerops/useGitBrowse";
 
+import { draftSite, type DraftSite } from "~/zerops/draftOpening";
 import { useHqAddress } from "~/zerops/projectFlows";
 import { useLinkedChange, type LinkedChangeState } from "~/zerops/useLinkedChange";
 import { useZeropsCandidates, useZeropsDetailCandidates } from "~/zerops/useZeropsCandidates";
@@ -131,7 +133,10 @@ export function useDraftChange(change: {
   return { pull: visible, read: linked };
 }
 
-/** Your app and the change's Draft, as `partLook` decides them for every surface. */
+/**
+ * Your app and the change's Draft, as `partLook` decides them for every surface, and the address
+ * the Draft's copy answers at.
+ */
 export function useMatePreviews(
   appId: string,
   mateProjectId: string,
@@ -141,7 +146,7 @@ export function useMatePreviews(
   disposition: DraftDisposition,
   mateGone: boolean,
   branch: string | undefined,
-): PartLook {
+): PartLook & { readonly draftSite: DraftSite | undefined } {
   const { listing } = useZeropsDetailCandidates();
   const appIds = useMemo(() => [appId], [appId]);
   const repo = useHqAppReleases(appIds)
@@ -155,42 +160,54 @@ export function useMatePreviews(
   const classic = classicCopyRead(repository, copies?.copies);
   const classicBranch = classic.branch;
   const classicState = classic.copyState;
-  return useMemo(
-    () =>
-      partLook({
-        project:
-          row?.services === undefined
-            ? undefined
-            : {
-                routes: row.routes ?? [],
-                hostnames: row.services.hostnames,
-                pools: row.services.pools,
-                controlPlane: row.service?.name,
-              },
-        tier: mateTier,
-        repository,
-        repositoryUrl,
-        repositoryRemote,
-        poolPairs,
-        disposition,
-        mateGone,
-        branch,
-        leases,
-        classic: { branch: classicBranch, copyState: classicState },
-      }),
-    [
-      row,
-      mateTier,
+  return useMemo(() => {
+    const look = partLook({
+      project:
+        row?.services === undefined
+          ? undefined
+          : {
+              routes: row.routes ?? [],
+              hostnames: row.services.hostnames,
+              pools: row.services.pools,
+              controlPlane: row.service?.name,
+            },
+      tier: mateTier,
       repository,
       repositoryUrl,
       repositoryRemote,
+      poolPairs,
       disposition,
       mateGone,
       branch,
       leases,
+      classic: { branch: classicBranch, copyState: classicState },
+    });
+    if (row?.services === undefined || look.draft.kind !== "openable")
+      return { ...look, draftSite: undefined };
+    const { parts } = mateParts({
+      services: row.services.hostnames.map((hostname) => ({ hostname })),
+      routes: row.routes ?? [],
+      pools: row.services.pools,
+      controlPlane: row.service?.name,
+      tier: mateTier,
       poolPairs,
-      classicBranch,
-      classicState,
-    ],
-  );
+      leases,
+    });
+    const { copy } = look.draft;
+    const service = copy.kind === "lease" ? copy.alias : copy.hostname;
+    return { ...look, draftSite: draftSite(parts, { service }) };
+  }, [
+    row,
+    mateTier,
+    repository,
+    repositoryUrl,
+    repositoryRemote,
+    disposition,
+    mateGone,
+    branch,
+    leases,
+    poolPairs,
+    classicBranch,
+    classicState,
+  ]);
 }
