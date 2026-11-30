@@ -1,5 +1,5 @@
 import type { HqOperationFailure } from "@t3tools/shared/hqOperationFailure";
-import { zeropsRefusedWords } from "../../zerops/hq/refusals.ts";
+import { CHIEF_ALREADY_REGISTERED, zeropsRefusedWords } from "../../zerops/hq/refusals.ts";
 
 /**
  * How a stopped operation is said to people, by who stopped it (`origin`, `mate-hq
@@ -214,7 +214,7 @@ const HQ_STOPPED = new Map<string, string>([
   ["renames_left", "Some projects could not be renamed. Check each project's result."],
   ["effect_failed", "HQ stopped applying the proposal. See the proposal's outcome for the reason."],
   ["another_persons_chief", "The project is registered as another person's Chief."],
-  ["chief_already_registered", "You already have a Chief."],
+  ["chief_already_registered", CHIEF_ALREADY_REGISTERED],
   [
     "invitation_moved",
     "Their invitation changed in Platform after this started, so nothing was sent again.",

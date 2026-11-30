@@ -1,4 +1,4 @@
-next: MN251
+next: MN261
 
 - MN170 — The inventory and a render of its projects read the account's listing synchronously; breaks: a Kit state has no projects without mounting the product.
 - MN171 — Without a selected organization, the account inventory is null and a screen that requires it throws; breaks: a signed-out screen can read another organization's inventory.
@@ -221,3 +221,13 @@ next: MN251
 - MN248 — The version check and run address the selected change's repository and its accepted tree
 - MN249 — A Merge or Drop in the transcript also settles the repair notice for that exact change in one row
 - MN250 — The Board's crew line names its automated Mates, which of them are free to take the next task — never one at work or one HQ holds on a change that waits for review — and the month's spend; breaks: the Board says a Mate is free while HQ will hand it nothing, so a queued task looks stuck for no reason
+- MN251 — A conversation that names its Mate's change by number alone places that change's notices; breaks: the author drops or accepts a change in the chat that made it and the chat says nothing.
+- MN252 — The menu's empty place offers the organization's New project as its door answers, says why where it is refused, and draws nothing under an organization HQ refuses or with no project at all; breaks: a person whose list draws no Mate is offered a press that creates nothing or that HQ will refuse, or the menu says No Mate yet over Mates HQ refuses to list
+- MN253 — Add a Mate opens over a project HQ lists whether or not the menu draws it; breaks: the press on a kept project does nothing
+- MN254 — A Mate container on a project HQ holds no record of offers Set up Mate to a person HQ offers its record, and its menu opens the project in Zerops; breaks: a person who may take it in has no verb, or the verb is drawn where HQ refuses it
+- MN255 — The Overview and the first run say in one line how many projects HQ holds with no Mate, and say nothing of one that is unread, asked about, in use or being deleted; breaks: a person never learns a project they started still exists, or the same project is counted beside its kept-code question
+- MN256 — A Mate nobody signed in offers its sign-in only to a person HQ lets operate it, and tells a watcher who can; breaks: a colleague is promised the Mate and every sign-in press is refused
+- MN257 — Every refusal of a Create HQ's spec lists is said in words and has one way on: what was asked is edited, only an unanswered or a busy one is sent again, and any other, one this build does not know included, offers no press; breaks: Try again resends a Create HQ refused for certain, or a person reads a bare code
+- MN258 — Hand over tells each person apart by their address and organization role under the name; breaks: two members of one name are two identical rows
+- MN259 — A watcher's panel draws a draft's address, a change and a site and no surface that reads the Mate's container; breaks: a watcher's press opens nothing, or a watcher is shown the container's files or terminal.
+- MN260 — Tabs a watcher cannot be shown stay stored and undrawn: the panel shows the first tab they can be shown, and stays closed without one; breaks: a panel opens on a tab a watcher may not see, or closing it loses the Mate's person's tabs.

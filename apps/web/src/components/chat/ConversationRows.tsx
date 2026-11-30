@@ -643,14 +643,14 @@ export function EventLine({
           {refusal === undefined ? (rest === "" ? null : ` ${rest}`) : ` · ${refusal.cause}`}
           {repeated === null ? null : ` · ${repeated}`}
           {event.next === undefined ? null : ` ${event.next}`}
-          {refusal === undefined ? null : (
+          {refusal === undefined || refusal.fix === null ? null : (
             <>
               {" "}
               <FixAction
                 inline
-                label={refusal.press}
-                mate={refusal.mate}
-                problem={refusal.problem}
+                label={refusal.fix.press}
+                mate={refusal.fix.mate}
+                problem={refusal.fix.problem}
               />
             </>
           )}

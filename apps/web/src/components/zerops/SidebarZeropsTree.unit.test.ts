@@ -3,7 +3,12 @@ import { expect, it } from "vite-plus/test";
 import * as Schema from "effect/Schema";
 import { mateDeletionOf, mateGoing, type MateDeletion } from "@t3tools/client-runtime/data";
 import { HqOperation } from "@t3tools/client-runtime/data/fixtures";
-import { projectHeadingMenu } from "./SidebarZeropsTree.logic.ts";
+import { ASK_TO_CREATE_PROJECTS } from "../../zerops/addMateDoor.ts";
+import {
+  menuEmptyOffer,
+  projectHeadingMenu,
+  type MenuEmptyOffer,
+} from "./SidebarZeropsTree.logic.ts";
 
 const decodeHqOperation = Schema.decodeUnknownSync(HqOperation);
 
@@ -162,4 +167,32 @@ it("MN24: A Mate whose deletion stopped on its maker's lapsed sign-in is theirs 
       state,
       read: expected,
     });
+});
+
+// witness: apps/web/src/components/zerops/SidebarZeropsTree.logic.ts | input.reason === "no-projects" || input.state !== "known" → input.reason === "no-projects"
+it("MN252: The menu's empty place offers the organization's New project as its door answers, says why where it is refused, and draws nothing under an organization HQ refuses or with no project at all; breaks: a person whose list draws no Mate is offered a press that creates nothing or that HQ will refuse, or the menu says No Mate yet over Mates HQ refuses to list", () => {
+  const doors = {
+    offered: { kind: "offered" },
+    off: { kind: "off", why: ASK_TO_CREATE_PROJECTS },
+    none: { kind: "none" },
+  } as const;
+  const nothing: MenuEmptyOffer = { kind: "nothing" };
+  const cases = [
+    ["no-mate", "known", "offered", { kind: "new-project" }],
+    ["no-mate", "known", "off", { kind: "new-project-off", why: ASK_TO_CREATE_PROJECTS }],
+    ["no-mate", "known", "none", { kind: "line" }],
+    ["no-mate", "refused", "offered", nothing],
+    ["no-mate", "refused", "off", nothing],
+    ["no-mate", "refused", "none", nothing],
+    ["no-projects", "known", "offered", nothing],
+    ["no-projects", "known", "off", nothing],
+    ["no-projects", "known", "none", nothing],
+  ] as const;
+  for (const [reason, state, door, expected] of cases)
+    expect({
+      reason,
+      state,
+      door,
+      offer: menuEmptyOffer({ reason, state, door: doors[door] }),
+    }).toEqual({ reason, state, door, offer: expected });
 });

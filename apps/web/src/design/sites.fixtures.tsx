@@ -260,18 +260,18 @@ function versionFixture(
   },
   leases: ReadonlyArray<ZeropsLease>,
   {
-    places = false,
+    includeProduction = false,
     activeVersionId,
     runs,
     listAllDrafts = false,
   }: {
-    readonly places?: boolean;
+    readonly includeProduction?: boolean;
     readonly activeVersionId?: string | undefined;
     readonly runs?: ReadonlyArray<ZeropsVersionRun>;
     readonly listAllDrafts?: boolean;
   } = {},
 ): SitesFixture {
-  const appPlaces = listAllDrafts ? [STAGE] : places ? [STAGE, PRODUCTION] : [];
+  const appPlaces = includeProduction ? [STAGE, PRODUCTION] : [STAGE];
   const projects = [
     VERSION_MATE.candidate.project,
     ...appPlaces.map(({ id, name }) => ({ id, name, status: "ACTIVE", tagList: [] })),
@@ -348,21 +348,17 @@ function versionFixture(
     {
       mates: [VERSION_MATE],
       answering: listAllDrafts,
-      ...(appPlaces.includes(STAGE)
-        ? {
-            stages: () => ({
-              stops: [
-                stop({
-                  name: STAGE.name,
-                  projectId: STAGE.id,
-                  stageCommit: "a41c09e",
-                  routes: [route("web", STAGE.host)],
-                }),
-              ],
-            }),
-          }
-        : {}),
-      ...(appPlaces.includes(PRODUCTION)
+      stages: () => ({
+        stops: [
+          stop({
+            name: STAGE.name,
+            projectId: STAGE.id,
+            stageCommit: "a41c09e",
+            routes: [route("web", STAGE.host)],
+          }),
+        ],
+      }),
+      ...(includeProduction
         ? {
             production: () => ({
               stops: [
@@ -460,7 +456,7 @@ function versionFixture(
                   kind: "changes",
                   value: [
                     ...(listAllDrafts ? allDrafts : [sitesDraftLiterals.change]),
-                    ...(appPlaces.includes(STAGE) ? [STAGE_CHANGE] : []),
+                    STAGE_CHANGE,
                   ],
                 },
                 revision: hqRevision,
@@ -772,42 +768,46 @@ export const sitesFixtures = {
     listAllDrafts: true,
   }),
   "D-all": versionFixture(sitesStandingLiterals.version, sitesCopyLiterals.running, {
-    places: true,
+    includeProduction: true,
   }),
   "D-freed": versionFixture(sitesStandingLiterals.version, sitesCopyLiterals.freed, {
-    places: true,
+    includeProduction: true,
   }),
   "D-unsaved": versionFixture(sitesStandingLiterals.version, sitesCopyLiterals.unsaved, {
-    places: true,
+    includeProduction: true,
   }),
-  "D-birth": versionFixture(sitesStandingLiterals.birth, sitesCopyLiterals.freed, { places: true }),
+  "D-birth": versionFixture(sitesStandingLiterals.birth, sitesCopyLiterals.freed, {
+    includeProduction: true,
+  }),
   "D-unknown": versionFixture(
     { change: sitesStandingLiterals.unknown.change },
     sitesCopyLiterals.freed,
     {
-      places: true,
+      includeProduction: true,
     },
   ),
-  "D-work": versionFixture(sitesStandingLiterals.work, sitesCopyLiterals.running, { places: true }),
+  "D-work": versionFixture(sitesStandingLiterals.work, sitesCopyLiterals.running, {
+    includeProduction: true,
+  }),
   "D-work-building": versionFixture(sitesStandingLiterals.workBuilding, sitesCopyLiterals.running, {
-    places: true,
+    includeProduction: true,
   }),
   "D-unpassed": versionFixture(sitesStandingLiterals.unpassed, sitesCopyLiterals.freed, {
-    places: true,
+    includeProduction: true,
     activeVersionId: sitesStandingLiterals.unpassed.change.previewBuild.parts[0]?.appVersionId,
   }),
   "D-rebuilt": versionFixture(sitesStandingLiterals.rebuilt, sitesCopyLiterals.freed, {
-    places: true,
+    includeProduction: true,
   }),
   "D-building": versionFixture(sitesStandingLiterals.building, sitesCopyLiterals.running, {
-    places: true,
+    includeProduction: true,
   }),
   "D-running": versionFixture(
     { preview: sitesStandingLiterals.version.preview, change: runVersionLiterals.change },
     sitesCopyLiterals.freed,
-    { places: true, runs: [runVersionLiterals.running] },
+    { includeProduction: true, runs: [runVersionLiterals.running] },
   ),
   "D-without": versionFixture(sitesStandingLiterals.without, sitesCopyLiterals.freed, {
-    places: true,
+    includeProduction: true,
   }),
 };

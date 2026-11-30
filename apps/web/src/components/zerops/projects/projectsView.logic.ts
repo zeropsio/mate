@@ -205,14 +205,7 @@ function nextStepTone(kind: GroupNextStepKind): ServiceStatusToneId {
   return NEXT_STEP_TONE[kind];
 }
 
-type ContainerState =
-  | "ready"
-  | "coming-up"
-  | "not-answering"
-  | "stopped"
-  | "not-in-hq"
-  | "no-mate"
-  | "other";
+type ContainerState = "ready" | "coming-up" | "not-answering" | "stopped" | "not-in-hq" | "other";
 
 /** A container's state, from the one verb its row offers (`deriveZeropsRowAction`). */
 function containerStateOf(kind: ZeropsRowAction["kind"]): ContainerState {
@@ -221,14 +214,14 @@ function containerStateOf(kind: ZeropsRowAction["kind"]): ContainerState {
       return "ready";
     case "pending":
       return "coming-up";
+    // The overview's one offered Set up is on a Mate HQ holds no record of (`shownUngrouped`).
     case "not-in-hq":
+    case "set-up-mate":
       return "not-in-hq";
     case "retry-probe":
       return "not-answering";
     case "start":
       return "stopped";
-    case "set-up-mate":
-      return "no-mate";
     case "enable":
     case "remove":
     case "restart":
@@ -243,7 +236,6 @@ const CONTAINER_STATE_WORD: ReadonlyArray<readonly [ContainerState, string]> = [
   ["not-answering", "not answering"],
   ["stopped", "stopped"],
   ["not-in-hq", "not in this HQ"],
-  ["no-mate", "without a Mate"],
   ["other", "need a look"],
 ];
 
@@ -276,11 +268,24 @@ export function containersSummary(
   };
 }
 
-/** Foreign environments without a Mate do not belong among the page's other containers. */
+/** A row of the page's other containers: a Mate of no project, with the one verb it offers. */
+export interface UngroupedRow<T> {
+  readonly item: T;
+  readonly action: ZeropsRowAction["kind"];
+  /** HQ holds no record of it (`mateState`). */
+  readonly outsideHq: boolean;
+}
+
+/**
+ * The page's other containers: HQ's Mates of no project, and a Mate HQ holds no record of where the
+ * person may take it in. A foreign environment without a Mate is not among them.
+ */
 export function shownUngrouped<T extends ZeropsCandidate>(
-  rows: ReadonlyArray<{ readonly item: T; readonly action: ZeropsRowAction["kind"] }>,
-): ReadonlyArray<{ readonly item: T; readonly action: ZeropsRowAction["kind"] }> {
-  return rows.filter(({ item, action }) => hasMate(item) || action === "set-up-mate");
+  rows: ReadonlyArray<UngroupedRow<T>>,
+): ReadonlyArray<UngroupedRow<T>> {
+  return rows.filter(
+    ({ item, action, outsideHq }) => hasMate(item) || (outsideHq && action === "set-up-mate"),
+  );
 }
 
 /**

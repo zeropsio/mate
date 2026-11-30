@@ -26,6 +26,7 @@ import { ZeropsMark } from "../../ZeropsMark";
 import { sidebarAccountDestinationIcon } from "../../sidebar/SidebarChrome";
 import { useClaimWholeWindow } from "../../wholeWindow";
 import { MateFacePreview, MateFaceRing } from "../MateFacePicker";
+import { NoMateProjects, useNoMateProjects } from "../NoMateProjects";
 import { SidebarZeropsAccountRow } from "../SidebarZeropsAccount";
 import { useNewProjectAnswer } from "../ZeropsNewProjectHost";
 import {
@@ -51,13 +52,15 @@ export function FirstRunScreen({ reachesEveryProject }: { readonly reachesEveryP
   useClaimWholeWindow();
   const newProject = useNewProjectDoor();
   const account = <FirstRunAccount />;
+  const noMate = <NoMateProjects count={useNoMateProjects()} />;
   return newProject.kind === "offered" ? (
-    <FirstRunStart account={account} reachesEveryProject={reachesEveryProject} />
+    <FirstRunStart account={account} noMate={noMate} reachesEveryProject={reachesEveryProject} />
   ) : (
     <FirstRunView
       account={account}
       form={undefined}
       newProjectWhy={newProject.kind === "off" ? newProject.why : undefined}
+      noMate={noMate}
       reachesEveryProject={reachesEveryProject}
     />
   );
@@ -65,9 +68,11 @@ export function FirstRunScreen({ reachesEveryProject }: { readonly reachesEveryP
 
 function FirstRunStart({
   account,
+  noMate,
   reachesEveryProject,
 }: {
   readonly account: ReactNode;
+  readonly noMate: ReactNode;
   readonly reachesEveryProject: boolean;
 }) {
   const answer = useNewProjectAnswer();
@@ -77,6 +82,7 @@ function FirstRunStart({
     <FirstRunFormView
       account={account}
       input={answer.form}
+      noMate={noMate}
       reachesEveryProject={reachesEveryProject}
     />
   );
@@ -86,10 +92,12 @@ function FirstRunStart({
 export function FirstRunFormView({
   input,
   account,
+  noMate,
   reachesEveryProject,
 }: {
   readonly input: NewProjectFormInput;
   readonly account: ReactNode;
+  readonly noMate?: ReactNode;
   readonly reachesEveryProject: boolean;
 }) {
   const nameField = useRef<HTMLInputElement>(null);
@@ -104,6 +112,7 @@ export function FirstRunFormView({
       account={account}
       form={form}
       nameField={nameField}
+      noMate={noMate}
       reachesEveryProject={reachesEveryProject}
     />
   );
@@ -125,6 +134,7 @@ export function FirstRunView({
   nameField,
   account,
   newProjectWhy,
+  noMate,
   reachesEveryProject,
 }: {
   /** The New project form, where the viewer's role starts projects. */
@@ -133,6 +143,8 @@ export function FirstRunView({
   readonly nameField?: RefObject<HTMLInputElement | null> | undefined;
   readonly account: ReactNode;
   readonly newProjectWhy?: string | undefined;
+  /** The projects HQ holds with no Mate, in one line (`NoMateProjects`). */
+  readonly noMate?: ReactNode;
   readonly reachesEveryProject: boolean;
 }) {
   const newProjectWhyId = useId();
@@ -149,7 +161,7 @@ export function FirstRunView({
         <div className="w-68 min-w-0">{account}</div>
       </header>
       {words.kind === "start" && form !== undefined && nameField !== undefined ? (
-        <FirstRunStage form={form} nameField={nameField} note={words.note} />
+        <FirstRunStage form={form} nameField={nameField} noMate={noMate} note={words.note} />
       ) : words.kind === "wait" ? (
         <EmptyState
           action={
@@ -176,6 +188,7 @@ export function FirstRunView({
           title={words.heading}
         >
           {words.body}
+          <span className="mt-2 block empty:hidden">{noMate}</span>
         </EmptyState>
       ) : null}
     </section>
@@ -191,10 +204,12 @@ export function FirstRunView({
 function FirstRunStage({
   form,
   nameField,
+  noMate,
   note,
 }: {
   readonly form: NewProjectForm;
   readonly nameField: RefObject<HTMLInputElement | null>;
+  readonly noMate: ReactNode;
   readonly note: string | undefined;
 }) {
   const [styling, setStyling] = useState(false);
@@ -223,7 +238,7 @@ function FirstRunStage({
         shuffle={shuffle}
         styling={styling}
       />
-      <div className="flex w-full max-w-120 flex-col gap-4 px-2 pt-16 pb-10">
+      <div className="relative flex w-full max-w-120 flex-col gap-4 px-2 pt-16 pb-10">
         {closed === undefined ? (
           <>
             <NewProjectNameInput form={form} inputRef={nameField} />
@@ -249,6 +264,8 @@ function FirstRunStage({
             {closed}
           </Text>
         )}
+        {/* 20 px under it all, in the column's own end room: the centred form keeps its place. */}
+        <div className="absolute inset-x-2 top-full -mt-5 text-center empty:hidden">{noMate}</div>
       </div>
     </NewProjectFormFrame>
   );

@@ -66,7 +66,12 @@ export const effectSettled = (b: StepBuilder, id: EffectId, outcome: EffectOutco
   if (effect.kind === "lease.release") return leaseReleaseSettled(b, outcome);
   if (effect.kind === "lease.task") return leaseTaskSettled(b, effect.runId, outcome);
   // The receipt is its outcome, recorded above. Nothing in the conversation waits on it.
-  if (effect.kind === "task.started" || effect.kind === "run-version.stop-origin") return;
+  if (
+    effect.kind === "task.started" ||
+    effect.kind === "task.change" ||
+    effect.kind === "run-version.stop-origin"
+  )
+    return;
   const failure =
     outcome.kind === "ok"
       ? null

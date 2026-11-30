@@ -343,6 +343,16 @@ export type MateFlowChange = HqNavigationChange & {
   readonly task?: HqChange["task"];
 };
 
+/** One of a Mate's open Drafts, as HQ lists it. */
+export type MateOpenDraft = Pick<HqNavigationChange, "repo" | "number" | "title">;
+
+/** A Mate's open Drafts, as HQ's navigation lists its application's changes. */
+export const mateOpenDrafts = (
+  changes: ReadonlyArray<HqNavigationChange>,
+  mateProjectId: string,
+): ReadonlyArray<MateOpenDraft> =>
+  changes.filter((change) => change.mateProjectId === mateProjectId && change.state === "open");
+
 /** Navigation supplies the chat's rows. Held detail also records a Drop before navigation catches up. */
 export function flowMateChanges(
   changes: ReadonlyArray<HqNavigationChange> | undefined,

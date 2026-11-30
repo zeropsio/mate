@@ -41,6 +41,11 @@ function useMateReadAccess(environmentId: EnvironmentId | null) {
   };
 }
 
+/** Whether the viewer watches this Mate: HQ lets them read its conversations and not write. */
+export function useMateWatching(environmentId: EnvironmentId | null): boolean {
+  return useMateReadAccess(environmentId).watching;
+}
+
 export function useMateReadOnly(environmentId: EnvironmentId | null): boolean {
   return useMateReadAccess(environmentId).readOnly;
 }

@@ -55,6 +55,7 @@ import type {
   ExecutionEnvironmentCapabilities,
   ServerProvider,
 } from "@t3tools/contracts";
+import type { MateOpenDraft } from "@t3tools/client-runtime/zerops/projectFlow";
 import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
 import {
   CREW_BRIEF_FILE,
@@ -81,6 +82,7 @@ import type { CrewTabProposal } from "../../../zerops/crew/crewTab";
 import type { CrewFailureCause, UseCrewCommand } from "../../../zerops/crew/useCrewCommand";
 import { useCrewHome } from "../../../zerops/crew/useCrewHome";
 import { useCrewProposal } from "../../../zerops/crew/useCrewProposal";
+import { crewDraftLine } from "../../ask/crewAsk.logic";
 import { Button } from "../../ui/button";
 import { Failure, FailureDetails } from "../../ui/failure";
 import { Row } from "../../ui/row";
@@ -97,6 +99,7 @@ import {
 } from "./CrewRunDialog.logic";
 import {
   crewProposalFailure,
+  crewSetupApply,
   crewStartState,
   crewSuggestState,
   type CrewProposeWith,
@@ -128,6 +131,8 @@ interface CrewSetupProps {
   readonly proposeWith: CrewProposeWith;
   /** A crew the Mate set up in its conversation, which the setup opens filled in with. */
   readonly proposed?: CrewTabProposal | undefined;
+  /** The Mate's open Drafts, which a card's first run may work in; `null` while unread. */
+  readonly openDrafts?: ReadonlyArray<MateOpenDraft> | null | undefined;
   readonly onClose: () => void;
   /** Opens a crewmate's job; `null` adds one. */
   readonly onEditCrewmate: (handle: string | null) => void;
@@ -235,7 +240,11 @@ export function CrewSetup(props: CrewSetupProps) {
     filledIn.current = proposed.key;
     proposal.cancel();
     setStartFailure(null);
-    draft.setGoal(proposed.goal, { key: proposed.key, from: proposed.from });
+    draft.setGoal(proposed.goal, {
+      key: proposed.key,
+      from: proposed.from,
+      ...(proposed.draft === undefined ? {} : { draft: proposed.draft }),
+    });
     const next = withGoal(
       crewFromAsk({
         seats: proposed.seats,
@@ -253,6 +262,7 @@ export function CrewSetup(props: CrewSetupProps) {
   const source = origin?.key === definition?.ask ? origin : undefined;
   const hasLead = members?.some((member) => member.kind === "lead") === true;
   const runFromCard = capabilities?.crewSetupRun === true && source !== undefined && hasLead;
+  const runsIn = crewDraftLine(runFromCard ? source.draft : undefined, props.openDrafts ?? null);
   const logins = (members ?? []).map((member) => ({ id: member.login ?? "claudeAgent" }));
   const spendBlocker = crewSpendBlocker(
     logins.map((login) => login.id),
@@ -282,8 +292,7 @@ export function CrewSetup(props: CrewSetupProps) {
     let apply: Extract<CrewCommand, { readonly _tag: "apply" }> = { _tag: "apply" };
     if (runFromCard) {
       if (firstRun === null) return;
-      const { _tag, ...options } = firstRun;
-      apply = { ...apply, start: { ask: source.key, from: source.from, options } };
+      apply = crewSetupApply(source, firstRun);
     }
     setStartFailure(null);
     const declared = withBuildersPlaced(definition, hostsOf);
@@ -353,6 +362,7 @@ export function CrewSetup(props: CrewSetupProps) {
       props.applied ||
       noDevHost ||
       home.issues.some((issue) => issue.code !== "file-missing"),
+    draft: runsIn?.closed === true && !props.applied ? runsIn.words : null,
     lock: startLock === null ? null : crewLockWords(startLock.ownership),
   });
   const startReason =
@@ -377,6 +387,9 @@ export function CrewSetup(props: CrewSetupProps) {
           <XIcon aria-hidden="true" />
         </Button>
       </div>
+      {runsIn === null ? null : (
+        <p className="mt-0.5 text-line leading-4.5 text-foreground">{runsIn.words}</p>
+      )}
       <p className="mt-0.5 text-line leading-4.5 text-muted-foreground">{CREW_SETUP_WORDS.line}</p>
 
       {/* The goal reads the same before and after a roster lands: data arriving never moves what

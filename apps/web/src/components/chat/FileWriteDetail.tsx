@@ -18,6 +18,7 @@ import { useRightPanelStore } from "../../rightPanelStore";
 import { threadFileWritesCommands } from "../../state/threadFileWritesCommands";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { filesTarget, removedWords } from "./fileWrites.logic";
+import { usePanelDraws } from "./conversationWatch";
 import { TimelineRowCtx } from "./timelineContext";
 
 const META = "text-line";
@@ -149,6 +150,7 @@ export function FileWriteDetail({
 }) {
   const { threadRef, workspaceRoot, markdownCwd } = use(TimelineRowCtx);
   const asked = useFileWrites(threadRef, callIds);
+  const opensInFiles = usePanelDraws({ kind: "file" });
   if (asked.state === "reading") return null;
   if (asked.state === "failed") {
     return <p className={cn(META, "text-muted-foreground")}>What it wrote could not be read.</p>;
@@ -167,7 +169,7 @@ export function FileWriteDetail({
               <span className="min-w-0 flex-1 truncate font-mono text-muted-foreground">
                 {shown}
               </span>
-              {target !== null && threadRef !== null ? (
+              {opensInFiles && target !== null && threadRef !== null ? (
                 <InlineButton
                   data-open-in-files={target.kind}
                   onClick={() => useRightPanelStore.getState().openFile(threadRef, target.path)}

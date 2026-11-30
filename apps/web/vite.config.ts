@@ -72,6 +72,11 @@ const builtCommit = (() => {
     return "";
   }
 })();
+// The build's identity: what the page sends HQ's door (`zerops/accountHq.ts`) and what the app-shell
+// worker answers the page that asks which build is live (`appShell/sw.ts`).
+const builtIdentity = builtCommit
+  ? `${configuredAppVersion}+${builtCommit.slice(0, 7)}`
+  : configuredAppVersion;
 const configuredHostedAppUrl = (() => {
   const explicitHostedAppUrl = process.env.VITE_HOSTED_APP_URL?.trim();
   if (explicitHostedAppUrl) {
@@ -387,6 +392,8 @@ function appShellWorkerPlugin(mode: string): Plugin {
         logLevel: "warn",
         root: import.meta.dirname,
         resolve: { tsconfigPaths: true },
+        // Each release's `/sw.js` differs, so the browser's update check sees it.
+        define: { "import.meta.env.APP_BUILD": JSON.stringify(builtIdentity) },
         build: {
           write: false,
           emptyOutDir: false,
@@ -733,6 +740,7 @@ export default defineConfig(({ command }) => {
       "import.meta.env.VITE_HOSTED_APP_CHANNEL": JSON.stringify(configuredHostedAppChannel),
       "import.meta.env.APP_VERSION": JSON.stringify(configuredAppVersion),
       "import.meta.env.APP_COMMIT": JSON.stringify(builtCommit),
+      "import.meta.env.APP_BUILD": JSON.stringify(builtIdentity),
       "import.meta.env.VITE_APP_SHELL_WORKER": JSON.stringify(configuredAppShellWorker),
       "import.meta.env.VITE_DESIGN_HARNESS": JSON.stringify(designHarness ?? ""),
     },

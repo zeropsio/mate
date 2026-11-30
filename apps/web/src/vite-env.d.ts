@@ -29,6 +29,8 @@ interface ImportMetaEnv {
   readonly APP_VERSION: string;
   /** The commit the bundle was built from; empty outside a git checkout. */
   readonly APP_COMMIT: string;
+  /** The build's identity, its version and commit, as the page and the app-shell worker name it. */
+  readonly APP_BUILD: string;
 }
 
 interface ImportMeta {

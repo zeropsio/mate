@@ -70,6 +70,7 @@ import { bareUrlLabel } from "../markdown-bare-urls";
 import { remarkGithubAlerts } from "../markdown-github-alerts";
 import { createMarkdownRenderer } from "./chat/markdownRenderer";
 import { renderSkillInlineMarkdownChildren } from "./chat/SkillInlineText";
+import { usePanelDraws } from "./chat/conversationWatch";
 import { CHAT_FILE_TAG_CHIP_CLASS_NAME, FileTagChipContent } from "./chat/FileTagChip";
 import { filesTarget } from "./chat/fileWrites.logic";
 import { PierreEntryIcon } from "./chat/PierreEntryIcon";
@@ -1781,6 +1782,7 @@ const MarkdownFileLink = memo(function MarkdownFileLink({
   className,
 }: MarkdownFileLinkProps) {
   const openElsewhere = use(MarkdownFileContext);
+  const opensFile = usePanelDraws({ kind: "file" });
   const handleOpenInEditor = useCallback(() => {
     if (!onOpen) {
       return;
@@ -1991,7 +1993,18 @@ const MarkdownFileLink = memo(function MarkdownFileLink({
     <Tooltip>
       <TooltipTrigger
         render={
-          hasPrimaryAction ? (
+          !opensFile ? (
+            <span
+              className={cn(
+                CHAT_FILE_TAG_CHIP_CLASS_NAME,
+                MARKDOWN_FILE_CHIP_CLASS_NAME,
+                className,
+              )}
+              data-markdown-copy={copyMarkdown}
+            >
+              <FileTagChipContent path={iconPath} label={label} theme={theme} selectable />
+            </span>
+          ) : hasPrimaryAction ? (
             <a
               href={href}
               className={cn(

@@ -99,10 +99,11 @@ export interface MateState {
    */
   readonly operates: boolean;
   /**
-   * What its menu holds: nothing (`none`), its shared birth's own entries (`birth`), Delete alone
-   * while it comes up (`setup`), or its verbs (`verbs`).
+   * What its menu holds: nothing (`none`), its shared birth's own entries (`birth`), the way to its
+   * project in Zerops alone where HQ holds no record of it (`outside`), Delete alone while it comes
+   * up (`setup`), or its verbs (`verbs`).
    */
-  readonly menu: "none" | "birth" | "setup" | "verbs";
+  readonly menu: "none" | "birth" | "outside" | "setup" | "verbs";
   readonly verbs: MateVerbs;
 }
 
@@ -214,7 +215,7 @@ export function mateState(facts: MateFacts): MateState {
   if (deleting) return state("none");
   // A shared birth's own entries (Continue, Delete) are HQ's answer for the person.
   if (facts.arrival === "birth") return state("birth");
-  if (outsideHq) return state("none");
+  if (outsideHq) return state("outside");
 
   const record =
     viewer?.offers?.held === true && isMateKind(heldOf(candidate.project))

@@ -74,6 +74,7 @@ import { ProviderInstances } from "../../../spi/providerInstances.ts";
 import { ThreadToolPolicyRegistry } from "../../../spi/threadToolPolicy.ts";
 import { leaseBranch } from "../crewLanes.ts";
 import { ZeropsCli } from "../../ZeropsCli.ts";
+import { ZeropsMateChanges } from "../../ZeropsMateChanges.ts";
 import { ZeropsAgentAuth } from "../../ZeropsAgentAuth.ts";
 import { withLogins, ZeropsLogins } from "../../ZeropsLogins.ts";
 import {
@@ -97,6 +98,7 @@ import { CrewThreadDirectory, CrewToolHost } from "../crewSeams.ts";
 import { CrewShell } from "../CrewShell.ts";
 import { CrewStoreError, type CrewMemoryRow } from "../CrewStore.ts";
 import { closedSeamWords, landedSeamWords, sweptSeamWords } from "../crewCards.ts";
+import { decideDraft, startRefusalWords } from "../crewDraft.ts";
 import type { CrewInput, CrewPieceHead, HostRead } from "./command.ts";
 import { CrewDeliveryContext, type CrewDeliveryContextShape } from "./CrewDeliveryContext.ts";
 import { CrewPlatformProcesses } from "../crewDeployState.ts";
@@ -105,7 +107,7 @@ import { crewDomain, crewRefusalOf, type CrewAccepted } from "./CrewOwner.ts";
 import { makeEngineCrewDirectory } from "./crewEngineDirectory.ts";
 import { CrewWorkspaceDirectory } from "./CrewWorkspaceDirectory.ts";
 import { doorLogins, filesDoorLogins } from "./decide.home.ts";
-import { pieceLandings, pieceTasks } from "./decide.run.ts";
+import { isDraftRow, pieceLandings, pieceTasks, runIdOf } from "./decide.run.ts";
 import { noDevServerWords } from "./decide.claims.ts";
 import { makeCrewEngineEffectHandlers } from "./CrewEffectBridge.ts";
 import { movedPlanUsage } from "./planUsage.ts";
@@ -294,6 +296,10 @@ export type EngineCrewPolicyInstaller = Effect.Effect<
   | ClaudeThreadExtensionRegistry
 >;
 
+/** The Draft a start names. */
+const draftOf = (press: CrewCommand) =>
+  press._tag === "start" ? press.draft : press._tag === "apply" ? press.start?.draft : undefined;
+
 const PRESS_READS: ReadonlySet<CrewCommand["_tag"]> = new Set([]);
 
 /** The crew's front on the engine: the feed, the presses, the tools and the policy. */
@@ -317,6 +323,7 @@ export const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
     const integration = yield* CrewIntegration;
     const runtime = yield* CrewRuntime;
     const cli = yield* ZeropsCli;
+    const mateChanges = yield* ZeropsMateChanges;
     const repositories = yield* ZeropsRepositorySource;
     const observer = yield* ZeropsWorkspaceObserver;
     const instances = yield* ProviderInstances;
@@ -341,6 +348,9 @@ export const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
     const askAs = (input: CrewInput, principal: Principal, id?: string) =>
       Effect.gen(function* () {
         let command = input;
+        if (input._tag === "Press" && draftOf(input.press) !== undefined) {
+          command = { ...input, changes: yield* mateChanges.current };
+        }
         if (
           (input._tag === "Press" && input.press._tag === "finish") ||
           (input._tag === "Tool" && input.call.tool === "finish")
@@ -367,6 +377,7 @@ export const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
               runId: run?.id ?? null,
               integrations,
             },
+            ...(run?.draft === undefined ? {} : { changes: yield* mateChanges.current }),
           };
         }
         const accepted = yield* door.ask({
@@ -646,6 +657,7 @@ export const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
     const updateChanged = yield* PubSub.sliding<void>(1);
     const inventoryChanged = yield* PubSub.unbounded<"refresh" | "writers">();
     const copyEffects = new Set<string>([
+      "crew.tree.start",
       "crew.lane.create",
       "crew.lane.remove",
       "crew.lane.reset",
@@ -688,6 +700,8 @@ export const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
         if (
           event._tag === "CrewApplied" ||
           event._tag === "CrewRemoved" ||
+          event._tag === "RunStarted" ||
+          (event._tag === "RunUpdated" && event.set.state !== undefined) ||
           event._tag === "TaskCreated" ||
           event._tag === "TaskStepped"
         ) {
@@ -1213,6 +1227,30 @@ export const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
         return hosts;
       });
 
+    const draftRows = (current: CrewState) =>
+      current.attention.filter((row) => isDraftRow(row.id)).map((row) => row.text);
+
+    /** A start in a Draft answers its press once its builders' trees have. */
+    const startSettled = (runId: string) =>
+      Effect.gen(function* () {
+        const current = yield* stateWhere((state) => state.starting?.run.id !== runId);
+        if (current.run?.id !== runId)
+          return yield* refuse("wrong-state", draftRows(current).join(" ") || "It did not start.");
+      });
+
+    /** A finish that hands its head to its Draft answers its press once the Draft has it. */
+    const finishSettled = (runId: string) =>
+      Effect.gen(function* () {
+        const current = yield* stateWhere(
+          (state) => state.run?.id !== runId || state.run.handBack == null,
+        );
+        if (current.run?.id === runId && current.run.state === "running")
+          return yield* refuse(
+            "wrong-state",
+            draftRows(current).join(" ") || "The crew has more work to finish.",
+          );
+      });
+
     const homeWrites = yield* Semaphore.make(1);
     const runCommand = (press: CrewCommand, principal: TurnPrincipal, kept: string[]) =>
       Effect.gen(function* () {
@@ -1236,6 +1274,13 @@ export const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
         if (refusal !== null) return yield* refuse("not-allowed", refusal);
         yield* requireSpendReported(current, press, definition);
         yield* requireDevServer(current, press);
+        const draft = draftOf(press);
+        if (draft !== undefined) {
+          // Judged before a copy is acquired for it; the owner judges it again as it takes the press.
+          const answer = decideDraft("start", { draft, changes: yield* mateChanges.current });
+          if (answer.kind === "not-open" || answer.kind === "no-link-state")
+            return yield* refuse("wrong-state", startRefusalWords(answer));
+        }
         if (press._tag === "apply" && definition)
           definition = yield* acquireCopies(definition, kept);
         const seen = press._tag === "taskEdit" ? press.seen : undefined;
@@ -1264,6 +1309,7 @@ export const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
         const claimed = yield* claimAttachments(current, press);
         // Apply from a card can queue the lead's first turn in the same decision.
         if (press._tag === "apply") yield* activate;
+        const id = yield* commandId("Press");
         yield* askAs(
           {
             _tag: "Press",
@@ -1279,6 +1325,7 @@ export const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
               : {}),
           },
           principalOf(principal),
+          id,
         ).pipe(
           // A press the crew refused keeps nothing it claimed.
           Effect.tapError(() =>
@@ -1288,6 +1335,8 @@ export const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
           ),
         );
         kept.length = 0;
+        if (draft !== undefined) yield* startSettled(runIdOf(id));
+        if (press._tag === "finish") yield* finishSettled(press.runId);
         if (press._tag === "discard") yield* discardSettled(press.taskId);
         // Taken out of crew.yaml too, so the next Apply does not bring it back (V1's).
         if (press._tag === "removeCrewmate")

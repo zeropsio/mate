@@ -24,13 +24,7 @@ import {
   crewUsageOfWord,
   crewUsageStopWord,
 } from "@t3tools/client-runtime/zerops/crew/phrases";
-import type {
-  CrewCommand,
-  CrewRun,
-  CrewRunFrom,
-  CrewSnapshot,
-  EnvironmentId,
-} from "@t3tools/contracts";
+import type { CrewCommand, CrewRun, CrewSnapshot, EnvironmentId } from "@t3tools/contracts";
 import { useState, type ReactNode } from "react";
 
 import { Failure } from "~/components/ui/failure";
@@ -65,9 +59,11 @@ import {
   crewSpendBlocker,
   crewStartBlocker,
   crewStartCommand,
+  crewStartFromCard,
   type CrewLimitKind,
   type CrewResumeDraft,
   type CrewRunDraft,
+  type CrewRunSource,
 } from "./CrewRunDialog.logic";
 
 /** What opens the dialog: a run to start or to keep going, and what follows once it is on. */
@@ -80,9 +76,7 @@ export interface CrewRunDialogAsk {
    * first once Start is pressed — the card's goal saved as the crew's brief — through the dialog's
    * own presses, so a failure shows in it and a cancel changes nothing.
    */
-  readonly card?: {
-    readonly key: string;
-    readonly from: CrewRunFrom;
+  readonly card?: CrewRunSource & {
     readonly before: (commands: UseCrewCommand) => Promise<boolean>;
   };
 }
@@ -125,9 +119,7 @@ export function CrewRunDialog({
   const submit = (command: CrewCommand) => {
     const card = command._tag === "start" ? ask?.card : undefined;
     const sent: CrewCommand =
-      command._tag === "start" && card !== undefined
-        ? { ...command, ask: card.key, from: card.from }
-        : command;
+      command._tag === "start" && card !== undefined ? crewStartFromCard(command, card) : command;
     void (async () => {
       if (card !== undefined && !(await card.before(commands))) return;
       const result = await commands.send(sent);

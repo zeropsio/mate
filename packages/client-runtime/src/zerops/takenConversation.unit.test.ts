@@ -1,7 +1,7 @@
 import { MessageId, ProviderInstanceId, ThreadId } from "@t3tools/contracts";
 import { expect, it } from "vite-plus/test";
 
-import { strandedTakes, takeLandsIn, takenBriefTurn } from "./takenConversation.ts";
+import { strandedTakes, takeLandsIn, takeMainOf, takenBriefTurn } from "./takenConversation.ts";
 
 const REPOT = { id: "task-repot", title: "Repot the ferns" };
 const WRAP = { id: "task-wrap", title: "Offer gift wrapping" };
@@ -37,6 +37,28 @@ it("ZV223: A Take sends its brief into the Mate's main conversation where its se
     updated: { kind: "main", conversationId: "c-main" },
     older: { kind: "new" },
     none: { kind: "new" },
+  });
+});
+
+// witness: packages/client-runtime/src/zerops/takenConversation.ts | if (!read.listed || !read.shellArrived) return undefined; → if (!read.listed) return undefined;
+it("ZV371: A Take finds its Mate's main conversation only once the Mate's conversations are listed whole and its shell has arrived here, and finds none for a Mate with no conversation; breaks: a Take pressed on a page that never opened the Mate reads it as having no conversation and opens a new one for every task", () => {
+  const spoken = {
+    id: "c-main",
+    archivedAt: null,
+    createdAt: "2026-11-01T08:00:00.000Z",
+    updatedAt: "2026-11-29T23:12:00.000Z",
+    latestUserMessageAt: "2026-11-29T23:12:00.000Z",
+  };
+  expect({
+    unlisted: takeMainOf({ listed: false, shellArrived: true, conversations: [spoken] }),
+    arriving: takeMainOf({ listed: true, shellArrived: false, conversations: [] }),
+    read: takeMainOf({ listed: true, shellArrived: true, conversations: [spoken] }),
+    none: takeMainOf({ listed: true, shellArrived: true, conversations: [] }),
+  }).toEqual({
+    unlisted: undefined,
+    arriving: undefined,
+    read: { main: spoken },
+    none: { main: undefined },
   });
 });
 

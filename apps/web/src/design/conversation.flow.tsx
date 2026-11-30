@@ -4,7 +4,12 @@ import {
   composerStandingStates,
   standingFixture,
 } from "@t3tools/client-runtime/zerops/__fixtures__/mateStanding";
-import { refusedChangeConversation, watchedConversation } from "./conversation.fixtures";
+import {
+  limitedChangeConversation,
+  refusedChangeConversation,
+  unresolvedChangeConversation,
+  watchedConversation,
+} from "./conversation.fixtures";
 import states from "./conversation.states";
 import { defineFlow } from "./mount";
 
@@ -14,7 +19,9 @@ export default defineFlow(states, {
   view: ConversationTranscript,
   frame: "page",
   states: {
+    "change-limit": limitedChangeConversation,
     "change-refused": refusedChangeConversation,
+    "change-unresolved": unresolvedChangeConversation,
     watcher: {
       kind: "route",
       props: {

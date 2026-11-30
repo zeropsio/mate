@@ -7,6 +7,7 @@
  * would refuse is no choice.
  */
 
+import type { ProjectNameCheck, ProjectNameProblem } from "@t3tools/client-runtime/data";
 import { kindOfRole, type ZeropsEnvironmentRole } from "@t3tools/client-runtime/zerops";
 import type { heldOf } from "@t3tools/client-runtime/zerops/hq";
 import type { HqMoveRefusals, HqMoveTo } from "@t3tools/shared/hqOffers";
@@ -112,7 +113,8 @@ interface MoveForm {
 }
 
 interface MoveFormErrors {
-  readonly newGroupName?: string;
+  /** Why a new project's name will not do: one too long or taken is said as it is typed. */
+  readonly newGroupName?: ProjectNameProblem | { readonly kind: "empty" };
   readonly role?: string;
 }
 
@@ -160,21 +162,24 @@ export function initialMoveForm(
   return { target, newGroupName: "", role: roleWithin(choices, target, current.role) };
 }
 
-export function validateMoveForm(form: MoveForm): MoveFormErrors {
-  const errors: { newGroupName?: string; role?: string } = {};
-  if (form.target === "none") return errors;
-  if (form.target === "new" && form.newGroupName.trim().length === 0) {
-    errors.newGroupName = "Give the project a name.";
-  }
-  if (form.role === "") errors.role = "Say what this environment is for.";
-  return errors;
+export function validateMoveForm(
+  form: MoveForm,
+  /** What the organization's names say of a new project's (`projectNameCheck`). */
+  checkName: (name: string) => ProjectNameCheck,
+): MoveFormErrors {
+  if (form.target === "none") return {};
+  const name = form.target === "new" ? checkName(form.newGroupName) : undefined;
+  return {
+    ...(name === undefined || name.kind === "ok" ? {} : { newGroupName: name }),
+    ...(form.role === "" ? { role: "Say what this environment is for." } : {}),
+  };
 }
 
 export function resolveMoveMembership(
   form: MoveForm,
+  errors: MoveFormErrors,
   choices?: MoveChoices,
 ): MoveMembership | undefined {
-  const errors = validateMoveForm(form);
   if (errors.newGroupName !== undefined || errors.role !== undefined) return undefined;
   if (
     choices !== undefined &&

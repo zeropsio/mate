@@ -249,9 +249,10 @@ const pieceDescription = (end: CrewRunEnd): string => {
   switch (end.kind) {
     case "draft":
       return end.drafts
-        .map(
-          ({ host, branch, head }) =>
-            `The integrated head on ${JSON.stringify(host)} is ${head} on branch ${JSON.stringify(branch)}.`,
+        .map(({ host, branch, head, number }) =>
+          number !== undefined
+            ? `The crew's work is in Draft #${number} (branch ${branch}) at ${head}. Bring your copy of ${branch} up to it, then describe the Draft again.`
+            : `The integrated head on ${JSON.stringify(host)} is ${head} on branch ${JSON.stringify(branch)}.`,
         )
         .join(" ");
     case "no-draft":
@@ -278,9 +279,12 @@ export const crewRunReport = (
       : [`Did not land: ${quoted(holding.map((entry) => entry.task))}.`]),
     pieceDescription(end),
   ].join(" ");
+  // A Draft the run worked in holds the crew's work already: its own sentence says what is next.
+  const ownTrees =
+    end.kind === "draft" ? end.drafts.filter(({ number }) => number === undefined) : [];
   const instruction =
-    end.kind === "draft"
-      ? ` Verify each named branch is still at its integrated head before describing its Draft. If a head moved, report the mismatch and skip that Draft. ${end.drafts
+    ownTrees.length > 0
+      ? ` Verify each named branch is still at its integrated head before describing its Draft. If a head moved, report the mismatch and skip that Draft. ${ownTrees
           .map(
             ({ host, branch }) =>
               `Use zerops_workflow action="describe-change" service=${JSON.stringify(host)} branch=${JSON.stringify(branch)}.`,

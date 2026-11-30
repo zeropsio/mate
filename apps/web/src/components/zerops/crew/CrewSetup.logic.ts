@@ -14,11 +14,14 @@ import {
   crewSuggestUnavailableWords,
 } from "@t3tools/client-runtime/zerops/crew/phrases";
 import {
+  type CrewCommand,
   CrewProposalError,
   EnvironmentAuthorizationError,
   type ModelSelection,
 } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
+
+import type { CrewRunSource } from "./CrewRunDialog.logic";
 
 /** A press as the setup offers it: whether it waits, and the words under it that say why. */
 interface CrewSetupPress {
@@ -81,6 +84,8 @@ export function crewStartState(input: {
   readonly unplaced: boolean;
   /** Something else holds it: a write in flight, a crew standing, a home that doesn't read. */
   readonly blocked: boolean;
+  /** Why the Draft its first run works in takes none; `null` where it does, or there is none. */
+  readonly draft: string | null;
   /** Why this viewer may not start it (D6); `null` where they may. */
   readonly lock: string | null;
 }): CrewSetupPress {
@@ -88,7 +93,23 @@ export function crewStartState(input: {
   if (input.goal.trim() === "") return { disabled: true, reason: CREW_SETUP_WORDS.goalFirst };
   if (input.unplaced) return { disabled: true, reason: CREW_SETUP_WORDS.placeFirst };
   if (input.lock !== null) return { disabled: true, reason: input.lock };
+  if (input.draft !== null) return { disabled: true, reason: input.draft };
   return { disabled: input.blocked, reason: null };
+}
+
+/**
+ * *Start the crew* from a card, with its first run: the card, the conversation it reports to and
+ * the Draft it works in.
+ */
+export function crewSetupApply(
+  { key, from, draft }: CrewRunSource,
+  start: Extract<CrewCommand, { readonly _tag: "start" }>,
+): Extract<CrewCommand, { readonly _tag: "apply" }> {
+  const { _tag, ...options } = start;
+  return {
+    _tag: "apply",
+    start: { ask: key, from, options, ...(draft === undefined ? {} : { draft }) },
+  };
 }
 
 const isCrewProposalError = Schema.is(CrewProposalError);

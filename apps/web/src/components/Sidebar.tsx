@@ -1905,6 +1905,8 @@ export default function Sidebar() {
               getComing={zeropsListedComing}
               onOpenComing={openComingMate}
               onBrowseProjects={navigateToZeropsProjects}
+              newProjectDoor={newProjectDoor}
+              onNewProject={askNewProjectFromMenu}
               onAskToFix={zeropsRowVerbs.askToFix}
               getFlow={zeropsSidebarFlowWithPages}
               getOwner={zeropsMateOwner}

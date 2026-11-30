@@ -1,7 +1,8 @@
 /**
  * An account's first run: signed in to an organization that holds no Mate for this person yet —
- * HQ lists nothing of it for them (`menuTree`'s `listsNothing`) and none is on its way from a New
- * project this tab makes. The overview gives it the whole window (`FirstRunScreen`), and
+ * HQ lists nothing of it for them that the menu draws or HQ makes or places, whatever empty
+ * applications it keeps (`menuTree`'s `listsNothing`), and none is on its way from a New project
+ * this tab makes. The overview gives it the whole window (`FirstRunScreen`), and
  * the menu, wherever else it stands meanwhile, draws only what it can do there (`Sidebar`): one
  * verdict, read by both, moving at the same HQ frame as the menu's rows.
  */

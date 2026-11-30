@@ -51,6 +51,8 @@ import { createRoot } from "react-dom/client";
 
 import { ArrivalWelcome } from "~/components/zerops/projects/ArrivalWelcome";
 import { PutLiveRow } from "~/components/zerops/ProductionRun";
+import { NOT_IN_HQ_LINE } from "~/components/zerops/ZeropsProjectRow.logic";
+import { ZeropsMateCard, ZeropsMateVerb } from "~/components/zerops/ZeropsMateCard";
 import { ZeropsProjectsHeader } from "~/components/zerops/ZeropsProjectsPage";
 import { MateFace } from "~/components/zerops/primitives";
 import type { MateRowView } from "~/components/zerops/SidebarMateRow.logic";
@@ -127,6 +129,10 @@ import { minutesAgo as ago, NOW } from "./time.fixtures";
 const params = new URLSearchParams(location.search);
 const standingState = params.get("state");
 const WORKS_CANNOT_CREATE = standingState === "works-cannot-create";
+/** One Mate HQ holds no record of, for a person HQ offers its record. */
+const OUTSIDE_HQ = standingState === "O-outside";
+/** Two projects HQ holds with no Mate, beside the drawn ones. */
+const KEPT = standingState === "O-kept";
 const theme = params.get("theme");
 document.documentElement.classList.toggle(
   "dark",
@@ -326,6 +332,9 @@ const change = (number: number, title: string, mateProjectId: string): FlowPullR
 const inReview = (number: number, title: string, mateProjectId: string) => ({
   pull: change(number, title, mateProjectId),
 });
+
+/** The Mate of `O-outside`: its container runs, HQ holds no record of its project. */
+const OUTSIDE_MATE = mate("outside-hq", "Juniper", "olive");
 
 const JUNO_ASKS = mate("juno", "Juno", "sky", {
   face: "needs",
@@ -1681,9 +1690,10 @@ function HarnessSidebar() {
 function HarnessPage() {
   const placeVault = usePlaceVaultDrawer("harness", harnessVault);
   const { project: PAGE, place } = useHarnessPage();
-  const projects = WORKS_CANNOT_CREATE
-    ? PROJECTS.filter(({ entry }) => entry.group.groupId === "tea")
-    : PROJECTS;
+  const projects =
+    WORKS_CANNOT_CREATE || OUTSIDE_HQ
+      ? PROJECTS.filter(({ entry }) => entry.group.groupId === "tea")
+      : PROJECTS;
   const busy = FIRST_PAGE === "line-mine" ? byId.get("line-busy")?.entry : undefined;
   if (busy !== undefined)
     return (
@@ -1715,7 +1725,7 @@ function HarnessPage() {
     <div
       className="flex h-dvh bg-background text-foreground"
       data-kit-state={
-        WORKS_CANNOT_CREATE || standingChanges !== undefined
+        WORKS_CANNOT_CREATE || OUTSIDE_HQ || KEPT || standingChanges !== undefined
           ? `overview/${standingState}`
           : undefined
       }
@@ -1734,6 +1744,7 @@ function HarnessPage() {
                   ? { kind: "off", why: ASK_TO_CREATE_PROJECTS }
                   : { kind: "offered" }
               }
+              noMateCount={KEPT ? 2 : 0}
             />
           ) : null}
           {/* The overview's body, as the app's stands it under its head (`ZeropsProjectsContent`). */}
@@ -1824,6 +1835,38 @@ function HarnessPage() {
                   />
                 )}
                 renderMate={(entry, options) => {
+                  // Among the containers of no project, as the page draws it (`renderMate`).
+                  if (options.layout === "card")
+                    return (
+                      <ZeropsMateCard
+                        face={entry.face}
+                        line={
+                          <>
+                            <span className="min-w-0 truncate" data-zerops-surface="mate-subject">
+                              {NOT_IN_HQ_LINE}
+                            </span>
+                            <ZeropsMateVerb
+                              label="Set up Mate"
+                              onClick={() => acted.push(`set-up-mate:${entry.id}`)}
+                            />
+                          </>
+                        }
+                        menu={
+                          <ZeropsProjectMenu
+                            actions={[
+                              {
+                                id: "open-in-platform",
+                                label: "Open in Platform",
+                                onSelect: () => acted.push(`open-in-platform:${entry.id}`),
+                              },
+                            ]}
+                            label={`More for ${entry.name}`}
+                          />
+                        }
+                        name={entry.name}
+                        tint={entry.tint}
+                      />
+                    );
                   const row =
                     options.review === undefined
                       ? undefined
@@ -2043,7 +2086,9 @@ function HarnessPage() {
                   why: WORKS_CANNOT_CREATE ? ASK_TO_ADD_MATES : null,
                 })}
                 openPlaceVault={placeVault.open}
-                ungrouped={[]}
+                ungrouped={
+                  OUTSIDE_HQ ? [{ item: OUTSIDE_MATE, action: "set-up-mate", outsideHq: true }] : []
+                }
               />
             )}
             {placeVault.drawer}

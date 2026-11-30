@@ -56,6 +56,8 @@ export function versionTime(at: string, now: number): string {
 interface StandingWords {
   readonly title: string;
   readonly body: string;
+  /** HQ's notes on the standing, one line each in HQ's order: facts, said beside any body. */
+  readonly notes?: ReadonlyArray<string>;
   readonly tone?: "asks" | "attention" | "failed" | "busy" | "done" | "quiet";
 }
 
@@ -101,6 +103,7 @@ export function changeSheetVerdict(
   look: ChangeReviewLook,
   {
     canViewBase,
+    chatWorking,
     conflictCount,
     delivery,
     mateName,
@@ -116,6 +119,8 @@ export function changeSheetVerdict(
     writeRefused,
   }: {
     readonly canViewBase: boolean;
+    /** The chat that holds the Draft works now; absent where nothing proves it. */
+    readonly chatWorking?: true | undefined;
     readonly conflictCount: number;
     readonly delivery?: ChangeReviewDelivery | undefined;
     readonly mateName: string;
@@ -148,7 +153,12 @@ export function changeSheetVerdict(
     look.row?.phraseKey === "preview-not-yet" && firstAccept !== undefined
       ? "draft"
       : (look.row?.workKind ?? (look.draft ? "draft" : "change"));
-  const readerWords = changeStandingWords(change, look.row, { userId: viewerId, person: nameOf });
+  const readerWords = changeStandingWords(
+    change,
+    look.row,
+    { userId: viewerId, person: nameOf },
+    { mateName, working: chatWorking },
+  );
   const { authorName, authorInSentence, authorSubject, accept, ready, stopped, draftFor } =
     readerWords;
   const key = look.row?.phraseKey;
@@ -171,12 +181,14 @@ export function changeSheetVerdict(
     });
   const sheet = (words: StandingWords, offeredBases = basePresses) => ({
     ...words,
+    notes: words.notes ?? [],
     title: draftFor === undefined || !look.draft ? words.title : `Draft for ${draftFor}`,
     kindLabel: work === "draft" ? ("Draft" as const) : ("Change" as const),
     basePresses: offeredBases,
     writes,
     firstAccept,
     acceptLabel,
+    chatWorking: firstAccept === undefined ? undefined : readerWords.chatWorking,
   });
   const acceptedAt = change.acceptedVersion?.acceptedAt;
   const acceptedTime = acceptedAt === undefined ? undefined : CLOCK.format(new Date(acceptedAt));
@@ -355,7 +367,7 @@ export function changeSheetVerdict(
         });
       }
       const changeSide = change.standing?.change;
-      const notes = changeSide?.kind === "mergeable" ? changeSide.notes : undefined;
+      const notes = (changeSide?.kind === "mergeable" ? changeSide.notes : undefined) ?? [];
       const at = reviewAge(acceptedAt, now);
       const accepted =
         rule !== ""
@@ -363,25 +375,34 @@ export function changeSheetVerdict(
           : at === undefined
             ? ""
             : `${authorSubject} accepted this version ${at}. `;
-      const main = notes?.includes("main moved") ? " Main has changed since this was built." : "";
       const tested =
         change.previewBuild?.state === "passed" &&
         parts.some(({ result }) => result?.outcome === "ok")
           ? `It passed on ${mateName}'s Preview. `
           : "";
-      const checks = !notes?.includes("checks state")
-        ? ""
-        : change.pullRequest?.checks === "pending"
-          ? " GitHub's checks are running."
+      const checks =
+        change.pullRequest?.checks === "pending"
+          ? ["GitHub's checks are running."]
           : change.pullRequest?.checks === "failing"
-            ? " GitHub's checks failed."
-            : "";
+            ? ["GitHub's checks failed."]
+            : [];
       return sheet({
         title: "Ready to merge",
         body:
           look.version === undefined
             ? "Adds this change to main."
-            : `${accepted}${tested}Adds this change to main.${main}${checks}`,
+            : `${accepted}${tested}Adds this change to main.`,
+        notes: notes.flatMap((said) => {
+          switch (said) {
+            case "main moved":
+              return ["Main has changed since this was built."];
+            case "checks state":
+              return checks;
+            // Who accepted it is the body's.
+            default:
+              return [];
+          }
+        }),
       });
     }
     case "github-wait-checks":

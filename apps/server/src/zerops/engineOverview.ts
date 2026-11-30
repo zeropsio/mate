@@ -70,6 +70,11 @@ export function inventoryWritersOf(
     const running = new Set(
       conversations.views.flatMap((view) => (view.activeRun === null ? [] : [view.conversationId])),
     );
+    const run = snapshot?.run ?? null;
+    const pieceBranch =
+      run !== null && run.state !== "finished" && run.state !== "stopped"
+        ? run.draft?.branch
+        : undefined;
     return {
       bindings: bindings.leases.flatMap(
         ({ conversationId, lease }): ReadonlyArray<InventoryBinding> =>
@@ -103,6 +108,7 @@ export function inventoryWritersOf(
             handle: member.handle,
             name: member.displayName,
             ...(member.openTaskId === null ? {} : { taskId: member.openTaskId }),
+            ...(pieceBranch === undefined ? {} : { pieceBranch }),
             running: conversation !== null && running.has(ConversationId.make(conversation)),
           },
         ];

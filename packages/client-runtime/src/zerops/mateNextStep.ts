@@ -166,6 +166,7 @@ export function changeStandingWords(
   change: Pick<ChangeStandingFacts, "authorUserId" | "asks">,
   row: StandingRow | undefined,
   reader: Pick<StandingReader, "userId" | "person">,
+  holder?: { readonly mateName: string; readonly working: true | undefined },
 ) {
   const authorId = change.authorUserId;
   const authorName = authorId == null ? undefined : reader.person(authorId);
@@ -180,6 +181,11 @@ export function changeStandingWords(
     authorInSentence,
     accept,
     ready: `${accept} puts this version on the Preview.`,
+    /** Said beside an Accept press while the chat that holds the Draft works. */
+    chatWorking:
+      holder?.working === true
+        ? `${holder.mateName} is still working in this draft's chat. Accept takes the version shown here; what it pushes later becomes the next version.`
+        : undefined,
     // HQ admits the Draft's author to Stop its Accept build.
     stopped: authorId == null ? "It was stopped." : `${authorSubject} stopped it.`,
     draftLabel: row?.workKind === "draft" ? ("Draft" as const) : undefined,

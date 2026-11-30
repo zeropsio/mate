@@ -1318,3 +1318,43 @@ it.effect(
       }),
     ),
 );
+
+// witness: apps/server/src/zerops/ZeropsHqLink.ts | "preview", →
+it.effect(
+  "HL28: A change in what the stage halves run goes up as its own section, an unchanged one goes up in no frame, and a link whose overview carries none sends none; breaks: Sites names the version before the Accept",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const half = { repo: "app", part: "appstage" };
+        let current: MateOverview = {
+          ...overview("Add a login page"),
+          preview: [{ ...half, appVersionId: "av-17-1" }],
+        };
+        const first = yield* rig({ overview: () => current });
+        const socket = yield* linked(first.sockets, 0);
+        assert.deepStrictEqual(socket.sent, [
+          hello("zk-1"),
+          { type: "overview", full: true, overview: current },
+        ]);
+        const preview = [{ ...half, appVersionId: "av-17-2" }];
+        const told = { type: "overview", full: false, sections: { preview } };
+        current = { ...current, preview };
+        yield* PubSub.publish(first.changes, undefined);
+        yield* TestClock.adjust(Duration.seconds(1));
+        assert.deepStrictEqual(socket.sent.slice(2), [told]);
+        current = { ...current, preview: preview.map((entry) => ({ ...entry })) };
+        yield* PubSub.publish(first.changes, undefined);
+        yield* TestClock.adjust(Duration.seconds(1));
+        assert.deepStrictEqual(socket.sent.slice(2), [told]);
+
+        const older = yield* rig();
+        const olderSocket = yield* linked(older.sockets, 0);
+        yield* PubSub.publish(older.changes, undefined);
+        yield* TestClock.adjust(Duration.seconds(1));
+        assert.deepStrictEqual(olderSocket.sent, [
+          hello("zk-1"),
+          { type: "overview", full: true, overview: overview("Add a login page") },
+        ]);
+      }),
+    ),
+);

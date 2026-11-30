@@ -281,6 +281,16 @@ export class ZeropsCliFailed extends Schema.TaggedError<ZeropsCliFailed>()("Zero
 
 export type ZeropsCliError = ZeropsCliNotFound | ZeropsCliFailed;
 
+export type GitFetchResult =
+  | { readonly outcome: "fetched" }
+  | { readonly outcome: "refused"; readonly detail: string };
+
+export type GitPushResult =
+  | { readonly outcome: "pushed" }
+  /** The branch moved past what the copy's commit builds on. */
+  | { readonly outcome: "not-fast-forward" }
+  | { readonly outcome: "refused"; readonly detail: string };
+
 export interface ZeropsCliOptions {
   readonly command: string;
   /** Arguments before the subcommand. Empty for the real binary. */
@@ -347,6 +357,17 @@ export class ZeropsCli extends Context.Service<
       readonly leaseId: string;
       readonly taskId: string;
     }) => Effect.Effect<LeaseTaskResult>;
+    /** Brings an open change's branch into a leased copy's objects (MA-6 `git <alias> fetch`). */
+    readonly gitFetch: (input: {
+      readonly alias: string;
+      readonly branch: string;
+    }) => Effect.Effect<GitFetchResult>;
+    /** Puts a leased copy's commit on an open change's branch, as a fast-forward only (MA-6). */
+    readonly gitPush: (input: {
+      readonly alias: string;
+      readonly commit: string;
+      readonly branch: string;
+    }) => Effect.Effect<GitPushResult>;
     /** DP-40: release one writer's holding, including its record after platform loss. */
     readonly leaseReleaseCopy: (input: {
       readonly leaseId: string;
@@ -395,6 +416,21 @@ const processFailure = (command: string, cause: ProcessRunner.ProcessRunError): 
 const firstDiagnosticLine = (stderr: string, fallback: string): string => {
   const line = stderr.split("\n").find((entry) => entry.trim().length > 0);
   return line === undefined ? fallback : line.trim();
+};
+
+/** Git's own words for a push its branch moved past: the copy knows of the newer head, or not. */
+const NOT_FAST_FORWARD = /^ ! \[rejected\].*\((?:non-fast-forward|fetch first)\)$/mu;
+
+/** What refused a copy's Git, in the remote's or zcp's own words rather than Git's frame around them. */
+const copyGitRefusal = (said: string): string => {
+  const lines = said
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => line !== "" && !/^(?:To |hint:|error: failed to push some refs)/u.test(line));
+  const remote = lines.flatMap((line) => /^remote: *(.+)$/u.exec(line)?.[1] ?? []);
+  if (remote.length > 0) return remote.join(" ");
+  const rejected = lines.flatMap((line) => /^! \[.*\((.+)\)$/u.exec(line)?.[1] ?? [])[0];
+  return rejected ?? lines[0] ?? "zcp gave no reason.";
 };
 
 export const make = (options: ZeropsCliOptions) =>
@@ -689,6 +725,47 @@ export const make = (options: ZeropsCliOptions) =>
         };
       });
 
+    const copyGit = (args: ReadonlyArray<string>) =>
+      processRunner
+        .run({
+          command,
+          args,
+          cwd,
+          stdin: "",
+          timeout: LEASE_CALL_TIMEOUT,
+          maxOutputBytes: LEASE_MAX_OUTPUT_BYTES,
+          outputMode: "truncate",
+        })
+        .pipe(Effect.result);
+
+    const gitFetch: ZeropsCli["Service"]["gitFetch"] = ({ alias, branch }) =>
+      Effect.map(
+        copyGit([...baseArgs, "git", alias, "fetch", "origin", `refs/heads/${branch}`]),
+        (result): GitFetchResult =>
+          result._tag === "Failure"
+            ? { outcome: "refused", detail: result.failure.message }
+            : result.success.code === 0
+              ? { outcome: "fetched" }
+              : {
+                  outcome: "refused",
+                  detail: copyGitRefusal(`${result.success.stderr}\n${result.success.stdout}`),
+                },
+      );
+
+    const gitPush: ZeropsCli["Service"]["gitPush"] = ({ alias, commit, branch }) =>
+      Effect.map(
+        copyGit([...baseArgs, "git", alias, "push", "origin", `${commit}:refs/heads/${branch}`]),
+        (result): GitPushResult => {
+          if (result._tag === "Failure")
+            return { outcome: "refused", detail: result.failure.message };
+          if (result.success.code === 0) return { outcome: "pushed" };
+          const said = `${result.success.stderr}\n${result.success.stdout}`;
+          return NOT_FAST_FORWARD.test(said)
+            ? { outcome: "not-fast-forward" }
+            : { outcome: "refused", detail: copyGitRefusal(said) };
+        },
+      );
+
     const leaseTask: ZeropsCli["Service"]["leaseTask"] = ({ leaseId, taskId }) =>
       Effect.gen(function* (): Effect.fn.Return<LeaseTaskResult> {
         const supported = yield* ableToTellTask.pipe(Effect.result);
@@ -925,6 +1002,8 @@ export const make = (options: ZeropsCliOptions) =>
       leaseAnswers: Stream.fromPubSub(leaseAnswers),
       noteLeaseAnswer,
       leaseAcquire,
+      gitFetch,
+      gitPush,
       leaseTask,
       leaseReleaseCopy,
       leaseRelease,

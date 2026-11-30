@@ -14,12 +14,16 @@ import {
 export function useRightPanelSurfaceClosers({
   activeThreadRef,
   rightPanelState,
+  allDrawn,
   storeCloseTerminal,
   closeTerminalMutation,
   activeTerminalLabelsById,
 }: {
   activeThreadRef: ScopedThreadRef | null;
+  /** The panel as drawn. */
   rightPanelState: ThreadRightPanelState;
+  /** Whether every stored tab is drawn; closing many leaves an undrawn one stored. */
+  allDrawn: boolean;
   storeCloseTerminal: (threadRef: ScopedThreadRef, terminalId: string) => void;
   closeTerminalMutation: (value: {
     readonly environmentId: EnvironmentId;
@@ -47,6 +51,15 @@ export function useRightPanelSurfaceClosers({
       }
     },
     [activeThreadRef, closeTerminalMutation, storeCloseTerminal],
+  );
+  const closeEach = useCallback(
+    (surfaces: readonly RightPanelSurface[]) => {
+      if (!activeThreadRef) return;
+      cleanupRightPanelSurfaces(surfaces);
+      const store = useRightPanelStore.getState();
+      for (const surface of surfaces) store.closeSurface(activeThreadRef, surface.id);
+    },
+    [activeThreadRef, cleanupRightPanelSurfaces],
   );
   const closeRightPanelSurface = useCallback(
     (surface: RightPanelSurface) => {
@@ -77,10 +90,14 @@ export function useRightPanelSurfaceClosers({
     (surface: RightPanelSurface) => {
       if (!activeThreadRef) return;
       const surfaces = rightPanelState.surfaces.filter((entry) => entry.id !== surface.id);
+      if (!allDrawn) {
+        closeEach(surfaces);
+        return;
+      }
       cleanupRightPanelSurfaces(surfaces);
       useRightPanelStore.getState().closeOtherSurfaces(activeThreadRef, surface.id);
     },
-    [activeThreadRef, cleanupRightPanelSurfaces, rightPanelState.surfaces],
+    [activeThreadRef, allDrawn, cleanupRightPanelSurfaces, closeEach, rightPanelState.surfaces],
   );
   const closeRightPanelSurfacesToRight = useCallback(
     (surface: RightPanelSurface) => {
@@ -88,16 +105,24 @@ export function useRightPanelSurfaceClosers({
       const surfaceIndex = rightPanelState.surfaces.findIndex((entry) => entry.id === surface.id);
       if (surfaceIndex < 0) return;
       const surfaces = rightPanelState.surfaces.slice(surfaceIndex + 1);
+      if (!allDrawn) {
+        closeEach(surfaces);
+        return;
+      }
       cleanupRightPanelSurfaces(surfaces);
       useRightPanelStore.getState().closeSurfacesToRight(activeThreadRef, surface.id);
     },
-    [activeThreadRef, cleanupRightPanelSurfaces, rightPanelState.surfaces],
+    [activeThreadRef, allDrawn, cleanupRightPanelSurfaces, closeEach, rightPanelState.surfaces],
   );
   const closeAllRightPanelSurfaces = useCallback(() => {
     if (!activeThreadRef) return;
+    if (!allDrawn) {
+      closeEach(rightPanelState.surfaces);
+      return;
+    }
     cleanupRightPanelSurfaces(rightPanelState.surfaces);
     useRightPanelStore.getState().closeAllSurfaces(activeThreadRef);
-  }, [activeThreadRef, cleanupRightPanelSurfaces, rightPanelState.surfaces]);
+  }, [activeThreadRef, allDrawn, cleanupRightPanelSurfaces, closeEach, rightPanelState.surfaces]);
   return {
     closeRightPanelSurface,
     closeOtherRightPanelSurfaces,

@@ -97,6 +97,7 @@ import {
   MateLinkClosed,
   type MateOverview,
   type MateOverviewSections,
+  type OverviewPreview,
   type OverviewIdentity,
   TicketDown,
 } from "@t3tools/shared/mateLink";
@@ -128,10 +129,11 @@ import type { ProjectionRepositoryError } from "../persistence/Errors.ts";
 import { ZeropsAgentAuth } from "./ZeropsAgentAuth.ts";
 import { combineAgentAuth, ZeropsAgentLogin } from "./ZeropsAgentLogin.ts";
 import { ZeropsSignIns } from "./zeropsSignIns.ts";
+import { ZeropsMateChanges } from "./ZeropsMateChanges.ts";
 import { type MateOwner, ZeropsMateOwner } from "./ZeropsMateOwner.ts";
 import { mateOverviewOf } from "./hqOverview/zeropsHqOverview.ts";
 import { readFileJson, watchFiles } from "./fileWatch.ts";
-import { parseZcpStatus, type ZcpStatus } from "./zeropsSetupSteps.ts";
+import { heldPreview, parseZcpStatus, type ZcpStatus } from "./zeropsSetupSteps.ts";
 import { hasSetupMarker, readServiceVariableKeys } from "./zeropsSetupMarker.ts";
 import { MateEngine } from "../engine/MateEngine.ts";
 import { chatsSource, inventoryWritersOf } from "./engineOverview.ts";
@@ -350,6 +352,8 @@ interface ZeropsHqLinkOptions {
   readonly heldSessions: Effect.Effect<ReadonlyArray<string>>;
   /** Hands on whom each state names the Mate's owner, `null` for none (`ZeropsMateOwner.named`). */
   readonly owner?: (userId: ZeropsUserId | null) => Effect.Effect<void>;
+  /** Hands on the Mate's changes each state names, `null` as the link ends (`ZeropsMateChanges`). */
+  readonly mateChanges?: (changes: LinkedMate["changes"] | null) => Effect.Effect<void>;
   /** Hands on the Mate's Git credential, or HQ's revocation of it (`ZeropsGitCredential`). */
   readonly gitCredential: (credential: string | null) => Effect.Effect<void>;
   /** Writes or removes the explicit personal Observe credential, returning its durable receipt. */
@@ -577,6 +581,7 @@ const SECTIONS = [
   "conversations",
   "standUp",
   "connections",
+  "preview",
 ] as const;
 
 /**
@@ -908,6 +913,7 @@ export const makeZeropsHqLink = (
               Effect.andThen(SubscriptionRef.set(state, Option.some(frame.mate))),
               Effect.andThen(options.linked?.(true) ?? Effect.void),
               Effect.andThen(options.owner?.(frame.mate.ownerUserId ?? null) ?? Effect.void),
+              Effect.andThen(options.mateChanges?.(frame.mate.changes) ?? Effect.void),
               Effect.andThen(SubscriptionRef.set(keyVerdict, undefined)),
               Effect.andThen(Ref.set(automatedHere, frame.mate.automated === true)),
               Effect.andThen(options.automation?.heard(frame.mate) ?? Effect.void),
@@ -1116,6 +1122,7 @@ export const makeZeropsHqLink = (
           const close = "close" in ran ? ran.close : undefined;
           const heard = verdictOf(close);
           yield* SubscriptionRef.set(state, Option.none());
+          yield* options.mateChanges?.(null) ?? Effect.void;
           yield* options.linked?.(false) ?? Effect.void;
           if (keyRefused(close)) yield* fenceAdmission(admitted?.admission);
           const ended = "ended" in ran ? ran.ended : undefined;
@@ -1289,12 +1296,14 @@ const mateOverviewFeed = (
         Ref.set(crew, snapshot).pipe(Effect.andThen(PubSub.publish(crewMoved, undefined))),
       ),
     );
+    const preview = yield* Ref.make<OverviewPreview | undefined>(undefined);
     const overview = Effect.gen(function* () {
       const [snapshot, extras, logins] = yield* Effect.all([
         sources.agentAuth.latest,
         sources.logins.latest,
         sources.agentLogin.latest,
       ]);
+      const status = sources.zcpStatus === undefined ? undefined : yield* sources.zcpStatus.read;
       return mateOverviewOf({
         identity: {
           environmentId: sources.environmentId,
@@ -1326,7 +1335,8 @@ const mateOverviewFeed = (
         ...(sources.connections === undefined
           ? {}
           : { connections: yield* sources.connections.counts }),
-        ...(sources.zcpStatus === undefined ? {} : { zcpStatus: yield* sources.zcpStatus.read }),
+        ...(status === undefined ? {} : { zcpStatus: status }),
+        preview: yield* Ref.updateAndGet(preview, (held) => heldPreview(held, status ?? null)),
       });
     }).pipe(Effect.option);
     return {
@@ -1379,6 +1389,7 @@ export const layer = (crew: OverviewSources["crew"]) =>
       const observeCredential = yield* ZeropsObserveCredentialFile;
       const signIns = yield* ZeropsSignIns;
       const owner = yield* ZeropsMateOwner;
+      const mateChanges = yield* ZeropsMateChanges;
       // The engine's conversations are the chats: V1's projections (a thread left running at the
       // flip among them) are never read.
       const attention = yield* ZeropsMateAttention;
@@ -1455,6 +1466,7 @@ export const layer = (crew: OverviewSources["crew"]) =>
         heldSessions: connections.heldSessions,
         // HQ's state is where the Mate learns whose it is: the one source behind `ZeropsMateOwner`.
         owner: owner.named,
+        mateChanges: mateChanges.heard,
         gitCredential: credential.write,
         observeCredential: observeCredential.write,
         signers: signIns.heard,

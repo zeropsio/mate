@@ -27,7 +27,9 @@ type StandingAnswer = {
   readonly base?: HqChange["base"] | undefined;
   readonly holds?: HqChange["holds"] | undefined;
   readonly task?: HqChange["task"];
-  readonly acceptedVersion?: Pick<NonNullable<HqChange["acceptedVersion"]>, "number"> | undefined;
+  readonly acceptedVersion?:
+    | Pick<NonNullable<HqChange["acceptedVersion"]>, "number" | "byRule">
+    | undefined;
   readonly state?: HqChange["state"] | undefined;
   readonly closedByMate?: true | undefined;
 };
@@ -157,10 +159,9 @@ const notMergedWords: Readonly<Partial<Record<StandingPhraseKey, string>>> = {
 
 export const notMergedReasonWords = (key: StandingPhraseKey) => notMergedWords[key];
 
-function itemNote(item: ItemStanding | null) {
+function itemNote(item: ItemStanding | null, acceptedVersion: StandingAnswer["acceptedVersion"]) {
   if (item?.kind === "accepting" && item.note === "then merges") return "then-merges";
-  if (item?.kind === "mergeable" && item.notes?.includes("accepted by rule"))
-    return "accepted-by-rule";
+  if (item?.kind === "mergeable" && acceptedVersion?.byRule === true) return "accepted-by-rule";
   if (item?.kind === "merged" && item.note === "by rule") return "merged-by-rule";
   return undefined;
 }
@@ -273,7 +274,7 @@ export function standingRow(
     item === null && value.state === "closed" && value.closedByMate === true && !accepted;
   const kind = item?.kind;
   const tone = kind === undefined || withoutTone.has(kind) ? "none" : asks ? "asks" : "quiet";
-  const note = itemNote(item);
+  const note = itemNote(item, value.acceptedVersion);
   const source = kind === "mergeable" && task ? changeTaskSourceWords(task.source) : undefined;
 
   // The HQ decoder clears may when either standing is unknown.

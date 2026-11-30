@@ -1,16 +1,20 @@
 /**
  * Where a link to one of a Mate's draft addresses goes in its conversation (`draftAddress`): its
- * draft while that draft is open, else the same page of Your app, else nowhere — never the
- * address of a container that went back to the pool.
+ * draft while that draft is open (its address as a site, where the panel draws this person no
+ * draft: `draftOpening`), else the same page of Your app, else nowhere — never the address of a
+ * container that went back to the pool.
  */
 import { draftDisposition } from "@t3tools/client-runtime/zerops/draftLook";
 import { readZeropsMembership } from "@t3tools/client-runtime/zerops";
 import { draftAddress } from "@t3tools/client-runtime/zerops/draftAddress";
+import { mateParts } from "@t3tools/client-runtime/zerops/mateParts";
 import { heldCandidates } from "@t3tools/client-runtime/zerops/projections";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import { useCallback, useMemo } from "react";
 
 import { useRightPanelStore } from "../rightPanelStore";
+import { draftOpening, draftSite, type DrawsDraft } from "./draftOpening";
+import { showDraft } from "./openInMatePanel";
 import { useMateOfEnvironment } from "./accountEnvironments";
 import { useAppsChanges } from "./projectFlows";
 import { useMatesLeases } from "./useMatesLeases";
@@ -27,7 +31,11 @@ export type DraftAddressResolver = (url: string) => DraftAddressLink | null;
 
 const NO_LINK: DraftAddressLink = { href: undefined };
 
-export function useDraftAddresses(threadRef: ScopedThreadRef | null): DraftAddressResolver {
+export function useDraftAddresses(
+  threadRef: ScopedThreadRef | null,
+  /** What the conversation's panel draws for this person. */
+  draws: DrawsDraft,
+): DraftAddressResolver {
   const inventory = useInventoryRead();
   const projectId = useMateOfEnvironment(threadRef?.environmentId)?.projectId;
   const project = inventory?.projects.find((entry) => entry.id === projectId);
@@ -42,9 +50,22 @@ export function useDraftAddresses(threadRef: ScopedThreadRef | null): DraftAddre
   const { listing } = useZeropsDetailCandidates();
   const row = heldCandidates(listing).rows.find((entry) => entry.project.id === projectId);
   const pools = row?.services?.pools;
+  const hostnames = row?.services?.hostnames;
   const routes = row?.routes;
   const leases = copies?.leases;
   const poolPairs = copies?.poolPairs;
+  // The Mate's dev entries, with the address each copy answers at.
+  const parts = useMemo(
+    () =>
+      mateParts({
+        services: (hostnames ?? []).map((hostname) => ({ hostname })),
+        routes: routes ?? [],
+        pools,
+        poolPairs,
+        leases,
+      }).parts,
+    [hostnames, leases, poolPairs, pools, routes],
+  );
   const mine = useMemo(
     () =>
       (pullRequests ?? []).flatMap((pull) =>
@@ -79,10 +100,14 @@ export function useDraftAddresses(threadRef: ScopedThreadRef | null): DraftAddre
         case "draft": {
           if (groupId === undefined) return null;
           const { repository, number } = look.change.pull;
-          return {
-            href: url,
-            open: () => panel.openDraft(threadRef, { groupId, repository, number }),
-          };
+          const opening = draftOpening(
+            draws,
+            { groupId, repository, number },
+            draftSite(parts, { url }),
+          );
+          return opening === undefined
+            ? NO_LINK
+            : { href: url, open: () => showDraft(threadRef, opening) };
         }
         case "app":
           return {
@@ -93,6 +118,6 @@ export function useDraftAddresses(threadRef: ScopedThreadRef | null): DraftAddre
           return NO_LINK;
       }
     },
-    [groupId, leases, mine, poolPairs, pools, routes, threadRef],
+    [draws, groupId, leases, mine, parts, poolPairs, pools, routes, threadRef],
   );
 }

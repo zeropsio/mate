@@ -34,6 +34,7 @@ import * as DateTime from "effect/DateTime";
 import { CREW_OFF_SNAPSHOT } from "../crewSnapshot.ts";
 import { QUESTION_TO_PERSON_MS } from "./decide.tools.ts";
 import { UNATTENDED_MS } from "./decide.land.ts";
+import { isDraftRow } from "./decide.run.ts";
 import { attemptsOf } from "./decide.step.ts";
 import { landingsToRead } from "./shipReads.ts";
 import {
@@ -320,7 +321,11 @@ const crewAttention = (state: CrewState): ReadonlyArray<CrewAttention> => [
     .filter((entry) => entry.operation?.row !== false)
     .map((entry): CrewAttention => ({
       id: entry.id,
-      kind: entry.id.startsWith("deploy-unreadable:") ? "deploy-unreadable" : "interrupted",
+      kind: entry.id.startsWith("deploy-unreadable:")
+        ? "deploy-unreadable"
+        : isDraftRow(entry.id)
+          ? "draft-refused"
+          : "interrupted",
       ...(entry.operation === undefined ? {} : { operation: operationOf(state, entry)! }),
       handle: entry.handle,
       taskId: entry.taskId,
@@ -411,6 +416,11 @@ const toRun = (state: CrewState, nowMs: number): CrewRun | null => {
     startedAt: iso(run.startedAt),
     ...(run.ask === undefined ? {} : { ask: run.ask }),
     ...(run.from === undefined ? {} : { from: run.from }),
+    ...(run.draft === undefined
+      ? {}
+      : {
+          draft: { repo: run.draft.repo, number: run.draft.number, branch: run.draft.branch },
+        }),
     elapsedMs: runElapsedMs(run, nowMs),
     countingFrom: run.since === null ? null : iso(nowMs),
     spentUsd: run.spentUsd,

@@ -88,6 +88,7 @@ import { cn } from "~/lib/utils";
 import { useMateReadOnly } from "~/zerops/useMateReadOnly";
 import { useHqProjectPerson } from "~/zerops/useZeropsMateOwners";
 import { showWaitingAsk } from "../ask/askReveal";
+import { panelDraws } from "../zerops/watcherPanel.logic";
 import { useOpenVaultAskDoor } from "../zerops/vault/VaultAskContainer";
 import { useIsMobile, useMediaQuery } from "~/hooks/useMediaQuery";
 import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "../ui/menu";
@@ -901,7 +902,7 @@ export const ChatHeader = memo(function ChatHeader({
               aria-hidden={conversationLoading ? true : undefined}
               className={conversationLoading ? "invisible contents" : "contents"}
             >
-              {mate.chief === true ? (
+              {mate.chief === true && panelDraws({ kind: "overview" }, watching) ? (
                 // A Chief's way out is its organization: the overview's cards beside it.
                 <ChiefOverviewButton threadRef={activeThreadRef} />
               ) : projectPage?.kind === "none" ? (

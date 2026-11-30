@@ -63,6 +63,7 @@ import {
 import type { ServiceStatusToneId } from "@t3tools/shared/brand";
 
 import { useRightPanelStore } from "../../rightPanelStore";
+import { usePanelDraws } from "../chat/conversationWatch";
 import { ExpandedImageDialog } from "../chat/ExpandedImageDialog";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import { ServiceBrowserLink } from "../ServiceBrowserLink";
@@ -517,14 +518,26 @@ function BrowserThumbnail({
   readonly subject: string;
 }) {
   const intent = useImageIntent(image?.src);
+  const drawsBrowser = usePanelDraws({ kind: "browser" });
   const label = image !== undefined ? "Open the screenshot" : "Open the Browser panel";
+  const room =
+    "block w-full shrink-0 overflow-hidden max-h-60 @[22rem]:w-[168px] @[22rem]:max-h-32 @[36rem]:w-[200px] @[36rem]:max-h-40";
+  if (image === undefined && !drawsBrowser) {
+    return (
+      <span
+        className={cn(room, "bg-foreground/5")}
+        data-zerops-browser-viewport
+        style={{ aspectRatio }}
+      />
+    );
+  }
   return (
     <Tooltip>
       <TooltipTrigger
         render={
           <Button
             aria-label={label}
-            className="block w-full shrink-0 cursor-zoom-in overflow-hidden max-h-60 @[22rem]:w-[168px] @[22rem]:max-h-32 @[36rem]:w-[200px] @[36rem]:max-h-40"
+            className={cn(room, "cursor-zoom-in")}
             data-zerops-browser-viewport
             {...intent}
             onClick={image !== undefined ? onOpenImage : onOpenPanel}

@@ -7,10 +7,12 @@
  * start there.
  */
 import { isZeropsInstanceRunnable } from "@t3tools/client-runtime/data";
+import type { MateOpenDraft } from "@t3tools/client-runtime/zerops/projectFlow";
 import type { ZeropsAgentAvailability } from "@t3tools/client-runtime/zerops/agentAvailability";
 import { ZEROPS_AGENT_NAMES } from "@t3tools/client-runtime/zerops/agentSignIn";
 import {
   agentIdForDriverKind,
+  CrewRunDraftKey,
   isZeropsAgentId,
   type CrewMemberKind,
   type CrewStatus,
@@ -20,6 +22,8 @@ import {
 } from "@t3tools/contracts";
 import { onlyCrewPlace, type CrewPlaces } from "@t3tools/shared/crewHome";
 import type { CrewAskSeat } from "@t3tools/shared/crewTemplates";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 
 import {
   crewEffortOptions,
@@ -63,6 +67,37 @@ export interface CrewAsk {
   /** What the crew builds and why, as the setup's goal says it. */
   readonly goal: string;
   readonly crew: ReadonlyArray<CrewAskCrewmate>;
+  /** The open Draft its first run works in. */
+  readonly draft: CrewRunDraftKey | undefined;
+}
+
+const decodeDraftKey = Schema.decodeUnknownOption(CrewRunDraftKey);
+
+/** The Draft a fence names; `null` for words that name none, so its card never starts from main. */
+export const crewAskDraftOf = (value: unknown): CrewRunDraftKey | undefined | null =>
+  value === undefined ? undefined : Option.getOrNull(decodeDraftKey(value));
+
+/** Where a run's work goes, as its card and its header say it: HQ's title now, the number unread. */
+export interface CrewDraftLine {
+  readonly words: string;
+  /** HQ lists the Mate's open Drafts and this is none of them: nothing starts in it. */
+  readonly closed: boolean;
+}
+
+export function crewDraftLine(
+  draft: CrewRunDraftKey | undefined,
+  /** The Mate's open Drafts; `null` while HQ has not said them. */
+  open: ReadonlyArray<MateOpenDraft> | null,
+): CrewDraftLine | null {
+  if (draft === undefined) return null;
+  const found = open?.find(
+    (change) =>
+      change.number === draft.number && (draft.repo === undefined || change.repo === draft.repo),
+  );
+  if (open !== null && found === undefined) {
+    return { words: "That Draft is no longer open", closed: true };
+  }
+  return { words: `Works in Draft · ${found?.title ?? `#${draft.number}`}`, closed: false };
 }
 
 function text(value: unknown, longest: number): string | undefined {
@@ -105,7 +140,9 @@ export function parseCrewAsk(source: string): CrewAsk | null {
   const fields = raw as Record<string, unknown>;
   const title = line(fields.title, LONGEST_PART);
   const goal = text(fields.goal, LONGEST_TEXT);
+  const draft = crewAskDraftOf(fields.draft);
   if (title === undefined || goal === undefined || !Array.isArray(fields.crew)) return null;
+  if (draft === null) return null;
   const crew = fields.crew.map(crewmateOf);
   if (
     crew.length === 0 ||
@@ -121,6 +158,7 @@ export function parseCrewAsk(source: string): CrewAsk | null {
     why: text(fields.why, LONGEST_TEXT),
     goal,
     crew: crew as ReadonlyArray<CrewAskCrewmate>,
+    draft,
   };
 }
 

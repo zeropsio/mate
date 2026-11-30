@@ -19,7 +19,7 @@ import { setupFailureReason } from "@t3tools/client-runtime/data";
  * Served by the dev server at `/design-arrival.html` — `?state=<id>` for the state it opens on
  * (coming, coming-starting, coming-opening, coming-new, signin, signin-claude, signin-codex,
  * checking-code, signin-failed, terminal, standing-up, conversation, not-created, refused,
- * colleague, crew, dialog, dialog-codex, dialog-antigravity), `?theme=dark`.
+ * colleague, watching, crew, dialog, dialog-codex, dialog-antigravity), `?theme=dark`.
  * `window.__arrivalHarness.go(id)` moves to a state from a script. Fixtures only: nothing here
  * ships, and no route imports this module.
  */
@@ -245,6 +245,8 @@ interface HarnessState {
   readonly restarting?: boolean;
   readonly logins?: Logins;
   readonly addedBy?: string | null;
+  /** HQ lets the viewer only watch it: its owner's name, as others are told it. */
+  readonly watchedFrom?: string;
   readonly unknown?: KnownMessage;
   readonly conversation?: boolean;
   readonly dialog?: ZeropsAgentId;
@@ -685,6 +687,15 @@ const STATES: ReadonlyArray<HarnessState> = [
     phase: null,
     addedBy: "Mira",
     logins: {},
+  },
+  {
+    id: "watching",
+    label: "5 A watcher · nobody signed it in",
+    mate: WREN,
+    phase: null,
+    addedBy: "Mira",
+    logins: {},
+    watchedFrom: "Mira",
   },
   {
     id: "crew",
@@ -1335,6 +1346,7 @@ function Pane({ state, go }: { readonly state: HarnessState; readonly go: (id: s
   const stage = (
     <MateEmptyStateView
       addedBy={state.addedBy}
+      offer={{ write: state.watchedFrom === undefined, ownerName: state.watchedFrom }}
       agentReady={state.agentReady}
       coming={comingOf(state, nowMs)}
       // Waiting for its first sign-in, it is still arriving (`mateArrivingUntil`).

@@ -14,7 +14,7 @@
  * or what Create waits on, is said under the button; the credit forecast under that. Create hands
  * over at once; the person lands on the first Mate's own view.
  */
-import type { LocationChoice } from "@t3tools/client-runtime/data";
+import type { LocationChoice, ProjectNameCheck } from "@t3tools/client-runtime/data";
 import type { ZeropsMateFace } from "@t3tools/client-runtime/zerops";
 import type { ProjectGrant } from "@t3tools/client-runtime/zerops/projectAccess";
 import type { TakenBotNames } from "@t3tools/client-runtime/zerops/projections";
@@ -29,19 +29,21 @@ import {
 } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 
+import { sameValue } from "~/lib/sameValue";
 import { cn } from "~/lib/utils";
+import type { CreateRefusalField, NewProjectAsk } from "~/zerops/newProjectBirth";
+import type { ProjectNames } from "~/zerops/useProjectNames";
 
 import { Button } from "../ui/button";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "../ui/collapsible";
 import { Input } from "../ui/input";
-import { Label } from "../ui/label";
 import { RadioCard, RadioGroup } from "../ui/radio-group";
 import { SectionHeader } from "../ui/section";
 import { Spinner } from "../ui/spinner";
-import { MateFacePicker, MateFaceRing } from "./MateFacePicker";
-import { MateNameInput } from "./MateNameInput";
+import { MateFaceRing } from "./MateFacePicker";
 import { MateNameText } from "./MateNameText";
 import { PressLine } from "./PressLine";
+import { ProjectNameProblem } from "./ProjectNameProblem";
 import { useMateShuffle, type MateShuffle } from "./useMateShuffle";
 import type { ProjectAccessSlot } from "./projects/ProjectAccessChips";
 import {
@@ -82,7 +84,21 @@ export interface NewProjectFormInput {
   readonly defaultTintFor: (name: string) => MateTintId;
   /** Create was pressed: its first Mate's view is on its way, and a second press makes nothing. */
   readonly creating: boolean;
+  /** The project's name as it is typed, against the organization's. */
+  readonly names: ProjectNames;
+  /** A Create that stopped and may be sent again as it was. */
   readonly retry?: { readonly reason: string; readonly send: () => void } | undefined;
+  /** A Create HQ refused for what the form asked: the next press is a new Create. */
+  readonly refusal?:
+    | {
+        readonly reason: string;
+        readonly field: CreateRefusalField;
+        /** What was asked: the press waits for something else. */
+        readonly asked: Pick<NewProjectAsk, "name" | "botName" | "face" | "userRoles">;
+      }
+    | undefined;
+  /** A Create HQ refused, which nothing here changes: why. */
+  readonly ended?: string | undefined;
   /** Why nothing can be created here, in the form's place; Close is all there is. */
   readonly closed?: string | undefined;
   readonly onCreate: (choice: NewProjectChoice) => void;
@@ -97,8 +113,8 @@ const NAME_YOUR_PROJECT = "Name your project.";
 
 const PROJECT_FIELD = "zerops-new-project";
 const REGION_LABEL = "zerops-new-project-region";
-const MATE_FIELD = "zerops-new-project-mate";
 const LINE = "zerops-new-project-line";
+const NAME_LINE = "zerops-new-project-name-line";
 
 /**
  * A New project form's state, wherever it is drawn — the dialog (`ZeropsNewProjectForm`) or an
@@ -109,8 +125,6 @@ export interface NewProjectForm {
   readonly name: string;
   readonly setName: (name: string) => void;
   readonly botName: string;
-  /** The Mate as it is called while its name is typed: a blank field keeps the last name. */
-  readonly calledName: string;
   readonly nameMate: (typed: string) => void;
   /** The die at the name's end; absent until every name is read. */
   readonly another: (() => void) | undefined;
@@ -119,10 +133,12 @@ export interface NewProjectForm {
   readonly face: ZeropsMateFace;
   readonly pickTint: (tint: MateTintId) => void;
   readonly pickShape: (shape: MateShapeId) => void;
-  /** Why the Mate's name will not do, once Create was pressed. */
-  readonly refused: string | undefined;
   /** Create was pressed with no project name. */
   readonly unnamed: boolean;
+  /** Why the project's name will not do, said at its field; Create waits for another. */
+  readonly nameRefused: ReactNode | undefined;
+  /** Why the people chosen will not do; Create waits for other ones. */
+  readonly peopleRefused: string | undefined;
   /** What is wrong, said beside the button; none when nothing is. */
   readonly failed: string | undefined;
   /** The one quiet line beside the button: what is wrong, or what it waits on; none when neither. */
@@ -138,7 +154,16 @@ export function useNewProjectForm(
   input: NewProjectFormInput,
   nameField: RefObject<HTMLInputElement | null>,
 ): NewProjectForm {
-  const { defaultBotName, takenBotNames: taken, creating, retry, closed } = input;
+  const {
+    defaultBotName,
+    takenBotNames: taken,
+    creating,
+    retry,
+    closed,
+    names,
+    refusal,
+    ended,
+  } = input;
   const [name, setName] = useState("");
   const [userRoles, setUserRoles] = useState<ReadonlyArray<ProjectGrant>>([]);
   const [typed, setTyped] = useState<string | null>(null);
@@ -172,9 +197,36 @@ export function useNewProjectForm(
   const refused = pressed && submit.kind === "refuse" ? submit.error : undefined;
   // Create stays on with no project name: its press asks for one, at the name.
   const unnamed = pressed && name.trim().length === 0;
+  // A Create under way or to be sent again has its name already: HQ may list it as its own.
+  const checked: ProjectNameCheck =
+    creating || retry !== undefined || ended !== undefined ? { kind: "ok" } : names.check(name);
+  const called = botName.replace(/\s+/g, " ").trim();
+  // HQ's refusal of what was asked stands until that answer is another one.
+  const stands =
+    refusal === undefined || creating
+      ? undefined
+      : {
+          name: refusal.field === "name" && name.trim() === refusal.asked.name,
+          people: refusal.field === "people" && sameValue(userRoles, refusal.asked.userRoles ?? []),
+          mate:
+            refusal.field === "mate" &&
+            called === refusal.asked.botName &&
+            sameValue(face, refusal.asked.face),
+        };
+  const nameRefused =
+    checked.kind === "taken" || checked.kind === "too_long" ? (
+      <ProjectNameProblem opensKeptCode={names.opensKeptCode} problem={checked} />
+    ) : stands?.name === true ? (
+      refusal?.reason
+    ) : undefined;
+  const peopleRefused = stands?.people === true ? refusal?.reason : undefined;
+  const mateRefused = stands?.mate === true ? refusal?.reason : undefined;
   const failed =
     retry?.reason ??
+    ended ??
     (unnamed ? NAME_YOUR_PROJECT : undefined) ??
+    peopleRefused ??
+    mateRefused ??
     refused ??
     input.locationError ??
     undefined;
@@ -188,6 +240,10 @@ export function useNewProjectForm(
     }).line;
   const held =
     creating ||
+    ended !== undefined ||
+    nameRefused !== undefined ||
+    peopleRefused !== undefined ||
+    mateRefused !== undefined ||
     (retry === undefined &&
       (input.loading ||
         input.locationError !== null ||
@@ -209,7 +265,7 @@ export function useNewProjectForm(
       }
     : undefined;
   const press = () => {
-    if (creating || closed !== undefined) return;
+    if (creating || closed !== undefined || ended !== undefined) return;
     if (retry !== undefined) {
       retry.send();
       return;
@@ -219,10 +275,10 @@ export function useNewProjectForm(
       nameField.current?.focus();
       return;
     }
-    if (submit.kind !== "create") return;
+    if (submit.kind !== "create" || held) return;
     input.onCreate({
       name: name.trim(),
-      botName: botName.replace(/\s+/g, " ").trim(),
+      botName: called,
       face,
       ...(userRoles.length === 0 ? {} : { userRoles }),
     });
@@ -232,7 +288,6 @@ export function useNewProjectForm(
     name,
     setName,
     botName,
-    calledName,
     nameMate,
     another,
     propose,
@@ -243,8 +298,9 @@ export function useNewProjectForm(
     pickShape: (shape) => {
       if (!creating) setPicked((current) => ({ ...current, shape }));
     },
-    refused,
     unnamed,
+    nameRefused,
+    peopleRefused,
     failed,
     line,
     held,
@@ -277,98 +333,6 @@ export function NewProjectFormFrame({
   );
 }
 
-/** The fields, held still while Create is on its way or a retry is offered. */
-export function NewProjectFields({
-  form,
-  className,
-  children,
-}: {
-  readonly form: NewProjectForm;
-  readonly className: string;
-  readonly children: ReactNode;
-}) {
-  return (
-    <fieldset
-      className={className}
-      disabled={form.input.creating || form.input.retry !== undefined}
-    >
-      {children}
-    </fieldset>
-  );
-}
-
-export function ProjectNameField({
-  form,
-  inputRef,
-  size = "default",
-}: {
-  readonly form: NewProjectForm;
-  /** The field the form's `nameField` names. */
-  readonly inputRef: RefObject<HTMLInputElement | null>;
-  /** `xl` where the form is the page's hero (the first run's card). */
-  readonly size?: "default" | "xl" | undefined;
-}) {
-  return (
-    <div className="flex flex-col gap-1.5">
-      <Label htmlFor={PROJECT_FIELD}>Project name</Label>
-      <Input
-        aria-describedby={form.unnamed ? LINE : undefined}
-        aria-invalid={form.unnamed || undefined}
-        autoComplete="off"
-        id={PROJECT_FIELD}
-        onChange={(event) => {
-          form.setName(event.target.value);
-        }}
-        placeholder="e.g. Acme CRM"
-        readOnly={form.input.creating}
-        ref={inputRef}
-        size={size}
-        spellCheck={false}
-        value={form.name}
-      />
-    </div>
-  );
-}
-
-/**
- * Who the first Mate is: its name, with the die, and its look — the rows under the name, where the
- * page draws the face as its hero.
- */
-export function FirstMateField({
-  form,
-  label,
-  size,
-}: {
-  readonly form: NewProjectForm;
-  readonly label: string;
-  /** `xl` where the form is the page's hero (the first run's card). */
-  readonly size?: "default" | "xl" | undefined;
-}) {
-  const { creating } = form.input;
-  return (
-    <div className="flex flex-col gap-1.5">
-      <Label htmlFor={MATE_FIELD}>{label}</Label>
-      <MateFacePicker
-        apart
-        face={form.face}
-        onPickShape={form.pickShape}
-        onPickTint={form.pickTint}
-      >
-        <MateNameInput
-          describedBy={LINE}
-          id={MATE_FIELD}
-          invalid={form.refused !== undefined}
-          onAnother={form.another}
-          onValueChange={form.nameMate}
-          readOnly={creating}
-          size={size}
-          value={form.botName}
-        />
-      </MateFacePicker>
-    </div>
-  );
-}
-
 /**
  * Where it lives, as tiles, each with this browser's latency to it — only where the account has
  * more than one place.
@@ -381,9 +345,9 @@ export function NewProjectLocation({
   /** Its room in the form around it. */
   readonly className?: string;
 }) {
-  const { locations, locationId, onLocation, creating, retry, closed } = form.input;
+  const { locations, locationId, onLocation, creating, retry, ended, closed } = form.input;
   if (closed !== undefined || locations.length <= 1) return null;
-  const held = creating || retry !== undefined;
+  const held = creating || retry !== undefined || ended !== undefined;
   return (
     <div className={cn("flex flex-col gap-4", className)} data-zerops-surface="region">
       <SectionHeader id={REGION_LABEL} level={3} title="Where the services should run" />
@@ -496,7 +460,7 @@ export function CreateProjectButton({
   );
 }
 
-/** The page's one field: the project's name, its placeholder the label it needs. */
+/** The page's one field: the project's name, its placeholder the label it needs, and why it will not do. */
 export function NewProjectNameInput({
   form,
   inputRef,
@@ -504,23 +468,28 @@ export function NewProjectNameInput({
   readonly form: NewProjectForm;
   readonly inputRef: RefObject<HTMLInputElement | null>;
 }) {
+  const refused = form.nameRefused !== undefined;
   return (
-    <Input
-      aria-describedby={form.unnamed ? LINE : undefined}
-      aria-invalid={form.unnamed || undefined}
-      aria-label="Project name"
-      autoComplete="off"
-      id={PROJECT_FIELD}
-      onChange={(event) => {
-        form.setName(event.target.value);
-      }}
-      placeholder="Project name…"
-      readOnly={form.input.creating}
-      ref={inputRef}
-      size="hero"
-      spellCheck={false}
-      value={form.name}
-    />
+    <div className="flex flex-col gap-2">
+      <Input
+        aria-describedby={refused ? NAME_LINE : form.unnamed ? LINE : undefined}
+        aria-invalid={refused || form.unnamed || undefined}
+        aria-label="Project name"
+        autoComplete="off"
+        id={PROJECT_FIELD}
+        onChange={(event) => {
+          form.setName(event.target.value);
+        }}
+        placeholder="Project name…"
+        readOnly={form.input.creating}
+        ref={inputRef}
+        size="hero"
+        spellCheck={false}
+        value={form.name}
+      />
+      {/* Saying nothing, it gives the column's gap back. */}
+      <PressLine className="text-center empty:-mt-2" id={NAME_LINE} refusal={form.nameRefused} />
+    </div>
   );
 }
 
@@ -532,6 +501,9 @@ export function ZeropsNewProjectPage(input: NewProjectFormInput) {
   const [step, setStep] = useState<"project" | "mate">("project");
   const [styling, setStyling] = useState(false);
   const { closed, forecast, creating } = input;
+  // What will not do is said where it is changed.
+  if (step === "mate" && (form.nameRefused !== undefined || form.peopleRefused !== undefined))
+    setStep("project");
   const shuffle = useNewMateShuffle(form);
   // Each step opens on what it asks, where a keyboard is at hand: the name, then the Mate's press.
   useEffect(() => {
@@ -610,20 +582,27 @@ export function ZeropsNewProjectPage(input: NewProjectFormInput) {
           event.preventDefault();
           // A nameless press asks for the name, at the name; a named one goes on to the Mate.
           if (form.name.trim().length === 0) form.press();
-          else setStep("mate");
+          else if (form.nameRefused === undefined && form.peopleRefused === undefined)
+            setStep("mate");
         }}
       >
         {/* The name and its press, 48 px each. */}
         <div className="flex w-full flex-col gap-4">
           <NewProjectNameInput form={form} inputRef={nameField} />
-          <Button className="w-full" data-zerops-new-project="start" size="lg" type="submit">
+          <Button
+            className="w-full"
+            data-zerops-new-project="start"
+            disabled={form.nameRefused !== undefined || form.peopleRefused !== undefined}
+            size="lg"
+            type="submit"
+          >
             Start a project
           </Button>
-          {/* A missing name, under the press; saying nothing, it gives the column's gap back. */}
+          {/* What is missing, under the press; saying nothing, it gives the column's gap back. */}
           <PressLine
             className="text-center empty:-mt-4"
             id={LINE}
-            refusal={form.unnamed ? NAME_YOUR_PROJECT : undefined}
+            refusal={form.unnamed ? NAME_YOUR_PROJECT : form.peopleRefused}
           />
         </div>
         {/* *Project access & region setup*: 20 px under the press, as wide as the column. */}

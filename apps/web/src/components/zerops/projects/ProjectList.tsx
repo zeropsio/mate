@@ -12,11 +12,10 @@ import { Fragment, useState } from "react";
 import { cn } from "~/lib/utils";
 import { useNowMs } from "~/zerops/useNowMs";
 import { Button } from "../../ui/button";
-import type { ZeropsRowAction } from "../ZeropsProjectRow.logic";
 import { GroupName } from "./flowSteps";
 import { PlaceLine } from "../system/PlaceLine";
 import { placeLines } from "./projectCard.logic";
-import { containersSummary } from "./projectsView.logic";
+import { containersSummary, type UngroupedRow } from "./projectsView.logic";
 import type { ProjectsFlowGroup, ZeropsProjectsFlowProps } from "./ZeropsProjectsFlow";
 import { Text } from "~/components/ui/text";
 import { List } from "~/components/ui/list";
@@ -94,7 +93,7 @@ export function OtherContainers<T>({
   rows,
   props,
 }: {
-  readonly rows: ReadonlyArray<{ readonly item: T; readonly action: ZeropsRowAction["kind"] }>;
+  readonly rows: ReadonlyArray<UngroupedRow<T>>;
   readonly props: ZeropsProjectsFlowProps<T>;
 }) {
   const [open, setOpen] = useState(false);

@@ -40,15 +40,16 @@ import * as Semaphore from "effect/Semaphore";
 
 import { shellQuote } from "../ZeropsWorkspaceAccess.ts";
 import { classifyLandingRefusal, type LandingRefusal } from "./classifyLandingRefusal.ts";
+import { decideDraft, type PlaceDraftAnswer, type TreeRead } from "./crewDraft.ts";
 import { laneBranch, laneDirectory } from "./crewLanes.ts";
 import {
+  CrewGitError,
   CrewShell,
   field,
   fieldsOf,
   git,
   runFields,
   shellVariable,
-  type CrewGitError,
   type CrewShellError,
   type ShellVariable,
 } from "./CrewShell.ts";
@@ -136,6 +137,19 @@ export interface RefChange {
 }
 
 export interface CrewIntegrationService {
+  /** The branch your tree is on; `null` while it is on none. */
+  readonly treeBranch: (host: string) => Effect.Effect<string | null, CrewIntegrationError>;
+  /**
+   * A builder's own tree moved to a Draft's head its objects hold, under its landing lock; a tree
+   * holding work no branch of the origin has is left as it is.
+   */
+  readonly placeTree: (
+    host: string,
+    input: {
+      readonly draft: { readonly branch: string; readonly head: string };
+      readonly landed: ReadonlyArray<string>;
+    },
+  ) => Effect.Effect<PlaceDraftAnswer, CrewIntegrationError>;
   /** A named integration branch pinned at a head containing every given commit on this host. */
   readonly pieceHead: (
     host: string,
@@ -178,6 +192,9 @@ export class CrewIntegration extends Context.Service<CrewIntegration, CrewIntegr
 
 /** The refs a lane's turn has no business moving (CONCEPT §3.2 *Ref policing*). */
 const POLICED_PREFIXES = ["refs/heads/", "refs/t3/crew/", "refs/t3/crew-state/", "refs/tags/"];
+
+/** `git reset --keep`'s own words for files in its way: it changed nothing. */
+const RESET_KEPT_FILES = /not uptodate\. Cannot merge|ntracked working tree file .* would be/u;
 
 export const make = Effect.gen(function* () {
   const shell = yield* CrewShell;
@@ -437,8 +454,95 @@ export const make = Effect.gen(function* () {
         return branch && head ? { branch, head } : null;
       }),
     );
+  const treeBranch: CrewIntegrationService["treeBranch"] = (host) =>
+    run(
+      host,
+      "treeBranch",
+      `ref=$(${git("integration", ["symbolic-ref", "-q", "HEAD"])}) || { status=$?; [ "$status" -eq 1 ] && exit 0; exit "$status"; }\n` +
+        `printf 'branch\\t%s\\n' "\${ref#refs/heads/}"\n`,
+    ).pipe(Effect.map((out) => field(out, "branch") ?? null));
+
+  const readTree = (host: string, head: string) => {
+    const listed = (name: string, args: ReadonlyArray<string>) =>
+      `out=$(${git("integration", args)}) || exit 1\n` +
+      `[ -z "$out" ] || printf '%s\\n' "$out" | sed 's/^/${name}\t/'\n`;
+    return run(
+      host,
+      "readTree",
+      `T=$(${git("integration", ["rev-parse", "--verify", "HEAD^{commit}"])}) || exit 1\n` +
+        `printf 'tree\\t%s\\n' "$T"\n` +
+        `${git("integration", ["cat-file", "-e", `${head}^{commit}`])} 2>/dev/null || { printf 'head\\tmissing\\n'; exit 0; }\n` +
+        `out=$(${git("integration", ["status", "--porcelain", "--untracked-files=no"])}) || exit 1\n` +
+        `[ -z "$out" ] || printf 'dirty\\tyes\\n'\n` +
+        `if ${git("integration", ["merge-base", "--is-ancestor", head, shellVariable("T")])}; then printf 'contains\\tyes\\n'; else status=$?; [ "$status" -eq 1 ] || exit "$status"; fi\n` +
+        listed("outside", ["rev-list", "--max-count=1", "HEAD", "--not", head]) +
+        listed("unsaved", ["rev-list", "HEAD", "--not", head, "--remotes=origin"]),
+    ).pipe(
+      Effect.map((out): TreeRead => {
+        const tree = field(out, "tree") ?? "";
+        if (field(out, "head") === "missing")
+          return { kind: "pool", fetched: false, detail: `Its branch does not hold ${head}.` };
+        return {
+          kind: "pool",
+          fetched: true,
+          tree,
+          dirty: field(out, "dirty") === "yes",
+          contains: field(out, "contains") === "yes",
+          outside: fieldsOf(out, "outside"),
+          unsaved: fieldsOf(out, "unsaved"),
+        };
+      }),
+    );
+  };
+
+  /** Moves a tree from the commit it was read at; `false`: Git kept it, files stand in the way. */
+  const moveTree = (host: string, from: string, args: ReadonlyArray<string>) =>
+    run(
+      host,
+      "moveTree",
+      `[ "$(${git("integration", ["rev-parse", "HEAD"])})" = ${shellQuote(from)} ] || { echo 'the tree moved meanwhile' >&2; exit 1; }\n` +
+        `if out=$(${git("integration", args)} 2>&1); then printf 'moved\\tyes\\n'; exit 0; fi\n` +
+        `printf '%s\\n' "$out" | sed 's/^/stderr\t/'\n`,
+    ).pipe(
+      Effect.flatMap((out) => {
+        if (field(out, "moved") === "yes") return Effect.succeed(true);
+        const said = fieldsOf(out, "stderr").join("\n");
+        const refusal = classifyLandingRefusal(said);
+        return refusal.kind === "dirty" ||
+          refusal.kind === "untracked" ||
+          RESET_KEPT_FILES.test(said)
+          ? Effect.succeed(false)
+          : Effect.fail(new CrewGitError({ host, operation: "moveTree", detail: said }));
+      }),
+    );
+
+  const placeTree: CrewIntegrationService["placeTree"] = (host, { draft, landed }) =>
+    Semaphore.withPermits(
+      landingLock(host),
+      1,
+    )(
+      Effect.gen(function* () {
+        const read = yield* readTree(host, draft.head);
+        const answer = decideDraft("place", { draft, landed, read });
+        if (answer.kind !== "fast-forwarded" && answer.kind !== "reset") return answer;
+        if (read.kind !== "pool" || !read.fetched) return answer;
+        const moved = yield* moveTree(
+          host,
+          read.tree,
+          answer.kind === "reset"
+            ? ["reset", "-q", "--keep", draft.head]
+            : ["merge", "-q", "--ff-only", draft.head],
+        );
+        return moved
+          ? answer
+          : ({ kind: "holds-work", commits: [], dirty: true } satisfies PlaceDraftAnswer);
+      }),
+    );
+
   return CrewIntegration.of({
     pieceHead,
+    treeBranch,
+    placeTree,
     landingEvidence,
     dropLandingAnchor,
     mergeIn,

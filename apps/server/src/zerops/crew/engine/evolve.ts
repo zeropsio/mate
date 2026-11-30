@@ -108,6 +108,7 @@ const fold = (state: CrewState, event: CrewEvent): CrewState => {
         attention: [],
         heldLandings: {},
         run: null,
+        starting: null,
         lead: EMPTY_LEAD,
         lastError: null,
       };
@@ -155,8 +156,10 @@ const fold = (state: CrewState, event: CrewEvent): CrewState => {
       return withTask(state, event.taskId, (task) =>
         attemptRowsOf(task, { ...task, ...event.set }),
       );
+    case "RunStartUpdated":
+      return { ...state, starting: event.starting };
     case "RunStarted":
-      return { ...state, run: event.run };
+      return { ...state, run: event.run, starting: null };
     case "RunUpdated":
       return state.run === null ? state : { ...state, run: { ...state.run, ...event.set } };
     case "LeadUpdated":

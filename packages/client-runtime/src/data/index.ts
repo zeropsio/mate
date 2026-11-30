@@ -37,6 +37,11 @@ export {
   type MenuTree,
   type MenuTreeState,
 } from "./projections/menuTree.ts";
+export {
+  projectNameCheck,
+  type ProjectNameCheck,
+  type ProjectNameProblem,
+} from "./projections/projectNameCheck.ts";
 export { HQ_AWAY_BUDGET_MS, hqAwaySaidAt } from "./projections/hqLink.ts";
 export { hqMateOverview, hqIndexWord, type HqIndexWord } from "./projections/hqMates.ts";
 export {

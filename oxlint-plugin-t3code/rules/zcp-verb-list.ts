@@ -12,7 +12,10 @@
 //   gives its workspace back; zcp refuses while work is unsaved);
 // - `lease run-check`, `lease run`, `lease run-stop` (ZeropsCli.ts, spec §2.8);
 // - `studio console serve` (ZeropsDataConsole.ts, the Data Console engine host);
-// - `git <host> ls-remote` (ZeropsGitRemoteProbe.ts: a checkout's remote health).
+// - `git <host> ls-remote` (ZeropsGitRemoteProbe.ts: a checkout's remote health);
+// - `git <alias> fetch origin refs/heads/<branch>` and
+//   `git <alias> push origin <commit>:refs/heads/<branch>` (ZeropsCli.ts: a crew builder's copy
+//   takes in the Draft its run works in, and hands its head back, never forced).
 // The agent sign-in flag is written through the API (ZeropsAgentFlag.ts), not
 // by spawning `zcp agent mark-oauth`.
 // Everything else the product needs from the platform is read by the client
@@ -20,8 +23,9 @@
 // (rule 3).
 // A zcp argv is an array whose first element spreads `baseArgs` or
 // `<object>.baseArgs`. It is read element by element after that spread: a string
-// literal gives its value, any other expression (the host, a branch) gives `*`,
-// and a spread or an empty slot ends the reading.
+// literal gives its value, a template its words with `*` for each value, any other
+// expression (the host, a branch) gives `*`, and a spread or an empty slot ends the
+// reading; in an exact argv it is refused.
 import { defineRule } from "@oxlint/plugins";
 
 const ALLOWED_ARGV = [
@@ -40,6 +44,9 @@ const ALLOWED_ARGV = [
   "inventory",
   "git * ls-remote",
 ];
+
+// Read whole: nothing may follow, so no flag (`--force`) joins a Git write.
+const EXACT_ARGV = ["git * fetch origin refs/heads/*", "git * push origin *:refs/heads/*"];
 
 export default defineRule({
   meta: {
@@ -66,12 +73,24 @@ export default defineRule({
         if (!spreadsBaseArgs) return;
         const words: string[] = [];
         for (const arg of args) {
-          if (!arg || arg.type === "SpreadElement") break;
-          words.push(arg.type === "Literal" && typeof arg.value === "string" ? arg.value : "*");
+          if (!arg || arg.type === "SpreadElement") {
+            if (words.length) words.push("...");
+            break;
+          }
+          words.push(
+            arg.type === "Literal" && typeof arg.value === "string"
+              ? arg.value
+              : arg.type === "TemplateLiteral"
+                ? arg.quasis.map((quasi) => quasi.value.raw).join("*")
+                : "*",
+          );
         }
         if (!words.length) return;
         const argv = words.join(" ");
-        if (!ALLOWED_ARGV.some((verb) => argv === verb || argv.startsWith(`${verb} `))) {
+        if (
+          !EXACT_ARGV.includes(argv) &&
+          !ALLOWED_ARGV.some((verb) => argv === verb || argv.startsWith(`${verb} `))
+        ) {
           context.report({
             node,
             message: `${file}: zcp argv "${argv}" is outside the MA-6 verb list.`,

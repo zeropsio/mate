@@ -1,4 +1,4 @@
-next: WL16
+next: WL17
 
 - WL1 — A terminal context whose captured text is gone, nothing but line breaks left, is not sent; one that still holds text is sent, in its order
 - WL2 — A message waits while any of its attachments is missing, uploading or failed, and an upload to another environment than the active one is not accepted
@@ -10,3 +10,4 @@ next: WL16
 - WL13 — The engine condensing its context and a session starting afresh draw nothing, a crewmate's new session included, while another agent taking over, turns brought over from elsewhere and the crew's own seams are drawn; breaks: housekeeping lines the person cannot act on fill the conversation, or a fact they need disappears
 - WL14 — The same failure one right after another stands once, saying how many times; a failure after anything else, or a different failure, stands on its own; breaks: four identical failed starts read as four failures, or two failures with an answer between them fold into one
 - WL15 — A question the Mate asked is answered once its request resolves with words, asked again when the same question follows it, waiting while its run goes on, and else left unanswered; breaks: a question its stopped run never got answered still offers Answer, or an answered one reads as waiting
+- WL16 — A tab whose build a newer one replaced says so once per newer build and offers Reload; a tab on the live build, or one whose worker did not answer, says nothing; breaks: a person on an old build is never told, or a current tab is told to reload

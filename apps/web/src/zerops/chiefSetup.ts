@@ -24,7 +24,7 @@ import { configuredHq } from "./accountHq";
 import { onAccountLifetimeClose } from "./accountLifetime";
 import { chiefNames, chiefSetupEntry, chiefSetupLine } from "@t3tools/client-runtime/zerops/chief";
 import { beginCreation, tryCreationAgain, useCreation } from "./creations";
-import type { NewProjectAsk } from "./newProjectBirth";
+import { createRefusalWay, type NewProjectAsk } from "./newProjectBirth";
 import { useHqOwnChief, useOwnChief } from "./ownChief";
 import { useOrgOffers } from "./useHqOffers";
 import { useCreateBirth } from "./useRunNewProject";
@@ -138,16 +138,22 @@ export function useChiefSetupRunner(): {
   }, [activeOrganization, createBirth, ownBirth, user]);
 
   const again = useCallback(() => {
-    if (setup.phase !== "failed") return;
+    if (setup.phase !== "failed" || !setup.again) return;
     // The same Create, under the same birth id: HQ makes it once.
     if (creation?.failed != null) tryCreationAgain(creation);
     dispatch({ type: "again" });
   }, [creation, setup]);
 
   // Its Create: HQ's refusal, or its silence, stops the setup in HQ's words.
-  const refused = setup.phase === "running" ? (creation?.failed?.reason ?? null) : null;
+  const refused = setup.phase === "running" ? (creation?.failed ?? null) : null;
   useEffect(() => {
-    if (refused !== null) dispatch({ type: "failed", reason: refused });
+    if (refused === null) return;
+    const way = createRefusalWay(refused);
+    dispatch({
+      type: "failed",
+      reason: refused.reason,
+      again: way === "try-again" || way === "add-credit",
+    });
   }, [refused]);
 
   // HQ's birth of it: made once it took its project; released once it stopped, its row saying why.

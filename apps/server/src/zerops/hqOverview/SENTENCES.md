@@ -1,5 +1,7 @@
-next: HO42
+next: HO44
 
+- HO42 — HQ is told which app version each stage half runs, as zcp wrote it, and nothing when zcp has not said; breaks: Sites names no running change, or names a version the stage does not run
+- HO43 — zcp's status file replaces what the stage halves run with the array it gives, an empty one included, and keeps it where it gives none, gives one it cannot read or cannot be read itself, the rest of the file still read; breaks: a stage that is gone stays in Sites, or a broken entry clears the Preview or loses the stand-up
 - HO40 — HQ receives zcp's stand-up error when one was written, masked and cut to 280 characters, and no error when none was written; breaks: an operator cannot see why a stand-up failed, or credentials leave the Mate
 - HO39 — HQ is told how many connections are open in the Mate by the role each holds and how many entries the Mate itself refused by code with the last one's time, eight rows of each at most, and never who; breaks: HQ's operator cannot see that people are in a Mate or that it turns them away, or a person's id leaves the Mate in a report
 - HO36 — HQ is told how zcp's stand-up of the Mate stands, running, done or failed, with zcp's own stamp of it, and nothing of a stand-up zcp never ran or a status the Mate cannot read; breaks: a Mate whose stand-up failed looks set up to HQ, or one that never stood up looks failed

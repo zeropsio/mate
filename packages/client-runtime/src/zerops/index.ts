@@ -127,7 +127,15 @@ export {
   type GitChangedFile,
   type GitCheckoutState,
 } from "./gitTab.ts";
-export { changeRunMessage, linkedChanges } from "./changeLinks.ts";
+export {
+  bareChangeNumbers,
+  changeOfNumber,
+  changeRunMessage,
+  changesByNumber,
+  linkedChanges,
+  namedChangeNumbers,
+  type ChangesByNumber,
+} from "./changeLinks.ts";
 export { changeNoticeRows, type ChangeNoticeRow } from "./changeNotices.ts";
 export {
   zeropsAccountDisplay,
@@ -164,14 +172,22 @@ export {
   type MateStartQuestion,
   type MateStartingFrom,
 } from "./mateNextStep.ts";
-export { mateWorkLine, mateWorkRows, mateWorkStandingRows, type MateWorkRows } from "./mateWork.ts";
+export {
+  draftChatWorking,
+  mateWorkLine,
+  mateWorkRows,
+  mateWorkStandingRows,
+  type MateWorkRows,
+} from "./mateWork.ts";
 export {
   SEND_TAKEN_LABEL,
   SENDING_TAKEN_WORDS,
   STRANDED_TAKE_WORDS,
   strandedTakes,
   takeLandsIn,
+  takeMainOf,
   takenBriefTurn,
+  type TakeConversationsRead,
   type TakenBriefConversation,
   type TakeLanding,
   type TakenConversations,
