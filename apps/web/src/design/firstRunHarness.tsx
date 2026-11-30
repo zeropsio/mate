@@ -8,7 +8,9 @@
  * Served by the dev server at `/design-firstrun.html` (`?theme=dark`; `?role=developer` — one who
  * starts projects but reaches only the ones given; `reader` — one who sees every project but starts
  * none; `guest` — one who sees only what is shared; `?places=2` or `3` — an account with more places).
- * `?state=cannot-create` shows the disabled New project press and its reason.
+ * `?state=cannot-create` shows the disabled New project press and its reason;
+ * `?state=empty-application` is an organization whose one application holds nothing, which is a first
+ * run like an empty one: its kept code is the account menu's Git.
  * Open it at the owner's 1786 × 1000. `window.__firstRunHarness.create()` names the project and
  * presses Create, for a script that records the transition.
  *

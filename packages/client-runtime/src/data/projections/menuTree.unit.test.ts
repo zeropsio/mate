@@ -397,7 +397,7 @@ it("PJ122: HQ listing nothing for the person is their first run, and it moves on
 });
 
 // witness: packages/client-runtime/src/data/projections/menuTree.ts | groups.length === 0 && → apps.length === 0 &&
-it("PJ+1: An organization whose applications the tree draws none of is the person's first run, Platform projects or none, and a placement, an open birth, a hidden environment, a deletion HQ still shows or a list of applications not read whole makes it none; breaks: a person whose only project holds nothing finds an empty Overview with nothing to create, or the first run hides the menu of a person who has a Chief or a Mate on its way", () => {
+it("PJ174: An organization whose applications the tree draws none of is the person's first run, Platform projects or none, and a placement, an open birth, a hidden environment, a deletion HQ still shows or a list of applications not read whole makes it none; breaks: a person whose only project holds nothing finds an empty Overview with nothing to create, or the first run hides the menu of a person who has a Chief or a Mate on its way", () => {
   const empty = app("kept", "2026-10-01T00:00:00.000Z");
   const holding = (value: Partial<HqAppValue>): Row =>
     ({ ...empty, value: { ...(empty.value as object), ...value } }) as Row;

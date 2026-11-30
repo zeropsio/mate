@@ -4,7 +4,7 @@ import { menuMateKeys, shownHqListNavigationAtom } from "@t3tools/client-runtime
 import { useAutomatedKey } from "~/zerops/useAutomationSettings";
 import { useOrgOffers } from "../../zerops/useHqOffers";
 import { useCodeStandings } from "../../zerops/useCodeStandings";
-import { useAddMateDoor } from "../../zerops/addMateDoor";
+import { useAddMateDoor, type AddMateDoor } from "../../zerops/addMateDoor";
 import { useNavigate } from "@tanstack/react-router";
 import { codeStandingLine, projectDeleteOffered } from "@t3tools/client-runtime/zerops";
 import { useNewMateGate } from "../../zerops/useNewMateGates";
@@ -132,6 +132,7 @@ import {
   BoxIcon,
   CloudOffIcon,
   PauseIcon,
+  PlusIcon,
   SquareIcon,
   SquareKanbanIcon,
 } from "lucide-react";
@@ -142,6 +143,7 @@ import {
   memo,
   useCallback,
   useEffect,
+  useId,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -265,9 +267,11 @@ import { useStopPress } from "~/zerops/conversationStop";
 import { withStopPress } from "~/zerops/conversationStop.logic";
 import {
   addressesPlace,
+  menuEmptyOffer,
   projectHeadingMenu,
   sidebarMateKey,
   type HeadingMenuEntry,
+  type MenuEmptyOffer,
 } from "./SidebarZeropsTree.logic";
 import {
   clusterFaces,
@@ -556,8 +560,15 @@ export interface SidebarZeropsTreeProps<T extends RosterCandidate> {
    * birth's (`group.pending`) — by the project the platform made for it.
    */
   readonly onOpenComing?: ((projectId: string) => void) | undefined;
-  /** Opens the projects screen — the way out of a menu whose projects have no Mate. */
+  /** Opens the projects screen. */
   readonly onBrowseProjects: () => void;
+  /**
+   * The organization's New project door, which the empty place offers (`menuEmptyOffer`). Absent —
+   * a harness, the menu before admission — it offers none.
+   */
+  readonly newProjectDoor?: AddMateDoor | undefined;
+  /** Asks for a New project, as the top row's + does. */
+  readonly onNewProject?: (() => void) | undefined;
   /**
    * "Ask <your Mate> to fix it" (S6): writes the problem into the Mate's
    * composer, not sent (`useAskMateToFix`). Absent, the chip's menu offers no
@@ -683,6 +694,8 @@ export interface SidebarZeropsTreeProps<T extends RosterCandidate> {
  * Memoised: the menu above it redraws on every event of a streaming Mate's chat, and its props —
  * the Mates, their activity, the verbs — stand while what they say does.
  */
+/** Without a door the empty place offers no New project. */
+const NO_DOOR: AddMateDoor = { kind: "none" };
 /** A Mate without an app: one list, so its row keeps its identity across renders. */
 const NO_APPS: ReadonlyArray<GroupFlowPreview> = [];
 /** A project whose ··· has nothing of its own yet. */
@@ -748,6 +761,48 @@ interface ProjectShared {
   readonly onAskToFix: ((mateProjectId: string, problem: FixProblem) => void) | undefined;
 }
 
+/**
+ * The menu's empty place, once its list is complete: one quiet line on the menu's own left edge,
+ * where every other row starts, and the organization's New project under it, as its door answers.
+ */
+function SidebarEmptyPlace({
+  offer,
+  onNewProject,
+  className,
+}: {
+  readonly offer: MenuEmptyOffer;
+  readonly onNewProject: (() => void) | undefined;
+  readonly className: string | undefined;
+}) {
+  const whyId = useId();
+  if (offer.kind === "nothing") return null;
+  return (
+    <div
+      className={cn("flex flex-col items-start gap-1.5 px-2.5 py-2", className)}
+      data-zerops-surface="sidebar-environments-empty"
+    >
+      <span className="text-caption text-sidebar-muted-foreground">No Mate yet</span>
+      {offer.kind === "line" ? null : (
+        <Button
+          aria-describedby={offer.kind === "new-project-off" ? whyId : undefined}
+          disabled={offer.kind === "new-project-off"}
+          onClick={onNewProject}
+          size="xs"
+          variant="secondary"
+        >
+          <PlusIcon aria-hidden />
+          New project
+        </Button>
+      )}
+      {offer.kind === "new-project-off" ? (
+        <p className="text-caption text-sidebar-muted-foreground" id={whyId}>
+          {offer.why}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
 export const SidebarZeropsTree = memo(SidebarZeropsTreeView) as typeof SidebarZeropsTreeView;
 
 function SidebarZeropsTreeView<T extends RosterCandidate>({
@@ -760,6 +815,8 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
   getComing,
   onOpenComing,
   onBrowseProjects,
+  newProjectDoor = NO_DOOR,
+  onNewProject,
   onAskToFix,
   onOpenGroup,
   activeProjectId,
@@ -1250,24 +1307,14 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
   // A whole list that draws no Mate row: the next load's loading rows stand in for none.
   if (nothing !== undefined && rowsOrgId !== null) rememberMenuRows(rowsOrgId, 0);
 
-  // No project at all: nothing to list, and nothing to say — the one thing to
-  // do is *New project*, the top row's +.
-  if (nothing === "no-projects") return null;
-
-  // Projects, but none with a Mate: one quiet line on the menu's own left
-  // edge, where every other row starts, and the way to the projects screen —
-  // once the list is complete, above.
+  // A whole list that draws no Mate: what its place offers, or nothing (`menuEmptyOffer`).
   if (nothing !== undefined) {
     return (
-      <div
-        className={cn("flex flex-col items-start gap-1.5 px-2.5 py-2", className)}
-        data-zerops-surface="sidebar-environments-empty"
-      >
-        <span className="text-caption text-sidebar-muted-foreground">No Mate yet</span>
-        <Button onClick={onBrowseProjects} size="xs" variant="secondary">
-          Set up Mate
-        </Button>
-      </div>
+      <SidebarEmptyPlace
+        className={className}
+        offer={menuEmptyOffer({ reason: nothing, state: menu.state, door: newProjectDoor })}
+        onNewProject={onNewProject}
+      />
     );
   }
 
