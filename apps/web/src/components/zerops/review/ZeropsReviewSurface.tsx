@@ -178,10 +178,11 @@ export interface ZeropsReviewSurfaceProps {
   /** After the meta: its code in the Git browser, linked. */
   readonly code?: ReactNode;
   /**
-   * The line's last words, after the verdict's: "✓ checks passed", or where else it lives (the
-   * pull request it is on GitHub, a quiet link).
+   * Where else it lives after the verdict, such as its pull request on GitHub.
    */
   readonly status?: ReactNode;
+  /** The last fact on the status line, such as the checks the change waits for. */
+  readonly statusDetail?: string | undefined;
   readonly verdict: Omit<ReviewVerdict, "state"> & { readonly state: string };
   /** Whether the line says the verdict's title; a release ready to go says its own line only. */
   readonly verdictInLine?: boolean | undefined;
@@ -265,6 +266,7 @@ export function ZeropsReviewSurface({
   meta,
   code,
   status,
+  statusDetail,
   verdict,
   verdictInLine = true,
   whySaid = true,
@@ -334,6 +336,7 @@ export function ZeropsReviewSurface({
     });
   }
   if (status !== undefined && status !== null) line.push({ key: "status", node: status });
+  if (statusDetail !== undefined) line.push({ key: "statusDetail", node: statusDetail });
   const content = (
     <>
       {frame === "page" ? null : (

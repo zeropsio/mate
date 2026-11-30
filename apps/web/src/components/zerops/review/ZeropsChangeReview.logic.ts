@@ -56,6 +56,8 @@ export function versionTime(at: string, now: number): string {
 interface StandingWords {
   readonly title: string;
   readonly body: string;
+  /** A fact that belongs on the same line as the GitHub link. */
+  readonly statusDetail?: string;
   /** HQ's notes on the standing, one line each in HQ's order: facts, said beside any body. */
   readonly notes?: ReadonlyArray<string>;
   readonly tone?: "asks" | "attention" | "failed" | "busy" | "done" | "quiet";
@@ -411,19 +413,17 @@ export function changeSheetVerdict(
         body: "It can merge once GitHub allows it.",
       });
     case "merge-waits-checks":
-    case "merge-waits-review": {
-      const github = change.pullRequest;
-      const reason = key === "merge-waits-checks" ? "checks running" : "waiting for a review";
+    case "merge-waits-review":
       return sheet({
         title: "Merges when ready",
-        body:
-          github === undefined
-            ? key === "merge-waits-checks"
-              ? "Waiting for GitHub's checks."
-              : "Waiting for a review on GitHub."
-            : `PR #${String(github.number)} on GitHub · ${reason}.`,
+        body: "",
+        statusDetail:
+          key === "merge-waits-review"
+            ? "Waiting for a GitHub review"
+            : change.pullRequest?.checks === "pending"
+              ? "Checks running"
+              : "Waiting for GitHub checks",
       });
-    }
     case "not-merged":
     case "not-merged-conflict":
     case "not-merged-refused":

@@ -372,6 +372,7 @@ export const CHANGE_KIT_STATES: ReadonlyArray<ChangeKitStateEntry> = [
   { id: "B-mergeable-other", label: "Waiting for a merge", answer: B.mergeableAuthorMayAsk },
   { id: "B-github-wait", label: "Waiting for GitHub", answer: B.githubWaitChecks },
   { id: "B-merge-waits", label: "Merges when ready", answer: B.mergeWaitsChecks },
+  { id: "B-merge-waits-review", label: "Waiting for a GitHub review", answer: B.mergeWaitsReview },
   { id: "B-conflict", label: "Conflicts with main", answer: B.conflictAuthor },
   { id: "B-conflict-told", label: "Mate was told about the conflict", answer: B.conflictTold },
   { id: "B-conflict-other", label: "Colleague sees a conflict", answer: B.conflictReader },
@@ -552,9 +553,14 @@ export function ChangeKitState({ state }: { readonly state: ChangeKitStateEntry 
       ? "Use the same colours in the web app and in email."
       : "Add contact details to the footer.";
   const pullRequest =
-    id === "B-sending" || id === "B-github-wait" || id === "B-merge-waits" || id === "B-drop-change"
-      ? KIT_PR
-      : undefined;
+    id === "B-merge-waits-review"
+      ? { ...KIT_PR, checks: "passing" as const }
+      : id === "B-sending" ||
+          id === "B-github-wait" ||
+          id === "B-merge-waits" ||
+          id === "B-drop-change"
+        ? KIT_PR
+        : undefined;
   const build = cutover ? { ...cutoverPreviewBuild, ...KIT_LINK, head: HEAD } : kitPreviewBuild(id);
   const versions = cutover
     ? [{ ...KIT_VERSIONS[0]!, number: 1, title }]

@@ -1249,6 +1249,7 @@ export function ChangeReviewView({
       // Where no Accept stands to press — the sheet moved, a Drop being confirmed — it says nothing.
       consequence={moved || drop !== undefined ? "" : (copy.chatWorking ?? "")}
       status={github}
+      statusDetail={moved ? undefined : copy.statusDetail}
       face={props.face}
       frame={frame}
       kind="change"
