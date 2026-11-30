@@ -1,7 +1,7 @@
 import { expect, it } from "vite-plus/test";
 
 import { releaseEndedEvents } from "./releaseEnded.ts";
-import { releaseEndedWords } from "./projectFlow.ts";
+import { productionRelease, productionTurnNotes, releaseEndedWords } from "./projectFlow.ts";
 import type { FlowReleaseRow } from "./release.ts";
 
 // witness: packages/client-runtime/src/zerops/releaseEnded.ts | release.entries.every(({ service, commit }) => landed.get(service)?.sha === commit) → release.entries.some(({ service, commit }) => landed.get(service)?.sha === commit)
@@ -54,4 +54,21 @@ it("ZV+6: The conversation can replay a superseded release when successful deplo
     "Rolled back to v0.1.0 as v0.1.2",
   ]);
   expect(events[0]?.endedAt).toBe(jobs[0]?.endedAt);
+});
+
+// witness: packages/client-runtime/src/zerops/projectFlow.ts | rollbackOf: live.rollbackOf, → rollbackOf: undefined,
+it("ZV+16: A Mate's next turn hears which production version was restored by a rollback and the release that restored it", () => {
+  const tag = "v0.1.2";
+  const rollbackOf = "v0.1.0";
+  const live = productionRelease({
+    releases: [{ tag, taggedAt: "2026-11-30T08:30:00Z", standing: "live", rollbackOf }],
+    environments: [],
+  });
+  if (live === undefined) throw new Error("Expected a live release");
+  const address = "https://shop.example.test";
+  const notes = productionTurnNotes({ ...live, address }, "2026-11-30T08:25:00Z");
+  expect(notes).toHaveLength(1);
+  expect(notes[0]).toContain(rollbackOf);
+  expect(notes[0]).toContain(tag);
+  expect(notes[0]).toContain(address);
 });

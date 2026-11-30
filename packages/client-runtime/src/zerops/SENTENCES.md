@@ -330,3 +330,4 @@ next: ZV379
 - ZV+13 — A recorded login that needs reconnection or reauthorization still asks for sign-in again
 - ZV+14 — A login still being registered holds the sign-in even after its signer arrives
 - ZV+15 — A provider check in progress leaves the sign-in standing unknown when no other login is usable
+- ZV+16 — A Mate's next turn hears which production version was restored by a rollback and the release that restored it

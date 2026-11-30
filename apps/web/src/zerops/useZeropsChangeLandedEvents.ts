@@ -165,9 +165,13 @@ export function useZeropsProductionLive(
   const address = useProductionAddresses(live?.projectId)[0]?.url;
   const tag = live?.tag;
   const taggedAt = live?.taggedAt;
+  const rollbackOf = live?.rollbackOf;
   return useMemo(
-    () => (tag === undefined || taggedAt === undefined ? undefined : { tag, taggedAt, address }),
-    [address, tag, taggedAt],
+    () =>
+      tag === undefined || taggedAt === undefined
+        ? undefined
+        : { tag, taggedAt, rollbackOf, address },
+    [address, rollbackOf, tag, taggedAt],
   );
 }
 

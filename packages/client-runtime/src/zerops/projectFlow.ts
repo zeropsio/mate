@@ -474,6 +474,8 @@ export function agentTurnNotes(
 /** The release production runs, as a Mate is told of it. */
 export interface ProductionLive {
   readonly tag: string;
+  /** The earlier release the current version restored. */
+  readonly rollbackOf?: string | undefined;
   /** When HQ made it. */
   readonly taggedAt: string;
   /** Where production answers, once known. */
@@ -492,6 +494,7 @@ export function productionRelease(
     | {
         readonly releases: ReadonlyArray<{
           readonly tag: string;
+          readonly rollbackOf?: string | undefined;
           readonly taggedAt: string;
           readonly standing: string | undefined;
         }>;
@@ -499,13 +502,16 @@ export function productionRelease(
       }
     | undefined,
 ):
-  | { readonly tag: string; readonly taggedAt: string; readonly projectId: string | undefined }
+  | (Pick<ProductionLive, "tag" | "taggedAt" | "rollbackOf"> & {
+      readonly projectId: string | undefined;
+    })
   | undefined {
   const live = flow?.releases.find((release) => release.standing === "live");
   if (flow === undefined || live === undefined) return undefined;
   return {
     tag: live.tag,
     taggedAt: live.taggedAt,
+    rollbackOf: live.rollbackOf,
     projectId: productionProjectOf(flow.environments),
   };
 }
@@ -562,12 +568,17 @@ export function productionTurnNotes(
   if (since === undefined) return [];
   const spoke = Date.parse(since);
   const notes: Array<string> = [];
-  if (live !== undefined && Date.parse(live.taggedAt) > spoke)
+  if (live !== undefined && Date.parse(live.taggedAt) > spoke) {
+    const outcome =
+      live.rollbackOf === undefined
+        ? `${live.tag} is live on production`
+        : `Production rolled back to ${live.rollbackOf} as ${live.tag}`;
     notes.push(
       live.address === undefined
-        ? `${live.tag} is live on production: that is the app now. Your own address is only their preview.`
-        : `${live.tag} is live on production at ${live.address}: that is the app now. Send the person there for anything real; your own address is only their preview.`,
+        ? `${outcome}: that is the app now. Your own address is only their preview.`
+        : `${outcome} at ${live.address}: that is the app now. Send the person there for anything real; your own address is only their preview.`,
     );
+  }
   // A failure a later release put behind it is history: the live note says what matters now.
   const failed = ended.findLast(
     (event) =>
