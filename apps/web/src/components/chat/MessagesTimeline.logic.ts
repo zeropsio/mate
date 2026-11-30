@@ -1311,6 +1311,11 @@ function opensRun(row: MessagesTimelineRow): boolean {
 }
 
 /** The room that opens a new turn under `previous`: after an answer, its copy line is part of it. */
+/** A line of the project's flow: what happened to a change (accepted, asked, merged, dropped). */
+function isChangeNotice(row: MessagesTimelineRow): boolean {
+  return row.kind === "event" && row.event.type === "change-notice";
+}
+
 function turnAfter(previous: MessagesTimelineRow): RowGap {
   return isMateProse(previous) ? "turn-after-words" : "turn";
 }
@@ -1430,6 +1435,10 @@ export function rowGap(
   // What happened to a task's run with no words (it never started) stands where its words would.
   if (row.kind === "event" && (previous.kind === "task-ask" || previous.kind === "crew-card"))
     return "part";
+  // What happened to changes one after another (a draft accepted, then merged) is one stretch of
+  // the project's flow: its lines stand a line apart, and the stretch a turn's room from the turn
+  // before it. Each a turn apart, two steps of one change read as two scattered remarks.
+  if (isChangeNotice(row) && isChangeNotice(previous)) return "line";
   // Something that happened outside the turn before it (a change landing, a release, a command,
   // a failure of the next run) stands a turn's room from it, as anything that opens a turn does.
   if (row.kind === "event") return turnAfter(previous);

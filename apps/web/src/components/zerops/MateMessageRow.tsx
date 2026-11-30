@@ -320,14 +320,21 @@ export function MateAnswerWait({
   const look = useMateLook(first.projectId);
   const activity = useAtomValue(mateActivityAtom(first.projectId));
   const several = new Set(awaited.map((entry) => entry.projectId)).size > 1;
+  // Its entrance plays once (`ConversationAfterWork`): the list re-seating its row never fades it
+  // again.
+  const [entered, setEntered] = useState(false);
   return (
     <section
       aria-label={awaitedWords(awaited)}
       className={cn(
         RUN_TRAY_WHOLE,
-        "@container/panel animate-panel-in text-card-foreground motion-reduce:animate-none",
+        "@container/panel text-card-foreground",
+        entered ? null : "animate-panel-in motion-reduce:animate-none",
       )}
       data-zerops-surface="mate-answer-wait"
+      onAnimationEnd={(event) => {
+        if (event.target === event.currentTarget) setEntered(true);
+      }}
     >
       <div className={RUN_NOW_LINE}>
         <MateFace

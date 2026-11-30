@@ -482,7 +482,7 @@ export function ChangeNoticeWords({
       const hint = notice.mergeHint;
       return (
         <>
-          {title} is on the Preview · it is a change now
+          {title} is on the Preview
           {hint?.kind === "ready" ? " · ready to merge" : null}
           {hint?.kind === "candidates" ? (
             <>
