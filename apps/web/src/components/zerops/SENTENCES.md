@@ -231,3 +231,4 @@ next: MN261
 - MN258 — Hand over tells each person apart by their address and organization role under the name; breaks: two members of one name are two identical rows
 - MN259 — A watcher's panel draws a draft's address, a change and a site and no surface that reads the Mate's container; breaks: a watcher's press opens nothing, or a watcher is shown the container's files or terminal.
 - MN260 — Tabs a watcher cannot be shown stay stored and undrawn: the panel shows the first tab they can be shown, and stays closed without one; breaks: a panel opens on a tab a watcher may not see, or closing it loses the Mate's person's tabs.
+- MN+1 — The Board offers Review for the author's ready Draft and View for the change that waits for a merger
