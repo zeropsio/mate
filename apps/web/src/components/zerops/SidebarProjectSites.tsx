@@ -1747,8 +1747,8 @@ function SitesLinks({
 const NO_MATES: ReadonlyArray<SitesMate> = [];
 
 /**
- * Both application headers open the same list of addresses: its production, stages, and each
- * Mate's Preview and open Drafts. The trigger and surface identify where the person opened it.
+ * The conversation header's list of the application's addresses: its production, stages, and
+ * each Mate's Preview and open Drafts. The project page says them in its Publishing section.
  */
 export function ApplicationSites({
   sites,
@@ -1757,7 +1757,7 @@ export function ApplicationSites({
   children,
 }: {
   readonly sites: ProjectSitesInput;
-  readonly surface: "project-sites" | "chat-header-sites";
+  readonly surface: "chat-header-sites";
   readonly trigger: ReactElement;
   readonly children: ReactNode;
 }) {

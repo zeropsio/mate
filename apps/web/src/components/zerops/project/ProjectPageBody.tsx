@@ -36,7 +36,6 @@ import type {
 import { PageTrail, usePageTrail } from "../system";
 import { AddMateCard, ComingMateCard, MateCards } from "../system/MateCard";
 import type { ReleaseOffer } from "../ZeropsReleaseVerb";
-import { ProjectSitesDoor } from "../place/PlaceDoors";
 import { linesProductionFirst } from "./projectPage.logic";
 import { SetupCard } from "./SetupCard";
 import { Publishing } from "./Publishing";
@@ -143,9 +142,6 @@ export function ProjectPageBody<T>({
           // *Add a Mate* is the Mates grid's last card: one door on the page.
           <>
             <BoardDoor count={setup.boardWaiting} groupId={group.groupId} place="page" />
-            {/* Every address of the project, by where it runs: an address is reached through a
-                Sites door, the project's own here. */}
-            <ProjectSitesDoor groupId={group.groupId} name={group.name} />
             {props.renderGroupMenu(entry, { page: true })}
           </>
         }

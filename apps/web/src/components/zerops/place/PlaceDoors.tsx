@@ -19,7 +19,7 @@ import { useProjectSitesOfGroup } from "~/components/zerops/projectPartsShown";
 
 import { Button } from "../../ui/button";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../../ui/tooltip";
-import { ApplicationSites, MateSites, PlaceSites } from "../SidebarProjectSites";
+import { MateSites, PlaceSites } from "../SidebarProjectSites";
 import type { MateSitesDoor, PlaceSitesDoor } from "./placeDoors.logic";
 
 type Look = "line" | "beside-verb" | "page" | "card";
@@ -138,35 +138,6 @@ export function PlaceDoors({
  */
 export function usePlaceSitesDrawn(groupId: string): boolean {
   return useProjectSitesOfGroup(groupId) !== undefined;
-}
-
-/**
- * The whole project's Sites, in its page's header: the worded door a place's page has, opening
- * every address of the project grouped by where it runs (`ApplicationSites`). It says **All sites**: the
- * page has a Sites door on every place and every Mate, each opening only its own (the owner,
- * 2026-11-11: "now we have ten sites button which each do something diff"). The door is available
- * once the menu has drawn the project. Its Draft addresses are read when opened.
- */
-export function ProjectSitesDoor({
-  groupId,
-  name,
-}: {
-  readonly groupId: string;
-  readonly name: string;
-}) {
-  const drawn = useProjectSitesOfGroup(groupId);
-  if (drawn === undefined) return null;
-  return (
-    <Door label={`All sites · ${name}`} look="page">
-      {(button) => (
-        <ApplicationSites sites={drawn} surface="project-sites" trigger={button}>
-          <GlobeIcon aria-hidden="true" />
-          <span>All sites</span>
-          <ChevronDownIcon aria-hidden="true" className={MARK.page} />
-        </ApplicationSites>
-      )}
-    </Door>
-  );
 }
 
 /** A door that opens a popover under it, named in a tooltip: the button is both things' trigger. */
