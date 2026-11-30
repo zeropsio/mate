@@ -122,7 +122,7 @@ const anotherMembersSignIn = {
 };
 const usableComposer = { footer: "composer", canSend: true, sendBlockReason: null };
 
-// witness: packages/client-runtime/src/data/projections/agentAdmission.ts | const signerRefuses = ownership === "someone-else" || ownership === "unrecorded"; → const signerRefuses = ownership === "unrecorded";
+// witness: packages/client-runtime/src/data/projections/agentAdmission.ts | ownership === "someone-else" || (ownership === "unrecorded" && !replacesUnrecorded); → ownership === "unrecorded" && !replacesUnrecorded;
 it("PJ69: An agent another member signed in replaces the composer with whose sign-in it is, and the member's own agent restores it", () => {
   expect([
     composer(signedInBy(ZeropsUserId.make("colleague"))),

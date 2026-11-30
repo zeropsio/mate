@@ -97,7 +97,7 @@ export function OpenCodeProviderKeys({
 
 /**
  * OpenCode's free models: chosen, one is the Mate's default model (`openCodeFreeModelSelection`),
- * which signs a Mate nobody signed in (`admissionNeedsSignIn`) and starts its conversations on it;
+ * which signs a Mate nobody signed in (`mateSignInStanding`) and starts its conversations on it;
  * stopped, the Mate has no default model again.
  */
 function OpenCodeFreeModelsRow({

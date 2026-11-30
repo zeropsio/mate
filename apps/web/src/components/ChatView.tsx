@@ -4,7 +4,6 @@ import { useBranchAdvice } from "./useBranchAdvice";
 import { isUsageLimitError } from "@t3tools/client-runtime/data";
 import { zeropsCommands } from "../state/zeropsCommands";
 import {
-  admissionNeedsSignIn,
   agentAdmission,
   engineCardsShowError,
   engineRunRefusal,
@@ -429,7 +428,8 @@ import { DraftHeroHeadline } from "./chat/DraftHeroHeadline";
 import { PersonaAsk, PersonaAskFold, usePersonaAskFold } from "./persona/PersonaAsk";
 import { useMateHoldsNoConversation, useMatePersonaAsk } from "./persona/useMatePersonaAsk";
 import { zeropsAgentAuthView } from "@t3tools/client-runtime/zerops/agentLogin";
-import { mateShowsSignIn } from "./mateSignIn.logic";
+import { mateSignInNeeded } from "@t3tools/client-runtime/zerops/mateSignIn";
+import { useMateSignIn } from "~/zerops/useMateSignIn";
 import { useMateStandUp } from "~/zerops/useMateStandUp";
 import { captureAccountLifetime } from "~/zerops/accountLifetime";
 import { useSendTurnReceipts } from "~/zerops/sentAsk";
@@ -2273,19 +2273,11 @@ function ConversationView(props: ChatViewProps) {
     const at = zeropsMateAt(zeropsMates, environmentId);
     return at.kind === "mate" && at.mate.chief === true;
   })();
-  // A Mate no coding agent is signed in to — its Chief, or one nobody has signed in yet, whose
-  // opening lands on a draft: the Mate sign-in stands in place of its question and the composer,
-  // as an empty conversation's opening (`mateShowsSignIn`).
-  const mateSignIn = mateShowsSignIn({
-    mate: zeropsMateAt(zeropsMates, environmentId).kind === "mate",
-    automated: automatedHere,
-    signInRequired: admissionNeedsSignIn(
-      zeropsAgentAuthRead,
-      serverConfig?.providers,
-      settings.defaultModelSelection,
-    ),
-    said: timelineEntries.length > 0,
-  });
+  const openingMate = zeropsMateAt(zeropsMates, environmentId);
+  const signInStanding = useMateSignIn(
+    openingMate.kind === "mate" ? openingMate.mate.projectId : undefined,
+  );
+  const mateSignIn = timelineEntries.length === 0 && mateSignInNeeded(signInStanding);
   const isDraftHeroState =
     !mateSignIn &&
     resolveDraftHeroState({
@@ -2442,14 +2434,14 @@ function ConversationView(props: ChatViewProps) {
     mateName: admissionMate.kind === "mate" ? admissionMate.mate.name : "This Mate",
     // It runs on the organization's key: no sign-in, and with no agent to run, it says so.
     automated: automatedHere,
-    hqSigners: admissionPeople?.everSignedIn,
-    defaultModel: settings.defaultModelSelection,
+    hqSigners: admissionPeople?.signedInNow,
+    mateSignIn: signInStanding,
     owner:
       admissionMate.kind === "nobody" || admissionPeople?.owned === false
         ? null
-        : admissionOwner === undefined
+        : admissionPeople?.mine === undefined
           ? undefined
-          : { mine: admissionOwner.isViewer },
+          : { mine: admissionPeople.mine },
   });
   const colleagueReadOnly = conversationReadOnly({
     mateName: admissionMate.kind === "mate" ? admissionMate.mate.name : "This Mate",

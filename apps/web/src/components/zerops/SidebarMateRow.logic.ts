@@ -1,5 +1,4 @@
 import type { HqChange } from "@t3tools/shared/hqChanges";
-import { mateSignInWait } from "@t3tools/client-runtime/zerops/mateAccess";
 import { personMark } from "./primitives/person.logic";
 import { messagePreviewText } from "@t3tools/shared/messagePreview";
 import type { TimestampFormat } from "@t3tools/contracts/settings";
@@ -136,49 +135,16 @@ export type OwnerSeat =
   | { readonly kind: "unnamed" }
   | { readonly kind: "nobody"; readonly label: string };
 
-interface MateOwnerView extends ReturnType<typeof mateSignInWait> {
-  readonly seat: OwnerSeat;
-}
-
 const NOBODY_OWNS = "No owner yet. Whoever signs in its coding agent owns it.";
 
-/**
- * Whose seat a Mate's row draws, and whether it says that nobody has signed
- * its agent in (the owner, 2026-09-29: "mate without auth / owner should have
- * the state specially handled"):
- *
- * | HQ                            | the member list | seat           | never asked                       |
- * | ----------------------------- | --------------- | -------------- | --------------------------------- |
- * | names no owner                | —               | the empty seat | the line                          |
- * | an owner, nobody signed in    | named           | their picture  | the line                          |
- * | an owner, nobody signed in    | not named yet   | a neutral disc | the line                          |
- * | an owner, somebody signed in  | named           | their picture  | nothing: a row as tall as it says |
- * | an owner, somebody signed in  | not named       | a neutral disc | nothing                           |
- *
- * The line takes the row's second line only where nothing was asked: a Mate
- * somebody has talked to says what was asked, and the seat alone says it is
- * nobody's. It is a fact with nothing to press on it: the row's own press
- * opens the Mate, whose conversation holds the sign-in (the owner,
- * 2026-09-29, of a *Sign in* on the row: it did nothing there, and stood on
- * the row's edge). The line, and whom it waits on, are `mateSignInWait`'s;
- * a Mate that runs on an agent that needs no sign-in says none of it, and
- * its owner HQ names holds its seat.
- */
-export function mateOwnerView(
-  input: Parameters<typeof mateSignInWait>[0] & {
-    readonly owner:
-      | { readonly name: string; readonly initials: string; readonly avatarUrl: string | null }
-      | undefined;
-  },
-): MateOwnerView {
-  const { owner, records } = input;
-  const seat: OwnerSeat =
-    owner !== undefined
-      ? { kind: "person", mark: ownerMark(owner) }
-      : records.named === false
-        ? { kind: "nobody", label: NOBODY_OWNS }
-        : { kind: "unnamed" };
-  return { seat, ...mateSignInWait(input) };
+export function mateOwnerSeat(
+  owner:
+    | { readonly name: string; readonly initials: string; readonly avatarUrl: string | null }
+    | undefined,
+  owned: boolean | undefined,
+): OwnerSeat {
+  if (owner !== undefined) return { kind: "person", mark: ownerMark(owner) };
+  return owned === false ? { kind: "nobody", label: NOBODY_OWNS } : { kind: "unnamed" };
 }
 
 /** What a Mate's face can wear on its corner: a person's picture, or nobody's empty seat. */

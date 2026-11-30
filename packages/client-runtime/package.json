@@ -283,6 +283,7 @@
       "types": "./src/zerops/projectAccess.ts",
       "default": "./src/zerops/projectAccess.ts"
     },
+    "./zerops/mateSignIn": "./src/zerops/mateSignIn.ts",
     "./zerops/mateAccess": {
       "types": "./src/zerops/mateAccess.ts",
       "default": "./src/zerops/mateAccess.ts"

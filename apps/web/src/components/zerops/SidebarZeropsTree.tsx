@@ -17,16 +17,14 @@ import { hqNavigationAtom } from "~/state/zerops";
 import { fadeFillOver } from "~/lib/loadFills";
 import { prefersReducedMotion } from "~/lib/reducedMotion";
 import {
-  mateAdmissionSummary,
   mateDeletionOfProject,
   mateGoing,
   projectMoveOf,
   mateRestartOf,
   mateProjectChangeOf,
   mateHandOverOf,
-  type AgentAdmissionAttention,
 } from "@t3tools/client-runtime/data";
-import { useAccountOrgId, useProjection } from "../../zerops/ZeropsAccountData";
+import { useAccountOrgId } from "../../zerops/ZeropsAccountData";
 import { mateStatus } from "../../zerops/mateStatus.logic";
 /**
  * The left menu's projects: each a heading, then its Mates, each with its
@@ -121,7 +119,12 @@ import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import { shownHqMateIdentitiesAtom } from "@t3tools/client-runtime/data";
 import type { ZeropsCandidate } from "@t3tools/client-runtime/zerops/candidates";
 import type { CandidateRow } from "@t3tools/client-runtime/zerops/projections";
-import { mateOwnerRecords } from "@t3tools/client-runtime/zerops/mateAccess";
+import {
+  mateSignInAttention,
+  mateSignInLine,
+  mateSignInNeeded,
+} from "@t3tools/client-runtime/zerops/mateSignIn";
+import { useMateSignIn } from "~/zerops/useMateSignIn";
 import { deployActivatedAt } from "@t3tools/client-runtime/zerops/flow";
 import type { KnownAffordance } from "@t3tools/client-runtime/zerops/knowledge";
 import type { CandidatesNotice } from "@t3tools/client-runtime/zerops/projections";
@@ -136,7 +139,6 @@ import {
   SquareIcon,
   SquareKanbanIcon,
 } from "lucide-react";
-import { Atom } from "effect/reactivity";
 import { shareEqual } from "@t3tools/shared/structuralSharing";
 import { useProjectMateActivity } from "~/zerops/useZeropsAgentActivity";
 import {
@@ -191,7 +193,6 @@ import {
   useMateAwayNow,
   useMateOfflineSince,
   useMateLinkedInHq,
-  useMateOverviewInHq,
   useMatesLinkedInHq,
 } from "~/zerops/useMenuMateReadings";
 import type { FixProblem } from "~/zerops/fixRequest";
@@ -332,7 +333,7 @@ import {
   mateDotLabel,
   WAITS_ON_MAKER_LINE,
   mateNotYours,
-  mateOwnerView,
+  mateOwnerSeat,
   mateRowAskLine,
   type MateDraftOf,
   mateRowDraftQuote,
@@ -375,8 +376,6 @@ import {
   type GroupFlowReads,
 } from "./projects/projectsView.logic";
 import type { HeadingLineInput } from "./SidebarHeadingLine.logic";
-
-const NO_ADMISSION = Atom.make<AgentAdmissionAttention | null>(null);
 
 /** What the client holds per environment, when it holds anything. */
 type RosterCandidate = CandidateRow & {
@@ -606,7 +605,7 @@ export interface SidebarZeropsTreeProps<T extends RosterCandidate> {
    * Whose this Mate is — the person its project names as `OWNER`, or who
    * signed its agent in, once the org's member list has been read. Absent,
    * the seat before the name is what the Mate's own records say
-   * (`mateOwnerView`): a plain disc where they name somebody not named yet,
+   * (`mateOwnerSeat`): a plain disc where they name somebody not named yet,
    * an empty seat where they name nobody — the name starts on one edge either
    * way.
    */
@@ -3620,15 +3619,12 @@ function useMateRowState<T extends RosterCandidate>({
   readonly change?: MateLineStanding | undefined;
   readonly landed?: FlowPullRequest | undefined;
 }) {
-  const tags = readZeropsMembership(candidate.project);
   const name = projectNameInApp(candidate.project);
   // Its state (`mateState`): on its way off Zerops, as HQ's navigation shows its deletion to every
   // device (`mateDeletionOf`), it says so in its last line, offers no menu and does not open, until
   // HQ releases it; a failed one says so there; outside HQ it says so. The row reads only its
   // state: its verbs are its menu's.
-  const viewer = useZeropsSessionOptional()?.user?.id;
   const deletion = mateDeletionOfProject(candidate.project);
-  const overviewInHq = useMateOverviewInHq(candidate.project.id);
   const placedKnown = useAtomValue(hqPlacementKnownAtom);
   const { deleting, outsideHq } = mateState({
     candidate,
@@ -3677,64 +3673,38 @@ function useMateRowState<T extends RosterCandidate>({
   const view = mateLifeRowView(read, life, coming);
   const retainedReply =
     view.reply?.kind === "words" && view.reply.lastKnown === true ? view.reply : undefined;
-  // Whose seat it is, and whether anybody has signed its agent in — read off
-  // its own records, so from the first paint (`mateOwnerView`).
-  const admissionOrgId = useAccountOrgId();
-  const admission = useProjection(
-    mateAdmissionSummary,
-    admissionOrgId === null
-      ? null
-      : {
-          orgId: admissionOrgId,
-          projectId: candidate.project.id,
-          viewerSubject: viewer,
-          mateName: name,
-        },
-    NO_ADMISSION,
-  );
-  const records = mateOwnerRecords(candidate.project, hqPeople?.owned);
-  const signers = hqPeople?.everSignedIn;
-  const seated = mateOwnerView({
-    owner,
-    records,
-    admission,
-    asked: view.ask !== undefined,
-    hqSigners:
-      signers === undefined ? undefined : Object.keys(signers).length > 0 ? "some" : "none",
-    overview: overviewInHq,
-    ownerUserId: hqPeople?.owner?.userId,
-    standUpBy: tags.standUp?.by,
-    madeBy: tags.madeBy,
-    viewer,
-    // It waits on the viewer once its page can show the sign-in: its link made.
-    linked: candidate.group === "connected",
-  });
+  const signInStanding = useMateSignIn(candidate.project.id);
+  const seat = mateOwnerSeat(owner, hqPeople?.owned);
+  const waitingForSignIn = mateSignInNeeded(signInStanding);
+  const waitsOnViewer =
+    waitingForSignIn && signInStanding.waitsOnViewer && candidate.group === "connected";
+  const signInLine = mateSignInLine(signInStanding, view.ask !== undefined);
+  const admission = mateSignInAttention(signInStanding, name);
   // A Mate with no container the listing has read — none in its project, or its services not
   // read yet — has nothing to sign in, and says nothing of it: no sign-in line, no empty seat.
   const containerless = candidate.service === undefined;
   // The sign-in line stands where nothing else is said of a Mate that is up: to the person who
   // added it, that it waits on them — with the amber dot of what needs them.
   const signIn =
-    outsideHq || deleting || view.coming !== undefined || containerless
-      ? undefined
-      : seated.signInLine;
+    outsideHq || deleting || view.coming !== undefined || containerless ? undefined : signInLine;
   // "Nothing asked yet" waits until the sign-in line is an answer: its HQ facts and viewer read,
   // and the services that decide its container (the projection's `presence`).
-  const answered = conversationsRead && seated.settled && candidate.presence !== "unknown";
+  const answered =
+    conversationsRead && signInStanding.kind !== "unknown" && candidate.presence !== "unknown";
   const status = deleting || view.coming !== undefined ? null : mateStatus(activity, admission);
   const dot =
     (status?.severity === "attention" &&
     (status.kind === "limit" ||
-      (status.kind === "sign-in" ? seated.waitsOnViewer : hqPeople?.waitsOnViewer === true))
+      (status.kind === "sign-in" ? waitsOnViewer : hqPeople?.waitsOnViewer === true))
       ? "attention"
-      : view.dot) ?? (signIn !== undefined && seated.waitsOnViewer ? "attention" : undefined);
+      : view.dot) ?? (signIn !== undefined && waitsOnViewer ? "attention" : undefined);
   // What its face's corner wears (`ownerBadge`), and whether its face is paler: not the viewer's.
   const badge =
-    outsideHq || (containerless && seated.seat.kind === "nobody")
+    outsideHq || (containerless && seat.kind === "nobody")
       ? null
-      : ownerBadge(seated.seat, owner?.isViewer === true);
+      : ownerBadge(seat, owner?.isViewer === true);
   const notYours = mateNotYours({
-    seat: seated.seat,
+    seat: seat,
     isViewer: owner?.isViewer === true,
     mine: hqPeople?.mine,
   });
@@ -3771,8 +3741,7 @@ function useMateRowState<T extends RosterCandidate>({
   // The person's line (`mateRowAskLine`): what they asked, or are about to, or that nothing was.
   const askLine = mateRowAskLine({
     view,
-    signIn:
-      signIn === undefined ? undefined : { text: signIn, waitsOnViewer: seated.waitsOnViewer },
+    signIn: signIn === undefined ? undefined : { text: signIn, waitsOnViewer: waitsOnViewer },
     draft: undefined,
     drafting,
     sent:
@@ -5055,13 +5024,4 @@ function ComingMateRow({
 }
 
 /** Nobody has signed a Mate's agent in while it is being made: the empty seat, in words. */
-const COMING_SEAT: BadgeSeat | null = ownerBadge(
-  mateOwnerView({
-    owner: undefined,
-    records: { named: false, signedIn: false },
-    asked: true,
-    hqSigners: "none",
-    overview: "live",
-  }).seat,
-  false,
-);
+const COMING_SEAT: BadgeSeat | null = ownerBadge(mateOwnerSeat(undefined, false), false);

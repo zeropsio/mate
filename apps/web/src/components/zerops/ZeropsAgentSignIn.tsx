@@ -144,7 +144,7 @@ interface AgentSignInViewProps {
   /**
    * OpenCode's free models and model keys (`OpenCodeProviderKeys`), where the Mate has OpenCode:
    * its card, after the agents', opens them in place. Its free models chosen or a key it runs on
-   * sign the Mate in (`admissionNeedsSignIn`).
+   * sign the Mate in (`mateSignInStanding`).
    */
   readonly openCode?: ReactNode | undefined;
 }
@@ -177,22 +177,24 @@ export function AgentSignInView(props: AgentSignInViewProps) {
     setSince(null);
     setKeysOpen(false);
   };
-  const choose = (agentId: ZeropsAgentId) => {
-    if (openAgent !== undefined && openAgent.agentId !== agentId && loginRunning(openAgent.login))
-      props.onCancel(openAgent.agentId);
-    setKeysOpen(false);
-    setChosen(agentId);
-    setSince(Date.now());
-    if (props.available !== false) props.onStart(agentId);
-  };
-
-  // A dialog opened on an agent starts its login at once, unless the agent holds a sign-in: a login
-  // started drops it, so the person presses first, told whose it replaces.
-  const [waitsForPress] = useState(() => {
+  // Choosing a card normally starts its login. A card with a credential asks before replacing it.
+  const [waitsForPress, setWaitsForPress] = useState(() => {
     const opened = agents.find((agent) => agent.agentId === chosen);
     return fixed && opened !== undefined && !startsAtOnce(opened);
   });
-  const [pressed, setPressed] = useState(false);
+  const choose = (agentId: ZeropsAgentId) => {
+    if (openAgent !== undefined && openAgent.agentId !== agentId && loginRunning(openAgent.login))
+      props.onCancel(openAgent.agentId);
+    const agent = agents.find((item) => item.agentId === agentId);
+    const replaces = agent !== undefined && !startsAtOnce(agent) && !loginRunning(agent.login);
+    setKeysOpen(false);
+    setChosen(agentId);
+    setSince(Date.now());
+    setWaitsForPress(replaces);
+    if (!replaces && !loginRunning(agent?.login) && props.available !== false)
+      props.onStart(agentId);
+  };
+
   const started = useRef(false);
   useEffect(() => {
     if (!fixed || waitsForPress || started.current || chosen === null || props.available === false)
@@ -227,7 +229,7 @@ export function AgentSignInView(props: AgentSignInViewProps) {
         agent={openAgent}
         since={since}
         replace={
-          waitsForPress && !pressed
+          waitsForPress && chosen === openAgent.agentId
             ? replacedSignInLine({
                 agentId: openAgent.agentId,
                 authorizedBy: openAgent.authorizedBy,
@@ -238,7 +240,8 @@ export function AgentSignInView(props: AgentSignInViewProps) {
         }
         onDismiss={props.onDismiss ?? fold}
         onReplace={() => {
-          setPressed(true);
+          setWaitsForPress(false);
+          started.current = true;
           setSince(Date.now());
           props.onStart(openAgent.agentId);
         }}
@@ -874,6 +877,7 @@ export function ZeropsAgentSignIn({
   mateName,
   agentId = null,
   login = null,
+  replaceAgents,
   onDismiss,
 }: {
   readonly environmentId: EnvironmentId | null;
@@ -884,6 +888,7 @@ export function ZeropsAgentSignIn({
   readonly agentId?: ZeropsAgentId | null;
   /** Opened on a login beyond the agents' own. */
   readonly login?: SignInLogin | null;
+  readonly replaceAgents?: ReadonlyArray<ZeropsAgentId>;
   readonly onDismiss?: (() => void) | undefined;
 }) {
   const auth = useZeropsAgentAuth(environmentId);
@@ -938,7 +943,7 @@ export function ZeropsAgentSignIn({
         : [mateLoginAsAgentRow(loginRow)]
       : agentId !== null
         ? (snapshot?.agents ?? []).filter((agent) => agent.agentId === agentId)
-        : signInAgents(snapshot?.agents ?? [], usual.usual);
+        : signInAgents(snapshot?.agents ?? [], usual.usual, replaceAgents);
   if (agents.length === 0) return null;
   // Offered in the project's own order: wait for it, briefly, rather than move a card later.
   if (!usual.settled && login === null && agentId === null) return null;

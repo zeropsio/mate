@@ -1,10 +1,5 @@
-import type { Projection } from "../store.ts";
-import type { MateProjectKey } from "./mateAttention.ts";
-import { hqMateOverview } from "./hqMates.ts";
-import { sameValue } from "./equal.ts";
 import type {
   AgentAdmissionRefusal,
-  ModelSelection,
   ProviderInstanceId,
   RunEnd,
   ServerProvider,
@@ -16,7 +11,6 @@ import type {
 import {
   agentIdForDriverKind,
   agentIdForProviderInstance,
-  defaultInstanceIdForAgent,
   isZeropsAgentId,
 } from "@t3tools/contracts";
 import type { Known } from "../../zerops/knowledge/index.ts";
@@ -33,9 +27,8 @@ import {
   zeropsLoginUnavailableReason,
   zeropsLoginTitle,
 } from "@t3tools/shared/zeropsAgentAuth";
-import { openCodeChosen, openCodeRunsOnKey } from "@t3tools/shared/openCodeKeyProviders";
 
-import { zeropsAgentSignInRequired } from "../../zerops/agentLogin.ts";
+import { mateSignInNeeded, type MateSignInStanding } from "../../zerops/mateSignIn.ts";
 import {
   zeropsAgentAvailabilityIsRunnable,
   zeropsAgentAuthReads,
@@ -46,31 +39,6 @@ import {
 } from "../../zerops/agentAvailability.ts";
 import { agentAuthAction } from "../../zerops/agentLogin.ts";
 import type { AgentAdmissionAttention } from "../../zerops/agentAdmissionAttention.ts";
-
-/**
- * None of the agents a person signs in to is signed in, once the agents' sign-in is read: an empty
- * conversation holds its composer for the sign-in (`holdsComposer`), and a Mate's empty draft shows
- * the sign-in in its question's place. An agent nobody signs in to (OpenCode, on free models) does
- * not open it by being there: a Mate opens on the sign-in to the person's own agents (the owner,
- * 2026-11-20: "all I want is all the major agents access buttons in two columns, no composer").
- * OpenCode's card is among the sign-in's: a model key the person set (`openCodeRunsOnKey`) or its
- * free models they chose (`openCodeChosen`) sign the Mate in.
- */
-export function admissionNeedsSignIn(
-  read: Known<ZeropsAgentAuthSnapshot> | undefined,
-  /** The environment's provider instances (`ServerConfig.providers`); undefined while unread. */
-  providers: ReadonlyArray<ServerProvider> | undefined,
-  /** The Mate's default model (its settings' `defaultModelSelection`). */
-  defaultModel: ModelSelection | null | undefined,
-): boolean {
-  const snapshot = read?.state === "known" ? read.value : null;
-  return (
-    snapshot !== null &&
-    zeropsAgentSignInRequired(snapshot, undefined, undefined) &&
-    !openCodeRunsOnKey(providers) &&
-    !openCodeChosen(providers, defaultModel)
-  );
-}
 
 /**
  * Whether the viewer only reads along: a colleague's Mate as HQ records it, or a project they may
@@ -98,6 +66,7 @@ export function agentAdmission(input: {
   readonly operate?: boolean | undefined;
   readonly refusalSource?: AgentAdmissionRefusal | undefined;
   readonly empty?: boolean;
+  readonly mateSignIn?: MateSignInStanding;
   readonly standUpHolds?: boolean;
   /**
    * Whose Mate it is as HQ records it (its owner against the viewer), never as a signer says: a
@@ -112,10 +81,8 @@ export function agentAdmission(input: {
    * says it waits for the organization's API key (`automatedAgentUsable`).
    */
   readonly automated?: boolean | undefined;
-  /** Who HQ records signed each login in (its project's `everSignedIn`), by login key. */
+  /** Who HQ records signed in on each login now (its project's `signedInNow`), by login key. */
   readonly hqSigners?: Readonly<Record<string, ZeropsUserId>> | undefined;
-  /** The Mate's default model (its settings' `defaultModelSelection`): `admissionNeedsSignIn`. */
-  readonly defaultModel?: ModelSelection | null | undefined;
 }) {
   if (input.automated === true) return automatedAdmission(input);
   const snapshot = input.read?.state === "known" ? input.read.value : null;
@@ -142,7 +109,17 @@ export function agentAdmission(input: {
           authorizedBy: signer ? { subject: signer } : undefined,
           viewerSubject: input.viewerSubject,
         });
-  const signerRefuses = ownership === "someone-else" || ownership === "unrecorded";
+  const standing = input.mateSignIn;
+  const replacesUnrecorded =
+    ownership === "unrecorded" &&
+    standing !== undefined &&
+    mateSignInNeeded(standing) &&
+    standing.canSignIn &&
+    spent?.agent.agentId !== undefined &&
+    spent.key === spent.agent.agentId &&
+    standing.replace.includes(spent.agent.agentId);
+  const signerRefuses =
+    ownership === "someone-else" || (ownership === "unrecorded" && !replacesUnrecorded);
   const readOnly = readsAlong(input) || signerRefuses;
   const pending = spent?.agent.login;
   const inProgress =
@@ -150,21 +127,23 @@ export function agentAdmission(input: {
     pending.phase !== "succeeded" &&
     pending.phase !== "failed" &&
     pending.phase !== "cancelled";
-  const cause = cold
-    ? null
-    : auth !== null && loginSignInCause(auth) === null
+  const cause = replacesUnrecorded
+    ? "missing-sign-in"
+    : cold
       ? null
-      : inProgress
-        ? "sign-in-in-progress"
-        : auth !== null
-          ? loginSignInCause(auth)
-          : spent === undefined &&
-              provider !== null &&
-              (providerNeedsSignIn(provider) ||
-                configAuthKind(provider, snapshot, input.providers) === "not-authorized" ||
-                configAuthKind(provider, snapshot, input.providers) === "needs-reauth")
-            ? "missing-sign-in"
-            : null;
+      : auth !== null && loginSignInCause(auth) === null
+        ? null
+        : inProgress
+          ? "sign-in-in-progress"
+          : auth !== null
+            ? loginSignInCause(auth)
+            : spent === undefined &&
+                provider !== null &&
+                (providerNeedsSignIn(provider) ||
+                  configAuthKind(provider, snapshot, input.providers) === "not-authorized" ||
+                  configAuthKind(provider, snapshot, input.providers) === "needs-reauth")
+              ? "missing-sign-in"
+              : null;
   const anotherStarted =
     inProgress && pending.startedBy !== undefined && pending.startedBy !== input.viewerSubject;
   const action =
@@ -194,7 +173,7 @@ export function agentAdmission(input: {
           action: action === "none" || action === "registering" ? "sign-in" : action,
         });
   const needsSignIn =
-    input.empty === true && admissionNeedsSignIn(input.read, input.providers, input.defaultModel);
+    input.empty === true && input.mateSignIn !== undefined && mateSignInNeeded(input.mateSignIn);
   const holdsComposer = input.standUpHolds === true || needsSignIn;
   const refusal =
     input.operate === false
@@ -228,9 +207,7 @@ export function agentAdmission(input: {
 }
 
 /**
- * What a login's state asks of its person, wherever a Mate's admission is drawn — its composer from
- * the live agent rows, its menu row and overview card from the overview's digest: nothing while
- * it can run, a sign-in again once its login no longer works, a sign-in where it has none.
+ * What the conversation's selected login asks of its person.
  */
 function loginSignInCause(
   state: ZeropsLoginState,
@@ -376,60 +353,6 @@ function admissionAttention(input: {
                 : "Sign in",
   };
 }
-
-/**
- * A Mate no login of which can run, from its overview's digest as HQ forwards it: the composer's
- * cause (`loginSignInCause`) and words for its agent's login. It never infers permission from a
- * signer; a Mate older than the digest's `state` says only whether a credential is there.
- */
-export const mateAdmissionSummary: Projection<
-  MateProjectKey & { readonly viewerSubject: ZeropsUserId | undefined; readonly mateName: string },
-  AgentAdmissionAttention | null
-> = {
-  name: "mateAdmissionSummary",
-  keyOf: (key) => JSON.stringify([key.orgId, key.projectId, key.mateName]),
-  equals: sameValue,
-  derive: (read, key) => {
-    // An automated Mate's agents run on the organization's key: nobody is asked to sign it in.
-    const placed = read.fact("placement", key.projectId);
-    if (placed.kind === "known" && placed.value.mate?.automated === true) return null;
-    const overview = hqMateOverview.derive(read, key);
-    if (
-      overview?.presence.overview !== "live" ||
-      overview.presence.online !== true ||
-      overview.identity?.environmentId === undefined ||
-      overview.logins === undefined ||
-      overview.identity.runsWithoutSignIn
-    )
-      return null;
-    const entries = Object.entries(overview.logins).map(([id, login]) => ({
-      id,
-      cause:
-        login.state === undefined
-          ? login.present
-            ? null
-            : ("missing-sign-in" as const)
-          : loginSignInCause(login.state),
-    }));
-    if (entries.some((login) => login.cause === null)) return null;
-    const agents = entries.flatMap(({ id, cause }) =>
-      isZeropsAgentId(id) ? [{ agentId: id, cause }] : [],
-    );
-    const entry = agents.find(({ cause }) => cause === "expired-login") ?? agents[0];
-    if (entry === undefined) return null;
-    const { agentId } = entry;
-    return admissionAttention({
-      environmentId: overview.identity.environmentId,
-      instanceId: defaultInstanceIdForAgent(agentId),
-      loginKey: agentId,
-      agentId,
-      cause: entry.cause ?? "missing-sign-in",
-      mateName: key.mateName,
-      agentName: "coding agent",
-      action: "sign-in",
-    });
-  },
-};
 
 /** Normalize only admission evidence. Independent install, runtime and compatibility failures stay visible. */
 export function admissionProviderStatus<

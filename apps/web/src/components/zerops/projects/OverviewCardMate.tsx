@@ -25,32 +25,28 @@ import {
   mateWaitsOnOwner,
   flowStandingLine,
   mostUrgentStanding,
-  readZeropsMembership,
   type FlowPullRequest,
 } from "@t3tools/client-runtime/zerops";
 import { asksPerson } from "@t3tools/shared/threadStatus";
 import type { MatePart } from "@t3tools/client-runtime/zerops/mateParts";
-import { mateOwnerRecords } from "@t3tools/client-runtime/zerops/mateAccess";
+import { mateSignInLine, mateSignInNeeded } from "@t3tools/client-runtime/zerops/mateSignIn";
+import { useMateSignIn } from "~/zerops/useMateSignIn";
 import { candidateContainerRuns } from "@t3tools/client-runtime/zerops/candidates";
 import type { CandidateRow } from "@t3tools/client-runtime/zerops/projections";
 import { mateHasNoContainer } from "@t3tools/client-runtime/zerops/candidates";
 import { mateStopStanding } from "@t3tools/client-runtime/zerops/mateState";
 import {
-  mateAdmissionSummary,
   mateDeletionOfProject,
   mateGoing,
   projectMoveOf,
   mateRestartOf,
   mateProjectChangeOf,
   mateHandOverOf,
-  type AgentAdmissionAttention,
   type MateComing,
 } from "@t3tools/client-runtime/data";
 import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
 import { CircleAlertIcon, GitPullRequestIcon } from "lucide-react";
 import { useMemo, type ReactNode } from "react";
-import { Atom } from "effect/reactivity";
-import { useAccountOrgId, useProjection } from "~/zerops/ZeropsAccountData";
 
 import { useComposerDraftStore } from "~/composerDraftStore";
 import { useClientSettings } from "~/hooks/useSettings";
@@ -65,7 +61,6 @@ import { useMateFaceWatch, useMateRestartSaid } from "~/zerops/useMateMoments";
 import {
   useMateAwayNow,
   useMateLinkedInHq,
-  useMateOverviewInHq,
   useMateOfflineSince,
 } from "~/zerops/useMenuMateReadings";
 import { useNowMs, useSecondsNowMs } from "~/zerops/useNowMs";
@@ -88,7 +83,7 @@ import {
   mateBornLineText,
   mateComingRowView,
   mateDeletingView,
-  mateOwnerView,
+  mateOwnerSeat,
   mateRowAskLine,
   mateAsker,
   mateRowDraft,
@@ -107,8 +102,6 @@ import { MateRow, MateRowTime } from "../system/MateRow";
 import { cardMateReading, cardSecondWords, type CardMateReading } from "./projectCard.logic";
 import { OverviewStandingRows } from "./OverviewStandingRows";
 import { overviewStandingRows } from "./projectsPageRows";
-
-const NO_ADMISSION = Atom.make<AgentAdmissionAttention | null>(null);
 
 export function OverviewCardMate({
   candidate,
@@ -169,7 +162,6 @@ export function OverviewCardMate({
   const people = useHqProjectPerson(projectId);
   const mine = people?.waitsOnViewer === true;
   const linkedInHq = useMateLinkedInHq(projectId);
-  const overviewInHq = useMateOverviewInHq(projectId);
   // Up as its menu row reads it (`mateAwake`): its container runs, or HQ holds its link open.
   const up = candidateContainerRuns(candidate) || linkedInHq;
   const offlineSince = useMateOfflineSince(projectId, candidate.key);
@@ -236,49 +228,26 @@ export function OverviewCardMate({
     : coming !== undefined
       ? mateComingRowView(read, coming)
       : read;
-  // Whose seat it is, and whether anybody has signed its agent in, read off its own records as its
-  // row reads them (`mateOwnerView`): to the person who added it, that it waits on them.
   const owner = zeropsMateOwnerOf(people?.owner, viewer);
-  const tags = readZeropsMembership(candidate.project);
-  const signers = people?.everSignedIn;
-  const records = mateOwnerRecords(candidate.project, people?.owned);
-  // Whether it can run, as its row and its composer say it (`mateAdmissionSummary`).
-  const orgId = useAccountOrgId();
-  const admission = useProjection(
-    mateAdmissionSummary,
-    orgId === null
-      ? null
-      : { orgId, projectId: candidate.project.id, viewerSubject: viewer, mateName: name },
-    NO_ADMISSION,
-  );
-  const seated = mateOwnerView({
-    owner,
-    records,
-    admission,
-    asked: view.ask !== undefined,
-    hqSigners:
-      signers === undefined ? undefined : Object.keys(signers).length > 0 ? "some" : "none",
-    overview: overviewInHq,
-    ownerUserId: people?.owner?.userId,
-    standUpBy: tags.standUp?.by,
-    madeBy: tags.madeBy,
-    viewer,
-    linked: candidate.group === "connected",
-  });
+  const signInStanding = useMateSignIn(candidate.project.id);
+  const seat = mateOwnerSeat(owner, people?.owned);
+  const waitingForSignIn = mateSignInNeeded(signInStanding);
+  const waitsOnViewer =
+    waitingForSignIn && signInStanding.waitsOnViewer && candidate.group === "connected";
+  const signInLine = mateSignInLine(signInStanding, view.ask !== undefined);
   // A Mate with no container read has nothing to sign in, and says nothing of it.
   const containerless = candidate.service === undefined;
   const signIn =
-    outsideHq || deleting || view.coming !== undefined || containerless
-      ? undefined
-      : seated.signInLine;
+    outsideHq || deleting || view.coming !== undefined || containerless ? undefined : signInLine;
   // "Nothing asked yet" waits until the sign-in line is an answer: its HQ facts and viewer read,
   // and the services that decide its container (the projection's `presence`).
-  const answered = conversationsRead && seated.settled && candidate.presence !== "unknown";
+  const answered =
+    conversationsRead && signInStanding.kind !== "unknown" && candidate.presence !== "unknown";
   // What its face's corner wears, as its row's does: nobody's on the viewer's own Mate.
   const badge =
-    outsideHq || (containerless && seated.seat.kind === "nobody")
+    outsideHq || (containerless && seat.kind === "nobody")
       ? null
-      : ownerBadge(seated.seat, owner?.isViewer === true);
+      : ownerBadge(seat, owner?.isViewer === true);
   // What waits in its composer, and what this browser just sent it, as its menu row reads them
   // (`mateRowDraft`, `mateRowSentAsk`): a card led with its last words where its row led with
   // the draft.
@@ -293,8 +262,7 @@ export function OverviewCardMate({
   // Its line 2 as the menu's row says it (`mateRowSecond`): the same words in both places.
   const askLine = mateRowAskLine({
     view,
-    signIn:
-      signIn === undefined ? undefined : { text: signIn, waitsOnViewer: seated.waitsOnViewer },
+    signIn: signIn === undefined ? undefined : { text: signIn, waitsOnViewer: waitsOnViewer },
     draft,
     sent:
       sentAsk !== undefined && (activity === undefined || activity.threadId === sentAsk.threadId)

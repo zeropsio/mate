@@ -213,38 +213,6 @@ export function agentLoginTerminalToFocus(
   return result._tag === "Success" ? result.value.terminalId : undefined;
 }
 
-/**
- * Whether a Mate has nothing to work with until somebody signs an agent in — the one question
- * every gate asks (the band below the thread header, the empty conversation's sign-in, the
- * composer held back, the Crew tab). One authorized agent is enough to work, so it asks only when
- * the environment has none: every listed agent is `not-authorized`, `reconnect`, or
- * `needs-reauth`, and no agent outside the feed is ready (`zeropsOtherAgentReady`). An agent still
- * `checking`/`registering` is on its way to authorized and must not flash the band while the
- * provider answers; an empty or unavailable feed has nothing to ask for.
- *
- * A credential that lands while its own login is still checking the code is
- * not a sign-in yet: the sign-in stays until that login ends, so the view the
- * person is signing in on never trades places with the conversation mid-check.
- */
-export function zeropsAgentSignInRequired(
-  snapshot: ZeropsAgentAuthSnapshot,
-  /** The environment's provider instances (`ServerConfig.providers`); undefined while unread. */
-  providers: ReadonlyArray<OtherAgentFields> | undefined,
-  /** The Mate's default model (its settings' `defaultModelSelection`): `zeropsOtherAgentReady`. */
-  defaultModel: Pick<ModelSelection, "instanceId"> | null | undefined,
-): boolean {
-  return (
-    snapshot.available &&
-    snapshot.agents.length > 0 &&
-    snapshot.agents.every((agent) => {
-      const kind = classifyAgentAuth(agent).kind;
-      if (kind === "registering") return loginInFlight(agent.login?.phase);
-      return kind === "not-authorized" || kind === "reconnect" || kind === "needs-reauth";
-    }) &&
-    !zeropsOtherAgentReady(providers, defaultModel)
-  );
-}
-
 /** What `zeropsOtherAgentReady` reads of a provider instance (`ServerProvider`). */
 export type OtherAgentFields = OpenCodeProviderFields;
 
@@ -263,7 +231,7 @@ export function zeropsOtherAgentReady(
 }
 
 /** A login that has not ended: its credential is not a sign-in until it does. */
-const loginInFlight = (phase: ZeropsAgentLoginPhase | undefined): boolean =>
+export const loginInFlight = (phase: ZeropsAgentLoginPhase | undefined): boolean =>
   phase !== undefined && phase !== "succeeded" && phase !== "failed" && phase !== "cancelled";
 
 /** The agent-auth feed as its surfaces read it (DESIGN §2.C C13, §3.4). */

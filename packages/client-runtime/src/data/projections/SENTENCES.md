@@ -64,6 +64,7 @@ next: PJ176
 - PJ67 — An adopted birth is marked adopted, so deleting it leaves its existing project
 - PJ68 — Only a proved failed provider login asks for sign-in: an unknown or an authenticated one does not
 - PJ69 — An agent another member signed in replaces the composer with whose sign-in it is, and the member's own agent restores it
+- PJ+4 — A linked Mate's live provider state answers sign-in before HQ has relayed the environment
 - PJ70 — A colleague's Mate, as HQ records whose it is, is read along and never written to
 - PJ71 — A message no agent has taken yet can be withdrawn; one the agent took cannot
 - PJ72 — A message whose admission was refused before anything ran goes back to its sender, never into the conversation

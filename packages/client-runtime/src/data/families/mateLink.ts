@@ -44,6 +44,8 @@ export const SHOWN_MATES = { name: "mateLinkShown", key: "shown" } as const;
 
 /** The index of each Mate by the environment it serves: the one it holds, else the one it remembers. */
 export const MATE_ENVIRONMENTS = "mateLinkEnvironment";
+/** The targets that can serve a project. */
+export const MATE_PROJECT_LINKS = "mateLinkProject";
 
 const environmentOf = (value: MateLinkValue): string | null =>
   value.environment.credential.kind === "held"
@@ -57,6 +59,7 @@ export const mateLinkFamily: FamilySpec<"mateLink"> = {
   indexes: [
     { name: SHOWN_MATES.name, keyOf: (value) => (value.shown ? SHOWN_MATES.key : null) },
     { name: MATE_ENVIRONMENTS, keyOf: environmentOf },
+    { name: MATE_PROJECT_LINKS, keyOf: (value) => value.projectId },
   ],
 };
 

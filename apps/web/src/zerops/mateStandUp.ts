@@ -19,10 +19,7 @@ import {
   type StandUpRow,
   type StandUpRowKind,
   type StandUpVerdict,
-  type ZeropsAgentAuthSnapshot,
-  type ZeropsUserId,
 } from "@t3tools/contracts";
-import { turnRefusal } from "@t3tools/shared/zeropsAgentAuth";
 
 import type { ZeropsMateIdentity } from "./mateIdentities";
 
@@ -118,22 +115,6 @@ export function mateStandUpHoldsComposer(input: {
   readonly failed?: boolean;
 }): boolean {
   return !input.failed && askedOf(input.marker, input.viewer) && input.conversation !== "started";
-}
-
-/**
- * Whether one of the Mate's agents is signed in and this person's to run — the gate the Mate's
- * server admits the stand-up by (`turnRefusal`): the server records them as its signer the moment
- * their sign-in succeeds, never while its code is being checked; a token belongs to the project and
- * runs for anybody.
- */
-export function mateStandUpSignedIn(
-  snapshot: ZeropsAgentAuthSnapshot,
-  viewer: ZeropsUserId,
-): boolean {
-  return snapshot.agents.some(
-    (agent) =>
-      turnRefusal({ agent, signer: agent.authorizedBy?.subject, person: viewer }) === undefined,
-  );
 }
 
 /** Where the person's sign-in stands, for the empty conversation. */

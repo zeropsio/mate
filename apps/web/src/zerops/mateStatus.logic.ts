@@ -7,8 +7,13 @@ import { asksPerson } from "@t3tools/shared/threadStatus";
 import type { ZeropsAgentActivity } from "./agentActivity";
 import { mateStartQuestion } from "@t3tools/client-runtime/zerops";
 
+type SignInStatus = Pick<
+  AgentAdmissionAttention,
+  "key" | "severity" | "text" | "summary" | "actionLabel"
+>;
+
 export type MateStatus = {
-  readonly admission?: AgentAdmissionAttention;
+  readonly admission?: SignInStatus;
   readonly severity: "attention" | "danger";
   readonly until?: string | undefined;
   readonly provider?: string | undefined;
@@ -25,7 +30,7 @@ export type MateStatus = {
 /** Status evidence is shared by the menu and conversation; a reset never proves a resume. */
 export function mateStatus(
   activity: ZeropsAgentActivity | undefined,
-  admission?: AgentAdmissionAttention | null,
+  admission?: SignInStatus | null,
 ): MateStatus | null {
   if (activity?.remembered === true) return null;
   if (activity?.limit?.kind === "limited") {

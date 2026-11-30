@@ -323,3 +323,12 @@ next: ZV379
 - ZV+6 — A colleague who cannot stop a Draft's running Preview build sees its build standing in place of the author's name
 - ZV+7 — A later Acceptance names its version number once, also after a Rebuild of that version stops
 - ZV+8 — The conversation can replay a superseded release when successful deploy receipts cover every released entry, and names the target of a completed rollback
+- ZV+6 — A Mate with no login evidence stays unknown
+- ZV+7 — An automated Mate or a Mate with a ready agent that needs no sign-in never asks for a personal sign-in
+- ZV+8 — A token or the viewer's own recorded login can run for them, while a colleague's recorded login still counts as signed in
+- ZV+9 — HQ's current signer can establish standing for an authorized personal login, but an unread or unrelated signer cannot
+- ZV+10 — An authorized personal login without any recorded signer offers replacement to an operator and only a status to a watcher
+- ZV+11 — A first sign-in is offered to an operator and waits on the person the Mate names
+- ZV+12 — A recorded login that needs reconnection or reauthorization still asks for sign-in again
+- ZV+13 — A login still being registered holds the sign-in even after its signer arrives
+- ZV+14 — A provider check in progress leaves the sign-in standing unknown when no other login is usable
