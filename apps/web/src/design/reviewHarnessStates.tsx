@@ -386,6 +386,11 @@ export const CHANGE_KIT_STATES: ReadonlyArray<ChangeKitStateEntry> = [
   { id: "B-mergeable-other", label: "Waiting for a merge", answer: B.mergeableAuthorMayAsk },
   { id: "B-github-wait", label: "Waiting for GitHub", answer: B.githubWaitChecks },
   { id: "B-merge-waits", label: "Merges when ready", answer: B.mergeWaitsChecks },
+  {
+    id: "B-merge-waits-unread",
+    label: "Merges when ready, checks unread",
+    answer: B.mergeWaitsChecks,
+  },
   { id: "B-merge-waits-review", label: "Waiting for a GitHub review", answer: B.mergeWaitsReview },
   { id: "B-conflict", label: "Conflicts with main", answer: B.conflictAuthor },
   { id: "B-conflict-told", label: "Mate was told about the conflict", answer: B.conflictTold },
@@ -459,6 +464,11 @@ const KIT_PR = {
   url: "https://github.com/acme/tea-shop/pull/358",
   state: "open",
   checks: "pending",
+} as const;
+const KIT_PR_UNREAD = {
+  number: KIT_PR.number,
+  url: KIT_PR.url,
+  state: KIT_PR.state,
 } as const;
 const KIT_NAMES = new Map([
   ["dana", "Dana"],
@@ -611,12 +621,14 @@ export function ChangeKitState({ state }: { readonly state: ChangeKitStateEntry 
   const pullRequest =
     id === "B-merge-waits-review"
       ? { ...KIT_PR, checks: "passing" as const }
-      : id === "B-sending" ||
-          id === "B-github-wait" ||
-          id === "B-merge-waits" ||
-          id === "B-drop-change"
-        ? KIT_PR
-        : undefined;
+      : id === "B-merge-waits-unread"
+        ? KIT_PR_UNREAD
+        : id === "B-sending" ||
+            id === "B-github-wait" ||
+            id === "B-merge-waits" ||
+            id === "B-drop-change"
+          ? KIT_PR
+          : undefined;
   const build = cutover ? { ...cutoverPreviewBuild, ...KIT_LINK, head: HEAD } : kitPreviewBuild(id);
   const versions = cutover
     ? [{ ...KIT_VERSIONS[0]!, number: 1, title }]

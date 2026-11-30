@@ -7,6 +7,7 @@ import {
   historyAge,
   previewNotYetWords,
   saysMateTold,
+  standingWords,
   type AcceptedRunVersion,
 } from "@t3tools/client-runtime/zerops";
 import type { ChangeReviewLook } from "@t3tools/client-runtime/zerops/draftLook";
@@ -162,6 +163,21 @@ export function changeSheetVerdict(
   const { authorName, authorInSentence, authorSubject, accept, ready, stopped, draftFor } =
     readerWords;
   const key = look.row?.phraseKey;
+  const sharedStandingWords =
+    look.row === undefined
+      ? undefined
+      : standingWords(change, {
+          reader: {
+            mateName,
+            userId: viewerId,
+            person: nameOf,
+            clock: (iso) => CLOCK.format(new Date(iso)),
+            relatedChange: (_repo, number) => relatedChange?.(number),
+          },
+          readerWords,
+          github: change.pullRequest,
+          row: look.row,
+        });
   const titleOf = (number: number) => relatedChange?.(number)?.title;
   const baseNumber = change.base?.number;
   const baseTitle = baseNumber === undefined ? undefined : titleOf(baseNumber);
@@ -424,17 +440,14 @@ export function changeSheetVerdict(
         body: "It can merge once GitHub allows it.",
       });
     case "merge-waits-checks":
-    case "merge-waits-review":
+    case "merge-waits-review": {
+      const statusDetail = sharedStandingWords?.statusDetail;
       return sheet({
         title: "Merges when ready",
         body: "",
-        statusDetail:
-          key === "merge-waits-review"
-            ? "Waiting for a GitHub review"
-            : change.pullRequest?.checks === "pending"
-              ? "Checks running"
-              : "Waiting for GitHub checks",
+        ...(statusDetail === undefined ? {} : { statusDetail }),
       });
+    }
     case "not-merged":
     case "not-merged-conflict":
     case "not-merged-refused":

@@ -276,6 +276,13 @@ export const composerStandingStates: Readonly<Record<string, Scenario>> = {
       pullRequest: { ...github, checks: "pending" },
     }),
   ),
+  "S-merge-waits-unread": one(
+    "Merges when ready, checks unread",
+    colours(hq.mergeWaitsChecks, {
+      acceptedVersion: version,
+      pullRequest: github,
+    }),
+  ),
   "S-not-merged": one(
     "Automatic merge ended",
     colours(hq.notMergedCheck, {
