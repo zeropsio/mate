@@ -22,6 +22,14 @@ export default defineFlow(states, {
     "change-limit": limitedChangeConversation,
     "change-refused": refusedChangeConversation,
     "change-unresolved": unresolvedChangeConversation,
+    "watcher-shared-name": {
+      kind: "route",
+      props: {
+        ...watchedConversation,
+        watcher: { ...watchedConversation.watcher!, ownerName: "Avery (avery@studio.example)" },
+      },
+      route: { path: "/conversation", entry: "/conversation" },
+    },
     watcher: {
       kind: "route",
       props: {

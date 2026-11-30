@@ -3,6 +3,7 @@ import * as Effect from "effect/Effect";
 import { AtomRegistry } from "effect/reactivity";
 
 import { seedHqNavigation } from "./__fixtures__/hqNavigation.ts";
+import { seedMembers } from "./__fixtures__/hqProjectPeople.ts";
 import { placedMenuRows, placedNames, placementsOf } from "../zerops/hq/placement.ts";
 import { hqNavigation } from "./projections/hqNavigation.ts";
 import { listedProject, projectGone } from "./projections/projects.ts";
@@ -22,6 +23,25 @@ const emptyZerops = () =>
   fixtureWire((request) =>
     Effect.succeed(request.body?.wsOutputType === "listStream" ? { items: [] } : {}),
   );
+
+// witness: packages/client-runtime/src/data/projections/zeropsPeople.ts | const label = qualifier === undefined ? name : `${name} (${qualifier})`; → const label = qualifier === undefined ? name : name;
+it("ST+1: Members with identical names have distinct conversation and ownership labels from their member records", () => {
+  const store = makeAccountStore(AtomRegistry.make());
+  seedMembers(store, "org", {
+    "ada-one": { name: "Ada Lane", email: "ada@shop.example" },
+    "ada-two": { name: "Ada Lane", email: "ada@mill.example" },
+    "ada-three": { name: "Ada Reed", email: "ada@studio.example" },
+    lee: { name: "Lee Green", email: "lee@shop.example" },
+  });
+  const people = zeropsPeople(readsOfState(store.state()), "org");
+  expect(people.get("ada-one")).toMatchObject({
+    name: "Ada Lane (ada@shop.example)",
+    called: "Ada Lane (ada@shop.example)",
+  });
+  expect(people.get("ada-two")?.called).toContain("ada@mill.example");
+  expect(people.get("ada-three")?.called).toBe("Ada Reed");
+  expect(people.get("lee")?.called).toBe("Lee");
+});
 
 // witness: packages/client-runtime/src/data/account.ts | stopStanding ??= holdStandingDemands({ → stopStanding &&= holdStandingDemands({
 it.effect("ST25: An open operation's detail stays read without any screen holding it", () =>

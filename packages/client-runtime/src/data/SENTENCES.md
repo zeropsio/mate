@@ -79,3 +79,4 @@ next: ST85
 - ST81 — A No-access person's Mate whose listing names no grant of theirs has its own row read once, by the account, and one Zerops is verifying gone is not read a second time; breaks: a person with a project grant sees no Read-only or Open, or a demotion reads each Mate twice
 - ST82 — The person's membership counts from its first answer: a demotion that lands while the project roster is first read is told once that read is whole; breaks: HQ is never asked again, so a person demoted while the page loads keeps every Mate in the menu
 - ST84 — A message the person queued while the run works goes to the Mate at once as the conversation's next run, never steered into the working run; breaks: the queued message lives only in the tab that queued it and is lost when that tab reloads or closes
+- ST+1 — Members with identical names have distinct conversation and ownership labels from their member records

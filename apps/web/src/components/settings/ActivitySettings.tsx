@@ -6,10 +6,11 @@
 import {
   initialStream,
   organizationMembers,
+  peopleOfMembers,
   shownProjectsAtom,
+  type ActivityPageRead,
   type MembersRead,
 } from "@t3tools/client-runtime/data";
-import { isTokenMember, mateMemberName } from "@t3tools/client-runtime/zerops/mateAccess";
 import { useAtomValue } from "@effect/atom-react";
 import { Atom } from "effect/reactivity";
 import { useMemo, useState } from "react";
@@ -50,15 +51,9 @@ function useActivityNames(): ActivityNames {
   );
   const projects = useAtomValue(shownProjectsAtom).projects;
   return useMemo(() => {
-    const people = new Map<string, string>();
-    for (const member of members) {
-      if (isTokenMember(member)) continue;
-      const userId = member.user?.id ?? member.userId;
-      const name = mateMemberName(member);
-      if (userId !== undefined && name !== undefined) people.set(userId, name);
-    }
+    const people = peopleOfMembers(members);
     const named = new Map(projects.map((project) => [project.id, project.name]));
-    return { person: (id) => people.get(id), project: (id) => named.get(id) };
+    return { person: (id) => people.get(id)?.name, project: (id) => named.get(id) };
   }, [members, projects]);
 }
 
@@ -66,18 +61,21 @@ const when = (at: string) =>
   new Date(at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 
 /** One page: its entries, and the way to the older ones on the last page shown. */
-function ActivityPage({
+export function ActivityPageView({
   before,
   names,
   last,
   onOlder,
+  read,
+  again,
 }: {
   readonly before: string | null;
   readonly names: ActivityNames;
   readonly last: boolean;
   readonly onOlder: (next: string) => void;
+  readonly read: ActivityPageRead;
+  readonly again: () => void;
 }) {
-  const { read, again } = useActivityPage(before);
   if (read.state === "unread" || read.state === "reading")
     return <Skeleton className="mx-3 h-24" />;
   if (read.state === "withheld")
@@ -143,6 +141,11 @@ function ActivityPage({
       ) : null}
     </>
   );
+}
+
+function ActivityPage(props: Omit<Parameters<typeof ActivityPageView>[0], "read" | "again">) {
+  const page = useActivityPage(props.before);
+  return <ActivityPageView {...props} {...page} />;
 }
 
 export function ActivitySettings() {

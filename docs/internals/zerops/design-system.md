@@ -19,6 +19,7 @@ Shared principles and words for every client surface. Domain meanings live in [t
 - A view opens or changes place when the person asks; background work does not choose it.
 - Resolve a view's destination before painting it.
 - Name a Mate's own state in third person; address the person directly for other facts.
+- Use a member's full name when a first name is shared. Use an initial or email when members share a full name.
 - Give a reset time only from source evidence. Promise automatic continuation only while enabled.
   A passed clock time does not prove work resumed.
 

@@ -6,10 +6,12 @@
  *
  * @module data/projections/zeropsPeople
  */
-import { mateMemberName } from "../../zerops/mateAccess.ts";
+import { isTokenMember, mateMemberName } from "../../zerops/mateAccess.ts";
+import type { ZeropsOrganizationMember } from "../../zerops/api/account.ts";
 import type { ProjectionReads } from "../store.ts";
 
 export interface ZeropsPerson {
+  /** Their full name, qualified from the same member record when two names match. */
   readonly name: string;
   /**
    * What every surface calls them: their first name where no other member of the organization
@@ -25,31 +27,52 @@ export interface ZeropsPerson {
 const text = (value: string | null | undefined) =>
   value !== null && value !== undefined && value.length > 0 ? value : undefined;
 
+function trackName(index: Map<string, Set<string>>, name: string, userId: string): void {
+  const key = name.toLocaleLowerCase();
+  index.set(key, (index.get(key) ?? new Set()).add(userId));
+}
+
 /** Everybody `orgId`'s member list names, by user id; nobody until a read answered it. */
 export function zeropsPeople(
   read: ProjectionReads,
   orgId: string,
 ): ReadonlyMap<string, ZeropsPerson> {
   const members = read.fact("organizationMembers", orgId);
+  if (members.kind !== "known") return new Map();
+  return peopleOfMembers(members.value);
+}
+
+/** Names and pictures from one admitted organization-member list. */
+export function peopleOfMembers(
+  members: ReadonlyArray<ZeropsOrganizationMember>,
+): ReadonlyMap<string, ZeropsPerson> {
   const people = new Map<string, ZeropsPerson>();
-  if (members.kind !== "known") return people;
-  const named = members.value.flatMap((member) => {
+  const named = members.flatMap((member) => {
+    if (isTokenMember(member)) return [];
     const userId = member.userId ?? member.user?.id;
     const name = mateMemberName(member);
     if (userId === undefined || name === undefined) return [];
     const first = text(member.user?.firstName?.trim()) ?? name.split(/\s+/u)[0] ?? name;
     return [{ member, userId, name, first }];
   });
-  const sharing = new Map<string, Set<string>>();
-  for (const { userId, first } of named) {
-    const key = first.toLocaleLowerCase();
-    sharing.set(key, (sharing.get(key) ?? new Set()).add(userId));
+  const firstNames = new Map<string, Set<string>>();
+  const fullNames = new Map<string, Set<string>>();
+  for (const { userId, name, first } of named) {
+    trackName(firstNames, first, userId);
+    trackName(fullNames, name, userId);
   }
   for (const { member, userId, name, first } of named) {
     const avatar = member.user?.avatar;
+    const sharedName = (fullNames.get(name.toLocaleLowerCase())?.size ?? 0) > 1;
+    const email = text(member.user?.email?.trim());
+    const lastInitial = [...(member.user?.lastName?.trim() ?? "")][0];
+    const qualifier = sharedName
+      ? (email ?? (lastInitial === undefined ? undefined : `${lastInitial}.`))
+      : undefined;
+    const label = qualifier === undefined ? name : `${name} (${qualifier})`;
     people.set(userId, {
-      name,
-      called: sharing.get(first.toLocaleLowerCase())?.size === 1 ? first : name,
+      name: label,
+      called: !sharedName && firstNames.get(first.toLocaleLowerCase())?.size === 1 ? first : label,
       clientUserId: member.id,
       avatarUrl: text(avatar?.smallAvatarUrl) ?? text(avatar?.externalAvatarUrl) ?? null,
     });

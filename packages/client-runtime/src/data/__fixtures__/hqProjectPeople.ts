@@ -10,6 +10,7 @@ type SeededPeople = Readonly<
     string,
     {
       readonly name: string;
+      readonly email?: string;
       readonly avatarUrl?: string | null;
       /** Their membership's id; `cu-<user id>` unless a test names it. */
       readonly clientUserId?: string;
@@ -46,6 +47,7 @@ export function seedMembers(store: AccountStore, orgId: string, people: SeededPe
           user: {
             id: userId,
             fullName: person.name,
+            ...(person.email === undefined ? {} : { email: person.email }),
             avatar:
               person.avatarUrl === undefined || person.avatarUrl === null
                 ? null

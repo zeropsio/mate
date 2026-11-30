@@ -21,6 +21,7 @@ export {
   type HqNavigationPeople,
   type HqNavigationRead,
 } from "./projections/hqNavigation.ts";
+export { peopleOfMembers } from "./projections/zeropsPeople.ts";
 export {
   accessAsksOf,
   MENU_LOADING,
