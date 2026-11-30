@@ -18,7 +18,7 @@ import { useProjectSitesOfGroup } from "../projectPartsShown";
 import type { SitesSection, SitesService } from "../SidebarProjectSites.logic";
 import { ownerMark } from "../SidebarMateRow.logic";
 import { useSitesSections, ZeropsDoor, type SitesMate } from "../SidebarProjectSites";
-import { AddressLink, ManageAddresses, PlaceRow, StatusView } from "./Publishing";
+import { AddressLink, ManageAddresses, PlaceRow, StatusView } from "./PlaceRow";
 import type { PreviewsShown, PublishStatus } from "./publishing.logic";
 
 export function BranchPreviews({ groupId }: { readonly groupId: string }) {
