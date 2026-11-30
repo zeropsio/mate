@@ -59,6 +59,7 @@ that repository, or from GitHub.
   - an asynchronous flow: events with typed receipts; a waiter waits on the receipt, never sleeps
     or polls;
   - a fact another part needs: read from its one owner; no copy kept in sync;
+  - shared database capacity: one pool per kind of waiter, chosen by the door that admits the work, with no pool choice at call sites;
   - a list across many owners that no owner's read answers at its scale: one projection, a read-only index of the owners' keys, codes and times, built only from the owners' reads and replaced whole per scope at the owners' recorded version; readers take its text from the owners, and no decision reads it;
   - a message between systems: a typed contract in its owning spec, tested on recordings;
   - a screen: a view of domain answers; no decision inside a component.
