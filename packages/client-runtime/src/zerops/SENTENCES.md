@@ -1,4 +1,4 @@
-next: ZV397
+next: ZV398
 
 - ZV1 — An agent's login is the viewer's only when the person on record as signing it in is the viewer; anybody else's sign-in makes it somebody else's
 - ZV2 — A login with no sign-in on record, or read by a viewer nobody can name, is nobody's to run and never said to be somebody else's
@@ -331,3 +331,4 @@ next: ZV397
 - ZV394 — A Mate's next turn hears which production version was restored by a rollback and the release that restored it
 - ZV395 — A personal credential without a recorded signer counts as signed out and gets the ordinary sign-in offer for the viewer
 - ZV396 — A personal credential without a signer opens the normal provider sign-in, while a recorded credential still requires confirmation to replace
+- ZV397 — A Codex call's tool item arguments are its input, as a Claude call's input is; breaks: a Codex Mate's open past HQ's limit shows no Open limit reached notice
