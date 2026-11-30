@@ -22,7 +22,7 @@ import { InlineButton } from "~/components/ui/button";
 import type { ComparedCommits } from "~/zerops/useReleaseComparisons";
 
 import { GitBrowserLink, gitCommitLink, type GitRepoAt } from "./gitBrowser/GitBrowserLink";
-import { changeTitle } from "./projects/projectHistory.logic";
+import { changeTitle } from "@t3tools/client-runtime/zerops/projectFlow";
 import type { HistoryChange, HistoryNames } from "./ZeropsHistoryView";
 import { ZeropsReadFailure } from "./ZeropsReadFailure";
 import { Loading } from "~/components/ui/loading";

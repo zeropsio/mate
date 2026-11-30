@@ -176,7 +176,7 @@ import { useDeployAnswerFollowing } from "~/zerops/activity/useDeployAnswerFollo
 import { Button, InlineButton } from "~/components/ui/button";
 import { Spinner } from "~/components/ui/spinner";
 import { GitBrowserLink, gitCodeLink } from "../gitBrowser/GitBrowserLink";
-import { changeTitle } from "../projects/projectHistory.logic";
+import { changeTitle } from "@t3tools/client-runtime/zerops/projectFlow";
 import { Text } from "~/components/ui/text";
 
 type ReleaseTarget = Extract<ReviewTarget, { readonly kind: "release" | "rollback" }>;

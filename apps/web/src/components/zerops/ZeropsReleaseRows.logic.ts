@@ -5,7 +5,7 @@
 import { RELEASE_DIDNT_GO_LIVE } from "@t3tools/client-runtime/zerops/flow";
 import type { FlowReleaseRow, Moved } from "@t3tools/client-runtime/zerops";
 
-import { changeTitle } from "./projects/projectHistory.logic";
+import { changeTitle } from "@t3tools/client-runtime/zerops/projectFlow";
 import { releaseRowTone } from "./ZeropsProjectRow.logic";
 
 /**

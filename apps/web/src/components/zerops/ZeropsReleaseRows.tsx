@@ -31,7 +31,7 @@ import {
   reposCarried,
 } from "./ZeropsReleaseRows.logic";
 import { gitReleaseHistory } from "./GitHistory.logic";
-import { changeTitle } from "./projects/projectHistory.logic";
+import { changeTitle } from "@t3tools/client-runtime/zerops/projectFlow";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { Skeleton } from "~/components/ui/skeleton";

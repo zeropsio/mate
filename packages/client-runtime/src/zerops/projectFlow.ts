@@ -678,6 +678,12 @@ export function pullRequestsByMate(
   return { byMate, others };
 }
 
+/** GitHub's `(#n)` a squash adds, every one stacked: "Add a chip (#9) (#11)" → "Add a chip". */
+export function changeTitle(subject: string): string {
+  const title = subject.replace(/(?:\s*\(#\d+\))+\s*$/u, "");
+  return title.length === 0 ? subject : title;
+}
+
 /** What a release would carry, as much of it as a hover has room for. */
 export interface ReleaseContentsSummary {
   /** Present for DB-backed offers: subjects are change titles, total counts commits. */
@@ -729,7 +735,7 @@ export function releaseContentsSummary(
 ): ReleaseContentsSummary {
   const commits = releaseContentsCommits(contents);
   const subjects = commits
-    .map((commit) => commit.subject.trim())
+    .map((commit) => changeTitle(commit.subject.trim()))
     .filter((subject) => subject.length > 0);
   // HQ lists at most a hundred commits of a comparison and counts the rest: those it did not list
   // are more, as much as the ones a hover has no room for.

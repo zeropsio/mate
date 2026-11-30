@@ -27,7 +27,7 @@ import { Button, InlineButton } from "../../ui/button";
 import { Row } from "../../ui/row";
 import { cn } from "~/lib/utils";
 import type { CardChange } from "../projects/projectCard.logic";
-import { changeTitle } from "../projects/projectHistory.logic";
+import { changeTitle } from "@t3tools/client-runtime/zerops/projectFlow";
 import { BeadMark } from "./BeadMark";
 import { ChangeLookRows, LedgerRows, PageRows, type ChangeLook } from "./pageRows";
 import { lineChangeKey, type LineBead } from "./projectLine.logic";

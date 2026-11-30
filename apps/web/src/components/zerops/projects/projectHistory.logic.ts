@@ -6,6 +6,7 @@ import {
   type FlowReleaseRow,
   type ReleaseFailure,
 } from "@t3tools/client-runtime/zerops";
+import { changeTitle } from "@t3tools/client-runtime/zerops/projectFlow";
 
 /** How many releases History shows before *Show all*. */
 const HISTORY_RELEASES = 5;
@@ -65,12 +66,6 @@ export function releaseOfLanding<R extends HistoryReleaseInput>(
   if (landedAt === undefined) return undefined;
   const landed = time(landedAt);
   return releases.findLast((release) => shipsChanges(release) && time(release.taggedAt) >= landed);
-}
-
-/** GitHub's `(#n)` a squash adds, every one stacked: "Add a chip (#9) (#11)" → "Add a chip". */
-export function changeTitle(subject: string): string {
-  const title = subject.replace(/(?:\s*\(#\d+\))+\s*$/u, "");
-  return title.length === 0 ? subject : title;
 }
 
 /** Whether production went back past `release`: a newer roll back to a release older than it. */
