@@ -1275,9 +1275,12 @@ export function ChangeReviewView({
           : copy.body,
         fix: undefined,
       }}
-      // Where all is well the state and the press say it; the why is said only for trouble.
+      // Where all is well the state and the press say it. The why is said for trouble, and for
+      // what ended, where no press is left to say what comes next (a merge's way to production).
       whySaid={
-        moved || (copy.body.length > 0 && (copy.tone === "attention" || copy.tone === "failed"))
+        moved ||
+        (copy.body.length > 0 &&
+          (copy.tone === "attention" || copy.tone === "failed" || copy.tone === "done"))
       }
       headerActions={
         props.onOpenDraft === undefined &&
