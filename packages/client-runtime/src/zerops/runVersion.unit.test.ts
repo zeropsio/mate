@@ -52,6 +52,7 @@ it("ZV253: An active version is visible to both readers and only the owner can s
   expect(runVersionOffer({ ...accepted, owner: false, run: L.running })).toEqual({
     kind: "active",
     running: true,
+    places: L.running.parts,
     addresses: [L.running.parts[0]?.address],
     stop: null,
   });
@@ -63,8 +64,18 @@ it("ZV253: An active version is visible to both readers and only the owner can s
   expect(runVersionOffer({ ...accepted, run: L.starting })).toEqual({
     kind: "active",
     running: false,
+    places: [],
     addresses: [],
     stop: L.starting.id,
+  });
+});
+
+// witness: packages/client-runtime/src/zerops/runVersion.ts | places: run.parts, → places: [],
+it("ZV+4: An active version offer keeps zcp's temporary places with the run ID that Stop receives; breaks: the sheet cannot say where the version runs or which run Stop ends", () => {
+  expect(runVersionOffer({ ...accepted, run: L.running })).toMatchObject({
+    kind: "active",
+    places: L.running.parts,
+    stop: L.running.id,
   });
 });
 

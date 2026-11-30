@@ -11,6 +11,7 @@ import {
   failedDraftTold,
   newerDraftReader,
   readyDraftReader,
+  runVersionLiterals,
   standingLiterals,
   stoppedWorkBuild,
 } from "@t3tools/client-runtime/zerops/standingLiterals";
@@ -414,6 +415,7 @@ export const CHANGE_KIT_STATES: ReadonlyArray<ChangeKitStateEntry> = [
   { id: "B-drop-change", label: "Drop a change", answer: B.mergeableAuthor },
   { id: "B-versions", label: "Versions", answer: B.mergeableReader },
   { id: "B-versions-owner", label: "Versions, Mate's owner", answer: B.mergeableAuthor },
+  { id: "B-version-running", label: "Running version", answer: B.mergeableAuthor },
   { id: "B-conversation", label: "Conversation", answer: B.mergeableReader },
 ];
 
@@ -455,6 +457,13 @@ const KIT_NAMES = new Map([
 ]);
 
 const KIT_LINK = { appId: "g-wren", repo: "web", number: 7 } as const;
+const KIT_VERSION_RUN = {
+  ...runVersionLiterals.running,
+  change: KIT_LINK.number,
+  version: KIT_VERSIONS[0]!.number,
+  commit: HEAD,
+  parts: [{ pool: "web-dev", alias: "web-dev-2", address: "https://colours-run.example.com" }],
+} as const;
 const WEB_PREVIEW_BUILD = {
   id: "preview-3",
   repo: KIT_LINK.repo,
@@ -535,7 +544,8 @@ export function ChangeKitState({ state }: { readonly state: ChangeKitStateEntry 
     openedBase.number === layout.number;
   const answer = showingBase ? { ...B.ready, title: layout.title } : state.answer;
   const discussion = id === "B-conversation" ? kitDiscussion : undefined;
-  const versionsOpen = id === "B-versions" || id === "B-versions-owner";
+  const versionsOpen =
+    id === "B-versions" || id === "B-versions-owner" || id === "B-version-running";
   const mateOwnerId = id === "B-not-your-mate" ? "u-sam" : "u-dana";
   const [runVersion, selectRunVersion] = useState<RunVersionLabel>();
   const viewerId =
@@ -686,6 +696,10 @@ export function ChangeKitState({ state }: { readonly state: ChangeKitStateEntry 
                       accepted: versions.some((version) => version.number === number),
                       builtTree: acceptedVersion.builtTree,
                       supported: true,
+                      run:
+                        id === "B-version-running" && number === KIT_VERSION_RUN.version
+                          ? KIT_VERSION_RUN
+                          : undefined,
                     }),
                   start: selectRunVersion,
                   stop: noop,

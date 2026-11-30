@@ -941,10 +941,12 @@ function VersionRunPresses({
   version,
   offer,
   controls,
+  describes = false,
 }: {
   readonly version: VersionSummary;
   readonly offer: RunVersionOffer;
   readonly controls: ReviewVersionRuns;
+  readonly describes?: boolean | undefined;
 }) {
   if (offer.kind === "start")
     return (
@@ -954,23 +956,50 @@ function VersionRunPresses({
     );
   return (
     <>
-      {offer.addresses.map((address) => (
-        <Button
-          key={address}
-          render={<a href={address} rel="noreferrer" target="_blank" />}
-          size="sm"
-          variant="secondary"
-        >
-          Open
-        </Button>
-      ))}
+      {describes ? (
+        <Text className="order-first basis-full" render={<p />} variant="remark">
+          {versionRunSentence(version.number, offer)}
+        </Text>
+      ) : null}
+      {offer.places.flatMap(({ address, alias }) =>
+        !offer.running || address === ""
+          ? []
+          : [
+              <Button
+                key={address}
+                render={<a href={address} rel="noreferrer" target="_blank" />}
+                size="sm"
+                variant="secondary"
+              >
+                Open running version{offer.addresses.length === 1 ? "" : ` · ${alias}`}
+              </Button>,
+            ],
+      )}
       {offer.stop === null ? null : (
         <Button size="sm" variant="destructive" onClick={controls.stop.bind(null, offer.stop)}>
-          Stop it
+          Stop version run
         </Button>
       )}
     </>
   );
+}
+
+const RUN_PLACES = new Intl.ListFormat("en");
+
+function versionRunSentence(
+  version: number,
+  offer: Extract<RunVersionOffer, { kind: "active" }>,
+): string {
+  const places = offer.places.map(({ alias, pool }) => `${alias} on ${pool}`);
+  const where =
+    places.length === 0
+      ? "a temporary development place"
+      : places.length === 1
+        ? `the temporary place ${places[0]}`
+        : `the temporary places ${RUN_PLACES.format(places)}`;
+  const frees =
+    places.length === 0 ? "its place" : places.length === 1 ? "that place" : "those places";
+  return `Version ${String(version)} ${offer.running ? "runs" : "is starting"} in ${where}, separate from the Preview. Stopping this version run frees ${frees}.`;
 }
 
 /** The task a change came from, a quiet line under its head: its way back to the Board. */
@@ -1338,6 +1367,7 @@ export function ChangeReviewView({
                 version={runVersion}
                 offer={runOffer}
                 controls={props.versionRuns}
+                describes
               />
             )}
           </>

@@ -32,6 +32,7 @@ export type RunVersionOffer =
   | {
       readonly kind: "active";
       readonly running: boolean;
+      readonly places: ReadonlyArray<ZeropsVersionRun["parts"][number]>;
       readonly addresses: ReadonlyArray<string>;
       readonly stop: string | null;
     };
@@ -55,6 +56,7 @@ export function runVersionOffer({
     return {
       kind: "active",
       running: run.state === "running",
+      places: run.parts,
       addresses: run.state === "running" ? run.parts.flatMap(({ address }) => address || []) : [],
       stop: owner ? run.id : null,
     };
