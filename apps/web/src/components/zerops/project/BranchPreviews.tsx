@@ -7,8 +7,6 @@
 import { GitBranchIcon } from "lucide-react";
 import { useState } from "react";
 
-import { cn } from "~/lib/utils";
-
 import { Card } from "~/components/ui/card";
 import { RealName } from "~/components/ui/real-name";
 import { Skeleton } from "~/components/ui/skeleton";
@@ -143,11 +141,10 @@ function MatePreviews({
           reading ? (
             <Skeleton className="h-4 w-56" />
           ) : (
-            <span
-              className={cn("flex min-w-0 flex-col", lines.length > 1 ? "gap-2 py-2" : "gap-1")}
-            >
+            <span className={"flex min-w-0 flex-col"}>
               {lines.map((line) => (
-                <span className="flex min-w-0 items-center gap-2" key={line.key}>
+                // Each line as tall as the row's first, so several grow down from the top.
+                <span className="flex h-8 min-w-0 items-center gap-2" key={line.key}>
                   <span className="shrink-0 text-line font-medium text-foreground">
                     <RealName>{line.label}</RealName>
                   </span>
@@ -201,6 +198,7 @@ function MatePreviews({
           </>
         }
         projectId={undefined}
+        top
       />
     </div>
   );

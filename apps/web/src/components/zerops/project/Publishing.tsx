@@ -406,7 +406,10 @@ export function PlaceRow({
   groupId,
   projectId,
   lead,
+  top = false,
 }: {
+  /** Its parts stand at its top, its address growing down (several lines), not centred. */
+  readonly top?: boolean;
   readonly icon?: ReactNode;
   /** In place of the icon: a Mate's face. */
   readonly lead?: ReactNode;
@@ -422,13 +425,14 @@ export function PlaceRow({
   return (
     <div
       className={cn(
-        "relative flex min-h-14 items-center gap-4 p-3 text-body max-sm:flex-wrap max-sm:gap-y-2",
+        "relative flex min-h-14 gap-4 p-3 text-body max-sm:flex-wrap max-sm:gap-y-2",
+        top ? "items-start" : "items-center",
         opens &&
           "transition-colors duration-150 has-[[data-zerops-place-name]:hover]:bg-item-hover motion-reduce:transition-none",
       )}
       data-zerops-place-row=""
     >
-      <div className="flex w-45 shrink-0 items-center gap-3">
+      <div className={cn("flex w-45 shrink-0 items-center gap-3", top && "h-8")}>
         {lead ?? (
           <span
             aria-hidden="true"
@@ -460,15 +464,17 @@ export function PlaceRow({
           )}
         </span>
       </div>
-      <div className="flex min-w-0 flex-1 items-center gap-4">
+      <div className={cn("flex min-w-0 flex-1 gap-4", top ? "items-start" : "items-center")}>
         {status === undefined ? null : (
-          <span className="flex w-50 shrink-0 items-center">
+          <span className={cn("flex w-50 shrink-0 items-center", top && "h-8")}>
             <StatusView status={status} />
           </span>
         )}
         <span className="min-w-0 flex-1">{address}</span>
         {actions === undefined || actions === null ? null : (
-          <span className="relative z-10 flex shrink-0 items-center gap-1">{actions}</span>
+          <span className={cn("relative z-10 flex shrink-0 items-center gap-1", top && "h-8")}>
+            {actions}
+          </span>
         )}
       </div>
       {opens ? (
