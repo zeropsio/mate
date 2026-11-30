@@ -6,7 +6,7 @@
  * last; its other chats are in its conversation strip. A Mate this page holds no socket to, or whose main chat its conversations here lack — this
  * page keeps them current only while the Mate is open, so one started in another browser is not
  * among them — opens the main chat HQ names for it (`useHqMainChats`): the route connects it (A9).
- * A Mate with no conversation, here or by HQ's word, starts one in its environment's project. What its row
+ * A Mate with no conversation, here or by HQ's word, opens its own page to prepare its first draft. What its row
  * shows is the listing's; what opens it is its machine (`mateLink`), so a row that stands for its
  * whole project while the project's services are read still opens its Mate.
  *
@@ -28,7 +28,7 @@
  * A Mate still in its first minutes (`mateComing`) opens its own view, where it comes up and hands
  * over to its conversation once it is up (the owner, 2026-09-29).
  */
-import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { resolvePrimaryConversation } from "@t3tools/client-runtime/zerops";
 import type { ZeropsCandidate } from "@t3tools/client-runtime/zerops/candidates";
 import { heldCandidates } from "@t3tools/client-runtime/zerops/projections";
@@ -37,9 +37,8 @@ import { useAtomValue } from "@effect/atom-react";
 import { useRouter } from "@tanstack/react-router";
 import { useCallback } from "react";
 
-import { useNewThreadHandler } from "../hooks/useHandleNewThread";
 import { useEnvironmentLinks } from "../routes/-environmentTargets";
-import { readThreadShells, useProjects, useThreadShells } from "../state/entities";
+import { useThreadShells } from "../state/entities";
 import { buildThreadRouteParams } from "../threadRoutes";
 import {
   mateArrival,
@@ -60,14 +59,12 @@ import { useZeropsDetailCandidates } from "./useZeropsCandidates";
 export type OpenMate = (
   mate: ZeropsCandidate | { readonly projectId: string },
   then?: (conversation: ScopedThreadRef) => void,
-) => MateOpening<unknown>["kind"];
+) => MateOpening["kind"];
 
 export function useOpenMate(): OpenMate {
   const router = useRouter();
   const { linkTarget, mateLink } = useEnvironmentLinks();
   const threads = useThreadShells();
-  const projects = useProjects();
-  const handleNewThread = useNewThreadHandler();
   const creations = useCreations();
   const { listing } = useZeropsDetailCandidates();
   const mainChatOf = useHqMainChats();
@@ -117,7 +114,6 @@ export function useOpenMate(): OpenMate {
         // This page keeps a Mate's conversations current only while it is open: one started
         // elsewhere since is HQ's to name (what its row shows), never a reason for a new chat.
         told: mainChatOf(projectId),
-        project: projects.find((entry) => entry.environmentId === environmentId),
       });
       switch (opening.kind) {
         case "going":
@@ -138,37 +134,9 @@ export function useOpenMate(): OpenMate {
             params: buildThreadRouteParams(opening.conversation),
           });
           break;
-        case "new-conversation": {
-          const { project } = opening;
-          void handleNewThread(scopeProjectRef(project.environmentId, project.id)).then(
-            (opened) => {
-              // No new chat where a conversation appeared meanwhile: that one opened instead.
-              const threadId =
-                opened?.threadId ??
-                resolvePrimaryConversation(
-                  readThreadShells().filter(
-                    (thread) => thread.environmentId === project.environmentId,
-                  ),
-                ).primary?.id;
-              if (threadId !== undefined) then?.(scopeThreadRef(project.environmentId, threadId));
-            },
-          );
-          break;
-        }
       }
       return opening.kind;
     },
-    [
-      creations,
-      handleNewThread,
-      linkTarget,
-      listing,
-      mainChatOf,
-      mateLink,
-      placements,
-      projects,
-      router,
-      threads,
-    ],
+    [creations, linkTarget, listing, mainChatOf, mateLink, placements, router, threads],
   );
 }

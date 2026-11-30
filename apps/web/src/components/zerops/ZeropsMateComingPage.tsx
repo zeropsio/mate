@@ -8,10 +8,7 @@ import {
   recoveryNotice,
   type MateDeletion,
 } from "@t3tools/client-runtime/data";
-import {
-  ConversationOpeningStage,
-  ConversationOpeningWaits,
-} from "../chat/ConversationOpeningStage";
+import { ConversationOpeningWaits } from "../chat/ConversationOpeningStage";
 import { useAtomValue } from "@effect/atom-react";
 import { Atom } from "effect/reactivity";
 import {
@@ -67,7 +64,6 @@ import { mayRemoveMate, NO_CONTAINER_LINE } from "./ZeropsProjectRow.logic";
 import {
   comingDeletionStage,
   comingHandOverDestination,
-  comingOpenStands,
   type ComingDeletionStage,
 } from "./ZeropsMateComingPage.logic";
 import { HQ_UNFOLLOWED, useAccountOperationsOptional } from "~/zerops/accountOperations";
@@ -75,7 +71,7 @@ import { captureAccountLifetime } from "~/zerops/accountLifetime";
 import { useOwnChief } from "~/zerops/ownChief";
 import { ChiefOverviewButton } from "./chief/ChiefOverviewButton";
 import { MateFaceAsMark } from "./primitives";
-import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
   assignCandidateMateTints,
   nameUnderApp,
@@ -99,10 +95,25 @@ import { zeropsProjectUrl } from "@t3tools/client-runtime/zerops/gui";
 import { stageSpeaks } from "~/zerops/mateOpeningStage";
 import { ConversationFooterStandIn } from "./ConversationFooterStandIn";
 import { Link, useNavigate, useRouter } from "@tanstack/react-router";
-import { useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from "react";
+import {
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useReducer,
+  useRef,
+  useState,
+  type ReactElement,
+  type ReactNode,
+} from "react";
 
 import { useEnvironmentLinks } from "~/routes/-environmentTargets";
-import { useThreadDetail, useThreadShells, useThreadStatus } from "~/state/entities";
+import {
+  readThreadShells,
+  useProjects,
+  useThreadDetail,
+  useThreadShells,
+  useThreadStatus,
+} from "~/state/entities";
 import { useAccountEnvironments, useConnectMate } from "~/zerops/accountEnvironments";
 import {
   firstBuildState,
@@ -110,6 +121,7 @@ import {
   listingLacksCreation,
   mateConnectKey,
   mateConversationEnvironment,
+  mateFeedReadsAtom,
   type MateComing,
 } from "@t3tools/client-runtime/data";
 import { mateOpeningPhrase } from "~/zerops/mateComing";
@@ -134,7 +146,7 @@ import {
 } from "~/zerops/mateArrival";
 import { useMateConversationOffers } from "~/zerops/useMateReadOnly";
 import { zeropsMateOwnerOf } from "~/zerops/useZeropsMateOwners";
-import { MATE_STAND_UP_RETRY_LABEL, mateStandUpPhase } from "~/zerops/mateStandUp";
+import { MATE_STAND_UP_RETRY_LABEL } from "~/zerops/mateStandUp";
 import { useCreations } from "~/zerops/creations";
 import { useMateHandOver } from "~/zerops/newMate";
 import {
@@ -155,7 +167,14 @@ import {
   useToldActivity,
   useLastKnownMateWords,
 } from "~/zerops/useMenuMateReadings";
-import { useOpenMate } from "~/zerops/useOpenMate";
+import { useNewThreadHandler } from "~/hooks/useHandleNewThread";
+import {
+  advanceMatePageOpening,
+  initialMatePageOpening,
+  type MatePageOpening,
+} from "~/zerops/matePageOpening";
+import { useMateSignIn } from "~/zerops/useMateSignIn";
+import { MatePageConversationStage } from "./MatePageConversationStage";
 import { useUsualAgent } from "~/zerops/useUsualAgent";
 import { useZeropsBirthProgress } from "~/zerops/useZeropsBirthProgress";
 import {
@@ -200,8 +219,8 @@ import { MateDeletionWaitingWords } from "./SidebarMateDeletingLine";
 import { Loading } from "~/components/ui/loading";
 import { Failure, FailureDetails, FailureWords } from "~/components/ui/failure";
 
-/** How long a Mate that is up waits here for the directory to name it before its conversation opens anyway. */
-export const HAND_OVER_NAME_WAIT_MS = 15_000;
+/** Patience for the linked page to read or prepare its conversation. */
+const MATE_CONVERSATION_WAIT_MS = 15_000;
 
 /** The coming page does not read a server version for its actions. */
 const NO_VERSIONS: ReadonlyMap<string, string> = new Map();
@@ -441,7 +460,12 @@ function ExistingMateComingPage({
   if (birthStartedAt !== undefined && birthStartedAt !== setupClock) setSetupClock(birthStartedAt);
   const navigate = useNavigate();
   const router = useRouter();
-  const openMate = useOpenMate();
+  const prepareDraft = useNewThreadHandler();
+  const pendingDraft = useRef<{
+    readonly stage: MatePageOpening;
+    readonly result: ReturnType<typeof prepareDraft>;
+  } | null>(null);
+  const mateFeeds = useAtomValue(mateFeedReadsAtom);
   const { activeOrganization, user } = useZeropsSession();
   const viewer = user?.id;
   // Which agent this project's other Mates use, read while it comes up: its sign-in is ready in it.
@@ -538,7 +562,6 @@ function ExistingMateComingPage({
     query: failureQuery,
     live: false,
   });
-  const [cameUp, setCameUp] = useState(false);
   // The person's own Chief, by HQ's word or before HQ names it.
   const ownChief = useOwnChief();
 
@@ -647,7 +670,21 @@ function ExistingMateComingPage({
     useMateConversationOffers(environmentId, projectPerson?.entry),
     viewer === undefined ? undefined : zeropsMateOwnerOf(projectPerson?.owner, viewer),
   );
-  const empty = useMateEmptyState({ environmentId, mate, threadRef, projectId, offer });
+  const [opening, changeOpening] = useReducer(advanceMatePageOpening, initialMatePageOpening);
+  const openingThread =
+    opening.kind === "needs-sign-in" ? (opening.conversation?.thread ?? threadRef) : threadRef;
+  const signIn = useMateSignIn(projectId);
+  const empty = useMateEmptyState({
+    environmentId,
+    mate,
+    threadRef: openingThread,
+    projectId,
+    offer,
+  });
+  const detail = useThreadDetail(threadRef);
+  const projects = useProjects();
+  const conversationProject = projects.find((project) => project.environmentId === environmentId);
+  const fromBirth = setupClock !== undefined || made !== undefined;
   // The Mate on screen: its socket goes first, though this path names no environment.
   usePreferredConnection(showingDeletion ? null : environmentId);
   const shellStatus = useAtomValue(
@@ -655,13 +692,7 @@ function ExistingMateComingPage({
       ? EMPTY_SHELL_STATUS
       : Atom.map(environmentShell.stateValueAtom(environmentId), (state) => state.status),
   );
-  const {
-    coming,
-    page,
-    arrival,
-    handover: arrivalDecision,
-    projectUnavailable,
-  } = mateArrival({
+  const { coming, page, arrival, projectUnavailable } = mateArrival({
     press:
       hqRun === undefined
         ? undefined
@@ -684,115 +715,17 @@ function ExistingMateComingPage({
     listedOnly,
     recovery,
     admissionRefusal,
-    cameUp,
-    conversation: {
-      shell: shellStatus,
-      hasConversation: threadRef !== null,
-      detail: status,
-      detailHeld: useThreadDetail(threadRef) !== null,
-      signInKnown: empty.signInKnown,
-    },
+    cameUp: fromBirth,
   });
-  if (page?.kind === "coming" && !cameUp) setCameUp(true);
-  const up = !showingDeletion && arrivalDecision === "conversation";
-  // Its environment's conversations read, none of its own to hand over to: opening it starts one.
-  const noConversation = !showingDeletion && arrivalDecision === "create-conversation";
-
-  // Preload the destination immediately. The shared opening stage keeps its face across the route;
-  // only the destination's placement readiness starts the wake and hand-off.
-  const [handing, setHanding] = useState(false);
-  if (up && !handing) setHanding(true);
-  // Its conversation draws it — its empty state, its sign-in, its header and its stage's face —
-  // only once the account's directory names it there (`zeropsMates`): until then what stands here
-  // keeps standing — a stranger's empty conversation (run 2, 2026-10-16), or a blank one on a
-  // cold load, otherwise — for a short wait at most.
   const directory = useZeropsMateDirectory();
   const namedThere =
     environmentId !== null && zeropsMateAt(directory, environmentId).kind === "mate";
-  const [nameWaitOver, setNameWaitOver] = useState(false);
-  useEffect(() => {
-    if (!(handing || noConversation) || namedThere) return;
-    const timer = setTimeout(() => setNameWaitOver(true), HAND_OVER_NAME_WAIT_MS);
-    return () => clearTimeout(timer);
-  }, [handing, namedThere, noConversation]);
-  const lands = namedThere || nameWaitOver;
   const handingOver = useMateHandOver((state) => state.handingOver);
   const liveActivity = useZeropsThreadActivity(threadRef);
-  // The draft of the conversation it opens on, which the held room lays out at its height.
   const draft = useComposerDraftStore((state) =>
     threadRef === null ? "" : (state.getComposerDraft(threadRef)?.prompt ?? ""),
   );
-  // Until its conversation is read here: HQ's last word of it, as its menu row reads it.
   const toldActivity = useToldActivity(projectId);
-  useEffect(() => {
-    if (showingDeletion || !handing || !lands || environmentId === null || threadRef === null)
-      return;
-    // Kept read from above every view while the route changes under it.
-    const handOverId = cameUp ? handingOver(threadRef) : undefined;
-    let current = true;
-    let navigating = false;
-    const handOver = async () => {
-      const destination = comingHandOverDestination(threadRef, task);
-      // Keep this stage on screen until the destination can render it; a route's loading
-      // fallback would otherwise hide it before the conversation's stage takes its place.
-      await Promise.all([router.preloadRoute(destination), chatViewReady()]);
-      if (!current) return;
-      takeMateConversation(projectId)?.(threadRef);
-      navigating = true;
-      await navigate({
-        ...destination,
-        ...(handOverId === undefined ? {} : { state: { mateHandOver: handOverId } }),
-      });
-      if (handOverId !== undefined && router.state.location.state.mateHandOver !== handOverId)
-        useMateHandOver.getState().cancel(handOverId);
-    };
-    void handOver().catch(() => {
-      if (handOverId !== undefined) useMateHandOver.getState().cancel(handOverId);
-    });
-    return () => {
-      current = false;
-      if (!navigating && handOverId !== undefined) useMateHandOver.getState().cancel(handOverId);
-    };
-  }, [
-    cameUp,
-    environmentId,
-    handing,
-    handingOver,
-    lands,
-    navigate,
-    projectId,
-    router,
-    showingDeletion,
-    task,
-    threadRef,
-  ]);
-
-  // None of its own to hand over to (a new Mate before its first message, an older server): opening
-  // it starts one, as its row would — once, telling what its door asked, and like a hand-over only
-  // once the directory names it there, which the new conversation draws it by (a blank stage
-  // otherwise, measured 0.3 s on a cold load).
-  const opened = useRef(false);
-  useEffect(() => {
-    opened.current = comingOpenStands({ asked: opened.current, noConversation });
-    if (!noConversation || !lands || candidate === undefined || opened.current) return;
-    let current = true;
-    void chatViewReady().then(() => {
-      if (!current || opened.current) return;
-      opened.current = comingOpenStands({
-        asked: false,
-        noConversation: true,
-        answer: openMate(candidate, takeMateConversation(projectId)),
-      });
-    });
-    return () => {
-      current = false;
-    };
-  }, [candidate, lands, noConversation, openMate, projectId]);
-  // Up: its conversation's code is fetched while this stage stands.
-  const upNow = page?.kind === "up";
-  useEffect(() => {
-    if (upNow) void chatViewReady();
-  }, [upNow]);
 
   // Its link, made as the projects screen's Connect would, where the person's session allows: a
   // Mate on its way, by its target; a new one, once its container answers and no socket to it is
@@ -1023,13 +956,6 @@ function ExistingMateComingPage({
   const shown: MateComing | undefined = linkWord.refused ?? arrival;
   // The hand-over: the words turn into the conversation's own, and the header with them — its way
   // into Zerops and its actions arrive here, in place, so the route changes under an unchanged frame.
-  const handingArrival = handing && cameUp;
-  const phaseAhead = mateStandUpPhase({
-    marker: mate.standUp,
-    viewer: user?.id,
-    awaited: true,
-    signIn: "unknown",
-  });
   // Any other Mate: its name over what its link waits for, or why it cannot be opened — nameless
   // where nothing names it, never a placeholder over its face; only its link's words say "This
   // Mate" then.
@@ -1071,7 +997,6 @@ function ExistingMateComingPage({
           ? null
           : {
               kind: shown.kind,
-              over: handing,
               pressed: made !== undefined,
               sentence: arrivalWords.secondary,
               below: (
@@ -1184,7 +1109,7 @@ function ExistingMateComingPage({
   // Opening it, its link silent or saying just that: the opening stage stands until its
   // conversation takes its place — through its sign-in or stand-up being read, which that
   // conversation paints, never a view of the same words or nothing in between.
-  const opening =
+  const linkOnlyOpening =
     shown === undefined &&
     view?.kind === "reaching" &&
     empty.standUpFailure === undefined &&
@@ -1206,7 +1131,10 @@ function ExistingMateComingPage({
   // will draw it: a switch here from a conversation keeps it on screen. A new Mate holds it back
   // for its stand-up; one that cannot be opened has nothing to write to.
   const standsInComposer =
-    shown === undefined && page?.kind !== "unreachable" && page?.kind !== "no-container";
+    (opening.kind === "loading" || opening.kind === "link" || opening.kind === "ready") &&
+    shown === undefined &&
+    page?.kind !== "unreachable" &&
+    page?.kind !== "no-container";
   // What the Mate is on, as its menu row says it: its conversation's own once its conversations
   // are read, else HQ's last word of it.
   const standInSubject = liveActivity?.subject ?? toldActivity?.subject ?? null;
@@ -1277,6 +1205,128 @@ function ExistingMateComingPage({
         }}
       />
     ) : null;
+  const showsDetailFailure =
+    chiefRegistration === null &&
+    keyRefusedView === null &&
+    detailFailure !== null &&
+    !projectUnavailable &&
+    !chiefRefused;
+  const route =
+    showingDeletion || showsDetailFailure || chiefRegistration !== null || keyRefusedView !== null
+      ? "blocked"
+      : environmentId !== null && link.reachability?.kind === "ready" && page?.kind === "up"
+        ? "linked"
+        : page === undefined
+          ? "loading"
+          : "link";
+  const observed = {
+    kind: "read",
+    evidence: {
+      route,
+      project:
+        conversationProject === undefined
+          ? null
+          : scopeProjectRef(conversationProject.environmentId, conversationProject.id),
+      shellLive: shellStatus === "live",
+      thread: threadRef,
+      detailReady: status === "live" || (!fromBirth && detail !== null),
+      emptyConversation: detail !== null && detail.messages.length === 0,
+      named: namedThere,
+      authSettled: empty.signInKnown,
+      write: offer.write,
+      signIn,
+    },
+  } as const;
+  if (advanceMatePageOpening(opening, observed) !== opening) changeOpening(observed);
+
+  const runOpening = useEffectEvent(async (stage: MatePageOpening, current: () => boolean) => {
+    if (stage.kind === "starting-first-conversation") {
+      if (pendingDraft.current?.stage !== stage) {
+        pendingDraft.current = {
+          stage,
+          result: prepareDraft(stage.project, { destination: "prepare" }),
+        };
+      }
+      const result = await pendingDraft.current.result;
+      if (!current()) return;
+      if (result === null) {
+        // A conversation may have arrived while the draft was being prepared.
+        const primary = resolvePrimaryConversation(
+          readThreadShells().filter(
+            (thread) => thread.environmentId === stage.project.environmentId,
+          ),
+        ).primary;
+        if (primary === undefined) throw new Error("The first conversation could not be prepared.");
+      }
+      changeOpening({
+        kind: "prepared",
+        from: stage,
+        draft:
+          result === null
+            ? null
+            : {
+                kind: "draft",
+                id: result.draftId,
+                thread: scopeThreadRef(stage.project.environmentId, result.threadId),
+              },
+      });
+      return;
+    }
+    if (stage.kind !== "ready") return;
+    const conversation = stage.conversation;
+    const sourcePath = router.state.location.pathname;
+    const destination =
+      conversation.kind === "existing"
+        ? comingHandOverDestination(conversation.thread, task)
+        : { to: "/draft/$draftId" as const, params: { draftId: conversation.id }, replace: true };
+    await Promise.all([router.preloadRoute(destination), chatViewReady()]);
+    if (!current() || router.state.location.pathname !== sourcePath) return;
+    const handOverId =
+      fromBirth && conversation.kind === "existing" ? handingOver(conversation.thread) : undefined;
+    try {
+      takeMateConversation(projectId)?.(conversation.thread);
+      await navigate({
+        ...destination,
+        ...(handOverId === undefined ? {} : { state: { mateHandOver: handOverId } }),
+      });
+    } finally {
+      if (handOverId !== undefined && router.state.location.state.mateHandOver !== handOverId)
+        useMateHandOver.getState().cancel(handOverId);
+    }
+  });
+  useEffect(() => {
+    if (opening.kind !== "starting-first-conversation" && opening.kind !== "ready") return;
+    let current = true;
+    void runOpening(opening, () => current).catch((error: unknown) => {
+      if (current)
+        changeOpening({
+          kind: "failed",
+          from: opening,
+          words: error instanceof Error ? error.message : "The conversation could not be opened.",
+        });
+    });
+    return () => {
+      current = false;
+    };
+  }, [opening]);
+  useEffect(() => {
+    if (
+      opening.kind !== "starting-first-conversation" &&
+      !(opening.kind === "loading" && route === "linked")
+    )
+      return;
+    const timer = setTimeout(
+      () =>
+        changeOpening({
+          kind: "failed",
+          from: opening,
+          words: "The Mate did not finish opening its conversation.",
+        }),
+      MATE_CONVERSATION_WAIT_MS,
+    );
+    return () => clearTimeout(timer);
+  }, [opening, route]);
+
   if (candidate !== undefined && deletion !== undefined && showingDeletion)
     return (
       <MateDeletionStage
@@ -1289,14 +1339,9 @@ function ExistingMateComingPage({
         removeDisabled={retryingSetup}
       />
     );
-  if (
-    chiefRegistration === null &&
-    keyRefusedView === null &&
-    detailFailure !== null &&
-    !projectUnavailable &&
-    !chiefRefused
-  )
+  if (showsDetailFailure) {
     return <MateDetailFailure mate={mate} message={detailFailure.message} again={readAgain} />;
+  }
   return (
     // The person's Chief wears the product's mark here as in its conversation (`chief.ts`).
     <MateFaceAsMark.Provider value={isChief}>
@@ -1308,7 +1353,7 @@ function ExistingMateComingPage({
         }
         header={
           <MateComingHeader
-            arriving={shown !== undefined && !handingArrival}
+            arriving={shown !== undefined && opening.kind === "link"}
             mate={{
               ...mate,
               name: chiefRegistration === null ? mate.name : (project?.name ?? mate.name),
@@ -1316,39 +1361,30 @@ function ExistingMateComingPage({
               connected: stageAwake,
               chief: isChief,
             }}
-            standsIn={standsInComposer || handingArrival ? { subject: standInSubject } : null}
+            standsIn={standsInComposer ? { subject: standInSubject } : null}
           />
         }
       >
-        {chiefRegistration ??
-          keyRefusedView ??
-          (opening ? (
-            <ConversationOpeningStage
-              ready={false}
-              name={named.name}
-              mate={shownMate}
-              activity={liveActivity ?? toldActivity}
-              refusal={linkVoice.surface === "none" ? undefined : linkVoice.refusal}
-              timestampFormat={timestampFormat}
-            />
-          ) : view === null ? null : (
-            <ConversationOpeningStage ready={false} name={named.name} mate={shownMate}>
-              <MateEmptyStateView
-                coming={view}
-                // Handed over to from the creation's view, whose headline held the focus.
-                focusOnArrival={made !== undefined}
-                mate={shownMate === null ? null : { ...shownMate, connected: stageAwake }}
-                phase={handingArrival ? empty.phase : phaseAhead}
-                standUpFailure={empty.standUpFailure}
-                signIn={handingArrival ? empty.signIn : null}
-                offer={offer}
-                runtimes={empty.runtimes}
-                signInRequired={empty.signInRequired}
-                agentReady={empty.agentReady}
-                unknown={handingArrival ? empty.unknown : null}
-              />
-            </ConversationOpeningStage>
-          ))}
+        {chiefRegistration ?? keyRefusedView ?? (
+          <MatePageConversationStage
+            opening={opening}
+            name={named.name}
+            mate={shownMate === null ? null : { ...shownMate, connected: stageAwake }}
+            activity={liveActivity ?? toldActivity}
+            timestampFormat={timestampFormat}
+            refusal={linkVoice.surface === "none" ? undefined : linkVoice.refusal}
+            empty={empty}
+            offer={offer}
+            focusOnArrival={made !== undefined}
+            onRetry={() => {
+              readAgain();
+              if (environmentId !== null)
+                mateFeeds?.retry({ family: "mateAgentAuth", environmentId, input: {} });
+              changeOpening({ kind: "retry" });
+            }}
+            linkView={linkOnlyOpening ? null : view}
+          />
+        )}
       </MateComingFrame>
       {mateActions.dialogs}
     </MateFaceAsMark.Provider>

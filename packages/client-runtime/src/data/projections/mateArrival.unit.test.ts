@@ -8,15 +8,6 @@ import {
 import type { ZeropsProject } from "../../zerops/api/project.ts";
 import { deriveZeropsCandidates } from "../../zerops/candidates.ts";
 import { mateArrival, mateNoticeDecision } from "./mateArrival.ts";
-const ready = {
-  connected: true,
-  shell: "live",
-  hasConversation: true,
-  detail: "live",
-  detailHeld: true,
-  signInKnown: true,
-  cameUp: true,
-} as const;
 const environmentId = EnvironmentId.make("env");
 const candidate = { group: "ready", service: { status: "ACTIVE" } } as const;
 function link(patch: Partial<MateLink> = {}): MateLink {
@@ -40,12 +31,10 @@ it("PJ60: A project its owner says is deleted or denied stops a retained environ
       cameUp: true,
       link: link(),
       recovery: { standing: { kind }, status: undefined, process: undefined },
-      conversation: ready,
     });
     expect(result).toMatchObject({
       coming: undefined,
       arrival: undefined,
-      handover: "wait",
       page: {
         kind: "unreachable",
         reachability: {
@@ -84,31 +73,6 @@ it("PJ66: A browser socket loss keeps a ready container out of renewed creation 
   expect(
     mateNoticeDecision({ reachability, mateName: "Vera", conversationShown: true, nowMs: 101 }),
   ).toMatchObject({ phase: "reachability", actions: ["open-in-zerops"], recoveringRestart: false });
-});
-
-// witness: packages/client-runtime/src/data/projections/mateArrival.ts | return input.signInKnown && ( → return (
-it("PJ85: A Mate's arrival hands over to its conversation only once it is connected, the conversation is read and its sign-in is known; breaks: the person lands on a conversation that then flips to a sign-in prompt.", () => {
-  const input = { press: undefined, candidate, link: link(), cameUp: true, conversation: ready };
-  expect(
-    mateArrival({ ...input, link: link({ reachability: { kind: "reconnecting" } }) }).handover,
-  ).toBe("wait");
-  expect(
-    mateArrival({ ...input, conversation: { ...ready, detail: "synchronizing" } }).handover,
-  ).toBe("wait");
-  expect(mateArrival({ ...input, conversation: { ...ready, signInKnown: false } }).handover).toBe(
-    "wait",
-  );
-  expect(mateArrival(input).handover).toBe("conversation");
-});
-
-// witness: packages/client-runtime/src/data/projections/mateArrival.ts | input.shell === "live" ? "create-conversation" : "wait" → "create-conversation"
-it("PJ86: A connected Mate with no conversation gets one made only while its shell is live; breaks: a second main conversation is made from a list that was not read yet.", () => {
-  const input = { press: undefined, candidate, link: link(), cameUp: true };
-  const conversation = { ...ready, hasConversation: false };
-  expect(
-    mateArrival({ ...input, conversation: { ...conversation, shell: "synchronizing" } }).handover,
-  ).toBe("wait");
-  expect(mateArrival({ ...input, conversation }).handover).toBe("create-conversation");
 });
 
 // witness: packages/client-runtime/src/data/projections/mateArrival.ts | const failing = context.failuresSinceConnect > ARRIVAL_FAILURES_HELD; → const failing = false;

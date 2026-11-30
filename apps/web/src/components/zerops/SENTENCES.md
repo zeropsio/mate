@@ -76,7 +76,6 @@ next: MN261
 - MN68 — A birth HQ holds for its maker's Continue says it waits for its maker, not for you, to whoever HQ does not offer that Continue, and still waits for you to the maker it offers it to; breaks: an Owner or member is told a Mate waits for them when nothing they can press moves it
 - MN69 — New project offers a Mate name only once every name is read and the refusal would take it; breaks: the form proposes a taken name, refuses it, and Create sends nothing
 - MN70 — New Mate keeps a free proposal while its recipe is read and replaces one read as taken; breaks: the name changes under the person, or Add waits on a name it will refuse
-- MN71 — A new Mate's page that asked to open its conversation before its project was read asks again once it is, and again after its socket came back; breaks: the page stays on Starting forever with the Mate up
 - MN73 — A Put it live waiting on a lost answer can be ended by whoever HQ offers its End, and by nobody else; breaks: the application stays held with no way out
 - MN74 — A Mate's row menu keeps the Continue and End HQ offers on its waiting restart or move; breaks: an Owner sees no way to end a restart that holds the Mate
 - MN75 — A new Mate HQ says is coming offers no Try now unless its container failed at Zerops, and turns failed with HQ's reason for each refusal code HQ put on its birth, a code this build does not know in its details, its way out its birth's Delete; breaks: Try now on a Mate with no server does nothing, a refused Mate waits as coming forever or offers a Delete HQ does not, or a failed container loses its stop and start
@@ -250,3 +249,11 @@ next: MN261
 - MN+17 — A sidebar mark for one readable Draft opens its review sheet while the Mate works
 - MN+18 — A later working turn leaves a Draft's result card in place until it can draw a replacement
 - MN+19 — Sites shows a running address matched to an open Draft while the platform routes are still being read
+- MN+3 — A linked Mate waits for a complete shell and its project before preparing a first conversation
+- MN+4 — A lost link or a blocked Mate takes the page during first conversation preparation
+- MN+5 — A linked Mate that needs sign-in offers it with the prepared draft before handing the viewer over
+- MN+6 — A watcher of a Mate without a conversation waits for an operator and prepares no draft
+- MN+7 — An existing conversation takes over only once its detail and the Mate's sign-in have been read
+- MN+8 — A first conversation that arrives from the Mate takes precedence over the local draft
+- MN+9 — A draft receipt from before a disconnect cannot finish the new opening attempt
+- MN+10 — A failed first opening stays visible until retry and then prepares a new attempt

@@ -1,7 +1,5 @@
 import { failedSetupProcess } from "./setupFailure.ts";
 import type { EnvironmentId, MateHqKey } from "@t3tools/contracts";
-import type { EnvironmentShellStatus } from "../../state/shell.ts";
-import type { EnvironmentThreadStatus } from "../../state/threads.ts";
 import {
   FIRST_BUILD_GRACE_MS,
   type ZeropsCandidateGroup,
@@ -19,23 +17,6 @@ import type { MateRecovery } from "./mateRecovery.ts";
 import { startsAgain } from "../../zerops/mateState.ts";
 import type { ActivityProcess } from "../../zerops/activity/dto.ts";
 import type { ReachabilityAction } from "../../zerops/environments/index.ts";
-
-/** Existing snapshot/replay and auth coverage are inputs until their families migrate. */
-function conversationArrival(input: {
-  readonly connected: boolean;
-  readonly shell: EnvironmentShellStatus;
-  readonly hasConversation: boolean;
-  readonly detail: EnvironmentThreadStatus;
-  readonly detailHeld: boolean;
-  readonly signInKnown: boolean;
-  readonly cameUp: boolean;
-}): "wait" | "conversation" | "create-conversation" {
-  if (!input.connected) return "wait";
-  if (!input.hasConversation) return input.shell === "live" ? "create-conversation" : "wait";
-  return input.signInKnown && (input.detail === "live" || (!input.cameUp && input.detailHeld))
-    ? "conversation"
-    : "wait";
-}
 
 /**
  * The two lines under a Mate that is on its way. Expectations, not status
@@ -722,7 +703,6 @@ export function mateArrival(
     readonly admissionRefusal?: Extract<Reachability, { readonly kind: "refused-role" }> | null;
     readonly recovery?: MateRecovery;
     readonly cameUp?: boolean;
-    readonly conversation?: Omit<Parameters<typeof conversationArrival>[0], "connected" | "cameUp">;
   },
 ) {
   const coming = mateComing({
@@ -765,23 +745,10 @@ export function mateArrival(
       input.nowMs !== undefined &&
       input.nowMs - input.madeAt < ADDRESS_CATCH_UP_MS,
   });
-  const handover =
-    input.conversation === undefined
-      ? "wait"
-      : conversationArrival({
-          ...input.conversation,
-          connected:
-            !unavailable &&
-            input.listedOnly !== true &&
-            mateConversationEnvironment(input.link, input.candidate) !== null &&
-            reachability?.kind === "ready",
-          cameUp: input.cameUp === true,
-        });
   return {
     coming: unavailable || input.listedOnly === true ? undefined : coming,
     page,
     arrival,
-    handover,
     projectUnavailable: unavailable,
   };
 }

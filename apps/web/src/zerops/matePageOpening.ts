@@ -1,0 +1,126 @@
+import type { ScopedProjectRef, ScopedThreadRef } from "@t3tools/contracts";
+import type { DraftId } from "~/composerDraftStore";
+import {
+  mateSignInNeeded,
+  type MateSignInStanding,
+} from "@t3tools/client-runtime/zerops/mateSignIn";
+
+type DraftConversation = {
+  readonly kind: "draft";
+  readonly id: DraftId;
+  readonly thread: ScopedThreadRef;
+};
+type ExistingConversation = { readonly kind: "existing"; readonly thread: ScopedThreadRef };
+type Conversation = DraftConversation | ExistingConversation;
+
+type OpeningStage =
+  | { readonly kind: "loading" | "link" | "blocked" | "waiting-for-operator" }
+  | { readonly kind: "starting-first-conversation"; readonly project: ScopedProjectRef }
+  | { readonly kind: "needs-sign-in"; readonly conversation: Conversation | null }
+  | { readonly kind: "ready"; readonly conversation: Conversation }
+  | { readonly kind: "failed"; readonly words: string };
+
+export type MatePageOpening = OpeningStage & { readonly draft: DraftConversation | null };
+
+export const initialMatePageOpening: MatePageOpening = { kind: "loading", draft: null };
+
+interface OpeningEvidence {
+  readonly route: "loading" | "link" | "blocked" | "linked";
+  readonly project: ScopedProjectRef | null;
+  readonly shellLive: boolean;
+  readonly thread: ScopedThreadRef | null;
+  readonly detailReady: boolean;
+  readonly emptyConversation: boolean;
+  readonly named: boolean;
+  readonly authSettled: boolean;
+  readonly write: boolean | undefined;
+  readonly signIn: MateSignInStanding;
+}
+
+export type MatePageOpeningEvent =
+  | { readonly kind: "read"; readonly evidence: OpeningEvidence }
+  | {
+      readonly kind: "prepared";
+      readonly from: MatePageOpening;
+      readonly draft: DraftConversation | null;
+    }
+  | { readonly kind: "failed"; readonly from: MatePageOpening; readonly words: string }
+  | { readonly kind: "retry" };
+
+function sameConversation(a: Conversation | null, b: Conversation | null): boolean {
+  if (a === b) return true;
+  return (
+    a !== null &&
+    b !== null &&
+    a.kind === b.kind &&
+    a.thread.environmentId === b.thread.environmentId &&
+    a.thread.threadId === b.thread.threadId
+  );
+}
+
+function followEvidence(state: MatePageOpening, input: OpeningEvidence): MatePageOpening {
+  const { draft } = state;
+  if (input.route !== "linked") {
+    return state.kind === input.route ? state : { kind: input.route, draft };
+  }
+  if (state.kind === "failed") return state;
+  const waiting = state.kind === "loading" ? state : ({ kind: "loading", draft } as const);
+  if (!input.authSettled) return waiting;
+
+  const needsSignIn = mateSignInNeeded(input.signIn);
+  const existing: ExistingConversation | null =
+    input.thread === null ? null : { kind: "existing", thread: input.thread };
+  // An arriving thread wins over a draft we prepared while the shell was empty.
+  if (existing !== null && !input.detailReady) return waiting;
+  const heldDraft = draft?.thread.environmentId === input.project?.environmentId ? draft : null;
+  const conversation = existing ?? heldDraft;
+  if (needsSignIn && (existing === null || input.emptyConversation)) {
+    if (conversation !== null || !input.signIn.canSignIn) {
+      return state.kind === "needs-sign-in" && sameConversation(state.conversation, conversation)
+        ? state
+        : { kind: "needs-sign-in", conversation, draft };
+    }
+  }
+  if (existing === null) {
+    if (input.signIn.kind === "unknown" || input.write === undefined) return waiting;
+    if (!input.shellLive) return waiting;
+    if (!input.write) {
+      return state.kind === "waiting-for-operator"
+        ? state
+        : { kind: "waiting-for-operator", draft };
+    }
+    if (heldDraft === null) {
+      if (input.project === null) return waiting;
+      return state.kind === "starting-first-conversation" &&
+        state.project.environmentId === input.project.environmentId &&
+        state.project.projectId === input.project.projectId
+        ? state
+        : { kind: "starting-first-conversation", project: input.project, draft: null };
+    }
+  }
+  if (!input.named || conversation === null) return waiting;
+  return state.kind === "ready" && sameConversation(state.conversation, conversation)
+    ? state
+    : { kind: "ready", conversation, draft };
+}
+
+/** The route's evidence changes its stage. Only a receipt from the current stage can finish a press. */
+export function advanceMatePageOpening(
+  state: MatePageOpening,
+  event: MatePageOpeningEvent,
+): MatePageOpening {
+  switch (event.kind) {
+    case "read":
+      return followEvidence(state, event.evidence);
+    case "prepared":
+      return state === event.from && state.kind === "starting-first-conversation"
+        ? { kind: "loading", draft: event.draft }
+        : state;
+    case "failed":
+      return state === event.from
+        ? { kind: "failed", words: event.words, draft: state.draft }
+        : state;
+    case "retry":
+      return state.kind === "failed" ? { kind: "loading", draft: state.draft } : state;
+  }
+}
