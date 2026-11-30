@@ -1505,7 +1505,7 @@ function SitesServices({
         {row.kind === "draft" ? (
           <div className="ms-7 pb-1.5">
             <Text render={<p />} variant="meta">
-              temporary address · only while {mateName} works on it
+              temporary address
             </Text>
             {row.unsaved ? (
               <Text render={<p />} variant="meta">

@@ -13,6 +13,7 @@ export default {
     { id: "version", label: "Your app version" },
     { id: "all-sites-with-drafts", label: "All sites with three open Drafts" },
     { id: "D-all", label: "Draft, Preview, Stage and Production" },
+    { id: "D-unread-routes", label: "A Draft address before the routes are read" },
     { id: "D-freed", label: "Draft freed at Accept" },
     { id: "D-unsaved", label: "Draft with unsaved work" },
     { id: "D-birth", label: "First build on Preview" },

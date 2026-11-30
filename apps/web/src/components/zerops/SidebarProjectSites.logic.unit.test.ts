@@ -61,7 +61,7 @@ it("MN26: A project's menu row says Setting up while HQ's frame shows its applic
   }
 });
 
-// witness: apps/web/src/components/zerops/SidebarProjectSites.logic.ts | if (part.pooled && !draft) continue; → if (part.pooled && !draft && entry.url === undefined) continue;
+// witness: apps/web/src/components/zerops/SidebarProjectSites.logic.ts | if ((part.pooled || routes === undefined) && !draft) continue; → if ((part.pooled || routes === undefined) && !draft && entry.url === undefined) continue;
 it("MN114: Sites keeps a pool workspace address only for a Draft HQ shows; breaks: an unrelated pool address appears in the site's list.", () => {
   const mate = {
     projectId: "mate",
@@ -248,6 +248,16 @@ function rows(
     preview: section?.services.find((service) => service.kind === "preview"),
   };
 }
+
+// witness: apps/web/src/components/zerops/SidebarProjectSites.logic.ts | if (routes === undefined && runs.length === 0 && !mate.leases?.length) return undefined; → if (routes === undefined && runs.length === 0) return undefined;
+it("MN+19: Sites shows a running address matched to an open Draft while the platform routes are still being read", () => {
+  const pendingRoutes = rows(L.version, { routes: undefined, owner: "Dana" });
+  expect(pendingRoutes.services).toMatchObject([
+    { kind: "draft", url: "https://draft.sprig.example" },
+  ]);
+  expect(pendingRoutes.links).toBeUndefined();
+  expect(rows(L.version, { routes: undefined, leases: copies.freed }).services).toEqual([]);
+});
 
 // witness: packages/client-runtime/src/zerops/yourAppHas.ts | ? "merged" → ? "dropped"
 it("MN191: Sites distinguishes an unmerged, merged and dropped change on the Preview; breaks: a dropped change on the Preview reads as merged", () => {

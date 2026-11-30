@@ -249,3 +249,4 @@ next: MN261
 - MN+16 — The conversation keeps a production status while HQ makes production, releases a version or rolls it back
 - MN+17 — A sidebar mark for one readable Draft opens its review sheet while the Mate works
 - MN+18 — A later working turn leaves a Draft's result card in place until it can draw a replacement
+- MN+19 — Sites shows a running address matched to an open Draft while the platform routes are still being read

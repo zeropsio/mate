@@ -264,14 +264,17 @@ function versionFixture(
     activeVersionId,
     runs,
     listAllDrafts = false,
+    routesUnread = false,
   }: {
     readonly includeProduction?: boolean;
     readonly activeVersionId?: string | undefined;
     readonly runs?: ReadonlyArray<ZeropsVersionRun>;
     readonly listAllDrafts?: boolean;
+    readonly routesUnread?: boolean;
   } = {},
 ): SitesFixture {
   const appPlaces = includeProduction ? [STAGE, PRODUCTION] : [STAGE];
+  const { routes: _routes, ...candidateReading } = VERSION_MATE.candidate;
   const projects = [
     VERSION_MATE.candidate.project,
     ...appPlaces.map(({ id, name }) => ({ id, name, status: "ACTIVE", tagList: [] })),
@@ -346,7 +349,7 @@ function versionFixture(
     "sprig",
     "Sprig",
     {
-      mates: [VERSION_MATE],
+      mates: [routesUnread ? { ...VERSION_MATE, candidate: candidateReading } : VERSION_MATE],
       answering: listAllDrafts,
       stages: () => ({
         stops: [
@@ -769,6 +772,9 @@ export const sitesFixtures = {
   }),
   "D-all": versionFixture(sitesStandingLiterals.version, sitesCopyLiterals.running, {
     includeProduction: true,
+  }),
+  "D-unread-routes": versionFixture(sitesStandingLiterals.version, sitesCopyLiterals.running, {
+    routesUnread: true,
   }),
   "D-freed": versionFixture(sitesStandingLiterals.version, sitesCopyLiterals.freed, {
     includeProduction: true,
