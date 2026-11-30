@@ -29,6 +29,7 @@ const names = Object.keys(standingLiterals) as LiteralName[];
 const phrases = {
   working: "working",
   acceptingBuilding: "accepting-building",
+  acceptingBuildingReader: "accepting-building",
   acceptingThenMerges: "accepting-building",
   acceptingOffline: "accepting-waiting-offline",
   acceptingStage: "accepting-waiting-stage",

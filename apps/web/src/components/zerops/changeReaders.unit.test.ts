@@ -6,6 +6,7 @@ import { droppedRepair, mergedRepair } from "~/design/mate-notice.fixtures";
 import type { TimelineEntry } from "~/session-logic";
 import {
   changeNoticeRows,
+  canViewChange,
   changeReviewActions,
   changeStandingWords,
   mateStandingRows,
@@ -101,7 +102,7 @@ it("MN182: The overview, menu and chat use the strip's standing phrase and offer
     expect(chat).toMatchObject({ phraseKey: standing.phraseKey, presses: standing.presses });
     const stripRow = strip.get(change.number);
     if (stripRow !== undefined) expect(stripRow.phraseKey).toBe(standing.phraseKey);
-    if (standing.presses.length === 0) {
+    if (!canViewChange(standing)) {
       expect(overview[index]?.button).toBeUndefined();
       expect(menu?.standingLine?.button).toBeUndefined();
       expect(chat?.action).toBeNull();

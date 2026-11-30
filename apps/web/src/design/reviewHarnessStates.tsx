@@ -355,6 +355,11 @@ export const CHANGE_KIT_STATES: ReadonlyArray<ChangeKitStateEntry> = [
   { id: "B-ready-nothing", label: "Draft ready, no recorded parts", answer: B.ready },
   { id: "B-draft-other", label: "Colleague's draft", answer: readyDraftReader },
   { id: "B-accepting", label: "On its way to the Preview", answer: B.acceptingBuilding },
+  {
+    id: "B-accepting-other",
+    label: "Colleague reads a running Preview build",
+    answer: B.acceptingBuildingReader,
+  },
   { id: "B-accepting-stage", label: "Waiting for the Preview stage", answer: B.acceptingStage },
   {
     id: "B-accepting-stage-unavailable",
@@ -505,6 +510,7 @@ const WEB_PART = { part: "web", setup: "web", stage: "web-wren.example.com" };
 function kitPreviewBuild(id: string): HqChange["previewBuild"] {
   switch (id) {
     case "B-accepting":
+    case "B-accepting-other":
       return WEB_PREVIEW_BUILD;
     case "B-accepting-stage":
       return {
@@ -601,6 +607,7 @@ export function ChangeKitState({ state }: { readonly state: ChangeKitStateEntry 
     discussion?.comments[0].authorUserId ??
     (id === "B-versions" ||
     id === "B-draft-other" ||
+    id === "B-accepting-other" ||
     id === "B-stopped-other" ||
     id === "B-conflict-other" ||
     id === "B-newer-work-other" ||

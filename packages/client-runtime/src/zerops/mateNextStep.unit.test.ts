@@ -32,6 +32,17 @@ const reader = {
   clock: (iso: string) => iso.slice(11, 16),
 };
 
+// witness: packages/client-runtime/src/zerops/mateNextStep.ts | !row.phraseKey.startsWith("accepting-") && → !row.phraseKey.startsWith("merging-") &&
+it("ZV+6: A colleague who cannot stop a Draft's running Preview build sees its build standing in place of the author's name", () => {
+  const change = { ...standingLiterals.acceptingBuildingReader, repo: "app", authorUserId: "dana" };
+  const row = standingRow(change);
+  expect(row?.phraseKey).toBe("accepting-building");
+  expect(row?.presses).toEqual([]);
+  expect(
+    changeStandingWords(change, row, { userId: "ada", person: () => "Dana" }).draftFor,
+  ).toBeUndefined();
+});
+
 // witness: packages/client-runtime/src/zerops/mateNextStep.ts | const summary = `ready to merge${acceptedSuffix}${task}`; → const summary = taskWords === undefined ? `ready to merge${acceptedSuffix}` : accepted + taskWords;
 it("ZV365: A task's note joins a change's standing words and never replaces them; breaks: a change ready to merge reads only where its task came from", () => {
   const { task, pullRequest: _pullRequest, ...change } = taskStandingLiterals.mergeableMerger;

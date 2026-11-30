@@ -193,8 +193,10 @@ export function changeStandingWords(
     draftFor:
       row?.workKind === "draft" &&
       row.draft &&
+      row.phraseKey !== null &&
       row.phraseKey !== "unknown" &&
       row.phraseKey !== "working" &&
+      !row.phraseKey.startsWith("accepting-") &&
       row.presses.length === 0
         ? (authorName ?? "its author")
         : undefined,

@@ -320,3 +320,4 @@ next: ZV379
 - ZV+1 — Stop pins the described revision of an Accept's and a work build; breaks: a work build's Stop is missing on a Draft with no version, or answers that the draft moved
 - ZV+2 — Stop pins a Rebuild by the build's own version, also while newer work is shown; breaks: a Rebuild under newer work has no Stop, or its Stop answers that the draft moved
 - ZV+3 — Every ended work build closes a retained active check, saying stopped only for Stop and otherwise that it did not finish
+- ZV+6 — A colleague who cannot stop a Draft's running Preview build sees its build standing in place of the author's name

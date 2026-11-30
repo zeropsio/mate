@@ -76,6 +76,7 @@ const noticeVersionByRule = { ...noticeVersion, byRule: true } as const;
 export const standingLiterals = {
   working: draft({ kind: "working" }, ["drop"], false),
   acceptingBuilding: draft({ kind: "accepting", reason: "building" }, stopAndDrop, false),
+  acceptingBuildingReader: draft({ kind: "accepting", reason: "building" }, [], false),
   acceptingThenMerges: draft(
     { kind: "accepting", reason: "building", note: "then merges" },
     stopAndDrop,
