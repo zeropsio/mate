@@ -1,0 +1,223 @@
+/**
+ * Branch previews: every Mate of the project with the addresses its work answers at — its Drafts
+ * and its Preview — each with its state, read as the Sites panel reads them (`useSitesSections`).
+ * *All previews* or *My previews* (the viewer's own Mates) where colleagues' Mates are among them.
+ * Draws nothing until the menu has drawn the project, and nothing for a project with no Mate.
+ */
+import { GitBranchIcon } from "lucide-react";
+import { useState } from "react";
+
+import { Card } from "~/components/ui/card";
+import { RealName } from "~/components/ui/real-name";
+import { Skeleton } from "~/components/ui/skeleton";
+import { Toggle, ToggleGroup } from "~/components/ui/toggle-group";
+
+import { MateOwnerMark } from "../MateOwnerMark";
+import { MateFace } from "../primitives";
+import { useProjectSitesOfGroup } from "../projectPartsShown";
+import type { SitesSection, SitesService } from "../SidebarProjectSites.logic";
+import { ownerMark } from "../SidebarMateRow.logic";
+import { useSitesSections, ZeropsDoor, type SitesMate } from "../SidebarProjectSites";
+import { AddressLink, ManageAddresses, PlaceRow, StatusView } from "./Publishing";
+import type { PreviewsShown, PublishStatus } from "./publishing.logic";
+
+export function BranchPreviews({ groupId }: { readonly groupId: string }) {
+  const sites = useProjectSitesOfGroup(groupId);
+  if (sites === undefined || sites.mates.length === 0) return null;
+  return <Previews groupId={groupId} mates={sites.mates} />;
+}
+
+function Previews({
+  groupId,
+  mates,
+}: {
+  readonly groupId: string;
+  readonly mates: ReadonlyArray<SitesMate>;
+}) {
+  const [openedAt] = useState(Date.now);
+  const [shown, setShown] = useState<PreviewsShown>("all");
+  const { sections } = useSitesSections({
+    groupId,
+    production: undefined,
+    stages: undefined,
+    mates,
+    line: undefined,
+    openedAt,
+  });
+  const mine = (mate: SitesMate) => mate.owner === undefined || mate.owner.isViewer;
+  const colleagues = mates.some((mate) => !mine(mate));
+  const listed = shown === "mine" ? mates.filter(mine) : mates;
+  const sectionOf = (projectId: string) =>
+    sections.find(
+      (section): section is Extract<SitesSection, { kind: "mate" }> =>
+        section.kind === "mate" && section.projectId === projectId,
+    );
+  return (
+    <Card className="overflow-hidden" data-zerops-surface="project-branch-previews">
+      <div className="flex min-h-14 items-center gap-3 p-3">
+        <span
+          aria-hidden="true"
+          className="grid size-8 shrink-0 place-items-center rounded-control bg-foreground/5 text-foreground"
+        >
+          <GitBranchIcon className="size-4" />
+        </span>
+        <span className="flex-1 text-body font-medium text-foreground">Branch previews</span>
+        {colleagues ? (
+          <ToggleGroup
+            aria-label="Whose previews"
+            onValueChange={(value) => {
+              const next = value[0];
+              if (next === "all" || next === "mine") setShown(next);
+            }}
+            value={[shown]}
+            variant="segmented"
+          >
+            <Toggle value="all">All previews</Toggle>
+            <Toggle value="mine">My previews</Toggle>
+          </ToggleGroup>
+        ) : null}
+      </div>
+      {listed.length === 0 ? (
+        <p className="border-t px-4 py-3 text-line text-muted-foreground">
+          None of your Mates has a preview yet.
+        </p>
+      ) : (
+        listed.map((mate) => (
+          <MatePreviews
+            groupId={groupId}
+            key={mate.candidate.project.id}
+            mate={mate}
+            section={sectionOf(mate.candidate.project.id)}
+          />
+        ))
+      )}
+    </Card>
+  );
+}
+
+/** One Mate's row: its face and name (and whose), then each of its addresses with its state. */
+function MatePreviews({
+  mate,
+  section,
+  groupId,
+}: {
+  readonly mate: SitesMate;
+  readonly section: Extract<SitesSection, { kind: "mate" }> | undefined;
+  readonly groupId: string;
+}) {
+  const projectId = mate.candidate.project.id;
+  const mark = mate.owner === undefined || mate.owner.isViewer ? undefined : ownerMark(mate.owner);
+  const owner = mate.owner === undefined || mate.owner.isViewer ? undefined : mate.owner.called;
+  const lines = section === undefined ? [] : previewLines(section);
+  // A Mate whose addresses are not read yet holds its line's room.
+  const reading = section !== undefined && section.links === undefined && lines.length === 0;
+  return (
+    <div className="border-t" data-zerops-preview-mate={projectId}>
+      <PlaceRow
+        actions={
+          <>
+            <ZeropsDoor name={mate.name} projectId={projectId} />
+            <ManageAddresses groupId={groupId} name={mate.name} projectId={projectId} />
+          </>
+        }
+        address={
+          reading ? (
+            <Skeleton className="h-4 w-56" />
+          ) : lines.length === 0 ? (
+            <span className="text-line text-muted-foreground">No preview yet</span>
+          ) : (
+            <span className="flex flex-col gap-1">
+              {lines.map((line) => (
+                <span className="flex min-w-0 items-center gap-4" key={line.key}>
+                  <span className="flex w-50 shrink-0 items-center">
+                    <StatusView status={line.status} />
+                  </span>
+                  {line.url === undefined ? (
+                    <span className="truncate text-line text-muted-foreground" title={line.why}>
+                      {line.label}
+                    </span>
+                  ) : (
+                    <span className="flex min-w-0 items-center gap-2" title={line.label}>
+                      <AddressLink url={line.url} />
+                    </span>
+                  )}
+                </span>
+              ))}
+            </span>
+          )
+        }
+        groupId={groupId}
+        lead={
+          <span className="relative inline-flex size-6 shrink-0">
+            <MateFace shape={mate.shape} size={24} state="idle" tint={mate.tint ?? "slate"} />
+            {mark === undefined ? null : (
+              <MateOwnerMark
+                className="top-auto -right-1 -bottom-1 left-auto size-3.5 text-5xs ring-2 ring-card"
+                seat={{ kind: "person", mark }}
+              />
+            )}
+          </span>
+        }
+        name={
+          <>
+            {mate.name}
+            {owner === undefined ? null : (
+              <span className="font-normal text-muted-foreground">
+                {" · "}
+                <RealName>{owner}</RealName>'s
+              </span>
+            )}
+          </>
+        }
+        projectId={undefined}
+      />
+    </div>
+  );
+}
+
+interface PreviewLine {
+  readonly key: string;
+  readonly label: string;
+  readonly url: string | undefined;
+  readonly why: string | undefined;
+  readonly status: PublishStatus;
+}
+
+/** A Mate's addresses as its row says them: its parts' services, then its other addresses. */
+function previewLines(
+  section: Extract<SitesSection, { kind: "mate" }>,
+): ReadonlyArray<PreviewLine> {
+  const services = section.services.flatMap((service): ReadonlyArray<PreviewLine> =>
+    service.kind === "running-version"
+      ? []
+      : [
+          {
+            key: service.key,
+            label: service.label,
+            url: service.url,
+            why: service.why,
+            status: serviceStatus(service),
+          },
+        ],
+  );
+  const links = (section.links ?? []).map((link): PreviewLine => ({
+    key: link.key,
+    label: link.service,
+    url: link.url,
+    why: undefined,
+    status: { tone: "success", text: "Running" },
+  }));
+  return [...services, ...links];
+}
+
+/** A service's state: building while its Preview builds, failed where its last build did not pass. */
+function serviceStatus(service: SitesService): PublishStatus {
+  if (service.kind === "preview") {
+    const state = service.progress?.state;
+    if (state === "queued" || state === "building")
+      return { tone: "info", text: "Building…", busy: true };
+    if (service.standing.kind === "unpassed") return { tone: "warning", text: "Build failed" };
+  }
+  if (service.url === undefined) return { tone: "neutral", text: "Not running" };
+  return { tone: "success", text: "Running" };
+}

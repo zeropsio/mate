@@ -36,7 +36,7 @@ interface PlaceLineView {
 
 const VERSION = /^(?:v?\d+(?:\.\d+)+(?:[-+][\w.]+)?|[0-9a-f]{7,40})$/u;
 
-const hostOf = (url: string): string => {
+export const hostOf = (url: string): string => {
   try {
     return new URL(url).host;
   } catch {

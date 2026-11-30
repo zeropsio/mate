@@ -6,14 +6,11 @@
  * the group the overview's flow reads and draws through the same slots and system components its
  * card does, so a place and a Mate say the same on both; nothing on it is said twice.
  */
-import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
+import { useNavigate, useRouterState } from "@tanstack/react-router";
 import { ZeropsMateVerb } from "../ZeropsMateCard";
-import { GlobeIcon } from "lucide-react";
 import { Fragment, useRef, useState, type ReactNode } from "react";
 
 import { Badge } from "~/components/ui/badge";
-import { Card } from "~/components/ui/card";
-import { cn } from "~/lib/utils";
 
 import type { CanonicalEnvironmentRow as EnvironmentRow } from "@t3tools/client-runtime/zerops";
 import type {
@@ -21,26 +18,16 @@ import type {
   FirstDeploy,
   FlowPullRequest,
 } from "@t3tools/client-runtime/zerops";
-import { environmentDoorLabel } from "~/zerops/putLive.logic";
 import { useNowMs } from "~/zerops/useNowMs";
 import { comingKeyOf } from "~/zerops/projectsInventory";
 import type { ZeropsProjectFlow } from "~/zerops/projectFlows";
 
 import { PageHeader } from "../../ui/page-header";
-import { Button, InlineButton } from "../../ui/button";
 import { Dialog, DialogHeader, DialogPanel, DialogPopup, DialogTitle } from "../../ui/dialog";
-import { Skeleton } from "../../ui/skeleton";
-import { GitDeliveryStatus } from "../GitDeliveryStatus";
-import {
-  displayChangeTitle,
-  ENVIRONMENT_NOT_ADDED,
-  PRODUCTION_OUTSIDE_MATE,
-} from "@t3tools/client-runtime/zerops";
+import { PRODUCTION_OUTSIDE_MATE } from "@t3tools/client-runtime/zerops";
 import { ComingMateFace, drawn, matesOf, type FlowMateEntry } from "../projects/flowSteps";
 import {
-  cardReady,
   mateChangeForReview,
-  placeLabel,
   placeLines,
   type PlaceLine as PlaceLineData,
 } from "../projects/projectCard.logic";
@@ -50,40 +37,20 @@ import type {
   ProjectsFlowGroup,
   ZeropsProjectsFlowProps,
 } from "../projects/ZeropsProjectsFlow";
-import { NextRelease, nextReleaseView, PageTrail, PlaceLine, usePageTrail } from "../system";
+import { PageTrail, usePageTrail } from "../system";
 import { AddMateCard, ComingMateCard, MateCards } from "../system/MateCard";
 import type { ReleaseOffer } from "../ZeropsReleaseVerb";
-import { placeVaultOf } from "../vault/placeVault.logic";
-import { PlaceDoors, ProjectSitesDoor, usePlaceSitesDrawn } from "../place/PlaceDoors";
-import { placeSitesOf } from "../place/placeDoors.logic";
-import { StopLine } from "../ZeropsGroupDetail";
-import { BROUGHT_SHOWN, linesProductionFirst, productionFirst } from "./projectPage.logic";
+import { ProjectSitesDoor } from "../place/PlaceDoors";
+import { linesProductionFirst } from "./projectPage.logic";
 import { SetupCard } from "./SetupCard";
+import { Publishing } from "./Publishing";
 import { BoardDoor } from "../projectAutomation/BoardDoor";
-import {
-  ALREADY_LIVE_ELSEWHERE,
-  ProductionOutside,
-  OutsideProductionForm,
-  type OutsideControl,
-} from "./OutsideProduction";
+import { type OutsideControl } from "./OutsideProduction";
 import { DRAFT_MODE_HASH, MERGING_TITLE } from "../projectMerging/projectMerging.logic";
 import { spendProjectIds } from "../projects/projectSpend.logic";
 import { ProjectCreditLine } from "../projects/ProjectCreditLine";
-import { RealName } from "~/components/ui/real-name";
-import {
-  HERO,
-  HERO_ICON,
-  HERO_TEXT,
-  HERO_WHY,
-  PAGE,
-  PAGE_COLS,
-  PAGE_GROUP,
-  PAGE_MAIN,
-  PAGE_SIDE,
-  PAGE_WORDS,
-} from "./pageLayout";
+import { PAGE, PAGE_COLS, PAGE_GROUP, PAGE_MAIN, PAGE_SIDE } from "./pageLayout";
 import { Text } from "~/components/ui/text";
-import { Separator } from "~/components/ui/separator";
 import { SectionHeader } from "~/components/ui/section";
 
 /** What the page reads beyond the overview's group: the project's environments and its release. */
@@ -205,7 +172,7 @@ export function ProjectPageBody<T>({
           {facts.readFailures}
           {facts.accessAsks}
           <ProjectCreditLine projectIds={spendProjectIds(entry.flow)} />
-          <ProjectPlaces entry={entry} facts={facts} lines={lines} props={props} />
+          <Publishing entry={entry} facts={facts} lines={lines} props={props} />
           <ProjectMates
             addMateHidden={addMateHidden}
             addMateWhy={addMateWhy}
@@ -249,440 +216,6 @@ export function ProjectPageBody<T>({
         {setup.merging}
       </SetupDialog>
     </div>
-  );
-}
-
-/**
- * One card per place, production first: its line (which opens it) ending in its Sites and its
- * Vault, and on a place that is not well the person's Mate to ask; on production what its live release brought, then what goes to it
- * next — the page's one *Review release*, ready, on its way or refused, whoever started it — or,
- * where nothing goes next, its own note and a Put it live run. A project not live yet has Going
- * live in their place (`GoingLive`), a missing stage its optional row; a half-made place offers
- * *Finish setup*. Until HQ has told which environments exist, the places are the group's own lines, their
- * room held while none is read, so Mates and Changes never move down.
- */
-function ProjectPlaces<T>({
-  entry,
-  props,
-  facts,
-  lines,
-}: {
-  readonly entry: ProjectsFlowGroup<T>;
-  readonly props: ZeropsProjectsFlowProps<T>;
-  readonly facts: ProjectPageFacts;
-  readonly lines: ReadonlyArray<PlaceLineData>;
-}) {
-  const groupId = entry.group.groupId;
-  const { slots, environments } = facts;
-  const lineOf = (projectId: string) => lines.find((line) => line.projectId === projectId);
-  const nextInput = {
-    release: facts.release,
-    ready: cardReady(entry.flow),
-    onStage: props.cardPlaces?.(entry).releaseOnStage,
-  };
-  const view = nextReleaseView(nextInput);
-  // A release ready to go is offered only where the page's door offers it: a Put it live run
-  // releases the production it makes. One on its way, or refused, is said from the flow, whoever
-  // started it.
-  const next =
-    view.kind === "none" ||
-    (view.kind === "ready" &&
-      props.renderReleaseVerb !== undefined &&
-      !drawn(props.renderReleaseVerb(entry)))
-      ? null
-      : nextInput;
-  /** Production's own lines below its place line: what it brought, then what goes next. */
-  const productionTail = (line: PlaceLineData | undefined, note: string | undefined) => (
-    <>
-      {line === undefined || line.trouble ? null : (
-        <Brought brought={facts.brought} version={liveVersion(entry)} />
-      )}
-      {next === null ? (
-        <>
-          {note === undefined ? null : <p className={PAGE_WORDS}>{note}</p>}
-          {props.renderProductionRun?.(entry)}
-        </>
-      ) : view.kind === "ready" ? (
-        // The release is work: the Board asks it. Production keeps the fact, quietly.
-        <p className={PAGE_WORDS} data-zerops-release-waits="">
-          {view.title} ·{" "}
-          <InlineButton render={<Link params={{ groupId }} to="/group/$groupId/board" />}>
-            Review on the Board
-          </InlineButton>
-        </p>
-      ) : (
-        <NextRelease {...next} failureSaid={line?.trouble === true} />
-      )}
-    </>
-  );
-  const fixVerb = (line: PlaceLineData) => {
-    const fix = line.trouble ? facts.fixOf?.(line) : undefined;
-    return fix === undefined ? undefined : (
-      <Button onClick={fix.onAsk} size="sm" variant="secondary">
-        Ask {fix.name} to fix it
-      </Button>
-    );
-  };
-  // A line whose Sites door is drawn prints no address: the door opens every one of them.
-  const sitesDrawn = usePlaceSitesDrawn(groupId);
-  /** A place line's end: its fix where it is not well, then its doors, Sites and Vault. */
-  const placeEnd = (line: PlaceLineData) => {
-    const fix = fixVerb(line);
-    const open = props.openPlaceVault;
-    const vault = open === undefined ? undefined : placeVaultOf(line);
-    const sites = placeSitesOf(line, groupId);
-    if (vault === undefined && sites === undefined) return fix;
-    return (
-      <span className="flex items-center gap-2">
-        {fix}
-        <PlaceDoors
-          look={fix === undefined ? "line" : "beside-verb"}
-          name={placeLabel(line)}
-          sites={sites}
-          vault={
-            vault === undefined || open === undefined ? undefined : { onOpen: () => open(vault) }
-          }
-        />
-      </span>
-    );
-  };
-  // Not live yet: production's empty slot is the Going live card, an empty stage slot its
-  // optional row; every other place keeps its own card under Places.
-  const productionSlot = facts.declared
-    ? facts.slots.find((slot) => slot.kind === "slot" && slot.tier === "production")
-    : undefined;
-  const stageSlot =
-    productionSlot === undefined
-      ? undefined
-      : facts.slots.find((slot) => slot.kind === "slot" && slot.tier === "stage");
-  const placeSlots = productionFirst(slots).filter(
-    (slot) => slot !== productionSlot && slot !== stageSlot,
-  );
-  const placeCard = (slot: EnvironmentSlotRow) => {
-    if (slot.kind === "slot")
-      return (
-        <PlaceCard data-zerops-place={slot.tier} key={slot.tier}>
-          <PlaceLine
-            density="row"
-            line={{
-              projectId: undefined,
-              kind: slot.tier,
-              name: slot.name,
-              dot: "none",
-              words: [slot.tier === "stage" ? STAGE_IS_FOR : slot.line],
-              trouble: false,
-              addresses: [],
-            }}
-            trailing={
-              slot.add ? (
-                <Button
-                  onClick={() => {
-                    facts.onAdd(slot.tier);
-                  }}
-                  size="sm"
-                  variant="secondary"
-                >
-                  {environmentDoorLabel(slot.tier, slot.name)}
-                </Button>
-              ) : undefined
-            }
-          />
-          {slot.tier === "production" ? props.renderProductionRun?.(entry) : null}
-        </PlaceCard>
-      );
-    if (slot.kind === "devstage" || slot.kind === "creating" || slot.kind === "half-made") {
-      const tier = slot.kind === "devstage" ? "stage" : slot.tier;
-      return (
-        <PlaceCard data-zerops-place={tier} key={slot.id}>
-          <PlaceLine
-            density="row"
-            line={{
-              projectId: undefined,
-              kind: tier,
-              name: tier,
-              dot: slot.kind === "creating" ? "releasing" : "none",
-              words: [slot.line],
-              trouble: false,
-              addresses: [],
-            }}
-            trailing={
-              slot.kind === "half-made" && slot.finish ? (
-                <Button
-                  disabled={facts.finishing}
-                  onClick={() => {
-                    facts.onFinish(slot.id);
-                  }}
-                  size="sm"
-                  variant="secondary"
-                >
-                  Finish setup
-                </Button>
-              ) : undefined
-            }
-          />
-          {/* A Put it live run stands under the production it is making, its failure and
-              its one fixing verb included. */}
-          {tier === "production" ? props.renderProductionRun?.(entry) : null}
-        </PlaceCard>
-      );
-    }
-    const environment = environments.find((row) => row.id === slot.id);
-    if (environment === undefined) return null;
-    if (environment.target.kind === "git")
-      return (
-        <PlaceCard data-zerops-place={environment.tier} key={slot.id}>
-          <StopLine environment={environment} groupId={groupId} notice={null} />
-          <GitDeliveryStatus
-            delivery={environment.git}
-            environment={{ target: environment.target, tier: environment.tier }}
-            repos={facts.repos}
-            showExpiry={false}
-          />
-        </PlaceCard>
-      );
-    const { projectId } = environment.target;
-    const line = lineOf(projectId);
-    const notice = facts.withheldNotice?.(projectId) ?? null;
-    return (
-      <PlaceCard data-zerops-place={environment.tier} key={slot.id}>
-        {line === undefined || notice !== null ? (
-          <StopLine
-            environment={environment}
-            firstDeploy={facts.firstDeployOf?.(projectId)}
-            groupId={groupId}
-            notice={notice}
-          />
-        ) : (
-          // Opened by its environment, as a bookmark names it: the same through a rename.
-          <PlaceLine
-            density="row"
-            groupId={groupId}
-            line={{ ...line, projectId: environment.id }}
-            sites={sitesDrawn && placeSitesOf(line, groupId) !== undefined}
-            trailing={placeEnd(line)}
-          />
-        )}
-        {notice !== null ? null : environment.tier === "production" ? (
-          productionTail(line, slot.note?.text)
-        ) : slot.note === undefined ? null : (
-          <p className={PAGE_WORDS}>{slot.note.text}</p>
-        )}
-      </PlaceCard>
-    );
-  };
-  return (
-    <>
-      {productionSlot?.kind === "slot" ? (
-        <GoingLive
-          name={entry.group.name}
-          onAdd={facts.onAdd}
-          outside={facts.outside}
-          production={productionSlot}
-          run={props.renderProductionRun?.(entry)}
-          stage={stageSlot?.kind === "slot" ? stageSlot : undefined}
-          productionOutside={
-            entry.flow.production.kind === "outside" ? entry.flow.production : undefined
-          }
-        />
-      ) : null}
-      {facts.declared && placeSlots.length === 0 ? null : (
-        <section
-          aria-labelledby="pp-places"
-          className={PAGE_GROUP}
-          data-zerops-surface="project-places"
-        >
-          <SectionHeader id="pp-places" title="Places" />
-          <Card>
-            {!facts.declared ? (
-              lines.length === 0 ? (
-                <PlaceCard aria-busy="true" data-zerops-places-held="">
-                  <PlaceHeld />
-                </PlaceCard>
-              ) : (
-                lines.map((line) => (
-                  <PlaceCard
-                    data-zerops-place={line.kind}
-                    key={`${line.kind}:${line.projectId ?? line.name}`}
-                  >
-                    <PlaceLine
-                      density="row"
-                      groupId={groupId}
-                      line={line}
-                      sites={sitesDrawn && placeSitesOf(line, groupId) !== undefined}
-                      trailing={placeEnd(line)}
-                    />
-                    {line.kind === "production" ? productionTail(line, undefined) : null}
-                  </PlaceCard>
-                ))
-              )
-            ) : (
-              placeSlots.map(placeCard)
-            )}
-          </Card>
-        </section>
-      )}
-    </>
-  );
-}
-
-/**
- * A project with no production here: what putting it live gives, and its one verb;
- * a Put it live run stands in the card while it goes. Once somebody said its production is
- * deployed outside Mate (`productionOutside`), the same card is production's quiet row (`ProductionOutside`).
- * Whoever may say so does from the section's own action, as a side row's *Manage*: *Already live
- * elsewhere*, then *Change*. Under either, quiet and optional, a stage to try a change on first.
- */
-function GoingLive({
-  name,
-  production,
-  stage,
-  run,
-  onAdd,
-  outside,
-  productionOutside,
-}: {
-  readonly name: string;
-  readonly production: Extract<EnvironmentSlotRow, { kind: "slot" }>;
-  readonly stage: Extract<EnvironmentSlotRow, { kind: "slot" }> | undefined;
-  readonly run: ReactNode;
-  readonly onAdd: ProjectPageFacts["onAdd"];
-  readonly outside: OutsideControl | undefined;
-  /** Its production is deployed outside Mate, at this address where one was given. */
-  readonly productionOutside: { readonly address: string | null } | undefined;
-}) {
-  return (
-    <section
-      aria-labelledby="pp-golive"
-      className={PAGE_GROUP}
-      data-zerops-surface="project-going-live"
-    >
-      <SectionHeader
-        action={
-          outside?.editable === true ? (
-            <OutsideProductionForm
-              control={outside}
-              current={productionOutside ?? null}
-              name={name}
-            >
-              {productionOutside === undefined ? ALREADY_LIVE_ELSEWHERE : "Change"}
-            </OutsideProductionForm>
-          ) : undefined
-        }
-        id="pp-golive"
-        title={productionOutside === undefined ? "Going live" : "Production"}
-      />
-      <Card className="overflow-hidden" data-zerops-place="production">
-        {productionOutside === undefined ? (
-          <div className={HERO}>
-            <span aria-hidden="true" className={cn(HERO_ICON, "bg-primary/14 text-primary")}>
-              <GlobeIcon className="size-5" />
-            </span>
-            <div className={HERO_TEXT}>
-              <p className={HERO_WHY}>
-                Putting it live gives {name} a production of its own: its own address, and every
-                release after it.
-                {production.line === ENVIRONMENT_NOT_ADDED ? null : ` ${production.line}.`}
-                {production.unlock === undefined ? null : ` ${production.unlock}`}
-              </p>
-            </div>
-            {production.add ? (
-              <Button
-                className="max-sm:col-start-2 max-sm:justify-self-start"
-                onClick={() => {
-                  onAdd("production");
-                }}
-              >
-                {environmentDoorLabel("production", production.name)}
-              </Button>
-            ) : null}
-          </div>
-        ) : (
-          <ProductionOutside address={productionOutside.address} />
-        )}
-        {/* What is under way (a first deploy); nothing under way draws no strip. */}
-        {drawn(run) ? <div className="px-5 pb-4 empty:hidden max-sm:px-4">{run}</div> : null}
-        {stage === undefined ? null : (
-          // A stage, optional, under it.
-          <>
-            <Separator />
-            <Text
-              className="flex min-w-0 items-center justify-between gap-4 px-5 py-3 max-sm:px-4"
-              data-zerops-place="stage"
-              render={<div />}
-              variant="remark"
-            >
-              <span>
-                <strong className="font-medium text-foreground">{stage.name}</strong> · optional ·{" "}
-                {STAGE_IS_FOR.toLocaleLowerCase()}
-              </span>
-              {stage.add ? (
-                <Button
-                  onClick={() => {
-                    onAdd("stage");
-                  }}
-                  size="sm"
-                  variant="secondary"
-                >
-                  {environmentDoorLabel("stage", stage.name)}
-                </Button>
-              ) : null}
-            </Text>
-          </>
-        )}
-      </Card>
-    </section>
-  );
-}
-
-/** A place's line held while none is read: its room, and nothing that will be taken back. */
-function PlaceHeld() {
-  return (
-    <div aria-hidden="true" className="flex min-h-8 items-center gap-2">
-      <Skeleton className="h-4 w-48" />
-    </div>
-  );
-}
-
-/** What a stage is for, where the project has none yet. */
-const STAGE_IS_FOR = "A place to try a change before production";
-
-/** What production runs, as its version names it. */
-function liveVersion<T>(entry: ProjectsFlowGroup<T>): string | undefined {
-  const { production } = entry.flow;
-  return "stop" in production ? production.stop.version?.label : undefined;
-}
-
-/**
- * "v0.1.3 brought: … · … · + 3" — what production's live release brought, on one wrapped line; "+ N"
- * names the rest.
- */
-function Brought({
-  brought,
-  version,
-}: {
-  readonly brought: ReadonlyArray<FlowPullRequest>;
-  readonly version: string | undefined;
-}) {
-  const [all, setAll] = useState(false);
-  if (brought.length === 0 || version === undefined) return null;
-  const shown = all ? brought : brought.slice(0, BROUGHT_SHOWN);
-  const more = brought.length - shown.length;
-  return (
-    <Text render={<p />} variant="remark" data-zerops-surface="project-brought">
-      <RealName>{version}</RealName> brought: {shown.map(displayChangeTitle).join(" · ")}
-      {more > 0 ? (
-        <>
-          {" · "}
-          <InlineButton
-            onClick={() => {
-              setAll(true);
-            }}
-          >
-            + {more}
-          </InlineButton>
-        </>
-      ) : null}
-    </Text>
   );
 }
 
@@ -856,24 +389,5 @@ function ProjectState({ children }: { readonly children: ReactNode }) {
         {children}
       </Badge>
     </Text>
-  );
-}
-
-/**
- * A place's card: its line, then what its release brought, then what goes to it next, 4 px under
- * the place before it. A phone gives its address the card's width, and a finger its line's height.
- */
-function PlaceCard({
-  children,
-  ...data
-}: { readonly children: ReactNode } & {
-  readonly [key: `${"data" | "aria"}-${string}`]: string | undefined;
-}) {
-  return (
-    <div {...data} className="group/place [[data-zerops-place]+&]:border-t">
-      <div className="grid gap-1.5 px-4 py-3 max-sm:px-3 pointer-coarse:[&_[data-zerops-place-line=row]]:min-h-10">
-        {children}
-      </div>
-    </div>
   );
 }
