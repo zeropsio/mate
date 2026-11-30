@@ -570,7 +570,7 @@ it("ED168: Only the agent's `open-change` call links a change to a taken task: i
 });
 
 // witness: apps/server/src/engine/domain/decide.taskChange.ts | if (tasked) return; → if (!tasked) return;
-it("ED169: A change no lease bound with a task covers — work on a dev pair, another repository's lease of its branch, or a lease no taken task's run acquired — is linked to the task of the run whose turn opened it: its taken brief, or that of the run the agent's own turn carries on, never a brief waiting behind that turn; a change on the branch of a lease bound with a task is left to zcp, whose open carries that task, and a run no taken brief started, such as the person's follow-up, links none; breaks: a person's Take on their Mate, working on its dev pair, never ends when its change merges", () => {
+it("ED169: A change no lease bound with a task covers — work on a dev pair, another repository's lease of its branch, or a lease no taken task's run acquired — is linked to the task of the run whose turn opened it: its taken brief, or that of the run the agent's own turn carries on, never a brief waiting behind that turn; a change on the branch of a lease bound with a task is left to zcp, whose open carries that task; breaks: a person's Take on their Mate, working on its dev pair, never ends when its change merges", () => {
   const chat = ConversationId.make("ana-chat");
   const own = "own" as TurnHandle;
   const scene = atWork(
@@ -619,9 +619,6 @@ it("ED169: A change no lease bound with a task covers — work on a dev pair, an
           { kind: "turn-ended", turn: own, outcome: { kind: "completed" }, source: "agent" },
         ],
       },
-      { _tag: "Send", text: "Also the footer." },
-      ...started(chat, 4),
-      changeOpened(chat, 4, 9),
     ],
   );
   expect(links(scene.effects)).toEqual([
@@ -631,4 +628,21 @@ it("ED169: A change no lease bound with a task covers — work on a dev pair, an
     { taskId: "task-8", repo: "kiln", number: 7 },
     { taskId: "task-8", repo: "kiln", number: 8 },
   ]);
+});
+
+// witness: apps/server/src/engine/domain/decide.taskChange.ts | if (other.taskId === null || other.turn === null || other.ordinal >= run.ordinal) continue; → if (other.taskId === null || other.turn === null || other.ordinal <= run.ordinal) continue;
+it("ED170: A change a person's follow-up opens is linked to the task taken last before it in its conversation, the chapter it stands in; one opened before the conversation's first Take, or while a Take waits behind the turn, is linked to none; breaks: a Take whose Draft opens after the person answers its Mate stays In progress after its change merges", () => {
+  const chat = ConversationId.make("ana-chat");
+  const scene = atWork(chat, { _tag: "Send", text: "Look at the menu." }, [
+    changeOpened(chat, 1, 10),
+    take("task-8"),
+    changeOpened(chat, 1, 11),
+    turnEnded(chat, 1),
+    ...started(chat, 2),
+    turnEnded(chat, 2),
+    { _tag: "Send", text: "There's room now: open the Draft." },
+    ...started(chat, 3),
+    changeOpened(chat, 3, 12),
+  ]);
+  expect(links(scene.effects)).toEqual([{ taskId: "task-8", repo: "kiln", number: 12 }]);
 });
