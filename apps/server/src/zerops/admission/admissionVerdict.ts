@@ -19,8 +19,11 @@ import type { TurnPrincipal } from "../ZeropsTurnAdmission.ts";
 
 /** The login a turn would spend, as the service found it. */
 export type AdmissionTarget =
-  /** No instance named, or none that resolves to an agent Mate signs people in to; its driver where it is live. */
-  | { readonly kind: "none"; readonly driver?: string }
+  /**
+   * No instance named, or none that resolves to an agent Mate signs people in to: whether the
+   * settings list it, and its driver where it is live.
+   */
+  | { readonly kind: "none"; readonly listed?: boolean; readonly driver?: string }
   /** An agent the auth feed does not list: passes unjudged, yet it is a sign-in where only the key may run. */
   | { readonly kind: "unlisted-agent" }
   /** A login beyond the defaults, and HQ's map of signers on it (`ZeropsProjectSigners.loginRefusal`). */
@@ -65,7 +68,7 @@ export type AdmissionRefusalKind =
  * and, for a conflict notice, HQ's standing of its change:
  *
  * - `sign-in`: a login, its signer or HQ's map of signers moves.
- * - `provider`: the conversation's instance, live nowhere now, has its snapshot.
+ * - `provider`: the conversation's instance, not live now, has its snapshot.
  */
 export type AdmissionWait = "sign-in" | "provider";
 
@@ -107,8 +110,8 @@ type MessageSignIn = "own" | "project" | "signingIn" | "refused" | "unknown";
  *
  * - `own`: a login the owner signed in here. `project`: a project token, or OpenCode, which Mate
  *   signs nobody in to. `signingIn`: refused while its sign-in is in progress. `refused`: not
- *   signed in, another member's, or nobody's on record. `unknown`: HQ's map of signers, the auth
- *   feed or the instance cannot say yet.
+ *   signed in, another member's, nobody's on record, or an instance the settings do not list.
+ *   `unknown`: HQ's map of signers, the auth feed or the instance cannot say yet.
  */
 const MESSAGES: Record<MessageClass, Record<MessageSignIn, MessageAnswer["kind"]>> = {
   peer: { own: "run", project: "wait", signingIn: "wait", refused: "wait", unknown: "wait" },
@@ -321,7 +324,9 @@ function messageSignIn(
   const project =
     (target.kind === "agent" && target.token) ||
     (target.kind === "none" && target.driver === "opencode");
-  return project && !organizationKeyOnly ? "project" : "unknown";
+  if (project && !organizationKeyOnly) return "project";
+  const absent = target.kind === "none" && target.driver === undefined && target.listed !== true;
+  return absent ? "refused" : "unknown";
 }
 
 /**
