@@ -289,5 +289,5 @@ it("MN181: Each reader surface shows an HQ Draft with View and no author presses
   const look = changeReviewLook(detail, undefined);
   expect(look).toMatchObject({ body: author.body, title: author.title, draft: true });
   expect(changeStandingWords(detail, look.row, { ...named, userId: "ada" }).draftFor).toBe("Dana");
-  expect(changeReviewActions(detail, look, "dana")).toEqual([]);
+  expect(changeReviewActions(detail, look)).toEqual([]);
 });

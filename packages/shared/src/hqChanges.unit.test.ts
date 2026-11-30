@@ -15,6 +15,15 @@ it("SH25: Change standing keeps HQ's notes for an acceptance that will merge and
   expect(read(merged)).toEqual(merged);
 });
 
+// witness: packages/shared/src/hqChanges.ts | const MateTold = Schema.optionalKey(Schema.Literal(true)); → const MateTold = Schema.optionalKey(Schema.Literal(false));
+it("SH29: Change standing keeps HQ's word that the Mate was told of a failed build, on a Draft and on a change; breaks: no reader sees that the Mate already has the failure", () => {
+  const told = {
+    draft: { kind: "failed", mateTold: true },
+    change: { kind: "rebuild-failed", mateTold: true },
+  };
+  expect(Schema.decodeUnknownSync(HqChangeStanding)(told)).toEqual(told);
+});
+
 // witness: packages/shared/src/hqChanges.ts | heldBy: Schema.optionalKey(ChangeNumber), → heldBy: Schema.optionalKey(Schema.String),
 it("SH26: Change navigation keeps HQ's declared base, holdings, carrier and omissions; breaks: the Preview and the review describe different work", () => {
   const relations = {

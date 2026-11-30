@@ -302,9 +302,12 @@ const UnrecognizedStanding = Schema.Struct({ kind: Schema.String }).pipe(
 );
 
 const AcceptanceNote = Schema.optionalKey(Schema.Literal("then merges"));
+/** The Mate took HQ's notice of this side's failed Preview build; the same for every reader. */
+const MateTold = Schema.optionalKey(Schema.Literal(true));
 
 export const HqDraftStanding = Schema.Union([
-  Schema.Struct({ kind: Schema.Literals(["working", "failed", "rule-stopped"]) }),
+  Schema.Struct({ kind: Schema.Literals(["working", "rule-stopped"]) }),
+  Schema.Struct({ kind: Schema.Literal("failed"), mateTold: MateTold }),
   Schema.Struct({
     kind: Schema.Literal("accepting"),
     reason: Schema.Literal("building"),
@@ -380,9 +383,8 @@ export const HqAcceptedChangeStanding = Schema.Union([
     kind: Schema.Literal("conflict"),
     mateAsked: Schema.optionalKey(Schema.Literal(true)),
   }),
-  Schema.Struct({
-    kind: Schema.Literals(["rebuild-failed", "base-dropped", "base-first", "newer-work"]),
-  }),
+  Schema.Struct({ kind: Schema.Literal("rebuild-failed"), mateTold: MateTold }),
+  Schema.Struct({ kind: Schema.Literals(["base-dropped", "base-first", "newer-work"]) }),
   Schema.Struct({
     kind: Schema.Literal("github-wait"),
     reason: Schema.Literals(["checks", "review"]),
@@ -421,7 +423,6 @@ const HqChangePress = Schema.Literals([
   "take-back",
   "ask-mate",
   "drop",
-  "hand-author",
 ]);
 export type HqChangePress = typeof HqChangePress.Type;
 const isChangePress = Schema.is(HqChangePress);
@@ -1133,7 +1134,6 @@ export type MergeRecipientPin = ChangeVersionPin & { readonly userId: string };
 export type CloseChangePin =
   | ChangeVersionPin
   | { readonly expectedHead: string | null; readonly expectedText?: string };
-export type HandDraftAuthorPin = ChangeRevisionPin & { readonly userId: string };
 export type ChangePressRequest<Pin = unknown> = Pin & { readonly requestId: string };
 
 export const AcceptChangeReceipt = Schema.Struct({
@@ -1165,9 +1165,6 @@ export type AskMateReceipt = typeof AskMateReceipt.Type;
 
 export const CloseChangeReceipt = Schema.Struct({ state: Schema.Literal("closed") });
 export type CloseChangeReceipt = typeof CloseChangeReceipt.Type;
-
-export const HandDraftAuthorReceipt = Schema.Struct({ authorUserId: Schema.String });
-export type HandDraftAuthorReceipt = typeof HandDraftAuthorReceipt.Type;
 
 /**
  * Why HQ does not merge: the head moved since it was shown; the change conflicts with `main`, would

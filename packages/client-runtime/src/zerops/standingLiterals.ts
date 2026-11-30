@@ -99,11 +99,7 @@ export const standingLiterals = {
   failed: draft({ kind: "failed" }, acceptAndDrop, true),
   ruleStopped: draft({ kind: "rule-stopped" }, acceptAndDrop, true),
   ruleStoppedWithResume: draft({ kind: "rule-stopped" }, ["accept", "try-again", "drop"], true),
-  blockedNotYourMate: draft(
-    { kind: "blocked", reason: "not your Mate" },
-    ["drop", "hand-author"],
-    true,
-  ),
+  blockedNotYourMate: draft({ kind: "blocked", reason: "not your Mate" }, ["drop"], true),
   blockedBaseNotAccepted: draft({ kind: "blocked", reason: "base not accepted" }, ["drop"], true),
   blockedBaseDropped: draft({ kind: "blocked", reason: "base dropped" }, ["drop"], true),
   blockedHoldsOtherWork: draft({ kind: "blocked", reason: "holds other work" }, ["drop"], true),
@@ -226,6 +222,9 @@ export const standingLiterals = {
   previewUnpassed: { repo: "web", part: "web", kind: "unpassed" } satisfies HqPreview,
   previewUnknown: { repo: "web", part: "web", kind: "unknown" } satisfies HqPreview,
 } as const;
+
+/** A failed Draft whose Mate took HQ's notice of that failure. */
+export const failedDraftTold = draft({ kind: "failed", mateTold: true }, acceptAndDrop, true);
 
 export const readyDraftReader = draft({ kind: "ready" }, [], false);
 
