@@ -172,7 +172,13 @@ export {
   type MateStartQuestion,
   type MateStartingFrom,
 } from "./mateNextStep.ts";
-export { mateWorkLine, mateWorkRows, mateWorkStandingRows, type MateWorkRows } from "./mateWork.ts";
+export {
+  draftChatWorking,
+  mateWorkLine,
+  mateWorkRows,
+  mateWorkStandingRows,
+  type MateWorkRows,
+} from "./mateWork.ts";
 export {
   SEND_TAKEN_LABEL,
   SENDING_TAKEN_WORDS,

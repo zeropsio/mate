@@ -9,7 +9,7 @@ import {
 import { parseScopedThreadKey, scopedThreadKey } from "@t3tools/client-runtime/environment";
 import * as Option from "effect/Option";
 import { Atom } from "effect/reactivity";
-import type { EnvironmentId } from "@t3tools/contracts";
+import { ThreadId, type EnvironmentId } from "@t3tools/contracts";
 import { shareEqual } from "@t3tools/shared/structuralSharing";
 import { environmentThreadShells } from "../state/threads";
 import { zeropsEnvironmentsAtom } from "../state/zerops";
@@ -18,7 +18,7 @@ import { MATE_AWAY_GRACE_MS } from "./lastKnownMate.logic";
 import { matesActivityOf, socketStands } from "./mateActivity";
 import { threadOnScreenAtom } from "./threadOnScreen";
 import type { ZeropsAgentActivity } from "./agentActivity";
-import { threadAgentActivity } from "./agentActivity";
+import { rowAgentActivity, threadAgentActivity } from "./agentActivity";
 
 const visitsAtom = Atom.make((get) => {
   get.addFinalizer(
@@ -252,5 +252,47 @@ export const environmentActivitiesAtom = Atom.family((environmentId: Environment
               return activity === undefined ? [] : [[ref.threadId, activity] as const];
             }),
       ),
+  ),
+);
+
+/** Whether a chat's own reading says a run of its works now: its helpers alone are no run. */
+const runs = (activity: ZeropsAgentActivity) =>
+  activity.kind === "working" && activity.waitsOnHelpers !== true;
+
+/**
+ * A Mate's chats that work now, by conversation id, each by its own reading: its shell where this
+ * page follows the Mate, else HQ's relayed word while that is of now. A chat nothing says of now is
+ * not among them.
+ */
+export const mateChatsWorkingAtom = Atom.family((projectId: string) =>
+  Atom.make((get): ReadonlySet<string> => {
+    const readings = new Map<string, ZeropsAgentActivity>();
+    const overview = get(mateAttentionAtom(projectId)).live
+      ? get(hqMateOverviewAtom(projectId))
+      : null;
+    const relayed = overview?.identity?.environmentId;
+    if (relayed !== undefined) {
+      const main = overview?.main;
+      if (main != null) {
+        const limit = get(
+          mateLimitAtom(scopedThreadKey({ environmentId: relayed, threadId: main.id })),
+        );
+        readings.set(
+          main.id,
+          threadAgentActivity({ ...main, environmentId: relayed }, undefined, undefined, limit),
+        );
+      }
+      for (const row of overview?.conversations ?? [])
+        readings.set(ThreadId.make(row.conversationId), rowAgentActivity(row, relayed, undefined));
+    }
+    const socket = get(environmentOfProjectAtom(projectId));
+    if (socket?.standing === true)
+      for (const [id, activity] of get(environmentActivitiesAtom(socket.id)))
+        readings.set(id, activity);
+    return new Set([...readings].flatMap(([id, activity]) => (runs(activity) ? [id] : [])));
+  }).pipe(
+    Atom.withEquality(
+      (a: ReadonlySet<string>, b) => a.size === b.size && [...a].every((id) => b.has(id)),
+    ),
   ),
 );

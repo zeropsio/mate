@@ -256,6 +256,72 @@ it("RV17: A change ready to merge says each note HQ gives it on its own line; br
   }
 });
 
+// witness: apps/web/src/components/zerops/review/ZeropsChangeReview.logic.ts | chatWorking: firstAccept === undefined ? undefined : readerWords.chatWorking, → chatWorking: firstAccept !== "accept" ? undefined : readerWords.chatWorking,
+it("RV+1: Wherever the sheet offers an Accept press on a Draft whose chat works it says so once beside the press and changes nothing else it says or offers; breaks: a person accepts a Draft without being told its Mate is still working in its chat", () => {
+  const at = "2026-11-29T08:15:00Z";
+  const head = "a".repeat(40);
+  const base = {
+    appId: "app",
+    repo: "web",
+    number: 7,
+    branch: "colours",
+    mateProjectId: "p-wren",
+    authorUserId: "dana",
+    title: "Colours",
+    body: "Use the same palette in the web app and in email.",
+    state: "open",
+    head,
+    revision: { head, text: "draft-text", state: "ready" },
+    mergedSha: null,
+    landedHead: null,
+    openedAt: at,
+    updatedAt: at,
+    mergedAt: null,
+    closedAt: null,
+    mergeability: "clean",
+    behind: false,
+    comments: 0,
+    receipt: null,
+  } as const;
+  const sentence =
+    "Wren is still working in this draft's chat. Accept takes the version shown here; what it pushes later becomes the next version.";
+  const verdictOf = (change: HqChange, viewerId: string, chatWorking: true | undefined) =>
+    changeSheetVerdict(change, changeReviewLook(change, undefined), {
+      canViewBase: false,
+      chatWorking,
+      conflictCount: 0,
+      mateName: "Wren",
+      nameOf: () => undefined,
+      now: Date.parse(at),
+      parts: [],
+      viewerId,
+    });
+  const colleague = { ...standingLiterals.ready, asks: false, may: [] } as const;
+  const rows = [
+    ["ready", standingLiterals.ready, "dana", "Accept", sentence],
+    ["first version", standingLiterals.readyFirstVersion, "dana", "Accept", sentence],
+    ["built while working", standingLiterals.readyBuiltWhileWorking, "dana", "Accept", sentence],
+    ["after a failure", standingLiterals.readyAfterFailure, "dana", "Accept", sentence],
+    ["could not build", standingLiterals.readyCouldNotBuild, "dana", "Accept", sentence],
+    ["failed", standingLiterals.failed, "dana", "Accept again", sentence],
+    ["newer work described", standingLiterals.newerWorkAuthor, "dana", "Accept", sentence],
+    ["rule stopped", standingLiterals.ruleStopped, "dana", "Accept", sentence],
+    ["accept and merge first", standingLiterals.readyMergeFirst, "dana", "Accept only", sentence],
+    ["a merger who may Accept", standingLiterals.ready, "ada", "Accept", sentence],
+    ["a colleague with no Accept", colleague, "ada", undefined, undefined],
+    ["undescribed", standingLiterals.working, "dana", undefined, undefined],
+  ] as const;
+  for (const [label, answer, viewerId, press, expected] of rows) {
+    const change: HqChange = { ...base, ...answer };
+    const { chatWorking, ...withIt } = verdictOf(change, viewerId, true);
+    const { chatWorking: resting, ...without } = verdictOf(change, viewerId, undefined);
+    expect(withIt.firstAccept === undefined ? undefined : withIt.acceptLabel, label).toBe(press);
+    expect(chatWorking, label).toBe(expected);
+    expect(resting, label).toBeUndefined();
+    expect(withIt, label).toEqual(without);
+  }
+});
+
 // witness: apps/web/src/components/zerops/review/ZeropsReviewSurface.tsx | {reviewTryRow(builds, draft.kind === "openable").map((item) => → {reviewTryRow(builds, draft.kind !== "openable").map((item) =>
 it("RV13: A review offers an openable draft through a button inside Mate; breaks: a person opens a lease address or has no way into a draft.", () => {
   const copy = { kind: "service", hostname: "webdev", branch: "feature" } as const;

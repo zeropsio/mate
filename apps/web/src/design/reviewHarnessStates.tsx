@@ -330,11 +330,18 @@ type ChangeKitStateEntry = {
     Pick<HqChange, "base" | "holds" | "mergeCandidates"> &
     Partial<Pick<HqChange, "title">>;
   readonly cutover?: true;
+  readonly chatWorking?: true;
 };
 
 const B = standingLiterals;
 export const CHANGE_KIT_STATES: ReadonlyArray<ChangeKitStateEntry> = [
   { id: "B-ready", label: "Draft ready", answer: B.ready },
+  {
+    id: "B-ready-working",
+    label: "Draft ready, Mate working",
+    answer: B.ready,
+    chatWorking: true,
+  },
   { id: "B-first", label: "First version ready", answer: B.readyFirstVersion },
   { id: "G-hint", label: "Draft modes hint", answer: B.readyAcceptFirst },
   {
@@ -643,7 +650,13 @@ export function ChangeKitState({ state }: { readonly state: ChangeKitStateEntry 
               <InlineButton onClick={noop}>Choose how</InlineButton>
             ) : undefined
           }
-          mayMerge={id === "B-ready" || id === "B-ready-nothing" || id === "G-hint"}
+          chatWorking={state.chatWorking}
+          mayMerge={
+            id === "B-ready" ||
+            id === "B-ready-working" ||
+            id === "B-ready-nothing" ||
+            id === "G-hint"
+          }
           nameOf={(userId) => KIT_NAMES.get(userId)}
           relatedChange={(number) => (layout.number === number ? layout : undefined)}
           onAskMate={answer?.title === undefined ? undefined : () => undefined}

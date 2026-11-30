@@ -103,6 +103,7 @@ export function changeSheetVerdict(
   look: ChangeReviewLook,
   {
     canViewBase,
+    chatWorking,
     conflictCount,
     delivery,
     mateName,
@@ -118,6 +119,8 @@ export function changeSheetVerdict(
     writeRefused,
   }: {
     readonly canViewBase: boolean;
+    /** The chat that holds the Draft works now; absent where nothing proves it. */
+    readonly chatWorking?: true | undefined;
     readonly conflictCount: number;
     readonly delivery?: ChangeReviewDelivery | undefined;
     readonly mateName: string;
@@ -150,7 +153,12 @@ export function changeSheetVerdict(
     look.row?.phraseKey === "preview-not-yet" && firstAccept !== undefined
       ? "draft"
       : (look.row?.workKind ?? (look.draft ? "draft" : "change"));
-  const readerWords = changeStandingWords(change, look.row, { userId: viewerId, person: nameOf });
+  const readerWords = changeStandingWords(
+    change,
+    look.row,
+    { userId: viewerId, person: nameOf },
+    { mateName, working: chatWorking },
+  );
   const { authorName, authorInSentence, authorSubject, accept, ready, stopped, draftFor } =
     readerWords;
   const key = look.row?.phraseKey;
@@ -180,6 +188,7 @@ export function changeSheetVerdict(
     writes,
     firstAccept,
     acceptLabel,
+    chatWorking: firstAccept === undefined ? undefined : readerWords.chatWorking,
   });
   const acceptedAt = change.acceptedVersion?.acceptedAt;
   const acceptedTime = acceptedAt === undefined ? undefined : CLOCK.format(new Date(acceptedAt));
