@@ -89,3 +89,59 @@ it("AD101: Where an application's merged tasks stand in production is asked of H
     sources.close();
   }
 });
+
+// witness: packages/client-runtime/src/data/adapters/hqTaskSources.ts | if (queued?.state !== "queued") return; → if (queued?.state !== "held") return;
+it("AD120: A Take receipt replaces its queued task on the Board, preserving needs and history and surviving a Board read begun before the receipt.", async () => {
+  const store = makeAccountStore(AtomRegistry.make());
+  const earlier = Promise.withResolvers<ReadonlyArray<HqAppTask>>();
+  const earlierStarted = Promise.withResolvers<void>();
+  const laterStarted = Promise.withResolvers<void>();
+  const detail = {
+    needs: [{ taskId: "prerequisite", state: "met" }],
+    history: [{ kind: "ready", at: "2026-11-20T12:01:00Z" }],
+  } as const;
+  const queued: HqAppTask = { ...task("a", "queued", 1), change: null, ...detail };
+  const other = task("b", "queued", 2);
+  const taken: HqAppTask = {
+    ...task("a", "taken", 1),
+    change: null,
+    takenAt: "2026-11-20T12:02:00Z",
+    taker: { kind: "person", userId: "reader", mateProjectId: "mate" },
+  };
+  let read = () => Promise.resolve<ReadonlyArray<HqAppTask>>([queued, other]);
+  const sources = makeTaskSourceSettings({
+    store,
+    api: hqOf({ appTasks: () => read(), takeAppTask: async () => taken }),
+    makeId: () => "take",
+  });
+  const board = () => {
+    const fact = readsOfState(store.state()).fact("hqAppTasks", '["v1","v2"]');
+    return fact.kind === "known" ? fact.value : null;
+  };
+  const release = sources.demandApp("hqAppTasks", APP);
+  try {
+    await until(store, () => board() !== null);
+    read = () => {
+      earlierStarted.resolve();
+      return earlier.promise;
+    };
+    sources.again("hqAppTasks", APP);
+    await earlierStarted.promise;
+
+    await sources.takeTask(APP, "a", "mate");
+    const expected = [{ ...taken, ...detail }, other];
+    expect(board()).toEqual(expected);
+
+    read = () => {
+      laterStarted.resolve();
+      return new Promise(() => {});
+    };
+    earlier.resolve([queued, other]);
+    await laterStarted.promise;
+    expect(board()).toEqual(expected);
+  } finally {
+    release();
+    sources.close();
+    store.close();
+  }
+});

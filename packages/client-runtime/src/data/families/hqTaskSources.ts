@@ -64,9 +64,8 @@ declare module "../model.ts" {
      * The latest write of this account's to one of them (to one task — a take, release, done,
      * stop, answer or a need dropped: `taskWriteRequestId`; a put or a plan, by the card it came
      * from: `taskPutRequestId`),
-     * by its request, and — once HQ answered
-     * it — the last read started before that answer: the write shows done once a read started
-     * after it lands. `null` until HQ answers.
+     * by its request. For writes that await a read, `after` is the last read started before
+     * HQ answered. A Take settles from its receipt or task state.
      */
     readonly hqTaskSourceRequest: { readonly requestId: string; readonly after: number | null };
     /** The webhook made from this screen, with its secret, while the screen stays open. */

@@ -166,6 +166,8 @@ Record an operation and its identity before sending. Acceptance, reflection in o
 completion are separate states. An accepted operation retains its observation demand after the
 originating surface closes. A write whose answer names the value as it stands after it commits
 that answer, ordered after every read begun before it, and reads nothing again. Operation predicates stay pure; adapters and executors own remote I/O.
+HQ owns the Board's task state. A Take's receipt updates its task in the account store. The row
+follows HQ as soon as the receipt arrives or a Board read says the task has left the queue.
 For locally mirrored verbs, each offer comes from one pure rule. HQ mirrors live in
 `packages/shared/src/zeropsPermissions.ts`. Zerops mirrors live beside their domain in
 `packages/client-runtime/src/zerops` (team roles in `teamRoles.ts`, project access in

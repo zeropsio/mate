@@ -1,4 +1,4 @@
-next: PJ181
+next: PJ183
 
 - PJ164 — An HQ stop names the deploy token ids HQ sent and what the person does next, whatever its code; breaks: a person is not told which token to delete, or reads a known HQ code
 - PJ1 — An organization whose balance is below zero is out of credit
@@ -157,3 +157,5 @@ next: PJ181
 - PJ177 — App and Mate detail reads wait when the active organisation and HQ session disagree
 - PJ178 — Switching organisations drops the old application and Mate targets and admits the new organisation's navigation
 - PJ179 — Observe metadata is read for a placed Mate and withheld for a stage or an ungrouped Mate
+- PJ181 — A Take ends on its HQ receipt while the Board read is still pending.
+- PJ182 — A task HQ shows outside the queue drops the pending Take even before its receipt arrives.
