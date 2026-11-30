@@ -7,7 +7,7 @@
  * Read from the release the flow offers (`useReleaseOffer`) and the card's reading of it
  * (`cardReady`). Pure: no React.
  */
-import { flowVerbLabel } from "@t3tools/client-runtime/zerops/projectFlow";
+import { changeTitle, flowVerbLabel } from "@t3tools/client-runtime/zerops/projectFlow";
 import { releaseFailureOf } from "@t3tools/client-runtime/zerops/releaseFacts";
 import { REVIEW_RELEASE_LABEL } from "@t3tools/client-runtime/zerops/reviewVerdict";
 import type { ZeropsProjectFlow } from "~/zerops/projectFlows";
@@ -127,9 +127,11 @@ export function readyOfFlow(flow: ZeropsProjectFlow): CardReady | undefined {
         environmentInputs: flow.environmentInputs,
         stalled: flow.release.stalled,
       }) !== undefined,
+    // HQ names a release's changes by their titles, or (an older answer) by their squash subjects,
+    // whose "(#n)" the title drops.
     ...(summary.subjects.length === 0
       ? {}
-      : { names: { subjects: summary.subjects, more: summary.more } }),
+      : { names: { subjects: summary.subjects.map(changeTitle), more: summary.more } }),
   };
 }
 
