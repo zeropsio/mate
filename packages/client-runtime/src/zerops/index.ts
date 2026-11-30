@@ -164,6 +164,7 @@ export {
   openAcceptedVersionNumber,
   previewNotYetWords,
   saysMateTold,
+  standingWords,
   WAITING_FOR_YOU,
   type ChangeStandingLine,
   type StandingReader,

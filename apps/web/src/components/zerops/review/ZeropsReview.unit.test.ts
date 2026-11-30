@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { ReviewTry } from "./ZeropsReviewSurface.tsx";
 import { keyRenewFailureWords, keyRenewOffer } from "../../../zerops/renewDeployKey.logic.ts";
 import { operationFailureWords, type HqOperationStanding } from "@t3tools/client-runtime/data";
+import { mateStandingRows } from "@t3tools/client-runtime/zerops";
 import { changeReviewLook } from "@t3tools/client-runtime/zerops/draftLook";
 import { previewBuildParts } from "@t3tools/client-runtime/zerops/partLook";
 import { failedDraftTold, standingLiterals } from "@t3tools/client-runtime/zerops/standingLiterals";
@@ -384,6 +385,51 @@ it("RV+2: A Draft whose Preview stage did not answer says so and names when its 
     body: "The Preview stage did not answer. Wren tries again at 09:21.",
     whySaid: true,
   });
+});
+
+const mergeWaitsChange = (checks?: "pending"): HqChange => {
+  const { previewBuild: _previewBuild, ...base } = acceptingStageChange("stage_lock");
+  return {
+    ...base,
+    ...standingLiterals.mergeWaitsChecks,
+    pullRequest: {
+      number: 358,
+      url: "https://github.com/example/site/pull/358",
+      state: "open",
+      ...(checks === undefined ? {} : { checks }),
+    },
+    mergeRoute: { via: "github" },
+  };
+};
+
+// witness: packages/client-runtime/src/zerops/mateNextStep.ts | const checksRunning = change.pullRequest?.checks === "pending"; → const checksRunning = (change.pullRequest?.checks ?? "pending") === "pending";
+it("RV+3: The strip and sheet share whether merge waits on checks still running or checks GitHub has not reported; breaks: the two surfaces contradict each other before the first checks read", () => {
+  for (const [checks, expected] of [
+    ["pending", "Checks running"],
+    [undefined, "Waiting for GitHub checks"],
+  ] as const) {
+    const change = mergeWaitsChange(checks);
+    const look = changeReviewLook(change, undefined);
+    const reader = {
+      mateName: "Wren",
+      userId: "dana",
+      person: () => undefined,
+      clock: (iso: string) => iso.slice(11, 16),
+    };
+    const [line] = mateStandingRows([{ ...change, hasHead: true }], reader, "strip");
+    const verdict = changeSheetVerdict(change, look, {
+      canViewBase: false,
+      conflictCount: 0,
+      mateName: reader.mateName,
+      nameOf: reader.person,
+      now: Date.parse("2026-11-30T08:15:00Z"),
+      parts: [],
+      viewerId: reader.userId,
+    });
+
+    expect([line?.words.statusDetail, verdict.statusDetail]).toEqual([expected, expected]);
+    expect(typeof line?.facts === "string" ? line.facts : line?.facts.after).toBe(` · ${expected}`);
+  }
 });
 
 // witness: apps/web/src/components/zerops/review/ZeropsReviewSurface.tsx | {reviewTryRow(builds, draft.kind === "openable").map((item) => → {reviewTryRow(builds, draft.kind !== "openable").map((item) =>

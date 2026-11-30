@@ -52,6 +52,8 @@ type StripButton = RowButton | "Stop" | "Not now" | typeof ASK_TO_MERGE;
 interface StandingWords {
   readonly title: string;
   readonly detail: StandingDetail;
+  /** The standing's same-line status when a larger surface gives it its own slot. */
+  readonly statusDetail?: string;
   readonly mateTold?: boolean;
   readonly summary?: string;
   /**
@@ -915,13 +917,22 @@ export function standingWords(
         summary: "needs a review on GitHub",
       };
     case "merge-waits-checks":
-    case "merge-waits-review":
+    case "merge-waits-review": {
+      const checksRunning = change.pullRequest?.checks === "pending";
+      const statusDetail =
+        phrase === "merge-waits-review"
+          ? "Waiting for a GitHub review"
+          : checksRunning
+            ? "Checks running"
+            : "Waiting for GitHub checks";
       return {
         title: `${label} merges when ready`,
-        detail: pr(phrase === "merge-waits-checks" ? "checks running" : "waiting for a review"),
+        detail: pr(statusDetail),
+        statusDetail,
         summary: "merges when ready",
         button: "Not now",
       };
+    }
     case "not-merged":
     case "not-merged-conflict":
     case "not-merged-refused":
