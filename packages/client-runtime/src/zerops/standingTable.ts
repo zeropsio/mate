@@ -31,7 +31,6 @@ type StandingAnswer = {
     | Pick<NonNullable<HqChange["acceptedVersion"]>, "number" | "byRule">
     | undefined;
   readonly state?: HqChange["state"] | undefined;
-  readonly closedByMate?: true | undefined;
 };
 
 type ItemStanding = HqDraftStanding | HqAcceptedChangeStanding | AskStanding;
@@ -270,8 +269,8 @@ export function standingRow(
   const accepted =
     value.acceptedVersion !== undefined || ("change" in standing && standing.change !== null);
   const item = "draft" in standing ? (standing.draft ?? standing.change) : standing;
-  const droppedDraft =
-    item === null && value.state === "closed" && value.closedByMate === true && !accepted;
+  // Closed before it was ever accepted: dropped, whether its Mate or a person dropped it.
+  const droppedDraft = item === null && value.state === "closed" && !accepted;
   const kind = item?.kind;
   const tone = kind === undefined || withoutTone.has(kind) ? "none" : asks ? "asks" : "quiet";
   const note = itemNote(item, value.acceptedVersion);

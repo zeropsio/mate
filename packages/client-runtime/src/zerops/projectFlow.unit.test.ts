@@ -81,6 +81,28 @@ it("ZV368: An HQ-confirmed Drop removes a Draft from review and records its Drop
   ]);
 });
 
+// witness: packages/client-runtime/src/zerops/standingTable.ts | const droppedDraft = item === null && value.state === "closed" && !accepted; → const droppedDraft = item === null && value.state === "closed" && value.closedByMate === true && !accepted;
+it("ZV398: A Draft a person dropped reads Dropped, as one its Mate dropped; breaks: the sheet of a Draft the person just dropped reads Change", () => {
+  const {
+    acceptedVersion: _version,
+    versions: _versions,
+    ...record
+  } = changeNoticeLiterals.accepted;
+  const dropped = {
+    ...record,
+    state: "closed",
+    closedAt: "2026-01-15T08:15:01.000Z",
+    standing: { draft: null, change: null },
+    may: [],
+    asks: false,
+  } as const;
+  expect(standingRow(dropped)).toMatchObject({
+    phraseKey: "dropped-in-mate",
+    workKind: "draft",
+    presses: [],
+  });
+});
+
 // witness: packages/client-runtime/src/zerops/projectFlow.ts | return `${verb.kind} ${verb.groupId}/${verb.projectId}/${verb.service}`; → return `redeploy ${verb.groupId}/${verb.projectId}/${verb.service}`;
 it("ZV142: An environment verb in flight is keyed by its own target, and a deploy asked again is keyed apart from a service added", () => {
   const verbs: ReadonlyArray<FlowVerb> = [
