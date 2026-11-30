@@ -19,7 +19,6 @@ import {
   useMemo,
   useState,
   type AnimationEvent,
-  type ComponentProps,
   type CSSProperties,
   type ReactNode,
 } from "react";
@@ -51,7 +50,6 @@ import { Button, InlineButton } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
 import { Dot } from "~/components/ui/dot";
 import { PictureFrame } from "~/components/ui/picture-frame";
-import { Separator } from "~/components/ui/separator";
 import { Text } from "~/components/ui/text";
 import { cn } from "~/lib/utils";
 import type { TimestampFormat } from "@t3tools/contracts/settings";
@@ -159,11 +157,6 @@ function RunsLine({ row }: { readonly row: ResultRow }) {
   );
 }
 
-/** The box's own card, where no answer's card holds it. */
-function FlatCard(props: ComponentProps<"div">) {
-  return <Card {...props} variant="flat" />;
-}
-
 /**
  * The box: one thing that is the reader's to open or decide, with its one main press. A change
  * carries the picture the run took of it and the way to its preview; nothing else is boxed.
@@ -173,15 +166,12 @@ function ResultBox({
   mate,
   preview,
   picture,
-  bare = false,
 }: {
   readonly row: ResultRow;
   readonly mate: MateOfRun;
   /** The service that runs the change, for its Preview. */
   readonly preview: ResultRow | null;
   readonly picture: ReactNode;
-  /** The answer's card holds it as its foot: no card of its own. */
-  readonly bare?: boolean;
 }) {
   const openReview = useOpenReview();
   const url = preview?.url ?? undefined;
@@ -204,9 +194,8 @@ function ResultBox({
     change === undefined
       ? row.words
       : [change.numberLabel, row.words, preview?.words].filter((part) => part != null).join(" · ");
-  const Box = bare ? "div" : FlatCard;
   return (
-    <Box data-result-box={row.mark} ref={inView}>
+    <Card data-result-box={row.mark} ref={inView} variant="flat">
       <div
         className={cn(
           "flex min-w-0 flex-wrap items-center gap-x-3.5 gap-y-3 py-3",
@@ -271,7 +260,7 @@ function ResultBox({
           )}
         </span>
       </div>
-    </Box>
+    </Card>
   );
 }
 
@@ -503,11 +492,6 @@ type TurnReportProps = {
   readonly files?: ResultFiles;
   /** The words above show the pictures the Mate chose: the result draws none of its own. */
   readonly wordsShowPictures?: boolean;
-  /**
-   * It stands inside the answer's card: its lines take the card's inner edge, and a box is the
-   * card's foot under a rule, never a second card in it.
-   */
-  readonly inCard?: boolean;
 };
 
 export function TurnReport(props: TurnReportProps) {
@@ -566,7 +550,6 @@ function Report({
   facts,
   files,
   wordsShowPictures = false,
-  inCard = false,
 }: Omit<TurnReportProps, "files"> & {
   /** The pictures' files; null where there is no workspace to read one from. */
   readonly files: ResultFiles | null;
@@ -608,71 +591,39 @@ function Report({
   return (
     <section
       aria-label="What this run left"
-      className={cn(
-        "flex min-w-0 flex-col data-rising:animate-result-rise motion-reduce:data-rising:animate-run-fade",
-        inCard ? null : "gap-2",
-      )}
+      className="flex min-w-0 flex-col gap-2 data-rising:animate-result-rise motion-reduce:data-rising:animate-run-fade"
       data-rising={rising || undefined}
       data-turn-report
       onAnimationEnd={(event: AnimationEvent<HTMLElement>) => {
         if (event.target === event.currentTarget) setRising(false);
       }}
     >
-      {(() => {
-        const said = (
-          <>
-            {wrong.map((row) => (
-              <WrongLine key={row.key} mate={now.mate} row={row} />
-            ))}
-            {lines.map((row) => (
-              <RunsLine key={row.key} row={row} />
-            ))}
-            {/* A picture with no box to carry it stands under the lines, on the words' edge. */}
-            {pictures.length === 0 || boxes.length > 0 ? null : (
-              <div className="pt-1">{strip()}</div>
-            )}
-          </>
-        );
-        const hasSaid =
-          wrong.length > 0 || lines.length > 0 || (pictures.length > 0 && boxes.length === 0);
-        // In the answer's card its lines stand on the card's inner edge, under the words.
-        if (!inCard) return said;
-        return hasSaid ? (
-          <div className="flex min-w-0 flex-col gap-2 px-3 pb-3.5 sm:px-4">{said}</div>
-        ) : null;
-      })()}
-      {boxes.map((row, index) =>
-        inCard ? (
-          // The card's foot: under a rule, on the card's own ground.
-          <div key={row.key}>
-            <Separator />
-            <ResultBox
-              bare
-              mate={now.mate}
-              picture={index === 0 && pictures.length > 0 ? strip(1) : null}
-              preview={row === changeBox ? preview : null}
-              row={row}
-            />
-          </div>
-        ) : (
-          // A box reaches the column's edges, as the composer does; its words stand on the text
-          // edge. The first stands 24 px under the words, or 16 under a line said before it.
-          <div
-            className={cn(
-              TEXT_EDGE_OUT,
-              index === 0 && (wrong.length > 0 || lines.length > 0 ? "pt-2" : "pt-1"),
-            )}
-            key={row.key}
-          >
-            <ResultBox
-              mate={now.mate}
-              picture={index === 0 && pictures.length > 0 ? strip(1) : null}
-              preview={row === changeBox ? preview : null}
-              row={row}
-            />
-          </div>
-        ),
-      )}
+      {wrong.map((row) => (
+        <WrongLine key={row.key} mate={now.mate} row={row} />
+      ))}
+      {lines.map((row) => (
+        <RunsLine key={row.key} row={row} />
+      ))}
+      {/* A picture with no box to carry it stands under the lines, on the words' edge. */}
+      {pictures.length === 0 || boxes.length > 0 ? null : <div className="pt-1">{strip()}</div>}
+      {/* A box reaches the column's edges, as the composer does; its words stand on the text edge. */}
+      {boxes.map((row, index) => (
+        // The first stands 24 px under the words, or 16 under a line said before it.
+        <div
+          className={cn(
+            TEXT_EDGE_OUT,
+            index === 0 && (wrong.length > 0 || lines.length > 0 ? "pt-2" : "pt-1"),
+          )}
+          key={row.key}
+        >
+          <ResultBox
+            mate={now.mate}
+            picture={index === 0 && pictures.length > 0 ? strip(1) : null}
+            preview={row === changeBox ? preview : null}
+            row={row}
+          />
+        </div>
+      ))}
     </section>
   );
 }

@@ -173,9 +173,8 @@ export function AnswerReport({
   const ctx = use(TimelineRowCtx);
   const [settling] = useState(() => watchedTurnKeys.delete(outcome.turnKey));
   return (
-    <div className="empty:hidden" data-answer-report="">
+    <div className="mt-5 empty:hidden" data-answer-report="">
       <TurnReport
-        inCard
         onOpenImage={ctx.onImageExpand}
         outcome={outcome}
         settling={settling}
