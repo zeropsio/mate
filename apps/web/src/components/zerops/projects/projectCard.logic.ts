@@ -804,6 +804,7 @@ export function cardSecondWords(input: {
       };
     }
     case "waits-on":
+    case "landed":
       return muted(second.text);
     case "paused":
       return muted(`Paused until ${input.pausedUntil(second.until)}`);

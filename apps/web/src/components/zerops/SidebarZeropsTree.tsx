@@ -340,6 +340,7 @@ import {
   mateRowReading,
   mateRowHeldLines,
   mateAsker,
+  latestMateMerge,
   mateRowSecond,
   mateRowTime,
   mateAutomation,
@@ -2015,6 +2016,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
             apps={apps}
             candidate={item}
             change={change}
+            landed={latestMateMerge(flow?.merged, item.project.id)}
             changePerson={change?.key === "waits-for-person" ? person(change.userId) : undefined}
             coming={getComing?.(item)}
             conversationsRead={getConversationsRead?.(item) === true}
@@ -2249,6 +2251,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
                 owner: keyedReadings ? undefined : getOwner?.(leadEntry.item),
                 reviewWaits: reviewWaits(leadEntry.item),
                 change: leadStanding,
+                landed: latestMateMerge(flow?.merged, leadEntry.projectId),
                 changePerson:
                   leadStanding?.key === "waits-for-person"
                     ? person(leadStanding.userId)
@@ -2976,6 +2979,7 @@ interface GroupLeadInput<T extends RosterCandidate> {
   readonly owner: ZeropsMateOwner | undefined;
   readonly reviewWaits: boolean;
   readonly change: MateLineStanding | undefined;
+  readonly landed?: FlowPullRequest | undefined;
   readonly changePerson: string | undefined;
   readonly tint: MateTintId;
   /** It asks the viewer something they can answer: the line says the ask. */
@@ -3018,6 +3022,7 @@ function GroupRowWords<T extends RosterCandidate>({
     timestampFormat,
     reviewWaits: lead.reviewWaits,
     change: lead.change,
+    landed: lead.landed,
   });
   // What its crew needs of the viewer, where the lead itself asks them nothing.
   const crewNeed = state.asksViewer ? undefined : lead.crew?.need;
@@ -3598,6 +3603,7 @@ function useMateRowState<T extends RosterCandidate>({
   reviewWaits,
   inReview,
   change,
+  landed,
 }: {
   readonly candidate: T;
   readonly activity: ZeropsAgentActivity | undefined;
@@ -3610,6 +3616,7 @@ function useMateRowState<T extends RosterCandidate>({
   /** How many of its changes wait for review (`mateReviewCount`). */
   readonly inReview?: number | undefined;
   readonly change?: MateLineStanding | undefined;
+  readonly landed?: FlowPullRequest | undefined;
 }) {
   const tags = readZeropsMembership(candidate.project);
   const name = projectNameInApp(candidate.project);
@@ -3803,6 +3810,8 @@ function useMateRowState<T extends RosterCandidate>({
     startQuestion: activity?.asksFor === "start",
     asks,
     change: watch.updating || status?.kind === "limit" ? undefined : change,
+    landed,
+    activityAt: activity?.at,
     automated,
   });
   // Its time slot: a free automated Mate's, when its last task ended (`mateRowTime`).
@@ -3865,6 +3874,7 @@ function MateRowView<T extends RosterCandidate>({
   reviewWaits = false,
   inReview,
   change,
+  landed,
   changePerson,
   waitingLine,
   project,
@@ -3910,6 +3920,7 @@ function MateRowView<T extends RosterCandidate>({
   /** How many of its changes wait so (`mateReviewCount`): its line says how many, past one. */
   readonly inReview?: number | undefined;
   readonly change?: MateLineStanding | undefined;
+  readonly landed?: FlowPullRequest | undefined;
   readonly changePerson?: string | undefined;
   readonly waitingLine?: string | undefined;
   /**
@@ -3966,6 +3977,7 @@ function MateRowView<T extends RosterCandidate>({
     reviewWaits,
     inReview,
     change,
+    landed,
   });
   const projectMenu = offered?.setupOnly === true ? undefined : groupMenu;
   // One waiting for its maker's Continue offers that, to its maker (`actionsFor`).
@@ -4591,6 +4603,12 @@ function MateSecondLine({
         >
           {second.text}
         </span>
+      );
+    case "landed":
+      return (
+        <Text variant="description" className="block" truncate>
+          {second.text}
+        </Text>
       );
     case "paused":
       return (

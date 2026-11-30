@@ -83,6 +83,7 @@ import { MateFace } from "../primitives";
 import { useCrewRows } from "../crew/SidebarCrewMinis";
 import {
   crewMayTakeLine,
+  latestMateMerge,
   mateBornLine,
   mateBornLineText,
   mateComingRowView,
@@ -329,6 +330,8 @@ export function OverviewCardMate({
     startQuestion: activity?.asksFor === "start",
     asks,
     change: standing,
+    landed: latestMateMerge(flow?.merged, projectId),
+    activityAt: activity?.at,
     automated,
   });
   // Its time: a free automated Mate's, when its last task ended (`mateRowTime`).

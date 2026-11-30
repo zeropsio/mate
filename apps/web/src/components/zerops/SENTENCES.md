@@ -197,7 +197,7 @@ next: MN261
 - MN223 — A project page says not live yet once
 - MN224 — A sheet that offers Accept calls its work a draft and a blocked one opens its base
 - MN225 — The full dialog names holders by title and offers Run it again only after a place is free
-- MN227 — A Mate's menu line is its standing while a Draft or change asks the reader
+- MN227 — A Mate's menu line is its standing while a Draft or change asks the reader and the Mate is at rest
 - MN228 — The Overview card calls a Draft a draft
 - MN229 — A Draft or change that waits on someone else leaves the Mate's question in ink or its task, sign-in or unsent draft visible in the menu
 - MN230 — The application menu takes its waiting count and Mate standings from code changes
@@ -242,3 +242,5 @@ next: MN261
 - MN+9 — A chat link redirected from a former Draft address labels the destination by its current address
 - MN+10 — Version start marks the dev-pool reservation running only after the Mate reports that phase
 - MN+11 — A production release that carries several changes names their count, and a retry of the same set points to the release it retries
+- MN+12 — A Mate at rest names its newer Merge ahead of reply words written before the Merge
+- MN+13 — A working Mate keeps its live step while a Draft asks the reader, and keeps the Draft's mark
