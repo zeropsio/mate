@@ -2309,7 +2309,6 @@ function RollbackData({
       comingBack={listOf("comingBack")}
       fixer={fixer?.name}
       leaving={listOf("leaving")}
-      line={earlier?.line}
       live={(keep ?? current).live}
       // Rolling back is a release: HQ's rule for releasing decides, whatever else holds Release
       // back now.
@@ -2353,8 +2352,6 @@ export interface RollbackReviewViewProps {
   /** The tag the roll back makes. */
   readonly nextTag: string;
   readonly live: string | undefined;
-  /** What the earlier release lists, short: `app 3fa9c21 · api 3fa9c21`. */
-  readonly line: string | undefined;
   readonly services: ReadonlyArray<string>;
   /** Each service and the commit it goes back to, its code where its repository is known. */
   readonly where: ReadonlyArray<{
@@ -2474,17 +2471,7 @@ export function RollbackReviewView(props: RollbackReviewViewProps) {
       }
       kind="rollback"
       kindLabel={props.name ?? reviewKindLine("rollback")}
-      meta={
-        <>
-          {model.meta === undefined ? null : <span>{model.meta}</span>}
-          {props.line === undefined ? null : (
-            <>
-              {model.meta === undefined ? null : <span aria-hidden="true">·</span>}
-              <span>{props.line}</span>
-            </>
-          )}
-        </>
-      }
+      meta={model.meta}
       onClose={props.onClose}
       primary={
         model.primary === undefined

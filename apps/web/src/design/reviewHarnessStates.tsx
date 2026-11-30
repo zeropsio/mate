@@ -87,6 +87,7 @@ import {
 } from "./reviewHarnessPictures";
 import { runVersionFixtures } from "./run-version.fixtures";
 import { minutesAgo, NOW } from "./time.fixtures";
+import { rollbackCommitFacts } from "./rollback.fixtures";
 
 /** Each made-up readout's diffs, by path: what unfolding a file reads from its repository. */
 const DIFFS = new WeakMap<ChangeReadout, ReadonlyMap<string, ReviewDiffState>>();
@@ -1109,10 +1110,9 @@ function Rollback({
 }) {
   return (
     <RollbackReviewView
+      {...rollbackCommitFacts}
       comingBack={comingBack}
       leaving={leaving}
-      line="app 7e1c0d2 · api 7e1c0d2"
-      live="v0.1.57"
       permission={{ allowed: true }}
       name="Beviro"
       nextTag="v0.1.58"
@@ -1122,22 +1122,8 @@ function Rollback({
       onRollBack={noop}
       outcome={outcome}
       press={press}
-      services={["app", "api"]}
-      tag="v0.1.55"
       untold={untold}
       appId="beviro"
-      where={[
-        {
-          service: "app",
-          line: "goes back to 7e1c0d2",
-          code: { repository: "appdev", sha: SEVEN_E },
-        },
-        {
-          service: "api",
-          line: "goes back to 7e1c0d2",
-          code: { repository: "apidev", sha: SEVEN_E },
-        },
-      ]}
     />
   );
 }
