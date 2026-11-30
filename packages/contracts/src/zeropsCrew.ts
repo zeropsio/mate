@@ -398,6 +398,16 @@ export type CrewRunReason = typeof CrewRunReason.Type;
 export const CrewRunFrom = Schema.Struct({ conversationId: TrimmedNonEmptyString });
 export type CrewRunFrom = typeof CrewRunFrom.Type;
 
+/**
+ * The open Draft of this Mate a run works in, as its card names it; the repository may be left out
+ * while one Draft of the Mate has that number.
+ */
+export const CrewRunDraftKey = Schema.Struct({
+  repo: Schema.optionalKey(TrimmedNonEmptyString),
+  number: PositiveInt,
+});
+export type CrewRunDraftKey = typeof CrewRunDraftKey.Type;
+
 /** The crew's latest run in any state; the run dialog takes its defaults from it. */
 export const CrewRun = Schema.Struct({
   id: CrewRunId,
@@ -412,6 +422,14 @@ export const CrewRun = Schema.Struct({
   ask: Schema.optionalKey(TrimmedNonEmptyString),
   /** The conversation the run reports to when it ends; absent for a run started elsewhere. */
   from: Schema.optionalKey(CrewRunFrom),
+  /** The Draft the run works in; absent for a run of its own. Its title is HQ's. */
+  draft: Schema.optionalKey(
+    Schema.Struct({
+      repo: TrimmedNonEmptyString,
+      number: PositiveInt,
+      branch: TrimmedNonEmptyString,
+    }),
+  ),
   /**
    * The time the crew has worked in the run — running with a crew turn
    * running — which its time limit counts; paused time and time the crew sat
@@ -692,7 +710,13 @@ export const CrewCommand = Schema.TaggedUnion({
     mateTint: Schema.optionalKey(CrewTint),
     /** Start the first run of a crew set up from a conversation, with the person's limits. */
     start: Schema.optionalKey(
-      Schema.Struct({ ask: TrimmedNonEmptyString, options: CrewRunOptions, from: CrewRunFrom }),
+      Schema.Struct({
+        ask: TrimmedNonEmptyString,
+        options: CrewRunOptions,
+        from: CrewRunFrom,
+        /** The open Draft the first run works in, as `start`'s. */
+        draft: Schema.optionalKey(CrewRunDraftKey),
+      }),
     ),
   },
   rebuildCopy: { ...handleRef },
@@ -710,6 +734,8 @@ export const CrewCommand = Schema.TaggedUnion({
      * tells it once which tasks landed. Absent for any other start; an older server ignores it.
      */
     from: Schema.optionalKey(CrewRunFrom),
+    /** The open Draft of this Mate the run works in; absent: the run's work is its own. */
+    draft: Schema.optionalKey(CrewRunDraftKey),
   },
   pause: runRef,
   /**
