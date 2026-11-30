@@ -257,3 +257,4 @@ next: MN261
 - MN+8 — A first conversation that arrives from the Mate takes precedence over the local draft
 - MN+9 — A draft receipt from before a disconnect cannot finish the new opening attempt
 - MN+10 — A failed first opening stays visible until retry and then prepares a new attempt
+- MN+11 — A provider signed in outside Mate says so on the page, offers Mate sign-in to an operator and tells a watcher who can sign in

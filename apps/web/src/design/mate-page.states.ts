@@ -10,8 +10,8 @@ export default {
     },
     { id: "sign-in", label: "Connect a provider from an existing Mate", shows: "needs-sign-in" },
     {
-      id: "unrecorded",
-      label: "A personal provider credential has no recorded signer",
+      id: "outside-mate",
+      label: "The provider was signed in outside Mate",
       shows: "needs-sign-in",
     },
     { id: "watcher", label: "The operator needs to sign in", shows: "needs-sign-in" },

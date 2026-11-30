@@ -131,28 +131,36 @@ it("MN76: A new Mate whose hello HQ refused stops its arrival's row on the step 
   ).toEqual(rows);
 });
 
-// witness: apps/web/src/zerops/mateArrival.ts | if (!input.write) return "sign-in-watching"; → if (false) return "sign-in-watching";
+// witness: apps/web/src/zerops/mateArrival.ts | if (!input.signIn.canSignIn) return "sign-in-watching"; → if (false) return "sign-in-watching";
 it("MN256: A Mate nobody signed in offers its sign-in only to a person HQ lets operate it, and tells a watcher who can; breaks: a colleague is promised the Mate and every sign-in press is refused", () => {
-  // phase, sign-in required, adder, HQ's write offer → what the stage says.
+  const needed = (canSignIn: boolean) =>
+    ({
+      kind: "needs-sign-in",
+      canSignIn,
+      waitsOnViewer: canSignIn,
+      need: "first-sign-in",
+      replace: [],
+      line: canSignIn ? "Waiting for your sign-in" : "Waiting for sign-in",
+    }) as const;
+  const signedIn = { kind: "signed-in", viewerCanRun: true } as const;
+  // phase, verdict, adder → what the stage says.
   const rows = [
-    [null, true, "Mira", true, "sign-in-colleague"],
-    [null, true, "Mira", false, "sign-in-watching"],
-    [null, true, null, false, "sign-in-watching"],
-    [null, true, undefined, true, "sign-in-plain"],
-    [null, true, undefined, false, "sign-in-watching"],
-    // HQ's entry not here yet: nothing is offered and nothing is refused.
-    [null, true, "Mira", undefined, "question"],
-    [null, true, undefined, undefined, "question"],
-    ["sign-in", true, undefined, true, "sign-in"],
-    ["sign-in", true, undefined, false, "sign-in"],
-    ["sign-in", true, undefined, undefined, "sign-in"],
-    [null, false, undefined, true, "question"],
-    [null, false, undefined, false, "question"],
+    [null, needed(true), "Mira", "sign-in-colleague"],
+    [null, needed(false), "Mira", "sign-in-watching"],
+    [null, needed(false), null, "sign-in-watching"],
+    [null, needed(true), undefined, "sign-in-plain"],
+    [null, needed(false), undefined, "sign-in-watching"],
+    // The verdict has not settled: nothing is offered and nothing is refused.
+    [null, { kind: "unknown" } as const, "Mira", "question"],
+    [null, { kind: "unknown" } as const, undefined, "question"],
+    ["sign-in", needed(true), undefined, "sign-in"],
+    ["sign-in", needed(false), undefined, "sign-in"],
+    [null, signedIn, undefined, "question"],
   ] as const;
-  for (const [phase, signInRequired, addedBy, write, kind] of rows)
+  for (const [phase, signIn, addedBy, kind] of rows)
     expect(
-      mateArrivalKind({ coming: null, phase, signInRequired, addedBy, write }),
-      `${phase} ${signInRequired} ${addedBy} ${write}`,
+      mateArrivalKind({ coming: null, phase, signIn, addedBy }),
+      `${phase} ${signIn.kind} ${addedBy}`,
     ).toBe(kind);
 
   expect(arrivalHeadline(mate, "sign-in-watching")).toBe("Wren isn't signed in yet.");
@@ -161,4 +169,32 @@ it("MN256: A Mate nobody signed in offers its sign-in only to a person HQ lets o
   expect(named).toBe("Only Mira can sign it in. You can watch.");
   expect(unnamed).toBe("Someone who works on its project can sign it in. You can watch.");
   for (const said of [named, unnamed]) expect(said).not.toContain("yours");
+});
+
+// witness: apps/web/src/zerops/mateArrival.ts | if (input.signIn?.kind === "signed-in-outside-mate") → if (false)
+it("MN+11: A provider signed in outside Mate says so on the page, offers Mate sign-in to an operator and tells a watcher who can sign in", () => {
+  const outside = (canSignIn: boolean) =>
+    ({
+      kind: "signed-in-outside-mate",
+      canSignIn,
+      waitsOnViewer: canSignIn,
+      need: "outside-mate",
+      replace: ["claude-code"],
+      line: "Signed in outside this Mate",
+    }) as const;
+  const rows = [
+    [true, "sign-in-outside-mate", "Sign in here to make it yours."],
+    [false, "sign-in-outside-mate-watching", "Mira can sign in here. You can watch."],
+  ] as const;
+  for (const [canSignIn, kind, sentence] of rows) {
+    const actual = mateArrivalKind({
+      coming: null,
+      phase: null,
+      signIn: outside(canSignIn),
+      addedBy: undefined,
+    });
+    expect(actual).toBe(kind);
+    expect(arrivalHeadline(mate, actual)).toBe("Wren is signed in outside this Mate.");
+    expect(arrivalSentence(mate, actual, { ownerName: "Mira" })).toBe(sentence);
+  }
 });

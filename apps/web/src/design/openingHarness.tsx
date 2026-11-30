@@ -152,7 +152,7 @@ function Harness() {
                   mate={HARNESS_MATE}
                   phase={null}
                   signIn={null}
-                  signInRequired={false}
+                  signInStanding={null}
                   unknown={null}
                 />
               ) : (
@@ -189,7 +189,7 @@ function Harness() {
                     ),
                   }}
                   signIn={null}
-                  signInRequired={false}
+                  signInStanding={null}
                   unknown={null}
                 />
               ) : undefined}

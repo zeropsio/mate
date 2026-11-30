@@ -1372,7 +1372,21 @@ function Pane({ state, go }: { readonly state: HarnessState; readonly go: (id: s
           <FixtureSignIn key={state.id} onSignedIn={onSignedIn} state={state} />
         ) : null
       }
-      signInRequired={signingIn}
+      signInStanding={
+        signingIn
+          ? {
+              kind: "needs-sign-in",
+              canSignIn: state.watchedFrom === undefined,
+              waitsOnViewer: state.watchedFrom === undefined,
+              need: "first-sign-in",
+              replace: [],
+              line:
+                state.watchedFrom === undefined
+                  ? "Waiting for your sign-in"
+                  : "Waiting for sign-in",
+            }
+          : null
+      }
       unknown={state.unknown ?? null}
     />
   );

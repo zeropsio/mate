@@ -10,20 +10,25 @@ export interface MateSignInLogin {
   readonly signingIn?: boolean;
 }
 
-type SignInNeed = "first-sign-in" | "sign-in-again" | "unrecorded";
+interface SignInStandingBase {
+  readonly canSignIn: boolean;
+  readonly waitsOnViewer: boolean;
+  readonly replace: ReadonlyArray<ZeropsAgentId>;
+  readonly line: string;
+}
 
 export type MateSignInStanding =
   | { readonly kind: "unknown" }
   | { readonly kind: "without-sign-in"; readonly agentReady: boolean }
   | { readonly kind: "signed-in"; readonly viewerCanRun: boolean }
-  | {
+  | (SignInStandingBase & {
       readonly kind: "signing-in" | "needs-sign-in";
-      readonly canSignIn: boolean;
-      readonly waitsOnViewer: boolean;
-      readonly need: SignInNeed;
-      readonly replace: ReadonlyArray<ZeropsAgentId>;
-      readonly line: string;
-    };
+      readonly need: "first-sign-in" | "sign-in-again";
+    })
+  | (SignInStandingBase & {
+      readonly kind: "signed-in-outside-mate";
+      readonly need: "outside-mate";
+    });
 
 export const UNKNOWN_MATE_SIGN_IN: MateSignInStanding = { kind: "unknown" };
 
@@ -71,15 +76,22 @@ export function mateSignInStanding(input: {
   const replace = logins.flatMap((login) =>
     login.state === "authorized" && login.present && isZeropsAgentId(login.key) ? [login.key] : [],
   );
-  const need =
-    replace.length > 0
-      ? "unrecorded"
-      : input.everSignedIn ||
-          logins.some((login) => login.state === "needs-reauth" || login.state === "reconnect")
-        ? "sign-in-again"
-        : "first-sign-in";
   const canSignIn = input.entry === "operates";
   const waitsOnViewer = canSignIn && input.awaitedBy === input.viewer;
+  if (replace.length > 0)
+    return {
+      kind: "signed-in-outside-mate",
+      canSignIn,
+      waitsOnViewer,
+      need: "outside-mate",
+      replace,
+      line: "Signed in outside this Mate",
+    };
+  const need =
+    input.everSignedIn ||
+    logins.some((login) => login.state === "needs-reauth" || login.state === "reconnect")
+      ? "sign-in-again"
+      : "first-sign-in";
   return {
     kind: logins.some((login) => login.signingIn) ? "signing-in" : "needs-sign-in",
     canSignIn,
@@ -97,7 +109,11 @@ export function mateSignInStanding(input: {
 export function mateSignInNeeded(
   standing: MateSignInStanding,
 ): standing is Extract<MateSignInStanding, { readonly line: string }> {
-  return standing.kind === "needs-sign-in" || standing.kind === "signing-in";
+  return (
+    standing.kind === "needs-sign-in" ||
+    standing.kind === "signing-in" ||
+    standing.kind === "signed-in-outside-mate"
+  );
 }
 
 /** A first sign-in takes the row's second line while no ask has taken it. */
@@ -111,8 +127,8 @@ export function mateSignInLine(standing: MateSignInStanding, asked: boolean): st
 export function mateSignInAttention(standing: MateSignInStanding, name: string) {
   if (!mateSignInNeeded(standing) || !standing.waitsOnViewer) return null;
   const text =
-    standing.need === "unrecorded"
-      ? `Sign in through Mate to use ${name}'s coding agent.`
+    standing.kind === "signed-in-outside-mate"
+      ? `${name} is signed in outside this Mate. Sign in here to make it yours.`
       : standing.need === "sign-in-again"
         ? `${name}'s coding agent needs you to sign in again.`
         : `${name} needs a sign-in to start.`;

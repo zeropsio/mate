@@ -122,7 +122,47 @@ const anotherMembersSignIn = {
 };
 const usableComposer = { footer: "composer", canSend: true, sendBlockReason: null };
 
-// witness: packages/client-runtime/src/data/projections/agentAdmission.ts | ownership === "someone-else" || (ownership === "unrecorded" && !replacesUnrecorded); → ownership === "unrecorded" && !replacesUnrecorded;
+// witness: packages/client-runtime/src/data/projections/agentAdmission.ts | standing?.kind === "signed-in-outside-mate" → false
+it("PJ+5: A provider signed in outside Mate says so at the composer, offering Mate sign-in only to an operator", () => {
+  const admission = (canSignIn: boolean) =>
+    agentAdmission({
+      owner: canSignIn ? null : { mine: false },
+      environmentId: "env-Ada",
+      instanceId: provider.instanceId,
+      viewerSubject: ZeropsUserId.make("viewer"),
+      read: known(ready),
+      providers: [provider],
+      mateName: "Ada",
+      mateSignIn: {
+        kind: "signed-in-outside-mate",
+        canSignIn,
+        waitsOnViewer: canSignIn,
+        need: "outside-mate",
+        replace: ["claude-code"],
+        line: "Signed in outside this Mate",
+      },
+    });
+  const text = "Ada's Claude is signed in outside this Mate. Sign in here to make it yours.";
+  expect(admission(true)).toMatchObject({
+    footer: "composer",
+    canSend: false,
+    sendBlockReason: text,
+    attention: {
+      cause: "outside-mate-sign-in",
+      text,
+      action: "sign-in",
+      actionLabel: "Sign in",
+    },
+  });
+  expect(admission(false)).toMatchObject({
+    footer: "read-only",
+    canSend: false,
+    sendBlockReason: "Ada is signed in outside this Mate. A project operator can sign in here.",
+    attention: null,
+  });
+});
+
+// witness: packages/client-runtime/src/data/projections/agentAdmission.ts | ownership === "someone-else" || (ownership === "unrecorded" && !replacesOutsideMateLogin); → ownership === "unrecorded" && !replacesOutsideMateLogin;
 it("PJ69: An agent another member signed in replaces the composer with whose sign-in it is, and the member's own agent restores it", () => {
   expect([
     composer(signedInBy(ZeropsUserId.make("colleague"))),

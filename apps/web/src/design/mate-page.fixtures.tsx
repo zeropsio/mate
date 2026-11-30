@@ -1,4 +1,5 @@
 import { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts";
+import type { MateSignInStanding } from "@t3tools/client-runtime/zerops/mateSignIn";
 import type { DraftId } from "~/composerDraftStore";
 import type { MatePageConversationStageProps } from "~/components/zerops/MatePageConversationStage";
 import { AgentSignInView } from "~/components/zerops/ZeropsAgentSignIn";
@@ -28,7 +29,7 @@ const empty = {
   unknown: null,
   addedBy: undefined,
   signInKnown: true,
-  signInRequired: false,
+  signInStanding: { kind: "signed-in", viewerCanRun: true },
   signIn: null,
 } as const;
 const base = { mate, name, empty, offer: offers, onRetry: ignore };
@@ -46,12 +47,29 @@ function fixture(
 }
 
 function signIn(credPresent: boolean) {
+  const signInStanding: MateSignInStanding = credPresent
+    ? {
+        kind: "signed-in-outside-mate",
+        canSignIn: true,
+        waitsOnViewer: true,
+        need: "outside-mate",
+        replace: ["claude-code"],
+        line: "Signed in outside this Mate",
+      }
+    : {
+        kind: "needs-sign-in",
+        canSignIn: true,
+        waitsOnViewer: true,
+        need: "first-sign-in",
+        replace: [],
+        line: "Waiting for your sign-in",
+      };
   return fixture(
     { kind: "needs-sign-in", conversation: draft, draft },
     {
       empty: {
         ...empty,
-        signInRequired: true,
+        signInStanding,
         signIn: (
           <AgentSignInView
             agents={[
@@ -79,10 +97,23 @@ export const matePageFixtures = {
     draft: null,
   }),
   "sign-in": signIn(false),
-  unrecorded: signIn(true),
+  "outside-mate": signIn(true),
   watcher: fixture(
     { kind: "needs-sign-in", conversation: null, draft: null },
-    { offer: { write: false, ownerName: "Mira" }, empty: { ...empty, signInRequired: true } },
+    {
+      offer: { write: false, ownerName: "Mira" },
+      empty: {
+        ...empty,
+        signInStanding: {
+          kind: "needs-sign-in",
+          canSignIn: false,
+          waitsOnViewer: false,
+          need: "first-sign-in",
+          replace: [],
+          line: "Waiting for sign-in",
+        },
+      },
+    },
   ),
   "waiting-for-operator": fixture({ kind: "waiting-for-operator", draft: null }),
   ready: fixture({ kind: "ready", conversation: draft, draft }),

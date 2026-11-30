@@ -110,16 +110,15 @@ export function agentAdmission(input: {
           viewerSubject: input.viewerSubject,
         });
   const standing = input.mateSignIn;
-  const replacesUnrecorded =
+  const outsideMateLogin =
     ownership === "unrecorded" &&
-    standing !== undefined &&
-    mateSignInNeeded(standing) &&
-    standing.canSignIn &&
+    standing?.kind === "signed-in-outside-mate" &&
     spent?.agent.agentId !== undefined &&
     spent.key === spent.agent.agentId &&
     standing.replace.includes(spent.agent.agentId);
+  const replacesOutsideMateLogin = outsideMateLogin && standing.canSignIn;
   const signerRefuses =
-    ownership === "someone-else" || (ownership === "unrecorded" && !replacesUnrecorded);
+    ownership === "someone-else" || (ownership === "unrecorded" && !replacesOutsideMateLogin);
   const readOnly = readsAlong(input) || signerRefuses;
   const pending = spent?.agent.login;
   const inProgress =
@@ -127,8 +126,8 @@ export function agentAdmission(input: {
     pending.phase !== "succeeded" &&
     pending.phase !== "failed" &&
     pending.phase !== "cancelled";
-  const cause = replacesUnrecorded
-    ? "missing-sign-in"
+  const cause = replacesOutsideMateLogin
+    ? "outside-mate-sign-in"
     : cold
       ? null
       : auth !== null && loginSignInCause(auth) === null
@@ -176,11 +175,13 @@ export function agentAdmission(input: {
     input.empty === true && input.mateSignIn !== undefined && mateSignInNeeded(input.mateSignIn);
   const holdsComposer = input.standUpHolds === true || needsSignIn;
   const refusal =
-    input.operate === false
-      ? MATE_READ_ACCESS_LINE
-      : signerRefuses
-        ? (agentOwnershipComposerNotice(ownership) ?? null)
-        : (attention?.text ?? null);
+    outsideMateLogin && !standing.canSignIn
+      ? `${input.mateName} is signed in outside this Mate. A project operator can sign in here.`
+      : input.operate === false
+        ? MATE_READ_ACCESS_LINE
+        : signerRefuses
+          ? (agentOwnershipComposerNotice(ownership) ?? null)
+          : (attention?.text ?? null);
   const held =
     readOnly || cold
       ? null
@@ -211,7 +212,10 @@ export function agentAdmission(input: {
  */
 function loginSignInCause(
   state: ZeropsLoginState,
-): Exclude<AgentAdmissionAttention["cause"], "sign-in-in-progress"> | null {
+): Exclude<
+  AgentAdmissionAttention["cause"],
+  "sign-in-in-progress" | "outside-mate-sign-in"
+> | null {
   return state === "authorized" || state === "registering"
     ? null
     : state === "needs-reauth" || state === "reconnect"
@@ -324,9 +328,11 @@ function admissionAttention(input: {
         ? `Another project member started ${input.mateName}'s ${agentName} sign-in. Open Settings to manage this login.`
         : cause === "sign-in-in-progress"
           ? `${input.mateName}'s ${agentName} sign-in is not finished. Continue authorization to use it.`
-          : cause === "expired-login"
-            ? `${input.mateName}'s ${agentName} login no longer works. Sign in again to continue.`
-            : `${input.mateName} needs a ${agentName} sign-in to continue.`;
+          : cause === "outside-mate-sign-in"
+            ? `${input.mateName}'s ${agentName} is signed in outside this Mate. Sign in here to make it yours.`
+            : cause === "expired-login"
+              ? `${input.mateName}'s ${agentName} login no longer works. Sign in again to continue.`
+              : `${input.mateName} needs a ${agentName} sign-in to continue.`;
   return {
     ...input,
     key: JSON.stringify([input.environmentId, input.loginKey, cause]),

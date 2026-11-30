@@ -28,7 +28,10 @@ import {
   type BirthRuntimeFact,
 } from "@t3tools/client-runtime/zerops/birthProgress";
 import { zeropsAgentAuthView } from "@t3tools/client-runtime/zerops/agentLogin";
-import { mateSignInNeeded } from "@t3tools/client-runtime/zerops/mateSignIn";
+import {
+  mateSignInNeeded,
+  type MateSignInStanding,
+} from "@t3tools/client-runtime/zerops/mateSignIn";
 import { useMateSignIn } from "~/zerops/useMateSignIn";
 import type { KnownMessage } from "@t3tools/client-runtime/zerops/knowledge";
 import type { EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
@@ -100,7 +103,7 @@ export function ZeropsMateEmptyState({
   readonly offer: ArrivalOffer;
   readonly bottomInset?: number;
 }) {
-  const state = useMateEmptyState({ environmentId, mate, threadRef, standUpStopped, offer });
+  const state = useMateEmptyState({ environmentId, mate, threadRef, standUpStopped });
   return (
     <MateEmptyStateView
       // An empty conversation has already handed its Mate face to the header; only its sign-in
@@ -115,7 +118,7 @@ export function ZeropsMateEmptyState({
       standUpFailure={state.standUpFailure}
       runtimes={state.runtimes}
       signIn={state.signIn}
-      signInRequired={state.signInRequired}
+      signInStanding={state.signInStanding}
       unknown={state.unknown}
     />
   );
@@ -139,7 +142,8 @@ export interface MateEmptyState {
   readonly standUpFailure?: MateStandUpFailure | undefined;
   /** The sign-in, once the agents' sign-in is known; null before. */
   readonly signIn: ReactNode | null;
-  readonly signInRequired: boolean;
+  /** The one sign-in verdict the menu, page, composer and Crew render. */
+  readonly signInStanding: MateSignInStanding;
   /**
    * An agent Mate signs nobody in to (Cursor, OpenCode…) is ready, and no sign-in of the viewer's
    * is: what the stand-up waits on is not a sign-in.
@@ -174,7 +178,6 @@ export function useMateEmptyState({
   threadRef,
   projectId,
   standUpStopped = null,
-  offer,
 }: {
   readonly environmentId: EnvironmentId | null;
   readonly mate: ZeropsMateIdentity;
@@ -183,15 +186,13 @@ export function useMateEmptyState({
   readonly projectId?: string | undefined;
   /** The conversation holds only its setup that never started (`mateStandUpStopped`). */
   readonly standUpStopped?: MateStandUpStopped | null;
-  /** What HQ's entry offers the viewer here, as their conversation reads it. */
-  readonly offer: ArrivalOffer;
 }): MateEmptyState {
   const agentAuthRead = useZeropsAgentAuth(environmentId);
   const { snapshot: agentAuth, unknown: agentAuthUnknown } = zeropsAgentAuthView(agentAuthRead);
   const project = useZeropsEnvironmentProject(environmentId);
   const standing = useMateSignIn(projectId ?? mate.projectId ?? project?.projectId);
   const signInRequired = mateSignInNeeded(standing);
-  const offersSignIn = signInRequired && standing.canSignIn && offer.write === true;
+  const offersSignIn = signInRequired && standing.canSignIn;
   const agentReady = standing.kind === "without-sign-in" && standing.agentReady;
   const viewerSubject = useZeropsSessionOptional()?.user?.id;
   const signedIn = agentReady || (standing.kind === "signed-in" && standing.viewerCanRun);
@@ -251,7 +252,7 @@ export function useMateEmptyState({
           replaceAgents={standing.replace}
         />
       ),
-    signInRequired,
+    signInStanding: standing,
     agentReady,
     unknown:
       standing.kind === "unknown"
@@ -323,6 +324,7 @@ const SIGN_IN_KINDS: ReadonlySet<ArrivalKind> = new Set([
   "sign-in",
   "sign-in-plain",
   "sign-in-colleague",
+  "sign-in-outside-mate",
 ]);
 
 /**
@@ -336,7 +338,7 @@ export function MateEmptyStateView({
   phase,
   standUpFailure,
   signIn,
-  signInRequired,
+  signInStanding,
   unknown,
   coming: comingInput = null,
   addedBy,
@@ -356,14 +358,14 @@ export function MateEmptyStateView({
   readonly standUpFailure?: MateStandUpFailure | undefined;
   /** The sign-in, once the agents' sign-in is known; null before. */
   readonly signIn: ReactNode | null;
-  /** No agent is signed in: nothing typed here could be acted on. */
-  readonly signInRequired: boolean;
+  /** The sign-in verdict; null on generic opening stages that do not read sign-in. */
+  readonly signInStanding: MateSignInStanding | null;
   readonly unknown: KnownMessage | null;
   /** Still coming up (or never came, or on its way to its conversation). */
   readonly coming?: MateEmptyComing | null;
   /** A colleague's view of a Mate nobody has signed in (`MateEmptyState.addedBy`). */
   readonly addedBy?: string | null | undefined;
-  /** What HQ's entry offers the viewer (`arrivalOffer`): a sign-in is offered on it alone. */
+  /** The owner name HQ's entry lets a watcher read; sign-in rights are in `signInStanding`. */
   readonly offer?: ArrivalOffer | undefined;
   /** Its agent needs no sign-in, and none of the viewer's made it ready (`MateEmptyState`). */
   readonly agentReady?: boolean | undefined;
@@ -392,9 +394,8 @@ export function MateEmptyStateView({
   const kind = mateArrivalKind({
     coming,
     phase,
-    signInRequired,
+    signIn: signInStanding,
     addedBy,
-    write: offer?.write,
     stopped: standUpFailure,
   });
   // The minute clock its pose reads: it wakes only while it arrives (`mateArriving`).

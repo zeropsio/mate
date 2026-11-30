@@ -52,7 +52,7 @@ export function MatePageConversationStage({
         mate={mate}
         phase={null}
         signIn={null}
-        signInRequired={false}
+        signInStanding={null}
         unknown={null}
         coming={{
           kind: "unreachable",
@@ -98,7 +98,7 @@ export function MatePageConversationStage({
           signIn={signIn ? empty.signIn : null}
           offer={offer}
           runtimes={empty.runtimes}
-          signInRequired={signIn && empty.signInRequired}
+          signInStanding={signIn ? empty.signInStanding : null}
           agentReady={empty.agentReady}
           unknown={signIn ? empty.unknown : null}
           addedBy={signIn ? empty.addedBy : undefined}

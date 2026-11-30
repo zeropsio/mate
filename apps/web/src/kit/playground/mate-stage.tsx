@@ -34,7 +34,7 @@ export default definePlayground({
             mate={{ ...mate, connected: true }}
             phase={null}
             signIn={null}
-            signInRequired={false}
+            signInStanding={null}
             unknown={null}
           />
         ) : stage === "coming up" ? (
@@ -84,7 +84,7 @@ export default definePlayground({
                   : undefined,
             phase: jsxCode("null"),
             signIn: jsxCode("null"),
-            signInRequired: false,
+            signInStanding: jsxCode("null"),
             unknown: jsxCode("null"),
           }),
   usage: {

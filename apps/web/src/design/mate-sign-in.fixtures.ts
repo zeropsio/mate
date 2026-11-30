@@ -147,7 +147,7 @@ function fixture(
 }
 
 export const mateSignInFixtures = {
-  unrecorded: fixture("authorized"),
+  "outside-mate": fixture("authorized"),
   "first-sign-in": fixture("not-authorized"),
   watcher: fixture("not-authorized", { watcher: true }),
   "signed-in": fixture("authorized", { signer: true }),

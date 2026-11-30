@@ -108,8 +108,8 @@ it("PJ+4: A linked Mate's live provider state answers sign-in before HQ has rela
   });
   store.dispatch({ kind: "stream", key: scope, event: { kind: "baseline-committed" }, now: 0 });
   expect(registry.get(read)).toMatchObject({
-    kind: "needs-sign-in",
-    need: "unrecorded",
+    kind: "signed-in-outside-mate",
+    need: "outside-mate",
     canSignIn: true,
     replace: ["claude-code"],
   });

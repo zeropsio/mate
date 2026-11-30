@@ -346,7 +346,7 @@ export function SharedBirthStage({ birth }: { readonly birth: SharedBirth }) {
         mate={mate}
         phase={null}
         signIn={null}
-        signInRequired={false}
+        signInStanding={null}
         unknown={null}
       />
       {actions.dialogs}
@@ -393,7 +393,7 @@ function MateDeletionStage({
           mate={mate.name === "" ? null : { ...mate, connected: false }}
           phase={null}
           signIn={null}
-          signInRequired={false}
+          signInStanding={null}
           unknown={null}
           coming={{
             kind: deletion.kind === "failed" ? "failed" : "reaching",
@@ -679,7 +679,6 @@ function ExistingMateComingPage({
     mate,
     threadRef: openingThread,
     projectId,
-    offer,
   });
   const detail = useThreadDetail(threadRef);
   const projects = useProjects();
@@ -1153,7 +1152,7 @@ function ExistingMateComingPage({
         mate={shownMate}
         phase={null}
         signIn={null}
-        signInRequired={false}
+        signInStanding={null}
         unknown={null}
         coming={{
           kind: "unreachable",
@@ -1185,7 +1184,7 @@ function ExistingMateComingPage({
         mate={{ ...mate, name: project?.name ?? mate.name }}
         phase={null}
         signIn={null}
-        signInRequired={false}
+        signInStanding={null}
         unknown={null}
         coming={{
           kind: "unreachable",

@@ -1,5 +1,10 @@
 import { expect, it } from "vite-plus/test";
-import { mateSignInStanding, type MateSignInLogin } from "./mateSignIn.ts";
+import {
+  mateSignInAttention,
+  mateSignInLine,
+  mateSignInStanding,
+  type MateSignInLogin,
+} from "./mateSignIn.ts";
 
 const input = {
   viewer: "owner",
@@ -65,27 +70,40 @@ it("ZV+9: HQ's current signer can establish standing for an authorized personal 
   const rows = [
     [undefined, { kind: "unknown" }],
     [{ "claude-code": "owner" }, { kind: "signed-in", viewerCanRun: true }],
-    [{ codex: "owner" }, { kind: "needs-sign-in", need: "unrecorded", replace: ["claude-code"] }],
+    [
+      { codex: "owner" },
+      {
+        kind: "signed-in-outside-mate",
+        need: "outside-mate",
+        replace: ["claude-code"],
+      },
+    ],
   ] as const;
   for (const [signers, expected] of rows)
     expect(mateSignInStanding({ ...input, signers, logins: [authorized] })).toMatchObject(expected);
 });
 
 // witness: packages/client-runtime/src/zerops/mateSignIn.ts | const canSignIn = input.entry === "operates"; → const canSignIn = input.entry === "operates" || input.entry === "watches";
-it("ZV+10: An authorized personal login without any recorded signer offers replacement to an operator and only a status to a watcher", () => {
+it("ZV+10: A personal provider signed in outside Mate says so, offers Mate sign-in to an operator and only its standing to a watcher", () => {
   const rows = [
     ["operates", true, true],
     ["watches", false, false],
     ["read_only", false, false],
   ] as const;
   for (const [entry, canSignIn, waitsOnViewer] of rows) {
-    expect(mateSignInStanding({ ...input, entry, logins: [authorized] })).toMatchObject({
-      kind: "needs-sign-in",
-      need: "unrecorded",
+    const standing = mateSignInStanding({ ...input, entry, logins: [authorized] });
+    expect(standing).toEqual({
+      kind: "signed-in-outside-mate",
+      need: "outside-mate",
       replace: ["claude-code"],
       canSignIn,
       waitsOnViewer,
+      line: "Signed in outside this Mate",
     });
+    expect(mateSignInLine(standing, false)).toBe("Signed in outside this Mate");
+    expect(mateSignInAttention(standing, "Wren")?.text ?? null).toBe(
+      waitsOnViewer ? "Wren is signed in outside this Mate. Sign in here to make it yours." : null,
+    );
   }
 });
 

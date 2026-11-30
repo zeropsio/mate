@@ -171,7 +171,7 @@ export function HarnessPressPage({ birthId }: { readonly birthId: string }) {
         mate={mate}
         phase={null}
         signIn={null}
-        signInRequired={false}
+        signInStanding={null}
         unknown={null}
       />
     </div>
@@ -236,7 +236,7 @@ function HarnessMatePage({
         mate={mate}
         phase={null}
         signIn={null}
-        signInRequired={false}
+        signInStanding={null}
         unknown={null}
       />
     </div>

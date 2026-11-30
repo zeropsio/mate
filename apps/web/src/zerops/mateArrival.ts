@@ -25,6 +25,10 @@ import { TAKING_LONGER_LINE, restartWay, type MateComing } from "@t3tools/client
 import type { MateMarkState } from "@t3tools/shared/brand";
 import type { HqPresence } from "@t3tools/client-runtime/zerops/environments";
 import type { HqLinkRefusal } from "@t3tools/client-runtime/zerops/hq";
+import {
+  mateSignInNeeded,
+  type MateSignInStanding,
+} from "@t3tools/client-runtime/zerops/mateSignIn";
 
 import { signInPhrase, signInPhraseWords } from "@t3tools/client-runtime/zerops/agentSignIn";
 
@@ -58,6 +62,10 @@ export type ArrivalKind =
   | "sign-in-colleague"
   /** Nobody has signed it in, and HQ lets this viewer only watch: who can sign it in. */
   | "sign-in-watching"
+  /** Its provider is authenticated outside Mate; this operator can make that sign-in theirs. */
+  | "sign-in-outside-mate"
+  /** Its provider is authenticated outside Mate, and this viewer may only watch. */
+  | "sign-in-outside-mate-watching"
   /** Signed in, the ask on its way. */
   | "standing-up"
   /** Its setup never started (`mateStandUpStopped`): its person starts it again. */
@@ -92,10 +100,8 @@ export function arrivalOffer(
 export function mateArrivalKind(input: {
   readonly coming: { readonly kind: MateViewKind; readonly over?: boolean | undefined } | null;
   readonly phase: MateStandUpPhase | null;
-  readonly signInRequired: boolean;
+  readonly signIn: MateSignInStanding | null;
   readonly addedBy: string | null | undefined;
-  /** What HQ's entry lets the viewer do; undefined while it has not arrived. */
-  readonly write: boolean | undefined;
   /** Its setup never started: that says it, whatever else is on its way. */
   readonly stopped?:
     | { readonly state: MateSetupRetryState; readonly retry?: (() => void) | undefined }
@@ -109,12 +115,12 @@ export function mateArrivalKind(input: {
   if (coming !== null && coming.over !== true) {
     return coming.kind === "failed" ? "coming-failed" : coming.kind;
   }
+  if (input.signIn?.kind === "signed-in-outside-mate")
+    return input.signIn.canSignIn ? "sign-in-outside-mate" : "sign-in-outside-mate-watching";
   if (phase === "sign-in") return "sign-in";
   if (phase === "standing-up") return "standing-up";
-  if (!input.signInRequired) return "question";
-  // HQ's entry not here: nothing is judged on a guess, so nothing is offered.
-  if (input.write === undefined) return "question";
-  if (!input.write) return "sign-in-watching";
+  if (input.signIn === null || !mateSignInNeeded(input.signIn)) return "question";
+  if (!input.signIn.canSignIn) return "sign-in-watching";
   return input.addedBy === undefined ? "sign-in-plain" : "sign-in-colleague";
 }
 
@@ -134,6 +140,9 @@ export function arrivalHeadlineClauses(mate: Named, kind: ArrivalKind): Readonly
       return ["Connect your AI provider", `to ${keptWhole(mate.name)}`];
     case "sign-in-watching":
       return [`${keptWhole(mate.name)} isn't signed in yet.`];
+    case "sign-in-outside-mate":
+    case "sign-in-outside-mate-watching":
+      return [`${keptWhole(mate.name)} is signed in outside this Mate.`];
     case "standing-up":
       return mate.project === undefined
         ? [`${keptWhole(mate.name)} is standing up development.`]
@@ -206,6 +215,12 @@ export function arrivalSentence(
       return context.ownerName === undefined
         ? "Someone who works on its project can sign it in. You can watch."
         : `Only ${context.ownerName} can sign it in. You can watch.`;
+    case "sign-in-outside-mate":
+      return "Sign in here to make it yours.";
+    case "sign-in-outside-mate-watching":
+      return context.ownerName === undefined
+        ? "A project operator can sign in here. You can watch."
+        : `${context.ownerName} can sign in here. You can watch.`;
     case "standing-up":
       if (context.retry === "starting") return "It starts in a moment.";
       return context.agentReady === true
@@ -263,6 +278,8 @@ export function arrivalFace(
     case "sign-in-plain":
     case "sign-in-colleague":
     case "sign-in-watching":
+    case "sign-in-outside-mate":
+    case "sign-in-outside-mate-watching":
     case "question":
       return mateFaceFor(connected, undefined, { arriving });
   }
