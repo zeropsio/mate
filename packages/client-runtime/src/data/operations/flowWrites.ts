@@ -18,8 +18,6 @@ import type {
   ChangeVersionPin,
   CloseChangePin,
   CloseChangeReceipt,
-  HandDraftAuthorPin,
-  HandDraftAuthorReceipt,
   HqChange,
   MergeChangePin,
   MergeRecipientPin,
@@ -112,7 +110,6 @@ declare module "../model.ts" {
     readonly "take-back-version-merge-ask": ChangePressTarget & ChangeVersionPin;
     readonly "ask-mate": ChangePressTarget & ChangeVersionPin;
     readonly "close-reviewed-change": ChangePressTarget & CloseChangePin;
-    readonly "hand-draft-author": ChangePressTarget & HandDraftAuthorPin;
   }
   interface OperationResults {
     /** The release HQ made, by its tag, and where its deploys stand as HQ answered. */
@@ -128,7 +125,6 @@ declare module "../model.ts" {
     readonly "take-back-version-merge-ask": TakeBackMergeReceipt;
     readonly "ask-mate": AskMateReceipt;
     readonly "close-reviewed-change": CloseChangeReceipt;
-    readonly "hand-draft-author": HandDraftAuthorReceipt;
   }
 }
 
@@ -293,7 +289,6 @@ const CHANGE_PRESS_KINDS = [
   "take-back-version-merge-ask",
   "ask-mate",
   "close-reviewed-change",
-  "hand-draft-author",
 ] as const;
 
 type ChangePressKind = (typeof CHANGE_PRESS_KINDS)[number];
