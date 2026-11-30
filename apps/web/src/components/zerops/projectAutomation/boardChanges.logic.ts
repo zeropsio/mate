@@ -1,4 +1,5 @@
 import {
+  changeLineTone,
   flowStandingLine,
   type FlowPullRequest,
   type StandingReader,
@@ -9,7 +10,10 @@ import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
 export interface BoardChangeRow {
   readonly pull: FlowPullRequest;
   readonly words: string | undefined;
-  /** It cannot move on as it is: a conflict, a failed build or checks, a dropped base. */
+  /**
+   * Where it stands needs attention, as the words it says do (`changeLineTone`): a conflict, a
+   * failed build or checks, a dropped base; never a quiet state the reader is asked about.
+   */
   readonly stuck: boolean;
 }
 
@@ -23,17 +27,6 @@ export type BoardChangeMateOf = (projectId: string) =>
       readonly automated?: boolean | undefined;
     }
   | undefined;
-
-function isStuck(pull: FlowPullRequest) {
-  const change = pull.standing?.change;
-  return (
-    change?.kind === "conflict" ||
-    change?.kind === "rebuild-failed" ||
-    change?.kind === "base-dropped" ||
-    (change?.kind === "sending" && change.reason === "diverged") ||
-    pull.pullRequest?.checks === "failing"
-  );
-}
 
 /**
  * The application's open changes as this reader's Board lists them, once HQ's standing of every
@@ -77,7 +70,7 @@ export function overviewSections(input: {
       const row: BoardChangeRow = {
         pull,
         words: line.namedAsk ?? line.words,
-        stuck: isStuck(pull),
+        stuck: changeLineTone(line) === "attention",
       };
       if (asks) waiting.push(row);
       else if (accepted) open.push(row);

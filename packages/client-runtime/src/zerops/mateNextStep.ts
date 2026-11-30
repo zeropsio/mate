@@ -178,7 +178,10 @@ export function flowStandingLine(
   return changeStandingLine({ ...pull, repo: pull.repository }, reader);
 }
 
-/** The status colour for a compact change line. */
+/**
+ * The status colour for a compact change line, from the words it says: every surface that lists a
+ * change inks its state by this one answer.
+ */
 export function changeLineTone(row: StandingRow | undefined): ServiceStatusToneId {
   const phrase = row?.phraseKey;
   if (phrase === undefined || phrase === null) return "off";
@@ -196,6 +199,8 @@ export function changeLineTone(row: StandingRow | undefined): ServiceStatusToneI
     phrase === "rebuild-failed" ||
     phrase === "conflict" ||
     phrase === "github-wait-checks" ||
+    phrase === "sending-diverged" ||
+    phrase === "base-dropped" ||
     phrase.startsWith("blocked-")
   )
     return "attention";

@@ -161,7 +161,7 @@ it("MN209: A Rebuild keeps its accepted change under Up for review while HQ with
   expect([numbers(waiting), numbers(inReview)]).toEqual([[], [25]]);
 });
 
-// witness: apps/web/src/components/zerops/projectAutomation/boardChanges.logic.ts | pull.pullRequest?.checks === "failing" → pull.pullRequest?.checks === "pending"
+// witness: packages/client-runtime/src/zerops/mateNextStep.ts |     phrase === "base-dropped" || →     phrase === "sending-diverged" ||
 it("MN210: A change with failed GitHub checks or a failed Rebuild, or one whose branch is stuck, says where it stands in the attention ink for a reader it does not ask; breaks: a change that cannot move on reads like any other open change", () => {
   const { waiting, inReview } = read(literals.checksAndRebuild, "lee");
   expect(waiting).toEqual([]);
