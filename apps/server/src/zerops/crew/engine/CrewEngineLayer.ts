@@ -657,6 +657,7 @@ export const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
     const updateChanged = yield* PubSub.sliding<void>(1);
     const inventoryChanged = yield* PubSub.unbounded<"refresh" | "writers">();
     const copyEffects = new Set<string>([
+      "crew.tree.start",
       "crew.lane.create",
       "crew.lane.remove",
       "crew.lane.reset",
@@ -699,6 +700,8 @@ export const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
         if (
           event._tag === "CrewApplied" ||
           event._tag === "CrewRemoved" ||
+          event._tag === "RunStarted" ||
+          (event._tag === "RunUpdated" && event.set.state !== undefined) ||
           event._tag === "TaskCreated" ||
           event._tag === "TaskStepped"
         ) {
