@@ -99,3 +99,6 @@ next: CD101
 - CD98 — Finishing tells the starting Mate once, at the verified head, even if the finish is pressed twice. An unverified finish tells it nothing
 - CD99 — A crew on two dev services finishes when each head proves its own landings. A landing on the wrong host leaves the run open
 - CD100 — Starting a new crew from its card starts the lead on the saved goal under the chosen limits while the builders' copies are made. The run names the card and its conversation, and approved work waits for its copy. Breaks: the setup applies but sits idle until a second chat request
+- CD+1 — A run that names a Draft starts each pool builder's tree at that Draft's head before its first task
+- CD+3 — A run that names a Draft finishes only once its head is in the Draft's branch, and reports that Draft
+- CD+5 — A run works in an open Draft of its Mate as HQ's link state has it, a builder's tree goes to it only when nothing is lost, and the finished head goes in only as a fast-forward

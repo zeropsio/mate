@@ -230,6 +230,8 @@ export const applyHome = (
   home: CrewDefinition,
   choice: "nextTurn" | "now" | "fresh",
   hosts?: Readonly<Record<string, HostRead>>,
+  /** Asked once the crewmates stand, before their copies are cut. */
+  beforeCopies?: () => void,
 ): { readonly pending: ReadonlyArray<string>; readonly freshOnly: ReadonlyArray<string> } => {
   const previous = b.state.applied;
   const save = versionsAfterSave(
@@ -307,6 +309,7 @@ export const applyHome = (
     }),
     removed,
   });
+  beforeCopies?.();
   for (const member of membersInOrder(b.state)) {
     const old = before[member.handle];
     if (

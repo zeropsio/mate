@@ -5,6 +5,7 @@ import * as Option from "effect/Option";
 
 import { AGENT_STOPPED_ITSELF } from "../../../engine/MateEngine.ts";
 import { CrewIntegration } from "../CrewIntegration.ts";
+import { decideDraft, type MateDraftChange, type PoolTreeRead } from "../crewDraft.ts";
 import { CrewStore } from "../CrewStore.ts";
 import { CrewWorkspace } from "../CrewWorkspace.ts";
 import { taskAssignment, type CrewDecision, type CrewPieceHead } from "./command.ts";
@@ -861,7 +862,7 @@ it("CD92: A person's message to a reader closes once the reader reports and is f
   expect([w.task(1).source, w.task(1).state]).toEqual(["message", "landed"]);
 });
 
-// witness: apps/server/src/zerops/crew/engine/decide.presses.ts | , whileSettingUp: true →
+// witness: apps/server/src/zerops/crew/engine/decide.presses.ts | whileSettingUp: true, →
 it("CD100: Starting a new crew from its card starts the lead on the saved goal under the chosen limits while the builders' copies are made. The run names the card and its conversation, and approved work waits for its copy. Breaks: the setup applies but sits idle until a second chat request", () => {
   const w = new CrewWorld();
   const definition = { ...home(lead(), writer("backend")), ask: "game-card" };
@@ -1160,5 +1161,240 @@ it("CD99: A crew on two dev services finishes when each head proves its own land
       end: { kind: "draft", drafts: [api, web], holding: [] },
       landed: ["Navigation API", "Navigation page"],
     },
+  ]);
+});
+
+const HEAD = "e".repeat(40);
+const OWN = "f".repeat(40);
+const DRAFT: MateDraftChange = {
+  repo: "app",
+  number: 3,
+  title: "First page",
+  state: "open",
+  head: HEAD,
+  branch: "first-page",
+};
+const OPEN = { repo: "app", number: 3, branch: "first-page", head: HEAD, title: "First page" };
+
+const poolTree = (read: Partial<PoolTreeRead> = {}): PoolTreeRead => ({
+  kind: "pool",
+  fetched: true,
+  tree: COMMIT,
+  dirty: false,
+  contains: false,
+  outside: [],
+  unsaved: [],
+  ...read,
+});
+
+// witness: apps/server/src/zerops/crew/crewDraft.ts | if (read.unsaved.length > 0 || read.dirty) { → if (read.dirty) {
+it("CD+5: A run works in an open Draft of its Mate as HQ's link state has it, a builder's tree goes to it only when nothing is lost, and the finished head goes in only as a fast-forward", () => {
+  const key = { number: 3 };
+  const start = (
+    draft: { readonly repo?: string; readonly number: number } | undefined,
+    changes: ReadonlyArray<MateDraftChange> | null,
+  ) => decideDraft("start", { draft, changes });
+  expect([
+    start(undefined, null),
+    start(key, [DRAFT]),
+    start({ ...key, repo: "api" }, [DRAFT]),
+    start(key, [{ ...DRAFT, state: "merged" }]),
+    start(key, [{ ...DRAFT, head: null }]),
+    start(key, [DRAFT, { ...DRAFT, repo: "api" }]),
+    start(key, null),
+  ]).toEqual([
+    { kind: "no-draft" },
+    { kind: "start", draft: OPEN },
+    { kind: "not-open" },
+    { kind: "not-open" },
+    { kind: "not-open" },
+    { kind: "not-open" },
+    { kind: "no-link-state" },
+  ]);
+
+  const place = (
+    read: Parameters<typeof decideDraft<"place">>[1]["read"],
+    landed: ReadonlyArray<string> = [],
+  ) => decideDraft("place", { draft: OPEN, landed, read });
+  expect([
+    place(poolTree({ tree: HEAD })),
+    place(poolTree()),
+    place(poolTree({ outside: [COMMIT] })),
+    place(poolTree({ outside: [COMMIT], unsaved: [COMMIT] })),
+    place(poolTree({ dirty: true })),
+    // The last run in this Draft stopped with a landing on the tree: the next goes on from it.
+    place(poolTree({ contains: true, outside: [OWN], unsaved: [OWN] }), [OWN]),
+    place(poolTree({ outside: [OWN], unsaved: [OWN] }), [OWN]),
+    place({ kind: "pool", fetched: false, detail: "HQ refused the read." }),
+    place({ kind: "classic", branch: "first-page" }),
+    place({ kind: "classic", branch: "main" }),
+  ]).toEqual([
+    { kind: "already-there" },
+    { kind: "fast-forwarded" },
+    { kind: "reset" },
+    { kind: "holds-work", commits: [COMMIT], dirty: false },
+    { kind: "holds-work", commits: [], dirty: true },
+    { kind: "already-there" },
+    { kind: "holds-work", commits: [OWN], dirty: false },
+    { kind: "fetch-refused", detail: "HQ refused the read." },
+    { kind: "already-there" },
+    { kind: "other-branch", branch: "main" },
+  ]);
+
+  expect([
+    decideDraft("hand-back", { kind: "pushed" }),
+    decideDraft("hand-back", { kind: "not-fast-forward" }),
+    decideDraft("hand-back", { kind: "refused", detail: "The change is closed." }),
+  ]).toEqual([
+    { kind: "pushed" },
+    { kind: "draft-moved" },
+    { kind: "push-refused", detail: "The change is closed." },
+  ]);
+});
+
+const poolWriter = (handle: string, host = "apppool-1") =>
+  writer(handle, { host, pool: "apppool", leaseId: `lease-${handle}` });
+
+/** A first run in a Draft pressed from its card. */
+const firstRunInDraft = (changes: ReadonlyArray<MateDraftChange> | null = [DRAFT]) => {
+  const w = new CrewWorld();
+  const definition = {
+    ...home(lead(), poolWriter("backend"), poolWriter("frontend", "apppool-2")),
+    ask: "card",
+  };
+  w.tell(
+    {
+      _tag: "Press",
+      press: {
+        _tag: "apply",
+        start: {
+          ask: "card",
+          options: OPTIONS,
+          from: { conversationId: "mate-thread" },
+          draft: { number: 3 },
+        },
+      },
+      door: { refusal: null },
+      home: definition,
+      changes,
+    },
+    OTHER,
+  );
+  return w;
+};
+
+const rows = (w: CrewWorld) => w.state.attention.map(({ id, text }) => [id, text]);
+
+// witness: apps/server/src/zerops/crew/engine/decide.run.ts | if (decided.kind === "no-draft") return beginRun(b, run, as); → if (decided.kind === "no-draft" || source.goal !== undefined) return beginRun(b, run, as);
+it("CD+1: A run that names a Draft starts each pool builder's tree at that Draft's head before its first task", () => {
+  const w = firstRunInDraft();
+  expect([w.state.run, w.turns("lead")]).toEqual([null, []]);
+  const placed = w.effects.flatMap(({ payload }) =>
+    payload.kind === "crew.tree.start" ? [[payload.host, payload.branch, payload.head]] : [],
+  );
+  expect(placed).toEqual([
+    ["apppool-1", "first-page", HEAD],
+    ["apppool-2", "first-page", HEAD],
+  ]);
+  // The copy is cut from the tree, so the tree is asked for first, in the same lane.
+  const onBackend = w.effects
+    .filter(({ lane }) => lane === "git/backend")
+    .map(({ payload }) => payload.kind);
+  expect(onBackend).toEqual(["crew.tree.start", "crew.lane.create"]);
+
+  w.settle("crew.tree.start", "apppool-1", { kind: "fast-forwarded" });
+  expect(w.state.run).toBe(null);
+  w.settle("crew.tree.start", "apppool-2", { kind: "already-there" });
+  const { title: _title, ...draft } = OPEN;
+  expect([w.state.run?.state, w.state.run?.draft, w.turns("lead")]).toEqual([
+    "running",
+    draft,
+    ["message"],
+  ]);
+  expect(w.lastTurnAs("lead")).toEqual(OTHER);
+});
+
+/** A run in a Draft with one landing on its builder's tree, finished by the person. */
+const finishedInDraft = () => {
+  const w = new CrewWorld();
+  w.apply(home(poolWriter("backend")));
+  w.tell({
+    _tag: "Press",
+    press: {
+      _tag: "start",
+      ...OPTIONS,
+      from: { conversationId: "mate-thread" },
+      draft: { repo: "app", number: 3 },
+    },
+    door: { refusal: null },
+    changes: [DRAFT],
+  });
+  w.settle("crew.tree.start", "backend", { kind: "already-there" });
+  newTask(w, "backend", "Navigation");
+  w.start("backend");
+  finish(w, "backend");
+  landIt(w, 1);
+  const runId = w.state.run!.id;
+  const pressFinish = () =>
+    w.tell({
+      _tag: "Press",
+      press: { _tag: "finish", runId },
+      door: { refusal: null },
+      changes: [DRAFT],
+      finishRead: {
+        runId,
+        integrations: [
+          {
+            draft: { host: "apppool-1", branch: "crewtree/backend", head: COMMIT },
+            commits: [COMMIT],
+          },
+        ],
+      },
+    });
+  const reports = () =>
+    w.delivered.flatMap(({ command, handle }) =>
+      handle === null && command._tag === "Send" ? [command.card?.runEnd?.end] : [],
+    );
+  const pushes = () =>
+    w.effects.flatMap(({ payload }) => (payload.kind === "crew.tree.handBack" ? [payload] : []));
+  pressFinish();
+  return { w, pressFinish, reports, pushes };
+};
+
+// witness: apps/server/src/zerops/crew/engine/decide.run.ts | const words = handBackRefusalWords(answer, asked.title); → const words = undefined as string | undefined;
+it("CD+3: A run that names a Draft finishes only once its head is in the Draft's branch, and reports that Draft", () => {
+  const { w, pressFinish, reports, pushes } = finishedInDraft();
+  // Pressed again meanwhile, it hands nothing over twice.
+  pressFinish();
+  expect(pushes()).toEqual([
+    {
+      kind: "crew.tree.handBack",
+      handle: "backend",
+      host: "apppool-1",
+      branch: "first-page",
+      head: COMMIT,
+    },
+  ]);
+  expect([w.state.run?.state, reports()]).toEqual(["running", []]);
+
+  w.settle("crew.tree.handBack", "backend", { kind: "draft-moved" });
+  expect([w.state.run?.state, reports(), rows(w).map(([id]) => id)]).toEqual([
+    "running",
+    [],
+    ["draft-finish:apppool-1"],
+  ]);
+
+  pressFinish();
+  w.settle("crew.tree.handBack", "backend", { kind: "pushed" });
+  expect([w.state.run?.state, rows(w), reports()]).toEqual([
+    "finished",
+    [],
+    [
+      {
+        kind: "draft",
+        drafts: [{ host: "apppool-1", branch: "first-page", head: COMMIT, number: 3 }],
+        holding: [],
+      },
+    ],
   ]);
 });

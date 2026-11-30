@@ -123,6 +123,8 @@ export const CrewAttentionKind = Schema.Literals([
   "interrupted",
   /** A redeploy a restart cut off that could not be read for long: its host may be thawed by hand. */
   "deploy-unreadable",
+  /** A run in a Draft that did not start, or did not finish: the Draft or a builder's copy refused. */
+  "draft-refused",
 ]);
 export type CrewAttentionKind = typeof CrewAttentionKind.Type;
 

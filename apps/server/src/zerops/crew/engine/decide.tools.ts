@@ -61,8 +61,12 @@ export const tool = (b: Builder, handle: string, call: CrewToolCall): void => {
     case "finish": {
       const run = runningRun(b.state);
       if (run === undefined) return replyError(b, "No run is on.");
-      finishRun(b, run);
-      return replyText(b, "The run is finished.");
+      return replyText(
+        b,
+        finishRun(b, run) === "finished"
+          ? "The run is finished."
+          : "The crew's work is going into its Draft. The run finishes once it is there.",
+      );
     }
     case "show-on-dev": {
       if (member.host === null) return replyError(b, `@${member.handle} has no copy of the code.`);

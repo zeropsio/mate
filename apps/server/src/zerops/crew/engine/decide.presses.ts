@@ -87,9 +87,23 @@ export const pressed = (
           "starting from a crew card needs its goal and a lead",
         );
       }
-      applyHome(b, home, "nextTurn", hosts);
-      startRun(b, start.options, { ask: start.ask, from: start.from, whileSettingUp: true });
-      message(b, lead.handle, `Plan and run the crew's new goal: ${home.brief.title}`, as, []);
+      const goal = {
+        handle: lead.handle,
+        text: `Plan and run the crew's new goal: ${home.brief.title}`,
+      };
+      const startFirstRun = () =>
+        startRun(b, start.options, {
+          ask: start.ask,
+          from: start.from,
+          draft: start.draft,
+          whileSettingUp: true,
+          goal,
+        });
+      // A run in a Draft brings the trees to it before the copies are cut from them.
+      applyHome(b, home, "nextTurn", hosts, start.draft === undefined ? undefined : startFirstRun);
+      if (start.draft === undefined) startFirstRun();
+      // A run that waits for its Draft's code tells its lead as it starts.
+      if (b.state.starting === null) message(b, goal.handle, goal.text, as, []);
       return;
     }
     case "briefSave":
@@ -108,7 +122,7 @@ export const pressed = (
           devGrant: press.devGrant,
           leadMayStart: press.leadMayStart,
         },
-        { ask: press.ask, from: press.from },
+        { ask: press.ask, from: press.from, draft: press.draft },
       );
     case "pause": {
       const run = requireRun(b, press.runId);
@@ -122,7 +136,8 @@ export const pressed = (
     case "stop":
       return stopRun(b, press.runId);
     case "finish":
-      return finishRun(b, requireRun(b, press.runId));
+      finishRun(b, requireRun(b, press.runId));
+      return;
     case "message":
       return message(b, press.handle, press.text, as, press.attachments);
     case "tell":
@@ -328,7 +343,7 @@ export const pressed = (
 };
 
 /** A crewmate chat's send: it steers the running turn, goes to the lead, or works the open task. */
-const message = (
+export const message = (
   b: Builder,
   handle: string,
   text: string,

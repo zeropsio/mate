@@ -24,7 +24,8 @@ import { seam, mergeIn, checkPassed } from "./decide.land.ts";
 import { claimRead } from "./decide.claims.ts";
 import { type Ending, turnEnded } from "./decide.observed.ts";
 import { frozenWords, timingOf, recovering, recover, thaw } from "./decide.host.ts";
-import { isRunReport } from "./decide.run.ts";
+import { draftEffectFailed, isRunReport, treeHandedBack, treeStarted } from "./decide.run.ts";
+import { message } from "./decide.presses.ts";
 
 const valueOf = <K extends keyof CrewEffectValues>(_kind: K, value: unknown): CrewEffectValues[K] =>
   value as CrewEffectValues[K];
@@ -67,6 +68,15 @@ export const settled = (
       }
       return;
     }
+    case "crew.tree.start": {
+      const begun = treeStarted(b, pending, valueOf("crew.tree.start", value));
+      if (begun?.goal != null && b.state.members[begun.goal.handle] !== undefined) {
+        message(b, begun.goal.handle, begun.goal.text, begun.as, []);
+      }
+      return;
+    }
+    case "crew.tree.handBack":
+      return treeHandedBack(b, pending, valueOf("crew.tree.handBack", value));
     case "crew.lane.create": {
       const created = valueOf("crew.lane.create", value);
       if (member?.lane == null) return;
@@ -468,6 +478,7 @@ const failedForGood = (
   outcome: Extract<CrewInput, { _tag: "EffectSettled" }>["outcome"],
 ): void => {
   const reason = outcome.kind === "failed" ? outcome.reason : outcome.kind;
+  if (draftEffectFailed(b, pending, reason)) return;
   const task = pending.taskId === null ? undefined : b.state.tasks[pending.taskId];
   if (pending.kind === "crew.deliver") b.emit({ _tag: "DeliveryClosed", effectId });
   if (task?.starting != null) {
