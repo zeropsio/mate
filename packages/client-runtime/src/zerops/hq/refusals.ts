@@ -176,6 +176,8 @@ const RELEASE_WORDS: { readonly [R in ReleaseRefusal]: string } = {
  * and Mate observation) and its changes' (`mate-hq spec/protocol.md` § Changes) — in words.
  */
 const STRUCTURE_WORDS: Readonly<Record<string, string>> = {
+  // A write in a shape HQ no longer takes: the page is of an older build.
+  client_outdated: "This page is from an older version of Mate. Reload it, then try again.",
   mode_not_allowed: "This project no longer offers that mode.",
   name_length: "A name has 1 to 100 characters.",
   face_length: "A face has at most 64 characters.",
