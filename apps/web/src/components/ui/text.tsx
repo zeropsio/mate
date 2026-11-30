@@ -21,8 +21,11 @@ import { cn } from "~/lib/utils";
  *   12/16, medium, muted. A menu's own group label is `MenuGroupLabel`.
  * - `description` — a sentence that explains: under a heading, in a dialog, beside a control.
  *   14/20, muted. Where a list's rows would stand it is `EmptyState size="line"`.
- * - `remark` — the conversation's quiet voice: a line it says about itself or its work ("Opening
- *   the page…", what a turn waits on). 13/20, muted.
+ * - `voice` — the conversation's grey line, at its words' size: what a run did, what happened, whom
+ *   a Mate spoke to ("worked 4m · 1 file edited", "3 background jobs finished"). 15/24, muted.
+ *   Its lines and its words are one size, apart by ink alone.
+ * - `remark` — a page's quiet line about a thing or its work ("Opening the page…", what a row
+ *   waits on). 13/20, muted.
  * - `note` — a small aside: a field's hint, a footnote, a caption under a figure. 12/16, muted.
  *   Under a base-ui `Field` it is `FieldDescription`.
  * - `meta` — a fact beside or under a name: a time, a count, a size, a version, a state's word.
@@ -50,6 +53,7 @@ const textVariants = cva("", {
       heading: "text-body font-medium text-foreground [text-wrap-style:balance]",
       label: "text-caption font-medium text-muted-foreground",
       description: "text-body text-muted-foreground [text-wrap-style:pretty]",
+      voice: "text-prose text-muted-foreground [text-wrap-style:pretty]",
       remark: "text-line text-muted-foreground [text-wrap-style:pretty]",
       note: "text-caption text-muted-foreground [text-wrap-style:pretty]",
       meta: "text-caption text-muted-foreground tabular-nums",

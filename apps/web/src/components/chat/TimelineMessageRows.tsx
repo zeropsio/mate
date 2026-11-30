@@ -11,8 +11,8 @@ import {
 import { type ChatImageAttachment, type ChatMessage, isImageAttachment } from "../../types";
 import ChatMarkdown, { MESSAGE_HEADING_LEVEL } from "../ChatMarkdown";
 import { queuedBubbleState } from "../../queuedMessageStore";
-import { ArrowUpIcon, ChevronDownIcon, ClockIcon, RotateCcwIcon, XIcon } from "lucide-react";
-import { Button, InlineButton } from "../ui/button";
+import { ArrowUpIcon, ClockIcon, RotateCcwIcon, XIcon } from "lucide-react";
+import { Button } from "../ui/button";
 import { buildExpandedImagePreview } from "./ExpandedImagePreview";
 import { MessagePictureBody, useMessagePictureDimensions } from "./MessagePictures";
 import { MessageFilesAbove, useMessageFileUrls } from "./MessageFiles";
@@ -274,7 +274,7 @@ export function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "me
         className={cn(TEXT_EDGE, "min-w-0 wrap-break-word")}
         data-waiting-task=""
         render={<p />}
-        variant="remark"
+        variant="voice"
       >
         Next from {mateTaskSourceLabel(row.waitingTask)}:{" "}
         <span className="font-medium text-foreground">{row.waitingTask.title}</span>
@@ -539,9 +539,9 @@ function SpeakerLine() {
       ) : (
         <MateFace shape={ctx.speaker.shape} size={20} state="idle" tint={ctx.speaker.tint} />
       )}
-      <Text truncate variant="heading">
+      <span className="min-w-0 truncate text-prose font-medium text-foreground">
         {ctx.speaker.name}
-      </Text>
+      </span>
     </div>
   );
 }
@@ -609,45 +609,6 @@ function MateProse({
               {formatChatTimestampTooltip(message.updatedAt, ctx.timestampFormat)}
             </TooltipPopup>
           </Tooltip>
-        </div>
-      ) : null}
-    </div>
-  );
-}
-
-/**
- * A continuation chain's earlier answers, folded under its Mate's name line: "2 updates", which
- * open in place, each with when it was said; the chain's latest answer stands under them.
- */
-export function UpdatesTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "updates" }> }) {
-  const ctx = use(TimelineRowCtx);
-  const [open, setOpen] = useState(false);
-  const count = row.messages.length;
-  return (
-    <div className="min-w-0" data-conversation-updates="">
-      {/* A quiet line under its Mate's line, on that line's words (past the face's slot): what
-          came before folds under it. */}
-      <Text className="flex min-w-0 ps-7 pb-1" render={<div />} variant="remark">
-        <InlineButton aria-expanded={open} onClick={() => setOpen((shown) => !shown)} tone="muted">
-          {count === 1 ? "1 earlier update" : `${count} earlier updates`}
-          <ChevronDownIcon aria-hidden="true" className={open ? "ms-0.5 rotate-180" : "ms-0.5"} />
-        </InlineButton>
-      </Text>
-      {open ? (
-        <div className="flex flex-col gap-4 pt-2 pb-2">
-          {row.messages.map((message) => (
-            <div key={message.id} className="min-w-0">
-              <Text render={<p />} variant="meta">
-                {formatDayAwareTimestamp(message.createdAt, ctx.timestampFormat)}
-              </Text>
-              <MateProseWords
-                at={message.createdAt}
-                streaming={false}
-                text={message.text}
-                turnId={message.turnId}
-              />
-            </div>
-          ))}
         </div>
       ) : null}
     </div>

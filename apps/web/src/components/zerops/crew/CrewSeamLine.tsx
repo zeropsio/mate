@@ -21,7 +21,7 @@ export function CrewSeamLine({
     <Text
       className="flex min-w-0 justify-center"
       render={<div />}
-      variant="remark"
+      variant="voice"
       data-crew-seam
       {...(link === undefined ? { "aria-label": text, role: "separator" } : {})}
     >
@@ -58,7 +58,7 @@ export function CrewEventLine({
     <Text
       className="flex min-w-0 items-start gap-2"
       render={<div />}
-      variant="remark"
+      variant="voice"
       data-crew-seam="event"
       role="note"
     >

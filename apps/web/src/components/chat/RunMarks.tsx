@@ -90,7 +90,7 @@ export type MarkLine = "words" | "call" | "thought";
 
 /** Each first line's top and height: the Mate's words 8 px under their bubble's top, a row's at its top. */
 const MARK_LINE: Record<MarkLine, string> = {
-  words: "pt-2 text-body",
+  words: "pt-2 text-prose",
   call: "text-body",
   thought: "text-line leading-5",
 };

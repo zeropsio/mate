@@ -220,7 +220,7 @@ export function TaskHeadingEnd({
   if (asking && onStop !== undefined)
     return (
       <span
-        className="ms-auto flex min-w-0 items-center gap-1 text-line"
+        className="ms-auto flex min-w-0 items-center gap-1 text-prose"
         data-zerops-surface="mate-task-stop-ask"
       >
         <span className="min-w-0 truncate text-muted-foreground">
@@ -314,7 +314,7 @@ export function TaskHeadingEnd({
     </span>
   );
   return (
-    <span className="ms-auto flex shrink-0 items-center gap-1.5 text-line">
+    <span className="ms-auto flex shrink-0 items-center gap-1.5 text-prose">
       {/* The chapter's heading ends on its state, on the column's edge; the bar on its menu. */}
       {quiet ? (
         <>
@@ -366,7 +366,7 @@ function ChapterPress({
 function TaskHeadingRow(props: Parameters<typeof TaskHeadingEnd>[0]) {
   return (
     <div className={cn(TEXT_EDGE, "group/task flex min-w-0 items-start gap-2.5")}>
-      <Text className="min-w-0 flex-1" render={<h3 />} variant="title">
+      <Text className="min-w-0 flex-1" render={<h3 />} variant="headline">
         {props.task.title}
       </Text>
       <span className="flex h-7 shrink-0 items-center">
@@ -637,7 +637,7 @@ export function ChapterCaption({
       <Text
         className={cn(TEXT_EDGE, "flex min-w-0 items-center gap-1.5 pt-0.5")}
         render={<div />}
-        variant="remark"
+        variant="voice"
       >
         {mark}
         <span className="min-w-0 truncate">{words}</span>
@@ -731,7 +731,7 @@ export function TaskQuestionView({
       <div className={cn(TEXT_EDGE, "grid min-w-0 gap-1.5")}>
         {said}
         {status === "ended" ? (
-          <Text render={<p />} variant="remark">
+          <Text render={<p />} variant="voice">
             Its task ended unanswered
           </Text>
         ) : null}

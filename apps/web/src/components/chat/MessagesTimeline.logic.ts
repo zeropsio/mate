@@ -48,7 +48,6 @@ import {
   askedQuestionStanding,
   type AskedQuestionStanding,
   drawsNothing,
-  foldContinuations,
   foldRepeatedFailures,
   panelSenderOf,
 } from "~/lib/conversationGrammar";
@@ -86,8 +85,6 @@ import {
   standingIncidents,
   stretchIncidents,
   timelineEntryEnd,
-  ACTIVITY_ORDER,
-  type ActivityKind,
   type BrowserStripModel,
   type ConversationTurn,
   type CrewCard,
@@ -113,13 +110,7 @@ import {
 } from "~/zerops/runSteps/steps";
 import type { LiveJobs } from "~/zerops/runSteps/liveJobs";
 import { engineCardEffort, heldLines, withPagedEffort } from "./engineCardPaging.logic";
-import {
-  chatItemHasLine,
-  runEndedWell,
-  selectChatItems,
-  slotModelOf,
-  workedMs,
-} from "./runCard.logic";
+import { chatItemHasLine, runEndedWell, selectChatItems, slotModelOf } from "./runCard.logic";
 import { type MirrorAskPlace, mirrorAskRowId } from "../zerops/mirror/mirrorAsk.logic";
 import type { StartAskPlace } from "../ask/startAsk.logic";
 import { type BoardAskPlace, boardAskRowId } from "../zerops/board/boardAsk.logic";
@@ -925,13 +916,6 @@ type MessagesTimelineRowBody =
     }
   | { kind: "proposed-plan"; id: string; createdAt: string; proposedPlan: ProposedPlan }
   | {
-      /** A continuation chain's answers before its latest, folded: "2 updates". */
-      kind: "updates";
-      id: string;
-      createdAt: string;
-      messages: ReadonlyArray<ChatMessage>;
-    }
-  | {
       kind: "queued-message";
       id: string;
       createdAt: string;
@@ -964,7 +948,7 @@ export type RowGap =
   | "block"
   | "part"
   | "part-words"
-  /** A Mate's name line under the words that started its run: its card's own air does the rest. */
+  /** A Mate's name line under the words that started its run: a part's air, its card's own on top. */
   | "speaker"
   /** A Mate's words under its name line. */
   | "speaker-words"
@@ -1397,17 +1381,16 @@ export function rowGap(
       return "part";
     return turnAfter(previous);
   }
-  // A continuation's earlier answers fold under its Mate's name line, its latest under them.
-  if (row.kind === "updates") return "speaker-words";
   // The answer is the turn's last part: under its Mate's name line, or the words it answers.
   if (isMateProse(row)) {
     if (isMateProse(previous)) return "block";
-    if (previous.kind === "updates") return "tight";
-    // A finished run's result stands under its Mate's name line: the words follow as under the
-    // line itself (an opened card keeps its room under its own edge, `TimelineRowFrame`).
+    // A finished run's result, or what it sent to the background, stands under its Mate's name
+    // line: the words follow as under the line itself, which already named their Mate (an opened
+    // card keeps its room under its own edge, `TimelineRowFrame`).
     return previous.kind === "record" ||
       previous.kind === "work-line" ||
-      previous.kind === "outcome"
+      previous.kind === "outcome" ||
+      previous.kind === "background"
       ? "speaker-words"
       : "part-words";
   }
@@ -2820,114 +2803,6 @@ export function livePauseStageId(
   return last?.kind === "pause" && last.resumedAt === null ? last.id : null;
 }
 
-/** The rows a turn's card draws: its line, its body, its edge, and what woke its run. */
-const CARD_ROW_KINDS: ReadonlySet<MessagesTimelineRow["kind"]> = new Set([
-  "record",
-  "work-line",
-  "working",
-  "card-end",
-  "background",
-  "outcome",
-]);
-
-/**
- * Folds each continuation chain (`foldContinuations`): the answers before its latest stand as one
- * "N updates" row where the first stood, and a continuation's card draws nothing. Says which rows
- * go; the updates row takes its first folded answer's place in `rows`.
- */
-function foldContinuationRows(
-  rows: MessagesTimelineRow[],
-  ranges: ReadonlyArray<{
-    readonly turn: ConversationTurn;
-    readonly start: number;
-    readonly end: number;
-  }>,
-  runCards: Readonly<Record<string, EngineRunCard>> | undefined,
-): ReadonlySet<number> {
-  if (runCards === undefined || ranges.length < 2) return new Set();
-  const answerAt = (range: (typeof ranges)[number]) => {
-    for (let index = range.start; index < range.end; index += 1) {
-      const row = rows[index];
-      if (row?.kind === "message" && row.message.role === "assistant") return index;
-    }
-    return -1;
-  };
-  const byKey = new Map(ranges.map((range) => [range.turn.key, range]));
-  const folds = foldContinuations(
-    ranges.map((range) => {
-      const first = range.turn.turnId === null ? undefined : runCards[range.turn.turnId]?.runs[0];
-      return {
-        key: range.turn.key,
-        continues: first?.trigger.kind === "wake" && first.joins !== null,
-        answered: answerAt(range) !== -1,
-        live: range.turn.live,
-      };
-    }),
-  );
-  const drops = new Set<number>();
-  for (const fold of folds) {
-    const answers = fold.foldedAnswers.flatMap((key) => {
-      const index = answerAt(byKey.get(key)!);
-      const row = rows[index];
-      return row?.kind === "message" ? [{ index, message: row.message }] : [];
-    });
-    const [first, ...rest] = answers;
-    if (first === undefined) continue;
-    // The chain's first line says what the whole chain took, its time and its counts, as its card
-    // stands for every run of it: a chain of five runs read "worked 31m" over the answer of the
-    // 2-minute fifth.
-    const records = fold.chain.flatMap((key) => {
-      const range = byKey.get(key)!;
-      for (let index = range.start; index < range.end; index += 1) {
-        const row = rows[index];
-        if (row?.kind === "record") return [{ index, row }];
-      }
-      return [];
-    });
-    const [head] = records;
-    if (head !== undefined && head.row.status !== null && records.length > 1) {
-      const total = records.reduce(
-        (sum, { row }) => sum + (row.status === null ? 0 : workedMs(row.status)),
-        0,
-      );
-      const counts = new Map<ActivityKind, number>();
-      for (const { row } of records) {
-        for (const activity of row.outcome?.activity ?? []) {
-          counts.set(activity.kind, (counts.get(activity.kind) ?? 0) + activity.count);
-        }
-      }
-      rows[head.index] = {
-        ...head.row,
-        status: { ...head.row.status, workedMs: total },
-        outcome:
-          head.row.outcome === null
-            ? null
-            : {
-                ...head.row.outcome,
-                activity: ACTIVITY_ORDER.flatMap((kind) => {
-                  const count = counts.get(kind);
-                  return count === undefined ? [] : [{ kind, count }];
-                }),
-              },
-      };
-    }
-    rows[first.index] = {
-      kind: "updates",
-      id: `updates:${first.message.id}`,
-      createdAt: first.message.createdAt,
-      messages: answers.map((answer) => answer.message),
-    };
-    for (const answer of rest) drops.add(answer.index);
-    for (const key of fold.droppedCards) {
-      const range = byKey.get(key)!;
-      for (let index = range.start; index < range.end; index += 1) {
-        if (CARD_ROW_KINDS.has(rows[index]!.kind)) drops.add(index);
-      }
-    }
-  }
-  return drops;
-}
-
 /**
  * The same failure one after another (`foldRepeatedFailures`): its first line stands, counting
  * them and when the last came; the rest go. Says which rows go.
@@ -3526,12 +3401,6 @@ export function deriveMessagesTimelineRows(input: {
    * for 1m 4s" and a reply, as if the Mate had finished — "it needs to be
    * handled properly").
    */
-  // Where each turn's rows stand, for the folds of continuation chains (`foldContinuations`).
-  const turnRanges: Array<{
-    readonly turn: ConversationTurn;
-    readonly start: number;
-    readonly end: number;
-  }> = [];
   // Turns brought over from the Mate's first version stand under one line that says so.
   const importedTurn = (turn: ConversationTurn) =>
     turn.turnId !== null && input.runCards?.[turn.turnId]?.runs[0]?.trigger.kind === "imported";
@@ -3548,9 +3417,7 @@ export function deriveMessagesTimelineRows(input: {
       });
     }
     afterImported = imported;
-    const start = rows.length;
     emitTurnRows(turn);
-    if (rows.length > start) turnRanges.push({ turn, start, end: rows.length });
   };
   const emitTurnRows = (turn: ConversationTurn) => {
     if (foldedTurnKeys.has(turn.key)) return;
@@ -4425,11 +4292,7 @@ export function deriveMessagesTimelineRows(input: {
       noticeId,
     });
   }
-  const drops = new Set([
-    ...bareLineDrops(rows),
-    ...foldContinuationRows(rows, turnRanges, input.runCards),
-    ...foldFailureRows(rows),
-  ]);
+  const drops = new Set([...bareLineDrops(rows), ...foldFailureRows(rows)]);
   if (drops.size > 0) {
     const before = (index: number) => [...drops].filter((dropped) => dropped < index).length;
     for (const [at, [start, end]] of cardRanges.entries()) {

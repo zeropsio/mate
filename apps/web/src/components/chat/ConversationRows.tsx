@@ -99,7 +99,7 @@ export function NoteLine({
   readonly mark?: ReactNode;
 } & Record<`data-${string}`, string | undefined>) {
   return (
-    <Text {...marks} className="flex min-w-0 items-start gap-2" render={<p />} variant="remark">
+    <Text {...marks} className="flex min-w-0 items-start gap-2" render={<p />} variant="voice">
       {mark ?? <NoteMark />}
       <span className="min-w-0 wrap-break-word">{children}</span>
     </Text>
@@ -341,7 +341,7 @@ function EventShell({
     <Text
       className="flex min-w-0 items-center gap-2"
       render={<div />}
-      variant="remark"
+      variant="voice"
       data-conversation-event
     >
       <LineMark>{icon}</LineMark>
@@ -753,7 +753,7 @@ export function NoticeLine({ notice }: { readonly notice: ConversationNotice }) 
     );
   return (
     <div
-      className="min-w-0 text-line text-muted-foreground [&_strong]:font-medium [&_strong]:text-foreground"
+      className="min-w-0 text-prose text-muted-foreground [&_strong]:font-medium [&_strong]:text-foreground"
       data-conversation-notice={notice.id}
     >
       <div
@@ -861,7 +861,7 @@ export function ErrorLine({
   const extra = detail !== undefined && detail.trim() !== label.trim() ? detail : null;
   const line = (
     <div
-      className="flex min-h-7 min-w-0 flex-1 items-start py-1 text-line text-foreground"
+      className="flex min-h-7 min-w-0 flex-1 items-start py-1 text-prose text-foreground"
       data-conversation-error
       role={calm ? "status" : "alert"}
     >
@@ -1066,7 +1066,7 @@ export function PauseBlock({
   const actions = !resumed ? (
     <div className="flex flex-col items-center gap-4">
       {blockedByAnswer ? (
-        <Text render={<p />} variant="remark">
+        <Text render={<p />} variant="voice">
           Respond to {speaker.name}'s pending request before continuing.
         </Text>
       ) : null}
@@ -1102,7 +1102,7 @@ export function PauseBlock({
   const pause = resumed ? "resumed" : passed ? "expired" : history ? "historical" : "paused";
   const words = (
     <div className="grid gap-3">
-      <div className="flex min-w-0 flex-col items-center gap-1 text-line" data-pause-head>
+      <div className="flex min-w-0 flex-col items-center gap-1 text-prose" data-pause-head>
         <span className="font-medium">
           {history
             ? usageLimitHistoryWords(
@@ -1124,7 +1124,7 @@ export function PauseBlock({
           </Tooltip>
         ) : null}
       </div>
-      <Text render={<p />} variant="remark" data-pause-detail>
+      <Text render={<p />} variant="voice" data-pause-detail>
         {detail}
       </Text>
     </div>

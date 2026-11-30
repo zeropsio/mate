@@ -30,10 +30,10 @@ export function BackgroundLine({ line }: { readonly line: BackgroundLineModel })
   const { words, where, failed, items, single: lone } = line;
   const opens = items.length > 0;
   const head = (
-    <span className="flex min-w-0 items-center text-line">
+    <span className="flex min-w-0 items-center text-prose">
       {/* The page's mark column: its dot where an event's icon stands, its
           words on the edge the answer's list items start on. */}
-      <span aria-hidden="true" className="flex w-5 shrink-0">
+      <span aria-hidden="true" className="flex w-5 shrink-0 justify-center">
         <span className="flex size-3.5 items-center justify-center">
           <Dot size="sm" tone={failed ? "danger" : "neutral"} />
         </span>
@@ -48,7 +48,7 @@ export function BackgroundLine({ line }: { readonly line: BackgroundLineModel })
         {words}
       </span>
       {where === null ? null : (
-        <Text className="ms-2.5 shrink-0" variant="remark">
+        <Text className="ms-2.5 shrink-0" variant="voice">
           {where}
         </Text>
       )}

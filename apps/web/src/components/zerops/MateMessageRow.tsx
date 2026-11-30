@@ -3,8 +3,9 @@
  * color of the bot or something, to make it distinct", "classic show more"):
  *
  * - Another Mate's message, or its answer, is a speaker as any: its face in its hue in the lead
- *   column, "Fen → Opal" on its name line, its words on the name's edge, folded past a message's
- *   length behind Show more.
+ *   column, "Fen asked Opal" on its name line, its words on the name's edge with a rule in its hue
+ *   running down from its face (the owner, 2026-11-30: a name line alone left them
+ *   "unrecognizable from normal messages"), folded past a message's length behind Show more.
  * - This Mate's own answer to another Mate's message says "Opal → Fen" on its name line: the words
  *   went to Fen, not to the person (the owner, 2026-11-27: "without any wrapper that makes it
  *   obvious this is the reply sent to Fia, not something for the user"). The name line is that
@@ -51,6 +52,7 @@ import { FOLD_FADE_MASK, foldsLikeAMessage } from "../chat/messageFold";
 import { InlineButton } from "../ui/button";
 import { Text } from "../ui/text";
 import { MateFace } from "./primitives";
+import { mateTintStyle } from "./mateTint";
 import { mateNoticeLook, noticePersonSentence } from "./MateMessageRow.logic";
 
 /**
@@ -211,35 +213,45 @@ function PeerMessageRow({
       verb={item.kind === "answer" ? "answered" : "asked"}
       toggle={answered ? { open, onToggle: () => setOpen((shown) => !shown) } : undefined}
     >
+      {/* Words that are not the conversation's own Mate's: on the name's edge, a rule in the
+          speaker's hue running down from its face, so they never read as an answer to you. */}
       <div
-        className={folded ? "relative min-w-0 max-h-44 overflow-hidden" : "min-w-0"}
-        data-mate-message-folded={folded ? "true" : "false"}
-        style={folded ? { WebkitMaskImage: FOLD_FADE_MASK, maskImage: FOLD_FADE_MASK } : undefined}
+        className="relative min-w-0 ps-7 before:absolute before:inset-y-0 before:start-2.5 before:w-0.5 before:-translate-x-1/2 before:rounded-full before:bg-mate-edge"
+        data-mate-message-words=""
+        style={mateTintStyle(look.tint)}
       >
-        <ChatMarkdown
-          cwd={markdownCwd}
-          skills={skills}
-          text={text}
-          threadRef={threadRef}
-          variant="answer"
-        />
+        <div
+          className={folded ? "relative min-w-0 max-h-44 overflow-hidden" : "min-w-0"}
+          data-mate-message-folded={folded ? "true" : "false"}
+          style={
+            folded ? { WebkitMaskImage: FOLD_FADE_MASK, maskImage: FOLD_FADE_MASK } : undefined
+          }
+        >
+          <ChatMarkdown
+            cwd={markdownCwd}
+            skills={skills}
+            text={text}
+            threadRef={threadRef}
+            variant="answer"
+          />
+        </div>
+        {folds ? (
+          // A quiet line on the words' edge, as a task's Brief is.
+          <Text className="flex min-w-0 pt-1" render={<div />} variant="voice">
+            <InlineButton
+              aria-expanded={expanded}
+              onClick={() => setExpanded((shown) => !shown)}
+              tone="muted"
+            >
+              {expanded ? "Show less" : "Show more"}
+              <ChevronDownIcon
+                aria-hidden="true"
+                className={expanded ? "ms-0.5 rotate-180" : "ms-0.5"}
+              />
+            </InlineButton>
+          </Text>
+        ) : null}
       </div>
-      {folds ? (
-        // A quiet line on the words' edge, as a task's Brief is.
-        <Text className="flex min-w-0 pt-1" render={<div />} variant="remark">
-          <InlineButton
-            aria-expanded={expanded}
-            onClick={() => setExpanded((shown) => !shown)}
-            tone="muted"
-          >
-            {expanded ? "Show less" : "Show more"}
-            <ChevronDownIcon
-              aria-hidden="true"
-              className={expanded ? "ms-0.5 rotate-180" : "ms-0.5"}
-            />
-          </InlineButton>
-        </Text>
-      ) : null}
     </SpeakerTurn>
   );
 }
@@ -257,7 +269,7 @@ export function MateAnswerFrame({
 }) {
   return (
     <article className="grid min-w-0 gap-1" data-zerops-surface="mate-answer">
-      <Text render={<p />} variant="remark">
+      <Text render={<p />} variant="voice">
         To {mateMessageSenderName(to)}
       </Text>
       <div className="min-w-0 text-foreground">{children}</div>

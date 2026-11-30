@@ -48,7 +48,7 @@ export function SpeakerTurn({
       data-zerops-surface={surface}
       data-speaker-turn=""
     >
-      <div className="relative w-fit max-w-full min-w-0 text-body">
+      <div className="relative w-fit max-w-full min-w-0 text-prose">
         {/* Its words folded, the whole name line is their press; its words stand over it. */}
         {toggle === undefined ? null : (
           <Button
@@ -78,16 +78,14 @@ export function SpeakerTurn({
             </span>
           )}
           <span className={cn("min-w-0", quiet ? "text-pretty" : "truncate")}>
-            <Text render={<span />} variant="heading">
-              {name}
-            </Text>
+            <span className="font-medium text-foreground">{name}</span>
             {to === undefined ? null : (
-              <Text className="ms-1.5" render={<span />} variant="remark">
+              <Text className="ms-1.5" render={<span />} variant="voice">
                 {verb} {to}
               </Text>
             )}
             {meta == null ? null : (
-              <Text className="ms-1.5" render={<span />} variant="remark">
+              <Text className="ms-1.5" render={<span />} variant="voice">
                 {to === undefined ? null : "· "}
                 {meta}
               </Text>

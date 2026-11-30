@@ -9,6 +9,7 @@ const VARIANTS = variantsOf<TextVariant>({
   heading: true,
   label: true,
   description: true,
+  voice: true,
   remark: true,
   note: true,
   meta: true,

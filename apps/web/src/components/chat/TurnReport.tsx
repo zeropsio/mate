@@ -141,7 +141,7 @@ function RunsLine({ row }: { readonly row: ResultRow }) {
       className="flex min-w-0 items-start gap-2"
       data-result-row={row.group}
       render={<p />}
-      variant="remark"
+      variant="voice"
     >
       {/* Its state as a colour: green runs, grey rests. */}
       <LineMark>

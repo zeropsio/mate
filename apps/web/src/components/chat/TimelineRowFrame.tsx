@@ -38,7 +38,6 @@ import {
   QueuedMessageTimelineRow,
   UserTimelineRow,
   AssistantTimelineRow,
-  UpdatesTimelineRow,
 } from "./TimelineMessageRows";
 import { WorkingTimelineRow, OutcomeTimelineRow } from "./TimelineWorkingRows";
 import { WorkGroupSection } from "./TimelineWorkEntries";
@@ -58,8 +57,9 @@ import { MateAnswerWait, MateMessageRow, PanelMessageRow } from "../zerops/MateM
 /**
  * The room a row keeps above itself (see `rowGap`), so the conversation keeps four distances:
  * 56 px between turns, 88 px over a task's heading, 20 px between the parts of a turn (a bubble
- * and the work under it, words and what they left), and 10 px between the grey work line and the
- * words it heads. An answer's 28 px copy line under its words is part of the room after it, and a
+ * and the work under it, words and what they left; under a bubble the run's line keeps its own
+ * 11 px on top, so the person's words stand clear of the Mate's line), and 10 px between the grey
+ * work line and the words it heads. An answer's 28 px copy line under its words is part of the room after it, and a
  * run's line stands 12 px inside its well's top, so the rows after words and the rows that are a
  * run's line take that much less. A phone's screen is a third of a desk's tall: a turn opens under
  * 40 px there and a task's heading under 64.
@@ -71,7 +71,7 @@ const GAP_CLASS: Record<RowGap, string> = {
   block: "pt-5",
   part: "pt-5",
   "part-words": "pt-5",
-  speaker: "pt-2",
+  speaker: "pt-5",
   "speaker-words": "pt-1.5",
   turn: "pt-10 sm:pt-14",
   "turn-after-words": "pt-3 sm:pt-7",
@@ -421,7 +421,6 @@ function TimelineRowBody({ row }: { row: TimelineRow }) {
       ) : null}
       {row.kind === "proposed-plan" ? <ProposedPlanTimelineRow row={row} /> : null}
       {row.kind === "queued-message" ? <QueuedMessageTimelineRow row={row} /> : null}
-      {row.kind === "updates" ? <UpdatesTimelineRow row={row} /> : null}
     </>
   );
 }

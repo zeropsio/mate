@@ -86,7 +86,7 @@ function RunTicker({ status }: { readonly status: RunStatus }) {
   return (
     <span
       ref={ref}
-      className="text-line leading-5 tabular-nums text-foreground in-data-run-now-meta:text-inherit"
+      className="tabular-nums text-foreground in-data-run-now-meta:text-inherit"
       data-work-line-clock
     >
       {read()}
@@ -113,7 +113,7 @@ function StepNowWords({
   if (step.kind === "command" && step.words === null) {
     return (
       <RunShimmer
-        className="font-medium font-mono text-line leading-none text-foreground"
+        className="font-medium font-mono text-body leading-none text-foreground"
         inline
         sweeps={sweeps}
       >
@@ -128,7 +128,7 @@ function StepNowWords({
         {keyedByOccurrence(step.phrase.targets).map(({ key, value }, index, all) => (
           <Fragment key={key}>
             {index === 0 ? " " : index === all.length - 1 ? " and " : ", "}
-            <span className="font-mono text-line leading-none">{value}</span>
+            <span className="font-mono text-body leading-none">{value}</span>
           </Fragment>
         ))}
         {step.phrase.more > 0 ? ` and ${step.phrase.more} more` : null}
@@ -141,7 +141,7 @@ function StepNowWords({
         {stepNowWords(step)}
       </RunShimmer>
       {codeAfter && step.kind === "command" && step.code !== null ? (
-        <span className="ms-2 font-mono text-line leading-none text-muted-foreground">
+        <span className="ms-2 font-mono text-body leading-none text-muted-foreground">
           {step.code}
         </span>
       ) : null}
@@ -486,7 +486,7 @@ export function NowLine({
           </span>
         )}
         {head !== undefined && status.live ? (
-          <span className="text-line tabular-nums text-muted-foreground" data-run-now-meta="">
+          <span className="tabular-nums text-muted-foreground" data-run-now-meta="">
             {" · "}
             {/* Waiting for the reset, it says when it goes on where its clock stood (B5). */}
             {status.paused === undefined ? (
@@ -518,18 +518,12 @@ export function NowLine({
           </span>
         )}
         {restWords === null ? null : (
-          <span
-            className="mt-0.5 block min-w-0 truncate text-line leading-4.5 text-muted-foreground"
-            data-run-now-rest
-          >
+          <span className="mt-0.5 block min-w-0 truncate text-muted-foreground" data-run-now-rest>
             {restWords}
           </span>
         )}
         {sub === null ? null : (
-          <span
-            className="mt-0.5 block min-w-0 truncate text-line leading-4.5 text-muted-foreground"
-            data-run-now-sub
-          >
+          <span className="mt-0.5 block min-w-0 truncate text-muted-foreground" data-run-now-sub>
             {sub}
           </span>
         )}
@@ -651,7 +645,7 @@ function BrokeOffLine({
     >
       <p
         className={cn(
-          "min-h-0 min-w-0 overflow-hidden pt-0.5 text-body leading-5",
+          "min-h-0 min-w-0 overflow-hidden pt-0.5 text-prose",
           brokeOff.quiet === true ? "text-muted-foreground" : "text-status-failed-text",
         )}
       >
