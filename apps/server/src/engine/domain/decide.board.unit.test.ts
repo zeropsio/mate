@@ -510,7 +510,7 @@ const links = (effects: ReadonlyArray<EffectDraft>) =>
   effects.filter((effect) => effect.kind === "task.change").map((effect) => effect.payload);
 
 // witness: packages/shared/src/hqChanges.ts | if (matched === null || Number(matched[3]) !== number) return null; → if (matched === null) return null;
-it("ED+1: A change the agent opened is read off zcp's `open-change` answer as the HQ, application and repository its address names and the number it answers, only where both agree, with the branch it names; any other answer or tool names no change", () => {
+it("ED167: A change the agent opened is read off zcp's `open-change` answer as the HQ, application and repository its address names and the number it answers, only where both agree, with the branch it names; any other answer or tool names no change", () => {
   const opened = (pullRequest: unknown, pullRequestUrl: unknown) => ({
     service: "appdev",
     branch: "menu-cache",
@@ -542,7 +542,7 @@ it("ED+1: A change the agent opened is read off zcp's `open-change` answer as th
 });
 
 // witness: apps/server/src/engine/pump/changeOpened.ts | if (args.action !== CHANGE_OPEN_ACTION) return null; → if (args.action === "close-change") return null;
-it("ED+2: Only the agent's `open-change` call links a change to a taken task: its `describe-change`, a call without its action, or any other action naming the same change in the same fields links nothing; breaks: describing or closing a change links it to the task again, or a closed change is linked as if opened", () => {
+it("ED168: Only the agent's `open-change` call links a change to a taken task: its `describe-change`, a call without its action, or any other action naming the same change in the same fields links nothing; breaks: describing or closing a change links it to the task again, or a closed change is linked as if opened", () => {
   const answer = {
     service: "appdev",
     branch: "menu-cache",
@@ -570,7 +570,7 @@ it("ED+2: Only the agent's `open-change` call links a change to a taken task: it
 });
 
 // witness: apps/server/src/engine/domain/decide.taskChange.ts | if (tasked) return; → if (!tasked) return;
-it("ED+3: A change no lease bound with a task covers — work on a dev pair, another repository's lease of its branch, or a lease no taken task's run acquired — is linked to the task of the run whose turn opened it: its taken brief, or that of the run the agent's own turn carries on, never a brief waiting behind that turn; a change on the branch of a lease bound with a task is left to zcp, whose open carries that task, and a run no taken brief started, such as the person's follow-up, links none; breaks: a person's Take on their Mate, working on its dev pair, never ends when its change merges", () => {
+it("ED169: A change no lease bound with a task covers — work on a dev pair, another repository's lease of its branch, or a lease no taken task's run acquired — is linked to the task of the run whose turn opened it: its taken brief, or that of the run the agent's own turn carries on, never a brief waiting behind that turn; a change on the branch of a lease bound with a task is left to zcp, whose open carries that task, and a run no taken brief started, such as the person's follow-up, links none; breaks: a person's Take on their Mate, working on its dev pair, never ends when its change merges", () => {
   const chat = ConversationId.make("ana-chat");
   const own = "own" as TurnHandle;
   const scene = atWork(

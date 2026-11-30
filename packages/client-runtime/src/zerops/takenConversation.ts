@@ -17,6 +17,10 @@ import type {
   TakenTask,
   ThreadId,
 } from "@t3tools/contracts";
+import {
+  resolvePrimaryConversation,
+  type ZeropsConversationCandidate,
+} from "@t3tools/shared/primaryConversation";
 
 import type { StartThreadTurnInput } from "../operations/commands.ts";
 
@@ -51,6 +55,29 @@ export function strandedTakes<T extends { readonly id: string }>(
   const carried = new Set(conversations.carried);
   const stranded = taken.filter((task) => !carried.has(task.id));
   return stranded.length === 0 ? NONE : stranded;
+}
+
+/** A Mate's conversations as a Take reads them for its main one (`takeMainOf`). */
+export interface TakeConversationsRead<T extends ZeropsConversationCandidate> {
+  /** The list naming its conversations has answered whole here (`threadsListedAtom`). */
+  readonly listed: boolean;
+  /** Its shell has arrived here; until then its conversations, the engine's laid over it, read as none. */
+  readonly shellArrived: boolean;
+  /** Its conversations as this tab holds them. */
+  readonly conversations: ReadonlyArray<T>;
+}
+
+/**
+ * The Mate's main conversation as a Take finds it, `{ main }` (none for a Mate with no
+ * conversation yet), once its conversations are listed whole and its shell has arrived here;
+ * `undefined` before, so a Take never reads a Mate whose conversations are still arriving as one
+ * that has none.
+ */
+export function takeMainOf<T extends ZeropsConversationCandidate>(
+  read: TakeConversationsRead<T>,
+): { readonly main: T | undefined } | undefined {
+  if (!read.listed || !read.shellArrived) return undefined;
+  return { main: resolvePrimaryConversation(read.conversations).primary };
 }
 
 /** Where a Take sends its task's brief (`takeLandsIn`). */

@@ -1,4 +1,4 @@
-next: ZV371
+next: ZV372
 
 - ZV1 — An agent's login is the viewer's only when the person on record as signing it in is the viewer; anybody else's sign-in makes it somebody else's
 - ZV2 — A login with no sign-in on record, or read by a viewer nobody can name, is nobody's to run and never said to be somebody else's
@@ -307,3 +307,4 @@ next: ZV371
 - ZV368 — An HQ-confirmed Drop removes a Draft from review and records its Dropped notice while navigation still lists it
 - ZV369 — An Accepted change with a newer revision stays a numbered Change while its Draft still supplies the review standing
 - ZV370 — A failed Preview check keeps the source error for the Mate's draft repair
+- ZV371 — A Take finds its Mate's main conversation only once the Mate's conversations are listed whole and its shell has arrived here, and finds none for a Mate with no conversation; breaks: a Take pressed on a page that never opened the Mate reads it as having no conversation and opens a new one for every task

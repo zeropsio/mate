@@ -20,9 +20,9 @@ import {
   assignCandidateMateTints,
   mateShapeOf,
   projectNameInApp,
-  resolvePrimaryConversation,
   strandedTakes,
   takeLandsIn,
+  takeMainOf,
   takenBriefTurn,
 } from "@t3tools/client-runtime/zerops";
 import type { StartThreadTurnInput } from "@t3tools/client-runtime/operations";
@@ -31,6 +31,7 @@ import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
 import { EnvironmentId, type ThreadId } from "@t3tools/contracts";
 import type { HqAppTask } from "@t3tools/shared/hqIntake";
 import { useRouter } from "@tanstack/react-router";
+import * as Option from "effect/Option";
 import { Atom } from "effect/reactivity";
 import { useCallback, useMemo, useSyncExternalStore } from "react";
 
@@ -39,11 +40,10 @@ import { REQUESTED_SEND_WAIT_MS, sendOutcomeOf } from "../hooks/useComposerSendR
 import { useNewThreadHandler } from "../hooks/useHandleNewThread";
 import { newCommandId, newMessageId } from "../lib/utils";
 import { appAtomRegistry } from "../rpc/atomRegistry";
-import { readThreadShells } from "../state/entities";
 import { environmentProjects } from "../state/projects";
 import { environmentServerConfigsAtom } from "../state/server";
 import { environmentShell } from "../state/shell";
-import { threadEnvironment } from "../state/threads";
+import { environmentThreadShells, threadEnvironment } from "../state/threads";
 import { hqPlacementsAtom } from "../state/zerops";
 import { buildThreadRouteParams } from "../threadRoutes";
 import { useAccountOrgId, useAccountStoreForAdapters, useProjection } from "./accountData";
@@ -249,6 +249,24 @@ const takenOf = (task: HqAppTask) =>
   task.source === undefined ? null : { taskId: task.id, source: task.source };
 
 /**
+ * The main conversation of the Mate in `environmentId` as a Take reads it (`takeMainOf`): its
+ * conversations listed whole and its shell arrived, both held while the Take waits on it. Read
+ * once off the registry instead, a Board page that never opened the Mate holds no shell for it,
+ * and every Take opens a new conversation.
+ */
+const takeMainAtom = Atom.family((environmentId: EnvironmentId) =>
+  Atom.make((get) =>
+    takeMainOf({
+      listed: get(environmentShell.threadsListedAtom(environmentId)),
+      shellArrived: Option.isSome(get(environmentShell.stateValueAtom(environmentId)).snapshot),
+      conversations: get(environmentThreadShells.threadShellsAtom).filter(
+        (thread) => thread.environmentId === environmentId,
+      ),
+    }),
+  ).pipe(Atom.withLabel(`take-main:${environmentId}`)),
+);
+
+/**
  * Sends taken task `task`'s brief into its Mate's main conversation once `reach` has the Mate
  * (where this page is linked to it, at once; else through its door), carrying the task
  * (`takenBriefTurn`), and shows that conversation at the task's card. The press sends it to the
@@ -257,7 +275,8 @@ const takenOf = (task: HqAppTask) =>
  * A Mate with no conversation yet, or on a server from before a brief went into a conversation
  * under way (`takeLandsIn`), gets a new conversation for the task, which its own composer, shown at
  * once, starts with the brief. Each step waits on its read within one bound: the Mate's server
- * config, its conversations listed whole here (so the main one is the one every surface opens),
+ * config, its conversations listed whole with its shell arrived (`takeMainAtom`, so the main one is
+ * the one every surface opens),
  * the brief taken by the conversation, then its row listing the task, so the press ends only once
  * the data says the task is in it. Where any step does not come, the task is left stranded, and the
  * Mate's conversations and the Board say so from the data (`strandedTakesAtom`); one press at a
@@ -282,21 +301,12 @@ async function openTaken(
     );
     if (capabilities === null) return;
     const takesIntoMain = capabilities.conversationTakenTasks === true;
-    // Its conversations read whole here, so the main one is the one every surface opens.
-    if (
-      takesIntoMain &&
-      (await untilRead(
-        environmentShell.threadsListedAtom(environmentId),
-        (whole) => (whole ? true : undefined),
-        deadline,
-      )) === null
-    )
-      return;
-    const main = takesIntoMain
-      ? resolvePrimaryConversation(
-          readThreadShells().filter((thread) => thread.environmentId === environmentId),
-        ).primary
+    // Its conversations read whole while held here, so the main one is the one every surface opens.
+    const read = takesIntoMain
+      ? await untilRead(takeMainAtom(environmentId), (found) => found, deadline)
       : undefined;
+    if (read === null) return;
+    const main = read?.main;
     const landing = takeLandsIn(takesIntoMain, main);
     const brief = task.brief ?? task.title;
     let conversationId: string;
