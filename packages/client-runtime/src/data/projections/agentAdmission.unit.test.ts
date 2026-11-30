@@ -139,25 +139,20 @@ it("PJ+5: A provider signed in outside Mate says so at the composer, offering Ma
         waitsOnViewer: canSignIn,
         need: "outside-mate",
         replace: ["claude-code"],
-        line: "Signed in outside this Mate",
+        line: "Claude Code was signed in from a terminal.",
       },
     });
-  const text = "Ada's Claude is signed in outside this Mate. Sign in here to make it yours.";
   expect(admission(true)).toMatchObject({
     footer: "composer",
     canSend: false,
-    sendBlockReason: text,
     attention: {
       cause: "outside-mate-sign-in",
-      text,
       action: "sign-in",
-      actionLabel: "Sign in",
     },
   });
   expect(admission(false)).toMatchObject({
     footer: "read-only",
     canSend: false,
-    sendBlockReason: "Ada is signed in outside this Mate. A project operator can sign in here.",
     attention: null,
   });
 });

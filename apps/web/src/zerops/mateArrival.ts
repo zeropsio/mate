@@ -125,7 +125,11 @@ export function mateArrivalKind(input: {
 }
 
 /** The headline, in the clauses it breaks between, with no name torn in two. */
-export function arrivalHeadlineClauses(mate: Named, kind: ArrivalKind): ReadonlyArray<string> {
+export function arrivalHeadlineClauses(
+  mate: Named,
+  kind: ArrivalKind,
+  signIn: MateSignInStanding | null = null,
+): ReadonlyArray<string> {
   switch (kind) {
     case "coming":
       return mateComingHeadlineClauses(mate, "coming");
@@ -142,7 +146,7 @@ export function arrivalHeadlineClauses(mate: Named, kind: ArrivalKind): Readonly
       return [`${keptWhole(mate.name)} isn't signed in yet.`];
     case "sign-in-outside-mate":
     case "sign-in-outside-mate-watching":
-      return [`${keptWhole(mate.name)} is signed in outside this Mate.`];
+      return signIn?.kind === "signed-in-outside-mate" ? [signIn.line] : [];
     case "standing-up":
       return mate.project === undefined
         ? [`${keptWhole(mate.name)} is standing up development.`]

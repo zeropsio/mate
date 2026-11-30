@@ -410,7 +410,7 @@ export function MateEmptyStateView({
       ? [coming.headline]
       : opening
         ? [`${named?.name || "The Mate"} is opening the conversation.`]
-        : arrivalHeadlineClauses(mate, kind);
+        : arrivalHeadlineClauses(mate, kind, signInStanding);
   const sentence =
     coming !== null && coming.over !== true && coming.sentence !== undefined
       ? coming.sentence

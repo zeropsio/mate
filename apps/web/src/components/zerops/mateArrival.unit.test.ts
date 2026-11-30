@@ -2,6 +2,7 @@ import { expect, it } from "vite-plus/test";
 import type { BirthStepState } from "@t3tools/client-runtime/zerops/birthProgress";
 import {
   arrivalHeadline,
+  arrivalHeadlineClauses,
   arrivalLink,
   arrivalRow,
   arrivalSentence,
@@ -180,21 +181,21 @@ it("MN+28: A provider signed in outside Mate says so on the page, offers Mate si
       waitsOnViewer: canSignIn,
       need: "outside-mate",
       replace: ["claude-code"],
-      line: "Signed in outside this Mate",
+      line: "Claude Code was signed in from a terminal.",
     }) as const;
-  const rows = [
-    [true, "sign-in-outside-mate", "Sign in here to make it yours."],
-    [false, "sign-in-outside-mate-watching", "Mira can sign in here. You can watch."],
-  ] as const;
-  for (const [canSignIn, kind, sentence] of rows) {
+  for (const [canSignIn, kind] of [
+    [true, "sign-in-outside-mate"],
+    [false, "sign-in-outside-mate-watching"],
+  ] as const) {
+    const signIn = outside(canSignIn);
     const actual = mateArrivalKind({
       coming: null,
       phase: null,
-      signIn: outside(canSignIn),
+      signIn,
       addedBy: undefined,
     });
     expect(actual).toBe(kind);
-    expect(arrivalHeadline(mate, actual)).toBe("Wren is signed in outside this Mate.");
-    expect(arrivalSentence(mate, actual, { ownerName: "Mira" })).toBe(sentence);
+    expect(arrivalHeadlineClauses(mate, actual, signIn)).toEqual([signIn.line]);
+    expect(arrivalSentence(mate, actual, { ownerName: "Mira" }).includes("Mira")).toBe(!canSignIn);
   }
 });

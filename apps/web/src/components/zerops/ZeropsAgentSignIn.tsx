@@ -250,15 +250,18 @@ export function AgentSignInView(props: AgentSignInViewProps) {
     );
   }
   function renderCard(option: ZeropsAgentId | typeof OPENCODE) {
-    if (option !== OPENCODE)
+    if (option !== OPENCODE) {
+      const agent = agents.find((item) => item.agentId === option);
       return (
         <AgentCard
           agentId={option}
           disabled={props.available === false}
           key={option}
           onChoose={() => choose(option)}
+          replaces={agent !== undefined && !startsAtOnce(agent)}
         />
       );
+    }
     return (
       <div className={CARD_CLASS} data-agent-id={OPENCODE} key={OPENCODE}>
         <Row
@@ -357,10 +360,12 @@ function AgentCard({
   agentId,
   onChoose,
   disabled,
+  replaces,
 }: {
   readonly disabled: boolean;
   readonly agentId: ZeropsAgentId;
   readonly onChoose: () => void;
+  readonly replaces: boolean;
 }) {
   const card = AGENT_SIGN_IN_CARDS[agentId];
   return (
@@ -368,7 +373,7 @@ function AgentCard({
       <Row
         aria-disabled={disabled || undefined}
         lead={<AgentLogoTile agentId={agentId} />}
-        line={card.account}
+        line={replaces ? "Replaces current sign-in" : card.account}
         meta={<ArrowRightIcon aria-hidden="true" className="size-4" />}
         onClick={onChoose}
         pressable

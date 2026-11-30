@@ -11,7 +11,7 @@ export default {
     { id: "sign-in", label: "Connect a provider from an existing Mate", shows: "needs-sign-in" },
     {
       id: "outside-mate",
-      label: "The provider was signed in outside Mate",
+      label: "The provider was signed in from a terminal",
       shows: "needs-sign-in",
     },
     { id: "watcher", label: "The operator needs to sign in", shows: "needs-sign-in" },

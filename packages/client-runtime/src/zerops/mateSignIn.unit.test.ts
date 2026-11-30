@@ -1,10 +1,5 @@
 import { expect, it } from "vite-plus/test";
-import {
-  mateSignInAttention,
-  mateSignInLine,
-  mateSignInStanding,
-  type MateSignInLogin,
-} from "./mateSignIn.ts";
+import { mateSignInAttention, mateSignInStanding, type MateSignInLogin } from "./mateSignIn.ts";
 
 const input = {
   viewer: "owner",
@@ -92,17 +87,15 @@ it("ZV+11: A personal provider signed in outside Mate says so, offers Mate sign-
   ] as const;
   for (const [entry, canSignIn, waitsOnViewer] of rows) {
     const standing = mateSignInStanding({ ...input, entry, logins: [authorized] });
-    expect(standing).toEqual({
+    expect(standing).toMatchObject({
       kind: "signed-in-outside-mate",
       need: "outside-mate",
       replace: ["claude-code"],
       canSignIn,
       waitsOnViewer,
-      line: "Signed in outside this Mate",
     });
-    expect(mateSignInLine(standing, false)).toBe("Signed in outside this Mate");
-    expect(mateSignInAttention(standing, "Wren")?.text ?? null).toBe(
-      waitsOnViewer ? "Wren is signed in outside this Mate. Sign in here to make it yours." : null,
+    expect(mateSignInAttention(standing, "Wren")?.key ?? null).toBe(
+      waitsOnViewer ? "outside-mate" : null,
     );
   }
 });

@@ -25,7 +25,7 @@ const needsSignIn = {
   waitsOnViewer: true,
   need: "outside-mate",
   replace: ["claude-code"],
-  line: "Signed in outside this Mate",
+  line: "Claude Code was signed in from a terminal.",
 } as const;
 const linked: Evidence = {
   route: "linked",

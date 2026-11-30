@@ -34,14 +34,12 @@ function fixture(
   options: {
     readonly watcher?: boolean;
     readonly signer?: boolean;
-    readonly switched?: boolean;
   } = {},
 ): EvidenceFixture<Record<string, never>> {
   const person = options.watcher ? owner : user.id;
   const signedInBy = options.signer ? person : null;
   const signers = options.signer ? { "claude-code": person } : {};
   const environmentId = EnvironmentId.make("wren-environment");
-  const selectedOrg = options.switched ? "after-switch" : orgId;
   return {
     kind: "evidence",
     props: {},
@@ -50,8 +48,8 @@ function fixture(
       viewer: {
         user,
         activeOrganization: {
-          id: selectedOrg,
-          name: options.switched ? "Brindle" : "Acme",
+          id: orgId,
+          name: "Acme",
           membershipId: "viewer-member",
           roleCode: "OWNER",
           canCreateProjects: true,
@@ -76,13 +74,8 @@ function fixture(
         },
       },
       account: {
-        orgId: selectedOrg,
+        orgId,
         commits: [
-          ...(options.switched
-            ? ["hq-apps", "hq-placements", "hq-births"].map((suffix) =>
-                baseline(`hq:${selectedOrg}:${suffix}`, []),
-              )
-            : []),
           baseline(`zerops:${orgId}:projects`, [
             { family: "project", id: projectId, value: project, revision: zeropsRevision },
           ]),
@@ -153,5 +146,4 @@ export const mateSignInFixtures = {
   "signed-in": fixture("authorized", { signer: true }),
   expired: fixture("needs-reauth", { signer: true }),
   unknown: fixture(undefined),
-  "after-switch": fixture("authorized", { switched: true }),
 };

@@ -15,7 +15,7 @@ import {
 } from "@t3tools/contracts";
 import type { Known } from "../../zerops/knowledge/index.ts";
 import { resolveSpentLogin } from "../../zerops/logins.ts";
-import { signedOutAgent } from "../../zerops/agentSignIn.ts";
+import { signedOutAgent, ZEROPS_AGENT_NAMES } from "../../zerops/agentSignIn.ts";
 import { MATE_READ_ACCESS_LINE } from "../../zerops/mateAccess.ts";
 import {
   agentOwnershipComposerNotice,
@@ -28,7 +28,11 @@ import {
   zeropsLoginTitle,
 } from "@t3tools/shared/zeropsAgentAuth";
 
-import { mateSignInNeeded, type MateSignInStanding } from "../../zerops/mateSignIn.ts";
+import {
+  mateSignInNeeded,
+  terminalSignInLine,
+  type MateSignInStanding,
+} from "../../zerops/mateSignIn.ts";
 import {
   zeropsAgentAvailabilityIsRunnable,
   zeropsAgentAuthReads,
@@ -176,7 +180,7 @@ export function agentAdmission(input: {
   const holdsComposer = input.standUpHolds === true || needsSignIn;
   const refusal =
     outsideMateLogin && !standing.canSignIn
-      ? `${input.mateName} is signed in outside this Mate. A project operator can sign in here.`
+      ? `${standing.line} A project operator can sign in here.`
       : input.operate === false
         ? MATE_READ_ACCESS_LINE
         : signerRefuses
@@ -298,15 +302,6 @@ export function admissionExplainsRefusal(
   );
 }
 
-/** What an attention line calls each agent: the name the person signs in to. */
-const ADMISSION_AGENT_NAMES: Readonly<Record<ZeropsAgentId, string>> = {
-  "claude-code": "Claude",
-  codex: "Codex",
-  antigravity: "Antigravity",
-  grok: "Grok",
-  cursor: "Cursor",
-};
-
 function admissionAttention(input: {
   readonly environmentId: string;
   readonly instanceId: string;
@@ -319,7 +314,7 @@ function admissionAttention(input: {
 }): AgentAdmissionAttention {
   const { cause, action } = input;
   const agentName = isZeropsAgentId(input.loginKey)
-    ? ADMISSION_AGENT_NAMES[input.loginKey]
+    ? ZEROPS_AGENT_NAMES[input.loginKey]
     : input.agentName;
   const text =
     action === "manage-api-key"
@@ -329,7 +324,7 @@ function admissionAttention(input: {
         : cause === "sign-in-in-progress"
           ? `${input.mateName}'s ${agentName} sign-in is not finished. Continue authorization to use it.`
           : cause === "outside-mate-sign-in"
-            ? `${input.mateName}'s ${agentName} is signed in outside this Mate. Sign in here to make it yours.`
+            ? `${terminalSignInLine([agentName])} Sign in here to make it yours.`
             : cause === "expired-login"
               ? `${input.mateName}'s ${agentName} login no longer works. Sign in again to continue.`
               : `${input.mateName} needs a ${agentName} sign-in to continue.`;

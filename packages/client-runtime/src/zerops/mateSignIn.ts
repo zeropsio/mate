@@ -1,5 +1,12 @@
 import { isZeropsAgentId, type ZeropsAgentId, type ZeropsLoginState } from "@t3tools/contracts";
 import type { HqMateEntry } from "@t3tools/shared/hqStream";
+import { ZEROPS_AGENT_NAMES } from "./agentSignIn.ts";
+
+const providerList = new Intl.ListFormat("en", { type: "conjunction" });
+
+export function terminalSignInLine(providers: ReadonlyArray<string>): string {
+  return `${providerList.format(providers)} ${providers.length === 1 ? "was" : "were"} signed in from a terminal.`;
+}
 
 export interface MateSignInLogin {
   readonly key: string;
@@ -74,7 +81,14 @@ export function mateSignInStanding(input: {
     return UNKNOWN_MATE_SIGN_IN;
 
   const replace = logins.flatMap((login) =>
-    login.state === "authorized" && login.present && isZeropsAgentId(login.key) ? [login.key] : [],
+    login.state === "authorized" &&
+    login.present &&
+    login.signer === undefined &&
+    !login.token &&
+    !login.signingIn &&
+    isZeropsAgentId(login.key)
+      ? [login.key]
+      : [],
   );
   const canSignIn = input.entry === "operates";
   const waitsOnViewer = canSignIn && input.awaitedBy === input.viewer;
@@ -85,7 +99,7 @@ export function mateSignInStanding(input: {
       waitsOnViewer,
       need: "outside-mate",
       replace,
-      line: "Signed in outside this Mate",
+      line: terminalSignInLine(replace.map((id) => ZEROPS_AGENT_NAMES[id])),
     };
   const need =
     input.everSignedIn ||
@@ -128,7 +142,7 @@ export function mateSignInAttention(standing: MateSignInStanding, name: string) 
   if (!mateSignInNeeded(standing) || !standing.waitsOnViewer) return null;
   const text =
     standing.kind === "signed-in-outside-mate"
-      ? `${name} is signed in outside this Mate. Sign in here to make it yours.`
+      ? `${standing.line} Sign in here to make it yours.`
       : standing.need === "sign-in-again"
         ? `${name}'s coding agent needs you to sign in again.`
         : `${name} needs a sign-in to start.`;
