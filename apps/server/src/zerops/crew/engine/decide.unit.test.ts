@@ -17,7 +17,7 @@ import {
 } from "../crewDraft.ts";
 import { CrewShell } from "../CrewShell.ts";
 import { CrewStore } from "../CrewStore.ts";
-import { CrewWorkspace } from "../CrewWorkspace.ts";
+import { CrewWorkspace, dispatchStart } from "../CrewWorkspace.ts";
 import { taskAssignment, type CrewDecision, type CrewPieceHead } from "./command.ts";
 import { decidePieceEnd, pieceLandings, pieceTasks } from "./decide.run.ts";
 import { NEVER_RESUMED } from "./decide.step.ts";
@@ -1458,6 +1458,19 @@ it.effect("CD+4: A tree holding work in no Draft refuses the start and changes n
     expect(rows(w).map(([id]) => id)).toEqual(["draft-start:apppool-1"]);
   }),
 );
+
+// witness: apps/server/src/zerops/crew/CrewWorkspace.ts | return copy.dirty || copy.ownWork ? "tip" : "head"; → return "tip";
+it("CD+2: A builder's copy with no work of its own starts its task at its tree's head", () => {
+  const copy = { tip: COMMIT, head: HEAD, lastLanding: null, dirty: false, ownWork: false };
+  expect([
+    dispatchStart(copy),
+    dispatchStart({ ...copy, tip: HEAD }),
+    dispatchStart({ ...copy, ownWork: true }),
+    dispatchStart({ ...copy, dirty: true }),
+    dispatchStart({ ...copy, lastLanding: COMMIT, ownWork: true }),
+    dispatchStart({ ...copy, lastLanding: COMMIT, dirty: true }),
+  ]).toEqual(["head", "tip", "tip", "tip", "head", "dirty"]);
+});
 
 /** A run in a Draft with one landing on its builder's tree, finished by the person. */
 const finishedInDraft = () => {

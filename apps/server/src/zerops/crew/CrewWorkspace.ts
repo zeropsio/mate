@@ -212,6 +212,28 @@ export type DispatchOutcome =
   | { readonly _tag: "frozen" }
   | { readonly _tag: "lane-missing" };
 
+/**
+ * Where a copy starts a task: at your tree's head when it holds no work of its own, else where it
+ * is (it takes the head in by a merge). A copy resting at its last landing has none in any tree.
+ */
+export const dispatchStart = (copy: {
+  readonly tip: string;
+  readonly head: string;
+  readonly lastLanding: string | null;
+  /** Any change git would show in the copy, untracked files included. */
+  readonly dirty: boolean;
+  /** A commit neither your tree's head nor a branch of the origin holds. */
+  readonly ownWork: boolean;
+}): "head" | "tip" | "dirty" => {
+  if (copy.tip === copy.head) return "tip";
+  if (copy.tip === copy.lastLanding) return copy.dirty ? "dirty" : "head";
+  return copy.dirty || copy.ownWork ? "tip" : "head";
+};
+
+/** `$own`: a commit of `from` that neither `$head` nor a branch of the origin holds. */
+const ownWork = (lane: string, from: string | ShellVariable, head: string): string =>
+  `own=$(${git({ lane }, ["rev-list", "--max-count=1", from, "--not", shellVariable(head), "--remotes=origin"])}) || exit 1\n`;
+
 export type RecoverOutcome =
   | {
       readonly _tag: "recovered";
@@ -277,14 +299,10 @@ export interface CrewWorkspaceService {
     input: KeepInput,
   ) => Effect.Effect<KeepOutcome, CrewWorkspaceError>;
   /**
-   * Before a task's first turn: a lane whose tip is its last landing is reset
-   * to the current head (stated in the card); records the dispatch commit.
+   * Before a task's first turn: a lane with no work of its own is reset to the
+   * current head (stated in the card); records the dispatch commit.
    */
-  readonly prepareDispatch: (
-    key: LaneKey,
-    /** Told the reset's target before the reset runs, so a restart can tell it from a stranger's. */
-    beforeReset?: (target: string) => Effect.Effect<void>,
-  ) => Effect.Effect<DispatchOutcome, CrewWorkspaceError>;
+  readonly prepareDispatch: (key: LaneKey) => Effect.Effect<DispatchOutcome, CrewWorkspaceError>;
   /** A self-deploy started on `host`: no lane writes, setup or resets there. */
   readonly freeze: (host: string) => Effect.Effect<ReadonlyArray<LaneKey>, CrewWorkspaceError>;
   readonly unfreeze: (host: string) => Effect.Effect<void, CrewWorkspaceError>;
@@ -336,7 +354,7 @@ export interface CrewWorkspaceService {
     input: {
       readonly operation: string;
       readonly landed?: string | undefined;
-      /** A dispatch's reset target, as its stage recorded it before the reset. */
+      /** Where a dispatch's reset left the copy: a head of your tree. */
       readonly resetTo?: string | undefined;
     },
   ) => Effect.Effect<AdoptOutcome, CrewWorkspaceError>;
@@ -574,12 +592,14 @@ export const make = Effect.gen(function* () {
             `fi\n` +
             `printf 'status\tadopted\ntip\t%s\n' ${shellQuote(input.landed)}\n`
           : input.resetTo !== undefined
-            ? // Its own dispatch's reset, to the very commit its stage recorded, from the last landing.
+            ? // Its own dispatch's reset, from its last landing or from a tip with no work of its own.
               `[ "$tip" != ${recorded} ] || { printf 'status\tunchanged\n'; exit 0; }\n` +
+              `[ "$tip" = ${shellQuote(input.resetTo)} ] || { printf 'status\tforeign\n'; exit 0; }\n` +
               (row.recordedTip === row.lastLanding
-                ? `[ "$tip" = ${shellQuote(input.resetTo)} ] || { printf 'status\tforeign\n'; exit 0; }\n` +
-                  `printf 'status\tadopted\ntip\t%s\n' "$tip"\n`
-                : `printf 'status\tforeign\n'\n`)
+                ? ""
+                : ownWork(row.lane, row.recordedTip, "tip") +
+                  `[ -z "$own" ] || { printf 'status\tforeign\n'; exit 0; }\n`) +
+              `printf 'status\tadopted\ntip\t%s\n' "$tip"\n`
             : `[ "$tip" != ${recorded} ] || { printf 'status\tunchanged\n'; exit 0; }\n` +
               `${lg(["merge-base", "--is-ancestor", row.recordedTip, shellVariable("tip")])} 2>/dev/null || { printf 'status\tforeign\n'; exit 0; }\n` +
               ownCommits +
@@ -647,7 +667,7 @@ export const make = Effect.gen(function* () {
       return { _tag: "kept", ref, tip: committed.tip } satisfies KeepOutcome;
     });
 
-  const prepareDispatch: CrewWorkspaceService["prepareDispatch"] = (key, beforeReset) =>
+  const prepareDispatch: CrewWorkspaceService["prepareDispatch"] = (key) =>
     Effect.gen(function* () {
       const row = yield* store.requireLane(key.crew, key.handle);
       if (row.frozenSince !== null) return { _tag: "frozen" } satisfies DispatchOutcome;
@@ -660,23 +680,30 @@ export const make = Effect.gen(function* () {
           `H=$(${git("integration", ["rev-parse", "HEAD"])}) || exit 1\n` +
           `tip=$(${lg(["rev-parse", "HEAD"])}) || exit 1\n` +
           `[ "$tip" = ${shellQuote(row.recordedTip ?? "")} ] || { printf 'status\tunknown-tip\ntip\t%s\n' "$tip"; exit 0; }\n` +
-          `if [ "$tip" = ${shellQuote(row.lastLanding ?? "")} ] && [ "$tip" != "$H" ]; then\n` +
-          `  [ -z "$(${lg(["status", "--porcelain"])})" ] || { printf 'status\tdirty\n'; exit 0; }\n` +
-          `  printf 'status\treset\ntip\t%s\n' "$H"; exit 0\n` +
-          `fi\n` +
-          `printf 'status\tready\ntip\t%s\n' "$tip"\n`,
+          `printf 'head\t%s\ntip\t%s\n' "$H" "$tip"\n` +
+          `[ "$tip" != "$H" ] || exit 0\n` +
+          `changes=$(${lg(["status", "--porcelain"])}) || exit 1\n` +
+          `[ -z "$changes" ] || printf 'dirty\tyes\n'\n` +
+          ownWork(row.lane, shellVariable("tip"), "H") +
+          `[ -z "$own" ] || printf 'own\tyes\n'\n`,
       );
       const status = field(out, "status");
       let tip = field(out, "tip") ?? "";
-      if (status === "dirty") return { _tag: "dirty" } satisfies DispatchOutcome;
       if (status === "lane-missing") return { _tag: "lane-missing" } satisfies DispatchOutcome;
       if (status === "unknown-tip") {
         return { _tag: "parked", reason: "unknown-tip", tip } satisfies DispatchOutcome;
       }
-      const reset = status === "reset";
+      const start = dispatchStart({
+        tip,
+        head: field(out, "head") ?? "",
+        lastLanding: row.lastLanding,
+        dirty: field(out, "dirty") === "yes",
+        ownWork: field(out, "own") === "yes",
+      });
+      if (start === "dirty") return { _tag: "dirty" } satisfies DispatchOutcome;
+      const reset = start === "head";
       if (reset) {
-        // The target is recorded before the copy moves to it.
-        if (beforeReset !== undefined) yield* beforeReset(tip);
+        tip = field(out, "head") ?? "";
         const moved = yield* runLane(
           row.host,
           "prepareDispatch",
