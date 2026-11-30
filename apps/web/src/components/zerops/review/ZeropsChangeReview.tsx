@@ -1338,7 +1338,10 @@ export function ChangeReviewView({
       whySaid={
         moved ||
         (copy.body.length > 0 &&
-          (copy.tone === "attention" || copy.tone === "failed" || copy.tone === "done"))
+          (copy.whySaid === true ||
+            copy.tone === "attention" ||
+            copy.tone === "failed" ||
+            copy.tone === "done"))
       }
       headerActions={
         props.onOpenDraft === undefined &&

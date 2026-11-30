@@ -303,6 +303,50 @@ it("RV18: Wherever the sheet offers an Accept press on a Draft whose chat works 
   }
 });
 
+// witness: apps/web/src/components/zerops/review/ZeropsChangeReview.logic.ts | return accepting(stageWaitWords, true); → return accepting(stageWaitWords);
+it("RV+1: A Draft held by a stage lock says that another build has the Preview stage it waits to become free; breaks: two Drafts on one stage both read as moving", () => {
+  const at = "2026-11-30T08:15:00Z";
+  const change = {
+    appId: "app",
+    repo: "web",
+    number: 8,
+    branch: "footer",
+    mateProjectId: "p-wren",
+    authorUserId: "dana",
+    title: "Footer",
+    body: "Use the shared footer.",
+    state: "open",
+    head: "a".repeat(40),
+    revision: { head: "a".repeat(40), text: "draft-text", state: "ready" },
+    mergedSha: null,
+    landedHead: null,
+    openedAt: at,
+    updatedAt: at,
+    mergedAt: null,
+    closedAt: null,
+    mergeability: "clean",
+    behind: false,
+    comments: 0,
+    receipt: null,
+    ...standingLiterals.acceptingStage,
+  } as const satisfies HqChange;
+  const verdict = changeSheetVerdict(change, changeReviewLook(change, undefined), {
+    canViewBase: false,
+    conflictCount: 0,
+    mateName: "Wren",
+    nameOf: () => undefined,
+    now: Date.parse(at),
+    parts: [],
+    viewerId: "dana",
+  });
+
+  expect({ title: verdict.title, body: verdict.body, whySaid: verdict.whySaid }).toEqual({
+    title: "On its way to the Preview",
+    body: "Another build is using the Preview stage. This Draft waits for that stage to be free.",
+    whySaid: true,
+  });
+});
+
 // witness: apps/web/src/components/zerops/review/ZeropsReviewSurface.tsx | {reviewTryRow(builds, draft.kind === "openable").map((item) => → {reviewTryRow(builds, draft.kind !== "openable").map((item) =>
 it("RV13: A review offers an openable draft through a button inside Mate; breaks: a person opens a lease address or has no way into a draft.", () => {
   const copy = { kind: "service", hostname: "webdev", branch: "feature" } as const;
