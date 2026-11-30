@@ -101,7 +101,8 @@ const RIGHT_PANEL_STORAGE_KEY = "t3code:right-panel-state:v2";
 // v20 adds the "mcp" surface kind (the Mate's MCP servers).
 // v21 drops the address tabs Browser opened by itself: a tab exists only for an address a person opened.
 // v22 folds the "diff" surface into Code (`git`): an open Diff tab opens Code.
-const RIGHT_PANEL_STORAGE_VERSION = 22;
+// v23 drops tabs saved with a draft id and a change kind.
+const RIGHT_PANEL_STORAGE_VERSION = 23;
 const FIRST_VERSION_OPENING_ADDRESSES_ONLY_BY_HAND = 21;
 
 /** Legacy shared review-workspace panel keys are discarded during migration. */
@@ -302,6 +303,13 @@ export function migratePersistedRightPanelState(
                     const kind = (surface as { kind?: string }).kind;
                     if (kind === "diff") return [{ id: "git", kind: "git" }];
                     if (
+                      surface.kind === "change" &&
+                      typeof surface.id === "string" &&
+                      surface.id.startsWith("draft:")
+                    ) {
+                      return [];
+                    }
+                    if (
                       kind !== undefined &&
                       DROPPED_RIGHT_PANEL_KINDS.includes(
                         kind as (typeof DROPPED_RIGHT_PANEL_KINDS)[number],
@@ -463,7 +471,9 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
             upsertSurface(current, {
               id: `draft:${change.groupId}:${change.repository}:${String(change.number)}`,
               kind: "draft",
-              ...change,
+              groupId: change.groupId,
+              repository: change.repository,
+              number: change.number,
             }),
           ),
         })),
