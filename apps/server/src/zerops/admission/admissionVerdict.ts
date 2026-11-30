@@ -1,4 +1,10 @@
-import type { AgentAdmissionRefusal, MateMessage, ZeropsAgentId } from "@t3tools/contracts";
+import type {
+  AgentAdmissionRefusal,
+  MateConflictNotice,
+  MateMessage,
+  MateMessageNotAdmittedReason,
+  ZeropsAgentId,
+} from "@t3tools/contracts";
 import {
   zeropsAgentUnavailableReason,
   zeropsLoginTitle,
@@ -13,10 +19,8 @@ import type { TurnPrincipal } from "../ZeropsTurnAdmission.ts";
 
 /** The login a turn would spend, as the service found it. */
 export type AdmissionTarget =
-  /** No instance named, or none that resolves to an agent: nothing to judge. */
-  | { readonly kind: "none" }
-  /** The conversation's configured OpenCode instance, which has no Mate sign-in. */
-  | { readonly kind: "opencode" }
+  /** No instance named, or none that resolves to an agent Mate signs people in to; its driver where it is live. */
+  | { readonly kind: "none"; readonly driver?: string }
   /** An agent the auth feed does not list: passes unjudged, yet it is a sign-in where only the key may run. */
   | { readonly kind: "unlisted-agent" }
   /** A login beyond the defaults, and HQ's map of signers on it (`ZeropsProjectSigners.loginRefusal`). */
@@ -24,6 +28,8 @@ export type AdmissionTarget =
       readonly kind: "login";
       readonly login: Pick<MateLogin, "id" | "agent" | "kind" | "label">;
       readonly refusal: GateRefusal | undefined;
+      /** The turn's person is signing it in now, or its sign-in is being registered. */
+      readonly signingIn: boolean;
     }
   /** An agent's own login, whether a project token authorizes it, and the map's answer (`turnRefusal`). */
   | {
@@ -31,6 +37,8 @@ export type AdmissionTarget =
       readonly agentId: ZeropsAgentId;
       readonly token: boolean;
       readonly refusal: GateRefusal | undefined;
+      /** As a login's. */
+      readonly signingIn: boolean;
     };
 
 export interface AdmissionFacts {
@@ -40,7 +48,7 @@ export interface AdmissionFacts {
   readonly organizationKeyOnly: boolean;
   /** HQ's standing of a crew turn's starter; read only where `asksStanding` holds; `undefined`: HQ could not say. */
   readonly standing: SignerStanding | undefined;
-  /** The message the Mate took from HQ, read by id for a message run. */
+  /** The message the Mate took from HQ, read by id for a message run; none once its end was acknowledged. */
   readonly mateMessage?: MateMessage | undefined;
 }
 
@@ -52,6 +60,21 @@ export type AdmissionRefusalKind =
   | "someone-else"
   | "owner-sign-in";
 
+/**
+ * What ends a message's wait on admission, besides its conversation's agent or its owner moving
+ * and, for a conflict notice, HQ's standing of its change:
+ *
+ * - `sign-in`: a login, its signer or HQ's map of signers moves.
+ * - `provider`: the conversation's instance, live nowhere now, has its snapshot.
+ */
+export type AdmissionWait = "sign-in" | "provider";
+
+/** What admission answers a message: run it, keep it taken until the named event, or end it. */
+export type MessageAnswer =
+  | { readonly kind: "run" }
+  | { readonly kind: "wait"; readonly until: AdmissionWait; readonly reason: string }
+  | { readonly kind: "end"; readonly reason: MateMessageNotAdmittedReason };
+
 export type AdmissionVerdict =
   | { readonly _tag: "Admit" }
   | {
@@ -60,8 +83,74 @@ export type AdmissionVerdict =
       readonly message: string;
       readonly agentAdmission?: AgentAdmissionRefusal;
       readonly forNow?: true;
+      /** A message's own answer (principal `mate`). */
+      readonly answer?: MessageAnswer;
     }
-  | { readonly _tag: "Undetermined"; readonly message: string };
+  | {
+      readonly _tag: "Undetermined";
+      readonly message: string;
+      /** A message's own answer (principal `mate`). */
+      readonly answer?: MessageAnswer;
+    };
+
+type MessageClass = "peer" | "conflict" | "check";
+
+/** Where a message's login stands for its owner. */
+type MessageSignIn = "own" | "project" | "signingIn" | "refused" | "unknown";
+
+/**
+ * Whether a message runs, waits or ends, by what it is and the sign-in it would run on.
+ *
+ * - `peer`: another Mate's ask or answer, and a message the ledger no longer holds.
+ * - `conflict`: HQ's notice that the Mate's own change conflicts, kept on the author's press.
+ * - `check`: HQ's notice that the Mate's own change failed its Preview build or GitHub's checks.
+ *
+ * - `own`: a login the owner signed in here. `project`: a project token, or OpenCode, which Mate
+ *   signs nobody in to. `signingIn`: refused while its sign-in is in progress. `refused`: not
+ *   signed in, another member's, or nobody's on record. `unknown`: HQ's map of signers, the auth
+ *   feed or the instance cannot say yet.
+ */
+const MESSAGES: Record<MessageClass, Record<MessageSignIn, MessageAnswer["kind"]>> = {
+  peer: { own: "run", project: "wait", signingIn: "wait", refused: "wait", unknown: "wait" },
+  conflict: { own: "run", project: "run", signingIn: "wait", refused: "wait", unknown: "wait" },
+  check: { own: "run", project: "end", signingIn: "wait", refused: "end", unknown: "wait" },
+};
+
+/** The change a conflict notice is about; none for any other message. */
+export const conflictOf = (message: MateMessage | undefined): MateConflictNotice | undefined =>
+  message?.kind === "notice" && "conflict" in message.about ? message.about : undefined;
+
+export function messageClass(message: MateMessage | undefined): MessageClass {
+  if (message?.kind !== "notice") return "peer";
+  return conflictOf(message) === undefined ? "check" : "conflict";
+}
+
+/**
+ * A message's answer where its conversation has no agent, from each of its owner's logins: it runs
+ * where one does and ends only where every one ends it. No login read yet says nothing.
+ */
+export function bestAnswer(answers: ReadonlyArray<MessageAnswer>): MessageAnswer {
+  return (
+    answers.find((answer) => answer.kind === "run") ??
+    answers.find((answer) => answer.kind === "wait") ??
+    answers[0] ?? { kind: "wait", until: "sign-in", reason: "No login was read yet." }
+  );
+}
+
+/**
+ * What a message whose run its provider's usage limit ended comes to: a check notice on a login
+ * admission can speak for is handed to its person at once, and any other message waits for the
+ * wake that resumes its run.
+ */
+export function limitedAnswer(
+  message: MateMessage | undefined,
+  answer: MessageAnswer | undefined,
+  resumes: boolean,
+): "usage-limit" | "wait" | "failed" {
+  if (messageClass(message) === "check" && answer !== undefined && answer.kind !== "wait")
+    return "usage-limit";
+  return resumes ? "wait" : "failed";
+}
 
 /**
  * A run for somebody away refused because HQ could not say their standing now: the engine asks
@@ -163,12 +252,12 @@ export function asksStanding(
   return principal.kind === "crew" && signedByPrincipal(target);
 }
 
-export function admissionVerdict({
+/** What admits any turn on its login: its starter's standing, the organization's key, its sign-in. */
+function turnVerdict({
   principal,
   target,
   standing,
   organizationKeyOnly,
-  mateMessage,
 }: AdmissionFacts): AdmissionVerdict {
   // Only `may` lets a crew turn spend its starter's sign-in. Silence leaves standing undetermined.
   if (asksStanding(principal, target)) {
@@ -216,21 +305,55 @@ export function admissionVerdict({
       ...(agentAdmission ? { agentAdmission } : {}),
     };
   }
-
-  // HQ keeps a conflict notice on the author's own press. It can run on
-  // OpenCode or on an agent the project authorizes with a token.
-  const conflictWithoutSignIn =
-    (target.kind === "opencode" || (target.kind === "agent" && target.token)) &&
-    mateMessage?.kind === "notice" &&
-    "conflict" in mateMessage.about &&
-    !organizationKeyOnly;
-  if (principal.kind === "mate" && !signedByPrincipal(target) && !conflictWithoutSignIn) {
-    return {
-      _tag: "Refuse",
-      kind: "owner-sign-in",
-      message: MATE_MESSAGE_NEEDS_OWNER,
-      forNow: true,
-    };
-  }
   return { _tag: "Admit" };
+}
+
+function messageSignIn(
+  { target, organizationKeyOnly }: AdmissionFacts,
+  turn: AdmissionVerdict,
+): MessageSignIn {
+  if (turn._tag === "Undetermined") return "unknown";
+  if (turn._tag === "Refuse")
+    return (target.kind === "login" || target.kind === "agent") && target.signingIn
+      ? "signingIn"
+      : "refused";
+  if (signedByPrincipal(target)) return "own";
+  const project =
+    (target.kind === "agent" && target.token) ||
+    (target.kind === "none" && target.driver === "opencode");
+  return project && !organizationKeyOnly ? "project" : "unknown";
+}
+
+/**
+ * Whether the turn may run. A message's (principal `mate`) is admitted where {@link MESSAGES} runs
+ * it; where it does not, the verdict carries the message's own answer, `wait` or `end`.
+ */
+export function admissionVerdict(facts: AdmissionFacts): AdmissionVerdict {
+  const turn = turnVerdict(facts);
+  if (facts.principal.kind !== "mate") return turn;
+  const kind = MESSAGES[messageClass(facts.mateMessage)][messageSignIn(facts, turn)];
+  if (kind === "run") return turn;
+  const refused =
+    turn._tag === "Admit"
+      ? ({
+          _tag: "Refuse",
+          kind: "owner-sign-in",
+          message: MATE_MESSAGE_NEEDS_OWNER,
+          forNow: true,
+        } as const)
+      : turn;
+  return {
+    ...refused,
+    answer:
+      kind === "end"
+        ? { kind, reason: "no-agent" }
+        : {
+            kind,
+            until:
+              facts.target.kind === "none" && facts.target.driver === undefined
+                ? "provider"
+                : "sign-in",
+            reason: refused.message,
+          },
+  };
 }
