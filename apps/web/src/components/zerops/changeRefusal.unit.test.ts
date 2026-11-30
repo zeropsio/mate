@@ -2,6 +2,8 @@ import { expect, it } from "vite-plus/test";
 import { unresolvedChangeConversation } from "../../design/conversation.fixtures";
 import { deriveMessagesTimelineRows } from "../chat/MessagesTimeline.logic";
 import { fixRequestPrompt } from "../../zerops/fixRequest";
+import { setupFailureEvidence } from "../../design/mate-notice.fixtures";
+import { setupFailedNotice } from "../chat/conversationNotices";
 
 // witness: apps/web/src/components/chat/MessagesTimeline.logic.ts | ask: "Find out why, fix it, and try again.", → ask: refusal.error,
 it("MN+5: A draft repair press prefills the summary and action without copying the tool's diagnostic into the composer", () => {
@@ -24,4 +26,13 @@ it("MN+5: A draft repair press prefills the summary and action without copying t
     expect(prompt).toContain(refusal.cause.replace(/\.$/u, ""));
     expect(prompt).not.toContain(refusal.error);
   }
+});
+
+// witness: apps/web/src/components/chat/conversationNotices.tsx | if (input.working) return notice; → if (!input.working) return notice;
+it("MN+7: A setup failure offers a repair only while its conversation is at rest", () => {
+  const working = setupFailedNotice({ ...setupFailureEvidence, working: true });
+  const resting = setupFailedNotice({ ...setupFailureEvidence, working: false });
+  expect(working.action).toBeUndefined();
+  expect(resting.action?.onAction).toBe(setupFailureEvidence.onHandOver);
+  expect(working.id).toBe(resting.id);
 });

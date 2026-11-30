@@ -99,6 +99,7 @@ export function setupFailedNotice(input: {
   readonly key: string;
   readonly failure: MateSetupFailure;
   readonly answer: MateSetupHandOver | undefined;
+  readonly working: boolean;
   readonly onHandOver: () => void;
 }): ConversationNotice {
   const { name, failure, answer } = input;
@@ -106,7 +107,7 @@ export function setupFailedNotice(input: {
   const detail = [...failure.causes, handOverWords(name, answer)].filter(
     (line): line is string => line !== null,
   );
-  return {
+  const notice: ConversationNotice = {
     id: `setup-failed:${input.key}`,
     icon: <CircleAlertIcon />,
     words: (
@@ -118,12 +119,16 @@ export function setupFailedNotice(input: {
     ...(detail.length === 0
       ? {}
       : { detail: <p className="whitespace-pre-wrap wrap-break-word">{detail.join("\n")}</p> }),
+    failed: true,
+    announce: failure.what === null ? title : `${title}: ${failure.what}`,
+  };
+  if (input.working) return notice;
+  return {
+    ...notice,
     action:
       answer?.kind === "sending"
         ? { label: `Asking ${name}…`, onAction: () => {}, unavailable: `Asking ${name}` }
         : { label: `Ask ${name} to fix it`, onAction: input.onHandOver },
-    failed: true,
-    announce: failure.what === null ? title : `${title}: ${failure.what}`,
   };
 }
 

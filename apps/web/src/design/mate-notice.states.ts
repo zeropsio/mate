@@ -20,5 +20,7 @@ export default {
     { id: "N-merged-part", label: "Merged as part of a change" },
     { id: "N-merge-ended", label: "Merge did not finish" },
     { id: "N-commented", label: "A comment told to the Mate" },
+    { id: "N-setup-working", label: "Setup failure while the Mate still works" },
+    { id: "N-setup-resting", label: "Setup failure offered for repair" },
   ],
 } as const;

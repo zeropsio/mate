@@ -4706,9 +4706,10 @@ function ConversationView(props: ChatViewProps) {
             key: setupFailure.key,
             failure: setupFailure.failure,
             answer: setupFailure.answer,
+            working: isWorking,
             onHandOver: setupFailure.handOver,
           }),
-    [pageMateName, setupFailure],
+    [isWorking, pageMateName, setupFailure],
   );
   // A Take of the person's whose conversation did not open, wherever they land for this Mate.
   const strandedTakes = useStrandedTakesHere(environmentId);
