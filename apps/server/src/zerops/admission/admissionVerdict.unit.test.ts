@@ -226,7 +226,7 @@ const peer = {
 } satisfies MateMessage;
 
 const own = [signedAgent, signedLogin] as const;
-const project = [tokenAgent, { kind: "none", driver: "opencode" }] as const;
+const project = [tokenAgent, { kind: "none", listed: true, driver: "opencode" }] as const;
 const refused = [
   { kind: "someone-else" },
   { kind: "unrecorded" },
@@ -235,7 +235,8 @@ const refused = [
 const signingIn = refused.map((target) => ({ ...target, signingIn: true }) as typeof target);
 const unheard = { ...signedAgent, refusal: { kind: "signers-unheard" } } as const;
 const unlisted = { kind: "unlisted-agent" } as const;
-const noInstance = { kind: "none" } as const;
+const notLive = { kind: "none", listed: true } as const;
+const removed = { kind: "none", listed: false } as const;
 
 /** What admission answers JAN's message on each of `targets`. */
 const answers = (
@@ -263,7 +264,8 @@ it("TA+1: Another Mate's message runs only on a login its owner signed in here; 
     expect(answers(message, own)).toEqual(each(own, "run"));
     for (const target of [...project, ...refused, ...signingIn, unheard, unlisted])
       expect(answers(message, [target])).toEqual(["wait for sign-in"]);
-    expect(answers(message, [noInstance])).toEqual(["wait for provider"]);
+    for (const target of [notLive, removed])
+      expect(answers(message, [target])).toEqual(["wait for provider"]);
   }
 });
 
@@ -272,7 +274,8 @@ it("TA+2: HQ's conflict notice runs on a login its owner signed in here, on a pr
   for (const target of [...own, ...project]) expect(answers(conflict, [target])).toEqual(["run"]);
   for (const target of [...refused, ...signingIn, unheard, unlisted])
     expect(answers(conflict, [target])).toEqual(["wait for sign-in"]);
-  expect(answers(conflict, [noInstance])).toEqual(["wait for provider"]);
+  for (const target of [notLive, removed])
+    expect(answers(conflict, [target])).toEqual(["wait for provider"]);
   // Only the organization's key runs on an automated Mate.
   for (const target of project)
     expect(answers(conflict, [target], true)).toEqual(["wait for sign-in"]);
@@ -289,12 +292,15 @@ it("TA+3: HQ's notice of a failed Preview build or failed checks runs on a login
     expect(answers(message, project)).toEqual(each(project, "end no-agent"));
     expect(answers(message, refused)).toEqual(each(refused, "end no-agent"));
     expect(answers(message, signingIn)).toEqual(each(signingIn, "wait for sign-in"));
-    expect(answers(message, [unheard, unlisted, noInstance])).toEqual([
-      "wait for sign-in",
-      "wait for sign-in",
-      "wait for provider",
-    ]);
+    for (const target of [unheard, unlisted])
+      expect(answers(message, [target])).toEqual(["wait for sign-in"]);
   }
+});
+
+// witness: apps/server/src/zerops/admission/admissionVerdict.ts | return absent ? "refused" : "unknown"; → return "unknown";
+it("TA+6: A check notice on an instance no longer in the settings ends no-agent, and one on an instance listed but not live waits for its snapshot; breaks: a failed check waits forever on a login its person removed", () => {
+  expect(answers(checks(["preview-build"]), [removed])).toEqual(["end no-agent"]);
+  expect(answers(checks(["preview-build"]), [notLive])).toEqual(["wait for provider"]);
 });
 
 const run = { kind: "run" } as const;

@@ -242,7 +242,12 @@ export const make = Effect.gen(function* () {
     if (agentId === undefined) {
       if (instanceId === undefined) return { kind: "none" };
       const live = yield* providerInstances.agentOf(instanceId);
-      return live === undefined ? { kind: "none" } : { kind: "none", driver: live.driver };
+      if (live !== undefined) return { kind: "none", listed: true, driver: live.driver };
+      // The registry lists every configured instance before anyone reads it.
+      return {
+        kind: "none",
+        listed: (yield* providerInstances.driverKindOf(instanceId)) !== undefined,
+      };
     }
     const snapshot = yield* agentAuth.latest;
     const agent = snapshot.agents.find((entry) => entry.agentId === agentId);
