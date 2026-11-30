@@ -6,6 +6,7 @@ import {
   acceptingAlreadyBuiltLiteral,
   baseStandingLiterals,
   cutoverChangeLiterals,
+  failedDraftTold,
   navigationStandingLiteral,
   newerDraftReader,
   readyDraftReader,
@@ -77,7 +78,6 @@ function colours(
 interface Scenario {
   readonly label: string;
   readonly changes: ReadonlyArray<MateFlowChange>;
-  readonly messages?: Parameters<typeof mateStandingStrip>[2];
   readonly mateName?: string;
   readonly viewerUserId?: string;
   /** Who owns the Mate: Dana unless named; null for an automated Mate, which no person owns. */
@@ -110,7 +110,7 @@ export function standingFixture(scenario: Scenario) {
     mateName,
     ownerName,
     rows,
-    strip: mateStandingStrip(rows, mateName, scenario.messages),
+    strip: mateStandingStrip(rows, mateName),
   };
 }
 
@@ -182,26 +182,7 @@ export const composerStandingStates: Readonly<Record<string, Scenario>> = {
   "S-waiting-offline": one("Waiting for its Mate", { ...accepting, ...hq.acceptingOffline }),
   "S-waiting-stage": one("Waiting for a stage", { ...accepting, ...hq.acceptingStage }),
   "S-unavailable": one("A stage did not answer", { ...accepting, ...hq.acceptingUnavailable }),
-  "S-failed": {
-    ...one("Preview failed", colours(hq.failed, { previewBuild: failedBuild })),
-    messages: [
-      {
-        mateMessage: {
-          id: "preview-failure-1",
-          kind: "notice",
-          about: {
-            appId: "app",
-            repo: failedBuild.repo,
-            number: failedBuild.number,
-            branch: "colours",
-            head: failedBuild.head,
-            failed: ["preview-build"],
-            buildId: failedBuild.id,
-          },
-        },
-      },
-    ],
-  },
+  "S-failed": one("Preview failed", colours(failedDraftTold, { previewBuild: failedBuild })),
   "S-rule-stopped": one(
     "Automatic accept stopped",
     colours(hq.ruleStopped, { previewBuild: failedBuild }),

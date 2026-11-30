@@ -6,7 +6,7 @@ import { keyRenewFailureWords, keyRenewOffer } from "../../../zerops/renewDeploy
 import { operationFailureWords, type HqOperationStanding } from "@t3tools/client-runtime/data";
 import { changeReviewLook } from "@t3tools/client-runtime/zerops/draftLook";
 import { previewBuildParts } from "@t3tools/client-runtime/zerops/partLook";
-import { standingLiterals } from "@t3tools/client-runtime/zerops/standingLiterals";
+import { failedDraftTold, standingLiterals } from "@t3tools/client-runtime/zerops/standingLiterals";
 import type { HqChange } from "@t3tools/shared/hqChanges";
 import { changeSheetVerdict } from "./ZeropsChangeReview.logic.ts";
 import {
@@ -65,24 +65,10 @@ it("RV16: The sheet's body names who can merge a ready draft, that the Mate was 
       ],
     },
   } as const satisfies HqChange;
-  const notice = {
-    kind: "notice",
-    id: "preview-failure-3",
-    about: {
-      appId: "app",
-      repo: "web",
-      number: 7,
-      branch: "colours",
-      head,
-      failed: ["preview-build"],
-      buildId: "preview-3",
-    },
-  } as const;
   const rows: ReadonlyArray<{
     readonly label: string;
     readonly change: HqChange;
     readonly mayMerge?: boolean;
-    readonly messages?: Parameters<typeof changeSheetVerdict>[2]["previewFailureMessages"];
     readonly body: string;
   }> = [
     {
@@ -110,17 +96,13 @@ it("RV16: The sheet's body names who can merge a ready draft, that the Mate was 
       body: "Accept puts this version on the Preview. If it passes there, it becomes a change and Mate opens its PR on GitHub.",
     },
     {
-      label: "failed, matching notice",
-      change: failed,
-      messages: [[{ mateMessage: notice }]],
+      label: "failed, Mate told",
+      change: { ...failed, ...failedDraftTold },
       body: "web · build failed: The colour check failed. This version did not become a change. Wren was told.",
     },
     {
-      label: "failed, notice for an earlier build",
+      label: "failed, Mate not told",
       change: failed,
-      messages: [
-        [{ mateMessage: { ...notice, about: { ...notice.about, buildId: "preview-2" } } }],
-      ],
       body: "web · build failed: The colour check failed. This version did not become a change.",
     },
     {
@@ -139,7 +121,7 @@ it("RV16: The sheet's body names who can merge a ready draft, that the Mate was 
     ["ada", "Ada K."],
     ["sam", "Sam R."],
   ]);
-  for (const { label, change, mayMerge, messages, body } of rows) {
+  for (const { label, change, mayMerge, body } of rows) {
     const verdict = changeSheetVerdict(change, changeReviewLook(change, undefined), {
       canViewBase: false,
       conflictCount: 2,
@@ -148,7 +130,6 @@ it("RV16: The sheet's body names who can merge a ready draft, that the Mate was 
       nameOf: (id) => names.get(id),
       now: Date.parse(at),
       parts: previewBuildParts(change.previewBuild),
-      previewFailureMessages: messages,
       viewerId: "dana",
     });
     expect(verdict.body, label).toBe(body);

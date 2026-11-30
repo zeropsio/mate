@@ -543,7 +543,6 @@ function AdmittedChangeReview({
       onSelect={onSelect}
       operation={operation}
       pictures={pictures}
-      previewFailureMessages={run.previewFailureMessages}
       previewLinks={previewLinks}
       previewVersions={previewVersions}
       queue={queueLine}
@@ -1088,9 +1087,6 @@ export interface ChangeReviewViewProps {
   readonly comments?: ChangeDiscussion | undefined;
   readonly commentable?: boolean | undefined;
   readonly pictures?: ChangePictureSource | undefined;
-  readonly previewFailureMessages?: Parameters<
-    typeof changeSheetVerdict
-  >[2]["previewFailureMessages"];
   readonly previewLinks?:
     | ReadonlyArray<{ readonly service: string; readonly url: string }>
     | undefined;
@@ -1207,7 +1203,6 @@ export function ChangeReviewView({
     nameOf,
     now,
     parts,
-    previewFailureMessages: props.previewFailureMessages,
     relatedChange: props.relatedChange,
     viewerId: props.viewerId,
     watching: props.watching,

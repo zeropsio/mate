@@ -5,8 +5,8 @@ import {
   changeReviewActions,
   changeStandingWords,
   historyAge,
-  mateWasToldOfPreviewFailure,
   previewNotYetWords,
+  saysMateTold,
   type AcceptedRunVersion,
 } from "@t3tools/client-runtime/zerops";
 import type { ChangeReviewLook } from "@t3tools/client-runtime/zerops/draftLook";
@@ -112,7 +112,6 @@ export function changeSheetVerdict(
     nameOf,
     now,
     parts,
-    previewFailureMessages,
     relatedChange,
     viewerId,
     watching,
@@ -129,9 +128,6 @@ export function changeSheetVerdict(
     readonly nameOf: (userId: string) => string | undefined;
     readonly now: number;
     readonly parts: ReadonlyArray<PreviewBuildPart>;
-    readonly previewFailureMessages?:
-      | ReadonlyArray<NonNullable<Parameters<typeof mateWasToldOfPreviewFailure>[1]>>
-      | undefined;
     readonly relatedChange?: ((number: number) => RelatedChange | undefined) | undefined;
     readonly viewerId?: string | undefined;
     readonly watching?: boolean | undefined;
@@ -255,16 +251,12 @@ export function changeSheetVerdict(
           ? `A stage did not answer. ${mateName} tries again at ${CLOCK.format(new Date(change.standing.draft.retryAt))}.`
           : "A stage did not answer.",
       );
-    case "failed": {
-      const told = previewFailureMessages?.some((messages) =>
-        mateWasToldOfPreviewFailure(change.previewBuild, messages),
-      );
+    case "failed":
       return sheet({
         title: "Did not pass on the Preview",
-        body: `${failureLine}This version did not become a change.${acceptedAt === undefined ? "" : ` The change still has the version ${authorInSentence} accepted before.`}${told ? ` ${mateName} was told.` : ""}`,
+        body: `${failureLine}This version did not become a change.${acceptedAt === undefined ? "" : ` The change still has the version ${authorInSentence} accepted before.`}${saysMateTold(change) ? ` ${mateName} was told.` : ""}`,
         tone: "failed",
       });
-    }
     case "rule-stopped": {
       const explanation = "It did not pass on the Preview again.";
       const next = look.row?.presses.includes("accept")
