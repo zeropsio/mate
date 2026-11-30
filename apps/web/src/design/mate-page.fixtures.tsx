@@ -46,31 +46,34 @@ function fixture(
   };
 }
 
-function signIn(credPresent: boolean) {
+function signIn(credPresent: boolean, watching = false) {
+  const canSignIn = !watching;
   const signInStanding: MateSignInStanding = credPresent
     ? {
         kind: "signed-in-outside-mate",
-        canSignIn: true,
-        waitsOnViewer: true,
+        canSignIn,
+        waitsOnViewer: canSignIn,
         need: "outside-mate",
         replace: ["claude-code"],
         line: "Claude Code was signed in from a terminal.",
       }
     : {
         kind: "needs-sign-in",
-        canSignIn: true,
-        waitsOnViewer: true,
+        canSignIn,
+        waitsOnViewer: canSignIn,
         need: "first-sign-in",
         replace: [],
-        line: "Waiting for your sign-in",
+        line: watching ? "Waiting for sign-in" : "Waiting for your sign-in",
       };
+  const localDraft = watching ? null : draft;
   return fixture(
-    { kind: "needs-sign-in", conversation: draft, draft },
+    { kind: "needs-sign-in", conversation: localDraft, draft: localDraft },
     {
+      offer: watching ? { write: false, ownerName: "Mira" } : offers,
       empty: {
         ...empty,
         signInStanding,
-        signIn: (
+        signIn: watching ? null : (
           <AgentSignInView
             agents={[
               { agentId: "claude-code", credPresent },
@@ -98,23 +101,8 @@ export const matePageFixtures = {
   }),
   "sign-in": signIn(false),
   "outside-mate": signIn(true),
-  watcher: fixture(
-    { kind: "needs-sign-in", conversation: null, draft: null },
-    {
-      offer: { write: false, ownerName: "Mira" },
-      empty: {
-        ...empty,
-        signInStanding: {
-          kind: "needs-sign-in",
-          canSignIn: false,
-          waitsOnViewer: false,
-          need: "first-sign-in",
-          replace: [],
-          line: "Waiting for sign-in",
-        },
-      },
-    },
-  ),
+  "outside-mate-watcher": signIn(true, true),
+  watcher: signIn(false, true),
   "waiting-for-operator": fixture({ kind: "waiting-for-operator", draft: null }),
   ready: fixture({ kind: "ready", conversation: draft, draft }),
   failed: fixture({

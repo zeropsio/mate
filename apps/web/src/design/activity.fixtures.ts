@@ -20,7 +20,7 @@ const opened = {
 
 const members = new Map([
   ["avery-w", "Avery Park (avery@studio.example)"],
-  ["avery-b", "Avery Park (avery@sprig.example)"],
+  ["avery-b", "Avery Park (87d135)"],
 ]);
 
 export const sharedNameActivity = {

@@ -2,7 +2,7 @@ export default {
   title: "A Mate's first conversation",
   area: "Conversation",
   states: [
-    { id: "loading", label: "Mate and conversation still being read", shows: "loading" },
+    { id: "loading", label: "Waiting for the Mate's name and conversation", shows: "loading" },
     {
       id: "linked",
       label: "Preparing the first conversation",
@@ -12,6 +12,11 @@ export default {
     {
       id: "outside-mate",
       label: "The provider was signed in from a terminal",
+      shows: "needs-sign-in",
+    },
+    {
+      id: "outside-mate-watcher",
+      label: "A watcher sees who can replace a terminal sign-in",
       shows: "needs-sign-in",
     },
     { id: "watcher", label: "The operator needs to sign in", shows: "needs-sign-in" },
