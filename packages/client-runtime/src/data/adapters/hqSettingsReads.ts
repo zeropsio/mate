@@ -25,7 +25,7 @@ export interface SettingRead<F extends Family> {
   readonly scope: ScopeKey;
   readonly link: LinkKey;
   /** HQ's answer. */
-  readonly read: () => Promise<FamilyValues[F]>;
+  readonly read: (signal: AbortSignal) => Promise<FamilyValues[F]>;
 }
 
 interface Reading {
@@ -92,7 +92,7 @@ export function makeSettingsReads(store: AccountStore) {
                       made.again = false;
                       const number = ++made.started;
                       const answer = yield* Effect.result(
-                        Effect.tryPromise({ try: () => spec.read(), catch: credentialFailure }),
+                        Effect.tryPromise({ try: spec.read, catch: credentialFailure }),
                       );
                       if (closed || readings.get(key) !== made) return yield* Effect.never;
                       if (streamOf(store.state(), spec.scope).generation !== generation) {

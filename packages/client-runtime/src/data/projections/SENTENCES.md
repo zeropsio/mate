@@ -154,3 +154,6 @@ next: PJ176
 - PJ172 — An outside-production press is saving while its record waits, refused in HQ's words once unsent with the next press under a new request id, and a removal while it takes the statement back; breaks: Save stays offered while HQ is asked, a retry goes under a spent request id, or taking it back reads as saving an address
 - PJ173 — A flow read without planning a release carries HQ's answer to whether the person may release; breaks: Review release is offered on no page but the release's own review
 - PJ175 — A name is refused before the press exactly where HQ would refuse it: empty, over 100 characters, or held by another application HQ lists, which is named with whether the menu draws it; breaks: renaming a project to its own name is held, or a name only its case tells apart, or one HQ's unread list may hold, cannot be pressed
+- PJ+1 — App and Mate detail reads wait when the active organisation and HQ session disagree
+- PJ+2 — Switching organisations drops the old application and Mate targets and admits the new organisation's navigation
+- PJ+3 — Observe metadata is read for a placed Mate and withheld for a stage or an ungrouped Mate

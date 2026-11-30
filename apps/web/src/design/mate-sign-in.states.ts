@@ -8,5 +8,6 @@ export default {
     { id: "signed-in", label: "A provider login with a signer" },
     { id: "expired", label: "A recorded login needs sign-in again" },
     { id: "unknown", label: "Login evidence has not arrived" },
+    { id: "after-switch", label: "After switching away from the Mate's organisation" },
   ],
 } as const;

@@ -117,3 +117,4 @@ next: AD119
 - AD116 — The recorded moved revision refusal keeps revision_moved as both code and reason
 - AD117 — The recorded forbidden Accept keeps its forbidden code and the reason not_your_change
 - AD118 — The recorded change stream frame decodes in full with its changes and repository links by branch and commit
+- AD+1 — Releasing the last HQ detail demand cancels its outstanding read

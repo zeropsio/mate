@@ -727,3 +727,4 @@ export {
 export { makeRunVersionCommands } from "./operations/executors/runVersion.ts";
 
 export { mateSignIn } from "./projections/mateSignIn.ts";
+export { hqDetailTarget } from "./projections/hqDetailTarget.ts";

@@ -119,7 +119,7 @@ export function makeTaskSourceSettings(options: {
     key: OrgSettingKey | AppSettingKey,
   ): SettingRead<TaskSourceSetting> {
     const appId = "appId" in key ? key.appId : "";
-    const read = (): Promise<unknown> => {
+    const read = (signal: AbortSignal): Promise<unknown> => {
       switch (family) {
         case "hqSlack":
           return api.slack();
@@ -144,7 +144,7 @@ export function makeTaskSourceSettings(options: {
         case "hqAppSchedules":
           return api.schedules(appId);
         case "hqAppTasks":
-          return api.appTasks(appId);
+          return api.appTasks(appId, signal);
         case "hqAppReleasePositions": {
           // The changes its tasks' read says merged: none asked until that read lands.
           const asked = "appId" in key ? mergedChanges(store.state(), key.orgId, appId) : [];

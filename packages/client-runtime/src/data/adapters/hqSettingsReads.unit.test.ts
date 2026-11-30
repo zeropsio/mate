@@ -3,12 +3,13 @@ import { AtomRegistry } from "effect/reactivity";
 import { makeHqApi } from "../../zerops/hq/client.ts";
 import { recorded } from "../__fixtures__/recorded.ts";
 import { activityLink } from "../families/hqActivity.ts";
-import { settingLink } from "../families/hqTaskSources.ts";
+import { settingId, settingLink, settingScope } from "../families/hqTaskSources.ts";
 import type { LinkKey } from "../model.ts";
 import { streamOf } from "../reducer.ts";
 import { makeAccountStore, readsOfState, type AccountStore } from "../store.ts";
 import { makeActivity } from "./hqActivity.ts";
 import { makeTaskSourceSettings } from "./hqTaskSources.ts";
+import { makeSettingsReads } from "./hqSettingsReads.ts";
 
 const hqAnswering = (status: number, body: unknown) =>
   makeHqApi({
@@ -99,5 +100,35 @@ it("AD3: HQ's refusal of the organization's activity to a person it does not let
   } finally {
     release();
     activity.close();
+  }
+});
+
+// witness: packages/client-runtime/src/data/adapters/hqSettingsReads.ts | try: spec.read, catch: credentialFailure → try: () => spec.read(new AbortController().signal), catch: credentialFailure
+it("AD+1: Releasing the last HQ detail demand cancels its outstanding read", async () => {
+  const store = makeAccountStore(AtomRegistry.make());
+  const started = Promise.withResolvers<AbortSignal>();
+  const reads = makeSettingsReads(store);
+  const key = { orgId: "before", appId: "app" };
+  const spec = {
+    family: "hqAppTasks",
+    id: settingId(key),
+    link: settingLink("hqAppTasks", key),
+    scope: settingScope("hqAppTasks", key),
+    read: (signal: AbortSignal): Promise<[]> => {
+      started.resolve(signal);
+      return new Promise(() => {});
+    },
+  } as const;
+  const first = reads.demand(spec);
+  const last = reads.demand(spec);
+  try {
+    const signal = await started.promise;
+    first();
+    expect(signal.aborted).toBe(false);
+    last();
+    expect(signal.aborted).toBe(true);
+  } finally {
+    reads.close();
+    store.close();
   }
 });
