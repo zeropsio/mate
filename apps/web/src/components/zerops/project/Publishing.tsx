@@ -561,25 +561,21 @@ export function AddressLink({ url }: { readonly url: string }) {
 
 /**
  * *Visit* and its addresses: the press opens the place's first address; the chevron beside it
- * lists every address ("Open an address"), each to copy or open, then *Manage addresses* (left
- * out where the row has its own settings press: `manageInMenu`). A place with no address draws
- * nothing.
+ * lists every address ("Open an address"), each to copy or open, then *Manage addresses*. A place
+ * with no address draws nothing.
  */
-export function VisitSplit({
+function VisitSplit({
   addresses,
   name,
   groupId,
   projectId,
-  manageInMenu = true,
 }: {
   readonly addresses: ReadonlyArray<GroupFlowAddress>;
   readonly name: string;
   readonly groupId: string;
   readonly projectId: string | undefined;
-  readonly manageInMenu?: boolean;
 }) {
-  const managed = useManageAddresses(groupId, projectId);
-  const manage = manageInMenu ? managed : undefined;
+  const manage = useManageAddresses(groupId, projectId);
   // The place's own address first: its own domain over a zerops.app subdomain.
   const primary = placeLineAddress({ kind: "production", addresses });
   const first = primary === undefined ? addresses[0] : { service: "", url: primary.url };
@@ -715,10 +711,13 @@ export function ManageAddresses({
   groupId,
   projectId,
   name,
+  variant = "secondary",
 }: {
   readonly groupId: string;
   readonly projectId: string;
   readonly name: string;
+  /** Bordered on a place's row; quiet in the previews' list. */
+  readonly variant?: "secondary" | "ghost-muted";
 }) {
   const manage = useManageAddresses(groupId, projectId);
   if (manage === undefined) return null;
@@ -730,7 +729,7 @@ export function ManageAddresses({
             aria-label={`Manage the addresses of ${name}`}
             onClick={manage}
             size="icon-sm"
-            variant="secondary"
+            variant={variant}
           />
         }
       >

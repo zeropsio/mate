@@ -1242,12 +1242,9 @@ function MateHead({
 export function ZeropsDoor({
   projectId,
   name,
-  variant = "ghost-muted",
 }: {
   readonly projectId: string;
   readonly name: string;
-  /** Bordered beside other buttons (the project page's previews); quiet in the menu's list. */
-  readonly variant?: "ghost-muted" | "secondary";
 }) {
   return (
     <Tooltip>
@@ -1259,7 +1256,7 @@ export function ZeropsDoor({
             data-zerops-surface="sidebar-project-sites-zerops"
             render={<a href={zeropsProjectUrl(projectId)} rel="noreferrer" target="_blank" />}
             size="icon-sm"
-            variant={variant}
+            variant="ghost-muted"
           />
         }
       >

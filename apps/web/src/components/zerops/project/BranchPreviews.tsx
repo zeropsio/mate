@@ -18,7 +18,7 @@ import { useProjectSitesOfGroup } from "../projectPartsShown";
 import type { SitesSection, SitesService } from "../SidebarProjectSites.logic";
 import { ownerMark } from "../SidebarMateRow.logic";
 import { useSitesSections, ZeropsDoor, type SitesMate } from "../SidebarProjectSites";
-import { ManageAddresses, PlaceRow, VisitSplit } from "./Publishing";
+import { AddressLink, ManageAddresses, PlaceRow, StatusView } from "./Publishing";
 import type { PreviewsShown, PublishStatus } from "./publishing.logic";
 
 export function BranchPreviews({ groupId }: { readonly groupId: string }) {
@@ -104,9 +104,9 @@ function Previews({
 }
 
 /**
- * One Mate's row: its face and name (and whose); a Preview building or failed; then its
- * Zerops door, its addresses' settings and *Visit* (with every address where it has
- * several).
+ * One Mate's row: its face and name (and whose); each address as the Sites list names it (Draft,
+ * Preview, a service) with a build under way or failed beside it; then its Zerops door and its
+ * addresses' settings.
  */
 function MatePreviews({
   mate,
@@ -121,32 +121,48 @@ function MatePreviews({
   const mark = mate.owner === undefined || mate.owner.isViewer ? undefined : ownerMark(mate.owner);
   const owner = mate.owner === undefined || mate.owner.isViewer ? undefined : mate.owner.called;
   const lines = section === undefined ? [] : previewLines(section);
-  // A Mate whose addresses are not read yet holds its Visit's room.
+  // A Mate whose addresses are not read yet holds its lines' room.
   const reading = section !== undefined && section.links === undefined && lines.length === 0;
-  const addresses = lines.flatMap((line) =>
-    line.url === undefined ? [] : [{ service: line.label, url: line.url }],
-  );
-  // Only a build under way or one that failed is said: an address is its Visit.
-  const building = lines.find((line) => line.status !== undefined)?.status;
   return (
     <div data-zerops-preview-mate={projectId}>
       <PlaceRow
         actions={
           <>
-            <ZeropsDoor name={mate.name} projectId={projectId} variant="secondary" />
-            <ManageAddresses groupId={groupId} name={mate.name} projectId={projectId} />
-            {reading ? (
-              <Skeleton className="h-8 w-20 rounded-control" />
-            ) : (
-              <VisitSplit
-                addresses={addresses}
-                groupId={groupId}
-                manageInMenu={false}
-                name={mate.name}
-                projectId={projectId}
-              />
-            )}
+            <ZeropsDoor name={mate.name} projectId={projectId} />
+            <ManageAddresses
+              groupId={groupId}
+              name={mate.name}
+              projectId={projectId}
+              variant="ghost-muted"
+            />
           </>
+        }
+        address={
+          reading ? (
+            <Skeleton className="h-4 w-56" />
+          ) : (
+            <span className="flex min-w-0 flex-col gap-1">
+              {lines.map((line) => (
+                <span className="flex min-w-0 items-center gap-2" key={line.key}>
+                  <span className="shrink-0 text-line font-medium text-foreground">
+                    <RealName>{line.label}</RealName>
+                  </span>
+                  {line.url === undefined ? (
+                    <span className="truncate text-line text-muted-foreground" title={line.why}>
+                      {line.why?.replace(/\.$/u, "")}
+                    </span>
+                  ) : (
+                    <AddressLink url={line.url} />
+                  )}
+                  {line.status === undefined ? null : (
+                    <span className="ms-2 flex shrink-0 items-center">
+                      <StatusView status={line.status} />
+                    </span>
+                  )}
+                </span>
+              ))}
+            </span>
+          )
         }
         groupId={groupId}
         lead={
@@ -172,7 +188,6 @@ function MatePreviews({
           </>
         }
         projectId={undefined}
-        status={building}
       />
     </div>
   );
@@ -184,6 +199,8 @@ function hasPreview(section: Extract<SitesSection, { kind: "mate" }>): boolean {
 }
 
 interface PreviewLine {
+  readonly key: string;
+  readonly why: string | undefined;
   readonly label: string;
   readonly url: string | undefined;
   readonly status: PublishStatus | undefined;
@@ -198,6 +215,8 @@ function previewLines(
       ? []
       : [
           {
+            key: service.key,
+            why: service.why,
             label: service.label,
             url: service.url,
             status: serviceStatus(service),
@@ -205,6 +224,8 @@ function previewLines(
         ],
   );
   const links = (section.links ?? []).map((link): PreviewLine => ({
+    key: link.key,
+    why: undefined,
     label: link.service,
     url: link.url,
     status: undefined,
