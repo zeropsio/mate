@@ -34,12 +34,10 @@ import { cn } from "~/lib/utils";
 import { Button } from "../ui/button";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "../ui/collapsible";
 import { Input } from "../ui/input";
-import { Label } from "../ui/label";
 import { RadioCard, RadioGroup } from "../ui/radio-group";
 import { SectionHeader } from "../ui/section";
 import { Spinner } from "../ui/spinner";
-import { MateFacePicker, MateFaceRing } from "./MateFacePicker";
-import { MateNameInput } from "./MateNameInput";
+import { MateFaceRing } from "./MateFacePicker";
 import { MateNameText } from "./MateNameText";
 import { PressLine } from "./PressLine";
 import { useMateShuffle, type MateShuffle } from "./useMateShuffle";
@@ -97,7 +95,6 @@ const NAME_YOUR_PROJECT = "Name your project.";
 
 const PROJECT_FIELD = "zerops-new-project";
 const REGION_LABEL = "zerops-new-project-region";
-const MATE_FIELD = "zerops-new-project-mate";
 const LINE = "zerops-new-project-line";
 
 /**
@@ -109,8 +106,6 @@ export interface NewProjectForm {
   readonly name: string;
   readonly setName: (name: string) => void;
   readonly botName: string;
-  /** The Mate as it is called while its name is typed: a blank field keeps the last name. */
-  readonly calledName: string;
   readonly nameMate: (typed: string) => void;
   /** The die at the name's end; absent until every name is read. */
   readonly another: (() => void) | undefined;
@@ -119,8 +114,6 @@ export interface NewProjectForm {
   readonly face: ZeropsMateFace;
   readonly pickTint: (tint: MateTintId) => void;
   readonly pickShape: (shape: MateShapeId) => void;
-  /** Why the Mate's name will not do, once Create was pressed. */
-  readonly refused: string | undefined;
   /** Create was pressed with no project name. */
   readonly unnamed: boolean;
   /** What is wrong, said beside the button; none when nothing is. */
@@ -232,7 +225,6 @@ export function useNewProjectForm(
     name,
     setName,
     botName,
-    calledName,
     nameMate,
     another,
     propose,
@@ -243,7 +235,6 @@ export function useNewProjectForm(
     pickShape: (shape) => {
       if (!creating) setPicked((current) => ({ ...current, shape }));
     },
-    refused,
     unnamed,
     failed,
     line,
@@ -274,98 +265,6 @@ export function NewProjectFormFrame({
     >
       {children}
     </form>
-  );
-}
-
-/** The fields, held still while Create is on its way or a retry is offered. */
-export function NewProjectFields({
-  form,
-  className,
-  children,
-}: {
-  readonly form: NewProjectForm;
-  readonly className: string;
-  readonly children: ReactNode;
-}) {
-  return (
-    <fieldset
-      className={className}
-      disabled={form.input.creating || form.input.retry !== undefined}
-    >
-      {children}
-    </fieldset>
-  );
-}
-
-export function ProjectNameField({
-  form,
-  inputRef,
-  size = "default",
-}: {
-  readonly form: NewProjectForm;
-  /** The field the form's `nameField` names. */
-  readonly inputRef: RefObject<HTMLInputElement | null>;
-  /** `xl` where the form is the page's hero (the first run's card). */
-  readonly size?: "default" | "xl" | undefined;
-}) {
-  return (
-    <div className="flex flex-col gap-1.5">
-      <Label htmlFor={PROJECT_FIELD}>Project name</Label>
-      <Input
-        aria-describedby={form.unnamed ? LINE : undefined}
-        aria-invalid={form.unnamed || undefined}
-        autoComplete="off"
-        id={PROJECT_FIELD}
-        onChange={(event) => {
-          form.setName(event.target.value);
-        }}
-        placeholder="e.g. Acme CRM"
-        readOnly={form.input.creating}
-        ref={inputRef}
-        size={size}
-        spellCheck={false}
-        value={form.name}
-      />
-    </div>
-  );
-}
-
-/**
- * Who the first Mate is: its name, with the die, and its look — the rows under the name, where the
- * page draws the face as its hero.
- */
-export function FirstMateField({
-  form,
-  label,
-  size,
-}: {
-  readonly form: NewProjectForm;
-  readonly label: string;
-  /** `xl` where the form is the page's hero (the first run's card). */
-  readonly size?: "default" | "xl" | undefined;
-}) {
-  const { creating } = form.input;
-  return (
-    <div className="flex flex-col gap-1.5">
-      <Label htmlFor={MATE_FIELD}>{label}</Label>
-      <MateFacePicker
-        apart
-        face={form.face}
-        onPickShape={form.pickShape}
-        onPickTint={form.pickTint}
-      >
-        <MateNameInput
-          describedBy={LINE}
-          id={MATE_FIELD}
-          invalid={form.refused !== undefined}
-          onAnother={form.another}
-          onValueChange={form.nameMate}
-          readOnly={creating}
-          size={size}
-          value={form.botName}
-        />
-      </MateFacePicker>
-    </div>
   );
 }
 

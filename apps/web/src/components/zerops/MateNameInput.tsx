@@ -19,8 +19,6 @@ export function MateNameInput({
   invalid,
   describedBy,
   label,
-  readOnly = false,
-  size = "default",
 }: {
   readonly id: string;
   readonly value: string;
@@ -32,10 +30,6 @@ export function MateNameInput({
   readonly describedBy: string;
   /** Its name for a screen reader, where no visible label names it. */
   readonly label?: string | undefined;
-  /** The Mate is on its way: the name reads, and changes no more. */
-  readonly readOnly?: boolean;
-  /** The field's size, as its form's other fields (`Input`'s). */
-  readonly size?: "default" | "xl" | undefined;
 }) {
   // The proposed name is taken whole by the first key typed over it — once.
   const [selected, setSelected] = useState(false);
@@ -56,8 +50,6 @@ export function MateNameInput({
           event.currentTarget.select();
         }}
         placeholder="Name"
-        readOnly={readOnly}
-        size={size}
         spellCheck={false}
         value={value}
       />
@@ -69,7 +61,6 @@ export function MateNameInput({
                 <Button
                   aria-label="Another name"
                   data-zerops-mate-name="another"
-                  disabled={readOnly}
                   onClick={onAnother}
                   size="icon-sm"
                   type="button"
