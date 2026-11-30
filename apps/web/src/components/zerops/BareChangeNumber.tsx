@@ -103,7 +103,12 @@ function BareChangeText({
         {target === undefined ? (
           renderSkillInlineMarkdownChildren(text, skills)
         ) : (
-          <InlineButton onClick={(press) => openReview(target, { from: press.currentTarget })}>
+          // A change's number is a name that opens what it names, as its chip is: the text's ink.
+          // Blue is for the words that act (`ChangeActionButton`).
+          <InlineButton
+            onClick={(press) => openReview(target, { from: press.currentTarget })}
+            tone="plain"
+          >
             {text}
           </InlineButton>
         )}

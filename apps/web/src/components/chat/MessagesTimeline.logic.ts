@@ -615,6 +615,11 @@ type MessagesTimelineRowBody =
        */
       report?: OutcomeModel;
       /**
+       * A turn's answer: the work it proposed for the Board that is settled (`BoardAskPlace`), by
+       * request, drawn in its card as what became of it.
+       */
+      boardRecords?: ReadonlyArray<string>;
+      /**
        * Its turn opens under its task's heading (`task-ask`): a change it left belongs to the task
        * that heading names, so its box says the change's number and standing, never the title again.
        */
@@ -3998,6 +4003,14 @@ export function deriveMessagesTimelineRows(input: {
         imageOnly: false,
         showAssistantMeta: true,
       });
+    const turnIds = new Set([turn.turnId, ...turn.stretches.map((stretch) => stretch.turnId)]);
+    // What became of the work it proposed for the Board stands in its answer's card.
+    const boardRecords =
+      answer === null
+        ? []
+        : (input.boardAsks ?? [])
+            .filter((ask) => ask.settled && turnIds.has(ask.turnId))
+            .map((ask) => ask.requestId);
     // The answer follows the card, settled or still streaming.
     if (answer !== null) {
       const change = outcome?.changes.at(-1);
@@ -4013,6 +4026,7 @@ export function deriveMessagesTimelineRows(input: {
         ...(foldsFrom === undefined ? {} : { foldsFrom }),
         ...(change === undefined ? {} : { change }),
         ...(result === null ? {} : { report: result }),
+        ...(boardRecords.length === 0 ? {} : { boardRecords }),
       });
     }
     // A refusal about a change stands once under the answer, even if the Mate says nothing of it:
@@ -4040,7 +4054,6 @@ export function deriveMessagesTimelineRows(input: {
           operation: item.operation,
         });
     }
-    const turnIds = new Set([turn.turnId, ...turn.stretches.map((stretch) => stretch.turnId)]);
     for (const ask of input.originAsks ?? []) {
       if (!turnIds.has(ask.turnId)) continue;
       rows.push({
@@ -4069,7 +4082,7 @@ export function deriveMessagesTimelineRows(input: {
       });
     }
     for (const ask of input.boardAsks ?? []) {
-      if (!turnIds.has(ask.turnId)) continue;
+      if (!turnIds.has(ask.turnId) || boardRecords.includes(ask.requestId)) continue;
       rows.push({
         kind: "board-request",
         id: boardAskRowId(ask.requestId),
@@ -4489,6 +4502,7 @@ function isRowUnchanged(a: MessagesTimelineRow, b: MessagesTimelineRow): boolean
         a.change?.repository === bm.change?.repository &&
         a.change?.number === bm.change?.number &&
         a.underTask === bm.underTask &&
+        (a.boardRecords ?? []).join("\n") === (bm.boardRecords ?? []).join("\n") &&
         sameValue(a.report, bm.report)
       );
     }

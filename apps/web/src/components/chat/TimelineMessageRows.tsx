@@ -41,6 +41,8 @@ import {
   TEXT_EDGE_OUT,
 } from "./runTray";
 import { TaskQuestionCard } from "../zerops/MateTaskCard";
+import { BoardAskCardContainer } from "../zerops/board/BoardAskCardContainer";
+import { Separator } from "~/components/ui/separator";
 import { taskQuestionOf } from "@t3tools/shared/taskQuestion";
 import { mateTaskSourceLabel, type TurnId } from "@t3tools/contracts";
 import { HeldMessageLine, MessageReceipt, UnconfirmedMessageLine } from "./ConversationRows";
@@ -458,6 +460,7 @@ export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind
           speaks={row.gap === "part-words"}
           headed={row.cardWords === true}
           underTask={row.underTask === true}
+          boardRecords={row.boardRecords ?? NO_RECORDS}
         />
       </TurnChangeContext>
     </>
@@ -567,6 +570,8 @@ function SpeakerLine() {
   );
 }
 
+const NO_RECORDS: ReadonlyArray<string> = [];
+
 function MateProse({
   message: recorded,
   showMeta,
@@ -574,6 +579,7 @@ function MateProse({
   speaks = false,
   headed = false,
   underTask = false,
+  boardRecords = NO_RECORDS,
 }: {
   readonly message: ChatMessage;
   readonly showMeta: boolean;
@@ -585,6 +591,8 @@ function MateProse({
   readonly headed?: boolean;
   /** Its turn opens under its task's heading (`MessagesTimelineRow.underTask`). */
   readonly underTask?: boolean;
+  /** The settled work it proposed for the Board (`MessagesTimelineRow.boardRecords`). */
+  readonly boardRecords?: ReadonlyArray<string>;
 }) {
   const ctx = use(TimelineRowCtx);
   const message = useEngineLiveMessage(recorded);
@@ -639,6 +647,20 @@ function MateProse({
               wordsShowPictures={wordsShowPicture(messageText)}
             />
           )}
+          {/* What became of the work it proposed for the Board: the card's foot, under a rule. Its
+              line sets the text edge itself, a pixel in from the card's own. */}
+          {boardRecords.map((requestId) => (
+            <div key={requestId}>
+              <Separator />
+              <div className="-mx-px py-3">
+                <BoardAskCardContainer
+                  environmentId={ctx.activeThreadEnvironmentId}
+                  requestId={requestId}
+                  threadRef={ctx.threadRef}
+                />
+              </div>
+            </div>
+          ))}
         </div>
       </div>
       {showMeta ? (

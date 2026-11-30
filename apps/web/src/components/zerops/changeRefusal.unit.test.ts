@@ -1,5 +1,9 @@
 import { expect, it } from "vite-plus/test";
-import { unresolvedChangeConversation } from "../../design/conversation.fixtures";
+import { TurnId } from "@t3tools/contracts";
+import {
+  refusedChangeConversation,
+  unresolvedChangeConversation,
+} from "../../design/conversation.fixtures";
 import { deriveMessagesTimelineRows } from "../chat/MessagesTimeline.logic";
 import { fixRequestPrompt } from "../../zerops/fixRequest";
 import { setupFailureEvidence } from "../../design/mate-notice.fixtures";
@@ -52,4 +56,28 @@ it('MN291: A turn that failed to prepare a draft more than once tells its last r
       : [],
   );
   expect(errors).toEqual(['No working copy was found for branch "hide-sold-out-products".']);
+});
+
+// witness: apps/web/src/components/chat/MessagesTimeline.logic.ts | .filter((ask) => ask.settled && turnIds.has(ask.turnId)) → .filter((ask) => turnIds.has(ask.turnId))
+it("MN293: Work a Mate proposed for the Board stands in its answer's card once it is settled, and under the answer as its own box while it waits for the person; breaks: a put record floats as an orphan row between the answer and the task's chapter, or an open proposal loses its box", () => {
+  const timeline = refusedChangeConversation.props.timeline.timeline;
+  const place = {
+    requestId: "board-ask",
+    turnId: TurnId.make("open-inventory-draft"),
+    createdAt: "2026-11-20T09:14:00.000Z",
+  };
+  const rows = (settled: boolean) =>
+    deriveMessagesTimelineRows({
+      timelineEntries: timeline.timelineEntries,
+      isWorking: timeline.isWorking,
+      activeTurnStartedAt: timeline.activeTurnStartedAt,
+      mate: { name: "Nova", projectId: "design-nova" },
+      boardAsks: [{ ...place, settled }],
+    });
+  const inCard = (settled: boolean) =>
+    rows(settled).flatMap((row) => (row.kind === "message" ? (row.boardRecords ?? []) : []));
+  const ownRows = (settled: boolean) =>
+    rows(settled).filter((row) => row.kind === "board-request").length;
+  expect([inCard(true), ownRows(true)]).toEqual([["board-ask"], 0]);
+  expect([inCard(false), ownRows(false)]).toEqual([[], 1]);
 });

@@ -31,7 +31,7 @@ import { useOpenReview } from "../../zerops/review";
 import { ServiceBrowserLink, useLinkDestination } from "../ServiceBrowserLink";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { CrewTryIt } from "../zerops/crew/CrewTryIt";
-import type { OutcomeModel } from "./conversation.logic";
+import { DEV_SERVER_RUNS, type OutcomeModel } from "./conversation.logic";
 import type { ExpandedImagePreview } from "./ExpandedImagePreview";
 import {
   resultPictures,
@@ -196,7 +196,14 @@ function ResultBox({
   const sub =
     change === undefined
       ? row.words
-      : [change.numberLabel, row.words, preview?.words].filter((part) => part != null).join(" · ");
+      : [change.numberLabel, row.words, preview?.words === DEV_SERVER_RUNS ? null : preview?.words]
+          .filter((part) => part != null)
+          .join(" · ");
+  // Where an untitled change stands, after its number. That its dev server runs is the address
+  // button's to say.
+  const standing = [row.words, preview?.words === DEV_SERVER_RUNS ? null : preview?.words]
+    .filter((part) => part != null)
+    .join(" · ");
   return (
     <div data-result-box={row.mark} ref={inView}>
       <div
@@ -207,12 +214,30 @@ function ResultBox({
       >
         {picture}
         <div className="min-w-0 flex-[1_1_14rem]">
-          {untitled && change !== undefined ? null : (
+          {untitled && change !== undefined ? (
+            // Under its task's heading the change is named by its number, in the box's own ink
+            // and size, with where it stands beside it: the one thing here that waits on the
+            // reader, never a grey remark beside its button.
+            <Text
+              className="flex min-w-0 flex-wrap items-center gap-x-2"
+              render={<p />}
+              variant="headline"
+            >
+              <GitPullRequestIcon
+                aria-hidden="true"
+                className="size-4 shrink-0 text-muted-foreground"
+              />
+              <span className="shrink-0">{change.numberLabel}</span>
+              {standing === "" ? null : (
+                <span className="min-w-0 font-normal text-muted-foreground">{standing}</span>
+              )}
+            </Text>
+          ) : (
             <Text className="wrap-anywhere" render={<p />} variant="headline">
               {change?.title ?? row.title}
             </Text>
           )}
-          {sub === null || sub === "" ? null : (
+          {untitled && change !== undefined ? null : sub === null || sub === "" ? null : (
             <Text className="flex min-w-0 items-center gap-1.5" render={<p />} variant="remark">
               {change === undefined ? null : (
                 <GitPullRequestIcon aria-hidden="true" className="size-3.5 shrink-0" />

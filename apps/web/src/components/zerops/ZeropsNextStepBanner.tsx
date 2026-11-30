@@ -104,7 +104,9 @@ export function MateStandingList({
   // Where some rows wait for the reader, the rest step back: the dark rows are the count.
   const someAsk = rows.some((row) => row.asks);
   return (
-    <ul className="-mx-2 grid min-w-0 [--row-pad-x:--spacing(2)] [--row-pad-y:--spacing(1.25)]">
+    // In a narrow column (a phone) a row is two lines, its title whole on the first: beside its
+    // number, standing and press it was cut to a word, and a second press stood over it.
+    <ul className="@container -mx-2 grid min-w-0 [--row-pad-x:--spacing(2)] [--row-pad-y:--spacing(1.25)]">
       {rows.map((row) => (
         <li
           className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto_auto] items-center"
@@ -120,18 +122,18 @@ export function MateStandingList({
             pressable
             render={<button type="button" />}
           >
-            <span className="col-start-1 flex min-w-0 items-baseline text-line leading-4.5">
+            <span className="col-start-1 flex min-w-0 items-baseline text-line leading-4.5 @max-md:flex-col">
               <span
                 className={
                   someAsk && !row.asks
-                    ? "truncate text-muted-foreground"
-                    : "truncate text-foreground"
+                    ? "truncate text-muted-foreground @max-md:max-w-full"
+                    : "truncate text-foreground @max-md:max-w-full"
                 }
               >
                 {row.title}
               </span>
               <span className="flex-none whitespace-pre text-muted-foreground">
-                {" · "}
+                <span className="@max-md:hidden">{" · "}</span>
                 <StandingFacts facts="" row={row} />
               </span>
             </span>
@@ -145,7 +147,7 @@ export function MateStandingList({
             </Button>
           </Row>
           {row.askMate === undefined || onAskMate === undefined ? null : (
-            <span className="z-1 col-start-3 row-start-1 flex items-center ps-2 pe-2">
+            <span className="z-1 col-start-3 row-start-1 flex items-center ps-2 pe-2 @max-md:col-span-3 @max-md:col-start-1 @max-md:row-start-2 @max-md:pb-1.5">
               <StandingPressButton
                 key={row.askMate.expectedVersion}
                 label={row.askMate.label}

@@ -1,4 +1,4 @@
-next: MN293
+next: MN294
 
 - MN170 — The inventory and a render of its projects read the account's listing synchronously; breaks: a Kit state has no projects without mounting the product.
 - MN171 — Without a selected organization, the account inventory is null and a screen that requires it throws; breaks: a signed-out screen can read another organization's inventory.
@@ -261,3 +261,4 @@ next: MN293
 - MN290 — A task its Mate answered without a change offers its taker Mark done on its heading, and nobody else; breaks: a question task stays In progress with its only way to finish behind a hover menu, or a watcher is offered a press HQ refuses
 - MN291 — A turn that failed to prepare a draft more than once tells its last refusal, once; breaks: the same "Draft needs attention" line repeats under the answer for every try
 - MN292 — A dev server that only runs, with no address to open, is not told as what a turn left; breaks: every answer ends on a "Dev server running" line the reader can do nothing with
+- MN293 — Work a Mate proposed for the Board stands in its answer's card once it is settled, and under the answer as its own box while it waits for the person; breaks: a put record floats as an orphan row between the answer and the task's chapter, or an open proposal loses its box
