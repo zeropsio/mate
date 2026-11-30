@@ -200,12 +200,11 @@ import {
   type RightPanelKind,
 } from "../rightPanelKinds";
 import {
-  selectActiveRightPanel,
-  selectActiveRightPanelSurface,
   selectThreadRightPanelState,
   type RightPanelSurface,
   useRightPanelStore,
 } from "../rightPanelStore";
+import { watcherPanel } from "./zerops/watcherPanel.logic";
 import { makeWorkspaceFileDropHandlers } from "./chat/workspaceFileDrop";
 import { RightPanelTabs } from "./RightPanelTabs";
 import { conversationPanelWidth } from "./chat/conversationPanelStandIn.logic";
@@ -1254,20 +1253,24 @@ function ConversationView(props: ChatViewProps) {
     setTimelineAnchor({ threadKey: activeThreadKey, messageId: null });
   }
   const timelineAnchorMessageId = timelineAnchor.messageId;
-  const activeRightPanelKind = useRightPanelStore((state) =>
-    selectActiveRightPanel(state.byThreadKey, activeThreadRef),
+  const storedRightPanel = useRightPanelStore((state) =>
+    selectThreadRightPanelState(state.byThreadKey, activeThreadRef),
   );
-  const codeOpen = activeRightPanelKind === "git";
+  const drawnRightPanel = useMemo(
+    () => watcherPanel(storedRightPanel, watching),
+    [storedRightPanel, watching],
+  );
+  const rightPanelState = drawnRightPanel.panel;
+  const rightPanelOpen = rightPanelState.isOpen;
+  const activeRightPanelSurface = rightPanelOpen
+    ? (rightPanelState.surfaces.find((surface) => surface.id === rightPanelState.activeSurfaceId) ??
+      null)
+    : null;
+  const codeOpen = activeRightPanelSurface?.kind === "git";
   // Every opening of Code shows what is not on main yet, whatever it showed before.
   useLayoutEffect(() => {
     if (activeThreadRef && codeOpen) useDiffPanelStore.getState().clearSelection(activeThreadRef);
   }, [activeThreadRef, codeOpen]);
-  const rightPanelState = useRightPanelStore((state) =>
-    selectThreadRightPanelState(state.byThreadKey, activeThreadRef),
-  );
-  const activeRightPanelSurface = useRightPanelStore((state) =>
-    selectActiveRightPanelSurface(state.byThreadKey, activeThreadRef),
-  );
   const activeFileSurface =
     activeRightPanelSurface?.kind === "file" ? activeRightPanelSurface : null;
   const panelTerminalIds = useMemo(
@@ -1283,7 +1286,6 @@ function ConversationView(props: ChatViewProps) {
     () => [...new Set([...activeKnownTerminalIds, ...panelTerminalIds])],
     [activeKnownTerminalIds, panelTerminalIds],
   );
-  const rightPanelOpen = !watching && rightPanelState.isOpen;
   const canMaximizeRightPanel = rightPanelOpen && !shouldUseRightPanelSheet;
   const rightPanelMaximized =
     canMaximizeRightPanel && maximizedRightPanelThreadKey === routeThreadKey;
@@ -3070,15 +3072,16 @@ function ConversationView(props: ChatViewProps) {
    * exactly as it was.
    */
   const resolveChangeLink = useOpenZeropsChange(activeThreadRef);
+  const expressDrawn = expressOn && drawnRightPanel.draws({ kind: "express" });
   // An Adobe Express design a Mate made opens in the Express tab, to continue it there.
-  const resolveExpressDesign = useOpenExpressDesign(activeThreadRef, expressOn);
+  const resolveExpressDesign = useOpenExpressDesign(activeThreadRef, expressDrawn);
   const resolveAppLink = useCallback(
     (href: string) => resolveChangeLink(href) ?? resolveExpressDesign(href),
     [resolveChangeLink, resolveExpressDesign],
   );
   // A draft's address the Mate wrote opens its draft, or Your app once the draft is gone.
-  const resolveDraftAddress = useDraftAddresses(activeThreadRef);
-  const editPictureInExpress = useEditPictureInExpress(activeThreadRef, expressOn);
+  const resolveDraftAddress = useDraftAddresses(activeThreadRef, drawnRightPanel.draws);
+  const editPictureInExpress = useEditPictureInExpress(activeThreadRef, expressDrawn);
   // A picture ask's answer: its pictures into the composer, sent with the words that say what
   // they are, after whatever the person had typed.
   const answerPictureAsk = useCallback(
@@ -3408,6 +3411,7 @@ function ConversationView(props: ChatViewProps) {
   } = useRightPanelSurfaceClosers({
     activeThreadRef,
     rightPanelState,
+    allDrawn: rightPanelState.surfaces.length === storedRightPanel.surfaces.length,
     storeCloseTerminal,
     closeTerminalMutation,
     activeTerminalLabelsById,
@@ -4860,6 +4864,19 @@ function ConversationView(props: ChatViewProps) {
         context: shortcutContext,
       });
       if (!command) return;
+      if (command === "rightPanel.toggle") {
+        event.preventDefault();
+        event.stopPropagation();
+        if (drawnRightPanel.toggle) toggleRightPanel();
+        return;
+      }
+
+      if (command === "rightPanel.toggleMaximized") {
+        event.preventDefault();
+        event.stopPropagation();
+        toggleRightPanelMaximized();
+        return;
+      }
       if (watching) return;
 
       if (command === "thread.undo") {
@@ -4877,20 +4894,6 @@ function ConversationView(props: ChatViewProps) {
         event.preventDefault();
         event.stopPropagation();
         toggleTerminalVisibility();
-        return;
-      }
-
-      if (command === "rightPanel.toggle") {
-        event.preventDefault();
-        event.stopPropagation();
-        toggleRightPanel();
-        return;
-      }
-
-      if (command === "rightPanel.toggleMaximized") {
-        event.preventDefault();
-        event.stopPropagation();
-        toggleRightPanelMaximized();
         return;
       }
 
@@ -5028,6 +5031,7 @@ function ConversationView(props: ChatViewProps) {
     activeThreadRef,
     canInterruptRunningThread,
     watching,
+    drawnRightPanel,
     composerBackgroundWork,
     activeThreadKey,
     terminalUiState.terminalOpen,
@@ -7047,7 +7051,7 @@ function ConversationView(props: ChatViewProps) {
       terminalAvailable={!watching && activeProject !== null}
       terminalOpen={terminalUiState.terminalOpen}
       terminalShortcutLabel={shortcutLabelForCommand(keybindings, "terminal.toggle")}
-      rightPanelAvailable={!watching && activeProject !== null}
+      rightPanelAvailable={drawnRightPanel.toggle && activeProject !== null}
       rightPanelOpen={rightPanelOpen}
       rightPanelShortcutLabel={shortcutLabelForCommand(keybindings, "rightPanel.toggle")}
       // Suppressed while the Agents surface is visible: the roster itself is
@@ -8006,6 +8010,7 @@ function ConversationView(props: ChatViewProps) {
           onCloseAllSurfaces={closeAllRightPanelSurfaces}
           onCopyFilePath={copyRightPanelFilePath}
           availability={rightPanelAvailability}
+          launcher={drawnRightPanel.launcher}
           onAdd={onAddRightPanelSurface}
           onAddAt={addCodeChangesSurface}
           onAddTerminal={addTerminalSurface}
@@ -8067,6 +8072,7 @@ function ConversationView(props: ChatViewProps) {
             onCloseAllSurfaces={closeAllRightPanelSurfaces}
             onCopyFilePath={copyRightPanelFilePath}
             availability={rightPanelAvailability}
+            launcher={drawnRightPanel.launcher}
             onAdd={onAddRightPanelSurface}
             onAddAt={addCodeChangesSurface}
             onAddTerminal={addTerminalSurface}

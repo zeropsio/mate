@@ -38,6 +38,7 @@ import type {
 import type { CrewDefinition } from "@t3tools/shared/crewHome";
 
 import type { DevServerReading } from "../CrewRuntime.ts";
+import type { HandBackAnswer, MateDraftChange, PlaceDraftAnswer } from "../crewDraft.ts";
 import type { CrewProposedTask, CrewReportInput, CrewReviewInput } from "../crewSeams.ts";
 import type { CrewEventDraft } from "./events.ts";
 import type { CrewTiming } from "./state.ts";
@@ -83,6 +84,12 @@ interface FinishRead {
   readonly integrations: ReadonlyArray<CrewPieceHead>;
 }
 
+/**
+ * For a start in a Draft and a finish: this Mate's changes in HQ's link state as it stands, `null`
+ * while the Mate is not linked.
+ */
+export type MateChangesRead = ReadonlyArray<MateDraftChange> | null;
+
 export type CrewInput =
   | {
       readonly _tag: "Press";
@@ -98,6 +105,7 @@ export type CrewInput =
        */
       readonly hosts?: Readonly<Record<string, HostRead>>;
       readonly finishRead?: FinishRead;
+      readonly changes?: MateChangesRead;
     }
   | {
       readonly _tag: "Tool";
@@ -105,6 +113,7 @@ export type CrewInput =
       readonly runId: RunId | null;
       readonly call: CrewToolCall;
       readonly finishRead?: FinishRead;
+      readonly changes?: MateChangesRead;
     }
   /**
    * A range of an observed conversation's record, `from` (at most the crew's cursor + 1) to
@@ -163,6 +172,8 @@ export type CrewEffectClass = "replay-safe";
  */
 export const CREW_EFFECT_KINDS = {
   "crew.deliver": "deliver",
+  "crew.tree.start": "git",
+  "crew.tree.handBack": "git",
   "crew.lane.create": "git",
   "crew.lane.reset": "git",
   "crew.lane.keep": "git",
@@ -252,6 +263,26 @@ export type CrewEffectPayload =
       readonly command: DeliverCommand;
       /** Who the command acts for: the delivery's principal (a `Send`'s own, the presser, the engine). */
       readonly principal: Principal;
+    }
+  /** A builder's tree brought to the Draft its run works in, before any task is sent there. */
+  | {
+      readonly kind: "crew.tree.start";
+      readonly handle: string;
+      readonly host: string;
+      /** A leased copy's own tree; otherwise the Mate's checkout, which the engine never switches. */
+      readonly pool: boolean;
+      readonly branch: string;
+      readonly head: string;
+      /** The last run's landings there, when it worked in the same Draft. */
+      readonly landed: ReadonlyArray<string>;
+    }
+  /** A finishing run's verified head handed to its Draft's branch. */
+  | {
+      readonly kind: "crew.tree.handBack";
+      readonly handle: string;
+      readonly host: string;
+      readonly branch: string;
+      readonly head: string;
     }
   | ({
       readonly kind: "crew.lane.create";
@@ -373,6 +404,8 @@ export interface LaneStatsValue {
  */
 export interface CrewEffectValues {
   readonly "crew.deliver": { readonly runId?: RunId };
+  readonly "crew.tree.start": PlaceDraftAnswer;
+  readonly "crew.tree.handBack": HandBackAnswer;
   readonly "crew.lane.create":
     | { readonly _tag: "ready" }
     | { readonly _tag: "failed"; readonly detail: string };

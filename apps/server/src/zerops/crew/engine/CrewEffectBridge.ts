@@ -782,6 +782,8 @@ export const makeCrewEngineEffectHandlers = Effect.gen(function* () {
     recover,
     sweep,
     handlerOf(HANDLER_KINDS.hostFreeze),
+    handlerOf(HANDLER_KINDS.treeStart),
+    handlerOf(HANDLER_KINDS.treeHandBack),
   ];
   return handlers;
 });

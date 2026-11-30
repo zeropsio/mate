@@ -27,9 +27,11 @@ import { createContext, type ReactNode, use, useMemo } from "react";
 
 import { useServerConfigs } from "~/state/entities";
 import { useMateOfEnvironment } from "~/zerops/accountEnvironments";
+import { usePanelDraws } from "../chat/conversationWatch";
 import { openCrewTab, openCrewView } from "~/zerops/crew/crewTab";
 import { useCrew, useMateCrew } from "~/zerops/crew/useCrew";
 import { useCrewPools } from "~/zerops/crew/useCrewPools";
+import { useMateOpenDrafts } from "~/zerops/useMateOpenDrafts";
 import { useZeropsAgentAuth } from "~/zerops/useZeropsFeeds";
 import { useZeropsMate } from "~/zerops/useZeropsMates";
 import { PROVIDER_ICON_BY_PROVIDER } from "../chat/providerIconUtils";
@@ -49,6 +51,7 @@ import {
   type CrewAskAvailability,
   type CrewAskRunsOn,
   type CrewAskStanding,
+  type CrewDraftLine,
   crewAskGoalLead,
   crewAskMissing,
   crewAskMissingWords,
@@ -59,6 +62,7 @@ import {
   crewAskSeats,
   crewAskStanding,
   crewAskState,
+  crewDraftLine,
   parseCrewAsk,
 } from "./crewAsk.logic";
 
@@ -135,6 +139,8 @@ function CrewAskCard({
   );
   const signIn = use(CrewAskSignInContext);
   const mate = whoLivesHere.kind === "mate" ? whoLivesHere.mate : undefined;
+  const opensCrew = usePanelDraws({ kind: "crew" });
+  const draft = crewDraftLine(ask.draft, useMateOpenDrafts(mate));
   const openCrew = () => openCrewTab(threadRef, { setUp: false });
   if (snapshot?.run?.ask === ask.key) {
     const working = new Set(
@@ -151,7 +157,7 @@ function CrewAskCard({
       return (
         <CrewRunLine
           faces={snapshot.crewmates.map((row) => ({ ...row, working: working.has(row.handle) }))}
-          onOpen={openCrew}
+          onOpen={opensCrew ? openCrew : undefined}
           state={line}
           title={ask.title}
         />
@@ -162,6 +168,7 @@ function CrewAskCard({
     <CrewAskCardView
       ask={ask}
       availability={availability}
+      draft={draft}
       mate={mate}
       onOpenCrew={openCrew}
       onSignIn={signIn}
@@ -173,6 +180,7 @@ function CrewAskCard({
             from: { conversationId: threadRef.threadId },
             goal: ask.goal,
             seats,
+            ...(ask.draft === undefined ? {} : { draft: ask.draft }),
           },
         })
       }
@@ -193,12 +201,15 @@ export function CrewAskCardView({
   providers,
   availability,
   places,
+  draft,
   standing,
   onSetUp,
   onOpenCrew,
   onSignIn,
 }: {
   readonly ask: CrewAsk;
+  /** The Draft its first run works in; `null` for work of its own. */
+  readonly draft: CrewDraftLine | null;
   readonly mate: { readonly name: string; readonly tint: MateTintId } | undefined;
   readonly providers: ReadonlyArray<ServerProvider>;
   /** Which of them may run, by their sign-in; `undefined` where nothing gates them. */
@@ -278,7 +289,7 @@ export function CrewAskCardView({
                   label: "Set up crew…",
                   // The setup opens on the Mate's own crew, never on HQ's word for it, and on
                   // its places read, so a builder's named place is never guessed.
-                  disabled: standing?.from !== "mate" || places === null,
+                  disabled: standing?.from !== "mate" || places === null || draft?.closed === true,
                   onPress: () => onSetUp(crewAskSeats(ask, providers, availability, places)),
                 }
               : null
@@ -349,6 +360,7 @@ export function CrewAskCardView({
       note={live && signIns.length === 0 ? "You can change anyone before it starts." : undefined}
       kind="crew"
       label="New crew"
+      line={live ? draft?.words : undefined}
       state={state.kind}
       title={ask.title}
       where={null}

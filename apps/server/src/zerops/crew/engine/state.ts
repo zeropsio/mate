@@ -32,6 +32,7 @@ import {
 import type { CrewDefinition } from "@t3tools/shared/crewHome";
 
 import type { TaskCounters } from "../crewMachines.ts";
+import type { CrewPieceHead } from "./command.ts";
 import type { DevServerShape } from "../crewShowOnDev.ts";
 import type { PromptVersions } from "../crewVersions.ts";
 import type { RotationReason } from "../rotationDecision.ts";
@@ -301,6 +302,29 @@ export interface RunRecord {
   readonly ask?: string;
   /** The conversation that card stands in: the run reports to it once when it ends. */
   readonly from?: { readonly conversationId: ConversationId };
+  /** The open Draft it works in, by HQ's keys, and the Draft's head it started from. */
+  readonly draft?: {
+    readonly repo: string;
+    readonly number: number;
+    readonly branch: string;
+    readonly head: string;
+  };
+  /** Its finish waits for these hosts' verified heads to be in the Draft's branch. */
+  readonly handBack?: {
+    readonly hosts: ReadonlyArray<string>;
+    readonly integrations: ReadonlyArray<CrewPieceHead>;
+  } | null;
+}
+
+/** A run whose builders' trees are being brought to its Draft: it starts once each is there. */
+export interface StartingRun {
+  readonly run: RunRecord;
+  /** The builder hosts not there yet. */
+  readonly hosts: ReadonlyArray<string>;
+  /** Who pressed Start: the run and the lead's first turn act as them. */
+  readonly as: Principal;
+  /** For a crew's first run: what its lead is told as the run starts. */
+  readonly goal: { readonly handle: string; readonly text: string } | null;
 }
 
 /** A wake the lead was given, by its key; the lead's next run serves it. */
@@ -437,6 +461,7 @@ export interface CrewState {
   readonly tasks: Readonly<Record<string, TaskRecord>>;
   readonly nextTaskNumber: number;
   readonly run: RunRecord | null;
+  readonly starting: StartingRun | null;
   readonly lead: LeadRecord;
   readonly claims: Readonly<Record<string, ClaimRecord>>;
   readonly hosts: Readonly<Record<string, HostRecord>>;
@@ -489,6 +514,7 @@ export const initialCrewState = (ownerId: ConversationId = CREW_OWNER_ID): CrewS
   tasks: {},
   nextTaskNumber: 1,
   run: null,
+  starting: null,
   lead: EMPTY_LEAD,
   claims: {},
   hosts: {},
@@ -625,6 +651,7 @@ export const leadReviews = (state: CrewState): boolean => {
 
 /** The crew effects git work runs as: each holds its crewmate's copy while it runs. */
 export const COPY_EFFECTS: ReadonlySet<string> = new Set([
+  "crew.tree.start",
   "crew.lane.create",
   "crew.lane.reset",
   "crew.lane.keep",

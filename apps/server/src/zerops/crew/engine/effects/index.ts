@@ -20,10 +20,14 @@ import { makeLaneReset } from "./laneReset.ts";
 import { makeMergeIn } from "./mergeIn.ts";
 import { makeRecover } from "./recover.ts";
 import { makeSweep } from "./sweep.ts";
+import { makeTreeHandBack } from "./treeHandBack.ts";
+import { makeTreeStart } from "./treeStart.ts";
 
 /** Every crew effect handler, for the engine's handler map. */
 export const makeCrewEffectHandlers = Effect.gen(function* () {
   const handlers: ReadonlyArray<EffectHandler> = [
+    yield* makeTreeStart,
+    yield* makeTreeHandBack,
     yield* makeLaneCreate,
     yield* makeLaneReset,
     yield* makeCheckpoint,
@@ -57,3 +61,5 @@ export * from "./mergeIn.ts";
 export * from "./recover.ts";
 export * from "./shared.ts";
 export * from "./sweep.ts";
+export * from "./treeHandBack.ts";
+export * from "./treeStart.ts";

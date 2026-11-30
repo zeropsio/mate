@@ -760,35 +760,6 @@ export function selectThreadRightPanelState(
   return byThreadKey[scopedThreadKey(ref)] ?? EMPTY_THREAD_STATE;
 }
 
-export function selectActiveRightPanel(
-  byThreadKey: Record<string, ThreadRightPanelState>,
-  ref: ScopedThreadRef | null | undefined,
-  // A surface kind, not a launchable one: a change is opened by following a
-  // link, never from the launcher, so it is outside `RightPanelKind`.
-): RightPanelSurface["kind"] | null {
-  const state = selectThreadRightPanelState(byThreadKey, ref);
-  if (!state.isOpen) return null;
-  return state.surfaces.find((surface) => surface.id === state.activeSurfaceId)?.kind ?? null;
-}
-
-export function selectActiveRightPanelSurface(
-  byThreadKey: Record<string, ThreadRightPanelState>,
-  ref: ScopedThreadRef | null | undefined,
-): RightPanelSurface | null {
-  const state = selectThreadRightPanelState(byThreadKey, ref);
-  if (!state.isOpen) return null;
-  return selectSelectedRightPanelSurface(byThreadKey, ref);
-}
-
-/** The selected surface even while the panel is hidden, so a layout control can restore it. */
-export function selectSelectedRightPanelSurface(
-  byThreadKey: Record<string, ThreadRightPanelState>,
-  ref: ScopedThreadRef | null | undefined,
-): RightPanelSurface | null {
-  const state = selectThreadRightPanelState(byThreadKey, ref);
-  return state.surfaces.find((surface) => surface.id === state.activeSurfaceId) ?? null;
-}
-
 onAccountLifetimeOpen(() => {
   void useRightPanelStore.persist.rehydrate();
 });

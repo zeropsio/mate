@@ -1,8 +1,11 @@
-import type { CrewRun } from "@t3tools/contracts";
+import { ThreadId, type CrewRun } from "@t3tools/contracts";
 import { CREW_REPORT_OPENER } from "@t3tools/shared/userAsk";
 import { expect, it } from "vite-plus/test";
 
-import { crewReportOf, crewRunAskState, crewRunTell } from "./crewRunAsk.logic";
+import { crewStartFromCard } from "../zerops/crew/CrewRunDialog.logic";
+import { crewSetupApply, crewStartState } from "../zerops/crew/CrewSetup.logic";
+import { crewDraftLine, parseCrewAsk } from "./crewAsk.logic";
+import { crewReportOf, crewRunAskState, crewRunTell, parseCrewRunAsk } from "./crewRunAsk.logic";
 
 const runOf = (state: CrewRun["state"], ask?: string) =>
   ({ state, ...(ask === undefined ? {} : { ask }) }) as CrewRun;
@@ -62,4 +65,68 @@ it("AK6: The crew's report on a run a card started reads as the crew's words alo
     crewReportOf(words),
     crewReportOf(`Look at the ${CREW_REPORT_OPENER} above.`),
   ]).toEqual([words, null, null]);
+});
+
+// witness: apps/web/src/components/zerops/crew/CrewSetup.logic.ts | start: { ask: key, from, options, ...(draft === undefined ? {} : { draft }) }, → start: { ask: key, from, options },
+it("AK12: A crew run and a crew setup card hand the Draft their fence names to the start, and a fence whose Draft does not read is no card; breaks: the crew builds on main while its card names a Draft", () => {
+  const run = { title: "Run the crew", goal: "Add a map." };
+  const setup = { ...run, crew: [{ name: "Theo", role: "builder", part: "Builds the map." }] };
+  const runOf = (draft: object) => parseCrewRunAsk(JSON.stringify({ ...run, ...draft }));
+  const setupOf = (draft: object) => parseCrewAsk(JSON.stringify({ ...setup, ...draft }));
+  const draft = { repo: "app", number: 3 };
+  expect([
+    runOf({ draft })?.draft,
+    setupOf({ draft })?.draft,
+    runOf({})?.draft,
+    runOf({ draft: 3 }),
+    setupOf({ draft: { number: "three" } }),
+  ]).toEqual([draft, draft, undefined, null, null]);
+
+  const options = {
+    budgetUsd: 5,
+    timeLimitHours: 1,
+    stopAtUsagePercent: null,
+    landing: "lead",
+    devGrant: false,
+    leadMayStart: true,
+  } as const;
+  const start = { _tag: "start", ...options } as const;
+  const card = { key: "card-a", from: { conversationId: ThreadId.make("chat") } };
+  expect([
+    crewStartFromCard(start, { ...card, draft }),
+    crewStartFromCard(start, card),
+    crewSetupApply({ ...card, draft }, start),
+    crewSetupApply(card, start),
+  ]).toEqual([
+    { ...start, ask: card.key, from: card.from, draft },
+    { ...start, ask: card.key, from: card.from },
+    { _tag: "apply", start: { ask: card.key, from: card.from, options, draft } },
+    { _tag: "apply", start: { ask: card.key, from: card.from, options } },
+  ]);
+});
+
+// witness: apps/web/src/components/ask/crewAsk.logic.ts | if (open !== null && found === undefined) { → if (found === undefined) {
+it("AK13: A card names the Draft its run works in by HQ's title now, and once HQ lists the Mate's open Drafts without it the card says so and its Start is off; breaks: a crew is started in a Draft already merged, or a card calls a Draft closed before HQ was read", () => {
+  const open = [{ repo: "app", number: 3, title: "First page" }];
+  const line = (draft: Parameters<typeof crewDraftLine>[0], drafts: typeof open | null) => {
+    const said = crewDraftLine(draft, drafts);
+    return said === null ? null : [said.closed, said.words.includes("First page")];
+  };
+  expect([
+    line(undefined, open),
+    line({ number: 3 }, open),
+    line({ number: 3, repo: "api" }, open),
+    line({ number: 3 }, []),
+    line({ number: 3 }, null),
+  ]).toEqual([null, [false, true], [true, false], [true, false], [false, false]]);
+  expect(
+    crewStartState({
+      goal: "Add a map.",
+      drafted: true,
+      unplaced: false,
+      blocked: false,
+      draft: crewDraftLine({ number: 3 }, [])?.words ?? null,
+      lock: null,
+    }).disabled,
+  ).toBe(true);
 });

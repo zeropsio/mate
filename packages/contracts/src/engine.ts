@@ -447,6 +447,8 @@ const CrewRunDraft = Schema.Struct({
   host: TrimmedNonEmptyString,
   branch: TrimmedNonEmptyString,
   head: TrimmedNonEmptyString,
+  /** The open Draft the run worked in, its work now in `branch`; absent for a tree of its own. */
+  number: Schema.optionalKey(PositiveInt),
 });
 export type CrewRunDraft = typeof CrewRunDraft.Type;
 

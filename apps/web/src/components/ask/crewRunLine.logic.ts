@@ -56,6 +56,7 @@ const BROKE: ReadonlySet<CrewAttention["kind"]> = new Set([
   "copy-missing",
   "conversation-copy",
   "deploy-unreadable",
+  "draft-refused",
   "dependency-gone",
 ]);
 

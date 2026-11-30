@@ -6,13 +6,18 @@
  *
  * Storage can hold anything at all: what doesn't read as a draft is none.
  */
-import { CrewRunFrom, type EnvironmentId } from "@t3tools/contracts";
+import { CrewRunDraftKey, CrewRunFrom, type EnvironmentId } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
 import { useCallback, useState } from "react";
 
 import { readCrewSetupDraft, writeCrewSetupDraft } from "../draftStorage";
 
-const CrewSetupSource = Schema.Struct({ key: Schema.String, from: CrewRunFrom });
+const CrewSetupSource = Schema.Struct({
+  key: Schema.String,
+  from: CrewRunFrom,
+  /** The open Draft the card's first run works in. */
+  draft: Schema.optionalKey(CrewRunDraftKey),
+});
 type CrewSetupSource = typeof CrewSetupSource.Type;
 
 /** The goal as written and the conversation that asked for it, when opened from a card. */

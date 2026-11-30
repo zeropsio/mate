@@ -6,16 +6,28 @@
 import {
   ConversationId,
   type CrewCommand,
+  type CrewRunDraft,
+  type CrewRunDraftKey,
   type CrewRunEnd,
   type CrewRunFrom,
   type CrewRunOptions,
   type CrewRunReason,
+  type Principal,
   type RunId,
 } from "@t3tools/contracts";
 import { crewRunReport } from "../crewCards.ts";
+import {
+  decideDraft,
+  draftTitle,
+  handBackRefusalWords,
+  placeRefusalWords,
+  startRefusalWords,
+  type HandBackAnswer,
+  type PlaceDraftAnswer,
+} from "../crewDraft.ts";
 import { runTransition } from "../crewMachines.ts";
 import { answerCard, questionCard, reviewCard, type SentCard } from "./cards.ts";
-import { type CrewEffectPayload, type CrewPieceHead } from "./command.ts";
+import { type CrewEffectPayload, type CrewPieceHead, type MateChangesRead } from "./command.ts";
 import {
   isFree,
   isWorking,
@@ -35,6 +47,7 @@ import {
   type MemberRecord,
   type PendingEffect,
   type RunRecord,
+  type StartingRun,
   type TaskRecord,
 } from "./state.ts";
 import { wrongState, type Builder, userOf, crewAs, dispatchPrincipal } from "./decide.step.ts";
@@ -285,16 +298,16 @@ export const followClock = (b: Builder): void => {
  * work aside: a session is not its copy), a working one at its turn's end. A session with no turn
  * yet opens under the cap at its first, so it stays as it is.
  */
-const rotateForBudget = (b: Builder): void => {
+const rotateForBudget = (b: Builder, as: Principal): void => {
   for (const member of membersInOrder(b.state)) {
     if (!sessionHadTurn(member.session)) continue;
     if (!isWorking(b.state, member.handle)) {
-      rotateSession(b, member, "budget", b.envelope.principal);
+      rotateSession(b, member, "budget", as);
     } else {
       b.emit({
         _tag: "CrewmateUpdated",
         handle: member.handle,
-        set: { rotateWhenFree: { reason: "budget", as: b.envelope.principal } },
+        set: { rotateWhenFree: { reason: "budget", as } },
       });
     }
   }
@@ -333,10 +346,13 @@ export const startRun = (
   source: {
     readonly ask: string | undefined;
     readonly from: CrewRunFrom | undefined;
+    readonly draft: CrewRunDraftKey | undefined;
     readonly whileSettingUp?: true;
+    readonly goal?: NonNullable<StartingRun["goal"]>;
   },
 ): void => {
   const { ask, from, whileSettingUp } = source;
+  if (b.state.starting !== null) throw wrongState("the crew is getting its Draft's code");
   const moved = runTransition(runFrom(b.state.run), {
     type: "start",
     admitted: true,
@@ -345,28 +361,213 @@ export const startRun = (
   });
   if (moved.kind === "held") throw wrongState("the crewmates' copies are still being made");
   if (moved.kind === "illegal") throw wrongState(`the run is ${runFrom(b.state.run)}`);
+  const decided = decideDraft("start", { draft: source.draft, changes: changesRead(b) });
+  if (decided.kind === "not-open" || decided.kind === "no-link-state") {
+    throw wrongState(startRefusalWords(decided));
+  }
+  clearDraftRows(b);
+  const run: RunRecord = {
+    id: runIdOf(b.envelope.commandId),
+    state: "running",
+    reason: null,
+    reasonDetail: null,
+    startedBy: userOf(b.envelope.principal),
+    startedAt: b.now,
+    options,
+    spentUsd: 0,
+    keptMs: 0,
+    since: null,
+    leadWakes: 0,
+    ...(ask === undefined ? {} : { ask }),
+    ...(from === undefined
+      ? {}
+      : { from: { conversationId: ConversationId.make(from.conversationId) } }),
+  };
+  const as = b.envelope.principal;
+  if (decided.kind === "no-draft") return beginRun(b, run, as);
+  const { title, ...draft } = decided.draft;
+  const starting: StartingRun = {
+    run: { ...run, draft },
+    hosts: [...builderHosts(b.state).keys()],
+    as,
+    goal: source.goal ?? null,
+  };
+  if (starting.hosts.length === 0) return beginRun(b, starting.run, as);
+  b.emit({ _tag: "RunStartUpdated", starting });
+  const landed = landingsInDraft(b.state, draft);
+  for (const [host, member] of builderHosts(b.state)) {
+    b.effect(
+      {
+        kind: "crew.tree.start",
+        handle: member.handle,
+        host,
+        pool: member.pool !== null,
+        branch: draft.branch,
+        head: draft.head,
+        landed: [...(landed.get(host) ?? [])],
+      },
+      member.handle,
+      { handle: member.handle, host },
+      { run: run.id, title },
+    );
+  }
+};
+
+/** The run a start's command makes. */
+export const runIdOf = (commandId: string): string => `run-${commandId}`;
+
+/** Each dev service or leased copy the crew's builders land on, and the first builder there. */
+const builderHosts = (state: CrewState): ReadonlyMap<string, MemberRecord> => {
+  const hosts = new Map<string, MemberRecord>();
+  for (const member of membersInOrder(state)) {
+    if (member.kind !== "writer" || member.host === null || hosts.has(member.host)) continue;
+    hosts.set(member.host, member);
+  }
+  return hosts;
+};
+
+/** What the last run landed on each host, when it worked in this very Draft. */
+const landingsInDraft = (
+  state: CrewState,
+  draft: NonNullable<RunRecord["draft"]>,
+): ReadonlyMap<string | null, ReadonlySet<string>> =>
+  state.run?.draft?.repo === draft.repo && state.run.draft.number === draft.number
+    ? pieceLandings(pieceTasks(state, state.run))
+    : new Map();
+
+const changesRead = (b: Builder): MateChangesRead => {
+  const input = b.envelope.input;
+  return input._tag === "Press" || input._tag === "Tool" ? (input.changes ?? null) : null;
+};
+
+/** The rows an earlier start or finish raised for its Draft: the new press answers for itself. */
+const clearDraftRows = (b: Builder): void => {
+  for (const { id } of b.state.attention) {
+    if (isDraftRow(id)) b.emit({ _tag: "AttentionCleared", id });
+  }
+};
+
+/** A row a Draft refused a start or a finish with. */
+export const isDraftRow = (id: string): boolean => /^draft-(?:start|finish):/u.test(id);
+
+/** The row a Draft refused a start or a finish on a host with. */
+export const draftRowId = (step: "start" | "finish", host: string): string =>
+  `draft-${step}:${host}`;
+
+const beginRun = (b: Builder, run: RunRecord, as: Principal): void => {
+  b.emit({ _tag: "RunStarted", run: { ...run, startedAt: b.now } });
+  rotateForBudget(b, as);
+  takeUpWaiting(b);
+};
+
+type DraftEffect = "crew.tree.start" | "crew.tree.handBack";
+
+/** The extras a Draft effect keeps beside its payload until it settles. */
+const draftAsked = <K extends DraftEffect>(pending: PendingEffect, _kind: K) =>
+  pending.payload as Extract<CrewEffectPayload, { readonly kind: K }> & {
+    readonly run: string;
+    readonly title: string;
+  };
+
+const raiseDraftRow = (
+  b: Builder,
+  step: "start" | "finish",
+  asked: { readonly handle: string; readonly host: string },
+  text: string,
+): void =>
   b.emit({
-    _tag: "RunStarted",
-    run: {
-      id: `run-${b.envelope.commandId}`,
-      state: "running",
-      reason: null,
-      reasonDetail: null,
-      startedBy: userOf(b.envelope.principal),
-      startedAt: b.now,
-      options,
-      spentUsd: 0,
-      keptMs: 0,
-      since: null,
-      leadWakes: 0,
-      ...(ask === undefined ? {} : { ask }),
-      ...(from === undefined
-        ? {}
-        : { from: { conversationId: ConversationId.make(from.conversationId) } }),
+    _tag: "AttentionRaised",
+    row: {
+      id: draftRowId(step, asked.host),
+      handle: asked.handle,
+      taskId: null,
+      text,
+      at: b.now,
     },
   });
-  rotateForBudget(b);
-  takeUpWaiting(b);
+
+/**
+ * A builder's tree answered: the run starts once every tree holds its Draft's code, and one that
+ * refused leaves it not started. Returns the first run's goal its lead is told now.
+ */
+export const treeStarted = (
+  b: Builder,
+  pending: PendingEffect,
+  answer: PlaceDraftAnswer,
+): StartingRun | undefined => {
+  const asked = draftAsked(pending, "crew.tree.start");
+  const starting = b.state.starting;
+  if (starting === null || starting.run.id !== asked.run) return undefined;
+  const words = placeRefusalWords(answer, {
+    title: asked.title,
+    host: asked.host,
+    crewmate: b.state.members[asked.handle]?.displayName ?? `@${asked.handle}`,
+    taskOf: (commit) => tasksInOrder(b.state).find((task) => task.landedCommit === commit)?.title,
+  });
+  if (words !== undefined) {
+    b.emit({ _tag: "RunStartUpdated", starting: null });
+    raiseDraftRow(b, "start", asked, words);
+    return undefined;
+  }
+  const integration = b.state.hosts[asked.host]?.integration;
+  if (asked.pool && integration != null && integration.head !== asked.head) {
+    b.emit({
+      _tag: "HostUpdated",
+      host: asked.host,
+      set: { integration: { ...integration, head: asked.head } },
+    });
+  }
+  const hosts = starting.hosts.filter((host) => host !== asked.host);
+  if (hosts.length > 0) {
+    b.emit({ _tag: "RunStartUpdated", starting: { ...starting, hosts } });
+    return undefined;
+  }
+  beginRun(b, starting.run, starting.as);
+  return starting;
+};
+
+/** A finishing run's head answered: the run finishes once every head is in its Draft's branch. */
+export const treeHandedBack = (
+  b: Builder,
+  pending: PendingEffect,
+  answer: HandBackAnswer,
+): void => {
+  const asked = draftAsked(pending, "crew.tree.handBack");
+  const run = b.state.run;
+  if (run?.handBack == null || run.id !== asked.run) return;
+  const words = handBackRefusalWords(answer, asked.title);
+  if (words !== undefined) {
+    b.emit({ _tag: "RunUpdated", set: { handBack: null } });
+    raiseDraftRow(b, "finish", asked, words);
+    return;
+  }
+  const { integrations } = run.handBack;
+  const hosts = run.handBack.hosts.filter((host) => host !== asked.host);
+  b.emit({
+    _tag: "RunUpdated",
+    set: { handBack: hosts.length === 0 ? null : { hosts, integrations } },
+  });
+  if (hosts.length > 0) return;
+  const tasks = pieceTasks(b.state, run);
+  const end = decidePieceEnd(tasks, integrations);
+  // Work that landed, or a pause, while the head was on its way: the run goes on to its next finish.
+  if (end.kind !== "draft" || runTransition(runFrom(run), { type: "finish" }).kind !== "moved") {
+    return;
+  }
+  endRun(b, run, tasks, inDraft(b.state, run, end));
+};
+
+/** A Draft effect that failed for good: its step refused, with what stopped it. */
+export const draftEffectFailed = (b: Builder, pending: PendingEffect, reason: string): boolean => {
+  if (pending.kind === "crew.tree.start") {
+    treeStarted(b, pending, { kind: "fetch-refused", detail: reason });
+    return true;
+  }
+  if (pending.kind === "crew.tree.handBack") {
+    treeHandedBack(b, pending, { kind: "push-refused", detail: reason });
+    return true;
+  }
+  return false;
 };
 
 export const requireRun = (b: Builder, runId: string): RunRecord => {
@@ -393,7 +594,7 @@ export const resumeRun = (b: Builder, input: Extract<CrewCommand, { _tag: "resum
     _tag: "RunUpdated",
     set: { state: "running", reason: null, reasonDetail: null, options },
   });
-  rotateForBudget(b);
+  rotateForBudget(b, b.envelope.principal);
   takeUpWaiting(b);
 };
 
@@ -403,8 +604,14 @@ export const stopRun = (b: Builder, runId: string): void => {
   if (moved.kind !== "moved") throw wrongState(`the run is ${runFrom(run)}`);
   b.emit({
     _tag: "RunUpdated",
-    set: { state: "stopped", keptMs: runElapsedMs(run, b.now), since: null },
+    set: {
+      state: "stopped",
+      keptMs: runElapsedMs(run, b.now),
+      since: null,
+      ...(run.handBack == null ? {} : { handBack: null }),
+    },
   });
+  clearDraftRows(b);
   b.cancel("run-time", run.id, "the run stopped");
   interruptCrew(b);
   const tasks = pieceTasks(b.state, run);
@@ -518,12 +725,50 @@ export const decidePieceEnd = (
   return { kind: "draft", drafts: [first.draft, ...rest.map(({ draft }) => draft)], holding };
 };
 
-export const finishRun = (b: Builder, run: RunRecord): void => {
+/** A run in a Draft reports that Draft for the heads it handed there. */
+const inDraft = (
+  state: CrewState,
+  run: RunRecord,
+  end: Extract<CrewRunEnd, { readonly kind: "draft" }>,
+): CrewRunEnd => {
+  const { draft } = run;
+  if (draft === undefined) return end;
+  const [first, ...rest] = end.drafts;
+  const named = (reported: CrewRunDraft): CrewRunDraft =>
+    isPoolHost(state, reported.host)
+      ? { ...reported, branch: draft.branch, number: draft.number }
+      : reported;
+  return { ...end, drafts: [named(first), ...rest.map(named)] };
+};
+
+const isPoolHost = (state: CrewState, host: string): boolean =>
+  (builderHosts(state).get(host)?.pool ?? null) !== null;
+
+const endRun = (
+  b: Builder,
+  run: RunRecord,
+  tasks: ReadonlyArray<PieceTask>,
+  end: CrewRunEnd,
+): void => {
+  b.emit({
+    _tag: "RunUpdated",
+    set: { state: "finished", keptMs: runElapsedMs(run, b.now), since: null },
+  });
+  b.cancel("run-time", run.id, "the run finished");
+  reportRun(b, run, tasks, end, "finished");
+};
+
+/**
+ * Finishes the run, or, for a run in a Draft, first hands each builder's verified head to the
+ * Draft's branch: it then finishes once they are there.
+ */
+export const finishRun = (b: Builder, run: RunRecord): "finished" | "handing-back" => {
   const finishing = runTransition(runFrom(run), { type: "finish" });
   if (finishing.kind !== "moved") throw wrongState(`the run is ${runFrom(run)}`);
   const input = b.envelope.input;
   const read = input._tag === "Press" || input._tag === "Tool" ? input.finishRead : undefined;
   if (read !== undefined && read.runId !== run.id) throw wrongState("that run is over");
+  if (run.handBack != null) return "handing-back";
   const tasks = pieceTasks(b.state, run);
   const end = decidePieceEnd(tasks, read?.integrations ?? []);
   if (end.kind === "not-finished") {
@@ -533,12 +778,39 @@ export const finishRun = (b: Builder, run: RunRecord): void => {
         : "The crew could not verify the branch heads for all its landed work.",
     );
   }
+  clearDraftRows(b);
+  const { draft } = run;
+  const integrations = read?.integrations ?? [];
+  const toHand =
+    draft === undefined
+      ? []
+      : integrations.filter((verified) => isPoolHost(b.state, verified.draft.host));
+  if (draft === undefined || end.kind !== "draft" || toHand.length === 0) {
+    endRun(b, run, tasks, end);
+    return "finished";
+  }
   b.emit({
     _tag: "RunUpdated",
-    set: { state: "finished", keptMs: runElapsedMs(run, b.now), since: null },
+    set: { handBack: { hosts: toHand.map((verified) => verified.draft.host), integrations } },
   });
-  b.cancel("run-time", run.id, "the run finished");
-  reportRun(b, run, tasks, end, "finished");
+  const title = draftTitle(draft, changesRead(b));
+  const builders = builderHosts(b.state);
+  for (const { draft: verified } of toHand) {
+    const { handle } = builders.get(verified.host)!;
+    b.effect(
+      {
+        kind: "crew.tree.handBack",
+        handle,
+        host: verified.host,
+        branch: draft.branch,
+        head: verified.head,
+      },
+      handle,
+      { handle, host: verified.host },
+      { run: run.id, title },
+    );
+  }
+  return "handing-back";
 };
 
 /** A pending effect that is a run's report: the one turn the crew sends to no crewmate. */

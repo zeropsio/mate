@@ -53,6 +53,7 @@ import {
 } from "../state/entities";
 import { useRightPanelStore } from "../rightPanelStore";
 import { zeropsMateAt } from "../zerops/mateIdentities";
+import { useMateWatching } from "../zerops/useMateReadOnly";
 import { zeropsMatesAtom } from "../zerops/useZeropsMates";
 import { useThreadSearch } from "../state/queries";
 import {
@@ -115,6 +116,7 @@ import { askNewProject } from "../zerops/newProjectAsk";
 import { useHqMatesRead } from "../zerops/useHqMatesRead";
 import { useZeropsSessionOptional } from "../zerops/ZeropsSessionProvider";
 import { candidateListingAtom } from "../zerops/useZeropsCandidates";
+import { panelDraws } from "./zerops/watcherPanel.logic";
 import { slashKeyOpensJumpBox } from "./zerops/jumpSlash";
 import { primaryServerKeybindingsAtom, primaryServerProvidersAtom } from "../state/server";
 import { deriveProviderInstanceEntries, type ProviderInstanceEntry } from "../providerInstances";
@@ -208,6 +210,10 @@ export function CommandPalette({ children }: { children: ReactNode }) {
     select: (params) => resolveThreadRouteTarget(params),
   });
   const routeThreadRef = routeTarget?.kind === "server" ? routeTarget.threadRef : null;
+  const filesDrawn = panelDraws(
+    { kind: "file" },
+    useMateWatching(routeThreadRef?.environmentId ?? null),
+  );
   const terminalOpen = useTerminalUiStateStore((state) =>
     routeThreadRef
       ? selectThreadTerminalUiState(state.terminalUiStateByThreadKey, routeThreadRef).terminalOpen
@@ -274,11 +280,21 @@ export function CommandPalette({ children }: { children: ReactNode }) {
       }
       event.preventDefault();
       event.stopPropagation();
+      if (mode !== "command" && !filesDrawn) return;
       toggleMode(mode);
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [appearanceMode, keybindings, navigate, setAppearanceMode, setOpen, terminalOpen, toggleMode]);
+  }, [
+    appearanceMode,
+    filesDrawn,
+    keybindings,
+    navigate,
+    setAppearanceMode,
+    setOpen,
+    terminalOpen,
+    toggleMode,
+  ]);
 
   useEffect(
     () =>
@@ -624,6 +640,7 @@ export function OpenCommandPaletteDialog(props: {
   const activeThreadId = activeThread?.id;
   const currentProjectEnvironmentId =
     activeThread?.environmentId ?? activeDraftThread?.environmentId ?? null;
+  const watching = useMateWatching(currentProjectEnvironmentId);
   const currentProjectId = activeThread?.projectId ?? activeDraftThread?.projectId ?? null;
   const openProjectFromSearch = useMemo(
     () => async (project: (typeof projects)[number]) => {
@@ -966,31 +983,33 @@ export function OpenCommandPaletteDialog(props: {
     });
   }
 
-  actionItems.push({
-    kind: "action",
-    value: "action:open-file-picker",
-    searchTerms: ["go to file", "open file", "file picker", "find file", "quick open"],
-    title: "Go to file",
-    icon: <FileSearchIcon className={ITEM_ICON_CLASS} />,
-    keepOpen: true,
-    shortcutCommand: "filePicker.toggle",
-    run: async () => {
-      openOverlayMode("files");
-    },
-  });
+  if (panelDraws({ kind: "file" }, watching)) {
+    actionItems.push({
+      kind: "action",
+      value: "action:open-file-picker",
+      searchTerms: ["go to file", "open file", "file picker", "find file", "quick open"],
+      title: "Go to file",
+      icon: <FileSearchIcon className={ITEM_ICON_CLASS} />,
+      keepOpen: true,
+      shortcutCommand: "filePicker.toggle",
+      run: async () => {
+        openOverlayMode("files");
+      },
+    });
 
-  actionItems.push({
-    kind: "action",
-    value: "action:search-project-contents",
-    searchTerms: ["search project", "find in files", "grep", "content search", "text search"],
-    title: "Search project contents",
-    icon: <TextSearchIcon className={ITEM_ICON_CLASS} />,
-    keepOpen: true,
-    shortcutCommand: "projectSearch.toggle",
-    run: async () => {
-      openOverlayMode("content");
-    },
-  });
+    actionItems.push({
+      kind: "action",
+      value: "action:search-project-contents",
+      searchTerms: ["search project", "find in files", "grep", "content search", "text search"],
+      title: "Search project contents",
+      icon: <TextSearchIcon className={ITEM_ICON_CLASS} />,
+      keepOpen: true,
+      shortcutCommand: "projectSearch.toggle",
+      run: async () => {
+        openOverlayMode("content");
+      },
+    });
+  }
 
   if (roleOffered.newProject) {
     actionItems.push({
@@ -1051,7 +1070,12 @@ export function OpenCommandPaletteDialog(props: {
 
   // A Mate's own persona, from any of its chats; the Chief takes none.
   const personaMate = activeThread ? zeropsMateAt(zeropsMates, activeThread.environmentId) : null;
-  if (activeThread && personaMate?.kind === "mate" && personaMate.mate.chief !== true) {
+  if (
+    activeThread &&
+    personaMate?.kind === "mate" &&
+    personaMate.mate.chief !== true &&
+    panelDraws({ kind: "persona" }, watching)
+  ) {
     const threadRef = scopeThreadRef(activeThread.environmentId, activeThread.id);
     const mateName = personaMate.mate.name;
     // An update is said only once the Mate's server answered without persona support.

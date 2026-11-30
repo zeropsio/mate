@@ -98,6 +98,8 @@ import {
   type GitRepoAt,
 } from "../gitBrowser/GitBrowserLink";
 import { RunVersionDialog, versionRunLabel } from "../RunVersionDialog";
+import { draftOpening } from "~/zerops/draftOpening";
+import { panelDraws } from "../watcherPanel.logic";
 import { DRAFT_MODE_HASH } from "../projectMerging/projectMerging.logic";
 import { useChangeReviewRead, useMatePreviews, useReviewFiles } from "./reviewReads";
 import { ReviewDescription } from "./ReviewDescription";
@@ -309,6 +311,11 @@ function AdmittedChangeReview({
     change.branch,
   );
   const openDraft = useOpenDraft();
+  const opening = draftOpening(
+    (surface) => panelDraws(surface, watching),
+    target,
+    targets.draftSite,
+  );
   const preview = reviewPreviewOf(link, previews);
   const previewLinks = targets.app.filter((part) =>
     preview.some((item) => item.service === part.service && item.version === look.version?.number),
@@ -507,10 +514,13 @@ function AdmittedChangeReview({
         });
       }}
       onOpenDraft={
-        targets.draft.kind === "openable" && targets.draft.state === "running" && look.draft
+        targets.draft.kind === "openable" &&
+        targets.draft.state === "running" &&
+        look.draft &&
+        opening !== undefined
           ? () => {
               props.onClose();
-              openDraft(change.mateProjectId, target);
+              openDraft(change.mateProjectId, opening);
             }
           : undefined
       }

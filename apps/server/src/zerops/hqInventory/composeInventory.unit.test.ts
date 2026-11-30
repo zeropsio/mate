@@ -1,6 +1,9 @@
-import { ConversationId } from "@t3tools/contracts";
+import { ConversationId, type CrewSnapshot } from "@t3tools/contracts";
 import { expect, it } from "@effect/vitest";
+import * as Effect from "effect/Effect";
 
+import type { MateEngineService } from "../../engine/MateEngine.ts";
+import { inventoryWritersOf } from "../engineOverview.ts";
 import type { ZcpInventory } from "../ZeropsCli.ts";
 import {
   composeInventory,
@@ -160,3 +163,44 @@ it("HI7: A helper with no separate branch writes its chat's worktree after the t
     }).lines,
   ).toEqual([{ ...worktree, holder: { conversationId }, writes: "navigation" }]);
 });
+
+// witness: apps/server/src/zerops/engineOverview.ts | ...(pieceBranch === undefined ? {} : { pieceBranch }), → ...(pieceBranch === undefined ? {} : {}),
+it.effect(
+  "HI8: A crewmate's running copy writes the Draft its run works in; breaks: a Draft offers Accept while the crew builds on it",
+  () =>
+    Effect.gen(function* () {
+      const writes = (state: string, draft?: object) => {
+        const conversations = {
+          complete: true,
+          views: [{ conversationId, activeRun: {}, hasLiveHelpers: false, lease: null }],
+        };
+        const engine = {
+          conversations: Effect.succeed(conversations),
+          leases: Effect.succeed({ complete: true, leases: [] }),
+        } as unknown as Pick<MateEngineService, "conversations" | "leases">;
+        const snapshot = {
+          run: { state, ...(draft === undefined ? {} : { draft }) },
+          crewmates: [
+            {
+              handle: "builder",
+              displayName: "Builder",
+              host: crew.host,
+              lane: { branch: crew.branch },
+              conversationId,
+              currentThreadId: null,
+              openTaskId: "task-12",
+            },
+          ],
+        } as unknown as CrewSnapshot;
+        return Effect.map(inventoryWritersOf(engine, Effect.succeed(snapshot)), (writers) =>
+          composeInventory(observed(crew), writers!).lines.map((line) => line.writes),
+        );
+      };
+      const draft = { repo: "app", number: 3, branch: "first-page" };
+      expect([
+        yield* writes("running", draft),
+        yield* writes("stopped", draft),
+        yield* writes("running"),
+      ]).toEqual([["first-page"], [undefined], [undefined]]);
+    }),
+);

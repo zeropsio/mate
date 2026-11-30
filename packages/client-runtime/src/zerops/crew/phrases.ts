@@ -512,6 +512,8 @@ export function crewNeedSentence(
         (row.operation?.status === "failed" ? "Stopped · " : "Interrupted · ") +
         (row.text ?? "Its work stays in its copy.")
       );
+    case "draft-refused":
+      return row.text ?? "";
     case "copy-missing":
       return "Its crew copy is missing";
     case "conversation-copy":
@@ -588,6 +590,7 @@ export const CREW_ROW_VERBS = {
   tryIt: "Try it",
   letIt: "Let it",
   notNow: "Not now",
+  leaveRow: "Not now",
   tryAgain: "Try again",
   carryOn: "Continue",
   dropIt: "Drop it",
@@ -633,6 +636,8 @@ export function crewRowVerbLine(
       return `It shows its work at ${mate} dev address.`;
     case "notNow":
       return `${mate} dev address keeps showing ${mate} code.`;
+    case "leaveRow":
+      return "Takes this row away. Nothing else changes.";
     case "tryAgain":
       return "It starts again.";
     case "carryOn":

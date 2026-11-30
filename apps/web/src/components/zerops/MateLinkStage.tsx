@@ -19,6 +19,7 @@ import type { ReactNode } from "react";
 import { useMateDetailRead, useTryMateAgain } from "~/zerops/accountEnvironments";
 import { MateDetailFailure } from "./MateDetailFailure";
 
+import { useMateWatching } from "~/zerops/useMateReadOnly";
 import { useMateVoice } from "~/zerops/mateVoiceContext";
 import { useZeropsMate } from "~/zerops/useZeropsMates";
 import { useThreadDetail } from "~/state/entities";
@@ -133,6 +134,7 @@ function MateLinkStageOf({
   const panel = useConversationPanelStandIn(
     threadKey,
     at.kind === "mate" && at.mate.chief === true,
+    useMateWatching(environmentId),
   );
   if (at.kind === "nobody" && failure === null) return <MateLinkWords voice={voice} />;
   // Before the directory names who lives here, the stage is the named one's with the face, the

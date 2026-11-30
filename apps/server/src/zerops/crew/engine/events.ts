@@ -35,6 +35,7 @@ import type {
   MemberRecord,
   PendingEffect,
   RunRecord,
+  StartingRun,
   TaskRecord,
 } from "./state.ts";
 
@@ -82,6 +83,8 @@ export type CrewDomainEventDraft =
       readonly set: TaskPatch;
     }
   | { readonly _tag: "TaskUpdated"; readonly taskId: string; readonly set: TaskPatch }
+  /** A run in a Draft waits for its builders' trees; `null`: it did not start. */
+  | { readonly _tag: "RunStartUpdated"; readonly starting: StartingRun | null }
   | { readonly _tag: "RunStarted"; readonly run: RunRecord }
   | { readonly _tag: "RunUpdated"; readonly set: Partial<Omit<RunRecord, "id">> }
   | { readonly _tag: "LeadUpdated"; readonly set: Partial<LeadRecord> }
@@ -154,6 +157,7 @@ const CREW_EVENT_TAGS: ReadonlySet<string> = new Set<CrewEventTag>([
   "TaskCreated",
   "TaskStepped",
   "TaskUpdated",
+  "RunStartUpdated",
   "RunStarted",
   "RunUpdated",
   "LeadUpdated",

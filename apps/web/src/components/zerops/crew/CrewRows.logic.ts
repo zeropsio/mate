@@ -262,6 +262,16 @@ export function crewNeedActions(
             },
           ];
     }
+    case "draft-refused":
+      return handle === null
+        ? []
+        : [
+            {
+              kind: "command",
+              ...labelled("leaveRow", mateName),
+              command: { _tag: "operationDiscard", handle, operationId: row.id },
+            },
+          ];
     case "deploy-unreadable":
       return row.host === null
         ? []

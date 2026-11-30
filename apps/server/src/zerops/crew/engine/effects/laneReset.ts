@@ -1,15 +1,15 @@
 /**
  * `crew.lane.reset` (replay-safe): a crewmate's copy made ready for a task.
  *
- * - `dispatch`, before a task's first turn: a copy whose tip is its last landing is reset to your
- *   tree's head, its dispatch commit recorded and its policed refs snapshotted
+ * - `dispatch`, before a task's first turn: a copy with no work of its own is reset to your tree's
+ *   head, its dispatch commit recorded and its policed refs snapshotted
  *   (`prepareDispatch` and `snapshotRefs`, unchanged).
  * - `discard`, the person's ordinary task discard: the attempt's work kept as a WIP commit under
  *   its attempt ref, the copy reset to where the attempt began (`keepAndReset`, unchanged).
  *
  * A reset writes no commit, so it carries no trailer; its evidence is where it leaves the copy. Run
  * again after a crash, the handler first adopts what its earlier attempt finished: a dispatch's
- * reset is a clean copy at a head of your tree past its last landing; a discard's is its attempt
+ * reset is a clean copy at a head of your tree, off a tip with no work of its own; a discard's is its attempt
  * ref and the copy at the attempt's start, or its WIP commit (`wip(<task>): keep attempt <n>`)
  * right on the recorded tip. Anything else is not the engine's, and the copy parks as before.
  *
@@ -64,14 +64,9 @@ export const makeLaneReset = Effect.gen(function* () {
       const key = laneKey(handle);
       const lane = yield* store.requireLane(key.crew, key.handle);
       if (lane.frozenSince !== null || lane.recordedTip === null) return Option.none();
-      if (lane.recordedTip !== lane.lastLanding) return Option.none();
-      const evidence = yield* readLane(shell, lane.host, handle, [], lane.recordedTip);
+      const evidence = yield* readLane(shell, lane.host, handle);
       const ownReset =
-        evidence.present &&
-        evidence.tip !== lane.recordedTip &&
-        evidence.inHead &&
-        evidence.descends &&
-        !evidence.dirty;
+        evidence.present && evidence.tip !== lane.recordedTip && evidence.inHead && !evidence.dirty;
       if (!ownReset) return Option.none();
       const adopted = yield* workspace.adopt(key, {
         operation: row.effectId,
