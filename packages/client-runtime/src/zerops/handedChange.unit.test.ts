@@ -1,3 +1,4 @@
+import { MATE_OPEN_CHANGES_MAX } from "@t3tools/shared/hqChanges";
 import { expect, it } from "vite-plus/test";
 import {
   changeRefusalNotice,
@@ -276,5 +277,49 @@ it("ZV360: A failed change handover explains its failure class and offers a fix 
     const notice = changeRefusalNotice(refusal!, "Nova");
     expect(notice).toEqual({ title: "Draft needs attention", cause, press: "Ask Nova to fix it" });
     expect(JSON.stringify(notice)).not.toContain(diagnostic.error);
+  }
+});
+
+// witness: packages/client-runtime/src/zerops/model/handedChange.ts | if (apiCode === OPEN_LIMIT_REASON) { → if (failureClass === OPEN_LIMIT_REASON) {
+it("ZV376: A draft refused by HQ's open limit says the Mate's open drafts fill the limit and what frees it, and offers no fix; breaks: the person is told to have the Mate fix a draft nothing is wrong with.", () => {
+  // As zcp v9.308.0 answers the open in its HC-OPENLIMIT case.
+  const refused = {
+    code: "PREREQUISITE_MISSING",
+    error:
+      'Nothing was opened for "work-6": this Mate already holds, in "appdev", as many open drafts and changes as HQ allows there: draft #1 on "work-1" ("Work 1"), draft #2 on "work-2" ("Work 2"), draft #3 on "work-3" ("Work 3"), draft #4 on "work-4" ("Work 4"), draft #5 on "work-5" ("Work 5").',
+    suggestion:
+      'An open change must merge or an open draft must be discarded before another can be opened. You can close an abandoned draft of this Mate with zerops_workflow action="close-change" branch="<its branch>". Keep unrelated drafts separate. The branch you pushed is kept.',
+    apiCode: "too_many_open",
+    class: "refused",
+    recovery: { tool: "zerops_workflow", action: "status" },
+  };
+  const { apiCode: _apiCode, ...olderZcp } = refused;
+  const { class: _class, ...noClass } = refused;
+  const limit = {
+    title: "Open limit reached",
+    cause: `Nova has ${String(MATE_OPEN_CHANGES_MAX)} open drafts and changes in this repository. Accept, merge or drop one before new work starts.`,
+    press: null,
+  };
+  const attention = {
+    title: "Draft needs attention",
+    cause: "Nova couldn't get the draft ready for review.",
+    press: "Ask Nova to fix it",
+  };
+  const answers = [
+    [refused, limit],
+    [olderZcp, attention],
+    [{ ...refused, apiCode: "branch_taken" }, attention],
+    [noClass, limit],
+  ] as const;
+  for (const [document, expected] of answers) {
+    const refusal = refusedChangeOfCall({
+      toolName: "zerops_workflow",
+      input: { action: "open-change", branch: "work-6" },
+      status: "failed",
+      resultText: JSON.stringify(document),
+    });
+    const notice = changeRefusalNotice(refusal!, "Nova");
+    expect(notice).toEqual(expected);
+    expect(Object.values(notice).join(" ")).not.toContain("Nothing was opened");
   }
 });

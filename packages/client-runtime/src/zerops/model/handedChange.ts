@@ -2,7 +2,7 @@
  * The change a call handed the person: the Draft zcp's handover names, which a turn's finishing
  * message can link to.
  */
-import { changeOfZcpAnswer } from "@t3tools/shared/hqChanges";
+import { changeOfZcpAnswer, MATE_OPEN_CHANGES_MAX } from "@t3tools/shared/hqChanges";
 
 import { readRecord, readString, readStringArray } from "../cards/decode.ts";
 import type {
@@ -82,11 +82,31 @@ export function refusedChangeOfCall(
   };
 }
 
-/** A failure class has one phrase for all of its HQ reason codes. */
+/** HQ's reason for refusing an open past its limit, in its own word. */
+const OPEN_LIMIT_REASON = "too_many_open";
+
+/** What a change refusal's notice says; no press where nothing the Mate does lifts the refusal. */
+interface ChangeRefusalNotice {
+  readonly title: string;
+  readonly cause: string;
+  readonly press: string | null;
+}
+
+/**
+ * HQ's open limit has its own notice, whatever the failure class: the person lifts it, so it offers
+ * no fix. Any other HQ reason reads as its failure class, which has one phrase.
+ */
 export function changeRefusalNotice(
-  { class: failureClass }: Pick<ChangeRefusal, "class" | "apiCode">,
+  { class: failureClass, apiCode }: Pick<ChangeRefusal, "class" | "apiCode">,
   mateName = "This Mate",
-) {
+): ChangeRefusalNotice {
+  if (apiCode === OPEN_LIMIT_REASON) {
+    return {
+      title: "Open limit reached",
+      cause: `${mateName} has ${String(MATE_OPEN_CHANGES_MAX)} open drafts and changes in this repository. Accept, merge or drop one before new work starts.`,
+      press: null,
+    };
+  }
   const cause =
     failureClass === "refused"
       ? `${mateName} couldn't get the draft ready for review.`

@@ -166,6 +166,22 @@ const refusals = [
     error: `No working copy was found for branch "${branch}".`,
   }),
 ];
+const overLimit = openCall(
+  "refused-limit",
+  "2026-11-20T09:13:29.000Z",
+  { branch: "work-6" },
+  "failed",
+  {
+    code: "PREREQUISITE_MISSING",
+    error:
+      'Nothing was opened for "work-6": this Mate already holds, in "appdev", as many open drafts and changes as HQ allows there: draft #1 on "work-1" ("Work 1"), draft #2 on "work-2" ("Work 2"), draft #3 on "work-3" ("Work 3"), draft #4 on "work-4" ("Work 4"), draft #5 on "work-5" ("Work 5").',
+    suggestion:
+      'An open change must merge or an open draft must be discarded before another can be opened. You can close an abandoned draft of this Mate with zerops_workflow action="close-change" branch="<its branch>". Keep unrelated drafts separate. The branch you pushed is kept.',
+    apiCode: "too_many_open",
+    class: "refused",
+    recovery: { tool: "zerops_workflow", action: "status" },
+  },
+);
 const opened = openCall("opened-draft", change.updatedAt, { service: "apppool-8" }, "completed", {
   service: "apppool-8",
   branch,
@@ -193,13 +209,10 @@ const answer: ChatMessage = {
 };
 
 function draftConversation(
+  calls: ReadonlyArray<OrchestrationThreadActivity>,
   recovered: boolean,
 ): EvidenceFixture<ComponentProps<typeof ConversationTranscript>> {
-  const { threadKey, entries } = fixtureTimeline(
-    thread,
-    recovered ? [ask, answer] : [ask],
-    recovered ? [...refusals, opened] : refusals,
-  );
+  const { threadKey, entries } = fixtureTimeline(thread, recovered ? [ask, answer] : [ask], calls);
   return {
     kind: "evidence",
     props: {
@@ -214,7 +227,7 @@ function draftConversation(
             turnId,
             state: "completed",
             startedAt: ask.createdAt,
-            completedAt: recovered ? answer.createdAt : refusals.at(-1)!.createdAt,
+            completedAt: recovered ? answer.createdAt : calls.at(-1)!.createdAt,
           },
           asker: undefined,
           watching: false,
@@ -314,5 +327,6 @@ function draftConversation(
   };
 }
 
-export const refusedChangeConversation = draftConversation(true);
-export const unresolvedChangeConversation = draftConversation(false);
+export const refusedChangeConversation = draftConversation([...refusals, opened], true);
+export const unresolvedChangeConversation = draftConversation(refusals, false);
+export const limitedChangeConversation = draftConversation([overLimit], false);
