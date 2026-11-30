@@ -85,8 +85,8 @@ export function mateSignInStanding(input: {
     login.present &&
     login.signer === undefined &&
     !login.token &&
-    !login.signingIn &&
-    isZeropsAgentId(login.key)
+    isZeropsAgentId(login.key) &&
+    !login.signingIn
       ? [login.key]
       : [],
   );
