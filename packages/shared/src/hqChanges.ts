@@ -423,7 +423,6 @@ const HqChangePress = Schema.Literals([
   "take-back",
   "ask-mate",
   "drop",
-  "hand-author",
 ]);
 export type HqChangePress = typeof HqChangePress.Type;
 const isChangePress = Schema.is(HqChangePress);
@@ -1135,7 +1134,6 @@ export type MergeRecipientPin = ChangeVersionPin & { readonly userId: string };
 export type CloseChangePin =
   | ChangeVersionPin
   | { readonly expectedHead: string | null; readonly expectedText?: string };
-export type HandDraftAuthorPin = ChangeRevisionPin & { readonly userId: string };
 export type ChangePressRequest<Pin = unknown> = Pin & { readonly requestId: string };
 
 export const AcceptChangeReceipt = Schema.Struct({
@@ -1167,9 +1165,6 @@ export type AskMateReceipt = typeof AskMateReceipt.Type;
 
 export const CloseChangeReceipt = Schema.Struct({ state: Schema.Literal("closed") });
 export type CloseChangeReceipt = typeof CloseChangeReceipt.Type;
-
-export const HandDraftAuthorReceipt = Schema.Struct({ authorUserId: Schema.String });
-export type HandDraftAuthorReceipt = typeof HandDraftAuthorReceipt.Type;
 
 /**
  * Why HQ does not merge: the head moved since it was shown; the change conflicts with `main`, would

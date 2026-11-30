@@ -304,7 +304,7 @@ function offeredWrite(press: HqChangePress): ChangePressIntent {
         ? { ...DRAFT_CHANGE, standing: { draft: { kind: "rule-stopped" }, change: null } }
         : DRAFT_CHANGE;
   const change = Schema.decodeUnknownSync(HqChange)({ ...answer, may: [press] });
-  const [action] = changeReviewActions(change, changeReviewLook(change, undefined), undefined);
+  const [action] = changeReviewActions(change, changeReviewLook(change, undefined));
   if (action === undefined || action.press === "review")
     throw new Error(`The sheet does not offer ${press}`);
   return { orgId: ORG, ...action.write };

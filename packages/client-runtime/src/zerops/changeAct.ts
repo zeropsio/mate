@@ -86,14 +86,6 @@ function reviewWrite(
       }
       return change.repo === "group" ? { kind, expectedHead: look.head } : undefined;
     }
-    case "hand-author":
-      return described === undefined || userId === undefined
-        ? undefined
-        : {
-            kind: "hand-draft-author" as const,
-            ...described,
-            userId,
-          };
   }
 }
 
@@ -112,7 +104,6 @@ export function reviewChangeVersion(
 export function changeReviewActions(
   change: HqChange,
   look: ChangeReviewLook,
-  mateOwnerId: string | undefined,
 ): ReadonlyArray<ReviewAction> {
   const link = { appId: change.appId, repo: change.repo, number: change.number };
   return (look.row?.presses ?? []).flatMap<ReviewAction>((press) => {
@@ -120,7 +111,7 @@ export function changeReviewActions(
     const recipients =
       press === "ask"
         ? (change.mergeCandidates ?? []).filter((id) => id !== change.asked?.userId)
-        : [press === "hand-author" ? mateOwnerId : undefined];
+        : [undefined];
     return recipients.flatMap((id) => {
       const write = reviewWrite(press, change, look, id);
       return write === undefined ? [] : [{ press, write: { ...write, link } }];

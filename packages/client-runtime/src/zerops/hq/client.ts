@@ -62,8 +62,6 @@ import {
   type ChangeVersionPin,
   type CloseChangePin,
   CloseChangeReceipt,
-  type HandDraftAuthorPin,
-  HandDraftAuthorReceipt,
   HqChange,
   HqChangeComment,
   type HqPreview,
@@ -1270,10 +1268,6 @@ export interface HqApi {
     link: ChangeLink,
     request: ChangePressRequest<CloseChangePin>,
   ) => Promise<CloseChangeReceipt>;
-  readonly handDraftAuthor: (
-    link: ChangeLink,
-    request: ChangePressRequest<HandDraftAuthorPin>,
-  ) => Promise<HandDraftAuthorReceipt>;
   /** A picture of a change, read as the person (`attachmentPath`). */
   readonly changeAttachment: (link: AttachmentLink, signal?: AbortSignal) => Promise<Blob>;
   /**
@@ -1974,8 +1968,7 @@ export function makeHqApi(input: {
       | "merge"
       | "merge-ask"
       | "ask-mate"
-      | "close"
-      | "hand-author",
+      | "close",
     request: ChangePressRequest<Pin>,
     readReceipt: (response: Response) => Promise<Answer>,
     method: "POST" | "DELETE" = "POST",
@@ -2510,13 +2503,6 @@ export function makeHqApi(input: {
       changePress(link, "ask-mate", request, decoded(AskMateReceipt, "an Ask Mate receipt")),
     closeReviewedChange: (link, request) =>
       changePress(link, "close", request, decoded(CloseChangeReceipt, "a Drop receipt")),
-    handDraftAuthor: (link, request) =>
-      changePress(
-        link,
-        "hand-author",
-        request,
-        decoded(HandDraftAuthorReceipt, "a handover receipt"),
-      ),
     changeAttachment: async (link, signal) =>
       (
         await authorized(attachmentPath(link.appId, link.repo, link.number, link.id), {
