@@ -42,6 +42,7 @@ import {
   type OverviewIdentity,
   type OverviewLogins,
   type OverviewMain,
+  type OverviewPreview,
   type OverviewStandUp,
   type OverviewThreads,
   type ThreadDigest,
@@ -73,6 +74,8 @@ export interface MateOverviewInput {
   readonly connections?: ConnectionCounts;
   /** zcp's status, or null when the named file could not be read. */
   readonly zcpStatus?: ZcpStatus | null;
+  /** zcp's preview set as held (`heldPreview`); none before zcp wrote one. */
+  readonly preview?: OverviewPreview | undefined;
 }
 
 /** The registry's open roles and refusals as bounded, stable rows, without identities. */
@@ -544,6 +547,7 @@ export function mateOverviewOf(
         : { conversations: conversationsOf(input.conversations) }),
       ...(input.connections === undefined ? {} : { connections: connectionsOf(input.connections) }),
       ...(input.zcpStatus === undefined ? {} : { standUp: standUpOf(input.zcpStatus) }),
+      ...(input.preview === undefined ? {} : { preview: input.preview }),
     },
     maxBytes,
   );

@@ -7,17 +7,28 @@
  * Pure (rule R1).
  */
 import type { HqProjectPeople } from "@t3tools/client-runtime/data";
-import type { ZeropsOrganizationMember } from "@t3tools/client-runtime/zerops";
+import { zeropsRoleWords, type ZeropsOrganizationMember } from "@t3tools/client-runtime/zerops";
 import { mateMemberName } from "@t3tools/client-runtime/zerops/mateAccess";
 import { ZEROPS_ACTIVE_MEMBER_STATUS } from "@t3tools/shared/zeropsRoles";
 
 /** The verb, in the Mate's menu and as its refused page's primary action. */
 export const HAND_OVER_VERB = "Hand over this Mate";
 
-/** A person a Mate may be handed to: their person id (HQ's `ownerUserId`) and their name. */
+/**
+ * A person a Mate may be handed to: their person id (HQ's `ownerUserId`), their name, and the line
+ * that tells them from another of the same name — their address and organization role.
+ */
 export interface HandOverCandidate {
   readonly userId: string;
   readonly name: string;
+  readonly detail: string | null;
+}
+
+/** The address, unless it is already the name, then the role; `null` where Zerops gives neither. */
+function candidateDetail(member: ZeropsOrganizationMember, name: string): string | null {
+  const email = member.user?.email?.trim();
+  const facts = [email === name ? undefined : email, zeropsRoleWords(member)].filter(Boolean);
+  return facts.length > 0 ? facts.join(" · ") : null;
 }
 
 /**
@@ -33,7 +44,9 @@ export function handOverCandidates(
       const userId = member.userId ?? member.user?.id;
       const name = mateMemberName(member);
       const active = member.status === undefined || member.status === ZEROPS_ACTIVE_MEMBER_STATUS;
-      return active && userId !== undefined && name !== undefined ? [{ userId, name }] : [];
+      return active && userId !== undefined && name !== undefined
+        ? [{ userId, name, detail: candidateDetail(member, name) }]
+        : [];
     })
     .toSorted((a, b) => a.name.localeCompare(b.name));
 }

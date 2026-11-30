@@ -25,6 +25,8 @@ export type CreationStepRead =
       readonly reason: string | null;
       /** It may have landed: tried again, it could be made twice. */
       readonly uncertain: boolean;
+      /** HQ's own code for a refusal, where it named one. */
+      readonly code?: string;
     };
 
 export interface CreationRead {

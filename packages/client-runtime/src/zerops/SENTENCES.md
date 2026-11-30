@@ -1,4 +1,4 @@
-next: ZV371
+next: ZV377
 
 - ZV1 — An agent's login is the viewer's only when the person on record as signing it in is the viewer; anybody else's sign-in makes it somebody else's
 - ZV2 — A login with no sign-in on record, or read by a viewer nobody can name, is nobody's to run and never said to be somebody else's
@@ -116,7 +116,7 @@ next: ZV371
 - ZV154 — A list at its end that the browser clamps up because its viewport grew taller is no jump away; breaks: a person who maximises the window stops following the conversation until the next turn.
 - ZV155 — A Mate whose deletion HQ runs is not offered Delete again while the listing still holds it; breaks: a second Delete pressed on a Mate whose first one is under way
 - ZV156 — An organisation whose membership reads none is not offered by the switcher, and the selection moves to the next; once the person is a member again it is offered again; breaks: a removed person is offered an organisation every action refuses
-- ZV157 — A Mate the platform is deleting, or one HQ's current placement does not hold while no birth or press brings it up, is read so and offers no verb at all; breaks: a Mate whose row reads Deleting… or Not in this HQ still offers Restart and Delete in its menu
+- ZV157 — A Mate the platform is deleting, or one HQ's current placement does not hold while no birth or press brings it up, is read so and offers no verb at all: the first has no menu, the second's only leads to its project in Zerops; breaks: a Mate whose row reads Deleting… or Not in this HQ still offers Restart and Delete in its menu
 - ZV158 — Delete, Change face and Move are offered only where HQ offers the viewer the Mate's record (edit_mate_record), drawn held while HQ has not said, and Leave as HQ offers its detach; Rename only to its project's OWNER or ADMIN, Hand over only to an organization owner or admin; breaks: a project admin HQ refuses the record is offered Delete
 - ZV159 — Start, Stop and Restart are offered only to a viewer who may operate the Mate, never to one who may only see it or whose role only reads its project, nor to a viewer the surface does not know; breaks: a Read-only viewer's menu or Mate page offers Restart
 - ZV160 — Restart is offered on an active project and container unless the platform or our own verb is already bringing it up and has not run past its cap, and Start only on a stopped Mate the platform is not moving; breaks: the menu offers a second Restart while the first is still coming up
@@ -183,7 +183,7 @@ next: ZV371
 - ZV243 — Your app shows the Accepted version HQ reports on that Preview part, with details for that exact version when held; breaks: a partial deploy labels a part with a newer version it never ran.
 - ZV244 — A change brought over before the Preview is waiting for its author and quiet for other readers, while a failed build stays stuck; breaks: a change that never ran tells every reader that its build failed
 - ZV245 — A Draft names the person who can Accept it or who stopped it for each reader; breaks: a colleague is told they stopped the author's Draft
-- ZV246 — A successful draft open settles earlier open refusals for that branch and target in its turn; breaks: a ready draft is shown as failed
+- ZV246 — A later completed open or describe settles a draft refusal in the same turn when the refusal's service or branch identifies the reply's repository. A refusal for another or an ambiguous repository stays visible.
 - ZV247 — A failed Draft's strip names its Mate when the chat holds a notice for that build; breaks: the author misses a delivered notice or sees a retry credited with an earlier build's notice
 - ZV248 — Preview build steps follow HQ's part order and the build, deploy, health order within each part; breaks: a part's deploy step is drawn before its build
 - ZV249 — A Preview build marks its first failed step and shows no later step as done; breaks: a step after the failed one shows as done
@@ -215,14 +215,14 @@ next: ZV371
 - ZV275 — When HQ withholds automatic steps the three withheld modes carry its reason and the person who set Off, and Step by step stays chosen
 - ZV276 — The switch is changeable only when HQ offers it to this reader
 - ZV277 — Lowering is offered only when a choice takes Merge from the rule and this reader has merges waiting
-- ZV278 — An acceptance that will merge and the versions accepted or merged by rule keep HQ's notes alongside their standings
+- ZV278 — An acceptance that will merge and a change merged by rule keep HQ's notes, and a change ready to merge names the rule exactly when HQ says the rule accepted its version; breaks: the rule line appears for a person's Accept or in another standing
 - ZV279 — An unrecognized reason keeps the not-merged row and only HQ's presses
 - ZV280 — Every reader sees Acceptance, Merge and GitHub close facts for an admitted change; breaks: a teammate misses a landing or the chat credits someone else's Merge to them.
 - ZV281 — A replay keeps the same notice keys after more facts arrive; breaks: the chat says the same Acceptance or Merge again on reconnect.
 - ZV282 — A conversation can only show notices from its own reader-visible HQ changes; breaks: another Mate's change or a change the reader no longer sees appears in the chat.
 - ZV283 — A named ask has one shared key and wording for its author, its recipient and other readers; breaks: a teammate misses an ask or is told to merge work assigned to someone else.
 - ZV284 — A later Acceptance, a replaced ask and a second refused Merge each introduce one fact key; breaks: another action on the same change is swallowed or a replay makes another row.
-- ZV285 — An automatic Acceptance or Merge uses a rule phrase on the same key for each reader; breaks: a replay repeats the action or loses its rule attribution.
+- ZV285 — A version HQ says the rule accepted uses a rule phrase on its own key for each reader in every state of the change, as an automatic Merge does on its key; breaks: the chat credits a person once the change merges or the page reloads, or names the rule for a version a person accepted.
 - ZV286 — A refused automatic Merge has a shared key and reason while HQ names who it waits on; breaks: another eligible merger is addressed or an unknown reason loses the notice.
 - ZV287 — Every reader sees a pull request open and update for published Accepted versions; breaks: the chat claims GitHub has code that was accepted on the Preview but is still sending.
 - ZV288 — A failed draft takes the Mate line before a ready draft
@@ -307,3 +307,9 @@ next: ZV371
 - ZV368 — An HQ-confirmed Drop removes a Draft from review and records its Dropped notice while navigation still lists it
 - ZV369 — An Accepted change with a newer revision stays a numbered Change while its Draft still supplies the review standing
 - ZV370 — A failed Preview check keeps the source error for the Mate's draft repair
+- ZV371 — A Take finds its Mate's main conversation only once the Mate's conversations are listed whole and its shell has arrived here, and finds none for a Mate with no conversation; breaks: a Take pressed on a page that never opened the Mate reads it as having no conversation and opens a new one for every task
+- ZV372 — A write HQ refuses as a page's of an older version (client_outdated) says to reload the page, and an invalid write HQ gives no reason for is named by its code; breaks: a person on an old page presses Try again forever, or any invalid write is told to reload
+- ZV373 — A Draft's chat works only while the conversation that holds that Draft's copy works; breaks: a ready Draft says its Mate is working when another chat is
+- ZV374 — A Draft's words name its Mate as working in its chat, with what Accept takes, exactly while that chat is said to work; breaks: a person accepts a Draft of a resting chat as one still being worked on
+- ZV375 — A project with no Mate and no environment, which holds only its setup repository, is listed under the Kept code tab; breaks: a person told its name is taken finds no such project anywhere
+- ZV376 — A draft refused by HQ's open limit says the Mate's open drafts fill the limit and what frees it, and offers no fix; breaks: the person is told to have the Mate fix a draft nothing is wrong with.

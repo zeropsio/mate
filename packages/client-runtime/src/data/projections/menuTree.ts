@@ -7,9 +7,10 @@
  * and the Mate born of it are one member, keyed by the birth from its first frame to long after its
  * hello, so a new Mate's row is never drawn twice and never changes key. The roster never removes a
  * member: one whose project it does not list yet keeps its place. A roster project HQ names
- * nowhere is a Platform project. HQ listing nothing for the person is the account's first run
- * (`listsNothing`), so the menu and the first run move at the same HQ frame and a roster that lags
- * HQ hides no member HQ lists. Every order is HQ's own times; no clock
+ * nowhere is a Platform project. HQ listing nothing for the person that the tree draws or HQ still
+ * makes or places is the account's first run (`listsNothing`), so the menu and the first run are one
+ * verdict moving at the same HQ frame, and a roster that lags HQ hides no member HQ lists. Every
+ * order is HQ's own times; no clock
  * of this tab, no press of its own. Until every record HQ lists is read, the tree holds nothing and
  * says where HQ's first answer stands (`MenuTreeState`): the menu paints at that answer, never
  * before it and never later.
@@ -121,9 +122,11 @@ export interface MenuTree {
    */
   readonly undrawn: ReadonlyArray<string>;
   /**
-   * HQ lists nothing of the organization for the person — no application, no placement (their own
-   * Chief's included), no birth — so nothing of Mate's is theirs there yet: the account's first run.
-   * The roster never says it, as it never removes a member; only a `known` tree does.
+   * HQ's whole list of applications is read, the tree draws a group for none of them, and HQ lists
+   * no placement (the person's own Chief's included) and no birth, in an application or in none: so
+   * nothing of Mate's is theirs there yet, whatever empty applications HQ keeps, and it is the
+   * account's first run. A partial list never says it, and neither does the roster, as it never
+   * removes a member; only a `known` tree does.
    */
   readonly listsNothing: boolean;
 }
@@ -384,16 +387,19 @@ export const menuTree: Projection<string, MenuTree> = {
         (right.created ?? "").localeCompare(left.created ?? "") || left.id.localeCompare(right.id),
     );
     const drawn = new Set(groups.map((group) => group.id));
+    const appsComplete = read.coverage(appsScope) === "complete";
     return withVisibilities({
       state: "known",
       groups,
       ungrouped: loose.filter((member) => !heldOutChief(member, viewer)),
       platform,
-      undrawn:
-        read.coverage(appsScope) === "complete"
-          ? apps.flatMap(({ id }) => (drawn.has(id) ? [] : [id]))
-          : [],
-      listsNothing: apps.length === 0 && placements.length === 0 && births.length === 0,
+      undrawn: appsComplete ? apps.flatMap(({ id }) => (drawn.has(id) ? [] : [id])) : [],
+      listsNothing:
+        appsComplete &&
+        groups.length === 0 &&
+        placements.length === 0 &&
+        births.length === 0 &&
+        apps.every(({ value }) => (value.births ?? []).length === 0),
     });
   },
   equals: sameValue,

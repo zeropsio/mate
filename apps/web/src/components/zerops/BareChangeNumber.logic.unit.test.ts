@@ -18,7 +18,7 @@ const target = (repository: string, number: number) => ({
   number,
 });
 
-// witness: apps/web/src/components/zerops/BareChangeNumber.logic.ts | matches.size !== 1 → matches.size === 0
+// witness: packages/client-runtime/src/zerops/changeLinks.ts | matches?.size === 1 → matches !== undefined
 it("MN118: A Mate's bare change number links to the one change carrying it in its application, while unknown or repository-ambiguous numbers stay text; breaks: a person opens the wrong review or a number that names no held change.", () => {
   const recipe = { ...navigationStandingLiteral(7, "Recipe", L.mergeableReader), repo: "group" };
   const recent = navigationStandingLiteral(9, "Colours", L.ready);

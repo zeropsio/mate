@@ -112,21 +112,32 @@ it("ZV284: A later Acceptance, a replaced ask and a second refused Merge each in
   }
 });
 
-// witness: packages/client-runtime/src/zerops/changeNotices.ts | previous === "accepted-by-your-setting" || → previous === "accepted" ||
-it("ZV285: An automatic Acceptance or Merge uses a rule phrase on the same key for each reader; breaks: a replay repeats the action or loses its rule attribution.", () => {
-  const automaticMerge = Schema.decodeSync(HqChange)(N.mergedByRule);
+// witness: packages/client-runtime/src/zerops/changeNotices.ts | if (version.byRule === true) { → if (version.byRule === true && accepted?.kind === "mergeable") {
+it("ZV285: A version HQ says the rule accepted uses a rule phrase on its own key for each reader in every state of the change, as an automatic Merge does on its key; breaks: the chat credits a person once the change merges or the page reloads, or names the rule for a version a person accepted.", () => {
+  const decode = Schema.decodeSync(HqChange);
+  const merged = { key: "app:web#1:merged", phraseKey: "merged-by-rule" } as const;
   for (const [reader, phraseKey] of [
     ["dana", "accepted-by-your-setting"],
     ["ada", "accepted-by-rule"],
     ["sam", "accepted-by-rule"],
     ["lee", "accepted-by-rule"],
   ] as const) {
-    expect(changeNoticeRows([N.acceptedByRule, N.accepted], "mate", reader)).toMatchObject([
-      { ...acceptance, phraseKey },
-    ]);
-    expect(changeNoticeRows([automaticMerge, N.merged], "mate", reader)).toMatchObject([
-      acceptance,
-      { key: "app:web#1:merged", phraseKey: "merged-by-rule" },
+    const rule = { ...acceptance, phraseKey };
+    for (const [change, rows] of [
+      [N.acceptedByRule, [rule]],
+      [N.mergedByRule, [rule, merged]],
+      [
+        N.laterVersionMergedByRule,
+        [acceptance, { key: "app:web#1:accepted:2", phraseKey }, merged],
+      ],
+      [N.accepted, [acceptance]],
+    ] as const) {
+      expect(changeNoticeRows([decode(change)], "mate", reader)).toMatchObject(rows);
+    }
+    const replay = { ...N.mergedByRule, ...L.mergedInMate };
+    expect(changeNoticeRows([N.mergedByRule, replay], "mate", reader)).toMatchObject([
+      rule,
+      merged,
     ]);
   }
 });

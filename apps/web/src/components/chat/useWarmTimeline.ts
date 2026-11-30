@@ -40,8 +40,10 @@ import {
 import { resolveThreadSyncPhase } from "../../threadSync";
 import { useZeropsConversationChangeNotices } from "../../zerops/useZeropsChangeLandedEvents";
 import { useEnvironmentProjectRef, useZeropsLifecycle } from "../../zerops/useZeropsFeeds";
-import { useHqProjectPerson } from "../../zerops/useZeropsMateOwners";
+import { arrivalOffer } from "../../zerops/mateArrival";
+import { useHqProjectPerson, zeropsMateOwnerOf } from "../../zerops/useZeropsMateOwners";
 import { useMateConversationOffers } from "../../zerops/useMateReadOnly";
+import { useZeropsSessionOptional } from "../../zerops/ZeropsSessionProvider";
 import { useDeployBuilds, useRunningBuildDemand } from "../../zerops/activity/useDeployBuilds";
 import { deriveDock, foldBackgroundTasks } from "./conversationDock.logic";
 import { readTimelinePosition } from "./timelineScrollAnchoring";
@@ -78,6 +80,7 @@ export type WarmTimelineProps = Pick<
   | "usagePause"
   | "loadEarlier"
   | "watching"
+  | "arrivalOffer"
 >;
 
 const NO_ACTIVITIES: [] = [];
@@ -137,6 +140,11 @@ export function useWarmTimeline(
   const person = useHqProjectPerson(mateProject?.projectId ?? "");
   const offers = useMateConversationOffers(environmentId, person?.entry);
   const watching = offers.read && !offers.write;
+  const viewer = useZeropsSessionOptional()?.user?.id;
+  const { write, ownerName } = arrivalOffer(
+    offers,
+    viewer === undefined ? undefined : zeropsMateOwnerOf(person?.owner, viewer),
+  );
   const threadId = ref?.threadId ?? null;
   const activities = thread?.activities ?? NO_ACTIVITIES;
   const latestTurn = thread?.latestTurn ?? null;
@@ -296,6 +304,7 @@ export function useWarmTimeline(
       usagePause,
       loadEarlier,
       watching,
+      arrivalOffer: { write, ownerName },
     };
   }, [
     activeTurnStartedAt,
@@ -304,6 +313,7 @@ export function useWarmTimeline(
     isWorking,
     latestTurn,
     loadEarlier,
+    ownerName,
     queuedMessages,
     ref,
     runningTurnId,
@@ -311,5 +321,6 @@ export function useWarmTimeline(
     usagePause,
     watching,
     working,
+    write,
   ]);
 }

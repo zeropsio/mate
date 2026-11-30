@@ -18,6 +18,8 @@
  *   reads its status file; an older Mate sends no section.
  * - **Up**, in the overview, open connections by role and the Mate's refusals by code
  *   (`connections`); an older Mate sends no section and the section names nobody.
+ * - **Up**, in the overview, the app version each stage half runs (`preview`), as zcp's status file
+ *   gives it; no section before zcp wrote one.
  * - **Up**, beside the overview, the Mate's attention (`attention`, `MateAttention` in
  *   `@t3tools/contracts`): one value with its own revision, whole on every link and again at each
  *   new revision. An older HQ passes it by as a type it does not know.
@@ -362,6 +364,19 @@ export const OverviewConnections = Schema.Struct({
 });
 export type OverviewConnections = typeof OverviewConnections.Type;
 
+/** A name or id HQ joins on, within what it reads of one. */
+const PreviewName = Schema.String.check(Schema.isMinLength(1), atMost(255));
+
+/** What each stage half of the Mate runs, as zcp wrote it; a null id is a version zcp does not know. */
+export const OverviewPreview = Schema.Array(
+  Schema.Struct({
+    repo: PreviewName,
+    part: PreviewName,
+    appVersionId: Schema.NullOr(PreviewName),
+  }),
+);
+export type OverviewPreview = typeof OverviewPreview.Type;
+
 /** Everything a Mate tells HQ of itself, by section: a section is always replaced whole. */
 export const MateOverview = Schema.Struct({
   identity: OverviewIdentity,
@@ -373,6 +388,7 @@ export const MateOverview = Schema.Struct({
   conversations: Schema.optionalKey(OverviewConversations),
   standUp: Schema.optionalKey(Schema.NullOr(OverviewStandUp)),
   connections: Schema.optionalKey(OverviewConnections),
+  preview: Schema.optionalKey(OverviewPreview),
 });
 export type MateOverview = typeof MateOverview.Type;
 
@@ -386,6 +402,7 @@ export const MateOverviewSections = Schema.Struct({
   conversations: Schema.optionalKey(OverviewConversations),
   standUp: Schema.optionalKey(Schema.NullOr(OverviewStandUp)),
   connections: Schema.optionalKey(OverviewConnections),
+  preview: Schema.optionalKey(OverviewPreview),
 });
 export type MateOverviewSections = typeof MateOverviewSections.Type;
 

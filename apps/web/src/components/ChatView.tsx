@@ -228,6 +228,7 @@ import { useZeropsNextStepStrip } from "./zerops/ZeropsNextStepBanner";
 import { startAskPlaces, startAskPlacesKey } from "./ask/startAsk.logic";
 import { useZeropsMateStanding } from "~/zerops/useZeropsMateNextStep";
 import { formatShortTimestamp } from "~/timestampFormat";
+import { arrivalOffer } from "../zerops/mateArrival";
 import { zeropsMateAt } from "../zerops/mateIdentities";
 import {
   automatedMateEntries,
@@ -2387,6 +2388,15 @@ function ConversationView(props: ChatViewProps) {
     zeropsViewerSubject === undefined
       ? undefined
       : zeropsMateOwnerOf(admissionPeople?.owner, zeropsViewerSubject);
+  // The watcher's foot line and the empty stage read one answer.
+  const { write: offeredWrite, ownerName: foreignOwnerName } = arrivalOffer(
+    conversationOffers,
+    admissionOwner,
+  );
+  const stageOffer = useMemo(
+    () => ({ write: offeredWrite, ownerName: foreignOwnerName }),
+    [offeredWrite, foreignOwnerName],
+  );
   const engineCards = useEngineRunCards(activeThreadRef);
   // The engine answers a send before admission does: a message sent from here that admission
   // then refused goes back into the composer, as a refused send always did, unless the person has
@@ -7223,6 +7233,7 @@ function ConversationView(props: ChatViewProps) {
               // closed to this viewer offers the conversation's one way out, its one dialog.
               return (
                 <CrewPanel
+                  arrivalOffer={stageOffer}
                   key={activeThreadRef.environmentId}
                   onSignIn={zeropsSignInDialog.openFor}
                   threadRef={activeThreadRef}
@@ -7444,6 +7455,7 @@ function ConversationView(props: ChatViewProps) {
                   crewTimeline,
                   timeline: {
                     watching,
+                    arrivalOffer: stageOffer,
                     agentPanelModel,
                     onOpenAgents: watching ? undefined : addAgentsSurface,
                     working: dockModel,
@@ -7545,8 +7557,7 @@ function ConversationView(props: ChatViewProps) {
                         environmentId,
                         change: composerTop,
                         mateName: pageMateName,
-                        ownerName:
-                          admissionOwner?.isViewer === false ? admissionOwner.called : undefined,
+                        ownerName: foreignOwnerName,
                         pendingApprovals,
                         pendingUserInputs,
                       }

@@ -2,6 +2,7 @@ import { type EnvironmentId } from "@t3tools/contracts";
 import { parseScopedThreadKey } from "@t3tools/client-runtime/environment";
 import { useZeropsMate } from "~/zerops/useZeropsMates";
 import { type MateStandUpStopped } from "~/zerops/mateStandUp";
+import { type ArrivalOffer } from "~/zerops/mateArrival";
 import { ZeropsMateEmptyState } from "../zerops/ZeropsMateEmptyState";
 
 /**
@@ -14,11 +15,13 @@ export function TimelineEmptyState({
   threadKey,
   bottomInset,
   standUpStopped,
+  offer,
 }: {
   readonly environmentId: EnvironmentId;
   readonly threadKey: string;
   readonly bottomInset: number;
   readonly standUpStopped: MateStandUpStopped | null;
+  readonly offer: ArrivalOffer;
 }) {
   const whoLivesHere = useZeropsMate(environmentId);
   // Neither opening while that is not known: the region stays, empty.
@@ -36,6 +39,7 @@ export function TimelineEmptyState({
       environmentId={environmentId}
       mate={whoLivesHere.mate}
       standUpStopped={standUpStopped}
+      offer={offer}
       threadRef={parseScopedThreadKey(threadKey)}
     />
   );

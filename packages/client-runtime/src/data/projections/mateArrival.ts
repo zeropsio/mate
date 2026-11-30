@@ -83,7 +83,8 @@ export type MateComing =
       readonly kind: "failed";
       /** Why it did not come, as its row says it. */
       readonly line: string;
-      readonly verb: MateComingVerb;
+      /** The way on it offers; null where nothing here can be pressed for it. */
+      readonly verb: MateComingVerb | null;
       readonly details?: string | undefined;
     };
 

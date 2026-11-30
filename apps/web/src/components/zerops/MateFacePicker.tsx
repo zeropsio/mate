@@ -1,8 +1,6 @@
 /**
  * A Mate's face, being picked: the face its colour and its shape make, big, beside a row of the
- * eight colours and a row of the eight shapes, under whatever else the form asks first (a new
- * Mate's name) — or, apart, the rows alone,
- * the face standing elsewhere as its page's hero (`MateFacePreview`) — or, as a ring, the colours
+ * eight colours and a row of the eight shapes — or, as a ring, the colours
  * and the shapes opened out around the face (`MateFaceRing`, New project's Mate step). The one
  * picker wherever a face is picked: *New Mate*, New project's first Mate, an account's first run,
  * and *Change face…* in a Mate's menus.
@@ -230,55 +228,36 @@ export function MateFacePicker({
   face,
   onPickTint,
   onPickShape,
-  apart = false,
-  children,
 }: {
   /** The face the picks make now. */
   readonly face: ZeropsMateFace;
   readonly onPickTint: (tint: MateTintId) => void;
   readonly onPickShape: (shape: MateShapeId) => void;
-  /** The rows alone, under what the form asks first: the face is drawn elsewhere, larger. */
-  readonly apart?: boolean;
-  /** What the form asks before the face: a new Mate's name. */
-  readonly children?: ReactNode;
 }) {
-  const rows = (
-    <>
-      <PickerRow
-        label="Color"
-        onPick={onPickTint}
-        optionStyle={tintStyle}
-        options={MATE_TINT_IDS}
-        value={face.tint}
-        words={TINT_WORDS}
-      >
-        {tintMark}
-      </PickerRow>
-      <PickerRow
-        label="Shape"
-        onPick={onPickShape}
-        optionStyle={() => tintStyle(face.tint)}
-        options={MATE_SHAPE_IDS}
-        value={face.shape}
-        words={SHAPE_WORDS}
-      >
-        {shapeMark}
-      </PickerRow>
-    </>
-  );
-  if (apart)
-    return (
-      <div className="flex w-full min-w-0 flex-col gap-3.5">
-        {children}
-        <div className="flex flex-col gap-0.5">{rows}</div>
-      </div>
-    );
   return (
     <div className="flex items-center gap-6 max-sm:flex-col max-sm:gap-4">
       <MateFacePreview className="size-28" face={face} />
-      <div className="flex w-full min-w-0 flex-1 flex-col gap-3.5">
-        {children}
-        <div className="flex flex-col gap-0.5">{rows}</div>
+      <div className="flex w-full min-w-0 flex-1 flex-col gap-0.5">
+        <PickerRow
+          label="Color"
+          onPick={onPickTint}
+          optionStyle={tintStyle}
+          options={MATE_TINT_IDS}
+          value={face.tint}
+          words={TINT_WORDS}
+        >
+          {tintMark}
+        </PickerRow>
+        <PickerRow
+          label="Shape"
+          onPick={onPickShape}
+          optionStyle={() => tintStyle(face.tint)}
+          options={MATE_SHAPE_IDS}
+          value={face.shape}
+          words={SHAPE_WORDS}
+        >
+          {shapeMark}
+        </PickerRow>
       </div>
     </div>
   );

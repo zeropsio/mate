@@ -83,6 +83,8 @@ import { useOpenPutLive } from "~/zerops/putLive";
 import { askNewProject } from "~/zerops/newProjectAsk";
 import { useAccountFirstRun } from "~/zerops/firstRun";
 import { FirstRunScreen } from "./projects/FirstRun";
+import { NoMateProjects, useNoMateProjects } from "./NoMateProjects";
+import { noMateLine } from "./NoMateProjects.logic";
 import {
   useEnvironmentCreation,
   type EnvironmentCreationChoice,
@@ -496,14 +498,18 @@ function SignedOutNotice({ message }: { readonly message: string }) {
 
 /**
  * The overview's title row: "Overview", the list's freshness beside it while it is read again
- * (`projectsFreshnessNotice`), and New project on its end. The list keeps itself current.
+ * (`projectsFreshnessNotice`), the projects HQ holds with no Mate in one line under it, and New
+ * project on its end. The list keeps itself current.
  */
 export function ZeropsProjectsHeader({
   newProject = { kind: "offered" },
   notice = null,
+  noMateCount = 0,
   onRetry,
 }: {
   readonly newProject?: AddMateDoor;
+  /** How many projects HQ holds with no Mate (`useNoMateProjects`). */
+  readonly noMateCount?: number;
   readonly notice?: ProjectsListingNotice | null;
   readonly onRetry?: (() => void) | undefined;
 }) {
@@ -516,6 +522,8 @@ export function ZeropsProjectsHeader({
         {why}
       </Text>
     );
+  const noMate =
+    noMateLine(noMateCount) === undefined ? undefined : <NoMateProjects count={noMateCount} />;
   const action =
     newProject.kind === "none" ? undefined : (
       <Button
@@ -547,6 +555,7 @@ export function ZeropsProjectsHeader({
           // on a phone it is the bar's line, beside the menu's button.
           className={inBar ? "min-w-0 flex-1" : "@container -mt-2"}
           data-zerops-project-scope="true"
+          line={inBar ? undefined : noMate}
           summary={
             notice === null ? undefined : <ProjectsFreshness notice={notice} onRetry={onRetry} />
           }
@@ -554,6 +563,7 @@ export function ZeropsProjectsHeader({
         />
       </InPhoneBar>
       {inBar ? reason : undefined}
+      {inBar ? noMate : undefined}
     </>
   );
 }
@@ -929,6 +939,7 @@ export function ZeropsProjectsContent({
   const mateOffersOf = useMateOffers();
   const orgOffer = useOrgOffers();
   const codeStandings = useCodeStandings();
+  const noMateCount = useNoMateProjects();
   // Whose a Mate this person may see and not open is, as HQ names its owner: no member list read.
   const projectPeople = useAtomValue(shownHqProjectPeopleAtom);
 
@@ -2314,6 +2325,7 @@ export function ZeropsProjectsContent({
     groupTree.ungrouped.map((candidate) => ({
       item: candidate,
       action: deriveZeropsRowAction(rowInput(candidate)).kind,
+      outsideHq: stateOf(candidate).outsideHq,
     })),
   );
 
@@ -2389,7 +2401,7 @@ export function ZeropsProjectsContent({
             : { ...project, addMateWhy: addMateWhy(project.groupId) }
         }
         undrawn={groupTree.undrawn}
-        isMate={hasMate}
+        isMate={(candidate) => hasMate(candidate) || stateOf(candidate).outsideHq}
         hqCard={<ZeropsHqCard />}
         openMate={mateOpenerOf}
         onRetryContainers={(items) => {
@@ -2770,6 +2782,7 @@ export function ZeropsProjectsContent({
       {painted && project === undefined ? (
         <ZeropsProjectsHeader
           newProject={newProjectDoor}
+          noMateCount={noMateCount}
           notice={projectsFreshnessNotice(listing, nowMs)}
           onRetry={refreshCandidates}
         />

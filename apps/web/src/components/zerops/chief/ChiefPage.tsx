@@ -124,6 +124,7 @@ export function ChiefStage({
         };
       case "steps": {
         const stopped = view.setup.phase === "failed";
+        const again = view.setup.phase === "failed" && view.setup.again;
         const steps = chiefSetupSteps(view.setup);
         const on = steps.findIndex((step) => step.state === "active" || step.state === "failed");
         const at = on === -1 ? steps.length - 1 : on;
@@ -132,7 +133,9 @@ export function ChiefStage({
           face: stopped ? "needs" : "working",
           headline: stopped ? "Setting up your Chief stopped." : "Setting up your Chief.",
           sentence: stopped
-            ? "Try again asks for the same Chief again; nothing is made twice."
+            ? again
+              ? "Try again asks for the same Chief again; nothing is made twice."
+              : undefined
             : "Chief comes up on its own, whether this tab stays open or not.",
           pressed: true,
           below: (
@@ -150,11 +153,15 @@ export function ChiefStage({
                       ? {
                           state: "failed",
                           cause: `${CHIEF_SETUP_DOING[at]} stopped. ${steps[at]?.detail ?? ""}`,
-                          action: (
-                            <Button onClick={onAgain} size="sm">
-                              Try again
-                            </Button>
-                          ),
+                          ...(again
+                            ? {
+                                action: (
+                                  <Button onClick={onAgain} size="sm">
+                                    Try again
+                                  </Button>
+                                ),
+                              }
+                            : {}),
                         }
                       : undefined
                   }

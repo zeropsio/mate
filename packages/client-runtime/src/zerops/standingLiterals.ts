@@ -54,6 +54,24 @@ export const cutoverPreviewBuild = {
   at: "2026-01-15T08:15:00.000Z",
 } as const satisfies NonNullable<HqNavigationChange["previewBuild"]>;
 
+const noticeVersion = {
+  number: 1,
+  title: "Colours",
+  acceptedAt: "2026-01-15T08:10:00.000Z",
+  head: "b".repeat(40),
+  body: "",
+  text: "v1-text",
+  main: "a".repeat(40),
+  builtTree: "c".repeat(40),
+  buildId: "build-1",
+  latestBuildId: "build-1",
+  snapshot: { services: [], vaultDigest: "vault" },
+  headRef: "refs/changes/1/versions/1/head",
+  builtRef: "refs/changes/1/versions/1/built",
+} satisfies NonNullable<HqChange["acceptedVersion"]>;
+
+const noticeVersionByRule = { ...noticeVersion, byRule: true } as const;
+
 /** HQ answers shared by the table's cases and the change surfaces' fixtures. */
 export const standingLiterals = {
   working: draft({ kind: "working" }, ["drop"], false),
@@ -177,11 +195,14 @@ export const standingLiterals = {
     reviewMergeAndDrop,
     true,
   ),
-  mergeableWithRule: change(
-    { kind: "mergeable", notes: ["main moved", "checks state", "accepted by rule"] },
-    reviewMergeAndDrop,
-    true,
-  ),
+  mergeableWithRule: {
+    ...change(
+      { kind: "mergeable", notes: ["main moved", "checks state"] },
+      reviewMergeAndDrop,
+      true,
+    ),
+    acceptedVersion: noticeVersionByRule,
+  },
 
   rebuilding: {
     standing: { draft: null, change: null },
@@ -756,22 +777,6 @@ export const runVersionLiterals = {
   readonly otherRun: ZeropsVersionRun;
   readonly pools: ZeropsRunVersionCheck["pools"];
 };
-const noticeVersion = {
-  number: 1,
-  title: "Colours",
-  acceptedAt: "2026-01-15T08:10:00.000Z",
-  head: "b".repeat(40),
-  body: "",
-  text: "v1-text",
-  main: "a".repeat(40),
-  builtTree: "c".repeat(40),
-  buildId: "build-1",
-  latestBuildId: "build-1",
-  snapshot: { services: [], vaultDigest: "vault" },
-  headRef: "refs/changes/1/versions/1/head",
-  builtRef: "refs/changes/1/versions/1/built",
-} satisfies NonNullable<HqChange["acceptedVersion"]>;
-
 const noticeAccepted = {
   ...standingLiterals.mergeableAuthor,
   appId: "app",
@@ -871,6 +876,8 @@ const noticeVersionTwo = {
   builtRef: "refs/changes/1/versions/2/built",
 } satisfies NonNullable<HqChange["acceptedVersion"]>;
 
+const noticeVersionTwoByRule = { ...noticeVersionTwo, byRule: true } as const;
+
 const noticeLaterVersion = {
   ...noticeAccepted,
   head: noticeVersionTwo.head,
@@ -888,7 +895,11 @@ const noticeRefused = {
 
 export const changeNoticeLiterals = {
   accepted: noticeAccepted,
-  acceptedByRule: { ...noticeAccepted, ...standingLiterals.mergeableWithRule },
+  acceptedByRule: {
+    ...noticeAccepted,
+    ...standingLiterals.mergeableWithRule,
+    versions: [noticeVersionByRule],
+  },
   asked: noticeAsked,
   askedAgain: {
     ...noticeAsked,
@@ -911,7 +922,18 @@ export const changeNoticeLiterals = {
   merged: noticeMerged,
   mergedByRule: {
     ...noticeMerged,
-    ...change({ kind: "merged", reason: "in Mate", note: "by rule" }, review, false),
+    ...standingLiterals.mergedByRule,
+    acceptedVersion: noticeVersionByRule,
+    versions: [noticeVersionByRule],
+  },
+  laterVersionMergedByRule: {
+    ...noticeMerged,
+    ...standingLiterals.mergedByRule,
+    head: noticeVersionTwoByRule.head,
+    landedHead: noticeVersionTwoByRule.head,
+    acceptedVersion: noticeVersionTwoByRule,
+    versions: [noticeVersionTwoByRule, noticeVersion],
+    merge: { ...noticeMerged.merge, version: noticeVersionTwoByRule.number },
   },
   mergedOnGitHub: {
     ...noticeMerged,
@@ -1134,18 +1156,20 @@ const automatedMate = {
   authorUserId: null,
   task: issueTask,
 } as const;
-const automatedAccepted = { kind: "mergeable", notes: ["accepted by rule"] } as const;
+const automatedAccepted = {
+  ...colours,
+  ...automatedMate,
+  acceptedVersion: { ...overviewVersion("Colours"), byRule: true },
+};
 
 export const taskStandingLiterals = {
   mergeableMerger: {
-    ...colours,
-    ...automatedMate,
-    ...change(automatedAccepted, reviewMergeAndDrop, true),
+    ...automatedAccepted,
+    ...change(mergeable, reviewMergeAndDrop, true),
   },
   mergeableReader: {
-    ...colours,
-    ...automatedMate,
-    ...change(automatedAccepted, review, false),
+    ...automatedAccepted,
+    ...change(mergeable, review, false),
   },
   ruleStopped: {
     ...automatedMate,

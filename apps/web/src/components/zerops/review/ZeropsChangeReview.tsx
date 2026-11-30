@@ -12,6 +12,7 @@ import {
   baseNoteSummary,
   changeReadoutOfRecord,
   displayChangeTitle,
+  draftChatWorking,
   askMateLabel,
   acceptedVersionOfRun,
   isVersionRun,
@@ -64,6 +65,7 @@ import { useAccountOperationsOptional } from "~/zerops/accountOperations";
 import { pullRequestName } from "~/zerops/automatedMate.logic";
 import { useChangeReviewPress } from "~/zerops/changeActs";
 import { changeSeenKey, markChangeSeen } from "~/zerops/changeSeen";
+import { mateChatsWorkingAtom } from "~/zerops/mateActivityAtoms";
 import { useOpenDraft } from "~/zerops/openInMatePanel";
 import { useAppsEnvironments } from "~/zerops/projectFlows";
 import { reviewTargetKey, useOpenReview, useReviewQueue, type ReviewTarget } from "~/zerops/review";
@@ -83,6 +85,7 @@ import { useHqPictureSource, type ChangePictureSource } from "~/zerops/useProjec
 import { askMateThread, useAskMate } from "~/zerops/useAskMate";
 import { useZeropsChangeCommits } from "~/zerops/useZeropsChangeCommits";
 import { useZeropsChangeFileDiffs } from "~/zerops/useZeropsChangeFileDiffs";
+import { useHqAppMateWork } from "~/zerops/useZeropsMateNextStep";
 import { useZeropsReviewMates } from "~/zerops/useZeropsReviewMates";
 import { useZeropsChangeRun } from "~/zerops/useZeropsChangeRun";
 import { useHqPersonNames, useHqProjectPerson } from "~/zerops/useZeropsMateOwners";
@@ -273,6 +276,11 @@ function AdmittedChangeReview({
   const mate = mates.get(change.mateProjectId);
   const mateOwner = person?.owner;
   const mateName = mate?.name ?? "Mate";
+  const workLines = useHqAppMateWork(change.appId)[change.mateProjectId]?.work.lines;
+  const chatsWorking = useAtomValue(mateChatsWorkingAtom(change.mateProjectId));
+  const chatWorking = draftChatWorking(workLines, change.repo, change.number, (id) =>
+    chatsWorking.has(id),
+  );
   const versionRuns = useReviewVersionRuns({
     change,
     changes,
@@ -432,6 +440,7 @@ function AdmittedChangeReview({
       mateName={mateName}
       mateOwnerId={mateOwner?.userId}
       mayMerge={offers?.merge}
+      chatWorking={chatWorking}
       modeHintLink={
         showHint ? (
           <InlineButton
@@ -1038,6 +1047,8 @@ export interface ChangeReviewViewProps {
   readonly mateName?: string | undefined;
   readonly mateOwnerId?: string | undefined;
   readonly mayMerge?: boolean | undefined;
+  /** The chat that holds the Draft works now; absent where nothing proves it. */
+  readonly chatWorking?: true | undefined;
   readonly modeHintLink?: ReactNode;
   readonly viewerId?: string | undefined;
   readonly nameOf?: ((userId: string) => string | undefined) | undefined;
@@ -1177,6 +1188,7 @@ export function ChangeReviewView({
   }
   const copy = changeSheetVerdict(change, look, {
     canViewBase: props.onViewBase !== undefined,
+    chatWorking: props.chatWorking,
     conflictCount: detail.review.conflictPaths.length,
     delivery: props.delivery,
     mateName,
@@ -1193,6 +1205,8 @@ export function ChangeReviewView({
   });
   const { acceptLabel, basePresses, firstAccept, writes } = copy;
   const moved = props.operation?.moved === true;
+  // A sheet that moved says only that: the notes are of the standing it no longer names.
+  const standingNotes = moved ? [] : copy.notes;
   const movedPress = props.operation?.movedPress;
   const offeredDrop = writes.find((action) => action.press === "drop");
   /** The foot's one press: the first Accept, Merge, Not now, or Try again. */
@@ -1227,7 +1241,8 @@ export function ChangeReviewView({
   return (
     <ZeropsReviewSurface
       back={props.back}
-      consequence=""
+      // Where no Accept stands to press — the sheet moved, a Drop being confirmed — it says nothing.
+      consequence={moved || drop !== undefined ? "" : (copy.chatWorking ?? "")}
       status={github}
       face={props.face}
       frame={frame}
@@ -1244,8 +1259,16 @@ export function ChangeReviewView({
         </>
       }
       notice={
-        notes.length === 0 && task === null && props.modeHintLink === undefined ? undefined : (
+        standingNotes.length === 0 &&
+        notes.length === 0 &&
+        task === null &&
+        props.modeHintLink === undefined ? undefined : (
           <>
+            {standingNotes.map((line) => (
+              <Text key={line} render={<p />} variant="meta">
+                {line}
+              </Text>
+            ))}
             {notes.length === 0 ? null : (
               <ChangeRelations lines={notes} summary={baseNoteSummary(relations)} />
             )}

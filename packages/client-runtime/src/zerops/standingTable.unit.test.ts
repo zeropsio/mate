@@ -222,12 +222,35 @@ it("ZV244: A change brought over before the Preview is waiting for its author an
   }
 });
 
-// witness: packages/client-runtime/src/zerops/standingTable.ts | noteKey: note → noteKey: undefined
-it("ZV278: An acceptance that will merge and the versions accepted or merged by rule keep HQ's notes alongside their standings", () => {
+// witness: packages/client-runtime/src/zerops/standingTable.ts | item?.kind === "mergeable" && acceptedVersion?.byRule === true → item?.kind === "mergeable" && item.notes?.length
+it("ZV278: An acceptance that will merge and a change merged by rule keep HQ's notes, and a change ready to merge names the rule exactly when HQ says the rule accepted its version; breaks: the rule line appears for a person's Accept or in another standing", () => {
   expect(standingRow(standingLiterals.acceptingThenMerges)?.noteKey).toBe("then-merges");
-  expect(standingRow(standingLiterals.mergeableWithRule)?.noteKey).toBe("accepted-by-rule");
   expect(standingRow(standingLiterals.mergedByRule)?.noteKey).toBe("merged-by-rule");
   expect(standingRow(standingLiterals.acceptingBuilding)?.noteKey).toBeUndefined();
+
+  const { acceptedVersion } = standingLiterals.mergeableWithRule;
+  const { byRule: _byRule, ...personVersion } = acceptedVersion;
+  const ready = standingLiterals.mergeableAuthor;
+  expect(standingRow({ ...ready, acceptedVersion })?.noteKey).toBe("accepted-by-rule");
+  const hqNote = {
+    draft: null,
+    change: { kind: "mergeable", notes: ["accepted by rule"] },
+  } as const;
+  expect(
+    standingRow({ ...ready, standing: hqNote, acceptedVersion: personVersion })?.noteKey,
+  ).toBeUndefined();
+  for (const [name, noteKey] of [
+    ["acceptingBuilding", undefined],
+    ["acceptingThenMerges", "then-merges"],
+    ["sendingPending", undefined],
+    ["mergedInMate", undefined],
+    ["mergedByRule", "merged-by-rule"],
+    ["notMergedAuthor", undefined],
+  ] as const) {
+    expect(standingRow({ ...standingLiterals[name], acceptedVersion })?.noteKey, name).toBe(
+      noteKey,
+    );
+  }
 });
 
 // witness: packages/client-runtime/src/zerops/standingTable.ts | : "not-merged"; → : "not-merged-refused";
@@ -500,7 +523,7 @@ it("ZV347: An unfamiliar task source keeps the normal ready-to-merge row without
   expect(row?.taskWords).toBeUndefined();
 });
 
-// witness: packages/client-runtime/src/zerops/standingTable.ts | const note = itemNote(item); → const note = kind === "mergeable" && task ? "accepted-by-rule" : itemNote(item);
+// witness: packages/client-runtime/src/zerops/standingTable.ts | const note = itemNote(item, value.acceptedVersion); → const note = kind === "mergeable" && task ? "accepted-by-rule" : itemNote(item, value.acceptedVersion);
 it("ZV348: A person who takes a task keeps their ordinary change standing and an older HQ answer needs no task source; breaks: the task link falsely credits the rule.", () => {
   const taken = standingRow(T.taken);
   expect(taken).toMatchObject({ phraseKey: "mergeable", tone: "asks", presses: T.taken.may });

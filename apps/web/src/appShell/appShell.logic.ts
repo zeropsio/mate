@@ -30,6 +30,9 @@ export const SHELL_CACHE = `${APP_SHELL_CACHE_PREFIX}shell-v1`;
 export const ASSET_CACHE = `${APP_SHELL_CACHE_PREFIX}assets-v1`;
 const KNOWN_CACHES: ReadonlySet<string> = new Set([SHELL_CACHE, ASSET_CACHE]);
 
+/** What the page asks the worker, and the worker answers with the build it was built as. */
+export const BUILD_MESSAGE = "mate:build";
+
 /** The page is the same document at every app address (the host's SPA fallback): kept once. */
 export const SHELL_CACHE_KEY_PATH = "/";
 

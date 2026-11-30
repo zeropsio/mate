@@ -14,6 +14,7 @@ import { useContext, useEffect, useState, type ReactNode } from "react";
 import { bindAccountEnvironments } from "./accountEnvironments";
 import { bindAccountFlow } from "./accountForge";
 import { bindAccountInvalidations } from "./accountInvalidations";
+import { bindAccountLiveBuild } from "./accountLiveBuild";
 import { holdRegistryUntil } from "../rpc/atomRegistry";
 import { currentAccountEpoch, onAccountLifetimeClose } from "./accountLifetime";
 import { browserPlatformSignals } from "./browserSignals";
@@ -106,6 +107,7 @@ export function ZeropsAccountEnvironmentProvider({
           bindAccountEnvironments(account.environments),
           bindAccountFlow(account),
           bindAccountInvalidations(account.invalidations),
+          bindAccountLiveBuild(signals, registry),
         ];
         unbind = () => {
           for (const release of releases) release();

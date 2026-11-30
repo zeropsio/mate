@@ -1,9 +1,12 @@
 import { expect, it } from "vite-plus/test";
 import type { BirthStepState } from "@t3tools/client-runtime/zerops/birthProgress";
 import {
+  arrivalHeadline,
   arrivalLink,
   arrivalRow,
+  arrivalSentence,
   arrivalSteps,
+  mateArrivalKind,
   LINK_REFUSAL_WORDS,
 } from "../../zerops/mateArrival.ts";
 
@@ -126,4 +129,36 @@ it("MN76: A new Mate whose hello HQ refused stops its arrival's row on the step 
       return [mateStep, connect, linkRefused, row.state, shown[row.at]?.id];
     }),
   ).toEqual(rows);
+});
+
+// witness: apps/web/src/zerops/mateArrival.ts | if (!input.write) return "sign-in-watching"; → if (false) return "sign-in-watching";
+it("MN256: A Mate nobody signed in offers its sign-in only to a person HQ lets operate it, and tells a watcher who can; breaks: a colleague is promised the Mate and every sign-in press is refused", () => {
+  // phase, sign-in required, adder, HQ's write offer → what the stage says.
+  const rows = [
+    [null, true, "Mira", true, "sign-in-colleague"],
+    [null, true, "Mira", false, "sign-in-watching"],
+    [null, true, null, false, "sign-in-watching"],
+    [null, true, undefined, true, "sign-in-plain"],
+    [null, true, undefined, false, "sign-in-watching"],
+    // HQ's entry not here yet: nothing is offered and nothing is refused.
+    [null, true, "Mira", undefined, "question"],
+    [null, true, undefined, undefined, "question"],
+    ["sign-in", true, undefined, true, "sign-in"],
+    ["sign-in", true, undefined, false, "sign-in"],
+    ["sign-in", true, undefined, undefined, "sign-in"],
+    [null, false, undefined, true, "question"],
+    [null, false, undefined, false, "question"],
+  ] as const;
+  for (const [phase, signInRequired, addedBy, write, kind] of rows)
+    expect(
+      mateArrivalKind({ coming: null, phase, signInRequired, addedBy, write }),
+      `${phase} ${signInRequired} ${addedBy} ${write}`,
+    ).toBe(kind);
+
+  expect(arrivalHeadline(mate, "sign-in-watching")).toBe("Wren isn't signed in yet.");
+  const named = arrivalSentence(mate, "sign-in-watching", { addedBy: "Karl", ownerName: "Mira" });
+  const unnamed = arrivalSentence(mate, "sign-in-watching", { addedBy: "Karl" });
+  expect(named).toBe("Only Mira can sign it in. You can watch.");
+  expect(unnamed).toBe("Someone who works on its project can sign it in. You can watch.");
+  for (const said of [named, unnamed]) expect(said).not.toContain("yours");
 });

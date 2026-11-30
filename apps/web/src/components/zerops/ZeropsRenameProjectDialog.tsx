@@ -20,11 +20,14 @@ import { cn, randomUUID } from "~/lib/utils";
 import { applicationOperationAtom, hqNavigationAtom } from "~/state/zerops";
 import { useAccountOperations } from "~/zerops/accountOperations";
 import { useZeropsInventory } from "~/zerops/inventoryContext";
+import { useProjectNames } from "~/zerops/useProjectNames";
 import { useRenameGroup } from "~/zerops/useRenameGroup";
 import { useHqPersonNames } from "~/zerops/useZeropsMateOwners";
 import { writeTrouble } from "~/zerops/zeropsWrite";
 import { useZeropsSession } from "~/zerops/ZeropsSessionProvider";
 import { Button } from "../ui/button";
+import { LeaveForGitContext } from "./gitBrowser/GitBrowserLink";
+import { ProjectNameProblem } from "./ProjectNameProblem";
 import { ZeropsOperationEnd } from "./ZeropsOperationEnd";
 import { endOperationIntent } from "./ZeropsOperationEnd.logic";
 import { APP_RENAME, appRenameView, renameAttemptFor } from "./ZeropsRenameProjectDialog.logic";
@@ -57,6 +60,7 @@ export function ZeropsRenameProjectDialog({
   readonly onClose: () => void;
 }) {
   const rename = useRenameGroup();
+  const names = useProjectNames(group.groupId);
   const operations = useAccountOperations();
   const { activeOrganization } = useZeropsSession();
   // Every project the account holds, one the grant withholds included: it is a member still.
@@ -134,7 +138,17 @@ export function ZeropsRenameProjectDialog({
       pending={pending}
       submitLabel="Rename"
       title="Rename the project"
-      validate={(value) => (value.trim().length === 0 ? "Give the project a name." : undefined)}
+      holds={(value) => {
+        const check = names.check(value);
+        return check.kind === "taken" || check.kind === "too_long" ? (
+          <LeaveForGitContext value={close}>
+            <ProjectNameProblem opensKeptCode={names.opensKeptCode} problem={check} />
+          </LeaveForGitContext>
+        ) : undefined;
+      }}
+      validate={(value) =>
+        names.check(value).kind === "empty" ? "Give the project a name." : undefined
+      }
     >
       {view.line === undefined && standing.kind !== "waiting" ? null : (
         <div className="mt-3 space-y-1 text-line" data-zerops-surface="rename-progress">

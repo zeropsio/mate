@@ -4,31 +4,96 @@ import type { EvidenceFixture, FlowEvidence } from "./mount";
 
 export type SidebarCreateProps = Record<string, never>;
 type Commit = NonNullable<FlowEvidence["account"]>["commits"][number];
+type Seeds = NonNullable<FlowEvidence["atomSeeds"]>;
+type Baseline = Extract<Commit, { kind: "baseline-commit" }>;
+type Row = NonNullable<Baseline["rows"]>[number];
 
 const orgId = "sidebar-fixture";
 const user = { id: ZeropsUserId.make("sidebar-viewer"), email: "viewer@example.test" };
-const commits: readonly Commit[] = [
-  {
-    kind: "baseline-commit",
-    scope: `zerops:${orgId}:projects`,
-    generation: 0,
-    via: "zerops-read",
-    members: [],
-    rows: [],
-  },
-  ...["hq-apps", "hq-placements", "hq-births"].map((scope): Commit => ({
-    kind: "baseline-commit",
-    scope: `hq:${orgId}:${scope}`,
-    generation: 0,
-    via: "hq-stream",
-    members: [],
-    rows: [],
-  })),
+const hqRevision = { kind: "hq", incarnation: "sidebar-fixture", revision: 1 } as const;
+const zeropsRevision = { kind: "zerops", version: 1 } as const;
+
+const baseline = (scope: Baseline["scope"], rows: ReadonlyArray<Row>): Baseline => ({
+  kind: "baseline-commit",
+  scope,
+  generation: 0,
+  via: scope.startsWith("hq:") ? "hq-stream" : "zerops-read",
+  members: rows.map(({ id }) => id),
+  rows,
+});
+
+const project = (id: string, name: string) =>
+  ({ id, name, clientId: orgId, status: "ACTIVE", tagList: [] }) as const;
+const platform = project("platform", "Billing");
+const chief = project("chief", "Viewer's Chief");
+const listed = (value: typeof platform): Row => ({
+  family: "project",
+  id: value.id,
+  value,
+  revision: zeropsRevision,
+});
+
+/** An organization with nothing in it. */
+const nothing: ReadonlyArray<Commit> = [
+  baseline(`zerops:${orgId}:projects`, []),
+  ...["hq-apps", "hq-placements", "hq-births"].map((scope) => baseline(`hq:${orgId}:${scope}`, [])),
 ];
+
+/**
+ * A Platform project and no Mate in any project: the person's own Chief is the one placement HQ
+ * lists, so it is no first run.
+ */
+const noMate: ReadonlyArray<Commit> = [
+  baseline(`zerops:${orgId}:projects`, [listed(platform), listed(chief)]),
+  baseline(`hq:${orgId}:hq-apps`, []),
+  baseline(`hq:${orgId}:hq-placements`, [
+    {
+      family: "placement",
+      id: chief.id,
+      revision: hqRevision,
+      value: {
+        projectId: chief.id,
+        appId: null,
+        name: chief.name,
+        kind: "mate",
+        mate: { face: "", madeBy: user.id, standupRequestedBy: null },
+        person: {
+          mine: true,
+          ownerUserId: user.id,
+          waitsOnViewer: false,
+          unseen: null,
+          entry: "operates",
+          chief: "mine",
+        },
+      },
+    },
+  ]),
+  baseline(`hq:${orgId}:hq-births`, []),
+];
+
+/** The whole listing of that organization, as the account's inventory admits it. */
+const noMateListing: Seeds["candidates"] = {
+  state: "known",
+  asOf: { ordinal: 1, atMs: 0 },
+  coverage: "complete",
+  freshness: { kind: "live" },
+  value: [
+    {
+      key: platform.id,
+      project: platform,
+      group: "unavailable",
+      missingContainer: true,
+      presence: "known",
+    },
+    { key: chief.id, project: chief, group: "unavailable", presence: "known" },
+  ],
+};
 
 function fixture(
   roleCode: string,
   canCreateProjects: boolean,
+  commits: ReadonlyArray<Commit> = nothing,
+  candidates?: Seeds["candidates"],
 ): EvidenceFixture<SidebarCreateProps> {
   return {
     kind: "evidence",
@@ -46,6 +111,7 @@ function fixture(
         },
       },
       account: { orgId, commits },
+      ...(candidates === undefined ? {} : { atomSeeds: { candidates } }),
     },
   };
 }
@@ -54,4 +120,7 @@ export const sidebarCreateFixtures = {
   offered: fixture("OWNER", true),
   "cannot-create": fixture("BASIC_USER", false),
   reader: fixture("READ_ONLY", false),
+  "no-mate-offered": fixture("OWNER", true, noMate, noMateListing),
+  "no-mate-cannot-create": fixture("BASIC_USER", false, noMate, noMateListing),
+  "no-mate-reader": fixture("READ_ONLY", false, noMate, noMateListing),
 };

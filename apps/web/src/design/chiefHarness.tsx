@@ -49,7 +49,12 @@ const WAITING = params.get("waiting") !== "0";
 function setupOf(name: string): ChiefSetup {
   if (name === "running") return { phase: "running", birthId: "b1" };
   if (name === "failed")
-    return { phase: "failed", birthId: "b1", reason: "HQ is not answering right now." };
+    return {
+      phase: "failed",
+      birthId: "b1",
+      reason: "HQ is not answering. Try again.",
+      again: true,
+    };
   return CHIEF_SETUP_IDLE;
 }
 

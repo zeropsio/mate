@@ -478,9 +478,13 @@ export type ConversationEvent =
       readonly words: string;
       readonly changeRefusal?: {
         readonly cause: string;
-        readonly press: string;
-        readonly mate: { readonly projectId: string; readonly groupId: undefined } | undefined;
-        readonly problem: FixProblem & { readonly error: string };
+        readonly error: string;
+        /** None where nothing the Mate does lifts the refusal. */
+        readonly fix: {
+          readonly press: string;
+          readonly mate: { readonly projectId: string; readonly groupId: undefined } | undefined;
+          readonly problem: FixProblem;
+        } | null;
       };
       /** What to do next, where the latest such failure says it. */
       readonly next?: string;
@@ -1935,14 +1939,20 @@ function changeRefusalRow(
       words: title,
       changeRefusal: {
         cause,
-        press,
-        mate: projectId === undefined ? undefined : { projectId, groupId: undefined },
-        problem: {
-          what: cause,
-          at: entry.createdAt,
-          error: refusal.error,
-          ask: refusal.suggestion ?? "Find out why, fix it, and try again.",
-        },
+        error: refusal.error,
+        fix:
+          press === null
+            ? null
+            : {
+                press,
+                mate: projectId === undefined ? undefined : { projectId, groupId: undefined },
+                problem: {
+                  what: cause,
+                  at: entry.createdAt,
+                  error: refusal.error,
+                  ask: refusal.suggestion ?? "Find out why, fix it, and try again.",
+                },
+              },
       },
     },
   };
@@ -2927,7 +2937,7 @@ function foldFailureRows(rows: MessagesTimelineRow[]): ReadonlySet<number> {
   const failures = rows.map((row) => {
     if (row.kind !== "event" || row.event.type !== "failed") return null;
     const { words, changeRefusal } = row.event;
-    return changeRefusal === undefined ? words : `${words}: ${changeRefusal.problem.error}`;
+    return changeRefusal === undefined ? words : `${words}: ${changeRefusal.error}`;
   });
   for (const run of foldRepeatedFailures(failures)) {
     const first = rows[run.index]!;

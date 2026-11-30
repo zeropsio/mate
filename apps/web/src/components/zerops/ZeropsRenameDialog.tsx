@@ -26,6 +26,7 @@ export function ZeropsRenameForm({
   initialValue,
   submitLabel,
   validate,
+  holds,
   pending = false,
   error: refusal = null,
   children,
@@ -37,7 +38,10 @@ export function ZeropsRenameForm({
   readonly label: string;
   readonly initialValue: string;
   readonly submitLabel: string;
+  /** Why the value will not do, said once it was pressed. */
   readonly validate: (value: string) => string | undefined;
+  /** Why the value will not do, said as it is typed: the press waits for another. */
+  readonly holds?: (value: string) => ReactNode | undefined;
   /** The press is in flight: the form waits for its answer and takes no second press. */
   readonly pending?: boolean;
   /** Why the last press was refused, said in the dialog that made it. */
@@ -50,7 +54,10 @@ export function ZeropsRenameForm({
   const id = useId();
   const [value, setValue] = useState(initialValue);
   const [submitted, setSubmitted] = useState(false);
+  const sent = value.replace(/\s+/g, " ").trim();
+  const held = pending ? undefined : holds?.(sent);
   const error = validate(value);
+  const said = held ?? (submitted ? error : undefined);
 
   return (
     <form
@@ -58,10 +65,10 @@ export function ZeropsRenameForm({
       data-zerops-surface="rename-form"
       onSubmit={(event) => {
         event.preventDefault();
-        if (pending) return;
+        if (pending || held !== undefined) return;
         setSubmitted(true);
         if (error !== undefined) return;
-        onSubmit(value.replace(/\s+/g, " ").trim());
+        onSubmit(sent);
       }}
     >
       <DialogHeader>
@@ -72,7 +79,7 @@ export function ZeropsRenameForm({
         <div className="space-y-1.5">
           <Label htmlFor={`${id}-value`}>{label}</Label>
           <Input
-            aria-invalid={submitted && error !== undefined ? true : undefined}
+            aria-invalid={said !== undefined ? true : undefined}
             autoFocus
             id={`${id}-value`}
             onChange={(event) => {
@@ -80,9 +87,9 @@ export function ZeropsRenameForm({
             }}
             value={value}
           />
-          {submitted && error !== undefined ? (
+          {said !== undefined ? (
             <Text render={<p />} role="alert" variant="error">
-              {error}
+              {said}
             </Text>
           ) : null}
         </div>
@@ -93,7 +100,11 @@ export function ZeropsRenameForm({
         <Button onClick={onCancel} type="button" variant="ghost">
           Cancel
         </Button>
-        <Button aria-busy={pending || undefined} disabled={pending} type="submit">
+        <Button
+          aria-busy={pending || undefined}
+          disabled={pending || held !== undefined}
+          type="submit"
+        >
           {submitLabel}
         </Button>
       </DialogFooter>

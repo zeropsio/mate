@@ -9,7 +9,8 @@
  *   conversation, then the person's sign-in — as one row on its setup's clock.
  * - Signing in: awake, "Connect your AI provider", and the sign-in itself
  *   (`ZeropsAgentSignIn`). A colleague who opens a Mate nobody has signed in sees the same screen;
- *   only the sentence says who added it and that signing it in makes it theirs.
+ *   only the sentence says who added it and that signing it in makes it theirs. A watcher, whom HQ
+ *   lets only watch, reads who can sign it in and is offered no sign-in.
  * - Standing up: at work, while the ask the sign-in sends is on its way; the conversation then
  *   takes over, the ask drawn as a quiet line (`mateStandUpAskLine`).
  * - Stopped, before the model exists: what stopped in plain words, with the one way on.
@@ -28,8 +29,8 @@ import type { HqLinkRefusal } from "@t3tools/client-runtime/zerops/hq";
 import { signInPhrase, signInPhraseWords } from "@t3tools/client-runtime/zerops/agentSignIn";
 
 import { mateFaceFor } from "./agentActivity";
-import { mateComingHeadlineClauses } from "./mateComing";
-import type { MateSetupRetryState } from "./mateStandUp";
+import { mateComingHeadlineClauses, type MateViewKind } from "./mateComing";
+import type { MateSetupRetryState, MateStandUpPhase } from "./mateStandUp";
 import { mateQuestion, type ZeropsMateIdentity } from "./mateIdentities";
 import { formatRelativeTimeLabel } from "../timestampFormat";
 
@@ -55,6 +56,8 @@ export type ArrivalKind =
   | "sign-in-plain"
   /** A colleague: somebody else added it and has not signed it in. */
   | "sign-in-colleague"
+  /** Nobody has signed it in, and HQ lets this viewer only watch: who can sign it in. */
+  | "sign-in-watching"
   /** Signed in, the ask on its way. */
   | "standing-up"
   /** Its setup never started (`mateStandUpStopped`): its person starts it again. */
@@ -63,6 +66,57 @@ export type ArrivalKind =
   | "setup-stopped-plain"
   /** Ready: the question the composer answers. */
   | "question";
+
+/**
+ * What HQ's entry lets the viewer do on the stage, and whose the Mate is: the stage and the
+ * watcher's foot line read this one answer.
+ */
+export interface ArrivalOffer {
+  /** Whether they may write, so sign it in; undefined until HQ's entry lets them read it. */
+  readonly write: boolean | undefined;
+  /** Its owner's name as others are told it; undefined for the owner, or where it is not known. */
+  readonly ownerName: string | undefined;
+}
+
+export function arrivalOffer(
+  offers: { readonly read: boolean; readonly write: boolean },
+  owner: { readonly called: string; readonly isViewer: boolean } | undefined,
+): ArrivalOffer {
+  return {
+    write: offers.read ? offers.write : undefined,
+    ownerName: owner?.isViewer === false ? owner.called : undefined,
+  };
+}
+
+/** What the stage says, from where the Mate is and whose stand-up it is. */
+export function mateArrivalKind(input: {
+  readonly coming: { readonly kind: MateViewKind; readonly over?: boolean | undefined } | null;
+  readonly phase: MateStandUpPhase | null;
+  readonly signInRequired: boolean;
+  readonly addedBy: string | null | undefined;
+  /** What HQ's entry lets the viewer do; undefined while it has not arrived. */
+  readonly write: boolean | undefined;
+  /** Its setup never started: that says it, whatever else is on its way. */
+  readonly stopped?:
+    | { readonly state: MateSetupRetryState; readonly retry?: (() => void) | undefined }
+    | undefined;
+}): ArrivalKind {
+  const { coming, phase, stopped } = input;
+  if (stopped !== undefined) {
+    if (stopped.state === "starting") return "standing-up";
+    return stopped.retry === undefined ? "setup-stopped-plain" : "setup-stopped";
+  }
+  if (coming !== null && coming.over !== true) {
+    return coming.kind === "failed" ? "coming-failed" : coming.kind;
+  }
+  if (phase === "sign-in") return "sign-in";
+  if (phase === "standing-up") return "standing-up";
+  if (!input.signInRequired) return "question";
+  // HQ's entry not here: nothing is judged on a guess, so nothing is offered.
+  if (input.write === undefined) return "question";
+  if (!input.write) return "sign-in-watching";
+  return input.addedBy === undefined ? "sign-in-plain" : "sign-in-colleague";
+}
 
 /** The headline, in the clauses it breaks between, with no name torn in two. */
 export function arrivalHeadlineClauses(mate: Named, kind: ArrivalKind): ReadonlyArray<string> {
@@ -78,6 +132,8 @@ export function arrivalHeadlineClauses(mate: Named, kind: ArrivalKind): Readonly
     case "sign-in-plain":
     case "sign-in-colleague":
       return ["Connect your AI provider", `to ${keptWhole(mate.name)}`];
+    case "sign-in-watching":
+      return [`${keptWhole(mate.name)} isn't signed in yet.`];
     case "standing-up":
       return mate.project === undefined
         ? [`${keptWhole(mate.name)} is standing up development.`]
@@ -101,6 +157,8 @@ interface ArrivalSentenceContext {
   readonly late?: boolean | undefined;
   /** A colleague's view: the name of who added it, where it is known. */
   readonly addedBy?: string | undefined;
+  /** A watcher's view: the name of its owner, where it is known (`arrivalOffer`). */
+  readonly ownerName?: string | undefined;
   /** Its creation stopped, or a step outlasted its cap: why, in its own words. */
   readonly why?: string | undefined;
   /**
@@ -144,6 +202,10 @@ export function arrivalSentence(
       return context.addedBy === undefined
         ? `Nobody has signed ${name} in yet. Sign it in with your own account and it's yours.`
         : `${context.addedBy} added ${name} but hasn't signed it in. Sign it in with your own account and it's yours.`;
+    case "sign-in-watching":
+      return context.ownerName === undefined
+        ? "Someone who works on its project can sign it in. You can watch."
+        : `Only ${context.ownerName} can sign it in. You can watch.`;
     case "standing-up":
       if (context.retry === "starting") return "It starts in a moment.";
       return context.agentReady === true
@@ -200,6 +262,7 @@ export function arrivalFace(
     case "sign-in":
     case "sign-in-plain":
     case "sign-in-colleague":
+    case "sign-in-watching":
     case "question":
       return mateFaceFor(connected, undefined, { arriving });
   }

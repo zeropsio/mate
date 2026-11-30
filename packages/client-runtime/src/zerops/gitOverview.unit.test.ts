@@ -10,7 +10,7 @@ import {
 import type { FlowPullRequest } from "./projectFlow.ts";
 import { flowStandingLine } from "./mateNextStep.ts";
 import { standingLiterals } from "./standingLiterals.ts";
-import type { CodeStanding } from "./codeStanding.ts";
+import { codeStanding, type CodeStanding } from "./codeStanding.ts";
 
 const pull = (repository: string, number: number, conflict = false): FlowPullRequest => ({
   repository,
@@ -301,4 +301,22 @@ it("ZV192: A project's standing badge is neutral for kept code, a warning for an
     undefined,
     undefined,
   ]);
+});
+
+// witness: packages/client-runtime/src/zerops/codeStanding.ts | if (facts.placed > 0 || leaving) return → if (facts.placed >= 0 || leaving) return
+it("ZV375: A project with no Mate and no environment, which holds only its setup repository, is listed under the Kept code tab; breaks: a person told its name is taken finds no such project anywhere", () => {
+  const apps = gitOverview({
+    mateName: () => undefined,
+    apps: [{ appId: "a", name: "A", repositories: [repo("group")], changes: [] }],
+  });
+  const overview = gitOverviewGroups(apps, () =>
+    codeStanding({
+      placed: 0,
+      mates: 0,
+      contents: { empty: true, deletingProjectIds: [] },
+      asked: false,
+      deletion: "none",
+    }),
+  );
+  expect(gitOverviewView(overview, "kept", "").kept.map(({ name }) => name)).toEqual(["A"]);
 });

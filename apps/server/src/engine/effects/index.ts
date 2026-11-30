@@ -20,7 +20,7 @@ import { makeProviderSteer } from "./providerSteer.ts";
 import { makeRunPrepare } from "./runPrepare.ts";
 import { makeSessionClose } from "./sessionClose.ts";
 import { makeSessionOpen } from "./sessionOpen.ts";
-import { makeTaskStarted } from "./takenTasks.ts";
+import { makeTaskChange, makeTaskStarted } from "./takenTasks.ts";
 import { failed, ok } from "./shared.ts";
 
 /**
@@ -63,6 +63,7 @@ export const layer = Layer.effect(
       yield* makeLeaseTask,
       yield* makeRunVersionArchiveStop,
       yield* makeTaskStarted,
+      yield* makeTaskChange,
       ...extra,
     );
   }),

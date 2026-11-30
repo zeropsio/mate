@@ -206,6 +206,8 @@ export const HqVersionSummary = Schema.Struct({
   head: Sha,
   title: ChangeTitle,
   acceptedAt: Instant,
+  /** True when the rule accepted this version. HQ omits it for a person's Accept. */
+  byRule: Schema.optionalKey(Schema.Boolean),
 });
 
 const HqAcceptedVersion = Schema.Struct({
@@ -1366,12 +1368,10 @@ const ZCP_CHANGE_PATH = /^\/changes\/([^/]+)\/([^/]+)\/([1-9]\d{0,8})$/u;
 
 /**
  * The change a zcp answer about one change names (`zerops_workflow` open-change, describe-change,
- * close-change): the repository in `pullRequestUrl` and the number in `pullRequest` when they agree.
+ * close-change): the application and repository in `pullRequestUrl` and the number in
+ * `pullRequest` when they agree.
  */
-export function changeOfZcpAnswer(answer: Readonly<Record<string, unknown>>): {
-  readonly repo: string;
-  readonly number: number;
-} | null {
+export function changeOfZcpAnswer(answer: Readonly<Record<string, unknown>>): ChangeLink | null {
   const number = answer.pullRequest;
   const url = answer.pullRequestUrl;
   if (typeof number !== "number" || typeof url !== "string") return null;
@@ -1391,5 +1391,5 @@ export function changeOfZcpAnswer(answer: Readonly<Record<string, unknown>>): {
   } catch {
     return null;
   }
-  return appId.trim() === "" || repo.trim() === "" ? null : { repo, number };
+  return appId.trim() === "" || repo.trim() === "" ? null : { appId, repo, number };
 }

@@ -8,6 +8,7 @@
  * Served by the dev server at `/design-newproject.html` (`?theme=dark`; `?state=`: `idle` — as
  * it opens; `advanced` — *Project access & region setup* open; `adding` — its *Add people* card
 open; `found` — "ka" typed there; `ticked` — the first found given Full; `unnamed` — Start pressed with no name;
+ * `name-taken` — a name typed that a project with no Mate holds;
  * `mate` — the Mate's step; `style` — its ring open; `picked` — Rose and Seal picked on the ring,
  * then confirmed; `checking` — the account's Mates' names still being read; `creating` — the
  * Mate's press made, the first Mate's view on its way; `closed` — the person may not add projects
@@ -27,6 +28,7 @@ import {
   createRouter,
   RouterProvider,
 } from "@tanstack/react-router";
+import { projectNameCheck } from "@t3tools/client-runtime/data";
 import { newMateTint } from "@t3tools/client-runtime/zerops";
 import type { ZeropsCandidate } from "@t3tools/client-runtime/zerops/candidates";
 import { StrictMode, useEffect, useState } from "react";
@@ -72,6 +74,11 @@ const LOCATIONS =
         { id: "ny1", name: "US East (ny1)", latencyMs: 145 },
         { id: "sea1", name: "US West (sea1)", latencyMs: 214 },
       ];
+/** The organization's projects: the menu draws the first, the second has no Mate. */
+const APPS = [
+  { id: "acme", name: "Acme Docs" },
+  { id: "billing", name: "Acme Billing" },
+];
 /** What the die rolls, in turn: never the name it was rolled from. */
 const ROLLS = ["Vera", "Wren", "Milo"];
 
@@ -115,6 +122,7 @@ function Harness() {
       steps.push(() =>
         click('[data-zerops-surface="add-people"] [data-slot="toggle-group"] > :last-child'),
       );
+    if (STATE === "name-taken") steps.push(() => typeInto("#zerops-new-project", "Acme Billing"));
     if (STATE === "unnamed") steps.push(() => click('[data-zerops-new-project="start"]'));
     if (["mate", "style", "picked", "creating", "pressing"].includes(STATE)) {
       steps.push(() => typeInto("#zerops-new-project", "Acme CRM"));
@@ -157,6 +165,10 @@ function Harness() {
               locationError={null}
               locationId={locationId}
               loading={false}
+              names={{
+                check: (name) => projectNameCheck({ name, apps: APPS, drawn: new Set(["acme"]) }),
+                opensKeptCode: () => true,
+              }}
               locations={LOCATIONS}
               onCreate={(choice) => {
                 created.push(choice);

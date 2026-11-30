@@ -321,7 +321,7 @@ it("PJ155: An application is a group of the menu only when it has a member the p
   }
 });
 
-// witness: packages/client-runtime/src/data/projections/menuTree.ts | listsNothing: apps.length === 0 && placements.length === 0 && births.length === 0, → listsNothing: apps.length === 0 && read.members(projectsScope(orgId)).ids.length === 0,
+// witness: packages/client-runtime/src/data/projections/menuTree.ts | placements.length === 0 && → read.members(projectsScope(orgId)).ids.length === 0 &&
 it("PJ122: HQ listing nothing for the person is their first run, and it moves only with HQ's frames: the roster emptied by a demotion before HQ's word, or still empty when HQ lists the person's Mates again after access is given back, never decides it; breaks: the menu hides at a demotion before HQ removes its rows, or stays behind the first run after a give-back", () => {
   const records = [placed("quinn", null, "2026-11-01T10:02:00.000Z")];
   const roster = projectsScope(ORG);
@@ -394,6 +394,76 @@ it("PJ122: HQ listing nothing for the person is their first run, and it moves on
   ]);
   // Before HQ answered there is no first run to say.
   expect(MENU_LOADING.listsNothing).toBe(false);
+});
+
+// witness: packages/client-runtime/src/data/projections/menuTree.ts | groups.length === 0 && → apps.length === 0 &&
+it("PJ174: An organization whose applications the tree draws none of is the person's first run, Platform projects or none, and a placement, an open birth, a hidden environment, a deletion HQ still shows or a list of applications not read whole makes it none; breaks: a person whose only project holds nothing finds an empty Overview with nothing to create, or the first run hides the menu of a person who has a Chief or a Mate on its way", () => {
+  const empty = app("kept", "2026-10-01T00:00:00.000Z");
+  const holding = (value: Partial<HqAppValue>): Row =>
+    ({ ...empty, value: { ...(empty.value as object), ...value } }) as Row;
+  const platform = [{ id: "platform-project" }];
+  const at = "2026-11-23T10:00:00Z";
+  const openBirth = birth("b-open", null).value as NonNullable<HqAppValue["births"]>[number];
+  // A delivery that says it lists only part of the scope.
+  const partOfIt: AccountInput = {
+    kind: "delivery",
+    via: "hq-stream",
+    scopes: generations,
+    reset: false,
+    partial: true,
+    rows: [{ ...empty, revision: { ...revision, revision: 2 } }],
+    removals: [],
+  };
+  const cases: ReadonlyArray<
+    readonly [string, ReadonlyArray<Row>, ReadonlyArray<AccountInput>, boolean, number]
+  > = [
+    ["an application with no member", [empty], [], true, 0],
+    [
+      "the own Chief's placement",
+      [empty, placed("chief", null, "2026-10-01T00:00:00.000Z", undefined, "mine")],
+      [],
+      false,
+      0,
+    ],
+    ["an open birth in the application", [holding({ births: [openBirth] })], [], false, 1],
+    ["an open birth in no application", [empty, birth("b-loose", null)], [], false, 0],
+    [
+      "the own Chief's birth in the application",
+      [holding({ births: [{ ...openBirth, chief: true, madeBy: "user" }] })],
+      [],
+      false,
+      0,
+    ],
+    [
+      "a hidden environment",
+      [holding({ hiddenEnvironments: [{ id: "hidden-production", tier: "production" }] })],
+      [],
+      false,
+      1,
+    ],
+    [
+      "a deletion of it that HQ still shows",
+      [
+        holding({
+          operation: { id: "op", kind: "app_deletion", phase: "deleting", at, acceptedAt: at },
+        } as Partial<HqAppValue>),
+      ],
+      [],
+      false,
+      1,
+    ],
+    ["applications not read whole", [empty], [partOfIt], false, 0],
+  ];
+  for (const [name, records, then, listsNothing, groups] of cases) {
+    const tree = treeOf(records, platform, then);
+    expect({
+      name,
+      state: tree.state,
+      listsNothing: tree.listsNothing,
+      groups: tree.groups.length,
+      platform: tree.platform.map((project) => project.id),
+    }).toEqual({ name, state: "known", listsNothing, groups, platform: ["platform-project"] });
+  }
 });
 
 // witness: packages/client-runtime/src/data/projections/menuTree.ts | member.environment.target.kind !== "outside" → true

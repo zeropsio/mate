@@ -11,8 +11,17 @@ import {
   type Operations,
 } from "@t3tools/client-runtime/data";
 import { fixtureOrganization } from "@t3tools/client-runtime/data/fixtures";
+import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import type { RunningLine } from "@t3tools/client-runtime/zerops/activity/runningNow";
-import { UsageReportQuery, type UsageReport } from "@t3tools/contracts";
+import { initialContainer, initialEnvironment } from "@t3tools/client-runtime/zerops/environments";
+import { deriveZeropsThreadModel } from "@t3tools/client-runtime/zerops/model";
+import {
+  UsageReportQuery,
+  type EnvironmentId,
+  type OrchestrationThreadActivity,
+  type ScopedThreadRef,
+  type UsageReport,
+} from "@t3tools/contracts";
 import {
   createMemoryHistory,
   createRootRoute,
@@ -34,6 +43,8 @@ import { Sidebar, SidebarProvider } from "~/components/ui/sidebar";
 import { StatusPage } from "~/components/ui/status-page";
 import { ToastProvider } from "~/components/ui/toast";
 import { cn } from "~/lib/utils";
+import { deriveTimelineEntries } from "~/session-logic";
+import type { ChatMessage } from "~/types";
 import { AccountDataContext, type AccountData } from "~/zerops/accountData";
 import {
   accountOperations,
@@ -42,6 +53,7 @@ import {
 } from "~/zerops/accountOperations";
 import { RunningNowFixture } from "~/zerops/activity/useRunningNow";
 import type { ZeropsMateDirectory } from "~/zerops/mateIdentities";
+import { useNewMateDialog } from "~/zerops/newMate";
 import { OpenInMatePanelContext } from "~/zerops/openInMatePanel";
 import { ZeropsSessionContext } from "~/zerops/sessionContext";
 import { allCandidateListingAtom } from "~/zerops/useZeropsCandidates";
@@ -105,6 +117,54 @@ export interface FlowEvidence {
     readonly appChanges?: Atom.Type<typeof shownHqAppChangesAtom>;
   };
   readonly running?: Readonly<Record<string, ReadonlyArray<RunningLine>>>;
+  /** The application the person pressed Add a Mate on. */
+  readonly addMateTo?: string;
+}
+
+/** Use the conversation's projections for a transcript fixture supplied as thread evidence. */
+export function fixtureTimeline(
+  thread: ScopedThreadRef,
+  messages: ReadonlyArray<ChatMessage>,
+  activities: ReadonlyArray<OrchestrationThreadActivity>,
+) {
+  const { entries } = deriveZeropsThreadModel({ activities });
+  return {
+    threadKey: scopedThreadKey(thread),
+    entries: deriveTimelineEntries(messages, [], [], [], entries),
+  };
+}
+
+/** Seed a remembered Mate environment in the design mount's account store. */
+export function fixtureMateLink(
+  orgId: string,
+  projectId: string,
+  key: string,
+  environmentId: EnvironmentId,
+): StoreCommit {
+  return {
+    kind: "rows",
+    scope: `mate:${projectId}:link`,
+    generation: 0,
+    method: "read",
+    via: "mate-direct",
+    rows: [
+      {
+        family: "mateLink",
+        id: key,
+        revision: { kind: "mate-link", sequence: 1 },
+        value: {
+          key,
+          projectId,
+          orgId,
+          origin: null,
+          shown: true,
+          watched: true,
+          environment: initialEnvironment({ record: environmentId }),
+          container: initialContainer(),
+        },
+      },
+    ],
+  };
 }
 
 interface FlowRoute {
@@ -176,7 +236,8 @@ export const kitExecutors: AccountOperationExecutors = {
 };
 
 function withEvidence(evidence: FlowEvidence, view: ReactElement): ReactElement {
-  const { atomSeeds, viewer, running } = evidence;
+  const { addMateTo, atomSeeds, viewer, running } = evidence;
+  if (addMateTo !== undefined) useNewMateDialog.getState().ask(addMateTo);
   const seeds = [
     ...(atomSeeds?.mates === undefined ? [] : [[zeropsMatesAtom, atomSeeds.mates] as const]),
     ...(atomSeeds?.candidates === undefined

@@ -30,6 +30,7 @@ import * as Hash from "effect/Hash";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
+import { OverviewPreview } from "@t3tools/shared/mateLink";
 import { turnRefusal } from "@t3tools/shared/zeropsAgentAuth";
 
 import type { ProjectSigners } from "./ZeropsProjectSigners.ts";
@@ -147,6 +148,8 @@ export interface ZcpStatus {
   /** The copy sets zcp has read, independent of any conversation. */
   readonly copies?: ZeropsCopyStatus | undefined;
   readonly runs?: ReadonlyArray<ZeropsVersionRun> | undefined;
+  /** What each stage half runs; `undefined` where zcp has not said, or said it unreadably. */
+  readonly preview?: OverviewPreview | undefined;
   readonly runtimes:
     | {
         /** A state this build does not know reads as `undefined`. */
@@ -266,6 +269,13 @@ const readProcess = (value: unknown): ZcpProcess | undefined => {
 
 const decodeCopyStatus = Schema.decodeUnknownOption(ZeropsCopyStatus);
 const decodeVersionRuns = Schema.decodeUnknownOption(Schema.Array(ZeropsVersionRun));
+const decodePreview = Schema.decodeUnknownOption(OverviewPreview);
+
+/** zcp's preview set once `status` was read: the one it gives, else the one `held` (spec-mate §1.0a). */
+export const heldPreview = (
+  held: OverviewPreview | undefined,
+  status: ZcpStatus | null,
+): OverviewPreview | undefined => status?.preview ?? held;
 
 /**
  * zcp's status file, tolerantly: unknown fields are ignored, and a file of
@@ -280,6 +290,7 @@ export const parseZcpStatus = (raw: unknown): ZcpStatus | undefined => {
   return {
     copies: Option.getOrUndefined(decodeCopyStatus(file["copies"])),
     runs: Option.getOrUndefined(decodeVersionRuns(file["runs"])),
+    preview: Option.getOrUndefined(decodePreview(file["preview"])),
     runtimes:
       runtimes === undefined
         ? undefined

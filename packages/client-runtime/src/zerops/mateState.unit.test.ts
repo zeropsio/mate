@@ -57,11 +57,14 @@ it("ZV155: A Mate whose deletion HQ runs is not offered Delete again while the l
 });
 
 // witness: packages/client-runtime/src/zerops/mateState.ts | facts.arrival === "none"; → false;
-it("ZV157: A Mate the platform is deleting, or one HQ's current placement does not hold while no birth or press brings it up, is read so and offers no verb at all; breaks: a Mate whose row reads Deleting… or Not in this HQ still offers Restart and Delete in its menu", () => {
+it("ZV157: A Mate the platform is deleting, or one HQ's current placement does not hold while no birth or press brings it up, is read so and offers no verb at all: the first has no menu, the second's only leads to its project in Zerops; breaks: a Mate whose row reads Deleting… or Not in this HQ still offers Restart and Delete in its menu", () => {
   const { hq: _placed, ...unplacedProject } = RUNNING.project;
   const unplaced: ZeropsCandidate = { ...RUNNING, project: unplacedProject };
   const rows: ReadonlyArray<
-    readonly [Partial<MateFacts>, { deleting: boolean; outsideHq: boolean; menu: "none" | "verbs" }]
+    readonly [
+      Partial<MateFacts>,
+      { deleting: boolean; outsideHq: boolean; menu: "none" | "outside" | "verbs" },
+    ]
   > = [
     [{}, { deleting: false, outsideHq: false, menu: "verbs" }],
     ...(["DELETING", "DELETED"] as const).map(
@@ -71,7 +74,11 @@ it("ZV157: A Mate the platform is deleting, or one HQ's current placement does n
           { deleting: true, outsideHq: false, menu: "none" },
         ] as const,
     ),
-    [{ candidate: unplaced }, { deleting: false, outsideHq: true, menu: "none" }],
+    [{ candidate: unplaced }, { deleting: false, outsideHq: true, menu: "outside" }],
+    [
+      { candidate: { ...unplaced, project: { ...unplaced.project, status: "DELETING" } } },
+      { deleting: true, outsideHq: true, menu: "none" },
+    ],
     // HQ's placement not current yet: nothing says it is outside.
     [
       { candidate: unplaced, placementKnown: false },
@@ -87,7 +94,7 @@ it("ZV157: A Mate the platform is deleting, or one HQ's current placement does n
     expect({ deleting: state.deleting, outsideHq: state.outsideHq, menu: state.menu }).toEqual(
       expected,
     );
-    if (state.menu === "none") {
+    if (state.menu !== "verbs") {
       expect(Object.values(state.verbs).every((verb) => verb === false || verb === "no")).toBe(
         true,
       );

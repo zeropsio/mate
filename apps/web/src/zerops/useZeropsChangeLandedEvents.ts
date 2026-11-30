@@ -20,7 +20,10 @@ import { changeDiscussion, discussionDemand } from "@t3tools/client-runtime/data
 import {
   changeLandedEvents,
   changeNoticeRows,
+  changeOfNumber,
+  changesByNumber,
   linkedChanges,
+  namedChangeNumbers,
   productionRelease,
   readZeropsMembership,
   releaseCreationsFailed,
@@ -29,12 +32,13 @@ import {
   servedPlaces,
   type ChangeLandedEvent,
   type ChangeNoticeRow,
+  type ChangesByNumber,
   type ServedPlace,
   type ProductionLive,
   type ReleaseEndedEvent,
 } from "@t3tools/client-runtime/zerops";
 import { changesLeftIn, type ZeropsTimelineEntry } from "@t3tools/client-runtime/zerops/model";
-import type { ChangeLink, HqChangeComment } from "@t3tools/shared/hqChanges";
+import type { ChangeLink, HqChange, HqChangeComment } from "@t3tools/shared/hqChanges";
 import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
 import { Atom } from "effect/reactivity";
 import { useEffect, useMemo, useState } from "react";
@@ -187,37 +191,69 @@ const NO_PLACES: ReadonlyArray<ServedPlace> = [];
 
 type SaidMessage = { readonly text: string; readonly createdAt: string };
 
+type MateChange = Pick<HqChange, "repo" | "number" | "mateProjectId">;
+type MateChanges = ChangesByNumber<MateChange>;
+
 /**
  * Messages are immutable and the list is re-read on every streamed token, so each message is
- * scanned once per official HQ.
+ * scanned once per official HQ; its numbers are looked up among the changes known now.
  */
 const mentionsByMessage = new WeakMap<
   SaidMessage,
-  { hqAddress: string; changes: ReadonlyArray<string> }
+  {
+    readonly hqAddress: string | undefined;
+    readonly changes: ReadonlyArray<string>;
+    readonly numbers: ReadonlyArray<string>;
+  }
 >();
 
-/** `repository#number` of every change at the official HQ the message links to. */
-function mentionedChanges(message: SaidMessage, hqAddress: string): ReadonlyArray<string> {
+/** What the message names: each change it links at the official HQ, and each bare `#N`. */
+function mentionsOf(message: SaidMessage, hqAddress: string | undefined) {
   const cached = mentionsByMessage.get(message);
-  if (cached?.hqAddress === hqAddress) return cached.changes;
-  const changes = linkedChanges(message.text, hqAddress).map(
-    (link) => `${link.repo}#${String(link.number)}`,
-  );
-  mentionsByMessage.set(message, { hqAddress, changes });
-  return changes;
+  if (cached !== undefined && cached.hqAddress === hqAddress) return cached;
+  const mentions = {
+    hqAddress,
+    changes: linkedChanges(message.text, hqAddress).map(
+      (link) => `${link.repo}#${String(link.number)}`,
+    ),
+    numbers: namedChangeNumbers(message.text),
+  };
+  mentionsByMessage.set(message, mentions);
+  return mentions;
 }
 
+/** The changes of the Mate's project HQ shows this reader, as a message can number them. */
+export function mateChangesByNumber(
+  changes: ReadonlyArray<MateChange> | undefined,
+  mateProjectId: string | undefined,
+): MateChanges {
+  return changesByNumber(
+    mateProjectId === undefined
+      ? []
+      : (changes ?? []).filter((change) => change.mateProjectId === mateProjectId),
+  );
+}
+
+/**
+ * The changes a conversation names, as `repo#number`: the ones its runs left, the ones its messages
+ * link, and each of its Mate's `byNumber` that a bare `#N` of a message can only mean.
+ */
 function conversationChanges(
   messages: ReadonlyArray<SaidMessage>,
   hqAddress: string | undefined,
   left: ReadonlySet<string>,
+  byNumber: MateChanges,
 ): ReadonlySet<string> {
-  return new Set([
-    ...left,
-    ...(hqAddress === undefined
-      ? []
-      : messages.flatMap((message) => mentionedChanges(message, hqAddress))),
-  ]);
+  const named = new Set(left);
+  for (const message of messages) {
+    const { changes, numbers } = mentionsOf(message, hqAddress);
+    for (const key of changes) named.add(key);
+    for (const number of numbers) {
+      const change = changeOfNumber(byNumber, number);
+      if (change !== undefined) named.add(`${change.repo}#${number}`);
+    }
+  }
+  return named;
 }
 
 /** A conversation places only reader-visible facts about changes it named. */
@@ -226,10 +262,11 @@ export function conversationChangeNotices(
   messages: ReadonlyArray<SaidMessage>,
   hqAddress: string | undefined,
   left: ReadonlySet<string>,
+  byNumber: MateChanges,
 ): ReadonlyArray<ChangeNoticeRow> {
   const first = messages[0];
   if (notices.length === 0 || first === undefined) return NO_CHANGE_NOTICES;
-  const mentioned = conversationChanges(messages, hqAddress, left);
+  const mentioned = conversationChanges(messages, hqAddress, left, byNumber);
   const placed = notices.filter(
     ({ changeRef, at }) =>
       mentioned.has(`${changeRef.repo}#${changeRef.number}`) && at >= first.createdAt,
@@ -284,9 +321,10 @@ export function useZeropsConversationChangeNotices(
   const readerId = useZeropsSession().user?.id;
   const hqAddress = useHqAddress();
   const left = useMemo(() => changesLeftIn(entries), [entries]);
+  const byNumber = useMemo(() => mateChangesByNumber(changes, projectId), [changes, projectId]);
   const discussions = useMemo(() => {
     if (projectId === undefined || readerId === undefined || messages.length === 0) return [];
-    const mentioned = conversationChanges(messages, hqAddress, left);
+    const mentioned = conversationChanges(messages, hqAddress, left, byNumber);
     return (changes ?? []).flatMap(({ appId, repo, number, comments, mateProjectId }) =>
       mateProjectId === projectId &&
       repo !== RECIPE_REPO &&
@@ -295,7 +333,7 @@ export function useZeropsConversationChangeNotices(
         ? [{ appId, repo, number }]
         : [],
     );
-  }, [changes, hqAddress, left, messages, projectId, readerId]);
+  }, [byNumber, changes, hqAddress, left, messages, projectId, readerId]);
   const comments = useConversationDiscussions(discussions);
   const notices = useMemo(
     () =>
@@ -307,8 +345,8 @@ export function useZeropsConversationChangeNotices(
     [changes, comments, projectId, readerId],
   );
   return useMemo(
-    () => conversationChangeNotices(notices, messages, hqAddress, left),
-    [notices, messages, hqAddress, left],
+    () => conversationChangeNotices(notices, messages, hqAddress, left, byNumber),
+    [notices, messages, hqAddress, left, byNumber],
   );
 }
 
@@ -389,7 +427,7 @@ function conversationReleases(input: {
   const mentioned = new Set(
     hqAddress === undefined
       ? []
-      : messages.flatMap((message) => mentionedChanges(message, hqAddress)),
+      : messages.flatMap((message) => mentionsOf(message, hqAddress).changes),
   );
   const ours = new Set(
     releases.flatMap((release) =>

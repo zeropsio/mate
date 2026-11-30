@@ -76,6 +76,7 @@ import { prefersReducedMotion } from "~/lib/reducedMotion";
 import { cn } from "~/lib/utils";
 import { useZeropsMate } from "~/zerops/useZeropsMates";
 import { mateMentionMatcher, useMentionableMates } from "~/zerops/mateMentions";
+import type { ArrivalOffer } from "~/zerops/mateArrival";
 import { isMateStandUpAsk, mateStandUpStopped } from "~/zerops/mateStandUp";
 import { useMateStandUpAskLine } from "~/zerops/useMateStandUp";
 import { useMatePersonaAsk } from "../persona/useMatePersonaAsk";
@@ -292,11 +293,15 @@ interface MessagesTimelineProps {
   onRemoveQueuedMessage?: ((id: string) => void) | undefined;
   /** The entry projection for this list's Mate, including while the list is kept. */
   watching?: boolean;
+  /** What HQ's entry offers the viewer on this list's empty stage; absent, as not yet arrived. */
+  arrivalOffer?: ArrivalOffer;
 }
 
 // ---------------------------------------------------------------------------
 // MessagesTimeline — list owner
 // ---------------------------------------------------------------------------
+
+const ENTRY_NOT_ARRIVED: ArrivalOffer = { write: undefined, ownerName: undefined };
 
 export const MessagesTimeline = memo(function MessagesTimeline({
   isWorking,
@@ -362,6 +367,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
   queueBlockedByAnswer = false,
   automatedTask = null,
   onRemoveQueuedMessage = NOOP_QUEUED_MESSAGE_ACTION,
+  arrivalOffer = ENTRY_NOT_ARRIVED,
 }: MessagesTimelineProps) {
   // What runs alongside, a bar that ended showing its ending a moment (pass 35).
   const working = useEndingsHeld(workingNow, syncing);
@@ -1127,6 +1133,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
         threadKey={routeThreadKey}
         bottomInset={contentInsetEndAdjustment}
         standUpStopped={standUpStopped}
+        offer={arrivalOffer}
       />
     ) : (
       <CrewmateEmptyState

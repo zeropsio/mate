@@ -24,6 +24,21 @@ import {
 } from "../ui/dialog";
 import { Label } from "../ui/label";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
+import { Text } from "../ui/text";
+
+/** A person in the list and in the closed field: the name, and what tells them apart under it. */
+function CandidateLines({ person }: { readonly person: HandOverCandidate }) {
+  return (
+    <span className="flex min-w-0 flex-col">
+      <span className="truncate">{person.name}</span>
+      {person.detail === null ? null : (
+        <Text truncate variant="meta">
+          {person.detail}
+        </Text>
+      )}
+    </span>
+  );
+}
 
 export function ZeropsAssignMateForm({
   projectName,
@@ -93,6 +108,7 @@ export function ZeropsAssignMateForm({
             <SelectTrigger
               aria-busy={readingOrganization === undefined ? undefined : true}
               autoFocus
+              className="min-h-10 sm:min-h-10"
               id={`${id}-member`}
             >
               <SelectValue
@@ -102,13 +118,13 @@ export function ZeropsAssignMateForm({
                     : `Reading ${readingOrganization}…`
                 }
               >
-                {candidate?.name}
+                {candidate === undefined ? null : <CandidateLines person={candidate} />}
               </SelectValue>
             </SelectTrigger>
-            <SelectPopup alignItemWithTrigger={false}>
+            <SelectPopup alignItemWithTrigger={false} className="max-w-(--available-width)">
               {candidates.map((person) => (
                 <SelectItem key={person.userId} value={person.userId}>
-                  {person.name}
+                  <CandidateLines person={person} />
                 </SelectItem>
               ))}
             </SelectPopup>

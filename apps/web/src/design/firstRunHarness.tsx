@@ -8,7 +8,9 @@
  * Served by the dev server at `/design-firstrun.html` (`?theme=dark`; `?role=developer` — one who
  * starts projects but reaches only the ones given; `reader` — one who sees every project but starts
  * none; `guest` — one who sees only what is shared; `?places=2` or `3` — an account with more places).
- * `?state=cannot-create` shows the disabled New project press and its reason.
+ * `?state=cannot-create` shows the disabled New project press and its reason;
+ * `?state=kept` is an organization whose one project HQ holds with no Mate, which is a first run like
+ * an empty one: one line under the form, or under a waiting reader's words, leads to Git's Kept code.
  * Open it at the owner's 1786 × 1000. `window.__firstRunHarness.create()` names the project and
  * presses Create, for a script that records the transition.
  *
@@ -28,6 +30,7 @@ import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 
 import { SidebarProvider } from "~/components/ui/sidebar";
+import { NoMateProjects } from "~/components/zerops/NoMateProjects";
 import { FirstRunFormView, FirstRunView } from "~/components/zerops/projects/FirstRun";
 import { SidebarZeropsAccount } from "~/components/zerops/SidebarZeropsAccount";
 import { prefersReducedMotion } from "~/lib/reducedMotion";
@@ -41,6 +44,7 @@ const ROLE = params.get("role");
 const NEW_PROJECT_WHY =
   params.get("state") === "cannot-create" ? ASK_TO_CREATE_PROJECTS : undefined;
 const CREATES = NEW_PROJECT_WHY === undefined && ROLE !== "reader" && ROLE !== "guest";
+const NO_MATE = <NoMateProjects count={params.get("state") === "kept" ? 1 : 0} />;
 const REACHES_EVERY_PROJECT = ROLE !== "developer" && ROLE !== "guest";
 const PLACES = [
   { id: "prg1", name: "EU Central (prg1)", latencyMs: 15 },
@@ -119,6 +123,7 @@ function Harness() {
               locationError: null,
               locationId: "prg1",
               loading: false,
+              names: { check: () => ({ kind: "ok" }), opensKeptCode: () => false },
               locations: PLACES,
               onCreate: (choice) =>
                 birthTransition(() =>
@@ -136,6 +141,7 @@ function Harness() {
                 ["Vera", "Wren", "Milo"].find((name) => name !== current) ?? current,
               takenBotNames: { names: [], complete: true },
             }}
+            noMate={NO_MATE}
             reachesEveryProject={REACHES_EVERY_PROJECT}
           />
         ) : (
@@ -143,6 +149,7 @@ function Harness() {
             account={account}
             form={undefined}
             newProjectWhy={NEW_PROJECT_WHY}
+            noMate={NO_MATE}
             reachesEveryProject={REACHES_EVERY_PROJECT}
           />
         )}

@@ -97,6 +97,7 @@ import {
   MateLinkClosed,
   type MateOverview,
   type MateOverviewSections,
+  type OverviewPreview,
   type OverviewIdentity,
   TicketDown,
 } from "@t3tools/shared/mateLink";
@@ -131,7 +132,7 @@ import { ZeropsSignIns } from "./zeropsSignIns.ts";
 import { type MateOwner, ZeropsMateOwner } from "./ZeropsMateOwner.ts";
 import { mateOverviewOf } from "./hqOverview/zeropsHqOverview.ts";
 import { readFileJson, watchFiles } from "./fileWatch.ts";
-import { parseZcpStatus, type ZcpStatus } from "./zeropsSetupSteps.ts";
+import { heldPreview, parseZcpStatus, type ZcpStatus } from "./zeropsSetupSteps.ts";
 import { hasSetupMarker, readServiceVariableKeys } from "./zeropsSetupMarker.ts";
 import { MateEngine } from "../engine/MateEngine.ts";
 import { chatsSource, inventoryWritersOf } from "./engineOverview.ts";
@@ -577,6 +578,7 @@ const SECTIONS = [
   "conversations",
   "standUp",
   "connections",
+  "preview",
 ] as const;
 
 /**
@@ -1289,12 +1291,14 @@ const mateOverviewFeed = (
         Ref.set(crew, snapshot).pipe(Effect.andThen(PubSub.publish(crewMoved, undefined))),
       ),
     );
+    const preview = yield* Ref.make<OverviewPreview | undefined>(undefined);
     const overview = Effect.gen(function* () {
       const [snapshot, extras, logins] = yield* Effect.all([
         sources.agentAuth.latest,
         sources.logins.latest,
         sources.agentLogin.latest,
       ]);
+      const status = sources.zcpStatus === undefined ? undefined : yield* sources.zcpStatus.read;
       return mateOverviewOf({
         identity: {
           environmentId: sources.environmentId,
@@ -1326,7 +1330,8 @@ const mateOverviewFeed = (
         ...(sources.connections === undefined
           ? {}
           : { connections: yield* sources.connections.counts }),
-        ...(sources.zcpStatus === undefined ? {} : { zcpStatus: yield* sources.zcpStatus.read }),
+        ...(status === undefined ? {} : { zcpStatus: status }),
+        preview: yield* Ref.updateAndGet(preview, (held) => heldPreview(held, status ?? null)),
       });
     }).pipe(Effect.option);
     return {

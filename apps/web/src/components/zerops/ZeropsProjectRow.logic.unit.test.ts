@@ -224,7 +224,7 @@ it("MN27: A move HQ still runs outranks its Mate's own line, and one that ended 
   ).toBe(true);
 });
 
-// witness: apps/web/src/components/zerops/ZeropsRenameDialog.tsx | disabled={pending} → disabled={true}
+// witness: apps/web/src/components/zerops/ZeropsRenameDialog.tsx | disabled={pending || held !== undefined} → disabled={true}
 it("MN117: A failed application rename, whatever its projects' results, still offers a name; breaks: a person cannot rename an application after Zerops refused one project", () => {
   const renamesLeft = {
     step: "rename_projects",
@@ -490,6 +490,69 @@ it("MN42: A Mate's row offers Set up Mate exactly where HQ offers it, whatever i
     });
     expect({ group, offered, kind: said.kind }).toEqual({ group, offered, kind });
   }
+});
+
+// witness: apps/web/src/components/zerops/ZeropsProjectRow.logic.ts | return plainSetUpOffered(input, role) && → return
+it("MN254: A Mate container on a project HQ holds no record of offers Set up Mate to a person HQ offers its record, and its menu opens the project in Zerops; breaks: a person who may take it in has no verb, or the verb is drawn where HQ refuses it", () => {
+  const allowed = { kind: "allowed" } as const;
+  const refused = { kind: "refused", reason: "not yours" } as const;
+  const unknown = { kind: "unknown" } as const;
+  const plain = { hqRecords: new Set<string>(), local: new Set<string>() };
+  const row = (over: Partial<ZeropsRowInput> = {}): ZeropsRowInput => ({
+    candidate: running,
+    outsideHq: true,
+    health: "ready",
+    can: mateRowCan({ held: false, createRecord: allowed }, true),
+    plainEvidence: plain,
+    ...over,
+  });
+  const cases: ReadonlyArray<readonly [string, ZeropsRowInput, string]> = [
+    ["offered", row(), "set-up-mate"],
+    ["offered, its container not connected", row({ health: "unreachable" }), "set-up-mate"],
+    ["dev role", row({ role: "dev" }), "set-up-mate"],
+    ["stage role", row({ role: "stage" }), "not-in-hq"],
+    ["prod role", row({ role: "prod" }), "not-in-hq"],
+    ...[refused, unknown].map(
+      (createRecord) =>
+        [
+          `record ${createRecord.kind}`,
+          row({ can: mateRowCan({ held: false, createRecord }, true) }),
+          "not-in-hq",
+        ] as const,
+    ),
+    ["no offers", row({ can: mateRowCan(undefined, true) }), "not-in-hq"],
+    ["structure unknown", row({ plainEvidence: undefined }), "not-in-hq"],
+    [
+      "HQ's record",
+      row({ plainEvidence: { ...plain, hqRecords: new Set([running.project.id]) } }),
+      "not-in-hq",
+    ],
+    [
+      "this tab's own",
+      row({ plainEvidence: { ...plain, local: new Set([running.project.id]) } }),
+      "not-in-hq",
+    ],
+    ["a setup coming", row({ coming: { kind: "coming", line: "Setting up" } }), "not-in-hq"],
+    [
+      "leaving Zerops",
+      row({ candidate: { ...running, project: { ...running.project, status: "DELETING" } } }),
+      "not-in-hq",
+    ],
+    ["awaits Enable", row({ health: "predates-mate", mateFlag: false }), "enable"],
+  ];
+  for (const [why, input, kind] of cases) {
+    expect({ why, kind: deriveZeropsRowAction(input).kind }).toEqual({ why, kind });
+  }
+  expect(
+    mateState({
+      candidate: running,
+      level: { level: "ready", overdue: false },
+      arrival: "none",
+      deletionGoing: false,
+      placementKnown: true,
+      viewer: { role: "READ_ONLY", visibility: "open", offers: undefined, handsOver: false },
+    }).menu,
+  ).toBe("outside");
 });
 
 // witness: apps/web/src/components/zerops/ZeropsProjectRow.logic.ts | candidate.project.hq.appId === groupId && → candidate.project.hq.appId !== groupId &&

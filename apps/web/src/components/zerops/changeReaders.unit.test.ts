@@ -23,7 +23,10 @@ import {
 } from "@t3tools/client-runtime/zerops/standingLiterals";
 import { standingRow } from "@t3tools/client-runtime/zerops/standingTable";
 import { deriveTimelineEntries } from "~/session-logic";
-import { conversationChangeNotices } from "~/zerops/useZeropsChangeLandedEvents";
+import {
+  conversationChangeNotices,
+  mateChangesByNumber,
+} from "~/zerops/useZeropsChangeLandedEvents";
 import { deriveMessagesTimelineRows } from "../chat/MessagesTimeline.logic";
 import { chatStandingRow } from "../chat/runResult.logic";
 import { overviewStandingRows } from "./projects/projectsPageRows";
@@ -139,6 +142,7 @@ it("MN183: Chat places each reader-visible Acceptance, Merge and Drop once in fa
     [{ text: "", createdAt: record.openedAt }],
     undefined,
     new Set(["web#1", "web#2", "web#4"]),
+    mateChangesByNumber([], "mate"),
   );
   const rows = deriveMessagesTimelineRows({
     timelineEntries: deriveTimelineEntries([], [], [], [], [], placed),
@@ -156,8 +160,55 @@ it("MN183: Chat places each reader-visible Acceptance, Merge and Drop once in fa
       [{ text: "", createdAt: "2026-01-15T08:15:00.000Z" }],
       undefined,
       new Set(["web#1"]),
+      mateChangesByNumber([], "mate"),
     ).map((row) => row.phraseKey),
   ).toEqual(["merged-in-mate"]);
+});
+
+// witness: apps/web/src/zerops/useZeropsChangeLandedEvents.ts | if (change !== undefined) named.add(`${change.repo}#${number}`); → if (change !== undefined && left.size > 0) named.add(`${change.repo}#${number}`);
+it("MN251: A conversation that names its Mate's change by number alone places that change's notices; breaks: the author drops or accepts a change in the chat that made it and the chat says nothing.", () => {
+  const dropped = {
+    ...N.closedOnGitHub,
+    ...L.droppedInMate,
+    number: 2,
+    closedAt: "2026-01-15T08:30:00.000Z",
+  } satisfies HqChange;
+  const other = { ...dropped, repo: "api", mateProjectId: "another-mate" };
+  const twin = { ...dropped, repo: "api" };
+  const longer = { ...dropped, number: 21 };
+  const placed = (
+    text: string,
+    changes: ReadonlyArray<HqChange> = [dropped, other, longer],
+    createdAt: string = dropped.openedAt,
+  ) =>
+    conversationChangeNotices(
+      changeNoticeRows(changes, "mate", "dana"),
+      [{ text, createdAt }],
+      undefined,
+      new Set(),
+      mateChangesByNumber(changes, "mate"),
+    ).map(({ changeRef, phraseKey }) => `${changeRef.repo}#${changeRef.number} ${phraseKey}`);
+
+  expect(placed("Never merge Draft #2")).toEqual(["web#2 accepted", "web#2 dropped-in-mate"]);
+  expect(placed("#2 again: **#2**, (#2)", [dropped, dropped])).toEqual([
+    "web#2 accepted",
+    "web#2 dropped-in-mate",
+  ]);
+  expect(placed("Draft #2", [dropped], "2026-01-15T08:20:00.000Z")).toEqual([
+    "web#2 dropped-in-mate",
+  ]);
+  expect(placed("Never merge Draft #2", [dropped, twin])).toEqual([]);
+  expect(placed("Draft #2", [other])).toEqual([]);
+  for (const text of [
+    "v#2 abc#2 ##2 #2x #3",
+    "`#2`",
+    "```\n#2 DONE 0.3s\n```",
+    "```\n#2 DONE",
+    "[#2](https://github.example/o/r/pull/2)",
+    "https://elsewhere.example/#2",
+  ])
+    expect(placed(text)).toEqual([]);
+  expect(placed("#21")).toEqual(["web#21 accepted", "web#21 dropped-in-mate"]);
 });
 
 // witness: apps/web/src/components/zerops/SidebarProjectSites.logic.ts | draftDisposition(change) === "open"; → draftDisposition(change) === "open" && (change.may?.length ?? 0) > 0;

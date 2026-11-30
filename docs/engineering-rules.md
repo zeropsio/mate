@@ -44,6 +44,12 @@ that repository, or from GitHub.
   Readers go through the owner. A projection (below) is not a second owner: it holds keys, codes and times only.
 - **One derivation per verdict.** A domain answer (an owner, a role, an access decision, the state
   of a change) is computed in one place; consumers read that answer and never recompute it.
+- **One responsibility, nothing beyond it.** A function, action or component answers for what it
+  does and for nothing outside it. What another part's action or a person's own choice leads to (a
+  reload, a deploy, a restart, a press) is never prepared for, guarded against or recovered from in
+  the parts it passes through. What must be true afterwards is guaranteed once, by the part that
+  owns the action or the fact, or it is left to the person whose choice it is. A design in which
+  several parts each cope with one event is wrong: find the owner, or leave it out.
 - **One pattern per kind of problem.** Each kind of problem is solved with the one established
   pattern named here, so a reader knows the shape before reading the code:
   - a thing with a lifecycle: one explicit state machine (a closed set of states, the allowed
@@ -91,6 +97,12 @@ that repository, or from GitHub.
   (variables, parameters, view data, imports, config keys) in the same change. Nothing written but
   never read, no uncalled function, no component without a live consumer: delete them in the same
   change, never polish them.
+- **A refactoring has a plan and ends whole.** Replacing a wrong concept is the one change that may
+  touch the components that grew around it. It starts from a written plan: the model that replaces
+  them, every place on the old way found by search, the order of steps, each shipping complete with
+  the product working, and what each step deletes. It ends when the search finds no place on the old
+  way; a refactoring left half done is a defect. A change with no such plan touches only its own
+  part.
 - **No compatibility code for our own data and deployments.** No branch for old rows or old state,
   no backfill job, no code for old and new instances running side by side. When a change gives
   existing data a shape the new code does not accept, its description lists that data and the new
