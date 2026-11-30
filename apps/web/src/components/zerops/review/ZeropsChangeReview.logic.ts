@@ -11,9 +11,9 @@ import {
   type AcceptedRunVersion,
 } from "@t3tools/client-runtime/zerops";
 import type { ChangeReviewLook } from "@t3tools/client-runtime/zerops/draftLook";
-import type { PreviewBuildPart } from "@t3tools/client-runtime/zerops/partLook";
+import { reviewPreviewOf, type PreviewBuildPart } from "@t3tools/client-runtime/zerops/partLook";
 import { notMergedReasonWords } from "@t3tools/client-runtime/zerops/standingTable";
-import type { HqChange } from "@t3tools/shared/hqChanges";
+import type { HqChange, HqPreview } from "@t3tools/shared/hqChanges";
 
 /** The check and the launch address the same frozen tree in HQ's named repository. */
 export function reviewRunTarget(change: HqChange, version: AcceptedRunVersion | undefined) {
@@ -117,6 +117,7 @@ export function changeSheetVerdict(
     nameOf,
     now,
     parts,
+    previews,
     relatedChange,
     viewerId,
     watching,
@@ -133,6 +134,7 @@ export function changeSheetVerdict(
     readonly nameOf: (userId: string) => string | undefined;
     readonly now: number;
     readonly parts: ReadonlyArray<PreviewBuildPart>;
+    readonly previews?: ReadonlyArray<HqPreview> | undefined;
     readonly relatedChange?: ((number: number) => RelatedChange | undefined) | undefined;
     readonly viewerId?: string | undefined;
     readonly watching?: boolean | undefined;
@@ -211,11 +213,7 @@ export function changeSheetVerdict(
   const stepLine = buildSteps(parts);
   const note = look.row?.noteKey;
   const thenMerges = note === "then-merges" ? "Then it merges." : "";
-  const taskWords = look.row?.taskWords;
-  const rule =
-    note === "accepted-by-rule"
-      ? `Accepted by rule${taskWords === undefined ? "" : ` · ${taskWords}`}.`
-      : "";
+  const rule = note === "accepted-by-rule" ? "Accepted by rule" : undefined;
   const accepting = (body: string, whySaid?: true) =>
     sheet({
       title: "On its way to the Preview",
@@ -369,6 +367,24 @@ export function changeSheetVerdict(
               : "Mate is putting it on GitHub.",
       });
     case "mergeable": {
+      const version = look.version?.number;
+      const replacement =
+        version === undefined ||
+        reviewPreviewOf(change, previews).some((preview) => preview.version === version)
+          ? undefined
+          : previews?.find(
+              ({ kind, repo, number }) =>
+                kind === "version" &&
+                repo === change.repo &&
+                number !== undefined &&
+                number > change.number,
+            );
+      const previewNotes =
+        replacement?.number === undefined
+          ? []
+          : [
+              `This version is no longer on the Preview. Change #${replacement.number} is there now.`,
+            ];
       if (!look.row?.presses.includes("merge")) {
         const names = namedMergers();
         const asked = change.asked === undefined ? undefined : nameOf(change.asked.userId);
@@ -377,7 +393,6 @@ export function changeSheetVerdict(
         return sheet({
           title: "Waiting for a merge",
           body: [
-            rule,
             who,
             asked === undefined
               ? ""
@@ -385,17 +400,17 @@ export function changeSheetVerdict(
           ]
             .filter(Boolean)
             .join(" "),
+          notes: previewNotes,
+          statusDetail: rule,
         });
       }
       const changeSide = change.standing?.change;
       const notes = (changeSide?.kind === "mergeable" ? changeSide.notes : undefined) ?? [];
       const at = reviewAge(acceptedAt, now);
       const accepted =
-        rule !== ""
-          ? `${rule} `
-          : at === undefined
-            ? ""
-            : `${authorSubject} accepted this version ${at}. `;
+        rule === undefined && at !== undefined
+          ? `${authorSubject} accepted this version ${at}. `
+          : "";
       const tested =
         change.previewBuild?.state === "passed" &&
         parts.some(({ result }) => result?.outcome === "ok")
@@ -409,21 +424,25 @@ export function changeSheetVerdict(
             : [];
       return sheet({
         title: "Ready to merge",
+        statusDetail: rule,
         body:
           look.version === undefined
             ? "Adds this change to main."
             : `${accepted}${tested}Adds this change to main.`,
-        notes: notes.flatMap((said) => {
-          switch (said) {
-            case "main moved":
-              return ["Main has changed since this was built."];
-            case "checks state":
-              return checks;
-            // Who accepted it is the body's.
-            default:
-              return [];
-          }
-        }),
+        notes: [
+          ...previewNotes,
+          ...notes.flatMap((said) => {
+            switch (said) {
+              case "main moved":
+                return ["Main has changed since this was built."];
+              case "checks state":
+                return checks;
+              // The version's acceptance is already accounted for.
+              default:
+                return [];
+            }
+          }),
+        ],
       });
     }
     case "github-wait-checks":

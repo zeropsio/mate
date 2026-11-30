@@ -385,6 +385,11 @@ export const CHANGE_KIT_STATES: ReadonlyArray<ChangeKitStateEntry> = [
   { id: "B-sending", label: "Sending to GitHub", answer: B.sendingPending },
   { id: "B-mergeable", label: "Ready to merge", answer: B.mergeableOtherMerger },
   {
+    id: "B-rule-preview-replaced",
+    label: "A rule accepted this change and a newer change is on the Preview",
+    answer: B.mergeableOtherMerger,
+  },
+  {
     id: "B-main-moved",
     label: "Main changed since the build",
     answer: { ...B.mergeableOtherMerger, standing: B.mergeableMainMoved.standing },
@@ -586,6 +591,7 @@ const kitDiscussion = {
 
 export function ChangeKitState({ state }: { readonly state: ChangeKitStateEntry }) {
   const { id, cutover } = state;
+  const previewReplaced = id === "B-rule-preview-replaced";
   const workStopped = id === "B-work-stopped";
   const workBuildEnded = workStopped || id === "B-work-unavailable";
   const Stage = workBuildEnded ? ReviewPageStage : ReviewStage;
@@ -614,6 +620,7 @@ export function ChangeKitState({ state }: { readonly state: ChangeKitStateEntry 
     id === "B-newer-work-other" ||
     id === "B-preview-not-yet-colleague" ||
     id === "B-mergeable" ||
+    previewReplaced ||
     id === "B-main-moved" ||
     id === "B-version-running-reader"
       ? "u-ada"
@@ -634,14 +641,15 @@ export function ChangeKitState({ state }: { readonly state: ChangeKitStateEntry 
         : id === "B-sending" ||
             id === "B-github-wait" ||
             id === "B-merge-waits" ||
-            id === "B-drop-change"
+            id === "B-drop-change" ||
+            previewReplaced
           ? KIT_PR
           : undefined;
   const build = cutover ? { ...cutoverPreviewBuild, ...KIT_LINK, head: HEAD } : kitPreviewBuild(id);
   const versions = cutover
     ? [{ ...KIT_VERSIONS[0]!, number: 1, title }]
     : KIT_VERSIONS.map((version) => ({ ...version, title }));
-  const version = accepted(versions[0]!, body);
+  const version = { ...accepted(versions[0]!, body), ...(previewReplaced ? { byRule: true } : {}) };
   const acceptedVersion = cutover
     ? {
         ...version,
@@ -654,7 +662,15 @@ export function ChangeKitState({ state }: { readonly state: ChangeKitStateEntry 
         builtRef: `refs/changes/${KIT_LINK.number}/versions/1/built`,
       }
     : version;
-  const preview = reviewPreviewOf(KIT_LINK, hasVersion && !cutover ? [B.previewVersion] : []);
+  const previews =
+    !hasVersion || cutover
+      ? []
+      : [
+          previewReplaced
+            ? { ...B.previewVersion, number: KIT_LINK.number + 1, version: 1 }
+            : B.previewVersion,
+        ];
+  const preview = reviewPreviewOf(KIT_LINK, previews);
   const { branch, ...record } = CHANGE;
   const value: ChangeMetadataResponse = {
     change: discussion?.change ?? {
@@ -676,6 +692,7 @@ export function ChangeKitState({ state }: { readonly state: ChangeKitStateEntry 
           }
         : {}),
       ...(hasVersion ? { acceptedVersion } : {}),
+      ...(previewReplaced ? { without: [KIT_LINK.number + 1] } : {}),
       ...(build === undefined ? {} : { previewBuild: build }),
       versions: hasVersion ? versions : [],
       ...(pullRequest === undefined ? {} : { pullRequest, mergeRoute: { via: "github" } as const }),
@@ -742,6 +759,7 @@ export function ChangeKitState({ state }: { readonly state: ChangeKitStateEntry 
           }
           operation={{ blocked: false, moved: id === "B-moved", reason: undefined }}
           previewVersions={preview.map(({ version }) => version)}
+          previews={previews}
           previewLinks={
             hasDraft
               ? []

@@ -7,8 +7,12 @@ import { operationFailureWords, type HqOperationStanding } from "@t3tools/client
 import { mateStandingRows } from "@t3tools/client-runtime/zerops";
 import { changeReviewLook } from "@t3tools/client-runtime/zerops/draftLook";
 import { previewBuildParts } from "@t3tools/client-runtime/zerops/partLook";
-import { failedDraftTold, standingLiterals } from "@t3tools/client-runtime/zerops/standingLiterals";
-import type { HqChange } from "@t3tools/shared/hqChanges";
+import {
+  changeNoticeLiterals,
+  failedDraftTold,
+  standingLiterals,
+} from "@t3tools/client-runtime/zerops/standingLiterals";
+import type { HqChange, HqPreview } from "@t3tools/shared/hqChanges";
 import { changeSheetVerdict } from "./ZeropsChangeReview.logic.ts";
 import {
   crewLandCommand,
@@ -169,6 +173,37 @@ it("RV+4: A conflict sheet names the Mate in its status only after HQ records th
     });
     expect(verdict.body.includes(mateName)).toBe(asked);
   }
+});
+
+// witness: apps/web/src/components/zerops/review/ZeropsChangeReview.logic.ts | number > change.number, → number < change.number,
+it("RV+6: A rule-accepted change keeps its acceptance visible and says when HQ reports that a newer change has replaced it on the Preview", () => {
+  const change = {
+    ...changeNoticeLiterals.acceptedByRule,
+    ...standingLiterals.mergeableOtherMerger,
+  };
+  const current = {
+    ...standingLiterals.previewVersion,
+    repo: change.repo,
+    number: change.number,
+    version: change.acceptedVersion.number,
+  };
+  const next = { ...current, number: change.number + 1, version: 1 };
+  const sheet = (value: HqChange, previews?: ReadonlyArray<HqPreview>) =>
+    changeSheetVerdict(value, changeReviewLook(value, undefined), {
+      canViewBase: false,
+      conflictCount: 0,
+      mateName: "Wren",
+      nameOf: () => undefined,
+      now: Date.parse(value.updatedAt),
+      parts: [],
+      previews,
+    });
+  expect(sheet(change).statusDetail).toBeDefined();
+  expect(sheet(changeNoticeLiterals.accepted).statusDetail).toBeUndefined();
+  expect(sheet(change).notes).toEqual([]);
+  expect(sheet(change, [{ ...next, repo: "a-different-repo" }]).notes).toEqual([]);
+  expect(sheet(change, [current, next]).notes).toEqual([]);
+  expect(sheet(change, [next]).notes).toEqual([expect.stringContaining(`#${next.number}`)]);
 });
 
 // witness: apps/web/src/components/zerops/review/ZeropsChangeReview.logic.ts | return ["Main has changed since this was built."]; → return [];

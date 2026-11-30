@@ -47,6 +47,7 @@ import {
   repoUrl,
   type ChangeLink,
   type HqChange,
+  type HqPreview,
   type ChangeMetadataResponse,
 } from "@t3tools/shared/hqChanges";
 import { Link, useParams, useRouter } from "@tanstack/react-router";
@@ -544,6 +545,7 @@ function AdmittedChangeReview({
       operation={operation}
       pictures={pictures}
       previewLinks={previewLinks}
+      previews={previews}
       previewVersions={previewVersions}
       queue={queueLine}
       selectedVersion={version}
@@ -1102,6 +1104,7 @@ export interface ChangeReviewViewProps {
     | ReadonlyArray<{ readonly service: string; readonly url: string }>
     | undefined;
   readonly previewVersions?: ReadonlyArray<number> | undefined;
+  readonly previews?: ReadonlyArray<HqPreview> | undefined;
   readonly versionsPager?: ReactNode;
   readonly versionRuns?: ReviewVersionRuns | undefined;
   readonly delivery?: ChangeReviewDelivery | undefined;
@@ -1214,6 +1217,7 @@ export function ChangeReviewView({
     nameOf,
     now,
     parts,
+    previews: props.previews,
     relatedChange: props.relatedChange,
     viewerId: props.viewerId,
     watching: props.watching,

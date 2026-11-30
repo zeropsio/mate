@@ -17,3 +17,4 @@ next: RV19
 - RV+3 — The strip and sheet share whether merge waits on checks still running or checks GitHub has not reported; breaks: the two surfaces contradict each other before the first checks read
 - RV+4 — A conflict sheet names the Mate in its status only after HQ records that the Mate was asked
 - RV+5 — A rollback sheet puts the target commits under Where so its production header names only what is running
+- RV+6 — A rule-accepted change keeps its acceptance visible and says when HQ reports that a newer change has replaced it on the Preview
