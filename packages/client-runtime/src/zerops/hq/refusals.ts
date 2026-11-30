@@ -171,6 +171,31 @@ const RELEASE_WORDS: { readonly [R in ReleaseRefusal]: string } = {
   release_running: "The previous release is still being pushed. Release again once it is pushed.",
 };
 
+/** How long a name HQ takes is. */
+const NAME_LENGTH = "A name has 1 to 100 characters.";
+
+/** What to do about a project's name another holds, and whose rule it is. */
+const NAMES_UNIQUE = "Mate keeps project names unique, so choose another name.";
+
+/** Where a project with no Mate is found, as its name's refusal says it: a surface links it. */
+export const KEPT_CODE_PLACE = "Git, Kept code";
+
+/**
+ * Why a project's name will not do, before its press: too long, or held by a project of the
+ * organization — one the menu does not draw is found, and freed, where its code is kept.
+ */
+export function projectNameWords(
+  problem:
+    | { readonly kind: "too_long" }
+    | { readonly kind: "taken"; readonly name: string; readonly drawn: boolean },
+): string {
+  if (problem.kind === "too_long") return NAME_LENGTH;
+  const held = `${problem.name} is already a project in this organization`;
+  return problem.drawn
+    ? `${held}. ${NAMES_UNIQUE}`
+    : `${held}, with no Mate, so the menu does not show it. Add a Mate to it or delete it under ${KEPT_CODE_PLACE}, or choose another name.`;
+}
+
 /**
  * HQ's own refusals — its structure's (`mate-hq spec/protocol.md` § Structure, lifecycle, deploys, recipes
  * and Mate observation) and its changes' (`mate-hq spec/protocol.md` § Changes) — in words.
@@ -179,13 +204,13 @@ const STRUCTURE_WORDS: Readonly<Record<string, string>> = {
   // A write in a shape HQ no longer takes: the page is of an older build.
   client_outdated: "This page is from an older version of Mate. Reload it, then try again.",
   mode_not_allowed: "This project no longer offers that mode.",
-  name_length: "A name has 1 to 100 characters.",
+  name_length: NAME_LENGTH,
   face_length: "A face has at most 64 characters.",
   hq_project: "HQ's own project belongs to no project.",
   mate_record_with_kind: "Only a Mate has a face.",
   mate_record_missing: "HQ has no record of this Mate yet.",
   mate_record_exists: "This Mate is set up already.",
-  app_name_taken: "Another project already has this name.",
+  app_name_taken: `Another project in this organization already has this name. ${NAMES_UNIQUE}`,
   app_not_found: "That project is gone from HQ.",
   app_not_empty:
     "This project is no longer empty: a Mate, an environment or a change is in it now.",

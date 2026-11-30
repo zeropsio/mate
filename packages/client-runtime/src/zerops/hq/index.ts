@@ -68,11 +68,13 @@ export {
   hqMergeOfferWords,
   hqOfferWords,
   hqRefusalWords,
+  KEPT_CODE_PLACE,
   MERGE_TOO_LARGE,
   mergeLimitWords,
   MERGERS_WRITERS,
   mergeTooLargeWords,
   NO_HQ_WORDS,
+  projectNameWords,
 } from "./refusals.ts";
 export { EMPTY_REGISTRY, registryFromHq, type ZeropsRegistry } from "./registry.ts";
 
