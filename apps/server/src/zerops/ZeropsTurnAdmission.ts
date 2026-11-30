@@ -34,10 +34,12 @@ import {
   agentIdForProviderInstance,
   type AgentAdmissionRefusal,
   type SessionSubject,
+  type ZeropsAgentLoginState,
   type ZeropsLoginState,
   type ZeropsUserId,
   zeropsUserIdOf,
 } from "@t3tools/contracts";
+import { classifyZeropsAgentAuth } from "@t3tools/shared/zeropsAgentAuth";
 import * as Context from "effect/Context";
 import * as Data from "effect/Data";
 import * as Effect from "effect/Effect";
@@ -51,6 +53,7 @@ import {
   admissionVerdict,
   asksStanding,
   loginRefusalMessage,
+  type MessageAnswer,
   turnRefusalMessage,
 } from "./admission/admissionVerdict.ts";
 import * as ZeropsAgentAuth from "./ZeropsAgentAuth.ts";
@@ -76,9 +79,8 @@ import { ZeropsSignerStanding } from "./ZeropsSignerStanding.ts";
  *   HQ's id: it runs for nobody, on the organization's key only.
  * - `mate`: a message another Mate sent or a notice from HQ
  *   (`ZeropsMateMessages`), by HQ's id. `ownerUserId` is the owner HQ named
- *   when the Mate took it. A personal sign-in must belong to that owner.
- *   A conflict notice kept on the author's press can also use the conversation's
- *   configured OpenCode instance.
+ *   when the Mate took it. A personal sign-in must belong to that owner; which
+ *   message runs on which sign-in is `admissionVerdict`'s table.
  *
  * `crew` has no session HQ would end: on a login its person signed, it is
  * admitted only while HQ says that person may still run turns here (X3); on a
@@ -100,6 +102,8 @@ export class TurnRefused extends Data.TaggedError("TurnRefused")<{
   /** The door could not say now rather than gave a verdict: the engine asks such a run again (`RunRefused.undetermined`). */
   readonly undetermined?: true;
   readonly forNow?: true;
+  /** What admission answers the refused message (principal `mate`). */
+  readonly answer?: MessageAnswer;
 }> {}
 
 /** The Zerops user a principal stands for, or `undefined` when it names none. */
@@ -115,6 +119,17 @@ export function principalUserId(principal: TurnPrincipal): ZeropsUserId | undefi
       return principal.startedBy;
   }
 }
+
+/** Whether `person` is signing a login in here now; `startedBy` is absent on a sign-in by nobody named. */
+const signingInBy = (
+  login: ZeropsAgentLoginState | undefined,
+  person: ZeropsUserId | undefined,
+): boolean =>
+  login !== undefined &&
+  (login.startedBy === undefined || login.startedBy === person) &&
+  login.phase !== "succeeded" &&
+  login.phase !== "failed" &&
+  login.phase !== "cancelled";
 
 /**
  * Whether a login beyond the defaults holds a credential here, by its state —
@@ -198,58 +213,74 @@ export const make = Effect.gen(function* () {
     instanceId: string | undefined,
     principal: TurnPrincipal,
   ): Effect.fn.Return<AdmissionTarget> {
+    const person = principalUserId(principal);
     const login = instanceId === undefined ? undefined : yield* zeropsLogins.resolve(instanceId);
     if (login !== undefined) {
       const row = (yield* zeropsLogins.latest).find((entry) => entry.id === login.id);
+      const signIn = (yield* agentLogins.latest)[login.id];
       const refusal = yield* projectSigners.loginRefusal({
         key: login.id,
         // A login beyond the defaults needs its own signed-in row. A missing row refuses the turn.
         state: row?.state ?? "not-authorized",
         token: false,
-        person: principalUserId(principal),
-        login: (yield* agentLogins.latest)[login.id],
+        person,
+        login: signIn,
         currentLogin: {
           latest: agentLogins.latest.pipe(Effect.map((logins) => logins[login.id])),
           changes: agentLogins.changes,
         },
       });
-      return { kind: "login", login, refusal };
+      return {
+        kind: "login",
+        login,
+        refusal,
+        signingIn: row?.state === "registering" || signingInBy(signIn, person),
+      };
     }
 
     const agentId = yield* agentIdOf(instanceId);
     if (agentId === undefined) {
-      if (
-        principal.kind === "mate" &&
-        instanceId !== undefined &&
-        (yield* providerInstances.agentOf(instanceId))?.driver === "opencode"
-      )
-        return { kind: "opencode" };
-      return { kind: "none" };
+      if (instanceId === undefined) return { kind: "none" };
+      const live = yield* providerInstances.agentOf(instanceId);
+      return live === undefined ? { kind: "none" } : { kind: "none", driver: live.driver };
     }
     const snapshot = yield* agentAuth.latest;
     const agent = snapshot.agents.find((entry) => entry.agentId === agentId);
     if (agent === undefined) return { kind: "unlisted-agent" };
+    const signIn = (yield* agentLogins.latest)[agentId];
     const refusal = yield* projectSigners.turnRefusal({
       agentId,
       agent,
-      person: principalUserId(principal),
-      login: (yield* agentLogins.latest)[agentId],
+      person,
+      login: signIn,
       currentLogin: {
         latest: agentLogins.latest.pipe(Effect.map((logins) => logins[agentId])),
         changes: agentLogins.changes,
       },
     });
-    return { kind: "agent", agentId, token: agent.flagToken, refusal };
+    return {
+      kind: "agent",
+      agentId,
+      token: agent.flagToken,
+      refusal,
+      // A registration that failed says so once: nothing more of it is to come.
+      signingIn:
+        (classifyZeropsAgentAuth(agent).kind === "registering" &&
+          agent.registration?.status !== "failed") ||
+        signingInBy(signIn, person),
+    };
   });
 
   const refuse = (message: string) => new TurnRefused({ message });
 
   const refusedOf = (verdict: Exclude<AdmissionVerdict, { readonly _tag: "Admit" }>) => {
+    const answer = verdict.answer === undefined ? {} : { answer: verdict.answer };
     if (verdict._tag === "Undetermined") {
-      return new TurnRefused({ message: verdict.message, undetermined: true });
+      return new TurnRefused({ message: verdict.message, undetermined: true, ...answer });
     }
     return new TurnRefused({
       message: verdict.message,
+      ...answer,
       ...(verdict.agentAdmission ? { agentAdmission: verdict.agentAdmission } : {}),
       ...(verdict.forNow ? { forNow: true } : {}),
     });

@@ -2,7 +2,7 @@
  * The agent another Mate's message gives the Mate's main conversation where that conversation has
  * none, or where the Mate has no conversation at all: the one the stand-up gives it
  * (`mainConversationAgent`), for the message's owner, on an agent they signed in here that admits
- * the message — never one Mate signs nobody in to, which no message runs on. Only once the
+ * the message — never one Mate signs nobody in to. Only once the
  * stand-up's wait ended: a message never opens the conversation a stand-up is about to open, nor
  * takes its place. Pure, so it is judged on literals.
  *
