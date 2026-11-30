@@ -11,7 +11,7 @@ import {
 import { type ChatImageAttachment, type ChatMessage, isImageAttachment } from "../../types";
 import ChatMarkdown, { MESSAGE_HEADING_LEVEL } from "../ChatMarkdown";
 import { queuedBubbleState } from "../../queuedMessageStore";
-import { ArrowUpIcon, ClockIcon, RotateCcwIcon, XIcon } from "lucide-react";
+import { ArrowUpIcon, ClockIcon, RotateCcwIcon, XIcon, SquareKanbanIcon } from "lucide-react";
 import { Button } from "../ui/button";
 import { buildExpandedImagePreview } from "./ExpandedImagePreview";
 import { MessagePictureBody, useMessagePictureDimensions } from "./MessagePictures";
@@ -284,6 +284,19 @@ export function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "me
 
   return (
     <>
+      {/* Sent to be put on the Board: said over the bubble, on its side, so it never reads as an
+          ordinary message the Mate is about to work on. */}
+      {row.message.forBoard === true ? (
+        <Text
+          className="flex items-center justify-end gap-1.5 pb-1.5"
+          data-message-for-board=""
+          render={<p />}
+          variant="voice"
+        >
+          <SquareKanbanIcon aria-hidden="true" className="size-3.5" />
+          For the Board
+        </Text>
+      ) : null}
       {/* The time and actions sit beside the bubble's foot rather than under it:
         a hover-only strip in flow would add a blank line under every message.
         The receipt stays: it is how the person knows the Mate read it. */}

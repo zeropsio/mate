@@ -83,6 +83,8 @@ export interface ChatMessage extends Omit<OrchestrationMessage, "attachments"> {
    * approved): drawn as that request, never as the person's own words.
    */
   readonly fromPanel?: true | undefined;
+  /** Sent to be put on the Board (Put on board, `/board`): its bubble says so. */
+  readonly forBoard?: true | undefined;
   /** On an engine conversation, the message waits in the engine's queue: no run took it yet. */
   readonly queued?: true | undefined;
   /** On an engine conversation, the queued run of a message no agent has yet: it can be withdrawn. */

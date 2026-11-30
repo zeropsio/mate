@@ -468,6 +468,8 @@ export const EngineSendInput = Schema.Struct({
   interactionMode: Schema.optionalKey(TolerantInteractionMode),
   /** A press on a page sent it for the person: never the conversation's subject. */
   fromPanel: Schema.optionalKey(Schema.Literal(true)),
+  /** Sent to be put on the Board: its Mate proposes it as a task. Its bubble says so. */
+  forBoard: Schema.optionalKey(Schema.Literal(true)),
   /** What a page wrote it about (`MessageAbout`): the row's `workingOn` while its run is on. */
   about: Schema.optionalKey(MessageAbout),
   /**

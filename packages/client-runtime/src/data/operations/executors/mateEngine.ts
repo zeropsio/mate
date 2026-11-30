@@ -86,6 +86,8 @@ export interface EngineCallWire {
           readonly interactionMode?: ProviderInteractionMode;
           /** A press on a page sent it for the person: never the conversation's subject. */
           readonly fromPanel?: true;
+          /** Sent to be put on the Board: its bubble says so. */
+          readonly forBoard?: true;
           /** What a page wrote it about: its row's `workingOn` while its run is on. */
           readonly about?: MessageAbout;
           /** A task of the Board taken for this Mate: the message is its brief (`EngineSendInput.taken`). */
@@ -187,6 +189,7 @@ export function makeEngineCallWire(registry: EnvironmentRegistry["Service"]): En
                 ? {}
                 : { interactionMode: command.interactionMode }),
               ...(command.fromPanel === true ? { fromPanel: true as const } : {}),
+              ...(command.forBoard === true ? { forBoard: true as const } : {}),
               ...(command.about === undefined ? {} : { about: command.about }),
               ...(command.taken === undefined ? {} : { taken: command.taken }),
             }),
@@ -508,6 +511,8 @@ export function makeMateEngineOperations(options: {
         readonly commandId?: string;
         /** A press on a page sent it for the person: never the conversation's subject. */
         readonly fromPanel?: true;
+        /** Sent to be put on the Board: its bubble says so. */
+        readonly forBoard?: true;
         /** What a page wrote it about: its row's `workingOn` while its run is on. */
         readonly about?: MessageAbout;
         /** A task of the Board taken for this Mate: the message is its brief. */
@@ -533,6 +538,7 @@ export function makeMateEngineOperations(options: {
             ? {}
             : { interactionMode: target.interactionMode }),
           ...(target.fromPanel === true ? { fromPanel: true as const } : {}),
+          ...(target.forBoard === true ? { forBoard: true as const } : {}),
           ...(target.about === undefined ? {} : { about: target.about }),
           ...(target.taken === undefined ? {} : { taken: target.taken }),
         }),

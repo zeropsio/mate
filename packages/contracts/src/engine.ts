@@ -592,6 +592,11 @@ const itemBodyFields = {
      */
     fromPanel: Schema.optionalKey(Schema.Literal(true)),
     /**
+     * Sent to be put on the Board (Put on board, `/board`): its Mate proposes it as a task and
+     * does not start it. Its bubble says so. Absent: an ordinary message.
+     */
+    forBoard: Schema.optionalKey(Schema.Literal(true)),
+    /**
      * What a page wrote it about (a review's fix: the change): the row names it as `workingOn`
      * while this message's run has not ended. Absent: about nothing a page named.
      */

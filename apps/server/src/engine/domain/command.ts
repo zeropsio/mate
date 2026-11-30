@@ -292,6 +292,8 @@ export type Command =
       readonly context?: ReadonlyArray<string>;
       /** A press on a page sent it for the person: never the conversation's subject. */
       readonly fromPanel?: true;
+      /** Sent to be put on the Board: its bubble says so (the person item's `forBoard`). */
+      readonly forBoard?: true;
       /** What a page wrote it about (the person item's `about`): the row's `workingOn`. */
       readonly about?: MessageAbout;
       /** A task's brief: the issue it brings, drawn as its card (the person item's `task`). */

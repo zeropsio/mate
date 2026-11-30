@@ -88,6 +88,7 @@ export const send = (b: StepBuilder, command: Extract<Command, { _tag: "Send" }>
             attachments: [...attachments],
             sendId: b.envelope.commandId,
             ...(command.fromPanel === true ? { fromPanel: true as const } : {}),
+            ...(command.forBoard === true ? { forBoard: true as const } : {}),
             ...(command.about === undefined ? {} : { about: command.about }),
             ...tasked,
             ...(command.taskMessage === undefined ? {} : { taskMessage: command.taskMessage }),

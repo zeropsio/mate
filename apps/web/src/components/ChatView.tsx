@@ -5900,6 +5900,7 @@ function ConversationView(props: ChatViewProps) {
         role: "user",
         text: outgoingMessageText,
         ...(optimisticAttachments.length > 0 ? { attachments: optimisticAttachments } : {}),
+        ...(boardWords === null ? {} : { forBoard: true as const }),
         turnId: null,
         createdAt: messageCreatedAt,
         updatedAt: messageCreatedAt,
@@ -6094,6 +6095,7 @@ function ConversationView(props: ChatViewProps) {
           ...(bootstrap ? { bootstrap } : {}),
           // A page's ask never names the conversation (`ComposerSendIds.fromPanel`).
           ...(attemptIds?.fromPanel === true ? { fromPanel: true as const } : {}),
+          ...(boardWords === null ? {} : { forBoard: true as const }),
           ...(attemptIds?.about === undefined ? {} : { about: attemptIds.about }),
           ...(attemptIds?.taken === undefined ? {} : { taken: attemptIds.taken }),
           ...(queueBehindTurn ? { queued: true as const } : {}),

@@ -1207,6 +1207,7 @@ export const makeEngineWire = (options: EngineWireOptions = {}) =>
                         ? {}
                         : { interactionMode: input.interactionMode }),
                       ...(input.fromPanel === true ? { fromPanel: true as const } : {}),
+                      ...(input.forBoard === true ? { forBoard: true as const } : {}),
                       ...(input.about === undefined ? {} : { about: input.about }),
                       // A task the person took from the Board: its brief, drawn as its card with
                       // the brief as what its asker wrote (the putter saw and put it), and the
