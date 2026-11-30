@@ -1778,5 +1778,6 @@ const BUILD_STEP_WORDS = {
   passed: "passed",
   failed: "failed",
   stopped: "stopped",
+  unfinished: "did not finish",
   queued: "not reached",
 } as const;

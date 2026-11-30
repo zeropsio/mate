@@ -146,12 +146,20 @@ it("ZV241: A review shows the parts and steps HQ recorded for the Preview; break
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/partLook.ts | build?.state === "stopped" && step.state === "started" → build?.state === "building" && step.state === "started"
-it("ZV+3: Stopping a work build ends the active check even when its last report still shows it running", () => {
-  const [active] = previewBuildParts({ ...stoppedWorkBuild, state: "building" });
+// witness: packages/client-runtime/src/zerops/partLook.ts | build?.state === "queued" → build?.state === "unavailable"
+it("ZV+3: Every ended work build closes a retained active check, saying stopped only for Stop and otherwise that it did not finish", () => {
+  const [building] = previewBuildParts({ ...stoppedWorkBuild, state: "building" });
+  const [queued] = previewBuildParts({ ...stoppedWorkBuild, state: "queued" });
   const [stopped] = previewBuildParts(stoppedWorkBuild);
+  const ended = (["passed", "failed", "unavailable", "void"] as const).map((state) =>
+    previewBuildParts({ ...stoppedWorkBuild, state }).at(0),
+  );
+
+  expect(building?.steps).toEqual(stoppedWorkBuild.steps);
+  expect(queued?.steps).toEqual(stoppedWorkBuild.steps);
   expect(stopped?.steps).toEqual([{ ...stoppedWorkBuild.steps[0], state: "stopped" }]);
-  expect(active?.steps).toEqual(stoppedWorkBuild.steps);
+  for (const part of ended)
+    expect(part?.steps).toEqual([{ ...stoppedWorkBuild.steps[0], state: "unfinished" }]);
 });
 
 // witness: packages/client-runtime/src/zerops/partLook.ts | preview.number === link.number && → preview.number !== link.number &&

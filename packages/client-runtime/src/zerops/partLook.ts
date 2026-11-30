@@ -20,7 +20,7 @@ export interface PartLook {
 type PreviewBuild = NonNullable<HqChange["previewBuild"]>;
 type PartResult = NonNullable<PreviewBuild["parts"]>[number];
 type PreviewBuildStep = Omit<BuildProgressStep, "state"> & {
-  readonly state: BuildProgressStep["state"] | "stopped";
+  readonly state: BuildProgressStep["state"] | "stopped" | "unfinished";
 };
 
 export interface PreviewBuildPart {
@@ -40,9 +40,12 @@ export function previewBuildParts(
     return part;
   };
   for (const step of buildProgress(build?.steps)) {
-    // A Stop ends the build while retaining its last progress report.
+    const active = build?.state === "building" || build?.state === "queued";
+    // HQ retains the last progress report when a build ends. It no longer describes active work.
     partOf(step.part).steps.push(
-      build?.state === "stopped" && step.state === "started" ? { ...step, state: "stopped" } : step,
+      active || step.state !== "started"
+        ? step
+        : { ...step, state: build?.state === "stopped" ? "stopped" : "unfinished" },
     );
   }
   for (const result of build?.parts ?? []) partOf(result.part).result = result;
