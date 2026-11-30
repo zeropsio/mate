@@ -80,15 +80,8 @@ export const ownServiceProcessRequest = (
   return {
     processId: process.id,
     actionName,
-    byUser:
-      nonEmptyText(creatorRecord?.["id"]) ??
-      nonEmptyText(row["createdByUserId"]) ??
-      nonEmptyText(creator) ??
-      "unknown",
-    bySystem:
-      creatorRecord?.["isSystem"] === true ||
-      creatorRecord?.["system"] === true ||
-      row["createdBySystem"] === true,
+    byUser: nonEmptyText(creatorRecord?.["id"]) ?? "unknown",
+    bySystem: row["createdBySystem"] === true,
   };
 };
 

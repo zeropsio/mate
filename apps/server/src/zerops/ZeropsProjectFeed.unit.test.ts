@@ -47,20 +47,23 @@ const capture = (events: ReadonlyArray<ProcessLiveEvent>) => {
   }).pipe(Effect.provide(Logger.layer([logger], { mergeWithExisting: false })));
 };
 
-// witness: apps/server/src/zerops/ZeropsProjectFeed.ts | yield* Effect.logInfo("zerops: own container process requested", request); → yield* Effect.void;
+// witness: apps/server/src/zerops/ZeropsProjectFeed.ts | bySystem: row["createdBySystem"] === true, → bySystem: false,
 it.effect(
   "RH+1: An own-service restart or stop logs one line naming its process, action, user and system standing",
   () =>
     Effect.gen(function* () {
       const requests = yield* capture([
         frame(
+          // Fields used from a recorded Zerops restart response, with identifying values replaced.
           process("restart-1", "stack.restart", {
             serviceStackId: "mate-service",
-            createdByUser: { id: "user-owner", isSystem: false },
+            serviceStacks: [{ id: "mate-service" }],
+            createdByUser: { id: "user-owner" },
+            createdBySystem: false,
           }),
           process("stop-1", "stack.stop", {
             serviceStacks: [{ id: "mate-service" }],
-            createdByUser: { id: "zcp-key", isSystem: true },
+            createdBySystem: true,
           }),
         ),
       ]);
@@ -74,7 +77,7 @@ it.effect(
         {
           processId: "stop-1",
           actionName: "stack.stop",
-          byUser: "zcp-key",
+          byUser: "unknown",
           bySystem: true,
         },
       ]);
@@ -88,7 +91,8 @@ it.effect(
     Effect.gen(function* () {
       const restart = process("restart-1", "stack.restart", {
         serviceStackId: "mate-service",
-        createdByUser: { id: "user-owner", isSystem: false },
+        createdByUser: { id: "user-owner" },
+        createdBySystem: false,
       });
       const requests = yield* capture([
         frame(
@@ -96,11 +100,13 @@ it.effect(
           restart,
           process("other-service", "stack.stop", {
             serviceStackId: "application-service",
-            createdByUser: { id: "user-owner", isSystem: false },
+            createdByUser: { id: "user-owner" },
+            createdBySystem: false,
           }),
           process("own-start", "stack.start", {
             serviceStackId: "mate-service",
-            createdByUser: { id: "user-owner", isSystem: false },
+            createdByUser: { id: "user-owner" },
+            createdBySystem: false,
           }),
         ),
         frame({ ...restart, status: "RUNNING", row: { ...restart.row, status: "RUNNING" } }),
