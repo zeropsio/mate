@@ -156,6 +156,7 @@ export {
   mateWasToldOfPreviewFailure,
   openAcceptedVersionNumber,
   previewNotYetWords,
+  WAITING_FOR_YOU,
   type ChangeStandingLine,
   type StandingReader,
   type MateStandingLine,

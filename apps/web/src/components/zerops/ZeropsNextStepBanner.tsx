@@ -13,12 +13,14 @@ import {
 import type { OrchestrationThreadShell, ScopedThreadRef } from "@t3tools/contracts";
 import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
 import { repoOfUrl } from "@t3tools/shared/hqChanges";
-import { ArrowUpRightIcon, XIcon } from "lucide-react";
+import { XIcon } from "lucide-react";
 import { useReducer, useRef, useState, type ReactNode } from "react";
 
 import { Button, InlineButton } from "~/components/ui/button";
 import { Popover, PopoverPopup, PopoverTitle, PopoverTrigger } from "~/components/ui/popover";
+import { Row } from "~/components/ui/row";
 import { Spinner } from "~/components/ui/spinner";
+import { Text } from "~/components/ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import { toastManager } from "~/lib/toasts";
 import { useAccountOperationsOptional } from "~/zerops/accountOperations";
@@ -37,77 +39,98 @@ import { MateFace } from "./primitives";
 type OpenLine = (line: MateStandingLine, from: HTMLElement) => void;
 type AskMate = (row: MateStandingLine) => Promise<void>;
 
-function GitHubLink({
-  github,
-  compact = false,
-}: {
-  readonly github: NonNullable<MateStandingLine["github"]>;
-  readonly compact?: boolean;
-}) {
+function GitHubLink({ github }: { readonly github: NonNullable<MateStandingLine["github"]> }) {
   return (
     <InlineButton render={<a href={github.url} rel="noreferrer" target="_blank" />}>
-      {pullRequestName(github)}
-      {compact ? <ArrowUpRightIcon aria-hidden="true" /> : " on GitHub"}
+      {pullRequestName(github)} on GitHub
     </InlineButton>
   );
 }
 
 /**
+ * A change's line after its title, as every row says it: its number, where it stands in the ink of
+ * its state, and what the row adds — a few facts, or its pull request on GitHub.
+ */
+function StandingFacts({
+  row,
+  facts,
+}: {
+  readonly row: MateStandingLine;
+  readonly facts: MateStandingStrip["facts"];
+}) {
+  return (
+    <>
+      <span className="tabular-nums">#{row.number}</span>
+      {row.state === undefined ? null : (
+        <>
+          {" · "}
+          <span className={row.tone === "attention" ? "text-status-attention-text" : undefined}>
+            {row.state}
+          </span>
+        </>
+      )}
+      {facts === "" ? null : typeof facts === "string" ? (
+        <> · {facts}</>
+      ) : (
+        <>
+          {" · "}
+          <GitHubLink github={facts.github} />
+          {facts.after}
+        </>
+      )}
+    </>
+  );
+}
+
+/**
  * The same rows in the strip and the pill's list: each change one line — its title, its number and
- * where it stands, in HQ's words — and its press. What it is built on and why it waits are its
- * review's to say.
+ * where it stands — and the whole line its press. What it is built on, why it waits and where it
+ * is on GitHub are its review's to say; a press of its own (asking its Mate to mend a conflict)
+ * stands at its end.
  */
 export function MateStandingList({
   rows,
   onOpen,
   onAskMate,
-  subdued = false,
 }: {
   readonly rows: ReadonlyArray<MateStandingLine>;
   readonly onOpen: OpenLine;
   readonly onAskMate?: AskMate | undefined;
-  readonly subdued?: boolean;
 }) {
   return (
-    <ul className="grid min-w-0 gap-y-0.5">
+    <ul className="-mx-2 grid min-w-0 [--row-pad-x:--spacing(2)] [--row-pad-y:--spacing(1.25)]">
       {rows.map((row) => (
         <li
-          className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2"
+          className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center"
           data-composer-top-line=""
           key={JSON.stringify([row.repository, row.number])}
         >
-          <p className="min-w-0 truncate text-line leading-4.5 text-muted-foreground">
-            <span className="text-foreground">{row.title}</span>
-            <span className="tabular-nums"> · #{row.number}</span>
-            {row.words.summary === undefined ? null : (
-              <span>
-                {" "}
-                · {row.words.summary.charAt(0).toUpperCase() + row.words.summary.slice(1)}
+          <Row
+            className="row-start-1"
+            columns
+            onClick={(event) => {
+              onOpen(row, event.currentTarget);
+            }}
+            pressable
+            render={<button type="button" />}
+          >
+            <span className="col-start-1 flex min-w-0 items-baseline text-line leading-4.5">
+              <span className="truncate text-foreground">{row.title}</span>
+              <span className="flex-none whitespace-pre text-muted-foreground">
+                {" · "}
+                <StandingFacts facts="" row={row} />
               </span>
-            )}
-            {row.github === undefined ? null : (
-              <>
-                {" "}
-                · <GitHubLink compact github={row.github} />
-              </>
-            )}
-          </p>
-          <div className="flex items-center gap-1">
-            {row.askMate === undefined || onAskMate === undefined ? null : (
+            </span>
+          </Row>
+          {row.askMate === undefined || onAskMate === undefined ? null : (
+            <span className="z-1 col-start-2 row-start-1 flex items-center ps-2 pe-2">
               <StandingPressButton
                 key={row.askMate.expectedVersion}
                 label={row.askMate.label}
                 send={() => onAskMate(row)}
               />
-            )}
-            <Button
-              onClick={(event) => onOpen(row, event.currentTarget)}
-              size="xs"
-              variant={!subdued && row.asks ? "link" : "ghost"}
-            >
-              {row.button}
-            </Button>
-          </div>
+            </span>
+          )}
         </li>
       ))}
     </ul>
@@ -207,6 +230,12 @@ export function ZeropsStartStrip({
   );
 }
 
+/**
+ * What stands on top of the composer (`mateStandingStrip`). One change is one row, as the Board
+ * draws it: its Mate, its title over its number, state and facts, and its one press. Several are
+ * headed by how many wait for the reader, with the one press that walks them all, and listed one
+ * pressable line each.
+ */
 export function ZeropsNextStepStrip({
   strip,
   tint,
@@ -231,124 +260,120 @@ export function ZeropsNextStepStrip({
   readonly onDismiss?: () => void;
 }) {
   const asking = strip.asking.length > 0;
-  const several = strip.lines.length > 0;
-  const { askMate, button, reviewAll, viewBase } = strip;
+  const { askMate, button, heading, lead, viewBase } = strip;
   const more = useRef<HTMLButtonElement>(null);
   const [moreOpen, setMoreOpen] = useState(false);
+  const [firstAsk] = strip.asking;
+  const dismiss = (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <Button
+            aria-label="Put the strip away"
+            onClick={onDismiss}
+            size="icon-xs"
+            variant="ghost"
+          />
+        }
+      >
+        <XIcon />
+      </TooltipTrigger>
+      <TooltipPopup>Put away</TooltipPopup>
+    </Tooltip>
+  );
+  if (heading === undefined)
+    return (
+      <section aria-label={strip.title} className={STRIP} data-composer-top="review">
+        {lead.busy ? (
+          <span className="grid size-6 place-items-center text-status-busy">
+            <Spinner aria-hidden="true" role="presentation" size="md" />
+          </span>
+        ) : (
+          <MateFace shape={shape} size={24} state={asking ? "needs" : "idle"} tint={tint} />
+        )}
+        <div className="min-w-0">
+          <Text render={<p />} truncate variant="heading">
+            {lead.title}
+          </Text>
+          <Text render={<p />} variant="remark">
+            <StandingFacts facts={strip.facts} row={lead} />
+          </Text>
+        </div>
+        <div className="flex items-center gap-1.5">
+          {askMate === undefined ? null : (
+            <StandingPressButton
+              key={JSON.stringify([lead.repository, lead.number, askMate.expectedVersion])}
+              label={askMate.label}
+              send={onAskMate === undefined ? undefined : () => onAskMate(lead)}
+            />
+          )}
+          {button === "Stop" ? (
+            <StandingPressButton
+              key={lead.stop?.buildId}
+              label="Stop"
+              send={onStop === undefined ? undefined : () => onStop(lead)}
+            />
+          ) : button === "Not now" ? (
+            <NotNowButton
+              key={JSON.stringify([lead.repository, lead.number, lead.waitingVersion])}
+              send={onNotNow === undefined ? undefined : (retryOf) => onNotNow(lead, retryOf)}
+            />
+          ) : button === undefined ? null : (
+            <Button
+              onClick={(event) => {
+                onOpen(lead, event.currentTarget, viewBase?.number);
+              }}
+              size="xs"
+              // What asks the reader is a press with an edge; a look at what asks nothing is quiet.
+              variant={asking || button === "Ask to merge" ? "secondary" : "ghost"}
+            >
+              {viewBase?.label ?? button}
+            </Button>
+          )}
+        </div>
+        {dismiss}
+      </section>
+    );
   return (
-    <section
-      aria-label={strip.title}
-      data-composer-top="review"
-      className="grid grid-cols-[28px_minmax(0,1fr)_auto_auto] items-center gap-x-3 gap-y-1.5 border-rule border-b pt-3 pe-2.5 pb-2.5 ps-4"
-    >
-      {strip.lead.busy && !several ? (
-        <span className="grid size-6 place-items-center text-status-busy">
-          <Spinner aria-hidden="true" role="presentation" size="md" />
-        </span>
-      ) : (
-        <MateFace shape={shape} size={24} state={asking ? "needs" : "idle"} tint={tint} />
-      )}
-      <div className="min-w-0">
-        <p
+    <section aria-label={strip.title} className={STRIP} data-composer-top="review">
+      <MateFace shape={shape} size={24} state={asking ? "needs" : "idle"} tint={tint} />
+      <p className="min-w-0 truncate text-line leading-4.5">
+        <span
           className={
-            asking
-              ? "font-medium text-foreground text-line leading-4.5"
-              : "text-muted-foreground text-line leading-4.5"
+            heading.asks ? "font-medium text-status-attention-text" : "font-medium text-foreground"
           }
         >
-          {strip.title}
-        </p>
-        {strip.detail === "" ? null : (
-          <p className="text-muted-foreground text-line leading-4.5">
-            {typeof strip.detail === "string" ? (
-              strip.detail
-            ) : (
-              <>
-                <GitHubLink github={strip.detail.github} />
-                {strip.detail.after}
-              </>
-            )}
-          </p>
-        )}
-      </div>
-      <div className="flex items-center gap-1">
-        {askMate === undefined ? null : (
-          <StandingPressButton
-            key={JSON.stringify([
-              strip.lead.repository,
-              strip.lead.number,
-              askMate.expectedVersion,
-            ])}
-            label={askMate.label}
-            send={onAskMate === undefined ? undefined : () => onAskMate(strip.lead)}
-          />
-        )}
-        {reviewAll ? (
+          {heading.words}
+        </span>
+        <span className="text-muted-foreground tabular-nums"> · {heading.count}</span>
+      </p>
+      <div className="flex items-center gap-1.5">
+        {strip.reviewAll ? (
           <Button
             onClick={(event) => onReviewAll?.(strip.asking, event.currentTarget)}
             size="xs"
-            variant="send"
+            variant="secondary"
           >
             {REVIEW_ALL_LABEL}
           </Button>
-        ) : button === "Stop" ? (
-          <StandingPressButton
-            key={strip.lead.stop?.buildId}
-            label="Stop"
-            send={onStop === undefined ? undefined : () => onStop(strip.lead)}
-          />
-        ) : button === "Not now" ? (
-          <NotNowButton
-            key={JSON.stringify([
-              strip.lead.repository,
-              strip.lead.number,
-              strip.lead.waitingVersion,
-            ])}
-            send={onNotNow === undefined ? undefined : (retryOf) => onNotNow(strip.lead, retryOf)}
-          />
-        ) : button === undefined ? null : (
+        ) : firstAsk === undefined ? null : (
           <Button
-            onClick={(event) => onOpen(strip.lead, event.currentTarget, viewBase?.number)}
+            onClick={(event) => {
+              onOpen(firstAsk, event.currentTarget);
+            }}
             size="xs"
-            variant={
-              asking && askMate === undefined
-                ? "send"
-                : button === "Ask to merge"
-                  ? "secondary"
-                  : "ghost"
-            }
+            variant="secondary"
           >
-            {viewBase?.label ?? button}
+            {firstAsk.button}
           </Button>
         )}
       </div>
-      <Tooltip>
-        <TooltipTrigger
-          render={
-            <Button
-              aria-label="Put the strip away"
-              onClick={onDismiss}
-              size="icon-xs"
-              variant="ghost"
-            />
-          }
-        >
-          <XIcon />
-        </TooltipTrigger>
-        <TooltipPopup>Put away</TooltipPopup>
-      </Tooltip>
-      {several ? (
-        <div className="col-start-2 col-end-4">
-          <MateStandingList
-            rows={strip.lines}
-            onOpen={onOpen}
-            onAskMate={onAskMate}
-            subdued={reviewAll}
-          />
-        </div>
-      ) : null}
+      {dismiss}
+      <div className="col-start-2 col-end-4 min-w-0">
+        <MateStandingList rows={strip.lines} onAskMate={onAskMate} onOpen={onOpen} />
+      </div>
       {strip.more > 0 ? (
-        <div className="col-start-2 justify-self-start">
+        <div className="col-start-2 -ms-2 justify-self-start">
           <Popover onOpenChange={setMoreOpen} open={moreOpen}>
             <PopoverTrigger render={<Button ref={more} size="xs" variant="ghost" />}>
               + {strip.more} more
@@ -370,6 +395,13 @@ export function ZeropsNextStepStrip({
     </section>
   );
 }
+
+/**
+ * The strip on the composer's top: the Mate in a 28 px column, its words, its presses, and the
+ * press that puts it away; a heading's rows stand under its words, on their edge.
+ */
+const STRIP =
+  "grid grid-cols-[28px_minmax(0,1fr)_auto_auto] items-center gap-x-3 gap-y-1 border-rule border-b pt-3 pe-2.5 pb-2.5 ps-4";
 
 const stopRefusals: Readonly<Record<string, string>> = {
   revision_moved: "The draft changed before it could be stopped.",

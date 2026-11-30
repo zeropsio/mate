@@ -41,42 +41,42 @@ it("ZV365: A task's note joins a change's standing words and never replaces them
   const asked = { userId: "ada", at: change.updatedAt };
   const ready = "ready to merge · accepted by rule";
   const cases = [
-    ["author on the Preview", author, "dana", ready, "Accepted by rule · On the Preview"],
+    ["author on the Preview", author, "dana", ready, ""],
     [
       "author with passing checks",
       { ...author, pullRequest: { ...openPr, checks: "passing" } },
       "dana",
       ready,
-      { github, after: " · Accepted by rule · checks passing" },
+      { github, after: " · checks passing" },
     ],
     [
       "author with failed checks",
       { ...author, pullRequest: { ...openPr, checks: "failing" } },
       "dana",
       ready,
-      { github, after: " · Accepted by rule · checks failed" },
+      { github, after: " · checks failed" },
     ],
     [
       "colleague who may merge",
       { ...author, asks: false, may: standingLiterals.mergeableOtherMerger.may },
       "ada",
       ready,
-      "Colours · accepted by rule",
+      "",
     ],
     [
       "review-only colleague",
       { ...author, asks: false, may: standingLiterals.mergeableReader.may },
       "ada",
       ready,
-      "Accepted by rule · a merger can merge it",
+      "a merger can merge it",
     ],
-    ["asked merger", { ...author, asked }, "ada", ready, "Colours · accepted by rule"],
+    ["asked merger", { ...author, asked }, "ada", ready, "accepted by rule"],
     [
       "author waiting for a merger",
       { ...author, asked, asks: false, may: standingLiterals.mergeableAuthorHasAsked.may },
       "dana",
       "waits for Ada",
-      "Accepted by rule · Waits for Ada",
+      "accepted by rule",
     ],
     [
       "author who can ask a merger",
@@ -88,14 +88,14 @@ it("ZV365: A task's note joins a change's standing words and never replaces them
       },
       "dana",
       ready,
-      "Accepted by rule · Ada can merge it",
+      "Ada can merge it",
     ],
     [
       "author who accepted manually",
       { ...author, standing: standingLiterals.mergeableAuthor.standing },
       "dana",
       "ready to merge",
-      "On the Preview",
+      "",
     ],
   ] as const;
   for (const [name, facts, userId, summary, detail] of cases) {
@@ -107,15 +107,15 @@ it("ZV365: A task's note joins a change's standing words and never replaces them
       const row = { ...facts, ...taskFacts };
       const description = `${name} ${suffix.length === 0 ? "without" : "with"} a task`;
       expect(changeStandingLine(row, viewer)?.words, description).toBe(summary + suffix);
+      // The strip's row says the task once: in its state, or beside whom it asks.
       const strip = mateStandingStrip(mateStandingRows([row], viewer), viewer.mateName);
-      if (typeof detail === "string") {
-        expect(strip?.detail, description).toBe(detail + suffix);
-      } else {
-        expect(strip?.detail, description).toMatchObject({
-          ...detail,
-          after: detail.after + suffix,
-        });
-      }
+      const added = strip?.facts;
+      const said = [strip?.lead.state, typeof added === "string" ? added : added?.after].join(" ");
+      expect(said.split("task from GitHub issue #12").length - 1, description).toBe(
+        suffix.length === 0 ? 0 : 1,
+      );
+      if (typeof detail !== "string") expect(added, description).toMatchObject(detail);
+      else if (!said.includes("asks you")) expect(added, description).toBe(detail);
     }
   }
 });
@@ -305,14 +305,17 @@ it("ZV235: Theo's two drafts keep their own buttons and Review all appears only 
   expect(settled?.reviewAll).toBe(true);
 });
 
-// witness: packages/client-runtime/src/zerops/mateNextStep.ts | const changes = asking.length - drafts; → const changes = rows.length - drafts;
-it("ZV359: The strip's title counts only what asks the reader", () => {
+// witness: packages/client-runtime/src/zerops/mateNextStep.ts |       ? { words: WAITING_FOR_YOU, count: asking.length, asks: true } →       ? { words: WAITING_FOR_YOU, count: rows.length, asks: true }
+it("ZV359: The strip heads several changes by how many wait for the reader, and by whose they are where none does; breaks: three open changes read as three waiting for you", () => {
   const changeView = {
     repository: "web",
     number: 1,
     title: "Layout",
     kind: "change",
     phraseKey: "mergeable",
+    state: undefined,
+    facts: "",
+    tone: "quiet",
     asks: false,
     busy: false,
     button: "View",
@@ -340,12 +343,15 @@ it("ZV359: The strip's title counts only what asks the reader", () => {
     phraseKey: "ready",
     words: { title: "Colours is ready", detail: "" },
   } as const satisfies MateStandingLine;
-  for (const [rows, title] of [
-    [[changeAsk, changeView, anotherView], changeAsk.words.title],
-    [[draftAsk, changeAsk, changeView], expect.stringMatching(/\b1 draft\b.*\b1 change\b/)],
-    [[changeView, anotherView], expect.stringMatching(/\b2 open\b/)],
+  for (const [rows, count, asks] of [
+    [[changeAsk, changeView, anotherView], 1, true],
+    [[draftAsk, changeAsk, changeView], 2, true],
+    [[changeView, anotherView], 2, false],
   ] as const) {
-    expect(mateStandingStrip(rows, reader.mateName)).toMatchObject({ title, lines: rows });
+    expect(mateStandingStrip(rows, reader.mateName)).toMatchObject({
+      heading: { count, asks },
+      lines: rows,
+    });
   }
 });
 
@@ -355,13 +361,13 @@ it("ZV247: A failed Draft's strip names its Mate when the chat holds a notice fo
   const change = scenario.changes[0]!;
   const build = change.previewBuild!;
   const { mateName, strip } = standingFixture(scenario);
-  const failure = standingFixture({ ...scenario, messages: [] }).strip?.detail;
+  const failure = standingFixture({ ...scenario, messages: [] }).strip?.facts;
 
   expect(failure).toContain(build.parts![0]!.part);
   expect(failure).not.toContain(mateName);
-  expect(strip?.detail).toContain(failure);
-  expect(strip?.detail).toContain(mateName);
+  expect(strip?.facts).toContain(failure);
+  expect(strip?.facts).toContain(mateName);
 
   const retry = { ...change, previewBuild: { ...build, id: "preview-retry" } };
-  expect(standingFixture({ ...scenario, changes: [retry] }).strip?.detail).toBe(failure);
+  expect(standingFixture({ ...scenario, changes: [retry] }).strip?.facts).toBe(failure);
 });

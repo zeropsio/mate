@@ -295,7 +295,7 @@ next: ZV371
 - ZV356 — The comment notice appears for the author, the commenter and other readers once HQ tells the Mate; breaks: a teammate misses the handoff or sees it before it happens.
 - ZV357 — Each delivered comment introduces one shared notice key across replays; breaks: a second comment is swallowed or every replay repeats the first.
 - ZV358 — Mate entry offers operators reading live work and writing, watchers reading and live work, and no offers when entry is refused or unknown
-- ZV359 — The strip's title counts only what asks the reader
+- ZV359 — The strip heads several changes by how many wait for the reader, and by whose they are where none does; breaks: three open changes read as three waiting for you
 - ZV360 — A failed change handover explains its failure class and offers a fix draft to its Mate; breaks: the handover notice shows agent diagnostics or offers no fix
 - ZV361 — The strip of one conflicting change offers Review both while its author can ask the Mate and after the Mate was told
 - ZV362 — A strip row's words come from the standing's words whatever rows stand beside it, and only rows that ask are counted for you

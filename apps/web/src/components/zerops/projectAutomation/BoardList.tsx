@@ -8,8 +8,11 @@
  * touch screen always. The keyboard walks every row (↑ ↓ or j k): Enter opens a task's panel, a
  * change's review, the release's review.
  */
-import { displayChangeTitle } from "@t3tools/client-runtime/zerops";
-import { SEND_TAKEN_LABEL } from "@t3tools/client-runtime/zerops";
+import {
+  displayChangeTitle,
+  SEND_TAKEN_LABEL,
+  WAITING_FOR_YOU,
+} from "@t3tools/client-runtime/zerops";
 import { ChevronDownIcon } from "lucide-react";
 import {
   Fragment,
@@ -812,7 +815,7 @@ export function BoardLanes({
                 id={boxHeading}
                 level={3}
                 size="panel"
-                title={<span className="text-status-attention-text">Waiting for you</span>}
+                title={<span className="text-status-attention-text">{WAITING_FOR_YOU}</span>}
               />
             </div>
             <ul aria-labelledby={boxHeading} className={ROWS} role="listbox">

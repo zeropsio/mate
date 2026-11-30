@@ -151,7 +151,7 @@ it("ZV329: The strip names up to two active crewmates on the Draft they joined a
   expect(summary).toContain("+1");
 });
 
-// witness: packages/client-runtime/src/zerops/mateNextStep.ts | return { title, detail, ...(surface === "strip" ? { summary: title } : {}) }; → return { title, detail };
+// witness: packages/client-runtime/src/zerops/mateNextStep.ts | return { title, detail, facts, ...(surface === "strip" ? { summary: title } : {}) }; → return { title, detail, facts };
 it("ZV362: A strip row's words come from the standing's words whatever rows stand beside it, and only rows that ask are counted for you", () => {
   const firstVersion = composerStandingStates["S-first"]!.changes[0]!;
   const built = composerStandingStates["S-built"]!.changes[0]!;
@@ -169,7 +169,7 @@ it("ZV362: A strip row's words come from the standing's words whatever rows stan
     const work = mateWorkRows(fromHq({ ...literal.twoBranches, lines }), changes, true);
     const strip = mateStandingStrip(mateWorkStandingRows(changes, reader, work), reader.mateName);
     expect(strip).toMatchObject({
-      title: alone.words.title,
+      heading: { count: 1, asks: true },
       asking: [alone],
       lines: [
         alone,
@@ -185,5 +185,5 @@ it("ZV362: A strip row's words come from the standing's words whatever rows stan
   const changes = [colours, { ...firstVersion, number: 3, title: "Layout" }, search];
   const work = mateWorkRows(fromHq(literal.twoBranches), changes, true);
   const strip = mateStandingStrip(mateWorkStandingRows(changes, reader, work), reader.mateName);
-  expect(strip?.title).toBe(`${reader.mateName} has 2 drafts for you`);
+  expect(strip?.heading).toMatchObject({ count: 2, asks: true });
 });
