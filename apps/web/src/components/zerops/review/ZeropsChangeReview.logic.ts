@@ -466,7 +466,11 @@ export function changeSheetVerdict(
       return sheet({
         title: "Conflicts with main",
         body: [
-          conflictCount === 0 ? "" : `${conflictCount} ${conflictCount === 1 ? "file" : "files"}.`,
+          conflictCount === 0
+            ? ""
+            : conflictCount === 1
+              ? "1 file conflicts with main."
+              : `${conflictCount} files conflict with main.`,
           told ? `${mateName} was told.` : "",
         ]
           .filter(Boolean)
