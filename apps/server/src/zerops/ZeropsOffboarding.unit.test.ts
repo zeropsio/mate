@@ -31,7 +31,7 @@ const login = (
 
 // witness: apps/server/src/zerops/ZeropsOffboarding.ts | if (login.state === "not-authorized" || signer === newOwner) continue; → if (true) continue;
 it.effect(
-  "RH+3: On hand-over every personal login still present or marked on the project and not signed in by the new owner, including one signed in outside Mate, is signed out once; the new owner's login, project tokens, API keys and an absent login remain",
+  "RH4: On hand-over every personal login still present or marked on the project and not signed in by the new owner, including one signed in outside Mate, is signed out once; the new owner's login, project tokens, API keys and an absent login remain",
   () =>
     Effect.gen(function* () {
       const owner = yield* Ref.make(EVA);
@@ -72,7 +72,7 @@ it.effect(
 
 // witness: apps/server/src/zerops/zeropsSignIns.ts | Effect.flatMap(decodeOwner), → Effect.as(undefined),
 it.effect(
-  "RH+4: An owner change while the Mate is stopped signs out an inherited personal login once HQ names the new owner and supplies its signers after boot",
+  "RH5: An owner change while the Mate is stopped signs out an inherited personal login once HQ names the new owner and supplies its signers after boot",
   () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;

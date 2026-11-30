@@ -401,7 +401,7 @@ export function changeSheetVerdict(
             .filter(Boolean)
             .join(" "),
           notes: previewNotes,
-          statusDetail: rule,
+          ...(rule === undefined ? {} : { statusDetail: rule }),
         });
       }
       const changeSide = change.standing?.change;
@@ -424,7 +424,7 @@ export function changeSheetVerdict(
             : [];
       return sheet({
         title: "Ready to merge",
-        statusDetail: rule,
+        ...(rule === undefined ? {} : { statusDetail: rule }),
         body:
           look.version === undefined
             ? "Adds this change to main."

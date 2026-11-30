@@ -1,4 +1,4 @@
-next: RS32
+next: RS33
 
 - RS1 — A run reads as a running turn from its admission until it ends and as none while queued or in a state this build does not know; its end reads completed, interrupted when stopped, cut by a restart or held by a usage limit, broken when it failed or crashed, and none for an end kind this build does not know; breaks: a stopped turn shows as an error, or a queued message as working
 - RS2 — An attempt admission refused because the sender may not use the login or nobody is on record for it never ran: it reads interrupted and leaves its conversation ready, while a refusal whose reason this build does not know reads broken; breaks: another person's refused message marks the conversation failed
@@ -31,4 +31,4 @@ next: RS32
 - RS29 — A row whose latest ask is a task's brief is named by that task's title and says it is one, whether the task came from the Board or was handed to an automated Mate; a task of a kind this build cannot read leaves its brief quoted as any message, and the person's own message stays their words; breaks: the menu says the person wrote a Board task's whole brief
 - RS30 — A conversation row quotes an answer as plain words before cutting it to fit
 - RS31 — A conflict notice's row says the notice came and names a change's standing only once its receipt is settled; breaks: the menu says a change conflicts with main after it was merged
-- RS+1 — A brief omits tool arguments so the next agent does not repeat an earlier agent's commands or commit attribution
+- RS32 — A brief omits tool arguments so the next agent does not repeat an earlier agent's commands or commit attribution

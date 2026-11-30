@@ -119,7 +119,7 @@ const idleRow = {
 } as const;
 
 // witness: apps/web/src/components/zerops/SidebarMateRow.logic.ts | if (landedLine !== undefined) return landedLine; → if (landedLine !== undefined) return said("muted");
-it("MN+12: A Mate at rest names its newer Merge ahead of reply words written before the Merge", () => {
+it("MN272: A Mate at rest names its newer Merge ahead of reply words written before the Merge", () => {
   const landed = { number: 3, mergedAt: "2026-11-30T08:20:00.000Z" };
   expect(mateRowSecond({ ...idleRow, landed, activityAt: "2026-11-30T08:19:00.000Z" })).toEqual({
     kind: "landed",
@@ -131,7 +131,7 @@ it("MN+12: A Mate at rest names its newer Merge ahead of reply words written bef
 });
 
 // witness: apps/web/src/components/zerops/SidebarMateRow.logic.ts | if (view.state === "working") return { ...second, dotStanding: change }; → if (view.state === "working") return { kind: "change", standing: waiting };
-it("MN+13: A working Mate keeps its live step while a Draft asks the reader, and keeps the Draft's mark", () => {
+it("MN273: A working Mate keeps its live step while a Draft asks the reader, and keeps the Draft's mark", () => {
   const change = mostUrgentStanding([standingLiterals.ready]);
   expect(
     mateRowSecond({

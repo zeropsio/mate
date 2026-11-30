@@ -35,7 +35,7 @@ it("MN116: A delivered check notice names which checks failed, whether the chang
 });
 
 // witness: apps/web/src/components/zerops/MateMessageRow.logic.ts | `${mate} was told.` → `${mate} is fixing it.`
-it("MN+2: A delivered check notice says only that the Mate was told; breaks: delivery promises a repair that never started", () => {
+it("MN262: A delivered check notice says only that the Mate was told; breaks: delivery promises a repair that never started", () => {
   expect(noticePersonSentence("Abel")).toBe("Abel was told.");
 });
 

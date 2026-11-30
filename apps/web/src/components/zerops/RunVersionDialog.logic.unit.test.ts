@@ -4,7 +4,7 @@ import { assert, expect, it } from "vite-plus/test";
 import { fullRunOffer, runVersionStartSteps } from "./RunVersionDialog.logic.ts";
 
 // witness: apps/web/src/components/zerops/RunVersionDialog.logic.ts | const current = phase === undefined ? -1 : RUN_PHASES.indexOf(phase); → const current = RUN_PHASES.indexOf(phase ?? "place");
-it("MN+10: Version start marks the dev-pool reservation running only after the Mate reports that phase", () => {
+it("MN270: Version start marks the dev-pool reservation running only after the Mate reports that phase", () => {
   const states = (phase: Parameters<typeof runVersionStartSteps>[0]) =>
     runVersionStartSteps(phase).map(({ id, state }) => [id, state]);
   expect(states(undefined).find(([, state]) => state === "running")).toBeUndefined();

@@ -42,7 +42,7 @@ function account() {
 }
 
 // witness: packages/client-runtime/src/data/projections/hqDetailTarget.ts | if (shownOrgId === null || shownOrgId !== sessionOrgId) return null; → if (shownOrgId === null) return null;
-it("PJ+1: App and Mate detail reads wait when the active organisation and HQ session disagree", () => {
+it("PJ177: App and Mate detail reads wait when the active organisation and HQ session disagree", () => {
   const { target } = account();
   for (const [kind, id] of [
     ["app", "before-app"],
@@ -55,7 +55,7 @@ it("PJ+1: App and Mate detail reads wait when the active organisation and HQ ses
 });
 
 // witness: packages/client-runtime/src/data/projections/hqDetailTarget.ts | read.members(hqAppsScope(orgId)).ids.includes(id) → orgId.length > 0
-it("PJ+2: Switching organisations drops the old application and Mate targets and admits the new organisation's navigation", () => {
+it("PJ178: Switching organisations drops the old application and Mate targets and admits the new organisation's navigation", () => {
   const { store, target } = account();
   const prior = [
     ["app", "before-app"],
@@ -72,7 +72,7 @@ it("PJ+2: Switching organisations drops the old application and Mate targets and
 });
 
 // witness: packages/client-runtime/src/data/projections/hqDetailTarget.ts | if (placement.kind !== "known" || placement.value.mate == null) return null; → if (placement.kind !== "known") return null;
-it("PJ+3: Observe metadata is read for a placed Mate and withheld for a stage or an ungrouped Mate", () => {
+it("PJ179: Observe metadata is read for a placed Mate and withheld for a stage or an ungrouped Mate", () => {
   const { target } = account();
   expect(target("mate", "before-stage", "before")).toBeNull();
   expect(target("mate", "before-personal", "before")).toBeNull();

@@ -1,4 +1,4 @@
-next: MN261
+next: MN290
 
 - MN170 — The inventory and a render of its projects read the account's listing synchronously; breaks: a Kit state has no projects without mounting the product.
 - MN171 — Without a selected organization, the account inventory is null and a screen that requires it throws; breaks: a signed-out screen can read another organization's inventory.
@@ -230,32 +230,32 @@ next: MN261
 - MN258 — Hand over tells each person apart by their address and organization role under the name; breaks: two members of one name are two identical rows
 - MN259 — A watcher's panel draws a draft's address, a change and a site and no surface that reads the Mate's container; breaks: a watcher's press opens nothing, or a watcher is shown the container's files or terminal.
 - MN260 — Tabs a watcher cannot be shown stay stored and undrawn: the panel shows the first tab they can be shown, and stays closed without one; breaks: a panel opens on a tab a watcher may not see, or closing it loses the Mate's person's tabs.
-- MN+1 — The Board offers Review for the author's ready Draft and View for the change that waits for a merger
-- MN+2 — A delivered check notice says only that the Mate was told; breaks: delivery promises a repair that never started
-- MN+3 — A hand-over candidate's project grant is shown ahead of their organization role
-- MN+4 — A hand-over picker offers the current owner only when the Mate's key was refused
-- MN+5 — A draft repair press prefills the summary and action without copying the tool's diagnostic into the composer
-- MN+6 — A project with no production shows how much on main waits for its first release when that count is known
-- MN+7 — A setup failure offers a repair only while its conversation is at rest
-- MN+8 — A turn report labels its address as Draft or Preview only when the link goes there
-- MN+9 — A chat link redirected from a former Draft address labels the destination by its current address
-- MN+10 — Version start marks the dev-pool reservation running only after the Mate reports that phase
-- MN+11 — A production release that carries several changes names their count, and a retry of the same set points to the release it retries
-- MN+12 — A Mate at rest names its newer Merge ahead of reply words written before the Merge
-- MN+13 — A working Mate keeps its live step while a Draft asks the reader, and keeps the Draft's mark
-- MN+14 — A completed rollback appears in the conversation of work that it removes
-- MN+15 — A release ask describes a previous success in the past tense and names a rollback as a rollback
-- MN+16 — The conversation keeps a production status while HQ makes production, releases a version or rolls it back
-- MN+17 — A sidebar mark for one readable Draft opens its review sheet while the Mate works
-- MN+18 — A later working turn leaves a Draft's result card in place until it can draw a replacement
-- MN+19 — Sites shows a running address matched to an open Draft while the platform routes are still being read
-- MN+20 — A linked Mate waits for a complete shell and its project before preparing a first conversation
-- MN+21 — A lost link or a blocked Mate takes the page during first conversation preparation
-- MN+22 — A linked Mate that needs sign-in offers it with the prepared draft before handing the viewer over
-- MN+23 — A watcher of a Mate without a conversation waits for an operator and prepares no draft
-- MN+24 — An existing conversation takes over only once its detail and the Mate's sign-in have been read
-- MN+25 — A first conversation that arrives from the Mate takes precedence over the local draft
-- MN+26 — A draft receipt from before a disconnect cannot finish the new opening attempt
-- MN+27 — A failed first opening stays visible until retry and then prepares a new attempt
-- MN+28 — A provider signed in outside Mate says so on the page, offers Mate sign-in to an operator and tells a watcher who can sign in
-- MN+29 — Every menu door for a Mate not being deleted enters its page, where an existing conversation opens for any viewer, an operator starts the first and a watcher waits without a draft or sees the required sign-in
+- MN261 — The Board offers Review for the author's ready Draft and View for the change that waits for a merger
+- MN262 — A delivered check notice says only that the Mate was told; breaks: delivery promises a repair that never started
+- MN263 — A hand-over candidate's project grant is shown ahead of their organization role
+- MN264 — A hand-over picker offers the current owner only when the Mate's key was refused
+- MN265 — A draft repair press prefills the summary and action without copying the tool's diagnostic into the composer
+- MN266 — A project with no production shows how much on main waits for its first release when that count is known
+- MN267 — A setup failure offers a repair only while its conversation is at rest
+- MN268 — A turn report labels its address as Draft or Preview only when the link goes there
+- MN269 — A chat link redirected from a former Draft address labels the destination by its current address
+- MN270 — Version start marks the dev-pool reservation running only after the Mate reports that phase
+- MN271 — A production release that carries several changes names their count, and a retry of the same set points to the release it retries
+- MN272 — A Mate at rest names its newer Merge ahead of reply words written before the Merge
+- MN273 — A working Mate keeps its live step while a Draft asks the reader, and keeps the Draft's mark
+- MN274 — A completed rollback appears in the conversation of work that it removes
+- MN275 — A release ask describes a previous success in the past tense and names a rollback as a rollback
+- MN276 — The conversation keeps a production status while HQ makes production, releases a version or rolls it back
+- MN277 — A sidebar mark for one readable Draft opens its review sheet while the Mate works
+- MN278 — A later working turn leaves a Draft's result card in place until it can draw a replacement
+- MN279 — Sites shows a running address matched to an open Draft while the platform routes are still being read
+- MN280 — A linked Mate waits for a complete shell and its project before preparing a first conversation
+- MN281 — A lost link or a blocked Mate takes the page during first conversation preparation
+- MN282 — A linked Mate that needs sign-in offers it with the prepared draft before handing the viewer over
+- MN283 — A watcher of a Mate without a conversation waits for an operator and prepares no draft
+- MN284 — An existing conversation takes over only once its detail and the Mate's sign-in have been read
+- MN285 — A first conversation that arrives from the Mate takes precedence over the local draft
+- MN286 — A draft receipt from before a disconnect cannot finish the new opening attempt
+- MN287 — A failed first opening stays visible until retry and then prepares a new attempt
+- MN288 — A provider signed in outside Mate says so on the page, offers Mate sign-in to an operator and tells a watcher who can sign in
+- MN289 — Every menu door for a Mate not being deleted enters its page, where an existing conversation opens for any viewer, an operator starts the first and a watcher waits without a draft or sees the required sign-in

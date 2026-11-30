@@ -123,7 +123,7 @@ const anotherMembersSignIn = {
 const usableComposer = { footer: "composer", canSend: true, sendBlockReason: null };
 
 // witness: packages/client-runtime/src/data/projections/agentAdmission.ts | standing?.kind === "signed-in-outside-mate" → false
-it("PJ+5: A provider signed in outside Mate says so at the composer, offering Mate sign-in only to an operator", () => {
+it("PJ180: A provider signed in outside Mate says so at the composer, offering Mate sign-in only to an operator", () => {
   const admission = (canSignIn: boolean) =>
     agentAdmission({
       owner: canSignIn ? null : { mine: false },

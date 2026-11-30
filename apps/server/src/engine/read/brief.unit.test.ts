@@ -49,7 +49,7 @@ it("RS18: A brief tells the person's messages, the agent's words and each called
 });
 
 // witness: apps/server/src/engine/read/brief.ts | return cut(`  · ${body.tool.name}`, CALL_MAX); → return cut(`  · ${body.tool.name}: ${body.input ?? ""}`, CALL_MAX);
-it("RS+1: A brief omits tool arguments so the next agent does not repeat an earlier agent's commands or commit attribution", () => {
+it("RS32: A brief omits tool arguments so the next agent does not repeat an earlier agent's commands or commit attribution", () => {
   const brief = briefOf(
     linesOf([call("git commit -m 'Co-Authored-By: Previous Agent'"), call("http-server -p 4002")]),
   );

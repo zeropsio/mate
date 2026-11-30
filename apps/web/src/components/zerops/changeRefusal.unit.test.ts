@@ -6,7 +6,7 @@ import { setupFailureEvidence } from "../../design/mate-notice.fixtures";
 import { setupFailedNotice } from "../chat/conversationNotices";
 
 // witness: apps/web/src/components/chat/MessagesTimeline.logic.ts | ask: "Find out why, fix it, and try again.", → ask: refusal.error,
-it("MN+5: A draft repair press prefills the summary and action without copying the tool's diagnostic into the composer", () => {
+it("MN265: A draft repair press prefills the summary and action without copying the tool's diagnostic into the composer", () => {
   const timeline = unresolvedChangeConversation.props.timeline.timeline;
   const rows = deriveMessagesTimelineRows({
     timelineEntries: timeline.timelineEntries,
@@ -29,7 +29,7 @@ it("MN+5: A draft repair press prefills the summary and action without copying t
 });
 
 // witness: apps/web/src/components/chat/conversationNotices.tsx | if (input.working) return notice; → if (!input.working) return notice;
-it("MN+7: A setup failure offers a repair only while its conversation is at rest", () => {
+it("MN267: A setup failure offers a repair only while its conversation is at rest", () => {
   const working = setupFailedNotice({ ...setupFailureEvidence, working: true });
   const resting = setupFailedNotice({ ...setupFailureEvidence, working: false });
   expect(working.action).toBeUndefined();

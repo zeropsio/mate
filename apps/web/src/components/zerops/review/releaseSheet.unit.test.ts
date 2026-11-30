@@ -7,7 +7,7 @@ import { RollbackReviewView } from "./ZeropsReleaseReview.tsx";
 import { releaseSheetSteps } from "./releaseSheet.logic.ts";
 
 // witness: apps/web/src/components/zerops/review/ZeropsReleaseReview.tsx | meta={model.meta} → meta={<>{model.meta} {props.where[0]?.line}</>}
-it("RV+5: A rollback sheet puts the target commits under Where so its production header names only what is running", () => {
+it("RV23: A rollback sheet puts the target commits under Where so its production header names only what is running", () => {
   const empty = { state: "known", rows: [], count: 0, atLeast: false } as const;
   const view = createElement(RollbackReviewView, {
     ...rollbackCommitFacts,

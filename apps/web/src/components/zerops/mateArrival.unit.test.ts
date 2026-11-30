@@ -173,7 +173,7 @@ it("MN256: A Mate nobody signed in offers its sign-in only to a person HQ lets o
 });
 
 // witness: apps/web/src/zerops/mateArrival.ts | if (input.signIn?.kind === "signed-in-outside-mate") → if (false)
-it("MN+28: A provider signed in outside Mate says so on the page, offers Mate sign-in to an operator and tells a watcher who can sign in", () => {
+it("MN288: A provider signed in outside Mate says so on the page, offers Mate sign-in to an operator and tells a watcher who can sign in", () => {
   const outside = (canSignIn: boolean) =>
     ({
       kind: "signed-in-outside-mate",

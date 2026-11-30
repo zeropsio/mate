@@ -5,7 +5,7 @@ import { firstReleaseWaiting } from "./project/projectPage.logic";
 import { FRESH } from "./projects/flowTestFixtures";
 
 // witness: apps/web/src/components/zerops/project/projectPage.logic.ts | count: main.notLive, → count: main.changeCount ?? 0,
-it("MN+6: A project with no production shows how much on main waits for its first release when that count is known", () => {
+it("MN266: A project with no production shows how much on main waits for its first release when that count is known", () => {
   const { flow } = FRESH;
   expect(firstReleaseWaiting(flow)).toBeUndefined();
   const main = { ...flow.main, notLive: 3, notLiveAtLeast: true };

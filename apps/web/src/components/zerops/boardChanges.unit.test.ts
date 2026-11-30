@@ -27,7 +27,7 @@ const readers = [
 ] as const;
 
 // witness: apps/web/src/components/zerops/projectAutomation/boardChanges.logic.ts | button: line.button, → button: asks ? line.button : undefined,
-it("MN+1: The Board offers Review for the author's ready Draft and View for the change that waits for a merger", () => {
+it("MN261: The Board offers Review for the author's ready Draft and View for the change that waits for a merger", () => {
   const { waiting, inReview } = read(literals.author);
   const [draft, change] = literals.author;
   expect(waiting.map(({ pull, button }) => [pull.number, button])).toEqual([

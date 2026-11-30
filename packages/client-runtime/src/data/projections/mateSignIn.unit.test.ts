@@ -9,7 +9,7 @@ import { makeAccountStore } from "../store.ts";
 import { mateSignIn } from "./mateSignIn.ts";
 
 // witness: packages/client-runtime/src/data/projections/mateSignIn.ts | const environmentId = linkedEnvironment(read, key) ?? overview?.identity?.environmentId; → const environmentId = overview?.identity?.environmentId;
-it("PJ+4: A linked Mate's live provider state answers sign-in before HQ has relayed the environment", () => {
+it("PJ176: A linked Mate's live provider state answers sign-in before HQ has relayed the environment", () => {
   const registry = AtomRegistry.make();
   const store = makeAccountStore(registry);
   const orgId = "org";

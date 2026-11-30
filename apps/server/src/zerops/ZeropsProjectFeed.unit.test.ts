@@ -49,7 +49,7 @@ const capture = (events: ReadonlyArray<ProcessLiveEvent>) => {
 
 // witness: apps/server/src/zerops/ZeropsProjectFeed.ts | bySystem: row["createdBySystem"] === true, → bySystem: false,
 it.effect(
-  "RH+1: An own-service restart or stop logs one line naming its process, action, user and system standing",
+  "RH2: An own-service restart or stop logs one line naming its process, action, user and system standing",
   () =>
     Effect.gen(function* () {
       const requests = yield* capture([
@@ -86,7 +86,7 @@ it.effect(
 
 // witness: apps/server/src/zerops/ZeropsProjectFeed.ts | if (seen.has(request.processId)) return [false, seen]; → if (false) return [false, seen];
 it.effect(
-  "RH+2: Repeated process updates, other services and other actions add no own-container log line",
+  "RH3: Repeated process updates, other services and other actions add no own-container log line",
   () =>
     Effect.gen(function* () {
       const restart = process("restart-1", "stack.restart", {

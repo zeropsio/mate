@@ -104,7 +104,7 @@ it("AD3: HQ's refusal of the organization's activity to a person it does not let
 });
 
 // witness: packages/client-runtime/src/data/adapters/hqSettingsReads.ts | try: spec.read, catch: credentialFailure → try: () => spec.read(new AbortController().signal), catch: credentialFailure
-it("AD+1: Releasing the last HQ detail demand cancels its outstanding read", async () => {
+it("AD119: Releasing the last HQ detail demand cancels its outstanding read", async () => {
   const store = makeAccountStore(AtomRegistry.make());
   const started = Promise.withResolvers<AbortSignal>();
   const reads = makeSettingsReads(store);

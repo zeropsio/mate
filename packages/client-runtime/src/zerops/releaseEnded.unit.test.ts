@@ -5,7 +5,7 @@ import { productionRelease, productionTurnNotes, releaseEndedWords } from "./pro
 import type { FlowReleaseRow } from "./release.ts";
 
 // witness: packages/client-runtime/src/zerops/releaseEnded.ts | release.entries.every(({ service, commit }) => landed.get(service)?.sha === commit) → release.entries.some(({ service, commit }) => landed.get(service)?.sha === commit)
-it("ZV+6: The conversation can replay a superseded release when successful deploy receipts cover every released entry, and names the target of a completed rollback", () => {
+it("ZV384: The conversation can replay a superseded release when successful deploy receipts cover every released entry, and names the target of a completed rollback", () => {
   const old: FlowReleaseRow = {
     tag: "v0.1.1",
     taggedAt: "2026-11-30T08:00:00.000Z",
@@ -57,7 +57,7 @@ it("ZV+6: The conversation can replay a superseded release when successful deplo
 });
 
 // witness: packages/client-runtime/src/zerops/projectFlow.ts | rollbackOf: live.rollbackOf, → rollbackOf: undefined,
-it("ZV+16: A Mate's next turn hears which production version was restored by a rollback and the release that restored it", () => {
+it("ZV394: A Mate's next turn hears which production version was restored by a rollback and the release that restored it", () => {
   const tag = "v0.1.2";
   const rollbackOf = "v0.1.0";
   const live = productionRelease({

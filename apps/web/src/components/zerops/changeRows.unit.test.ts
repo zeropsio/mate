@@ -71,7 +71,7 @@ it("MN186: A turn that makes two drafts offers a separate review for each, once 
 });
 
 // witness: apps/web/src/components/chat/conversation.logic.ts | if (!turn.live && !turn.waiting) { → if (true) {
-it("MN+18: A later working turn leaves a Draft's result card in place until it can draw a replacement", () => {
+it("MN278: A later working turn leaves a Draft's result card in place until it can draw a replacement", () => {
   const first = TurnId.make("first-draft");
   const next = TurnId.make("working-on-the-draft");
   const {

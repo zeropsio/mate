@@ -47,7 +47,7 @@ const prepared = (from: MatePageOpening) =>
   advanceMatePageOpening(from, { kind: "prepared", from, draft });
 
 // witness: apps/web/src/zerops/matePageOpening.ts | if (!input.shellLive) return waiting; → if (!input.shellLive && input.project === null) return waiting;
-it("MN+20: A linked Mate waits for a complete shell and its project before preparing a first conversation", () => {
+it("MN280: A linked Mate waits for a complete shell and its project before preparing a first conversation", () => {
   const rows = [
     [{ route: "loading" }, "loading"],
     [{ shellLive: false }, "loading"],
@@ -58,7 +58,7 @@ it("MN+20: A linked Mate waits for a complete shell and its project before prepa
 });
 
 // witness: apps/web/src/zerops/matePageOpening.ts | if (input.route !== "linked") { → if (input.route === "loading" || input.route === "blocked") {
-it("MN+21: A lost link or a blocked Mate takes the page during first conversation preparation", () => {
+it("MN281: A lost link or a blocked Mate takes the page during first conversation preparation", () => {
   const starting = start();
   for (const route of ["link", "blocked"] as const) {
     expect(read(starting, { route })).toEqual({ kind: route, draft: null });
@@ -66,7 +66,7 @@ it("MN+21: A lost link or a blocked Mate takes the page during first conversatio
 });
 
 // witness: apps/web/src/zerops/matePageOpening.ts | if (conversation !== null || !input.signIn.canSignIn) { → if (existing !== null || !input.signIn.canSignIn) {
-it("MN+22: A linked Mate that needs sign-in offers it with the prepared draft before handing the viewer over", () => {
+it("MN282: A linked Mate that needs sign-in offers it with the prepared draft before handing the viewer over", () => {
   const starting = read(initialMatePageOpening, { signIn: needsSignIn });
   expect(starting.kind).toBe("starting-first-conversation");
   const stage = read(prepared(starting), { signIn: needsSignIn });
@@ -75,7 +75,7 @@ it("MN+22: A linked Mate that needs sign-in offers it with the prepared draft be
 });
 
 // witness: apps/web/src/zerops/matePageOpening.ts | if (!input.write) { → if (!input.write && input.project === null) {
-it("MN+23: A watcher of a Mate without a conversation waits for an operator and prepares no draft", () => {
+it("MN283: A watcher of a Mate without a conversation waits for an operator and prepares no draft", () => {
   expect(read(initialMatePageOpening, { write: false })).toEqual({
     kind: "waiting-for-operator",
     draft: null,
@@ -89,7 +89,7 @@ it("MN+23: A watcher of a Mate without a conversation waits for an operator and 
 });
 
 // witness: apps/web/src/zerops/matePageOpening.ts | if (!input.authSettled) return waiting; → if (!input.authSettled && input.thread === null) return waiting;
-it("MN+24: An existing conversation takes over only once its detail and the Mate's sign-in have been read", () => {
+it("MN284: An existing conversation takes over only once its detail and the Mate's sign-in have been read", () => {
   const rows = [
     [{ route: "link", authSettled: true, detailReady: true }, "link"],
     [{ authSettled: false, detailReady: true }, "loading"],
@@ -104,13 +104,13 @@ it("MN+24: An existing conversation takes over only once its detail and the Mate
 });
 
 // witness: apps/web/src/zerops/matePageOpening.ts | const conversation = existing ?? heldDraft; → const conversation = heldDraft ?? existing;
-it("MN+25: A first conversation that arrives from the Mate takes precedence over the local draft", () => {
+it("MN285: A first conversation that arrives from the Mate takes precedence over the local draft", () => {
   const stage = read(prepared(start()), { thread, detailReady: true });
   expect(stage).toMatchObject({ kind: "ready", conversation: { kind: "existing", thread } });
 });
 
 // witness: apps/web/src/zerops/matePageOpening.ts | return state === event.from && state.kind === "starting-first-conversation" → return state.kind === "starting-first-conversation"
-it("MN+26: A draft receipt from before a disconnect cannot finish the new opening attempt", () => {
+it("MN286: A draft receipt from before a disconnect cannot finish the new opening attempt", () => {
   const before = start();
   const after = read(read(before, { route: "link" }));
   expect(after.kind).toBe("starting-first-conversation");
@@ -119,7 +119,7 @@ it("MN+26: A draft receipt from before a disconnect cannot finish the new openin
 });
 
 // witness: apps/web/src/zerops/matePageOpening.ts | if (state.kind === "failed") return state; → if (state.kind === "failed" && input.project === null) return state;
-it("MN+27: A failed first opening stays visible until retry and then prepares a new attempt", () => {
+it("MN287: A failed first opening stays visible until retry and then prepares a new attempt", () => {
   const starting = start();
   const failed = advanceMatePageOpening(starting, {
     kind: "failed",
@@ -133,7 +133,7 @@ it("MN+27: A failed first opening stays visible until retry and then prepares a 
 });
 
 // witness: apps/web/src/zerops/matePageOpening.ts | return input.going ? { kind: "going" } : { kind: "page" }; → return { kind: "page" };
-it("MN+29: Every menu door for a Mate not being deleted enters its page, where an existing conversation opens for any viewer, an operator starts the first and a watcher waits without a draft or sees the required sign-in", () => {
+it("MN289: Every menu door for a Mate not being deleted enters its page, where an existing conversation opens for any viewer, an operator starts the first and a watcher waits without a draft or sees the required sign-in", () => {
   expect(matePageDoor({ going: true }).kind).toBe("going");
   expect(matePageDoor({ going: false }).kind).toBe("page");
 

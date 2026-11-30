@@ -13,7 +13,7 @@ import {
 const open = () => {};
 
 // witness: apps/web/src/components/chat/TurnReport.tsx | {addressLabel} → {"Preview"}
-it("MN+8: A turn report labels its address as Draft or Preview only when the link goes there", () => {
+it("MN268: A turn report labels its address as Draft or Preview only when the link goes there", () => {
   const report = createElement(TurnReport, draftAddressReport);
   const markup = renderToStaticMarkup(
     createElement(
@@ -31,7 +31,7 @@ it("MN+8: A turn report labels its address as Draft or Preview only when the lin
 });
 
 // witness: apps/web/src/components/ChatMarkdown.tsx | {redirected ?? bareUrl ?? plainText ?? children} → {bareUrl ?? plainText ?? children}
-it("MN+9: A chat link redirected from a former Draft address labels the destination by its current address", () => {
+it("MN269: A chat link redirected from a former Draft address labels the destination by its current address", () => {
   const words = createElement(ChatMarkdown, {
     text: `Look at [${new URL(draftAddressUrl).host}](${draftAddressUrl}).`,
     variant: "answer",

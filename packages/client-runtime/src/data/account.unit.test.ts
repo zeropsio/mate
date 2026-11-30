@@ -25,7 +25,7 @@ const emptyZerops = () =>
   );
 
 // witness: packages/client-runtime/src/data/projections/zeropsPeople.ts | const label = qualifier === undefined ? name : `${name} (${qualifier})`; → const label = qualifier === undefined ? name : name;
-it("ST+1: Members with identical names have distinct conversation and ownership labels from their member records", () => {
+it("ST85: Members with identical names have distinct conversation and ownership labels from their member records", () => {
   const store = makeAccountStore(AtomRegistry.make());
   seedMembers(store, "org", {
     "ada-one": { name: "Ada Lane", email: "ada@shop.example" },

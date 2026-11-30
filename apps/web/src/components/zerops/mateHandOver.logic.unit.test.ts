@@ -61,7 +61,7 @@ it("MN258: Hand over tells each person apart by their address and organization r
 });
 
 // witness: apps/web/src/zerops/mateHandOver.logic.ts | const role = reach === null ? zeropsRoleWords(member) : projectRoleWords[reach]; → const role = zeropsRoleWords(member);
-it("MN+3: A hand-over candidate's project grant is shown ahead of their organization role", () => {
+it("MN263: A hand-over candidate's project grant is shown ahead of their organization role", () => {
   const candidates = handOverCandidates(members, {
     grants: [{ clientUserId: "m-ada-2", roleCode: "READ_ONLY" }],
   });
@@ -71,7 +71,7 @@ it("MN+3: A hand-over candidate's project grant is shown ahead of their organiza
 });
 
 // witness: apps/web/src/zerops/mateHandOver.logic.ts | const choosingOwner = userId === ownerUserId && keyRefused !== true; → const choosingOwner = userId === ownerUserId && keyRefused === true;
-it("MN+4: A hand-over picker offers the current owner only when the Mate's key was refused", () => {
+it("MN264: A hand-over picker offers the current owner only when the Mate's key was refused", () => {
   const ownerUserId = "u-ada-1";
   expect(handOverCandidates(members, { ownerUserId }).map(({ userId }) => userId)).not.toContain(
     ownerUserId,

@@ -42,7 +42,7 @@ import { releaseOfferView } from "./proposal/productionAsk.logic";
 import { lineMarkOf } from "./system/projectLine.logic";
 
 // witness: apps/web/src/components/zerops/SidebarProjectReview.tsx | door={draft !== undefined} → door={false}
-it("MN+17: A sidebar mark for one readable Draft opens its review sheet while the Mate works", () => {
+it("MN277: A sidebar mark for one readable Draft opens its review sheet while the Mate works", () => {
   const change = navigationStandingLiteral(3, "Add the contact page", L.working);
   const item = menuStandingItem({
     change,
@@ -65,7 +65,7 @@ it("MN+17: A sidebar mark for one readable Draft opens its review sheet while th
 });
 
 // witness: packages/shared/src/hqRelease.ts | removed: Schema.optionalKey(Schema.Array(ReleaseHistoryChange)), →
-it("MN+14: A completed rollback appears in the conversation of work that it removes", () => {
+it("MN274: A completed rollback appears in the conversation of work that it removes", () => {
   const history = Schema.decodeSync(ReleaseHistory)({
     ranges: [],
     changes: [],
@@ -96,7 +96,7 @@ it("MN+14: A completed rollback appears in the conversation of work that it remo
 });
 
 // witness: apps/web/src/components/zerops/proposal/productionAsk.logic.ts | outcome.historical === true || outcome.rollbackOf !== undefined → outcome.rollbackOf !== undefined
-it("MN+15: A release ask describes a previous success in the past tense and names a rollback as a rollback", () => {
+it("MN275: A release ask describes a previous success in the past tense and names a rollback as a rollback", () => {
   const taggedAt = "2026-11-30T08:30:00.000Z";
   const event = {
     key: "release-ended:v0.1.2:live",

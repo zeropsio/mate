@@ -1,4 +1,4 @@
-next: PJ176
+next: PJ181
 
 - PJ164 — An HQ stop names the deploy token ids HQ sent and what the person does next, whatever its code; breaks: a person is not told which token to delete, or reads a known HQ code
 - PJ1 — An organization whose balance is below zero is out of credit
@@ -67,7 +67,7 @@ next: PJ176
 - PJ70 — A colleague's Mate, as HQ records whose it is, is read along and never written to
 - PJ71 — A message no agent has taken yet can be withdrawn; one the agent took cannot
 - PJ72 — A message whose admission was refused before anything ran goes back to its sender, never into the conversation
-- PJ+4 — A linked Mate's live provider state answers sign-in before HQ has relayed the environment
+- PJ176 — A linked Mate's live provider state answers sign-in before HQ has relayed the environment
 - PJ73 — An engine conversation shows nothing it held while its Mate withholds access
 - PJ74 — Stop on a card that a continuing run shares ends the run that works
 - PJ75 — Only an admission the provider rejected without allowed overage is evidence of a usage limit
@@ -154,7 +154,7 @@ next: PJ176
 - PJ172 — An outside-production press is saving while its record waits, refused in HQ's words once unsent with the next press under a new request id, and a removal while it takes the statement back; breaks: Save stays offered while HQ is asked, a retry goes under a spent request id, or taking it back reads as saving an address
 - PJ173 — A flow read without planning a release carries HQ's answer to whether the person may release; breaks: Review release is offered on no page but the release's own review
 - PJ175 — A name is refused before the press exactly where HQ would refuse it: empty, over 100 characters, or held by another application HQ lists, which is named with whether the menu draws it; breaks: renaming a project to its own name is held, or a name only its case tells apart, or one HQ's unread list may hold, cannot be pressed
-- PJ+1 — App and Mate detail reads wait when the active organisation and HQ session disagree
-- PJ+2 — Switching organisations drops the old application and Mate targets and admits the new organisation's navigation
-- PJ+3 — Observe metadata is read for a placed Mate and withheld for a stage or an ungrouped Mate
-- PJ+5 — A provider signed in outside Mate says so at the composer, offering Mate sign-in only to an operator
+- PJ177 — App and Mate detail reads wait when the active organisation and HQ session disagree
+- PJ178 — Switching organisations drops the old application and Mate targets and admits the new organisation's navigation
+- PJ179 — Observe metadata is read for a placed Mate and withheld for a stage or an ungrouped Mate
+- PJ180 — A provider signed in outside Mate says so at the composer, offering Mate sign-in only to an operator
