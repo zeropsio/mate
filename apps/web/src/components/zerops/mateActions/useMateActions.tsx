@@ -49,6 +49,7 @@ import {
  * *Stop* stops the Mate's whole project, its computer and every service beside it, once the person
  * confirms what it ends; *Start* brings the project back whole.
  */
+import { zeropsProjectUrl } from "@t3tools/client-runtime/zerops/gui";
 import { RegistryContext, useAtomValue } from "@effect/atom-react";
 import {
   assignCandidateMateTints,
@@ -1204,6 +1205,24 @@ export function useMateActions({ serverVersions, levels }: MateActionsInput): Ma
       }
       const { menu, verbs, operates } = stateOf(candidate);
       if (menu === "none") return { setupOnly: false, entries: [] };
+      if (menu === "outside") {
+        return {
+          setupOnly: true,
+          entries: [
+            {
+              id: "open-in-platform",
+              label: "Open in Platform",
+              onSelect: () => {
+                window.open(
+                  zeropsProjectUrl(candidate.project.id),
+                  "_blank",
+                  "noopener,noreferrer",
+                );
+              },
+            },
+          ],
+        };
+      }
       if (menu === "birth") {
         const birth = births.find((birth) => birth.projectId === candidate.project.id);
         if (birth === undefined) return { setupOnly: true, entries: [] };

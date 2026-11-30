@@ -28,7 +28,7 @@ import { OverviewCardsStandIn } from "./OverviewStandIn";
 import { OtherContainers, OtherProjects } from "./ProjectList";
 import { ProjectCards } from "./ProjectCards";
 import type { ProjectWait } from "./projectCard.logic";
-import type { ChangesUnknown, RowMateActivity } from "./projectsView.logic";
+import type { ChangesUnknown, RowMateActivity, UngroupedRow } from "./projectsView.logic";
 import { Text } from "~/components/ui/text";
 
 /** One group as the page lays it out: its flow and the carriers the slots draw. */
@@ -138,7 +138,7 @@ export interface ZeropsProjectsFlowProps<T> {
    * for the beat it takes, so a reload paints no words it takes back.
    */
   readonly placementReading?: boolean | undefined;
-  readonly ungrouped: ReadonlyArray<{ readonly item: T; readonly action: ZeropsRowAction["kind"] }>;
+  readonly ungrouped: ReadonlyArray<UngroupedRow<T>>;
   readonly getKey: (item: T) => string;
   readonly isMate: (item: T) => boolean;
   /**
@@ -321,8 +321,10 @@ export function ZeropsProjectsFlow<T>(props: ZeropsProjectsFlowProps<T>) {
   }
   // Containers no project holds are the organization's inner workings, and HQ is Settings': the
   // overview names a container only while it needs the person — no Mate enabled yet, not
-  // answering, stopped.
-  const containers = ungrouped.filter((row) => CONTAINER_NEEDS_PERSON.has(row.action));
+  // answering, stopped — or while HQ holds no record of its Mate and they may take it in.
+  const containers = ungrouped.filter(
+    (row) => row.outsideHq || CONTAINER_NEEDS_PERSON.has(row.action),
+  );
   // With nothing drawn, why: placement still on its way says so once it takes a beat — never on a
   // quick reload — and HQ's trouble says so at once, with HQ's card.
   const empty = groups.length === 0 && containers.length === 0;

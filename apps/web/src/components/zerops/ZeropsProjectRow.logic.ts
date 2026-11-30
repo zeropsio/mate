@@ -41,7 +41,11 @@ import {
   type MateVisibility,
 } from "@t3tools/client-runtime/zerops/mateAccess";
 import type { ZeropsContainerHealth } from "@t3tools/client-runtime/zerops/containerHealth";
-import { mateStartOwner, startsAgain } from "@t3tools/client-runtime/zerops/mateState";
+import {
+  mateDeleting,
+  mateStartOwner,
+  startsAgain,
+} from "@t3tools/client-runtime/zerops/mateState";
 import type { ServiceStatusToneId } from "@t3tools/shared/brand";
 import { mateProjectChangeLine, MATE_STOP_WORDS } from "./SidebarMateRow.logic";
 
@@ -658,10 +662,29 @@ export function mateCardPress<Open>(action: ZeropsRowAction, open: Open): Open |
   return mateLineHoldsVerb(action) ? undefined : open;
 }
 
+/** Whether HQ offers the person a Mate on this plain project, and none is on its way there. */
+function plainSetUpOffered(
+  input: ZeropsRowInput,
+  role: ZeropsEnvironmentRole | undefined,
+): boolean {
+  return (
+    input.coming?.kind !== "coming" &&
+    input.can.setUpPlainProject === true &&
+    mateSetupOffered(role) &&
+    plainZeropsProject(input.candidate.project, input.plainEvidence)
+  );
+}
+
 export function deriveZeropsRowAction(input: ZeropsRowInput): ZeropsRowAction {
   const { candidate, health, can } = input;
   const role = input.role ?? readZeropsMembership(candidate.project).role;
-  if (input.outsideHq && !awaitsEnable(input)) return { kind: "not-in-hq" };
+  if (input.outsideHq && !awaitsEnable(input)) {
+    // Its container stands already: taking it in is the plain project's Set up Mate. Not on a
+    // project on its way off Zerops.
+    return plainSetUpOffered(input, role) && !mateDeleting(candidate.project.status, false)
+      ? { kind: "set-up-mate", label: "Set up Mate" }
+      : { kind: "not-in-hq" };
+  }
   // HQ's offer after a deleted adoption, whatever the attempt's zcp service reads meanwhile and
   // whether the person may open this Mate: HQ decided it for them.
   if (candidate.project.hq?.setUpOffered === true) {
@@ -695,15 +718,14 @@ export function deriveZeropsRowAction(input: ZeropsRowInput): ZeropsRowAction {
       // them as it runs, importing nothing where a container is there already. Never an
       // environment an earlier group tagged, whose role nothing here can read.
       if (
-        input.coming?.kind !== "coming" &&
-        can.setUpMate &&
-        mateSetupOffered(role) &&
-        ((candidate.missingContainer === true &&
+        (input.coming?.kind !== "coming" &&
+          can.setUpMate &&
+          mateSetupOffered(role) &&
+          candidate.missingContainer === true &&
           (role === "dev" || role === "devstage" || hasMate(candidate))) ||
-          ((candidate.missingContainer === true ||
-            (candidate.service === undefined && candidate.presence === "unknown")) &&
-            can.setUpPlainProject === true &&
-            plainZeropsProject(candidate.project, input.plainEvidence)))
+        ((candidate.missingContainer === true ||
+          (candidate.service === undefined && candidate.presence === "unknown")) &&
+          plainSetUpOffered(input, role))
       ) {
         return { kind: "set-up-mate", label: "Set up Mate" };
       }

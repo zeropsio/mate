@@ -3968,10 +3968,11 @@ function MateRowView<T extends RosterCandidate>({
     change,
   });
   const projectMenu = offered?.setupOnly === true ? undefined : groupMenu;
-  const actions: MateRowActions | undefined = outsideHq
-    ? undefined
-    : // One waiting for its maker's Continue offers that, to its maker (`actionsFor`).
-      mateRowMenu({ deleting: deletion.kind === "deleting", actions: offered });
+  // One waiting for its maker's Continue offers that, to its maker (`actionsFor`).
+  const actions: MateRowActions | undefined = mateRowMenu({
+    deleting: deletion.kind === "deleting",
+    actions: offered,
+  });
   const warmIntent = useWarmIntent(activity?.threadKey);
   // Its menu's door to its crew (`mateCrewItem`): crew mode off, on with no crew yet, or a crew
   // applied, as HQ holds it of any Mate — or a fixture's.

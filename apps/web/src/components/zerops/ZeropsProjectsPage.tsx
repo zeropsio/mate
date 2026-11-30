@@ -2314,6 +2314,7 @@ export function ZeropsProjectsContent({
     groupTree.ungrouped.map((candidate) => ({
       item: candidate,
       action: deriveZeropsRowAction(rowInput(candidate)).kind,
+      outsideHq: stateOf(candidate).outsideHq,
     })),
   );
 
@@ -2389,7 +2390,7 @@ export function ZeropsProjectsContent({
             : { ...project, addMateWhy: addMateWhy(project.groupId) }
         }
         undrawn={groupTree.undrawn}
-        isMate={hasMate}
+        isMate={(candidate) => hasMate(candidate) || stateOf(candidate).outsideHq}
         hqCard={<ZeropsHqCard />}
         openMate={mateOpenerOf}
         onRetryContainers={(items) => {
