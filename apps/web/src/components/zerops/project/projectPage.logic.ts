@@ -23,6 +23,12 @@ import {
 /** How many recent changes the page holds for *All changes*. */
 export const CHANGES_HELD = 40;
 
+/** Main's pending work before a project has a production place. */
+export function firstReleaseWaiting({ main, production }: Pick<GroupFlow, "main" | "production">) {
+  if (production.kind !== "absent" || (main.changeCount ?? main.notLive) === 0) return undefined;
+  return { count: main.notLive, atLeast: main.notLiveAtLeast, changeCount: main.changeCount };
+}
+
 export type ProjectWaitGroup = CardWait & {
   /** Each change to review, or one Mate row when the wait names no individual change. */
   readonly rows: ReadonlyArray<FlowPullRequest | null>;

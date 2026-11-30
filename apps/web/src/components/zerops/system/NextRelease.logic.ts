@@ -39,7 +39,9 @@ const plural = (count: number, atLeast: boolean, one: string, many: string) =>
   `${atLeast ? "At least " : ""}${String(count)} ${count === 1 && !atLeast ? one : many}`;
 
 /** "2 changes ready for production", "At least 3 changes ready for production". */
-export function nextReleaseTitle(ready: CardReady | undefined): string {
+export function nextReleaseTitle(
+  ready: Pick<CardReady, "count" | "atLeast" | "changeCount"> | undefined,
+): string {
   if (ready === undefined) return "Changes ready for production";
   const changes =
     ready.changeCount === undefined

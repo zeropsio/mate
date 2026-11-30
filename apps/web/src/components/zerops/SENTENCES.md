@@ -236,3 +236,4 @@ next: MN261
 - MN+3 — A hand-over candidate's project grant is shown ahead of their organization role
 - MN+4 — A hand-over picker offers the current owner only when the Mate's key was refused
 - MN+5 — A draft repair press prefills the summary and action without copying the tool's diagnostic into the composer
+- MN+6 — A project with no production shows how much on main waits for its first release when that count is known

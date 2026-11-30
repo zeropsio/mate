@@ -51,13 +51,19 @@ import type {
   ZeropsProjectsFlowProps,
 } from "../projects/ZeropsProjectsFlow";
 import { NextRelease, nextReleaseView, PageTrail, PlaceLine, usePageTrail } from "../system";
+import { nextReleaseTitle } from "../system/NextRelease.logic";
 import { AddMateCard, ComingMateCard, MateCards } from "../system/MateCard";
 import type { ReleaseOffer } from "../ZeropsReleaseVerb";
 import { placeVaultOf } from "../vault/placeVault.logic";
 import { PlaceDoors, ProjectSitesDoor, usePlaceSitesDrawn } from "../place/PlaceDoors";
 import { placeSitesOf } from "../place/placeDoors.logic";
 import { StopLine } from "../ZeropsGroupDetail";
-import { BROUGHT_SHOWN, linesProductionFirst, productionFirst } from "./projectPage.logic";
+import {
+  BROUGHT_SHOWN,
+  firstReleaseWaiting,
+  linesProductionFirst,
+  productionFirst,
+} from "./projectPage.logic";
 import { SetupCard } from "./SetupCard";
 import { BoardDoor } from "../projectAutomation/BoardDoor";
 import {
@@ -167,6 +173,7 @@ export function ProjectPageBody<T>({
   setup,
 }: ProjectPageBodyProps<T>) {
   const { group, flow } = entry;
+  const firstRelease = firstReleaseWaiting(flow);
   const nowMs = useNowMs();
   const placeFacts = props.cardPlaces?.(entry);
   const lines = linesProductionFirst(placeLines({ flow, ...placeFacts, nowMs }));
@@ -192,7 +199,9 @@ export function ProjectPageBody<T>({
         tag={
           // Its state where it is not calm; a live project's places say theirs.
           flow.production.kind === "absent" ? (
-            <ProjectState>Not live yet</ProjectState>
+            <ProjectState>
+              {firstRelease === undefined ? "Not live yet" : nextReleaseTitle(firstRelease)}
+            </ProjectState>
           ) : flow.production.kind === "outside" ? (
             <ProjectState>{PRODUCTION_OUTSIDE_MATE}</ProjectState>
           ) : undefined
