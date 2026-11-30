@@ -958,7 +958,7 @@ function VersionRunPresses({
     <>
       {describes ? (
         <Text className="order-first basis-full" render={<p />} variant="remark">
-          {versionRunSentence(version.number, offer)}
+          {offer.words}
         </Text>
       ) : null}
       {offer.places.flatMap(({ address, alias }) =>
@@ -982,24 +982,6 @@ function VersionRunPresses({
       )}
     </>
   );
-}
-
-const RUN_PLACES = new Intl.ListFormat("en");
-
-function versionRunSentence(
-  version: number,
-  offer: Extract<RunVersionOffer, { kind: "active" }>,
-): string {
-  const places = offer.places.map(({ alias, pool }) => `${alias} on ${pool}`);
-  const where =
-    places.length === 0
-      ? "a temporary development place"
-      : places.length === 1
-        ? `the temporary place ${places[0]}`
-        : `the temporary places ${RUN_PLACES.format(places)}`;
-  const frees =
-    places.length === 0 ? "its place" : places.length === 1 ? "that place" : "those places";
-  return `Version ${String(version)} ${offer.running ? "runs" : "is starting"} in ${where}, separate from the Preview. Stopping this version run frees ${frees}.`;
 }
 
 /** The task a change came from, a quiet line under its head: its way back to the Board. */

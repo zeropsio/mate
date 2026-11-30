@@ -427,6 +427,7 @@ export const CHANGE_KIT_STATES: ReadonlyArray<ChangeKitStateEntry> = [
   { id: "B-versions", label: "Versions", answer: B.mergeableReader },
   { id: "B-versions-owner", label: "Versions, Mate's owner", answer: B.mergeableAuthor },
   { id: "B-version-running", label: "Running version", answer: B.mergeableAuthor },
+  { id: "B-version-running-reader", label: "Running version, reader", answer: B.mergeableReader },
   { id: "B-conversation", label: "Conversation", answer: B.mergeableReader },
 ];
 
@@ -580,7 +581,10 @@ export function ChangeKitState({ state }: { readonly state: ChangeKitStateEntry 
   const answer = showingBase ? { ...B.ready, title: layout.title } : state.answer;
   const discussion = id === "B-conversation" ? kitDiscussion : undefined;
   const versionsOpen =
-    id === "B-versions" || id === "B-versions-owner" || id === "B-version-running";
+    id === "B-versions" ||
+    id === "B-versions-owner" ||
+    id === "B-version-running" ||
+    id === "B-version-running-reader";
   const mateOwnerId = id === "B-not-your-mate" ? "u-sam" : "u-dana";
   const [runVersion, selectRunVersion] = useState<RunVersionLabel>();
   const viewerId =
@@ -592,7 +596,8 @@ export function ChangeKitState({ state }: { readonly state: ChangeKitStateEntry 
     id === "B-newer-work-other" ||
     id === "B-preview-not-yet-colleague" ||
     id === "B-mergeable" ||
-    id === "B-main-moved"
+    id === "B-main-moved" ||
+    id === "B-version-running-reader"
       ? "u-ada"
       : "u-dana");
   const hasDraft = answer.standing.draft != null;
@@ -732,7 +737,8 @@ export function ChangeKitState({ state }: { readonly state: ChangeKitStateEntry 
                       builtTree: acceptedVersion.builtTree,
                       supported: true,
                       run:
-                        id === "B-version-running" && number === KIT_VERSION_RUN.version
+                        (id === "B-version-running" || id === "B-version-running-reader") &&
+                        number === KIT_VERSION_RUN.version
                           ? KIT_VERSION_RUN
                           : undefined,
                     }),
