@@ -227,6 +227,9 @@ export const standingLiterals = {
   previewUnknown: { repo: "web", part: "web", kind: "unknown" } satisfies HqPreview,
 } as const;
 
+/** A failed Draft whose Mate took HQ's notice of that failure. */
+export const failedDraftTold = draft({ kind: "failed", mateTold: true }, acceptAndDrop, true);
+
 export const readyDraftReader = draft({ kind: "ready" }, [], false);
 
 export const readyNoteColleagueLiterals = {

@@ -8,6 +8,7 @@ import {
   baseStandingLiterals,
   cutoverPreviewBuild,
   discussionLiterals,
+  failedDraftTold,
   newerDraftReader,
   readyDraftReader,
   standingLiterals,
@@ -352,7 +353,7 @@ export const CHANGE_KIT_STATES: ReadonlyArray<ChangeKitStateEntry> = [
   { id: "B-ready-nothing", label: "Draft ready, no recorded parts", answer: B.ready },
   { id: "B-draft-other", label: "Colleague's draft", answer: readyDraftReader },
   { id: "B-accepting", label: "On its way to the Preview", answer: B.acceptingBuilding },
-  { id: "B-failed", label: "Preview failed", answer: B.failed },
+  { id: "B-failed", label: "Preview failed", answer: failedDraftTold },
   { id: "B-rule-stopped", label: "Automatic accept stopped", answer: B.ruleStopped },
   { id: "B-not-your-mate", label: "Mate handed over", answer: B.blockedNotYourMate },
   { id: "B-stopped", label: "Stopped", answer: B.readyStopped },
@@ -466,23 +467,6 @@ const WEB_PREVIEW_BUILD = {
   ],
 } as const satisfies HqChange["previewBuild"];
 const WEB_PART = { part: "web", setup: "web", stage: "web-wren.example.com" };
-const FAILED_PREVIEW_MESSAGES = [
-  [
-    {
-      mateMessage: {
-        id: "preview-failure-3",
-        kind: "notice",
-        about: {
-          ...KIT_LINK,
-          branch: CHANGE.branch ?? "colours",
-          head: HEAD,
-          failed: ["preview-build"],
-          buildId: WEB_PREVIEW_BUILD.id,
-        },
-      },
-    },
-  ],
-] as const satisfies ChangeReviewViewProps["previewFailureMessages"];
 
 function kitPreviewBuild(id: string): HqChange["previewBuild"] {
   switch (id) {
@@ -670,7 +654,6 @@ export function ChangeKitState({ state }: { readonly state: ChangeKitStateEntry 
             versionsOpen ? "versions" : id === "B-conversation" ? "conversation" : undefined
           }
           operation={{ blocked: false, moved: id === "B-moved", reason: undefined }}
-          previewFailureMessages={id === "B-failed" ? FAILED_PREVIEW_MESSAGES : undefined}
           previewVersions={preview.map(({ version }) => version)}
           previewLinks={
             hasDraft

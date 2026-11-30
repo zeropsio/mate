@@ -429,7 +429,6 @@ const stopRefusals: Readonly<Record<string, string>> = {
 export function useZeropsNextStepStrip(
   threadRef: ScopedThreadRef | null,
   pending: { readonly question: boolean; readonly approval: boolean },
-  messages: Parameters<typeof mateStandingStrip>[2],
   standing: ReturnType<typeof useZeropsMateStanding>,
   start: {
     readonly pendingAsk: OrchestrationThreadShell["pendingAsk"];
@@ -522,7 +521,7 @@ export function useZeropsNextStepStrip(
   )
     return null;
 
-  const strip = mateStandingStrip(rows, mate.name, messages);
+  const strip = mateStandingStrip(rows, mate.name);
   if (strip === undefined) return null;
   if (
     !watching &&
