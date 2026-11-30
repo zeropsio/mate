@@ -119,7 +119,7 @@ export const matePageFixtures = {
   ready: fixture({ kind: "ready", conversation: draft, draft }),
   failed: fixture({
     kind: "failed",
-    words: "The Mate did not finish opening its conversation.",
+    words: "The first conversation could not be prepared.",
     draft: null,
   }),
   link: fixture(

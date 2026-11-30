@@ -94,11 +94,13 @@ it("MN+24: An existing conversation takes over only once its detail and the Mate
     [{ route: "link", authSettled: true, detailReady: true }, "link"],
     [{ authSettled: false, detailReady: true }, "loading"],
     [{ authSettled: true, detailReady: false }, "loading"],
-    [{ authSettled: true, detailReady: true, named: false }, "loading"],
-    [{ authSettled: true, detailReady: true }, "ready"],
   ] as const;
   for (const [facts, kind] of rows)
     expect(read(initialMatePageOpening, { thread, ...facts }).kind).toBe(kind);
+
+  const unnamed = read(initialMatePageOpening, { thread, detailReady: true, named: false });
+  expect(unnamed.kind).toBe("loading");
+  expect(read(unnamed, { thread, detailReady: true }).kind).toBe("ready");
 });
 
 // witness: apps/web/src/zerops/matePageOpening.ts | const conversation = existing ?? heldDraft; → const conversation = heldDraft ?? existing;

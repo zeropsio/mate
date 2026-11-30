@@ -219,9 +219,6 @@ import { MateDeletionWaitingWords } from "./SidebarMateDeletingLine";
 import { Loading } from "~/components/ui/loading";
 import { Failure, FailureDetails, FailureWords } from "~/components/ui/failure";
 
-/** Patience for the linked page to read or prepare its conversation. */
-const MATE_CONVERSATION_WAIT_MS = 15_000;
-
 /** The coming page does not read a server version for its actions. */
 const NO_VERSIONS: ReadonlyMap<string, string> = new Map();
 /** No container levels: this page's menu verbs are its birth's and Delete, neither a level's. */
@@ -1308,24 +1305,6 @@ function ExistingMateComingPage({
       current = false;
     };
   }, [opening]);
-  useEffect(() => {
-    if (
-      opening.kind !== "starting-first-conversation" &&
-      !(opening.kind === "loading" && route === "linked")
-    )
-      return;
-    const timer = setTimeout(
-      () =>
-        changeOpening({
-          kind: "failed",
-          from: opening,
-          words: "The Mate did not finish opening its conversation.",
-        }),
-      MATE_CONVERSATION_WAIT_MS,
-    );
-    return () => clearTimeout(timer);
-  }, [opening, route]);
-
   if (candidate !== undefined && deletion !== undefined && showingDeletion)
     return (
       <MateDeletionStage
