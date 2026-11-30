@@ -702,9 +702,13 @@ const VERDICT_TONE: Record<ReviewVerdict["tone"], string> = {
  */
 export const WHY =
   "mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-body leading-4.5 text-pretty text-muted-foreground *:data-[slot=button]:-my-0.75 *:data-[slot=button]:-ms-2";
-/** The body: the sections, 24 apart; one column no wider than the review, a long line wraps. */
+/**
+ * The body: the sections, 24 apart; one column no wider than the review, a long line wraps. Its
+ * scrollbar's room is kept while nothing scrolls, so a section opening past the sheet's height
+ * moves nothing sideways.
+ */
 const BODY_SHEET =
-  "grid min-h-0 flex-auto grid-cols-1 content-start gap-6 overflow-x-hidden overflow-y-auto overscroll-contain px-6 pt-4.5 pb-5 *:min-w-0 empty:hidden max-sm:px-4";
+  "scrollbar-gutter-stable grid min-h-0 flex-auto grid-cols-1 content-start gap-6 overflow-x-hidden overflow-y-auto overscroll-contain px-6 pt-4.5 pb-5 *:min-w-0 empty:hidden max-sm:px-4";
 const BODY_PAGE =
   "grid min-h-0 flex-auto grid-cols-1 content-start gap-6 pt-5 *:min-w-0 empty:hidden";
 /**
