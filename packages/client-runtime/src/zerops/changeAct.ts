@@ -45,7 +45,7 @@ function reviewWrite(
       return { kind: "resume-draft-rule" as const };
     case "stop": {
       const build = change.previewBuild;
-      const pin = build?.origin === "accept" ? described : version;
+      const pin = build?.origin === "rebuild" ? version : described;
       return build === undefined || pin === undefined
         ? undefined
         : {

@@ -294,6 +294,53 @@ it("ZV236: The review keeps the standing, versions and ordered presses HQ answer
   }
 });
 
+// witness: packages/client-runtime/src/zerops/changeAct.ts | build?.origin === "rebuild" ? version : described; → build?.origin === "accept" ? described : version;
+it("ZV+1: Stop pins the described revision of an Accept's and a work build and the accepted version of a rebuild; breaks: a work build's Stop is missing on a Draft with no version, or answers that the draft moved", () => {
+  const described = { expectedHead: revision.head, expectedText: revision.text };
+  const rebuilt = { expectedVersion: accepted.number };
+  const onDraft = { revision, standing: L.working.standing };
+  const onNewerWork = { ...onDraft, acceptedVersion: accepted, versions: versionList };
+  const onVersion = {
+    standing: L.rebuilding.standing,
+    acceptedVersion: accepted,
+    versions: versionList,
+  };
+  const cases = [
+    ["accept", onDraft, described],
+    ["work", onDraft, described],
+    ["work", onNewerWork, described],
+    ["rebuild", onVersion, rebuilt],
+  ] as const;
+  for (const [origin, facts, pin] of cases) {
+    const record: HqChange = {
+      ...change,
+      ...facts,
+      may: ["stop"],
+      previewBuild: {
+        id: "running",
+        repo: change.repo,
+        number: change.number,
+        head: change.head,
+        origin,
+        state: "building",
+        at,
+      },
+    };
+    const actions = changeReviewActions(record, changeReviewLook(record, undefined), undefined);
+    expect(actions).toEqual([
+      {
+        press: "stop",
+        write: {
+          kind: "stop-preview-build",
+          buildId: "running",
+          link: { appId: change.appId, repo: change.repo, number: change.number },
+          ...pin,
+        },
+      },
+    ]);
+  }
+});
+
 // witness: packages/client-runtime/src/zerops/draftLook.ts | body: version?.body ?? change.body, → body: change.body,
 it("ZV237: A reviewed version keeps the title and description it was accepted with after its draft moves; breaks: a version reads the unaccepted description.", () => {
   const record = {
