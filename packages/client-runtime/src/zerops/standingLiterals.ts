@@ -1214,7 +1214,10 @@ export const overviewStandingLiterals = {
   empty: settled,
   legend: [spacing, colours, layout, draftWhileWorking],
   drafts: [colours, footer, { ...draftWhileWorking, ...standingLiterals.ready }],
-  author: [overviewDraft, overviewAccepted],
+  author: [
+    overviewDraft,
+    { ...overviewAccepted, ...standingLiterals.mergeableAuthorWaitsForSoleMerger },
+  ],
   colleague: [
     { ...overviewDraft, ...readyDraftReader },
     { ...overviewAccepted, ...standingLiterals.mergeableReader },

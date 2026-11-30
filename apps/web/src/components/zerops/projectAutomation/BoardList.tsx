@@ -523,9 +523,8 @@ function TaskItem({
 
 /**
  * A change on the Board, one row with the task it became where the Board holds it: titled by the
- * task, led by the Mate that made it, its line who, its number and where it stands; in the box its
- * one press, Review, else its age. The row opens the task's panel, or the change's review where it
- * is no task's.
+ * task, led by the Mate that made it, with its number, standing and the press that opens it. The
+ * row itself opens the task's panel if there is one, or the change's review.
  */
 function ChangeItem({
   item,
@@ -550,18 +549,18 @@ function ChangeItem({
   return (
     <BoardItemRow
       end={
-        inBox ? (
+        change.button === undefined ? (
+          <Age age={task?.age ?? ""} />
+        ) : (
           <Button
             onClick={(event) => {
               open(event.currentTarget);
             }}
             size="sm"
-            variant="secondary"
+            variant={inBox ? "secondary" : "ghost"}
           >
-            Review
+            {change.button}
           </Button>
-        ) : (
-          <Age age={task?.age ?? ""} />
         )
       }
       lead={<MateFace shape={mate?.shape} size={24} state="idle" tint={mate?.tint ?? "slate"} />}

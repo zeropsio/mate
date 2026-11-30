@@ -1,6 +1,7 @@
 import {
   changeLineTone,
   flowStandingLine,
+  type ChangeStandingLine,
   type FlowPullRequest,
   type StandingReader,
 } from "@t3tools/client-runtime/zerops";
@@ -10,6 +11,7 @@ import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
 export interface BoardChangeRow {
   readonly pull: FlowPullRequest;
   readonly words: string | undefined;
+  readonly button: ChangeStandingLine["button"];
   /**
    * Where it stands needs attention, as the words it says do (`changeLineTone`): a conflict, a
    * failed build or checks, a dropped base; never a quiet state the reader is asked about.
@@ -71,6 +73,7 @@ export function overviewSections(input: {
         pull,
         // The row is the task itself: it says where the change stands, not which task it does.
         words: line.namedAsk ?? line.state,
+        button: line.button,
         stuck: changeLineTone(line) === "attention",
       };
       if (asks) waiting.push(row);

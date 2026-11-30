@@ -26,6 +26,18 @@ const readers = [
   { id: "lee", changes: literals.readers.colleague, counts: [2, 0, 1], waiting: [] },
 ] as const;
 
+// witness: apps/web/src/components/zerops/projectAutomation/boardChanges.logic.ts | button: line.button, → button: asks ? line.button : undefined,
+it("MN+1: The Board offers Review for the author's ready Draft and View for the change that waits for a merger", () => {
+  const { waiting, inReview } = read(literals.author);
+  const [draft, change] = literals.author;
+  expect(waiting.map(({ pull, button }) => [pull.number, button])).toEqual([
+    [draft.number, "Review"],
+  ]);
+  expect(inReview.map(({ pull, button }) => [pull.number, button])).toEqual([
+    [change.number, "View"],
+  ]);
+});
+
 // witness: apps/web/src/components/zerops/projectAutomation/boardChanges.logic.ts | else if (accepted) open.push(row); → if (accepted) open.push(row);
 it("MN201: Each change that asks this reader appears once, in the box of the Board and never also under Up for review; breaks: the reader sees the same change twice, or misses the one that asks them", () => {
   for (const { id, changes, waiting: expected } of readers) {

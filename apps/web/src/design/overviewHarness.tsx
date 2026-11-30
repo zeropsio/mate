@@ -1562,13 +1562,7 @@ const boardStates: Readonly<Record<string, BoardState>> = {
   },
   "O-empty": { userId: "lee", changes: boardLiteral.empty },
   "O-legend": { userId: "dana", changes: boardLiteral.legend },
-  "O-author": {
-    userId: "dana",
-    changes: [
-      boardLiteral.author[0],
-      { ...boardLiteral.author[1], ...standingLiterals.mergeableAuthorWaitsForSoleMerger },
-    ],
-  },
+  "O-author": { userId: "dana", changes: boardLiteral.author },
   "O-colleague": { userId: "lee", changes: boardLiteral.colleague },
 };
 
