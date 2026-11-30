@@ -32,6 +32,8 @@ it("ST+1: Members with identical names have distinct conversation and ownership 
     "ada-two": { name: "Ada Lane", email: "ada@mill.example" },
     "ada-three": { name: "Ada Reed", email: "ada@studio.example" },
     lee: { name: "Lee Green", email: "lee@shop.example" },
+    "bea-one": { name: "Bea Lake", clientUserId: "member-zbfg-a123456" },
+    "bea-two": { name: "Bea Lake", clientUserId: "member-rntj-b123456" },
   });
   const people = zeropsPeople(readsOfState(store.state()), "org");
   expect(people.get("ada-one")).toMatchObject({
@@ -41,6 +43,8 @@ it("ST+1: Members with identical names have distinct conversation and ownership 
   expect(people.get("ada-two")?.called).toContain("ada@mill.example");
   expect(people.get("ada-three")?.called).toBe("Ada Reed");
   expect(people.get("lee")?.called).toBe("Lee");
+  expect(people.get("bea-one")?.called).toContain("a123456");
+  expect(people.get("bea-two")?.called).toContain("b123456");
 });
 
 // witness: packages/client-runtime/src/data/account.ts | stopStanding ??= holdStandingDemands({ → stopStanding &&= holdStandingDemands({

@@ -32,6 +32,16 @@ function trackName(index: Map<string, Set<string>>, name: string, userId: string
   index.set(key, (index.get(key) ?? new Set()).add(userId));
 }
 
+function shortMemberId(
+  id: string,
+  peers: ReadonlyArray<{ readonly member: { readonly id: string } }>,
+) {
+  let length = 6;
+  while (length < id.length && peers.some(({ member }) => member.id.endsWith(id.slice(-length))))
+    length++;
+  return id.slice(-length);
+}
+
 /** Everybody `orgId`'s member list names, by user id; nobody until a read answered it. */
 export function zeropsPeople(
   read: ProjectionReads,
@@ -53,26 +63,39 @@ export function peopleOfMembers(
     const name = mateMemberName(member);
     if (userId === undefined || name === undefined) return [];
     const first = text(member.user?.firstName?.trim()) ?? name.split(/\s+/u)[0] ?? name;
-    return [{ member, userId, name, first }];
+    const email = text(member.user?.email?.trim());
+    const lastInitial = [...(member.user?.lastName?.trim() ?? "")][0]?.toLocaleUpperCase();
+    return [{ member, userId, name, first, email, lastInitial }];
   });
   const firstNames = new Map<string, Set<string>>();
-  const fullNames = new Map<string, Set<string>>();
-  for (const { userId, name, first } of named) {
-    trackName(firstNames, first, userId);
-    trackName(fullNames, name, userId);
+  const fullNames = new Map<string, typeof named>();
+  for (const person of named) {
+    trackName(firstNames, person.first, person.userId);
+    const key = person.name.toLocaleLowerCase();
+    const group = fullNames.get(key);
+    if (group === undefined) fullNames.set(key, [person]);
+    else group.push(person);
   }
-  for (const { member, userId, name, first } of named) {
+  for (const { member, userId, name, first, email, lastInitial } of named) {
     const avatar = member.user?.avatar;
-    const sharedName = (fullNames.get(name.toLocaleLowerCase())?.size ?? 0) > 1;
-    const email = text(member.user?.email?.trim());
-    const lastInitial = [...(member.user?.lastName?.trim() ?? "")][0];
-    const qualifier = sharedName
-      ? (email ?? (lastInitial === undefined ? undefined : `${lastInitial}.`))
-      : undefined;
+    const peers =
+      fullNames.get(name.toLocaleLowerCase())?.filter((peer) => peer.userId !== userId) ?? [];
+    let qualifier: string | undefined;
+    if (peers.length > 0) {
+      if (lastInitial !== undefined && !peers.some((peer) => peer.lastInitial === lastInitial))
+        qualifier = `${lastInitial}.`;
+      else if (
+        email !== undefined &&
+        !peers.some((peer) => peer.email?.toLowerCase() === email.toLowerCase())
+      )
+        qualifier = email;
+      else qualifier = shortMemberId(member.id, peers);
+    }
     const label = qualifier === undefined ? name : `${name} (${qualifier})`;
     people.set(userId, {
       name: label,
-      called: !sharedName && firstNames.get(first.toLocaleLowerCase())?.size === 1 ? first : label,
+      called:
+        peers.length === 0 && firstNames.get(first.toLocaleLowerCase())?.size === 1 ? first : label,
       clientUserId: member.id,
       avatarUrl: text(avatar?.smallAvatarUrl) ?? text(avatar?.externalAvatarUrl) ?? null,
     });

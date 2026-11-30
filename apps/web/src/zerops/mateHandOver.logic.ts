@@ -6,7 +6,7 @@
  *
  * Pure (rule R1).
  */
-import type { HqProjectPeople } from "@t3tools/client-runtime/data";
+import { peopleOfMembers, type HqProjectPeople } from "@t3tools/client-runtime/data";
 import { zeropsRoleWords, type ZeropsOrganizationMember } from "@t3tools/client-runtime/zerops";
 import { mateMemberName } from "@t3tools/client-runtime/zerops/mateAccess";
 import { projectReach, ZEROPS_ACTIVE_MEMBER_STATUS } from "@t3tools/shared/zeropsRoles";
@@ -62,6 +62,7 @@ export function handOverCandidates(
   } = {},
 ): ReadonlyArray<HandOverCandidate> {
   const byMember = new Map(grants?.map((grant) => [grant.clientUserId, grant]));
+  const people = peopleOfMembers(members);
   return members
     .flatMap((member) => {
       const userId = member.userId ?? member.user?.id;
@@ -69,7 +70,13 @@ export function handOverCandidates(
       const active = member.status === undefined || member.status === ZEROPS_ACTIVE_MEMBER_STATUS;
       const choosingOwner = userId === ownerUserId && keyRefused !== true;
       return active && userId !== undefined && name !== undefined && !choosingOwner
-        ? [{ userId, name, detail: candidateDetail(member, name, byMember.get(member.id)) }]
+        ? [
+            {
+              userId,
+              name: member.user?.email?.trim() ? name : (people.get(userId)?.name ?? name),
+              detail: candidateDetail(member, name, byMember.get(member.id)),
+            },
+          ]
         : [];
     })
     .toSorted((a, b) => a.name.localeCompare(b.name));
