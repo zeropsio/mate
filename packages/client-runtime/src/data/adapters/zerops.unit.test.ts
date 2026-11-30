@@ -5,6 +5,7 @@ import * as Fiber from "effect/Fiber";
 import * as TestClock from "effect/testing/TestClock";
 import { AtomRegistry } from "effect/reactivity";
 
+import { fixtureOrganization } from "../__fixtures__/account.ts";
 import { fixtureWire, settle, type WireRequest } from "../__fixtures__/zeropsWire.ts";
 import { detailScopeOf } from "../demand.ts";
 import { projectsScope } from "../families/project.ts";
@@ -12,6 +13,7 @@ import { activeScope } from "../families/version.ts";
 import { linkKeys } from "../model.ts";
 import { platformMembership } from "../projections/platformCapabilities.ts";
 import { platformInventory } from "../projections/platformInventory.ts";
+import { accountReadsAtom } from "../reads.ts";
 import { factOf } from "../reducer.ts";
 import { makeAccountStore, readsOfState, type AccountStore } from "../store.ts";
 import type { StreamFault } from "../streamMachine.ts";
@@ -71,6 +73,69 @@ const reopened = (store: AccountStore, fixture: ReturnType<typeof fixtureWire>) 
     yield* TestClock.adjust(next?.kind === "retry" ? next.at : 0);
     yield* settle;
   });
+
+// witness: packages/client-runtime/src/data/reads.ts | orgId === null ? undefined : get(account.data.project(platformMembership, orgId)).viewer; → orgId === null ? undefined : get.once(account.data.project(platformMembership, orgId)).viewer;
+it.effect(
+  "AD95: The first REST project roster uses the account's verified sign-in membership before the membership detail can answer; breaks: Shop is missing while the receiver opens.",
+  () =>
+    Effect.gen(function* () {
+      const registry = AtomRegistry.make();
+      const store = makeAccountStore(registry);
+      const account = {
+        data: store.data,
+        organization: fixtureOrganization(ORG),
+        demandDetail: () => () => {},
+        renewHeld: () => {},
+      };
+      registry.set(accountReadsAtom, account);
+      expect(registry.get(accountReadsAtom)?.viewer).toBeUndefined();
+      const receiver = yield* Deferred.make<void>();
+      const fixture = fixtureWire(
+        platform((path) => ({
+          items:
+            path === PROJECT_SEARCH
+              ? [{ id: "p1", name: "Shop", clientId: ORG, status: "ACTIVE", _version: 1 }]
+              : [],
+        })),
+        {
+          rest: true,
+          opening: Deferred.await(receiver),
+          held: (path) =>
+            path === "/user/info"
+              ? {
+                  atMs: 0,
+                  body: {
+                    id: "person",
+                    email: "person@example.test",
+                    clientUserList: [
+                      {
+                        id: "member",
+                        clientId: ORG,
+                        roleCode: "OWNER",
+                        status: "ACTIVE",
+                        canCreateProjects: true,
+                      },
+                    ],
+                  },
+                }
+              : undefined,
+        },
+      );
+      const { fiber, link } = yield* running(store, fixture);
+      const release = link.demandDetail({ family: "organizationUser", ownerId: ORG });
+      yield* TestClock.adjust(1_000);
+      yield* settle;
+      const inventory = store.data.project(platformInventory, {
+        orgId: account.organization.organizationId,
+        viewer: registry.get(accountReadsAtom)?.viewer,
+      });
+      expect(registry.get(inventory).projects).toMatchObject([{ id: "p1", name: "Shop" }]);
+      release();
+      yield* Fiber.interrupt(fiber);
+      store.close();
+      registry.dispose();
+    }),
+);
 
 // witness: packages/client-runtime/src/data/reducer.ts | if (current.content.kind === "purged" && input.method === "push") return false; → if (current.content.kind === "purged" && input.method === "never") return false;
 it.effect(
@@ -533,10 +598,7 @@ it.effect(
       const listed = {
         items: [{ id: "v7", clientId: ORG, userId: "v4", roleCode: "NO_ACCESS", status: "ACTIVE" }],
       };
-      for (const order of [
-        "the listing after the session's answer",
-        "the session's answer after the listing",
-      ]) {
+      for (const order of ["detail demand first", "membership listing first"]) {
         const store = makeAccountStore(AtomRegistry.make());
         // The session verified itself on `/user/info` as a Basic user; then the Owner demoted them,
         // before the memberships' registration, so Zerops answers No access and sends no frame.
@@ -563,7 +625,7 @@ it.effect(
         const demand = () => link.demandDetail({ family: "organizationUser", ownerId: ORG });
         const role = () =>
           platformMembership.derive(readsOfState(store.state()), ORG).viewer?.roleCode;
-        if (order === "the listing after the session's answer") {
+        if (order === "detail demand first") {
           demand();
           yield* settle;
           expect(role(), order).toBe("BASIC_USER");

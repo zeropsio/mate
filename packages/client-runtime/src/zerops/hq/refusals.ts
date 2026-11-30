@@ -24,7 +24,6 @@ import { HQ_MERGERS_MAX } from "@t3tools/shared/hqMergers";
 import { fileSize } from "../gitBrowse/blob.ts";
 import type { HqOfferState } from "@t3tools/shared/hqOffers";
 import type { ReleaseRefusal } from "@t3tools/shared/hqRelease";
-import type { HqRefusal } from "@t3tools/shared/hqProblems";
 import type { HqZeropsAnswer } from "@t3tools/shared/hqOperationFailure";
 import type { Reason } from "@t3tools/shared/zeropsPermissions";
 
@@ -68,6 +67,18 @@ const PERMISSION_WORDS: { readonly [R in Reason]: string } = {
     "This change edits the project's recipe, so it waits for someone who develops the project to merge it.",
   no_production: "This project has no production yet.",
   not_releaser: "You need more than Read access to production to release.",
+  no_own_mate: "Only a person with a Mate of their own in this project takes its tasks.",
+  task_not_queued: "This task is no longer waiting in the queue.",
+  task_not_taken: "Nobody has this task taken now.",
+  task_not_live: "This task is over.",
+  not_task_taker: "Only the person who took this task does this.",
+  not_task_putter: "Only the person who put this task on the Board answers it.",
+  not_task_stopper:
+    "Only the person who put this task on the Board, the person who took it, or an owner or admin stops it.",
+  not_pool_held: "No automated Mate is on this task now.",
+  not_need_dropper:
+    "Only the person who put this task on the Board, or an owner or admin, drops what it waits for.",
+  task_not_held: "This task waits for no other task now.",
 };
 
 /**
@@ -126,7 +137,7 @@ const ZEROPS_REFUSAL_WORDS: { readonly [R in ZeropsRefusal]: string } = {
   unauthorized:
     "Zerops no longer accepts HQ's access. An owner or admin of the organization sets HQ up again.",
   forbidden:
-    "Zerops does not let HQ read this. An owner or admin of the organization checks HQ's access in Zerops.",
+    "Zerops does not let HQ read this. An owner or admin of the organization checks HQ's access in Platform.",
   not_found: "Zerops has no such project or service any more.",
   invalid: "Zerops did not accept HQ's request. Tell an owner or admin of the organization.",
 };
@@ -165,6 +176,7 @@ const RELEASE_WORDS: { readonly [R in ReleaseRefusal]: string } = {
  * and Mate observation) and its changes' (`mate-hq spec/protocol.md` § Changes) — in words.
  */
 const STRUCTURE_WORDS: Readonly<Record<string, string>> = {
+  mode_not_allowed: "This project no longer offers that mode.",
   name_length: "A name has 1 to 100 characters.",
   face_length: "A face has at most 64 characters.",
   hq_project: "HQ's own project belongs to no project.",
@@ -191,7 +203,6 @@ const STRUCTURE_WORDS: Readonly<Record<string, string>> = {
   not_owner_or_admin:
     "Only an owner or admin of the organization, or this Mate's owner, can hand it over.",
   owner_not_member: "That person is not an active member of this organization.",
-  mate_service_unknown: "HQ could not find this Mate's service to give it a new key.",
   key_unverified: "HQ has not verified this Mate's key yet. Try again in a few minutes.",
   // A person's access change (`POST /api/access-changes`, `DELETE /api/access-changes/:id`).
   admin_required: "Only an owner or admin of the organization changes who is on the team.",
@@ -219,12 +230,15 @@ const STRUCTURE_WORDS: Readonly<Record<string, string>> = {
   change_not_found: "HQ has no such change.",
   attachment_not_found: "HQ has no such picture.",
   commit_not_found: "HQ has no such commit.",
-  // A change handed to another Mate once its own is gone (`HAND_REFUSALS`).
-  change_has_mate: "This change's Mate is in the project, so it stays that Mate's.",
-  not_app_mate: "That Mate is no longer in this project.",
-  mate_has_change: "That Mate has an open change of its own in this repository.",
   // An application's recipe (`@t3tools/shared/hqRecipe`).
   recipe_too_large: "This project's recipe is too large to read here.",
+  recipe_tier_absent: "This project's recipe no longer declares that tier. Read the recipe again.",
+  recipe_declares_zcp:
+    "The recipe declares a zcp service. Remove it from the recipe before adding a Mate. HQ adds the Mate's own zcp service.",
+  service_not_buildable:
+    "The recipe declares a service that HQ cannot build from this repository. Check the tier's service setups and builds.",
+  repo_unavailable: "HQ could not read the repository. Try again.",
+  mate_service_unknown: "HQ could not identify the Mate's service in this project.",
   // An application's environments and their deploy keys (`mate-hq spec/protocol.md` § Git remotes,
   // environments and delivery).
   environment_with_kind: "Only a stage or a production is an environment.",
@@ -333,7 +347,7 @@ const ENROLLMENT_WORDS: Readonly<Record<string, string>> = {
   unknown_nonce: "HQ could not check its Zerops project yet. It tries again on its own.",
   // One Mate per project (audit D2): zcp stops asking once HQ names another as its project's Mate.
   not_this_projects_mate:
-    "Another Zerops Control Plane in its project is the project's Mate, and a project holds one. Delete this one in Zerops, or delete the other and restart this one.",
+    "Another Zerops Control Plane in its project is the project's Mate, and a project holds one. Delete this one in Platform, or delete the other and restart this one.",
 };
 
 /** HQ's refusal of a Mate's enrollment, in words; a code this build has none for is named. */
@@ -359,7 +373,7 @@ export const GIT_BOX_UNAVAILABLE = "The Git box is not available right now. Try 
  * or Mate key covers it, so HQ decided nothing. Trying again changes nothing until one does.
  */
 export const ZEROPS_NO_CREDENTIAL =
-  "HQ has no access key for this project in Zerops, so it did nothing. Open the project's Mate, or renew its deploy token, then try again.";
+  "HQ has no access key for this project in Platform, so it did nothing. Open the project's Mate, or renew its deploy token, then try again.";
 
 /** What anything asked of the organization's HQ says where its official HQ is not open here. */
 export const HQ_NOT_OPEN = "This organization's HQ is not open here.";
@@ -402,36 +416,6 @@ const isGitEnvironmentRefusal = Schema.is(HqGitEnvironmentRefusalReason);
 const isGitRequestRefusal = Schema.is(HqGitRequestRefusalReason);
 
 /** What HQ's refusal says to the person: its reason in words, else named by its reason or code. */
-/** HQ's code for a hand-over that stopped part way: something was written, asking again finishes it. */
-export const HQ_HANDOVER_UNFINISHED = "handover_unfinished";
-
-/** Where a hand-over stopped (`409 handover_unfinished`'s `phase`), as what it was doing. */
-const HANDOVER_PHASE_WORDS: Readonly<Record<string, string>> = {
-  owner: "moving its owner",
-  mint: "making its new key",
-  secret: "writing its new key to its container",
-  install: "installing its new key",
-  revoke: "revoking the key it replaced",
-};
-
-/** A hand-over HQ stopped part way: where, Zerops' own code for why, and who finishes it (HQ's `finishRole`). */
-function handoverUnfinishedWords(
-  phase: string | undefined,
-  reason: string | undefined,
-  finishRole: HqRefusal["finishRole"],
-): string {
-  const doing = phase === undefined ? undefined : HANDOVER_PHASE_WORDS[phase];
-  const where =
-    doing === undefined
-      ? `The hand-over stopped part way${phase === undefined ? "" : ` (${phase})`}`
-      : `The hand-over stopped while ${doing}`;
-  const finish =
-    finishRole === "OWNER"
-      ? "An owner of the organization must hand it over again to finish."
-      : "Hand it over again to finish.";
-  return `${where}${reason === undefined ? "" : ` (${reason})`}. ${finish}`;
-}
-
 /**
  * The one sentence for an answer HQ gave in a shape this Mate does not decode: a version mismatch
  * about `what` ("the Slack app"), and either side may be the older one.
@@ -456,10 +440,6 @@ export const couldntRead = (what: string, reason?: string | null): string => {
 export function hqRefusalWords(refusal: {
   readonly code: string;
   readonly reason: string | undefined;
-  /** A hand-over's phase, where HQ named one. */
-  readonly phase?: string | undefined;
-  /** Who finishes a stopped hand-over, where HQ named it. */
-  readonly finishRole?: HqRefusal["finishRole"];
   readonly remote?: HqRemoteRefusal;
   readonly gitSetup?: boolean;
   /** Zerops' answer, where HQ carried one (`zerops_refused`). */
@@ -468,8 +448,6 @@ export function hqRefusalWords(refusal: {
   const { reason } = refusal;
   if (refusal.zerops !== undefined)
     return zeropsRefusedWords(reason ?? refusal.code, refusal.zerops.words);
-  if (refusal.code === HQ_HANDOVER_UNFINISHED)
-    return handoverUnfinishedWords(refusal.phase, reason, refusal.finishRole);
   if (refusal.code === "remote_refused") {
     return isRemoteRefusal(reason)
       ? remoteRefusalWords(refusal.remote ?? { reason })

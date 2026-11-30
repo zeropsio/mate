@@ -32,10 +32,12 @@ import {
   browserCheckUrl,
   devServerAction,
   envChangeWords,
+  handedChangeOfCall,
   isGitPushOnly,
   isReadOperationKind,
   standupStepRole,
   type ZeropsOperation,
+  type ZeropsOperationPullRequest,
 } from "@t3tools/client-runtime/zerops/model";
 
 import { brokeOffReason } from "@t3tools/shared/threadStatus";
@@ -50,6 +52,7 @@ import {
   CREW_CARD_OPENER,
   IMAGE_ONLY_BOOTSTRAP_PROMPT,
   isCrewCard,
+  isCrewReport,
   isSlashCommand,
   isUsageLimitResumePrompt,
 } from "@t3tools/shared/userAsk";
@@ -57,7 +60,21 @@ import { versionText } from "../zerops/operation/version";
 import { lookedAt, namedToolCall } from "~/zerops/runSteps/toolCalls";
 
 export type MessageEntry = Extract<TimelineEntry, { kind: "message" }>;
-type ChangeLandedEntry = Extract<TimelineEntry, { kind: "change-landed" }>;
+type ChangeNoticeEntry = Extract<TimelineEntry, { kind: "change-notice" }>;
+
+const MERGED_NOTICES: ReadonlySet<ChangeNoticeEntry["event"]["phraseKey"]> = new Set([
+  "merged-by-you",
+  "merged-by-rule",
+  "merged-by-person",
+  "merged-in-mate",
+  "merged-on-github",
+  "merged-as-part-of",
+]);
+
+/** HQ's notice that one of this Mate's changes merged: the turn it falls in produced it. */
+export function isLandedNotice(entry: TimelineEntry): entry is ChangeNoticeEntry {
+  return entry.kind === "change-notice" && MERGED_NOTICES.has(entry.event.phraseKey);
+}
 
 interface TimelineLatestTurnLike {
   readonly turnId: TurnId;
@@ -699,7 +716,7 @@ function lastOwnEntry(entries: ReadonlyArray<TimelineEntry>): TimelineEntry | un
 function isOwnEntry(entry: TimelineEntry): boolean {
   return (
     entry.kind !== "turn-plan" &&
-    entry.kind !== "change-landed" &&
+    entry.kind !== "change-notice" &&
     entry.kind !== "release-ended" &&
     !(entry.kind === "message" && saysNothing(entry.message)) &&
     !(
@@ -1364,6 +1381,7 @@ type ActivityAction =
 /** What a run's calls did, by kind: the effort its worked line counts. */
 export type ActivityKind =
   | Exclude<ActivityAction, "other">
+  | "browser"
   | "workflow"
   | "guides"
   | "tool"
@@ -1372,6 +1390,8 @@ export type ActivityKind =
 /** One fixed order, so the effort's words never reorder. */
 export const ACTIVITY_ORDER: ReadonlyArray<ActivityKind> = [
   "edit",
+  // What the Mate checked in the browser is how it knows its work shows: said before its commands.
+  "browser",
   "command",
   "read",
   "look",
@@ -1431,6 +1451,7 @@ function activityAction(entry: WorkLogEntry): ActivityAction {
 
 /** Zerops tools with no card of their own, counted by what they did. */
 export const ZEROPS_TOOL_KIND: Readonly<Record<string, ActivityKind>> = {
+  zerops_browser: "browser",
   zerops_workflow: "workflow",
   zerops_knowledge: "guides",
 };
@@ -1713,7 +1734,7 @@ export function stretchFace(input: {
     operations.some(
       (operation) => operation.phase === "done" && PRODUCING_KINDS.has(operation.kind),
     ) ||
-    stretch.entries.some((entry) => entry.kind === "change-landed")
+    stretch.entries.some(isLandedNotice)
   ) {
     return "produced";
   }
@@ -2355,7 +2376,7 @@ export interface OutcomeModel {
   /** The turn it reports on. */
   readonly turnKey: string;
   readonly live: ReadonlyArray<OutcomeService>;
-  /** Changes that landed while it ran: "merged as #54". */
+  /** Changes that landed while it ran: "added to your app". */
   readonly landed: ReadonlyArray<{
     readonly key: string;
     readonly repository: string;
@@ -2380,8 +2401,8 @@ export interface OutcomeModel {
   readonly notDone: ReadonlyArray<OutcomeNotDone>;
   /** Steps of its plan it did not finish. */
   readonly planLeft: ReadonlyArray<string>;
-  /** The pull request its push landed through: the change it left for the person. */
-  readonly change: { readonly repository: string; readonly number: number } | null;
+  /** The changes it left for the person, each once, in the order it last touched them. */
+  readonly changes: ReadonlyArray<ZeropsOperationPullRequest>;
   /** The crew task it worked, as its card named it. */
   readonly crewTask: { readonly number: number; readonly title: string } | null;
   /** What its calls came to, by kind: the effort its worked line counts (`runEffortWords`). */
@@ -2589,19 +2610,51 @@ interface TurnClaims {
 
 const claimsByTurn = new WeakMap<ConversationTurn, TurnClaims>();
 
+export const turnChangeKey = (change: ZeropsOperationPullRequest) =>
+  `${change.repository}#${change.number}`;
+
+/**
+ * The changes a turn left for the person, in the order it left them: each its settled pushes
+ * landed through, and each Draft zcp's handover named (open-change, describe-change).
+ */
+function turnChanges(turn: ConversationTurn): ReadonlyArray<ZeropsOperationPullRequest> {
+  const changes = turn.stretches
+    .flatMap((stretch) => stretch.entries)
+    .flatMap((entry) => {
+      if (entry.kind === "operation")
+        return splitBatchDeploy(entry.operation).flatMap((operation) =>
+          operation.phase !== "running" && operation.pullRequest !== undefined
+            ? [operation.pullRequest]
+            : [],
+        );
+      if (entry.kind !== "generic-call") return [];
+      const handed = handedChangeOfCall({
+        toolName: entry.entry.label,
+        input: entry.entry.toolInput,
+        completed: entry.entry.toolLifecycleStatus === "completed",
+        resultText: entry.entry.detail,
+      });
+      return handed === null ? [] : [handed];
+    });
+  const byKey = new Map<string, ZeropsOperationPullRequest>();
+  for (const change of changes) {
+    const key = turnChangeKey(change);
+    byKey.delete(key);
+    byKey.set(key, change);
+  }
+  return [...byKey.values()];
+}
+
 function turnClaims(turn: ConversationTurn): TurnClaims {
   const known = claimsByTurn.get(turn);
   if (known !== undefined) return known;
   const services: string[] = [];
-  const changes: string[] = [];
+  const changes = turnChanges(turn).map(turnChangeKey);
   const pages: string[] = [];
   const views: string[] = [];
   for (const operation of turn.stretches.flatMap(stretchOperations).flatMap(splitBatchDeploy)) {
     if (operation.phase === "running") continue;
     services.push(...takenServices(operation));
-    if (operation.pullRequest !== undefined) {
-      changes.push(`${operation.pullRequest.repository}#${operation.pullRequest.number}`);
-    }
     if (operation.kind === "browser") {
       pages.push(browserCheckPage(operation));
       views.push(pageView(browserCheckPage(operation), operation.deviceName ?? null));
@@ -2622,7 +2675,11 @@ function turnClaims(turn: ConversationTurn): TurnClaims {
     views,
     files,
     task: crewTaskOf(turn)?.number ?? null,
-    answers: opener !== null && !isResumePrompt(opener.message.text) && !isCommandMessage(opener),
+    answers:
+      opener !== null &&
+      !isResumePrompt(opener.message.text) &&
+      !isCrewReport(opener.message.text) &&
+      !isCommandMessage(opener),
   };
   claimsByTurn.set(turn, claims);
   return claims;
@@ -2762,7 +2819,7 @@ export function turnsAfter(
  */
 export function deriveOutcome(input: {
   readonly turn: ConversationTurn;
-  readonly landed: ReadonlyArray<ChangeLandedEntry>;
+  readonly landed: ReadonlyArray<ChangeNoticeEntry>;
   /** What its calls came to (`activityCounts`). */
   readonly activity?: ReadonlyArray<OutcomeActivity>;
   /** The conversation's turns after it (`turnsAfter`): what they took over since. */
@@ -2929,12 +2986,12 @@ export function deriveOutcome(input: {
     key: `outcome:${turn.key}`,
     turnKey: turn.key,
     live: [...services.values()],
-    landed: input.landed.map((entry) => ({
-      key: entry.event.key,
-      repository: entry.event.repository,
-      number: entry.event.number,
-      line: `${entry.event.repository} #${entry.event.number}`,
-      title: entry.event.title,
+    landed: input.landed.map(({ event: { key, changeRef } }) => ({
+      key,
+      repository: changeRef.repo,
+      number: changeRef.number,
+      line: `${changeRef.repo} #${changeRef.number}`,
+      title: changeRef.title,
     })),
     checks:
       checks.length > 0
@@ -2949,8 +3006,7 @@ export function deriveOutcome(input: {
     created,
     notDone,
     planLeft: planLeftOf(turn),
-    change:
-      settled.findLast((operation) => operation.pullRequest !== undefined)?.pullRequest ?? null,
+    changes: turnChanges(turn),
     crewTask: crewTaskOf(turn),
     activity: input.activity ?? [],
     later: laterClaims(input.later ?? []),
@@ -2981,7 +3037,7 @@ export function outcomeDraws(outcome: OutcomeModel): boolean {
     outcome.created.length > 0 ||
     outcome.notDone.length > 0 ||
     outcome.planLeft.length > 0 ||
-    outcome.change !== null ||
+    outcome.changes.length > 0 ||
     outcome.crewTask !== null ||
     (outcome.asks?.length ?? 0) > 0
   );

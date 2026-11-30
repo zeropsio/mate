@@ -65,7 +65,7 @@ export function OpenInZerops({ projectId }: { readonly projectId: string }) {
       pressable
       render={<a href={zeropsProjectUrl(projectId)} rel="noreferrer" target="_blank" />}
       size="xs"
-      title="Open in Zerops"
+      title="Open in Platform"
     />
   );
 }

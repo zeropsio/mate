@@ -2,12 +2,12 @@ import { use } from "react";
 
 import { useKnownMate } from "../../zerops/useZeropsMates";
 import { Bubble, META } from "./RunBubble";
-import { keyedByOccurrence } from "./keyedByOccurrence";
 import { TypingDots } from "./RunTypingDots";
 import { DisclosureButton, OpensMark, OpensWhole, useDisclosure } from "./RunDisclosure";
 import type { ChatMessage } from "../../types";
 import ChatMarkdown, { MESSAGE_HEADING_LEVEL } from "../ChatMarkdown";
 import { ChangeChipMomentContext } from "../zerops/ZeropsChangeLinkChip";
+import { MateAnswerFrame } from "../zerops/MateMessageRow";
 import { shouldPreserveAssistantLineBreaks, thoughtParagraphs } from "./MessagesTimeline.logic";
 import { noteText, thinkingLine } from "./runCard.logic";
 import { useEngineLiveMessage, useEngineLiveMessages } from "./useEngineLiveMessage";
@@ -25,6 +25,7 @@ function NoteWords({ message }: { readonly message: ChatMessage }) {
     <ChangeChipMomentContext value={message.createdAt}>
       <ChatMarkdown
         className="text-foreground"
+        linkChangeNumbers
         cwd={ctx.markdownCwd}
         headingLevelOffset={MESSAGE_HEADING_LEVEL}
         isStreaming={Boolean(message.streaming)}
@@ -74,24 +75,6 @@ function ThoughtParagraphs({ messages }: { readonly messages: ReadonlyArray<Chat
 }
 
 /**
- * A question it asked the person with its question tool: its own words, in
- * its tint — the person's answer stands under it, in theirs.
- */
-export function QuestionBubble({ questions }: { readonly questions: ReadonlyArray<string> }) {
-  return (
-    <Bubble kind="question" tone="speech">
-      <OpensWhole what="question">
-        {keyedByOccurrence(questions).map(({ key, value }) => (
-          <p key={key} className="whitespace-pre-wrap break-words">
-            {value}
-          </p>
-        ))}
-      </OpensWhole>
-    </Bubble>
-  );
-}
-
-/**
  * Its words to the person on the way: the chat's bubble in its fullest fill,
  * in its item's box — the newest words in view while they stream, its head
  * in the log and the whole of them a press away.
@@ -99,13 +82,20 @@ export function QuestionBubble({ questions }: { readonly questions: ReadonlyArra
 export function NoteBubble({ message: recorded }: { readonly message: ChatMessage }) {
   const message = useEngineLiveMessage(recorded);
   const inSlot = use(InSlotContext);
-  const bubble = (
-    <Bubble kind="note" tone="speech">
-      <OpensWhole follows={Boolean(message.streaming)} stood={message.id} what="message" words>
-        <NoteWords message={message} />
-      </OpensWhole>
-    </Bubble>
+  const words = (
+    <OpensWhole follows={Boolean(message.streaming)} stood={message.id} what="message" words>
+      <NoteWords message={message} />
+    </OpensWhole>
   );
+  // Its answer to another Mate's message went to that Mate: framed as said to it, not the person.
+  const bubble =
+    message.mateAnswerTo === undefined ? (
+      <Bubble kind="note" tone="speech">
+        {words}
+      </Bubble>
+    ) : (
+      <MateAnswerFrame to={message.mateAnswerTo}>{words}</MateAnswerFrame>
+    );
   if (!inSlot) return bubble;
   // Words still being written say so beside their last line, outside the bubble: the dots follow
   // the words as they do after "Writing", on no text and no edge. Their seat is held while the
@@ -129,7 +119,7 @@ export function NoteBubble({ message: recorded }: { readonly message: ChatMessag
 /** A thought's words in the log: the card's quiet size, 13 px on 20 px lines, in the muted ink. */
 const THOUGHT_TEXT = "chat-markdown-aside text-muted-foreground text-line leading-5";
 /** A thought as it is thought, in the working row: the prose size on 22 px lines, in ink. */
-const THOUGHT_NOW_TEXT = "chat-markdown-aside text-foreground text-prose leading-5.5";
+const THOUGHT_NOW_TEXT = "chat-markdown-aside text-foreground text-body leading-5.5";
 
 /**
  * An agent's thinking, in its box. On an automated Mate — GLM on OpenCode thinks out loud at

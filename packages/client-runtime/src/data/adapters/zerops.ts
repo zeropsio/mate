@@ -31,6 +31,7 @@ import * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 
+import type { ZeropsUser } from "../../zerops/api/account.ts";
 import {
   detailScopeOf,
   makeDetailDemands,
@@ -45,6 +46,7 @@ import {
   viewerMembershipMissed,
 } from "../families/clientUser.ts";
 import { familySpec, scopeListing, scopeSpec } from "../families/index.ts";
+import { organizationUserFamily } from "../families/organizationUser.ts";
 import { projectsScope } from "../families/project.ts";
 import { servicesScope } from "../families/service.ts";
 import { factKey, linkKeys, type Family, type LinkKey, type ScopeKey } from "../model.ts";
@@ -85,9 +87,7 @@ export interface ZeropsLink {
 export interface ZeropsWire {
   readonly open: Effect.Effect<ZeropsLink, StreamFault, Scope.Scope>;
   /**
-   * The answer this session itself read for a GET moments ago, and when (wall ms): `/user/info`,
-   * which verifying the session read. A sampled detail's first read within its freshness takes it
-   * rather than asking the platform the same question again.
+   * The answer this session read to verify itself (`/user/info`), and when (wall ms).
    */
   readonly held?: (path: string) => { readonly body: unknown; readonly atMs: number } | undefined;
   /**
@@ -232,6 +232,7 @@ export function zeropsNavigationLink(options: {
   readonly orgId: string;
   readonly wire: ZeropsWire;
   readonly store: AccountStore;
+  readonly verifiedUser?: ZeropsUser | undefined;
   /** A fresh subscription name. */
   readonly makeId: () => string;
 }): Pick<LinkOptions, "key" | "scopes" | "details" | "attempt" | "childMoved"> & {
@@ -365,6 +366,38 @@ export function zeropsNavigationLink(options: {
    * (Zerops replays nothing pushed while no socket was registered).
    */
   const sampledAt = new Map<ScopeKey, number>();
+  // The verified membership arrives before either the receiver or the REST roster. Commit it as
+  // the first membership read, so the first roster already has a viewer. An open link's later
+  // detail read replaces the same fact.
+  const membership = organizationUserFamily.sampled;
+  const membershipScope = detailScopeOf(orgId, { family: "organizationUser", ownerId: orgId });
+  const membershipStream = streamOf(store.state(), membershipScope);
+  if (
+    membership !== undefined &&
+    membershipStream.phase !== "refused" &&
+    !store.state().facts.has(factKey("organizationUser", orgId))
+  ) {
+    const verified = options.wire.held?.(membership.path({ orgId, ownerId: orgId }));
+    const user = membership.decode(verified?.body ?? options.verifiedUser);
+    if (user !== null) {
+      store.dispatch({
+        kind: "baseline-commit",
+        scope: membershipScope,
+        generation: membershipStream.generation,
+        via: "zerops-read",
+        members: [orgId],
+        rows: [
+          {
+            family: "organizationUser",
+            id: orgId,
+            value: user,
+            revision: { kind: "zerops", version: null },
+          },
+        ],
+      });
+      if (verified !== undefined) sampledAt.set(membershipScope, verified.atMs);
+    }
+  }
   /** Those of `scopes` that are sampled details their pushes keep fresh, each once. */
   const pushKeptSamples = (scopes: Iterable<ScopeKey>) =>
     [...new Set(scopes)].filter((scope) => {
@@ -395,11 +428,6 @@ export function zeropsNavigationLink(options: {
     });
     owedAfresh.set(scope, { read, ended });
   };
-  /**
-   * Sampled details our own write or the person's try again asked to read afresh: an answer the
-   * session read before is not theirs.
-   */
-  const askedAfresh = new Set<ScopeKey>();
   const tellScope = (scope: ScopeKey, event: StreamEvent) => {
     Effect.runSync(
       Effect.map(Clock.currentTimeMillis, (now) =>
@@ -417,7 +445,6 @@ export function zeropsNavigationLink(options: {
    */
   const revalidateScope = (scope: ScopeKey) => {
     sampledAt.delete(scope);
-    askedAfresh.add(scope);
     const { phase, mode } = streamOf(store.state(), scope);
     // A detail read ahead over plain REST is read outside every attempt: no read is owed to it.
     const readAhead = scopeListing(scope).detail?.ahead === true && options.wire.read !== undefined;
@@ -1237,33 +1264,12 @@ export function zeropsNavigationLink(options: {
             sampled !== undefined ? sampled.path(owner) : (detail?.zerops.path(owner) ?? "");
           const sampledSearch = sampled?.search?.(owner);
           // A search is a POST of it: its answer is the rows asked for, never a whole set.
-          // The session's own read of the same GET, moments ago, answers a first read: the
-          // account holds no value of it yet, and nobody asked for the platform's word since.
-          const kept =
-            sampled !== undefined &&
-            sampledSearch === undefined &&
-            readAt === undefined &&
-            held === undefined &&
-            !askedAfresh.has(scope)
-              ? options.wire.held?.(path)
-              : undefined;
-          const heldAnswer =
-            kept !== undefined &&
-            sampled !== undefined &&
-            (sampled.freshMs === null || now - kept.atMs < sampled.freshMs)
-              ? kept
-              : undefined;
-          // The session's own answer was read before any registration, like one begun before the
-          // memberships' registration answered: either may predate a frame that never comes.
-          const beforeMemberships = heldAnswer !== undefined || !membershipsListed;
+          // A read begun before the memberships' registration can predate a frame that never comes.
+          const beforeMemberships = !membershipsListed;
           const read =
-            heldAnswer !== undefined
-              ? Effect.succeed({ status: 200, body: heldAnswer.body })
-              : sampledSearch === undefined
-                ? link.get(path)
-                : link
-                    .post(path, sampledSearch)
-                    .pipe(Effect.map((body) => ({ status: 200, body })));
+            sampledSearch === undefined
+              ? link.get(path)
+              : link.post(path, sampledSearch).pipe(Effect.map((body) => ({ status: 200, body })));
           const answer = yield* read.pipe(
             Effect.map((read) => {
               if (detail?.member === true && ownerId !== null) {
@@ -1322,10 +1328,8 @@ export function zeropsNavigationLink(options: {
               members: [ownerId],
               rows: [row],
             });
-            const answeredAt = heldAnswer?.atMs ?? (yield* Clock.currentTimeMillis);
+            const answeredAt = yield* Clock.currentTimeMillis;
             sampledAt.set(scope, answeredAt);
-            // Only the platform's own answer settles a request to read it afresh.
-            if (heldAnswer === undefined) askedAfresh.delete(scope);
             if (spec.family === "organizationUser" && beforeMemberships)
               yield* followMissedMembership();
             return yield* signal(scope, {
@@ -1627,7 +1631,7 @@ export function zeropsNavigationLink(options: {
     owedRead: (demand) => owedAfresh.get(detailScopeOf(orgId, demand))?.read ?? null,
     retryDetail: (demand) => {
       const scope = detailScopeOf(orgId, demand);
-      askedAfresh.add(scope);
+      sampledAt.delete(scope);
       tellScope(scope, { kind: "manual-retry" });
     },
     renew: (demand) => demands.renew(detailScopeOf(orgId, demand)),

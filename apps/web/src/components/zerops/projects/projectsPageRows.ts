@@ -8,10 +8,12 @@ import {
   mateAdmissionSummary,
 } from "@t3tools/client-runtime/data";
 import { groupFlow, hasMate, type CanonicalGroupTreeView } from "@t3tools/client-runtime/zerops";
+import { changeStandingLine, type StandingReader } from "@t3tools/client-runtime/zerops";
+import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
+import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 import { Atom } from "effect/reactivity";
 import { useMemo } from "react";
 import { sameValue } from "~/lib/sameValue";
-import { useNowMs } from "~/zerops/useNowMs";
 import type { ProjectsFlowGroup } from "./ZeropsProjectsFlow";
 import { groupNameUnread } from "../ZeropsGroupTree.logic";
 import {
@@ -28,8 +30,20 @@ import type { ZeropsCandidatePresentation } from "~/zerops/useZeropsCandidates";
 import type { ProjectFlows, useStopDeploymentsShown } from "~/zerops/projectFlows";
 
 type Row = ProjectsFlowGroup<ZeropsCandidatePresentation>;
+
+export function overviewStandingRows(
+  changes: ReadonlyArray<HqNavigationChange> | undefined,
+  mateProjectId: string,
+  reader: StandingReader,
+) {
+  return (changes ?? []).flatMap((change) => {
+    if (change.mateProjectId !== mateProjectId || change.repo === RECIPE_REPO) return [];
+    const row = changeStandingLine(change, reader);
+    return row === undefined ? [] : [row];
+  });
+}
+
 interface ProjectsRowsInput {
-  readonly now?: number | undefined;
   readonly groups: CanonicalGroupTreeView<ZeropsCandidatePresentation>["groups"];
   readonly flows: ProjectFlows;
   readonly deployments: ReturnType<typeof useStopDeploymentsShown>;
@@ -85,7 +99,6 @@ export function projectsRowsAtom(input: ProjectsRowsInput) {
           deployments: input.deployments,
           pending: group.pending,
         }),
-        input.now,
       );
       const statuses = environments.flatMap(({ item }, index) => {
         const name = members[index]?.mate?.name;
@@ -163,13 +176,9 @@ export function projectsRowsAtom(input: ProjectsRowsInput) {
 
 export function useProjectsPageRows(input: ProjectsRowsInput): ReadonlyArray<Row> {
   const { groups, flows, deployments, lines } = input;
-  const awaiting = [...flows.flows.values()].some((flow) =>
-    flow.pullRequests.some((pull) => pull.reviewBuild?.state === "awaiting"),
-  );
-  const now = useNowMs(awaiting);
   const atom = useMemo(
-    () => projectsRowsAtom({ groups, flows, deployments, lines, now }),
-    [groups, flows, deployments, lines, now],
+    () => projectsRowsAtom({ groups, flows, deployments, lines }),
+    [groups, flows, deployments, lines],
   );
   return useAtomValue(atom);
 }

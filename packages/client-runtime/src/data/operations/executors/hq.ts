@@ -34,6 +34,7 @@ import {
   outsideProductionRefusalWords,
 } from "../../../zerops/hq/refusals.ts";
 import { discussionId } from "../../families/hqDiscussion.ts";
+import { HQ_PROTOCOL_MISMATCH, hqProtocolOf, supportsHqCore } from "../../families/hqProtocol.ts";
 import { observeCredentialId, observeRequestScope } from "../../families/hqObserveCredential.ts";
 import { commitOwn } from "../../adapters/hqSettingsReads.ts";
 import type { OperationIntent, OperationReceipt, OperationResult } from "../../model.ts";
@@ -46,6 +47,8 @@ import {
   changeHandle,
   environmentHandle,
   FLOW_WRITE_KINDS,
+  isChangePress,
+  type ChangePressIntent,
   type FlowWriteIntent,
 } from "../flowWrites.ts";
 
@@ -55,11 +58,17 @@ type FlowWrites = Pick<
   | "rollback"
   | "redeploy"
   | "addService"
-  | "mergeChange"
-  | "closeChange"
-  | "handChange"
-  | "askMerge"
-  | "takeBackMergeAsk"
+  | "acceptRevision"
+  | "stopAutomaticMerge"
+  | "resumeDraftRule"
+  | "stopPreviewBuild"
+  | "rebuildVersion"
+  | "mergeReviewedChange"
+  | "askVersionMerge"
+  | "takeBackVersionMergeAsk"
+  | "askMate"
+  | "closeReviewedChange"
+  | "handDraftAuthor"
 > & {
   readonly release: (
     ...input: Parameters<HqApi["release"]>
@@ -76,6 +85,8 @@ export type HqWrites = Pick<
   | "endOperation"
   | "startMateDeletion"
   | "startMateRestart"
+  | "startMatePower"
+  | "startMateRename"
   | "startProductionRemoval"
   | "startAppDeletion"
   | "startEnvironment"
@@ -84,6 +95,7 @@ export type HqWrites = Pick<
   | "startProjectMove"
   | "startAppRename"
   | "deleteBirth"
+  | "acknowledgeBirthDeletion"
   | "establishZcpAuthorization"
   | "takeChatLink"
   | "askReadAccess"
@@ -95,6 +107,10 @@ export type HqWrites = Pick<
   | "decideProposal"
   | "approveProposal"
   | "setMergers"
+  | "setDraftMode"
+  | "setNewWorkStart"
+  | "setAutomaticSteps"
+  | "seeDraftModeHint"
   | "setOutsideProduction"
   | "recordReveal"
   | "repoRemoteViaApp"
@@ -113,6 +129,8 @@ export type HqWrites = Pick<
   FlowWrites;
 
 interface HqExecutor extends OperationExecutor {
+  /** Sends a base repair to the Mate once the press has passed the same gate as an HQ write. */
+  readonly sendBaseRepair: (orgId: string, askMate: () => void) => string | undefined;
   readonly submitGitCandidate: (
     operations: Operations,
     requestId: string,
@@ -131,6 +149,8 @@ interface HqExecutor extends OperationExecutor {
 }
 
 type Write = <A>(call: () => Promise<A>) => Effect.Effect<A, StreamFault | UncertainAcceptance>;
+
+const ACCOUNT_ENDED = "This Zerops sign-in has ended.";
 
 const receipt = (
   requestId: string,
@@ -206,45 +226,101 @@ function flowWrite(
             { kind: "succeeded", evidence: "HQ answered the write." },
           ),
       );
-    case "merge-change":
-      return Effect.map(
-        write(() => api.mergeChange(intent.link, intent.expectedHead)),
-        ({ made, deploys }) =>
-          receipt(
-            requestId,
-            changeHandle(intent.link),
-            { deploys, mergedSha: made.mergedSha },
-            PENDING,
-          ),
-      );
-    case "close-change":
-      return Effect.map(
-        write(() => api.closeChange(intent.link, intent.expectedHead)),
-        () => receipt(requestId, changeHandle(intent.link), undefined, PENDING),
-      );
-    case "hand-change":
-      return Effect.map(
-        write(() => api.handChange(intent.link, intent.mateProjectId)),
-        () => receipt(requestId, changeHandle(intent.link), undefined, PENDING),
-      );
-    case "ask-merge":
-    case "take-back-merge-ask": {
-      const call = intent.kind === "ask-merge" ? api.askMerge : api.takeBackMergeAsk;
-      return Effect.map(
-        Effect.tryPromise({ try: () => call(intent.link), catch: (cause) => faultOf(cause, true) }),
-        (change) =>
-          receipt(
-            requestId,
-            changeHandle(intent.link),
-            { mergeAsk: change.mergeAsk ?? null },
-            { kind: "succeeded", evidence: "HQ answered the write." },
-          ),
-      );
-    }
   }
 }
 
 const FLOW_KINDS: ReadonlySet<string> = new Set(FLOW_WRITE_KINDS.map(({ kind }) => kind));
+
+function changePress(
+  requestId: string,
+  api: FlowWrites,
+  intent: ChangePressIntent,
+): Effect.Effect<OperationReceipt, SubmissionFault> {
+  const { kind, link } = intent;
+  const result = <Answer extends OperationResult | void>(
+    call: () => Promise<Answer>,
+  ): Effect.Effect<OperationReceipt, SubmissionFault> =>
+    Effect.map(Effect.tryPromise({ try: call, catch: (cause) => faultOf(cause, true) }), (answer) =>
+      answered(requestId, changeHandle(link), answer),
+    );
+  // Only the reviewed pin and the operation's identity cross the HQ boundary.
+  switch (kind) {
+    case "accept-revision":
+      return result(() =>
+        api.acceptRevision(link, {
+          requestId,
+          expectedHead: intent.expectedHead,
+          expectedText: intent.expectedText,
+          wish: intent.wish,
+        }),
+      );
+    case "stop-automatic-merge":
+      return result(() =>
+        api.stopAutomaticMerge(link, { requestId, expectedVersion: intent.expectedVersion }),
+      );
+    case "resume-draft-rule":
+      return result(() => api.resumeDraftRule(link, { requestId }));
+    case "stop-preview-build":
+      return result(() =>
+        api.stopPreviewBuild(
+          link,
+          "expectedVersion" in intent
+            ? { requestId, buildId: intent.buildId, expectedVersion: intent.expectedVersion }
+            : {
+                requestId,
+                buildId: intent.buildId,
+                expectedHead: intent.expectedHead,
+                expectedText: intent.expectedText,
+              },
+        ),
+      );
+    case "rebuild-version":
+      return result(() =>
+        api.rebuildVersion(link, { requestId, expectedVersion: intent.expectedVersion }),
+      );
+    case "merge-reviewed-change":
+      return result(() =>
+        api.mergeReviewedChange(
+          link,
+          "expectedVersion" in intent
+            ? { requestId, expectedVersion: intent.expectedVersion }
+            : { requestId, expectedHead: intent.expectedHead },
+        ),
+      );
+    case "ask-version-merge":
+      return result(() =>
+        api.askVersionMerge(link, {
+          requestId,
+          expectedVersion: intent.expectedVersion,
+          userId: intent.userId,
+        }),
+      );
+    case "take-back-version-merge-ask":
+      return result(() =>
+        api.takeBackVersionMergeAsk(link, { requestId, expectedVersion: intent.expectedVersion }),
+      );
+    case "ask-mate":
+      return result(() =>
+        api.askMate(link, { requestId, expectedVersion: intent.expectedVersion }),
+      );
+    case "close-reviewed-change": {
+      const pin =
+        "expectedVersion" in intent
+          ? { expectedVersion: intent.expectedVersion }
+          : {
+              expectedHead: intent.expectedHead,
+              ...(intent.expectedText === undefined ? {} : { expectedText: intent.expectedText }),
+            };
+      return result(() => api.closeReviewedChange(link, { requestId, ...pin }));
+    }
+    case "hand-draft-author": {
+      const { expectedHead, expectedText, userId } = intent;
+      return result(() =>
+        api.handDraftAuthor(link, { requestId, expectedHead, expectedText, userId }),
+      );
+    }
+  }
+}
 
 function faultOf(cause: unknown, keepCode = false): StreamFault | UncertainAcceptance {
   const message = cause instanceof Error ? cause.message : String(cause);
@@ -338,6 +414,14 @@ export function makeHqExecutor(ports: {
   /** The account store: an acknowledged observe authorization fences status reads begun before. */
   readonly store?: AccountStore;
 }): HqExecutor {
+  const hqWriteRefusal = (orgId: string) => {
+    if (ports.store === undefined || ports.apiOf(orgId) === null) return undefined;
+    // A link that has not answered yet is no outage: the write is sent.
+    const message = hqAwayAnswer(hqLinkOf(readsOfState(ports.store.state()), orgId));
+    return message === null
+      ? undefined
+      : ({ outcome: "definitive-refusal", message, writeNotSent: true } as const);
+  };
   const candidates = new Map<string, { readonly intent: HqGitCandidateIntent; token: string }>();
   /** Each chat-link take's code by its request id, until its one send takes it out. */
   const chatLinkCodes = new Map<string, string>();
@@ -580,6 +664,30 @@ export function makeHqExecutor(ports: {
           }),
           answered(requestId, intent.projectId),
         );
+      case "start-mate-stop":
+      case "start-mate-start":
+        return Effect.as(
+          Effect.tryPromise({
+            try: () =>
+              api.startMatePower(
+                intent.projectId,
+                intent.kind === "start-mate-stop" ? "stop" : "start",
+                {
+                  id: intent.id,
+                },
+              ),
+            catch: (cause) => faultOf(cause, true),
+          }),
+          answered(requestId, intent.projectId),
+        );
+      case "start-mate-rename":
+        return Effect.as(
+          Effect.tryPromise({
+            try: () => api.startMateRename(intent.projectId, { id: intent.id, name: intent.name }),
+            catch: (cause) => faultOf(cause, true),
+          }),
+          answered(requestId, intent.projectId),
+        );
       case "start-production-removal":
         return Effect.as(
           Effect.tryPromise({
@@ -663,24 +771,25 @@ export function makeHqExecutor(ports: {
       case "delete-birth":
         return Effect.as(
           Effect.tryPromise({
-            try: () => api.deleteBirth(intent.birthId),
+            try: () => api.deleteBirth(intent.birthId, { id: intent.id }),
             catch: (cause) => faultOf(cause, true),
           }),
-          answered(requestId, intent.birthId),
+          receipt(requestId, intent.id, undefined, PENDING),
         );
-      case "hand-over-mate":
-        // Each of its `409`s is HQ's refusal (`owner_not_member`, `handover_unfinished` at a
-        // phase), never a write that may have landed elsewhere: its words are the person's, its
-        // code HQ's own, so a stop part way says that something was written.
+      case "acknowledge-birth-deletion":
         return Effect.as(
           Effect.tryPromise({
-            try: () => api.handOver(intent.projectId, intent.ownerUserId),
-            catch: (cause) => {
-              const fault = faultOf(cause);
-              return cause instanceof HqError && fault.outcome === "definitive-refusal"
-                ? { ...fault, code: cause.code }
-                : fault;
-            },
+            try: () => api.acknowledgeBirthDeletion(intent.id),
+            catch: (cause) => faultOf(cause, true),
+          }),
+          answered(requestId, intent.id),
+        );
+      case "start-mate-handover":
+        return Effect.as(
+          Effect.tryPromise({
+            try: () =>
+              api.handOver(intent.projectId, { id: intent.id, ownerUserId: intent.ownerUserId }),
+            catch: (cause) => faultOf(cause, true),
           }),
           answered(requestId, intent.projectId),
         );
@@ -688,6 +797,13 @@ export function makeHqExecutor(ports: {
   };
 
   return {
+    sendBaseRepair: (orgId, askMate) => {
+      const refusal = hqWriteRefusal(orgId);
+      if (refusal !== undefined) return refusal.message;
+      if (ports.active?.() === false) return ACCOUNT_ENDED;
+      askMate();
+      return undefined;
+    },
     cancelGitCandidate,
     hasGitCandidate: (id) => candidates.has(id),
     submitChatLink: (operations, id, intent, code) => {
@@ -756,24 +872,31 @@ export function makeHqExecutor(ports: {
         (ports.active !== undefined && ports.hqProjectIdOf?.(intent.orgId) === intent.hqProjectId)),
     submit: (requestId, intent: OperationIntent) =>
       Effect.gen(function* () {
-        // HQ away since it last answered here: answered at once, nothing sent, the person tries
-        // again (`hqLink`). A link that has not answered yet is no outage: the write is sent.
-        const away =
-          "orgId" in intent && ports.store !== undefined && ports.apiOf(intent.orgId) !== null
-            ? hqAwayAnswer(hqLinkOf(readsOfState(ports.store.state()), intent.orgId))
-            : null;
-        if (away !== null)
-          return yield* Effect.fail<SubmissionFault>({
-            outcome: "definitive-refusal",
-            message: away,
-            writeNotSent: true,
-          });
+        if ("orgId" in intent) {
+          const refusal = hqWriteRefusal(intent.orgId);
+          if (refusal !== undefined) return yield* Effect.fail(refusal);
+        }
         if (isHqGitTargetIntent(intent)) return yield* gitWrite(requestId, intent);
         if (ports.active?.() === false)
           return yield* Effect.fail<StreamFault>({
             outcome: "definitive-refusal",
-            message: "This Zerops sign-in has ended.",
+            message: ACCOUNT_ENDED,
           });
+        if (isChangePress(intent)) {
+          const api = ports.apiOf(intent.orgId);
+          if (api === null)
+            return yield* Effect.fail<StreamFault>({
+              outcome: "definitive-refusal",
+              message: HQ_NOT_OPEN,
+            });
+          const core =
+            ports.store === undefined
+              ? null
+              : hqProtocolOf(readsOfState(ports.store.state()), intent.orgId);
+          if (core === null || !supportsHqCore(core))
+            return yield* Effect.fail(HQ_PROTOCOL_MISMATCH);
+          return yield* changePress(requestId, api, intent);
+        }
         if (FLOW_KINDS.has(intent.kind)) {
           const flow = intent as FlowWriteIntent;
           const api = ports.apiOf(flow.orgId);
@@ -949,6 +1072,41 @@ export function makeHqExecutor(ports: {
           });
           return {
             ...answered(requestId, intent.appId, { mergers }),
+            affected: [{ family: "hqApp", id: intent.appId }],
+          };
+        }
+        if (
+          intent.kind === "set-draft-mode" ||
+          intent.kind === "set-automatic-steps" ||
+          intent.kind === "see-draft-mode-hint" ||
+          intent.kind === "set-new-work-start"
+        ) {
+          const api = ports.apiOf(intent.orgId);
+          if (api === null)
+            return yield* Effect.fail<StreamFault>({
+              outcome: "definitive-refusal",
+              message: HQ_NOT_OPEN,
+            });
+          const answer = yield* Effect.tryPromise({
+            try: async () => {
+              switch (intent.kind) {
+                case "set-draft-mode":
+                  return { draftMode: await api.setDraftMode(intent.appId, intent.mode) };
+                case "set-automatic-steps":
+                  return {
+                    automaticSteps: await api.setAutomaticSteps(intent.appId, intent.value),
+                  };
+                case "see-draft-mode-hint":
+                  await api.seeDraftModeHint(intent.appId);
+                  return undefined;
+                case "set-new-work-start":
+                  return { newWorkStart: await api.setNewWorkStart(intent.appId, intent.value) };
+              }
+            },
+            catch: (failure) => faultOf(failure, true),
+          });
+          return {
+            ...answered(requestId, intent.appId, answer),
             affected: [{ family: "hqApp", id: intent.appId }],
           };
         }

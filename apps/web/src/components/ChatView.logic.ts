@@ -1,4 +1,7 @@
 import { isTransportConnectionErrorMessage } from "@t3tools/client-runtime/errors";
+import { MATE_READ_ACCESS_LINE } from "@t3tools/client-runtime/zerops/mateAccess";
+import type { SentAsk } from "@t3tools/client-runtime/data";
+import { isSlashCommand } from "@t3tools/shared/userAsk";
 import { onAccountLifetimeClose } from "../zerops/accountLifetime";
 import {
   ANTIGRAVITY_DEFAULT_MODEL,
@@ -49,6 +52,7 @@ import {
 import type { DraftThreadEnvMode } from "../composerDraftStore";
 import type { ComposerSubmissionIntent } from "../composer-logic";
 import type { TimelineEntry } from "../session-logic";
+import type { QueuedSendInFlight } from "../queuedMessageStore";
 import {
   NO_PROVIDER_MODEL_SELECTION,
   resolveSelectableProviderInstanceEntry,
@@ -414,17 +418,30 @@ export interface ZeropsConversationReadOnly {
 }
 
 /**
- * A colleague's Mate's conversation, read along (`agentAdmission`'s `owner`): whose it is, by the
- * name HQ gives its owner, and whom what it asks waits on.
+ * What stands where the composer would, in a conversation the person reads along: on a
+ * colleague's Mate (`agentAdmission`'s `owner`), whose it is by the name HQ gives its owner and
+ * whom what it asks waits on; else, where admission leaves it read-only, admission's reason, with
+ * what it asks waiting on a project operator. Null: the person may write in it.
  */
-export function colleagueMateReadOnly(input: {
+export function conversationReadOnly(input: {
   readonly mateName: string;
-  readonly ownerName: string;
-}): ZeropsConversationReadOnly {
-  return {
-    notice: `${input.mateName} is ${input.ownerName}'s Mate — you can read along.`,
-    waitingLabel: `Waiting for ${input.ownerName}`,
-  };
+  readonly owner: { readonly isViewer: boolean; readonly called: string } | undefined;
+  readonly readOnly: boolean;
+  readonly reason: string | null | undefined;
+}): ZeropsConversationReadOnly | null {
+  const { owner } = input;
+  if (owner?.isViewer === false) {
+    return {
+      notice: `${input.mateName} is ${owner.called}'s Mate — you can read along.`,
+      waitingLabel: `Waiting for ${owner.called}`,
+    };
+  }
+  return input.readOnly
+    ? {
+        notice: input.reason ?? MATE_READ_ACCESS_LINE,
+        waitingLabel: "Waiting for a project operator",
+      }
+    : null;
 }
 
 /**
@@ -468,12 +485,13 @@ export function getProviderCatalogSendBlockReason(
     : null;
 }
 
+/** Why Antigravity cannot take a turn on `model` now; a `null` model is its login's default. */
 export function getAntigravitySendBlockReason(
   provider:
     | Pick<ServerProvider, "driver" | "installed" | "auth" | "models" | "status">
     | null
     | undefined,
-  model: string,
+  model: string | null,
 ): string | null {
   if (provider?.driver !== "antigravity") return null;
   if (!provider.installed) {
@@ -482,6 +500,8 @@ export function getAntigravitySendBlockReason(
   if (provider.auth.status === "unauthenticated") {
     return "Sign in to Antigravity in provider settings before sending.";
   }
+  // The login's default: the session opens on whichever model that is, so none can be gone.
+  if (model === null) return null;
   const slug = model.trim();
   if (slug.length === 0) return "Choose an Antigravity model before sending.";
   // A restart clears the account status and catalog. Session startup checks
@@ -1320,4 +1340,56 @@ export function helpersSessionLive(input: {
     input.backgroundLiveness === "working" ||
     input.backgroundLiveness === "monitoring"
   );
+}
+
+/**
+ * Whether a thread's last queued send is still waiting for the server to pick it up. The next
+ * message waits with it, so a send that starts a new turn and the one behind it never leave on
+ * one boundary.
+ */
+export function queuedSendAwaitsServer(input: {
+  readonly send: QueuedSendInFlight | undefined;
+  readonly thread: Thread | null;
+  readonly phase: SessionPhase;
+  readonly pendingRequest: boolean;
+}): boolean {
+  const { send, thread } = input;
+  if (send === undefined) return false;
+  if (send.phase === "preparing") return true;
+  const latestUserMessageId =
+    thread?.messages.findLast((message) => message.role === "user")?.id ?? null;
+  return !hasServerAcknowledgedLocalDispatch({
+    localDispatch: send.thread,
+    phase: input.phase,
+    latestTurn: thread?.latestTurn ?? null,
+    latestUserMessageId,
+    session: thread?.session ?? null,
+    hasPendingApproval: input.pendingRequest,
+    hasPendingUserInput: false,
+    latestTurnStartFailureId: latestTurnStartFailureId(thread ?? undefined, latestUserMessageId),
+    threadError: null,
+  });
+}
+
+/**
+ * What a turn send records in the account's turn receipts: the words the person typed, for a send
+ * that starts a turn with words — never a slash command, never a send of pictures alone, never
+ * words a page sent for them.
+ */
+export function turnSendAsk(input: {
+  readonly trimmedPrompt: string;
+  readonly messageId: string;
+  readonly threadId: string;
+  readonly at: string;
+  /** A page asked for the send (`ComposerSendIds.fromPanel`): never the menu's line. */
+  readonly fromPanel?: boolean;
+}): SentAsk | null {
+  if (input.fromPanel === true) return null;
+  if (input.trimmedPrompt.length === 0 || isSlashCommand(input.trimmedPrompt)) return null;
+  return {
+    messageId: input.messageId,
+    threadId: input.threadId,
+    text: input.trimmedPrompt,
+    at: input.at,
+  };
 }

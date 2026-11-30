@@ -25,6 +25,7 @@ import {
   TrimmedString,
   TurnId,
 } from "./baseSchemas.ts";
+import { TakenTask } from "./mateTask.ts";
 import { MessageAbout } from "./messageAbout.ts";
 import { ProviderInstanceId } from "./providerInstance.ts";
 import { CrewHandle } from "./zeropsCrewStates.ts";
@@ -483,6 +484,12 @@ export const ThreadMessagePreview = Schema.Struct({
   role: ThreadMessagePreviewRole,
   text: TrimmedNonEmptyString,
   createdAt: IsoDateTime,
+  /**
+   * Whose words a user message's preview is when they are not the person's: a task's brief, named
+   * by its task's title (`ConversationRow.subjectTask`), or another Mate's message, led by its name
+   * (`ConversationRow.subjectFrom`). Absent: the person's own words.
+   */
+  from: Schema.optionalKey(Schema.Literals(["task", "mate"])),
 });
 export type ThreadMessagePreview = typeof ThreadMessagePreview.Type;
 
@@ -548,6 +555,10 @@ export const LeaseAlias = TrimmedNonEmptyString.check(
   Schema.isPattern(/^[a-zA-Z0-9][a-zA-Z0-9-]*$/u),
 );
 export type LeaseAlias = typeof LeaseAlias.Type;
+
+/** The accepted version of a starting change, relative to one repository. */
+export const ChangeStartVersion = Schema.Struct({ number: PositiveInt, version: PositiveInt });
+export type ChangeStartVersion = typeof ChangeStartVersion.Type;
 
 /**
  * The pool container a thread's agent leased (zcp's `zerops_lease`), which the thread works in
@@ -853,10 +864,10 @@ export const OrchestrationThreadShell = Schema.Struct({
   pendingQuestion: Schema.optional(Schema.NullOr(TrimmedNonEmptyString)),
   /**
    * What the thread waits on the person for when it is no question: `key`, a value its agent asked
-   * for (a vault request), set while `hasPendingUserInput` is for it. Optional so old
-   * servers/clients interop; absent or null = a question, or nothing asked.
+   * for (a vault request), or `start`, where its new work starts. Set while
+   * `hasPendingUserInput` is for it.
    */
-  pendingAsk: Schema.optional(Schema.NullOr(Schema.Literal("key"))),
+  pendingAsk: ForwardCompatibleOptional(Schema.NullOr(Schema.Literals(["key", "start"]))),
   /**
    * The usage limit pausing the thread, while it does (see ThreadUsagePause).
    * Optional so old servers/clients interop; absent or null = not paused.
@@ -1154,6 +1165,11 @@ export const ThreadTurnStartCommand = Schema.Struct({
   fromPanel: Schema.optional(Schema.Literal(true)),
   /** What a page wrote it about (`MessageAbout`): its Mate's row works on it while its run is on. */
   about: Schema.optional(MessageAbout),
+  /**
+   * A task of the Board the person took for this Mate: the message is its brief, and the task is
+   * the conversation's task in hand from then on (`EngineSendInput.taken`).
+   */
+  taken: Schema.optional(TakenTask),
   createdAt: IsoDateTime,
 });
 
@@ -1176,8 +1192,18 @@ const ClientThreadTurnStartCommand = Schema.Struct({
   sourceProposedPlan: Schema.optional(SourceProposedPlanReference),
   /** A press on a page sent it for the person (an ask a side panel wrote): never the chat's subject. */
   fromPanel: Schema.optional(Schema.Literal(true)),
+  /**
+   * The person queued it while a turn works: the Mate's conversation holds it as its next run,
+   * never steered into the working one.
+   */
+  queued: Schema.optional(Schema.Literal(true)),
   /** What a page wrote it about (`MessageAbout`): its Mate's row works on it while its run is on. */
   about: Schema.optional(MessageAbout),
+  /**
+   * A task of the Board the person took for this Mate: the message is its brief, and the task is
+   * the conversation's task in hand from then on (`EngineSendInput.taken`).
+   */
+  taken: Schema.optional(TakenTask),
   createdAt: IsoDateTime,
 });
 

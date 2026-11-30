@@ -14,10 +14,18 @@ import type {
   HqProjectMoveStart,
   HqPutLiveStart,
 } from "../../zerops/hq/client.ts";
-import { linkKeys, removedForViewer, type OperationIntent } from "../model.ts";
+import { removedForViewer, type OperationIntent } from "../model.ts";
 import type { ProjectionReads } from "../store.ts";
-import type { IntentOf, OperationKind } from "./kind.ts";
+import type { IntentOf, OperationKind, Settlement } from "./kind.ts";
 import { shownInFacts } from "./shownInFacts.ts";
+import { birthDeletionAcknowledgementId } from "../projections/birthDeletion.ts";
+import { operationFailureWords } from "../projections/operationFailure.ts";
+
+interface MateOperationStart {
+  readonly orgId: string;
+  readonly projectId: string;
+  readonly id: string;
+}
 
 declare module "../model.ts" {
   interface OperationIntents {
@@ -41,14 +49,14 @@ declare module "../model.ts" {
     };
     /**
      * The end of the waiting operation `id` HQ offers this reader, shown on the application `appId`,
-     * its production included, or on the project `projectId`.
+     * its production included, on the project `projectId`, or on birth `birthId` in `appId`.
      */
     readonly "end-operation": {
       readonly orgId: string;
       readonly id: string;
     } & (
-      | { readonly appId: string; readonly projectId?: undefined }
-      | { readonly projectId: string; readonly appId?: undefined }
+      | { readonly appId: string; readonly birthId?: string; readonly projectId?: undefined }
+      | { readonly projectId: string; readonly appId?: undefined; readonly birthId?: undefined }
     );
     /**
      * A Mate's deletion, which HQ runs as its operation `id` on the person's token; `keptGit: "keep"`
@@ -61,11 +69,10 @@ declare module "../model.ts" {
       readonly keptGit?: "keep";
     };
     /** A failed Mate's restart, which HQ runs as its operation `id` on the person's token. */
-    readonly "start-mate-restart": {
-      readonly orgId: string;
-      readonly projectId: string;
-      readonly id: string;
-    };
+    readonly "start-mate-restart": MateOperationStart;
+    readonly "start-mate-stop": MateOperationStart;
+    readonly "start-mate-start": MateOperationStart;
+    readonly "start-mate-rename": MateOperationStart & { readonly name: string };
     /**
      * A production's removal, which HQ runs as its operation `id` on the person's token, deleting
      * its project too where `deleteProject` (the fate the person reviewed).
@@ -142,11 +149,18 @@ declare module "../model.ts" {
       readonly orgId: string;
       readonly appId: string;
       readonly birthId: string;
+      readonly id: string;
     };
-    /** A Mate handed over to `ownerUserId` (a person's id), by HQ with the person's token. */
-    readonly "hand-over-mate": {
+    readonly "acknowledge-birth-deletion": {
+      readonly orgId: string;
+      readonly id: string;
+      readonly settlement: Settlement;
+    };
+    /** A Mate's hand-over to `ownerUserId` (a person's id), which HQ runs as its operation `id` on the person's token. */
+    readonly "start-mate-handover": {
       readonly orgId: string;
       readonly projectId: string;
+      readonly id: string;
       readonly ownerUserId: string;
     };
   }
@@ -228,6 +242,8 @@ const continueOperation = shown(
       return appOperation(app.value, intent.id)?.continueBy === undefined;
     }
     if (intent.projectId === undefined) {
+      const deletion = read.fact("hqBirthDeletion", intent.id);
+      if (deletion.kind === "known") return deletion.value.operation.continueBy === undefined;
       const birth = operationBirth(read, intent.orgId, intent.id);
       if (birth !== undefined)
         return birth.operation !== undefined && birth.operation.continueBy === undefined;
@@ -255,16 +271,21 @@ const endedOn = (
 /**
  * HQ's answer is its end. The application, its production or the project showing the operation
  * ended (its failure `ended`), or no longer showing it, or no longer there, adopts a lost answer.
- * One shown running or still waiting is not ended: its maker's Continue may have won.
+ * A birth's disappearance does not prove its End: HQ also stops showing an unbound Chief birth
+ * to another reader when its maker continues it. One shown running or still waiting is not ended.
  */
 const endOperation = shown(
   "end-operation",
   (intent) => intent.id,
   (read, intent) => {
     if (intent.appId !== undefined) {
+      // A reader's navigation may hide the birth even while it continues. Only HQ's answer proves
+      // this End; a lost answer remains uncertain.
+      if (intent.birthId !== undefined) return false;
       const app = read.fact("hqApp", intent.appId);
       if (removedForViewer(app)) return true;
-      return app.kind === "known" && endedOn(appOperation(app.value, intent.id), intent.id);
+      if (app.kind !== "known") return false;
+      return endedOn(appOperation(app.value, intent.id), intent.id);
     }
     const placement = read.fact("placement", intent.projectId);
     if (removedForViewer(placement)) return true;
@@ -300,6 +321,14 @@ const startMateRestart = shown(
     return placement.kind === "known" && placement.value.operation?.id === intent.id;
   },
 );
+
+/** After a lost answer, only the operation with the id of the press proves HQ took it. */
+const mateStartShown = (read: ProjectionReads, intent: MateOperationStart): boolean =>
+  placementOf(read, intent.projectId)?.operation?.id === intent.id;
+
+const startMateStop = shown("start-mate-stop", (intent) => intent.projectId, mateStartShown);
+const startMateStart = shown("start-mate-start", (intent) => intent.projectId, mateStartShown);
+const startMateRename = shown("start-mate-rename", (intent) => intent.projectId, mateStartShown);
 
 /**
  * HQ's answer is its end. Navigation showing the production's removal open, or the production no
@@ -403,34 +432,39 @@ const startAppRename: OperationKind<"start-app-rename"> = {
   },
 };
 
-/** Absence is evidence only in the live, complete birth list of the known application. */
+/** The start is only accepted until HQ's own retained outcome says how it ended. */
 const deleteBirth: OperationKind<"delete-birth"> = {
   kind: "delete-birth",
   executor: "hq",
-  ...shownInFacts(
-    (intent) => intent.birthId,
-    (read, intent) => {
-      const app = read.fact("hqApp", intent.appId);
-      return (
-        app.kind === "known" &&
-        app.value.births !== undefined &&
-        read.stream(app.scope).phase === "live" &&
-        read.stream(linkKeys.hq(intent.orgId)).phase === "live" &&
-        !app.value.births.some((birth) => birth.id === intent.birthId)
-      );
-    },
-  ),
-  effectHandles: (read, intent) => {
-    const app = read.fact("hqApp", intent.appId);
-    if (
-      app.kind !== "known" ||
-      app.value.births === undefined ||
-      read.stream(app.scope).phase !== "live" ||
-      read.stream(linkKeys.hq(intent.orgId)).phase !== "live"
-    )
-      return null;
-    return app.value.births.some((birth) => birth.id === intent.birthId) ? [] : [intent.birthId];
+  reflected: (read, intent) => {
+    const fact = read.fact("hqBirthDeletion", intent.id);
+    return fact.kind === "known" && fact.value.birthId === intent.birthId;
   },
+  settledBy: (read, intent) => {
+    const fact = read.fact("hqBirthDeletion", intent.id);
+    if (fact.kind !== "known" || fact.value.birthId !== intent.birthId) {
+      const acknowledgement = read.operation(
+        birthDeletionAcknowledgementId(intent.orgId, intent.id),
+      );
+      return acknowledgement?.intent.kind === "acknowledge-birth-deletion"
+        ? acknowledgement.intent.settlement
+        : null;
+    }
+    const { operation, outcome } = fact.value;
+    if (operation.failure !== undefined && operation.continueBy === undefined)
+      return { kind: "failed", reason: operationFailureWords(operation.failure) };
+    return outcome === "done" || outcome === "unconfirmed_setup" ? { kind: "succeeded" } : null;
+  },
+  effectHandles: (read, intent) => {
+    const fact = read.fact("hqBirthDeletion", intent.id);
+    return fact.kind === "known" && fact.value.birthId === intent.birthId ? [intent.id] : [];
+  },
+};
+
+const acknowledgeBirthDeletion: OperationKind<"acknowledge-birth-deletion"> = {
+  kind: "acknowledge-birth-deletion",
+  executor: "hq",
+  reflected: (_read, _intent, receipt) => receipt.outcome.kind === "succeeded",
 };
 
 const updateMateFace = shown(
@@ -440,29 +474,19 @@ const updateMateFace = shown(
 );
 
 /**
- * HQ's `204` is its end: the Mate's owner and key are replaced. Its navigation shows it as the
- * person picked named its owner and its key no longer refused — what adopts a lost answer, never
- * what ends an answered one (a person who handed their own Mate away may no longer read it).
+ * HQ's answer is its end: its operation runs on without the tab. Navigation showing this
+ * hand-over (`id`) on the project, or the project no longer placed, adopts a lost answer; a press
+ * again sends the same id, which HQ answers again.
  */
-const handedOver = (read: ProjectionReads, intent: IntentOf<"hand-over-mate">) => {
-  const placement = placementOf(read, intent.projectId);
-  return (
-    placement?.person?.ownerUserId === intent.ownerUserId && placement.mate?.keyRefused !== true
-  );
-};
-const handOverMate: OperationKind<"hand-over-mate"> = {
-  kind: "hand-over-mate",
-  executor: "hq",
-  reflected: (read, intent) => handedOver(read, intent),
-  // Ends an adopted lost answer; an answered one HQ's receipt ended already.
-  settledBy: (read, intent) => (handedOver(read, intent) ? { kind: "succeeded" } : null),
-  effectHandles: (read, intent) =>
-    placementOf(read, intent.projectId) === undefined
-      ? null
-      : handedOver(read, intent)
-        ? [intent.projectId]
-        : [],
-};
+const startMateHandover = shown(
+  "start-mate-handover",
+  (intent) => intent.projectId,
+  (read, intent) => {
+    const placement = read.fact("placement", intent.projectId);
+    if (removedForViewer(placement)) return true;
+    return placement.kind === "known" && placement.value.operation?.id === intent.id;
+  },
+);
 
 /** Each HQ write's kind. */
 const setAutoUpdatePolicy: OperationKind<"set-auto-update-policy"> = {
@@ -488,6 +512,9 @@ export const HQ_WRITE_KINDS = [
   endOperation,
   startMateDeletion,
   startMateRestart,
+  startMateStop,
+  startMateStart,
+  startMateRename,
   startProductionRemoval,
   startAppDeletion,
   startEnvironment,
@@ -496,7 +523,8 @@ export const HQ_WRITE_KINDS = [
   startProjectMove,
   startAppRename,
   deleteBirth,
-  handOverMate,
+  acknowledgeBirthDeletion,
+  startMateHandover,
 ] as const;
 
 export type HqWriteIntent = Extract<

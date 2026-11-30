@@ -27,6 +27,7 @@ import {
   hqAppDiscordFamily,
   hqAppSchedulesFamily,
   hqAppTasksFamily,
+  hqAppReleasePositionsFamily,
   hqAppSlackFamily,
   hqAppWebhooksFamily,
   hqDiscordFamily,
@@ -35,6 +36,7 @@ import {
   hqSlackChannelsFamily,
   hqTaskLimitsFamily,
   hqGithubFamily,
+  hqSnoozesFamily,
   hqTaskSourceRequestFamily,
   hqWebhookRevealFamily,
 } from "./hqTaskSources.ts";
@@ -55,6 +57,7 @@ import { mateUpdateAvailabilityFamily, mateUpdateRequestFamily } from "./mateUpd
 import { mateSetupFamily } from "./mateSetup.ts";
 import { locationLatencyFamily } from "./locationLatency.ts";
 import { hqAccessOperationFamily } from "./hqAccessOperation.ts";
+import { hqBirthDeletionFamily } from "./hqBirthDeletion.ts";
 import { mateImageFamily } from "./mateImage.ts";
 import { MATE_ENGINE_FAMILIES } from "./mateEngine.ts";
 /**
@@ -68,7 +71,6 @@ import { mateBrowserFrameFamily } from "./mateBrowserFrame.ts";
 import { mateMacViewFamily } from "./mateMacView.ts";
 import { hqChangeMetadataFamily } from "./hqChangeMetadata.ts";
 import { hqChangeCommitsFamily } from "./hqChangeCommits.ts";
-import { hqChangeVerdictFamily } from "./hqChangeVerdict.ts";
 import type { Family, MemberState, ScopeKey } from "../model.ts";
 import {
   hqAppFamily,
@@ -165,11 +167,13 @@ export const FAMILIES = defineFamilies([
   hqDiscordFamily,
   hqTaskLimitsFamily,
   hqGithubFamily,
+  hqSnoozesFamily,
   hqAppSlackFamily,
   hqAppDiscordFamily,
   hqAppWebhooksFamily,
   hqAppSchedulesFamily,
   hqAppTasksFamily,
+  hqAppReleasePositionsFamily,
   hqTaskSourceRequestFamily,
   hqWebhookRevealFamily,
   mateAssetUrlFamily,
@@ -190,6 +194,7 @@ export const FAMILIES = defineFamilies([
   ...Object.values(MATE_FEED_FAMILIES),
   mateActionRequestFamily,
   hqAccessOperationFamily,
+  hqBirthDeletionFamily,
   projectFamily,
   processFamily,
   versionFamily,
@@ -231,7 +236,6 @@ export const FAMILIES = defineFamilies([
   hqPictureFamily,
   hqChangeCommitsFamily,
   hqChangeMetadataFamily,
-  hqChangeVerdictFamily,
   hqReleaseReviewFamily,
   projectVariablesFamily,
   serviceVariableFamily,
@@ -285,6 +289,7 @@ export function forgottenOnRelease(scope: ScopeKey): boolean {
   const listing = bySuffix.get(scope.split(":")[2] ?? "");
   if (listing?.detail !== null || listing.spec.scope.demand !== "detail") return false;
   const { spec } = listing;
+  if (spec.scope.released === "forgotten") return true;
   return (
     spec.scope.released !== "kept" && (spec.sampled === undefined || spec.sampled.freshMs === 0)
   );

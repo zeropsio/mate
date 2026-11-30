@@ -1,0 +1,152 @@
+import {
+  flowChange,
+  mateDot,
+  mateStandingRows,
+  mateStandingStrip,
+  mateWorkRows,
+  mostUrgentStanding,
+} from "@t3tools/client-runtime/zerops";
+import {
+  baseStandingLiterals,
+  mateWorkLiterals,
+  menuStandingLiterals,
+  navigationOfOverviewLiteral,
+  navigationStandingLiterals,
+  overviewStandingLiterals,
+  theoStandingLiterals,
+} from "@t3tools/client-runtime/zerops/standingLiterals";
+import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
+import { expect, it } from "vite-plus/test";
+
+import {
+  applicationChangeStandings,
+  applicationWaitingCount,
+  mateHeaderReview,
+} from "./SidebarProjectReview.logic";
+import { overviewSections } from "./projectAutomation/boardChanges.logic";
+
+const reader = { mateName: "Wren", person: () => undefined, clock: () => "" };
+
+// witness: apps/web/src/components/zerops/SidebarProjectReview.logic.ts | const asking = rows.filter((row) => row.asks).length; → const asking = rows.filter((row) => row.button === "Review").length;
+it("MN188: The chat pill counts all and only the rows HQ says ask this reader and lists them in strip order; breaks: a quiet merger's Review adds to the pill count", () => {
+  const sets = [
+    [],
+    ...navigationStandingLiterals.map((change) => [change]),
+    navigationStandingLiterals,
+    theoStandingLiterals.waiting,
+    theoStandingLiterals.settled,
+  ];
+  for (const changes of sets) {
+    const rows = mateStandingRows(changes, reader);
+    const pill = mateHeaderReview(rows, reader.mateName);
+    const strip = mateStandingStrip(rows, reader.mateName);
+    if (strip === undefined) {
+      expect(pill).toBeUndefined();
+      continue;
+    }
+    const asks = strip.asking.length;
+    const counted = asks > 0 ? asks : strip.rows.length;
+    expect([pill?.word, pill?.count, pill?.quiet]).toEqual([
+      asks > 0 ? "Review" : "View",
+      counted > 1 ? counted : undefined,
+      asks === 0,
+    ]);
+    expect(pill?.rows.map((row) => [row.number, row.button])).toEqual(
+      strip.rows.map((row) => [row.number, row.button]),
+    );
+  }
+});
+
+// witness: apps/web/src/components/zerops/SidebarProjectReview.logic.ts | if (first === undefined && inventory === undefined) return undefined; → if (first === undefined) return undefined;
+it("MN238: Work without a draft opens the chat pill's list and contributes no count; breaks: the pill disappears when inventory is the only work", () => {
+  const [asking, quiet] = mateWorkLiterals.listChanges;
+  const { notDraftYet, lastSeen } = mateWorkRows(mateWorkLiterals.list, [], true);
+  const inventory = { rows: notDraftYet, mateName: reader.mateName, lastSeen };
+  const cases = [
+    { changes: [], inventory: undefined, expected: undefined },
+    { changes: [], inventory, expected: { word: "View", quiet: true } },
+    { changes: [asking], inventory, expected: { word: "Review", quiet: false } },
+    { changes: [quiet], inventory, expected: { word: "View", quiet: true } },
+  ];
+  for (const input of cases) {
+    const rows = mateStandingRows(input.changes, reader);
+    const pill = mateHeaderReview(rows, reader.mateName, input.inventory);
+    if (input.expected === undefined) {
+      expect(pill).toBeUndefined();
+    } else {
+      expect(pill).toMatchObject({
+        ...input.expected,
+        count: undefined,
+        opensList: true,
+        rows,
+        inventory,
+      });
+    }
+  }
+});
+
+// witness: packages/client-runtime/src/zerops/mateNextStep.ts | if (change.heldBy !== undefined && change.standing?.draft != null) return []; → if (change.heldBy !== undefined && change.standing?.draft == null) return [];
+it("MN212: A combination counts as one draft in the strip and pill even when HQ lists all four held drafts; breaks: the strip counts five drafts for one review", () => {
+  const { combinedChildren, combinedDraft } = baseStandingLiterals;
+  const rows = mateStandingRows([...combinedChildren, combinedDraft], reader);
+  const pill = mateHeaderReview(rows, reader.mateName);
+  const strip = mateStandingStrip(rows, reader.mateName);
+  expect(pill).toMatchObject({ word: "Review", count: undefined, quiet: false });
+  expect(pill?.rows.map(({ number }) => number)).toEqual([combinedDraft.number]);
+  expect(strip?.rows.map(({ number }) => number)).toEqual([combinedDraft.number]);
+  expect(strip?.asking.map(({ number }) => number)).toEqual([combinedDraft.number]);
+  expect(strip).toMatchObject({ more: 0, reviewAll: false });
+});
+
+// witness: apps/web/src/components/zerops/SidebarProjectReview.logic.ts | return waiting.length || undefined; → return new Set(waiting.map(({ pull }) => pull.mateProjectId)).size || undefined;
+it("MN214: The application's menu counts the changes that ask the reader across Mates, the same changes as in the box of the Board", () => {
+  const { author, conflictAuthor, colleague } = overviewStandingLiterals.readers;
+  const cases = [
+    { userId: "dana", answers: author, expected: 1 },
+    { userId: "sam", answers: conflictAuthor, expected: 1 },
+    { userId: "ari", answers: colleague, expected: 0 },
+    { userId: "dana", answers: menuStandingLiterals.application, expected: 3 },
+  ];
+  for (const { userId, answers, expected } of cases) {
+    const { waiting } = overviewSections({
+      changes: answers.map((answer) => flowChange(answer, "https://hq.example")),
+      mateOf: (projectId) =>
+        overviewStandingLiterals.mates.find((mate) => mate.projectId === projectId),
+      reader: { ...reader, userId },
+    });
+    expect(waiting).toHaveLength(expected);
+    expect(applicationWaitingCount(answers.map(navigationOfOverviewLiteral))).toBe(
+      waiting.length || undefined,
+    );
+  }
+  expect(applicationWaitingCount(undefined)).toBeUndefined();
+});
+
+// witness: packages/client-runtime/src/zerops/mateLine.ts | ({ standing }) => standing?.draft?.kind === "ready" && standing.change?.kind !== "newer-work", → ({ standing, asks }) => asks === true && standing?.draft?.kind === "ready" && standing.change?.kind !== "newer-work",
+it("MN215: An open Draft takes the same Mate line for a colleague without asking them", () => {
+  const [, authorDraft] = menuStandingLiterals.application;
+  const author = navigationOfOverviewLiteral(authorDraft);
+  const colleague = navigationOfOverviewLiteral(menuStandingLiterals.colleagueDraft);
+  const line = mostUrgentStanding([colleague]);
+  expect(line).toMatchObject({ key: mostUrgentStanding([author])?.key, count: 1 });
+  expect(mateDot(line, false)).toBeUndefined();
+  expect(applicationWaitingCount([author])).toBe(1);
+  expect(applicationWaitingCount([colleague])).toBeUndefined();
+});
+
+// witness: apps/web/src/components/zerops/SidebarProjectReview.logic.ts | return changes?.filter(({ repo }) => repo !== RECIPE_REPO); → return changes;
+it("MN230: The application menu takes its waiting count and Mate standings from code changes", () => {
+  const [, draft] = menuStandingLiterals.application;
+  const change = navigationOfOverviewLiteral(draft);
+  const recipeStandings = applicationChangeStandings([{ ...change, repo: RECIPE_REPO }]);
+  expect(applicationWaitingCount(recipeStandings)).toBeUndefined();
+  expect(recipeStandings).toEqual([]);
+
+  const codeStandings = applicationChangeStandings([change]);
+  expect(applicationWaitingCount(codeStandings)).toBe(1);
+  expect(mostUrgentStanding(codeStandings ?? [])).toMatchObject({
+    key: "ready",
+    count: 1,
+    asks: true,
+  });
+});

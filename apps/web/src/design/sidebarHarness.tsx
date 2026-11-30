@@ -48,8 +48,13 @@ import { createRoot } from "react-dom/client";
 import { RegistryContext } from "@effect/atom-react";
 import { AtomRegistry } from "effect/reactivity";
 
+import { accountReadsAtom, makeAccountStore } from "@t3tools/client-runtime/data";
+import {
+  fixtureOrganization,
+  seedHqNavigation,
+  type SeededHq,
+} from "@t3tools/client-runtime/data/fixtures";
 import type { CandidateRow } from "@t3tools/client-runtime/zerops/projections";
-import type { AccountScope } from "@t3tools/client-runtime/zerops/data";
 import {
   placedMenuRows,
   placedNames,
@@ -69,6 +74,10 @@ import {
 } from "@t3tools/client-runtime/zerops";
 import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { crewSnapshotFixture } from "@t3tools/client-runtime/zerops/crew/testing/fixtures";
+import {
+  navigationStandingLiteral,
+  standingLiterals,
+} from "@t3tools/client-runtime/zerops/standingLiterals";
 import { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts";
 import type { MateTintId } from "@t3tools/shared/brand";
 import { changeUrl } from "@t3tools/shared/hqChanges";
@@ -89,7 +98,14 @@ import { SidebarChiefRow, SidebarChiefTile } from "~/components/zerops/chief/Sid
 import { SidebarScopeButton } from "~/components/zerops/SidebarScopeButton";
 import { SidebarWaitingCount } from "~/components/zerops/SidebarWaiting";
 import { SidebarRail, useRailTiles } from "~/components/zerops/SidebarRail";
-import { waitingItemsOf, type WaitingItem } from "~/zerops/waiting.logic";
+import type { BoardWait } from "@t3tools/client-runtime/data";
+import type {
+  WaitingCrew,
+  WaitingItem,
+  WaitingMate,
+  WaitingRelease,
+  WaitingTask,
+} from "~/zerops/waiting.logic";
 import { Button } from "~/components/ui/button";
 import { WorkspacePageHeader } from "~/components/WorkspacePageHeader";
 import { ZeropsProjectLink } from "~/components/zerops/ZeropsProjectLink";
@@ -131,9 +147,8 @@ import { useSidebarJump } from "~/components/zerops/sidebarJump";
 import type { ZeropsAgentActivity } from "~/zerops/agentActivity";
 import { PROJECT_ORDER_STORAGE_KEY, ProjectOrderSchema } from "~/zerops/projectOrderPreference";
 import type { ZeropsMateOwner } from "~/zerops/useZeropsMateOwners";
-import { InventoryContext, type Inventory } from "~/zerops/inventoryContext";
+import { emptyInventoryRegistry } from "./harnessKit";
 import { ZeropsSessionContext } from "~/zerops/sessionContext";
-import { ZeropsDataContext, type ZeropsDataContextValue } from "~/zerops/zeropsDataContext";
 import { menuTreeAtom } from "~/zerops/menuRows";
 import type { ZeropsSessionValue } from "~/zerops/ZeropsSessionProvider";
 import type { AppRouter } from "~/router";
@@ -401,6 +416,7 @@ const CANDIDATES: ReadonlyArray<CandidateRow> = [
   candidate("notes-iris", "Iris", NOTES.mate()),
   candidate("notes-kai", "Kai", NOTES.mate()),
   candidate("notes-lena", "Lena", NOTES.mate()),
+  candidate("notes-nora", "Nora", NOTES.mate()),
   // Signed in, and nobody has asked either anything yet: one says so, one holds a draft.
   candidate("notes-juno", "Juno", NOTES.mate()),
   candidate("notes-rhea", "Rhea", NOTES.mate()),
@@ -489,6 +505,7 @@ const ACTIVITY = new Map<string, ZeropsAgentActivity>([
         face: "working",
         kind: "working",
       }),
+      runSince: hoursAgo(0.05),
       liveStep: { words: "Run the checkout tests" },
     },
   ],
@@ -539,6 +556,7 @@ const ACTIVITY = new Map<string, ZeropsAgentActivity>([
         face: "working",
         kind: "working",
       }),
+      runSince: hoursAgo(0.053),
       liveStep: { words: "Bundle the search box" },
     },
   ],
@@ -680,6 +698,21 @@ const ACTIVITY = new Map<string, ZeropsAgentActivity>([
     },
   ],
   [
+    "notes-nora",
+    {
+      // A Board task reads as working before its run's start arrives. Its previous result is old.
+      ...activity({
+        id: "notes-nora",
+        subject: "Say how many notes there are",
+        hours: 8 * 24,
+        face: "working",
+        kind: "working",
+      }),
+      awaitingWords: true,
+      askedByTask: true,
+    },
+  ],
+  [
     "tokens-ada",
     activity({
       subject: "Pull the spacing scale out of the components into one file",
@@ -702,21 +735,20 @@ function pull(
     title: "Change",
     kind: "code",
     url: changeUrl(HARNESS_HQ, appId, repository, input.number),
-    mergeability: "mergeable",
-    behind: false,
     merged: false,
     mergedAt: undefined,
     headSha: "3f9c1b2",
     baseBranch: "main",
     line: `appdev #${input.number}`,
     updatedAt: hoursAgo(2),
+    ...standingLiterals.mergeableAuthor,
     ...input,
   };
 }
 
 /** A change whose branch has fallen behind `main` and conflicts with it: HQ will not merge it. */
 const behindPull = (input: Partial<FlowPullRequest> & { number: number; mateProjectId: string }) =>
-  pull({ mergeability: "conflicting", ...input });
+  pull({ ...standingLiterals.conflictAuthor, ...input });
 
 function environment(
   input: Partial<Omit<EnvironmentRow, "version" | "versionRepository">> & {
@@ -773,7 +805,7 @@ const FLOWS = new Map<string, SidebarProjectFlow>([
           number: 4,
           title: "Add a search box above the list",
           mateProjectId: "links-enzo",
-          mergeability: "conflicting",
+          ...standingLiterals.conflictAuthor,
           merged: false,
           mergedAt: undefined,
         }),
@@ -788,7 +820,7 @@ const FLOWS = new Map<string, SidebarProjectFlow>([
           number: 5,
           title: "Cache the link previews",
           mateProjectId: "links-theo",
-          mergeability: "conflicting",
+          ...standingLiterals.conflictAuthor,
           merged: false,
           mergedAt: undefined,
         }),
@@ -828,7 +860,7 @@ const FLOWS = new Map<string, SidebarProjectFlow>([
           number: 42,
           title: "Two-step checkout: the payment step",
           mateProjectId: "shop-mira",
-          mergeability: "conflicting",
+          ...standingLiterals.conflictAuthor,
           merged: false,
           mergedAt: undefined,
         }),
@@ -841,7 +873,7 @@ const FLOWS = new Map<string, SidebarProjectFlow>([
           number: 39,
           title: "Tidy the order confirmation email template",
           mateProjectId: "shop-mira",
-          mergeability: "conflicting",
+          ...standingLiterals.conflictAuthor,
           merged: false,
           mergedAt: undefined,
         }),
@@ -1028,6 +1060,10 @@ const OWNERS = new Map<string, ZeropsMateOwner>([
     { name: "Petra Malá", called: "Petra", initials: "PM", avatarUrl: PORTRAIT, isViewer: true },
   ],
   [
+    "notes-nora",
+    { name: "Petra Malá", called: "Petra", initials: "PM", avatarUrl: PORTRAIT, isViewer: true },
+  ],
+  [
     "todo-vera",
     { name: "Petra Malá", called: "Petra", initials: "PM", avatarUrl: PORTRAIT, isViewer: true },
   ],
@@ -1062,11 +1098,185 @@ const COMING_VIEWER: ZeropsSessionValue | null = !COMING_SET
       },
     } as unknown as ZeropsSessionValue);
 
-/**
- * Which fixtures the menu draws: the hostile set, or with `?set=plan` the pass
- * 16 plan's own six projects (`sidebarPlanFixtures.ts`), to put beside its mock.
- */
-const FIXTURES = COMING_SET
+function stageComingSet() {
+  const harbor = group("harbor", "Harbor");
+  const stage = candidate("harbor-stage", "stage", harbor.stop("stage"), { container: false });
+  return {
+    candidates: [
+      candidate("harbor-juno", "Juno", harbor.mate()),
+      {
+        ...stage,
+        project: { ...stage.project, status: "CREATING" },
+        services: { hostnames: [], statuses: [] },
+      },
+    ],
+    activity: new Map<string, ZeropsAgentActivity>(),
+    flows: new Map<string, SidebarProjectFlow>([
+      [
+        "harbor",
+        {
+          pullRequests: [],
+          environments: new Map([
+            ["harbor-stage", environment({ projectId: "harbor-stage", tone: "pending" })],
+          ]),
+          releaseOffered: false,
+        },
+      ],
+    ]),
+    owners: new Map<string, ZeropsMateOwner>(),
+    active: "harbor-juno",
+    collapsed: [],
+  };
+}
+
+function waitingChangesSet() {
+  const rows = [
+    {
+      id: "orchard",
+      project: "Orchard",
+      mate: "Finch",
+      kind: "input",
+      words: "Which apple varieties should the catalogue show first?",
+      answer: standingLiterals.ready,
+    },
+    {
+      id: "mosaic",
+      project: "Mosaic",
+      mate: "Lark",
+      kind: "idle",
+      words: "I have finished the new colour palette.",
+      answer: standingLiterals.ready,
+    },
+    {
+      id: "harbor",
+      project: "Harbor",
+      mate: "Wren",
+      kind: "failed",
+      words: "I could not rebuild the preview.",
+      answer: standingLiterals.rebuildFailedAuthor,
+    },
+    {
+      id: "lantern",
+      project: "Lantern",
+      mate: "Dove",
+      kind: "input",
+      words: "Should the filter include archived books?",
+      answer: undefined,
+    },
+    {
+      id: "cedar",
+      project: "Cedar",
+      mate: "Robin",
+      kind: "failed",
+      words: "The build could not load the stylesheet.",
+      answer: undefined,
+    },
+  ] as const;
+  const mateId = (id: string) => `${id}-mate`;
+  return {
+    candidates: rows.map(({ id, project, mate }) =>
+      candidate(mateId(id), mate, group(id, project).mate()),
+    ),
+    activity: new Map<string, ZeropsAgentActivity>(
+      rows.map(({ id, kind, words }, index) => [
+        mateId(id),
+        {
+          ...activity({
+            id: mateId(id),
+            subject: "Update the application",
+            snippet: words,
+            hours: index + 1,
+            face: kind === "idle" ? "idle" : "needs",
+            kind,
+          }),
+          ...(kind === "input" ? { question: words } : {}),
+          ...(kind === "failed" ? { errorLine: words } : {}),
+        },
+      ]),
+    ),
+    flows: new Map<string, SidebarProjectFlow>(
+      rows.map(({ id, answer }) => [
+        id,
+        {
+          pullRequests: [],
+          changeStandings:
+            answer === undefined
+              ? []
+              : [
+                  {
+                    ...navigationStandingLiteral(1, "Update the application", answer),
+                    mateProjectId: mateId(id),
+                    hasHead: answer.standing.change !== null,
+                  },
+                ],
+          environments: new Map(),
+          releaseOffered: false,
+        },
+      ]),
+    ),
+    owners: new Map<string, ZeropsMateOwner>(),
+    active: "",
+    collapsed: [],
+  };
+}
+
+function quietDraftSet() {
+  const question = "Which apples should the catalogue show first?";
+  const ready = { ...standingLiterals.ready, may: [], asks: false } as const;
+  const draftFlow = (mateProjectId: string, title: string): SidebarProjectFlow => ({
+    pullRequests: [],
+    changeStandings: [
+      { ...navigationStandingLiteral(1, title, ready), mateProjectId, hasHead: false },
+    ],
+    environments: new Map(),
+    releaseOffered: false,
+  });
+  return {
+    candidates: [
+      candidate("orchard-finch", "Finch", group("orchard", "Orchard").mate()),
+      candidate(
+        "market-lark",
+        "Lark",
+        automated("market", "Market", { number: 12, title: "Fix the checkout total" }),
+      ),
+    ],
+    activity: new Map<string, ZeropsAgentActivity>([
+      [
+        "orchard-finch",
+        {
+          ...activity({
+            id: "orchard-finch",
+            subject: "Update the catalogue",
+            hours: 1,
+            face: "needs",
+            kind: "input",
+          }),
+          question,
+        },
+      ],
+    ]),
+    flows: new Map<string, SidebarProjectFlow>([
+      ["orchard", draftFlow("orchard-finch", "Filter the catalogue")],
+      ["market", draftFlow("market-lark", "Tidy the checkout")],
+    ]),
+    owners: new Map<string, ZeropsMateOwner>(),
+    person: { mine: true, ownerUserId: "u-harness", waitsOnViewer: true, unseen: null },
+    active: "",
+    collapsed: [],
+  };
+}
+
+/** Which set of fixtures the menu draws. */
+const MENU_STATE = new URLSearchParams(location.search).get("state");
+const FIXTURES: {
+  readonly candidates: ReadonlyArray<CandidateRow>;
+  readonly activity: ReadonlyMap<string, ZeropsAgentActivity>;
+  readonly flows: ReadonlyMap<string, SidebarProjectFlow>;
+  readonly owners: ReadonlyMap<string, ZeropsMateOwner>;
+  readonly person?: SeededHq["person"];
+  readonly active: string;
+  readonly collapsed: ReadonlyArray<string>;
+} = COMING_SET
   ? {
       candidates: comingMenu(COMING_PHASE).candidates,
       activity: new Map<string, ZeropsAgentActivity>(),
@@ -1099,14 +1309,20 @@ const FIXTURES = COMING_SET
         active: PLAN_ACTIVE,
         collapsed: PLAN_COLLAPSED,
       }
-    : {
-        candidates: CANDIDATES,
-        activity: ACTIVITY,
-        flows: FLOWS,
-        owners: OWNERS,
-        active: "links-enzo",
-        collapsed: [],
-      };
+    : MENU_STATE === "stage-coming"
+      ? stageComingSet()
+      : MENU_STATE === "waiting-changes"
+        ? waitingChangesSet()
+        : MENU_STATE === "row-quiet-draft"
+          ? quietDraftSet()
+          : {
+              candidates: CANDIDATES,
+              activity: ACTIVITY,
+              flows: FLOWS,
+              owners: OWNERS,
+              active: "links-enzo",
+              collapsed: [],
+            };
 
 const activityOfCandidate = (item: CandidateRow) => FIXTURES.activity.get(item.project.id);
 
@@ -1265,6 +1481,23 @@ function useReloadedRows(candidates: ReadonlyArray<CandidateRow>) {
     return () => clearTimeout(timer);
   }, []);
   const answered = useMemo(() => structureOf(candidates), [candidates]);
+  const registry = useMemo(() => {
+    if (!landed || COMING_SET) return null;
+    // The tree and its row details arrive with the same HQ answer.
+    const registry = AtomRegistry.make();
+    const store = makeAccountStore(registry);
+    seedHqNavigation(store, ORGANIZATION.id, {
+      structure: answered,
+      ...(FIXTURES.person === undefined ? {} : { person: FIXTURES.person }),
+    });
+    registry.set(accountReadsAtom, {
+      organization: fixtureOrganization(ORGANIZATION.id),
+      data: store.data,
+      demandDetail: () => () => {},
+      renewHeld: () => {},
+    });
+    return registry;
+  }, [answered, landed]);
   // The listing as read: each row's container known.
   const listed = useMemo(
     () => candidates.map((candidate) => ({ ...candidate, presence: "known" as const })),
@@ -1312,7 +1545,7 @@ function useReloadedRows(candidates: ReadonlyArray<CandidateRow>) {
     }
     if (landed) menuReload.landed = rowTops();
   }, [landed]);
-  return menu;
+  return { ...menu, registry };
 }
 
 /**
@@ -1335,7 +1568,11 @@ function useComingSet(): {
   const coming = useMemo(() => (COMING_SET ? comingMenu(phase) : null), [phase]);
   const registry = useMemo(
     () =>
-      coming === null ? null : AtomRegistry.make({ initialValues: [[menuTreeAtom, coming.tree]] }),
+      coming === null
+        ? null
+        : emptyInventoryRegistry(
+            AtomRegistry.make({ initialValues: [[menuTreeAtom, coming.tree]] }),
+          ),
     [coming],
   );
   return { coming, registry };
@@ -1378,7 +1615,7 @@ function SidebarFrame({
     activityOf: activityOfCandidate,
     releases: HARNESS_RELEASES,
   });
-  useWaitingNext({ mates: waiting.mates, activeProjectId: open, enabled: true });
+  useWaitingNext({ items: waiting.items, activeProjectId: open, enabled: true });
   return (
     <aside
       className="flex h-screen shrink-0 flex-col border-e border-border bg-sidebar text-sidebar-foreground"
@@ -1399,10 +1636,21 @@ function SidebarFrame({
             {(WAIT_ALL ?? waiting.items).length === 0 ? null : (
               <SidebarWaitingCount
                 seat="head"
+                counts={WAIT_ALL === null ? waiting.counts : WAIT_ALL_COUNTS}
                 items={WAIT_ALL ?? waiting.items}
                 verbs={{
                   onOpenMate: (projectId: string) => {
                     menuActions.push(`open ${projectId}`);
+                    setOpen(projectId);
+                  },
+                  onAnswerPut: (task: { readonly taskId: string }) => {
+                    menuActions.push(`answer ${task.taskId}`);
+                  },
+                  onOpenBoard: (appId: string, taskId: string) => {
+                    menuActions.push(`board ${appId} ${taskId}`);
+                  },
+                  onOpenCrew: (projectId: string) => {
+                    menuActions.push(`crew ${projectId}`);
                     setOpen(projectId);
                   },
                   onAskToFix: (projectId: string, problem: { readonly what: string }) => {
@@ -1436,7 +1684,7 @@ function SidebarFrame({
               }}
             />
           )}
-          <RegistryContext value={comingRegistry ?? outerRegistry}>
+          <RegistryContext value={comingRegistry ?? reloaded.registry ?? outerRegistry}>
             <SidebarZeropsTree
               candidates={RELOAD_MS === null ? candidates : reloaded.rows}
               className="mb-2"
@@ -1527,15 +1775,84 @@ const HARNESS_HEADLINE = "Todo needs attention";
 /** Links' stage is ahead of its production: its release waits on the viewer. */
 const HARNESS_RELEASES = [{ groupId: "links", name: "Links", ahead: 3 }];
 
+/** The harness's waits, each Mate's as the one decision lists it, then the releases. */
+function harnessWaits(input: {
+  readonly mates: ReadonlyArray<WaitingMate>;
+  readonly crews?: ReadonlyArray<WaitingCrew>;
+  readonly tasks?: ReadonlyArray<WaitingTask>;
+  /** Board tasks of the viewer's no listed Mate says: asking (HQ's `asksYou`), and held broken. */
+  readonly asked?: ReadonlyArray<BoardWait>;
+  readonly broken?: ReadonlyArray<BoardWait>;
+  readonly releases: ReadonlyArray<WaitingRelease>;
+}): ReadonlyArray<WaitingItem> {
+  return [
+    ...input.mates.map((mate): WaitingItem => ({
+      kind: mate.kind,
+      key: `m:${mate.projectId}`,
+      mate,
+    })),
+    ...(input.crews ?? []).map((crew): WaitingItem => ({
+      kind: "crew",
+      key: `c:${crew.projectId}:${crew.crewmate.handle}:${crew.need.kind}`,
+      crew,
+    })),
+    ...(input.tasks ?? []).map((task): WaitingItem => ({
+      kind: "task",
+      key: `t:${task.projectId}:${task.taskId}`,
+      task,
+    })),
+    ...(input.asked ?? []).map((board): WaitingItem => ({
+      kind: "asked",
+      key: `a:${board.appId}:${board.taskId}`,
+      board,
+    })),
+    ...(input.broken ?? []).map((board): WaitingItem => ({
+      kind: "held",
+      key: `b:${board.appId}:${board.taskId}`,
+      board,
+    })),
+    ...input.releases.map((release): WaitingItem => ({
+      kind: "release",
+      key: `r:${release.groupId}`,
+      release,
+    })),
+  ];
+}
+
+const MATE_WITH_DRAFTS: WaitingMate = {
+  projectId: "shop-mira",
+  name: "Mira",
+  tint: "violet",
+  shape: "squircle",
+  face: "needs",
+  kind: "change",
+  text: "Keep the basket after sign-in",
+  reviewCounts: { drafts: 2, changes: 0 },
+  change: {
+    groupId: "shop",
+    repository: "app",
+    number: 46,
+    title: "Keep the basket after sign-in",
+    queue: [
+      { repository: "app", number: 46 },
+      { repository: "app", number: 47 },
+    ],
+  },
+};
+
 /**
  * `?wait=all`: one of each thing that waits on the viewer, as the board drew them — a Mate of
- * theirs stopped on an error, a plan, a question, a change, a release. None has a conversation
+ * theirs stopped on an error, a plan, a question, a change, a crewmate's finished work and its
+ * question, an automated Mate's task, a task the viewer put whose Mate is in none of their lists
+ * asking them, a held task of theirs whose need broke, a release. None has a conversation
  * here, so a question offers its conversation and a plan waits for its read.
+ * `&state=wait-drafts` puts the Mate with two Drafts first, where the summary names it.
  */
 const WAIT_ALL: ReadonlyArray<WaitingItem> | null =
   new URLSearchParams(location.search).get("wait") === "all"
-    ? waitingItemsOf({
+    ? harnessWaits({
         mates: [
+          ...(MENU_STATE === "wait-drafts" ? [MATE_WITH_DRAFTS] : []),
           {
             projectId: "fen",
             name: "Fen",
@@ -1544,6 +1861,8 @@ const WAIT_ALL: ReadonlyArray<WaitingItem> | null =
             face: "idle",
             kind: "failed",
             text: "The stage build failed: EXPO_TOKEN is missing.",
+            environmentId: "env-fen",
+            threadId: "t-fen",
           },
           {
             projectId: "wren",
@@ -1579,9 +1898,69 @@ const WAIT_ALL: ReadonlyArray<WaitingItem> | null =
             },
           },
         ],
+        crews: [
+          {
+            projectId: "fen",
+            mateName: "Fen",
+            environmentId: "env-fen",
+            crewmate: {
+              handle: "sol",
+              name: "Sol",
+              tint: "sky",
+              shape: "squircle",
+              threadId: null,
+            },
+            need: { kind: "ready", taskId: "t-upload" },
+          },
+          {
+            projectId: "fen",
+            mateName: "Fen",
+            environmentId: "env-fen",
+            crewmate: {
+              handle: "fable",
+              name: "Fable",
+              tint: "violet",
+              shape: "seal",
+              threadId: null,
+            },
+            need: { kind: "row", rowId: "a-bucket", row: "question" },
+          },
+        ],
+        tasks: [
+          {
+            projectId: "noibit",
+            name: "Noibit",
+            tint: "olive",
+            shape: "hexagon",
+            taskId: "k-12",
+            title: "Fix the invoice total on refunds",
+            url: null,
+          },
+        ],
+        asked: [
+          {
+            appId: "tea",
+            appName: "Tea Shop",
+            taskId: "k-20",
+            title: "Add a gift note to the checkout",
+            at: "2026-11-27T09:00:00Z",
+          },
+        ],
+        broken: [
+          {
+            appId: "links",
+            appName: "Links",
+            taskId: "k-21",
+            title: "Show the export's progress",
+            at: "2026-11-27T10:00:00Z",
+          },
+        ],
         releases: [{ groupId: "tea", name: "Tea Shop", ahead: 3 }],
       })
     : null;
+
+/** `?wait=all`'s quiet line: what runs for the viewer, and what they got today. */
+const WAIT_ALL_COUNTS = { running: 4, doneToday: 11 };
 
 const JUMP_KEY = isMacPlatform(navigator.platform) ? "⌘K" : "Ctrl+K";
 
@@ -1765,7 +2144,7 @@ function RailFrame({
     activityOf: activityOfCandidate,
     releases: HARNESS_RELEASES,
   });
-  useWaitingNext({ mates: waiting.mates, activeProjectId: open, enabled: true });
+  useWaitingNext({ items: waiting.items, activeProjectId: open, enabled: true });
   const items = WAIT_ALL ?? waiting.items;
   const projectName = useCallback(
     (groupId: string) => {
@@ -1788,6 +2167,15 @@ function RailFrame({
   });
   const verbs = {
     onOpenMate: (projectId: string) => {
+      setOpen(projectId);
+    },
+    onAnswerPut: (task: { readonly taskId: string }) => {
+      menuActions.push(`answer ${task.taskId}`);
+    },
+    onOpenBoard: (appId: string, taskId: string) => {
+      menuActions.push(`board ${appId} ${taskId}`);
+    },
+    onOpenCrew: (projectId: string) => {
       setOpen(projectId);
     },
     onAskToFix: (projectId: string) => {
@@ -1844,6 +2232,7 @@ function RailFrame({
       tiles={rail.tiles}
       verbs={verbs}
       waiting={items}
+      waitingCounts={WAIT_ALL === null ? waiting.counts : WAIT_ALL_COUNTS}
     />
   );
 }
@@ -2101,25 +2490,7 @@ useSidebarJump.getState().setShowable(true);
 
 // The menu asks the account's projects which environments an application has: none here, the
 // fixtures' own structure says them.
-const NO_INVENTORY: Inventory = {
-  projects: [],
-  isLoading: false,
-  error: null,
-  projectRefs: new Map(),
-  authority: new Map(),
-  lost: new Set(),
-  deleted: [],
-};
-const NO_DATA: ZeropsDataContextValue = {
-  scope: {} as AccountScope,
-  signals: { hidden: () => false, online: () => true, listen: () => () => undefined },
-  organizationRef: () => {
-    throw new Error("not in the harness");
-  },
-  projectRef: () => {
-    throw new Error("not in the harness");
-  },
-};
+const inventoryRegistry = emptyInventoryRegistry();
 
 // The logo row's mark is a link home, so the harness stands in a router of
 // its own — one page, in memory — and in the sidebar's provider, as the app's
@@ -2140,11 +2511,9 @@ const router = createRouter({
             } as CSSProperties
           }
         >
-          <ZeropsDataContext value={NO_DATA}>
-            <InventoryContext value={NO_INVENTORY}>
-              <Harness />
-            </InventoryContext>
-          </ZeropsDataContext>
+          <RegistryContext value={inventoryRegistry}>
+            <Harness />
+          </RegistryContext>
         </SidebarProvider>
       </ZeropsSessionContext.Provider>
     ),

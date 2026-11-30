@@ -1,5 +1,6 @@
-next: AD93
+next: AD119
 
+- AD95 — The first REST project roster uses the account's verified sign-in membership before the membership detail can answer; breaks: Shop is missing while the receiver opens.
 - AD1 — Every record of HQ's first navigation delivery, as HQ sends it, is held when it arrives: the organization, HQ's status, each placed project, the update policy and the persona templates; none is dropped
 - AD2 — The organization's GitHub apps, as HQ sends them, are held whole when a screen asks for them: each app, each installation and each repository with what uses it; HQ's answer is never refused as unreadable
 - AD3 — HQ's refusal of the organization's activity to a person it does not let read it, as HQ sends it, ends the read as denied: it waits for the person and is never asked again as an outage
@@ -13,7 +14,6 @@ next: AD93
 - AD11 — HQ's ping, as HQ sends it, is answered with a pong on the same socket, so HQ does not close the stream for silence
 - AD12 — HQ's 401 to a stream ticket asked with an ended session, as HQ sends it, when the session the account keeps is refused again, fails the socket's opening as HQ's refusal of the session, never as an outage
 - AD13 — Each application and project of HQ's first navigation delivery to a person who sees placed Mates, as HQ sends it, is held with its place: an application names its projects, a project its application, and HQ is asked for the attention of each Mate and of no other project
-- AD14 — HQ's answer that a change's repository is withheld by its box reaches the review as the box being unavailable, never as a repository too large for HQ
 - AD15 — A Mate's conversation whose subscription drops resumes from its cursor, keeping what it held
 - AD16 — A reset makes a conversation forget what it held, then take the next snapshot whole
 - AD17 — A snapshot from another sequence space or an older epoch makes a conversation forget what it held first
@@ -92,3 +92,28 @@ next: AD93
 - AD90 — A report HQ refuses, cannot take or has no account for changes nothing: no error reaches the caller and nothing is retried; breaks: a rate-limited or unreachable HQ breaks opening a Mate, or reports loop
 - AD91 — The report's request names the project, the kind and this client's build, and nothing else; breaks: a browser's text or address reaches the operator's history
 - AD92 — A navigation read asked after a write waits for HQ's new snapshot to be committed, even when an earlier subscription or retry is still answering; breaks: a completed deletion is mistaken for the state before it started
+- AD93 — A draft that cannot open says whether its Mate lacks the method, its socket is unavailable, or the opening failed; breaks: a person is told a Mate is offline or too old when the opening itself failed
+- AD94 — A navigation read waiting when HQ's stream closes, or asked while it is closed, is answered by the reopened stream's first navigation snapshot and by nothing before it, and keeps waiting while HQ fails the navigation transiently; it ends otherwise only by HQ's refusal, the link's stop or the reader leaving, and a read left asks HQ nothing; breaks: a project deletion HQ accepted shows the dropped stream as its error and never lands
+- AD96 — An unknown standing remains readable as unknown with no presses or Waiting on you entry; breaks: a later Core can offer a press the page does not understand
+- AD97 — An old HQ frame arriving after an account switch cannot install the earlier account's draft; breaks: switching accounts reveals another person's private change
+- AD98 — A Core on either side of protocol 2 shows the update requirement and admits no change values; breaks: a page reads a draft from a wire it cannot interpret
+- AD99 — An open change read follows a second Accept even when an earlier read is in flight; breaks: the review never shows version two or offers Merge
+- AD100 — One unreadable Mate entry leaves other placements readable, including a watcher, and leaves the affected project's other facts readable
+- AD101 — Where an application's merged tasks stand in production is asked of HQ for exactly the changes its tasks' read says merged, and asked again when another of its tasks merges; breaks: a task under way is asked about, or a task that just merged never learns where its change stands
+- AD102 — The author's recorded ready Draft decodes in full, including its readiness and reviewed revision
+- AD103 — A colleague's recorded ready Draft decodes in full and gains no presses
+- AD104 — The recorded accepting Draft decodes in full, including why it is still accepting
+- AD105 — The recorded failed Draft decodes in full, including its failed standing and build
+- AD106 — The recorded stopped Draft decodes in full and keeps the note that its build stopped
+- AD107 — The author's recorded Accepted version decodes in full and keeps the people they can ask to merge
+- AD108 — A colleague's recorded Accepted version decodes in full and offers Merge even when it does not wait on them
+- AD109 — The recorded merged change decodes in full and retains how it landed
+- AD110 — The recorded Accept receipt decodes in full with the Acceptance and build identities HQ issued
+- AD111 — The recorded Stop receipt decodes in full with the identity and outcome of the stopped build
+- AD112 — The recorded Rebuild receipt decodes in full with the new build identity HQ issued
+- AD113 — The recorded Merge receipt decodes in full and keeps the commit the Merge landed
+- AD114 — The recorded merge ask receipt decodes in full and keeps whom the author asked and when
+- AD115 — The recorded Take back receipt decodes in full and explicitly clears the merge ask
+- AD116 — The recorded moved revision refusal keeps revision_moved as both code and reason
+- AD117 — The recorded forbidden Accept keeps its forbidden code and the reason not_your_change
+- AD118 — The recorded change stream frame decodes in full with its changes and repository links by branch and commit

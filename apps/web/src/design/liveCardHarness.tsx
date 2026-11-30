@@ -36,7 +36,7 @@
  *   thread's send, whose message and card the engine writes a moment after
  *   it); `?long=<n>` for that many turns above any script's run, the list long and virtual;
  * - `?script=mate-ask` a run another Mate of the person's started with its message, opened by
- *   that Mate's row; `mate-sent` the person's run that asks another Mate, its call naming whom,
+ *   that Mate's row, its answer framed as said to that Mate once the run ends; `mate-sent` the person's run that asks another Mate, its call naming whom,
  *   then the quiet line its answer is awaited on; `mate-answer` that ask settled above, and the
  *   answer's row opening the run it woke;
  * - `?script=failures` a run holding failures nothing undid — a listing that
@@ -56,6 +56,12 @@
  * `index.html`, and no route imports this module.
  */
 import {
+  createMemoryHistory,
+  createRootRoute,
+  createRouter,
+  RouterProvider,
+} from "@tanstack/react-router";
+import {
   StrictMode,
   useCallback,
   useEffect,
@@ -69,7 +75,6 @@ import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import type { LegendListRef } from "@legendapp/list/react";
 import { EnvironmentId, type MateMessageItem, MessageId, TurnId } from "@t3tools/contracts";
-import type { AccountScope } from "@t3tools/client-runtime/zerops/data";
 import type { ZeropsOperation } from "@t3tools/client-runtime/zerops/model";
 import type {
   PipelineReadout,
@@ -97,8 +102,8 @@ import {
 import type { MessagesTimeline } from "~/components/chat/MessagesTimeline";
 import { WorkspacePageHeader } from "~/components/WorkspacePageHeader";
 import type { TimelineEntry, WorkLogEntry } from "~/session-logic";
-import { InventoryContext, type Inventory } from "~/zerops/inventoryContext";
-import { ZeropsDataContext, type ZeropsDataContextValue } from "~/zerops/zeropsDataContext";
+import { RegistryContext } from "@effect/atom-react";
+import { emptyInventoryRegistry } from "./harnessKit";
 import "../index.css";
 import { harnessAppearance } from "./harnessPage";
 
@@ -1920,7 +1925,7 @@ function entriesAt(t: number): TimelineEntry[] {
             toolCallId: undefined as never,
             sourceActivityKind: "user-input.requested",
             inputRequestId: `request-${item.id}`,
-            inputQuestions: [{ id: item.id, header: "Sign-in", question: item.text }],
+            inputQuestions: [{ id: item.id, header: "Sign-in", question: item.text, options: [] }],
           }),
         );
         if (t >= item.end) {
@@ -1974,14 +1979,19 @@ function entriesAt(t: number): TimelineEntry[] {
   }
   if (t >= RUN.write && !STOPPED) {
     const shown = Math.min(1, (t - RUN.write) / Math.max(0.1, RUN.end - RUN.write));
+    const answer = message(
+      "answer",
+      "assistant",
+      RUN.write,
+      RUN.answer.slice(0, Math.max(1, Math.round(RUN.answer.length * shown))),
+      t < RUN.end,
+    );
+    // An ask's answer went back to the Mate that asked: marked once its run ended.
+    const to = RUN.askFrom?.kind === "ask" && t >= RUN.end ? RUN.askFrom.from : undefined;
     entries.push(
-      message(
-        "answer",
-        "assistant",
-        RUN.write,
-        RUN.answer.slice(0, Math.max(1, Math.round(RUN.answer.length * shown))),
-        t < RUN.end,
-      ),
+      to === undefined || answer.kind !== "message"
+        ? answer
+        : { ...answer, message: { ...answer.message, mateAnswerTo: to } },
     );
   }
   return entries.toSorted(
@@ -2385,35 +2395,21 @@ function Harness() {
   );
 }
 
+const inventoryRegistry = emptyInventoryRegistry();
+
 /** The markdown's commands ask the account's grant what they may do: stand-ins that answer nothing. */
 function Standins({ children }: { readonly children: ReactNode }) {
-  const inventory: Inventory = {
-    projects: [],
-    isLoading: false,
-    error: null,
-    projectRefs: new Map(),
-    authority: new Map(),
-    lost: new Set(),
-    deleted: [],
-  };
-  const data: ZeropsDataContextValue = {
-    scope: {} as AccountScope,
-    signals: { hidden: () => false, online: () => true, listen: () => () => undefined },
-    organizationRef: () => {
-      throw new Error("not in the harness");
-    },
-    projectRef: () => {
-      throw new Error("not in the harness");
-    },
-  };
-  return (
-    <ZeropsDataContext value={data}>
-      <InventoryContext value={inventory}>{children}</InventoryContext>
-    </ZeropsDataContext>
-  );
+  return <RegistryContext value={inventoryRegistry}>{children}</RegistryContext>;
 }
 
 rememberLeftMidRead(`${ENVIRONMENT}:live-0`);
+
+// The timeline reads the address (a task's card to show): it needs a router; nothing here
+// navigates.
+const router = createRouter({
+  routeTree: createRootRoute({ component: Harness }),
+  history: createMemoryHistory({ initialEntries: ["/"] }),
+});
 
 const host = document.getElementById("design");
 if (host) {
@@ -2421,7 +2417,7 @@ if (host) {
     <StrictMode>
       <Standins>
         <HandedOperationCardContext value={handedOperationCard}>
-          <Harness />
+          <RouterProvider router={router} />
         </HandedOperationCardContext>
       </Standins>
     </StrictMode>,

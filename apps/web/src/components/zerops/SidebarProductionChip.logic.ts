@@ -659,6 +659,9 @@ export interface ChipMenuStop {
   readonly projectId: string | undefined;
   readonly name: string;
   readonly version: string | undefined;
+  /** The running Stage commit identifies its change in Sites. */
+  readonly stageCommit?: string | undefined;
+  readonly stageService?: string | undefined;
   readonly dot: ChipDot;
   readonly word: string;
   readonly tone: "muted" | "amber" | "red";
@@ -815,7 +818,7 @@ function failureSentence(failure: ReleaseFailure, nowMs: number): string {
   const ago = failure.at === undefined ? undefined : deployedAgo(failure.at, nowMs);
   const when = ago === undefined ? "" : ` ${ago}`;
   if (failure.kind === "stalled" && failure.error === undefined)
-    return `Deploy status unknown for ${failure.tag}${when}: check it in Zerops.`;
+    return `Deploy status unknown for ${failure.tag}${when}: check it in Platform.`;
   const why = failure.error === undefined ? "" : `: ${failure.error.replace(/\.$/u, "")}`;
   const verb =
     failure.kind === "refused"
@@ -829,8 +832,7 @@ function failureSentence(failure: ReleaseFailure, nowMs: number): string {
 /**
  * What went wrong, in sentences — every one that is true: production down or
  * stopped says as well that its last release failed, or that one is on its
- * way. `serving` is what the stop runs: production's release, a stage's
- * commit.
+ * way. `serving` names production's release or the service still running on a stage.
  */
 function troubleNote(input: {
   readonly chip: ProductionChip;
@@ -959,6 +961,7 @@ export function stageMenu(input: {
     /** The services the platform marks failed, while down. */
     readonly down: ReadonlyArray<string>;
     readonly routes: ReadonlyArray<ZeropsPublicRoute>;
+    readonly service?: string | undefined;
   }>;
   /** Stages being created that the listing does not hold yet. */
   readonly creating: ReadonlyArray<{ readonly projectId: string; readonly name: string }>;
@@ -980,11 +983,13 @@ export function stageMenu(input: {
         fix: undefined,
         routes: [],
       };
-    const serving = stop.version?.label;
+    const service = stage.routes[0]?.service ?? stage.service;
     const base = {
       projectId: stage.projectId,
       name: stage.name,
-      version: serving,
+      version: undefined,
+      stageCommit: stop.state === "deploying" ? undefined : stop.version?.sha,
+      stageService: service,
       routes: stage.routes,
     };
     // Its own import still runs: said as the stages being created are, whatever runs there.
@@ -1008,6 +1013,10 @@ export function stageMenu(input: {
         ...(stop.state === "empty" ? { empty: true as const } : {}),
       };
     }
+    const serving =
+      stop.version === undefined || stop.state === "deploying"
+        ? undefined
+        : (service ?? "The previous version");
     const problem = { chip, failure: undefined, down: stage.down, serving };
     return {
       ...base,

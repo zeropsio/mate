@@ -14,15 +14,14 @@ import { hqOperationOf } from "@t3tools/client-runtime/data";
 import type { CanonicalGroup } from "@t3tools/client-runtime/zerops";
 import { zeropsErrorMessage } from "@t3tools/client-runtime/zerops/errors";
 import { Atom } from "effect/reactivity";
-import { useContext, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { cn, randomUUID } from "~/lib/utils";
 import { applicationOperationAtom, hqNavigationAtom } from "~/state/zerops";
 import { useAccountOperations } from "~/zerops/accountOperations";
-import { HeldInventoryContext } from "~/zerops/inventoryContext";
+import { useZeropsInventory } from "~/zerops/inventoryContext";
 import { useRenameGroup } from "~/zerops/useRenameGroup";
 import { useHqPersonNames } from "~/zerops/useZeropsMateOwners";
-import { useZeropsInventory } from "~/zerops/ZeropsInventoryProvider";
 import { writeTrouble } from "~/zerops/zeropsWrite";
 import { useZeropsSession } from "~/zerops/ZeropsSessionProvider";
 import { Button } from "../ui/button";
@@ -60,10 +59,8 @@ export function ZeropsRenameProjectDialog({
   const rename = useRenameGroup();
   const operations = useAccountOperations();
   const { activeOrganization } = useZeropsSession();
-  const inventory = useZeropsInventory();
   // Every project the account holds, one the grant withholds included: it is a member still.
-  const held = useContext(HeldInventoryContext);
-  const projects = held?.projects ?? inventory.projects;
+  const { projects } = useZeropsInventory();
   const operation = useAtomValue(applicationOperationAtom(group.groupId));
   const standing = hqOperationOf(operation, APP_RENAME);
   const hqName = useAtomValue(applicationNameAtom(group.groupId));
@@ -110,17 +107,20 @@ export function ZeropsRenameProjectDialog({
     );
   };
   const orgId = activeOrganization?.id;
-  const running = standing.kind === "going" || standing.kind === "waiting";
   const end = endOperationIntent(standing, orgId, group.groupId);
   const beginRename = (name: string) => {
+    setTaken(null);
     const after = standing.kind === "failed" ? operation?.id : undefined;
     start.current = renameAttemptFor(start.current, name, after, randomUUID);
-    settle(rename(group.groupId, name, start.current.id), () => setTaken(name));
+    settle(rename(group.groupId, name, start.current.id), () => {
+      start.current = null;
+      setTaken(name);
+    });
   };
 
   return (
     <ZeropsRenameDialog
-      description="Mate shows the new name, and HQ renames its projects in Zerops to match."
+      description="Mate shows the new name, and HQ renames its projects in Platform to match."
       error={error}
       // An unread name's id is a handle, not a name to edit.
       initialValue={group.nameSource === "unread" ? "" : group.name}
@@ -131,10 +131,7 @@ export function ZeropsRenameProjectDialog({
       }}
       onSubmit={beginRename}
       open
-      pending={pending || running}
-      // While HQ renames, the name is HQ's: it is not asked again until it ends.
-      readOnly={running}
-      reportOnly={!view.mayRename}
+      pending={pending}
       submitLabel="Rename"
       title="Rename the project"
       validate={(value) => (value.trim().length === 0 ? "Give the project a name." : undefined)}

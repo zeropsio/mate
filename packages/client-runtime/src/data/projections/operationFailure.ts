@@ -13,6 +13,8 @@ const PROCESS_FAILED = new Map<string, string>([
   ["project_delete_failed", "Zerops could not delete the project."],
   ["build_failed", "Zerops could not build the Mate's service."],
   ["restart_failed", "Zerops could not restart the Mate's service."],
+  ["stop_failed", "A service failed to stop in Platform."],
+  ["start_failed", "A service failed to start in Platform."],
 ]);
 
 /** Zerops itself failed a process the step followed: nothing is wrong in the person's work. */
@@ -33,6 +35,9 @@ const ACCESS_LOST_WORDS =
 const ZEROPS_NOT_ANSWERING = "zerops_not_answering";
 
 const ZEROPS_NOT_ANSWERING_WORDS = "Zerops has not been answering, so HQ stopped asking.";
+
+/** Zerops let the operation's token delete no token of an Owner's (only an Owner deletes one). */
+const TOKEN_DELETE_REFUSED = "token_delete_refused";
 
 /** The word on the button of HQ's one Continue offer: what the press does for this reason. */
 export type WaitingPress = "Continue" | "Try again";
@@ -74,6 +79,15 @@ const WAITING = new Map<string, WaitingWords>([
       press: "Try again",
       why: "Zerops had an internal error",
       line: `${platformErrorWords("")} Try again when you are ready.`,
+    },
+  ],
+  [
+    // Only a hand-over waits on it (an Admin may not revoke an Owner's key); any Owner continues it.
+    TOKEN_DELETE_REFUSED,
+    {
+      press: "Continue",
+      why: "only an organization owner can revoke its old key",
+      line: "Zerops lets only an organization owner revoke the key it replaced. An owner's Continue finishes it.",
     },
   ],
   [
@@ -126,32 +140,84 @@ export function accessLostLine(failure: HqOperationFailure, continues: boolean):
 /** HQ's code for a check of an operation Zerops refused: it is not Zerops' own, so never shown. */
 const OBSERVATION_REFUSED = "operation_observation_refused";
 
-/** HQ stopped the step itself: one sentence per HQ code of the spec's closed list. */
+/** HQ's deploy-token stops and what happened before a person can start again. */
+const DEPLOY_TOKEN_STOPPED = new Map<string, string>([
+  [TOKEN_DELETE_REFUSED, "Only an organization owner can delete this environment's deploy token."],
+  [
+    "deploy_token_mint_failed",
+    "HQ lost Zerops' answer about the new deploy token, and Zerops lists none.",
+  ],
+  ["deploy_token_keep_failed", "HQ could not keep the deploy token and deleted it in Platform."],
+]);
+
+/** The refused id precedes the remaining ids when HQ sends a list. */
+function deployTokenIds(failure: HqOperationFailure): readonly string[] {
+  if (failure.tokenIds !== undefined && failure.tokenIds.length > 0) return failure.tokenIds;
+  return failure.tokenId === undefined ? [] : [failure.tokenId];
+}
+
+/** The other HQ stops, one sentence per code of the spec's closed list. */
 const HQ_STOPPED = new Map<string, string>([
   ["token_expired", "Your Zerops sign-in ran out before it finished."],
   [ACCESS_LOST, ACCESS_LOST_WORDS],
   [ZEROPS_NOT_ANSWERING, ZEROPS_NOT_ANSWERING_WORDS],
+  [
+    "project_create_failed",
+    "Zerops did not answer when the project was created. It may exist in Platform: check there before trying again.",
+  ],
   ["project_not_gone", "Zerops still lists the project after its deletion ended."],
-  ["token_delete_refused", "Only an organization owner can delete this production's deploy token."],
+  ["project_gone", "The project no longer exists in Platform."],
+  ["app_not_found", "HQ could no longer find the application."],
+  [
+    "app_has_mate",
+    "HQ kept the application because it still has a Mate, a plain project, or a Mate setup in progress.",
+  ],
+  [
+    "placed_or_production_taken",
+    "The project is already placed, or this application already has a production.",
+  ],
+  ["environment_name_taken", "This application already has an environment with that name."],
+  ["environment_not_found", "HQ could no longer find the environment."],
+  ["invalid_recipe", "HQ could not use the recipe to set up the environment."],
+  [
+    "deploy_token_refused",
+    "HQ could not use the environment's deploy token to set up its services.",
+  ],
   [
     "project_write_in_flight",
     "An earlier change to the project has not settled yet. Try again in a moment.",
+  ],
+  [
+    "stage_apply_in_flight",
+    "A change to the stage has not settled. The project is still in its application.",
   ],
   ["superseded", "Deleting a Mate on its project ended this setup."],
   [
     "ended",
     "It was ended while it waited. Anything it made stays and can be deleted, and a request already at Zerops may still finish.",
   ],
-  [
-    "project_ambiguous",
-    "Several Zerops projects carry this Mate's tag, so HQ cannot tell which one is its own.",
-  ],
   ["several_containers", "The project holds several Mate services."],
+  ["mate_service_unknown", "HQ could not find this Mate's service to give it a new key."],
+  ["not_failed", "The Mate's service is already active in Platform. HQ did not restart it."],
+  [
+    "busy",
+    "The Mate's service is busy in Platform. HQ stopped the restart without sending another request.",
+  ],
+  [
+    "renamed_since",
+    "The project's name changed in Platform after this rename was planned. HQ did not rename it.",
+  ],
+  [
+    "rename_refused",
+    "HQ could not finish the rename. Zerops refused it or the project no longer has its Mate tag.",
+  ],
+  ["renames_left", "Some projects could not be renamed. Check each project's result."],
+  ["effect_failed", "HQ stopped applying the proposal. See the proposal's outcome for the reason."],
   ["another_persons_chief", "The project is registered as another person's Chief."],
   ["chief_already_registered", "You already have a Chief."],
   [
     "invitation_moved",
-    "Their invitation changed in Zerops after this started, so nothing was sent again.",
+    "Their invitation changed in Platform after this started, so nothing was sent again.",
   ],
   ["not_invited", "They are no longer waiting on an invitation: they joined, or it was withdrawn."],
   [
@@ -175,10 +241,20 @@ export function operationFailureWords(failure: HqOperationFailure): string {
     return platformErrorWords(failure.step);
   if (failure.origin === "zerops_process")
     return PROCESS_FAILED.get(failure.code) ?? `Zerops could not finish it: ${failure.code}`;
-  return (
-    (failure.origin === "hq" ? HQ_STOPPED.get(failure.code) : undefined) ??
-    `HQ stopped it: ${failure.code}`
-  );
+  if (failure.origin === "hq") {
+    const deployTokenWords = DEPLOY_TOKEN_STOPPED.get(failure.code);
+    const words =
+      deployTokenWords ?? HQ_STOPPED.get(failure.code) ?? `HQ stopped it: ${failure.code}`;
+    const restart = deployTokenWords !== undefined && failure.code !== TOKEN_DELETE_REFUSED;
+    const ids = deployTokenIds(failure);
+    if (ids.length > 0) {
+      const token = ids.length === 1 ? "token" : "tokens";
+      const next = restart ? ", then start it again." : ".";
+      return `${words} Delete ${token} ${ids.join(", ")} in Platform${next}`;
+    }
+    return restart ? `${words} Start it again.` : words;
+  }
+  return `HQ stopped it: ${failure.code}`;
 }
 
 /**

@@ -1,4 +1,4 @@
-next: CD75
+next: CD101
 
 - CD1 — A conversation that outgrows its context rotates at once; the third time the task stops
 - CD2 — Show on dev: request, Allow sends the claim turn, dev serving the copy holds it, Back to my tree releases
@@ -32,7 +32,6 @@ next: CD75
 - CD30 — A task the review sent back waits on you unless a running run sends it back itself
 - CD31 — A queued task whose dependency was discarded or stopped waits on you; one whose dependency is still worked or landed does not
 - CD32 — A merge conflict, a crewmate's question and a task admission refused each wait on you, a conflict naming its paths
-- CD33 — A task closed with nothing to land is not counted as landed work waiting to be delivered
 - CD34 — A crewmate's copy reads as being made, set up, frozen by a redeploy, gone or lost as its lane and its host stand
 - CD35 — A crewmate's conversation works in the copy its crew names, and opens nowhere, never in the Mate's tree, when the crew cannot read that copy or has not started; a conversation that is not a crewmate's is none of the crew's
 - CD36 — The crew's observer reads each conversation's record after the crew's cursor and tells each event the crew reads once, and a batch the crew could not take in is read again from the same cursor, nothing skipped
@@ -52,14 +51,14 @@ next: CD75
 - CD50 — The latest crew policy installed is the current one until its own scope closes: closing an earlier install leaves the later one, and closing the later one brings no earlier one back
 - CD51 — A conversation's Zerops strip shows the newest envelope a zerops tool result carried, fenced or under a JSON envelope key, and a result that carries none or a corrupt one leaves the last envelope standing
 - CD52 — A started zerops tool shows in progress and its completion updates that same entry in place, and a tool that is not a zerops tool is not recorded
-- CD53 — A service's dev servers last read stay on the strip through an envelope that did not read them, and a newer read replaces the whole list
+- CD53 — A service's last read dev servers stay on the Mate through an envelope that did not read them, and a newer read replaces the whole list
 - CD54 — A provider session's zerops tools are read on the conversation that owns it
-- CD55 — A conversation's Zerops state, its leases' last activity and unsaved work included, is read back after a restart, and a call folded while its stored row cannot be read never writes an empty state over that row
-- CD56 — Every conversation shows zcp's leases as the latest call read them, whichever conversation made it; a call that did not read them keeps the last read, and an empty read is none
+- CD55 — A conversation's Zerops state and the Mate's leases' last activity and unsaved work are read back after a restart, and a call folded while its stored row cannot be read never writes an empty state over that row
+- CD56 — The Mate shows zcp's leases as the latest call read them, whichever conversation made it; a call that did not read them keeps the last read, and an empty read is none
 - CD57 — A held lease keeps its dev servers, last activity and unsaved work through calls that did not read them, a status that could not read its checkout clears nothing, and a newer read of its checkout replaces activity and unsaved work together
 - CD58 — A lease shows the dev-server read zcp stamped latest, whichever call carried it last, and a read with no stamp is older than one with a stamp
 - CD59 — A lease that ended, left zcp's leases or was acquired again at another time starts unread: no dev servers, activity or unsaved work from before
-- CD60 — An acquire's binding is recorded under a key of that call's own, so the same call read twice gives one key and another call another
+- CD60 — A binding is recorded under a key of its call and its lease, so the same call read twice gives one key, and another call, or another lease the same call binds the conversation to, another
 - CD61 — Every read of zcp's leases tells the repository source which mounts are leases, and a restart tells it the last stored read before any call
 - CD62 — A lease released, acquired again or read lost has its checkout told changed each time, once its bindings moved, and a read that says nothing new tells nothing
 - CD63 — A start sweeps the removed workspace capture's snapshot refs in each service checkout a Mate reaches, and never in a pool container a thread's agent leased, whether zcp's leases named it or only its name says so
@@ -74,3 +73,29 @@ next: CD75
 - CD72 — A wake the crew no longer holds is refused as not armed, so the scheduler drops it
 - CD73 — A press the crew refuses comes back from the engine with the crew's own reason
 - CD74 — The crew takes in a conversation's range in one step, the events it reads folded and its cursor moved past the rest; breaks: the crew misses a run's end the observer skipped, or its record grows by an event per commit
+- CD75 — A lease released in zcp's status file disappears from every conversation's Mate feed and unbinds its checkout without a tool call
+- CD76 — A conversation that never called zcp sees the Mate's leases
+- CD77 — A classic dev service's branch and dev server appear together on its Mate's copy feed
+- CD78 — A tool result reads the current copy file before binding, so a late acquire cannot bind a released lease
+- CD93 — A copy's state from zcp's status file reaches the Mate's copy feed beside its lease's own state, and a later envelope read of that lease keeps it; breaks: a Draft shows no state, or its lease stops reading as held
+- CD80 — A reader's verdict lands nothing: it waits on the reader's own task for the lead, and only the lead's accept lands the task it reviews
+- CD81 — A reader gives its verdict only on the task its own task reviews: one on another task is refused and changes nothing
+- CD82 — A reader's task that reviews another starts only once that task is in review, and the lead is woken for that task only once the reader reported
+- CD84 — A reader blocked while the task it reviews went back to its builder goes on with its review, unasked, once that task is back in review
+- CD79 — A run's start opens no new session for a crewmate whose session has had no turn yet, and one that has had a turn goes on in a new session
+- CD83 — A crewmate's turn whose session could not resume its agent's own thread goes again on a new session, which starts from the crewmate's packet, with nobody pressing anything; when its agent cannot resume twice more in the attempt, the task parks saying so; breaks: one lost thread fails the crewmate's every turn until a person clears its conversation
+- CD85 — A reader's task the lead plans names what it reviews: one that names nothing is refused and nothing is planned, and one that says "none" is planned reviewing no task; breaks: a review left untied to the work, whose reader opens no app and holds no verdict
+- CD86 — A reader opens only the app of the writer whose task its own task reviews, on that writer's service and crew port; another writer's app, and any app before its task reviews one, is refused; breaks: a reviewer opening another crewmate's app, or none at all
+- CD87 — Continue on a card turn a restart could not carry on sends the card again, never its words as the person's own message; breaks: the crew's words show in the crewmate's conversation as the person's
+- CD88 — Start fresh pressed while its crewmate is busy clears its conversation once it is free, as the person who pressed it; breaks: the line in its conversation names nobody, or the crew, as the one who cleared it
+- CD89 — Work waiting for the lead's review raises no need of its own while a review the lead planned of it is under way, its question to the person included; once that review is over, an unattended wait shows again; breaks: one question to the person shows as two crewmates needing them
+- CD90 — A landed task counts as shipped, or as not shipped yet, only by what the Mate read of its own landing commit on the origin's branches; one never read, read for an earlier landing, or closed with nothing to land counts as neither; breaks: after a restart, or once the Mate moved the work onto a branch of its own, the Crew tab says it hasn't shipped work it shipped
+- CD91 — What shipped is read of at most a dev service's 20 newest landings not read as shipped, none landed more than 30 days ago, and the Crew tab counts those of them not read yet as unread, claiming nothing of them; breaks: every boot and every feed opened re-reads all of a long-lived crew's landings, until one slow read keeps every one unread
+- CD92 — A person's message to a reader closes once the reader reports and is free: its answer is in its chat and nothing of it waits to be landed; breaks: every question to a reviewer waits in Needs you as work to review, with nothing to land
+- CD94 — A run a crew run card's press starts names that card, in the engine and in the crew's snapshot; any other start names none; breaks: the card in the Mate's chat never learns its press started the crew, and offers Start again while the crew works
+- CD95 — A run a crew run card started tells the card's conversation once, when it is stopped or finished, which of its tasks landed and which did not, as the person who started it; a pause tells it nothing; breaks: the Mate never hears its crew is done, or hears it in the name of whoever pressed Stop
+- CD96 — A crew piece names one Draft at the branch head containing every landing and says whose copy still holds work. Read-only work makes no Draft, and sent-back work or an unverified landing keeps the piece unfinished
+- CD97 — A lead's accept asks for one landing per task, and boot takes the stored receipt or adopts the assignment's trailer without asking to land again
+- CD98 — Finishing tells the starting Mate once, at the verified head, even if the finish is pressed twice. An unverified finish tells it nothing
+- CD99 — A crew on two dev services finishes when each head proves its own landings. A landing on the wrong host leaves the run open
+- CD100 — Starting a new crew from its card starts the lead on the saved goal under the chosen limits while the builders' copies are made. The run names the card and its conversation, and approved work waits for its copy. Breaks: the setup applies but sits idle until a second chat request

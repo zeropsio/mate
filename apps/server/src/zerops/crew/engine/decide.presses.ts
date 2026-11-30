@@ -71,25 +71,45 @@ export const pressed = (
   const as = b.envelope.principal;
   if (press._tag !== "apply") requireApplied(b);
   switch (press._tag) {
-    case "apply":
+    case "apply": {
       if (home === undefined)
         throw new Rejected("invalid-definition", "the crew home is unreadable");
+      const start = press.start;
+      if (start === undefined) {
+        applyHome(b, home, "nextTurn", hosts);
+        return;
+      }
+      if (b.state.applied !== null) throw wrongState("the crew has already been set up");
+      const lead = home.members.find((member) => member.kind === "lead");
+      if (lead === undefined || home.ask !== start.ask) {
+        throw new Rejected(
+          "invalid-definition",
+          "starting from a crew card needs its goal and a lead",
+        );
+      }
       applyHome(b, home, "nextTurn", hosts);
+      startRun(b, start.options, { ask: start.ask, from: start.from, whileSettingUp: true });
+      message(b, lead.handle, `Plan and run the crew's new goal: ${home.brief.title}`, as, []);
       return;
+    }
     case "briefSave":
     case "jobSave":
       if (home === undefined)
         throw new Rejected("invalid-definition", "the crew home is unreadable");
       return saveHome(b, home, press.apply);
     case "start":
-      return startRun(b, {
-        budgetUsd: press.budgetUsd,
-        timeLimitHours: press.timeLimitHours,
-        stopAtUsagePercent: press.stopAtUsagePercent,
-        landing: press.landing,
-        devGrant: press.devGrant,
-        leadMayStart: press.leadMayStart,
-      });
+      return startRun(
+        b,
+        {
+          budgetUsd: press.budgetUsd,
+          timeLimitHours: press.timeLimitHours,
+          stopAtUsagePercent: press.stopAtUsagePercent,
+          landing: press.landing,
+          devGrant: press.devGrant,
+          leadMayStart: press.leadMayStart,
+        },
+        { ask: press.ask, from: press.from },
+      );
     case "pause": {
       const run = requireRun(b, press.runId);
       if (runTransition(runFrom(run), { type: "pause", reason: "person" }).kind !== "moved") {
@@ -239,7 +259,7 @@ export const pressed = (
         b.emit({
           _tag: "CrewmateUpdated",
           handle: member.handle,
-          set: { rotateWhenFree: "start-fresh" },
+          set: { rotateWhenFree: { reason: "start-fresh", as } },
         });
       }
       return;
@@ -461,19 +481,15 @@ const continueOperation = (b: Builder, row: AttentionRecord, as: Principal): voi
   }
   const member = row.handle === null ? undefined : b.state.members[row.handle];
   if (facts?.turn === undefined || member === undefined) return;
+  // Sent again as it went: its card, or a person's own words.
+  const sent = { text: facts.turn.text, card: facts.turn.card };
   if (task !== undefined && isOpenTask(task.state)) {
-    continueTask(
-      b,
-      task,
-      facts.turn.principal ?? as,
-      { text: facts.turn.text, card: null },
-      "continue",
-    );
+    continueTask(b, task, facts.turn.principal ?? as, sent, "continue");
   } else if (task === undefined) {
     sendTurn(
       b,
       member,
-      { text: facts.turn.text, card: null },
+      sent,
       facts.turn.principal,
       member.kind === "lead" ? "lead-message" : "message",
       null,

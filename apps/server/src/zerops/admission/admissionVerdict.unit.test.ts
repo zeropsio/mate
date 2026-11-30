@@ -1,4 +1,9 @@
-import { SessionSubject, ZEROPS_SUBJECT_PREFIX, ZeropsUserId } from "@t3tools/contracts";
+import {
+  type MateMessage,
+  SessionSubject,
+  ZEROPS_SUBJECT_PREFIX,
+  ZeropsUserId,
+} from "@t3tools/contracts";
 import { expect, it } from "vite-plus/test";
 import { admissionVerdict, asksStanding, type AdmissionFacts } from "./admissionVerdict.ts";
 import { keepHeard, standingNow } from "./heldStanding.ts";
@@ -185,7 +190,7 @@ it("TA8: A turn refused for more than one reason is refused for the first of: it
   ).toMatchObject({ _tag: "Refuse", kind: "organization-key" });
 });
 
-// witness: apps/server/src/zerops/admission/admissionVerdict.ts | if (principal.kind === "mate" && !signedByPrincipal(target)) { → if (principal.kind === "mate" && target.kind !== "unlisted-agent" && !signedByPrincipal(target)) {
+// witness: apps/server/src/zerops/admission/admissionVerdict.ts | principal.kind === "mate" && !signedByPrincipal(target) → principal.kind === "mate" && target.kind !== "unlisted-agent" && !signedByPrincipal(target)
 it("TA9: Another Mate's message runs only on a login its owner signed in here: on a project token or an agent nobody lists it is refused for now, and on a login another member signed it is refused for good", () => {
   const turn = {
     ...janTurn,
@@ -205,6 +210,66 @@ it("TA9: Another Mate's message runs only on a login its owner signed in here: o
   expect(refused).toMatchObject({ _tag: "Refuse", kind: "someone-else" });
   expect(refused).not.toHaveProperty("forNow");
   expect(admissionVerdict({ ...turn, target: signedAgent })._tag).toBe("Admit");
+});
+
+const change = {
+  appId: "example-app",
+  repo: "app",
+  number: 11,
+  branch: "beta-route",
+  head: "a".repeat(40),
+};
+const conflict = {
+  id: "conflict-11-v1",
+  chainId: "conflict-11-v1",
+  hop: 1,
+  kind: "notice",
+  sentAt: "2026-11-29T03:33:43.680Z",
+  words:
+    "Merge main into the branch for change #11 of app, resolve the conflicts, and push the branch.",
+  about: { ...change, conflict: { version: 1, paths: ["index.ts"] } },
+} satisfies MateMessage;
+const conflictTurn = {
+  ...janTurn,
+  principal: { kind: "mate", messageId: conflict.id, ownerUserId: JAN },
+  mateMessage: conflict,
+} satisfies AdmissionFacts;
+const checkNotice = {
+  ...conflict,
+  about: { ...change, failed: ["preview-build"] },
+} satisfies MateMessage;
+
+// witness: apps/server/src/zerops/admission/admissionVerdict.ts | target.kind === "opencode" || (target.kind === "agent" && target.token) → target.kind === "agent" && target.token
+it("TA14: The author's conflict notice can start on the conversation's configured OpenCode instance; breaks: the Mate takes the Ask and waits for a sign-in OpenCode does not use", () => {
+  const turn = { ...conflictTurn, target: { kind: "opencode" } } satisfies AdmissionFacts;
+  expect(admissionVerdict(turn)).toEqual({ _tag: "Admit" });
+
+  for (const refused of [
+    { ...turn, mateMessage: undefined },
+    { ...turn, mateMessage: checkNotice },
+    { ...turn, target: { kind: "none" } },
+    { ...turn, organizationKeyOnly: true },
+  ] satisfies AdmissionFacts[]) {
+    expect(admissionVerdict(refused)).toMatchObject({ _tag: "Refuse", kind: "owner-sign-in" });
+  }
+});
+
+// witness: apps/server/src/zerops/admission/admissionVerdict.ts | target.kind === "opencode" || (target.kind === "agent" && target.token) → target.kind === "opencode"
+it("TA17: An HQ conflict notice can run on its conversation's project-authorized agent. Peer messages still need their owner's sign-in, and an unknown agent cannot run the notice; breaks: the Mate takes the Ask and waits for a personal sign-in even though its project authorizes the agent", () => {
+  const turn = { ...conflictTurn, target: tokenAgent };
+  expect(admissionVerdict(turn)).toEqual({ _tag: "Admit" });
+
+  for (const refused of [
+    { ...turn, mateMessage: undefined },
+    { ...turn, mateMessage: checkNotice },
+    { ...turn, target: { kind: "unlisted-agent" } },
+  ] satisfies AdmissionFacts[]) {
+    expect(admissionVerdict(refused)).toMatchObject({ _tag: "Refuse", kind: "owner-sign-in" });
+  }
+  expect(admissionVerdict({ ...turn, organizationKeyOnly: true })).toMatchObject({
+    _tag: "Refuse",
+    kind: "organization-key",
+  });
 });
 
 // witness: apps/server/src/zerops/admission/admissionVerdict.ts | return { _tag: "Admit" }; → return target.kind === "unlisted-agent" ? { _tag: "Undetermined", message: SIGNERS_UNHEARD } : { _tag: "Admit" };

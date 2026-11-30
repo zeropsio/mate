@@ -1,4 +1,3 @@
-import { useNowMs } from "~/zerops/useNowMs";
 /**
  * The Code page, connected: where the Mate's work is — two sources joined where the person
  * already is — above what changed in its code (`CodeChanges`).
@@ -16,7 +15,7 @@ import { useNowMs } from "~/zerops/useNowMs";
  * Mate's application at HQ (`/git/<appId>/<hostname>.git`), and its checkout
  * is `/var/www/{hostname}` — the path zcp mounts every sibling service at. A part
  * migrated to a dev pool lists no checkout: its stage is the pool's pair's, as the
- * thread's last envelope says (`useThreadPoolPairs`); a tab that lists nothing then says the
+ * Mate's copies say (`useThreadPoolPairs`); a tab that lists nothing then says the
  * code lives in the pool, which the chat reaches by taking a workspace (`gitEmptyLine`). A thread
  * whose agent leased a pool container reads that lease's repository and every
  * other of its repository and branch zcp holds, alone (`threadLeases`,
@@ -41,7 +40,7 @@ import {
   NO_REPOSITORY_LINE,
   threadCheckoutHostnames,
   type CheckoutLease,
-  type ChangeStandingRead,
+  flowStandingLine,
   type FlowPullRequest,
   type GitBlock,
   type GitChangedFile,
@@ -53,13 +52,12 @@ import { useCallback, useMemo, useState, type ReactNode } from "react";
 
 import { useComposerDraftStore, type DraftId } from "../../composerDraftStore";
 import { useThreadShell } from "../../state/entities";
-import { useUiStateStore } from "../../uiStateStore";
 import { useThreadLeases } from "../../zerops/useThreadLeases";
 import { useThreadPoolPairs } from "../../zerops/useThreadPoolPairs";
 
 import { mergedMain } from "../../zerops/useZeropsChangeDetail";
 import { useProjectTopology } from "../../zerops/useProjectTopology";
-import { useZeropsLifecycle } from "../../zerops/useZeropsFeeds";
+import { useZeropsMateCopies } from "../../zerops/useZeropsFeeds";
 import { useGitRemoteReads } from "../../zerops/useZeropsGitRemoteProbe";
 import { useZeropsGroupRecipe } from "../../zerops/useZeropsGroupRecipe";
 import { useVcsPullAction } from "../../state/sourceControlActions";
@@ -216,8 +214,6 @@ export interface ZeropsGitTabProps {
    * production"); `undefined` where they cannot say.
    */
   readonly landedWords?: ((change: FlowPullRequest) => string | undefined) | undefined;
-  /** Where an open change stands for the person looking (`useChangeStandingOf`, by the application). */
-  readonly standingOf?: ((change: FlowPullRequest) => ChangeStandingRead) | undefined;
   /** Each repository's state on GitHub, by its name at HQ, where HQ lists it. */
   readonly github?: ((repository: string) => RepoState | undefined) | undefined;
   /** Opens the dialog that connects a repository to GitHub, where this person may. */
@@ -231,15 +227,10 @@ export interface ZeropsGitTabProps {
 
 export function ZeropsGitTab(props: ZeropsGitTabProps) {
   const environmentId = props.threadRef?.environmentId ?? null;
-  const threadId = props.threadRef?.threadId ?? null;
   const topology = useProjectTopology(environmentId);
-  const leases = useThreadLeases(
-    environmentId,
-    threadId,
-    useThreadShell(props.threadRef)?.lease ?? null,
-  );
-  const poolPairs = useThreadPoolPairs(leases.length === 0 ? environmentId : null, threadId);
-  const lifecycle = useZeropsLifecycle(leases.length === 0 ? environmentId : null, threadId);
+  const leases = useThreadLeases(environmentId, useThreadShell(props.threadRef)?.lease ?? null);
+  const poolPairs = useThreadPoolPairs(leases.length === 0 ? environmentId : null);
+  const lifecycle = useZeropsMateCopies(leases.length === 0 ? environmentId : null);
   // The Mate tier on `main` says which dev services share a pair's code (one repository per pair).
   const recipe = useZeropsGroupRecipe({ appId: props.appId, tier: "mate", enabled: true });
   const tierYaml = recipe.tier?.yaml;
@@ -296,7 +287,6 @@ function KnownGitTab({
   /** What the tab says while it lists no repository (`gitEmptyLine`). */
   readonly emptyLine: string;
 }) {
-  const nowMs = useNowMs();
   const environmentId = props.threadRef?.environmentId;
   const [checkouts, setCheckouts] = useState<ReadonlyMap<string, GitCheckoutState>>(new Map());
   const [generation, setGeneration] = useState(0);
@@ -323,7 +313,7 @@ function KnownGitTab({
     generation,
   });
 
-  const { github, landedWords, standingOf } = props;
+  const { github, landedWords } = props;
   const rows = useMemo(
     () =>
       repositories.map((repository) => {
@@ -331,8 +321,9 @@ function KnownGitTab({
           props.changes === undefined
             ? undefined
             : mateChangeIn(props.changes, props.mateProjectId, repository, leases);
+        const standing = change === undefined ? undefined : flowStandingLine(change);
         const block = gitBlock({
-          now: nowMs,
+          standing,
           checkout: checkouts.get(repository) ?? {
             repository,
             read: false,
@@ -366,9 +357,8 @@ function KnownGitTab({
               : {
                   pull: change,
                   landedWords: change.merged ? landedWords?.(change) : undefined,
-                  standing: change.merged ? undefined : standingOf?.(change),
+                  standing,
                 },
-            nowMs,
           ),
           github: github?.(block.hqRepository),
           checking: remotes.get(repository)?.checking,
@@ -376,12 +366,10 @@ function KnownGitTab({
       }),
     [
       checkouts,
-      nowMs,
       leases,
       props.changes,
       github,
       landedWords,
-      standingOf,
       props.declarations,
       props.mateName,
       props.mateProjectId,
@@ -525,11 +513,6 @@ function KnownGitTab({
             line={lineView}
             onOpenChange={props.onOpenChange}
             onOpenPull={props.onOpenPull}
-            // The project's page remembers the line in full per project: it arrives open.
-            onShowFullPicture={() => {
-              if (props.project !== undefined)
-                useUiStateStore.getState().setProjectLineFull(props.project.groupId, true);
-            }}
             project={props.project}
             renderBlockAction={renderBlockVerbs}
           />

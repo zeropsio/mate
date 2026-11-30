@@ -6,15 +6,15 @@
  * release, pushes only that tag, then waits for CI and bundle verification before
  * `releases/latest/download/stable.json` serves the new version with the checksum the release's
  * `SHA256SUMS` lists. A source that changed no input of the server artifact since the last release
- * prints `nothing to release` and cuts nothing. A source counts as released once a `v*` tag on
- * origin is it or has it as parent, published or not; between clones the tag push decides. A run
- * that may cut a release holds the clone's release lock until it ends; a second such run is refused.
+ * prints `nothing to release` and cuts nothing. A `v*` tag on origin at the source or its version
+ * bump prevents a second tag. A release run waits for that tag's publication, even when another
+ * clone pushed it. A run that may cut a release holds the clone's release lock until it ends.
  *
  *   node scripts/release-mate.ts --from-sha S  release a green source commit
  *   node scripts/release-mate.ts --minor    the client's compatibility floor rises
  *   node scripts/release-mate.ts --dry-run  print the plan, change nothing
  *   node scripts/release-mate.ts --from-sha S --would-release  last stdout line `release` or
- *     `no-release`: the decision alone, no CI wait, tag, push or worktree
+ *     `no-release`: whether the driver needs to run, including for an existing tag
  */
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
@@ -140,17 +140,14 @@ const sourceOf = (repo: string, ref: string) => {
   return source;
 };
 
-/**
- * The highest `vX.Y.Z` tag on origin that released `source`: its commit is `source` or has it as
- * first parent, published or not. The remote's tag is the one record of "released", so another
- * clone's release counts the moment its tag push lands. Parents are compared directly: origin's
- * older tags need not be version-only commits. `newest` says it is origin's highest release tag,
- * the one `stable.json` serves once its publication completes.
- */
-const releaseTagOf = (
-  repo: string,
-  source: string,
-): { readonly tag: string; readonly commit: string; readonly newest: boolean } | undefined => {
+interface ReleaseTag {
+  readonly tag: string;
+  readonly commit: string;
+  readonly newest: boolean;
+}
+
+/** The highest tag on origin whose commit or first parent is `source`. */
+const releaseTagOf = (repo: string, source: string): ReleaseTag | undefined => {
   const commits = new Map<string, string>();
   for (const line of git(repo, "ls-remote", "--tags", "origin", "refs/tags/v*").split("\n")) {
     const [sha, ref] = line.split("\t");
@@ -180,6 +177,24 @@ const releaseTagOf = (
         newest: tag === [...commits.keys()].toSorted(byVersion).at(-1),
       };
 };
+
+export async function pushOrWaitForRelease(
+  findTag: () => ReleaseTag | undefined,
+  pushTag: () => ReleaseTag,
+  waitForPublication: (release: ReleaseTag) => Promise<void>,
+): Promise<ReleaseTag> {
+  let release = findTag();
+  if (release === undefined) {
+    try {
+      release = pushTag();
+    } catch (error) {
+      release = findTag();
+      if (release === undefined) throw error;
+    }
+  }
+  await waitForPublication(release);
+  return release;
+}
 
 // A versioned package compares without its version, which alone never makes a release.
 const withoutVersion = (repo: string, ref: string, path: string) =>
@@ -239,15 +254,19 @@ interface ReleaseWorkflowRun extends WorkflowRun {
   readonly html_url: string;
 }
 
-async function waitForManifest(repo: string, version: string, releaseSHA: string): Promise<void> {
+async function waitForManifest(
+  repo: string,
+  { tag, commit: releaseSHA, newest }: ReleaseTag,
+): Promise<void> {
+  const version = tag.slice(1);
   const deadline = Date.now() + 45 * 60_000;
   let retried: ReleaseWorkflowRun | undefined;
   while (Date.now() < deadline) {
     const runs = github<{ workflow_runs: ReleaseWorkflowRun[] }>(
       repo,
-      `repos/${REPOSITORY}/actions/workflows/release.yml/runs?head_sha=${releaseSHA}&per_page=10`,
+      `repos/${REPOSITORY}/actions/workflows/release.yml/runs?event=push&head_sha=${releaseSHA}&per_page=10`,
     ).workflow_runs;
-    const run = runs.find((run) => run.head_sha === releaseSHA);
+    const run = runs.find((run) => run.head_sha === releaseSHA && run.head_branch === tag);
     // GitHub can return the completed old attempt after accepting the rerun.
     if (retried && run?.id === retried.id && run.run_attempt <= retried.run_attempt) {
       await new Promise((resolve) => setTimeout(resolve, 15_000));
@@ -255,7 +274,8 @@ async function waitForManifest(repo: string, version: string, releaseSHA: string
     }
     if (run?.status === "completed" && run.conclusion !== "success") {
       const failure = `release CI failed for ${releaseSHA}: ${run.conclusion}; ${run.html_url ?? `https://github.com/${REPOSITORY}/actions`}, attempt ${run.run_attempt ?? "unknown"}`;
-      if (retried || !Number.isInteger(run.id) || !Number.isInteger(run.run_attempt))
+      // Rerunning a superseded tag could make it latest again.
+      if (!newest || retried || !Number.isInteger(run.id) || !Number.isInteger(run.run_attempt))
         throw new Error(`${failure}; nothing published`);
       console.log(`${failure}; retrying the same release workflow once`);
       try {
@@ -271,11 +291,20 @@ async function waitForManifest(repo: string, version: string, releaseSHA: string
       continue;
     }
 
-    // Until the latest release carries stable.json the download fails and the poll goes on.
+    // The newest tag must serve the latest manifest. A superseded tag has its own manifest.
     let manifest: Manifest | undefined;
     if (run?.status === "completed" && run.conclusion === "success") {
       try {
-        manifest = JSON.parse(releaseAsset(repo, undefined, "stable.json")) as Manifest;
+        const published = github<PublishedRelease>(
+          repo,
+          `repos/${REPOSITORY}/releases/tags/${tag}`,
+          "{tag_name, draft, prerelease}",
+        );
+        if (published.tag_name === tag && !published.draft && !published.prerelease) {
+          manifest = JSON.parse(
+            releaseAsset(repo, newest ? undefined : tag, "stable.json"),
+          ) as Manifest;
+        }
       } catch {
         manifest = undefined;
       }
@@ -285,7 +314,7 @@ async function waitForManifest(repo: string, version: string, releaseSHA: string
       run.conclusion === "success" &&
       manifest?.version === version
     ) {
-      const sums = releaseAsset(repo, `v${version}`, "SHA256SUMS");
+      const sums = releaseAsset(repo, tag, "SHA256SUMS");
       const listed = sums
         .split("\n")
         .find((line) => manifest.asset !== undefined && line.trim().endsWith(manifest.asset))
@@ -354,23 +383,15 @@ async function main(args: ReadonlySet<string>): Promise<void> {
   // One release at a time per clone: the lock is held until the run ends, the manifest wait included.
   const lock = query || args.has("--dry-run") ? undefined : takeReleaseLock(repo);
   try {
-    const releasedBy = releaseTagOf(repo, source);
-    if (releasedBy !== undefined) {
-      if (query) {
-        console.log(`already released: ${releasedBy.tag} includes source ${source}`);
-        console.log("no-release");
+    const tagged = releaseTagOf(repo, source);
+    if (tagged !== undefined) {
+      if (query || args.has("--dry-run")) {
+        console.log(`already tagged: ${tagged.tag} includes source ${source}`);
+        if (query) console.log("release");
         return;
       }
-      // Its tag is never cut again, but a run completes the newest tag's publication: it reruns a
-      // failed release CI once and fails until stable.json serves that tag with matching checksums.
-      // An older tag was superseded, so stable.json serves a newer release.
-      if (!args.has("--dry-run") && releasedBy.newest)
-        await waitForManifest(
-          repo,
-          formatVersion(parseVersion(releasedBy.tag)!),
-          releasedBy.commit,
-        );
-      console.log(`already released: ${releasedBy.tag} includes source ${source}`);
+      await waitForManifest(repo, tagged);
+      console.log(`released: ${tagged.tag} includes source ${source}`);
       return;
     }
     if (!query) {
@@ -479,29 +500,26 @@ async function main(args: ReadonlySet<string>): Promise<void> {
         "dir",
       );
       git(tree, "commit", "--quiet", "-m", message);
-      // The tag push decides between two releasers of one source, from any clone: a release
-      // tag another clone pushed meanwhile, or a push git refuses because origin already holds
-      // this name, stops this run before anything is published.
-      const raced = releaseTagOf(repo, source);
-      if (raced !== undefined) {
-        console.log(`already released by ${raced.tag}: source ${source}; nothing published`);
-        return;
-      }
-      git(tree, "tag", "-a", `v${next}`, "-m", `mate ${next}`);
-      try {
-        // Exactly this tag: the fork holds upstream's tags, which origin must never receive.
-        git(tree, "push", "--quiet", "origin", `refs/tags/v${next}`);
-      } catch (error) {
-        // The unpushed tag would clash with origin's on the next `fetch --tags`.
-        git(repo, "tag", "-d", `v${next}`);
-        const winner = releaseTagOf(repo, source);
-        if (winner === undefined) throw error;
-        console.log(`already released by ${winner.tag}: source ${source}; nothing published`);
-        return;
-      }
-      console.log(`pushed only v${next}; waiting for release CI and stable.json…`);
-      await waitForManifest(repo, next, git(tree, "rev-parse", "HEAD"));
-      console.log(`released: stable.json serves ${next}, its sha256 matches SHA256SUMS`);
+      const release = await pushOrWaitForRelease(
+        () => releaseTagOf(repo, source),
+        () => {
+          const tag = `v${next}`;
+          const commit = git(tree, "rev-parse", "HEAD");
+          git(tree, "tag", "-a", tag, "-m", `mate ${next}`);
+          try {
+            // Exactly this tag: the fork holds upstream's tags, which origin must never receive.
+            git(tree, "push", "--quiet", "origin", `refs/tags/${tag}`);
+          } catch (error) {
+            // The unpushed tag would clash with origin's on the next `fetch --tags`.
+            git(repo, "tag", "-d", tag);
+            throw error;
+          }
+          console.log(`pushed only ${tag}`);
+          return { tag, commit, newest: true };
+        },
+        (tag) => waitForManifest(repo, tag),
+      );
+      console.log(`released: ${release.tag} serves stable.json with its SHA256SUMS checksum`);
     } finally {
       const modules = NodePath.join(tree, "node_modules");
       if (NodeFS.existsSync(modules)) NodeFS.unlinkSync(modules);

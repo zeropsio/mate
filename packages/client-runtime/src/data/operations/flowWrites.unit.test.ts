@@ -1,46 +1,36 @@
 import { expect, it } from "@effect/vitest";
 import { it as plainIt } from "vite-plus/test";
-import type { HqChange } from "@t3tools/shared/hqChanges";
 import type { Release, HqGitReleasePreflight } from "@t3tools/shared/hqRelease";
 import { HqEnvironmentId } from "@t3tools/contracts";
+import { HqChange, type HqChangePress } from "@t3tools/shared/hqChanges";
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 import { AtomRegistry } from "effect/reactivity";
 import { mountRoster } from "../../zerops/testing/accountRoster.ts";
 import { GIT_PREFLIGHT_PENDING } from "../../zerops/release.ts";
+import { makeHqApi } from "../../zerops/hq/client.ts";
+import { changeReviewActions } from "../../zerops/changeAct.ts";
+import { changeReviewLook } from "../../zerops/draftLook.ts";
 import { seedHqNavigation } from "../__fixtures__/hqNavigation.ts";
+import {
+  CHANGE_LINK,
+  CHANGE_PRESSES,
+  CHANGE_REFUSALS,
+  DRAFT_CHANGE,
+  HQ_STANDING_UNAVAILABLE,
+  PROTOCOL_2_CORE,
+} from "../__fixtures__/hqProtocol2.ts";
 import { ORG } from "../__fixtures__/account.ts";
 import { hqAppDetailScope, type HqAppDetailValue } from "../families/hqAppDetail.ts";
+import { hqProtocolScope } from "../families/hqProtocol.ts";
 import { projectFlow } from "../projections/projectFlow.ts";
 import { operationProgress } from "../projections/operation.ts";
 import { makeAccountStore, readsOfState, type AccountStore } from "../store.ts";
 import { makeOperations } from "./coordinator.ts";
 import { makeHqExecutor, type HqWrites } from "./executors/hq.ts";
-import { releaseRequestOf } from "./flowWrites.ts";
+import { releaseRequestOf, type ChangePressIntent } from "./flowWrites.ts";
 const SHA = "a".repeat(40);
 const HEAD = "b".repeat(40);
-const LINK = { appId: "shop", repo: "web", number: 7 };
-const change = (state: HqChange["state"]): HqChange => ({
-  appId: "shop",
-  repo: "web",
-  number: 7,
-  mateProjectId: "ada",
-  branch: "change",
-  receipt: null,
-  title: "Add a page",
-  body: "",
-  state,
-  head: HEAD,
-  mergedSha: null,
-  landedHead: null,
-  openedAt: "2026-10-06T00:00:00Z",
-  mergedAt: null,
-  closedAt: null,
-  updatedAt: "2026-10-06T00:00:00Z",
-  mergeability: "clean",
-  behind: false,
-  ready: true,
-  comments: 0,
-});
 let revision = 0;
 /** HQ's app-detail stream saying records of the Git production's application. */
 function detail(store: AccountStore, records: Readonly<Record<string, HqAppDetailValue>>) {
@@ -72,23 +62,6 @@ function submitThroughHq(store: AccountStore, writes: Partial<HqWrites>) {
 }
 const progress = (store: AccountStore) =>
   operationProgress.derive(readsOfState(store.state()), "r1");
-
-// witness: packages/client-runtime/src/data/operations/flowWrites.ts | return state === "closed" → return state === "merged"
-it.effect("OP35: A colleague's merge ends a pending Close without claiming it was closed", () =>
-  Effect.gen(function* () {
-    const store = makeAccountStore(AtomRegistry.make());
-    detail(store, { changes: { kind: "changes", value: [change("open")] } });
-    const operations = submitThroughHq(store, { closeChange: async () => change("closed") });
-    yield* operations.submit({ kind: "close-change", orgId: ORG, link: LINK, expectedHead: HEAD });
-    detail(store, { changes: { kind: "changes", value: [change("merged")] } });
-    expect(progress(store)).toEqual({
-      stage: "done",
-      operationId: "web#7",
-      outcome: "failed",
-      reason: "The change was merged instead of closed.",
-    });
-  }),
-);
 
 // witness: packages/client-runtime/src/data/operations/flowWrites.ts | return listed.state === "approved" → return listed.state === "refused"
 it.effect("OP36: A release HQ records as refused ends failed, in HQ's words", () =>
@@ -123,6 +96,64 @@ it.effect("OP36: A release HQ records as refused ends failed, in HQ's words", ()
       reason: "Production is busy.",
     });
   }),
+);
+
+// witness: packages/client-runtime/src/data/operations/executors/hq.ts | { planHash: intent.planHash } → { planHash: intent.groupHead }
+it.effect(
+  "OP74: The approved creation of production services travels with the reviewed plan hash in the release to HQ",
+  () =>
+    Effect.gen(function* () {
+      const planHash = "c".repeat(64);
+      const entries = [{ service: "api", sha: SHA }];
+      const made: Release = {
+        tag: "v1.0.1",
+        sha: SHA,
+        entries,
+        by: "ada",
+        at: "2026-10-06T00:00:00Z",
+        state: "approved",
+        reason: null,
+        rollbackOf: null,
+      };
+      const writes: unknown[] = [];
+      const store = makeAccountStore(AtomRegistry.make());
+      const operations = submitThroughHq(store, {
+        release: async (appId, request) => {
+          writes.push([appId, request]);
+          return { made, deploys: undefined };
+        },
+      });
+      const request = releaseRequestOf(
+        {
+          git: undefined,
+          gate: { allowed: true },
+          groupHead: HEAD,
+          suggestion: made.tag,
+          entries: [{ service: "api", commit: SHA }],
+        },
+        made.tag,
+        {
+          hash: planHash,
+          vault: { state: "known", gaps: [] },
+          operations: [{ kind: "create", service: "api", settings: {}, cost: "" }],
+        },
+        "available",
+      );
+      if ("refused" in request) throw new Error(request.refused);
+      yield* operations.submit({ ...request, orgId: ORG, appId: "shop" });
+      expect(writes).toEqual([
+        [
+          "shop",
+          {
+            tag: made.tag,
+            groupHead: HEAD,
+            entries,
+            planHash,
+            productionShape: "available",
+          },
+        ],
+      ]);
+    }),
 );
 const AT = "2026-10-13T10:00:00Z";
 const API = "a".repeat(40);
@@ -241,3 +272,517 @@ function gitProduction(preflight: ReadonlyArray<HqGitReleasePreflight>) {
     }
   });
 }
+
+type Press = keyof typeof CHANGE_PRESSES;
+const reviewed = { orgId: ORG, link: CHANGE_LINK };
+
+function offeredWrite(press: HqChangePress): ChangePressIntent {
+  const { revision, ...acceptedChange } = DRAFT_CHANGE;
+  const accepted = {
+    number: 2,
+    title: DRAFT_CHANGE.title,
+    body: DRAFT_CHANGE.body,
+    text: revision.text,
+    head: DRAFT_CHANGE.head,
+    acceptedAt: DRAFT_CHANGE.updatedAt,
+    main: SHA,
+    builtTree: SHA,
+    buildId: "build-2",
+    latestBuildId: "build-2",
+    snapshot: { services: [], vaultDigest: "vault" },
+    headRef: "refs/keep/2",
+    builtRef: "refs/keep/built/2",
+  };
+  const answer =
+    press === "not-now"
+      ? {
+          ...acceptedChange,
+          acceptedVersion: accepted,
+          standing: { draft: null, change: { kind: "merge-waits", reason: "checks" } },
+        }
+      : press === "try-again"
+        ? { ...DRAFT_CHANGE, standing: { draft: { kind: "rule-stopped" }, change: null } }
+        : DRAFT_CHANGE;
+  const change = Schema.decodeUnknownSync(HqChange)({ ...answer, may: [press] });
+  const [action] = changeReviewActions(change, changeReviewLook(change, undefined), undefined);
+  if (action === undefined || action.press === "review")
+    throw new Error(`The sheet does not offer ${press}`);
+  return { orgId: ORG, ...action.write };
+}
+
+const pressIntents: Record<Press, ChangePressIntent> = {
+  get accept() {
+    return offeredWrite("accept");
+  },
+  get acceptAndMerge() {
+    return offeredWrite("accept-merge");
+  },
+  get notNow() {
+    return offeredWrite("not-now");
+  },
+  get tryAgain() {
+    return offeredWrite("try-again");
+  },
+  stop: { kind: "stop-preview-build", ...reviewed, ...CHANGE_PRESSES.stop.pin },
+  stopRebuild: { kind: "stop-preview-build", ...reviewed, ...CHANGE_PRESSES.stopRebuild.pin },
+  rebuild: { kind: "rebuild-version", ...reviewed, ...CHANGE_PRESSES.rebuild.pin },
+  merge: { kind: "merge-reviewed-change", ...reviewed, ...CHANGE_PRESSES.merge.pin },
+  mergeRecipe: {
+    kind: "merge-reviewed-change",
+    orgId: ORG,
+    link: CHANGE_PRESSES.mergeRecipe.link,
+    ...CHANGE_PRESSES.mergeRecipe.pin,
+  },
+  ask: { kind: "ask-version-merge", ...reviewed, ...CHANGE_PRESSES.ask.pin },
+  takeBack: { kind: "take-back-version-merge-ask", ...reviewed, ...CHANGE_PRESSES.takeBack.pin },
+};
+
+function changeOperations(
+  store: AccountStore,
+  respond: (request: { method?: string; path: string; body: unknown }) => Response,
+  protocol = 2,
+) {
+  store.dispatch({
+    kind: "delivery",
+    via: "hq-stream",
+    scopes: [{ scope: hqProtocolScope(ORG), generation: 0 }],
+    reset: true,
+    rows: [
+      {
+        family: "hqProtocol",
+        id: ORG,
+        value: { ...PROTOCOL_2_CORE, protocol },
+        revision: { kind: "hq", incarnation: "hq", revision: 1 },
+      },
+    ],
+    removals: [],
+  });
+  const expiresAt = "2026-11-29T10:00:00Z";
+  const api = makeHqApi({
+    orgId: ORG,
+    address: "https://hq.example",
+    now: () => Date.parse("2026-11-28T10:00:00Z"),
+    accessToken: async () => ({ token: "person-token", expiresAt }),
+    openSocket: () => {
+      throw new Error("The operation does not need a socket");
+    },
+    fetch: async (url, init) => {
+      const path = new URL(url).pathname;
+      if (path === "/api/door") return Response.json({ session: "session", expiresAt });
+      const body: unknown = typeof init?.body === "string" ? JSON.parse(init.body) : null;
+      return respond({
+        path,
+        body,
+        ...(init?.method === undefined ? {} : { method: init.method }),
+      });
+    },
+  });
+  let requests = 0;
+  return makeOperations({
+    store,
+    makeId: () => "press-" + String(++requests),
+    executors: { hq: makeHqExecutor({ apiOf: () => api, store }) },
+  });
+}
+
+const exercisePress = (press: Press) =>
+  Effect.gen(function* () {
+    const example = CHANGE_PRESSES[press];
+    const intent = pressIntents[press];
+    const store = makeAccountStore(AtomRegistry.make());
+    const seen: Array<{ method?: string; path: string; body: unknown }> = [];
+    const operations = changeOperations(store, (request) => {
+      seen.push(request);
+      if (seen.length === 1) throw new Error("The HTTP response was lost");
+      return example.status === 204
+        ? new Response(null, { status: 204 })
+        : Response.json(example.body, { status: example.status });
+    });
+    const requestId = yield* operations.submit(intent);
+    expect(store.state().operations.get(requestId)?.receipt).toBeNull();
+    yield* operations.retry(requestId);
+    expect(store.state().operations.get(requestId)?.receipt?.acceptance).toEqual({
+      kind: "accepted",
+      ...(example.status === 204
+        ? {}
+        : { result: "result" in example ? example.result : example.body }),
+    });
+    yield* operations.submit(intent);
+    const { appId, repo, number } = intent.link;
+    const path =
+      "/api/apps/" + appId + "/changes/" + repo + "/" + String(number) + "/" + example.path;
+    expect(seen).toEqual(
+      ["press-1", "press-1", "press-2"].map((id) => ({
+        path,
+        method: example.method,
+        body: { requestId: id, ...example.pin },
+      })),
+    );
+  });
+
+const refusedPress = (code: keyof typeof CHANGE_REFUSALS) => () =>
+  Effect.gen(function* () {
+    const store = makeAccountStore(AtomRegistry.make());
+    const refusal = CHANGE_REFUSALS[code];
+    const writes: unknown[] = [];
+    const operations = changeOperations(store, ({ body }) => {
+      writes.push(body);
+      return Response.json(refusal.body, { status: refusal.status });
+    });
+    const requestId = yield* operations.submit(pressIntents[refusal.press]);
+    expect(store.state().operations.get(requestId)?.receipt?.acceptance).toMatchObject({
+      kind: "refused",
+      code,
+    });
+    yield* operations.retry(requestId);
+    expect(writes).toEqual([{ requestId, ...CHANGE_PRESSES[refusal.press].pin }]);
+  });
+
+// witness: packages/client-runtime/src/data/operations/executors/hq.ts | wish: intent.wish, → wish: "merge",
+it.effect(
+  "OP75: Accept pins the revision the author read and reuses its request id after a lost answer; breaks: the press can accept other text or queue two builds",
+  () => exercisePress("accept"),
+);
+
+// witness: packages/client-runtime/src/data/operations/executors/hq.ts | wish: intent.wish, → wish: "change",
+it.effect(
+  "OP124: Accept and merge sends the merge wish with the reviewed revision under the same request id on retry; breaks: the press only accepts",
+  () => exercisePress("acceptAndMerge"),
+);
+
+// witness: packages/client-runtime/src/data/operations/executors/hq.ts | api.stopAutomaticMerge(link, { requestId, expectedVersion: intent.expectedVersion }) → api.stopAutomaticMerge(link, { requestId, expectedVersion: intent.expectedVersion + 1 })
+it.effect(
+  "OP125: Not now pins the version the person reviewed under the same request id on retry; breaks: it stops a different automatic merge",
+  () => exercisePress("notNow"),
+);
+
+// witness: packages/client-runtime/src/zerops/hq/client.ts | changePress(link, "try-again", request, () => Promise.resolve()) → changePress(link, "not-now", request, () => Promise.resolve())
+it.effect(
+  "OP126: Let it try again resumes the rule with the original request id on retry; breaks: the press stops a merge or resumes the rule twice",
+  () => exercisePress("tryAgain"),
+);
+
+// witness: packages/client-runtime/src/zerops/hq/client.ts | changePress(link, "stop", request, decoded → changePress(link, "accept", request, decoded
+it.effect(
+  "OP76: Stop pins both the build and the revision or version it was building; breaks: Stop can affect the replacement build",
+  () => Effect.andThen(exercisePress("stop"), exercisePress("stopRebuild")),
+);
+
+// witness: packages/client-runtime/src/zerops/hq/client.ts | changePress(link, "rebuild", request, decoded → changePress(link, "accept", request, decoded
+it.effect(
+  "OP77: Rebuild pins the accepted version it was asked for; breaks: it builds a version the person did not see",
+  () => exercisePress("rebuild"),
+);
+
+// witness: packages/client-runtime/src/data/operations/executors/hq.ts | ? { requestId, expectedVersion: intent.expectedVersion } → ? { requestId, expectedVersion: intent.expectedVersion + 1 }
+it.effect(
+  "OP78: Merge sends the version the person reviewed, or the reviewed head for a recipe; breaks: another version or recipe head lands",
+  () => Effect.andThen(exercisePress("merge"), exercisePress("mergeRecipe")),
+);
+
+// witness: packages/client-runtime/src/data/operations/executors/hq.ts | userId: intent.userId, → userId: requestId,
+it.effect(
+  "OP79: Ask passes the reviewed version and the person selected; breaks: the request can ask someone else to merge",
+  () => exercisePress("ask"),
+);
+
+// witness: packages/client-runtime/src/data/operations/executors/hq.ts | api.takeBackVersionMergeAsk(link, { requestId, expectedVersion: intent.expectedVersion }) → api.takeBackVersionMergeAsk(link, { requestId, expectedVersion: intent.expectedVersion + 1 })
+it.effect(
+  "OP80: Take back deletes the ask for the version the author reviewed; breaks: it creates an ask or takes back a newer one's ask",
+  () => exercisePress("takeBack"),
+);
+
+// witness: packages/client-runtime/src/data/operations/executors/hq.ts | ...(keepCode ? { code: cause.reason ?? cause.code } : {}) → ...(keepCode ? { code: "refused" } : {})
+it.effect(
+  "OP81: A change press refused with revision_moved reaches its caller with that code and is never replayed",
+  refusedPress("revision_moved"),
+);
+
+// witness: packages/client-runtime/src/data/operations/executors/hq.ts | ...(keepCode ? { code: cause.reason ?? cause.code } : {}) → ...(keepCode ? { code: "refused" } : {})
+it.effect(
+  "OP82: A change press refused with invalid reaches its caller with that code and is never replayed",
+  refusedPress("invalid"),
+);
+
+// witness: packages/client-runtime/src/data/operations/executors/hq.ts | ...(keepCode ? { code: cause.reason ?? cause.code } : {}) → ...(keepCode ? { code: "refused" } : {})
+it.effect(
+  "OP83: A change press refused with session_required reaches its caller with that code and is never replayed",
+  refusedPress("session_required"),
+);
+
+// witness: packages/client-runtime/src/data/operations/executors/hq.ts | ...(keepCode ? { code: cause.reason ?? cause.code } : {}) → ...(keepCode ? { code: "refused" } : {})
+it.effect(
+  "OP84: A change press refused with app_not_found reaches its caller with that code and is never replayed",
+  refusedPress("app_not_found"),
+);
+
+// witness: packages/client-runtime/src/data/operations/executors/hq.ts | ...(keepCode ? { code: cause.reason ?? cause.code } : {}) → ...(keepCode ? { code: "refused" } : {})
+it.effect(
+  "OP85: A change press refused with change_not_found reaches its caller with that code and is never replayed",
+  refusedPress("change_not_found"),
+);
+
+// witness: packages/client-runtime/src/data/operations/executors/hq.ts | ...(keepCode ? { code: cause.reason ?? cause.code } : {}) → ...(keepCode ? { code: "refused" } : {})
+it.effect(
+  "OP86: A change press refused with build_not_found reaches its caller with that code and is never replayed",
+  refusedPress("build_not_found"),
+);
+
+// witness: packages/client-runtime/src/data/operations/executors/hq.ts | ...(keepCode ? { code: cause.reason ?? cause.code } : {}) → ...(keepCode ? { code: "refused" } : {})
+it.effect(
+  "OP87: A change press refused with too_large reaches its caller with that code and is never replayed",
+  refusedPress("too_large"),
+);
+
+// witness: packages/client-runtime/src/data/operations/executors/hq.ts | ...(keepCode ? { code: cause.reason ?? cause.code } : {}) → ...(keepCode ? { code: cause.code } : {})
+it.effect(
+  "OP88: A change press refused with not_your_change reaches its caller with that code and is never replayed",
+  refusedPress("not_your_change"),
+);
+
+// witness: packages/client-runtime/src/data/operations/executors/hq.ts | ...(keepCode ? { code: cause.reason ?? cause.code } : {}) → ...(keepCode ? { code: cause.code } : {})
+it.effect(
+  "OP89: A change press refused with not_your_mate reaches its caller with that code and is never replayed",
+  refusedPress("not_your_mate"),
+);
+
+// witness: packages/client-runtime/src/data/operations/executors/hq.ts | ...(keepCode ? { code: cause.reason ?? cause.code } : {}) → ...(keepCode ? { code: cause.code } : {})
+it.effect(
+  "OP90: A change press refused with not_author_or_admin reaches its caller with that code and is never replayed",
+  refusedPress("not_author_or_admin"),
+);
+
+// witness: packages/client-runtime/src/data/operations/executors/hq.ts | ...(keepCode ? { code: cause.reason ?? cause.code } : {}) → ...(keepCode ? { code: cause.code } : {})
+it.effect(
+  "OP91: A change press refused with not_app_developer reaches its caller with that code and is never replayed",
+  refusedPress("not_app_developer"),
+);
+
+// witness: packages/client-runtime/src/data/operations/executors/hq.ts | ...(keepCode ? { code: cause.reason ?? cause.code } : {}) → ...(keepCode ? { code: cause.code } : {})
+it.effect(
+  "OP92: A change press refused with not_app_merger reaches its caller with that code and is never replayed",
+  refusedPress("not_app_merger"),
+);
+
+// witness: packages/client-runtime/src/data/operations/executors/hq.ts | ...(keepCode ? { code: cause.reason ?? cause.code } : {}) → ...(keepCode ? { code: cause.code } : {})
+it.effect(
+  "OP93: A change press refused with not_active_member reaches its caller with that code and is never replayed",
+  refusedPress("not_active_member"),
+);
+
+// witness: packages/client-runtime/src/data/operations/executors/hq.ts | ...(keepCode ? { code: cause.reason ?? cause.code } : {}) → ...(keepCode ? { code: cause.code } : {})
+it.effect(
+  "OP94: A change press refused with revision_not_ready reaches its caller with that code and is never replayed",
+  refusedPress("revision_not_ready"),
+);
+
+// witness: packages/client-runtime/src/data/operations/executors/hq.ts | ...(keepCode ? { code: cause.reason ?? cause.code } : {}) → ...(keepCode ? { code: cause.code } : {})
+it.effect(
+  "OP95: A change press refused with change_not_open reaches its caller with that code and is never replayed",
+  refusedPress("change_not_open"),
+);
+
+// witness: packages/client-runtime/src/data/operations/executors/hq.ts | ...(keepCode ? { code: cause.reason ?? cause.code } : {}) → ...(keepCode ? { code: cause.code } : {})
+it.effect(
+  "OP96: A change press refused with acceptance_open reaches its caller with that code and is never replayed",
+  refusedPress("acceptance_open"),
+);
+
+// witness: packages/client-runtime/src/data/operations/executors/hq.ts | ...(keepCode ? { code: cause.reason ?? cause.code } : {}) → ...(keepCode ? { code: cause.code } : {})
+it.effect(
+  "OP97: A change press refused with build_open reaches its caller with that code and is never replayed",
+  refusedPress("build_open"),
+);
+
+// witness: packages/client-runtime/src/data/operations/executors/hq.ts | ...(keepCode ? { code: cause.reason ?? cause.code } : {}) → ...(keepCode ? { code: cause.code } : {})
+it.effect(
+  "OP98: A change press refused with change_merging reaches its caller with that code and is never replayed",
+  refusedPress("change_merging"),
+);
+
+// witness: packages/client-runtime/src/data/operations/executors/hq.ts | ...(keepCode ? { code: cause.reason ?? cause.code } : {}) → ...(keepCode ? { code: cause.code } : {})
+it.effect(
+  "OP99: A change press refused with mate_gone reaches its caller with that code and is never replayed",
+  refusedPress("mate_gone"),
+);
+
+// witness: packages/client-runtime/src/data/operations/executors/hq.ts | ...(keepCode ? { code: cause.reason ?? cause.code } : {}) → ...(keepCode ? { code: cause.code } : {})
+it.effect(
+  "OP100: A change press refused with preview_not_showing_version reaches its caller with that code and is never replayed",
+  refusedPress("preview_not_showing_version"),
+);
+
+// witness: packages/client-runtime/src/data/operations/executors/hq.ts | ...(keepCode ? { code: cause.reason ?? cause.code } : {}) → ...(keepCode ? { code: cause.code } : {})
+it.effect(
+  "OP101: A change press refused with build_not_passed reaches its caller with that code and is never replayed",
+  refusedPress("build_not_passed"),
+);
+
+// witness: packages/client-runtime/src/data/operations/executors/hq.ts | ...(keepCode ? { code: cause.reason ?? cause.code } : {}) → ...(keepCode ? { code: "refused" } : {})
+it.effect(
+  "OP102: A change press refused with conflict reaches its caller with that code and is never replayed",
+  refusedPress("conflict"),
+);
+
+// witness: packages/client-runtime/src/data/operations/executors/hq.ts | ...(keepCode ? { code: cause.reason ?? cause.code } : {}) → ...(keepCode ? { code: cause.code } : {})
+it.effect(
+  "OP103: A change press refused with empty reaches its caller with that code and is never replayed",
+  refusedPress("empty"),
+);
+
+// witness: packages/client-runtime/src/data/operations/executors/hq.ts | ...(keepCode ? { code: cause.reason ?? cause.code } : {}) → ...(keepCode ? { code: cause.code } : {})
+it.effect(
+  "OP104: A change press refused with already_merged reaches its caller with that code and is never replayed",
+  refusedPress("already_merged"),
+);
+
+// witness: packages/client-runtime/src/data/operations/executors/hq.ts | ...(keepCode ? { code: cause.reason ?? cause.code } : {}) → ...(keepCode ? { code: cause.code } : {})
+it.effect(
+  "OP105: A change press refused with unrelated reaches its caller with that code and is never replayed",
+  refusedPress("unrelated"),
+);
+
+// witness: packages/client-runtime/src/data/operations/executors/hq.ts | ...(keepCode ? { code: cause.reason ?? cause.code } : {}) → ...(keepCode ? { code: cause.code } : {})
+it.effect(
+  "OP106: A change press refused with no_change reaches its caller with that code and is never replayed",
+  refusedPress("no_change"),
+);
+
+// witness: packages/client-runtime/src/data/operations/executors/hq.ts | ...(keepCode ? { code: cause.reason ?? cause.code } : {}) → ...(keepCode ? { code: cause.code } : {})
+it.effect(
+  "OP107: A change press refused with github_no_pull reaches its caller with that code and is never replayed",
+  refusedPress("github_no_pull"),
+);
+
+// witness: packages/client-runtime/src/data/operations/executors/hq.ts | ...(keepCode ? { code: cause.reason ?? cause.code } : {}) → ...(keepCode ? { code: cause.code } : {})
+it.effect(
+  "OP108: A change press refused with github_branch_not_in_step reaches its caller with that code and is never replayed",
+  refusedPress("github_branch_not_in_step"),
+);
+
+// witness: packages/client-runtime/src/data/operations/executors/hq.ts | ...(keepCode ? { code: cause.reason ?? cause.code } : {}) → ...(keepCode ? { code: cause.code } : {})
+it.effect(
+  "OP109: A change press refused with github_closed reaches its caller with that code and is never replayed",
+  refusedPress("github_closed"),
+);
+
+// witness: packages/client-runtime/src/data/operations/executors/hq.ts | ...(keepCode ? { code: cause.reason ?? cause.code } : {}) → ...(keepCode ? { code: cause.code } : {})
+it.effect(
+  "OP110: A change press refused with github_wrong_base reaches its caller with that code and is never replayed",
+  refusedPress("github_wrong_base"),
+);
+
+// witness: packages/client-runtime/src/data/operations/executors/hq.ts | ...(keepCode ? { code: cause.reason ?? cause.code } : {}) → ...(keepCode ? { code: cause.code } : {})
+it.effect(
+  "OP111: A change press refused with github_checks_required reaches its caller with that code and is never replayed",
+  refusedPress("github_checks_required"),
+);
+
+// witness: packages/client-runtime/src/data/operations/executors/hq.ts | ...(keepCode ? { code: cause.reason ?? cause.code } : {}) → ...(keepCode ? { code: cause.code } : {})
+it.effect(
+  "OP112: A change press refused with github_review_required reaches its caller with that code and is never replayed",
+  refusedPress("github_review_required"),
+);
+
+// witness: packages/client-runtime/src/data/operations/executors/hq.ts | ...(keepCode ? { code: cause.reason ?? cause.code } : {}) → ...(keepCode ? { code: cause.code } : {})
+it.effect(
+  "OP113: A change press refused with head_moved reaches its caller with that code and is never replayed",
+  refusedPress("head_moved"),
+);
+
+// witness: packages/client-runtime/src/data/operations/executors/hq.ts | ...(keepCode ? { code: cause.reason ?? cause.code } : {}) → ...(keepCode ? { code: cause.code } : {})
+it.effect(
+  "OP114: A change press refused with main_moved reaches its caller with that code and is never replayed",
+  refusedPress("main_moved"),
+);
+
+// witness: packages/client-runtime/src/data/operations/executors/hq.ts | ...(keepCode ? { code: cause.reason ?? cause.code } : {}) → ...(keepCode ? { code: cause.code } : {})
+it.effect(
+  "OP115: A change press refused with github_blocked reaches its caller with that code and is never replayed",
+  refusedPress("github_blocked"),
+);
+
+// witness: packages/client-runtime/src/data/operations/executors/hq.ts | ...(keepCode ? { code: cause.reason ?? cause.code } : {}) → ...(keepCode ? { code: cause.code } : {})
+it.effect(
+  "OP116: A change press refused with github_refused reaches its caller with that code and is never replayed",
+  refusedPress("github_refused"),
+);
+
+// witness: packages/client-runtime/src/data/operations/executors/hq.ts | ...(keepCode ? { code: cause.reason ?? cause.code } : {}) → ...(keepCode ? { code: cause.code } : {})
+it.effect(
+  "OP117: A change press refused with github_unreachable reaches its caller with that code and is never replayed",
+  refusedPress("github_unreachable"),
+);
+
+// witness: packages/client-runtime/src/data/operations/executors/hq.ts | ...(keepCode ? { code: cause.reason ?? cause.code } : {}) → ...(keepCode ? { code: cause.code } : {})
+it.effect(
+  "OP118: A change press refused with recipe_validation_invalid reaches its caller with that code and is never replayed",
+  refusedPress("recipe_validation_invalid"),
+);
+
+// witness: packages/client-runtime/src/data/operations/executors/hq.ts | ...(keepCode ? { code: cause.reason ?? cause.code } : {}) → ...(keepCode ? { code: cause.code } : {})
+it.effect(
+  "OP119: A change press refused with recipe_validation_unavailable reaches its caller with that code and is never replayed",
+  refusedPress("recipe_validation_unavailable"),
+);
+
+// witness: packages/client-runtime/src/data/operations/executors/hq.ts | ...(keepCode ? { code: cause.reason ?? cause.code } : {}) → ...(keepCode ? { code: cause.code } : {})
+it.effect(
+  "OP120: A change press refused with ask_not_needed reaches its caller with that code and is never replayed",
+  refusedPress("ask_not_needed"),
+);
+
+// witness: packages/client-runtime/src/data/operations/executors/hq.ts | ...(keepCode ? { code: cause.reason ?? cause.code } : {}) → ...(keepCode ? { code: cause.code } : {})
+it.effect(
+  "OP121: A change press refused with recipient_cannot_merge reaches its caller with that code and is never replayed",
+  refusedPress("recipient_cannot_merge"),
+);
+
+// witness: packages/client-runtime/src/data/operations/executors/hq.ts | if (core === null || !supportsHqCore(core)) → if (core === null)
+it.effect(
+  "OP122: A protocol 1 Core receives no version press; breaks: a pinned Merge is sent to an incompatible endpoint",
+  () =>
+    Effect.gen(function* () {
+      const store = makeAccountStore(AtomRegistry.make());
+      const writes: unknown[] = [];
+      const operations = changeOperations(
+        store,
+        ({ body }) => {
+          writes.push(body);
+          return Response.json(CHANGE_PRESSES.merge.body, { status: 202 });
+        },
+        1,
+      );
+      const id = yield* operations.submit(pressIntents.merge);
+      expect(store.state().operations.get(id)?.receipt?.acceptance).toMatchObject({
+        kind: "refused",
+        code: "unreadable",
+      });
+      expect(writes).toEqual([]);
+    }),
+);
+
+// witness: packages/client-runtime/src/zerops/hq/client.ts | if (write && response.status >= 500 && response.status !== 503) { → if (write && response.status >= 500) {
+it.effect(
+  "OP123: A 503 leaves a change press unsent and retryable under the same id; breaks: HQ's outage shows a completed press or a lost outcome",
+  () =>
+    Effect.gen(function* () {
+      const store = makeAccountStore(AtomRegistry.make());
+      const writes: unknown[] = [];
+      const example = CHANGE_PRESSES.accept;
+      const operations = changeOperations(store, ({ body }) => {
+        writes.push(body);
+        return writes.length === 1
+          ? Response.json(HQ_STANDING_UNAVAILABLE.body, { status: HQ_STANDING_UNAVAILABLE.status })
+          : Response.json(example.body, { status: example.status });
+      });
+      const requestId = yield* operations.submit(pressIntents.accept);
+      expect(store.state().operations.get(requestId)?.submission).toBe("unsent");
+      yield* operations.retry(requestId);
+      expect(store.state().operations.get(requestId)?.receipt?.acceptance).toEqual({
+        kind: "accepted",
+        result: example.body,
+      });
+      expect(writes).toEqual([1, 2].map(() => ({ requestId, ...example.pin })));
+    }),
+);

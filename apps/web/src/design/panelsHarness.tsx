@@ -10,11 +10,13 @@
  */
 import { ZeropsUserId } from "@t3tools/contracts";
 import {
+  flowStandingLine,
   gitBlock,
   type FlowPullRequest,
   type GitCheckoutState,
   type GroupFlow,
 } from "@t3tools/client-runtime/zerops";
+import { standingLiterals } from "@t3tools/client-runtime/zerops/standingLiterals";
 import type {
   ZeropsServiceMapView,
   ZeropsServiceRow,
@@ -183,8 +185,6 @@ const change = (overrides: Partial<FlowPullRequest> & { number: number; title: s
     kind: "code",
     mateProjectId: "p-dana",
     url: undefined,
-    mergeability: "mergeable",
-    behind: false,
     merged: false,
     mergedAt: undefined,
     state: "open",
@@ -192,6 +192,7 @@ const change = (overrides: Partial<FlowPullRequest> & { number: number; title: s
     baseBranch: "main",
     line: `shopdev #${String(overrides.number)}`,
     updatedAt: ago(40),
+    ...standingLiterals.mergeableAuthor,
     ...overrides,
   }) satisfies FlowPullRequest;
 
@@ -221,7 +222,11 @@ function repository(input: {
       block,
       input.change === undefined
         ? undefined
-        : { pull: input.change, landedWords: input.landedWords },
+        : {
+            pull: input.change,
+            landedWords: input.landedWords,
+            standing: flowStandingLine(input.change),
+          },
     ),
     github: input.github,
   };

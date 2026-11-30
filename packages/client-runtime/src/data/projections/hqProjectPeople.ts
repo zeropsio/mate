@@ -37,6 +37,8 @@ export interface HqProjectPeople {
   readonly owner: HqMateOwner | null;
   /** HQ names the reader as its person (`mine`); `undefined` where HQ does not say. */
   readonly mine: boolean | undefined;
+  /** What HQ would admit this person to do in the Mate. */
+  readonly entry?: NonNullable<PlacementValue["person"]>["entry"];
   /** Its Mate waits on the reader, as HQ says (`waitsOnViewer`). */
   readonly waitsOnViewer: boolean | undefined;
   /** Zerops refused its key and HQ admitted none since: it cannot connect until handed over. */
@@ -65,6 +67,7 @@ function peopleOf(
     owned: person?.ownerUserId === undefined ? undefined : person.ownerUserId !== null,
     owner: ownerOf(read, orgId, person?.ownerUserId),
     mine: person?.mine,
+    ...(person?.entry === undefined ? {} : { entry: person.entry }),
     waitsOnViewer: person?.waitsOnViewer,
     keyRefused: placement.mate?.keyRefused,
     signedInNow,

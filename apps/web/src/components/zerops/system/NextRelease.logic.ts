@@ -33,7 +33,7 @@ export type NextReleaseView =
     };
 
 /** The words for a release that didn't go through, as design-system.md names it. */
-export const DIDNT_GO_LIVE = "Didn't go live";
+const DIDNT_GO_LIVE = "Didn't go live";
 
 const plural = (count: number, atLeast: boolean, one: string, many: string) =>
   `${atLeast ? "At least " : ""}${String(count)} ${count === 1 && !atLeast ? one : many}`;
@@ -126,4 +126,46 @@ export function readyOfFlow(flow: ZeropsProjectFlow): CardReady | undefined {
         stalled: flow.release.stalled,
       }) !== undefined,
   };
+}
+
+/**
+ * The next release as the Board's box says it, one row among what waits on the reader: "Release to
+ * production", what it carries ("3 changes merged since v0.1.3"), and its one verb — Review release;
+ * on its way, its tag and See progress; one that didn't go live, what still runs and See why.
+ * `null` while nothing waits or is on its way.
+ */
+export function boardReleaseRow(input: Parameters<typeof nextReleaseView>[0]): {
+  readonly title: string;
+  readonly line: ReadonlyArray<{ readonly text: string; readonly tone?: "failed" }>;
+  readonly verb: string;
+} | null {
+  const view = nextReleaseView(input);
+  const { ready } = input;
+  const title = "Release to production";
+  switch (view.kind) {
+    case "none":
+      return null;
+    case "releasing":
+      return { title, line: [{ text: `${view.title}…` }], verb: view.verb };
+    case "failed":
+      return {
+        title,
+        line: [{ text: DIDNT_GO_LIVE, tone: "failed" }, ...view.facts.map((text) => ({ text }))],
+        verb: view.verb,
+      };
+    case "ready": {
+      if (ready === undefined) return { title, line: [], verb: view.verb };
+      const changes =
+        ready.changeCount === undefined
+          ? plural(ready.count, ready.atLeast, "change", "changes")
+          : plural(ready.changeCount, false, "change", "changes");
+      return {
+        title,
+        line: [
+          { text: `${changes} merged${ready.from === undefined ? "" : ` since ${ready.from}`}` },
+        ],
+        verb: view.verb,
+      };
+    }
+  }
 }

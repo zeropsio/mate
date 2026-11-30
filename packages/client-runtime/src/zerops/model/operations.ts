@@ -18,6 +18,7 @@ import {
   isEnvironmentSecretAsk,
 } from "./classify.ts";
 import { compareAnchors } from "./order.ts";
+import { draftOpenRequest, latestDraftOpens, refusedChangeOfCall } from "./handedChange.ts";
 import { ORG_TOOL_PREFIX, readZeropsProposal } from "./proposal.ts";
 import type {
   ZeropsCall,
@@ -155,6 +156,22 @@ function determineKind(call: ZeropsCall): ZeropsOperationKind {
   return "error";
 }
 
+/** A failed handover still needs its notice until an open settles it in this turn. */
+function changeRefusedOf(
+  kind: ZeropsOperationKind,
+  call: ZeropsCall,
+  draftOpens: ReadonlyMap<string, ZeropsCall>,
+): Pick<ZeropsOperation, "changeRefused"> {
+  if (kind !== "error") return {};
+  const refused = refusedChangeOfCall(call);
+  if (refused === undefined) return {};
+  const request = draftOpenRequest(call);
+  const opened = request === null ? undefined : draftOpens.get(request.key);
+  if (opened !== undefined && compareAnchors(anchorOf(call), anchorOf(opened)) < 0)
+    return { changeRefused: null };
+  return { changeRefused: refused };
+}
+
 function anchorOf(call: ZeropsCall): { anchorAt: string; anchorActivityId: string } {
   return { anchorAt: call.startedAt, anchorActivityId: call.anchorActivityId };
 }
@@ -205,6 +222,7 @@ function buildFieldsFor(
 function buildStandaloneOperation(
   standalone: StandaloneCall,
   context: OperationBuildContext,
+  draftOpens: ReadonlyMap<string, ZeropsCall>,
 ): ZeropsOperation {
   const { kind, call } = standalone;
   const fields = buildFieldsFor(standalone, context);
@@ -227,6 +245,7 @@ function buildStandaloneOperation(
     voiceSource: fields.voiceSource,
     statusWord: fields.statusWord,
     ...(fields.closing !== undefined ? { closing: fields.closing } : {}),
+    ...changeRefusedOf(kind, call, draftOpens),
     steps: fields.steps,
     links: fields.links,
     callIds: [call.id],
@@ -498,9 +517,12 @@ export function reduceZeropsOperations(
     standaloneCalls.push({ kind, call });
   }
 
+  const draftOpens = latestDraftOpens(genericCalls);
   const operations = [
     ...bootstrapState.groups.map(buildBootstrapOperation),
-    ...standaloneCalls.map((standalone) => buildStandaloneOperation(standalone, context)),
+    ...standaloneCalls.map((standalone) =>
+      buildStandaloneOperation(standalone, context, draftOpens),
+    ),
   ].sort((a, b) => compareAnchors(a, b));
 
   return { operations, genericCalls };

@@ -135,7 +135,8 @@ function withoutScope(scope: UsageScope, dimension: UsageDimension): UsageScope 
 }
 
 /** Why a reader sees no costs: HQ shows them as Zerops gates its own. */
-const COSTS_HIDDEN = "Costs show only to people who can view the organisation's finances in Zerops";
+const COSTS_HIDDEN =
+  "Costs show only to people who can view the organisation's finances in Platform";
 
 export function UsagePage({
   scope: requestedScope,

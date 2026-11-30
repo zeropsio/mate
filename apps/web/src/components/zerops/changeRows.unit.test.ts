@@ -1,0 +1,71 @@
+import { TurnId } from "@t3tools/contracts";
+import { assert, expect, it } from "vite-plus/test";
+
+import { twoDraftReport } from "../../design/change-rows.fixtures";
+import type { TimelineEntry } from "../../session-logic";
+import { deriveConversationStructure, deriveOutcome } from "../chat/conversation.logic";
+import { resultRows } from "../chat/runResult.logic";
+
+function handover(
+  turnId: TurnId,
+  action: "open-change" | "describe-change",
+  number: number,
+): TimelineEntry {
+  const id = `${turnId}:${number}:${action}`;
+  const createdAt = "2026-01-15T08:15:00.000Z";
+  return {
+    kind: "generic-call",
+    id,
+    createdAt,
+    entry: {
+      id,
+      createdAt,
+      turnId,
+      label: "zerops_workflow",
+      tone: "tool",
+      toolInput: { action },
+      toolLifecycleStatus: "completed",
+      detail: JSON.stringify({
+        pullRequest: number,
+        pullRequestUrl: `https://hq.example.test/changes/project/web/${number}`,
+      }),
+    },
+  };
+}
+
+// witness: apps/web/src/components/chat/conversation.logic.ts | changes: turnChanges(turn), → changes: turnChanges(turn).slice(-1),
+it("MN186: A turn that makes two drafts offers a separate review for each, once per draft; breaks: the first draft has no card in chat.", () => {
+  const first = TurnId.make("two-drafts");
+  const next = TurnId.make("update-one-draft");
+  const { turns } = deriveConversationStructure({
+    timelineEntries: [
+      handover(first, "open-change", 5),
+      handover(first, "describe-change", 5),
+      handover(first, "open-change", 6),
+      handover(first, "describe-change", 6),
+      handover(next, "describe-change", 6),
+    ],
+    latestTurn: null,
+    runningTurnId: null,
+    isWorking: false,
+    activeTurnStartedAt: null,
+  });
+  const [turn, later] = turns;
+  assert(turn !== undefined && later !== undefined);
+  const outcome = deriveOutcome({ turn, landed: [] });
+  assert(outcome !== null);
+  expect(resultRows(outcome)).toEqual([]);
+  expect(resultRows(outcome, twoDraftReport.facts).map((row) => row.action)).toMatchObject([
+    {
+      kind: "review",
+      target: { kind: "change", groupId: "project", repository: "web", number: 5 },
+    },
+    {
+      kind: "review",
+      target: { kind: "change", groupId: "project", repository: "web", number: 6 },
+    },
+  ]);
+  const earlier = deriveOutcome({ turn, landed: [], later: [later] });
+  assert(earlier !== null);
+  expect(resultRows(earlier, twoDraftReport.facts).map((row) => row.key)).toEqual(["change:web#5"]);
+});

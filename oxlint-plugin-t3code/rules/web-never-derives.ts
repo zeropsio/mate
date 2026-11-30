@@ -1,5 +1,7 @@
-import { defineRule } from "@oxlint/plugins";
+import { defineRule, type ESTree } from "@oxlint/plugins";
+import * as Option from "effect/Option";
 import { formatFindingMessage, loadExceptionLedger, shouldReportLedgered } from "../exceptions.ts";
+import { getPropertyName, resolveVariable, unwrapExpression } from "../utils.ts";
 import {
   collectImportStatements,
   type ForbiddenUse,
@@ -127,6 +129,56 @@ function readinessNames(source: string): string[] {
   return [...names].toSorted();
 }
 
+const CHANGE_RECORD_NAME = /^(?:change|pull|[\w$]+Change)$/u;
+const CHANGE_COLLECTION_NAME = /^(?:changes|pulls|pullRequests|[\w$]+Changes)$/u;
+const CHANGE_RECORD_TYPES = new Set([
+  "HqChange",
+  "HqNavigationChange",
+  "HqTaskChange",
+  "FlowPullRequest",
+  "MateFlowChange",
+]);
+
+function typeOf(node: ESTree.Node | undefined) {
+  return node !== undefined && "typeAnnotation" in node ? node.typeAnnotation : undefined;
+}
+
+function isChangeType(node: ESTree.Node, collection = false): boolean {
+  switch (node.type) {
+    case "TSTypeAnnotation":
+    case "TSParenthesizedType":
+    case "TSTypeOperator":
+      return isChangeType(node.typeAnnotation, collection);
+    case "TSUnionType":
+    case "TSIntersectionType":
+      return node.types.some((type) => isChangeType(type, collection));
+    case "TSArrayType":
+      return collection && isChangeType(node.elementType);
+    case "TSTypeReference": {
+      const name = node.typeName.type === "TSQualifiedName" ? node.typeName.right : node.typeName;
+      if (name.type !== "Identifier") return false;
+      return collection
+        ? (name.name === "Array" || name.name === "ReadonlyArray") &&
+            node.typeArguments?.params.some((item) => isChangeType(item)) === true
+        : CHANGE_RECORD_TYPES.has(name.name);
+    }
+    default:
+      return false;
+  }
+}
+
+function staticField(key: ESTree.Node, computed: boolean): string | undefined {
+  return computed && key.type === "Identifier"
+    ? undefined
+    : Option.getOrUndefined(getPropertyName(key));
+}
+
+function expressionName(node: ESTree.Node): string | undefined {
+  if (node.type === "Identifier") return node.name;
+  if (node.type === "MemberExpression") return staticField(node.property, node.computed);
+  return undefined;
+}
+
 export default defineRule({
   meta: {
     type: "problem",
@@ -143,8 +195,83 @@ export default defineRule({
     const statusConsumer = STATUS_CONSUMERS.has(path);
     const client = path.startsWith("apps/");
     if (!client && !statusConsumer) return {};
+    const web = path.startsWith("apps/web/src/");
 
+    const typedChange = (node: ESTree.Node) => {
+      const annotation = typeOf(node);
+      return annotation != null && isChangeType(annotation);
+    };
+    const changeCollectionItem = (binding: ESTree.Node): boolean => {
+      const callback = binding.parent;
+      if (
+        (callback?.type !== "ArrowFunctionExpression" && callback?.type !== "FunctionExpression") ||
+        callback.params[0] !== binding ||
+        callback.parent?.type !== "CallExpression" ||
+        callback.parent.callee.type !== "MemberExpression"
+      )
+        return false;
+      const collection = callback.parent.callee.object;
+      const declarations = resolveVariable(context, collection)?.defs ?? [];
+      const annotated = declarations.map((def) => typeOf(def.name)).filter((type) => type != null);
+      return annotated.length > 0
+        ? annotated.some((type) => isChangeType(type, true))
+        : CHANGE_COLLECTION_NAME.test(expressionName(collection) ?? "");
+    };
+    const readsChange = (value: ESTree.Node, seen = new Set<ESTree.Node>()): boolean => {
+      const node = Option.getOrUndefined(unwrapExpression(value));
+      if (node === undefined || seen.has(node)) return false;
+      if (CHANGE_RECORD_NAME.test(expressionName(node) ?? "")) return true;
+      seen.add(node);
+      return (
+        resolveVariable(context, node)?.defs.some(
+          (def) =>
+            typedChange(def.name) ||
+            changeCollectionItem(def.name) ||
+            (def.node.type === "VariableDeclarator" &&
+              def.node.id.type === "Identifier" &&
+              def.node.init !== null &&
+              readsChange(def.node.init, seen)),
+        ) ?? false
+      );
+    };
+    const checkChangeField = (node: ESTree.Node, field: string | undefined, change: boolean) => {
+      if (field !== "mergeAsk" && !(change && (field === "state" || field === "adding"))) return;
+      context.report({
+        node,
+        message: formatFindingMessage({
+          ruleName: RULE_NAME,
+          kind: "hq-change-field",
+          fingerprint: field,
+          summary: `Use standingRow for change rows, actions and counts. The raw ${field} belongs in its owning projection.`,
+          ledgered: false,
+        }),
+      });
+    };
     return {
+      MemberExpression(node) {
+        if (!web) return;
+        const field = staticField(node.property, node.computed);
+        if (field === "state" || field === "adding" || field === "mergeAsk") {
+          checkChangeField(node, field, field !== "mergeAsk" && readsChange(node.object));
+        }
+      },
+      ObjectPattern(node) {
+        if (!web) return;
+        const parent = node.parent;
+        const change =
+          typedChange(node) ||
+          changeCollectionItem(node) ||
+          (parent?.type === "VariableDeclarator" &&
+            parent.init !== null &&
+            readsChange(parent.init)) ||
+          (parent?.type === "Property" &&
+            CHANGE_RECORD_NAME.test(staticField(parent.key, parent.computed) ?? ""));
+        for (const property of node.properties) {
+          if (property.type === "Property") {
+            checkChangeField(property, staticField(property.key, property.computed), change);
+          }
+        }
+      },
       Program(node) {
         const report = (kind: string, fingerprint: string, summary: string) => {
           const ledgered = ledger.has({ path, kind, fingerprint });

@@ -123,6 +123,7 @@ const ZeropsTurnAdmissionLive = ZeropsTurnAdmissionModule.layer.pipe(
   Layer.provide(ZeropsLoginsLive),
   Layer.provide(ZeropsProjectSignersModule.layer),
   Layer.provide(ZeropsSignerStandingModule.layer),
+  Layer.provide(ZeropsMateMessageLedgerModule.layer),
   Layer.provide(providerInstancesLayer),
 );
 
@@ -265,6 +266,19 @@ const ZeropsHqLinkLive = Layer.unwrap(
  * is read again with the next call that reads them. A lease that changed hands has its checkout's
  * git status forgotten and read again: the same alias may be another branch's container now.
  */
+const ZeropsSetupLive = ZeropsSetupModule.layer.pipe(
+  Layer.provide(
+    ZeropsSetupModule.liveReadsLayer.pipe(
+      Layer.provide(ZeropsHqLinkLive),
+      Layer.provide(ZeropsAgentAuthLive),
+      Layer.provide(providerInstancesLayer),
+      Layer.provide(ZeropsProjectSignersModule.layer),
+    ),
+  ),
+  Layer.provide(ZeropsTurnAdmissionLive),
+  Layer.provide(MateEngineLive),
+);
+
 const ZeropsLifecycleLive = Layer.unwrap(
   Effect.gen(function* () {
     const engine = yield* MateEngine;
@@ -273,9 +287,11 @@ const ZeropsLifecycleLive = Layer.unwrap(
       checkoutChanged: (alias) => vcsStatus.forgetStatus(`${ZEROPS_WORKSPACE_ROOT}/${alias}`),
       // A conversation whose record could not be read leaves the list incomplete, never unbound.
       leaseBindings: Effect.map(engine.leases, ({ leases, complete }) => ({
-        bindings: leases.map(({ conversationId, lease }) => ({
+        bindings: leases.map(({ conversationId, lease, taskId, taskTitle }) => ({
           conversation: ThreadId.make(conversationId),
           alias: lease.alias,
+          taskId,
+          taskTitle,
           branch: lease.branch,
           repo: lease.repo,
           acquiredAt: lease.acquiredAt,
@@ -307,7 +323,11 @@ const ZeropsLifecycleLive = Layer.unwrap(
           ),
     });
   }),
-).pipe(Layer.provide(ZeropsThreadLifecycle.layer), Layer.provide(MateEngineLive));
+).pipe(
+  Layer.provide(ZeropsThreadLifecycle.layer),
+  Layer.provide(MateEngineLive),
+  Layer.provide(ZeropsSetupLive),
+);
 
 const liveLayer = Layer.mergeAll(
   ZeropsLifecycleLive,
@@ -355,20 +375,7 @@ const liveLayer = Layer.mergeAll(
   // …and a running stand-up's progress, relayed from zcp's status file to its run card.
   ZeropsStandUpRelayModule.layer.pipe(
     Layer.provide(MateEngineLive),
-    Layer.provideMerge(
-      ZeropsSetupModule.layer.pipe(
-        Layer.provide(
-          ZeropsSetupModule.liveReadsLayer.pipe(
-            Layer.provide(ZeropsHqLinkLive),
-            Layer.provide(ZeropsAgentAuthLive),
-            Layer.provide(providerInstancesLayer),
-            Layer.provide(ZeropsProjectSignersModule.layer),
-          ),
-        ),
-        Layer.provide(ZeropsTurnAdmissionLive),
-        Layer.provide(MateEngineLive),
-      ),
-    ),
+    Layer.provideMerge(ZeropsSetupLive),
   ),
   ZeropsHqLinkLive,
   // The same instance the link reads (memoized by reference), for the Mate's own clients.

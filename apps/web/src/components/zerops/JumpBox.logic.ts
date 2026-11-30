@@ -87,7 +87,7 @@ export interface JumpChange {
   readonly repository: string;
   readonly number: number;
   readonly projectName: string | undefined;
-  /** What the menu calls it (`sidebarChangeLabel`). */
+  /** The label shown on the change. */
   readonly label: string;
   /** The Mate whose change it is. */
   readonly mateProjectId: string;

@@ -10,7 +10,8 @@
  */
 import type { VaultScopeRef, VaultWrite } from "@t3tools/client-runtime/data";
 import { CircleAlertIcon } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, use, useState } from "react";
+import { ConversationWatchContext } from "~/components/chat/conversationWatch";
 
 import { NOT_NOW, isProduction } from "../../ask/ask.logic";
 import { AskCard, AskFooter, type AskDensity } from "../../ask/AskCard";
@@ -62,7 +63,8 @@ export function VaultAsk(props: VaultAskProps) {
   const [ownValue, setOwnValue] = useState(false);
   // A random secret is made at the press, in place of the field, until the person types their own.
   const made = ownValue ? null : view.made;
-  const field = view.body.kind === "field" ? view.body : null;
+  const watching = use(ConversationWatchContext);
+  const field = !watching && view.body.kind === "field" ? view.body : null;
 
   const save = async () => {
     if (open === null || working) return;
@@ -113,7 +115,6 @@ export function VaultAsk(props: VaultAskProps) {
     ) : field !== null ? (
       <>
         <AskSecretField
-          density={density}
           disabled={!field.ready || working}
           keepHidden={
             view.elsewhere
@@ -171,7 +172,6 @@ export function VaultAsk(props: VaultAskProps) {
               ? null
               : { label: mainLabel ?? view.main.label, onPress: press, disabled: !canPress }
           }
-          note={note}
           onNotNow={props.onNotNow}
           state={view.state}
         />
@@ -180,6 +180,7 @@ export function VaultAsk(props: VaultAskProps) {
       note={note}
       onShowInConversation={props.onShowInConversation}
       state={view.state.kind}
+      subject={vaultAskLabel(ask)}
       title={view.title}
       where={view.where}
       why={view.why === null ? null : { who: props.mateName, words: view.why }}

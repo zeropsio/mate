@@ -1,9 +1,11 @@
 import { subscribeUpdateChanges, mergeUpdateSubscriptions } from "../update/subscribeChanges.ts";
+import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Stream from "effect/Stream";
 import * as SqlClient from "effect/sql/SqlClient";
 import { ConversationId } from "@t3tools/contracts";
+import { errorTag } from "@t3tools/shared/observability";
 
 import { ProviderService } from "../provider/Services/ProviderService.ts";
 import { nativeResumeBlocker, type ResumeBinding } from "../update/NativeResume.ts";
@@ -15,6 +17,7 @@ import type {
 import { Conversations } from "./Conversations.ts";
 import { EngineSignals } from "./EngineSignals.ts";
 import { providerThreadOf, TurnPump } from "./pump/TurnPump.ts";
+import { isEngineStoreError } from "./store/EngineStore.ts";
 import { engineStateBlockers, lastRunEndedAt, leftToRestart } from "./updateIdle.ts";
 
 export const makeEngineUpdateDrain = Effect.gen(function* () {
@@ -80,15 +83,20 @@ export const makeEngineUpdateDrain = Effect.gen(function* () {
       leftToRestart: leftToRestartThreads,
     } satisfies EngineIdleFacts;
   }).pipe(
-    Effect.catchCause((cause) =>
-      Effect.logWarning("engine update drain: state unreadable", { cause }).pipe(
+    Effect.catchCause((cause) => {
+      const error = Cause.squash(cause);
+      const tag = isEngineStoreError(error)
+        ? `${error._tag} during ${error.operation} (${errorTag(error.cause)})`
+        : errorTag(error);
+      const blocker = `engine state unreadable: ${tag}`;
+      return Effect.logWarning("engine update drain: state unreadable", { blocker }).pipe(
         Effect.as<EngineIdleFacts>({
           idle: false,
-          blockers: ["engine state unreadable"],
+          blockers: [blocker],
           leftToRestart: new Set(),
         }),
-      ),
-    ),
+      );
+    }),
   );
 
   const quiesce = Effect.gen(function* () {

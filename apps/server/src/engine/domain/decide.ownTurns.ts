@@ -11,6 +11,7 @@ import type { StepBuilder } from "./decide.step.ts";
 import { withLostWorkNote } from "./decide.lostWork.ts";
 import { misfit } from "./decide.sessions.ts";
 import { queueRun, markStarted } from "./decide.runs.ts";
+import { takenBrief } from "./decide.taskChange.ts";
 
 /** A turn the agent started on its own: a run that joins the run whose work it reports. */
 /**
@@ -41,7 +42,8 @@ export const steerOpened = (b: StepBuilder, turn: TurnHandle): RunId | undefined
 /**
  * The run admitted (first in line, nothing of it sent) when it is a person's message that can go
  * into a running turn as a steer: words and files in the mode the turn runs in, on a session that
- * takes a steer and fits it. The line keeps its order: a message behind it waits for it.
+ * takes a steer and fits it, never a taken task's brief, which starts a run of its own. The line
+ * keeps its order: a message behind it waits for it.
  */
 export const waitingMessage = (b: StepBuilder): RunRecord | undefined => {
   const session = b.state.session;
@@ -51,6 +53,7 @@ export const waitingMessage = (b: StepBuilder): RunRecord | undefined => {
   if (first?.state !== "admitted") return;
   if (first.trigger.kind !== "person" || first.principal.kind !== "person") return;
   if (first.maintenance || first.interactionMode !== "default") return;
+  if (takenBrief(b, first.personBody) !== undefined) return;
   return first.personBody?.delivery.state === "queued" ? first : undefined;
 };
 

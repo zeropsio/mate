@@ -22,9 +22,12 @@ const allowedDuringUpdate = (tag: CommandTag): boolean => {
     case "ProviderSignals":
     case "Recovered":
     case "BindLease":
+    case "LeaseReused":
     case "UnbindLease":
-    // An answer to another Mate's message heard elsewhere: bookkeeping, never new work.
+    // A taken notice's settlement, an answer heard elsewhere, or the mark on one sent.
+    case "RecordSettledConflictNotice":
     case "ForgetMateAnswer":
+    case "MarkMateAnswer":
       return true;
     default:
       return false;

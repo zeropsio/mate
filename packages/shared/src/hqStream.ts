@@ -2,17 +2,29 @@ import { MateHealth, ZeropsUserId } from "@t3tools/contracts";
 import { MateAttention as HqAttentionValue } from "@t3tools/contracts";
 import { HqProblem } from "./hqProblems.ts";
 import * as Schema from "effect/Schema";
+import * as SchemaTransformation from "effect/SchemaTransformation";
 import { HqDirectGitTarget, HqEnvironmentIdentity } from "./hqEnvironment.ts";
 import { AgentUsageScope, AGENT_USAGE_REPORT_PROTOCOL } from "@t3tools/contracts";
 import { usageCanonical } from "./agentUsage.ts";
 import { MatePresence } from "./hqMates.ts";
 import { HqMergers } from "./hqMergers.ts";
+import { HqApplicationModes } from "./hqModes.ts";
 import { MateOverview } from "./mateLink.ts";
 import { RecipeTierResponse } from "./hqRecipe.ts";
 import { HqDecision } from "./hqOffers.ts";
 import { AppReadValue } from "./hqAppReads.ts";
 import { HqPullRequest } from "./hqGithub.ts";
-import { CompareQuery, CompareResponse, RepoName, HqChange } from "./hqChanges.ts";
+import {
+  CompareQuery,
+  CompareResponse,
+  HqAcceptedVersionNumber,
+  HqChange,
+  HqChangeLifecycleFields,
+  HqPreview,
+  HqVersionSummary,
+  RepoName,
+  withoutUnknownStandingOffers,
+} from "./hqChanges.ts";
 import { EnvironmentBirth, HqDeployOutcome, HqPushOutcome } from "./hqDeploys.ts";
 import { ReleaseRollout, HqReleaseTarget, TierStop } from "./hqRelease.ts";
 
@@ -54,6 +66,7 @@ export const HqScope = Schema.Union([
     appId: Schema.String,
     repo: Schema.String,
     number: Schema.Int,
+    version: Schema.optionalKey(HqAcceptedVersionNumber),
   }),
   Schema.Struct({
     kind: Schema.Literal("attention"),
@@ -164,7 +177,7 @@ export const HqScopeChanged = Schema.Struct({
   scope: HqScope,
 });
 /** Raised when the client requires new navigation facts; independent of the build label. */
-export const HQ_NAVIGATION_PROTOCOL = 1;
+export const HQ_NAVIGATION_PROTOCOL = 2;
 export const AUTO_UPDATE_POLICY_PROTOCOL = 1;
 export const HqCoreProtocol = Schema.Struct({
   protocol: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
@@ -241,11 +254,22 @@ export const hqScopeKey = (scope: HqScope): string => {
     case "app-detail":
       return JSON.stringify([scope.kind, scope.appId]);
     case "discussion":
-      return JSON.stringify([scope.kind, scope.appId, scope.repo, scope.number]);
+      return JSON.stringify([
+        scope.kind,
+        scope.appId,
+        scope.repo,
+        scope.number,
+        ...(scope.version === undefined ? [] : [scope.version]),
+      ]);
     case "attention":
       return JSON.stringify([scope.kind, scope.projectId]);
   }
 };
+
+export const HqMateEntry = Schema.Literals(["operates", "watches", "read_only", "none"]);
+export type HqMateEntry = typeof HqMateEntry.Type;
+/** An entry that can be given to a live Mate connection. */
+export type HqMateAdmission = Extract<HqMateEntry, "operates" | "watches">;
 
 export const HqPersonFacts = Schema.Struct({
   mine: Schema.Boolean,
@@ -254,7 +278,7 @@ export const HqPersonFacts = Schema.Struct({
   chiefProjectId: Schema.optionalKey(Schema.NullOr(Schema.String)),
   waitsOnViewer: Schema.Boolean,
   /** What the viewer's ticket into a Mate on the project would meet, from their held standing. */
-  entry: Schema.Literals(["operates", "read_only", "none"]),
+  entry: HqMateEntry,
   /** Today's overview does not prove result identities: unknown until source attention arrives. */
   unseen: Schema.NullOr(Schema.Int),
   /** The project is a Chief: the viewer's own, or another person's. */
@@ -275,6 +299,17 @@ export const HqNavigationMateTask = Schema.Struct({
   label: Schema.optionalKey(Schema.String),
   /** It waits for a person's answer (`MateTaskReport.question`); absent: it works or rests. */
   waiting: Schema.optionalKey(Schema.Literal(true)),
+  /**
+   * When it last asked a person, while `waiting` (ISO): a new question is a new ask, so what a
+   * person set aside until it changes (`HqSnooze`) comes back. Absent from an HQ without the Board.
+   */
+  askedAt: Schema.optionalKey(Schema.String),
+  /**
+   * Who put it on the Board, for a task a person put, from a conversation or directly
+   * (`ConversationSource.putBy`, `BoardSource.putBy`): its question waits on them. Absent for every
+   * other source, and from an HQ without the Board.
+   */
+  putBy: Schema.optionalKey(Schema.String),
   /** HQ took a person's stop of it and its Mate has not stopped yet; absent: no stop asked. */
   stopping: Schema.optionalKey(Schema.Literal(true)),
   /**
@@ -282,9 +317,9 @@ export const HqNavigationMateTask = Schema.Struct({
    * merged or closed. Absent: at work, waiting, stopping, or ended (`ended`).
    */
   done: Schema.optionalKey(Schema.Literal(true)),
-  /** The current change’s Review build and whether its checks need a person. */
-  reviewBuild: HqChange.fields.reviewBuild,
-  checksGivenUp: HqChange.fields.checksGivenUp,
+  /** The visible change’s Preview build and whether its checks need a person. */
+  previewBuild: HqChange.from.fields.previewBuild,
+  checksGivenUp: HqChange.from.fields.checksGivenUp,
   /** The pull request its change is mirrored to on GitHub; absent where none. */
   pullRequest: Schema.optionalKey(HqPullRequest),
   /**
@@ -306,6 +341,56 @@ export const HqNavigationMateTask = Schema.Struct({
   workedMs: Schema.optionalKey(Schema.Number),
 });
 export type HqNavigationMateTask = typeof HqNavigationMateTask.Type;
+
+/**
+ * A task a person took for their own Mate (`taken`), as that Mate's row carries it: a Take, a
+ * Release, a Done, a Stop and a linked change's merge each move it, so the Board and the
+ * conversation's row read again on navigation, never on a timer.
+ */
+export const HqNavigationTakenTask = Schema.Struct({
+  id: Schema.String,
+  title: Schema.String,
+  /** When it was taken (ISO). */
+  takenAt: Schema.String,
+  /** The changes linked to it so far, by repository and number. */
+  changes: Schema.optionalKey(
+    Schema.Array(Schema.Struct({ repo: Schema.String, number: Schema.Int })),
+  ),
+});
+export type HqNavigationTakenTask = typeof HqNavigationTakenTask.Type;
+
+const WorkCount = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
+const HqMateWork = Schema.Struct({
+  at: Schema.String,
+  lines: Schema.Array(
+    Schema.Struct({
+      repo: RepoName,
+      host: Schema.String,
+      branch: Schema.String,
+      head: Schema.String,
+      kind: Schema.Literals(["lease", "worktree", "crew-copy", "helper", "branch"]),
+      alias: Schema.optionalKey(Schema.String),
+      path: Schema.optionalKey(Schema.String),
+      unsaved: WorkCount,
+      unpushed: WorkCount,
+      address: Schema.optionalKey(Schema.String),
+      holder: Schema.optionalKey(
+        Schema.Struct({
+          conversationId: Schema.optionalKey(Schema.String),
+          crewmate: Schema.optionalKey(
+            Schema.Struct({ handle: Schema.String, name: Schema.String }),
+          ),
+          taskId: Schema.optionalKey(Schema.String),
+        }),
+      ),
+      writes: Schema.optionalKey(Schema.String),
+      at: Schema.String,
+      change: Schema.optionalKey(HqChange.from.fields.number),
+    }),
+  ),
+});
+export type HqMateWork = typeof HqMateWork.Type;
+
 export const HqNavigationMate = Schema.Struct({
   face: Schema.String,
   madeBy: Schema.NullOr(Schema.String),
@@ -315,6 +400,8 @@ export const HqNavigationMate = Schema.Struct({
   importProcessId: Schema.optionalKey(Schema.String),
   /** An automated Mate (`LinkedMate.automated`); absent: not one. */
   automated: Schema.optionalKey(Schema.Boolean),
+  preview: Schema.optionalKey(Schema.Array(HqPreview)),
+  work: Schema.optionalKey(HqMateWork),
   /**
    * Zerops refused the Mate's key and HQ has admitted none since: it cannot connect until somebody
    * hands it over. Present only as `true`.
@@ -322,6 +409,8 @@ export const HqNavigationMate = Schema.Struct({
   keyRefused: Schema.optionalKey(Schema.Literal(true)),
   /** The task an automated Mate is on, or none: what its row names while it works. */
   task: Schema.optionalKey(Schema.NullOr(HqNavigationMateTask)),
+  /** The tasks its person took for it and has not finished (`HqNavigationTakenTask`); absent: none. */
+  taken: Schema.optionalKey(Schema.Array(HqNavigationTakenTask)),
   /**
    * When its birth began (its birth's `startedAt`), else when HQ recorded it; UTC at millisecond
    * precision. Its row's one clock: it does not move at the hello.
@@ -435,29 +524,34 @@ export const HqGitNavigationEnvironment = Schema.Struct({
 });
 export type HqGitNavigationEnvironment = typeof HqGitNavigationEnvironment.Type;
 /** Only what the menu draws and orders; commit contents and history belong to detail scopes. */
-export const HqNavigationChange = Schema.Struct({
-  repo: HqChange.fields.repo,
-  number: HqChange.fields.number,
-  mateProjectId: HqChange.fields.mateProjectId,
-  mateGone: HqChange.fields.mateGone,
-  title: HqChange.fields.title,
-  state: Schema.Literal("open"),
+const NavigationChangeRecord = Schema.Struct({
+  ...HqChangeLifecycleFields,
+  acceptedVersion: Schema.optionalKey(HqVersionSummary),
+  repo: HqChange.from.fields.repo,
+  number: HqChange.from.fields.number,
+  mateProjectId: HqChange.from.fields.mateProjectId,
+  mateGone: HqChange.from.fields.mateGone,
+  title: HqChange.from.fields.title,
+  state: HqChange.from.fields.state,
   hasHead: Schema.Boolean,
-  updatedAt: HqChange.fields.updatedAt,
-  mergeability: HqChange.fields.mergeability,
-  ready: Schema.Boolean,
+  updatedAt: HqChange.from.fields.updatedAt,
+  mergeability: Schema.optionalKey(HqChange.from.fields.mergeability),
   /** The pull request it is mirrored to on GitHub; absent where none. */
-  pullRequest: HqChange.fields.pullRequest,
-  mergeRoute: HqChange.fields.mergeRoute,
+  pullRequest: HqChange.from.fields.pullRequest,
+  mergeRoute: HqChange.from.fields.mergeRoute,
   /** The newest comment a person left on it; absent while it has none. */
-  lastComment: HqChange.fields.lastComment,
-  /** Somebody asked for it to be merged; absent where nobody did. */
-  mergeAsk: HqChange.fields.mergeAsk,
-  /** The other open changes of its repository it merges after; absent where none. */
-  buildsOn: HqChange.fields.buildsOn,
-  reviewBuild: HqChange.fields.reviewBuild,
-  checksGivenUp: HqChange.fields.checksGivenUp,
+  lastComment: HqChange.from.fields.lastComment,
+  checksGivenUp: HqChange.from.fields.checksGivenUp,
 });
+export const HqNavigationChange = NavigationChangeRecord.pipe(
+  Schema.decodeTo(
+    Schema.toType(NavigationChangeRecord),
+    SchemaTransformation.transform({
+      decode: withoutUnknownStandingOffers,
+      encode: (change) => change,
+    }),
+  ),
+);
 export type HqNavigationChange = typeof HqNavigationChange.Type;
 export const HqNavigationChanges = Schema.Array(HqNavigationChange);
 /** Compact navigation offer; review contents and service entries remain in detail. */
@@ -495,6 +589,32 @@ export const HqNavigationIntake = Schema.Struct({
   public: Schema.optionalKey(Schema.Literal(true)),
 });
 export type HqNavigationIntake = typeof HqNavigationIntake.Type;
+
+/**
+ * A task of the application the reader put on the Board (from a conversation or directly) whose
+ * automated Mate asks them (`asksYou`): `askedAt` when it last asked, the revision a snooze of it
+ * holds.
+ */
+export const HqNavigationAskedTask = Schema.Struct({
+  appId: Schema.String,
+  taskId: Schema.String,
+  title: Schema.String,
+  askedAt: Schema.String,
+});
+export type HqNavigationAskedTask = typeof HqNavigationAskedTask.Type;
+
+/**
+ * A held task of the application the reader put, one of whose needs broke (`heldBroken`): it waits
+ * on them to drop that need or stop it. `brokenAt` when its last broken need broke, the revision a
+ * snooze of it holds.
+ */
+export const HqNavigationHeldBrokenTask = Schema.Struct({
+  appId: Schema.String,
+  taskId: Schema.String,
+  title: Schema.String,
+  brokenAt: Schema.String,
+});
+export type HqNavigationHeldBrokenTask = typeof HqNavigationHeldBrokenTask.Type;
 
 /**
  * One of an application's recent rollouts as its navigation carries it: whether HQ planned it, and
@@ -547,10 +667,21 @@ export const HqNavigationApp = Schema.Struct({
    */
   intake: Schema.optionalKey(Schema.NullOr(HqNavigationIntake)),
   /**
+   * The application's Board revision: a number HQ raises on every write to one of its tasks (a
+   * put, a take, a release, a done, a stop, a hand-out, an end), so the Board and a conversation's
+   * task rows read again when it moves, never on a timer. Absent from an HQ without the Board.
+   */
+  boardRevision: Schema.optionalKey(Schema.Int),
+  /** Its tasks the reader put whose automated Mate asks them, oldest question first; absent: none. */
+  asksYou: Schema.optionalKey(Schema.Array(HqNavigationAskedTask)),
+  /** Its held tasks the reader put whose need broke, oldest first; absent: none. */
+  heldBroken: Schema.optionalKey(Schema.Array(HqNavigationHeldBrokenTask)),
+  /**
    * Who merges its changes, present only where it limits that (`HqMergers`): the organization's
    * Owner and Admins, and the people it names. Absent, or null: whoever may push merges.
    */
   mergers: Schema.optionalKey(Schema.NullOr(HqMergers)),
+  ...HqApplicationModes.fields,
   /**
    * Its recent rollouts, newest first, to whoever reads its environments. A rollout not listed: not
    * known, never planned.

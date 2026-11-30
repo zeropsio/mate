@@ -1,106 +1,63 @@
-/**
- * What was said on a change, and the one box to say something back.
- *
- * Two verbs, told apart by what they set in motion rather than by a line explaining them: the
- * box invites "Comment, or tell Nova what to change…", **Comment** keeps the words on the change
- * for everyone on it, and **Ask Nova** — with the Mate's face — keeps them there too and hands them
- * to the Mate, who changes the code. Ask is offered only for the person's own Mate: only it can
- * push to the change's branch.
- *
- * The box is one quiet line that grows as it is written in (`field-sizing: content`); ⌘↵ in it
- * comments, never merges.
- * What was typed is kept for the change while the tab is open, so closing the review loses
- * nothing; once HQ took it, it is the change's and no draft — the box shows it, off, until the
- * conversation holds it, and says so while HQ reconnects. A press made before the conversation is
- * read says it waits for that read; words whose answer was lost stay a draft until HQ shows them. While the conversation is read it holds the room of the comments the change has; one
- * that cannot be read says so, with *Try again*, and the box still takes words. Only people comment on a change (SPEC §3.2a): each remark wears its speaker's initial.
- *
- * A hand-off is visible to both sides: on a colleague's change the box says whom the words reach
- * (`reaches`), its Mate's owner gets one press that hands the Mate what others said since its last
- * push (`answer`), and a person who may only read reads so where the box would be (`readOnly`).
- */
+import { Button } from "~/components/ui/button";
+import { ComposerFrame } from "~/components/ui/composer-frame";
 import { Failure } from "~/components/ui/failure";
-import {
-  changeAskLabel,
-  changeConversationCount,
-  historyAge,
-  type ChangeRemark,
-} from "@t3tools/client-runtime/zerops";
-import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
-import { useState, type KeyboardEvent, type ReactElement } from "react";
-
 import { Skeleton } from "~/components/ui/skeleton";
+import { Text } from "~/components/ui/text";
+import { Textarea } from "~/components/ui/textarea";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import type { ChangeDiscussion } from "~/zerops/useChangeDiscussion";
+import {
+  changeConversationCount,
+  conversationRows,
+  historyAge,
+  type ConversationReader,
+  type ConversationRow,
+} from "@t3tools/client-runtime/zerops";
+import type { HqChange } from "@t3tools/shared/hqChanges";
+import { useState, type KeyboardEvent } from "react";
 
-import { PersonAvatar, MateFace } from "../primitives";
+import { PersonAvatar } from "../primitives";
 import { remarkFold, type ReviewFrame } from "./ZeropsReview.logic";
 import { ReviewFailed, ReviewSection, type ReviewFoldState } from "./ZeropsReviewSurface";
-import { Button } from "~/components/ui/button";
-import { Textarea } from "~/components/ui/textarea";
-import { ComposerFrame } from "~/components/ui/composer-frame";
-import { Text } from "~/components/ui/text";
 
 /** What was being written on each change, kept while the tab is open. */
 const drafts = new Map<string, string>();
 
-/** The person's own Mate that Ask hands the words to, in its face where it is known. */
-interface Asker {
-  readonly name: string;
-  readonly tint: MateTintId | undefined;
-  readonly shape?: MateShapeId | undefined;
-}
-
 export function ReviewConversation({
-  frame,
-  draftKey,
+  change,
   comments,
-  remarks,
-  count,
-  asker,
   commentable,
-  readOnly = false,
-  reaches,
-  answer,
-  now,
-  onAsk,
+  count,
+  draftKey,
   fold,
+  frame,
+  now,
+  reader,
 }: {
-  readonly frame: ReviewFrame;
-  /** The change the draft belongs to. */
-  readonly draftKey: string;
+  readonly change: Pick<HqChange, "authorUserId" | "mateProjectId">;
   readonly comments: ChangeDiscussion;
-  readonly remarks: ReadonlyArray<ChangeRemark>;
-  /** How many comments the change has, as HQ counts them: the room its conversation holds. */
-  readonly count?: number | undefined;
-  /** The person's own Mate that wrote the change: the one Ask hands the words to. */
-  readonly asker: Asker | undefined;
-  /**
-   * HQ's rule lets the person say something on the change (`comment_change`): without it the box
-   * is not offered — Ask keeps the words on the change too.
-   */
   readonly commentable: boolean;
-  /** HQ's rule lets the person read the change and nothing more: said where the box would be. */
-  readonly readOnly?: boolean | undefined;
-  /** On a colleague's change: its Mate's owner, whom a comment reaches. */
-  readonly reaches?: string | undefined;
-  /** For the Mate's owner: hands it the comments others left since its last push. */
-  readonly answer?: { readonly label: string; readonly onPress: () => void } | undefined;
+  readonly count: number;
+  readonly draftKey: string;
+  readonly fold: ReviewFoldState;
+  readonly frame: ReviewFrame;
   readonly now: number;
-  /** Keeps the words on the change and hands them to the Mate. */
-  readonly onAsk: (said: string) => Promise<void>;
-  /** Folded to its row, in the sheet: one click away. */
-  readonly fold?: ReviewFoldState | undefined;
+  readonly reader: ConversationReader;
 }) {
   const { state } = comments;
+  const { rows, field } = conversationRows(
+    state.kind === "read" ? state.comments : [],
+    reader,
+    change,
+  );
   return (
     <ReviewSection
-      count={state.kind === "read" ? changeConversationCount(remarks) : undefined}
+      count={state.kind === "read" ? changeConversationCount(rows.length) : undefined}
       fold={fold}
       title="Conversation"
     >
       {state.kind === "reading" ? (
-        <RemarksSkeleton count={count ?? 0} frame={frame} />
+        <RemarksSkeleton count={count} frame={frame} />
       ) : state.kind === "failed" ? (
         <ReviewFailed
           onRetry={comments.retry}
@@ -108,29 +65,15 @@ export function ReviewConversation({
           what="The conversation couldn't be read."
         />
       ) : (
-        <Remarks frame={frame} now={now} remarks={remarks} />
-      )}
-      {answer === undefined || state.kind !== "read" ? null : (
-        <Button
-          data-zerops-surface="change-answer-comments"
-          onClick={answer.onPress}
-          size="sm"
-          variant="link"
-        >
-          {answer.label}
-        </Button>
+        <Remarks frame={frame} now={now} rows={rows} />
       )}
       {commentable ? (
-        <SayBox asker={asker} comments={comments} draftKey={draftKey} onAsk={onAsk} />
-      ) : readOnly ? (
-        <Text className="mt-1.5" render={<p />} variant="description">
-          You have Read access, so you can read this conversation.
-        </Text>
-      ) : null}
-      {commentable && asker === undefined && reaches !== undefined ? (
-        <Text className="mt-1.5" render={<p />} variant="description">
-          {reaches} sees this on the change.
-        </Text>
+        <SayBox
+          comments={comments}
+          draftKey={draftKey}
+          key={draftKey}
+          prompt={`Tell ${field.to.join(" and ")} what to change`}
+        />
       ) : null}
     </ReviewSection>
   );
@@ -138,48 +81,43 @@ export function ReviewConversation({
 
 function Remarks({
   frame,
-  remarks,
   now,
+  rows,
 }: {
   readonly frame: ReviewFrame;
-  readonly remarks: ReadonlyArray<ChangeRemark>;
   readonly now: number;
+  readonly rows: ReadonlyArray<ConversationRow>;
 }) {
   const [all, setAll] = useState(false);
-  if (remarks.length === 0) return null;
-  const { hidden } = remarkFold({ frame, total: remarks.length, all });
+  if (rows.length === 0) return null;
+  const { hidden } = remarkFold({ frame, total: rows.length, all });
   return (
-    // Marks in a 20 px column, words beside them; then the one box.
     <ol className="mb-3.5 grid gap-3.5">
       {hidden === 0 ? null : (
-        <li>
-          <Button
-            className="ml-5.5"
-            onClick={() => {
-              setAll(true);
-            }}
-            size="sm"
-            variant="link"
-          >
+        <li className="flex ps-5.5">
+          <Button onClick={() => setAll(true)} size="xs" variant="link">
             Show {hidden} earlier
           </Button>
         </li>
       )}
-      {remarks.slice(hidden).map((remark) => (
+      {rows.slice(hidden).map(({ comment, by, told }) => (
         <li
           className="grid grid-cols-[20px_minmax(0,1fr)] items-start gap-x-2.5 gap-y-0.5 *:first:row-span-2"
           data-zerops-surface="zerops-change-remark"
-          key={remark.id}
+          key={comment.id}
         >
-          <PersonAvatar name={remark.speaker} size={20} />
-          <span className="flex min-w-0 items-baseline gap-2 text-body font-medium">
-            {remark.speaker}
+          <PersonAvatar name={by} size={20} />
+          <span className="flex min-w-0 flex-wrap items-baseline gap-x-2 text-body font-medium">
+            {by}
             <span className="font-normal text-muted-foreground tabular-nums">
-              {historyAge(remark.at, now)}
+              {historyAge(comment.createdAt, now)}
             </span>
+            {told === undefined ? null : (
+              <span className="font-normal text-muted-foreground">{told.mate} was told</span>
+            )}
           </span>
           <p className="col-start-2 text-body leading-5.5 wrap-anywhere whitespace-pre-wrap">
-            {remark.body}
+            {comment.body}
           </p>
         </li>
       ))}
@@ -187,7 +125,7 @@ function Remarks({
   );
 }
 
-/** The room of the comments being read: one line each, the dialog's newest three. */
+/** The room of the folded conversation while it is being read. */
 function RemarksSkeleton({
   count,
   frame,
@@ -200,12 +138,7 @@ function RemarksSkeleton({
   return (
     // A comment on its way holds a one-line comment's room: its mark, its name, its line.
     <ol aria-busy="true" className="mb-3.5 grid gap-3.5">
-      {hidden === 0 ? null : (
-        <li
-          aria-hidden="true"
-          className="grid grid-cols-[20px_minmax(0,1fr)] items-start gap-x-2.5 gap-y-0.5 h-6"
-        />
-      )}
+      {hidden === 0 ? null : <li aria-hidden="true" className="h-7 sm:h-6" />}
       {Array.from({ length: count - hidden }, (_, index) => (
         <li
           aria-hidden="true"
@@ -224,17 +157,15 @@ function RemarksSkeleton({
 function SayBox({
   draftKey,
   comments,
-  asker,
-  onAsk,
+  prompt,
 }: {
   readonly draftKey: string;
   readonly comments: ChangeDiscussion;
-  readonly asker: Asker | undefined;
-  readonly onAsk: (said: string) => Promise<void>;
+  readonly prompt: string;
 }) {
   const [said, setSaid] = useState(() => drafts.get(draftKey) ?? "");
   const [trouble, setTrouble] = useState<string | null>(null);
-  const { say, saying, waiting, pending, landed } = comments;
+  const { say, saying, pending, landed } = comments;
   const empty = said.trim().length === 0;
 
   const write = (next: string) => {
@@ -256,12 +187,6 @@ function SayBox({
     setTrouble(refusal);
     if (refusal === null) write("");
   };
-  const ask = async () => {
-    const body = said.trim();
-    if (body.length === 0 || saying) return;
-    write("");
-    await onAsk(body);
-  };
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     if (event.key === "Enter" && (event.metaKey || event.ctrlKey) && !event.repeat) {
       event.preventDefault();
@@ -271,97 +196,39 @@ function SayBox({
 
   return (
     <>
-      {/* The one box: a quiet line that grows as it is written in, its two verbs at its end. */}
       <ComposerFrame size="card">
         <Textarea
-          aria-label="Say something on this change"
+          aria-label={prompt}
           className="flex-1"
           onChange={(event) => {
             write(event.target.value);
           }}
           onKeyDown={onKeyDown}
-          placeholder={
-            asker === undefined
-              ? "Comment on this change…"
-              : `Comment, or tell ${asker.name} what to change…`
-          }
+          placeholder={prompt}
           readOnly={pending !== null}
           rows={1}
           size="line"
           value={pending?.body ?? said}
         />
-        <SayVerb
-          explains="Adds it to the change's conversation, for everyone on it"
-          off={saying || empty}
-          onPress={() => {
-            void comment();
-          }}
-          verb={<Button data-zerops-primary-action="Comment" size="sm" variant="ghost" />}
-        >
-          Comment
-        </SayVerb>
-        {asker === undefined ? null : (
-          <SayVerb
-            explains={`${asker.name} changes the code; your words stay on the change too`}
-            off={saying || empty}
-            onPress={() => {
-              void ask();
-            }}
-            verb={<Button size="sm" variant="secondary" />}
+        <Tooltip>
+          <TooltipTrigger
+            aria-disabled={saying || empty ? "true" : undefined}
+            onClick={() => void comment()}
+            render={<Button data-zerops-primary-action="Comment" size="sm" variant="ghost" />}
           >
-            {asker.tint === undefined ? null : (
-              <MateFace shape={asker.shape} size={16} state="idle" tint={asker.tint} />
-            )}
-            {changeAskLabel(asker.name)}
-          </SayVerb>
-        )}
+            Comment
+          </TooltipTrigger>
+          <TooltipPopup>Comment for everyone on the change</TooltipPopup>
+        </Tooltip>
       </ComposerFrame>
       {trouble === null ? null : (
         <Failure cause={trouble} className="mt-1.5" role="alert" size="line" />
       )}
-      {waiting ? (
-        <Text className="mt-1.5" render={<p />} role="status" variant="description">
-          Sends once HQ has read the conversation.
-        </Text>
-      ) : null}
       {pending?.reconnecting === true ? (
         <Text className="mt-1.5" render={<p />} role="status" variant="description">
           HQ is reconnecting. Your comment shows here once HQ has it.
         </Text>
       ) : null}
     </>
-  );
-}
-
-/**
- * One of the box's verbs, with what it does a hover away. Off while there is nothing to say, yet
- * still hovered: what it would do is worth knowing before a word is written.
- */
-function SayVerb({
-  verb,
-  explains,
-  off,
-  onPress,
-  children,
-}: {
-  readonly verb: ReactElement;
-  readonly explains: string;
-  readonly off: boolean;
-  readonly onPress: () => void;
-  readonly children: React.ReactNode;
-}) {
-  return (
-    <Tooltip>
-      <TooltipTrigger
-        aria-disabled={off ? "true" : undefined}
-        onClick={() => {
-          if (!off) onPress();
-        }}
-        render={verb}
-      >
-        {children}
-      </TooltipTrigger>
-      <TooltipPopup>{explains}</TooltipPopup>
-    </Tooltip>
   );
 }

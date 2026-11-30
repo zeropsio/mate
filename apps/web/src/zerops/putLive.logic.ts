@@ -331,7 +331,11 @@ export type PutLiveStanding =
       /** HQ offers the person reading its End. */
       readonly endable?: true;
     }
-  | { readonly kind: "failed"; readonly failure: HqOperationFailure };
+  | {
+      readonly kind: "failed";
+      readonly failure: HqOperationFailure;
+      readonly unplacedProjectId?: string;
+    };
 
 const NOT_PUT_LIVE: PutLiveStanding = { kind: "none" };
 
@@ -364,7 +368,13 @@ export function putLiveOf(operation: HqOperation | undefined): PutLiveStanding {
         ...(standing.endable === true ? { endable: true as const } : {}),
       };
     case "failed":
-      return { kind: "failed", failure: standing.failure };
+      return {
+        kind: "failed",
+        failure: standing.failure,
+        ...(standing.unplacedProjectId === undefined
+          ? {}
+          : { unplacedProjectId: standing.unplacedProjectId }),
+      };
   }
 }
 
@@ -389,18 +399,21 @@ export function putLiveProgress(
       };
     case "review":
       return {
-        title: `${project} isn't live yet`,
+        title: `Review ${project}'s first release`,
         step: "Production is made. Its release waits for your review.",
       };
     case "waiting":
       return {
-        title: `${project} isn't live yet`,
+        title: `Putting ${project} live is on hold`,
         step: standing.yours
           ? standing.line
           : "It waits for the person who started it to continue it.",
       };
     case "failed":
-      return { title: `${project} isn't live yet`, step: operationFailureWords(standing.failure) };
+      return {
+        title: `Couldn't put ${project} live`,
+        step: operationFailureWords(standing.failure),
+      };
   }
 }
 

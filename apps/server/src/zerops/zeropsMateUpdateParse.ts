@@ -21,6 +21,7 @@ export interface MateStatusResult {
   readonly updateAvailable: boolean;
   readonly checkedAt: string;
   readonly error?: string | undefined;
+  readonly capabilities?: ReadonlyArray<string> | undefined;
   readonly updater?: ExecutionEnvironmentUpdate["automatic"] | undefined;
   /** zcp's own reading of itself; an older zcp sends none. */
   readonly zcp?: ExecutionEnvironmentUpdate["zcp"] | undefined;
@@ -30,6 +31,9 @@ export interface MateStatusResult {
   readonly why?: string | undefined;
 }
 
+export const zcpSupportsRunVersion = (status: MateStatusResult | undefined): boolean =>
+  status?.capabilities?.includes("run-version") === true;
+
 const RawMateStatusResult = Schema.Struct({
   installed: Schema.String,
   latest: Schema.String,
@@ -37,6 +41,7 @@ const RawMateStatusResult = Schema.Struct({
   updateAvailable: Schema.Boolean,
   checkedAt: Schema.String,
   error: Schema.optional(Schema.String),
+  capabilities: Schema.optional(Schema.Array(Schema.String)),
   updater: ExecutionEnvironmentUpdate.fields.automatic,
   // Read on its own below: a reading of zcp this server cannot read never costs the mate status.
   zcp: Schema.optional(Schema.Unknown),

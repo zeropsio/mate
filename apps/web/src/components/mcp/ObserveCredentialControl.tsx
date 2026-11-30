@@ -1,6 +1,6 @@
 /**
  * Whose Zerops permissions the built-in Zerops tools observe stage and production with, said in
- * the Zerops row's facts: "Reads them as Aleš · until 4 Dec · Renew". Renew (Authorize, where
+ * the Zerops row's facts: "Reads them as Dana · until 4 Dec · Renew". Renew (Authorize, where
  * none is held) is offered to a person who may operate the Mate; HQ's refusal is said in its words.
  */
 import { Text } from "~/components/ui/text";

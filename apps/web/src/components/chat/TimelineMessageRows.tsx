@@ -1,5 +1,6 @@
 import { AssetImage, ImageUnavailable } from "~/assets/AssetImage";
 import { use, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { ConversationWatchContext } from "~/components/chat/conversationWatch";
 import { takeWordsStood } from "./wordsLanding";
 import { FoldRoom } from "./timelinePanelStand";
 import { CollapsibleUserMessageBody, UserMessageBody } from "./TimelineUserMessageBody";
@@ -10,8 +11,8 @@ import {
 import { type ChatImageAttachment, type ChatMessage, isImageAttachment } from "../../types";
 import ChatMarkdown, { MESSAGE_HEADING_LEVEL } from "../ChatMarkdown";
 import { queuedBubbleState } from "../../queuedMessageStore";
-import { ArrowUpIcon, ClockIcon, RotateCcwIcon, XIcon } from "lucide-react";
-import { Button } from "../ui/button";
+import { ArrowUpIcon, ChevronDownIcon, ClockIcon, RotateCcwIcon, XIcon } from "lucide-react";
+import { Button, InlineButton } from "../ui/button";
 import { buildExpandedImagePreview } from "./ExpandedImagePreview";
 import { MessagePictureBody, useMessagePictureDimensions } from "./MessagePictures";
 import { MessageFilesAbove, useMessageFileUrls } from "./MessageFiles";
@@ -31,13 +32,23 @@ import { deriveDisplayedUserMessageState } from "~/lib/terminalContext";
 import { cn } from "~/lib/utils";
 import { useEngineLiveMessage } from "./useEngineLiveMessage";
 import { formatChatTimestampTooltip, formatDayAwareTimestamp } from "../../timestampFormat";
-import { TimelineRowCtx } from "./timelineContext";
+import { TimelineRowActivityCtx, TimelineRowCtx } from "./timelineContext";
+import { TEXT_EDGE, TEXT_EDGE_OUT } from "./runTray";
+import { TaskQuestionCard } from "../zerops/MateTaskCard";
+import { taskQuestionOf } from "@t3tools/shared/taskQuestion";
+import { mateTaskSourceLabel, type TurnId } from "@t3tools/contracts";
 import { HeldMessageLine, MessageReceipt, UnconfirmedMessageLine } from "./ConversationRows";
 import { ChangeChipMomentContext } from "../zerops/ZeropsChangeLinkChip";
+import { TurnChangeContext } from "../zerops/BareChangeNumber";
 import type { MessagesTimelineRow as TimelineRow } from "./MessagesTimeline.logic";
 import { Text } from "~/components/ui/text";
+import { MateFace } from "../zerops/primitives";
+import { HelperFace } from "./RunMarks";
 import { MessageBubble } from "~/components/ui/message-bubble";
 import { PictureFrame } from "~/components/ui/picture-frame";
+import { AnswerReport } from "./TimelineWorkingRows";
+import type { OutcomeModel } from "./conversation.logic";
+import { wordsShowPicture } from "./runResult.logic";
 
 /**
  * A message waiting for the running turn: a dashed user bubble with icon
@@ -50,6 +61,7 @@ export function QueuedMessageTimelineRow({
   row: Extract<TimelineRow, { kind: "queued-message" }>;
 }) {
   const ctx = use(TimelineRowCtx);
+  const watching = use(ConversationWatchContext);
   const { queuedMessage } = row;
   const attachmentCount = queuedMessage.images.length;
   const contextCount = queuedMessage.terminalContexts.length + queuedMessage.reviewComments.length;
@@ -115,55 +127,61 @@ export function QueuedMessageTimelineRow({
               <TooltipPopup side="bottom">{state.line.text}</TooltipPopup>
             </Tooltip>
           )}
-          <div className="ml-auto flex items-center gap-0.5">
-            <Tooltip>
-              <TooltipTrigger
-                render={
-                  <Button
-                    type="button"
-                    size="icon-sm"
-                    variant="ghost"
-                    onPointerDown={(event) => event.preventDefault()}
-                    // Held back while an answer is due, never pressed to do nothing: it says why.
-                    aria-disabled={state.send.disabled ? true : undefined}
-                    onClick={() => {
-                      if (!state.send.disabled) ctx.onSteerQueuedMessage(queuedMessage.id);
-                    }}
-                    aria-label={state.send.label}
-                  />
-                }
-              >
-                {state.send.retry ? (
-                  <RotateCcwIcon className="size-3.5" aria-hidden />
-                ) : (
-                  <ArrowUpIcon className="size-3.5" aria-hidden />
-                )}
-              </TooltipTrigger>
-              <TooltipPopup side="bottom">
-                {state.send.label}
-                {row.isNext && !state.send.disabled && ctx.steerQueuedMessageShortcutLabel
-                  ? ` (${ctx.steerQueuedMessageShortcutLabel})`
-                  : null}
-              </TooltipPopup>
-            </Tooltip>
-            <Tooltip>
-              <TooltipTrigger
-                render={
-                  <Button
-                    type="button"
-                    size="icon-sm"
-                    variant="ghost"
-                    onPointerDown={(event) => event.preventDefault()}
-                    onClick={() => ctx.onRemoveQueuedMessage(queuedMessage.id)}
-                    aria-label="Cancel and return to the composer"
-                  />
-                }
-              >
-                <XIcon className="size-3.5" aria-hidden />
-              </TooltipTrigger>
-              <TooltipPopup side="bottom">Cancel and return to the composer</TooltipPopup>
-            </Tooltip>
-          </div>
+          {watching ? null : (
+            <div className="ml-auto flex items-center gap-0.5">
+              <Tooltip>
+                <TooltipTrigger
+                  render={
+                    <Button
+                      type="button"
+                      size="icon-sm"
+                      variant="ghost"
+                      onPointerDown={(event) => event.preventDefault()}
+                      // Held back while an answer is due, never pressed to do nothing: it says why.
+                      aria-disabled={state.send.disabled ? true : undefined}
+                      onClick={() => {
+                        if (!state.send.disabled) ctx.onSteerQueuedMessage(queuedMessage.id);
+                      }}
+                      aria-label={state.send.label}
+                    />
+                  }
+                >
+                  {state.send.retry ? (
+                    <RotateCcwIcon className="size-3.5" aria-hidden />
+                  ) : (
+                    <ArrowUpIcon className="size-3.5" aria-hidden />
+                  )}
+                </TooltipTrigger>
+                <TooltipPopup
+                  shortcut={
+                    row.isNext && !state.send.disabled
+                      ? ctx.steerQueuedMessageShortcutLabel
+                      : undefined
+                  }
+                  side="bottom"
+                >
+                  {state.send.label}
+                </TooltipPopup>
+              </Tooltip>
+              <Tooltip>
+                <TooltipTrigger
+                  render={
+                    <Button
+                      type="button"
+                      size="icon-sm"
+                      variant="ghost"
+                      onPointerDown={(event) => event.preventDefault()}
+                      onClick={() => ctx.onRemoveQueuedMessage(queuedMessage.id)}
+                      aria-label="Cancel and return to the composer"
+                    />
+                  }
+                >
+                  <XIcon className="size-3.5" aria-hidden />
+                </TooltipTrigger>
+                <TooltipPopup side="bottom">Cancel and return to the composer</TooltipPopup>
+              </Tooltip>
+            </div>
+          )}
         </div>
       </MessageBubble>
     </div>
@@ -248,6 +266,22 @@ export function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "me
       : null;
   const held = row.receipt === "held";
 
+  // A task's brief waiting for its turn is not something the person typed here: a grey line on
+  // the text edge names it, and it becomes a heading once its turn starts.
+  if (row.waitingTask !== undefined) {
+    return (
+      <Text
+        className={cn(TEXT_EDGE, "min-w-0 wrap-break-word")}
+        data-waiting-task=""
+        render={<p />}
+        variant="remark"
+      >
+        Next from {mateTaskSourceLabel(row.waitingTask)}:{" "}
+        <span className="font-medium text-foreground">{row.waitingTask.title}</span>
+      </Text>
+    );
+  }
+
   return (
     <>
       {/* The time and actions sit beside the bubble's foot rather than under it:
@@ -259,6 +293,7 @@ export function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "me
         <MessageBubble
           className="relative max-w-4/5"
           data-message-aside={row.aside ? "true" : undefined}
+          queued={row.receipt === "queued"}
         >
           <MessageAuthorHeading>{ctx.asker ?? "You"}</MessageAuthorHeading>
           {imagesAbove.length > 0 && (
@@ -395,7 +430,15 @@ export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind
   return (
     <>
       <FoldRoom fold={row.foldsFrom} words={row.message.id} />
-      <MateProse message={row.message} showMeta={row.showAssistantMeta} />
+      <TurnChangeContext value={row.change ?? null}>
+        <MateProse
+          message={row.message}
+          report={row.report ?? null}
+          showMeta={row.showAssistantMeta}
+          // `part-words`: under what is not its run's line (a task's heading, a seam, a message).
+          speaks={row.gap === "part-words"}
+        />
+      </TurnChangeContext>
     </>
   );
 }
@@ -409,45 +452,112 @@ export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind
  * and no edge clips them (the owner, 2026-09-26: "placement of this utterly
  * sucks + its even cut of overflow").
  */
-/** The Mate's words in its prose hand: the answer's type, links and chips. */
+/**
+ * The Mate's words in its prose hand: the answer's type, links and chips. In an automated Mate's
+ * task conversation, words ending on the agent's `QUESTION:` line are the words before it, then
+ * the Mate asking: while the latest turn's task may still wait on the answer, the one card of an
+ * ask (`TaskQuestionCard`), on the column's edges out of the prose's inset, with a line's leading
+ * as its margin so the row keeps its rhythm; in an earlier turn, the question as its words.
+ */
 function MateProseWords({
   text,
   at,
   streaming,
+  turnId,
 }: {
   readonly text: string;
   /** When they were said: the moment a change chip reads its state at. */
   readonly at: string;
   readonly streaming: boolean;
+  /** The turn they were said in: only the latest turn's question may still wait. */
+  readonly turnId: TurnId | null;
 }) {
   const ctx = use(TimelineRowCtx);
+  const { latestTurnId } = use(TimelineRowActivityCtx);
+  const asked = ctx.automatedTask == null ? null : taskQuestionOf(text);
+  const prose = (words: string) => (
+    <ChangeChipMomentContext value={at}>
+      <ChatMarkdown
+        variant="answer"
+        text={words}
+        cwd={ctx.markdownCwd}
+        threadRef={ctx.threadRef ?? undefined}
+        isStreaming={streaming}
+        lineBreaks={shouldPreserveAssistantLineBreaks(words)}
+        skills={ctx.skills}
+        headingLevelOffset={MESSAGE_HEADING_LEVEL}
+        onOpenImage={ctx.onImageExpand}
+        onRunShellCommand={ctx.onRunShellCommand}
+      />
+    </ChangeChipMomentContext>
+  );
+  // Only the latest turn's question may still wait on its answer; an earlier one is its words.
+  const waits =
+    asked?.question !== undefined &&
+    ctx.automatedTask != null &&
+    ctx.threadRef !== null &&
+    turnId !== null &&
+    turnId === latestTurnId;
   return (
     <>
       <MessageAuthorHeading>{ctx.speaker.name}</MessageAuthorHeading>
-      <ChangeChipMomentContext value={at}>
-        <ChatMarkdown
-          variant="answer"
-          text={text}
-          cwd={ctx.markdownCwd}
-          threadRef={ctx.threadRef ?? undefined}
-          isStreaming={streaming}
-          lineBreaks={shouldPreserveAssistantLineBreaks(text)}
-          skills={ctx.skills}
-          headingLevelOffset={MESSAGE_HEADING_LEVEL}
-          onOpenImage={ctx.onImageExpand}
-          onRunShellCommand={ctx.onRunShellCommand}
-        />
-      </ChangeChipMomentContext>
+      {asked?.question === undefined || ctx.automatedTask == null || ctx.threadRef === null ? (
+        prose(text)
+      ) : !waits ? (
+        prose(asked.rest === "" ? asked.question : `${asked.rest}\n\n${asked.question}`)
+      ) : (
+        <>
+          {asked.rest === "" ? null : prose(asked.rest)}
+          <div className={cn(TEXT_EDGE_OUT, asked.rest === "" ? "mt-0.75" : "mt-5.25", "pb-0.75")}>
+            <TaskQuestionCard
+              conversationId={ctx.threadRef.threadId}
+              environmentId={ctx.threadRef.environmentId}
+              mateName={ctx.speaker.name}
+              question={asked.question}
+              said={prose(asked.question)}
+              task={ctx.automatedTask.source}
+              taskId={ctx.automatedTask.taskId}
+            />
+          </div>
+        </>
+      )}
     </>
+  );
+}
+
+/**
+ * The Mate's own line where no run's line stands over its words (a crewmate's answer, words with
+ * no record): its face and its name, as every voice leads its turn. Its name is read out by the
+ * words' own heading, so the line is for the eye.
+ */
+function SpeakerLine() {
+  const ctx = use(TimelineRowCtx);
+  return (
+    <div aria-hidden="true" className="mb-2 flex min-w-0 items-center gap-2">
+      {ctx.speaker.helper ? (
+        <HelperFace />
+      ) : (
+        <MateFace shape={ctx.speaker.shape} size={20} state="idle" tint={ctx.speaker.tint} />
+      )}
+      <Text truncate variant="heading">
+        {ctx.speaker.name}
+      </Text>
+    </div>
   );
 }
 
 function MateProse({
   message: recorded,
   showMeta,
+  report = null,
+  speaks = false,
 }: {
   readonly message: ChatMessage;
   readonly showMeta: boolean;
+  /** What its run left, drawn under the words (`MessagesTimelineRow.report`). */
+  readonly report?: OutcomeModel | null;
+  /** No line of its run stands over the words: they lead with the Mate's own (`SpeakerLine`). */
+  readonly speaks?: boolean;
 }) {
   const ctx = use(TimelineRowCtx);
   const message = useEngineLiveMessage(recorded);
@@ -466,15 +576,25 @@ function MateProse({
     showCopyButton: showMeta,
     streaming: Boolean(message.streaming),
   });
+  const words = (
+    <MateProseWords
+      at={message.createdAt}
+      streaming={Boolean(message.streaming)}
+      text={messageText}
+      turnId={message.turnId}
+    />
+  );
   return (
     <div className="min-w-0">
+      {speaks ? <SpeakerLine /> : null}
       <div ref={wordsRef}>
-        <MateProseWords
-          at={message.createdAt}
-          streaming={Boolean(message.streaming)}
-          text={messageText}
-        />
+        {/* Its answer to another Mate's message went to that Mate: its name line says to whom
+            (`RunStatus.answerTo`), and its words read as any of its answers. */}
+        {words}
       </div>
+      {report === null ? null : (
+        <AnswerReport outcome={report} wordsShowPictures={wordsShowPicture(messageText)} />
+      )}
       {showMeta ? (
         <div
           className="-ms-1.5 mt-1 flex h-6 items-center gap-1 text-muted-foreground text-caption tabular-nums opacity-0 transition-opacity duration-200 pointer-coarse:opacity-100 focus-within:opacity-100 group-hover/assistant:opacity-100"
@@ -489,6 +609,45 @@ function MateProse({
               {formatChatTimestampTooltip(message.updatedAt, ctx.timestampFormat)}
             </TooltipPopup>
           </Tooltip>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+/**
+ * A continuation chain's earlier answers, folded under its Mate's name line: "2 updates", which
+ * open in place, each with when it was said; the chain's latest answer stands under them.
+ */
+export function UpdatesTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "updates" }> }) {
+  const ctx = use(TimelineRowCtx);
+  const [open, setOpen] = useState(false);
+  const count = row.messages.length;
+  return (
+    <div className="min-w-0" data-conversation-updates="">
+      {/* A quiet line under its Mate's line, on that line's words (past the face's slot): what
+          came before folds under it. */}
+      <Text className="flex min-w-0 ps-7 pb-1" render={<div />} variant="remark">
+        <InlineButton aria-expanded={open} onClick={() => setOpen((shown) => !shown)} tone="muted">
+          {count === 1 ? "1 earlier update" : `${count} earlier updates`}
+          <ChevronDownIcon aria-hidden="true" className={open ? "ms-0.5 rotate-180" : "ms-0.5"} />
+        </InlineButton>
+      </Text>
+      {open ? (
+        <div className="flex flex-col gap-4 pt-2 pb-2">
+          {row.messages.map((message) => (
+            <div key={message.id} className="min-w-0">
+              <Text render={<p />} variant="meta">
+                {formatDayAwareTimestamp(message.createdAt, ctx.timestampFormat)}
+              </Text>
+              <MateProseWords
+                at={message.createdAt}
+                streaming={false}
+                text={message.text}
+                turnId={message.turnId}
+              />
+            </div>
+          ))}
         </div>
       ) : null}
     </div>

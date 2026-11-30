@@ -1,14 +1,18 @@
 import { waitingWords } from "@t3tools/client-runtime/data";
 import { mateHasNoContainer } from "@t3tools/client-runtime/zerops/candidates";
 import { mateState } from "@t3tools/client-runtime/zerops/mateState";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vite-plus/test";
-import { addMateDoor } from "../../zerops/addMateDoor.ts";
+import { ASK_TO_ADD_MATES, ASK_TO_CREATE_PROJECTS, addMateDoor } from "../../zerops/addMateDoor.ts";
 import { createDialogReplies } from "../../zerops/useDialogState.ts";
+import { Dialog } from "../ui/dialog.tsx";
 import { openBirthLeft } from "./ZeropsDeleteMateDialog.logic.ts";
 import { moveAttemptFor } from "./mateActions/moveAttempt.ts";
 import { crewMayTakeLine, mateRowSecond } from "./SidebarMateRow.logic.ts";
 import { moveAwaitsPlacement, movePlacementOf } from "./ZeropsMoveToGroupDialog.logic.ts";
 import { appRenameView, renameAttemptFor } from "./ZeropsRenameProjectDialog.logic.ts";
+import { ZeropsRenameForm } from "./ZeropsRenameDialog.tsx";
 import {
   deriveZeropsRowAction,
   plainSetUpCandidates,
@@ -81,7 +85,7 @@ it("MN10: A Mate the person may see but not open offers no verb, not even a rest
     placementKnown: false,
     viewer: { role: "READ_ONLY", visibility: "listed", offers: undefined, handsOver: false },
   });
-  expect(verbs).toMatchObject({ start: false, restart: false, redeploy: false });
+  expect(verbs).toMatchObject({ start: false, restart: false });
 
   expect(deriveZeropsRowAction(row(running, { ...every, open: false }, "open")).kind).toBe("none");
   expect(deriveZeropsRowAction(row(failedBirth, { ...every, remove: false }, "open")).kind).toBe(
@@ -89,12 +93,16 @@ it("MN10: A Mate the person may see but not open offers no verb, not even a rest
   );
 });
 
-// witness: apps/web/src/components/zerops/ZeropsProjectRow.logic.ts | can.start && isStopped(candidate) → isStopped(candidate)
+// witness: apps/web/src/components/zerops/ZeropsProjectRow.logic.ts | can.start && → true &&
 it("MN66: A stopped project's row offers Start only to a person who operates it; breaks: a Read-only person's row offers a Start Zerops refuses", () => {
   const stopped: ZeropsRowCandidate = {
     ...running,
     group: "unavailable",
-    project: { ...running.project, status: "STOPPED" },
+    project: {
+      ...running.project,
+      status: "STOPPED",
+      hq: { appId: "bakery", appName: "Bakery", kind: "mate", mate: null },
+    },
     service: { id: "s-zcp", name: "zcp", status: "STOPPED" },
   };
   const action = (operates: boolean) =>
@@ -216,42 +224,138 @@ it("MN27: A move HQ still runs outranks its Mate's own line, and one that ended 
   ).toBe(true);
 });
 
-// witness: apps/web/src/components/zerops/ZeropsRenameProjectDialog.logic.ts | !project.result?.startsWith(REFUSED) → project.result?.startsWith(REFUSED)
-it("MN28: A failed application rename permits a different name only when its project results are known and none was refused; breaks: a finished rename blocks later names, or a refused project gets another prefix", () => {
-  const nameOf = () => "Old - web";
+// witness: apps/web/src/components/zerops/ZeropsRenameDialog.tsx | disabled={pending} → disabled={true}
+it("MN117: A failed application rename, whatever its projects' results, still offers a name; breaks: a person cannot rename an application after Zerops refused one project", () => {
   const renamesLeft = {
     step: "rename_projects",
     code: "renames_left",
     at: "2026-11-22T10:00:05Z",
     origin: "hq",
   };
-  expect(appRenameView({ kind: "none" }, undefined, nameOf).mayRename).toBe(true);
-  expect(
-    appRenameView({ kind: "failed", id: "op", failure: renamesLeft }, undefined, nameOf).mayRename,
-  ).toBe(false);
+  const standings = [
+    { kind: "none" },
+    { kind: "going", id: "op" },
+    {
+      kind: "waiting",
+      id: "op",
+      continueBy: "person",
+      yours: true,
+      ...waitingWords("token_expired"),
+    },
+    { kind: "failed", id: "op", failure: renamesLeft },
+  ] as const;
+  const results = [
+    { projects: undefined, words: [] },
+    {
+      projects: [
+        { projectId: "p1", result: "renamed" },
+        { projectId: "p2", result: "renamed" },
+      ],
+      words: [
+        { projectId: "p1", words: "Old - web: renamed", failed: false },
+        { projectId: "p2", words: "Old - api: renamed", failed: false },
+      ],
+    },
+    {
+      projects: [
+        { projectId: "p1", result: "renamed" },
+        { projectId: "p2", result: "refused:conflict" },
+      ],
+      words: [
+        { projectId: "p1", words: "Old - web: renamed", failed: false },
+        {
+          projectId: "p2",
+          words: "Old - api: keeps its old name, Zerops did not rename it (conflict)",
+          failed: true,
+        },
+      ],
+    },
+    {
+      projects: [
+        { projectId: "p1", result: "renamed" },
+        { projectId: "p2", result: "gone" },
+      ],
+      words: [
+        { projectId: "p1", words: "Old - web: renamed", failed: false },
+        { projectId: "p2", words: "Old - api: gone from Zerops", failed: false },
+      ],
+    },
+    {
+      projects: [{ projectId: "p1", result: "renamed_since" }],
+      words: [
+        {
+          projectId: "p1",
+          words: "Old - web: renamed since in Platform, so it keeps that name",
+          failed: true,
+        },
+      ],
+    },
+    {
+      projects: [{ projectId: "p1", result: "kept" }],
+      words: [
+        {
+          projectId: "p1",
+          words: "Old - web: its name does not start with the application's, so it keeps it",
+          failed: false,
+        },
+      ],
+    },
+    {
+      projects: [{ projectId: "p1", result: "moved" }],
+      words: [
+        {
+          projectId: "p1",
+          words: "Old - web: moved to another application, not renamed",
+          failed: false,
+        },
+      ],
+    },
+  ] as const;
   const operation = {
-    id: "failed-1",
+    id: "op",
     kind: "app_rename",
     phase: "failed",
     at: "2026-11-22T10:00:05Z",
     acceptedAt: "2026-11-22T10:00:00Z",
-    projects: [
-      { projectId: "p1", result: "renamed" },
-      { projectId: "p2", result: "moved" },
-      { projectId: "p3", result: "gone" },
-      { projectId: "p4", result: "renamed_since" },
-    ],
   };
-  const failed = { kind: "failed", id: "op", failure: renamesLeft } as const;
-  const view = appRenameView(failed, operation, nameOf);
-  expect(view.mayRename).toBe(true);
-  expect(
-    appRenameView(
-      failed,
-      { ...operation, projects: [{ projectId: "p1", result: "refused:conflict" }] },
-      nameOf,
-    ).mayRename,
-  ).toBe(false);
+  const nameOf = (projectId: string) => (projectId === "p1" ? "Old - web" : "Old - api");
+  for (const standing of standings) {
+    for (const result of results) {
+      const view = appRenameView(
+        standing,
+        { ...operation, ...(result.projects === undefined ? {} : { projects: result.projects }) },
+        nameOf,
+      );
+      expect(view.projects).toEqual(standing.kind === "none" ? [] : result.words);
+      const markup = renderToStaticMarkup(
+        createElement(
+          Dialog,
+          { open: true, onOpenChange: () => {} },
+          createElement(
+            ZeropsRenameForm,
+            {
+              title: "Rename the project",
+              label: "Project name",
+              initialValue: "New application",
+              submitLabel: "Rename",
+              validate: () => undefined,
+              onCancel: () => {},
+              onSubmit: () => {},
+            },
+            view.projects.map((project) =>
+              createElement("p", { key: project.projectId }, project.words),
+            ),
+          ),
+        ),
+      );
+      const input = markup.match(/<input\b[^>]*>/)?.[0];
+      const submit = markup.match(/<button\b(?=[^>]*\btype="submit")[^>]*>/)?.[0];
+      expect(input).toContain('value="New application"');
+      expect(input).not.toMatch(/\s(?:disabled|readonly)(?:=|\s|>)/i);
+      expect(submit).toBeDefined();
+      expect(submit).not.toMatch(/\sdisabled(?:=|\s|>)/);
+    }
+  }
 });
 
 // witness: apps/web/src/components/zerops/ZeropsRenameProjectDialog.logic.ts | held?.name === name && held.after === after → held?.name === name
@@ -316,7 +420,7 @@ it("MN30: After HQ refuses a move because the placement changed, a press waits u
     expect({ state, waits: moveAwaitsPlacement(from, now) }).toEqual({ state, waits });
 });
 
-// witness: apps/web/src/components/zerops/SidebarMateRow.logic.ts | mateRestartLine(input.restart) ?? mateMoveLine → mateMoveLine
+// witness: apps/web/src/components/zerops/SidebarMateRow.logic.ts | mateRestartLine(input.restart) ?? → undefined ??
 it("MN33: A failed Mate's restart HQ runs reads restarting on its row and card on every device, over the Mate's own line, and one that failed is said only at rest; breaks: a second device shows the failed Mate as if nothing restarts it, or an old failed restart hides what the Mate asks", () => {
   const line = (state: "idle" | "needs", restart: Parameters<typeof mateRowSecond>[0]["restart"]) =>
     mateRowSecond({
@@ -418,15 +522,45 @@ it("MN43: A project held plain draws Set up Mate on its card only where HQ offer
   expect(plainSetUpCandidates(candidates.slice(0, 3), "app")).toEqual([]);
 });
 
-// witness: apps/web/src/zerops/addMateDoor.ts | if (input.setUpOffered === true) return { kind: "none" }; → if (input.setUpOffered === false) return { kind: "none" };
-it("MN44: The Add a Mate door is not drawn while Set up Mate stands in for it, and otherwise reads HQ's add_mate; breaks: Add makes a second project beside the one to set up, or a permitted Add disappears", () => {
-  const allowed = { kind: "allowed" } as const;
-  expect(addMateDoor({ offer: allowed, worksWithMate: true, setUpOffered: true }).kind).toBe(
-    "none",
-  );
-  expect(addMateDoor({ offer: allowed, worksWithMate: true, setUpOffered: false }).kind).toBe(
-    "offered",
-  );
+// witness: apps/web/src/zerops/addMateDoor.ts | input.reach === "work" || input.reach === "administer" → input.reach === "administer"
+it("MN177: Add a Mate follows the offer and yields to Set up Mate, with a reason for a refused person who works on projects; breaks: a worker is told nothing, a reader sees a refused press, or Add duplicates Set up Mate", () => {
+  for (const [reach, refused] of [
+    ["none", "none"],
+    ["read", "none"],
+    ["work", "off"],
+    ["administer", "off"],
+  ] as const) {
+    for (const [offer, add, setUp] of [
+      [{ kind: "allowed" }, "offered", "none"],
+      [{ kind: "refused", reason: "cannot_create_projects" }, refused, "none"],
+      [{ kind: "unknown" }, "unknown", "unknown"],
+    ] as const) {
+      for (const [setUpOffered, kind] of [
+        [false, add],
+        [true, setUp],
+      ] as const) {
+        expect(
+          addMateDoor({ offer, reach, setUpOffered }),
+          `${reach}, ${offer.kind}, ${setUpOffered}`,
+        ).toEqual(kind === "off" ? { kind, why: ASK_TO_ADD_MATES } : { kind });
+      }
+    }
+  }
+});
+
+// witness: apps/web/src/zerops/addMateDoor.ts | if (input.createProject) return { kind: "offered" }; → if (!input.createProject) return { kind: "offered" };
+it("MN178: New project explains a creation refusal to a person who works on projects and leaves readers without a press; breaks: the plus disappears for a worker, or a refused person can open New project", () => {
+  for (const [reach, kind] of [
+    ["none", "none"],
+    ["read", "none"],
+    ["work", "off"],
+    ["administer", "off"],
+  ] as const) {
+    expect(addMateDoor({ createProject: false, reach }), reach).toEqual(
+      kind === "off" ? { kind, why: ASK_TO_CREATE_PROJECTS } : { kind },
+    );
+    expect(addMateDoor({ createProject: true, reach }), reach).toEqual({ kind: "offered" });
+  }
 });
 
 // witness: apps/web/src/components/zerops/ZeropsProjectRow.logic.ts | return mateLineHoldsVerb(action) ? undefined : open; → return open;

@@ -1,4 +1,6 @@
+import { useOpenReview } from "~/zerops/review";
 import { ownChiefCandidateAtom } from "~/zerops/useZeropsCandidates";
+import { useAnswerPutTask } from "../zerops/useBoardTasks";
 import {
   shownHqMateDirectoryAtom,
   isListedMateEnvironment,
@@ -119,14 +121,13 @@ import {
   sidebarAccountDestinationIcon,
 } from "./sidebar/SidebarChrome";
 import { newMateView, useAddAutomatedMates, useAddMate } from "../zerops/newMate";
-import { useAddMateOffer } from "../zerops/useHqOffers";
-import { useAddMateDoor } from "../zerops/addMateDoor";
+import { useNewProjectDoor } from "../zerops/addMateDoor";
 import { useOpenPutLive } from "../zerops/putLive";
 import { applicationOperationsAtom } from "../zerops/useEnvironmentOperation";
 import { releaseOffered } from "~/zerops/waiting.logic";
 import { useSetUpEnvironment } from "../zerops/setUpEnvironment";
 import { useAskNewProject } from "../zerops/newProjectAsk";
-import { useRoleOffers, useTeamOffers } from "../zerops/usePlatformCapabilities";
+import { useTeamOffers } from "../zerops/usePlatformCapabilities";
 import { useCreations } from "../zerops/creations";
 import { newProjectView } from "../zerops/newProjectBirth";
 import { useSharedBirths } from "../zerops/sharedBirths";
@@ -301,8 +302,7 @@ export default function Sidebar() {
       if (flow === undefined) return undefined;
       return {
         pullRequests: flow.pullRequests,
-        // Until HQ tells them, the tree draws the change rows it remembers.
-        changesKnown: flow.changesKnown,
+        changeStandings: flow.changeStandings,
         // The pull requests that have landed on `main`: without it `groupFlow`
         // never sees a group's own merged code, so it read `main` as empty.
         merged: flow.merged,
@@ -311,6 +311,7 @@ export default function Sidebar() {
         releaseOffered: releaseOffered({
           allowed: flow.release.gate.allowed,
           recheck: flow.release.git?.delivery?.recheck,
+          mayRelease: flow.release.permission?.allowed,
           putLive: applicationOperations.get(groupId),
         }),
         // What a release would put in front of people: the count the
@@ -359,20 +360,7 @@ export default function Sidebar() {
     },
     [router],
   );
-  /** A change's own page: what it carries, and the verb that moves it. */
-  const openChange = useCallback(
-    (groupId: string, pull: { readonly repository: string; readonly number: number }) => {
-      void router.navigate({
-        to: "/change/$groupId/$repository/$number",
-        params: {
-          groupId,
-          repository: pull.repository,
-          number: String(pull.number),
-        },
-      });
-    },
-    [router],
-  );
+  const openReview = useOpenReview();
   const zeropsSidebarFlowWithPages = useCallback(
     (groupId: string): SidebarProjectFlow | undefined => {
       const base = zeropsSidebarFlow(groupId);
@@ -383,12 +371,12 @@ export default function Sidebar() {
             onOpenStop: (row) => {
               openStop(groupId, row);
             },
-            onOpenChange: (pull) => {
-              openChange(groupId, pull);
+            onOpenChange: (change) => {
+              openReview({ kind: "change", groupId, ...change });
             },
           };
     },
-    [zeropsSidebarFlow, openStop, openChange],
+    [zeropsSidebarFlow, openStop, openReview],
   );
   const keybindings = useAtomValue(primaryServerKeybindingsAtom);
   const confirmThreadArchive = useClientSettings((s) => s.confirmThreadArchive);
@@ -715,13 +703,10 @@ export default function Sidebar() {
     [isMobile, router, setOpenMobile],
   );
 
-  // Every *New project* in the menu — its header's button, its pinned row, its empty state — asks
-  // for the New project page beside the menu (`ZeropsNewProjectHost`).
+  // The roster's Create button asks for the New project page beside the menu.
   const askNewProject = useAskNewProject();
-  // What the viewer's role makes here (`roleOffers`): a role that may not create projects is
-  // offered neither New project nor a Chief, which would be a project of their own.
-  const roleOffered = useRoleOffers();
-  const openNewZeropsProject = useCallback(() => {
+  const newProjectDoor = useNewProjectDoor();
+  const askNewProjectFromMenu = useCallback(() => {
     if (isMobile) {
       setOpenMobile(false);
     }
@@ -770,17 +755,7 @@ export default function Sidebar() {
     [isMobile, router, setOpenMobile],
   );
 
-  // Keep the disabled + only where it already explained that no project takes a Mate.
   const zeropsMenuProjects = useMenuProjects();
-  const addMateOffer = useAddMateOffer();
-  const addMateDoor = useAddMateDoor();
-  const zeropsAddMateWhy = zeropsMenuProjects.some(
-    (project) => addMateOffer(project.id).kind === "allowed",
-  )
-    ? undefined
-    : zeropsMenuProjects
-        .map((project) => addMateDoor(project.id))
-        .find((door) => door.kind === "off")?.why;
   const addAutomatedMates = useAddAutomatedMates();
   const onZeropsNewAutomatedMates = useCallback(
     (groupId: string) => {
@@ -1016,7 +991,7 @@ export default function Sidebar() {
   // Waiting on you row, the header's count and the rail; ⌥↓ goes to the next.
   const zeropsWaiting = useViewerWaits();
   useWaitingNext({
-    mates: zeropsWaiting.mates,
+    items: zeropsWaiting.items,
     activeProjectId: activeZeropsProjectId,
     beforeReveal: isMobile
       ? () => {
@@ -1034,15 +1009,38 @@ export default function Sidebar() {
   });
   const zeropsListHeld = useZeropsListHeld({ zeropsListLoading });
   // What the Waiting on you list asks of the menu: a Mate's conversation, and its fix request.
+  const answerPutTask = useAnswerPutTask();
   const zeropsWaitingVerbs = useMemo(
     () => ({
       onOpenMate: (projectId: string) => {
         const candidate = zeropsCandidates.find((item) => item.project.id === projectId);
         if (candidate !== undefined) onZeropsSelect(candidate);
       },
+      onOpenCrew: (projectId: string) => {
+        const candidate = zeropsCandidates.find((item) => item.project.id === projectId);
+        if (candidate !== undefined) onZeropsOpenCrew(candidate, false);
+      },
+      onAnswerPut: answerPutTask,
+      onOpenBoard: (appId: string, taskId: string) => {
+        if (isMobile) setOpenMobile(false);
+        void router.navigate({
+          to: "/group/$groupId/board",
+          params: { groupId: appId },
+          search: { task: taskId },
+        });
+      },
       onAskToFix: onZeropsAskToFix,
     }),
-    [onZeropsAskToFix, onZeropsSelect, zeropsCandidates],
+    [
+      answerPutTask,
+      isMobile,
+      onZeropsAskToFix,
+      onZeropsOpenCrew,
+      onZeropsSelect,
+      router,
+      setOpenMobile,
+      zeropsCandidates,
+    ],
   );
   // Closed on a desktop, the menu is a rail of tiles: the same projects, in the menu's order.
   const zeropsProjectName = useCallback(
@@ -1744,8 +1742,8 @@ export default function Sidebar() {
   );
   const zeropsCreate = zeropsSignedIn ? (
     <SidebarCreateButton
-      onNewProject={roleOffered.newProject ? openNewZeropsProject : undefined}
-      why={zeropsAddMateWhy}
+      onNewProject={newProjectDoor.kind === "offered" ? askNewProjectFromMenu : undefined}
+      why={newProjectDoor.kind === "off" ? newProjectDoor.why : undefined}
     />
   ) : null;
   // The closed menu on a desktop; the open one stays drawn under it (`SidebarStage`).
@@ -1785,6 +1783,7 @@ export default function Sidebar() {
       verbs={zeropsWaitingVerbs}
       // Counted on the rail's Overview; the open menu counts it in its headline.
       waiting={zeropsListHeld ? [] : zeropsWaiting.items}
+      waitingCounts={zeropsWaiting.counts}
     />
   );
   return (
@@ -1801,6 +1800,7 @@ export default function Sidebar() {
               zeropsWaiting.items.length === 0 ? null : (
                 <SidebarWaitingCount
                   seat="head"
+                  counts={zeropsWaiting.counts}
                   items={zeropsWaiting.items}
                   verbs={zeropsWaitingVerbs}
                 />
@@ -1875,8 +1875,6 @@ export default function Sidebar() {
                     setProjectScopeKey={setProjectScopeKey}
                     openAddProjectSourcePicker={openAddProjectSourcePicker}
                     handleProjectSettings={handleProjectSettings}
-                    roleOffered={roleOffered}
-                    openNewZeropsProject={openNewZeropsProject}
                   />
                 ) : null}
               </div>
@@ -2186,8 +2184,6 @@ export default function Sidebar() {
           activeThreads.length === 0 ? (
             <SidebarThreadListEmpty
               projectGroups={projectGroups}
-              roleOffered={roleOffered}
-              openNewZeropsProject={openNewZeropsProject}
               scopedProjectGroup={scopedProjectGroup}
             />
           ) : null}

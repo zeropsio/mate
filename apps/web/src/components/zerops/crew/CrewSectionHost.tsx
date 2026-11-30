@@ -18,7 +18,6 @@
  * opens only for one who may change what it changes, and the column stands in
  * its place otherwise.
  */
-import { isPoolServiceType } from "@t3tools/client-runtime/zerops/topology";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type {
   CrewAccess,
@@ -52,7 +51,7 @@ import { crewCommands } from "../../../zerops/crew/crewCommands";
 import { useCrewView, type CrewTabView } from "../../../zerops/crew/crewTab";
 import { hasCrewSetupDraft } from "../../../zerops/crew/crewSetupDraft";
 import { useCrewCommand } from "../../../zerops/crew/useCrewCommand";
-import { useProjectTopology } from "../../../zerops/useProjectTopology";
+import { useCrewPools } from "../../../zerops/crew/useCrewPools";
 import { useOpenReview } from "../../../zerops/review";
 import { ZeropsAskDialog } from "../ZeropsAskDialog";
 import { crewDevHosts, crewWaitingMembers } from "./CrewEditors.logic";
@@ -114,17 +113,15 @@ export function CrewSectionHost({
   onSignIn,
   proposeWith,
 }: CrewSectionHostProps) {
-  const commands = useCrewCommand(environmentId);
+  const commands = useCrewCommand(environmentId, mate?.tint);
   const tell = useCrewCommand(environmentId);
-  const editorCommands = useCrewCommand(environmentId);
+  const editorCommands = useCrewCommand(environmentId, mate?.tint);
   const readCrewTaskPage = useAtomCommand(crewCommands.taskPage, { reportFailure: false });
   const navigate = useNavigate();
   const openReview = useOpenReview();
-  const topology = useProjectTopology(environmentId);
-  const pools = topology.view?.services
-    .filter((service) => isPoolServiceType(service.type))
-    .map((service) => service.hostname);
-  const providers = useServerConfigs().get(environmentId)?.providers;
+  const pools = useCrewPools(environmentId);
+  const config = useServerConfigs().get(environmentId);
+  const providers = config?.providers;
   // A draft kept from before (a reload, a closed tab) opens the setup it belongs to.
   const [asked, setView] = useCrewView(environmentId, () =>
     crew === null && hasCrewSetupDraft(environmentId) ? { kind: "setup" } : null,
@@ -231,7 +228,7 @@ export function CrewSectionHost({
       if (result?._tag !== "deliverDraft") return;
       setAsk({
         ask: crewDeliverAsk(snapshot, result.dirtyPaths),
-        what: `${crewShipWhat(snapshot.landedNotDelivered)} ${crewShipLine(mateName)}`,
+        what: `${crewShipWhat(snapshot.landedNotDelivered, snapshot.landedUnread)} ${crewShipLine(mateName)}`,
       });
     });
   };
@@ -257,10 +254,12 @@ export function CrewSectionHost({
       return (
         <CrewSetup
           applied={applied}
+          capabilities={config?.environment.capabilities}
           commands={editorCommands}
           crewmates={snapshot.crewmates}
           devHosts={crewDevHosts(snapshot)}
           pools={pools}
+          providers={providers}
           hosts={snapshot.hosts}
           environmentId={environmentId}
           mate={{ name: mateName, tint: mate?.tint, shape: mate?.shape }}

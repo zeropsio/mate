@@ -1,0 +1,22 @@
+export default {
+  title: "Team",
+  area: "Settings",
+  states: [
+    { id: "default", label: "Team list as owner", shows: "people" },
+    { id: "admin", label: "Team list as admin", shows: "people" },
+    { id: "ops", label: "Access changes", shows: "people" },
+    { id: "read-only", label: "Team list without editing", shows: "people" },
+    { id: "reading", label: "Reading the team", shows: "reading" },
+    { id: "failed", label: "The team could not be read", shows: "unreadable" },
+    { id: "refused", label: "Team access refused", shows: "unreadable" },
+    { id: "solo", label: "One person", shows: "people" },
+    { id: "empty", label: "No people listed", shows: "people" },
+    { id: "partial", label: "A developer's projects are still being read", shows: "people" },
+    { id: "search", label: "Team search with a match", shows: "people" },
+    { id: "search-empty", label: "Team search with no matches", shows: "people" },
+    { id: "resend-sending", label: "Sending an invitation again", shows: "people" },
+    { id: "resend-refused", label: "Send again refused", shows: "people" },
+    { id: "resend-unnamed", label: "Invitation without an account to resend to", shows: "people" },
+    { id: "invited", label: "Team on return from inviting", shows: "people" },
+  ],
+} as const;

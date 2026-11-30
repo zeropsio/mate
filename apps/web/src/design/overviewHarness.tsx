@@ -14,9 +14,9 @@
  * imports this module.
  */
 import {
-  REVIEW_LABEL,
-  standingPressLabel,
-  standingWaits,
+  flowStandingLine,
+  flowChange,
+  mostUrgentStanding,
   type FlowPullRequest,
   type GroupFlow,
   type GroupFlowMate,
@@ -25,7 +25,17 @@ import {
   type CanonicalGroup,
 } from "@t3tools/client-runtime/zerops";
 import { mateParts } from "@t3tools/client-runtime/zerops/mateParts";
+import { standingRow } from "@t3tools/client-runtime/zerops/standingTable";
+import {
+  cutoverChangeLiterals,
+  cutoverPreviewBuild,
+  navigationStandingLiteral,
+  overviewStandingLiterals as boardLiteral,
+  standingLiterals,
+  taskStandingLiterals,
+} from "@t3tools/client-runtime/zerops/standingLiterals";
 import { MATE_SHAPE_OF_TINT, type MateMarkState, type MateTintId } from "@t3tools/shared/brand";
+import type { HqChange } from "@t3tools/shared/hqChanges";
 import type { ThreadStatusKind } from "@t3tools/shared/threadStatus";
 import {
   createMemoryHistory,
@@ -50,8 +60,7 @@ import { MateOwnerMark } from "~/components/zerops/MateOwnerMark";
 import { ownerMark } from "~/components/zerops/SidebarMateRow.logic";
 import { GitPullRequestIcon } from "lucide-react";
 import { CardMateLiftActions } from "~/components/zerops/projects/ProjectCards";
-import { rowStanding } from "~/components/zerops/system/ChangeRow.logic";
-import { changesReadyLine, MateCard } from "~/components/zerops/system/MateCard";
+import { MateCard } from "~/components/zerops/system/MateCard";
 import { PlaceDoors } from "~/components/zerops/place/PlaceDoors";
 import { MateRow, MateRowTime } from "~/components/zerops/system/MateRow";
 import { PageHeader } from "~/components/ui/page-header";
@@ -61,7 +70,6 @@ import { placeLines } from "~/components/zerops/projects/projectCard.logic";
 import { Page } from "~/components/ui/page";
 import { Skeleton } from "~/components/ui/skeleton";
 import { pagesViewTransition } from "~/pageTransitions";
-import { useUiStateStore } from "~/uiStateStore";
 import {
   cardMateReading,
   cardReady,
@@ -69,6 +77,8 @@ import {
   projectWaits,
 } from "~/components/zerops/projects/projectCard.logic";
 import { OverviewFilters } from "~/components/zerops/projects/OverviewFilters";
+import { OverviewStandingRows } from "~/components/zerops/projects/OverviewStandingRows";
+import { overviewStandingRows } from "~/components/zerops/projects/projectsPageRows";
 import {
   MATE_CHANGE,
   OWNER_ON_CARD,
@@ -79,14 +89,11 @@ import {
   ZeropsProjectsFlow,
   type ProjectsFlowGroup,
 } from "~/components/zerops/projects/ZeropsProjectsFlow";
-import { ChangeStandingContext } from "~/zerops/useChangeStandingOf";
 import "../index.css";
 import { showHarnessPlaces } from "./placeSitesFixtures";
 import {
   CROWD_MATES,
   crowdTitle,
-  HARNESS_ASK,
-  HARNESS_STANDING,
   HARNESS_VIEWER,
   HarnessLineMine,
   harnessProjectPage,
@@ -99,13 +106,33 @@ import { VAULT_FIXTURE, vaultFixtureImpact } from "~/components/zerops/vault/vau
 import type { WaitingItem } from "~/zerops/waiting.logic";
 import { overviewOrder } from "~/components/zerops/projects/projectsView.logic";
 import { Button } from "~/components/ui/button";
+import { TooltipProvider } from "~/components/ui/tooltip";
+import {
+  SidebarChromeHeader,
+  SidebarCreateButton,
+  SidebarOverviewLink,
+} from "~/components/sidebar/SidebarChrome";
 import type { SharedBirth } from "@t3tools/client-runtime/data";
+import { ASK_TO_ADD_MATES, ASK_TO_CREATE_PROJECTS } from "~/zerops/addMateDoor";
 import { sharedBirthPresentation } from "~/zerops/sharedBirths";
+import { FixedNowContext } from "~/zerops/useNowMs";
+
+import { BoardPageView } from "~/components/zerops/projectAutomation/BoardPage";
+import { overviewSections } from "~/components/zerops/projectAutomation/boardChanges.logic";
+import type { BoardView } from "~/components/zerops/projectAutomation/boardView";
+import { ProjectAutomationView } from "~/components/zerops/projectAutomation/ProjectAutomation";
+import { boardOf } from "~/components/zerops/projectAutomation/taskBoard.logic";
+import { minutesAgo as ago, NOW } from "./time.fixtures";
 
 const params = new URLSearchParams(location.search);
+const standingState = params.get("state");
+const WORKS_CANNOT_CREATE = standingState === "works-cannot-create";
+const theme = params.get("theme");
+document.documentElement.classList.toggle(
+  "dark",
+  theme === "dark" || (theme === null && window.matchMedia("(prefers-color-scheme: dark)").matches),
+);
 const MENU_WIDTH = 435;
-const NOW = Date.now();
-const ago = (minutes: number) => new Date(NOW - minutes * 60_000).toISOString();
 
 const acted: Array<string> = [];
 Object.assign(window, { __overviewHarness: { acted } });
@@ -287,27 +314,17 @@ const change = (number: number, title: string, mateProjectId: string): FlowPullR
   kind: "code",
   mateProjectId,
   url: undefined,
-  mergeability: "mergeable",
-  behind: false,
   merged: false,
   mergedAt: undefined,
   headSha: "abc",
   baseBranch: "main",
   line: `app #${String(number)}`,
   updatedAt: undefined,
+  ...standingLiterals.mergeableAuthor,
 });
 
 const inReview = (number: number, title: string, mateProjectId: string) => ({
   pull: change(number, title, mateProjectId),
-  blocked: null,
-  state: undefined,
-  review: false,
-});
-
-/** A change somebody asked the people who merge for (`HARNESS_ASK`). */
-const asked = (entry: ReturnType<typeof inReview>) => ({
-  ...entry,
-  pull: { ...entry.pull, mergeAsk: HARNESS_ASK },
 });
 
 const JUNO_ASKS = mate("juno", "Juno", "sky", {
@@ -332,14 +349,14 @@ const STUCK_BIRTH: SharedBirth = {
   projectId: null,
   importProcessId: null,
   intent: undefined,
-  startedAt: Date.parse("2026-11-09T11:04:30.000Z"),
+  startedAt: NOW - 26 * 60_000 - 1_000,
   progress: { phase: "creating-project", next: { kind: "wait", for: "hq" }, reason: null },
   state: "failed",
   offers: ["delete"],
   failure: {
     step: "create",
     code: "insufficientPermissions",
-    at: "2026-11-09T11:04:31.000Z",
+    at: ago(26),
     origin: "zerops",
     zerops: {
       words: "Cannot manage role 'OWNER' - your role 'ADMIN' has insufficient privileges.",
@@ -354,7 +371,23 @@ const STUCK_BIRTH: SharedBirth = {
   },
 };
 
-const PROJECTS: ReadonlyArray<Project> = [
+const standingProject = { groupId: "postcards", name: "Postcards", repo: "web" };
+const standingMate = "mate";
+const overviewStandingStates: Readonly<
+  Record<string, ReadonlyArray<ReturnType<typeof navigationStandingLiteral>> | undefined>
+> = {
+  "O-preview-not-yet": [cutoverChangeLiterals.author],
+  "O-preview-not-yet-colleague": [cutoverChangeLiterals.colleague],
+};
+const standingChanges = standingState === null ? undefined : overviewStandingStates[standingState];
+const standingSummary = mostUrgentStanding(standingChanges ?? []);
+const standingRows = overviewStandingRows(standingChanges, standingMate, {
+  mateName: "Wren",
+  person: () => undefined,
+  clock: () => "",
+});
+
+const DEFAULT_PROJECTS: ReadonlyArray<Project> = [
   // (a) Setting up: its first Mate on its way, nothing runs.
   project({
     id: "acme",
@@ -425,10 +458,16 @@ const PROJECTS: ReadonlyArray<Project> = [
     ],
     pullRequests: [
       inReview(51, "Gift cards at checkout", "raya-t"),
-      // `?viewer=limited|asked`: Dana L. asked the people who merge here for this one.
-      HARNESS_STANDING === null
-        ? inReview(52, "Tea of the month banner", "vale-t")
-        : asked(inReview(52, "Tea of the month banner", "vale-t")),
+      {
+        pull: {
+          ...change(52, "Tea of the month banner", "vale-t"),
+          ...(HARNESS_VIEWER === "limited"
+            ? { ...standingLiterals.mergeableAuthorHasAsked, asked: { userId: "ada", at: ago(25) } }
+            : HARNESS_VIEWER === "asked"
+              ? { ...standingLiterals.mergeableMergerAsked, asked: { userId: "ada", at: ago(25) } }
+              : standingLiterals.mergeableAuthor),
+        },
+      },
     ],
     production: {
       kind: "ready-to-release",
@@ -505,7 +544,7 @@ const PROJECTS: ReadonlyArray<Project> = [
       stop("store-perf", "stage-perf", { state: "failed", source: "perf-budget" }),
     ],
     notLive: 2,
-    since: ago(60 * 24 * 19),
+    since: ago(60 * 24 * 9),
     merged: {
       by: mate("toby-s", "Toby", "amber"),
       title: "Gift cards at checkout",
@@ -588,11 +627,26 @@ const PROJECTS: ReadonlyArray<Project> = [
     chip: { label: "prod", state: "down", version: "v2.4.0" },
     since: ago(60 * 24 * 3),
   }),
-  // (d) Release failed: v0.1.3 did not go live, production still runs v0.1.2.
+  // (d) Release failed: production still runs v0.1.2. Raya has a draft ready to review.
   project({
     id: "watchlist",
     name: "Watchlist",
-    mates: [mate("raya-w", "Raya", "coral", { time: "40m" })],
+    mates: [
+      mate("raya-w", "Raya", "coral", {
+        time: "40m",
+        view: {
+          state: "idle",
+          ask: undefined,
+          reply: words("Search screenshot Watchlist guide Ready"),
+          dot: undefined,
+        },
+      }),
+    ],
+    pullRequests: [
+      {
+        pull: { ...change(13, "Save a search", "raya-w"), ...standingLiterals.ready },
+      },
+    ],
     production: {
       kind: "deploy-failed",
       stop: stop("watch-prod", "production", { version: version("v0.1.2"), state: "failed" }),
@@ -621,6 +675,18 @@ const PROJECTS: ReadonlyArray<Project> = [
     : []),
 ];
 
+const PROJECTS =
+  standingChanges === undefined
+    ? DEFAULT_PROJECTS
+    : [
+        project({
+          id: standingProject.groupId,
+          name: standingProject.name,
+          mates: [mate(standingMate, "Wren", "sky")],
+          production: { kind: "absent" },
+        }),
+      ];
+
 /** A change waiting for the viewer's review, as the flow lists it. */
 function toReview(number: number, title: string, mateProjectId: string) {
   return { ...inReview(number, title, mateProjectId), review: true };
@@ -630,7 +696,7 @@ function toReview(number: number, title: string, mateProjectId: string) {
 function conflicting(number: number, title: string, mateProjectId: string) {
   const pull: FlowPullRequest = {
     ...change(number, title, mateProjectId),
-    mergeability: "conflicting",
+    ...standingLiterals.conflictAuthor,
   };
   return { ...inReview(number, title, mateProjectId), pull };
 }
@@ -1219,7 +1285,8 @@ for (const { entry } of PROJECTS) {
     production.kind === "outside" ? production.address : null,
   );
 }
-const mineOf = (entry: Mate) => entry.owner === NOVA;
+const overviewViewer = standingState === "O-preview-not-yet-colleague" ? INES : NOVA;
+const mineOf = (entry: Mate) => entry.owner === overviewViewer;
 
 /**
  * What waits on the viewer in a project, as the menu's Waiting on you list holds it: each of their
@@ -1235,7 +1302,8 @@ function waitingOf(entry: ProjectsFlowGroup<Mate>): ReadonlyArray<WaitingItem> {
       face: each.face,
     };
     const asks = each.view.state === "needs";
-    const pull = entry.flow.pullRequests.find((open) => open.pull.mateProjectId === each.id)?.pull;
+    const pulls = entry.flow.pullRequests.filter(({ pull }) => pull.mateProjectId === each.id);
+    const pull = pulls[0]?.pull;
     if (asks)
       return [
         {
@@ -1255,7 +1323,19 @@ function waitingOf(entry: ProjectsFlowGroup<Mate>): ReadonlyArray<WaitingItem> {
       number: pull.number,
       title: pull.title,
     };
-    return [{ kind: "change", key: `m:${each.id}`, mate: { ...waiting, kind: "change", change } }];
+    const drafts = pulls.filter(({ pull }) => standingRow(pull)?.draft === true).length;
+    return [
+      {
+        kind: "change",
+        key: `m:${each.id}`,
+        mate: {
+          ...waiting,
+          kind: "change",
+          change,
+          reviewCounts: { drafts, changes: pulls.length - drafts },
+        },
+      },
+    ];
   });
 }
 
@@ -1293,15 +1373,15 @@ const ALL_WAITS: ReadonlyArray<WaitingItem> = [
 
 /** `?page=tea` (or another project's id) opens on that project's own page instead. */
 const FIRST_PAGE = params.get("page");
-// `&picture=full`: the page arrives with the line of its changes in full, as this device left it.
-if (FIRST_PAGE !== null && params.get("picture") === "full")
-  useUiStateStore.setState({ projectLineFullById: { [FIRST_PAGE]: true } });
 
 /**
  * Which of the three pages the harness's router is on: the page its matches hold, which the
  * router commits inside the pages' transition as the app's routes are (its location moves first).
  */
-function useHarnessPage(): { readonly project: string | null; readonly place: string | null } {
+function useHarnessPage(): {
+  readonly project: string | null;
+  readonly place: string | null;
+} {
   const pathname = useRouterState({
     select: (state) => state.matches.at(-1)?.pathname ?? "/zerops",
   });
@@ -1359,9 +1439,251 @@ function harnessVault(place: PlaceVault) {
   );
 }
 
+const automatedChange = taskStandingLiterals.mergeableMerger;
+const boardMates = [
+  ...boardLiteral.mates,
+  { projectId: automatedChange.mateProjectId, name: "Pax", owner: null },
+  { projectId: "r2-d2", name: "R2-D2", owner: "karlos-two" },
+  { projectId: "junior", name: "Junior", owner: "bex-reader" },
+];
+const boardTints: Readonly<Record<string, MateTintId>> = {
+  wren: "sky",
+  finch: "rose",
+  lark: "olive",
+  "r2-d2": "sky",
+  junior: "olive",
+  [automatedChange.mateProjectId]: "sky",
+};
+const boardPeople = new Map([
+  ["dana", "Dana"],
+  ["ada", "Ada K."],
+  ["sam", "Sam R."],
+  ["ari", "Ari"],
+  ["lee", "Lee"],
+  ["karlos-two", "Karlos Two"],
+]);
+const boardNoop = () => {};
+
+const mateWebProject = { groupId: "mate-web", name: "Mate Web", repo: "mate" };
+const mateWebUpdatedAt = ago(6 * 60);
+const mateWebChanges = [
+  {
+    number: 69,
+    pullRequest: 579,
+    title: "Thinking steps end on whole lines; design kit pages scroll",
+    mateProjectId: "r2-d2",
+    authorUserId: "karlos-two",
+    at: ago(48 * 60),
+    answer: standingLiterals.rebuildFailedReader,
+    authorAnswer: standingLiterals.rebuildFailedAuthor,
+  },
+  {
+    number: 72,
+    pullRequest: 582,
+    title: "Sidebar and project setup layout tweaks",
+    mateProjectId: "junior",
+    authorUserId: "bex-reader",
+    at: ago(34 * 60),
+    answer: standingLiterals.conflictReader,
+    authorAnswer: standingLiterals.conflictAuthor,
+  },
+] as const;
+
+function mateWebBoard(userId: string): BoardState {
+  const template = boardLiteral.readers.author[0]!;
+  return {
+    project: mateWebProject,
+    userId,
+    changes: mateWebChanges.map((record) => ({
+      ...template,
+      ...(userId === record.authorUserId ? record.authorAnswer : record.answer),
+      appId: mateWebProject.groupId,
+      repo: mateWebProject.repo,
+      number: record.number,
+      title: record.title,
+      mateProjectId: record.mateProjectId,
+      authorUserId: record.authorUserId,
+      openedAt: record.at,
+      updatedAt: mateWebUpdatedAt,
+      ...(template.acceptedVersion === undefined
+        ? {}
+        : {
+            acceptedVersion: {
+              ...template.acceptedVersion,
+              title: record.title,
+              acceptedAt: record.at,
+            },
+          }),
+      ...(record.number === 69
+        ? {
+            previewBuild: {
+              ...cutoverPreviewBuild,
+              appId: mateWebProject.groupId,
+              repo: mateWebProject.repo,
+              number: record.number,
+              state: "failed",
+              reason: "A part did not answer",
+            },
+          }
+        : {}),
+      pullRequest: {
+        number: record.pullRequest,
+        url: `https://github.com/zeropsio/mate/pull/${record.pullRequest}`,
+        state: "open",
+      },
+    })),
+  };
+}
+
+interface BoardState {
+  readonly userId: string;
+  readonly project?: typeof standingProject;
+  readonly changes: ReadonlyArray<HqChange>;
+}
+
+const boardStates: Readonly<Record<string, BoardState>> = {
+  "O-mateweb": mateWebBoard("karlos-two"),
+  "O-mateweb-bex": mateWebBoard("bex-reader"),
+  "O-mateweb-other": mateWebBoard("lee"),
+  "O-merger": { userId: "ada", changes: boardLiteral.merger },
+  "O-stuck": { userId: "lee", changes: boardLiteral.stuck },
+  "O-automated": {
+    userId: "lee",
+    changes: [{ ...automatedChange, appId: standingProject.groupId, repo: standingProject.repo }],
+  },
+  "O-empty": { userId: "lee", changes: boardLiteral.empty },
+  "O-legend": { userId: "dana", changes: boardLiteral.legend },
+  "O-author": {
+    userId: "dana",
+    changes: [
+      boardLiteral.author[0],
+      { ...boardLiteral.author[1], ...standingLiterals.mergeableAuthorWaitsForSoleMerger },
+    ],
+  },
+  "O-colleague": { userId: "lee", changes: boardLiteral.colleague },
+};
+
+function boardChangesState(state: string | null): BoardState | undefined {
+  const board = state === null ? undefined : boardStates[state];
+  if (board === undefined || board.project !== undefined) return board;
+  // The shared standing cases use fixed timestamps. Give the displayed changes a recent history.
+  const changes = board.changes
+    .toSorted((left, right) => right.number - left.number)
+    .map((change, index) => {
+      const age = 24 + index * 8 * 60;
+      const updatedAt = ago(age);
+      return {
+        ...change,
+        openedAt: ago(age + 4 * 60),
+        updatedAt,
+        mergedAt: change.mergedAt === null ? null : updatedAt,
+        closedAt: change.closedAt === null ? null : updatedAt,
+        ...(change.acceptedVersion === undefined
+          ? {}
+          : { acceptedVersion: { ...change.acceptedVersion, acceptedAt: ago(age + 60) } }),
+        ...(change.asked === undefined ? {} : { asked: { ...change.asked, at: updatedAt } }),
+      };
+    });
+  return { ...board, changes };
+}
+
+function BoardChangesFixture({
+  state,
+  unread,
+  failed,
+}: {
+  readonly state: BoardState;
+  readonly unread: boolean;
+  readonly failed: boolean;
+}) {
+  const { userId } = state;
+  const person = (id: string) => boardPeople.get(id);
+  const mateOf = (projectId: string) => {
+    const mate = boardMates.find((mate) => mate.projectId === projectId);
+    return mate === undefined
+      ? undefined
+      : {
+          name: mate.name,
+          mine: mate.owner === userId,
+          tint: boardTints[projectId],
+          shape: MATE_SHAPE_OF_TINT[boardTints[projectId] ?? "sky"],
+        };
+  };
+  const sections = overviewSections({
+    changes: unread
+      ? undefined
+      : state.changes.map((change) => flowChange(change, "https://hq.example")),
+    mateOf,
+    reader: { userId, person, clock: (at) => at },
+  });
+  const board: BoardView = {
+    read: { state: "known", board: boardOf([], NOW, { viewerId: userId }) },
+    spend: null,
+    onReadAgain: boardNoop,
+    onOpen: boardNoop,
+  };
+  const changes = {
+    sections,
+    failure: failed ? "Could not read changes" : undefined,
+    mateOf,
+    whoOf: (pull: FlowPullRequest) => {
+      const mate = mateOf(pull.mateProjectId);
+      if (mate?.mine === true) return "You";
+      return (
+        (pull.authorUserId == null ? undefined : person(pull.authorUserId)) ??
+        mate?.name ??
+        "Its Mate"
+      );
+    },
+    onOpenChange: boardNoop,
+  };
+  const trail = usePageTrail({ project: state.project ?? standingProject, here: "Board" });
+  return (
+    <Page width="full">
+      <BoardPageView
+        board={board}
+        list={<ProjectAutomationView board={board} changes={changes} />}
+        onClose={boardNoop}
+        trail={<PageTrail trail={trail} />}
+      />
+    </Page>
+  );
+}
+
+const boardState = boardChangesState(standingState);
+
+function HarnessSidebar() {
+  return (
+    <aside
+      className="shrink-0 border-e border-border bg-sidebar max-md:hidden"
+      style={{ width: MENU_WIDTH }}
+    >
+      {/* The menu's top. */}
+      {WORKS_CANNOT_CREATE ? (
+        <TooltipProvider delay={0}>
+          <SidebarChromeHeader
+            actions={
+              <span className="inline-flex">
+                <SidebarCreateButton why={ASK_TO_CREATE_PROJECTS} />
+              </span>
+            }
+            brand={<SidebarOverviewLink current />}
+            isElectron={false}
+          />
+        </TooltipProvider>
+      ) : (
+        <SidebarChiefRow current={false} onOpen={() => {}} />
+      )}
+    </aside>
+  );
+}
+
 function HarnessPage() {
   const placeVault = usePlaceVaultDrawer("harness", harnessVault);
   const { project: PAGE, place } = useHarnessPage();
+  const projects = WORKS_CANNOT_CREATE
+    ? PROJECTS.filter(({ entry }) => entry.group.groupId === "tea")
+    : PROJECTS;
   const busy = FIRST_PAGE === "line-mine" ? byId.get("line-busy")?.entry : undefined;
   if (busy !== undefined)
     return (
@@ -1373,29 +1695,54 @@ function HarnessPage() {
         />
       </div>
     );
-  return (
-    <div className="flex h-dvh bg-background text-foreground">
-      <aside
-        className="shrink-0 border-e border-border bg-sidebar max-md:hidden"
-        style={{ width: MENU_WIDTH }}
+  if (boardState !== undefined)
+    return (
+      <div
+        className="flex h-dvh bg-background text-foreground"
+        data-kit-state={`overview/${standingState}`}
       >
-        {/* The menu's top. */}
-        <SidebarChiefRow current={false} onOpen={() => {}} />
-      </aside>
+        <HarnessSidebar />
+        <main className="min-w-0 flex-1 overflow-y-auto bg-background" data-slot="sidebar-inset">
+          <BoardChangesFixture
+            failed={params.has("failed")}
+            state={boardState}
+            unread={params.has("reading")}
+          />
+        </main>
+      </div>
+    );
+  return (
+    <div
+      className="flex h-dvh bg-background text-foreground"
+      data-kit-state={
+        WORKS_CANNOT_CREATE || standingChanges !== undefined
+          ? `overview/${standingState}`
+          : undefined
+      }
+    >
+      <HarnessSidebar />
       {/* The page's content region, as the app's frame marks it (`SidebarInset`). */}
       <main className="min-w-0 flex-1 overflow-y-auto bg-background" data-slot="sidebar-inset">
         <Page width={PAGE === null ? "full" : "page"}>
           {PAGE !== null && place !== null ? (
             <HarnessPlacePage groupId={PAGE} projectId={place} />
           ) : null}
-          {PAGE === null ? <ZeropsProjectsHeader /> : null}
+          {PAGE === null ? (
+            <ZeropsProjectsHeader
+              newProject={
+                WORKS_CANNOT_CREATE
+                  ? { kind: "off", why: ASK_TO_CREATE_PROJECTS }
+                  : { kind: "offered" }
+              }
+            />
+          ) : null}
           {/* The overview's body, as the app's stands it under its head (`ZeropsProjectsContent`). */}
           <div className="space-y-6">
             {PAGE === null ? (
               <OverviewFilters
-                mine={PROJECTS.filter(({ entry }) => [...entry.mates.values()].some(mineOf)).length}
+                mine={projects.filter(({ entry }) => [...entry.mates.values()].some(mineOf)).length}
                 onShow={() => {}}
-                ownsMates
+                ownsMates={!WORKS_CANNOT_CREATE}
                 show={undefined}
                 waiting={ALL_WAITS.length}
               />
@@ -1429,7 +1776,7 @@ function HarnessPage() {
                 }}
                 getKey={(entry) => entry.id}
                 groups={overviewOrder(
-                  PROJECTS.map((entry) => entry.entry),
+                  projects.map((entry) => entry.entry),
                   (entry) => ({
                     broken: ["down", "failed"].includes(
                       byId.get(entry.group.groupId)?.chip?.state ?? "",
@@ -1477,35 +1824,36 @@ function HarnessPage() {
                   />
                 )}
                 renderMate={(entry, options) => {
-                  // Whose press its change waits for, as `OverviewCardMate` reads it.
-                  const stands =
-                    options.review === undefined || HARNESS_STANDING === null
+                  const row =
+                    options.review === undefined
                       ? undefined
-                      : HARNESS_STANDING(PAGE ?? "tea", options.review);
-                  const press =
-                    options.review === undefined ? undefined : rowStanding(options.review, stands);
+                      : flowStandingLine(options.review, {
+                          mateName: entry.name,
+                          userId: HARNESS_VIEWER === "asked" ? "ada" : "dana",
+                          person: (id) =>
+                            id === "ada" ? "Ada K." : id === "dana" ? "Dana L." : undefined,
+                          clock: (at) => at,
+                        });
                   const read = cardMateReading({
                     view: entry.view,
                     status: entry.status,
                     mine: mineOf(entry),
-                    review: options.review,
-                    standing: stands,
                   });
                   // On a card its wait stands in Waiting on you: the row is never lifted.
                   const reading = options.quiet === true ? { ...read, lift: undefined } : read;
                   // A change waiting for review that is not lifted carries its own Review, at the
                   // change's end, as the app's row has it (`OverviewCardMate`).
                   const review =
-                    options.review === undefined ||
+                    row?.button === undefined ||
                     options.quiet === true ||
                     reading.lift !== undefined ? null : (
                       <Button
                         data-zerops-surface="card-mate-review"
                         onClick={() => acted.push(`review:${entry.id}`)}
                         size="xs"
-                        variant={standingWaits(press) ? "ghost" : "secondary"}
+                        variant={row.tone === "asks" ? "secondary" : "ghost"}
                       >
-                        {standingPressLabel(press, REVIEW_LABEL)}
+                        {row.button}
                       </Button>
                     );
                   const lifted =
@@ -1516,7 +1864,6 @@ function HarnessPage() {
                         onApprove={() => acted.push(`approve:${entry.id}`)}
                         onFix={() => acted.push(`fix:${entry.id}`)}
                         onReply={(text) => acted.push(`reply:${entry.id}:${text}`)}
-                        onReview={() => acted.push(`review:${entry.id}`)}
                         choices={(entry.choices ?? []).map((choice) => ({
                           label: choice,
                           primary: false,
@@ -1557,22 +1904,16 @@ function HarnessPage() {
                           view: entry.view,
                           status: entry.status,
                           mine: false,
-                          review: undefined,
                         })
                       : reading;
                     return (
                       <MateCard
-                        actions={reading.lift?.kind === "review" ? null : lifted}
                         changes={
                           own
                             ? {
                                 count: 1,
-                                mine: !standingWaits(press),
-                                ...(press === undefined
-                                  ? {}
-                                  : {
-                                      says: press === "to-ask" ? changesReadyLine(1) : stands?.word,
-                                    }),
+                                mine: row?.tone === "asks",
+                                ...(row?.words === undefined ? {} : { says: row.words }),
                               }
                             : undefined
                         }
@@ -1607,35 +1948,45 @@ function HarnessPage() {
                         mark={mark}
                         name={entry.name}
                         onOpen={() => acted.push(`open:${entry.id}`)}
-                        reading={{
-                          ...said,
-                          lift: reading.lift?.kind === "review" ? undefined : reading.lift,
-                        }}
+                        // The card lifts nothing: its conversation and the Board answer.
+                        reading={{ ...said, lift: undefined }}
+                        standing={entry.id === standingMate ? standingSummary : undefined}
                         time={time}
                       />
                     );
                   }
                   return (
-                    <MateRow
-                      actions={lifted}
-                      face={face}
-                      key={entry.id}
-                      line={
-                        review === null ? undefined : (
-                          <span className={MATE_CHANGE} data-zerops-surface="card-mate-change">
-                            <GitPullRequestIcon aria-hidden="true" className="size-3.5 flex-none" />
-                            <span className="min-w-0 flex-1 truncate">{reading.text}</span>
-                            {review}
-                          </span>
-                        )
-                      }
-                      mark={mark}
-                      name={entry.name}
-                      onOpen={() => acted.push(`open:${entry.id}`)}
-                      parts={options.parts}
-                      reading={reading}
-                      time={time}
-                    />
+                    <>
+                      <MateRow
+                        actions={lifted}
+                        face={face}
+                        key={entry.id}
+                        line={
+                          review === null ? undefined : (
+                            <span className={MATE_CHANGE} data-zerops-surface="card-mate-change">
+                              <GitPullRequestIcon
+                                aria-hidden="true"
+                                className="size-3.5 flex-none"
+                              />
+                              <span className="min-w-0 flex-1 truncate">{reading.text}</span>
+                              {review}
+                            </span>
+                          )
+                        }
+                        mark={mark}
+                        name={entry.name}
+                        onOpen={() => acted.push(`open:${entry.id}`)}
+                        parts={options.parts}
+                        reading={reading}
+                        time={time}
+                      />
+                      {entry.id === standingMate ? (
+                        <OverviewStandingRows
+                          groupId={standingProject.groupId}
+                          rows={standingRows}
+                        />
+                      ) : null}
+                    </>
                   );
                 }}
                 renderComingBirth={(projectId) =>
@@ -1689,7 +2040,7 @@ function HarnessPage() {
                 }
                 addMate={(entry) => ({
                   onAdd: () => acted.push(`add-mate:${entry.group.groupId}`),
-                  why: null,
+                  why: WORKS_CANNOT_CREATE ? ASK_TO_ADD_MATES : null,
                 })}
                 openPlaceVault={placeVault.open}
                 ungrouped={[]}
@@ -1720,8 +2071,8 @@ const router = createRouter({
 Object.assign(window, { __overviewRouter: router });
 createRoot(document.getElementById("design")!).render(
   <StrictMode>
-    <ChangeStandingContext value={HARNESS_STANDING}>
+    <FixedNowContext value={NOW}>
       <RouterProvider router={router} />
-    </ChangeStandingContext>
+    </FixedNowContext>
   </StrictMode>,
 );

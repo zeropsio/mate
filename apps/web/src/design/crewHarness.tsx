@@ -23,7 +23,14 @@
  * fixture crew; a view (setup, goal, job) is the real view in the same frame,
  * over fixture crew files.
  *
+ * The conversation column draws Fen's own chat at the same phase — the crew
+ * card it drew, proposed while no crew stands and set up once its crew does —
+ * or, with `&chat=<handle>`, that crewmate's chat with the task cards the
+ * crew sent it (`crewHarnessChats.tsx`).
+ *
  * Add `&pool=1` for a Mate with only tinypool. Its job view opens a new builder.
+ * Add `&places=2` for a Mate with two dev services: the setup's draft has one
+ * builder on the service its card named and the others still to place.
  * Served by the dev server at `/design-crew.html`. Fixtures only: nothing here
  * ships, and no route imports this module.
  */
@@ -43,6 +50,7 @@ import {
   type CrewAttention,
   type CrewFiles,
   type CrewRun,
+  type CrewRunEndReceipt,
   type CrewSnapshot,
   type CrewTask,
   type Crewmate,
@@ -50,26 +58,39 @@ import {
 } from "@t3tools/contracts";
 import type { MateTintId } from "@t3tools/shared/brand";
 import { renderCrewHome, parseBrief, type CrewDefinition } from "@t3tools/shared/crewHome";
+import {
+  createMemoryHistory,
+  createRootRoute,
+  createRouter,
+  RouterProvider,
+} from "@tanstack/react-router";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 
 import { RightPanelPage } from "~/components/RightPanelPage";
 import { RightPanelTabs } from "~/components/RightPanelTabs";
+import { CrewReportView } from "~/components/ask/CrewReport";
 import { CrewGoal } from "~/components/zerops/crew/CrewGoal";
 import { crewGoalMarkdown } from "~/components/zerops/crew/CrewGoal.logic";
 import { CrewmateJob } from "~/components/zerops/crew/CrewmateJob";
 import { CrewPanelBody, CrewPanelFrame } from "~/components/zerops/crew/CrewPanel";
 import { CrewSetup } from "~/components/zerops/crew/CrewSetup";
 import { resolveRightPanelAvailability } from "~/rightPanelKinds";
+import type { CrewTabProposal } from "~/zerops/crew/crewTab";
 import { readCrewThread, type CrewRead } from "~/zerops/crew/useCrew";
 import type { UseCrewCommand } from "~/zerops/crew/useCrewCommand";
 import "../index.css";
+import { CrewChat, crewCardFence } from "./crewHarnessChats";
 
 const params = new URLSearchParams(location.search);
 const pooled = params.get("pool") === "1";
 const pools = pooled ? ["tinypool"] : [];
 const writerPlace = pooled ? { pool: "tinypool" } : { host: "appdev" };
+/** Two dev services: nothing places a builder by itself, so the person picks each one's. */
+const SEVERAL = params.get("places") === "2";
 const STATE = params.get("state") ?? "idle";
+/** Whose chat the conversation column shows: Fen's own, or a crewmate's by its handle. */
+const CHAT = params.get("chat") ?? "fen";
 
 /** Who looks: the person who runs the crew's agent, or — `&viewer=` — somebody who may not. */
 const VIEWERS: Readonly<Record<string, CrewLockOwnership>> = {
@@ -208,6 +229,7 @@ const LANDED: ReadonlyArray<CrewTask> = [
     state: "landed",
     landedCommit: "c4d9e02",
     landedAt: minutesAgo(27 * 60),
+    delivered: true,
   }),
 ];
 
@@ -464,7 +486,7 @@ const STATES: Readonly<Record<string, CrewState>> = {
     run: null,
     attention: [],
     threads: AT_REST(26 * 60),
-    notShipped: 2,
+    notShipped: 1,
   },
   plan: {
     tasks: [...LANDED, ...planned("proposed")],
@@ -478,7 +500,7 @@ const STATES: Readonly<Record<string, CrewState>> = {
         said: "Three parts, one for each of them. The sky waits for the season clock.",
       },
     },
-    notShipped: 2,
+    notShipped: 1,
   },
   working: {
     tasks: [
@@ -520,7 +542,7 @@ const STATES: Readonly<Record<string, CrewState>> = {
       [SYSTEMS.handle]: { ago: 24, step: command("npm test") },
       [CLIENTS.handle]: { ago: 9, step: edit("/var/www/client/sky/seasonTint.ts") },
     },
-    notShipped: 2,
+    notShipped: 1,
   },
   needs: {
     tasks: [
@@ -562,7 +584,7 @@ const STATES: Readonly<Record<string, CrewState>> = {
       [SYSTEMS.handle]: { ago: 12 },
       [CLIENTS.handle]: { ago: 9, step: edit("/var/www/client/sky/seasonTint.ts") },
     },
-    notShipped: 2,
+    notShipped: 1,
   },
   stuck: {
     tasks: [
@@ -603,7 +625,7 @@ const STATES: Readonly<Record<string, CrewState>> = {
       [SYSTEMS.handle]: { ago: 15 },
       [CLIENTS.handle]: { ago: 3 },
     },
-    notShipped: 2,
+    notShipped: 1,
   },
   outoftime: {
     tasks: [],
@@ -612,6 +634,20 @@ const STATES: Readonly<Record<string, CrewState>> = {
     threads: AT_REST(8 * 60),
     notShipped: 0,
   },
+};
+
+/** The crew card Fen drew in its chat; the standing crew is the one it set up. */
+const CARD = crewCardFence(SEATS, GOAL.body, pooled ? "tinypool" : "appdev");
+const CARD_SETUP: CrewTabProposal = {
+  key: CARD.key,
+  from: { conversationId: ThreadId.make("crew-harness-chat") },
+  goal: GOAL.body,
+  seats: SEATS.map((seat) => ({
+    name: seat.displayName,
+    kind: seat.kind,
+    part: seat.job,
+    place: seat.kind === "writer" ? (pooled ? "tinypool" : "appdev") : undefined,
+  })),
 };
 
 function snapshotOf(state: CrewState): CrewSnapshot {
@@ -623,6 +659,7 @@ function snapshotOf(state: CrewState): CrewSnapshot {
       briefTitle: GOAL.title,
       briefVersion: 1,
       briefExcerpt: GOAL.body.split("\n")[0] ?? "",
+      ask: CARD.key,
     },
     crewmates: SEATS.map((seat) => crewmateOf(seat, state.tasks)),
     hosts: pooled
@@ -639,7 +676,12 @@ function snapshotOf(state: CrewState): CrewSnapshot {
     board: { tasks: state.tasks },
     run: state.run,
     attention: state.attention,
-    devHosts: pooled ? [] : [{ host: "appdev", database: false }],
+    devHosts: pooled
+      ? []
+      : [
+          { host: "appdev", database: false },
+          ...(SEVERAL ? [{ host: "apidev", database: false }] : []),
+        ],
     landedNotDelivered: state.notShipped,
     lastError: null,
   };
@@ -675,15 +717,28 @@ const DEFINITION: CrewDefinition = (() => {
   };
 })();
 
-/** The crew home as the setup drafts it: the goal's first paragraph, and the crew Fen suggested. */
+/**
+ * The crew home as the setup drafts it: the goal's first paragraph, and the crew Fen suggested —
+ * with two dev services, the server's builder on the one its card named and the others unplaced.
+ */
 const DRAFT: CrewDefinition = {
   ...DEFINITION,
   brief: parseBrief("Letopis — shared persistent world", `${GOAL.body.split("\n")[0]}\n`),
+  members: SEVERAL
+    ? DEFINITION.members.map(({ host: _host, ...member }) =>
+        member.kind !== "writer"
+          ? member
+          : member.handle === SERVER.handle
+            ? { ...member, host: "apidev" }
+            : member,
+      )
+    : DEFINITION.members,
 };
 
 /** `setup-start` has the goal and nobody on the crew; `setup-draft` the crew Fen suggested. */
 const homeOf = (): CrewFiles => {
   if (STATE === "setup-start") return { files: renderCrewHome({ ...DRAFT, members: [] }) };
+  if (STATE === "setup-from-card") return { files: renderCrewHome({ ...DRAFT, ask: CARD.key }) };
   return { files: renderCrewHome(STATE.startsWith("setup") ? DRAFT : DEFINITION) };
 };
 
@@ -715,6 +770,24 @@ const MAXIMIZED = params.get("max") === "1";
 /** The left menu's width: the owner's 435 by default, `?menu=` for another. */
 const MENU = Number(params.get("menu") ?? 435);
 
+const LANDED_REPORT = {
+  end: {
+    kind: "draft",
+    drafts: [{ host: "appdev", branch: "ui/navigation", head: "c".repeat(40) }],
+    holding: [],
+  },
+  landed: ["Main navigation", "Breadcrumbs"],
+} as const satisfies CrewRunEndReceipt;
+
+const RUN_ENDS: Readonly<Record<string, CrewRunEndReceipt>> = {
+  landed: LANDED_REPORT,
+  "landed-holding": {
+    ...LANDED_REPORT,
+    end: { ...LANDED_REPORT.end, holding: [{ task: "Search", copy: "Rin" }] },
+  },
+  "read-only": { end: { kind: "no-draft" }, landed: [] },
+};
+
 const COLUMN = STATES[STATE === "own" ? "plan" : STATE] ?? STATES.idle!;
 const SNAPSHOT = snapshotOf(COLUMN);
 const SHELLS: ReadonlyArray<EnvironmentThreadShell> = SEATS.map((seat) =>
@@ -734,7 +807,7 @@ const NONE: CrewSnapshot = {
 };
 
 /** A view is not a closed viewer's to open: the tab draws the column in its place, as the app does. */
-const VIEWS = ["goal", "job", "setup-start", "setup-draft"];
+const VIEWS = ["goal", "job", "setup-start", "setup-draft", "setup-from-card"];
 const COLUMN_IN_PLACE = CLOSED !== null && VIEWS.includes(STATE);
 
 function crewRead(): CrewRead {
@@ -779,12 +852,16 @@ function Tab() {
       </CrewPanelFrame>
     );
   }
-  if (STATE === "setup-start" || STATE === "setup-draft") {
+  if (STATE.startsWith("setup")) {
+    const proposed = STATE === "setup-from-card" ? CARD_SETUP : undefined;
     return (
       <CrewPanelFrame status="none">
         <div className="flex flex-1 flex-col">
           <CrewSetup
             applied={false}
+            capabilities={
+              proposed === undefined ? undefined : { crewCardAsk: true, crewSetupRun: true }
+            }
             commands={FILES}
             crewmates={[]}
             devHosts={SNAPSHOT.devHosts}
@@ -794,6 +871,7 @@ function Tab() {
             mate={FEN}
             onAskPorts={noop}
             proposeWith={PROPOSE_WITH}
+            proposed={proposed}
             onClose={noop}
             onEditCrewmate={noop}
           />
@@ -834,12 +912,43 @@ function Column() {
  * the Zerops and Crew tabs — which, maximized, takes the conversation's room.
  */
 function Harness() {
+  const receipt = RUN_ENDS[STATE];
+  if (receipt !== undefined) {
+    return (
+      <div
+        className="flex min-h-screen bg-background text-foreground"
+        data-kit-state={`crew/${STATE}`}
+      >
+        <div className="shrink-0 border-e border-border bg-sidebar" style={{ width: MENU }} />
+        <main className="mx-auto w-full min-w-0 max-w-3xl px-6 py-10">
+          <CrewReportView
+            faces={SEATS.slice(0, 3).map((seat) => ({ ...seat, working: false }))}
+            mateName="Wren"
+            onOpen={noop}
+            receipt={receipt}
+          />
+        </main>
+      </div>
+    );
+  }
   const status =
     STATE === "off" ? "off" : STATE === "none" || STATE.startsWith("setup") ? "none" : "applied";
   return (
     <div className="flex h-screen bg-background text-foreground">
       <div className="shrink-0 border-e border-border bg-sidebar" style={{ width: MENU }} />
-      <div className={MAXIMIZED ? "w-0 flex-none" : "min-w-0 flex-1"} />
+      {MAXIMIZED ? (
+        <div className="w-0 flex-none" />
+      ) : (
+        <CrewChat
+          chat={CHAT}
+          crew={crewRead()}
+          environmentId={ENVIRONMENT}
+          fence={CARD.code}
+          mate={FEN}
+          seats={SEATS}
+          threads={COLUMN.threads}
+        />
+      )}
       <RightPanelTabs
         activeSurfaceId="crew"
         availability={resolveRightPanelAvailability({
@@ -878,11 +987,18 @@ function Harness() {
   );
 }
 
+// A crewmate's chat reads the address (a task's card to show): it needs a router; nothing here
+// navigates.
+const router = createRouter({
+  routeTree: createRootRoute({ component: Harness }),
+  history: createMemoryHistory({ initialEntries: ["/"] }),
+});
+
 const host = document.getElementById("design");
 if (host) {
   createRoot(host).render(
     <StrictMode>
-      <Harness />
+      <RouterProvider router={router} />
     </StrictMode>,
   );
 }

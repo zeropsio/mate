@@ -1,0 +1,23 @@
+export default {
+  title: "Persona",
+  area: "Settings",
+  states: [
+    { id: "default", label: "No persona", shows: "ready" },
+    { id: "premade", label: "Zerops copy", shows: "ready" },
+    { id: "older", label: "Older revision", shows: "ready" },
+    { id: "org", label: "Org copy", shows: "ready" },
+    { id: "custom", label: "Written by hand", shows: "ready" },
+    { id: "org-stale", label: "Templates stale", shows: "ready" },
+    { id: "org-empty", label: "No org templates", shows: "ready" },
+    { id: "org-loading", label: "Templates loading", shows: "ready" },
+    { id: "org-failed", label: "Templates failed", shows: "ready" },
+    { id: "mate-update", label: "Mate needs update", shows: "update" },
+    { id: "mate-loading", label: "Mate loading", shows: "loading" },
+    { id: "write", label: "Owner or admin", shows: "ready" },
+    { id: "fail", label: "Write refused", shows: "ready" },
+    { id: "org-empty-write", label: "No org templates for an owner or admin", shows: "ready" },
+    { id: "org-save-pending", label: "Saving an org template", shows: "ready" },
+    { id: "org-save-saved", label: "Org template saved", shows: "ready" },
+    { id: "org-save-unconfirmed", label: "Org template save unconfirmed", shows: "ready" },
+  ],
+} as const;

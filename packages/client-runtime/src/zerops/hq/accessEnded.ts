@@ -31,8 +31,12 @@ const refused = (answer: HqAnswer): boolean =>
       ? answer.disposition === "refused"
       : answer.outcome !== "transient";
 
-/** HQ's verdict in `answer`; `null` when it says nothing about the person's access. */
-export function accessEnded(answer: HqAnswer): AccessEnded | null {
+/**
+ * HQ's verdict in `answer`; `null` when it says nothing about the person's access. On an
+ * application's own scope (`"app"`) HQ refuses an application the person may not read as though
+ * it were absent, so `app_not_found` there denies the scope.
+ */
+export function accessEnded(answer: HqAnswer, scope?: "app"): AccessEnded | null {
   if (!refused(answer)) return null;
   switch (answer.code) {
     case "session_required":
@@ -40,6 +44,8 @@ export function accessEnded(answer: HqAnswer): AccessEnded | null {
     case "forbidden":
     case "chief_owner_required":
       return "scope-denied";
+    case "app_not_found":
+      return scope === "app" ? "scope-denied" : null;
     default:
       return null;
   }

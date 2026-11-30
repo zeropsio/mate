@@ -1,0 +1,23 @@
+{
+  "$provenance": {
+    "producer": "mate-hq",
+    "schema": "POST /api/apps/:appId/changes/:repo/:n/merge-ask 200",
+    "target": "production HQ, the standing Mate-key fixture in mate-hq docs/operations/alfa.md",
+    "command": "GOTOOLCHAIN=local go run ./cmd/live --hq \u003corigin\u003e --owner-profile test-rw --record-mate-answers \u003cdir\u003e",
+    "steps": [
+      "Prepare the standing Mate-key fixture and sign in the author and eligible merger profiles as in mate-hq docs/operations/alfa.md, Standing fixtures.",
+      "The recorder cuts a fresh review branch from current main, pushes a fixture commit with the standing key, and opens and describes the change at that head.",
+      "Separate author and colleague sessions read the Draft. The author receives a stale-revision refusal and the colleague receives a not-your-change refusal.",
+      "The author Accepts three times at the same revision. The fixture Mate reports a failed build, the author Stops the second build, and the fixture Mate reports the third build passed. The recorder reads version 1, the app-detail delivery and the empty GitHub checks.",
+      "The fixture Mate reports version 1 on its Preview. The author Rebuilds it, asks the eligible colleague to merge, and takes back the ask. The colleague Merges and the author reads the settled change.",
+      "The recorder removes the recovery request, ends both sessions and writes the complete set in the public form."
+    ],
+    "recordedAt": "2026-11-29T19:22:45Z"
+  },
+  "value": {
+    "asked": {
+      "at": "v1",
+      "userId": "v2"
+    }
+  }
+}

@@ -56,7 +56,7 @@
 
 /* The blocks' rhythm, at the lowest specificity so any rule below can adjust it. */
 .chat-markdown :where(p, ul, ol, blockquote, pre, .chat-markdown-table-container) {
-  margin: 0.65rem 0;
+  margin: 0.875rem 0;
 }
 
 /* A card drawn in an answer (a Mate's picture ask) keeps its own rhythm: its gaps, not the
@@ -74,11 +74,11 @@
   margin-top: 0;
 }
 
-/* The heading scale, set against an answer's 15 px body: h1 and h2 19/26 with
-   28 px above and 8 below, h3 16.5/24 with 20 and 6, h4 to h6 the body's own
-   size and line in the muted ink with 16 and 4. A heading is never smaller
-   than the text under it, or it reads as one more bold lead-in. Margins are in
-   the heading's own em. */
+/* The heading scale, set against an answer's 15 px body: h1 and h2 17/24 with
+   28 px above and 8 below, h3 the body's own size, bold, with 20 and 6, h4 to
+   h6 the body's own size and line in the muted ink with 16 and 4. A heading in
+   an answer stays under a task's heading, the conversation's only one, and is
+   never smaller than the text under it. Margins are in the heading's own em. */
 .chat-markdown h1,
 .chat-markdown h2,
 .chat-markdown h3,
@@ -91,15 +91,15 @@
 
 .chat-markdown h1,
 .chat-markdown h2 {
-  margin: calc(28em / 19) 0 calc(8em / 19);
-  font-size: calc(19em / 15);
-  line-height: calc(26 / 19);
+  margin: calc(28em / 17) 0 calc(8em / 17);
+  font-size: calc(17em / 15);
+  line-height: calc(24 / 17);
 }
 
 .chat-markdown h3 {
-  margin: calc(20em / 16.5) 0 calc(6em / 16.5);
-  font-size: calc(16.5em / 15);
-  line-height: calc(24 / 16.5);
+  margin: calc(20em / 15) 0 calc(6em / 15);
+  font-size: 1em;
+  line-height: calc(24 / 15);
 }
 
 .chat-markdown h4,
@@ -108,6 +108,16 @@
   margin: calc(16em / 15) 0 calc(4em / 15);
   font-size: 1em;
   color: var(--contrast-muted-foreground);
+}
+
+/* A card drawn in an answer keeps its own headings' look (the kit's `Text`), not the answer's
+   heading scale: this sheet is unlayered, so the kit's layered utilities come back by name. */
+.chat-markdown .chat-markdown-island :is(h1, h2, h3, h4, h5, h6) {
+  margin: 0;
+  font-size: revert-layer;
+  font-weight: revert-layer;
+  line-height: revert-layer;
+  color: revert-layer;
 }
 
 /* A heading owns the gap under it; the block that follows adds none.
@@ -166,24 +176,21 @@
   list-style-type: lower-alpha;
 }
 
-/* 6 px between items at a 15 px body. */
+/* 8 px between items. */
 .chat-markdown li:where([data-md-li]) + li {
-  margin-top: calc(6em / 15);
+  margin-top: 0.5rem;
 }
 
-/* A nested list hangs from a hairline under its parent's text, one item gap
-   below it. The line is a faint cut of the markers' ink, which holds on the
-   canvas where the border token disappears. */
+/* A nested list hangs under its parent's text, one item gap below it, its markers indented on the
+   parent's words: the indent alone says it belongs, with no rule beside it. */
 .chat-markdown li > :is(ul, ol) {
-  margin: calc(6em / 15) 0 0;
-  border-left: 1px solid color-mix(in srgb, var(--contrast-muted-foreground) 30%, transparent);
+  margin: 0.5rem 0 0;
 }
 
 /* A third level (and any deeper) reads as the second: the same marker, on the
    second level's guide and indent, so an outline cannot staircase off the
    column. */
 .chat-markdown li li > :is(ul, ol) {
-  border-left: none;
   padding-left: 0;
 }
 
@@ -221,6 +228,13 @@
    Tailwind preflight's block-level img would stack them one per line. */
 .chat-markdown img {
   display: inline-block;
+}
+
+/* A picture keeps an edge of its own: a dark screenshot on the dark page (a white one on the
+   light) stood as an empty hole in the answer. A hairline of the words' ink, inside its box. */
+.chat-markdown [data-markdown-image-opener] img {
+  outline: 1px solid color-mix(in srgb, currentcolor 14%, transparent);
+  outline-offset: -1px;
 }
 
 /* p25/links */
@@ -469,7 +483,7 @@
 .chat-markdown table {
   width: 100%;
   border-collapse: collapse;
-  font-size: calc(13em / 15);
+  font-size: calc(14em / 16);
   line-height: calc(20 / 13);
 }
 
@@ -646,7 +660,9 @@
   position: relative;
 }
 
-:is([data-card-slice="top"], [data-card-slice="middle"]):not([data-card-whole])::after {
+:is([data-card-slice="top"], [data-card-slice="middle"]):not([data-card-whole]):not(
+    [data-card-bare]
+  )::after {
   content: "";
   position: absolute;
   inset-inline: 0;

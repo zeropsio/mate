@@ -28,11 +28,12 @@ import {
   ForwardCompatibleArray,
   ForwardCompatibleOptional,
   IsoDateTime,
+  PositiveInt,
   ThreadId,
   TrimmedNonEmptyString,
 } from "./baseSchemas.ts";
 import { ZeropsUserId } from "./auth.ts";
-import { LeaseAlias } from "./orchestration.ts";
+import { ChangeStartVersion, LeaseAlias } from "./orchestration.ts";
 import {
   defaultInstanceIdForDriver,
   ProviderDriverKind,
@@ -104,6 +105,19 @@ export type ZeropsDevServer = typeof ZeropsDevServer.Type;
 export const ZeropsStandIn = Schema.Struct({ for: Schema.String });
 export type ZeropsStandIn = typeof ZeropsStandIn.Type;
 
+/**
+ * The ACTIVE app version a pair's stage runs, on a Mate's envelope only — zcp `docs/spec-mate.md`
+ * §1.7. Never a version building, waiting or failed.
+ */
+export const ZeropsStageVersion = Schema.Struct({
+  id: Schema.String,
+  /** The whole commit a zcp commit deploy built it from; absent on every other version. */
+  commit: Schema.optional(Schema.String),
+  /** When Zerops created it (RFC 3339). */
+  at: IsoDateTime,
+});
+export type ZeropsStageVersion = typeof ZeropsStageVersion.Type;
+
 /** One service's point-in-time lifecycle state — `workflow.ServiceSnapshot`. */
 export const ZeropsServiceSnapshot = Schema.Struct({
   hostname: Schema.String,
@@ -135,6 +149,11 @@ export const ZeropsServiceSnapshot = Schema.Struct({
   devServers: Schema.optional(ForwardCompatibleArray(ZeropsDevServer)),
   /** Present while zcp holds this dev service as a stand-in; absent otherwise. */
   standIn: Schema.optional(ZeropsStandIn),
+  /**
+   * A stage's running version. Absent means not read (no ACTIVE version with code, Zerops did not
+   * answer, an older zcp); one this build cannot read is dropped, not the snapshot.
+   */
+  version: ForwardCompatibleOptional(ZeropsStageVersion),
 });
 export type ZeropsServiceSnapshot = typeof ZeropsServiceSnapshot.Type;
 
@@ -280,6 +299,25 @@ export const ZeropsLeaseUnsaved = Schema.Struct({
 export type ZeropsLeaseUnsaved = typeof ZeropsLeaseUnsaved.Type;
 
 /**
+ * A working copy's preview-server state as zcp, its one writer, last emitted it (zcp
+ * `docs/spec-mate.md` §1.0a): `parked`, `starting`, `running`, `stopped`, `failed` or `unknown`
+ * (zcp lost its link to the copy's writer). A string, so a state a later zcp adds never drops the
+ * copy; absent from a zcp that writes none.
+ */
+const ZeropsCopyStateFields = {
+  copyState: Schema.optional(Schema.String),
+  /** When zcp emitted `copyState`; shown nowhere, and nothing is derived from it. */
+  copyStateAt: Schema.optional(Schema.String),
+};
+
+/** Where zcp cut a new branch and which accepted changes it left out. */
+export const ZeropsLeaseStart = Schema.Struct({
+  base: Schema.optionalKey(ChangeStartVersion),
+  without: Schema.Array(PositiveInt),
+});
+export type ZeropsLeaseStart = typeof ZeropsLeaseStart.Type;
+
+/**
  * One pool container this project's zcp holds a lease on (`zerops_lease`) — zcp
  * `workflow.LeaseSnapshot`. zcp mounts it at `/var/www/<alias>` and checks `branch` out there.
  */
@@ -304,6 +342,9 @@ export const ZeropsLease = Schema.Struct({
    * `main` hold leases of one branch: their repositories tell the groups apart.
    */
   repo: Schema.optional(Schema.String),
+  /** The task zcp keeps on this lease after the Mate tells it. */
+  task: Schema.optional(TrimmedNonEmptyString),
+  start: ForwardCompatibleOptional(ZeropsLeaseStart),
   /**
    * The dev servers zcp read on the lease's supervisor, only on a `zerops_dev_server` call for its
    * alias (the preview server's `url` is the pool's per-port subdomain). Absent means not read in
@@ -317,6 +358,8 @@ export const ZeropsLease = Schema.Struct({
   devServersReadAt: Schema.optional(Schema.String),
   /** The application part the lease serves ("web"); absent where zcp names none. */
   part: Schema.optional(Schema.String),
+  /** The copy's state from zcp's status file (`ZeropsCopyStateFields`); no envelope carries it. */
+  ...ZeropsCopyStateFields,
   /** The hostname of that part's stage, which runs what is merged; absent where zcp names none. */
   stage: Schema.optional(Schema.String),
   /**
@@ -334,6 +377,19 @@ export const ZeropsLease = Schema.Struct({
   notAnswering: Schema.optional(Schema.String),
 });
 export type ZeropsLease = typeof ZeropsLease.Type;
+
+export const LeaseTaskRefusal = Schema.Literals(["lease_not_found", "task_differs"]);
+
+/** What one tell of a lease's task established. A saved task can outlast an unconfirmed open. */
+export type LeaseTaskResult =
+  | {
+      readonly outcome: "told";
+      readonly opened?: { readonly repo: string; readonly number: number };
+      readonly openUnconfirmed?: true;
+    }
+  | { readonly outcome: "refused"; readonly code: typeof LeaseTaskRefusal.Type }
+  | { readonly outcome: "failed"; readonly reason: string }
+  | { readonly outcome: "unreachable"; readonly reason: string };
 
 /**
  * `workflow.StateEnvelope` — the state zcp computes once per workflow-aware
@@ -362,6 +418,184 @@ export const ZeropsStateEnvelope = Schema.Struct({
   generated: IsoDateTime,
 });
 export type ZeropsStateEnvelope = typeof ZeropsStateEnvelope.Type;
+
+/** The conversation's part of an envelope. Container and working-copy facts belong to the Mate. */
+export const ZeropsConversationEnvelope = Schema.Struct({
+  phase: Schema.String,
+  environment: Schema.String,
+  idleScenario: Schema.optional(Schema.String),
+  exportStatus: Schema.optional(Schema.String),
+  selfService: Schema.optional(ZeropsEnvelopeSelfService),
+  project: ZeropsEnvelopeProject,
+  workSession: Schema.optional(ZeropsWorkSession),
+  bootstrap: Schema.optional(ZeropsBootstrapSession),
+  generated: IsoDateTime,
+});
+export type ZeropsConversationEnvelope = typeof ZeropsConversationEnvelope.Type;
+
+/** A classic dev half as zcp's status file last read its working copy. */
+export const ZeropsClassicCopy = Schema.Struct({
+  hostname: Schema.String,
+  branch: Schema.optional(Schema.NullOr(Schema.String)),
+  branchReadAt: Schema.optional(Schema.String),
+  ...ZeropsCopyStateFields,
+  devServers: Schema.optional(ForwardCompatibleArray(ZeropsDevServer)),
+  devServersReadAt: Schema.optional(Schema.String),
+});
+export type ZeropsClassicCopy = typeof ZeropsClassicCopy.Type;
+
+/** zcp's Mate-wide copy section: null is unread, an empty list is a read of none. */
+export const ZeropsCopyStatus = Schema.Struct({
+  leases: Schema.NullOr(
+    Schema.Array(
+      Schema.Struct({
+        alias: LeaseAlias,
+        pool: Schema.String,
+        containerHostname: Schema.String,
+        branch: Schema.String,
+        repo: Schema.optional(Schema.String),
+        acquiredAt: Schema.String,
+        /** The copy's state, `ZeropsLease.copyState` once read. */
+        state: Schema.optional(Schema.String),
+        stateAt: Schema.optional(Schema.String),
+        devServers: Schema.optional(ForwardCompatibleArray(ZeropsDevServer)),
+        devServersReadAt: Schema.optional(Schema.String),
+      }),
+    ),
+  ),
+  devServices: Schema.NullOr(
+    Schema.Array(
+      Schema.Struct({
+        hostname: Schema.String,
+        branch: Schema.optional(Schema.NullOr(Schema.String)),
+        branchReadAt: Schema.optional(Schema.String),
+        /** The copy's state, `ZeropsClassicCopy.copyState` once read. */
+        state: Schema.optional(Schema.String),
+        stateAt: Schema.optional(Schema.String),
+        devServers: Schema.optional(ForwardCompatibleArray(ZeropsDevServer)),
+        devServersReadAt: Schema.optional(Schema.String),
+      }),
+    ),
+  ),
+});
+export type ZeropsCopyStatus = typeof ZeropsCopyStatus.Type;
+
+/** A run as published by zcp's status file and returned by its lease verbs. */
+export const ZeropsVersionRun = Schema.Struct({
+  id: TrimmedNonEmptyString,
+  person: ZeropsUserId,
+  change: PositiveInt,
+  version: PositiveInt,
+  commit: TrimmedNonEmptyString,
+  origin: TrimmedNonEmptyString,
+  state: Schema.Literals(["starting", "running", "failed", "stopped"]),
+  phase: Schema.Literals(["place", "checkout", "install", "start"]),
+  parts: Schema.Array(
+    Schema.Struct({ pool: Schema.String, alias: Schema.String, address: Schema.String }),
+  ),
+  reason: Schema.optionalKey(Schema.String),
+});
+export type ZeropsVersionRun = typeof ZeropsVersionRun.Type;
+
+/** One Mate's working copies, version runs and service facts. */
+export const ZeropsMateCopies = Schema.Struct({
+  leases: Schema.optional(Schema.Array(ZeropsLease)),
+  devServices: Schema.optional(Schema.Array(ZeropsClassicCopy)),
+  services: Schema.optional(Schema.Array(ZeropsServiceSnapshot)),
+  /** Absent until zcp has published version runs. */
+  runs: Schema.optionalKey(Schema.Array(ZeropsVersionRun)),
+});
+export type ZeropsMateCopies = typeof ZeropsMateCopies.Type;
+
+/** The accepted version's repository, ref and built tree from HQ. */
+export const ZeropsRunVersionCheckInput = Schema.Struct({
+  repo: TrimmedNonEmptyString,
+  builtRef: TrimmedNonEmptyString,
+  builtTree: TrimmedNonEmptyString,
+});
+export type ZeropsRunVersionCheckInput = typeof ZeropsRunVersionCheckInput.Type;
+
+export const ZeropsRunVersionStopInput = Schema.Struct({ run: TrimmedNonEmptyString });
+export type ZeropsRunVersionStopInput = typeof ZeropsRunVersionStopInput.Type;
+
+const ZeropsVersionRunPool = Schema.Struct({
+  pool: Schema.String,
+  capacity: Schema.Int,
+  free: Schema.Int,
+  holders: Schema.Array(
+    Schema.Struct({
+      kind: Schema.String,
+      alias: Schema.String,
+      branch: Schema.optionalKey(Schema.String),
+      run: Schema.optionalKey(Schema.String),
+    }),
+  ),
+});
+
+export const ZeropsRunVersionCheck = Schema.Struct({
+  snapshot: Schema.Struct({
+    services: Schema.Array(
+      Schema.Struct({
+        name: Schema.String,
+        type: Schema.String,
+        version: Schema.optionalKey(Schema.String),
+      }),
+    ),
+    vaultDigest: Schema.String,
+    lockfileDigest: Schema.optionalKey(Schema.String),
+  }),
+  pools: Schema.Array(ZeropsVersionRunPool),
+  lockfileDiffers: Schema.Boolean,
+});
+export type ZeropsRunVersionCheck = typeof ZeropsRunVersionCheck.Type;
+
+export const ZeropsRunVersionRefusal = Schema.Struct({
+  refused: Schema.Struct({
+    // The run-specific codes are stable. zcp also passes through lease and platform refusals.
+    code: Schema.Union([
+      Schema.Literals(["run_exists", "pool_full", "tree_missing"]),
+      Schema.String.pipe(Schema.brand("ZcpLeaseRefusalCode")),
+    ]),
+    message: Schema.String,
+    suggestion: Schema.String,
+    run: Schema.optionalKey(Schema.String),
+    pools: Schema.optionalKey(Schema.Array(ZeropsVersionRunPool)),
+  }),
+});
+export type ZeropsRunVersionRefusal = typeof ZeropsRunVersionRefusal.Type;
+
+export class ZeropsRunVersionError extends Schema.TaggedError<ZeropsRunVersionError>()(
+  "ZeropsRunVersionError",
+  { message: Schema.String },
+) {}
+
+/** The copy identity zcp verifies before opening a change's draft. */
+export const ZeropsDraftCopy = Schema.Union([
+  Schema.Struct({
+    kind: Schema.Literal("lease"),
+    alias: LeaseAlias,
+    acquiredAt: Schema.NonEmptyString,
+    branch: Schema.NonEmptyString,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("service"),
+    hostname: Schema.NonEmptyString,
+    branch: Schema.NonEmptyString,
+  }),
+]);
+export type ZeropsDraftCopy = typeof ZeropsDraftCopy.Type;
+
+/** zcp preview's on-demand answer; its address is never a persisted copy observation. */
+export const ZeropsDraftPreview = Schema.Union([
+  Schema.Struct({ status: Schema.Literal("running"), url: Schema.NonEmptyString }),
+  Schema.Struct({ status: Schema.Literal("failed"), reason: Schema.NonEmptyString }),
+]);
+export type ZeropsDraftPreview = typeof ZeropsDraftPreview.Type;
+
+export class ZeropsDraftPreviewError extends Schema.TaggedError<ZeropsDraftPreviewError>()(
+  "ZeropsDraftPreviewError",
+  { message: Schema.String },
+) {}
 
 // ---------------------------------------------------------------------------
 // Lifecycle
@@ -398,7 +632,7 @@ export const ZEROPS_RECENT_TOOLS_LIMIT = 8;
 export const ZeropsLifecycle = Schema.Struct({
   threadId: ThreadId,
   /** Absent until this thread's agent has run a tool that carries an envelope. */
-  envelope: Schema.optional(ZeropsStateEnvelope),
+  envelope: Schema.optional(ZeropsConversationEnvelope),
   recentTools: Schema.Array(ZeropsRecentTool),
   /** Absent when nothing has been recorded for this thread yet. */
   updatedAt: Schema.optional(Schema.DateTimeUtc),

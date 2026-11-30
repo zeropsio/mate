@@ -22,22 +22,27 @@ import {
 } from "@tanstack/react-router";
 import { StrictMode, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
-import type { AccountScope } from "@t3tools/client-runtime/zerops/data";
 
 import type { AppRouter } from "~/router";
-import { InventoryContext, type Inventory } from "~/zerops/inventoryContext";
-import { ZeropsDataContext, type ZeropsDataContextValue } from "~/zerops/zeropsDataContext";
+import { RegistryContext } from "@effect/atom-react";
+import { emptyInventoryRegistry } from "./harnessKit";
+import { FixedNowContext } from "~/zerops/useNowMs";
 
 import { SidebarProvider } from "~/components/ui/sidebar";
 import {
+  CHANGE_KIT_STATES,
   REVIEW_STATES,
+  ChangeKitState,
+  DraftLookStage,
   ReleaseDialogTry,
   ReviewDialogTry,
   ReviewPageStage,
   ReviewStage,
 } from "./reviewHarnessStates";
+import { NOW } from "./time.fixtures";
 import "../index.css";
 
+const STATE = new URLSearchParams(location.search).get("state");
 /** `?review=<id>` shows one review state alone; `?review=all` every one. */
 const REVIEW = new URLSearchParams(location.search).get("review") ?? "all";
 /**
@@ -63,6 +68,12 @@ const SHEET = new URLSearchParams(location.search).get("sheet");
 const SHEET_OPEN = SHEET !== null;
 
 function Harness() {
+  if (STATE === "open-long-conversation") {
+    return <ReviewDialogTry openAtStart state="long-conversation" />;
+  }
+  const state = CHANGE_KIT_STATES.find((entry) => entry.id === STATE);
+  if (state !== undefined) return <ChangeKitState state={state} />;
+  if (REVIEW === "draft") return <DraftLookStage />;
   const shown =
     REVIEW === "all" ? REVIEW_STATES : REVIEW_STATES.filter((entry) => entry.id === REVIEW);
   return (
@@ -87,32 +98,11 @@ function Harness() {
   );
 }
 
+const inventoryRegistry = emptyInventoryRegistry();
+
 /** A description's markdown asks the account what its commands may do: stand-ins that answer nothing. */
 function Standins({ children }: { readonly children: ReactNode }) {
-  const inventory: Inventory = {
-    projects: [],
-    isLoading: false,
-    error: null,
-    projectRefs: new Map(),
-    authority: new Map(),
-    lost: new Set(),
-    deleted: [],
-  };
-  const data: ZeropsDataContextValue = {
-    scope: {} as AccountScope,
-    signals: { hidden: () => false, online: () => true, listen: () => () => undefined },
-    organizationRef: () => {
-      throw new Error("not in the harness");
-    },
-    projectRef: () => {
-      throw new Error("not in the harness");
-    },
-  };
-  return (
-    <ZeropsDataContext value={data}>
-      <InventoryContext value={inventory}>{children}</InventoryContext>
-    </ZeropsDataContext>
-  );
+  return <RegistryContext value={inventoryRegistry}>{children}</RegistryContext>;
 }
 
 // The review dialog reads the location (a pipeline opened over it), so the harness stands in a
@@ -134,7 +124,9 @@ const host = document.getElementById("design");
 if (host) {
   createRoot(host).render(
     <StrictMode>
-      <RouterProvider router={router} />
+      <FixedNowContext value={NOW}>
+        <RouterProvider router={router} />
+      </FixedNowContext>
     </StrictMode>,
   );
 }

@@ -1,11 +1,13 @@
 /**
- * A project's automation where the project is: its page's Automation section (the pool of its
- * automated Mates and its sources of tasks) as an Owner or Admin sets it up and as anyone else
- * reads it, a source's form in its compact dialog, and a task's card as its chain in every state
- * it moves through.
+ * A project's Board where the project is: the whole Board (the pool of its automated Mates, every
+ * lane and its sources of tasks) as an Owner or Admin sets it up and as anyone else reads it; the
+ * project page's short Board; the Board's own page with a task's panel open on each kind of task;
+ * a source's form in its compact dialog, and a task's card as its chain in every state it moves
+ * through.
  *
  * Served by the dev server at `/design-project-automation.html` (`?theme=dark`; `?state=<name>`
- * draws one of the section's states alone, `?width=871` at the page's main column instead of 700;
+ * draws one of the states alone — a `page-…` state the Board's page beside a stand-in of the menu,
+ * at its 435 px — `?width=871` at the page's main column instead of 700;
  * `?dialog=github|slack|discord|webhook|schedule` opens that source's form; `?merging=all`, or
  * one state's name, draws who can merge instead: `projectMergingFixtures.tsx`). Open it at the
  * owner's 1786 × 1000. The change's page with its pull request is `/design-change.html?review=page-pr`.
@@ -14,20 +16,40 @@
  * route imports this module.
  */
 import type { AppIntakeRead, TaskSourceSettingValue } from "@t3tools/client-runtime/data";
+import { STRANDED_TAKE_WORDS, type ReleaseStanding } from "@t3tools/client-runtime/zerops";
 import type { MateTaskSource } from "@t3tools/contracts";
-import { StrictMode, type ReactNode } from "react";
+import { StrictMode, useEffect, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 
-import { MateTaskCardView, MateTaskStatusView } from "~/components/zerops/MateTaskCard";
+import { MateTaskBarView, TaskChapterView } from "~/components/zerops/MateTaskCard";
+import { BarFrame } from "./taskColumnHarness";
 import {
+  CrewLine,
   ProjectAutomationView,
   SourceDialog,
   type AutomationControls,
-  type BoardView,
   type PoolMate,
 } from "~/components/zerops/projectAutomation/ProjectAutomation";
-import { boardOf } from "~/components/zerops/projectAutomation/taskBoard.logic";
-import type { HqAppTask } from "@t3tools/shared/hqIntake";
+import { PlusIcon } from "lucide-react";
+import { Button } from "~/components/ui/button";
+import { Dialog, DialogPopup } from "~/components/ui/dialog";
+import { PageHeader } from "~/components/ui/page-header";
+import type { BoardVerbs, BoardView } from "~/components/zerops/projectAutomation/boardView";
+import type { CardReady } from "~/components/zerops/projects/projectCard.logic";
+import type { NextReleaseInput } from "~/components/zerops/system/NextRelease";
+import type { ReleaseOffer } from "~/components/zerops/ZeropsReleaseVerb";
+import { BoardPageView } from "~/components/zerops/projectAutomation/BoardPage";
+import { Crumbs } from "~/components/zerops/system";
+import { Page } from "~/components/ui/page";
+import {
+  boardOf,
+  finalLaneLine,
+  type BoardContext,
+} from "~/components/zerops/projectAutomation/taskBoard.logic";
+import { NewBoardTaskView } from "~/components/zerops/projectAutomation/NewBoardTask";
+import { boardTaskOffer, type BoardTaskOffer } from "@t3tools/client-runtime/data";
+import { boardTaskOf, type HqAppTask } from "@t3tools/shared/hqIntake";
+import type { BoardMate, PermissionFacts } from "@t3tools/shared/zeropsPermissions";
 import {
   connectionMissing,
   sourceRows,
@@ -41,11 +63,10 @@ import {
 } from "~/components/zerops/projectAutomation/sourceForms";
 
 import type { TaskSession } from "~/zerops/taskSession.logic";
-import { MergingHarness } from "./projectMergingFixtures";
+import type { BoardFace } from "~/zerops/useBoardTasks";
+import { isModeState, MergingHarness } from "./projectMergingFixtures";
 import "../index.css";
-import { Card } from "~/components/ui/card";
 import { PAGE_GROUP } from "~/components/zerops/project/pageLayout";
-import { SectionHeader } from "~/components/ui/section";
 
 const params = new URLSearchParams(location.search);
 const DIALOG = params.get("dialog") as SourceKind | null;
@@ -68,11 +89,12 @@ function controls(setting: unknown) {
 }
 
 const ADMIN: AutomationControls = {
-  onAddMate: nothing,
-  onTakeFrom: nothing,
-  onEdit: nothing,
-  onReadAgain: nothing,
-  onOpenSettings: nothing,
+  sources: {
+    onTakeFrom: nothing,
+    onEdit: nothing,
+    onReadAgain: nothing,
+    onOpenSettings: nothing,
+  },
 };
 
 /** A made-up plant shop and its four automated Mates. */
@@ -144,13 +166,47 @@ const ended = (
   spentUsd: number,
   more: Partial<HqAppTask> = {},
 ): HqAppTask =>
-  task({ id, title, state, mate: by(mate), endedAt: ago(minutes), spentUsd, ...more });
+  task({
+    id,
+    title,
+    state,
+    mate: by(mate),
+    // Put on the Board an hour and a half before it ended, handed to its Mate an hour before.
+    createdAt: ago(minutes + 90),
+    startedAt: ago(minutes + 60),
+    endedAt: ago(minutes),
+    spentUsd,
+    ...more,
+  });
 const pr = (number: number) => ({
   change: { repo: "shop", number },
   pullRequest: { number, url: `https://github.com/${SHOP}/pull/${String(number)}` },
 });
 
 const SORT = ended("38", "Sort plants by light needs", PIM, "merged", 4 * HOUR, 0.31, pr(38));
+
+/**
+ * Where each of the shop's merged changes stands in its production, as HQ answers it: the newest
+ * waits for the next release, the rest went live with earlier ones.
+ */
+const STANDINGS: Readonly<Record<number, ReleaseStanding>> = {
+  38: "waiting",
+  57: "waiting",
+  36: "live",
+  35: "live",
+  33: "live",
+  30: "live",
+  29: "live",
+  27: "live",
+  26: "live",
+  24: "live",
+};
+const standingOf =
+  (changed: Readonly<Record<number, ReleaseStanding>> = {}) =>
+  (each: HqAppTask): ReleaseStanding =>
+    each.change === null
+      ? "merged"
+      : ({ ...STANDINGS, ...changed }[each.change.number] ?? "merged");
 const PRICE = ended("40", "Show each plant’s price per pot size", WREN, "done", 5 * HOUR, 0.27, {
   change: { repo: "shop", number: 40 },
 });
@@ -193,6 +249,8 @@ const FOURTEEN: ReadonlyArray<HqAppTask> = [
 ];
 
 const DATES = task({
+  brief:
+    "Show the delivery date for each item in the cart, from the supplier's lead time.\n\nIt's done when the cart lists a date under every item and the checkout summary shows the latest one.",
   id: "42",
   title: "Show delivery dates in the cart",
   state: "working",
@@ -207,6 +265,7 @@ const ROUNDING = task({
   label: "#shop-requests on Slack",
   url: null,
   state: "waiting",
+  detail: "Should the cart round each line, or only the total?",
   mate: by(PIM),
   startedAt: ago(20),
   spentUsd: 1.08,
@@ -246,33 +305,356 @@ const LIVE = new Map([
   ["43", { id: "43", title: ROUNDING.title, url: null, waiting: true as const }],
 ]);
 
-type Stop = NonNullable<BoardView["stop"]>;
-const STOP: Stop = {
+/** The reader: an Owner of the organization, signed in as Mara, whose own Mates are Lark and Quill. */
+const ME = "u-mara";
+const RHEA = "u-rhea";
+const PEOPLE: Readonly<Record<string, string>> = { [ME]: "Mara", [RHEA]: "Rhea", "u-ivo": "Ivo" };
+const OWN_MATES: Readonly<Record<string, BoardFace>> = {
+  "p-lark": { name: "Lark", tint: "violet", shape: "gem" },
+  "p-quill": { name: "Quill", tint: "coral", shape: "flower" },
+  "p-moss": { name: "Moss", tint: "rose", shape: "seal" },
+};
+const POOL_FACES = new Map([SOL, PIM, WREN, BO].map((mate) => [mate.projectId, mate] as const));
+const faceOf = (projectId: string): BoardFace | undefined =>
+  OWN_MATES[projectId] ?? POOL_FACES.get(projectId);
+/**
+ * Whose each Mate is, for Take: Mara's two (Quill on a server that reads no task put on the Board
+ * directly), Rhea's one, and the pool.
+ */
+const MATES: ReadonlyArray<BoardMate> = [
+  { projectId: "p-lark", ownerUserId: ME, automated: false, boardProtocol: 2 },
+  { projectId: "p-quill", ownerUserId: ME, automated: false, boardProtocol: 1 },
+  { projectId: "p-moss", ownerUserId: RHEA, automated: false, boardProtocol: 2 },
+  ...[SOL, PIM, WREN, BO].map((mate) => ({
+    projectId: mate.projectId,
+    ownerUserId: undefined,
+    automated: true,
+    boardProtocol: 2,
+  })),
+];
+const facts = (roleCode: string): PermissionFacts => ({
+  member: { userId: ME, roleCode, canCreateProjects: true },
+  project: () => ({}),
+});
+/** Each task's verbs as the rules offer them to Mara in `roleCode`, her Mates `mates`. */
+function offers(
+  tasks: ReadonlyArray<HqAppTask>,
+  roleCode: string,
+  mates: ReadonlyArray<BoardMate> = MATES,
+) {
+  const byId = new Map(tasks.map((each) => [each.id, boardTaskOf(each)] as const));
+  const who = facts(roleCode);
+  return (taskId: string): BoardTaskOffer | undefined => {
+    const board = byId.get(taskId);
+    return board === undefined ? undefined : boardTaskOffer(who, board, mates);
+  };
+}
+const VERBS: BoardVerbs = {
+  offerOf: () => undefined,
+  mateName: (projectId) => OWN_MATES[projectId]?.name ?? "Your Mate",
   pressOf: () => ({ kind: "idle" }),
+  strandedOf: () => false,
+  onOpenTaken: nothing,
   onAsk: nothing,
   onKeep: nothing,
   onStop: nothing,
+  onTake: nothing,
+  onRelease: nothing,
+  onDone: nothing,
+  answerOf: () => ({ kind: "idle" }),
+  onAnswer: nothing,
+  onDropNeed: nothing,
 };
 function board(
   tasks: ReadonlyArray<HqAppTask>,
   spend: string,
   more: {
-    readonly pressOf?: Stop["pressOf"];
-    readonly live?: Parameters<typeof boardOf>[3];
-    readonly held?: Parameters<typeof boardOf>[4];
+    readonly pressOf?: BoardVerbs["pressOf"];
+    readonly live?: BoardContext["live"];
+    readonly held?: BoardContext["held"];
+    /** Where a merged task's change stands in production; the shop's standings by default. */
+    readonly released?: BoardContext["released"];
+    /** Mara's role in the organization: what the rules offer her. */
+    readonly role?: string;
+    /** The application's Mates, whose each and what its server reads: where Mara's Take opens. */
+    readonly mates?: ReadonlyArray<BoardMate>;
+    /** Tasks Mara took whose conversation did not open. */
+    readonly stranded?: ReadonlyArray<string>;
+    /** Tasks Mara took whose brief waits in her Mate's main conversation behind its turn: HQ has heard no start. */
+    readonly queued?: ReadonlyArray<string>;
+    /** What goes to production next, which On main's head offers (the Board's page only). */
+    readonly release?: NextReleaseInput;
+    /** Why Merged is the last lane, under its heading (`finalLaneLine`; the Board's page only). */
+    readonly ending?: string;
   } = {},
 ): BoardView {
   return {
+    ...(more.release === undefined ? {} : { release: more.release }),
+    ...(more.ending === undefined ? {} : { ending: more.ending }),
     read: {
       state: "known",
-      board: boardOf(tasks, NOW, "plant-shop", more.live ?? LIVE, more.held),
+      board: boardOf(
+        tasks.map((each) =>
+          more.queued?.includes(each.id) === true ? { ...each, startedAt: null } : each,
+        ),
+        NOW,
+        {
+          appId: "plant-shop",
+          live: more.live ?? LIVE,
+          released: more.released ?? standingOf(),
+          ...(more.held === undefined ? {} : { held: more.held }),
+          viewerId: ME,
+          personName: (userId) => PEOPLE[userId],
+          mateName: (projectId) => OWN_MATES[projectId]?.name,
+          takenConversation: (taskId) =>
+            more.queued?.includes(taskId) === true
+              ? { environmentId: "env-lark", conversationId: "c-main" }
+              : undefined,
+        },
+      ),
     },
     spend: `${spend} this month`,
     onReadAgain: nothing,
     onOpen: nothing,
-    stop: { ...STOP, pressOf: more.pressOf ?? STOP.pressOf },
+    onOpenConversation: nothing,
+    faceOf,
+    verbs: {
+      ...VERBS,
+      offerOf: offers(tasks, more.role ?? "OWNER", more.mates),
+      pressOf: more.pressOf ?? VERBS.pressOf,
+      strandedOf: (taskId) => more.stranded?.includes(taskId) === true,
+    },
   };
 }
+
+/** Tasks people put on the Board from their conversations, and took for their own Mates. */
+const putFrom = (putBy: string, mateProjectId: string, title: string) => ({
+  label: "a conversation",
+  url: null,
+  source: {
+    kind: "conversation" as const,
+    putBy,
+    mateProjectId,
+    conversationId: `c-${mateProjectId}`,
+    title,
+  },
+});
+const GIFT_WRAP = task({
+  brief:
+    "Let a shopper add gift wrapping to any plant at checkout, for a flat fee of $4.\n\nIt's done when the option shows under each plant in the cart, the fee is in the order total, and the packing slip marks wrapped plants.",
+  id: "50",
+  title: "Offer gift wrapping at checkout",
+  state: "queued",
+  position: 1,
+  createdAt: ago(25),
+  link: null,
+  ...putFrom(RHEA, "p-moss", "Offer gift wrapping at checkout"),
+  taker: null,
+});
+const REPOT = task({
+  brief: "Every plant page gets a short repotting guide: when, which pot size up, and which soil.",
+  id: "51",
+  title: "Add a repotting guide to every plant page",
+  state: "taken",
+  createdAt: ago(3 * DAY),
+  link: null,
+  ...putFrom(RHEA, "p-moss", "Add a repotting guide to every plant page"),
+  taker: { kind: "person", userId: ME, mateProjectId: "p-lark" },
+  takenAt: ago(2 * HOUR),
+  startedAt: ago(2 * HOUR),
+});
+const STALE = task({
+  id: "52",
+  title: "Move the newsletter sign-up to the footer",
+  state: "taken",
+  createdAt: ago(9 * DAY),
+  link: null,
+  ...putFrom(ME, "p-quill", "Move the newsletter sign-up to the footer"),
+  taker: { kind: "person", userId: RHEA, mateProjectId: "p-moss" },
+  takenAt: ago(6 * DAY),
+  startedAt: ago(6 * DAY),
+});
+const FERTILISER = task({
+  brief:
+    "Add a line to each plant page saying which fertiliser suits it and how often, from the care sheet.",
+  id: "53",
+  title: "Explain which fertiliser suits each plant",
+  state: "waiting",
+  mate: by(WREN),
+  startedAt: ago(30),
+  spentUsd: 0.64,
+  workedMs: 18 * 60_000,
+  detail: "Should I name brands, or only the kind of fertiliser?",
+  ...putFrom(ME, "p-lark", "Explain which fertiliser suits each plant"),
+  taker: { kind: "pool", mateProjectId: WREN.projectId },
+});
+const WISHLIST = task({
+  id: "54",
+  title: "Let people keep a wishlist",
+  state: "taken",
+  createdAt: ago(4 * DAY),
+  link: null,
+  ...putFrom(ME, "p-quill", "Let people keep a wishlist"),
+  taker: { kind: "person", userId: ME, mateProjectId: "p-quill" },
+  takenAt: ago(DAY),
+  startedAt: ago(DAY),
+  changes: [{ repo: "shop", number: 47 }],
+});
+/** Tasks people put on the Board itself (New task): who put them, and no conversation behind. */
+const putOnBoard = (putBy: string, title: string) => ({
+  label: "the Board",
+  url: null,
+  requestedBy: null,
+  source: { kind: "board" as const, putBy, title },
+});
+const LABELS = task({
+  id: "60",
+  title: "Print care labels for every pot",
+  state: "queued",
+  position: 1,
+  createdAt: ago(6),
+  link: null,
+  ...putOnBoard(RHEA, "Print care labels for every pot"),
+  taker: null,
+});
+const PICKUP = task({
+  brief:
+    "Let a shopper choose pick-up at the greenhouse at checkout, with no delivery fee.\n\nIt's done when the choice shows under the delivery options, the order confirmation names the greenhouse's address and opening hours, and the order export marks pick-up orders.",
+  id: "61",
+  title: "Let people pick their order up at the greenhouse",
+  state: "waiting",
+  mate: by(SOL),
+  startedAt: ago(26),
+  spentUsd: 0.38,
+  workedMs: 9 * 60_000,
+  detail: "Should pick-up orders be paid at checkout, or at the greenhouse?",
+  history: [
+    {
+      kind: "asked",
+      at: ago(20),
+      question:
+        "The greenhouse has two addresses in the shop's settings, the old one on Mill Lane and the new one on the ring road: which one should the confirmation name?",
+    },
+    { kind: "answered", at: ago(18) },
+    {
+      kind: "asked",
+      at: ago(4),
+      question: "Should pick-up orders be paid at checkout, or at the greenhouse?",
+    },
+  ],
+  ...putOnBoard(ME, "Let people pick their order up at the greenhouse"),
+  taker: { kind: "pool", mateProjectId: SOL.projectId },
+});
+const RETURNS = task({
+  id: "62",
+  title: "Explain the returns policy on the checkout page",
+  state: "taken",
+  createdAt: ago(2 * DAY),
+  link: null,
+  ...putOnBoard(ME, "Explain the returns policy on the checkout page"),
+  taker: { kind: "person", userId: RHEA, mateProjectId: "p-moss" },
+  takenAt: ago(5 * HOUR),
+  startedAt: ago(5 * HOUR),
+});
+/** A Board holding tasks put on it directly beside one put from a conversation. */
+const DIRECT_TASKS: ReadonlyArray<HqAppTask> = [
+  LABELS,
+  { ...GIFT_WRAP, position: 2 },
+  RETURNS,
+  PICKUP,
+  PRICE,
+];
+const DIRECT_LIVE = new Map([
+  ["61", { id: "61", title: PICKUP.title, url: null, waiting: true as const }],
+]);
+
+/** The whole Board: a task in every lane, put from conversations and taken by people. */
+const BOARD_TASKS: ReadonlyArray<HqAppTask> = [
+  GIFT_WRAP,
+  ...QUEUE.map((each) => ({ ...each, position: (each.position ?? 0) + 1 })),
+  REPOT,
+  STALE,
+  DATES,
+  FERTILISER,
+  ROUNDING,
+  WISHLIST,
+  PRICE,
+  SORT,
+  CATALOGUE,
+  GUIDES,
+];
+const BOARD_LIVE = new Map([
+  ...LIVE,
+  ["53", { id: "53", title: FERTILISER.title, url: null, waiting: true as const }],
+]);
+
+/**
+ * A plan Mara put from Lark's chat, in the order it goes: gift cards modelled first (at work), then
+ * sold and emailed (each held on what comes before); beside it a task whose need broke (the card
+ * balances it needed were stopped) and one whose need was met (queued since its need merged).
+ */
+const CARDS = task({
+  brief: "Store gift cards with a code, an amount and a balance.",
+  id: "60",
+  title: "Model gift cards in the database",
+  state: "working",
+  mate: by(SOL),
+  startedAt: ago(25),
+  spentUsd: 0.31,
+  workedMs: 9 * 60_000,
+  ...putFrom(ME, "p-lark", "Model gift cards in the database"),
+  taker: { kind: "pool", mateProjectId: SOL.projectId },
+});
+const SELL = task({
+  id: "61",
+  title: "Sell gift cards at checkout",
+  state: "held",
+  createdAt: ago(30),
+  link: null,
+  ...putFrom(ME, "p-lark", "Sell gift cards at checkout"),
+  taker: null,
+  needs: [{ taskId: CARDS.id, state: "waiting" }],
+});
+const EMAIL = task({
+  brief: "Email each gift card to the address the buyer gives, with the card's code and amount.",
+  id: "62",
+  title: "Email each gift card to its recipient",
+  state: "held",
+  createdAt: ago(30),
+  link: null,
+  ...putFrom(ME, "p-lark", "Email each gift card to its recipient"),
+  taker: null,
+  needs: [
+    { taskId: CARDS.id, state: "waiting" },
+    { taskId: SELL.id, state: "waiting" },
+  ],
+});
+const BALANCES = ended("58", "Store each card's balance", BO, "stopped", 2 * HOUR, 0.27, {});
+const REDEEM = task({
+  brief: "Let a shopper pay with a gift card's code at checkout, down to its balance.",
+  id: "63",
+  title: "Redeem a gift card at checkout",
+  state: "held",
+  createdAt: ago(3 * HOUR),
+  link: null,
+  ...putFrom(ME, "p-quill", "Redeem a gift card at checkout"),
+  taker: null,
+  needs: [{ taskId: BALANCES.id, state: "broken" }],
+});
+const TAGS = ended("57", "Tag plants by light they need", WREN, "merged", HOUR, 0.4, pr(57));
+const FILTER = task({
+  id: "64",
+  title: "Filter plants by light",
+  state: "queued",
+  position: 1,
+  createdAt: ago(2 * HOUR),
+  link: null,
+  ...putFrom(RHEA, "p-moss", "Filter plants by light"),
+  taker: null,
+  needs: [{ taskId: TAGS.id, state: "met" }],
+});
+/** The Board with needs: held, broken and ready, the tasks they wait on among them. */
+const NEEDS_TASKS: ReadonlyArray<HqAppTask> = [FILTER, SELL, EMAIL, CARDS, REDEEM, TAGS, BALANCES];
 
 const SCHEDULE = {
   id: "s1",
@@ -327,6 +709,28 @@ const DISCONNECTED = sourceRows({
 });
 
 const BUSY_POOL = [on(SOL, DATES.title), on(PIM, ROUNDING.title, true)];
+
+/** The next release as the Board's page reads it (`useReleaseOffer`, `readyOfFlow`). */
+const offer = (patch: Partial<ReleaseOffer>): ReleaseOffer => ({
+  offered: true,
+  releasing: false,
+  tag: "v0.4.2",
+  reason: undefined,
+  onReview: nothing,
+  ...patch,
+});
+const READY: CardReady = {
+  count: 3,
+  atLeast: false,
+  stage: "Stage",
+  from: "v0.4.1",
+  failed: false,
+};
+const RELEASE_READY: NextReleaseInput = { release: offer({}), ready: READY, onStage: true };
+const RELEASE_GOING: NextReleaseInput = {
+  release: offer({ offered: false, releasing: true, inFlight: "v0.4.2" }),
+  ready: READY,
+};
 const BUSY_TASKS = [...QUEUE, DATES, ROUNDING, SORT, IMAGES, GUIDES];
 const working = (...mates: ReadonlyArray<PoolMate>) => {
   const ids = new Set(mates.map((mate) => mate.projectId));
@@ -343,16 +747,236 @@ const STATES: ReadonlyArray<{
   readonly view: ReactNode;
 }> = [
   {
+    id: "new-task",
+    title: "An empty Board: New task in its head, no automated Mate, then where tasks come from",
+    view: (
+      <Automation admin={ADMIN} board={board([], "$0.00 of $50")} pool={[]} sources={SOURCES(0)} />
+    ),
+  },
+  ...(["open", "putting", "refused"] as const).map((state) => ({
+    id: `new-task-${state}`,
+    title: {
+      open: "New task pressed: its title and brief in a dialog over the Board",
+      putting: "New task put: HQ asked, the dialog held until the Board holds the task",
+      refused: "New task refused: said in place, the draft kept",
+    }[state],
+    view: <NewTask state={state} />,
+  })),
+  {
+    id: "board",
+    title: "The Board: put from conversations, taken by people, every lane (Mara, an Owner, reads)",
+    view: (
+      <Automation
+        admin={ADMIN}
+        board={board(BOARD_TASKS, "$9.12 of $50", { live: BOARD_LIVE })}
+        sources={SOURCES(2)}
+      />
+    ),
+  },
+  ...(
+    [
+      [
+        "board-release",
+        "The next release waiting: the last row of the box, Review release; On main below says its tasks are merged and not released",
+        RELEASE_READY,
+      ],
+      [
+        "board-release-going",
+        "The release on its way: the box row says which version goes live, See progress",
+        RELEASE_GOING,
+      ],
+      [
+        "board-release-none",
+        "Every change of main live: no release waits, so the box holds the questions alone",
+        undefined,
+      ],
+    ] as const
+  ).map(([id, title, release]) => ({
+    id,
+    title,
+    view: (
+      <Automation
+        admin={ADMIN}
+        board={board(BOARD_TASKS, "$9.12 of $50", {
+          live: BOARD_LIVE,
+          ...(release === undefined ? {} : { release }),
+        })}
+        sources={SOURCES(2)}
+      />
+    ),
+  })),
+  {
+    id: "board-live",
+    title:
+      "Live: the tasks whose change runs in production, this week's first and the earlier ones asked for; On main above it, Done below",
+    view: (
+      <Automation
+        admin={ADMIN}
+        board={board([...FOURTEEN, TAGS], "$9.12 of $50")}
+        sources={SOURCES(2)}
+      />
+    ),
+  },
+  {
+    id: "board-live-moving",
+    title:
+      "A release goes live: every two and a half seconds the newest merged task moves from On main to Live and back",
+    view: <ReleaseGoesLive />,
+  },
+  {
+    id: "board-merged-unknown",
+    title:
+      "A merge whose production says nothing more (a release from before HQ kept history): it stands in Done as Merged",
+    view: (
+      <Automation
+        admin={ADMIN}
+        board={board(FOURTEEN, "$9.12 of $50", { released: standingOf({ 36: "merged" }) })}
+        sources={SOURCES(2)}
+      />
+    ),
+  },
+  ...(
+    [
+      [
+        "board-merged-outside",
+        "Production deployed outside Mate: the flow ends at merge, so merged tasks stand under Merged, the last lane, which says why; no On main, no Live",
+        true,
+      ],
+      [
+        "board-merged-none",
+        "No production yet: merged tasks stand under Merged, the last lane, which says there is nothing to release to",
+        false,
+      ],
+    ] as const
+  ).map(([id, title, outside]) => ({
+    id,
+    title,
+    view: (
+      <Automation
+        admin={ADMIN}
+        board={board(FOURTEEN, "$9.12 of $50", {
+          released: () => "final",
+          ending: finalLaneLine(outside) ?? "",
+        })}
+        sources={SOURCES(2)}
+      />
+    ),
+  })),
+  {
+    id: "board-direct",
+    title:
+      "Tasks put on the Board itself: by whom, no way back; Take only into Lark, whose server reads them",
+    view: (
+      <Automation
+        admin={ADMIN}
+        board={board(DIRECT_TASKS, "$4.20 of $50", { live: DIRECT_LIVE })}
+        sources={SOURCES(0)}
+      />
+    ),
+  },
+  {
+    id: "board-needs",
+    title:
+      "Needs: a plan's tasks held on the one at work, one whose need broke, one queued once its need merged",
+    view: (
+      <Automation
+        admin={ADMIN}
+        board={board(NEEDS_TASKS, "$9.12 of $50", { live: new Map() })}
+        sources={SOURCES(1)}
+      />
+    ),
+  },
+  {
+    id: "board-answer",
+    title: "A direct put waiting on you: its question and your answer in its row",
+    view: (
+      <Automation
+        admin={ADMIN}
+        board={board([LABELS, PICKUP], "$4.20 of $50", { live: DIRECT_LIVE })}
+        sources={SOURCES(0)}
+      />
+    ),
+  },
+  {
+    id: "board-needs-member",
+    title:
+      "Needs as a member reads them who put none of them: no Drop the need, no Take on a held task",
+    view: (
+      <Automation
+        board={board(
+          NEEDS_TASKS.map((each) =>
+            each.source?.kind === "conversation"
+              ? { ...each, source: { ...each.source, putBy: RHEA } }
+              : each,
+          ),
+          "$9.12 of $50",
+          {
+            live: new Map(),
+            role: "BASIC_USER",
+            mates: MATES.filter((mate) => mate.projectId !== "p-quill"),
+          },
+        )}
+        sources={{ rows: SOURCES(1).rows.slice(0, 1), reading: false, withheld: true }}
+      />
+    ),
+  },
+  {
+    id: "board-member",
+    title: "The Board as a member reads it: Take into her one Mate, Stop only on her own",
+    view: (
+      <Automation
+        board={board(BOARD_TASKS, "$9.12 of $50", {
+          live: BOARD_LIVE,
+          role: "BASIC_USER",
+          mates: MATES.filter((mate) => mate.projectId !== "p-quill"),
+        })}
+        sources={{ rows: SOURCES(2).rows.slice(0, 1), reading: false, withheld: true }}
+      />
+    ),
+  },
+  {
+    id: "board-presses",
+    title: "Presses: a Take under way, a Take whose conversation did not open, a Stop asking",
+    view: (
+      <Automation
+        admin={ADMIN}
+        board={board(BOARD_TASKS, "$9.12 of $50", {
+          live: BOARD_LIVE,
+          pressOf: (id) =>
+            id === GIFT_WRAP.id
+              ? { kind: "working", words: "Taking it…" }
+              : id === REPOT.id
+                ? { kind: "refused", words: STRANDED_TAKE_WORDS }
+                : id === STALE.id
+                  ? { kind: "asking" }
+                  : { kind: "idle" },
+          stranded: [REPOT.id],
+        })}
+        sources={SOURCES(2)}
+      />
+    ),
+  },
+  {
+    id: "board-no-pool",
+    title: "A Board with no automated Mates: people put and take its tasks",
+    view: (
+      <Automation
+        board={board([GIFT_WRAP, REPOT, STALE, WISHLIST], "$0.00 of $50", {
+          live: new Map(),
+          role: "BASIC_USER",
+        })}
+        sources={NO_SOURCES}
+      />
+    ),
+  },
+  {
     id: "idle",
     title: "Idle: nothing queued, a few finished",
     view: (
-      <ProjectAutomationView
+      <Automation
         admin={ADMIN}
         board={board([SORT, IMAGES, GUIDES], "$6.44 of $50")}
-        onOpenMate={nothing}
-        pool={[SOL, PIM]}
         sources={SOURCES(0)}
-        workingOf={working()}
       />
     ),
   },
@@ -360,27 +984,17 @@ const STATES: ReadonlyArray<{
     id: "busy",
     title: "At work: one Mate working, one asking, two tasks queued",
     view: (
-      <ProjectAutomationView
-        admin={ADMIN}
-        board={board(BUSY_TASKS, "$7.94 of $50")}
-        onOpenMate={nothing}
-        pool={BUSY_POOL}
-        sources={SOURCES(1)}
-        workingOf={working(SOL)}
-      />
+      <Automation admin={ADMIN} board={board(BUSY_TASKS, "$7.94 of $50")} sources={SOURCES(1)} />
     ),
   },
   {
     id: "failed",
     title: "A failure: one task failed, one was stopped, one is up for review",
     view: (
-      <ProjectAutomationView
+      <Automation
         admin={ADMIN}
         board={board([SORT, CATALOGUE, PRICE, RENAME, GUIDES], "$9.74 of $50")}
-        onOpenMate={nothing}
-        pool={[SOL, PIM]}
         sources={SOURCES(0)}
-        workingOf={working()}
       />
     ),
   },
@@ -388,57 +1002,35 @@ const STATES: ReadonlyArray<{
     id: "long",
     title: "A long list: fourteen finished, five shown until the rest are opened",
     view: (
-      <ProjectAutomationView
+      <Automation
         admin={ADMIN}
         board={board([SEARCH, ...FOURTEEN], "$21.40 of $50")}
-        onOpenMate={nothing}
-        pool={[SOL, PIM, WREN, on(BO, SEARCH.title)]}
         sources={SOURCES(0)}
-        workingOf={working(BO)}
       />
     ),
   },
   {
     id: "first",
-    title: "First run: one Mate, no source yet",
-    view: (
-      <ProjectAutomationView
-        admin={ADMIN}
-        board={board([], "$0.00 of $50")}
-        onOpenMate={nothing}
-        pool={[PIM]}
-        sources={NO_SOURCES}
-        workingOf={working()}
-      />
-    ),
+    title: "First run: no tasks or sources yet",
+    view: <Automation admin={ADMIN} board={board([], "$0.00 of $50")} sources={NO_SOURCES} />,
   },
   {
     id: "sources",
     title: "Several sources: seven, one not connected",
     view: (
-      <ProjectAutomationView
-        admin={ADMIN}
-        board={board([SORT, IMAGES], "$6.44 of $50")}
-        onOpenMate={nothing}
-        pool={[SOL, PIM]}
-        sources={SEVEN}
-        workingOf={working()}
-      />
+      <Automation admin={ADMIN} board={board([SORT, IMAGES], "$6.44 of $50")} sources={SEVEN} />
     ),
   },
   {
     id: "asking",
     title: "Stop pressed: it asks in the row",
     view: (
-      <ProjectAutomationView
+      <Automation
         admin={ADMIN}
         board={board(BUSY_TASKS, "$7.94 of $50", {
           pressOf: (id) => (id === DATES.id ? { kind: "asking" } : { kind: "idle" }),
         })}
-        onOpenMate={nothing}
-        pool={BUSY_POOL}
         sources={SOURCES(1)}
-        workingOf={working(SOL)}
       />
     ),
   },
@@ -446,7 +1038,7 @@ const STATES: ReadonlyArray<{
     id: "stopping",
     title: "A task stopping, a queued task's Stop refused",
     view: (
-      <ProjectAutomationView
+      <Automation
         admin={ADMIN}
         board={board(
           BUSY_TASKS.map((each) => (each === DATES ? { ...each, state: "stopping" } : each)),
@@ -458,27 +1050,7 @@ const STATES: ReadonlyArray<{
                 : { kind: "idle" },
           },
         )}
-        onOpenMate={nothing}
-        pool={BUSY_POOL}
         sources={SOURCES(1)}
-        workingOf={working()}
-      />
-    ),
-  },
-  {
-    id: "held",
-    title: "A Mate held by its change: HQ gives Wren no task until it is merged or closed",
-    view: (
-      <ProjectAutomationView
-        admin={ADMIN}
-        board={board([PRICE, SORT, GUIDES], "$6.71 of $50", {
-          live: new Map([["40", { id: "40", title: PRICE.title, url: null, done: true as const }]]),
-          held: (projectId) => projectId === WREN.projectId,
-        })}
-        onOpenMate={nothing}
-        pool={[SOL, { ...WREN, automation: { task: { title: PRICE.title, done: true } } }]}
-        sources={SOURCES(0)}
-        workingOf={working()}
       />
     ),
   },
@@ -486,19 +1058,25 @@ const STATES: ReadonlyArray<{
     id: "reading",
     title: "The board while it reads",
     view: (
-      <ProjectAutomationView
+      <Automation
         admin={ADMIN}
         board={{
           ...board([], "$7.94 of $50"),
           read: {
             state: "reading",
-            predicted: { atWork: 2, queued: 2, recent: 3 },
+            predicted: {
+              queued: 2,
+              progress: 1,
+              waiting: 1,
+              review: 0,
+              main: 1,
+              live: 2,
+              final: 0,
+              done: 3,
+            },
           },
         }}
-        onOpenMate={nothing}
-        pool={BUSY_POOL}
         sources={SOURCES(1)}
-        workingOf={working(SOL)}
       />
     ),
   },
@@ -506,7 +1084,7 @@ const STATES: ReadonlyArray<{
     id: "unread",
     title: "The board's read failed",
     view: (
-      <ProjectAutomationView
+      <Automation
         admin={ADMIN}
         board={{
           ...board([], "$7.94 of $50"),
@@ -515,62 +1093,213 @@ const STATES: ReadonlyArray<{
             words: "Couldn’t read its tasks: HQ is not answering right now.",
           },
         }}
-        onOpenMate={nothing}
-        pool={[SOL, PIM]}
         sources={SOURCES(0)}
-        workingOf={working()}
       />
     ),
   },
   {
     id: "empty",
     title: "Nothing set up yet",
-    view: (
-      <ProjectAutomationView
-        admin={ADMIN}
-        onOpenMate={nothing}
-        pool={[]}
-        sources={NO_SOURCES}
-        workingOf={working()}
-      />
-    ),
+    view: <Automation admin={ADMIN} sources={NO_SOURCES} />,
   },
   {
     id: "disconnected",
     title: "Slack not connected, a source's read failed",
-    view: (
-      <ProjectAutomationView
-        admin={ADMIN}
-        onOpenMate={nothing}
-        pool={[WREN, BO]}
-        sources={DISCONNECTED}
-        workingOf={working()}
-      />
-    ),
+    view: <Automation admin={ADMIN} sources={DISCONNECTED} />,
   },
   {
     id: "sources-reading",
     title: "Its sources still read",
-    view: (
-      <ProjectAutomationView
-        admin={ADMIN}
-        onOpenMate={nothing}
-        pool={[SOL]}
-        sources={{ rows: [], reading: true, withheld: false }}
-        workingOf={working()}
-      />
-    ),
+    view: <Automation admin={ADMIN} sources={{ rows: [], reading: true, withheld: false }} />,
   },
   {
     id: "member",
     title: "A member reads it",
     view: (
-      <ProjectAutomationView
-        board={{ ...board(BUSY_TASKS, "$7.94 of $50"), stop: undefined }}
-        onOpenMate={nothing}
-        pool={BUSY_POOL}
+      <Automation
+        board={board(BUSY_TASKS, "$7.94 of $50", {
+          role: "BASIC_USER",
+          mates: MATES.filter((mate) => mate.ownerUserId !== ME),
+        })}
         sources={{ rows: SOURCES(1).rows.slice(0, 1), reading: false, withheld: true }}
-        workingOf={working(SOL)}
+      />
+    ),
+  },
+];
+
+/** The newest merged task going live with a release, and back, so its row's move can be watched. */
+function ReleaseGoesLive() {
+  const [live, setLive] = useState(false);
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setLive((was) => !was);
+    }, 2500);
+    return () => {
+      clearInterval(timer);
+    };
+  }, []);
+  return (
+    <Automation
+      admin={ADMIN}
+      board={board(FOURTEEN, "$9.12 of $50", {
+        released: standingOf({ 38: live ? "live" : "waiting" }),
+      })}
+      sources={SOURCES(2)}
+    />
+  );
+}
+
+/**
+ * The Board's page live: every two seconds Rhea's gift wrapping moves on — taken by Sol, then
+ * merged, then back in the queue — so its row's slide, a lane's arrival and the flash can be
+ * watched.
+ */
+function LiveBoardPage() {
+  const [step, setStep] = useState(0);
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setStep((at) => (at + 1) % 3);
+    }, 2000);
+    return () => {
+      clearInterval(timer);
+    };
+  }, []);
+  const moved: HqAppTask =
+    step === 0
+      ? GIFT_WRAP
+      : step === 1
+        ? {
+            ...(({ position: _place, ...rest }) => rest)(GIFT_WRAP),
+            state: "working",
+            mate: by(SOL),
+            taker: { kind: "pool", mateProjectId: SOL.projectId },
+            startedAt: ago(1),
+            spentUsd: 0.02,
+            workedMs: 60_000,
+          }
+        : {
+            ...GIFT_WRAP,
+            state: "merged",
+            mate: by(SOL),
+            endedAt: ago(0),
+            spentUsd: 0.36,
+            ...pr(51),
+          };
+  return (
+    <BoardPageAt
+      admin={ADMIN}
+      open={null}
+      view={board(
+        BOARD_TASKS.map((each) => (each.id === GIFT_WRAP.id ? moved : each)),
+        "$9.12 of $50",
+        { live: BOARD_LIVE },
+      )}
+    />
+  );
+}
+
+/**
+ * The Board's page, a task's panel open on each kind of task, by the name `?state=` draws it under:
+ * what the reader answers here or in its conversation, Takes, works, reviews; what waits for others
+ * or on a need that broke; what ended; a Stop asked; and as a member reads it.
+ */
+const PAGE_STATES: ReadonlyArray<{
+  readonly id: string;
+  readonly title: string;
+  readonly view: ReactNode;
+}> = [
+  ...(
+    [
+      ["page", "nothing open", null],
+      ["page-queued", "a queued task: Take", GIFT_WRAP.id],
+      ["page-working", "a pool Mate at work", DATES.id],
+      ["page-taken", "a task you took: Mark done, Put back", REPOT.id],
+      ["page-asks-chat", "a question answered in its conversation", FERTILISER.id],
+      ["page-review", "a change up for review", WISHLIST.id],
+      ["page-merged", "a merged task", SORT.id],
+      ["page-failed", "a failed task", CATALOGUE.id],
+    ] as const
+  ).map(([id, what, open]) => ({
+    id,
+    title: `The Board's page, ${what}`,
+    view: (
+      <BoardPageAt
+        admin={ADMIN}
+        open={open}
+        view={board(BOARD_TASKS, "$9.12 of $50", { live: BOARD_LIVE })}
+      />
+    ),
+  })),
+  {
+    id: "page-taken-next",
+    title:
+      "The Board's page, a task you took while your Mate is on another: Next, its brief queued",
+    view: (
+      <BoardPageAt
+        admin={ADMIN}
+        open={REPOT.id}
+        view={board(BOARD_TASKS, "$9.12 of $50", { live: BOARD_LIVE, queued: [REPOT.id] })}
+      />
+    ),
+  },
+  {
+    id: "page-asks",
+    title: "The Board's page, a question put on the Board itself: answered in its panel",
+    view: (
+      <BoardPageAt
+        admin={ADMIN}
+        open={PICKUP.id}
+        view={board(DIRECT_TASKS, "$4.20 of $50", { live: DIRECT_LIVE })}
+      />
+    ),
+  },
+  ...(
+    [
+      ["page-held", "a task waiting for two others", EMAIL.id],
+      ["page-broken", "a task whose need broke: Drop the need", REDEEM.id],
+      ["page-needed", "a task two others wait on", CARDS.id],
+    ] as const
+  ).map(([id, what, open]) => ({
+    id,
+    title: `The Board's page, ${what}`,
+    view: (
+      <BoardPageAt
+        admin={ADMIN}
+        open={open}
+        view={board(NEEDS_TASKS, "$9.12 of $50", { live: new Map() })}
+      />
+    ),
+  })),
+  {
+    id: "page-live",
+    title: "The Board's page live: a task moving from lane to lane",
+    view: <LiveBoardPage />,
+  },
+  {
+    id: "page-stop",
+    title: "The Board's page, Stop asked in the panel",
+    view: (
+      <BoardPageAt
+        admin={ADMIN}
+        open={DATES.id}
+        view={board(BOARD_TASKS, "$9.12 of $50", {
+          live: BOARD_LIVE,
+          pressOf: (id) => (id === DATES.id ? { kind: "asking" } : { kind: "idle" }),
+        })}
+      />
+    ),
+  },
+  {
+    id: "page-member",
+    title: "The Board's page as a member reads it, a queued task open: Take into her one Mate",
+    view: (
+      <BoardPageAt
+        open={GIFT_WRAP.id}
+        view={board(BOARD_TASKS, "$9.12 of $50", {
+          live: BOARD_LIVE,
+          role: "BASIC_USER",
+          mates: MATES.filter((mate) => mate.projectId !== "p-quill"),
+        })}
       />
     ),
   },
@@ -730,17 +1459,150 @@ function DialogFor({ kind }: { readonly kind: SourceKind }) {
   );
 }
 
-/** The section as the project page holds it: under its label, flush on the page's card. */
-function OnPage({ children }: { readonly children: ReactNode }) {
+/** The Board's head as its page draws it: its title, New task, and its crew under it. */
+function BoardHead({
+  board,
+  pool,
+  working: at = working(SOL),
+}: {
+  readonly board: BoardView | undefined;
+  readonly pool: ReadonlyArray<PoolMate>;
+  readonly working?: (projectId: string) => boolean;
+}) {
   return (
-    <div className={PAGE_GROUP}>
-      <SectionHeader size="panel" title="Automation" />
-      <Card>{children}</Card>
+    <PageHeader
+      actions={
+        <Button size="sm" variant="secondary">
+          <PlusIcon aria-hidden="true" />
+          New task
+        </Button>
+      }
+      line={
+        board === undefined ? undefined : (
+          <CrewLine
+            board={board}
+            onAddMate={nothing}
+            onOpenMate={nothing}
+            pool={pool}
+            workingOf={at}
+          />
+        )
+      }
+      title="Board"
+    />
+  );
+}
+
+/** The whole Board as its page draws it: its head, then the box, every lane and the sources. */
+function Automation({
+  pool = BUSY_POOL,
+  ...props
+}: Parameters<typeof ProjectAutomationView>[0] & { readonly pool?: ReadonlyArray<PoolMate> }) {
+  return (
+    <div className="grid min-w-0 gap-6">
+      <BoardHead board={props.board} pool={pool} />
+      <ProjectAutomationView {...props} />
     </div>
   );
 }
 
+/**
+ * The Board's page as the product draws it beside the menu (a stand-in at its 435 px): its head,
+ * the whole Board, and the task `open` in its panel; a row's press opens another, Esc or ✕ none.
+ */
+function BoardPageAt({
+  view,
+  open,
+  admin,
+}: {
+  readonly view: BoardView;
+  readonly open: string | null;
+  readonly admin?: AutomationControls | undefined;
+}) {
+  const [selected, setSelected] = useState(open);
+  const board: BoardView = { ...view, selected, onPick: setSelected };
+  return (
+    <div className="grid min-h-dvh grid-cols-[435px_minmax(0,1fr)] bg-background text-foreground max-md:grid-cols-[minmax(0,1fr)]">
+      <div aria-hidden="true" className="bg-sidebar max-md:hidden" />
+      <Page width="full">
+        <BoardPageView
+          actions={
+            <Button size="sm" variant="secondary">
+              <PlusIcon aria-hidden="true" />
+              New task
+            </Button>
+          }
+          board={board}
+          crew={
+            <CrewLine
+              board={board}
+              onAddMate={nothing}
+              onOpenMate={nothing}
+              pool={BUSY_POOL}
+              workingOf={working(SOL)}
+            />
+          }
+          list={<ProjectAutomationView admin={admin} board={board} sources={SOURCES(2)} />}
+          onClose={() => {
+            setSelected(null);
+          }}
+          trail={
+            <Crumbs
+              trail={[
+                { label: "Overview", onClick: nothing },
+                { label: "Plant shop", onClick: nothing },
+                { label: "Board" },
+              ]}
+            />
+          }
+        />
+      </Page>
+    </div>
+  );
+}
+
+/** New task pressed, in each state it is looked at in: its dialog over an empty Board. */
+type NewTaskState = "open" | "putting" | "refused";
+function NewTask({ state }: { readonly state: NewTaskState }) {
+  const drafted = state === "putting" || state === "refused";
+  return (
+    <>
+      <Automation admin={ADMIN} board={board([], "$0.00 of $50")} pool={[]} sources={SOURCES(0)} />
+      <Dialog onOpenChange={nothing} open>
+        <DialogPopup placement="center">
+          <NewBoardTaskView
+            brief={
+              drafted
+                ? "Let a shopper choose pick-up at the greenhouse at checkout, with no delivery fee.\n\nIt's done when the choice shows under the delivery options, the order confirmation names the greenhouse's address and opening hours, and the order export marks pick-up orders."
+                : ""
+            }
+            onBrief={nothing}
+            onCancel={nothing}
+            onPut={nothing}
+            onTitle={nothing}
+            put={
+              state === "putting"
+                ? { kind: "working", verb: "task-put" }
+                : state === "refused"
+                  ? { kind: "failed", words: "HQ is not answering right now." }
+                  : { kind: "idle" }
+            }
+            title={state === "open" ? "" : "Let people pick their order up at the greenhouse"}
+          />
+        </DialogPopup>
+      </Dialog>
+    </>
+  );
+}
+
+/** A state as the Board's page holds it: on the page's own ground. */
+function OnPage({ children }: { readonly children: ReactNode }) {
+  return <div className={PAGE_GROUP}>{children}</div>;
+}
+
 function Harness() {
+  const page = PAGE_STATES.find((state) => state.id === STATE);
+  if (page !== undefined) return page.view;
   const states = STATE === null ? STATES : STATES.filter((state) => state.id === STATE);
   return (
     <div className={COLUMNS}>
@@ -759,11 +1621,19 @@ function Harness() {
           {SESSIONS.map(([label, session]) => (
             <div className="grid gap-1" key={label}>
               <p className="text-caption text-muted-foreground">{label}</p>
-              <MateTaskStatusView
-                onStop={session.stoppable ? nothing : undefined}
+              <TaskChapterView
+                acts={{ board: null, onStop: session.stoppable ? nothing : undefined }}
+                onOpenChange={nothing}
                 session={session}
+                task={ISSUE}
               />
-              <MateTaskCardView onOpenChange={nothing} session={session} task={ISSUE} />
+              <BarFrame>
+                <MateTaskBarView
+                  acts={{ board: null, onStop: session.stoppable ? nothing : undefined }}
+                  session={session}
+                  task={ISSUE}
+                />
+              </BarFrame>
             </div>
           ))}
         </div>
@@ -775,7 +1645,8 @@ function Harness() {
 
 const host = document.getElementById("design");
 if (host) {
+  const merging = STATE !== null && isModeState(STATE) ? STATE : MERGING;
   createRoot(host).render(
-    <StrictMode>{MERGING === null ? <Harness /> : <MergingHarness show={MERGING} />}</StrictMode>,
+    <StrictMode>{merging === null ? <Harness /> : <MergingHarness show={merging} />}</StrictMode>,
   );
 }

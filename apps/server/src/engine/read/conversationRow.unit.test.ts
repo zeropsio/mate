@@ -1,8 +1,16 @@
-import { ConversationId, ConversationRow, RequestId, runId, type RunEnd } from "@t3tools/contracts";
+import {
+  ConversationId,
+  ConversationRow,
+  mateMessageNoticeHeading,
+  type MateMessageItem,
+  RequestId,
+  runId,
+  type RunEnd,
+} from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
 import { expect, it } from "vite-plus/test";
 
-import { conversationRowOf, restartLine } from "./conversationRow.ts";
+import { attributedLine, conversationRowOf, restartLine } from "./conversationRow.ts";
 import type { ConversationView, ViewRequest, ViewRun } from "./conversationView.ts";
 
 const c = ConversationId.make("mate");
@@ -179,6 +187,15 @@ it("RS5: A row's snippet is the agent's latest words with their credentials mask
   const masked = conversationRowOf(view(), revision).snippet;
   expect(masked).toMatch(/^Deployed, pushed with /u);
   expect(masked).not.toContain(token);
+});
+
+// witness: apps/server/src/engine/read/conversationRow.ts | snippet: rowText(answer === null ? null : messageWords(maskSecrets(answer.text))), → snippet: rowText(answer?.text),
+it("RS30: A conversation row quotes an answer as plain words before cutting it to fit", () => {
+  const path = `/home/zerops/${"project/".repeat(40)}checkout.png`;
+  const text = `![Checkout screenshot](${path}) [Test guide](https://example.com/guide) **Ready** ![](${path})\npassword: \`sample with spaces\``;
+  const row = conversationRowOf(view({ lastAgent: { text, at: 400 } }), revision);
+
+  expect(row.snippet).toBe("Checkout screenshot Test guide Ready a picture password: ••••••");
 });
 
 // witness: apps/server/src/engine/read/conversationRow.ts | if (active !== null && (active.state === "running" || active.state === "waiting")) { → if (active !== null) {
@@ -551,4 +568,72 @@ it("RS17: The row says when the agent asked what its running turn waits on", () 
     revision,
   );
   expect(row.askedAt).toBe(300);
+});
+
+// witness: apps/server/src/engine/read/conversationRow.ts | if (task !== null) return task; → void task;
+it("RS29: A row whose latest ask is a task's brief is named by that task's title and says it is one, whether the task came from the Board or was handed to an automated Mate; a task of a kind this build cannot read leaves its brief quoted as any message, and the person's own message stays their words; breaks: the menu says the person wrote a Board task's whole brief", () => {
+  const brief = "Read-only. Count the entries and reply here with the number.";
+  const row = (task: unknown) => {
+    const said = { text: brief, at: 100, task } as NonNullable<ConversationView["latestAsk"]>;
+    const { subject, subjectTask } = conversationRowOf(view({ latestAsk: said }), revision);
+    return { subject, subjectTask };
+  };
+  expect({
+    board: row({ kind: "board", putBy: "u-ana", title: "Say how many entries there are" }),
+    handed: row({
+      kind: "github-issue",
+      repo: "acme/shop",
+      number: 12,
+      title: "Fix the checkout total",
+      url: "https://github.com/acme/shop/issues/12",
+      author: null,
+    }),
+    unread: row({ kind: "unknown", type: "carrier-pigeon" }),
+    typed: (({ subject, subjectTask }) => ({ subject, subjectTask }))(
+      conversationRowOf(view(), revision),
+    ),
+  }).toEqual({
+    board: { subject: "Say how many entries there are", subjectTask: true },
+    handed: { subject: "Fix the checkout total", subjectTask: true },
+    unread: {
+      subject: "Read-only. Count the entries and reply here with the number.",
+      subjectTask: undefined,
+    },
+    typed: { subject: "Deploy the api", subjectTask: undefined },
+  });
+});
+
+// witness: apps/server/src/engine/read/conversationRow.ts | "conflict" in notice.about && notice.settled === undefined → false
+it("RS31: A conflict notice's row says the notice came and names a change's standing only once its receipt is settled; breaks: the menu says a change conflicts with main after it was merged", () => {
+  const change = { appId: "app-1", repo: "acme/shop", number: 7, branch: "mate/x", head: "abc" };
+  const conflict = { ...change, conflict: { version: 2, paths: ["src/a.ts"] } };
+  const check = { ...change, failed: ["github"] as const };
+  type Notice = Extract<MateMessageItem, { kind: "notice" }>;
+  const notice = (about: Notice["about"], settled?: Notice["settled"]): Notice => ({
+    id: "n1",
+    kind: "notice",
+    about,
+    ...(settled === undefined ? {} : { settled }),
+  });
+  const lines = (item: MateMessageItem) => ({
+    said: conversationRowOf(
+      view({ latestAsk: { text: "Fix the conflict", at: 100, mateMessage: item } }),
+      revision,
+    ).subject,
+    attributed: attributedLine("Fix the conflict", item),
+  });
+  const unsettled = lines(notice(conflict));
+  expect(unsettled.said).toBe(unsettled.attributed);
+  expect(unsettled.said).toContain(`#${conflict.number}`);
+  expect(unsettled.said).not.toBe(mateMessageNoticeHeading(conflict));
+
+  for (const item of [
+    notice(conflict, "merged"),
+    notice(conflict, "closed"),
+    notice(conflict, "obsolete"),
+    notice(check),
+  ]) {
+    const heading = mateMessageNoticeHeading(item.about, undefined, item.settled);
+    expect(lines(item)).toEqual({ said: heading, attributed: heading });
+  }
 });

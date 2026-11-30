@@ -1,26 +1,93 @@
 /**
  * What a review's sheet names beside its own reads, off the candidate list the left menu reads
- * too: the project's name, a Mate's previews and the stage that follows `main`.
+ * too: the project's name, its Draft, and the stage that follows `main`.
  */
-import { buildCanonicalGroupTree } from "@t3tools/client-runtime/zerops";
+import {
+  buildCanonicalGroupTree,
+  changeReadoutOfCompare,
+  changeReadoutOfRecord,
+  flowChange,
+  type FlowPullRequest,
+} from "@t3tools/client-runtime/zerops";
 import { heldCandidates } from "@t3tools/client-runtime/zerops/projections";
-import { devServersOf } from "@t3tools/client-runtime/zerops/serviceMap";
-import { useMemo } from "react";
-import { useAtomValue } from "@effect/atom-react";
-import { scopedThreadKey, parseScopedThreadKey } from "@t3tools/client-runtime/environment";
-import { AsyncResult, Atom } from "effect/reactivity";
-import * as Option from "effect/Option";
-import type { HqReviewBuild } from "@t3tools/shared/hqChanges";
-import { useProjectSitesOf } from "../projectPartsShown";
-import { useHqMainChats } from "~/zerops/useMenuMateReadings";
+import {
+  changeReadOwner,
+  hqChangeMetadata,
+  type HqChangeMetadata,
+} from "@t3tools/client-runtime/data";
+import { partLook, type PartLook } from "@t3tools/client-runtime/zerops/partLook";
+import type { ChangeReviewLook, DraftDisposition } from "@t3tools/client-runtime/zerops/draftLook";
+import { classicCopyRead } from "@t3tools/client-runtime/zerops/serviceMap";
+import type { ChangeLink, ChangeMetadataResponse } from "@t3tools/shared/hqChanges";
+import { Atom } from "effect/reactivity";
+import { useCallback, useMemo, useState } from "react";
+import { useAccountDataOptional, useDetailDemand, useProjection } from "~/zerops/ZeropsAccountData";
 import { useMatesLeases } from "~/zerops/useMatesLeases";
-import { useZeropsLifecycle } from "~/zerops/useZeropsFeeds";
-import { useHqAppReleases } from "~/zerops/useHqAppDetail";
-import { vcsStatus } from "~/state/workspace";
+import { useHqAppDetail, useHqAppReleases } from "~/zerops/useHqAppDetail";
+import { useGitBrowseReads } from "~/zerops/useGitBrowse";
 
-import type { ZeropsProjectFlow } from "~/zerops/projectFlows";
-import { stageDeploysMerges, tryItTargets, type ReviewTryTargets } from "./ZeropsReview.logic";
+import { useHqAddress } from "~/zerops/projectFlows";
+import { useLinkedChange, type LinkedChangeState } from "~/zerops/useLinkedChange";
 import { useZeropsCandidates, useZeropsDetailCandidates } from "~/zerops/useZeropsCandidates";
+
+const UNREAD_CHANGE = Atom.make<HqChangeMetadata>({ kind: "reading" });
+
+/** The held metadata read follows the change while the sheet is open. */
+export function useChangeReviewRead(link: ChangeLink, version?: number, versionsAfter?: string) {
+  const account = useAccountDataOptional();
+  const app = useHqAppDetail(link.appId);
+  const mateRecipe = app.recipes.mate;
+  const mateTier = mateRecipe?.state === "present" ? mateRecipe.importYaml : undefined;
+  const owner = changeReadOwner({
+    link,
+    ...(version === undefined ? {} : { snapshot: { version } }),
+    ...(versionsAfter === undefined ? {} : { versionsAfter }),
+  });
+  useDetailDemand("hqChangeMetadata", undefined, owner);
+  const read = useProjection(
+    hqChangeMetadata,
+    account?.orgId == null ? null : { orgId: account.orgId, owner },
+    UNREAD_CHANGE,
+  );
+  const retryDetail = account?.retryDetail;
+  const readAgain = useCallback(
+    () => retryDetail?.({ family: "hqChangeMetadata", ownerId: owner }),
+    [owner, retryDetail],
+  );
+  return { read, readAgain, mateTier, openChanges: app.openChanges, changes: app.changes };
+}
+
+/** Files that HQ hasn't recorded can be compared at the displayed ref when asked. */
+export function useReviewFiles(detail: ChangeMetadataResponse, look: ChangeReviewLook) {
+  const ref = look.version?.headRef ?? look.head;
+  const [askedRef, setAskedRef] = useState<string>();
+  const waiting = detail.review.files === null;
+  const asked = waiting && ref !== null && askedRef === ref;
+  const { views, again } = useGitBrowseReads(
+    asked
+      ? [
+          {
+            appId: detail.change.appId,
+            repo: detail.change.repo,
+            read: "compare",
+            params: { base: look.version?.main ?? "main", head: ref },
+          },
+        ]
+      : [],
+    true,
+  );
+  const compared = views[0];
+  const recorded = changeReadoutOfRecord(detail.change, detail.review);
+  return {
+    readout:
+      compared?.state === "known" ? changeReadoutOfCompare(recorded, compared.answer) : recorded,
+    show: waiting && ref !== null && !asked ? () => setAskedRef(ref) : undefined,
+    loading: asked && (compared === undefined || compared.state === "unread"),
+    reason:
+      compared?.state === "failed" || compared?.state === "refused" ? compared.words : undefined,
+    retry: again,
+  };
+}
 
 /** The project's name, as the menu names it. */
 export function useGroupName(groupId: string): string | undefined {
@@ -34,70 +101,82 @@ export function useGroupName(groupId: string): string | undefined {
   );
 }
 
-const NO_BRANCH = Atom.make<string | null | undefined>(undefined);
+/**
+ * The change named by a draft pane, kept through a gap between HQ's lists, and HQ's own read of it
+ * while neither list holds it.
+ */
+export function useDraftChange(change: {
+  readonly groupId: string;
+  readonly repository: string;
+  readonly number: number;
+}): { readonly pull: FlowPullRequest | undefined; readonly read: LinkedChangeState } {
+  const detail = useHqAppDetail(change.groupId);
+  const address = useHqAddress();
+  const record = detail.changes?.find(
+    (entry) => entry.repo === change.repository && entry.number === change.number,
+  );
+  const linked = useLinkedChange(
+    record === undefined
+      ? { appId: change.groupId, repo: change.repository, number: change.number }
+      : null,
+  );
+  const linkedPull = linked.kind === "read" ? linked.pull : undefined;
+  const current = useMemo(
+    () => (record === undefined ? linkedPull : flowChange(record, address)),
+    [record, linkedPull, address],
+  );
+  const [held, setHeld] = useState(current);
+  const visible = linked.kind === "gone" ? undefined : (current ?? held);
+  if (visible !== held) setHeld(visible);
+  return { pull: visible, read: linked };
+}
 
-/** The branch's Preview and the Review build at its current head. */
+/** Your app and the change's Draft, as `partLook` decides them for every surface. */
 export function useMatePreviews(
   appId: string,
   mateProjectId: string,
   mateTier: string | undefined,
   repository: string,
   repositoryUrl: string | undefined,
+  disposition: DraftDisposition,
+  mateGone: boolean,
   branch: string | undefined,
-  head: string | undefined,
-  reviewBuild: HqReviewBuild | undefined,
-): ReviewTryTargets {
+): PartLook {
   const { listing } = useZeropsDetailCandidates();
   const appIds = useMemo(() => [appId], [appId]);
   const repo = useHqAppReleases(appIds)
     .repos.get(appId)
     ?.find((entry) => entry.name === repository);
   const repositoryRemote = repo?.remote?.url ?? repo?.follows;
-  const sites = useProjectSitesOf(mateProjectId);
-  const mainChat = useHqMainChats()(mateProjectId);
-  const threadKey =
-    sites?.mates.find((mate) => mate.candidate.project.id === mateProjectId)?.threadKey ??
-    (mainChat === undefined ? undefined : scopedThreadKey(mainChat));
-  const leases = useMatesLeases([{ projectId: mateProjectId, threadKey }])[mateProjectId]?.leases;
-  const thread = threadKey === undefined ? null : parseScopedThreadKey(threadKey);
+  const copies = useMatesLeases([{ projectId: mateProjectId }])[mateProjectId];
+  const leases = copies?.leases;
+  const poolPairs = copies?.poolPairs;
   const row = heldCandidates(listing).rows.find((entry) => entry.project.id === mateProjectId);
-  const pooled = (row?.services?.pools?.length ?? 0) > 0;
-  const lifecycle = useZeropsLifecycle(
-    pooled ? null : (thread?.environmentId ?? null),
-    pooled ? null : (thread?.threadId ?? null),
-  );
-  const classicServers = devServersOf(repository, lifecycle);
-  const classicAtom = useMemo(() => {
-    if (thread === null || pooled) return NO_BRANCH;
-    return Atom.make((get): string | null | undefined => {
-      const status = get(
-        vcsStatus({
-          environmentId: thread.environmentId,
-          input: { cwd: `/var/www/${repository}` },
-        }),
-      );
-      const value = Option.getOrUndefined(AsyncResult.value(status));
-      return value === undefined ? undefined : value.isRepo ? value.refName : null;
-    });
-  }, [thread?.environmentId, pooled, repository]);
-  const classicBranch = useAtomValue(classicAtom);
+  const classic = classicCopyRead(repository, copies?.copies);
+  const classicBranch = classic.branch;
+  const classicState = classic.copyState;
   return useMemo(
     () =>
-      tryItTargets({
-        routes: row?.routes ?? [],
-        hostnames: row?.services?.hostnames ?? [],
-        pools: row?.services?.pools,
-        controlPlane: row?.service?.name,
+      partLook({
+        project:
+          row?.services === undefined
+            ? undefined
+            : {
+                routes: row.routes ?? [],
+                hostnames: row.services.hostnames,
+                pools: row.services.pools,
+                controlPlane: row.service?.name,
+              },
         tier: mateTier,
         repository,
         repositoryUrl,
         repositoryRemote,
+        poolPairs,
+        disposition,
+        mateGone,
         branch,
-        head,
-        reviewBuild,
-        leases: row?.services === undefined ? undefined : leases,
-        classicBranch,
-        classicServers,
+        leases,
+        classic: { branch: classicBranch, copyState: classicState },
       }),
     [
       row,
@@ -105,26 +184,13 @@ export function useMatePreviews(
       repository,
       repositoryUrl,
       repositoryRemote,
+      disposition,
+      mateGone,
       branch,
-      head,
-      reviewBuild,
       leases,
+      poolPairs,
       classicBranch,
-      classicServers,
+      classicState,
     ],
   );
-}
-
-/**
- * Every stage that deploys what merges into `main` (`stageDeploysMerges`): it follows `main` and
- * has deployed from it.
- */
-export function mainStagesOf(
-  flow: ZeropsProjectFlow,
-): ReadonlyArray<ZeropsProjectFlow["environmentInputs"][number]> {
-  return flow.environmentInputs.filter((entry) => {
-    if (entry.tier !== "stage") return false;
-    const row = flow.environments.find((candidate) => candidate.id === entry.id);
-    return row !== undefined && stageDeploysMerges(row);
-  });
 }

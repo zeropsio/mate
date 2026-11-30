@@ -202,7 +202,7 @@ export const HAND_OVER_NAME_WAIT_MS = 15_000;
 
 /** The coming page does not read a server version for its actions. */
 const NO_VERSIONS: ReadonlyMap<string, string> = new Map();
-/** No container levels: this page's menu verbs are its birth's and Redeploy, neither a level's. */
+/** No container levels: this page's menu verbs are its birth's and Delete, neither a level's. */
 const NO_LEVELS: ReadonlyMap<string, MateContainerLevel> = new Map();
 
 /** The slate face a Mate wears where nobody picked one. */
@@ -213,7 +213,14 @@ const NO_SETUP_FAILURE = Atom.make<ActivityProcess | undefined>(undefined);
 const EMPTY_SHELL_STATUS =
   Atom.make<import("@t3tools/client-runtime/state/shell").EnvironmentShellStatus>("empty");
 
-export function ZeropsMateComingPage({ projectId }: { readonly projectId: string }) {
+export function ZeropsMateComingPage({
+  projectId,
+  task,
+}: {
+  readonly projectId: string;
+  /** The task whose card the conversation it hands over to opens at (`?task=`). */
+  readonly task?: string | undefined;
+}) {
   const { open, readyProjectIds } = useSharedBirthState();
   const birth = open.find((entry) => entry.projectId === projectId);
   // A setup under way shows its progress, step by step, whoever runs it — HQ too; only one HQ
@@ -234,6 +241,7 @@ export function ZeropsMateComingPage({ projectId }: { readonly projectId: string
           ? { startedAt: birth.startedAt }
           : undefined
       }
+      task={task}
     />
   );
 }
@@ -260,7 +268,8 @@ export function SharedBirthStage({ birth }: { readonly birth: SharedBirth }) {
   };
   const presentation = sharedBirthPresentation(birth);
   const { attention } = presentation;
-  const zeropsAnswer = birth.failure === undefined ? null : operationFailureDetails(birth.failure);
+  const failure = birth.deletion === undefined ? birth.failure : birth.deletion.failure;
+  const zeropsAnswer = failure === undefined ? null : operationFailureDetails(failure);
   const birthBelow = (withoutDelete: boolean) => (
     <div className="flex flex-wrap justify-center gap-2">
       {zeropsAnswer === null ? null : (
@@ -268,7 +277,8 @@ export function SharedBirthStage({ birth }: { readonly birth: SharedBirth }) {
       )}
       {birth.adopted === true && presentation.actions.includes("delete") ? (
         <p className="w-full">
-          Delete stops setting up the Mate. What the setup already added to the project stays there.
+          Delete removes the identified Mate key and imported service. The project and its existing
+          services stay.
         </p>
       ) : null}
       {!withoutDelete && actions.trouble !== null ? (
@@ -405,8 +415,11 @@ function ExistingMateComingPage({
   birthReady,
   birthStartedAt,
   hqRun,
+  task,
 }: {
   readonly projectId: string;
+  /** The task whose card the conversation it hands over to opens at (`?task=`). */
+  readonly task: string | undefined;
   /** Its open birth at HQ, whose offers are its page's way out while HQ refuses its link. */
   readonly birthId: string | undefined;
   readonly birthReady: boolean;
@@ -507,7 +520,7 @@ function ExistingMateComingPage({
   // Its first build's processes, read only while its container waits for that build.
   const firstBuilding = candidate?.service?.status === "READY_TO_DEPLOY";
   const { processes: firstBuildProcesses } = useProjectActivity(firstBuilding ? projectId : null);
-  // A press of it in another browser, as HQ holds it: no container yet is that press at work.
+  // A press of it in another browser, as HQ holds it: the container can still be coming up.
   const orgId = useAccountOrgId();
   const failedProcess = useProjection(
     setupFailureProjection,
@@ -711,7 +724,7 @@ function ExistingMateComingPage({
     let current = true;
     let navigating = false;
     const handOver = async () => {
-      const destination = comingHandOverDestination(threadRef);
+      const destination = comingHandOverDestination(threadRef, task);
       // Keep this stage on screen until the destination can render it; a route's loading
       // fallback would otherwise hide it before the conversation's stage takes its place.
       await Promise.all([router.preloadRoute(destination), chatViewReady()]);
@@ -742,6 +755,7 @@ function ExistingMateComingPage({
     projectId,
     router,
     showingDeletion,
+    task,
     threadRef,
   ]);
 
@@ -939,16 +953,6 @@ function ExistingMateComingPage({
 
   const mateActions = useMateActions({ serverVersions: NO_VERSIONS, levels: NO_LEVELS });
 
-  const redeployEntry =
-    coming?.kind !== "failed" || coming.verb !== "redeploy" || candidate === undefined
-      ? undefined
-      : mateActions
-          .actionsFor(candidate, readZeropsMembership(candidate.project))
-          .entries.find((entry) => entry.id === "redeploy");
-  const redeploy =
-    redeployEntry === undefined || "separator" in redeployEntry
-      ? undefined
-      : redeployEntry.onSelect;
   const deleteEntry =
     candidate === undefined || !mayRemoveMate(mateOffersOf(projectId))
       ? undefined
@@ -1004,7 +1008,7 @@ function ExistingMateComingPage({
     (mateActions.trouble === null
       ? null
       : {
-          kind: "redeploy" as const,
+          kind: "action" as const,
           details: mateActions.trouble,
         });
 
@@ -1072,7 +1076,6 @@ function ExistingMateComingPage({
                   onRemove={deletion?.kind === "failed" ? undefined : removeEntry?.onSelect}
                   removeDisabled={removeEntry?.disabled}
                   removeLabel={linkWord.exit === "birth" ? removeEntry?.label : undefined}
-                  onRedeploy={redeploy}
                   {...(setupOrigin === undefined
                     ? {}
                     : { onSetupAgain: () => refreshMateSetup(setupOrigin) })}
@@ -1508,7 +1511,6 @@ export function ComingBelow({
   removeDisabled = false,
   removeLabel = "Remove",
   onRemove,
-  onRedeploy,
   onTryAgain,
   onSetupAgain,
   ends,
@@ -1538,7 +1540,6 @@ export function ComingBelow({
   readonly removeLabel?: string | undefined;
   readonly onRemove?: (() => void) | undefined;
   readonly onTryAgain?: (() => void) | undefined;
-  readonly onRedeploy?: (() => void) | undefined;
   /** Reads its setup again, where the last read could not be it (`refreshMateSetup`). */
   readonly onSetupAgain?: () => void;
   /**
@@ -1582,7 +1583,7 @@ export function ComingBelow({
       </div>
     );
   const verb =
-    coming?.kind === "failed" && coming.verb !== "redeploy" && setupFailureDetails !== undefined ? (
+    coming?.kind === "failed" && setupFailureDetails !== undefined ? (
       <>
         {onTryAgain === undefined ? null : (
           <Button
@@ -1606,11 +1607,7 @@ export function ComingBelow({
         )}
       </>
     ) : coming?.kind === "failed" ? (
-      coming.verb === "redeploy" && onRedeploy !== undefined ? (
-        <Button variant="primary" size="md" onClick={onRedeploy}>
-          Redeploy
-        </Button>
-      ) : coming.verb === "remove" && onRemove !== undefined ? (
+      coming.verb === "remove" && onRemove !== undefined ? (
         <Button variant="primary" size="md" disabled={removeDisabled} onClick={onRemove}>
           {removeLabel}
         </Button>
@@ -1715,7 +1712,7 @@ export function ComingBelow({
           ) : null}
           {setupFailureDetails?.status === "error" ? (
             <Failure
-              cause="The setup log couldn't be read. Open the process in Zerops."
+              cause="The setup log couldn't be read. Open the process in Platform."
               size="line"
             />
           ) : null}
@@ -1743,7 +1740,7 @@ export function ComingBelow({
                 size="md"
                 variant="primary"
               >
-                Open the process in Zerops
+                Open the process in Platform
               </Button>
             )}
           </div>

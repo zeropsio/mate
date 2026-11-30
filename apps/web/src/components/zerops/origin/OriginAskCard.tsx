@@ -57,7 +57,7 @@ export function OriginAskCard({ ask, state, mateName, github, onAnswer }: Origin
             <AskFooter
               also={
                 repository === null ? undefined : (
-                  <Button onClick={inMate.onPress} variant="secondary">
+                  <Button onClick={inMate.onPress} size="sm" variant="secondary">
                     {inMate.label}
                   </Button>
                 )
@@ -75,19 +75,22 @@ export function OriginAskCard({ ask, state, mateName, github, onAnswer }: Origin
               state={state}
             />
           }
+          // What each choice means, one press away while it waits.
+          details={
+            waiting ? (
+              <Text render={<p />} variant="description">
+                {repository === null
+                  ? `${address} isn't on GitHub, so ${mateName} keeps the code in Mate and only reads from it.`
+                  : `On GitHub, ${mateName} pushes its branches there and its changes open there for review. In Mate, it keeps the code here and only reads from GitHub.`}
+              </Text>
+            ) : undefined
+          }
           kind="origin"
           state={state.kind}
           title={originAskQuestion(ask.url)}
           where={{ scope: "mate", detail: null }}
           why={ask.reason === null ? null : { who: mateName, words: ask.reason }}
         >
-          {waiting ? (
-            <Text render={<p />} variant="description">
-              {repository === null
-                ? `${address} isn't on GitHub, so ${mateName} keeps the code in Mate and only reads from it.`
-                : `On GitHub, ${mateName} pushes its branches there and its changes open there for review. In Mate, it keeps the code here and only reads from GitHub.`}
-            </Text>
-          ) : null}
           {refusal === null ? null : <Refusal words={refusal} />}
         </AskCard>
       </div>

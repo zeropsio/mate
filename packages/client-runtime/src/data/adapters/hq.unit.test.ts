@@ -1,32 +1,300 @@
 import { assert, expect, it } from "@effect/vitest";
+import { ChangeMetadataResponse } from "@t3tools/shared/hqChanges";
+import { HqScopeDelivery } from "@t3tools/shared/hqStream";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
+import * as Schema from "effect/Schema";
 import * as TestClock from "effect/testing/TestClock";
 import { AtomRegistry } from "effect/reactivity";
+import {
+  APPLICATION_DETAIL,
+  CHANGE_LINK,
+  DRAFT_CHANGE,
+  INCARNATION,
+  LATER_DRAFT_CHANGE,
+  NAVIGATION,
+  scopeReady,
+} from "../__fixtures__/hqProtocol2.ts";
 import { gitEnvironment, gitRemote, hqFixtureWire } from "../__fixtures__/hqWire.ts";
-import { recorded } from "../__fixtures__/recorded.ts";
+import { recorded, recordedValue } from "../__fixtures__/recorded.ts";
 import { settle } from "../__fixtures__/zeropsWire.ts";
-import { hqAppDetailScope } from "../families/hqAppDetail.ts";
+import { hqAppDetailFamily, hqAppDetailScope } from "../families/hqAppDetail.ts";
+import { changeReadOwner } from "../families/hqChangeRead.ts";
 import { hqMateScope } from "../families/hqMate.ts";
 import { hqAppsScope, placementsScope } from "../families/hqNavigation.ts";
 import type { Family } from "../model.ts";
+import { hqChangeMetadata } from "../projections/hqChangeMetadata.ts";
 import { hqNavigation } from "../projections/hqNavigation.ts";
 import { streamOf } from "../reducer.ts";
 import { makeAccountStore, readsOfState } from "../store.ts";
 import { STREAM_POLICY } from "../streamMachine.ts";
 import { superviseLink } from "../supervisor.ts";
-import { classifyHqClose, hqNavigationLink } from "./hq.ts";
+import { classifyHqClose, hqNavigationLink, type HqWire } from "./hq.ts";
+import { standingLiterals } from "../../zerops/standingLiterals.ts";
 
-const opened = (orgId: string) =>
+const opened = (orgId: string, reads: Pick<HqWire, "metadata"> = {}) =>
   Effect.gen(function* () {
     const store = makeAccountStore(AtomRegistry.make());
     const fixture = hqFixtureWire();
-    const link = hqNavigationLink({ orgId, wire: fixture.wire, store });
+    const link = hqNavigationLink({ orgId, wire: { ...fixture.wire, ...reads }, store });
     const supervisor = yield* superviseLink({ ...link, store, repairSession: Effect.void });
     const fiber = yield* Effect.forkChild(supervisor.run);
     yield* settle;
     return { store, fixture, link, fiber };
   });
+
+const draftFrame = (changes: ReadonlyArray<unknown>, revision = 1) => ({
+  type: revision === 1 ? ("scope-reset" as const) : ("scope-values" as const),
+  scope: APPLICATION_DETAIL,
+  incarnation: INCARNATION,
+  revision,
+  values: [{ key: "changes", value: changes }],
+  removals: [],
+});
+
+const draftsOf = (store: ReturnType<typeof makeAccountStore>) => {
+  const fact = readsOfState(store.state()).fact("hqAppDetail", "shop/changes");
+  return fact.kind === "known" && fact.value.kind === "changes" ? fact.value.value : undefined;
+};
+
+// witness: packages/shared/src/hqChanges.ts | branchChanges: Schema.optionalKey(Schema.Record(Schema.String, RepoChangeRef)), →
+it("AD118: The recorded change stream frame decodes in full with its changes and repository links by branch and commit", () => {
+  const name = "mate-hq/change.stream";
+  const answer = recordedValue("WebSocket /api/structure/ws app-detail scope-values", name);
+  const frame = Schema.decodeUnknownSync(HqScopeDelivery)(answer);
+  const values = frame.values.map(({ key, value }) => {
+    const decoded = hqAppDetailFamily.hq?.decode(value, key);
+    return { key: decoded?.kind, value: decoded?.value };
+  });
+  expect({ ...frame, values }, name).toStrictEqual(answer);
+});
+
+// witness: packages/client-runtime/src/data/adapters/hq.ts | yield* Effect.logWarning("HQ sent an unreadable Mate entry", { projectId: id }); → return;
+it.effect(
+  "AD100: One unreadable Mate entry leaves other placements readable, including a watcher, and leaves the affected project's other facts readable",
+  () =>
+    Effect.gen(function* () {
+      const frame = recorded("scope-reset", "mate-hq/navigation.scope-reset");
+      const project = frame.values.find(({ key }) => key === "project:v2")?.value;
+      assert(typeof project === "object" && project !== null && "person" in project);
+      const person = project.person;
+      assert(typeof person === "object" && person !== null);
+      const { store, fixture, link, fiber } = yield* opened("v9");
+      yield* fixture.send({
+        ...frame,
+        values: [
+          {
+            key: "project:future",
+            value: { ...project, projectId: "future", person: { ...person, entry: "future" } },
+          },
+          ...frame.values,
+          {
+            key: "project:watched",
+            value: { ...project, projectId: "watched", person: { ...person, entry: "watches" } },
+          },
+        ],
+      });
+      yield* settle;
+
+      const reads = readsOfState(store.state());
+      expect(reads.fact("placement", "future")).toMatchObject({
+        value: { projectId: "future", person: { ownerUserId: "v8" } },
+      });
+      const future = reads.fact("placement", "future");
+      expect(future.kind === "known" && future.value.person?.entry).toBeUndefined();
+      expect(reads.fact("placement", "v2")).toMatchObject({
+        value: { person: { entry: "operates" } },
+      });
+      expect(reads.fact("placement", "watched")).toMatchObject({
+        value: { person: { entry: "watches" } },
+      });
+      link.stop();
+      yield* Fiber.interrupt(fiber);
+    }),
+);
+
+// witness: packages/client-runtime/src/data/adapters/hq.ts | phase === "baselining" && scopeSpec(scope).family === "hqChangeMetadata" → phase === "baselining" && scopeSpec(scope).family === "hqChangeCommits"
+it.effect(
+  "AD99: An open change read follows a second Accept even when an earlier read is in flight; breaks: the review never shows version two or offers Merge",
+  () =>
+    Effect.gen(function* () {
+      const first = {
+        number: 1,
+        title: "Add checkout",
+        head: "a".repeat(40),
+        acceptedAt: DRAFT_CHANGE.openedAt,
+      };
+      const second = {
+        number: 2,
+        title: DRAFT_CHANGE.title,
+        head: DRAFT_CHANGE.head,
+        acceptedAt: "2026-11-28T11:00:00Z",
+      };
+      const acceptedVersion = (summary: typeof first, body: string, text: string) => ({
+        ...summary,
+        body,
+        text,
+        main: "c".repeat(40),
+        builtTree: "d".repeat(40),
+        buildId: `build-${summary.number}`,
+        latestBuildId: `build-${summary.number}`,
+        snapshot: { services: [], vaultDigest: "vault" },
+        headRef: `refs/accepted/${summary.number}`,
+        builtRef: `refs/accepted/${summary.number}/built`,
+      });
+      const draft = {
+        ...DRAFT_CHANGE,
+        ...standingLiterals.newerWorkAuthor,
+        acceptedVersion: acceptedVersion(first, "First checkout", "text-1"),
+        versions: [first],
+      };
+      const { branch: _branch, revision: _revision, ...published } = draft;
+      const accepted = {
+        ...published,
+        ...standingLiterals.mergeableAuthor,
+        acceptedVersion: acceptedVersion(second, DRAFT_CHANGE.body, DRAFT_CHANGE.revision.text),
+        updatedAt: second.acceptedAt,
+        versions: [second, first],
+      };
+      const decode = Schema.decodeUnknownEffect(ChangeMetadataResponse);
+      const answer = (change: typeof draft | typeof accepted) =>
+        decode({
+          change,
+          review: {
+            mergeBase: null,
+            files: [],
+            filesTruncated: false,
+            conflictPaths: [],
+            commits: [],
+            commitsTruncated: false,
+          },
+        });
+      const oldAnswer = yield* answer(draft);
+      let metadata: Effect.Effect<ChangeMetadataResponse> = Effect.succeed(oldAnswer);
+      const orgId = "org";
+      const owner = changeReadOwner({ link: CHANGE_LINK });
+      const demand = { family: "hqChangeMetadata", ownerId: owner } as const;
+      const { store, fixture, link } = yield* opened(orgId, { metadata: () => metadata });
+      const release = link.demandDetail(demand);
+      const read = () => hqChangeMetadata.derive(readsOfState(store.state()), { orgId, owner });
+      yield* settle;
+      yield* fixture.send(scopeReady(NAVIGATION));
+      yield* fixture.send(draftFrame([draft]));
+      yield* fixture.send(scopeReady(APPLICATION_DETAIL));
+      yield* settle;
+      expect(read()).toMatchObject({ kind: "read", detail: { change: { versions: [first] } } });
+
+      const started = yield* Deferred.make<void>();
+      const older = yield* Deferred.make<ChangeMetadataResponse>();
+      metadata = Effect.andThen(Deferred.succeed(started, undefined), Deferred.await(older));
+      link.retryDetail(demand);
+      yield* Deferred.await(started);
+
+      const acceptedAnswer = yield* answer(accepted);
+      metadata = Effect.succeed(acceptedAnswer);
+      yield* fixture.send(draftFrame([accepted], 2));
+      yield* settle;
+      yield* Deferred.succeed(older, oldAnswer);
+      yield* settle;
+      expect(read()).toMatchObject({
+        kind: "read",
+        refreshing: false,
+        detail: {
+          change: {
+            body: DRAFT_CHANGE.body,
+            standing: { draft: null, change: { kind: "mergeable" } },
+            may: ["review", "merge", "drop"],
+            acceptedVersion: { number: 2 },
+            versions: [second, first],
+          },
+        },
+      });
+      release();
+      link.stop();
+    }),
+);
+
+// witness: packages/shared/src/hqChanges.ts | ? { ...change, may: [], asks: false } → ? change
+it.effect(
+  "AD96: An unknown standing remains readable as unknown with no presses or Waiting on you entry; breaks: a later Core can offer a press the page does not understand",
+  () =>
+    Effect.gen(function* () {
+      const { store, fixture, link } = yield* opened("org");
+      const release = link.demandDetail({ family: "hqAppDetail", ownerId: "shop" });
+      yield* settle;
+      yield* fixture.send(draftFrame([LATER_DRAFT_CHANGE]));
+      yield* fixture.send(scopeReady(APPLICATION_DETAIL));
+      yield* settle;
+      expect(draftsOf(store)).toMatchObject([
+        {
+          title: DRAFT_CHANGE.title,
+          standing: { draft: { kind: "unknown" }, change: null },
+          may: [],
+          asks: false,
+        },
+      ]);
+      release();
+      link.stop();
+    }),
+);
+
+// witness: packages/client-runtime/src/data/store.ts | if (closed) return []; → if (closed && input.kind !== "delivery") return [];
+it.effect(
+  "AD97: An old HQ frame arriving after an account switch cannot install the earlier account's draft; breaks: switching accounts reveals another person's private change",
+  () =>
+    Effect.gen(function* () {
+      const previous = yield* opened("org");
+      const releasePrevious = previous.link.demandDetail({
+        family: "hqAppDetail",
+        ownerId: "shop",
+      });
+      yield* settle;
+      yield* previous.fixture.send(draftFrame([]));
+      yield* previous.fixture.send(scopeReady(APPLICATION_DETAIL));
+      yield* settle;
+      expect(draftsOf(previous.store)).toEqual([]);
+      previous.store.close();
+
+      const current = yield* opened("org");
+      const releaseCurrent = current.link.demandDetail({ family: "hqAppDetail", ownerId: "shop" });
+      yield* settle;
+      const currentDraft = { ...DRAFT_CHANGE, authorUserId: "user-2", number: 8 };
+      yield* current.fixture.send(draftFrame([currentDraft]));
+      yield* current.fixture.send(scopeReady(APPLICATION_DETAIL));
+      yield* previous.fixture.send(draftFrame([DRAFT_CHANGE], 2));
+      yield* settle;
+      expect(draftsOf(previous.store)).toEqual([]);
+      expect(draftsOf(current.store)).toMatchObject([{ number: 8, authorUserId: "user-2" }]);
+      releaseCurrent();
+      releasePrevious();
+      current.link.stop();
+      previous.link.stop();
+    }),
+);
+
+// witness: packages/client-runtime/src/data/adapters/hq.ts | if (supportsChanges !== true && isChangeDetail(message.scope, recordKey)) continue; → if (supportsChanges === undefined && isChangeDetail(message.scope, recordKey)) continue;
+it.effect(
+  "AD98: A Core on either side of protocol 2 shows the update requirement and admits no change values; breaks: a page reads a draft from a wire it cannot interpret",
+  () =>
+    Effect.gen(function* () {
+      for (const protocol of [1, 3]) {
+        const { store, fixture, link } = yield* opened("org");
+        const release = link.demandDetail({ family: "hqAppDetail", ownerId: "shop" });
+        yield* settle;
+        yield* fixture.send(draftFrame([DRAFT_CHANGE]));
+        yield* settle;
+        expect(draftsOf(store)).toBeUndefined();
+        yield* fixture.send(scopeReady(NAVIGATION, protocol));
+        yield* fixture.send(scopeReady(APPLICATION_DETAIL, protocol));
+        yield* settle;
+        expect(hqNavigation.derive(readsOfState(store.state()), "org").updateRequired).toBe(true);
+        expect(draftsOf(store)).toBeUndefined();
+        release();
+        link.stop();
+      }
+    }),
+);
 
 // witness: packages/client-runtime/src/data/adapters/hq.ts | !answering.has(hqScopeKey(nav.wire)) && → true &&
 it.effect(
@@ -93,6 +361,103 @@ it.effect(
       expect(answered).toBe(true);
 
       link.stop();
+      yield* Fiber.interrupt(fiber);
+    }),
+);
+
+// witness: packages/client-runtime/src/data/adapters/hq.ts | if (open === null) readingNavigation.add(waiting); → if (open === null) queuedNavigation.add(waiting);
+it.effect(
+  "AD94: A navigation read waiting when HQ's stream closes, or asked while it is closed, is answered by the reopened stream's first navigation snapshot and by nothing before it, and keeps waiting while HQ fails the navigation transiently; it ends otherwise only by HQ's refusal, the link's stop or the reader leaving, and a read left asks HQ nothing; breaks: a project deletion HQ accepted shows the dropped stream as its error and never lands",
+  () =>
+    Effect.gen(function* () {
+      const store = makeAccountStore(AtomRegistry.make());
+      const fixture = hqFixtureWire();
+      const link = hqNavigationLink({ orgId: "v9", wire: fixture.wire, store });
+      const supervisor = yield* superviseLink({ ...link, store, repairSession: Effect.void });
+      const fiber = yield* Effect.forkChild(supervisor.run);
+      yield* settle;
+      const reset = recorded("scope-reset", "mate-hq/navigation.scope-reset");
+      const ready = recorded("scope-ready", "mate-hq/navigation.scope-ready");
+      yield* fixture.send(reset);
+      yield* fixture.send(ready);
+      yield* settle;
+      const read = () => Effect.forkChild(link.readNavigation());
+      const drop = Effect.andThen(fixture.drop(classifyHqClose(1006)), settle);
+      // The link's next attempt is due within the backoff's base after a live socket drops.
+      const reopen = Effect.gen(function* () {
+        const opens = fixture.opens();
+        yield* TestClock.adjust(STREAM_POLICY.backoffBaseMs);
+        yield* settle;
+        expect(fixture.opens()).toBe(opens + 1);
+      });
+
+      // One read HQ was asked the navigation whole for, one queued behind it: the drop, the
+      // reopening and the reopened stream's reset answer neither; its first snapshot both.
+      const asked = yield* read();
+      yield* settle;
+      const queued = yield* read();
+      yield* settle;
+      yield* drop;
+      yield* reopen;
+      yield* fixture.send(reset);
+      yield* settle;
+      expect([asked.pollUnsafe(), queued.pollUnsafe()]).toEqual([undefined, undefined]);
+      yield* fixture.send(ready);
+      yield* settle;
+      expect([asked.pollUnsafe()?._tag, queued.pollUnsafe()?._tag]).toEqual(["Success", "Success"]);
+
+      // A read asked while the stream is closed; one asked on the reopened stream leaves before
+      // its first snapshot, which answers the first and asks HQ nothing for the one that left.
+      yield* drop;
+      const closed = yield* read();
+      yield* settle;
+      yield* reopen;
+      const left = yield* read();
+      yield* settle;
+      yield* Fiber.interrupt(left);
+      expect(closed.pollUnsafe()).toBeUndefined();
+      const sent = fixture.sent.length;
+      yield* fixture.send(ready);
+      yield* settle;
+      expect(closed.pollUnsafe()?._tag).toBe("Success");
+      expect(fixture.sent.slice(sent)).toEqual([]);
+
+      // HQ failing the navigation for a moment answers no read: its retry's snapshot does.
+      const retried = yield* read();
+      yield* settle;
+      yield* fixture.send({
+        type: "scope-error",
+        scope: { kind: "navigation" },
+        code: "unavailable",
+        reason: "v1",
+        disposition: "transient",
+      });
+      yield* settle;
+      expect(retried.pollUnsafe()).toBeUndefined();
+      yield* TestClock.adjust(STREAM_POLICY.backoffBaseMs);
+      yield* settle;
+      yield* fixture.send(reset);
+      yield* fixture.send(ready);
+      yield* settle;
+      expect(retried.pollUnsafe()?._tag).toBe("Success");
+
+      // HQ refusing the stream outright ends a read with HQ's refusal.
+      const refused = yield* read();
+      yield* settle;
+      yield* fixture.drop(classifyHqClose(4403));
+      yield* settle;
+      expect(refused.pollUnsafe()?._tag).toBe("Failure");
+      expect(yield* Effect.flip(Fiber.join(refused))).toEqual(classifyHqClose(4403));
+
+      // The link's stop ends a read waiting for the retried stream's first snapshot.
+      yield* supervisor.signal("manual-retry");
+      yield* settle;
+      const stopping = yield* read();
+      yield* settle;
+      link.stop();
+      yield* settle;
+      expect(stopping.pollUnsafe()?._tag).toBe("Failure");
+
       yield* Fiber.interrupt(fiber);
     }),
 );

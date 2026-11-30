@@ -15,7 +15,8 @@ import {
 import { OperationStopped } from "@t3tools/client-runtime/data";
 import type { EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
 import { useNavigate } from "@tanstack/react-router";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { use, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ConversationWatchContext } from "~/components/chat/conversationWatch";
 
 import { useThreadDetail } from "~/state/entities";
 import { threadEnvironment } from "~/state/threads";
@@ -88,6 +89,7 @@ function AskCard({
   readonly environmentId: EnvironmentId;
   readonly threadRef: ScopedThreadRef;
 }) {
+  const watching = use(ConversationWatchContext);
   const group = useMemo(() => originAskGroup(asks), [asks]);
   const { ask, open, repos: asked } = group;
   const mate = useKnownMate(environmentId);
@@ -102,7 +104,7 @@ function AskCard({
   const viaApp = target.actions?.viaApp;
   const follow = appId === null ? undefined : target.actions?.follow;
   // The apps are read while the GitHub way can still be picked.
-  const github = useGitMirrorApps(ask.state === "open");
+  const github = useGitMirrorApps(!watching && ask.state === "open");
   const session = useZeropsSession();
   const admin = useOrgOffers()("origin_remote").kind === "allowed";
   const navigate = useNavigate();
@@ -171,15 +173,15 @@ function AskCard({
   const due = originAskAnswer(ask.state, pending, connected);
   const answered = useRef(false);
   useEffect(() => {
-    if (due === null || answered.current) return;
+    if (watching || due === null || answered.current) return;
     answered.current = true;
     void onAnswer(due);
-  }, [due, onAnswer]);
+  }, [due, onAnswer, watching]);
   return (
     <OriginAskCard
       ask={unmounted[0] === undefined ? ask : { ...ask, repo: unmounted[0] }}
       github={
-        appId === null
+        watching || appId === null
           ? undefined
           : {
               apps: github.apps,

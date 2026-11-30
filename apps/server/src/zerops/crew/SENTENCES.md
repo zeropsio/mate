@@ -1,4 +1,4 @@
-next: CM61
+next: CM66
 
 - CM1 — A task the lead plans waits as a proposal for the person's Start unless the run lets the lead start tasks; a task from the person or from a message is queued at once, and Start queues a proposal
 - CM2 — A crewmate's turn that fails for infrastructure queues its task again once, as its next attempt; a second such ending parks the task
@@ -53,10 +53,15 @@ next: CM61
 - CM51 — A crewmate whose stint is not live runs under the deny-all profile: read-only, no tools, and every call refused, ToolSearch and Read too
 - CM52 — A crewmate is read-only unless it is a writer
 - CM53 — A crewmate's gate, tools and session events judge each call by the crewmate as it is then: a claim taken mid-session lets its verify run, and a stint retired mid-session runs nothing more and reaches no session event
-- CM54 — A crewmate's tools follow its kind: a writer's Show on dev, a reader's review, the lead's propose, review and finish, and crew_memory only while the crew keeps memory
+- CM54 — A crewmate's tools follow its kind: a writer's Show on dev, a reader's open app and review, the lead's open app, propose, review and finish, and crew_memory only while the crew keeps memory
 - CM55 — A crew tool called from a thread that is no longer a crewmate's, or from a retired stint, reaches nothing in the crew
 - CM56 — crew_report hands the report to the crew as the crewmate that called it
 - CM57 — A write that would leave the crew home unparsable, such as a crewmate on a taken handle or one with no job, is refused with its reason and writes nothing
 - CM58 — A write of some crew files keeps the crew's other files
 - CM59 — A task's card and a task carried into a new conversation reach the crewmate under the crew card opener, with the person's brief, Done when and text whole
 - CM60 — A write to the crew home that changes the crew's name, its goal's title or its goal's text reaches every crewmate; any other write reaches exactly the crewmates whose entry or job it adds, removes or changes, and a home written for the first time is all new
+- CM61 — A writer's packet reads its own copy on its host, and a writer whose copy is not ready yet is told so, never that it has no copy; a reader and the lead have none
+- CM62 — A reader's browser opens only the own app of the writer whose task it reviews: any other port or host is refused, as is the browser for a reader that reviews nothing
+- CM63 — A run's report names every task that landed together, and every task that did not apart from them; breaks: the Mate ships, or reports as shipped, work that never landed
+- CM64 — The crew end card carries the run's end decision intact, including the branch and each holding copy, so the conversation draws the right last row
+- CM65 — The landing's final paragraph carries both crew trailers in the form HQ's and GitHub's squash retain, so a Mate can find the same assignments on main

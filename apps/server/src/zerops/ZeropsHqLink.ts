@@ -80,14 +80,18 @@ import type {
   ServerProvider,
 } from "@t3tools/contracts";
 import {
+  InventoryUp,
   KeyLinkDown,
   KeyLinkUp,
   type KeyNotAdmitted,
   type LinkedMate,
   KEY_UNRESOLVED,
+  linkFrameBytes,
   LINK_COMMAND_PROTOCOL,
   type LinkCommandDown,
   type LinkCommandResultUp,
+  MATE_INVENTORY_LINES_MAX,
+  MATE_LINK_FRAME_MAX,
   MATE_OVERVIEW_EVERY_MS,
   MATE_REFUSAL_REASK_MS,
   MateLinkClosed,
@@ -98,6 +102,7 @@ import {
 } from "@t3tools/shared/mateLink";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
+import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -129,7 +134,10 @@ import { readFileJson, watchFiles } from "./fileWatch.ts";
 import { parseZcpStatus, type ZcpStatus } from "./zeropsSetupSteps.ts";
 import { hasSetupMarker, readServiceVariableKeys } from "./zeropsSetupMarker.ts";
 import { MateEngine } from "../engine/MateEngine.ts";
-import { chatsSource } from "./engineOverview.ts";
+import { chatsSource, inventoryWritersOf } from "./engineOverview.ts";
+import { composeInventory, type InventoryWriters } from "./hqInventory/composeInventory.ts";
+import { ZeropsCli, type ZcpInventory } from "./ZeropsCli.ts";
+import type { MateStatusResult } from "./zeropsMateUpdateParse.ts";
 import { ZeropsLogins } from "./ZeropsLogins.ts";
 import { ZeropsMateAttention } from "./ZeropsMateAttention.ts";
 import { ZeropsMateUpdate } from "./ZeropsMateUpdate.ts";
@@ -150,6 +158,7 @@ import { ZeropsMateMessages } from "./ZeropsMateMessages.ts";
 import { makeLinkCommands } from "./zeropsLinkCommand.ts";
 import {
   MATE_MESSAGES_PROTOCOL,
+  MATE_BOARD_PROTOCOL,
   type MateTaskReport,
   type SessionSubject,
   TrimmedNonEmptyString,
@@ -282,6 +291,13 @@ export const hqKeyOf = (standing: HqStanding): MateHqKey | null => {
   return standing.unresolved === true ? { state: "unresolved" } : null;
 };
 
+interface InventorySource {
+  readonly status: Effect.Effect<Pick<MateStatusResult, "capabilities"> | undefined>;
+  readonly read: Effect.Effect<ZcpInventory | undefined>;
+  readonly writers: Effect.Effect<InventoryWriters | undefined>;
+  readonly changes: Stream.Stream<"refresh" | "writers" | "settled">;
+}
+
 interface ZeropsHqLinkOptions {
   readonly autoUpdatePolicy?: Pick<MateAutoUpdatePolicy["Service"], "open">;
   readonly health?: Stream.Stream<MateHealth>;
@@ -309,6 +325,7 @@ interface ZeropsHqLinkOptions {
   readonly overview: Effect.Effect<Option.Option<MateOverview>>;
   /** Fires whenever the overview may have changed. */
   readonly changes: Stream.Stream<unknown>;
+  readonly inventory?: InventorySource;
   /** The Mate's attention now, then each new revision (`ZeropsMateAttention.changes`). */
   readonly attention: Stream.Stream<MateAttention>;
   /**
@@ -437,6 +454,67 @@ const connectLinkSocket: ConnectLinkSocket = (url, headers) => {
 
 const decodeDown = Schema.decodeUnknownResult(Schema.fromJsonString(KeyLinkDown));
 const encodeUp = Schema.encodeSync(Schema.fromJsonString(KeyLinkUp));
+const sameInventoryContents = Schema.toEquivalence(
+  Schema.Struct({ lines: InventoryUp.fields.lines, unobserved: InventoryUp.fields.unobserved }),
+);
+
+const makeInventoryReporter = (source: InventorySource) => {
+  // HQ orders a Mate's reports across links. Only one link reports at a time.
+  let lastSentAt = Number.NEGATIVE_INFINITY;
+  return Effect.fnUntraced(function* (send: (frame: string) => Effect.Effect<void>) {
+    if (!(yield* source.status)?.capabilities?.includes("inventory")) return;
+    let observed: ZcpInventory | undefined;
+    let sent: ReturnType<typeof composeInventory> | undefined;
+    const publish = Effect.fnUntraced(function* () {
+      if (observed === undefined) return;
+      const writers = yield* source.writers;
+      if (writers === undefined) return;
+      const value = composeInventory(observed, writers);
+      if (value.lines.length > MATE_INVENTORY_LINES_MAX) {
+        yield* Effect.logWarning(
+          "Mate inventory exceeds the link's line limit",
+          value.lines.length,
+        );
+        return;
+      }
+      if (sent !== undefined && sameInventoryContents(value, sent)) return;
+      const now = yield* Clock.currentTimeMillis;
+      const at = Math.max(now, lastSentAt + 1);
+      const frame = encodeUp({
+        type: "inventory",
+        at: DateTime.formatIso(DateTime.makeUnsafe(at)),
+        ...value,
+      });
+      const bytes = linkFrameBytes(frame);
+      if (bytes > MATE_LINK_FRAME_MAX) {
+        yield* Effect.logWarning("Mate inventory exceeds the link's byte limit", bytes);
+        return;
+      }
+      yield* send(frame).pipe(
+        Effect.andThen(
+          Effect.sync(() => {
+            lastSentAt = at;
+            sent = value;
+          }),
+        ),
+        Effect.uninterruptible,
+      );
+    });
+    yield* Stream.merge(source.changes, Stream.make("refresh" as const)).pipe(
+      Stream.runForEach(
+        Effect.fnUntraced(function* (change) {
+          if (change !== "refresh") yield* publish();
+          if (change === "writers") return;
+          const read = yield* source.read;
+          if (read === undefined) return;
+          observed = read;
+          yield* publish();
+        }),
+      ),
+    );
+  });
+};
+
 /** The `mate` a `state` frame carries, read past what of it this build cannot decode. */
 const decodeHeardState = Schema.decodeUnknownOption(
   Schema.fromJsonString(Schema.Struct({ type: Schema.Literal("state"), mate: HeardMate })),
@@ -452,7 +530,7 @@ const decodeNamedTask = Schema.decodeUnknownOption(
 );
 /** A frame that names itself a ticket, read past whatever else of it fails. */
 const decodeTicketType = Schema.decodeUnknownOption(
-  Schema.fromJsonString(Schema.Struct({ type: Schema.Literal("ticket") })),
+  Schema.fromJsonString(Schema.Struct({ type: Schema.Literals(["ticket", "watch-ticket"]) })),
 );
 const decodeTicket = Schema.decodeUnknownResult(Schema.fromJsonString(TicketDown));
 const formatIssue = SchemaIssue.makeFormatterStandardSchemaV1();
@@ -581,6 +659,8 @@ export const makeZeropsHqLink = (
     // A command outlives the link it came on: its result goes up the link stated when it ends.
     const commands = yield* Effect.scope;
     let stated: ((message: KeyLinkUp) => Effect.Effect<void>) | undefined;
+    const reportInventory =
+      options.inventory === undefined ? undefined : makeInventoryReporter(options.inventory);
     const url = `${options.hqOrigin.replace(/^http/u, "ws").replace(/\/+$/u, "")}/api/mate/link`;
 
     /**
@@ -646,14 +726,15 @@ export const makeZeropsHqLink = (
       socket.addEventListener("error", () =>
         Queue.offerUnsafe(events, { _tag: "close", close: undefined }),
       );
-      const send = (message: KeyLinkUp) =>
+      const sendFrame = (encode: () => string) =>
         Effect.sync(() => {
           try {
-            socket.send(encodeUp(message));
+            socket.send(encode());
           } catch {
             // A socket going away: its close is on its way.
           }
         });
+      const send = (message: KeyLinkUp) => sendFrame(() => encodeUp(message));
       const silence = Effect.gen(function* () {
         const period = yield* Deferred.await(pingInterval);
         for (;;) {
@@ -710,7 +791,9 @@ export const makeZeropsHqLink = (
           automated ? send({ type: "task-state", report }) : Effect.void,
         );
       const tasks = options.tasks ? yield* options.tasks.open(reportTask) : undefined;
-      const messages = options.messages ? yield* options.messages.open(send) : undefined;
+      const messages = options.messages
+        ? yield* options.messages.open(send, SubscriptionRef.get(state))
+        : undefined;
       let requestSerial = 0;
       const policyRequests = new Map<string, Deferred.Deferred<void>>();
       // The answer reaches the holder in frame order, beside the state frames, so the later one wins.
@@ -738,6 +821,13 @@ export const makeZeropsHqLink = (
       // HQ seeds the sign-in store with the signers it kept right after its first state, and takes
       // the overview's signers as the truth: none goes out before that seed is applied.
       const seeded = yield* Deferred.make<void>();
+      const overviewSent = yield* Deferred.make<void>();
+      const inventory =
+        reportInventory === undefined
+          ? Effect.never
+          : Deferred.await(overviewSent).pipe(
+              Effect.andThen(reportInventory((frame) => sendFrame(() => frame))),
+            );
       // The tasks' reports, from HQ's first state on, on a link whose HQ does automated Mates.
       const reporting =
         tasks === undefined
@@ -760,6 +850,7 @@ export const makeZeropsHqLink = (
           if (sent.size === 0) {
             changedSections(overview.value, sent);
             yield* send({ type: "overview", full: true, overview: overview.value });
+            yield* Deferred.succeed(overviewSent, undefined);
           } else {
             const sections = changedSections(overview.value, sent);
             if (sections !== undefined) {
@@ -820,6 +911,7 @@ export const makeZeropsHqLink = (
               Effect.andThen(SubscriptionRef.set(keyVerdict, undefined)),
               Effect.andThen(Ref.set(automatedHere, frame.mate.automated === true)),
               Effect.andThen(options.automation?.heard(frame.mate) ?? Effect.void),
+              Effect.andThen(messages?.standingChanged ?? Effect.void),
               Effect.andThen(options.chief?.(frame.mate.chief?.projectId ?? null) ?? Effect.void),
               Effect.andThen(
                 autoUpdatePolicy?.receive(Option.fromUndefinedOr(frame.autoUpdate)) ?? Effect.void,
@@ -856,6 +948,7 @@ export const makeZeropsHqLink = (
           case "message-ack":
             return messages?.ack(frame.id) ?? Effect.void;
           case "ticket":
+          case "watch-ticket":
             // Taken here, in the order heard; answered aside, since the answer waits on the
             // registry's lock, which must not hold back pings, close-session or the frames after
             // it. One under a dead key is not answered: the link ends, and HQ answers it
@@ -896,9 +989,10 @@ export const makeZeropsHqLink = (
        * ticket's is logged by the schema paths that failed.
        */
       const undecoded = (raw: string, error: Schema.SchemaError): Effect.Effect<void> => {
-        if (Option.isSome(decodeTicketType(raw)))
+        const ticketType = Option.getOrUndefined(decodeTicketType(raw));
+        if (ticketType !== undefined)
           return Effect.logWarning("zerops hq link: could not read a ticket HQ sent", {
-            type: "ticket",
+            type: ticketType.type,
             paths: ticketFailurePaths(raw),
           });
         const named = decodeNamedTask(raw);
@@ -955,6 +1049,7 @@ export const makeZeropsHqLink = (
               heard,
               onceAnswered(attention),
               onceAnswered(health),
+              inventory,
               ...(usage ? [onceAnswered(usage.run)] : []),
               reporting,
               // Ends HQ has not acknowledged, once the signers it kept are applied.
@@ -1141,7 +1236,13 @@ interface OverviewSources {
     ProjectionRepositoryError
   >;
   /** The crew engine's snapshot now, then one per change (`CrewEngine`). */
-  readonly crew: { readonly snapshot: Stream.Stream<CrewSnapshot> };
+  readonly crew: {
+    readonly snapshot: Stream.Stream<CrewSnapshot>;
+    readonly inventory?: {
+      readonly snapshot: Effect.Effect<CrewSnapshot>;
+      readonly changes: Stream.Stream<"refresh" | "writers">;
+    };
+  };
   /** The three feeds the client's agent-auth stream combines: who signed each login in, too. */
   readonly agentAuth: Pick<ZeropsAgentAuth["Service"], "latest" | "changes">;
   readonly agentLogin: Pick<ZeropsAgentLogin["Service"], "latest" | "changes">;
@@ -1167,6 +1268,8 @@ interface OverviewSources {
   readonly command?: { readonly protocol: number };
   /** That it takes its person's other Mates' messages (`MATE_MESSAGES_PROTOCOL`); none where it cannot. */
   readonly messages?: { readonly protocol: number };
+  /** That it takes a task a person put on the Board (`MATE_BOARD_PROTOCOL`). */
+  readonly board?: { readonly protocol: number };
 }
 
 /**
@@ -1201,6 +1304,7 @@ const mateOverviewFeed = (
           ...(sources.setupMarker === undefined ? {} : { setupMarker: yield* sources.setupMarker }),
           ...(sources.command === undefined ? {} : { command: sources.command }),
           ...(sources.messages === undefined ? {} : { messages: sources.messages }),
+          ...(sources.board === undefined ? {} : { board: sources.board }),
           ...(sources.providers === undefined
             ? {}
             : {
@@ -1279,6 +1383,7 @@ export const layer = (crew: OverviewSources["crew"]) =>
       // flip among them) are never read.
       const attention = yield* ZeropsMateAttention;
       const engine = yield* MateEngine;
+      const cli = yield* ZeropsCli;
       const chats = chatsSource(
         engine,
         // The revision an engine row carries: the attention's source, as the engine wire's.
@@ -1327,6 +1432,7 @@ export const layer = (crew: OverviewSources["crew"]) =>
         // Here `runExecCommand` runs: the link exists only in a Zerops environment.
         command: { protocol: LINK_COMMAND_PROTOCOL },
         messages: { protocol: MATE_MESSAGES_PROTOCOL },
+        board: { protocol: MATE_BOARD_PROTOCOL },
       });
       const mateState =
         zerops.mateStateFile === undefined
@@ -1371,6 +1477,19 @@ export const layer = (crew: OverviewSources["crew"]) =>
         autoUpdatePolicy: yield* MateAutoUpdatePolicy,
         attention: attention.changes,
         health: attention.healthChanges,
+        inventory: {
+          status: cli.mateStatus({ local: true }).pipe(Effect.orElseSucceed(() => undefined)),
+          read: cli.inventory,
+          writers: inventoryWritersOf(engine, crew.inventory?.snapshot ?? Effect.undefined),
+          changes: Stream.mergeAll(
+            [
+              engine.inventoryChanges ?? Stream.empty,
+              crew.inventory?.changes ?? Stream.empty,
+              Stream.as(cli.leaseAnswers, "refresh" as const),
+            ],
+            { concurrency: "unbounded" },
+          ),
+        },
         usage,
         ...feed,
       });

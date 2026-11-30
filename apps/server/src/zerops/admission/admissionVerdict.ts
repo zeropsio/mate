@@ -1,4 +1,4 @@
-import type { AgentAdmissionRefusal, ZeropsAgentId } from "@t3tools/contracts";
+import type { AgentAdmissionRefusal, MateMessage, ZeropsAgentId } from "@t3tools/contracts";
 import {
   zeropsAgentUnavailableReason,
   zeropsLoginTitle,
@@ -15,6 +15,8 @@ import type { TurnPrincipal } from "../ZeropsTurnAdmission.ts";
 export type AdmissionTarget =
   /** No instance named, or none that resolves to an agent: nothing to judge. */
   | { readonly kind: "none" }
+  /** The conversation's configured OpenCode instance, which has no Mate sign-in. */
+  | { readonly kind: "opencode" }
   /** An agent the auth feed does not list: passes unjudged, yet it is a sign-in where only the key may run. */
   | { readonly kind: "unlisted-agent" }
   /** A login beyond the defaults, and HQ's map of signers on it (`ZeropsProjectSigners.loginRefusal`). */
@@ -38,6 +40,8 @@ export interface AdmissionFacts {
   readonly organizationKeyOnly: boolean;
   /** HQ's standing of a crew turn's starter; read only where `asksStanding` holds; `undefined`: HQ could not say. */
   readonly standing: SignerStanding | undefined;
+  /** The message the Mate took from HQ, read by id for a message run. */
+  readonly mateMessage?: MateMessage | undefined;
 }
 
 export type AdmissionRefusalKind =
@@ -164,6 +168,7 @@ export function admissionVerdict({
   target,
   standing,
   organizationKeyOnly,
+  mateMessage,
 }: AdmissionFacts): AdmissionVerdict {
   // Only `may` lets a crew turn spend its starter's sign-in. Silence leaves standing undetermined.
   if (asksStanding(principal, target)) {
@@ -212,7 +217,14 @@ export function admissionVerdict({
     };
   }
 
-  if (principal.kind === "mate" && !signedByPrincipal(target)) {
+  // HQ keeps a conflict notice on the author's own press. It can run on
+  // OpenCode or on an agent the project authorizes with a token.
+  const conflictWithoutSignIn =
+    (target.kind === "opencode" || (target.kind === "agent" && target.token)) &&
+    mateMessage?.kind === "notice" &&
+    "conflict" in mateMessage.about &&
+    !organizationKeyOnly;
+  if (principal.kind === "mate" && !signedByPrincipal(target) && !conflictWithoutSignIn) {
     return {
       _tag: "Refuse",
       kind: "owner-sign-in",

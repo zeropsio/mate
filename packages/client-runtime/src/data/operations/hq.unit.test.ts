@@ -1,18 +1,28 @@
 import { expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import { AtomRegistry } from "effect/reactivity";
-import { HqError } from "../../zerops/hq/client.ts";
+import { HqError, makeHqApi } from "../../zerops/hq/client.ts";
 import { liveZerops, ORG } from "../__fixtures__/account.ts";
 import { gitEnvironment } from "../__fixtures__/hqWire.ts";
 import { seedHqNavigation, type SeededHq } from "../__fixtures__/hqNavigation.ts";
+import { discussionId, hqDiscussionScope } from "../families/hqDiscussion.ts";
+import { HQ_AWAY_BUDGET_MS, hqAwayAnswer } from "../projections/hqLink.ts";
 import { operationProgress } from "../projections/operation.ts";
+import { mateProjectChangeOf } from "../projections/mateProjectChange.ts";
+import { recoveryOutcome } from "../projections/restartEvidence.ts";
 import { makeAccountStore, readsOfState, type AccountStore } from "../store.ts";
 import { linkKeys } from "../model.ts";
 import { makeOperations } from "./coordinator.ts";
 import { makeHqExecutor, type HqWrites } from "./executors/hq.ts";
 import { HQ_WRITE_KINDS } from "./hqWrites.ts";
 import { personaTemplatesScope } from "../families/hqPersonaTemplates.ts";
+import { placementFamily, placementsScope } from "../families/hqNavigation.ts";
 import { personaTemplateWrite } from "../projections/hqPersonaTemplates.ts";
+import { hqBirthDeletionFamily, hqBirthDeletionsScope } from "../families/hqBirthDeletion.ts";
+import {
+  birthDeletionAcknowledgementId,
+  birthDeletionOutcomes,
+} from "../projections/birthDeletion.ts";
 
 function account(navigation: SeededHq = {}) {
   const store = makeAccountStore(AtomRegistry.make());
@@ -42,6 +52,359 @@ const progress = (store: AccountStore, id: string) =>
 type App = NonNullable<SeededHq["structure"]>["apps"][number];
 const shop: App = { id: "app-1", name: "Shop", projects: [], births: [], environments: [] };
 const lost = new HqError({ kind: "uncertain", code: "network", message: "HQ's answer was lost." });
+const expiry = "2099-01-01T00:00:00.000Z";
+const hqLostAt = 1_000;
+
+function beforeHqAnswers() {
+  const store = makeAccountStore(AtomRegistry.make());
+  const key = linkKeys.hq(ORG);
+  store.dispatch({ kind: "stream", key, now: 0, event: { kind: "demand", demanded: true } });
+  store.dispatch({ kind: "stream", key, now: 0, event: { kind: "handshake" } });
+  return store;
+}
+
+function afterHqLoss(kind: "restarting" | "unreachable") {
+  const store = account();
+  const key = linkKeys.hq(ORG);
+  store.dispatch({
+    kind: "stream",
+    key,
+    now: hqLostAt,
+    event: {
+      kind: "fault",
+      fault: {
+        outcome: "transient",
+        message: "reset",
+        ...(kind === "restarting" ? { plannedEnd: true } : {}),
+      },
+      jitter: 0,
+    },
+  });
+  store.dispatch({
+    kind: "stream",
+    key,
+    now: hqLostAt + HQ_AWAY_BUDGET_MS[kind] + 1,
+    event: { kind: "grace-over", since: hqLostAt },
+  });
+  return store;
+}
+
+function hqDoor(answer: NonNullable<Parameters<typeof makeHqApi>[0]["fetch"]>) {
+  return makeHqApi({
+    orgId: ORG,
+    address: "https://hq.example",
+    now: () => 0,
+    accessToken: async () => ({ token: "person-token", expiresAt: expiry }),
+    openSocket: () => {
+      throw new Error("No socket in this case");
+    },
+    fetch: async (url, init) =>
+      new URL(url).pathname === "/api/door"
+        ? Response.json({ session: "session-1", expiresAt: expiry })
+        : answer(url, init),
+  });
+}
+
+// witness: packages/client-runtime/src/data/operations/executors/hq.ts | intent.kind === "start-mate-stop" ? "stop" : "start" → "start"
+it.effect(
+  "OP71: A Mate's Stop and Start each carry just the request id and person's token with expiry to the matching HQ endpoint, and a lost answer follows only the matching navigation operation",
+  () =>
+    Effect.gen(function* () {
+      const project = { projectId: "mate-1", name: "Shop", mate: { face: "sky" } };
+      for (const [intent, verb, operationKind, phase] of [
+        ["start-mate-stop", "stop", "mate_stop", "stop_requested"],
+        ["start-mate-start", "start", "mate_start", "start_requested"],
+      ] as const) {
+        const store = account();
+        const scope = placementsScope(ORG);
+        const generation = readsOfState(store.state()).stream(scope).generation;
+        let revision = 0;
+        const publish = (id: string) => {
+          const value = placementFamily.hq!.decode(
+            {
+              ...project,
+              appId: null,
+              kind: "mate",
+              operation: {
+                id,
+                kind: operationKind,
+                phase,
+                at: "now",
+                acceptedAt: "now",
+                continueBy: "maker",
+                offers: ["continue", "end"],
+                failure: { step: verb, code: "token_expired", at: "now", origin: "hq" },
+              },
+            },
+            `project:${project.projectId}`,
+          );
+          expect(value).not.toBeNull();
+          store.dispatch({
+            kind: "delivery",
+            via: "hq-stream",
+            scopes: [{ scope, generation }],
+            reset: false,
+            removals: [],
+            rows: [
+              {
+                family: "placement",
+                id: project.projectId,
+                value: value!,
+                revision: { kind: "hq", incarnation: "seed", revision: ++revision },
+              },
+            ],
+          });
+        };
+        const starts: unknown[] = [];
+        const operations = operationsOf(
+          store,
+          hqDoor(async (url, init) => {
+            starts.push({
+              path: new URL(url).pathname,
+              method: init?.method,
+              body: JSON.parse(String(init?.body)),
+            });
+            throw new Error("The answer was lost");
+          }),
+        );
+        yield* operations.submit({
+          kind: intent,
+          orgId: ORG,
+          projectId: project.projectId,
+          id: "ours",
+        });
+        expect(starts).toEqual([
+          {
+            path: `/api/projects/mate-1/${verb}`,
+            method: "POST",
+            body: { id: "ours", accessToken: "person-token", expiresAt: expiry },
+          },
+        ]);
+        publish("theirs");
+        expect(progress(store, "r1")).toMatchObject({ stage: "uncertain" });
+        publish("ours");
+        yield* operations.retry("r1");
+        expect(progress(store, "r1")).toMatchObject({ stage: "done", outcome: "succeeded" });
+        const placement = readsOfState(store.state()).fact("placement", project.projectId);
+        expect(
+          mateProjectChangeOf(placement.kind === "known" ? placement.value.operation : undefined),
+        ).toMatchObject({
+          kind: operationKind,
+          standing: { kind: "waiting", id: "ours", yours: true, endable: true },
+        });
+        if (verb === "start")
+          expect(
+            recoveryOutcome.derive(readsOfState(store.state()), {
+              requestId: "r1",
+              action: "start",
+            }).text,
+          ).toBe("HQ accepted the start request.");
+      }
+    }),
+);
+
+// witness: packages/client-runtime/src/data/operations/executors/hq.ts | api.startMateRename(intent.projectId, { id: intent.id, name: intent.name }) → api.startMateRename(intent.projectId, { id: intent.id, name: intent.projectId })
+it.effect(
+  "OP72: Renaming a Mate sends the full name and the person's token to HQ's project rename once",
+  () =>
+    Effect.gen(function* () {
+      const store = account();
+      const writes: unknown[] = [];
+      const operations = operationsOf(
+        store,
+        hqDoor(async (url, init) => {
+          writes.push([new URL(url).pathname, init?.method, JSON.parse(String(init?.body))]);
+          return Response.json(
+            { operation: { id: "rename-1", kind: "mate_rename" } },
+            { status: 202 },
+          );
+        }),
+      );
+      yield* operations.submit({
+        kind: "start-mate-rename",
+        orgId: ORG,
+        projectId: "mate-1",
+        id: "rename-1",
+        name: "Shop - Echo",
+      });
+      expect(writes).toEqual([
+        [
+          "/api/projects/mate-1/rename",
+          "POST",
+          {
+            id: "rename-1",
+            name: "Shop - Echo",
+            accessToken: "person-token",
+            expiresAt: expiry,
+          },
+        ],
+      ]);
+      expect(progress(store, "r1")).toMatchObject({ stage: "done", outcome: "succeeded" });
+    }),
+);
+
+// witness: packages/client-runtime/src/data/operations/executors/hq.ts | api.startEnvironment(intent.appId, intent.start) → api.startEnvironment(intent.appId, { ...intent.start, tier: "production" })
+it.effect(
+  "OP73: A plain stage asks HQ to create the named stage from its recipe and keeps HQ's refusal when the tier is gone",
+  () =>
+    Effect.gen(function* () {
+      const store = account();
+      const writes: unknown[] = [];
+      const operations = operationsOf(
+        store,
+        hqDoor(async (url, init) => {
+          writes.push([new URL(url).pathname, init?.method, JSON.parse(String(init?.body))]);
+          return Response.json({ code: "conflict", reason: "recipe_tier_absent" }, { status: 409 });
+        }),
+      );
+      yield* operations.submit({
+        kind: "start-environment",
+        orgId: ORG,
+        appId: shop.id,
+        start: { id: "stage-1", tier: "stage", create: { name: "Shop - Stage", access: [] } },
+      });
+      expect(writes).toEqual([
+        [
+          "/api/apps/app-1/environments",
+          "POST",
+          {
+            id: "stage-1",
+            tier: "stage",
+            create: { name: "Shop - Stage", access: [] },
+            accessToken: "person-token",
+            expiresAt: expiry,
+          },
+        ],
+      ]);
+      expect(progress(store, "r1")).toMatchObject({
+        stage: "refused",
+        reason: "This project's recipe no longer declares that tier. Read the recipe again.",
+      });
+    }),
+);
+
+// witness: packages/client-runtime/src/data/operations/hqWrites.ts | return outcome === "done" || outcome === "unconfirmed_setup" ? { kind: "succeeded" } : null; → return outcome === "done" ? { kind: "succeeded" } : null;
+it.effect(
+  "OP67: A birth deletion sends its own id, follows its HQ navigation outcome and presents an unconfirmed-setup warning once before acknowledging it, staying ended afterward; breaks: an accepted start is mistaken for completion, another deletion is followed, the warning repeats, or an acknowledged deletion reopens",
+  () =>
+    Effect.gen(function* () {
+      const store = account();
+      const scope = hqBirthDeletionsScope(ORG);
+      for (const event of [
+        { kind: "demand", demanded: true },
+        { kind: "attempt" },
+        { kind: "handshake" },
+      ] as const)
+        store.dispatch({ kind: "stream", key: scope, now: 0, event });
+      const generation = readsOfState(store.state()).stream(scope).generation;
+      let revision = 0;
+      const publish = (id: string, outcome?: "unconfirmed_setup", waiting = false) => {
+        const value = {
+          id,
+          birthId: "birth-1",
+          projectId: "project-1",
+          operation: {
+            id,
+            kind: "birth_deletion",
+            phase: "accepted",
+            at: "now",
+            acceptedAt: "now",
+            ...(waiting
+              ? {
+                  failure: { step: "delete", code: "token_expired", at: "now", origin: "hq" },
+                  continueBy: "maker",
+                  offers: ["continue", "end"],
+                }
+              : {}),
+          },
+          ...(outcome === undefined
+            ? {}
+            : { outcome, unconfirmedSetup: ["mate_key", "zcp_service"] }),
+        };
+        const decoded = hqBirthDeletionFamily.hq!.decode(value, `birth-deletion:${id}`);
+        expect(decoded).toEqual(value);
+        store.dispatch({
+          kind: "delivery",
+          via: "hq-stream",
+          scopes: [{ scope, generation }],
+          reset: false,
+          rows: [
+            {
+              family: "hqBirthDeletion",
+              id,
+              value: decoded!,
+              revision: { kind: "hq", incarnation: "core", revision: ++revision },
+            },
+          ],
+          removals: [],
+        });
+        store.dispatch({ kind: "hq-ready", scopes: [{ scope, generation }] });
+      };
+      const sent: unknown[] = [];
+      const operations = operationsOf(store, {
+        deleteBirth: async (...args) => {
+          sent.push(["delete", ...args]);
+        },
+        acknowledgeBirthDeletion: async (...args) => {
+          sent.push(["acknowledge", ...args]);
+        },
+      });
+      yield* operations.submit({
+        kind: "delete-birth",
+        orgId: ORG,
+        appId: "app-1",
+        birthId: "birth-1",
+        id: "ours",
+      });
+      expect(sent).toEqual([["delete", "birth-1", { id: "ours" }]]);
+      expect(progress(store, "r1").stage).toBe("accepted");
+      publish("other", "unconfirmed_setup");
+      expect(progress(store, "r1").stage).toBe("accepted");
+      publish("ours");
+      expect(progress(store, "r1").stage).toBe("reflected");
+      publish("ours", undefined, true);
+      expect(progress(store, "r1").stage).toBe("reflected");
+      expect(
+        birthDeletionOutcomes
+          .derive(readsOfState(store.state()), ORG)
+          .some((item) => item.id === "ours"),
+      ).toBe(false);
+      publish("ours", "unconfirmed_setup");
+      expect(progress(store, "r1")).toMatchObject({ stage: "done", outcome: "succeeded" });
+      const outcomes = birthDeletionOutcomes.derive(readsOfState(store.state()), ORG);
+      expect(outcomes.find((item) => item.id === "ours")?.unconfirmedSetup).toEqual([
+        "mate_key",
+        "zcp_service",
+      ]);
+      yield* operations.submit(
+        {
+          kind: "acknowledge-birth-deletion",
+          orgId: ORG,
+          id: "ours",
+          settlement: { kind: "succeeded" },
+        },
+        birthDeletionAcknowledgementId(ORG, "ours"),
+      );
+      expect(sent).toEqual([
+        ["delete", "birth-1", { id: "ours" }],
+        ["acknowledge", "ours"],
+      ]);
+      expect(
+        birthDeletionOutcomes
+          .derive(readsOfState(store.state()), ORG)
+          .some((item) => item.id === "ours"),
+      ).toBe(false);
+      store.dispatch({
+        kind: "delivery",
+        via: "hq-stream",
+        scopes: [{ scope, generation }],
+        reset: false,
+        rows: [],
+        removals: [{ family: "hqBirthDeletion", id: "ours" }],
+      });
+      expect(progress(store, "r1")).toMatchObject({ stage: "done", outcome: "succeeded" });
+    }),
+);
 
 function hqSays(store: AccountStore, apps: readonly App[]) {
   seedHqNavigation(store, ORG, { structure: { apps, ungrouped: [] } });
@@ -412,6 +775,145 @@ it.effect(
     }),
 );
 
+// witness: packages/client-runtime/src/data/operations/changeComment.ts | if (discussion.kind !== "known" || intent.authorUserId === null) return null; → if (discussion.kind !== "known" || intent.authorUserId === null) return [];
+it.effect(
+  "OP132: A change comment posts once before HQ first answers and is refused without a post when HQ is away. A lost answer before the discussion was read cannot claim an earlier comment",
+  () =>
+    Effect.gen(function* () {
+      const link = { appId: shop.id, repo: "web", number: 7 };
+      const intent = {
+        kind: "change-comment",
+        orgId: ORG,
+        link,
+        body: "Ready for review",
+        authorUserId: "u1",
+      } as const;
+      const posts: unknown[] = [];
+      const api = hqDoor(async (url, init) => {
+        posts.push({
+          path: new URL(url).pathname,
+          method: init?.method,
+          body: JSON.parse(String(init?.body)),
+        });
+        throw lost;
+      });
+      const unreachable = afterHqLoss("unreachable");
+      const refused = operationsOf(unreachable, api);
+      const refusedId = yield* refused.submit(intent);
+      expect(progress(unreachable, refusedId)).toMatchObject({
+        stage: "refused",
+        reason: hqAwayAnswer({ kind: "unreachable", since: hqLostAt }),
+      });
+      yield* refused.retry(refusedId);
+      expect(posts).toEqual([]);
+
+      const first = beforeHqAnswers();
+      const sending = operationsOf(first, api);
+      const sentId = yield* sending.submit(intent);
+      first.dispatch({
+        kind: "delivery",
+        via: "hq-stream",
+        scopes: [{ scope: hqDiscussionScope(ORG, link), generation: 0 }],
+        reset: true,
+        rows: [
+          {
+            family: "hqDiscussion",
+            id: discussionId(link),
+            revision: { kind: "hq", incarnation: "first", revision: 1 },
+            value: {
+              comments: [
+                {
+                  id: "earlier-comment",
+                  authorUserId: intent.authorUserId,
+                  authorMateProjectId: null,
+                  body: intent.body,
+                  createdAt: "2026-10-06T10:00:00.000Z",
+                },
+              ],
+            },
+          },
+        ],
+        removals: [],
+      });
+      yield* sending.retry(sentId);
+      expect(progress(first, sentId)).toMatchObject({ stage: "uncertain" });
+      expect(posts).toEqual([
+        {
+          path: "/api/apps/app-1/changes/web/7/comments",
+          method: "POST",
+          body: { body: "Ready for review" },
+        },
+      ]);
+    }),
+);
+
+// witness: packages/client-runtime/src/data/operations/executors/hq.ts | const refusal = hqWriteRefusal(orgId); → const refusal = hqWriteRefusal("");
+it("OP133: A base repair reaches the Mate once before HQ first answers and is refused without a handoff when HQ is restarting", () => {
+  const requests: string[] = [];
+  const api = hqDoor(async (url) => {
+    requests.push(new URL(url).pathname);
+    return new Response(null, { status: 204 });
+  });
+  const ask = (store: AccountStore) =>
+    makeHqExecutor({ store, apiOf: () => api }).sendBaseRepair(ORG, () => {
+      requests.push("mate-1/web#7");
+    });
+  expect(ask(afterHqLoss("restarting"))).toBe(
+    hqAwayAnswer({ kind: "restarting", since: hqLostAt }),
+  );
+  expect(requests).toEqual([]);
+  expect(ask(beforeHqAnswers())).toBeUndefined();
+  expect(requests).toEqual(["mate-1/web#7"]);
+});
+
+// witness: packages/client-runtime/src/data/operations/executors/hq.ts | const refusal = hqWriteRefusal(intent.orgId); → const refusal = intent.kind === "set-draft-mode" ? undefined : hqWriteRefusal(intent.orgId);
+it.effect(
+  "OP134: Each draft settings choice sends one value before HQ first answers and is refused without a write when HQ is away",
+  () =>
+    Effect.gen(function* () {
+      const target = { orgId: ORG, appId: shop.id };
+      for (const [intent, path, body] of [
+        [
+          { kind: "set-draft-mode", ...target, mode: "step-by-step" },
+          "draft-mode",
+          { mode: "step-by-step" },
+        ],
+        [
+          { kind: "set-automatic-steps", ...target, value: "off" },
+          "automatic-steps",
+          { value: "off" },
+        ],
+        [
+          { kind: "set-new-work-start", ...target, value: "main" },
+          "new-work-start",
+          { value: "main" },
+        ],
+      ] as const) {
+        const puts: unknown[] = [];
+        const api = hqDoor(async (url, init) => {
+          puts.push({
+            path: new URL(url).pathname,
+            method: init?.method,
+            body: JSON.parse(String(init?.body)),
+          });
+          return Response.json({ code: "forbidden" }, { status: 403 });
+        });
+        const unreachable = afterHqLoss("unreachable");
+        const refused = operationsOf(unreachable, api);
+        const id = yield* refused.submit(intent);
+        expect(progress(unreachable, id)).toMatchObject({
+          stage: "refused",
+          reason: hqAwayAnswer({ kind: "unreachable", since: hqLostAt }),
+        });
+        yield* refused.retry(id);
+        expect(puts).toEqual([]);
+
+        yield* operationsOf(beforeHqAnswers(), api).submit(intent);
+        expect(puts).toEqual([{ path: `/api/apps/app-1/${path}`, method: "PUT", body }]);
+      }
+    }),
+);
+
 // witness: packages/client-runtime/src/data/operations/hqWrites.ts | operation.failure?.code === "ended"; → operation.continueBy === undefined;
 it("OP62: A lost End answer counts as ended only when HQ shows that operation ended or no longer shows it, never while it runs on; breaks: an End that lost to the maker's Continue is reported done while the operation keeps acting", () => {
   const end = HQ_WRITE_KINDS.find((kind) => kind.kind === "end-operation");
@@ -514,3 +1016,62 @@ it("OP64: After a lost answer a Mate's deletion and an application's deletion ar
     }
   }
 });
+
+// witness: packages/client-runtime/src/data/operations/hqWrites.ts | if (intent.birthId !== undefined) return false; → if (false) return false;
+it.effect(
+  "OP66: A birth's End is sent once and a lost answer stays uncertain even when it disappears from navigation; a refusal keeps HQ's words; breaks: a cleanup the maker continued reads as ended or a refused End goes again",
+  () =>
+    Effect.gen(function* () {
+      const at = "2026-11-27T10:00:00.000Z";
+      const birth = {
+        id: "birth",
+        face: "rose:seal",
+        operation: { kind: "birth", phase: "delete_requested", at, acceptedAt: at },
+        state: "waiting_for_maker",
+        offers: ["end"],
+      } as const;
+      const intent = {
+        kind: "end-operation",
+        orgId: ORG,
+        id: birth.id,
+        appId: shop.id,
+        birthId: birth.id,
+      } as const;
+      const end = HQ_WRITE_KINDS.find((kind) => kind.kind === "end-operation");
+      const shows = (fact: unknown) =>
+        end?.reflected({ fact: () => fact } as never, intent as never, {} as never);
+      expect(shows({ kind: "unknown" })).toBe(false);
+      expect(shows({ kind: "known", value: {} })).toBe(false);
+      expect(shows({ kind: "known", value: { births: [birth] } })).toBe(false);
+      // An Admin stops seeing the unbound birth when its maker continues it, too.
+      expect(shows({ kind: "known", value: { births: [] } })).toBe(false);
+      const held = { ...shop, births: [birth] };
+      for (const outcome of ["lost", "refused", "hidden", "answered"] as const) {
+        const store = account({ structure: { apps: [held], ungrouped: [] } });
+        const calls: string[] = [];
+        const operations = operationsOf(store, {
+          endOperation: async (id) => {
+            calls.push(id);
+            if (outcome === "hidden") hqSays(store, [{ ...shop, births: [] }]);
+            if (outcome === "refused")
+              throw new HqError({
+                kind: "refused",
+                code: "conflict",
+                reason: "operation_not_waiting",
+                message: "This operation is no longer waiting.",
+              });
+            if (outcome !== "answered") throw lost;
+          },
+        });
+        yield* operations.submit(intent);
+        expect(calls).toEqual(["birth"]);
+        expect(progress(store, "r1")).toMatchObject(
+          outcome === "lost" || outcome === "hidden"
+            ? { stage: "uncertain" }
+            : outcome === "refused"
+              ? { stage: "refused", reason: "This operation is no longer waiting." }
+              : { stage: "done", outcome: "succeeded" },
+        );
+      }
+    }),
+);

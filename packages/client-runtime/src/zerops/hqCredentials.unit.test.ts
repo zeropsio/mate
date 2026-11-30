@@ -41,11 +41,11 @@ const RELEASE = {
 const SESSION_ONLY: ReadonlyArray<(api: HqApi) => Promise<unknown> | undefined> = [
   (api) => api.mateTicket("p1"),
   (api) => api.updateMate("p1", { face: "sky" }),
-  (api) => api.deleteBirth("b1"),
+  (api) => api.acknowledgeBirthDeletion("op-1"),
   (api) => api.release("app-1", RELEASE),
   (api) => api.rollback("app-1", "v0.1.0", { groupHead: SHA }),
-  (api) => api.mergeChange(LINK, SHA),
-  (api) => api.closeChange(LINK, SHA),
+  (api) => api.mergeReviewedChange(LINK, { expectedVersion: 1, requestId: "merge-1" }),
+  (api) => api.closeReviewedChange(LINK, { expectedVersion: 1, requestId: "drop-1" }),
   (api) => api.commentOnChange(LINK, "Ship it"),
   (api) => api.redeploy("app-1", "stage", { service: "app", sha: SHA }),
   (api) => api.addService("app-1", "stage", "db"),
@@ -59,7 +59,7 @@ const SESSION_ONLY: ReadonlyArray<(api: HqApi) => Promise<unknown> | undefined> 
 ];
 
 // witness: packages/client-runtime/src/zerops/hq/client.ts | { method: "POST", body: JSON.stringify(await withAccess({ changes }, true)) }, → { method: "POST", body: JSON.stringify({ changes }) },
-it("ZV99: Only HQ's door, creating a Mate, a Mate's hand-over, a Continue and an access change carry the person's Zerops access token; every other HQ call carries only HQ's session", async () => {
+it("ZV99: HQ's door, creating or deleting a birth, a Mate's hand-over, a Continue and an access change carry the person's Zerops access token; other listed calls carry only HQ's session", async () => {
   const requests: Array<{
     readonly call: string;
     readonly text: string;
@@ -103,7 +103,8 @@ it("ZV99: Only HQ's door, creating a Mate, a Mate's hand-over, a Continue and an
           userRoles: [],
         },
       }),
-    (hq: HqApi) => hq.handOver("p1", "user-bob"),
+    (hq: HqApi) => hq.handOver("p1", { id: "op-hand", ownerUserId: "user-bob" }),
+    (hq: HqApi) => hq.deleteBirth("b1", { id: "op-delete" }),
     (hq: HqApi) => hq.continueOperation("op-2"),
     (hq: HqApi) =>
       hq.startAccessChanges([{ id: "op-3", change: { kind: "remove", userId: "user-bob" } }]),
@@ -116,9 +117,18 @@ it("ZV99: Only HQ's door, creating a Mate, a Mate's hand-over, a Continue and an
     "POST /api/door",
     "POST /api/births",
     "POST /api/mates/p1/hand-over",
+    "DELETE /api/births/b1",
     "POST /api/operations/op-2/continue",
     "POST /api/access-changes",
   ]);
+  const deletion = requests.find((request) => request.call === "DELETE /api/births/b1");
+  expect(deletion?.text).toContain(
+    JSON.stringify({
+      id: "op-delete",
+      accessToken: "person-token",
+      expiresAt: "2099-01-01T00:00:00.000Z",
+    }),
+  );
   expect(
     new Set(requests.filter((request) => request.call !== "POST /api/door").map((r) => r.bearer)),
   ).toEqual(new Set(["Bearer session-1"]));
@@ -375,7 +385,7 @@ it("ZV103: A Git password is issued, listed and revoked through the person's ses
 });
 
 /** HQ over a literal `fetch` that keeps what each request sent: its `METHOD path`, its bearer, its body. */
-function sentTo() {
+function sentTo(token = "person-token") {
   const sent: Array<{
     readonly call: string;
     readonly bearer: string | null;
@@ -385,7 +395,7 @@ function sentTo() {
     address: ADDRESS,
     orgId: ORG,
     openSocket: noSocket,
-    accessToken: async () => ({ token: "person-token", expiresAt: "2099-01-01T00:00:00.000Z" }),
+    accessToken: async () => ({ token, expiresAt: "2099-01-01T00:00:00.000Z" }),
     fetch: async (url, init) => {
       const path = new URL(url).pathname;
       sent.push({
@@ -395,31 +405,42 @@ function sentTo() {
       });
       if (path === "/api/door")
         return answer(200, { session: "session-1", expiresAt: "2099-01-01T00:00:00.000Z" });
+      if (path === "/api/members/u2/take-over") return answer(200, { items: [], otherTokens: 0 });
       return answer(201, {});
     },
   });
   return { api, sent };
 }
 
-// witness: packages/client-runtime/src/zerops/hq/client.ts | await withAccess(ownerUserId === undefined ? {} : { ownerUserId }), → ownerUserId === undefined ? {} : { ownerUserId },
-it("ZV168: A take-over replace carries the person's Zerops access token beside HQ's session; breaks: HQ cannot mint the replacement and the member's token is never deleted", async () => {
+// witness: packages/client-runtime/src/zerops/hq/client.ts | { method: "POST", body: JSON.stringify(await withAccess(start, true)) }, → { method: "POST", body: JSON.stringify(await withAccess(start)) },
+it("ZV168: A take-over replace carries its operation id and the person's Zerops access token with its expiry beside HQ's session; breaks: HQ cannot start the operation that replaces the member's token", async () => {
   const { api, sent } = sentTo();
-  await api.takeOver("u2", "t1", "user-bob").catch(() => undefined);
-  expect(
-    sent.map(({ call, bearer, body }) => [call, bearer, body.includes("person-token")]),
-  ).toEqual([
-    ["POST /api/door", null, true],
-    ["POST /api/members/u2/take-over/t1", "Bearer session-1", true],
+  await api.takeOver("u2", "t1", { id: "op-take", ownerUserId: "user-bob" }).catch(() => undefined);
+  expect(sent.map(({ call, bearer }) => [call, bearer])).toEqual([
+    ["POST /api/door", null],
+    ["POST /api/members/u2/take-over/t1", "Bearer session-1"],
   ]);
+  expect(JSON.parse(sent[1]?.body ?? "{}")).toEqual({
+    id: "op-take",
+    ownerUserId: "user-bob",
+    accessToken: "person-token",
+    expiresAt: "2099-01-01T00:00:00.000Z",
+  });
 });
 
-// witness: packages/client-runtime/src/zerops/hq/client.ts | body: JSON.stringify({ list }), → body: JSON.stringify(await withAccess({ list })),
-it("ZV169: A take-over list read hands HQ the person's own Zerops list under HQ's session and never their Zerops token; breaks: a read hands HQ a token it has no use for", async () => {
-  const { api, sent } = sentTo();
-  await api.takeOverList("u2", []).catch(() => undefined);
-  expect(sent.filter(({ call }) => call !== "POST /api/door")).toEqual([
-    { call: "POST /api/members/u2/take-over", bearer: "Bearer session-1", body: '{"list":[]}' },
-  ]);
+// witness: packages/client-runtime/src/zerops/hq/client.ts | body: JSON.stringify(await withAccess({})), → body: JSON.stringify({}),
+it("ZV169: A take-over list read carries the person's access token under HQ's session and no browser token list; breaks: HQ cannot read the member's tokens", async () => {
+  for (const token of ["person-token", "another-token"]) {
+    const { api, sent } = sentTo(token);
+    expect(await api.takeOverList("u2")).toEqual({ items: [], otherTokens: 0 });
+    expect(sent.filter(({ call }) => call !== "POST /api/door")).toEqual([
+      {
+        call: "POST /api/members/u2/take-over",
+        bearer: "Bearer session-1",
+        body: JSON.stringify({ accessToken: token }),
+      },
+    ]);
+  }
 });
 
 /** One press through the real operations and HQ's executor over `sentTo`: the requests it sent. */

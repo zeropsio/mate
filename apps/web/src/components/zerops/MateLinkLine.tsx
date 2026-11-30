@@ -251,7 +251,7 @@ export function MateOpeningLine({
               size="md"
               variant="primary"
             >
-              Open in Zerops
+              Open in Platform
             </Button>
           ) : null}
           {toProjects ? (

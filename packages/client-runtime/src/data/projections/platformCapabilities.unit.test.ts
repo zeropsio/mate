@@ -15,8 +15,8 @@ import {
 const stateOf = (inputs: AccountInput[]) =>
   inputs.reduce((s, i) => reduceAccount(s, i).state, emptyAccount);
 
-/** Whether the organization's OWNER `member`, given `role` on project `p` itself, operates `p`. */
-const operatesOverridden = (role: string) => {
+/** What the organization member can do when the only project names their role. */
+const overridden = (role: string) => {
   const reads = readsOfState(
     stateOf([
       ...liveProjects("org", [
@@ -28,23 +28,23 @@ const operatesOverridden = (role: string) => {
           ],
         },
       ]),
-      ...membershipInputs("OWNER"),
+      ...membershipInputs("BASIC_USER"),
     ]),
   );
-  return platformCapabilities.derive(reads, {
-    orgId: "org",
-    projectId: "p",
-    viewer: platformMembership.derive(reads, "org").viewer,
-  }).operate;
+  const key = { orgId: "org", viewer: platformMembership.derive(reads, "org").viewer };
+  return {
+    operates: platformCapabilities.derive(reads, { ...key, projectId: "p" }).operate,
+    reach: platformCapabilities.derive(reads, key).reach,
+  };
 };
 
 // witness: packages/client-runtime/src/zerops/mateAccess.ts | entry.clientUserId === input.viewer.membershipId → entry.clientUserId === input.viewer.id
 it("PJ28: A person's role on a project, where the project names one, replaces their organization role there", () => {
-  expect(operatesOverridden("OWNER")).toBe(true);
-  expect(operatesOverridden("ADMIN")).toBe(true);
-  expect(operatesOverridden("BASIC_USER")).toBe(true);
-  expect(operatesOverridden("READ_ONLY")).toBe(false);
-  expect(operatesOverridden("NO_ACCESS")).toBe(false);
+  expect(overridden("OWNER")).toEqual({ operates: true, reach: "administer" });
+  expect(overridden("ADMIN")).toEqual({ operates: true, reach: "administer" });
+  expect(overridden("BASIC_USER")).toEqual({ operates: true, reach: "work" });
+  expect(overridden("READ_ONLY")).toEqual({ operates: false, reach: "read" });
+  expect(overridden("NO_ACCESS")).toEqual({ operates: false, reach: "none" });
 });
 
 const offersTo = (role: string, mayCreate: boolean) => {

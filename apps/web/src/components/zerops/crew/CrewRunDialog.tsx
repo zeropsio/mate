@@ -24,7 +24,13 @@ import {
   crewUsageOfWord,
   crewUsageStopWord,
 } from "@t3tools/client-runtime/zerops/crew/phrases";
-import type { CrewCommand, CrewRun, CrewSnapshot, EnvironmentId } from "@t3tools/contracts";
+import type {
+  CrewCommand,
+  CrewRun,
+  CrewRunFrom,
+  CrewSnapshot,
+  EnvironmentId,
+} from "@t3tools/contracts";
 import { useState, type ReactNode } from "react";
 
 import { Failure } from "~/components/ui/failure";
@@ -42,9 +48,10 @@ import { Input } from "~/components/ui/input";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "~/components/ui/input-group";
 import { Radio, RadioGroup } from "~/components/ui/radio-group";
 import { Separator } from "~/components/ui/separator";
+import { Text } from "~/components/ui/text";
 import { Toggle } from "~/components/ui/toggle";
 import { useServerConfigs } from "~/state/entities";
-import { useCrewCommand } from "~/zerops/crew/useCrewCommand";
+import { type UseCrewCommand, useCrewCommand } from "~/zerops/crew/useCrewCommand";
 
 import { CrewPress } from "./CrewParts";
 import {
@@ -52,9 +59,11 @@ import {
   crewResumeCommand,
   crewResumeDraft,
   crewResumeLimit,
+  crewDraftShown,
   crewRunDraft,
   crewPlanOf,
   crewSpendBlocker,
+  crewStartBlocker,
   crewStartCommand,
   type CrewLimitKind,
   type CrewResumeDraft,
@@ -65,6 +74,17 @@ import {
 export interface CrewRunDialogAsk {
   readonly mode: "start" | "resume";
   readonly after: CrewCommand | null;
+  /**
+   * A crew-run card's press: the card the run it starts names (`CrewRun.ask`), the conversation
+   * the card stands in, which the run reports to when it ends (`CrewRun.from`), and what goes
+   * first once Start is pressed — the card's goal saved as the crew's brief — through the dialog's
+   * own presses, so a failure shows in it and a cancel changes nothing.
+   */
+  readonly card?: {
+    readonly key: string;
+    readonly from: CrewRunFrom;
+    readonly before: (commands: UseCrewCommand) => Promise<boolean>;
+  };
 }
 
 export function CrewRunDialog({
@@ -103,12 +123,19 @@ export function CrewRunDialog({
   const run = snapshot?.run ?? null;
   const resuming = ask?.mode === "resume" && run?.state === "paused" ? run : null;
   const submit = (command: CrewCommand) => {
-    void commands.send(command).then((result) => {
+    const card = command._tag === "start" ? ask?.card : undefined;
+    const sent: CrewCommand =
+      command._tag === "start" && card !== undefined
+        ? { ...command, ask: card.key, from: card.from }
+        : command;
+    void (async () => {
+      if (card !== undefined && !(await card.before(commands))) return;
+      const result = await commands.send(sent);
       if (result === null) return;
       const after = ask?.after ?? null;
       onClose();
       onDone(after);
-    });
+    })();
   };
   return (
     <Dialog
@@ -121,6 +148,7 @@ export function CrewRunDialog({
         {snapshot === null || ask === null ? null : resuming === null ? (
           <CrewStartBody
             canAct={current && !commands.pending}
+            current={current}
             error={commands.error}
             hasLead={hasLead}
             initial={crewRunDraft(run, hasLead)}
@@ -229,101 +257,139 @@ function SpendBlocker({ words }: { readonly words: string | null }) {
   );
 }
 
-export function CrewStartBody(props: {
-  readonly initial: CrewRunDraft;
+export function useCrewStartOptions(initial: CrewRunDraft, spendBlocker: string | null) {
+  const [chosen, setDraft] = useState(initial);
+  const [budgetPicked, setBudgetPicked] = useState(false);
+  return {
+    draft: crewDraftShown(chosen, spendBlocker !== null, budgetPicked),
+    change: (fields: Partial<CrewRunDraft>) => setDraft((draft) => ({ ...draft, ...fields })),
+    chooseBudget: (budget: CrewLimitKind, budgetText: string) => {
+      setBudgetPicked(true);
+      setDraft((draft) => ({ ...draft, budget, budgetText }));
+    },
+  };
+}
+
+export function CrewStartFields(props: {
+  readonly options: ReturnType<typeof useCrewStartOptions>;
   /** A crewmate's agent doesn't report its spend: only *No limit* starts. */
   readonly spendBlocker: string | null;
   /** The plan the usage stop watches (`crewPlanOf`). */
   readonly plan: string;
   readonly hasLead: boolean;
   readonly mateName: string;
+}) {
+  const { draft, change, chooseBudget } = props.options;
+  return (
+    <div className="flex flex-col">
+      <div className="flex flex-col gap-2">
+        <LimitField
+          kind={draft.budget}
+          label={CREW_RUN_WORDS.spent}
+          onChange={chooseBudget}
+          prefix="$"
+          text={draft.budgetText}
+        />
+        <SpendBlocker words={props.spendBlocker} />
+        <LimitField
+          kind={draft.time}
+          label={CREW_RUN_WORDS.after}
+          onChange={(time, timeText) => change({ time, timeText })}
+          suffix={CREW_RUN_WORDS.hours}
+          text={draft.timeText}
+        />
+        <Choice>
+          <Checkbox
+            checked={draft.usageStop}
+            className="mt-0.5"
+            onCheckedChange={(checked) => change({ usageStop: checked })}
+          />
+          <span className="text-body">{crewUsageStopWord(draft.usagePercent, props.plan)}</span>
+        </Choice>
+      </div>
+      <Hairline />
+      <span className="font-medium text-body">{CREW_RUN_WORDS.whenDone}</span>
+      <div className="mt-2.5">
+        <RadioGroup
+          aria-label={CREW_RUN_WORDS.whenDone}
+          onValueChange={(value) => change({ landing: value as CrewRunDraft["landing"] })}
+          value={draft.landing}
+        >
+          {crewLandingOptions(props.hasLead, props.mateName).map((option) => (
+            <Choice key={option.mode}>
+              <Radio className="mt-0.5" value={option.mode} />
+              <span className="flex flex-col">
+                <span className="text-body">{option.label}</span>
+                <span className="text-line leading-4.5 text-muted-foreground">{option.line}</span>
+              </span>
+            </Choice>
+          ))}
+        </RadioGroup>
+      </div>
+      <Hairline />
+      <div className="flex flex-col gap-2.5">
+        {props.hasLead ? (
+          <Choice>
+            <Checkbox
+              checked={draft.leadMayStart}
+              className="mt-0.5"
+              onCheckedChange={(checked) => change({ leadMayStart: checked })}
+            />
+            <span className="text-body">{CREW_RUN_WORDS.leadMayStart}</span>
+          </Choice>
+        ) : null}
+        <Choice>
+          <Checkbox
+            checked={draft.devGrant}
+            className="mt-0.5"
+            onCheckedChange={(checked) => change({ devGrant: checked })}
+          />
+          <span className="text-body">{crewDevGrantWord(props.mateName)}</span>
+        </Choice>
+      </div>
+    </div>
+  );
+}
+
+export function CrewStartBody(props: {
+  readonly initial: CrewRunDraft;
+  readonly spendBlocker: string | null;
+  readonly plan: string;
+  readonly hasLead: boolean;
+  readonly mateName: string;
   readonly canAct: boolean;
+  /** The crew as shown is the crew as it stands: a press acts on it. */
+  readonly current: boolean;
   readonly error: string | null;
   readonly onStart: (command: CrewCommand) => void;
   readonly onCancel: () => void;
 }) {
-  const [draft, setDraft] = useState(props.initial);
-  const command = crewStartCommand(draft, props.hasLead, props.spendBlocker !== null);
+  const options = useCrewStartOptions(props.initial, props.spendBlocker);
+  const blocked = props.spendBlocker !== null;
+  const command = crewStartCommand(options.draft, props.hasLead, blocked);
+  const blocker = crewStartBlocker(options.draft, blocked, props.current);
   return (
     <>
       <DialogHeader>
         <DialogTitle>{CREW_RUN_TITLE}</DialogTitle>
         <DialogDescription>{CREW_RUN_LINE}</DialogDescription>
       </DialogHeader>
-      <DialogPanel>
-        <div className="flex flex-col" data-crew-run-dialog="start">
-          <div className="flex flex-col gap-2">
-            <LimitField
-              kind={draft.budget}
-              label={CREW_RUN_WORDS.spent}
-              onChange={(budget, budgetText) => setDraft({ ...draft, budget, budgetText })}
-              prefix="$"
-              text={draft.budgetText}
-            />
-            <SpendBlocker words={props.spendBlocker} />
-            <LimitField
-              kind={draft.time}
-              label={CREW_RUN_WORDS.after}
-              onChange={(time, timeText) => setDraft({ ...draft, time, timeText })}
-              suffix={CREW_RUN_WORDS.hours}
-              text={draft.timeText}
-            />
-            <Choice>
-              <Checkbox
-                checked={draft.usageStop}
-                className="mt-0.5"
-                onCheckedChange={(checked) => setDraft({ ...draft, usageStop: checked })}
-              />
-              <span className="text-body">{crewUsageStopWord(draft.usagePercent, props.plan)}</span>
-            </Choice>
-          </div>
-          <Hairline />
-          <span className="font-medium text-body">{CREW_RUN_WORDS.whenDone}</span>
-          <div className="mt-2.5">
-            <RadioGroup
-              aria-label={CREW_RUN_WORDS.whenDone}
-              onValueChange={(value) =>
-                setDraft({ ...draft, landing: value as CrewRunDraft["landing"] })
-              }
-              value={draft.landing}
-            >
-              {crewLandingOptions(props.hasLead, props.mateName).map((option) => (
-                <Choice key={option.mode}>
-                  <Radio className="mt-0.5" value={option.mode} />
-                  <span className="flex flex-col">
-                    <span className="text-body">{option.label}</span>
-                    <span className="text-line leading-4.5 text-muted-foreground">
-                      {option.line}
-                    </span>
-                  </span>
-                </Choice>
-              ))}
-            </RadioGroup>
-          </div>
-          <Hairline />
-          <div className="flex flex-col gap-2.5">
-            {props.hasLead ? (
-              <Choice>
-                <Checkbox
-                  checked={draft.leadMayStart}
-                  className="mt-0.5"
-                  onCheckedChange={(checked) => setDraft({ ...draft, leadMayStart: checked })}
-                />
-                <span className="text-body">{CREW_RUN_WORDS.leadMayStart}</span>
-              </Choice>
-            ) : null}
-            <Choice>
-              <Checkbox
-                checked={draft.devGrant}
-                className="mt-0.5"
-                onCheckedChange={(checked) => setDraft({ ...draft, devGrant: checked })}
-              />
-              <span className="text-body">{crewDevGrantWord(props.mateName)}</span>
-            </Choice>
-          </div>
-        </div>
+      <DialogPanel data-crew-run-dialog="start">
+        <CrewStartFields
+          hasLead={props.hasLead}
+          mateName={props.mateName}
+          options={options}
+          plan={props.plan}
+          spendBlocker={props.spendBlocker}
+        />
       </DialogPanel>
       <Foot error={props.error}>
+        {blocker === null ? null : (
+          // Start never sits disabled without saying why.
+          <div className="mr-auto self-center">
+            <Text variant="note">{blocker}</Text>
+          </div>
+        )}
         <CrewPress
           label={CREW_RUN_WORDS.cancel}
           onPress={props.onCancel}

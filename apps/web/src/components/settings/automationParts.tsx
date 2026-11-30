@@ -105,7 +105,7 @@ export function PublicChoice({
           Take issues from a public repository
         </Label>
         <Text render={<p />} variant="note" {...(id === undefined ? {} : { id: `${id}-why` })}>
-          Anyone can write a public repository's issues, and their words reach the agent.
+          Anyone can write a public repository's issues, and their words reach the Mate.
         </Text>
       </div>
     </div>

@@ -2,8 +2,14 @@
  * Messages between a person's Mates, as a conversation draws them (the owner, 2026-11-17: "in the
  * color of the bot or something, to make it distinct", "classic show more"):
  *
- * - Another Mate's message, or its answer, wears that Mate's hue: its face and name in it, its
- *   words drawn as a message's are, folded past a message's length behind Show more.
+ * - Another Mate's message, or its answer, is a speaker as any: its face in its hue in the lead
+ *   column, "Fen → Opal" on its name line, its words on the name's edge, folded past a message's
+ *   length behind Show more.
+ * - This Mate's own answer to another Mate's message says "Opal → Fen" on its name line: the words
+ *   went to Fen, not to the person (the owner, 2026-11-27: "without any wrapper that makes it
+ *   obvious this is the reply sent to Fia, not something for the user"). The name line is that
+ *   wrapper; a card around the words only moved them off the name's edge (the owner, 2026-11-28:
+ *   "why even use the card at all").
  * - While this Mate waits for an answer, the asked Mate stands at the conversation's bottom, as work
  *   that runs on elsewhere does: its face live, what was asked and since when, its conversation a
  *   press away. A bare line there said nothing of whether anyone was at it.
@@ -18,25 +24,34 @@ import {
 } from "~/components/chat/runTray";
 import { cn } from "~/lib/utils";
 import { useAtomValue } from "@effect/atom-react";
+import { shownHqAppChangesAtom } from "@t3tools/client-runtime/data";
 import {
+  type MateMessageFrom,
   type MateMessageItem,
-  mateMessageNoticeHeading,
   mateMessageSenderName,
   type ScopedThreadRef,
   type ServerProviderSkill,
 } from "@t3tools/contracts";
+import { CheckIcon, ChevronDownIcon, SendIcon } from "lucide-react";
 import { createContext, type ReactNode, use, useCallback, useState } from "react";
 
 import { mateActivityAtom } from "../../zerops/mateActivityAtoms";
+import { useHqAppDetail } from "../../zerops/useHqAppDetail";
+import { useLinkedChange } from "../../zerops/useLinkedChange";
 import { useMateLook } from "../../zerops/useMateLook";
 import { useOpenMate } from "../../zerops/useOpenMate";
 import ChatMarkdown from "../ChatMarkdown";
-import type { AwaitedMateAnswer } from "../chat/MessagesTimeline.logic";
+import { SpeakerTurn } from "../chat/SpeakerTurn";
+import type { AwaitedMateAnswer, MessagesTimelineRow } from "../chat/MessagesTimeline.logic";
+import { TimelineRowCtx } from "../chat/timelineContext";
 import { DetailRow, spanOf } from "../chat/DetailRow";
+import { NoteMark } from "../chat/ConversationRows";
+import { LineMark } from "../chat/LineMark";
 import { FOLD_FADE_MASK, foldsLikeAMessage } from "../chat/messageFold";
-import { Button } from "../ui/button";
-import { MessageBubble } from "../ui/message-bubble";
+import { InlineButton } from "../ui/button";
+import { Text } from "../ui/text";
 import { MateFace } from "./primitives";
+import { mateNoticeLook, noticePersonSentence } from "./MateMessageRow.logic";
 
 /**
  * Opens another Mate's conversation by its project: the conversation pane gives it (`OpenMateProvider`
@@ -68,73 +83,185 @@ function headingRest(
   return parts.length === 0 ? null : parts.join(" · ");
 }
 
-export function MateMessageRow({
-  item,
-  text,
-  markdownCwd,
-  threadRef,
-  skills,
-}: {
+type MessageRowProps = {
+  /**
+   * It stands right under the words of the Mate that asked it, which say what matters from it:
+   * an answer folds to "Opal answered". Anywhere else it is read whole.
+   */
+  readonly foldsUnder?: boolean;
   readonly item: MateMessageItem;
   readonly text: string;
+  readonly mateName: string;
   readonly markdownCwd: string | undefined;
   readonly threadRef: ScopedThreadRef | undefined;
   readonly skills: ReadonlyArray<Pick<ServerProviderSkill, "name" | "displayName">>;
+};
+
+export function MateMessageRow(props: MessageRowProps) {
+  return props.item.kind === "notice" ? (
+    <NoticeMessageRow {...props} item={props.item} />
+  ) : (
+    <PeerMessageRow {...props} item={props.item} />
+  );
+}
+
+function NoticeMessageRow({
+  item,
+  text,
+  mateName,
+  markdownCwd,
+  threadRef,
+  skills,
+}: MessageRowProps & {
+  readonly item: Extract<MateMessageItem, { kind: "notice" }>;
 }) {
-  const notice = item.kind === "notice";
-  const look = useMateLook(notice ? "" : item.from.projectId);
-  const name = notice ? mateMessageNoticeHeading(item.about) : mateMessageSenderName(item.from);
-  const rest = notice ? null : headingRest(item, name);
+  const { heading, settled } = mateNoticeLook(item, useNoticeChange(item.about));
+  const [open, setOpen] = useState(false);
+  if (settled !== undefined)
+    return (
+      <SpeakerTurn
+        face={
+          <LineMark>
+            <CheckIcon className="text-muted-foreground" />
+          </LineMark>
+        }
+        name={heading}
+        quiet
+        surface="mate-message"
+      />
+    );
+
+  const conflict = "conflict" in item.about ? item.about.conflict : undefined;
+  const files = conflict?.paths.join(", ") ?? "";
+  const meta =
+    conflict === undefined
+      ? noticePersonSentence(mateName)
+      : `${files === "" || open ? "" : `${files} · `}${mateName} was asked to merge main into it.`;
+  // The notice opens the Mate's next turn with its heading and the work HQ asked it to do.
+  // The notice's full words fold under that line.
+  return (
+    <SpeakerTurn
+      face={<NoteMark />}
+      meta={meta}
+      name={heading}
+      quiet
+      surface="mate-message"
+      toggle={{ open, onToggle: () => setOpen((shown) => !shown) }}
+    >
+      {files === "" ? null : (
+        <Text className="mb-1.5 wrap-anywhere" render={<p />} variant="code">
+          {files}
+        </Text>
+      )}
+      <ChatMarkdown
+        cwd={markdownCwd}
+        skills={skills}
+        text={text}
+        threadRef={threadRef}
+        variant="answer"
+      />
+    </SpeakerTurn>
+  );
+}
+
+function useNoticeChange(about: Extract<MateMessageItem, { kind: "notice" }>["about"]) {
+  const { appId, repo, number } = about;
+  const listed = useAtomValue(shownHqAppChangesAtom, (apps) =>
+    apps[appId]?.find((change) => change.repo === repo && change.number === number),
+  );
+  const { changes } = useHqAppDetail("conflict" in about ? appId : null);
+  const current = changes?.find((change) => change.repo === repo && change.number === number);
+  // The shared app stream has all visible open changes and bounded settled history.
+  const older = useLinkedChange(
+    changes !== undefined && current === undefined ? { appId, repo, number } : null,
+  );
+  return current ?? (older.kind === "read" ? older.pull : listed);
+}
+
+function PeerMessageRow({
+  foldsUnder = false,
+  item,
+  text,
+  mateName,
+  markdownCwd,
+  threadRef,
+  skills,
+}: MessageRowProps & {
+  readonly item: Exclude<MateMessageItem, { kind: "notice" }>;
+}) {
+  const look = useMateLook(item.from.projectId);
+  const name = mateMessageSenderName(item.from);
+  const rest = headingRest(item, name);
+  // Another Mate's answer to what this Mate asked it folds into the asking turn when it stands
+  // right under it: the Mate goes through it in its own words there, so it is never a second full
+  // copy. Standing alone (it came while the Mate worked on), it is read whole, as any message.
+  const answered = foldsUnder && item.kind === "answer" && item.inReplyTo !== undefined;
+  const [open, setOpen] = useState(false);
   const [expanded, setExpanded] = useState(false);
   // Its words fold as a person's and the Mate's own do: one rule for every message.
-  const folds = foldsLikeAMessage(text);
+  const folds = !answered && foldsLikeAMessage(text);
   const folded = folds && !expanded;
   return (
-    <MessageBubble
-      // A message another of the person's Mates sent, or its answer, wears that Mate's hue so it
-      // reads as another voice at a glance (the owner, 2026-11-17: "in the color of the bot or
-      // something, to make it distinct"): the kit's message of another Mate, the sender's name in
-      // the hue mixed into the ink.
-      data-zerops-surface="mate-message"
-      render={<article />}
-      speaker="another-mate"
-      tint={look.tint}
+    <SpeakerTurn
+      face={<MateFace size={20} state="idle" {...look} />}
+      meta={answered ? "answered" : item.kind === "answer" ? null : rest}
+      name={name}
+      surface="mate-message"
+      to={answered ? undefined : mateName}
+      verb={item.kind === "answer" ? "answered" : "asked"}
+      toggle={answered ? { open, onToggle: () => setOpen((shown) => !shown) } : undefined}
     >
-      <div className="flex min-w-0 flex-col gap-2">
-        <header className="flex min-w-0 items-center gap-2 text-line">
-          {notice ? null : <MateFace size={24} state="idle" {...look} />}
-          <span className="min-w-0 truncate font-semibold text-mate-ink">{name}</span>
-          {rest === null ? null : (
-            <span className="min-w-0 truncate text-muted-foreground">
-              {item.kind === "answer" ? rest : `· ${rest}`}
-            </span>
-          )}
-        </header>
-        <div
-          className={folded ? "relative min-w-0 max-h-44 overflow-hidden" : "min-w-0"}
-          data-mate-message-folded={folded ? "true" : "false"}
-          style={
-            folded ? { WebkitMaskImage: FOLD_FADE_MASK, maskImage: FOLD_FADE_MASK } : undefined
-          }
-        >
-          <ChatMarkdown cwd={markdownCwd} skills={skills} text={text} threadRef={threadRef} />
-        </div>
-        {folds ? (
-          // Show more stands 4 px into the bubble's foot: a ghost press carries its own room.
-          <div className="-mb-1 -ml-2 flex">
-            <Button
-              aria-expanded={expanded}
-              onClick={() => setExpanded((open) => !open)}
-              size="sm"
-              type="button"
-              variant="ghost"
-            >
-              {expanded ? "Show less" : "Show more"}
-            </Button>
-          </div>
-        ) : null}
+      <div
+        className={folded ? "relative min-w-0 max-h-44 overflow-hidden" : "min-w-0"}
+        data-mate-message-folded={folded ? "true" : "false"}
+        style={folded ? { WebkitMaskImage: FOLD_FADE_MASK, maskImage: FOLD_FADE_MASK } : undefined}
+      >
+        <ChatMarkdown
+          cwd={markdownCwd}
+          skills={skills}
+          text={text}
+          threadRef={threadRef}
+          variant="answer"
+        />
       </div>
-    </MessageBubble>
+      {folds ? (
+        // A quiet line on the words' edge, as a task's Brief is.
+        <Text className="flex min-w-0 pt-1" render={<div />} variant="remark">
+          <InlineButton
+            aria-expanded={expanded}
+            onClick={() => setExpanded((shown) => !shown)}
+            tone="muted"
+          >
+            {expanded ? "Show less" : "Show more"}
+            <ChevronDownIcon
+              aria-hidden="true"
+              className={expanded ? "ms-0.5 rotate-180" : "ms-0.5"}
+            />
+          </InlineButton>
+        </Text>
+      ) : null}
+    </SpeakerTurn>
+  );
+}
+
+/**
+ * The Mate's words that went back as its answer to another Mate's message, in its work: plain
+ * words under a grey "To" its name, so the person reads them as said to it.
+ */
+export function MateAnswerFrame({
+  to,
+  children,
+}: {
+  readonly to: MateMessageFrom;
+  readonly children: ReactNode;
+}) {
+  return (
+    <article className="grid min-w-0 gap-1" data-zerops-surface="mate-answer">
+      <Text render={<p />} variant="remark">
+        To {mateMessageSenderName(to)}
+      </Text>
+      <div className="min-w-0 text-foreground">{children}</div>
+    </article>
   );
 }
 
@@ -193,14 +320,21 @@ export function MateAnswerWait({
   const look = useMateLook(first.projectId);
   const activity = useAtomValue(mateActivityAtom(first.projectId));
   const several = new Set(awaited.map((entry) => entry.projectId)).size > 1;
+  // Its entrance plays once (`ConversationAfterWork`): the list re-seating its row never fades it
+  // again.
+  const [entered, setEntered] = useState(false);
   return (
     <section
       aria-label={awaitedWords(awaited)}
       className={cn(
         RUN_TRAY_WHOLE,
-        "@container/panel animate-panel-in text-card-foreground motion-reduce:animate-none",
+        "@container/panel text-card-foreground",
+        entered ? null : "animate-panel-in motion-reduce:animate-none",
       )}
       data-zerops-surface="mate-answer-wait"
+      onAnimationEnd={(event) => {
+        if (event.target === event.currentTarget) setEntered(true);
+      }}
     >
       <div className={RUN_NOW_LINE}>
         <MateFace
@@ -219,5 +353,35 @@ export function MateAnswerWait({
         ))}
       </ul>
     </section>
+  );
+}
+
+/**
+ * A request a panel sent into this conversation (`fromPanel`): another Mate's proposal the person
+ * approved, drawn as that request under whom it stands for, never as the person's own words.
+ */
+export function PanelMessageRow({
+  row,
+}: {
+  readonly row: Extract<MessagesTimelineRow, { kind: "panel-message" }>;
+}) {
+  const ctx = use(TimelineRowCtx);
+  return (
+    <SpeakerTurn
+      face={<SendIcon aria-hidden="true" className="size-4 text-muted-foreground" />}
+      meta="approved by you"
+      name={row.name === null ? "A request" : `${row.name}'s request`}
+      surface="panel-message"
+      to={ctx.speaker.name}
+      verb="to"
+    >
+      <ChatMarkdown
+        cwd={ctx.markdownCwd}
+        skills={ctx.skills}
+        text={row.text}
+        threadRef={ctx.threadRef ?? undefined}
+        variant="answer"
+      />
+    </SpeakerTurn>
   );
 }

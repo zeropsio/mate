@@ -11,7 +11,8 @@
  * always within the application HQ holds the Mate in (`mate` or `devstage`):
  *
  * - `POST /api/mate/repos` {@link EnsureRepoRequest} → {@link HqRepo};
- * - `POST /api/mate/changes` {@link OpenChangeRequest} → {@link OpenChangeResponse};
+ * - `POST /api/mate/changes` → `{change, created}`: the change a delivery goes to (`mate-hq
+ *   spec/protocol.md`, Opening);
  * - `PATCH /api/mate/changes/:repo/:n` {@link EditChangeRequest} → {@link HqChange};
  * - `POST /api/mate/changes/:repo/:n/close`, no body → {@link HqChange}: its own open change closed
  *   without merging, its branch kept, said in the change's conversation in the Mate's name; another
@@ -38,13 +39,9 @@
  * - HQ socket `compare` (`appId`, `repo`, {@link CompareQuery}) → {@link CompareResponse}: the
  *   commits between two of a repository's commits, each with the change that landed it;
  * - `GET /api/apps/:appId/changes/:repo/:n/metadata` → {@link ChangeMetadataResponse}; `GET …/commits`
- *   {@link ChangeDetailQuery} → {@link ChangeCommitsResponse}; `GET …/:n` {@link ChangeDetailQuery}
- *   → {@link ChangeDetailResponse};
+ *   {@link ChangeDetailQuery} → {@link ChangeCommitsResponse};
  * - `GET`, `POST /api/apps/:appId/changes/:repo/:n/comments` → {@link CommentListResponse},
  *   {@link HqChangeComment};
- * - `POST /api/apps/:appId/changes/:repo/:n/merge` {@link MergeChangeRequest} and `POST …/close`,
- *   by whoever develops the application → the change, merged or closed; `POST …/hand`
- *   {@link HandChangeRequest}, by whoever may close it → the change, its gone Mate's no longer;
  * - `GET` {@link attachmentPath} → the picture with its detected raster Content-Type;
  * - the structure socket carries changes too: {@link ChangesSnapshot}, {@link ChangesMessage};
  *   and its load data (`hqAppReads.ts`);
@@ -65,6 +62,8 @@
 import { HqProblem, HqRecipeValidation } from "./hqProblems.ts";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
+import * as SchemaTransformation from "effect/SchemaTransformation";
+import { ItemTaskSource } from "@t3tools/contracts";
 import { HqPullRequest } from "./hqGithub.ts";
 import { HqDirectGitTarget, HqGitBranch, HqTargetTimestamp } from "./hqEnvironment.ts";
 
@@ -107,9 +106,13 @@ export const ChangeTitle = upTo(CHANGE_TITLE_MAX).check(
 );
 export const ChangeBody = upTo(CHANGE_BODY_MAX);
 
-/** `open` until it is merged into `main`, or closed without merging. */
 export const ChangeState = Schema.Literals(["open", "merged", "closed"]);
 export type ChangeState = typeof ChangeState.Type;
+
+/** The change has not merged or closed. */
+export function isActiveChange(state: string | undefined): boolean {
+  return state === "open";
+}
 
 /** An instant, ISO 8601. */
 const Instant = Schema.String;
@@ -164,17 +167,6 @@ export const HqDraftReason = Schema.String;
 export type HqDraftReason = typeof HqDraftReason.Type;
 
 /**
- * A person's ask to have an open change merged, where they may not merge it themselves: who asked
- * and when. It stays through later pushes and ends with the change, or when it is taken back.
- */
-export const HqMergeAsk = Schema.Struct({
-  /** The Zerops user id of the person who asked. */
-  by: Schema.String,
-  at: Instant,
-});
-export type HqMergeAsk = typeof HqMergeAsk.Type;
-
-/**
  * The newest comment on an open change that its own Mate did not write: when, and the Zerops user
  * who wrote it in Mate — `by` absent for one that came from GitHub.
  */
@@ -184,11 +176,12 @@ export const HqLastComment = Schema.Struct({
 });
 export type HqLastComment = typeof HqLastComment.Type;
 
-/** One stage-backed setup's result in the Review build. */
-export const HqReviewBuildPart = Schema.Struct({
+/** A part's result in the Preview build. */
+const PreviewBuildPart = Schema.Struct({
+  part: Schema.String,
   setup: Schema.String,
   stage: Schema.String,
-  outcome: Schema.Literals(["ok", "failed", "unavailable"]),
+  outcome: Schema.Literals(["ok", "failed", "unavailable", "not_run"]),
   phase: Schema.optionalKey(Schema.Literals(["build", "deploy", "health"])),
   appVersionId: Schema.optionalKey(Schema.String),
   reason: Schema.optionalKey(Schema.String),
@@ -200,25 +193,310 @@ export const HqReviewBuildPart = Schema.Struct({
     }),
   ),
 });
-export type HqReviewBuildPart = typeof HqReviewBuildPart.Type;
+export const HqAcceptedVersionNumber = Schema.Int.check(Schema.isGreaterThan(0));
 
-/** HQ's current-head reading of the Review build reported by the Mate. */
-export const HqReviewBuild = Schema.Struct({
-  state: Schema.Literals(["awaiting", "passing", "failing", "unavailable"]),
-  head: Sha,
-  at: Instant,
-  until: Schema.optionalKey(Instant),
-  reason: Schema.optionalKey(Schema.String),
-  parts: Schema.optionalKey(Schema.Array(HqReviewBuildPart)),
+const HqRevision = Schema.Struct({
+  head: Schema.NullOr(Sha),
+  text: Schema.String,
+  state: Schema.Literals(["working", "ready"]),
 });
-export type HqReviewBuild = typeof HqReviewBuild.Type;
+
+export const HqVersionSummary = Schema.Struct({
+  number: HqAcceptedVersionNumber,
+  head: Sha,
+  title: ChangeTitle,
+  acceptedAt: Instant,
+});
+
+const HqAcceptedVersion = Schema.Struct({
+  ...HqVersionSummary.fields,
+  text: Schema.String,
+  main: Schema.NullOr(Sha),
+  builtTree: Schema.NullOr(Sha),
+  body: ChangeBody,
+  buildId: Schema.String,
+  latestBuildId: Schema.String,
+  snapshot: Schema.NullOr(
+    Schema.Struct({
+      services: Schema.Array(
+        Schema.Struct({
+          name: Schema.String,
+          type: Schema.String,
+          version: Schema.optionalKey(Schema.String),
+        }),
+      ),
+      vaultDigest: Schema.String,
+      lockfileDigest: Schema.optionalKey(Schema.String),
+    }),
+  ),
+  headRef: Schema.String,
+  builtRef: Schema.String,
+});
+
+const HqPreviewBuildState = Schema.Literals([
+  "queued",
+  "building",
+  "passed",
+  "failed",
+  "stopped",
+  "unavailable",
+  "void",
+]);
+const BuildPhase = Schema.Literals(["build", "deploy", "health"]);
+const BuildWait = Schema.Literals(["offline", "stage"]);
+const HqPreviewBuild = Schema.Struct({
+  id: Schema.String,
+  repo: RepoName,
+  number: ChangeNumber,
+  head: Sha,
+  main: Schema.optionalKey(Sha),
+  origin: Schema.Literals(["accept", "rebuild", "work"]),
+  /**
+   * Why a work build runs: `first_version`, `setup_files`, `parts_changed`, `pair_missing` or
+   * `asked` today. Any string decodes, so a trigger HQ adds later keeps the change readable.
+   */
+  trigger: Schema.optionalKey(Schema.String),
+  alreadyBuilt: Schema.optionalKey(Schema.Literal(true)),
+  version: Schema.optionalKey(HqAcceptedVersionNumber),
+  state: HqPreviewBuildState,
+  wait: Schema.optionalKey(BuildWait),
+  reason: Schema.optionalKey(Schema.String),
+  retryAt: Schema.optionalKey(Instant),
+  steps: Schema.optionalKey(
+    Schema.Array(
+      Schema.Struct({
+        part: Schema.String,
+        phase: BuildPhase,
+        state: Schema.Literals(["started", "passed", "failed"]),
+      }),
+    ),
+  ),
+  parts: Schema.optionalKey(Schema.Array(PreviewBuildPart)),
+  at: Instant,
+});
+
+const HqMergeAttempt = Schema.Struct({
+  id: Schema.String,
+  version: HqAcceptedVersionNumber,
+  by: Schema.String,
+  via: Schema.Literals(["hq", "github"]),
+  state: Schema.Literals(["claimed", "unknown", "merged", "refused"]),
+  reason: Schema.optionalKey(Schema.String),
+  mergedSha: Schema.optionalKey(Sha),
+});
+
+const HqAsked = Schema.Struct({ userId: Schema.String, at: Instant });
+
+const UnknownStanding = Schema.Struct({ kind: Schema.Literal("unknown") });
+// Keep the change readable when HQ introduces a standing this client cannot act on.
+const UnrecognizedStanding = Schema.Struct({ kind: Schema.String }).pipe(
+  Schema.decodeTo(
+    UnknownStanding,
+    SchemaTransformation.transform<typeof UnknownStanding.Type, { readonly kind: string }>({
+      decode: () => ({ kind: "unknown" }),
+      encode: (standing) => standing,
+    }),
+  ),
+);
+
+const AcceptanceNote = Schema.optionalKey(Schema.Literal("then merges"));
+
+export const HqDraftStanding = Schema.Union([
+  Schema.Struct({ kind: Schema.Literals(["working", "failed", "rule-stopped"]) }),
+  Schema.Struct({
+    kind: Schema.Literal("accepting"),
+    reason: Schema.Literal("building"),
+    note: AcceptanceNote,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("accepting"),
+    reason: Schema.Literal("waiting"),
+    wait: BuildWait,
+    note: AcceptanceNote,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("accepting"),
+    reason: Schema.Literal("unavailable"),
+    retryAt: Instant,
+    note: AcceptanceNote,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("blocked"),
+    reason: Schema.Literals([
+      "not your Mate",
+      "base not accepted",
+      "base dropped",
+      "holds other work",
+    ]),
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("ready"),
+    /** One of {@link HqReadyNote} today; a note HQ adds later decodes and reads as a plain ready. */
+    note: Schema.optionalKey(Schema.String),
+  }),
+  UnrecognizedStanding,
+]);
+export type HqDraftStanding = typeof HqDraftStanding.Type;
+
+/** The notes HQ defines for a `ready` Draft, at most one, in HQ's order of precedence. */
+export type HqReadyNote =
+  | "after failure"
+  | "stopped"
+  | "could not build"
+  | "first version"
+  | "built while working";
+
+export const HqNotMergedReason = Schema.Literals([
+  "conflict",
+  "refused",
+  "check failed",
+  "no right",
+  "turned off",
+  "not now",
+]);
+export type HqNotMergedReason = typeof HqNotMergedReason.Type;
+
+export const HqAcceptedChangeStanding = Schema.Union([
+  Schema.Struct({
+    kind: Schema.Literal("merged"),
+    reason: Schema.Literals(["in Mate", "on GitHub", "as part of"]),
+    note: Schema.optionalKey(Schema.Literal("by rule")),
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("dropped"),
+    reason: Schema.Literals(["in Mate", "on GitHub"]),
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("merging"),
+    reason: Schema.Literals(["claimed", "unknown"]),
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("sending"),
+    reason: Schema.Literals(["pending", "behind", "diverged"]),
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("conflict"),
+    mateAsked: Schema.optionalKey(Schema.Literal(true)),
+  }),
+  Schema.Struct({
+    kind: Schema.Literals(["rebuild-failed", "base-dropped", "base-first", "newer-work"]),
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("github-wait"),
+    reason: Schema.Literals(["checks", "review"]),
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("merge-waits"),
+    reason: Schema.Literals(["checks", "review", "base"]),
+  }),
+  Schema.Struct({ kind: Schema.Literal("not-merged"), reason: Schema.String }),
+  Schema.Struct({
+    kind: Schema.Literal("mergeable"),
+    notes: Schema.optionalKey(
+      Schema.Array(Schema.Literals(["main moved", "checks state", "accepted by rule"])),
+    ),
+  }),
+  UnrecognizedStanding,
+]);
+export type HqAcceptedChangeStanding = typeof HqAcceptedChangeStanding.Type;
+
+export const HqChangeStanding = Schema.Struct({
+  draft: Schema.NullOr(HqDraftStanding),
+  change: Schema.NullOr(HqAcceptedChangeStanding),
+});
+export type HqChangeStanding = typeof HqChangeStanding.Type;
+
+const HqChangePress = Schema.Literals([
+  "review",
+  "accept",
+  "accept-merge",
+  "not-now",
+  "try-again",
+  "stop",
+  "rebuild",
+  "merge",
+  "ask",
+  "take-back",
+  "ask-mate",
+  "drop",
+  "hand-author",
+]);
+export type HqChangePress = typeof HqChangePress.Type;
+const isChangePress = Schema.is(HqChangePress);
+const HqChangePresses = Schema.Array(Schema.String).pipe(
+  Schema.decodeTo(
+    Schema.Array(HqChangePress),
+    SchemaTransformation.transform<ReadonlyArray<HqChangePress>, ReadonlyArray<string>>({
+      decode: (presses) => presses.filter(isChangePress),
+      encode: (presses) => presses,
+    }),
+  ),
+);
+
+// Shared with the compact navigation view.
+export const HqChangeLifecycleFields = {
+  base: Schema.optionalKey(
+    Schema.Struct({
+      number: ChangeNumber,
+      version: HqAcceptedVersionNumber,
+      behind: Schema.optionalKey(Schema.Boolean),
+    }),
+  ),
+  holds: Schema.optionalKey(
+    Schema.Array(
+      Schema.Struct({
+        number: ChangeNumber,
+        admitted: Schema.Literals(["base", "combined", "none"]),
+      }),
+    ),
+  ),
+  heldBy: Schema.optionalKey(ChangeNumber),
+  without: Schema.optionalKey(Schema.Array(ChangeNumber)),
+  revision: Schema.optionalKey(HqRevision),
+  ready: Schema.optionalKey(Schema.Boolean),
+  previewBuild: Schema.optionalKey(HqPreviewBuild),
+  merge: Schema.optionalKey(HqMergeAttempt),
+  asked: Schema.optionalKey(HqAsked),
+  mergeCandidates: Schema.optionalKey(Schema.Array(Schema.String)),
+  standing: HqChangeStanding,
+  may: HqChangePresses,
+  asks: Schema.Boolean,
+};
+
+export function withoutUnknownStandingOffers<
+  T extends {
+    readonly standing?: HqChangeStanding;
+    readonly may?: ReadonlyArray<HqChangePress>;
+    readonly asks?: boolean;
+  },
+>(change: T): T {
+  return change.standing?.draft?.kind === "unknown" || change.standing?.change?.kind === "unknown"
+    ? { ...change, may: [], asks: false }
+    : change;
+}
+
+export const HqPreview = Schema.Struct({
+  repo: RepoName,
+  part: Schema.String,
+  kind: Schema.Literals(["birth", "version", "work", "unpassed", "unknown"]),
+  number: Schema.optionalKey(ChangeNumber),
+  version: Schema.optionalKey(HqAcceptedVersionNumber),
+});
+export type HqPreview = typeof HqPreview.Type;
 
 /**
- * A change as HQ records it. `branch` is the branch it is on; `head` is the commit that branch was
- * last pushed to, none until the first push lands. Once merged, `mergedSha` is the
- * squash on `main` and `landedHead` the head it squashed.
+ * HQ's view of a change for this reader. The working branch and revision are present only
+ * when HQ admits the reader to the Draft.
  */
-export const HqChange = Schema.Struct({
+const HqChangeRecord = Schema.Struct({
+  ...HqChangeLifecycleFields,
+  authorUserId: Schema.optionalKey(Schema.NullOr(Schema.String)),
+  task: Schema.optionalKey(
+    Schema.Struct({ id: Schema.String, title: Schema.String, source: ItemTaskSource }),
+  ),
+  acceptedVersion: Schema.optionalKey(HqAcceptedVersion),
+  versions: Schema.optionalKey(Schema.Array(HqVersionSummary)),
+  versionsNext: Schema.optionalKey(Schema.String),
   recipeValidation: Schema.optionalKey(HqRecipeValidation),
   problems: Schema.optionalKey(Schema.Array(HqProblem)),
   appId: Schema.String,
@@ -230,11 +508,11 @@ export const HqChange = Schema.Struct({
   /**
    * On an open change: its Mate is no longer one of the application's — its project deleted, or
    * taken out of it. A person may close it or hand it to another of the application's Mates
-   * ({@link HandChangeRequest}). Absent otherwise.
+   * (`POST …/hand`). Absent otherwise.
    */
   mateGone: Schema.optionalKey(Schema.Literal(true)),
   /** The branch it is on. */
-  branch: ChangeBranchName,
+  branch: Schema.optionalKey(ChangeBranchName),
   title: ChangeTitle,
   /** Markdown; empty until the Mate describes the change. */
   body: ChangeBody,
@@ -277,12 +555,6 @@ export const HqChange = Schema.Struct({
    * Mate. Absent for a change not merged.
    */
   landedOutside: Schema.optionalKey(Schema.Boolean),
-  /**
-   * Whether it asks for review: the Mate described it at its head. A draft — before its first
-   * description, and again after a push the description has not caught up with — stays readable
-   * and never asks.
-   */
-  ready: Schema.Boolean,
   /** HQ's latest own push on its branch ({@link HqCorePush}); absent where HQ never moved it. */
   corePush: Schema.optionalKey(HqCorePush),
   /**
@@ -290,16 +562,6 @@ export const HqChange = Schema.Struct({
    * while it has none, and on a merged or closed change.
    */
   lastComment: Schema.optionalKey(HqLastComment),
-  /**
-   * On an open change: somebody asked for it to be merged ({@link HqMergeAsk}). Absent where
-   * nobody asked, and on a merged or closed change.
-   */
-  mergeAsk: Schema.optionalKey(HqMergeAsk),
-  /**
-   * On an open change: the other open changes of its repository its head holds, nearest first, so
-   * it merges after them. Absent where it builds on none.
-   */
-  buildsOn: Schema.optionalKey(Schema.Array(ChangeNumber)),
   /**
    * On an open change described before a push: why it is a draft again ({@link HqDraftReason}).
    * Absent otherwise, and gone once it is described again.
@@ -327,14 +589,26 @@ export const HqChange = Schema.Struct({
    * GitHub's does not: nothing is pushed there until either side moves. Absent while they follow.
    */
   mirrorDivergedSince: Schema.optionalKey(HqTargetTimestamp),
-  /** Present while HQ holds a Review build for this open code change's current head. */
-  reviewBuild: Schema.optionalKey(HqReviewBuild),
   /** The Mate has given up repairing checks; a person is needed. */
-  checksGivenUp: Schema.optionalKey(Schema.Literal(true)),
+  checksGivenUp: Schema.optionalKey(
+    Schema.NullOr(Schema.Struct({ reason: Schema.Literals(["tries", "no-agent", "usage-limit"]) })),
+  ),
   /** HQ still sends null until the retired receipt key is removed from the wire. */
   receipt: Schema.optionalKey(Schema.Null),
 });
+export const HqChange = HqChangeRecord.pipe(
+  Schema.decodeTo(
+    Schema.toType(HqChangeRecord),
+    SchemaTransformation.transform({
+      decode: withoutUnknownStandingOffers,
+      encode: (change) => change,
+    }),
+  ),
+);
 export type HqChange = typeof HqChange.Type;
+
+/** `GET /api/mate/changes?repo=&branch=` reads the Mate's own open change on that branch. */
+export const MateBranchChange = Schema.Struct({ change: Schema.NullOr(HqChange) });
 
 /** A repository HQ keeps for an application, served at `/git/<orgId>/<appId>/<name>.git`. */
 export const HqRepo = Schema.Struct({ appId: Schema.String, name: RepoName });
@@ -502,6 +776,8 @@ export const AddGitEnvironmentRequest = Schema.Struct({
 );
 export type AddGitEnvironmentRequest = typeof AddGitEnvironmentRequest.Type;
 
+const RepoChangeRef = Schema.Struct({ mateId: Schema.String, number: ChangeNumber });
+
 /**
  * One of an application's repositories as a person reads it: `main`'s head as HQ last recorded it
  * (none before HQ has), and when `main` last moved — the repository's making, before it ever has.
@@ -525,6 +801,8 @@ export const RepoListEntry = Schema.Struct({
   ),
   mainHead: Schema.NullOr(Sha),
   updatedAt: Instant,
+  branchChanges: Schema.optionalKey(Schema.Record(Schema.String, RepoChangeRef)),
+  commitChanges: Schema.optionalKey(Schema.Record(Sha, RepoChangeRef)),
   /** Storage usage in bytes, absent while HQ has no figure for this repository. */
   usedBytes: Schema.optionalKey(Schema.Number),
   /** Where Git clones it, as HQ gives it; used as given (protocol §repos). */
@@ -584,39 +862,6 @@ export const AppReposGovernance = Schema.Struct({
 
 /** `POST /api/mate/repos`: the repository of this name in the Mate's application, made if new. */
 export const EnsureRepoRequest = Schema.Struct({ name: RepoName });
-
-/**
- * `POST /api/mate/changes`: the change a delivery goes to, or the next number opened with `title`.
- * On a task, the task's own open change (an automated Mate holds one per task it delivered, several
- * waiting for review at once). On none, the open change on the `branch` named — this Mate's, or one
- * handed to it — else a new change on it; naming no branch, the Mate's one default change in the
- * repository (released zcp names none), else a new default one. A new change of a Mate already
- * holding {@link MATE_OPEN_CHANGES_MAX} open ones in the repository off any task is refused
- * `too_many_open`; one answered as it is never is. An open change keeps its title: retitling it is
- * zcp's call, by `PATCH`.
- */
-export const OpenChangeRequest = Schema.Struct({
-  repo: RepoName,
-  title: ChangeTitle,
-  /**
-   * The branch the change is on, pushed already or not yet; `mate/<Mate's project id>/<number>`
-   * where none is named. Refused `branch_taken` while another Mate's open change is on it, and
-   * `protected_ref` for `main`, a name under `mate/` (those are HQ's) or under `refs/`. An open
-   * change answered as it is keeps its own.
-   */
-  branch: Schema.optionalKey(ChangeBranchName),
-  /** Git's content hash of the candidate tree, before a change branch exists. */
-  tree: Schema.optionalKey(Sha),
-});
-const OpenChangeResponse = Schema.Union([
-  Schema.Struct({ change: HqChange, created: Schema.Boolean }),
-  Schema.Struct({
-    change: Schema.Null,
-    created: Schema.Literal(false),
-    reason: Schema.Literal("nothing_to_deliver"),
-  }),
-]);
-type OpenChangeResponse = typeof OpenChangeResponse.Type;
 
 /**
  * `PATCH /api/mate/changes/:repo/:n`: the Mate's open change's title or description.
@@ -683,20 +928,15 @@ export const MateChange = Schema.Struct({
   /** Why a described change is a draft again, as {@link HqChange} `draftReason`. */
   draftReason: Schema.optionalKey(HqDraftReason),
   /**
-   * On an open change: whether it asks for review, described at its head ({@link HqChange}
-   * `ready`); a draft otherwise. Absent on a merged or closed one.
-   */
-  ready: Schema.optionalKey(Schema.Boolean),
-  /**
    * On an open change: how it merges into `main` and whether `main` moved past its merge base, as
    * HQ last judged it ({@link HqChange} `mergeability`, `behind`). Absent on a merged or closed one.
    */
   mergeability: Schema.optionalKey(MergeabilityKind),
   behind: Schema.optionalKey(Schema.Boolean),
-  /** On an open change: its last push, edit of its words, or comment. Absent as `ready` is. */
+  /** The last update on an open change, or when a change settled. */
   updatedAt: Schema.optionalKey(Instant),
-  reviewBuild: HqChange.fields.reviewBuild,
-  checksGivenUp: HqChange.fields.checksGivenUp,
+  previewBuild: HqChangeRecord.fields.previewBuild,
+  checksGivenUp: HqChangeRecord.fields.checksGivenUp,
 });
 export type MateChange = typeof MateChange.Type;
 
@@ -715,7 +955,7 @@ export const MateChanges = Schema.Struct({
   changes: Schema.Array(MateChange),
   /**
    * For a Mate in an application: this HQ keeps a Mate's open change per branch it names beside its
-   * default change ({@link OpenChangeRequest}). Absent for a Mate in no application.
+   * default change (`POST /api/mate/changes`). Absent for a Mate in no application.
    */
   openPerBranch: Schema.optionalKey(Schema.Literal(true)),
   /**
@@ -790,10 +1030,25 @@ export type CompareResponse = typeof CompareResponse.Type;
 
 /** The change's head and `main` as the person was shown them: what a read of its commits asks at. */
 export const ChangeDetailQuery = Schema.Struct({
+  version: Schema.optionalKey(HqAcceptedVersionNumber),
   expectedHead: Schema.optionalKey(Sha),
   expectedMain: Schema.optionalKey(Sha),
 });
 export type ChangeDetailQuery = typeof ChangeDetailQuery.Type;
+
+export interface ChangeMetadataQuery {
+  readonly version?: number;
+  readonly versionsAfter?: string;
+}
+
+export const changeQuerySuffix = (query: ChangeDetailQuery | ChangeMetadataQuery): string => {
+  const search = new URLSearchParams();
+  for (const [key, value] of Object.entries(query)) {
+    if (value !== undefined) search.set(key, String(value));
+  }
+  const encoded = search.toString();
+  return encoded === "" ? "" : `?${encoded}`;
+};
 
 /** A file a change delivers as HQ recorded it, with its line counts and no patch. */
 export const RecordedChangeFile = Schema.Struct({
@@ -828,30 +1083,6 @@ export const ChangeMetadataResponse = Schema.Struct({
 });
 export type ChangeMetadataResponse = typeof ChangeMetadataResponse.Type;
 
-/**
- * Whether a change merges into `main` now, as Git judges it on the box: never `unknown`. `no_change`:
- * nothing was pushed to it; a conflict names its files.
- */
-export const Mergeability = Schema.Union([
-  Schema.Struct({
-    kind: Schema.Literals(["clean", "empty", "already_merged", "no_change", "unrelated"]),
-  }),
-  Schema.Struct({ kind: Schema.Literal("conflict"), paths: Schema.Array(Schema.String) }),
-]);
-export type Mergeability = typeof Mergeability.Type;
-
-/**
- * What Git judges of a change now, at the head and `main` asked ({@link ChangeDetailQuery}; `409
- * conflict` `head_moved` / `main_moved` where either moved): no file or commit is read.
- */
-export const ChangeDetailResponse = Schema.Struct({
-  change: HqChange,
-  mainHead: Schema.NullOr(Sha),
-  mergeBase: Schema.NullOr(Sha),
-  mergeability: Mergeability,
-});
-export type ChangeDetailResponse = typeof ChangeDetailResponse.Type;
-
 /** Commit history requested explicitly, without file statistics or patches. */
 export const ChangeCommitsResponse = Schema.Struct({
   change: HqChange,
@@ -865,19 +1096,17 @@ export const CommentBody = upTo(COMMENT_BODY_MAX).check(
   Schema.makeFilter((body: string) => (body.trim() === "" ? "Expected words" : undefined)),
 );
 
-/**
- * A comment on a change, by exactly one author: a person, or a Mate whose words on main's Gitea were
- * brought over by the one-time import (T13). Nothing writes a Mate's any more; a person comments
- * through HQ's API.
- */
+/** A comment on a change, from a person, a Mate or GitHub. */
 export const HqChangeComment = Schema.Struct({
   id: Schema.String,
-  /** The Zerops user who wrote it; none for a Mate's. */
+  /** The Zerops user who wrote it, when HQ names one. */
   authorUserId: Schema.NullOr(Schema.String),
   /** The Mate's project, for a Mate's. */
   authorMateProjectId: Schema.NullOr(Schema.String),
   body: CommentBody,
   createdAt: Instant,
+  /** HQ handed this comment to the named Mate at this time. */
+  told: Schema.optionalKey(Schema.Struct({ mateProjectId: Schema.String, at: Instant })),
 });
 export type HqChangeComment = typeof HqChangeComment.Type;
 
@@ -885,37 +1114,58 @@ export type HqChangeComment = typeof HqChangeComment.Type;
 export const CommentListResponse = Schema.Struct({ comments: Schema.Array(HqChangeComment) });
 export type CommentListResponse = typeof CommentListResponse.Type;
 
-/**
- * `POST /api/apps/:appId/changes/:repo/:n/merge`, by whoever develops the application: the change
- * squashed into `main` as one commit, if its head is still `expectedHead` — the head the person was
- * shown. HQ moves `main` from where it is then; the client never names it. The commit's subject is
- * {@link mergeSubject}, its body the change's description, its trailers the `Crew-Lane` and
- * `Crew-Assignment` of the change's own commits and `Mate-Change`. → the merged change
- * ({@link HqChange}: `mergedSha` the squash, `landedHead` the head it squashed), or `409 conflict`
- * with one of {@link MERGE_REFUSALS}. Its branch stays.
- */
-export const MergeChangeRequest = Schema.Struct({ expectedHead: Sha });
+export interface ChangeRevisionPin {
+  readonly expectedHead: string;
+  readonly expectedText: string;
+}
 
-/**
- * `POST /api/apps/:appId/changes/:repo/:n/hand`, by whoever may close the application's changes: an
- * open change whose Mate is gone ({@link HqChange} `mateGone`) becomes the Mate `mateProjectId`'s,
- * on the same branch — from then on that Mate's pushes to the branch are taken and nobody else's
- * Mate's. → the change, or `409 conflict` with one of {@link HAND_REFUSALS}.
- */
-export const HandChangeRequest = Schema.Struct({ mateProjectId: Schema.String });
+export interface ChangeVersionPin {
+  readonly expectedVersion: number;
+}
 
-/**
- * Why HQ does not hand a change over: it is merged or closed; its Mate is still the application's;
- * the Mate named is not one of the application's; or the change is on that Mate's own default
- * branch (handed away from it once) while it holds its default change again. How many open changes
- * the Mate holds never refuses it.
- */
-export const HAND_REFUSALS = [
-  "change_not_open",
-  "change_has_mate",
-  "not_app_mate",
-  "mate_has_change",
-] as const;
+export type AcceptChangeWish = "change" | "merge";
+export type AcceptChangePin = ChangeRevisionPin & { readonly wish?: AcceptChangeWish };
+export type StopBuildPin = { readonly buildId: string } & (ChangeRevisionPin | ChangeVersionPin);
+export type MergeChangePin = ChangeVersionPin | { readonly expectedHead: string };
+export type MergeRecipientPin = ChangeVersionPin & { readonly userId: string };
+export type CloseChangePin =
+  | ChangeVersionPin
+  | { readonly expectedHead: string | null; readonly expectedText?: string };
+export type HandDraftAuthorPin = ChangeRevisionPin & { readonly userId: string };
+export type ChangePressRequest<Pin = unknown> = Pin & { readonly requestId: string };
+
+export const AcceptChangeReceipt = Schema.Struct({
+  acceptanceId: Schema.String,
+  buildId: Schema.String,
+});
+export type AcceptChangeReceipt = typeof AcceptChangeReceipt.Type;
+
+export const StopBuildReceipt = Schema.Struct({
+  buildId: Schema.String,
+  state: HqPreviewBuildState,
+});
+export type StopBuildReceipt = typeof StopBuildReceipt.Type;
+
+export const RebuildChangeReceipt = Schema.Struct({ buildId: Schema.String });
+export type RebuildChangeReceipt = typeof RebuildChangeReceipt.Type;
+
+export const MergeVersionReceipt = Schema.Struct({ merge: HqMergeAttempt });
+export type MergeVersionReceipt = typeof MergeVersionReceipt.Type;
+
+export const AskMergeReceipt = Schema.Struct({ asked: HqAsked });
+export type AskMergeReceipt = typeof AskMergeReceipt.Type;
+
+export const TakeBackMergeReceipt = Schema.Struct({ asked: Schema.Null });
+export type TakeBackMergeReceipt = typeof TakeBackMergeReceipt.Type;
+
+export const AskMateReceipt = Schema.Struct({});
+export type AskMateReceipt = typeof AskMateReceipt.Type;
+
+export const CloseChangeReceipt = Schema.Struct({ state: Schema.Literal("closed") });
+export type CloseChangeReceipt = typeof CloseChangeReceipt.Type;
+
+export const HandDraftAuthorReceipt = Schema.Struct({ authorUserId: Schema.String });
+export type HandDraftAuthorReceipt = typeof HandDraftAuthorReceipt.Type;
 
 /**
  * Why HQ does not merge: the head moved since it was shown; the change conflicts with `main`, would
@@ -942,11 +1192,6 @@ export const MERGE_REFUSALS = [
   "github_closed",
   "github_landing",
 ] as const;
-
-/** A merge's subject on `main`, as Gitea's squash wrote it: what a release reads as the task. */
-export function mergeSubject(title: string, number: number): string {
-  return `${title} (#${String(number)})`;
-}
 
 /**
  * The structure socket's snapshot (`/api/structure/ws`) carries this beside its applications, under
@@ -1056,6 +1301,8 @@ export interface ChangeLink {
   readonly number: number;
 }
 
+export type ChangeDiscussionLink = ChangeLink & { readonly version?: number };
+
 /** A picture of a change, as HQ keeps it (`POST /api/mate/changes/:repo/:n/attachments`). */
 export interface AttachmentLink extends ChangeLink {
   readonly id: string;
@@ -1112,4 +1359,37 @@ export function parseAttachmentUrl(href: string, officialHqAddress: string): Att
   return appId === undefined || repo === undefined || id === undefined || number === undefined
     ? null
     : { appId, repo, number, id };
+}
+
+/** A change's address as zcp words it: `/changes/<appId>/<repo>/<n>` at HQ's origin. */
+const ZCP_CHANGE_PATH = /^\/changes\/([^/]+)\/([^/]+)\/([1-9]\d{0,8})$/u;
+
+/**
+ * The change a zcp answer about one change names (`zerops_workflow` open-change, describe-change,
+ * close-change): the repository in `pullRequestUrl` and the number in `pullRequest` when they agree.
+ */
+export function changeOfZcpAnswer(answer: Readonly<Record<string, unknown>>): {
+  readonly repo: string;
+  readonly number: number;
+} | null {
+  const number = answer.pullRequest;
+  const url = answer.pullRequestUrl;
+  if (typeof number !== "number" || typeof url !== "string") return null;
+  let address: URL;
+  try {
+    address = new URL(url);
+  } catch {
+    return null;
+  }
+  const matched = ZCP_CHANGE_PATH.exec(address.pathname);
+  if (matched === null || Number(matched[3]) !== number) return null;
+  let appId: string;
+  let repo: string;
+  try {
+    appId = decodeURIComponent(matched[1]!);
+    repo = decodeURIComponent(matched[2]!);
+  } catch {
+    return null;
+  }
+  return appId.trim() === "" || repo.trim() === "" ? null : { repo, number };
 }

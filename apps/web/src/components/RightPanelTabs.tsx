@@ -1,4 +1,7 @@
+import { useDraftChange } from "./zerops/review/reviewReads";
 import type { ContextMenuItem, ResolvedKeybindingsConfig } from "@t3tools/contracts";
+import { displayChangeTitle } from "@t3tools/client-runtime/zerops";
+import { isStageHostname } from "@t3tools/client-runtime/zerops/servicePairs";
 import { getTerminalLabel } from "@t3tools/shared/terminalLabels";
 import {
   Bot,
@@ -102,20 +105,20 @@ interface RightPanelTabsProps {
 }
 
 const SURFACE_DISABLED_REASONS = {
-  terminal: "The terminal is available from a project's chat.",
-  files: "Files are only available when a project is open.",
-  agents: "Agents are only available from a thread.",
-  zerops: "The Zerops project map is only available from a thread.",
-  browser: "The Browser view is only available from a Zerops project thread.",
-  mac: "The Mac view is only available from a Zerops project thread.",
-  data: "Data is only available from a Zerops project thread.",
-  git: "Code is only available for Git repositories.",
-  crew: "The crew is only available from a Zerops project thread with crew mode on.",
-  mcp: "Tools are only available from a conversation.",
-  persona: "Update this Mate to give it a persona.",
-  express: "Adobe Express is not set up in this build.",
-  vault: "The vault is only available from a Zerops project thread.",
-  overview: "The overview opens from a Chief's conversation.",
+  terminal: "Opens from a project's chat",
+  files: "Opens while a project is open",
+  agents: "Opens from a chat",
+  zerops: "Opens from a chat",
+  browser: "Opens from a Mate's chat",
+  mac: "Opens from a Mate's chat",
+  data: "Opens from a Mate's chat",
+  git: "Only for Git repositories",
+  crew: "Opens from a Mate's chat in crew mode",
+  mcp: "Opens from a chat",
+  persona: "Update this Mate to give it a persona",
+  express: "Adobe Express isn't set up in this build",
+  vault: "Opens from a Mate's chat",
+  overview: "Opens from the Chief's chat",
 } as const satisfies Record<Exclude<RightPanelKind, "file">, string>;
 
 /**
@@ -509,7 +512,12 @@ function surfaceTitle(
     case "zerops":
       return "Zerops";
     case "browser":
-      return "service" in surface ? surface.service : "Browser";
+      // A stage half is Your app, as Try it opens it; a tab never goes by a container's name there.
+      return "service" in surface
+        ? isStageHostname(surface.service)
+          ? "Your app"
+          : surface.service
+        : "Browser";
     case "mac":
       return "Mac";
     case "data":
@@ -530,6 +538,8 @@ function surfaceTitle(
       return "Overview";
     case "change":
       return `${surface.repository} #${String(surface.number)}`;
+    case "draft":
+      return "Draft";
   }
 }
 
@@ -574,7 +584,23 @@ function SurfaceIcon({ surface, theme }: { surface: RightPanelSurface; theme: "l
       return <LayersIcon className="size-3 shrink-0" />;
     case "change":
       return <GitPullRequestArrow className="size-3 shrink-0" />;
+    case "draft":
+      return <Globe className="size-3 shrink-0" />;
   }
+}
+
+function DraftTabFace(props: {
+  readonly surface: Extract<RightPanelSurface, { kind: "draft" }>;
+  readonly active: boolean;
+  readonly icon: ReactNode;
+  readonly pending: boolean;
+  readonly onActivate: () => void;
+  readonly onClose: () => void;
+}) {
+  const { pull } = useDraftChange(props.surface);
+  return (
+    <SurfaceTabFace {...props} title={pull === undefined ? "Draft" : displayChangeTitle(pull)} />
+  );
 }
 
 /**
@@ -866,14 +892,25 @@ export function RightPanelTabs(props: RightPanelTabsProps) {
                 onMouseDown={handleTabMouseDown}
                 tabId={surface.id}
               >
-                <SurfaceTabFace
-                  active={active}
-                  icon={<SurfaceIcon surface={surface} theme={resolvedTheme} />}
-                  onActivate={() => props.onActivate(surface)}
-                  onClose={() => props.onCloseSurface(surface)}
-                  pending={pending}
-                  title={title}
-                />
+                {surface.kind === "draft" ? (
+                  <DraftTabFace
+                    surface={surface}
+                    active={active}
+                    icon={<SurfaceIcon surface={surface} theme={resolvedTheme} />}
+                    onActivate={() => props.onActivate(surface)}
+                    onClose={() => props.onCloseSurface(surface)}
+                    pending={pending}
+                  />
+                ) : (
+                  <SurfaceTabFace
+                    active={active}
+                    icon={<SurfaceIcon surface={surface} theme={resolvedTheme} />}
+                    onActivate={() => props.onActivate(surface)}
+                    onClose={() => props.onCloseSurface(surface)}
+                    pending={pending}
+                    title={title}
+                  />
+                )}
               </Tab>
             );
           })}

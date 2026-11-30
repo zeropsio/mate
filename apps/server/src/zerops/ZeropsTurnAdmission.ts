@@ -58,6 +58,7 @@ import { ZeropsAgentLogin } from "./ZeropsAgentLogin.ts";
 import { ZeropsAutomation } from "./ZeropsAutomation.ts";
 import { isZeropsEnvironment } from "./ZeropsEnvironment.ts";
 import { ZeropsLogins } from "./ZeropsLogins.ts";
+import { ZeropsMateMessageLedger } from "./ZeropsMateMessageLedger.ts";
 import { ZeropsProjectSigners } from "./ZeropsProjectSigners.ts";
 import { ZeropsSignerStanding } from "./ZeropsSignerStanding.ts";
 
@@ -73,11 +74,11 @@ import { ZeropsSignerStanding } from "./ZeropsSignerStanding.ts";
  *
  * - `task`: a task from outside an automated Mate took (`ZeropsTasks`), by
  *   HQ's id: it runs for nobody, on the organization's key only.
- * - `mate`: a message another Mate of the same person sent
- *   (`ZeropsMateMessages`), by HQ's id: it runs only on a login whose recorded
- *   signer is `ownerUserId`, the owner HQ named when the Mate took it. HQ checks
- *   both Mates are that person's as it delivers the message, so nothing more is
- *   asked of it here.
+ * - `mate`: a message another Mate sent or a notice from HQ
+ *   (`ZeropsMateMessages`), by HQ's id. `ownerUserId` is the owner HQ named
+ *   when the Mate took it. A personal sign-in must belong to that owner.
+ *   A conflict notice kept on the author's press can also use the conversation's
+ *   configured OpenCode instance.
  *
  * `crew` has no session HQ would end: on a login its person signed, it is
  * admitted only while HQ says that person may still run turns here (X3); on a
@@ -173,6 +174,7 @@ export const make = Effect.gen(function* () {
   const agentLogins = yield* ZeropsAgentLogin;
   const providerInstances = yield* ProviderInstances;
   const zeropsLogins = yield* ZeropsLogins;
+  const messages = yield* ZeropsMateMessageLedger;
   const automation = yield* ZeropsAutomation;
 
   /**
@@ -215,7 +217,15 @@ export const make = Effect.gen(function* () {
     }
 
     const agentId = yield* agentIdOf(instanceId);
-    if (agentId === undefined) return { kind: "none" };
+    if (agentId === undefined) {
+      if (
+        principal.kind === "mate" &&
+        instanceId !== undefined &&
+        (yield* providerInstances.agentOf(instanceId))?.driver === "opencode"
+      )
+        return { kind: "opencode" };
+      return { kind: "none" };
+    }
     const snapshot = yield* agentAuth.latest;
     const agent = snapshot.agents.find((entry) => entry.agentId === agentId);
     if (agent === undefined) return { kind: "unlisted-agent" };
@@ -255,7 +265,15 @@ export const make = Effect.gen(function* () {
       ? yield* signerStanding.standing(principal.startedBy)
       : undefined;
     const organizationKeyOnly = principal.kind === "task" || (yield* automation.automated);
-    const verdict = admissionVerdict({ principal, target, standing, organizationKeyOnly });
+    const mateMessage =
+      principal.kind === "mate" ? (yield* messages.entry(principal.messageId))?.message : undefined;
+    const verdict = admissionVerdict({
+      principal,
+      target,
+      standing,
+      organizationKeyOnly,
+      mateMessage,
+    });
     if (verdict._tag !== "Admit") return yield* refusedOf(verdict);
   });
 

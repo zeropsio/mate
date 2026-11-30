@@ -1,5 +1,5 @@
 /** The source's state in the account foot line; no grant, interest latch or expiry clock. */
-import type { PlatformInventory } from "@t3tools/client-runtime/data";
+import type { InventoryStatus } from "@t3tools/client-runtime/data";
 export interface InventoryTroubleVoice {
   readonly sentence: string;
   readonly tryNow: true;
@@ -15,10 +15,27 @@ const REFUSED: InventoryTroubleVoice = {
   tryNow: true,
   retrying: false,
 };
-export function inventoryTroubleVoice(
-  trouble: PlatformInventory["trouble"],
-): InventoryTroubleVoice | null {
-  return trouble === null ? null : trouble === "retrying" ? UNANSWERED : REFUSED;
+export interface AccountTrouble {
+  readonly trouble: InventoryTroubleVoice | null;
+  readonly unanswered: boolean;
+  readonly subject: string | null;
+  readonly retry: () => void;
+}
+
+/** What the account line says about the inventory and what it can try again. */
+export function accountTroubleOf(
+  read: InventoryStatus,
+  organizationName: string | undefined,
+  retry: () => void,
+): AccountTrouble {
+  const trouble = read.trouble === null ? null : read.trouble === "retrying" ? UNANSWERED : REFUSED;
+  return {
+    trouble,
+    unanswered: !read.live,
+    subject:
+      read.trouble === null ? null : `${organizationName ?? "Zerops"}'s projects and services`,
+    retry,
+  };
 }
 type AccountFootAction = "try-now" | "trying";
 interface AccountFootLine {

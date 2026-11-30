@@ -266,6 +266,7 @@ export function ConversationOpeningWaits({
   as = "span",
   whole = false,
   foot = false,
+  shown = true,
   ...props
 }: (
   | ({ readonly as: "div" } & ComponentProps<"div">)
@@ -277,8 +278,10 @@ export function ConversationOpeningWaits({
    * conversation.
    */
   readonly foot?: boolean;
+  readonly shown?: boolean;
 }) {
   const wait = use(OpeningWaitContext);
+  if (!shown) return null;
   return createElement(
     as,
     foot

@@ -31,11 +31,10 @@ import { useProjectFlows } from "../../zerops/projectFlows";
 import { useOpenReview } from "../../zerops/review";
 import { useViewerWaits } from "./useSidebarWaiting";
 import { useZeropsEnvironmentProject } from "../../zerops/useZeropsEnvironmentProject";
-import { useZeropsInventory } from "../../zerops/ZeropsInventoryProvider";
+import { useInventoryRead } from "../../zerops/inventoryContext";
 import { useZeropsSessionOptional } from "../../zerops/ZeropsSessionProvider";
 import { useGitMirrorApps } from "../../zerops/useGitMirrorApps";
 import { useGitTargetOperations } from "../../zerops/useGitTargetOperations";
-import { useChangeStandingOf } from "../../zerops/useChangeStandingOf";
 import { useNowMs } from "../../zerops/useNowMs";
 import { GitMirrorDialog } from "./GitMirrorDialog";
 import { mirrorAuthorityLine, repoState } from "./gitMirror.logic";
@@ -56,12 +55,12 @@ export function ZeropsGitSurface({
 }) {
   const now = useNowMs();
   const session = useZeropsSessionOptional();
-  const inventory = useZeropsInventory();
+  const inventory = useInventoryRead();
   const { trouble } = useFlowVerbs();
   const environmentId = threadRef?.environmentId;
   const projectRef = useZeropsEnvironmentProject(environmentId ?? null);
 
-  const mateProject = inventory.projects.find((entry) => entry.id === projectRef?.projectId);
+  const mateProject = inventory?.projects.find((entry) => entry.id === projectRef?.projectId);
   const tags = readZeropsMembership(mateProject);
   const groupId = tags.groupId;
   /**
@@ -132,12 +131,6 @@ export function ZeropsGitSurface({
   );
   const groupFlow = project?.groupFlow;
   const tint = mate?.tint;
-  // Whose press each open change waits for where the application limits who merges.
-  const standingOf = useChangeStandingOf();
-  const standingHere = useCallback(
-    (pull: FlowPullRequest) => standingOf(groupId, pull),
-    [groupId, standingOf],
-  );
   const line = useMemo(
     () =>
       groupFlow === undefined || project === undefined || mateProjectId === undefined
@@ -147,18 +140,13 @@ export function ZeropsGitSurface({
             places: project.places,
             changes:
               projectFlow?.changesKnown === true
-                ? pageChanges({
-                    now,
-                    flow: groupFlow,
-                    read: projectFlow,
-                    standingOf: standingHere,
-                  })
+                ? pageChanges({ flow: groupFlow, read: projectFlow })
                 : undefined,
             next: project.next,
             mate: { projectId: mateProjectId, tint },
             waits,
           }),
-    [groupFlow, mateProjectId, now, project, projectFlow, standingHere, tint, waits],
+    [groupFlow, mateProjectId, project, projectFlow, tint, waits],
   );
   const landedWords = useCallback(
     (change: FlowPullRequest) =>
@@ -209,7 +197,6 @@ export function ZeropsGitSurface({
         github={github}
         isOwner={isOwner}
         landedWords={landedWords}
-        standingOf={standingHere}
         line={line}
         mateFace={mateFace}
         mateName={mateName}

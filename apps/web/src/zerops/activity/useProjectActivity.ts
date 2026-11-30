@@ -11,9 +11,9 @@ import {
   projectsProcesses,
 } from "@t3tools/client-runtime/data";
 import { Atom } from "effect/reactivity";
-import { useContext, useMemo } from "react";
+import { useMemo } from "react";
 
-import { InventoryContext, projectAuthority, useZeropsInventory } from "../inventoryContext";
+import { useInventoryRead, projectAuthority } from "../inventoryContext";
 import { useAccountOrgId, useDetailDemand, useProjection } from "../ZeropsAccountData";
 
 export interface ProjectActivitySnapshot {
@@ -60,7 +60,7 @@ export function useProjectActivityDemand(projectId: string | null): void {
 
 /** What the store holds of a project's processes, whoever holds its history: it holds nothing. */
 export function useProjectActivityRead(projectId: string | null): ProjectActivitySnapshot {
-  const inventory = useZeropsInventory();
+  const inventory = useInventoryRead();
   const orgId = useAccountOrgId();
   const read = useProjection(
     projectProcesses,
@@ -68,7 +68,9 @@ export function useProjectActivityRead(projectId: string | null): ProjectActivit
     NOT_READ_ATOM,
   );
   // Withheld at the read while the grant withholds the project; its demand stays.
-  const withheld = projectId !== null && projectAuthority(inventory, projectId).kind === "withheld";
+  const withheld =
+    inventory === null ||
+    (projectId !== null && projectAuthority(inventory, projectId).kind === "withheld");
   return useMemo(
     () => (withheld ? EMPTY_PROJECT_ACTIVITY_SNAPSHOT : projectActivitySnapshotOf(read)),
     [read, withheld],
@@ -83,7 +85,7 @@ const NOTHING_RUNNING: ReadonlyArray<ActivityProcess> = [];
  */
 export function useProjectRunning(projectId: string | null): ReadonlyArray<ActivityProcess> {
   // Read where a surface may stand outside an account (the menu's popover): nothing runs there.
-  const inventory = useContext(InventoryContext);
+  const inventory = useInventoryRead();
   const orgId = useAccountOrgId();
   const read = useProjection(
     projectProcesses,

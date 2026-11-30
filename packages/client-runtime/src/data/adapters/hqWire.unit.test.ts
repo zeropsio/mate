@@ -2,7 +2,14 @@ import { expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import { HqError, makeHqApi } from "../../zerops/hq/client.ts";
 import { hqRefusalWords } from "../../zerops/hq/refusals.ts";
-import { recorded } from "../__fixtures__/recorded.ts";
+import {
+  CHANGE_LINK,
+  CHANGE_PRESSES,
+  DRAFT_PIN,
+  MERGE_RECIPIENT,
+  VERSION_PIN,
+} from "../__fixtures__/hqProtocol2.ts";
+import { recorded, recordedValue } from "../__fixtures__/recorded.ts";
 import { makeHqWire } from "./hqWire.ts";
 
 const hqAnswering = (
@@ -17,7 +24,7 @@ const hqAnswering = (
       observe(url, init);
       return Promise.resolve(Response.json(body, { status }));
     },
-    accessToken: () => Promise.reject(new Error("no door")),
+    accessToken: () => Promise.resolve({ token: "person", expiresAt: "2099-01-01T00:00:00Z" }),
     openSocket: () => {
       throw new Error("no socket");
     },
@@ -28,6 +35,155 @@ const hqAnswering = (
       forget: () => {},
     },
   });
+
+const changeAnswer =
+  (
+    route: string,
+    status: number,
+    name: `change.${string}`,
+    read: (api: ReturnType<typeof hqAnswering>) => Promise<unknown>,
+  ) =>
+  async () => {
+    const answer = recordedValue(`${route} ${status}`, `mate-hq/${name}`);
+    const decoded = await read(hqAnswering(status, answer)).catch((error: unknown) => error);
+    expect(decoded, name).toStrictEqual(answer);
+  };
+
+const changeMetadata = (name: `change.${string}`) =>
+  changeAnswer("GET /api/apps/:appId/changes/:repo/:n/metadata", 200, name, (api) =>
+    api.changeMetadata(CHANGE_LINK),
+  );
+
+const acceptRoute = "POST /api/apps/:appId/changes/:repo/:n/accept";
+const press = { requestId: "change-press" };
+const versionPress = { ...press, ...VERSION_PIN };
+const accept = (api: ReturnType<typeof hqAnswering>) =>
+  api.acceptRevision(CHANGE_LINK, { ...press, ...DRAFT_PIN });
+
+const acceptRefusal =
+  (status: 403 | 409, name: `change.accept.${string}`, refusal: { code: string; reason: string }) =>
+  async () => {
+    const answer = recordedValue(`${acceptRoute} ${status}`, `mate-hq/${name}`);
+    expect(answer, name).toStrictEqual(refusal);
+    const rejected = await accept(hqAnswering(status, answer)).then(
+      () => undefined,
+      (error: unknown) => error,
+    );
+    expect(rejected, name).toBeInstanceOf(HqError);
+    expect(rejected, name).toMatchObject({ kind: "refused", status, ...refusal });
+  };
+
+// witness: packages/shared/src/hqChanges.ts | ready: Schema.optionalKey(Schema.Boolean), →
+it(
+  "AD102: The author's recorded ready Draft decodes in full, including its readiness and reviewed revision",
+  changeMetadata("change.ready"),
+);
+
+// witness: packages/shared/src/hqChanges.ts | decode: withoutUnknownStandingOffers, → decode: (change) => withoutUnknownStandingOffers(change.standing?.draft?.kind === "ready" && change.may?.length === 0 ? { ...change, may: ["review"] } : change),
+it(
+  "AD103: A colleague's recorded ready Draft decodes in full and gains no presses",
+  changeMetadata("change.colleague.draft"),
+);
+
+// witness: packages/shared/src/hqChanges.ts | reason: Schema.Literal("building"), →
+it(
+  "AD104: The recorded accepting Draft decodes in full, including why it is still accepting",
+  changeMetadata("change.accepting"),
+);
+
+// witness: packages/shared/src/hqChanges.ts | Schema.Literals(["working", "failed", "rule-stopped"]) → Schema.Literals(["working", "rule-stopped"])
+it(
+  "AD105: The recorded failed Draft decodes in full, including its failed standing and build",
+  changeMetadata("change.failed"),
+);
+
+// witness: packages/shared/src/hqChanges.ts | note: Schema.optionalKey(Schema.String), →
+it(
+  "AD106: The recorded stopped Draft decodes in full and keeps the note that its build stopped",
+  changeMetadata("change.stopped"),
+);
+
+// witness: packages/shared/src/hqChanges.ts | mergeCandidates: Schema.optionalKey(Schema.Array(Schema.String)), →
+it(
+  "AD107: The author's recorded Accepted version decodes in full and keeps the people they can ask to merge",
+  changeMetadata("change.accepted"),
+);
+
+// witness: packages/shared/src/hqChanges.ts | decode: withoutUnknownStandingOffers, → decode: (change) => withoutUnknownStandingOffers(change.asks === false && change.may !== undefined ? { ...change, may: change.may.filter((press) => press !== "merge") } : change),
+it(
+  "AD108: A colleague's recorded Accepted version decodes in full and offers Merge even when it does not wait on them",
+  changeMetadata("change.colleague.accepted"),
+);
+
+// witness: packages/shared/src/hqChanges.ts | landedOutside: Schema.optionalKey(Schema.Boolean), → landedOutside: Schema.optionalKey(Schema.Literal(true)),
+it(
+  "AD109: The recorded merged change decodes in full and retains how it landed",
+  changeMetadata("change.merged"),
+);
+
+// witness: packages/shared/src/hqChanges.ts | acceptanceId: Schema.String, → acceptanceId: Schema.String.check(Schema.isPattern(/^acceptance-/u)),
+it(
+  "AD110: The recorded Accept receipt decodes in full with the Acceptance and build identities HQ issued",
+  changeAnswer(acceptRoute, 202, "change.accept", accept),
+);
+
+// witness: packages/client-runtime/src/zerops/hq/client.ts | decoded(StopBuildReceipt, "a Stop receipt") → decoded(StopBuildReceipt.check(Schema.makeFilter(({ buildId }) => /^build-/u.test(buildId))), "a Stop receipt")
+it(
+  "AD111: The recorded Stop receipt decodes in full with the identity and outcome of the stopped build",
+  changeAnswer("POST /api/apps/:appId/changes/:repo/:n/stop", 200, "change.stop", (api) =>
+    api.stopPreviewBuild(CHANGE_LINK, { ...press, ...CHANGE_PRESSES.stop.pin }),
+  ),
+);
+
+// witness: packages/shared/src/hqChanges.ts | Schema.Struct({ buildId: Schema.String }) → Schema.Struct({ buildId: Schema.String.check(Schema.isPattern(/^build-/u)) })
+it(
+  "AD112: The recorded Rebuild receipt decodes in full with the new build identity HQ issued",
+  changeAnswer("POST /api/apps/:appId/changes/:repo/:n/rebuild", 202, "change.rebuild", (api) =>
+    api.rebuildVersion(CHANGE_LINK, versionPress),
+  ),
+);
+
+// witness: packages/shared/src/hqChanges.ts | mergedSha: Schema.optionalKey(Sha), →
+it(
+  "AD113: The recorded Merge receipt decodes in full and keeps the commit the Merge landed",
+  changeAnswer("POST /api/apps/:appId/changes/:repo/:n/merge", 202, "change.merge", (api) =>
+    api.mergeReviewedChange(CHANGE_LINK, versionPress),
+  ),
+);
+
+// witness: packages/shared/src/hqChanges.ts | const HqAsked = Schema.Struct({ userId: Schema.String, at: Instant }); → const HqAsked = Schema.Struct({ userId: Schema.String });
+it(
+  "AD114: The recorded merge ask receipt decodes in full and keeps whom the author asked and when",
+  changeAnswer("POST /api/apps/:appId/changes/:repo/:n/merge-ask", 200, "change.merge-ask", (api) =>
+    api.askVersionMerge(CHANGE_LINK, { ...press, ...MERGE_RECIPIENT }),
+  ),
+);
+
+// witness: packages/shared/src/hqChanges.ts | Schema.Struct({ asked: Schema.Null }) → Schema.Struct({ asked: HqAsked })
+it(
+  "AD115: The recorded Take back receipt decodes in full and explicitly clears the merge ask",
+  changeAnswer(
+    "DELETE /api/apps/:appId/changes/:repo/:n/merge-ask",
+    200,
+    "change.take-back",
+    (api) => api.takeBackVersionMergeAsk(CHANGE_LINK, versionPress),
+  ),
+);
+
+// witness: packages/client-runtime/src/zerops/hq/client.ts | const code = refusal?.code ?? `http_${response.status}`; → const code = refusal?.code === "revision_moved" ? "conflict" : refusal?.code ?? `http_${response.status}`;
+it(
+  "AD116: The recorded moved revision refusal keeps revision_moved as both code and reason",
+  acceptRefusal(409, "change.accept.revision-moved", {
+    code: "revision_moved",
+    reason: "revision_moved",
+  }),
+);
+
+// witness: packages/client-runtime/src/zerops/hq/client.ts | const code = refusal?.code ?? `http_${response.status}`; → const code = refusal?.code === "forbidden" ? refusal.reason ?? "forbidden" : refusal?.code ?? `http_${response.status}`;
+it(
+  "AD117: The recorded forbidden Accept keeps its forbidden code and the reason not_your_change",
+  acceptRefusal(403, "change.accept.forbidden", { code: "forbidden", reason: "not_your_change" }),
+);
 
 // witness: packages/client-runtime/src/zerops/hq/client.ts | decoded(HqSupportExchange, "a support exchange") → json<{ readonly exchange: string }>
 it("AD88: The exchange is asked for with the session's bearer and no body, and its answer's code is taken as it is; breaks: the request carries something HQ does not read, or a malformed answer is posted to HQ", async () => {
@@ -138,32 +294,6 @@ it.effect(
     }),
 );
 
-// witness: packages/client-runtime/src/data/adapters/hqWire.ts | code: "box_unavailable" → code: cause.code
-it.effect(
-  "AD14: HQ's answer that a change's repository is withheld by its box reaches the review as the box being unavailable, never as a repository too large for HQ",
-  () =>
-    Effect.gen(function* () {
-      const wire = makeHqWire({
-        openScopeSocket: async () => {
-          throw new Error("Unexpected socket");
-        },
-        changeVerdict: async () => {
-          throw new HqError({
-            kind: "unavailable",
-            status: 503,
-            code: "repo_unavailable",
-            box: "unanswered",
-            message: "Repository withheld",
-          });
-        },
-      });
-      const fault = yield* Effect.flip(
-        wire.verdict!({ link: { appId: "app", repo: "web", number: 1 } }),
-      );
-      expect(fault).toMatchObject({ outcome: "transient", code: "box_unavailable" });
-    }),
-);
-
 // witness: packages/client-runtime/src/zerops/hq/client.ts | { zerops: refusal.zerops } : {} → {} : {}
 it.effect(
   "AD85: A call Zerops refused, as HQ answers it, reaches the person as Zerops' own sentence, as the refusal's kind where Zerops sent no sentence, and as HQ's own words where HQ carried no answer of Zerops'; breaks: a person whose organization lacks credit reads that HQ refused or is not answering, and never what Zerops said",
@@ -181,7 +311,7 @@ it.effect(
       const refusedWith = (body: unknown) =>
         Effect.promise(() =>
           hqAnswering(403, body)
-            .deleteBirth("app")
+            .deleteBirth("app", { id: "deletion" })
             .then(
               () => null,
               (cause: unknown) => cause,

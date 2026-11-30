@@ -6,9 +6,14 @@
  * @module data
  */
 export { observeAccount, startMateAttention, type AccountObservation } from "./account.ts";
+export {
+  birthDeletionAcknowledgementId,
+  birthDeletionOutcomes,
+} from "./projections/birthDeletion.ts";
 export { makeMateAttentionWire } from "./adapters/mateAttention.ts";
 export { makeHqWire } from "./adapters/hqWire.ts";
 export {
+  hqAppMateWork,
   hqEnvironmentOffers,
   hqNavigation,
   hqNavigationAnswered,
@@ -35,16 +40,17 @@ export {
 export { HQ_AWAY_BUDGET_MS, hqAwaySaidAt } from "./projections/hqLink.ts";
 export { hqMateOverview, hqIndexWord, type HqIndexWord } from "./projections/hqMates.ts";
 export {
+  boardWaits,
+  NO_BOARD_WAITS,
+  type BoardWait,
+  type BoardWaitsRead,
+} from "./projections/boardWaits.ts";
+export {
   mateAttention,
   matesAttention,
   type MateAttentionRead,
 } from "./projections/mateAttention.ts";
-export {
-  changeDiscussion,
-  discussionGate,
-  type ChangeDiscussionRead,
-  type DiscussionGate,
-} from "./projections/changeDiscussion.ts";
+export { changeDiscussion, type ChangeDiscussionRead } from "./projections/changeDiscussion.ts";
 export { discussionDemand } from "./families/hqDiscussion.ts";
 export {
   appEnvironments,
@@ -112,7 +118,6 @@ export {
   organizationComputeSpend,
   type ComputeSpendRead,
 } from "./projections/projectSpend.ts";
-export type { Invitee, InviteeCheck } from "./operations/appAccess.ts";
 export type { ProjectServices } from "../zerops/projectServices.ts";
 export type {
   VaultChange,
@@ -157,6 +162,7 @@ export { projectCreations } from "./projections/creation.ts";
 export { creationImports } from "./projections/creationImports.ts";
 export {
   birthStopped,
+  birthPresentation,
   sharedBirths,
   type SharedBirth,
   type SharedBirthState,
@@ -180,6 +186,8 @@ export {
 } from "./projections/mateDeletion.ts";
 export { projectMoveOf, type ProjectMove } from "./projections/projectMove.ts";
 export { mateRestartOf } from "./projections/mateRestart.ts";
+export { mateProjectChangeOf, type MateProjectChange } from "./projections/mateProjectChange.ts";
+export { mateHandOverOf, type MateHandOver } from "./projections/mateHandOver.ts";
 export {
   PROPOSAL_EFFECT,
   proposalEffectMoved,
@@ -204,7 +212,12 @@ export {
   type SampledRead,
 } from "./projections/sampled.ts";
 export { projectsGrants, type ProjectGrantsRead } from "./projections/projectGrants.ts";
-export { makeOperations, type Operations } from "./operations/coordinator.ts";
+export {
+  makeOperations,
+  type OperationExecutor,
+  type Operations,
+} from "./operations/coordinator.ts";
+export type { OperationInput } from "./operations/receipts.ts";
 export { makeHqExecutor, type HqWrites } from "./operations/executors/hq.ts";
 export { makeZeropsExecutor } from "./operations/executors/zerops.ts";
 export { releaseRequestOf, type FlowWriteIntent } from "./operations/flowWrites.ts";
@@ -217,7 +230,6 @@ export { recordedEnvironment } from "./projections/recordedEnvironment.ts";
 export { operationProgress } from "./projections/operation.ts";
 export type { OperationProgress } from "../zerops/operationProgress.ts";
 export { operationResult } from "./model.ts";
-export { serviceCreation, type ServiceCreation } from "./projections/serviceCreation.ts";
 export { operationEnd, type OperationEnd } from "./projections/operationEnd.ts";
 export { operationWait, type OperationWait } from "./projections/operationWait.ts";
 export {
@@ -283,7 +295,7 @@ export {
   type HqPictureKey,
 } from "./families/hqPicture.ts";
 
-export { type PlatformInventory } from "./projections/platformInventory.ts";
+export { inventoryStatus, type InventoryStatus } from "./projections/platformInventory.ts";
 
 export { changeReadOwner, changeReadId, changeReadRequest } from "./families/hqChangeRead.ts";
 
@@ -309,9 +321,7 @@ export {
   type AccessOperationRow,
 } from "./projections/accessOperations.ts";
 export {
-  inventory,
   inventoryContents,
-  inventoryCandidates,
   NOT_READ_INVENTORY,
   inventoryPlacements,
   inventoryPlacementStatus,
@@ -410,6 +420,7 @@ export { activityPage, type ActivityPageRead } from "./projections/hqActivity.ts
 export { makeTakeOver } from "./adapters/hqTakeOver.ts";
 export { memberTakeOver, type MemberTakeOverRead } from "./projections/hqTakeOver.ts";
 export { sameMergers, shownMergers, type MergersPeople } from "./operations/hqMergers.ts";
+export { draftModeHintWrite, draftModeWrite } from "./operations/hqModes.ts";
 export {
   appOutsideProduction,
   sameOutsideProduction,
@@ -426,9 +437,10 @@ export { makeTaskSourceSettings } from "./adapters/hqTaskSources.ts";
 export type { AppSetting, OrgSetting } from "./families/hqTaskSources.ts";
 export type { TaskSourceWrite } from "./operations/hqTaskSources.ts";
 export {
-  appTaskStops,
+  appTaskPut,
+  appTaskWrites,
   taskSourceSetting,
-  type TaskStopAction,
+  type TaskWriteAction,
   type SettingValue,
   type TaskSourceSettingRead,
   type TaskSourceSettingValue,
@@ -570,6 +582,7 @@ export * from "./operations/mateEngine.ts";
 export * from "./operations/executors/mateEngine.ts";
 export {
   AGENT_SWITCHED_KIND,
+  CHANGE_REFUSED_KIND,
   HISTORY_CUT_KIND,
   engineCardPaging,
   engineCardCounts,
@@ -580,6 +593,10 @@ export {
   overlayEngineShell,
   MIRROR_ASK_ACTIVITY_KIND,
   type MirrorAskActivityPayload,
+  START_ASK_ACTIVITY_KIND,
+  type StartAskActivityPayload,
+  BOARD_ASK_ACTIVITY_KIND,
+  type BoardAskActivityPayload,
   ORIGIN_ASK_ACTIVITY_KIND,
   type OriginAskActivityPayload,
   VAULT_ASK_ACTIVITY_KIND,
@@ -587,6 +604,7 @@ export {
   type EngineCardCounts,
   type EngineCardWait,
   type EngineCardPaging,
+  type EngineLiveCall,
   type EngineRunCard,
 } from "./projections/mateEngine.ts";
 
@@ -605,6 +623,7 @@ export {
 } from "./projections/mateLimit.ts";
 export { mateLimitAtom } from "./mateLimitReads.ts";
 export { mateWorkingOnAtom } from "./mateWorkingOnReads.ts";
+export { mateTakenTasksAtom, type TakenConversation } from "./mateTakenReads.ts";
 export { agentUsageOwner } from "./families/agentUsage.ts";
 export { agentUsage, type AgentUsageRead } from "./projections/agentUsage.ts";
 
@@ -660,15 +679,17 @@ export {
   KEPT_GIT_UNCONFIRMED,
   type KeptGitQuestionView,
 } from "./projections/hqKeptGit.ts";
+export {
+  outsideProductionPress,
+  type OutsidePress,
+  type OutsideProductionPress,
+} from "./projections/outsideProductionPress.ts";
 
 export { hqChangeMetadata, type HqChangeMetadata } from "./projections/hqChangeMetadata.ts";
 export { changeMetadataScope } from "./families/hqChangeMetadata.ts";
 
 export { hqChangeCommits, type HqChangeCommits } from "./projections/hqChangeCommits.ts";
 export { changeCommitsScope } from "./families/hqChangeCommits.ts";
-
-export { hqChangeVerdict, type HqChangeVerdict } from "./projections/hqChangeVerdict.ts";
-export { changeVerdictScope } from "./families/hqChangeVerdict.ts";
 
 export { releaseReviewOwner } from "./families/hqReleaseReview.ts";
 export { hqReleaseReview, type HqReleaseReview } from "./projections/hqReleaseReview.ts";
@@ -689,3 +710,14 @@ export {
   offersObserveAuthorize,
 } from "./projections/observeAuthorization.ts";
 export { projectOperator } from "./projections/permissionFacts.ts";
+
+export { makeDraftPreviewWire } from "./adapters/draftPreview.ts";
+export {
+  boardOffers,
+  boardTaskOffer,
+  putChatOf,
+  type BoardOffers,
+  type BoardTaskOffer,
+} from "./projections/boardOffers.ts";
+
+export { makeRunVersionCommands } from "./operations/executors/runVersion.ts";

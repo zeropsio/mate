@@ -3,7 +3,8 @@ import * as Schema from "effect/Schema";
 import * as Rpc from "effect/rpc/Rpc";
 import * as RpcGroup from "effect/rpc/RpcGroup";
 import * as RpcMiddleware from "effect/rpc/RpcMiddleware";
-import { TrimmedNonEmptyString } from "./baseSchemas.ts";
+import { PositiveInt, TrimmedNonEmptyString } from "./baseSchemas.ts";
+import { ConversationId } from "./engine.ts";
 import { ExecutionEnvironmentUpdate } from "./environment.ts";
 import { ProviderSetupError } from "./providerSetup.ts";
 
@@ -194,6 +195,16 @@ import {
   ZeropsGitRemoteProbeInput,
   ZeropsGitRemoteProbeResult,
   ZeropsLifecycle,
+  ZeropsMateCopies,
+  ZeropsDraftCopy,
+  ZeropsDraftPreview,
+  ZeropsDraftPreviewError,
+  ZeropsRunVersionCheckInput,
+  ZeropsRunVersionCheck,
+  ZeropsRunVersionStopInput,
+  ZeropsRunVersionRefusal,
+  ZeropsRunVersionError,
+  ZeropsVersionRun,
   ZeropsLifecycleGetInput,
   StandUpVerdictReading,
   ZeropsMateUpdateError,
@@ -359,6 +370,10 @@ export const WS_METHODS = {
   zeropsLoginRemove: "zerops.login.remove",
   zeropsMacInput: "zerops.mac.input",
   zeropsMacForget: "zerops.mac.forget",
+  zeropsDraftPreview: "zerops.draft.preview",
+  zeropsRunVersionCheck: "zerops.runVersion.check",
+  zeropsRunVersionStart: "zerops.runVersion.start",
+  zeropsRunVersionStop: "zerops.runVersion.stop",
   zeropsMateUpdate: "zerops.mate.update",
   zeropsMateCheckUpdate: "zerops.mate.checkUpdate",
   zeropsExtendGrant: "zerops.grant.extend",
@@ -398,6 +413,7 @@ export const WS_METHODS = {
   subscribeBackgroundPolicy: "subscribeBackgroundPolicy",
   subscribeResourceTelemetry: "subscribeResourceTelemetry",
   subscribeZeropsLifecycle: "subscribeZeropsLifecycle",
+  subscribeZeropsMateCopies: "subscribeZeropsMateCopies",
   subscribeZeropsAgentAuth: "subscribeZeropsAgentAuth",
   subscribeZeropsHealth: "subscribeZeropsHealth",
   subscribeZeropsStandUpVerdict: "subscribeZeropsStandUpVerdict",
@@ -955,6 +971,13 @@ const WsSubscribeZeropsLifecycleRpc = Rpc.make(WS_METHODS.subscribeZeropsLifecyc
   stream: true,
 });
 
+const WsSubscribeZeropsMateCopiesRpc = Rpc.make(WS_METHODS.subscribeZeropsMateCopies, {
+  payload: Schema.Struct({}),
+  success: ZeropsMateCopies,
+  error: EnvironmentAuthorizationError,
+  stream: true,
+});
+
 const WsSubscribeZeropsAgentAuthRpc = Rpc.make(WS_METHODS.subscribeZeropsAgentAuth, {
   payload: Schema.Struct({}),
   success: ZeropsAgentAuthSnapshot,
@@ -1083,6 +1106,42 @@ const WsZeropsMacForgetRpc = Rpc.make(WS_METHODS.zeropsMacForget, {
   payload: Schema.Struct({}),
   error: EnvironmentAuthorizationError,
 });
+
+const WsZeropsDraftPreviewRpc = Rpc.make(WS_METHODS.zeropsDraftPreview, {
+  payload: ZeropsDraftCopy,
+  success: ZeropsDraftPreview,
+  error: Schema.Union([ZeropsDraftPreviewError, EnvironmentAuthorizationError]),
+});
+
+const runVersionError = Schema.Union([ZeropsRunVersionError, EnvironmentAuthorizationError]);
+
+export const ZeropsRunVersionStartInput = Schema.Struct({
+  ...ZeropsRunVersionCheckInput.fields,
+  change: PositiveInt,
+  version: PositiveInt,
+  conversationId: ConversationId,
+  request: TrimmedNonEmptyString,
+  replace: Schema.optionalKey(TrimmedNonEmptyString),
+});
+export type ZeropsRunVersionStartInput = typeof ZeropsRunVersionStartInput.Type;
+
+const WsZeropsRunVersionRpcs = [
+  Rpc.make(WS_METHODS.zeropsRunVersionCheck, {
+    payload: ZeropsRunVersionCheckInput,
+    success: Schema.Union([ZeropsRunVersionCheck, ZeropsRunVersionRefusal]),
+    error: runVersionError,
+  }),
+  Rpc.make(WS_METHODS.zeropsRunVersionStart, {
+    payload: ZeropsRunVersionStartInput,
+    success: Schema.Union([ZeropsVersionRun, ZeropsRunVersionRefusal]),
+    error: runVersionError,
+  }),
+  Rpc.make(WS_METHODS.zeropsRunVersionStop, {
+    payload: ZeropsRunVersionStopInput,
+    success: Schema.Union([ZeropsVersionRun, ZeropsRunVersionRefusal, Schema.Null]),
+    error: runVersionError,
+  }),
+] as const;
 
 /**
  * Runs `zcp mate update --json` (spec-mate.md §2.9 MU-2): offered only
@@ -1434,6 +1493,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsZeropsLifecycleGetRpc,
   WsZeropsStandUpRetryRpc,
   WsSubscribeZeropsLifecycleRpc,
+  WsSubscribeZeropsMateCopiesRpc,
   WsSubscribeZeropsAgentAuthRpc,
   WsSubscribeZeropsHealthRpc,
   WsSubscribeZeropsStandUpVerdictRpc,
@@ -1449,6 +1509,8 @@ export const WsRpcGroup = RpcGroup.make(
   WsSubscribeZeropsMacStreamRpc,
   WsZeropsMacInputRpc,
   WsZeropsMacForgetRpc,
+  WsZeropsDraftPreviewRpc,
+  ...WsZeropsRunVersionRpcs,
   WsZeropsMateUpdateRpc,
   WsZeropsMateCheckUpdateRpc,
   WsZeropsExtendGrantRpc,

@@ -16,7 +16,7 @@ import { normalizeOrigin } from "@t3tools/client-runtime/zerops/candidates";
 import { zeropsErrorMessage } from "@t3tools/client-runtime/zerops/errors";
 import { captureAccountLifetime, onAccountLifetimeClose } from "./accountLifetime";
 import { useAccountOperations } from "./accountOperations";
-import { useInventoryCandidates, useZeropsInventory } from "./inventoryContext";
+import { useInventoryCandidates, useInventoryRead } from "./inventoryContext";
 import { useAccountData, useProjection } from "./ZeropsAccountData";
 import { intendContainer, readContainerInitAt, useTargetContainer } from "./zeropsContainers";
 
@@ -47,7 +47,7 @@ export function useMateUpgradeRecovery(
 ): UpgradeRecovery | null {
   const operations = useAccountOperations();
   const { orgId, data } = useAccountData();
-  const inventory = useZeropsInventory();
+  const inventory = useInventoryRead();
   const candidates = useInventoryCandidates();
   const [state, setState] = useState<UpgradeRecovery["state"]>("idle");
   const [error, setError] = useState<string | null>(null);
@@ -114,7 +114,7 @@ export function useMateUpgradeRecovery(
     },
     confirm: () => {
       if (state !== "confirm") return;
-      if (!candidate?.service?.id || inventory.error || orgId === null) {
+      if (!candidate?.service?.id || inventory?.error || orgId === null) {
         setError(NOT_VERIFIED);
         setState("failed");
         return;

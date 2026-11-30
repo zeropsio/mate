@@ -7,8 +7,8 @@
  */
 import {
   GIT_UNREADABLE_LINE,
-  READY_TO_MERGE,
-  type ChangeStandingRead,
+  changeLineTone,
+  type ChangeStandingLine,
   type FlowPullRequest,
   type GitBlock,
   type GroupFlow,
@@ -26,12 +26,9 @@ import {
   applicationStage,
   lineChangeKey,
   nextReleaseView,
-  openChangeWords,
-  rowStanding,
   type LineWork,
   type NextReleaseInput,
   type ProjectLineInput,
-  type RowStanding,
 } from "./system";
 
 /** One row of a repository's work, as a change row draws it. */
@@ -46,8 +43,6 @@ export type GitWorkRow =
       readonly tone: ServiceStatusToneId;
       readonly open: boolean;
       readonly at: string | undefined;
-      /** Where an open, reviewable one stands for the person looking (`rowStanding`). */
-      readonly standing?: RowStanding | undefined;
     }
   /** Work that is no change yet, or a checkout that could not be read: one plain sentence. */
   | { readonly kind: "plain"; readonly title: string; readonly tone: ServiceStatusToneId };
@@ -83,11 +78,9 @@ export function gitWorkRows(
         readonly pull: FlowPullRequest;
         /** Where a landed change went, as the project's change rows say it. */
         readonly landedWords: string | undefined;
-        /** Where it stands for the person looking, while open (`useChangeStandingOf`). */
-        readonly standing?: ChangeStandingRead | undefined;
+        readonly standing?: ChangeStandingLine | undefined;
       }
     | undefined,
-  now?: number,
 ): ReadonlyArray<GitWorkRow> {
   const verdict = block.verdict;
   // Trouble is proved before HQ answers; the changes still are not told.
@@ -109,7 +102,7 @@ export function gitWorkRows(
           at: pull.mergedAt ?? pull.updatedAt,
         },
       ];
-    return [openRow(pull, change.standing, now)];
+    return [openRow(pull, change.standing)];
   }
   const uncommitted = block.changed.length;
   const onDisk =
@@ -127,22 +120,14 @@ export function gitWorkRows(
   if (block.state === "in-review") {
     // Fresher news than a calm review: work on disk, then commits the change does not have yet.
     const fresher = verdict.tone === "attention" ? undefined : (onDisk ?? unpushed);
-    // Where nothing stops it, whose press it waits for (`standingWord`), never "Ready to merge"
-    // said to a person who cannot merge.
-    const stands =
-      verdict.text === READY_TO_MERGE && change.standing !== undefined
-        ? change.standing.word
-        : verdict.text;
-    const standing = rowStanding(pull, change.standing);
     return [
       {
         kind: "change",
         pull,
-        state: fresher ?? stands,
+        state: fresher ?? verdict.text,
         tone: fresher === undefined ? verdict.tone : "busy",
         open: true,
         at: pull.updatedAt,
-        ...(standing === undefined ? {} : { standing }),
       },
     ];
   }
@@ -168,30 +153,26 @@ export function gitWorkRows(
     ];
   // Still open, but the checkout says nothing of a review (it is no repository now): the change as
   // HQ tells it — its review is still the way to it.
-  return [openRow(pull, change.standing, now)];
+  return [openRow(pull, change.standing)];
 }
 
 /** An open change as HQ tells it: where it stands, for the person looking where nothing stops it. */
 function openRow(
   pull: FlowPullRequest,
-  read: ChangeStandingRead | undefined,
-  now?: number,
+  row: ChangeStandingLine | undefined,
 ): Extract<GitWorkRow, { readonly kind: "change" }> {
-  const open = openChangeWords(pull, read, now);
-  const standing = rowStanding(pull, read);
   return {
     kind: "change",
     pull,
-    state: open.words,
-    tone: open.tone,
+    state: row?.words ?? "",
+    tone: changeLineTone(row),
     open: true,
     at: pull.updatedAt,
-    ...(standing === undefined ? {} : { standing }),
   };
 }
 
 /** The project's line for one Mate, less its work on disk (`ProjectLineInput` without `work`). */
-export type MateLine = Omit<ProjectLineInput, "work">;
+export type MateLine = Omit<Extract<ProjectLineInput, { readonly mine: string }>, "work">;
 
 /**
  * The project's line as a Mate's Code page draws it: the project's stations, this Mate's changes

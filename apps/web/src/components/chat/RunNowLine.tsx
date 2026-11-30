@@ -20,7 +20,6 @@ import { TypingDots } from "./RunTypingDots";
 import { MateFace } from "../zerops/primitives";
 import { useChangedSinceShown } from "~/hooks/useChangedSinceShown";
 import { type BrokeOff, type OutcomeModel } from "./conversation.logic";
-import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { restartWords } from "../../zerops/restartWords";
 import { calmClockMs } from "./nowLineCalm.logic";
@@ -46,7 +45,6 @@ import { TimelineRowActivityCtx, TimelineRowCtx } from "./timelineContext";
 import { operationNowWords, stepNowWords } from "~/zerops/runSteps/nowWords";
 import { type WorkStep } from "~/zerops/runSteps/steps";
 import { mateFailureWords } from "../../zerops/noticeWords";
-import { Text } from "~/components/ui/text";
 
 // ---------------------------------------------------------------------------
 // The now line
@@ -88,7 +86,7 @@ function RunTicker({ status }: { readonly status: RunStatus }) {
   return (
     <span
       ref={ref}
-      className="text-body leading-5 tabular-nums text-foreground in-data-run-now-meta:text-inherit"
+      className="text-line leading-5 tabular-nums text-foreground in-data-run-now-meta:text-inherit"
       data-work-line-clock
     >
       {read()}
@@ -208,9 +206,17 @@ function NowWords({ line }: { readonly line: NowLineModel }) {
       );
     case "working":
       return <span className={RUN_NOW_VERB}>Working</span>;
-    // What it came to stands beside it, in its facts (`NowLine`).
+    // Over, it is its Mate's line: who, then what its time went to; what it came to opens with
+    // its work. Every voice in a conversation leads its turn the same way: a face and a name.
     case "worked":
-      return <span className="text-foreground/76">{line.words}</span>;
+      return (
+        <>
+          {line.name === undefined ? null : (
+            <span className="me-1.5 font-medium text-foreground">{line.name}</span>
+          )}
+          <span className="text-muted-foreground tabular-nums">{line.meta}</span>
+        </>
+      );
   }
 }
 
@@ -307,21 +313,25 @@ export function NowLine({
     effort,
     stopping: isStopping === true,
   });
-  const latest =
+  const interruptedWords =
     !status.live && status.interruption !== undefined
-      ? {
-          kind: "worked" as const,
-          words:
-            status.interruption.continuation === "automatic"
-              ? `${restartWords(ctx.speaker.name, status.interruption, ctx.timestampFormat)} · continuation scheduled`
-              : status.interruption.continuation === "requested"
-                ? `${restartWords(ctx.speaker.name, status.interruption, ctx.timestampFormat)} · continuation requested`
-                : status.interruption.continuation === "continued"
-                  ? `${restartWords(ctx.speaker.name, status.interruption, ctx.timestampFormat)} · continued automatically`
-                  : `Interrupted — ${restartWords(ctx.speaker.name, status.interruption, ctx.timestampFormat)}`,
+      ? status.interruption.continuation === "automatic"
+        ? `${restartWords(ctx.speaker.name, status.interruption, ctx.timestampFormat)} · continuation scheduled`
+        : status.interruption.continuation === "requested"
+          ? `${restartWords(ctx.speaker.name, status.interruption, ctx.timestampFormat)} · continuation requested`
+          : status.interruption.continuation === "continued"
+            ? `${restartWords(ctx.speaker.name, status.interruption, ctx.timestampFormat)} · continued automatically`
+            : `Interrupted — ${restartWords(ctx.speaker.name, status.interruption, ctx.timestampFormat)}`
+      : null;
+  const latest: NowLineModel =
+    interruptedWords === null
+      ? baseLine
+      : {
+          kind: "worked",
+          words: interruptedWords,
           effort: null,
-        }
-      : baseLine;
+          meta: interruptedWords,
+        };
   // A line once shown stands a moment, and a burst shows its latest only
   // (`nowLineCalm.logic`); the run's end shows at once. As the card's head it says the run, never
   // its step: the card shows that under it.
@@ -376,7 +386,13 @@ export function NowLine({
             ? thoughtOpening(now.messages.map((message) => message.text).join("\n\n"))
             : null,
         );
-  // Its work opened, the counts its closed line leaves out stand under it, with its steps.
+  // Its name line says what the run did in its two weightiest counts ("6 commands · 2 pages checked
+  // in the browser"), open or not; its work opened, the counts left out stand under it, with its
+  // steps.
+  const facts =
+    line.kind !== "worked" || head === undefined || worked.facts.length === 0
+      ? null
+      : worked.facts.join(" · ");
   const rest =
     line.kind !== "worked" || line.effort === null || head === undefined || toggle?.open !== true
       ? []
@@ -420,12 +436,12 @@ export function NowLine({
           />
         </Button>
       )}
+      {/* The Mate's face opens its turn's line, at work and after: it is what tells the Mate's
+          line from every other grey line, and at work it carries the run's state. */}
       {ctx.speaker.helper ? (
         <HelperFace />
       ) : (
         <MateFace
-          // In the middle of the column, over the chat's glyphs and the result's marks.
-          className={toggle === null ? "justify-self-center" : undefined}
           gaze={face.gaze}
           greets
           known={ctx.arrivedAfter !== null && !ctx.syncing}
@@ -438,9 +454,7 @@ export function NowLine({
       <div
         className={cn(
           RUN_NOW_WORDS,
-          // On a phone the facts take the second line together, on the words' own edge.
-          line.kind === "worked" &&
-            "max-sm:flex max-sm:flex-wrap max-sm:items-center max-sm:gap-x-2 max-sm:gap-y-1",
+          // A name line wraps as words do on a phone, its chevron with its last word.
           // Waiting for the limit to reset, its head stays one line however narrow.
           head !== undefined && line.kind === "paused" && "truncate",
         )}
@@ -465,8 +479,14 @@ export function NowLine({
           </span>
         )}
         {headWords}
+        {facts === null ? null : (
+          <span className="text-muted-foreground" data-run-now-facts="">
+            {" · "}
+            {facts}
+          </span>
+        )}
         {head !== undefined && status.live ? (
-          <span className="text-body tabular-nums text-muted-foreground" data-run-now-meta="">
+          <span className="text-line tabular-nums text-muted-foreground" data-run-now-meta="">
             {" · "}
             {/* Waiting for the reset, it says when it goes on where its clock stood (B5). */}
             {status.paused === undefined ? (
@@ -483,17 +503,20 @@ export function NowLine({
             {head.steps > 0 ? ` · ${head.steps} ${head.steps === 1 ? "step" : "steps"}` : null}
           </span>
         ) : null}
-        {/* Over: at most two facts of what it came to beside its time — what changed for the
-            person first — and, its work opened, the other counts under its line. */}
-        {line.kind !== "worked" || line.effort === null
-          ? null
-          : worked.facts.map((fact) => (
-              <Fragment key={fact}>
-                <span className="sr-only">{" · "}</span>
-                {/* 8 px after the time; a phone's wrapped row spaces them itself. */}
-                <Badge className="ms-2 max-sm:ms-0">{fact}</Badge>
-              </Fragment>
-            ))}
+        {/* Over, its chevron stands after its time: the name line's one press opens its work,
+            and what the work came to stands under the line once it is open. */}
+        {toggle === null || line.kind !== "worked" ? null : (
+          // A word joiner holds the chevron to the line's last word: wrapped on a phone, it never
+          // stands alone on a line of its own.
+          <span className="whitespace-nowrap">
+            {"\u2060"}
+            <ChevronDownIcon
+              aria-hidden="true"
+              className="ms-0.5 inline size-3.5 align-middle text-muted-foreground transition-[rotate] duration-150 ease-out-strong data-open:rotate-180 motion-reduce:transition-none"
+              data-open={toggle.open ? "" : undefined}
+            />
+          </span>
+        )}
         {restWords === null ? null : (
           <span
             className="mt-0.5 block min-w-0 truncate text-line leading-4.5 text-muted-foreground"
@@ -554,13 +577,7 @@ export function NowLine({
               </Button>
             )
           ) : null}
-          {/* Over, its press is named in sight too; its button says it to a screen reader. */}
-          {toggle === null || line.kind !== "worked" ? null : (
-            <Text className="whitespace-nowrap" variant="remark" aria-hidden="true">
-              {toggle.open ? "Hide work" : "Show work"}
-            </Text>
-          )}
-          {toggle === null ? null : (
+          {toggle === null || line.kind === "worked" ? null : (
             <ChevronDownIcon
               aria-hidden="true"
               className="size-4 text-muted-foreground transition-[rotate] duration-150 ease-out-strong data-open:rotate-180 motion-reduce:transition-none"

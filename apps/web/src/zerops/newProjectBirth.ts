@@ -12,12 +12,11 @@
 import { type CreationRead } from "@t3tools/client-runtime/data";
 import {
   appProjectName,
-  mateTier,
   recipeTierServices,
+  type BirthAgent,
   type BirthPlacement,
   type BirthIntent,
   type RecipeRuntime,
-  type ZeropsAgentType,
   type ZeropsMateFace,
 } from "@t3tools/client-runtime/zerops";
 import {
@@ -57,8 +56,8 @@ export interface NewProjectAsk {
   readonly botName: string;
   readonly face: ZeropsMateFace;
   readonly locationId: string | null;
-  /** Empty for every agent: an empty selection omits `ZCP_AGENTS` (`newProject.ts`). */
-  readonly agents: ReadonlyArray<ZeropsAgentType>;
+  /** Empty for every agent: an empty selection omits `ZCP_AGENTS`. */
+  readonly agents: ReadonlyArray<BirthAgent>;
   /**
    * The organization's Chief (`chief.ts`): its project tagged a Chief's, for an Owner or Admin to
    * mark. Drawn in no group: the menu's top row shows it coming up instead.
@@ -402,8 +401,10 @@ export function recipeManaged(yaml: string): ReadonlyArray<string> | undefined {
 
 /** The runtimes a recipe's tier brings up in its Mate's one import: none where it names none. */
 export function recipeRuntimes(yaml: string): ReadonlyArray<RecipeRuntime> | undefined {
-  const runtimes = mateTier(yaml)?.runtimes;
-  return runtimes === undefined || runtimes.length === 0 ? undefined : runtimes;
+  const runtimes = (recipeTierServices(yaml) ?? []).flatMap(({ hostname, role }) =>
+    role === "managed" ? [] : [{ hostname, role }],
+  );
+  return runtimes.length === 0 ? undefined : runtimes;
 }
 
 /**

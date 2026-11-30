@@ -5,7 +5,7 @@ import type {
   EnvironmentConnectionPhase,
   EnvironmentConnectionPresentation,
 } from "@t3tools/client-runtime/connection";
-import { useCallback, useMemo } from "react";
+import { useCallback } from "react";
 
 import {
   summarizeEnvironmentServices,
@@ -39,9 +39,8 @@ import {
 import { sameValue } from "../lib/sameValue";
 import { invalidateZerops } from "./accountInvalidations";
 import { useAccountDataOptional } from "./ZeropsAccountData";
-import { useZeropsInventory } from "./inventoryContext";
+import { useInventoryRead } from "./inventoryContext";
 import { useZeropsSession } from "./ZeropsSessionProvider";
-import { useZeropsData } from "./zeropsDataContext";
 
 export interface ZeropsCandidatePresentation extends CandidateRow {
   readonly connection?: EnvironmentConnectionPresentation;
@@ -285,29 +284,26 @@ function useCandidateRead(
   readonly error: string | null;
   readonly refresh: () => void;
 } {
-  const { activeOrganization, organizationStatus, status } = useZeropsSession();
-  const { organizationRef } = useZeropsData();
-  const inventory = useZeropsInventory();
+  const { organizationStatus, status } = useZeropsSession();
+  const account = useAccountDataOptional();
+  const inventory = useInventoryRead();
   const listing = useAtomValue(listingAtom);
   const wholeForPerson = useAtomValue(candidateListingWholeAtom);
   const canLoad = status === "signed-in" && organizationStatus === "selected";
-  const isLoading = inventory.isLoading || !canLoad;
-  const activeOrganizationRef = useMemo(
-    () => (activeOrganization === null ? null : organizationRef(activeOrganization.id)),
-    [activeOrganization, organizationRef],
-  );
+  const isLoading = inventory?.isLoading !== false || !canLoad;
+  const activeOrganizationRef = account?.organization ?? null;
 
   // The header's reload, and a refused listing's Try again: the account's store asks again — a
   // refusal it holds revives only so — and the active organization's inventory is read again
   // (DESIGN §6.2).
-  const retryAccount = useAccountDataOptional()?.retry;
+  const retryAccount = account?.retry;
   const refresh = useCallback(() => {
     retryAccount?.();
     if (activeOrganizationRef === null) return;
     invalidateZerops({ topic: "inventory", organization: activeOrganizationRef });
   }, [activeOrganizationRef, retryAccount]);
 
-  return { listing, wholeForPerson, isLoading, error: inventory.error, refresh };
+  return { listing, wholeForPerson, isLoading, error: inventory?.error ?? null, refresh };
 }
 
 /**

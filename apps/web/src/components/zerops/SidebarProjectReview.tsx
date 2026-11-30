@@ -6,7 +6,14 @@
  * The tags sit inside the row but never inside its button: a press, a pointer down or a key on
  * them (or in their popover, which React bubbles through them) never reaches the row.
  */
-import { GitMergeIcon, GitPullRequestIcon, RocketIcon, UsersIcon } from "lucide-react";
+import { mateWorkLine } from "@t3tools/client-runtime/zerops";
+import {
+  ArrowUpRightIcon,
+  GitMergeIcon,
+  GitPullRequestIcon,
+  RocketIcon,
+  UsersIcon,
+} from "lucide-react";
 import {
   useEffect,
   useId,
@@ -20,23 +27,16 @@ import {
   type SyntheticEvent,
 } from "react";
 
-import {
-  changeActBusy,
-  changeTheirs,
-  REVIEW_LABEL,
-  standingPressLabel,
-  standingWaits,
-  VIEW_CHANGE,
-} from "@t3tools/client-runtime/zerops";
 import { usePutLiveStanding } from "~/zerops/putLive";
 import { putLiveMark } from "~/zerops/putLive.logic";
-import { useOpenReview, useReviewShown } from "~/zerops/review";
+import { useOpenReview } from "~/zerops/review";
 import { Badge } from "../ui/badge";
-import { Button } from "../ui/button";
+import { Button, InlineButton } from "../ui/button";
 import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
 import { Row } from "../ui/row";
-import { SectionHeader } from "../ui/section";
+import { Section, SectionHeader } from "../ui/section";
 import { Spinner } from "../ui/spinner";
+import { Text } from "../ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { cn } from "~/lib/utils";
 import { MateOwnerMark } from "./MateOwnerMark";
@@ -44,22 +44,27 @@ import { FACE_PALE } from "./menuFace";
 import { REVIEW_ALL_LABEL, type QueuedTarget } from "~/zerops/reviewQueue.logic";
 import { MateFace } from "./primitives";
 import { ownerMark } from "./SidebarMateRow.logic";
+import { MateStandingList } from "./ZeropsNextStepBanner";
 import {
+  changeRowKey,
   releaseCount,
   releaseTagTip,
   reviewItemByline,
+  reviewItemButton,
   reviewListWithLeaving,
   reviewMarkOf,
   reviewPopoverTitle,
   reviewTagOf,
   reviewTogether,
+  type HeaderInventory,
+  type MateHeaderReview,
   type ProjectReviewItem,
   type ReleaseWaiting,
   type ReviewTagRead,
 } from "./SidebarProjectReview.logic";
 
 export {
-  changeReviewItem,
+  menuStandingItem,
   changeRowKey,
   crewTaskReviewItem,
   type ProjectReviewItem,
@@ -84,8 +89,9 @@ const MAKER_CUT =
   "[mask-image:radial-gradient(circle_8px_at_18px_18px,transparent_7.5px,currentColor_8px)]";
 
 /** The header's pill: Review and Release, one door per half (\`ProjectReviewTags\`). */
-const TAGS =
-  "inline-flex h-7 flex-none items-center overflow-hidden rounded-full bg-primary text-primary-foreground has-[>[data-quiet]:only-child]:bg-card has-[>[data-quiet]:only-child]:text-muted-foreground has-[>[data-quiet]:only-child]:inset-ring-1 has-[>[data-quiet]:only-child]:inset-ring-border";
+const TAGS_FRAME = "inline-flex h-7 flex-none items-center overflow-hidden rounded-full";
+const QUIET_TAGS = `${TAGS_FRAME} bg-card text-muted-foreground inset-ring-1 inset-ring-border`;
+const TAGS = `${TAGS_FRAME} bg-primary text-primary-foreground has-[>[data-quiet]:only-child]:bg-card has-[>[data-quiet]:only-child]:text-muted-foreground has-[>[data-quiet]:only-child]:inset-ring-1 has-[>[data-quiet]:only-child]:inset-ring-border`;
 
 /**
  * A half's press (the kit's bare Button), or its unseen stand-in's seat: it holds the tag and
@@ -171,12 +177,12 @@ export function ProjectReviewTags({
   readonly items: ReadonlyArray<ProjectReviewItem>;
   /** HQ offers the viewer the release (`releaseOffered`): what waits for production. */
   readonly release: ReleaseWaiting | undefined;
-  /** Its seat holds the width of every word its Review may take (`RESERVED_WORDS`). */
+  /** Its seat holds the widest review tag. */
   readonly reserve?: boolean;
 }): ReactNode {
   const review = usePresence(items.length > 0 ? items : undefined);
   const offer = usePresence(release);
-  // What Review says to the person looking (`changeStanding`), and its rows in their order: the
+  // What HQ asks of the person looking, and its rows in their order: the
   // list follows its items by identity, so the order is made once per items.
   const read = useMemo(
     () => (review.shown === undefined ? undefined : reviewTagOf(review.shown, projectName)),
@@ -212,7 +218,7 @@ export function ProjectReviewTags({
       <span aria-hidden="true" className={`${TAGS} invisible`} inert>
         <span className={TAG_PRESS} data-menu-tag="">
           <span className={TAG}>
-            <ReviewFace busy={false} count={read.count} word={<ReservedWord word={read.word} />} />
+            <ReviewFace busy={false} count={read.count} word="Changes" />
           </span>
         </span>
         {offer.shown === undefined ? null : (
@@ -227,41 +233,165 @@ export function ProjectReviewTags({
   );
 }
 
-/**
- * A Mate's conversation's app-bar Review, a normal Mate's and an automated Mate's task
- * conversation alike — the door that stays while the composer's strip can be put away: its
- * changes to review, then what waits for production, together (the owner, 2026-10-12: "it's
- * pretty important after all … maybe placed on the left"). Held in place, unseen, while a review
- * stands open over it, so a merge pressed there never slides the line under the sheet.
- */
+/** A Mate's review door and its application's existing release door. */
 export function HeaderReviewDoor({
+  defaultOpen = false,
+  groupId,
   review,
-  held,
+  release,
 }: {
-  readonly review: Parameters<typeof ProjectReviewTags>[0];
-  readonly held: boolean;
+  readonly defaultOpen?: boolean;
+  readonly groupId: string;
+  readonly review: MateHeaderReview | undefined;
+  readonly release?: ReleaseWaiting | undefined;
 }): ReactNode {
-  const reviewShown = useReviewShown();
+  if (review === undefined && release === undefined) return null;
+  const quiet = (review?.quiet ?? true) && (release === undefined || release.quiet === true);
   return (
-    <span
-      aria-hidden={held || undefined}
-      className={
-        held
-          ? "ms-3 me-3.5 inline-flex flex-none items-center invisible"
-          : "ms-3 me-3.5 inline-flex flex-none items-center"
-      }
-      data-chat-header-review=""
-      inert={held}
-    >
-      {/* Under an open review a merge pressed there changes its word: its seat is held as wide as
-          the widest word it may take meanwhile, so nothing beside it moves. */}
-      <ProjectReviewTags {...review} reserve={reviewShown} />
+    <span className="ms-3 me-3.5 inline-flex flex-none items-center" data-chat-header-review="">
+      <span
+        className={quiet ? QUIET_TAGS : TAGS}
+        onClick={stopPress}
+        onKeyDown={stopKeys}
+        onPointerDown={stopPress}
+      >
+        {review === undefined ? null : (
+          <MateReviewTag defaultOpen={defaultOpen} groupId={groupId} review={review} />
+        )}
+        {release === undefined ? null : (
+          <ReleaseTag groupId={groupId} phase="rest" release={release} />
+        )}
+      </span>
     </span>
   );
 }
 
-/** The words the header's tag may take while a review stands open over it (`changeActWords`). */
-const RESERVED_WORDS = ["Merging…", "Couldn't merge", "Not confirmed", "Closing…", "Fixing…"];
+function InventoryList({
+  rows,
+  mateName,
+  lastSeen,
+  separated,
+}: HeaderInventory & { readonly separated: boolean }) {
+  return (
+    <div
+      className={separated ? "mt-2 border-rule border-t pt-2" : undefined}
+      data-mate-work-list=""
+    >
+      <Section
+        aria-label="Not a draft yet"
+        level={3}
+        line={lastSeen === null ? undefined : `last seen ${lastSeen} · ${mateName} is offline`}
+        size="panel"
+        title="Not a draft yet"
+      >
+        <ul className="grid gap-y-1">
+          {rows.map((row) => {
+            const { title, detail } = mateWorkLine(row, mateName);
+            return (
+              <Text
+                className="min-w-0 wrap-anywhere"
+                key={row.key}
+                render={<li />}
+                variant="remark"
+              >
+                {row.address === undefined ? (
+                  <span className="text-foreground">{title}</span>
+                ) : (
+                  <InlineButton render={<a href={row.address} rel="noreferrer" target="_blank" />}>
+                    {title}
+                    <ArrowUpRightIcon aria-hidden />
+                  </InlineButton>
+                )}
+                {" · "}
+                {detail}
+              </Text>
+            );
+          })}
+        </ul>
+      </Section>
+    </div>
+  );
+}
+
+function MateReviewTag({
+  defaultOpen,
+  groupId,
+  review,
+}: {
+  readonly defaultOpen: boolean;
+  readonly groupId: string;
+  readonly review: MateHeaderReview;
+}) {
+  const openReview = useOpenReview();
+  const [open, setOpen] = useState(defaultOpen);
+  const button = useRef<HTMLButtonElement>(null);
+  const openingReview = useRef(false);
+  const target = (row: MateHeaderReview["rows"][number]) => ({
+    kind: "change" as const,
+    groupId,
+    repository: row.repository,
+    number: row.number,
+  });
+  const [first] = review.rows;
+  const { inventory, opensList } = review;
+  if (open && !opensList) setOpen(false);
+  const press = (
+    <Button
+      aria-label={review.label}
+      className={TAG_PRESS}
+      data-menu-tag=""
+      data-quiet={review.quiet ? "" : undefined}
+      data-zerops-changes={review.rows.map(changeRowKey).join(" ")}
+      data-zerops-surface="sidebar-project-review"
+      onClick={
+        opensList || first === undefined
+          ? undefined
+          : (event) => openReview(target(first), { from: event.currentTarget })
+      }
+      ref={button}
+      variant="bare"
+    >
+      <span className={TAG}>
+        <ReviewFace busy={false} count={review.count} word={review.word} />
+      </span>
+    </Button>
+  );
+  if (!opensList) return press;
+  return (
+    <Popover
+      open={open}
+      onOpenChange={(next) => {
+        if (next) openingReview.current = false;
+        setOpen(next);
+      }}
+    >
+      <PopoverTrigger render={press} />
+      <PopoverPopup
+        align="start"
+        aria-label={review.label}
+        collisionAvoidance={{ side: "flip", align: "shift", fallbackAxisSide: "none" }}
+        data-zerops-surface="sidebar-project-changes"
+        finalFocus={() => !openingReview.current}
+        padding="compact"
+        width="xl"
+      >
+        {first === undefined ? null : (
+          <MateStandingList
+            rows={review.rows}
+            onOpen={(row, from) => {
+              openingReview.current = true;
+              setOpen(false);
+              openReview(target(row), { from: button.current ?? from });
+            }}
+          />
+        )}
+        {inventory === undefined ? null : (
+          <InventoryList {...inventory} separated={first !== undefined} />
+        )}
+      </PopoverPopup>
+    </Popover>
+  );
+}
 
 /**
  * The door's seat while the menu that draws it is still being read: as wide as the door stood on
@@ -473,11 +603,11 @@ function ReviewTag({
   if (open && leaving) setOpen(false);
   const listed = read.listed;
   const [only] = listed;
-  const many = listed.length > 1;
+  const single = only !== undefined && listed.length === 1 && reviewItemButton(only) !== undefined;
   return (
     <Popover
       onOpenChange={(next) => {
-        if (next && !many && only !== undefined) {
+        if (next && single) {
           openReview(only.target, { from: tag.current });
           return;
         }
@@ -487,7 +617,7 @@ function ReviewTag({
       }}
       open={open}
     >
-      <Tooltip disabled={many || open}>
+      <Tooltip disabled={!single || open}>
         <TooltipTrigger
           render={
             <PopoverTrigger
@@ -511,14 +641,14 @@ function ReviewTag({
           }
         >
           <span className={TAG}>
-            <ReviewFace busy={read.busy === true} count={read.count} word={read.word} />
+            <ReviewFace busy={false} count={read.count} word={read.word} />
           </span>
         </TooltipTrigger>
         {only === undefined ? null : (
           <TooltipPopup side="bottom">
-            {(only.comment ?? only.says) === undefined
+            {only.standingLine?.words === undefined
               ? only.title
-              : `${only.title} · ${only.comment ?? only.says ?? ""}`}
+              : `${only.title} · ${only.standingLine.words}`}
           </TooltipPopup>
         )}
       </Tooltip>
@@ -567,20 +697,6 @@ function ReviewTag({
         />
       </PopoverPopup>
     </Popover>
-  );
-}
-
-/** A word in a seat as wide as the widest it may take (`RESERVED_WORDS`), at the seat's start. */
-function ReservedWord({ word }: { readonly word: string }) {
-  return (
-    <span className="inline-grid">
-      <span className="col-start-1 row-start-1">{word}</span>
-      {RESERVED_WORDS.filter((other) => other !== word).map((other) => (
-        <span aria-hidden="true" className="invisible col-start-1 row-start-1" key={other}>
-          {other}
-        </span>
-      ))}
-    </span>
   );
 }
 
@@ -670,7 +786,7 @@ function ReviewList({
   }, [leavingKeys]);
 
   const live = shown.filter((entry) => !entry.leaving).map((entry) => entry.item);
-  const keys = live.map((item) => item.key);
+  const keys = live.flatMap((item) => (reviewItemButton(item) === undefined ? [] : [item.key]));
   const together = reviewTogether(live);
   const [activeKey, setActiveKey] = useState<string | undefined>();
   const current = activeKey !== undefined && keys.includes(activeKey) ? activeKey : keys[0];
@@ -796,49 +912,39 @@ function ReviewListItem({
   const bylineId = useId();
   const [truncated, setTruncated] = useState(false);
   const Mark = item.target.kind === "crew-task" ? UsersIcon : GitPullRequestIcon;
-  // Its verb by where it stands for the person: Review, Ask to merge, or — where it waits on the
-  // people who merge — a plain way in, on a row as quiet as a colleague's.
-  // A colleague's own change is theirs to merge or to ask for: the same plain way in.
-  // One somebody commented on is the person's to read: its way in is not the quiet one.
-  // One on its way — merging, closing, its Mate fixing it — is only to look at meanwhile.
-  const waits =
-    (standingWaits(item.standing) && item.comment === undefined) ||
-    changeTheirs(item) ||
-    changeActBusy(item.act) ||
-    item.act?.kind === "merged";
-  const verb =
-    waits || standingWaits(item.standing)
-      ? VIEW_CHANGE
-      : standingPressLabel(item.standing, REVIEW_LABEL);
+  const { standingLine } = item;
+  const waits = !item.asks;
+  const verb = reviewItemButton(item);
   return (
     <Row
       aria-describedby={bylineId}
-      aria-label={`${verb} ${item.title}`}
+      aria-label={verb === undefined ? undefined : `${verb} ${item.title}`}
       className="group/change"
-      data-standing={item.standing}
+      data-standing={standingLine?.phraseKey}
       data-zerops-change={item.key}
       data-zerops-surface="sidebar-project-change"
       // In full where it is the viewer's move; paler where it is somebody else's.
       lead={<ReviewMaker by={item.by} pale={waits} />}
       line={<span id={bylineId}>{reviewItemByline(item)}</span>}
       meta={
-        // The row is the press; its verb wears the one Review look, or none where nothing is asked.
-        <Button
-          className="motion-safe:group-active/change:scale-96"
-          render={<span aria-hidden="true" />}
-          size="xs"
-          variant={waits || together ? "ghost" : "secondary"}
-        >
-          {verb}
-        </Button>
+        verb === undefined ? undefined : (
+          <Button
+            className="motion-safe:group-active/change:scale-96"
+            render={<span aria-hidden="true" />}
+            size="xs"
+            variant={waits || together ? "ghost" : "secondary"}
+          >
+            {verb}
+          </Button>
+        )
       }
-      onClick={onOpen}
-      onFocus={onFocus}
-      pressable
+      onClick={verb === undefined ? undefined : onOpen}
+      onFocus={verb === undefined ? undefined : onFocus}
+      pressable={verb !== undefined}
       ref={refOf}
-      render={<button type="button" />}
+      render={verb === undefined ? undefined : <Button variant="bare" />}
       size="sm"
-      tabIndex={current ? 0 : -1}
+      tabIndex={verb === undefined ? undefined : current ? 0 : -1}
       title={
         <Tooltip disabled={!truncated}>
           <TooltipTrigger

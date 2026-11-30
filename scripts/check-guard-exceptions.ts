@@ -26,12 +26,19 @@ import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import * as NodeOS from "node:os";
 import * as NodeURL from "node:url";
+import {
+  isKitModule,
+  isSurfaceModule,
+  webModulePaths,
+} from "@t3tools/oxlint-plugin-t3code/kitModules";
 
 import { decodeGitHubEvent, githubRatchetRevision } from "./lib/github-ratchet.ts";
 import {
   guardCacheKey,
   hashGuardContext,
+  hashGuardGraphSources,
   hashGuardSource,
+  isGraphGuardRule,
   makeGuardSourceHasher,
   openGuardCacheContext,
   readGuardCache,
@@ -85,11 +92,17 @@ interface GuardCacheCounts {
   readonly notStored: number;
 }
 
+interface RatchetBaseline {
+  readonly ledgers: ReadonlyMap<string, ReadonlyArray<ExceptionEntry>>;
+  readonly changedPaths: ReadonlySet<string>;
+  readonly surfaceEntriesAtHead: ReadonlyArray<ExceptionEntry>;
+}
+
 type GuardExceptionCheckOptions<E, R> = {
   readonly cwd: string;
   readonly directory: string;
   readonly ruleNames?: ReadonlyArray<string>;
-  readonly baseline?: ReadonlyMap<string, ReadonlyArray<ExceptionEntry>>;
+  readonly baseline?: RatchetBaseline;
   readonly onCache?: (counts: GuardCacheCounts) => void;
   readonly runLint: (request: GuardLintRequest) => Effect.Effect<GuardLintOutput, E, R>;
 } & (
@@ -173,6 +186,9 @@ export const RATCHET_RULES = [
   "no-hand-drawn-rules",
   "prefer-meter",
   "page-title-is-page-header",
+  "kit-module-shown",
+  "surface-in-flow",
+  "flow-renders-only",
   "no-infinite-motion",
   "no-legacy-vocabulary",
   "require-static-classes",
@@ -204,6 +220,9 @@ const BORN_WITH_FINDINGS: ReadonlySet<string> = new Set([
   "no-hand-drawn-box",
   "no-hand-drawn-rules",
   "page-title-is-page-header",
+  "kit-module-shown",
+  "surface-in-flow",
+  "flow-renders-only",
   "reduced-motion-home",
   "protected-roots-render-only",
   "web-never-derives",
@@ -303,17 +322,29 @@ export const ratchetAdditionsAfterMoves = (
   });
 };
 
-/** Compare with the shared ancestor, including uncommitted edits. Main CI compares its last commit. */
-export const loadRatchetBaseline = (
-  cwd: string,
-  base: string,
-): ReadonlyMap<string, ReadonlyArray<ExceptionEntry>> => {
+export function changedSurfacesWithoutFlow(
+  entries: ReadonlyArray<Pick<ExceptionEntry, "path" | "expires">>,
+  changedPaths: ReadonlySet<string>,
+): ReadonlyArray<string> {
+  const paths = new Set<string>();
+  for (const { path, expires } of entries) {
+    if (expires !== "never" && changedPaths.has(path)) paths.add(path);
+  }
+  return [...paths];
+}
+
+/** Read the ledger baseline and changed paths against the same comparison revision. */
+export const loadRatchetBaseline = (cwd: string, base: string): RatchetBaseline => {
   const git = (args: ReadonlyArray<string>): string => {
-    const result = NodeChildProcess.spawnSync("git", args, { cwd, encoding: "utf8" });
+    const result = NodeChildProcess.spawnSync("git", args, {
+      cwd,
+      encoding: "utf8",
+      maxBuffer: 64 * 1024 * 1024,
+    });
     if (result.status !== 0) throw new Error(result.stderr || `git ${args.join(" ")} failed`);
-    return result.stdout.trim();
+    return result.stdout;
   };
-  const head = git(["rev-parse", "HEAD"]);
+  const head = git(["rev-parse", "HEAD"]).trim();
   let comparison = base;
   if (process.env.GITHUB_ACTIONS === "true" && base === "origin/main") {
     const eventPath = process.env.GITHUB_EVENT_PATH;
@@ -326,7 +357,7 @@ export const loadRatchetBaseline = (
     const fetchComparison =
       comparison === "origin/main" ? "refs/heads/main:refs/remotes/origin/main" : comparison;
     // Checkouts may contain only HEAD. Load both ancestry chains before computing their merge-base.
-    if (git(["rev-parse", "--is-shallow-repository"]) === "true") {
+    if (git(["rev-parse", "--is-shallow-repository"]).trim() === "true") {
       git(["fetch", "--no-tags", "--unshallow", "origin", head, fetchComparison]);
     } else if (
       NodeChildProcess.spawnSync("git", ["cat-file", "-e", `${comparison}^{commit}`], { cwd })
@@ -335,11 +366,14 @@ export const loadRatchetBaseline = (
       git(["fetch", "--no-tags", "origin", fetchComparison]);
     }
   }
-  const ancestor = git(["merge-base", comparison, "HEAD"]);
+  const ancestor = git(["merge-base", comparison, head]).trim();
   const revision =
     process.env.CI === "true" && process.env.GITHUB_ACTIONS !== "true" && ancestor === head
-      ? git(["rev-parse", "HEAD^"])
+      ? git(["rev-parse", `${head}^`]).trim()
       : ancestor;
+  const changedPaths = new Set(
+    git(["diff", "--name-only", "-z", revision, head]).split("\0").filter(Boolean),
+  );
   const ledgerPaths = RATCHET_RULES.map(
     (ruleName) => `oxlint-plugin-t3code/exceptions/${ruleName}.json`,
   );
@@ -393,7 +427,7 @@ export const loadRatchetBaseline = (
   }
   const directory = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "guard-baseline-"));
   try {
-    return new Map(
+    const ledgers = new Map(
       RATCHET_RULES.map((ruleName) => {
         // The admission guard was bootstrapped with this slice; the frozen AST findings are its first baseline.
         const ledgerPath = `oxlint-plugin-t3code/exceptions/${ruleName}.json`;
@@ -418,6 +452,12 @@ export const loadRatchetBaseline = (
         ];
       }),
     );
+    NodeFS.writeFileSync(
+      NodePath.join(directory, "surface-in-flow.json"),
+      git(["show", `${head}:oxlint-plugin-t3code/exceptions/surface-in-flow.json`]),
+    );
+    const surfaceEntriesAtHead = loadExceptionLedger("surface-in-flow", directory).entries;
+    return { ledgers, changedPaths, surfaceEntriesAtHead };
   } finally {
     NodeFS.rmSync(directory, { recursive: true });
   }
@@ -463,7 +503,7 @@ const enrollmentBaseline = (
     throw new Error("Failure enrollment snapshot must accompany the new web and data roots.");
   }
   if (introduction) {
-    const parent = git(["rev-parse", `${introduction}^`]);
+    const parent = git(["rev-parse", `${introduction}^`]).trim();
     if (ENROLLED_ROOTS.some((root) => git(["show", `${parent}:${FAILURE_RULE}`]).includes(root))) {
       throw new Error("Failure enrollment snapshot must be committed with root enrollment.");
     }
@@ -583,13 +623,13 @@ const collectGuardFindings = <E, R>(
   ruleNames: ReadonlyArray<string>,
 ) =>
   Effect.gen(function* () {
-    const parse = (output: GuardLintOutput) =>
+    const parse = (output: GuardLintOutput, lintedRules = ruleNames) =>
       tryDriverOperation("guard exceptions", "failed to parse oxlint findings", () => {
         if (output.exitCode !== 0 && output.exitCode !== 1) {
           throw new Error(`oxlint exited ${output.exitCode}: ${output.stderr.trim()}`);
         }
         return new Map(
-          ruleNames.map((ruleName) => [ruleName, parseFindings(ruleName, options.cwd, output)]),
+          lintedRules.map((ruleName) => [ruleName, parseFindings(ruleName, options.cwd, output)]),
         );
       });
     if (options.cacheDirectory === undefined) {
@@ -626,11 +666,11 @@ const collectGuardFindings = <E, R>(
       },
     );
     const cacheDirectory = openGuardCacheContext(options.cacheDirectory, context, options.now);
-    const files = yield* tryDriverOperation(
+    const paths = yield* tryDriverOperation(
       "guard exceptions",
-      "failed to read selected source files",
-      () => {
-        const paths = selection.stdout
+      "failed to read lint selection",
+      () =>
+        selection.stdout
           .split(/\r?\n/u)
           .filter(Boolean)
           .map((filename) => {
@@ -642,42 +682,85 @@ const collectGuardFindings = <E, R>(
               throw new Error(`Unexpected lint selection ${filename}`);
             }
             return path;
-          });
-        const hashInputs = makeGuardSourceHasher(options.cwd, paths);
-        return paths.map((path) => {
-          const content = hashGuardSource(NodePath.join(options.cwd, path));
-          const key = guardCacheKey(context, path, hashInputs(path));
-          return {
-            path,
-            content,
-            key,
-            cached: readGuardCache(cacheDirectory, key, ruleNames),
-          };
-        });
-      },
+          }),
     );
-    const misses = files.filter((file) => file.cached === undefined);
-    const fresh =
-      misses.length === 0
-        ? new Map<string, ReadonlyArray<ExceptionFinding>>()
-        : yield* parse(
+    const fileRules = ruleNames.filter((rule) => !isGraphGuardRule(rule));
+    const graphRules = ruleNames.filter(isGraphGuardRule);
+    const scopes = [
+      ...(fileRules.length === 0 ? [] : [{ rules: fileRules, paths, graph: false as const }]),
+      ...graphRules.map((rule) => ({
+        rules: [rule],
+        paths: paths.filter(rule === "kit-module-shown" ? isKitModule : isSurfaceModule),
+        graph: true as const,
+        rule,
+      })),
+    ];
+    const snapshot = () => {
+      const hashInputs = makeGuardSourceHasher(options.cwd, paths);
+      const content = new Map<string, string>();
+      const sourceHash = (path: string) => {
+        const existing = content.get(path);
+        if (existing !== undefined) return existing;
+        const digest = hashGuardSource(NodePath.join(options.cwd, path));
+        content.set(path, digest);
+        return digest;
+      };
+      const graphSources = new Map(
+        graphRules.length === 0
+          ? []
+          : webModulePaths(options.cwd).map((path) => [path, sourceHash(path)]),
+      );
+      return scopes.map((scope) => {
+        const graphInputs = scope.graph
+          ? hashGuardGraphSources(scope.rule, graphSources)
+          : undefined;
+        return {
+          rules: scope.rules,
+          files: scope.paths.map((path) => ({
+            path,
+            content: sourceHash(path),
+            key: guardCacheKey(context, path, hashInputs(path), graphInputs),
+          })),
+        };
+      });
+    };
+    const inputs = yield* tryDriverOperation(
+      "guard exceptions",
+      "failed to read selected source files",
+      snapshot,
+    );
+    const scans = yield* Effect.forEach(inputs, ({ rules, files }) =>
+      Effect.gen(function* () {
+        const cached = files.map((file) => ({
+          ...file,
+          findings: readGuardCache(cacheDirectory, file.key, rules),
+        }));
+        const misses = cached.filter((file) => file.findings === undefined);
+        const byFile = new Map<string, Array<CachedGuardFinding>>();
+        if (misses.length > 0) {
+          const fresh = yield* parse(
             yield* options.runLint(
               makeLintRequest(
                 options.cwd,
-                ruleNames,
+                rules,
                 misses.map((file) => file.path),
               ),
             ),
+            rules,
           );
-    const byFile = new Map<string, Array<CachedGuardFinding>>();
-    for (const [ruleName, findings] of fresh) {
-      for (const finding of findings) {
-        const bucket = byFile.get(finding.path) ?? [];
-        bucket.push({ ruleName, kind: finding.kind, fingerprint: finding.fingerprint });
-        byFile.set(finding.path, bucket);
-      }
-    }
-    if (misses.length > 0) {
+          for (const [ruleName, findings] of fresh) {
+            for (const { path, kind, fingerprint } of findings) {
+              const bucket = byFile.get(path) ?? [];
+              bucket.push({ ruleName, kind, fingerprint });
+              byFile.set(path, bucket);
+            }
+          }
+        }
+        return { files: cached, misses, byFile };
+      }),
+    );
+    const missCount = scans.reduce((total, scan) => total + scan.misses.length, 0);
+    if (missCount > 0) {
       const currentConfig = yield* options.runLint(metadataRequest(["--print-config"]));
       yield* tryDriverOperation("guard exceptions", "lint inputs changed during guard scan", () => {
         if (
@@ -691,13 +774,12 @@ const collectGuardFindings = <E, R>(
         ) {
           throw new Error("Guard configuration or implementation changed");
         }
-        const hashInputs = makeGuardSourceHasher(
-          options.cwd,
-          files.map((file) => file.path),
-        );
-        for (const file of files) {
-          if (guardCacheKey(context, file.path, hashInputs(file.path)) !== file.key)
-            throw new Error(`Source or dependency changed: ${file.path}`);
+        const after = snapshot();
+        for (const [index, scope] of inputs.entries()) {
+          for (const [fileIndex, file] of scope.files.entries()) {
+            if (after[index]?.files[fileIndex]?.key !== file.key)
+              throw new Error(`Source or dependency changed: ${file.path}`);
+          }
         }
       });
     }
@@ -705,30 +787,35 @@ const collectGuardFindings = <E, R>(
       "guard exceptions",
       "failed to publish guard cache",
       () => {
-        for (const path of byFile.keys()) {
-          if (!misses.some((file) => file.path === path))
-            throw new Error(`Unexpected lint finding ${path}`);
-        }
-        for (const file of misses) {
-          if (hashGuardSource(NodePath.join(options.cwd, file.path)) !== file.content) {
-            throw new Error(`Source changed during guard scan: ${file.path}`);
+        let count = 0;
+        for (const { misses, byFile } of scans) {
+          const missingPaths = new Set(misses.map((file) => file.path));
+          for (const path of byFile.keys()) {
+            if (!missingPaths.has(path)) throw new Error(`Unexpected lint finding ${path}`);
+          }
+          for (const file of misses) {
+            if (hashGuardSource(NodePath.join(options.cwd, file.path)) !== file.content) {
+              throw new Error(`Source changed during guard scan: ${file.path}`);
+            }
+            // Only a scan integrity failure is fatal. An entry we cannot store is linted again.
+            if (!writeGuardCache(cacheDirectory, file.key, byFile.get(file.path) ?? [])) count++;
           }
         }
-        // Only the scan's integrity is fatal here; an entry the filesystem refuses is not stored.
-        return misses.filter(
-          (file) => !writeGuardCache(cacheDirectory, file.key, byFile.get(file.path) ?? []),
-        ).length;
+        return count;
       },
     );
-    options.onCache?.({ hits: files.length - misses.length, misses: misses.length, notStored });
+    const hits = scans.reduce((total, scan) => total + scan.files.length - scan.misses.length, 0);
+    options.onCache?.({ hits, misses: missCount, notStored });
     const findings = new Map<string, Array<ExceptionFinding>>(
       ruleNames.map((ruleName) => [ruleName, []]),
     );
-    for (const file of files) {
-      for (const finding of file.cached ?? byFile.get(file.path) ?? []) {
-        findings
-          .get(finding.ruleName)!
-          .push({ path: file.path, kind: finding.kind, fingerprint: finding.fingerprint });
+    for (const scan of scans) {
+      for (const file of scan.files) {
+        for (const finding of file.findings ?? scan.byFile.get(file.path) ?? []) {
+          findings
+            .get(finding.ruleName)!
+            .push({ path: file.path, kind: finding.kind, fingerprint: finding.fingerprint });
+        }
       }
     }
     return findings;
@@ -770,7 +857,7 @@ export const checkGuardExceptions = <E, R>(options: GuardExceptionCheckOptions<E
       const ledger = yield* tryDriverOperation(ruleName, "failed to load exception ledger", () =>
         loadExceptionLedger(ruleName, options.directory),
       );
-      const baseline = options.baseline?.get(ruleName);
+      const baseline = options.baseline?.ledgers.get(ruleName);
       if (baseline !== undefined) {
         if (
           ruleName === "no-legacy-notice-policy" &&
@@ -789,6 +876,16 @@ export const checkGuardExceptions = <E, R>(options: GuardExceptionCheckOptions<E
         problemCount += additions.length;
         for (const addition of additions)
           reports.push(`${ruleName}: new exception identity/occurrence ${addition}`);
+      }
+      if (ruleName === "surface-in-flow" && options.baseline !== undefined) {
+        const changedSurfaces = changedSurfacesWithoutFlow(
+          options.baseline.surfaceEntriesAtHead,
+          options.baseline.changedPaths,
+        );
+        problemCount += changedSurfaces.length;
+        for (const path of changedSurfaces) {
+          reports.push(`${path} is drawn by no flow: name it in a flow in apps/web/src/design`);
+        }
       }
       const findings = allFindings.get(ruleName) ?? [];
       const result = reconcileExceptions({

@@ -4,6 +4,7 @@ import { definePlayground, jsxElement } from "../kitPlayground";
 import { variantsOf } from "../specimenLabel";
 
 const VARIANTS = variantsOf<TextVariant>({
+  title: true,
   headline: true,
   heading: true,
   label: true,

@@ -134,6 +134,23 @@ export function usePersonNames(
 }
 
 /**
+ * Who a record names by the subject the engine recorded them under, as the person looking reads
+ * it: `"you"` for themselves, a colleague as the member list of the organization the mounted
+ * account shows — its Mates' own — calls them, `null` for somebody it does not hold. It follows
+ * that one person's name only, never the rest of the navigation. A record that names nobody (a
+ * GitHub comment) looks nobody up.
+ */
+export function useRecordedPerson(subject: string | null): "you" | string | null {
+  const userId = subject === null ? null : recordedPersonId(subject);
+  const viewerId = useZeropsSessionOptional()?.user?.id;
+  const called = useAtomValue(hqPeopleAtom, (people) =>
+    userId === null ? undefined : people?.[userId]?.called,
+  );
+  if (userId === null) return null;
+  return userId === viewerId ? "you" : (called ?? null);
+}
+
+/**
  * A Mate's owner (`HqMateOwner`), as a face in the corner of the Mate's own draws them: their name
  * and its initials, and the platform's picture of them.
  */

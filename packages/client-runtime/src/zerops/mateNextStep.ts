@@ -1,363 +1,1004 @@
 /**
- * The one next step a Mate's conversation offers, from the project's flow
- * rather than from what the agent said (the owner, 2026-09-23): this Mate's
- * own change, waiting for the person's review. It is the composer's top (C3),
- * and its one door is Review (R1) — the merge happens inside the review, never
- * from here.
- *
- * Only what is this Mate's: a release carries every Mate's merges and
- * production is the project's, so both stay on the left, with the project,
- * where they read the same from every Mate's conversation (the owner,
- * 2026-09-26 — "merges could be coming from different mates").
- *
- * The rule is the conversation header's Review (`headerReviewItems`): this Mate's own code change,
- * described at its head (a draft asks nothing), its Mate at rest (D7). A recipe change is the
- * group's document and is left to the projects page.
- *
- * A change that does not merge as it stands — it conflicts with `main`, or HQ still checks it —
- * waits on the Mate or on HQ, not on the person, yet the header counts it: the strip lists it too,
- * after those that merge, in the word its row says (`changeState`: one answer on every surface)
- * and with the fix its review offers (`Ask Wren to resolve it`), so the header's count and the
- * strip's never part (the rehearsal of 2026-10-25: "Review 2" over a strip of one). Only a change
- * that merges makes the Mate's face need the person (`waiting`).
- *
- * A change `main` already holds all of waits on nobody and has no fix to offer, so neither the
- * header nor the strip counts it (`changeAsksForReview`): it is finished, not waiting (the owner,
- * 2026-11-10 — a strip of three changes waiting for a review, the third one saying `Nothing to
- * merge` under a Review of its own). HQ closes one another change's landing carried, and its own
- * page says which it was merged as part of (`landedWith`).
- *
- * A Mate may hold several changes at once, one per branch: the conversation offers every one of
- * them, the change on the branch its lease is bound to first, then the newest that merge, then the
- * newest of the rest (the owner, D-7, 2026-10-25) — the conversation's own work leads, and nothing
- * of its Mate's is hidden.
- *
- * Pure: no network, no clock, no platform globals (rule R1).
+ * The conversation's strip and header share rows from HQ's change standing.
  *
  * @module mateNextStep
  */
 
-import type { ConversationWorkingOn } from "@t3tools/contracts";
-
-import { changeActBusy, changeActWords, worksOnChange, type ChangeAct } from "./changeAct.ts";
-import { changeTheirs, type ChangeStanding, type ChangeStandingRead } from "./changeStanding.ts";
+import type {
+  ChangeStartVersion,
+  MateMessageItem,
+  OrchestrationThreadShell,
+  ZeropsLeaseStart,
+} from "@t3tools/contracts";
+import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
 import {
-  byNewest,
-  changeShowsReview,
-  changeState,
-  READY_TO_MERGE,
-  sidebarChangeLabel,
-  type FlowPullRequest,
-} from "./projectFlow.ts";
-import { changeMergeVerdict, type ReviewFixProblem, waitsForGithub } from "./reviewVerdict.ts";
+  isActiveChange,
+  type ChangeVersionPin,
+  type StopBuildPin,
+} from "@t3tools/shared/hqChanges";
+import type { HqPullRequest } from "@t3tools/shared/hqGithub";
+import type { HqNavigationChange } from "@t3tools/shared/hqStream";
+import type { ServiceStatusToneId } from "@t3tools/shared/brand";
+
+import { buildProgress } from "./buildProgress.ts";
+import { blockingHolds, changeReference } from "./baseNote.ts";
+import { displayChangeTitle, type FlowPullRequest, type MateFlowChange } from "./projectFlow.ts";
+import { askMateLabel } from "./changeAct.ts";
+import { isBrowsableUrl } from "./mateParts.ts";
+import {
+  changeNumberLabel,
+  notMergedReasonWords,
+  standingRow,
+  type StandingPhraseKey,
+  type StandingRow,
+} from "./standingTable.ts";
 
 /** How many of its waiting changes the strip lists, each with its own Review. */
-const MATE_NEXT_STEP_LINES = 3;
-
 /**
- * What a change that does not merge as it stands says on its line: the word its row says
- * (`changeState` — `Conflicts with main`, `Checking`), and the fix its review offers
- * (`changeMergeVerdict`), where the Mate is the viewer's and its name is known.
+ * How many changes the strip lists before it folds the rest behind "+ n more": five, and then the
+ * first four, so the fold never hides one row at the cost of a line of its own.
  */
-interface MateNextStepVerdict {
+const MATE_NEXT_STEP_LINES = 5;
+
+/** What heads the things that wait on the reader, on the Board's box and in a conversation. */
+export const WAITING_FOR_YOU = "Waiting for you";
+
+type GitHubLink = Pick<HqPullRequest, "number" | "url">;
+type StandingDetail = string | { readonly github: GitHubLink; readonly after?: string };
+export const ASK_TO_MERGE = "Ask to merge";
+
+type RowButton = "Review" | "View";
+type StripButton = RowButton | "Stop" | "Not now" | typeof ASK_TO_MERGE;
+
+interface StandingWords {
   readonly title: string;
-  /** `Ask Wren to resolve it`, and what goes into the Mate's composer; else its line offers Review. */
-  readonly fix?: { readonly label: string; readonly problem: ReviewFixProblem } | undefined;
+  readonly detail: StandingDetail;
+  readonly failedPreviewBuild?: ChangeStandingFacts["previewBuild"];
+  readonly summary?: string;
+  /**
+   * Where it stands alone, where `summary` also says how it came to be: a row that is the task
+   * itself (the Board's), or one among several, says this much.
+   */
+  readonly state?: string;
+  /** How it came to be, after where it stands: "accepted by rule · task from GitHub issue #12". */
+  readonly origin?: string;
+  /**
+   * What a row adds after its state: never the change's title, nor what the state already says.
+   * Absent: its `detail`.
+   */
+  readonly facts?: StandingDetail;
+  readonly listDetail?: string;
+  readonly button?: StripButton | null;
+  readonly namedAsk?: string;
 }
 
-export interface MateNextStepLine {
-  readonly pull: FlowPullRequest;
-  /** As the menu names it: `apidev #1 Rebuild the API`. */
-  readonly label: string;
-  /** Where it does not merge as it stands; absent on a change that merges. */
-  readonly verdict?: MateNextStepVerdict | undefined;
-  /** {@link MateNextStepStanding} of a change that merges; absent where it is theirs to review. */
-  readonly standing?: MateNextStepStanding | undefined;
+export interface MateStandingLine {
+  readonly repository: string;
+  readonly number: number;
+  readonly title: string;
+  readonly kind: "draft" | "change";
+  readonly phraseKey: StandingPhraseKey;
   /**
-   * What a change that merges says of its standing after its name (`standingWord`): "Dana L. asks
-   * to merge", "Ready", "Waiting for Ada K. or Sam R."; absent on today's words.
+   * Where it stands in a few words, as a row says it after the change's number: whom it asks, whose
+   * draft it is, else its short state; `undefined` where HQ says nothing more than its title.
    */
-  readonly says?: string | undefined;
-  /** What is being done to it now (`changeActOf`): said in place of its standing, its press quiet. */
-  readonly act?: ChangeAct | undefined;
-  /** A colleague's, and not the person's move (`changeTheirs`): its press a plain *View*. */
-  readonly theirs?: true | undefined;
+  readonly state: string | undefined;
+  /** How it came to be, where its one row says so after its state; empty: nothing. */
+  readonly origin: string;
+  /** What the row adds after its state (`StandingWords.facts`); empty: nothing. */
+  readonly facts: StandingDetail;
+  /** The ink its state is said in (`changeLineTone`): trouble, on its way, or quiet. */
+  readonly tone: "attention" | "busy" | "quiet";
+  readonly asks: boolean;
+  readonly draftFor?: string;
+  readonly busy: boolean;
+  readonly button: RowButton;
+  readonly github?: GitHubLink;
+  readonly stop?: StopBuildPin;
+  readonly askMate?: ChangeVersionPin & { readonly label: ReturnType<typeof askMateLabel> };
+  readonly waitingVersion?: number;
+  readonly viewBase?: { readonly number: number; readonly label: `View ${string}` };
+  readonly words: StandingWords;
+}
+
+export interface StandingReader {
+  readonly mateName: string;
+  readonly ownerName?: string | undefined;
+  readonly userId?: string | undefined;
+  readonly person: (userId: string) => string | undefined;
+  readonly clock: (iso: string) => string;
+  readonly relatedChange?: (
+    repo: string,
+    number: number,
+  ) => Pick<ChangeStandingFacts, "title" | "authorUserId"> | undefined;
+}
+
+type ChangeStandingFacts = Pick<MateFlowChange, "repo" | "number" | "title"> & {
+  readonly [
+    Field in
+      | "standing"
+      | "may"
+      | "asks"
+      | "authorUserId"
+      | "pullRequest"
+      | "previewBuild"
+      | "conflictPaths"
+      | "asked"
+      | "mergeCandidates"
+      | "checksGivenUp"
+      | "acceptedVersion"
+      | "state"
+      | "base"
+      | "holds"
+      | "task"
+  ]?: MateFlowChange[Field] | undefined;
+};
+
+/** The code changes that HQ includes in the reader's Waiting on you. */
+export function changeWaitsOnViewer(
+  change: Pick<ChangeStandingFacts, "repo" | "standing" | "may" | "asks">,
+): boolean {
+  return change.repo !== RECIPE_REPO && standingRow(change)?.tone === "asks";
+}
+
+export interface ChangeStandingLine extends StandingRow {
+  readonly repository: string;
+  readonly number: number;
+  readonly numberLabel: string;
+  readonly title: string;
+  readonly draftLabel: "Draft" | undefined;
+  readonly words?: string | undefined;
+  /** Where it stands alone, without how it came to be: a row that is the task itself says this. */
+  readonly state?: string | undefined;
+  readonly namedAsk?: string | undefined;
+  readonly detail?: string | undefined;
+  readonly button?: RowButton | undefined;
+}
+
+const unnamedReader: StandingReader = {
+  mateName: "Its Mate",
+  person: () => undefined,
+  clock: (iso) => iso,
+};
+
+/** Actor and Draft words shared by the sheet and the compact standing rows. */
+export function changeStandingWords(
+  change: Pick<ChangeStandingFacts, "authorUserId" | "asks">,
+  row: StandingRow | undefined,
+  reader: Pick<StandingReader, "userId" | "person">,
+) {
+  const authorId = change.authorUserId;
+  const authorName = authorId == null ? undefined : reader.person(authorId);
+  const isAuthor = authorId != null && authorId === reader.userId;
+  const authorSubject = isAuthor ? "You" : (authorName ?? "The author");
+  const authorInSentence = isAuthor ? "you" : (authorName ?? "the author");
+  const accept = change.asks === true ? "Accept" : `${authorName ?? "The author"}'s Accept`;
+  return {
+    authorName,
+    isAuthor,
+    authorSubject,
+    authorInSentence,
+    accept,
+    ready: `${accept} puts this version on the Preview.`,
+    // HQ admits the Draft's author to Stop its Accept build.
+    stopped: authorId == null ? "It was stopped." : `${authorSubject} stopped it.`,
+    draftLabel: row?.workKind === "draft" ? ("Draft" as const) : undefined,
+    draftFor:
+      row?.workKind === "draft" &&
+      row.draft &&
+      row.phraseKey !== "unknown" &&
+      row.phraseKey !== "working" &&
+      row.presses.length === 0
+        ? (authorName ?? "its author")
+        : undefined,
+  };
+}
+
+/** The standing of an imported change whose accepted version has never been on the Preview. */
+export function previewNotYetWords(mateName: string, accept: string, work?: "draft" | "change") {
+  return {
+    title: "Not on the Preview yet",
+    detail: `${mateName} built ${work === undefined ? "it" : `this ${work}`} before the Preview existed. ${accept} puts it there.`,
+  };
+}
+
+/** The same row when a surface reads a change through the application flow. */
+export function flowStandingLine(
+  pull: FlowPullRequest,
+  reader: StandingReader = unnamedReader,
+): ChangeStandingLine | undefined {
+  return changeStandingLine({ ...pull, repo: pull.repository }, reader);
 }
 
 /**
- * Where a change that merges stands for the person looking where its application limits who
- * merges (`changeStanding`), past theirs to review: its press says *Ask to merge*, a plain *View*
- * where it only waits on the people who merge, or stays *Review* where somebody asked them.
+ * The status colour for a compact change line, from the words it says: every surface that lists a
+ * change inks its state by this one answer.
  */
-export type MateNextStepStanding = Exclude<ChangeStanding["kind"], "to-merge">;
+export function changeLineTone(row: StandingRow | undefined): ServiceStatusToneId {
+  const phrase = row?.phraseKey;
+  if (phrase === undefined || phrase === null) return "off";
+  if (phrase.startsWith("merged-")) return "ok";
+  if (
+    phrase.startsWith("accepting-") ||
+    phrase.startsWith("merging-") ||
+    phrase === "sending-pending"
+  )
+    return "busy";
+  if (
+    phrase === "failed" ||
+    phrase === "rule-stopped" ||
+    phrase.startsWith("not-merged") ||
+    phrase === "rebuild-failed" ||
+    phrase === "conflict" ||
+    phrase === "github-wait-checks" ||
+    phrase === "sending-diverged" ||
+    phrase === "base-dropped" ||
+    phrase.startsWith("blocked-")
+  )
+    return "attention";
+  return "off";
+}
 
-export type MateNextStep =
-  | {
-      readonly kind: "review";
-      /**
-       * The change on the conversation's own branch, else the newest of those that merge, else the
-       * newest of the rest.
-       */
-      readonly pull: FlowPullRequest;
-      /**
-       * `Wren is waiting for your review`, its change's title under it — or `… of 2 changes` where
-       * the header counts more than one.
-       */
-      readonly title: string;
-      /** What the leading change is: its own title. */
-      readonly detail: string;
-      /**
-       * Where more than one is listed, or one that does not merge, the first three — the
-       * conversation's own branch's, then those that merge, then the rest, each newest first — each
-       * named as the menu names it (`apidev #1 Rebuild the API`); none where one change waits and
-       * merges, which the title names.
-       */
-      readonly lines: ReadonlyArray<MateNextStepLine>;
-      /** How many more are listed past the lines. */
-      readonly more: number;
-      /**
-       * Where several are listed, those the person reviews themselves — HQ said they merge, nothing
-       * is being done to them, the person has not already asked for them, and they are not a
-       * colleague's — every one, past the lines too: what reviewing them together goes through.
-       */
-      readonly queue?: ReadonlyArray<FlowPullRequest> | undefined;
-      /**
-       * How many of them wait on the person: HQ said they merge, and the person has not already
-       * asked the people who merge. The rest wait on the Mate, on HQ, or on those people.
-       */
-      readonly waiting: number;
-      /** The leading change's {@link MateNextStepStanding}, where it merges. */
-      readonly standing?: MateNextStepStanding | undefined;
-      /** The leading change is a colleague's, and not the person's move (`changeTheirs`). */
-      readonly theirs?: true | undefined;
-      /**
-       * What is being done to the leading change now, where one change is listed: its merge on its
-       * way ("Merging #7…"), just merged, refused ("Couldn't merge #7"), or its Mate fixing it.
-       */
-      readonly act?: ChangeAct | undefined;
-      /**
-       * Nothing listed asks the person: every change merges and waits on the people who merge. The
-       * strip says so quietly, with no press of its own.
-       */
-      readonly quiet?: true | undefined;
-    }
-  | { readonly kind: "none" };
+function standingButton(row: StandingRow, words: StandingWords | undefined): RowButton {
+  if (row.draft && row.presses.length === 0) return "View";
+  if (words?.button === "Review" || words?.button === "View") return words.button;
+  return row.tone === "asks" || row.presses.includes("merge") || row.presses.includes("ask")
+    ? "Review"
+    : "View";
+}
 
-const NONE: MateNextStep = { kind: "none" };
+/** A Draft can be read even when HQ offers the reader no presses. */
+export function canViewChange(row: StandingRow): boolean {
+  return row.presses.length > 0 || (row.draft && row.phraseKey !== "unknown");
+}
 
-export function mateNextStep(input: {
-  readonly now?: number | undefined;
-  /** The project's open changes, as its flow reads them; `undefined` before it is read. */
-  readonly pullRequests: ReadonlyArray<FlowPullRequest> | undefined;
-  /** The Zerops project of the Mate whose conversation this is. */
-  readonly mateProjectId: string | undefined;
-  /** What that Mate is called; the strip says its name, never a bot login. */
-  readonly mateName: string | undefined;
-  /**
-   * It works in one of its chats (`changeShowsReview`). The composer's top leaves it out and gives
-   * way by its own hold instead, which keeps what it remembers of the strip (a dismissal).
-   */
-  readonly working?: boolean;
-  /** Whether the Mate is the viewer's; a colleague's waits for a review, not the viewer's. */
-  readonly yours?: boolean;
-  /**
-   * The branch of the lease this conversation is bound to (zcp's lease binding), where it is bound
-   * to one: its change leads.
-   */
-  readonly boundBranch?: string | undefined;
-  /**
-   * Where each change stands for the person looking (`changeStandingOf`, by the Mate's
-   * application); absent, every change is theirs to review, as without a limit on who merges.
-   */
-  readonly standingOf?: ((pull: FlowPullRequest) => ChangeStandingRead) | undefined;
-  /** What the Mate's conversations work on (`mateWorkingOnAtom`): a change it fixes says so. */
-  readonly workingOn?: ReadonlyArray<ConversationWorkingOn> | undefined;
-}): MateNextStep {
-  const { pullRequests, mateProjectId } = input;
-  if (pullRequests === undefined || mateProjectId === undefined) return NONE;
-
-  // The conversation's own branch's change first; then those that merge, which wait on the person,
-  // before those that do not; within each, the newest by its last move where a Mate has two — its
-  // number is per repository, so two repositories' #1s would tie — and by number after that, so
-  // the strip is stable.
-  // Among those that merge: what somebody asked the person to merge first, and what they asked
-  // for themselves — it waits on the people who merge, not on them — last.
-  const merges = (entry: FlowPullRequest) =>
-    entry.mergeability === "mergeable" && !waitsForGithub(entry);
-  const rank = (entry: FlowPullRequest) => {
-    if (input.boundBranch !== undefined && entry.branch === input.boundBranch) return 0;
-    if (!merges(entry)) return 4;
-    const kind = input.standingOf?.(entry).standing.kind;
-    return kind === "asked-of-me" ? 1 : kind === "waiting" ? 3 : 2;
+/** The same reading as the strip's list, including rows it has no reason to surface. */
+export function changeStandingLine(
+  change: ChangeStandingFacts,
+  reader: StandingReader = unnamedReader,
+): ChangeStandingLine | undefined {
+  const row = standingRow(change);
+  if (row === undefined) return undefined;
+  const title = displayChangeTitle(change);
+  const github = change.pullRequest;
+  const readerWords = changeStandingWords(change, row, reader);
+  const words =
+    row.phraseKey === null
+      ? undefined
+      : standingWords(change, {
+          reader,
+          readerWords,
+          github: github !== undefined && isBrowsableUrl(github.url) ? github : undefined,
+          row,
+        });
+  const said =
+    row.phraseKey === "unknown"
+      ? "Change status unknown"
+      : row.phraseKey === "working"
+        ? "Draft"
+        : (words?.summary ?? (words?.title === title ? undefined : words?.title));
+  return {
+    ...row,
+    repository: change.repo,
+    number: change.number,
+    numberLabel: changeNumberLabel(change.number, row),
+    title,
+    draftLabel: readerWords.draftLabel,
+    words: said,
+    state: words?.state ?? said,
+    detail: words?.listDetail,
+    namedAsk: words?.namedAsk,
+    button: canViewChange(row) ? standingButton(row, words) : undefined,
   };
-  const listed = pullRequests
-    .filter(
-      (entry) =>
-        entry.kind === "code" &&
-        entry.mateProjectId === mateProjectId &&
-        !entry.merged &&
-        changeShowsReview(entry, { working: input.working }),
-    )
-    .sort((left, right) => rank(left) - rank(right) || byNewest(left, right));
-  const [pull] = listed;
-  if (pull === undefined) return NONE;
-  const name = input.mateName ?? "This Mate";
-  const reads = new Map(listed.map((entry) => [entry, input.standingOf?.(entry)]));
-  // What is being done to each now: a press on its way, else its Mate fixing it, else how its merge
-  // ended (`changeActOf`'s order). A change on its way waits on HQ or its Mate, never on the person.
-  const actOf = (entry: FlowPullRequest): ChangeAct | undefined => {
-    const pressed = reads.get(entry)?.act;
-    if (changeActBusy(pressed) || !worksOnChange(input.workingOn, entry)) return pressed;
-    return { kind: "fixing", mateName: name };
-  };
-  const busy = (entry: FlowPullRequest) => changeActBusy(actOf(entry));
-  // A change that merges, by whose press it waits for; one that does not waits on its Mate or HQ.
-  const standingOf = (entry: FlowPullRequest): MateNextStepStanding | undefined => {
-    const kind = merges(entry) ? reads.get(entry)?.standing.kind : undefined;
-    return kind === "to-merge" ? undefined : kind;
-  };
-  // A colleague's Mate's change is theirs, unless somebody asked the person to merge it.
-  const isTheirs = (entry: FlowPullRequest) =>
-    changeTheirs({ mine: input.yours !== false, standing: standingOf(entry) });
-  const theirs = (entry: FlowPullRequest) => (isTheirs(entry) ? { theirs: true as const } : {});
-  // A comment its person has not read hands a change they asked for back to them.
-  const commentOf = (entry: FlowPullRequest) =>
-    merges(entry) ? reads.get(entry)?.comment : undefined;
-  const asked = listed.filter(
-    (entry) => standingOf(entry) === "waiting" && commentOf(entry) === undefined,
-  );
-  const ready = listed.filter((entry) => standingOf(entry) === "to-ask");
-  const waiting = listed.filter(
-    (entry) => merges(entry) && !busy(entry) && !asked.includes(entry),
-  ).length;
-  // The person cannot merge here (`ViewerMerges` "held"), whatever stops each change.
-  const held = listed.some((entry) => {
-    const kind = reads.get(entry)?.standing.kind;
-    return kind === "to-ask" || kind === "waiting";
+}
+
+export function mateStandingRows(
+  changes: ReadonlyArray<MateFlowChange>,
+  reader: StandingReader,
+  surface: "pill" | "strip" = "pill",
+  crewmatesFor?: (change: MateFlowChange) => ReadonlyArray<string | undefined> | undefined,
+): ReadonlyArray<MateStandingLine> {
+  const open = changes.flatMap((change) => {
+    if (change.heldBy !== undefined && change.standing?.draft != null) return [];
+    const row = standingRow(change);
+    return row?.workKind === undefined || (row.tone === "none" && row.phraseKey !== "working")
+      ? []
+      : [{ change, row, kind: row.workKind }];
   });
-  const count = (several: number) => `${String(several)} changes`;
-  const who = held
-    ? heldTitle({
-        name,
-        ready: ready.length,
-        asked: asked.length,
-        listed: listed.length,
-        mergers: reads.get(asked[0] ?? pull)?.who ?? "an Owner or Admin",
-      })
-    : `${name} is waiting for ${input.yours === false ? "a" : "your"} review`;
-  const lead = standingOf(pull);
-  const standing = {
-    ...(lead === undefined ? {} : { standing: lead }),
-    ...theirs(pull),
-    ...(listed.every((entry) => asked.includes(entry) || busy(entry))
-      ? { quiet: true as const }
-      : {}),
-  };
-  const leadAct = actOf(pull);
-  // One change listed, and something being done to it: its title says what.
-  const actTitle =
-    listed.length === 1 && leadAct !== undefined
-      ? changeActWords(leadAct, pull.number).title
-      : undefined;
-  if (listed.length === 1 && merges(pull)) {
-    // The change goes by its title, on the line under this one — or, refused, why.
+  const lines = open.flatMap(({ change, row, kind }) => {
+    if (row.phraseKey === null) return [];
+    const working = row.phraseKey === "working";
+    const crewmates = working ? crewmatesFor?.(change) : undefined;
+    if (working && open.length < 2 && crewmates === undefined) return [];
+    const { phraseKey, presses } = row;
+    const asks = row.tone === "asks";
+    const github = change.pullRequest;
+    const link = github !== undefined && isBrowsableUrl(github.url) ? github : undefined;
+    const stop =
+      presses.includes("stop") &&
+      change.previewBuild?.origin === "accept" &&
+      change.revision?.head != null
+        ? {
+            buildId: change.previewBuild.id,
+            expectedHead: change.revision.head,
+            expectedText: change.revision.text,
+          }
+        : undefined;
+    const waitingVersion = presses.includes("not-now") ? change.acceptedVersion?.number : undefined;
+    const readerWords = changeStandingWords(change, row, reader);
+    const words = working
+      ? standingWords(change, { crewmates: crewmates ?? [] })
+      : standingWords(change, { reader, readerWords, github: link, row, surface });
+    const { draftFor } = readerWords;
+    const title = displayChangeTitle(change);
+    const titleOf = (number: number) =>
+      reader.relatedChange?.(change.repo, number)?.title ??
+      changes.find((other) => other.repo === change.repo && other.number === number)?.title;
+    const viewBase = row.basePresses?.find((press) => press.kind === "view-base");
+    const said =
+      draftFor === undefined
+        ? (words.namedAsk ??
+          words.state ??
+          words.summary ??
+          (words.title === title ? undefined : words.title))
+        : `Draft for ${draftFor}`;
+    const state = said === undefined ? undefined : said.charAt(0).toUpperCase() + said.slice(1);
+    const given = words.facts ?? words.detail;
+    const inked = changeLineTone(row);
+    const line: MateStandingLine = {
+      repository: change.repo,
+      number: change.number,
+      title,
+      kind,
+      phraseKey,
+      state,
+      origin: draftFor === undefined ? (words.origin ?? "") : "",
+      // A fact that only repeats the state is not said twice.
+      facts: typeof given === "string" && given.toLowerCase() === state?.toLowerCase() ? "" : given,
+      tone: inked === "attention" ? "attention" : inked === "busy" ? "busy" : "quiet",
+      asks,
+      ...(draftFor === undefined ? {} : { draftFor }),
+      busy:
+        crewmates !== undefined ||
+        phraseKey.startsWith("accepting-") ||
+        phraseKey.startsWith("sending-") ||
+        phraseKey.startsWith("merging-"),
+      button: standingButton(row, words),
+      ...(link === undefined ? {} : { github: link }),
+      ...(stop === undefined ? {} : { stop }),
+      ...(presses.includes("ask-mate") && change.acceptedVersion !== undefined
+        ? {
+            askMate: {
+              expectedVersion: change.acceptedVersion.number,
+              label: askMateLabel(reader.mateName),
+            },
+          }
+        : {}),
+      ...(waitingVersion === undefined ? {} : { waitingVersion }),
+      ...(viewBase === undefined
+        ? {}
+        : {
+            viewBase: {
+              number: viewBase.number,
+              label: `View ${changeReference(viewBase.number, titleOf)}`,
+            },
+          }),
+      words,
+    };
+    return [{ line, updatedAt: change.updatedAt }];
+  });
+  return lines
+    .sort(
+      (left, right) =>
+        Number(right.line.asks) - Number(left.line.asks) ||
+        Number(right.line.busy) - Number(left.line.busy) ||
+        right.updatedAt.localeCompare(left.updatedAt) ||
+        right.line.number - left.line.number ||
+        left.line.repository.localeCompare(right.line.repository),
+    )
+    .map(({ line }) => line);
+}
+
+/**
+ * What stands on top of a Mate's composer: its changes that ask someone, are on their way, or are in
+ * trouble. One change is one row: its title, then its number, state and facts (`facts`), and its
+ * one press (`button`). Several are headed (`heading`) by how many wait for the reader, else by
+ * whose they are, and listed one line each (`lines`), the rest behind `more`.
+ */
+export type MateStandingStrip = {
+  /** Its name to a screen reader: the one change and its state, or the heading and its count. */
+  readonly title: string;
+  /** Several changes: what heads them. One change: none, the row says it all. */
+  readonly heading:
+    | { readonly words: string; readonly count: number; readonly asks: boolean }
+    | undefined;
+  /** One change: what its row adds after its state, and that its Mate was told where it was. */
+  readonly facts: StandingDetail;
+  readonly button?: StripButton | undefined;
+  readonly askMate?: MateStandingLine["askMate"];
+  readonly viewBase?: MateStandingLine["viewBase"];
+  readonly lead: MateStandingLine;
+  readonly rows: ReadonlyArray<MateStandingLine>;
+  readonly lines: ReadonlyArray<MateStandingLine>;
+  readonly more: number;
+  readonly asking: ReadonlyArray<MateStandingLine>;
+  readonly reviewAll: boolean;
+};
+
+export function mateStartQuestion(
+  pendingAsk: OrchestrationThreadShell["pendingAsk"],
+  mayAnswer = false,
+  mateName?: string,
+) {
+  if (pendingAsk !== "start") return undefined;
+  return {
+    kind: "question",
+    words: "Asks where to start",
+    title: mateName === undefined ? "Asks where to start" : `${mateName} asks where to start`,
+    button: mayAnswer ? "Answer" : undefined,
+  } as const;
+}
+
+export type MateStartQuestion = NonNullable<ReturnType<typeof mateStartQuestion>>;
+
+export function openAcceptedVersionNumber(
+  change: Pick<HqNavigationChange, "state" | "acceptedVersion"> | undefined,
+): number | undefined {
+  return change !== undefined && isActiveChange(change.state)
+    ? change.acceptedVersion?.number
+    : undefined;
+}
+
+/** The base stays pinned even if that change has accepted a version since the lease began. */
+export function mateStartingFrom(
+  start: ZeropsLeaseStart | undefined,
+  hasChange: boolean | undefined,
+  change: (
+    pin: ChangeStartVersion | number,
+  ) => { readonly title: string; readonly acceptedAt?: string | undefined } | undefined,
+  clock: StandingReader["clock"],
+) {
+  if (start === undefined || hasChange !== false) return undefined;
+  if (start.base !== undefined) {
+    const base = start.base;
+    const found = change(base);
+    const label = changeReference(base.number, () => found?.title);
+    const accepted = found?.acceptedAt === undefined ? "" : `, accepted ${clock(found.acceptedAt)}`;
+    return { kind: "base", title: `Starting from ${label}${accepted}.` } as const;
+  }
+  if (start.without.length > 0) {
+    const leftOut = start.without.map((number) =>
+      changeReference(number, () => change(number)?.title),
+    );
     return {
-      kind: "review",
-      pull,
-      title:
-        actTitle !== undefined
-          ? actTitle
-          : commentOf(pull) !== undefined
-            ? `${commentOf(pull) ?? ""} on ${name}'s change`
-            : lead === "asked-of-me"
-              ? `${reads.get(pull)?.asker ?? "Someone"} asks you to merge ${name}'s change`
-              : who,
-      detail: leadAct?.kind === "merge-failed" ? leadAct.reason : pull.title,
+      kind: "without",
+      title: `Starting from main. This work leaves out ${new Intl.ListFormat("en").format(leftOut)}.`,
+    } as const;
+  }
+  return { kind: "main", title: "Starting from main." } as const;
+}
+
+export type MateStartingFrom = NonNullable<ReturnType<typeof mateStartingFrom>>;
+
+type NoticeMessages = ReadonlyArray<{ readonly mateMessage?: MateMessageItem | undefined }>;
+
+function previewHealthFailed(build: ChangeStandingFacts["previewBuild"]): boolean {
+  return (
+    build?.parts?.some((part) => part.outcome === "failed" && part.phase === "health") === true
+  );
+}
+
+/** Why a change was not merged, as a row's fact: the review's sentence in the line's own case. */
+function notMergedFact(phrase: StandingPhraseKey) {
+  const words = notMergedReasonWords(phrase)?.replace(/\.$/, "") ?? "";
+  return words.startsWith("GitHub") ? words : words.charAt(0).toLowerCase() + words.slice(1);
+}
+
+/** A notice in the conversation proves this build's failure was delivered to the Mate. */
+export function mateWasToldOfPreviewFailure(
+  build: ChangeStandingFacts["previewBuild"],
+  messages?: NoticeMessages,
+): boolean {
+  const failureNoticeBuildId = build?.id;
+  if (failureNoticeBuildId === undefined || previewHealthFailed(build)) return false;
+  return (
+    messages?.some(({ mateMessage }) => {
+      if (mateMessage?.kind !== "notice") return false;
+      const { about } = mateMessage;
+      return (
+        "failed" in about &&
+        about.failed.includes("preview-build") &&
+        about.buildId === failureNoticeBuildId
+      );
+    }) ?? false
+  );
+}
+
+export function mateStandingStrip(
+  rows: ReadonlyArray<MateStandingLine>,
+  mateName: string,
+  messages?: NoticeMessages,
+): MateStandingStrip | undefined {
+  const [lead] = rows;
+  if (lead === undefined) return undefined;
+  const asking = rows.filter((row) => row.asks);
+  if (rows.length === 1) {
+    const { button, failedPreviewBuild } = lead.words;
+    const told = mateWasToldOfPreviewFailure(failedPreviewBuild, messages);
+    const { askMate, facts } = lead;
+    const viewBase = askMate === undefined ? lead.viewBase : undefined;
+    const offeredButton =
+      viewBase !== undefined ? "View" : lead.draftFor === undefined ? button : lead.button;
+    const resolvedButton =
+      offeredButton === null
+        ? undefined
+        : offeredButton === "Stop" && lead.stop === undefined
+          ? "View"
+          : offeredButton === "Not now" && lead.waitingVersion === undefined
+            ? lead.button
+            : (offeredButton ?? lead.button);
+    return {
+      title: [lead.title, lead.state].filter((said) => said !== undefined).join(" · "),
+      heading: undefined,
+      facts:
+        told && typeof facts === "string"
+          ? [facts, `${mateName} was told`].filter(Boolean).join(" · ")
+          : facts,
+      button: askMate === undefined ? resolvedButton : "Review",
+      askMate,
+      viewBase,
+      lead,
+      rows,
       lines: [],
       more: 0,
-      waiting,
-      ...standing,
-      ...(leadAct === undefined ? {} : { act: leadAct }),
+      asking,
+      reviewAll: false,
     };
   }
+
+  // What waits on the reader heads the list by its count; where nothing does, whose changes these are.
+  const heading =
+    asking.length > 0
+      ? { words: WAITING_FOR_YOU, count: asking.length, asks: true }
+      : { words: `${mateName}'s changes`, count: rows.length, asks: false };
+  const lines =
+    rows.length <= MATE_NEXT_STEP_LINES ? rows : rows.slice(0, MATE_NEXT_STEP_LINES - 1);
   return {
-    kind: "review",
-    pull,
-    title: actTitle ?? (held || listed.length === 1 ? who : `${who} of ${count(listed.length)}`),
-    detail: pull.title,
-    lines: listed.slice(0, MATE_NEXT_STEP_LINES).map((entry) => {
-      const line = { pull: entry, label: sidebarChangeLabel(entry, pullRequests) };
-      // What is being done to it is said over its word; its word stays, so putting the strip away
-      // holds through it (`composerStripKey`).
-      const act = actOf(entry);
-      const acted = { ...line, ...(act === undefined ? {} : { act }), ...theirs(entry) };
-      if (!merges(entry)) return { ...acted, verdict: notMerging(entry, input) };
-      const kind = standingOf(entry);
-      const says = commentOf(entry) ?? reads.get(entry)?.word;
-      return {
-        ...acted,
-        ...(kind === undefined ? {} : { standing: kind }),
-        // Where every line waits on the same people, the title has said so once.
-        ...(says === undefined || says === READY_TO_MERGE || standing.quiet === true
-          ? {}
-          : { says }),
-      };
-    }),
-    more: Math.max(0, listed.length - MATE_NEXT_STEP_LINES),
-    waiting,
-    queue: listed.filter(
-      (entry) => merges(entry) && !busy(entry) && !asked.includes(entry) && !isTheirs(entry),
-    ),
-    ...standing,
+    title: `${heading.words} · ${String(heading.count)}`,
+    heading,
+    facts: "",
+    lead,
+    rows,
+    lines,
+    more: rows.length - lines.length,
+    asking,
+    reviewAll: asking.length > 1,
   };
 }
 
-/**
- * The strip's title for a person who cannot merge in the Mate's application: what is ready for
- * their ask — "Nova's change is ready", "Nova has 2 changes ready" — else, once they asked, whom
- * it waits for — "Waiting for Ada K. or Sam R. to merge it", "2 changes are waiting for Ada K. or
- * Sam R." — else that nothing of it is ready yet. Never a review: that is not theirs to give.
- */
-function heldTitle(input: {
-  readonly name: string;
-  readonly ready: number;
-  readonly asked: number;
-  readonly listed: number;
-  readonly mergers: string;
-}): string {
-  const { name, ready, asked, listed } = input;
-  if (ready === 1) return `${name}'s change is ready`;
-  if (ready > 1) return `${name} has ${String(ready)} changes ready`;
-  if (asked === 1) return `Waiting for ${input.mergers} to merge it`;
-  if (asked > 1) return `${String(asked)} changes are waiting for ${input.mergers}`;
-  return listed === 1
-    ? `${name}'s change is not ready yet`
-    : `${name} has ${String(listed)} changes not ready yet`;
+const phaseWords = { build: "Build", deploy: "Deploy", health: "Health check" } as const;
+
+function buildFailure(change: Pick<ChangeStandingFacts, "previewBuild">): string {
+  const part = change.previewBuild?.parts?.find((result) => result.outcome === "failed");
+  if (part === undefined) return "";
+  return part.phase === undefined
+    ? part.part
+    : `${part.part} · ${phaseWords[part.phase].toLowerCase()} failed`;
 }
 
-/**
- * A change that does not merge as it stands: its row's word, and its review's fix — offered only to
- * the Mate's own person, who alone writes to it, by the Mate's name.
- */
-function notMerging(
-  pull: FlowPullRequest,
-  mate: {
-    readonly mateName: string | undefined;
-    readonly yours?: boolean;
-    readonly now?: number | undefined;
-  },
-): MateNextStepVerdict {
-  const { verdict } = changeMergeVerdict({
-    pull,
-    mateName: mate.mateName ?? "This Mate",
-    ...(mate.now === undefined ? {} : { now: mate.now }),
-  });
-  const title = changeState(pull, mate.now)?.word ?? verdict.title;
-  if (verdict.fix === undefined || mate.yours === false || mate.mateName === undefined) {
-    return { title };
+export function standingWords(
+  change: ChangeStandingFacts,
+  context:
+    | { readonly crewmates: ReadonlyArray<string | undefined> }
+    | {
+        readonly reader: StandingReader;
+        readonly readerWords: ReturnType<typeof changeStandingWords>;
+        readonly github: GitHubLink | undefined;
+        readonly row: StandingRow;
+        readonly surface?: "pill" | "strip";
+      },
+): StandingWords {
+  const changeTitle = displayChangeTitle(change);
+  if ("crewmates" in context) {
+    const { crewmates } = context;
+    const names = crewmates.filter((name) => name !== undefined).slice(0, 2);
+    const more = crewmates.length - names.length;
+    const title =
+      names.length > 0
+        ? `${names.join(", ")}${more > 0 ? ` +${more}` : ""} building`
+        : crewmates.length > 0
+          ? "Crew building"
+          : "Working";
+    return { title, detail: changeTitle, summary: title, facts: "" };
   }
-  return {
-    title,
-    fix: { label: `Ask ${mate.mateName} to ${verdict.fix.verb}`, problem: verdict.fix.problem },
+
+  const { reader, readerWords, github, row, surface } = context;
+  const { phraseKey: phrase, noteKey: note, taskWords, tone, presses } = row;
+  const asks = tone === "asks";
+  const mayAsk = presses.includes("ask");
+  const label = `"${changeTitle}"`;
+  const titleOf = (number: number) => reader.relatedChange?.(change.repo, number)?.title;
+  const base =
+    change.base === undefined ? "its base" : changeReference(change.base.number, titleOf);
+  const { mateName } = reader;
+  const authorId = change.authorUserId;
+  const { authorName: author, authorInSentence } = readerWords;
+  const someoneElses = authorId != null && reader.userId !== undefined && !readerWords.isAuthor;
+  const named = author === undefined ? "The change" : `${author}'s change`;
+  const preview = { title: `${label} is on the Preview`, detail: "" };
+  const thenMerges = note === "then-merges" ? " · then it merges" : "";
+  const accepting = {
+    title: `Putting ${label} on the Preview${thenMerges}`,
+    summary: `on its way to the Preview${thenMerges}`,
   };
+  const pr = (after?: string): StandingDetail =>
+    github === undefined
+      ? (after ?? "")
+      : { github, ...(after === undefined ? {} : { after: ` · ${after}` }) };
+
+  if (phrase === "ready" && change.standing?.change?.kind === "newer-work") {
+    return {
+      title: `New work since ${authorInSentence} accepted ${label}`,
+      detail: `The change still has the version ${authorInSentence} accepted`,
+      summary: "has newer work",
+      facts: `the change still has the version ${authorInSentence} accepted`,
+    };
+  }
+
+  switch (phrase) {
+    case "ready":
+    case "ready-first-version":
+    case "ready-built-while-working": {
+      const title = phrase === "ready-first-version" ? "First version ready" : "Draft ready";
+      const facts =
+        phrase === "ready-built-while-working"
+          ? "changes the setup · already on the Preview"
+          : phrase === "ready-first-version"
+            ? "already on the Preview"
+            : "";
+      const detail = [changeTitle, facts].filter(Boolean).join(" · ");
+      return { title, detail, facts, ...(surface === "strip" ? { summary: title } : {}) };
+    }
+    case "ready-after-failure":
+      return {
+        title: "Draft ready",
+        detail: `${changeTitle} · changed since it did not pass`,
+        summary: "changed since it did not pass",
+        facts: "",
+      };
+    case "ready-stopped":
+      return {
+        title: "Draft ready",
+        detail: `${changeTitle} · ${readerWords.stopped}`,
+        summary: "stopped",
+        facts: "",
+      };
+    case "ready-could-not-build":
+      return {
+        title: "Draft ready",
+        detail: `${changeTitle} · ${mateName} could not put it on the Preview`,
+        summary: "could not go on the Preview",
+        facts: "",
+      };
+    case "accepting-already-built":
+      return {
+        ...accepting,
+        detail: "Already built · checking that it answers",
+        facts: "already built · checking that it answers",
+        button: "Stop",
+      };
+    case "accepting-building": {
+      const active = buildProgress(change.previewBuild?.steps).find(
+        (step) => step.state === "started",
+      );
+      const detail = active === undefined ? "" : `${active.part} · ${phaseWords[active.phase]}`;
+      const facts =
+        active === undefined ? "" : `${active.part} · ${phaseWords[active.phase].toLowerCase()}`;
+      return { ...accepting, detail, facts, button: "Stop" };
+    }
+    case "accepting-waiting-offline":
+      return {
+        ...accepting,
+        detail: `${mateName} is offline`,
+        summary: `${mateName} is offline`,
+        button: "Stop",
+      };
+    case "accepting-waiting-stage":
+      return {
+        ...accepting,
+        detail: `Waiting for a stage on ${mateName}`,
+        summary: "waits for a stage",
+        facts: "",
+        button: "Stop",
+      };
+    case "accepting-unavailable": {
+      const standing = change.standing?.draft;
+      const time =
+        standing?.kind === "accepting" && standing.reason === "unavailable"
+          ? reader.clock(standing.retryAt)
+          : "";
+      return {
+        ...accepting,
+        detail: `A stage did not answer.${time === "" ? "" : ` ${mateName} tries again at ${time}.`}`,
+        summary: "a stage did not answer",
+        facts: time === "" ? "" : `${mateName} tries again at ${time}`,
+        button: "Stop",
+      };
+    }
+    case "failed": {
+      const failure = buildFailure(change);
+      const health = previewHealthFailed(change.previewBuild);
+      return {
+        title: `${label} did not pass on the Preview`,
+        detail: [failure, health ? `Tell ${mateName} what to change` : ""]
+          .filter(Boolean)
+          .join(" · "),
+        failedPreviewBuild: change.previewBuild,
+        summary: "did not pass on the Preview",
+      };
+    }
+    case "rule-stopped":
+      return {
+        title: `Automatic accept stopped for ${label}`,
+        detail: change.previewBuild?.state === "failed" ? "It did not pass on the Preview." : "",
+        summary: "automatic accept stopped",
+        facts: change.previewBuild?.state === "failed" ? "it did not pass on the Preview" : "",
+        button: "Review",
+      };
+    case "blocked-not-your-mate":
+      return {
+        title:
+          reader.ownerName === undefined
+            ? `${mateName}'s draft needs its owner`
+            : `${mateName} works with ${reader.ownerName} now`,
+        detail: `Only ${reader.ownerName ?? `${mateName}'s owner`} can accept its drafts`,
+        summary: "waits for its Mate's owner",
+        facts: `only ${reader.ownerName ?? `${mateName}'s owner`} can accept its drafts`,
+      };
+    case "blocked-base-not-accepted":
+      return {
+        title: `${label} is built on ${base}, which is not accepted yet`,
+        detail: `Accept ${base} first`,
+        summary: "built on a draft",
+      };
+    case "blocked-base-dropped":
+    case "base-dropped":
+      return {
+        title: `${label} is built on ${base}, which was dropped`,
+        detail: "",
+        summary: "its base was dropped",
+        facts: `built on ${base}`,
+      };
+    case "blocked-holds-other-work": {
+      const [number] = blockingHolds(change.holds);
+      const held = number === undefined ? "other work" : changeReference(number, titleOf);
+      const authorId =
+        number === undefined
+          ? undefined
+          : reader.relatedChange?.(change.repo, number)?.authorUserId;
+      const heldBy = authorId == null ? undefined : reader.person(authorId);
+      return {
+        title: `${label} contains ${heldBy === undefined ? held : `${heldBy}'s ${held}`}`,
+        detail: "It was not started from it",
+        summary: `contains ${held}`,
+        facts: "not started from it",
+      };
+    }
+    case "base-first":
+      return { title: `Merge ${base} first`, detail: "", summary: `merge ${base} first` };
+    case "merge-waits-base":
+      return {
+        title: `${label} merges when ready`,
+        detail: `Waiting for ${base} to merge`,
+        summary: `waits for ${base} to merge`,
+        facts: "",
+        button: "Not now",
+      };
+    case "sending-pending":
+      return {
+        ...preview,
+        detail: "GitHub does not have this version yet",
+        summary: "on its way to GitHub",
+        facts: "",
+      };
+    case "sending-behind":
+      return {
+        ...preview,
+        detail:
+          github === undefined
+            ? "GitHub still has the earlier version"
+            : { github, after: " still has the earlier version" },
+        summary: "GitHub has an earlier version",
+        facts: pr(),
+      };
+    case "sending-diverged":
+      return {
+        ...preview,
+        detail: "The version on GitHub differs",
+        summary: "differs from GitHub",
+        facts: "",
+      };
+    case "mergeable": {
+      const acceptedByRule = note === "accepted-by-rule";
+      const accepted = acceptedByRule ? "Accepted by rule · " : "";
+      const acceptedSuffix = acceptedByRule ? " · accepted by rule" : "";
+      const task = taskWords === undefined ? "" : ` · ${taskWords}`;
+      const summary = `ready to merge${acceptedSuffix}${task}`;
+      const origin = [acceptedByRule ? "accepted by rule" : "", taskWords ?? ""]
+        .filter(Boolean)
+        .join(" · ");
+      const titleDetail = `${changeTitle}${acceptedSuffix}${task}`;
+      const recipient = change.asked?.userId;
+      const mayMerge = presses.includes("merge");
+      const candidates = change.mergeCandidates ?? [];
+      const waitingOn = recipient ?? (candidates.length === 1 ? candidates[0] : undefined);
+      const waitingOnName = waitingOn === undefined ? undefined : reader.person(waitingOn);
+      if ((mayAsk && recipient === undefined) || (!mayMerge && someoneElses)) {
+        const names = (recipient === undefined ? candidates : [recipient]).map(reader.person);
+        const people =
+          names.length > 0 && names.every((name) => name !== undefined)
+            ? new Intl.ListFormat("en", { type: "disjunction" }).format(names)
+            : "a merger";
+        return {
+          ...preview,
+          detail: `${acceptedByRule ? "Accepted by rule" : "It is a change now"} · ${people} can merge it${task}`,
+          summary,
+          state: "ready to merge",
+          origin,
+          facts: `${people} can merge it`,
+          button: mayAsk && recipient === undefined ? ASK_TO_MERGE : "View",
+        };
+      }
+      if (recipient !== undefined && recipient === reader.userId && asks) {
+        const namedAsk =
+          author === undefined ? "You were asked to merge" : `${author} asks you to merge`;
+        return {
+          title: `${namedAsk} ${label}`,
+          detail: titleDetail,
+          summary,
+          facts: origin,
+          namedAsk,
+        };
+      }
+      if (!mayMerge) {
+        const merger = waitingOnName ?? "a merger";
+        return {
+          ...preview,
+          detail: `${accepted}Waits for ${merger}${task}`,
+          summary: `waits for ${merger}${task}`,
+          state: `waits for ${merger}`,
+          origin: taskWords ?? "",
+          facts: acceptedByRule ? "accepted by rule" : "",
+          button: "View",
+        };
+      }
+      const checks = change.pullRequest?.checks;
+      const checkWords =
+        checks === undefined
+          ? "no checks"
+          : checks === "pending"
+            ? "checks running"
+            : `checks ${checks === "passing" ? "passing" : "failed"}`;
+      return {
+        title: someoneElses ? `${named} is ready to merge` : `${label} is ready to merge`,
+        detail: someoneElses
+          ? titleDetail
+          : github === undefined
+            ? `${accepted}On the Preview${task}`
+            : pr(`${accepted}${checkWords}${task}`),
+        summary,
+        state: "ready to merge",
+        origin,
+        // The row says ready to merge, by which rule and for which task, and adds GitHub's.
+        facts: someoneElses || github === undefined ? "" : pr(checkWords),
+      };
+    }
+    case "github-wait-checks": {
+      const failed = change.pullRequest?.checks === "failing";
+      const handoff = change.checksGivenUp != null && readerWords.isAuthor;
+      return failed
+        ? {
+            title: `GitHub's checks failed on ${label}`,
+            detail: pr(handoff ? `Tell ${mateName} what to change` : undefined),
+            summary: "GitHub's checks failed",
+            ...(handoff ? { button: "Review" as const } : {}),
+          }
+        : {
+            title: `${label} waits for GitHub's checks`,
+            detail: pr(
+              change.pullRequest?.checks === "pending"
+                ? "required checks running"
+                : "required checks have not passed",
+            ),
+            summary: "waits for GitHub's checks",
+          };
+    }
+    case "github-wait-review":
+      return {
+        title: `${label} needs a review on GitHub`,
+        detail: pr(),
+        summary: "needs a review on GitHub",
+      };
+    case "merge-waits-checks":
+    case "merge-waits-review":
+      return {
+        title: `${label} merges when ready`,
+        detail: pr(phrase === "merge-waits-checks" ? "checks running" : "waiting for a review"),
+        summary: "merges when ready",
+        button: "Not now",
+      };
+    case "not-merged":
+    case "not-merged-conflict":
+    case "not-merged-refused":
+    case "not-merged-check-failed":
+    case "not-merged-no-right":
+    case "not-merged-turned-off":
+    case "not-merged-not-now":
+      return {
+        title: `${label} was not merged`,
+        detail: notMergedReasonWords(phrase) ?? "",
+        summary: "was not merged",
+        facts: notMergedFact(phrase),
+        button: "Review",
+      };
+    case "conflict": {
+      const files = change.conflictPaths?.length;
+      const count =
+        files === undefined || files === 0
+          ? ""
+          : `${String(files)} ${files === 1 ? "file" : "files"}`;
+      const standing = change.standing?.change;
+      const told = standing?.kind === "conflict" && standing.mateAsked === true;
+      return {
+        title: `${label} conflicts with main`,
+        detail: [count, told ? `${mateName} was told` : ""].filter(Boolean).join(" · "),
+        summary: "conflicts with main",
+        button: asks ? "Review" : "View",
+      };
+    }
+    case "preview-not-yet": {
+      const words = previewNotYetWords(mateName, readerWords.accept);
+      return { ...words, summary: words.title, facts: "", listDetail: words.detail };
+    }
+    case "rebuild-failed":
+      return {
+        title: `${label} did not pass on the current main`,
+        detail: buildFailure(change),
+        summary: "did not pass on the current main",
+      };
+    case "newer-work": {
+      const time =
+        change.acceptedVersion === undefined ? "" : reader.clock(change.acceptedVersion.acceptedAt);
+      return {
+        ...preview,
+        detail: `${author ?? "Its author"} has newer work${time === "" ? "" : ` · you see the version accepted at ${time}`}`,
+        summary: "has newer work",
+        facts: time === "" ? "" : `you see the version accepted at ${time}`,
+      };
+    }
+    case "merging-claimed":
+    case "merging-unknown":
+      return {
+        title: `Merging ${label}`,
+        detail: phrase === "merging-unknown" ? "Waiting for GitHub's answer" : "",
+        summary: "merging",
+        facts: phrase === "merging-unknown" ? "waiting for GitHub's answer" : "",
+        button: null,
+      };
+    case "merged-in-mate":
+      return { title: note === "merged-by-rule" ? "Merged by rule" : "Merged", detail: "" };
+    case "merged-on-github":
+      return {
+        title: note === "merged-by-rule" ? "Merged by rule on GitHub" : "Merged on GitHub",
+        detail: "",
+      };
+    case "merged-as-part-of":
+      return { title: "Merged as part of another change", detail: "" };
+    case "dropped-in-mate":
+      return { title: "Dropped", detail: "" };
+    case "dropped-on-github":
+      return { title: "Dropped on GitHub", detail: "" };
+    default:
+      return { title: changeTitle, detail: "" };
+  }
 }

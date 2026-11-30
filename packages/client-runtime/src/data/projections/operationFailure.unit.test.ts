@@ -2,7 +2,7 @@ import { expect, it } from "vite-plus/test";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { HqAccessOperation } from "@t3tools/shared/hqAccessOperation";
-import type { HqOperationFailure } from "@t3tools/shared/hqOperationFailure";
+import { HqOperationFailure } from "@t3tools/shared/hqOperationFailure";
 import { HqBirthOperation } from "../../zerops/hq/client.ts";
 import {
   accessLostLine,
@@ -35,8 +35,51 @@ it("PJ128: A stopped operation reads by who stopped it: Zerops' refusal as Zerop
   expect(refused).not.toContain("v1");
   expect(operationFailureWords(failure("zerops", "v1", null))).toContain("v1");
 
-  for (const known of [failure("hq", "token_expired"), failure("zerops_process", "build_failed")])
-    expect(operationFailureWords(known)).not.toContain(known.code);
+  // HQ's stops in spec/protocol.md under Operation failures, including delete_app refusals
+  // and environment stops from the project placement, recipe and deploy-token steps.
+  const hqCodes = [
+    "project_create_failed",
+    "token_expired",
+    "access_lost",
+    "zerops_not_answering",
+    "superseded",
+    "ended",
+    "several_containers",
+    "another_persons_chief",
+    "chief_already_registered",
+    "token_delete_refused",
+    "project_write_in_flight",
+    "project_not_gone",
+    "app_has_mate",
+    "app_not_found",
+    "mate_service_unknown",
+    "deploy_token_mint_failed",
+    "deploy_token_keep_failed",
+    "placed_or_production_taken",
+    "environment_name_taken",
+    "environment_not_found",
+    "invalid_recipe",
+    "deploy_token_refused",
+    "not_member",
+    "not_invited",
+    "invitation_moved",
+    "names_required",
+    "not_failed",
+    "busy",
+    "stage_apply_in_flight",
+    "renamed_since",
+    "rename_refused",
+    "project_gone",
+    "renames_left",
+    "effect_failed",
+  ];
+  for (const code of hqCodes)
+    expect(operationFailureWords(failure("hq", code))).not.toBe(
+      operationFailureWords(failure("v3", code)),
+    );
+  expect(operationFailureWords(failure("zerops_process", "build_failed"))).not.toContain(
+    "build_failed",
+  );
 
   for (const unknown of [
     failure("zerops", "v2", null),
@@ -46,6 +89,197 @@ it("PJ128: A stopped operation reads by who stopped it: Zerops' refusal as Zerop
     failure("v3", "token_expired"),
   ])
     expect(operationFailureWords(unknown)).toContain(unknown.code);
+});
+
+// witness: packages/client-runtime/src/data/projections/operationFailure.ts | if (failure.tokenIds !== undefined && failure.tokenIds.length > 0) return failure.tokenIds; → if (failure.tokenIds !== undefined && failure.tokenIds.length > 0) return failure.tokenIds.slice(0, 1);
+it("PJ164: An HQ stop names the deploy token ids HQ sent and what the person does next, whatever its code; breaks: a person is not told which token to delete, or reads a known HQ code", () => {
+  const cases: ReadonlyArray<readonly [HqOperationFailure, string]> = [
+    [
+      {
+        step: "key",
+        code: "ended",
+        at: "2026-11-27T15:00:00.000Z",
+        origin: "hq",
+        tokenId: "T9",
+      },
+      "It was ended while it waited. Anything it made stays and can be deleted, and a request already at Zerops may still finish. Delete token T9 in Platform.",
+    ],
+    [
+      {
+        step: "key",
+        code: "deploy_token_mint_failed",
+        at: "2026-11-27T15:00:00.000Z",
+        origin: "hq",
+        tokenId: "T9",
+      },
+      "HQ lost Zerops' answer about the new deploy token, and Zerops lists none. Delete token T9 in Platform, then start it again.",
+    ],
+    [
+      {
+        step: "key",
+        code: "token_delete_refused",
+        at: "2026-11-27T15:00:00.000Z",
+        origin: "hq",
+        tokenIds: ["T9", "T10"],
+      },
+      "Only an organization owner can delete this environment's deploy token. Delete tokens T9, T10 in Platform.",
+    ],
+    [
+      { step: "key", code: "ended", at: "2026-11-27T15:00:00.000Z", origin: "hq" },
+      "It was ended while it waited. Anything it made stays and can be deleted, and a request already at Zerops may still finish.",
+    ],
+    [
+      {
+        step: "key",
+        code: "future_code",
+        at: "2026-11-27T15:00:00.000Z",
+        origin: "zerops",
+        tokenId: "T9",
+      },
+      "Zerops refused: future_code",
+    ],
+    [
+      { step: "key", code: "token_delete_refused", at: "2026-11-27T15:00:00.000Z", origin: "hq" },
+      "Only an organization owner can delete this environment's deploy token.",
+    ],
+    [
+      {
+        step: "key",
+        code: "token_delete_refused",
+        at: "2026-11-27T15:00:00.000Z",
+        origin: "hq",
+        tokenId: "T1",
+      },
+      "Only an organization owner can delete this environment's deploy token. Delete token T1 in Platform.",
+    ],
+    [
+      {
+        step: "key",
+        code: "token_delete_refused",
+        at: "2026-11-27T15:00:00.000Z",
+        origin: "hq",
+        tokenId: "T1",
+        tokenIds: ["T1", "T2"],
+      },
+      "Only an organization owner can delete this environment's deploy token. Delete tokens T1, T2 in Platform.",
+    ],
+    [
+      {
+        step: "key",
+        code: "deploy_token_mint_failed",
+        at: "2026-11-27T15:00:00.000Z",
+        origin: "hq",
+      },
+      "HQ lost Zerops' answer about the new deploy token, and Zerops lists none. Start it again.",
+    ],
+    [
+      {
+        step: "key",
+        code: "deploy_token_keep_failed",
+        at: "2026-11-27T15:00:00.000Z",
+        origin: "hq",
+      },
+      "HQ could not keep the deploy token and deleted it in Platform. Start it again.",
+    ],
+    [
+      {
+        step: "key",
+        code: "deploy_token_mint_failed",
+        at: "2026-11-27T15:00:00.000Z",
+        origin: "hq",
+        tokenId: "T1",
+      },
+      "HQ lost Zerops' answer about the new deploy token, and Zerops lists none. Delete token T1 in Platform, then start it again.",
+    ],
+    [
+      {
+        step: "key",
+        code: "deploy_token_keep_failed",
+        at: "2026-11-27T15:00:00.000Z",
+        origin: "hq",
+        tokenIds: ["T1", "T2"],
+      },
+      "HQ could not keep the deploy token and deleted it in Platform. Delete tokens T1, T2 in Platform, then start it again.",
+    ],
+    [
+      {
+        step: "key",
+        code: "token_delete_refused",
+        at: "2026-11-27T15:00:00.000Z",
+        origin: "hq",
+        tokenId: "T1",
+        tokenIds: [],
+      },
+      "Only an organization owner can delete this environment's deploy token. Delete token T1 in Platform.",
+    ],
+    [
+      {
+        step: "key",
+        code: "token_delete_refused",
+        at: "2026-11-27T15:00:00.000Z",
+        origin: "zerops",
+        tokenId: "T1",
+      },
+      "Zerops refused: token_delete_refused",
+    ],
+    [
+      {
+        step: "key",
+        code: "project_not_gone",
+        at: "2026-11-27T15:00:00.000Z",
+        origin: "hq",
+        tokenId: "T1",
+      },
+      "Zerops still lists the project after its deletion ended. Delete token T1 in Platform.",
+    ],
+    [
+      {
+        step: "key",
+        code: "token_delete_refused",
+        at: "2026-11-27T15:00:00.000Z",
+        origin: "new_origin",
+        tokenId: "T1",
+      },
+      "HQ stopped it: token_delete_refused",
+    ],
+    [
+      { step: "key", code: "future_code", at: "2026-11-27T15:00:00.000Z", origin: "hq" },
+      "HQ stopped it: future_code",
+    ],
+    [
+      {
+        step: "key",
+        code: "future_code",
+        at: "2026-11-27T15:00:00.000Z",
+        origin: "hq",
+        tokenIds: ["T9", "T10"],
+      },
+      "HQ stopped it: future_code Delete tokens T9, T10 in Platform.",
+    ],
+  ];
+  for (const [input, words] of cases) expect(operationFailureWords(input)).toBe(words);
+
+  const withIds = {
+    step: "key",
+    code: "token_delete_refused",
+    at: "2026-11-27T15:00:00.000Z",
+    origin: "hq",
+    tokenId: "T1",
+    tokenIds: ["T1", "T2"],
+  };
+  const decode = Schema.decodeUnknownSync(HqOperationFailure);
+  expect(decode(withIds)).toEqual(withIds);
+  expect(decodeFailure(withIds)).toEqual(withIds);
+  const withoutIds = {
+    step: "key",
+    code: "token_delete_refused",
+    at: "2026-11-27T15:00:00.000Z",
+    origin: "hq",
+  };
+  const decodedWithoutIds = decode(withoutIds);
+  expect(decodedWithoutIds).toEqual(withoutIds);
+  expect(decodedWithoutIds).not.toHaveProperty("tokenId");
+  expect(decodedWithoutIds).not.toHaveProperty("tokenIds");
 });
 
 /** `mate-hq spec/protocol.md` "Operation failures", its example with a neutral path. */

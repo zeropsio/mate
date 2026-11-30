@@ -12,10 +12,9 @@ import {
 } from "./runCardContext";
 
 /**
- * A run of calls, one after another: each a row of the ledger, 16 px apart as
- * every row is, every call's time on the card's one right edge. Each wears
- * its own mark in the Mate's column, beside it. One holder for the run, so a
- * call joining it grows it at its foot and never re-keys a row above.
+ * A run of calls, one after another: each a line of the ledger, every call's
+ * time on the well's one right edge. One holder for the run, so a call joining
+ * it grows it at its foot and never re-keys a row above.
  */
 export function CallGroup({ children }: { readonly children: ReactNode }) {
   const shownRef = useRef(false);
@@ -24,7 +23,7 @@ export function CallGroup({ children }: { readonly children: ReactNode }) {
   }, []);
   return (
     <CallGroupContext value={shownRef}>
-      <div className="grid w-full min-w-0 gap-4" data-chat-calls>
+      <div className="grid w-full min-w-0 gap-2" data-chat-calls>
         {children}
       </div>
     </CallGroupContext>
@@ -32,10 +31,10 @@ export function CallGroup({ children }: { readonly children: ReactNode }) {
 }
 
 /**
- * One call, as its row of the bubble — a failure by its mark, never a flood —
- * its mark in the Mate's column beside it — out of the bubble, in the column
- * the chat's row keeps for it. A call joining a bubble already there rises in
- * on its own; one that came with its bubble rises in with it.
+ * One call, as its line of the log — a failure by its red word, never a flood;
+ * in the working row, with its mark in the row's column beside it. A call
+ * joining a run of calls already there rises in on its own; one that came with
+ * its run rises in with it.
  */
 export function CallRow({
   kind,
@@ -45,7 +44,7 @@ export function CallRow({
 }: {
   /** What the call stands for, for the page's own tests and probes. */
   readonly kind: string;
-  /** What kind of call it is, in the Mate's column. */
+  /** Its mark: the Mate's face while it runs, its kind's once it is done. */
   readonly mark: ReactNode;
   /** Where it failed: still broken, or undone by a later step. */
   readonly failure?: Failure | null;
@@ -87,7 +86,7 @@ export function CallRow({
       data-chat-row
       data-run-key={lineKey ?? undefined}
     >
-      {/* Its mark stands off the bubble, over the row's empty column. */}
+      {/* Its mark stands off its words, over the row's mark column. */}
       <span className="absolute end-full top-0 me-2">
         <Mark line="call">{mark}</Mark>
       </span>

@@ -4,7 +4,6 @@ import { afterLayout } from "~/lib/afterLayout";
 import { Mark, HelperFace } from "./RunMarks";
 import { TypingDots } from "./RunTypingDots";
 import { NOW_DOTS, RUN_NOW_WORDS } from "./runTray";
-import { cn } from "~/lib/utils";
 import { CallGroup } from "./RunCallRow";
 import { THOUGHT_MARK, itemLine, ChatRow } from "./RunItemLine";
 import { placeSlot } from "./runSlotGeometry";
@@ -279,7 +278,8 @@ export function LiveSlot({
   }, [ctx.syncing]);
   useLayoutEffect(() => {
     const list = listRef.current;
-    const slotBox = list?.parentElement;
+    // The working row itself, whatever wraps its list inside it (its words' padding).
+    const slotBox = list?.closest<HTMLElement>("[data-run-slot]");
     if (list === null || slotBox === null || slotBox === undefined) return;
     const motion = motionRef.current;
     const rooms = easeRooms({
@@ -316,7 +316,7 @@ export function LiveSlot({
   // A row opened or shut in place, or the page resized: the room it takes
   // changes with no change of what it shows.
   useEffect(() => {
-    const slotBox = listRef.current?.parentElement;
+    const slotBox = listRef.current?.closest<HTMLElement>("[data-run-slot]");
     if (slotBox === null || slotBox === undefined || typeof ResizeObserver === "undefined") return;
     const observer = new ResizeObserver(() => placeSlot(listRef.current));
     observer.observe(slotBox);
@@ -331,12 +331,10 @@ export function LiveSlot({
   return (
     <div
       ref={ref}
-      // The working row: what the Mate does this moment, the one card inside the card, a step off
-      // the tray. A burst is one line of one height, 44 px with its 12.
-      className={cn(
-        "relative mt-2.5 rounded-card bg-foreground/5 p-4 [[data-run-above]:not([hidden])+&]:mt-3.5",
-        burst !== null && "py-3",
-      )}
+      // The working row: what the Mate does this moment, the card's last line on the card's own
+      // ground, told from the work above it by its mark and its ink. Its marks and words stand on
+      // the card's own mark column and text edge, as the work above it does.
+      className="relative -mx-2 mt-0.5 flex flex-col [[data-run-above]:not([hidden])+&]:mt-1.5"
       data-run-slot=""
       hidden={shut}
       style={shut ? { display: "none" } : undefined}
@@ -344,93 +342,95 @@ export function LiveSlot({
       data-run-status={latest.kind === "waiting" ? "waiting" : "working"}
       data-work-line={status.face}
     >
-      <InSlotContext value>
-        <SlotStandsOpenContext value={standsOpen}>
-          <ChatShownContext value={shownRef}>
-            <ol ref={listRef} className="flex min-w-0 flex-col gap-4">
-              {burst !== null ? (
-                // A burst: one line of one height, whatever passes through it — what it is,
-                // and which of how many (the board, 2026-11-10).
-                <li key="compact" className="flex min-w-0 items-start gap-2 text-prose leading-5">
-                  <Mark line="call">
-                    {ctx.speaker.helper ? (
-                      <HelperFace />
-                    ) : (
-                      <MateFace
-                        shape={ctx.speaker.shape}
-                        size={20}
-                        state="working"
-                        tint={ctx.speaker.tint}
-                      />
-                    )}
-                  </Mark>
-                  <span className="min-w-0 flex-1 truncate font-medium">
-                    {slotWords(firstDrawn?.item ?? null, said)}
-                  </span>
-                  <span className="flex-none text-line tabular-nums text-muted-foreground">{`${burst.at} of ${burst.of}`}</span>
-                  <span className="flex h-5 w-3.5 flex-none items-center justify-center">
-                    {burst.at === burst.of && firstDrawn?.entry.endedAt != null ? (
-                      <CheckIcon aria-hidden="true" className="size-3.5 text-muted-foreground" />
-                    ) : (
-                      <Spinner aria-hidden="true" role="presentation" size="xs" tone="muted" />
-                    )}
-                  </span>
-                </li>
-              ) : lines.length === 0 ? (
-                <li
-                  key={`filler:${said.kind}`}
-                  // Nothing standing in it: a row as an item's, its mark in the Mate's column.
-                  className="flex items-start gap-2"
-                  data-slot-filler={said.kind}
-                >
-                  {/* "Thinking" wears the thought's mark: the thought that follows
+      <div className="px-2 py-2">
+        <InSlotContext value>
+          <SlotStandsOpenContext value={standsOpen}>
+            <ChatShownContext value={shownRef}>
+              <ol ref={listRef} className="flex min-w-0 flex-col gap-4">
+                {burst !== null ? (
+                  // A burst: one line of one height, whatever passes through it — what it is,
+                  // and which of how many (the board, 2026-11-10).
+                  <li key="compact" className="flex min-w-0 items-start gap-2 text-body">
+                    <Mark line="call">
+                      {ctx.speaker.helper ? (
+                        <HelperFace />
+                      ) : (
+                        <MateFace
+                          shape={ctx.speaker.shape}
+                          size={20}
+                          state="working"
+                          tint={ctx.speaker.tint}
+                        />
+                      )}
+                    </Mark>
+                    <span className="min-w-0 flex-1 truncate font-medium">
+                      {slotWords(firstDrawn?.item ?? null, said)}
+                    </span>
+                    <span className="flex-none text-line tabular-nums text-muted-foreground">{`${burst.at} of ${burst.of}`}</span>
+                    <span className="flex h-5 w-3.5 flex-none items-center justify-center">
+                      {burst.at === burst.of && firstDrawn?.entry.endedAt != null ? (
+                        <CheckIcon aria-hidden="true" className="size-3.5 text-muted-foreground" />
+                      ) : (
+                        <Spinner aria-hidden="true" role="presentation" size="xs" tone="muted" />
+                      )}
+                    </span>
+                  </li>
+                ) : lines.length === 0 ? (
+                  <li
+                    key={`filler:${said.kind}`}
+                    // Nothing standing in it: a row as an item's, its mark in the Mate's column.
+                    className="flex items-start gap-2"
+                    data-slot-filler={said.kind}
+                  >
+                    {/* "Thinking" wears the thought's mark: the thought that follows
                       keeps it where it is. The card's head has the one face. */}
-                  <Mark line={said.kind === "thinking" ? "thought" : "call"}>
-                    {said.kind === "thinking" ? THOUGHT_MARK : null}
-                  </Mark>
-                  <span className={RUN_NOW_WORDS}>
-                    <SlotFillerWords filler={said} />
-                  </span>
-                </li>
-              ) : (
-                slotted.entries.map((entry) =>
-                  "calls" in entry ? (
-                    <ChatRow key={entry.key} across={false} lineKey={entry.key} theirs={false}>
-                      <CallGroup>
-                        {entry.calls.map((line) => (
-                          <ChatLineContext key={line.key} value={line.key}>
-                            {line.bubble}
-                          </ChatLineContext>
-                        ))}
-                      </CallGroup>
-                    </ChatRow>
-                  ) : (
-                    <ChatRow
-                      key={entry.key}
-                      across={entry.across === true}
-                      lineKey={entry.key}
-                      mark={entry.mark}
-                      markLine={entry.markLine}
-                      pairs={entry.pairs === true}
-                      said={entry.said === true}
-                      theirs={entry.theirs === true}
-                    >
-                      {entry.bubble}
-                    </ChatRow>
-                  ),
-                )
-              )}
-              {more > 0 && burst === null ? (
-                <Text
-                  className="ps-9"
-                  render={<li />}
-                  variant="description"
-                >{`+${more} more running`}</Text>
-              ) : null}
-            </ol>
-          </ChatShownContext>
-        </SlotStandsOpenContext>
-      </InSlotContext>
+                    <Mark line={said.kind === "thinking" ? "thought" : "call"}>
+                      {said.kind === "thinking" ? THOUGHT_MARK : null}
+                    </Mark>
+                    <span className={RUN_NOW_WORDS}>
+                      <SlotFillerWords filler={said} />
+                    </span>
+                  </li>
+                ) : (
+                  slotted.entries.map((entry) =>
+                    "calls" in entry ? (
+                      <ChatRow key={entry.key} across={false} lineKey={entry.key} theirs={false}>
+                        <CallGroup>
+                          {entry.calls.map((line) => (
+                            <ChatLineContext key={line.key} value={line.key}>
+                              {line.bubble}
+                            </ChatLineContext>
+                          ))}
+                        </CallGroup>
+                      </ChatRow>
+                    ) : (
+                      <ChatRow
+                        key={entry.key}
+                        across={entry.across === true}
+                        lineKey={entry.key}
+                        mark={entry.mark}
+                        markLine={entry.markLine}
+                        pairs={entry.pairs === true}
+                        said={entry.said === true}
+                        theirs={entry.theirs === true}
+                      >
+                        {entry.bubble}
+                      </ChatRow>
+                    ),
+                  )
+                )}
+                {more > 0 && burst === null ? (
+                  <Text
+                    className="ps-7"
+                    render={<li />}
+                    variant="description"
+                  >{`+${more} more running`}</Text>
+                ) : null}
+              </ol>
+            </ChatShownContext>
+          </SlotStandsOpenContext>
+        </InSlotContext>
+      </div>
       {/* What a screen reader hears: what the slot shows, as it changes. */}
       <span className="sr-only" role="status">
         {slotWords(firstDrawn?.item ?? null, said)}

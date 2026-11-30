@@ -5,7 +5,6 @@ import {
   createRouter,
   RouterProvider,
 } from "@tanstack/react-router";
-import type { AccountScope } from "@t3tools/client-runtime/zerops/data";
 import type { HqOperation } from "@t3tools/client-runtime/zerops/hq";
 import { hqRefusalWords } from "@t3tools/client-runtime/zerops/hq";
 import type { CandidateRow } from "@t3tools/client-runtime/zerops/projections";
@@ -26,6 +25,7 @@ import {
   deletionOffer,
   deletionChoiceAgain,
   deletionPageState,
+  deletionWaitingPerson,
   type DeletionProject,
 } from "~/components/zerops/deletion.logic";
 import { ZeropsDeleteMateDialog } from "~/components/zerops/ZeropsDeleteMateDialog";
@@ -39,9 +39,9 @@ import { Page } from "~/components/ui/page";
 import { SidebarContent, SidebarProvider } from "~/components/ui/sidebar";
 import { openAccountLifetime } from "~/zerops/accountLifetime";
 import type { ZeropsAgentActivity } from "~/zerops/agentActivity";
-import { InventoryContext, type Inventory } from "~/zerops/inventoryContext";
+import { RegistryContext } from "@effect/atom-react";
+import { emptyInventoryRegistry } from "./harnessKit";
 import { ZeropsSessionContext } from "~/zerops/sessionContext";
-import { ZeropsDataContext, type ZeropsDataContextValue } from "~/zerops/zeropsDataContext";
 import type { ZeropsSessionValue } from "~/zerops/ZeropsSessionProvider";
 import type { ZeropsMateOwner } from "~/zerops/useZeropsMateOwners";
 import type { AppRouter } from "~/router";
@@ -227,7 +227,12 @@ const ACME_DELETIONS: Readonly<Record<string, HqOperation>> = {
 };
 const ACME_OPERATION =
   STATE === "waiting" || STATE === "waiting-other"
-    ? { ...ACME_DELETIONS.waiting!, offers: [STATE === "waiting" ? "continue" : "end"] }
+    ? {
+        ...ACME_DELETIONS.waiting!,
+        // HQ offers Continue only to the person it waits for: the viewer, Nina, in `waiting`.
+        continueBy: STATE === "waiting" ? "nina" : "theo",
+        offers: [STATE === "waiting" ? "continue" : "end"],
+      }
     : STATE === "delete-again"
       ? ACME_DELETIONS.stopped
       : STATE === "stopped-member"
@@ -438,6 +443,7 @@ const ACTIVITY = new Map<string, ZeropsAgentActivity>([
       kind: "working",
       face: "working",
       at: minutesAgo(3),
+      runSince: minutesAgo(3),
       liveStep: { words: "Running the tests" },
     }),
   ],
@@ -474,6 +480,8 @@ const THEO: ZeropsMateOwner = {
   avatarUrl: null,
   isViewer: false,
 };
+/** HQ's people by user id, as the live page reads what each is called. */
+const PEOPLE: Readonly<Record<string, ZeropsMateOwner>> = { nina: NINA, theo: THEO };
 const OWNERS = new Map<string, ZeropsMateOwner>([
   [FEN.project.id, NINA],
   [QUINN.project.id, STATE === "colleague" ? THEO : NINA],
@@ -670,8 +678,10 @@ function Harness() {
                     }
                   : undefined
               }
+              canGoBack
               onAgain={() => {}}
               onCancel={() => {}}
+              onReturn={() => {}}
               onConfirm={() => {
                 setPressed((count) => count + 1);
                 setPending(true);
@@ -679,13 +689,15 @@ function Harness() {
               pending={pending}
               waiting={
                 PAGE_STATE.kind === "standing" && PAGE_STATE.offer.deletion.kind === "waiting"
-                  ? STATE === "waiting-other"
-                    ? { person: THEO.name, press: PAGE_STATE.offer.deletion.press, onEnd: () => {} }
-                    : {
-                        person: "you",
-                        press: PAGE_STATE.offer.deletion.press,
-                        onContinue: () => {},
-                      }
+                  ? {
+                      person: deletionWaitingPerson(
+                        PEOPLE[PAGE_STATE.offer.deletion.continueBy]?.called,
+                      ),
+                      press: PAGE_STATE.offer.deletion.press,
+                      ...(PAGE_STATE.offer.deletion.yours
+                        ? { onContinue: () => {} }
+                        : { onEnd: () => {} }),
+                    }
                   : undefined
               }
             />
@@ -730,25 +742,7 @@ openAccountLifetime("design-delete-harness");
 
 // The menu asks the account's projects which environments an application has: none here, the
 // fixtures' own structure says them.
-const NO_INVENTORY: Inventory = {
-  projects: [],
-  isLoading: false,
-  error: null,
-  projectRefs: new Map(),
-  authority: new Map(),
-  lost: new Set(),
-  deleted: [],
-};
-const NO_DATA: ZeropsDataContextValue = {
-  scope: {} as AccountScope,
-  signals: { hidden: () => false, online: () => true, listen: () => () => undefined },
-  organizationRef: () => {
-    throw new Error("not in the harness");
-  },
-  projectRef: () => {
-    throw new Error("not in the harness");
-  },
-};
+const inventoryRegistry = emptyInventoryRegistry();
 // The signed-in viewer the menu reads; whose each Mate is stays with `OWNERS`.
 const VIEWER = {
   user: { id: "u-harness" },
@@ -759,11 +753,9 @@ const router = createRouter({
   routeTree: createRootRoute({
     component: () => (
       <ZeropsSessionContext.Provider value={VIEWER}>
-        <ZeropsDataContext value={NO_DATA}>
-          <InventoryContext value={NO_INVENTORY}>
-            <Harness />
-          </InventoryContext>
-        </ZeropsDataContext>
+        <RegistryContext value={inventoryRegistry}>
+          <Harness />
+        </RegistryContext>
       </ZeropsSessionContext.Provider>
     ),
   }),

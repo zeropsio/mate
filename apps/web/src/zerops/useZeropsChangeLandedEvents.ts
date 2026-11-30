@@ -15,8 +15,11 @@
  * (the owner, 2026-09-24: a long conversation opened on a stack of landings that
  * "belong to the previous conversations").
  */
+import { useAtomValue } from "@effect/atom-react";
+import { changeDiscussion, discussionDemand } from "@t3tools/client-runtime/data";
 import {
   changeLandedEvents,
+  changeNoticeRows,
   linkedChanges,
   productionRelease,
   readZeropsMembership,
@@ -25,12 +28,19 @@ import {
   releaseFailure,
   servedPlaces,
   type ChangeLandedEvent,
+  type ChangeNoticeRow,
   type ServedPlace,
   type ProductionLive,
   type ReleaseEndedEvent,
 } from "@t3tools/client-runtime/zerops";
-import { useMemo, useState } from "react";
+import { changesLeftIn, type ZeropsTimelineEntry } from "@t3tools/client-runtime/zerops/model";
+import type { ChangeLink, HqChangeComment } from "@t3tools/shared/hqChanges";
+import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
+import { Atom } from "effect/reactivity";
+import { useEffect, useMemo, useState } from "react";
 
+import { sameValue } from "../lib/sameValue";
+import { useAccountDataOptional } from "./accountData";
 import { useProductionAddresses } from "./useProductionAddresses";
 import {
   useAppsChanges,
@@ -46,6 +56,7 @@ import {
 import { useZeropsSession } from "./ZeropsSessionProvider";
 
 const NONE: ReadonlyArray<ChangeLandedEvent> = [];
+const NO_CHANGE_NOTICES: ReadonlyArray<ChangeNoticeRow> = [];
 
 /**
  * Holds the application detail of the Mate that lives in `environmentId` while its conversation is
@@ -196,35 +207,108 @@ function mentionedChanges(message: SaidMessage, hqAddress: string): ReadonlyArra
   return changes;
 }
 
-/**
- * The landings a conversation places: the changes its loaded messages link to, landed after the
- * first of them. A landing earlier than that would sit above everything that is loaded, cut off
- * from the message that named it; it is placed once the turns before it are.
- */
-export function conversationLandings(
-  events: ReadonlyArray<ChangeLandedEvent>,
+function conversationChanges(
   messages: ReadonlyArray<SaidMessage>,
   hqAddress: string | undefined,
-): ReadonlyArray<ChangeLandedEvent> {
-  const first = messages[0];
-  if (events.length === 0 || first === undefined || hqAddress === undefined) return NONE;
-  const mentioned = new Set(messages.flatMap((message) => mentionedChanges(message, hqAddress)));
-  const placed = events.filter(
-    (event) =>
-      mentioned.has(`${event.repository}#${String(event.number)}`) &&
-      event.landedAt >= first.createdAt,
-  );
-  return placed.length === 0 ? NONE : placed;
+  left: ReadonlySet<string>,
+): ReadonlySet<string> {
+  return new Set([
+    ...left,
+    ...(hqAddress === undefined
+      ? []
+      : messages.flatMap((message) => mentionedChanges(message, hqAddress))),
+  ]);
 }
 
-export function useZeropsConversationLandings(
-  events: ReadonlyArray<ChangeLandedEvent>,
+/** A conversation places only reader-visible facts about changes it named. */
+export function conversationChangeNotices(
+  notices: ReadonlyArray<ChangeNoticeRow>,
   messages: ReadonlyArray<SaidMessage>,
-): ReadonlyArray<ChangeLandedEvent> {
+  hqAddress: string | undefined,
+  left: ReadonlySet<string>,
+): ReadonlyArray<ChangeNoticeRow> {
+  const first = messages[0];
+  if (notices.length === 0 || first === undefined) return NO_CHANGE_NOTICES;
+  const mentioned = conversationChanges(messages, hqAddress, left);
+  const placed = notices.filter(
+    ({ changeRef, at }) =>
+      mentioned.has(`${changeRef.repo}#${changeRef.number}`) && at >= first.createdAt,
+  );
+  return placed.length === 0 ? NO_CHANGE_NOTICES : placed;
+}
+
+/** Hold only discussions that can supply comments to this timeline. */
+function useConversationDiscussions(requested: ReadonlyArray<ChangeLink>) {
+  const account = useAccountDataOptional();
+  const orgId = account?.orgId ?? null;
+  const data = account?.data;
+  const demandDetail = account?.demandDetail;
+  // A streamed token can change the message array without changing the discussions it needs.
+  const [heldLinks, setHeldLinks] = useState(requested);
+  const links = sameValue(heldLinks, requested) ? heldLinks : requested;
+  if (links !== heldLinks) setHeldLinks(links);
+  useEffect(() => {
+    if (demandDetail === undefined || orgId === null) return;
+    const releases = links.map((link) => demandDetail(discussionDemand(link)));
+    return () => {
+      for (const release of releases) release();
+    };
+  }, [demandDetail, links, orgId]);
+  const comments = useMemo(
+    () =>
+      Atom.make((get) => {
+        const byChange = new Map<string, ReadonlyArray<HqChangeComment>>();
+        if (data === undefined || orgId === null) return byChange;
+        for (const link of links) {
+          const discussion = get(data.project(changeDiscussion, { orgId, link }));
+          if (discussion.kind === "read")
+            byChange.set(`${link.repo}#${link.number}`, discussion.comments);
+        }
+        return byChange;
+      }),
+    [data, links, orgId],
+  );
+  return useAtomValue(comments);
+}
+
+export function useZeropsConversationChangeNotices(
+  environmentId: string | null | undefined,
+  messages: ReadonlyArray<SaidMessage>,
+  entries: ReadonlyArray<ZeropsTimelineEntry>,
+): ReadonlyArray<ChangeNoticeRow> {
+  const mate = useMateOfEnvironment(environmentId);
+  const groupId = mate === undefined ? undefined : readZeropsMembership(mate.project).groupId;
+  const appIds = useMemo(() => (groupId === undefined ? NO_APPS : [groupId]), [groupId]);
+  const changes = useHqAppDetails(appIds)[groupId ?? ""]?.changes;
+  const projectId = mate?.project.id;
+  const readerId = useZeropsSession().user?.id;
   const hqAddress = useHqAddress();
+  const left = useMemo(() => changesLeftIn(entries), [entries]);
+  const discussions = useMemo(() => {
+    if (projectId === undefined || readerId === undefined || messages.length === 0) return [];
+    const mentioned = conversationChanges(messages, hqAddress, left);
+    return (changes ?? []).flatMap(({ appId, repo, number, comments, mateProjectId }) =>
+      mateProjectId === projectId &&
+      repo !== RECIPE_REPO &&
+      comments > 0 &&
+      mentioned.has(`${repo}#${number}`)
+        ? [{ appId, repo, number }]
+        : [],
+    );
+  }, [changes, hqAddress, left, messages, projectId, readerId]);
+  const comments = useConversationDiscussions(discussions);
+  const notices = useMemo(
+    () =>
+      projectId === undefined || readerId === undefined
+        ? NO_CHANGE_NOTICES
+        : changeNoticeRows(changes, projectId, readerId, ({ repo, number }) =>
+            comments.get(`${repo}#${number}`),
+          ),
+    [changes, comments, projectId, readerId],
+  );
   return useMemo(
-    () => conversationLandings(events, messages, hqAddress),
-    [events, messages, hqAddress],
+    () => conversationChangeNotices(notices, messages, hqAddress, left),
+    [notices, messages, hqAddress, left],
   );
 }
 

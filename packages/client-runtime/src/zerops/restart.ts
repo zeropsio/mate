@@ -177,7 +177,7 @@ function failureWords(
           ? `Zerops returned an error${verb}.`
           : process.status === "CANCELED"
             ? "Zerops canceled the process."
-            : "Open the process in Zerops to see what happened.",
+            : "Open the process in Platform to see what happened.",
     ...(reason === undefined ? {} : { details: reason }),
   };
 }
@@ -265,7 +265,7 @@ export function readRestartRecovery(
     verb: failed ? verb : null,
     cause: failed
       ? reading.failure.recoveryCause
-      : "Open the process in Zerops to see what happened.",
+      : "Open the process in Platform to see what happened.",
     ...(failed && reading.failure.details !== undefined
       ? { details: reading.failure.details }
       : {}),
@@ -291,7 +291,7 @@ export interface RecoveryOutcome {
 
 export function readRecoveryOutcome(
   requestId: string,
-  action: "start" | "restart" | "redeploy",
+  action: "start" | "restart",
   progress: OperationProgress,
   evidence?: string,
 ): RecoveryOutcome {
@@ -299,7 +299,8 @@ export function readRecoveryOutcome(
   const terminal =
     progress.stage === "done" || progress.stage === "refused" || progress.stage === "unsent";
   const succeeded = progress.stage === "done" && progress.outcome === "succeeded";
-  const label = action === "start" ? "Start" : action === "redeploy" ? "Redeploy" : "Restart";
+  const owner = action === "start" ? "HQ" : "Zerops";
+  const label = action === "start" ? "Start" : "Restart";
   let text: string;
   let details: string | undefined;
   switch (progress.stage) {
@@ -312,7 +313,7 @@ export function readRecoveryOutcome(
       details = progress.reason;
       break;
     case "uncertain":
-      text = `${label} unconfirmed. Zerops may have accepted the request.`;
+      text = `${label} unconfirmed. ${owner} may have accepted the request.`;
       break;
     case "unresolved":
       text = `${label} outcome is unconfirmed.`;
@@ -322,7 +323,9 @@ export function readRecoveryOutcome(
       break;
     case "done":
       text = succeeded
-        ? `${label} completed.`
+        ? action === "start"
+          ? "HQ accepted the start request."
+          : "Restart completed."
         : progress.outcome === "cancelled"
           ? `${label} was cancelled.`
           : `${label} failed.`;
@@ -330,10 +333,10 @@ export function readRecoveryOutcome(
       break;
     case "accepted":
     case "reflected":
-      text = `Zerops accepted the ${action}. Its outcome is not confirmed yet.`;
+      text = `${owner} accepted the ${action}. Its outcome is not confirmed yet.`;
       break;
     default:
-      text = `Asking Zerops to ${action}…`;
+      text = `Asking ${owner} to ${action}…`;
   }
   return {
     text,
@@ -356,7 +359,7 @@ export function readRecoveryOutcome(
 
 /** A failed preparation never reached the write owner, so another press may submit. */
 export function recoveryPreparationFailure(
-  action: "start" | "restart" | "redeploy",
+  action: "start" | "restart",
   reason: string,
 ): RecoveryOutcome {
   return {

@@ -2,11 +2,12 @@
  * What the Mate engine needs from the product around it, as ports: who may
  * start a run (`RunAdmission`), what the platform says about the last
  * restart (`RestartEvidence`), where a conversation's agent works
- * (`AgentWorkspace`), how a call's pictures are claimed (`MessagePictures`), what
- * another instance of a driver left on a thread (`HandedOverResume`) and what each provider
+ * (`AgentWorkspace`), how a call's pictures are claimed (`MessagePictures`), what a
+ * session of a thread resumes (`ThreadResume`) and what each provider
  * reports of its signed-in account's usage (`ProviderUsageFeed`) and how an archived conversation's
- * branch goes back to its pool (`LeaseRelease`), and where the work stands (`WorkWhere`). The engine imports these,
- * never `zerops/` and no provider file but `ProviderService`;
+ * branch goes back to its pool (`LeaseRelease`), the task zcp keeps on a lease (`LeaseTask`), what HQ
+ * is told of a taken task (`TakenTasks`), and where the work stands (`WorkWhere`). The engine imports
+ * these ports and `ProviderService`.
  * `zerops/engineAdapters.ts` implements them, and outside Zerops they allow
  * and read nothing.
  *
@@ -16,7 +17,12 @@ import * as Context from "effect/Context";
 import * as Data from "effect/Data";
 import type * as Effect from "effect/Effect";
 import type * as Stream from "effect/Stream";
-import type { LeaseReleaseResult, MateRestart, RunAdmissionRefusal } from "@t3tools/contracts";
+import type {
+  LeaseReleaseResult,
+  LeaseTaskResult,
+  MateRestart,
+  RunAdmissionRefusal,
+} from "@t3tools/contracts";
 import type {
   ChatAttachment,
   ConversationId,
@@ -142,20 +148,44 @@ export class MessagePictures extends Context.Service<
   }
 >()("t3/engine/ports/MessagePictures") {}
 
+/** What a session the picked instance opens on a thread resumes (`threadResumeOf`). */
+export interface ThreadResumeState {
+  /** The agent's saved conversation, the picked instance's own or another's handed over. */
+  readonly resumes: boolean;
+  /**
+   * The resume state another instance of the same driver left, which a person's agent pick that
+   * keeps the thread hands over: `undefined` when none is, and for the picked instance's own
+   * binding, which `ProviderService` resumes itself.
+   */
+  readonly handedOver: unknown;
+}
+
 /**
- * The resume state another instance of the same driver left on a thread, read when a person's
- * agent pick keeps the thread: `undefined` when it left none (the session starts fresh), and for
- * the thread's own instance, whose binding `ProviderService` resumes itself.
+ * What the conversation saved on a thread's binding (whose instance saved it, and its cursor)
+ * gives the picked instance's next session, as `ProviderService` starts it: its own instance's is
+ * resumed, another instance's is handed over.
  */
-export class HandedOverResume extends Context.Service<
-  HandedOverResume,
+export const threadResumeOf = (
+  saved: { readonly instanceId: string | undefined; readonly cursor: unknown } | undefined,
+  instanceId: string,
+): ThreadResumeState => {
+  const held = saved !== undefined && saved.instanceId !== undefined && saved.cursor != null;
+  return {
+    resumes: held,
+    handedOver: held && saved.instanceId !== instanceId ? saved.cursor : undefined,
+  };
+};
+
+/** What a session of a thread resumes, read from the thread's binding as it opens. */
+export class ThreadResume extends Context.Service<
+  ThreadResume,
   {
     readonly of: (input: {
       readonly thread: string;
       readonly instanceId: string;
-    }) => Effect.Effect<unknown>;
+    }) => Effect.Effect<ThreadResumeState>;
   }
->()("t3/engine/ports/HandedOverResume") {}
+>()("t3/engine/ports/ThreadResume") {}
 
 /** One provider instance's word on the usage of the account it is signed in to. */
 export interface InstanceUsage {
@@ -190,6 +220,54 @@ export class LeaseRelease extends Context.Service<
     }) => Effect.Effect<LeaseReleaseResult>;
   }
 >()("t3/engine/ports/LeaseRelease") {}
+
+/** zcp keeps the task of this holding and includes it when opening the branch's Draft. */
+export class LeaseTask extends Context.Service<
+  LeaseTask,
+  {
+    readonly tell: (input: {
+      readonly leaseId: string;
+      readonly taskId: string;
+    }) => Effect.Effect<LeaseTaskResult>;
+  }
+>()("t3/engine/ports/LeaseTask") {}
+
+export class RunVersionArchiveStopError extends Data.TaggedError("RunVersionArchiveStopError")<{
+  readonly reason: string;
+}> {}
+
+/** The archive effect settles an accepted-version run through its owner. */
+export class RunVersionArchiveStop extends Context.Service<
+  RunVersionArchiveStop,
+  {
+    readonly stop: (
+      origin: ConversationId,
+    ) => Effect.Effect<"no-run" | "answered", RunVersionArchiveStopError>;
+  }
+>()("t3/engine/ports/RunVersionArchiveStop") {}
+
+/**
+ * HQ's answer to `POST /api/mate/tasks/:taskId/started`. A refusal has a status and code.
+ * An unreachable HQ can be told the same start again.
+ */
+export type TakenTaskAnswer =
+  | { readonly outcome: "kept" }
+  | { readonly outcome: "refused"; readonly status: number; readonly code: string | null }
+  | { readonly outcome: "unreachable"; readonly why: string };
+
+/**
+ * What HQ is told of a task a person took on this Mate: its start, once its brief reached the
+ * agent in a conversation, so the Board reads it at work. Absent outside Zerops.
+ */
+export class TakenTasks extends Context.Service<
+  TakenTasks,
+  {
+    readonly started: (input: {
+      readonly taskId: string;
+      readonly conversationId: string;
+    }) => Effect.Effect<TakenTaskAnswer>;
+  }
+>()("t3/engine/ports/TakenTasks") {}
 
 /** The work's current orientation for a run, absent outside a Zerops project. */
 export class WorkWhere extends Context.Service<

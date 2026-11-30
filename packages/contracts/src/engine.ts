@@ -15,6 +15,7 @@ import * as SchemaTransformation from "effect/SchemaTransformation";
 import {
   CommandId,
   ForwardCompatibleOptional,
+  IsoDateTime,
   PositiveInt,
   TrimmedNonEmptyString,
 } from "./baseSchemas.ts";
@@ -22,6 +23,7 @@ import { ProviderOptionSelection } from "./model.ts";
 import {
   AgentAdmissionRefusal,
   BackgroundWork,
+  ChangeStartVersion,
   ChatFileAttachment,
   ChatImageAttachment,
   LeaseAlias,
@@ -35,7 +37,7 @@ import { ThreadTokenUsageSnapshot, ToolPresentation } from "./providerRuntime.ts
 import { callFields } from "./engineCall.ts";
 import { CrewSeam, CrewTaskId } from "./zeropsCrew.ts";
 import { MATE_TASK_BODY_MAX, MateTaskMessage, MateTaskSource } from "./mateTask.ts";
-import { MateMessageItem } from "./mateMessage.ts";
+import { MateMessageFrom, MateMessageItem } from "./mateMessage.ts";
 import { MessageAbout } from "./messageAbout.ts";
 import { CREW_SESSION_REASONS, CrewHandle } from "./zeropsCrewStates.ts";
 
@@ -420,6 +422,7 @@ export const CREW_CARD_KINDS = [
   "nudge",
   "claim-start",
   "claim-release",
+  "run-end",
 ] as const;
 
 /** Something a card names that a client can open. */
@@ -438,8 +441,44 @@ export const CrewCardLink = forwardCompatibleUnion({
 });
 export type CrewCardLink = typeof CrewCardLink.Type;
 
+const CrewRunHolding = Schema.Struct({ task: Schema.String, copy: Schema.NullOr(Schema.String) });
+
+const CrewRunDraft = Schema.Struct({
+  host: TrimmedNonEmptyString,
+  branch: TrimmedNonEmptyString,
+  head: TrimmedNonEmptyString,
+});
+export type CrewRunDraft = typeof CrewRunDraft.Type;
+
 /**
- * A crew card: what the crew sent a crewmate (or the lead) as a turn, typed on its `note` item so
+ * The crew's end decision, carried by its report to the Mate that started the run. An end kind
+ * from a newer build decodes as `unknown`.
+ */
+export const CrewRunEnd = forwardCompatibleUnion({
+  key: "kind",
+  known: ["draft", "no-draft", "not-finished", "unknown"],
+  members: [
+    Schema.Struct({
+      kind: Schema.Literal("draft"),
+      drafts: Schema.NonEmptyArray(CrewRunDraft),
+      holding: Schema.Array(CrewRunHolding),
+    }),
+    Schema.Struct({ kind: Schema.Literal("no-draft") }),
+    Schema.Struct({ kind: Schema.Literal("not-finished"), holding: Schema.Array(CrewRunHolding) }),
+  ],
+  fallback: unknownKind,
+  toFallback: toUnknownKind,
+});
+export type CrewRunEnd = typeof CrewRunEnd.Type;
+
+export const CrewRunEndReceipt = Schema.Struct({
+  end: CrewRunEnd,
+  landed: Schema.Array(Schema.String),
+});
+export type CrewRunEndReceipt = typeof CrewRunEndReceipt.Type;
+
+/**
+ * A crew card: what the crew sent a conversation as a turn, typed on its `note` item so
  * a client draws it without reading the words the agent got.
  */
 export const CrewCard = Schema.Struct({
@@ -458,6 +497,8 @@ export const CrewCard = Schema.Struct({
   /** The task's *Done when*; `null` when it has none, or the card is not a task's first. */
   doneWhen: Schema.NullOr(Schema.String),
   links: Schema.Array(CrewCardLink),
+  /** A run's end report uses the same note as a task card. */
+  runEnd: Schema.optionalKey(CrewRunEndReceipt),
 });
 export type CrewCard = typeof CrewCard.Type;
 
@@ -523,6 +564,20 @@ export const ConversationWorkingOn = forwardCompatibleUnion({
 });
 export type ConversationWorkingOn = typeof ConversationWorkingOn.Type;
 
+/**
+ * Where a person item's task came from (`MateTaskSource`) as it is read back: a source kind a
+ * later engine or HQ adds reads as `unknown` (its kind kept as `type`), never a refusal, so a new
+ * kind never makes the message unreadable to an older client, which draws it as a plain message.
+ */
+export const ItemTaskSource = forwardCompatibleUnion({
+  key: "kind",
+  known: MateTaskSource.members.map((member) => member.fields.kind.literal),
+  members: [MateTaskSource],
+  fallback: unknownKind,
+  toFallback: toUnknownKind,
+});
+export type ItemTaskSource = typeof ItemTaskSource.Type;
+
 const itemBodyFields = {
   person: {
     text: Schema.String,
@@ -543,7 +598,7 @@ const itemBodyFields = {
      * Sent for a task from outside (`MateTask`) on an automated Mate: the issue it brings, drawn as
      * a card. Its words are the brief the agent got, never the person's; absent: not a task's.
      */
-    task: Schema.optionalKey(MateTaskSource),
+    task: Schema.optionalKey(ItemTaskSource),
     /**
      * With `task`: the asker's own words, as they wrote them where they asked, drawn as theirs
      * above the conversation's first run. Absent: the ask had no text, or its Mate predates it.
@@ -621,6 +676,13 @@ const itemBodyFields = {
       driver: Schema.optionalKey(Schema.String),
       /** A crew seam's facts, on a marker of kind `crew.seam`. */
       seam: Schema.optionalKey(RecordedCrewSeam),
+      /**
+       * On a marker of kind `mate.answer`: the note that went back to another Mate as the answer to
+       * its message (`MateMessage`, by HQ's id), and that Mate as the message named it.
+       */
+      answer: Schema.optionalKey(
+        Schema.Struct({ messageId: Schema.String, item: ItemId, to: MateMessageFrom }),
+      ),
     }),
   },
 } as const;
@@ -716,9 +778,44 @@ export type Item = typeof Item.Type;
 
 // ── requests ────────────────────────────────────────────────────────────────────────────────
 
+/** The starting choices as zcp offered them on an acquire. */
+export const StartAskValue = Schema.Struct({
+  id: TrimmedNonEmptyString,
+  repo: TrimmedNonEmptyString,
+  candidates: Schema.Array(
+    Schema.Struct({
+      ...ChangeStartVersion.fields,
+      title: Schema.String,
+      authorUserId: Schema.NullOr(Schema.String),
+      acceptedAt: IsoDateTime,
+    }),
+  ),
+  likely: Schema.optionalKey(Schema.Union([Schema.Literal("main"), PositiveInt])),
+  reason: Schema.optionalKey(Schema.Literals(["same-files", "nothing-in-common"])),
+});
+export type StartAskValue = typeof StartAskValue.Type;
+export type StartAnswer = "main" | `change:${number}@${number}` | "again";
+
+export const startChangeAnswer = ({
+  number,
+  version,
+}: ChangeStartVersion): `change:${number}@${number}` => `change:${number}@${version}`;
+
 export const RequestAsk = forwardCompatibleUnion({
   key: "kind",
-  known: ["approval", "question", "vault", "secret", "origin", "mirror", "plan", "unknown"],
+  known: [
+    "approval",
+    "question",
+    "vault",
+    "secret",
+    "origin",
+    "mirror",
+    "start",
+    "board",
+    "board-plan",
+    "plan",
+    "unknown",
+  ],
   members: [
     Schema.Struct({
       kind: Schema.Literal("approval"),
@@ -789,6 +886,34 @@ export const RequestAsk = forwardCompatibleUnion({
       repo: Schema.String,
       reason: Schema.NullOr(Schema.String),
     }),
+    Schema.Struct({ kind: Schema.Literal("start"), start: StartAskValue }),
+    /**
+     * Work the agent proposes to put on its application's Board (`zerops_board_propose`): a title
+     * and a self-contained brief, which the person may edit on its card before their client puts it
+     * on the Board as them. The agent never writes a task.
+     */
+    Schema.Struct({
+      kind: Schema.Literal("board"),
+      title: Schema.String,
+      brief: Schema.String,
+    }),
+    /**
+     * A plan the agent proposes to put on its application's Board in one go
+     * (`zerops_board_propose` with `tasks`): its tasks in order, each with a plan-local key, a
+     * title, a brief and the keys of the plan's tasks it needs. The person may edit each title and
+     * brief on its card; their client puts the whole plan, all or nothing, as them.
+     */
+    Schema.Struct({
+      kind: Schema.Literal("board-plan"),
+      tasks: Schema.Array(
+        Schema.Struct({
+          key: Schema.String,
+          title: Schema.String,
+          brief: Schema.String,
+          needs: Schema.Array(Schema.String),
+        }),
+      ),
+    }),
     Schema.Struct({ kind: Schema.Literal("plan"), planItemId: ItemId }),
   ],
   fallback: Schema.Struct({ kind: Schema.Literal("unknown"), type: Schema.String }),
@@ -797,13 +922,17 @@ export const RequestAsk = forwardCompatibleUnion({
 export type RequestAsk = typeof RequestAsk.Type;
 
 /**
- * Asked of the person on a card — a value, an origin to connect, or a repository to connect to
- * GitHub: it outlives the turn that
- * asked, holds no run, no session and no update, and is answered with how it ended, never with
- * the value or a token. Takes an ask's kind, as a request or a row's `on` names it.
+ * Asked of the person on a card. It outlives the turn that asked and holds no run, session or
+ * update. Takes an ask's kind, as a request or a row's `on` names it.
  */
 export const isCardAsk = (kind: string | undefined): boolean =>
-  kind === "vault" || kind === "secret" || kind === "origin" || kind === "mirror";
+  kind === "vault" ||
+  kind === "secret" ||
+  kind === "origin" ||
+  kind === "mirror" ||
+  kind === "start" ||
+  kind === "board" ||
+  kind === "board-plan";
 
 /** `expired`: answered, but the driver could no longer take an answer (its callback was gone). */
 const REQUEST_STATES = ["open", "answered", "declined", "dismissed", "lapsed", "expired"] as const;
@@ -833,6 +962,10 @@ export const Request = Schema.Struct({
       answers: Schema.optionalKey(ProviderUserInputAnswers),
       /** The pictures attached to each question's answer, by reference. */
       attachmentsByQuestionId: Schema.optionalKey(UserInputAttachments),
+      /** Work proposed for the Board, put: HQ's id of the task, which its card follows. */
+      taskId: Schema.optionalKey(Schema.String),
+      /** A plan proposed for the Board, put: HQ's ids of its tasks, in the plan's order. */
+      taskIds: Schema.optionalKey(Schema.Array(Schema.String)),
     }),
   ),
   principal: Principal,
@@ -895,7 +1028,16 @@ export const ConversationRowState = forwardCompatibleUnion({
     Schema.Struct({
       kind: Schema.Literal("waiting"),
       /** What it waits on; one a later engine adds reads as `unknown`, never a refusal. */
-      on: forwardCompatibleLiterals(["approval", "question", "vault", "origin", "mirror", "plan"]),
+      on: forwardCompatibleLiterals([
+        "approval",
+        "question",
+        "vault",
+        "origin",
+        "mirror",
+        "start",
+        "board",
+        "plan",
+      ]),
       words: Schema.NullOr(Schema.String),
     }),
     Schema.Struct({ kind: Schema.Literal("paused"), resetsAt: Schema.NullOr(Millis) }),
@@ -931,11 +1073,18 @@ export const ConversationRow = Schema.Struct({
   ),
   /**
    * The latest ask's first line, whoever asked: the person's, or another Mate's message, its words
-   * then read "<Mate>: …" (an answer "<Mate> answered: …").
+   * then read "<Mate>: …" (an answer "<Mate> answered: …"), or a task's title for its brief
+   * (`subjectTask`).
    */
   subject: Schema.NullOr(Schema.String),
   /** The Mate whose message the subject is, by its project and its own name; absent: the person's. */
   subjectFrom: Schema.optionalKey(MateRowRef),
+  /**
+   * The subject is a task's title: the latest ask is that task's brief (a Take from the Board, or a
+   * task handed to an automated Mate), which nobody typed. Absent: the asker's own words, and from
+   * an older server.
+   */
+  subjectTask: Schema.optionalKey(Schema.Literal(true)),
   snippet: Schema.NullOr(Schema.String),
   at: Millis,
   askedAt: Schema.NullOr(Millis),
@@ -950,6 +1099,12 @@ export const ConversationRow = Schema.Struct({
    * queued, running or waiting; absent once it ended, and where nothing was named.
    */
   workingOn: Schema.optionalKey(ConversationWorkingOn),
+  /**
+   * The Board tasks a person took into this conversation (each brief's `taskId`), in the order of
+   * their latest Take, listed from the Take on. Absent: none, and on a server from before it
+   * (`ExecutionEnvironmentCapabilities.conversationTakenTasks`).
+   */
+  takenTasks: Schema.optionalKey(Schema.Array(Schema.String)),
   /** How freely its agent works, once a person set it; absent: the workspace's mode. */
   runtimeMode: Schema.optionalKey(forwardCompatibleLiterals(RuntimeMode.literals)),
   /** The pool container its agent leased, which it works in; absent: none. */
@@ -1027,6 +1182,8 @@ export const EffectOutcome = forwardCompatibleUnion({
        * new session), `false` it did, `"unknown"` nobody can tell.
        */
       undelivered: Schema.optionalKey(Schema.Union([Schema.Boolean, Schema.Literal("unknown")])),
+      /** A session's open that resumed the agent's own thread: the agent may no longer hold it. */
+      resumed: Schema.optionalKey(Schema.Boolean),
     }),
     Schema.Struct({ kind: Schema.Literal("cut"), reason: Schema.String }),
     /**
@@ -1091,10 +1248,16 @@ export const RunStopAsked = event("RunStopAsked", {
   effectId: Schema.NullOr(EffectId),
 });
 /**
- * What a run's end says beyond its kind: it outgrew its context, the provider broke it off, or it
- * was refused (admission's sentence in `refusal`).
+ * What a run's end says beyond its kind: it outgrew its context, the provider broke it off, it
+ * was refused (admission's sentence in `refusal`), or its session did not open resuming the
+ * agent's own thread.
  */
-export const RunEndDetail = forwardCompatibleLiterals(["overflow", "provider-error", "refused"]);
+export const RunEndDetail = forwardCompatibleLiterals([
+  "overflow",
+  "provider-error",
+  "refused",
+  "resume-failed",
+]);
 export type RunEndDetail = typeof RunEndDetail.Type;
 
 export const RunEnded = event("RunEnded", {
@@ -1165,6 +1328,10 @@ export const RequestAnswered = event("RequestAnswered", {
   /** A question's answer, by question id, and the pictures attached to each: what the record shows. */
   answers: Schema.optionalKey(ProviderUserInputAnswers),
   attachmentsByQuestionId: Schema.optionalKey(UserInputAttachments),
+  /** Work proposed for the Board, put: HQ's id of the task the person's client put there. */
+  taskId: Schema.optionalKey(Schema.String),
+  /** A plan proposed for the Board, put: HQ's ids of its tasks, in the plan's order. */
+  taskIds: Schema.optionalKey(Schema.Array(Schema.String)),
 });
 /** An answer the provider failed to take: the request is open again for the person. */
 export const RequestReopened = event("RequestReopened", {
@@ -1198,9 +1365,10 @@ export const SessionOpened = event("SessionOpened", {
   /** The runtime mode it opened with: a session fits only the conversation's. */
   runtimeMode: Schema.optionalKey(RuntimeMode),
   /**
-   * The brief read from the record as it opened, when another agent took the conversation over
-   * (`AgentAssigned.brief`): it goes before the next message the agent is sent (`BriefGiven`).
-   * Empty: the record held nothing to tell.
+   * What goes before the next message the agent is sent (`BriefGiven`): the brief read from the
+   * record as it opened, when another agent took the conversation over (`AgentAssigned.brief`),
+   * and a fresh session's seed on an agent whose session start does not tell it. Empty: the
+   * record held nothing to tell.
    */
   brief: Schema.optionalKey(Schema.String),
 });
@@ -1268,12 +1436,16 @@ export const ConversationUnarchived = event("ConversationUnarchived", { by: Prin
  */
 export const MateAnswerHeard = event("MateAnswerHeard", { messageId: Schema.String });
 /**
- * The pool container the conversation's agent leased (zcp's `zerops_lease`): the person's views of
- * the conversation's work (Git tab, diff, terminal) show it from now on; its sessions stay where
- * they open. Only its first lease binds it.
+ * A pool container the conversation's agent leased (zcp's `zerops_lease`), bound to it with the
+ * task whose run acquired it (`taskId`; absent: no taken task's run did): a change opened on its
+ * branch is that task's. The first lease still bound is the one the person's views of its work
+ * (Git tab, diff, terminal) show; its sessions stay where they open.
  */
-export const LeaseBound = event("LeaseBound", { lease: ThreadLease });
-/** The conversation's lease ended: released, lost, or no longer held. */
+export const LeaseBound = event("LeaseBound", {
+  lease: ThreadLease,
+  taskId: Schema.optionalKey(Schema.String),
+});
+/** One of the conversation's leases ended: released, lost, or no longer held. */
 export const LeaseUnbound = event("LeaseUnbound", { alias: LeaseAlias });
 /**
  * What zcp answered when an archived conversation's branch was given back (`zcp lease release`,

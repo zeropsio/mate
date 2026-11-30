@@ -64,7 +64,7 @@ export function mateHealthCopy(
           : `${name} is near its process limit — likely leftover browsers.`,
   );
   const hints = evidence.resources.includes("memory")
-    ? "Close unused browsers or raise minRam in Zerops."
+    ? "Close unused browsers or raise minRam in Platform."
     : "";
   return {
     severity: evidence.severity,

@@ -45,6 +45,7 @@ import { cn } from "~/lib/utils";
 const textVariants = cva("", {
   variants: {
     variant: {
+      title: "text-title font-semibold text-foreground [text-wrap-style:balance]",
       headline: "text-emphasis font-semibold text-foreground [text-wrap-style:balance]",
       heading: "text-body font-medium text-foreground [text-wrap-style:balance]",
       label: "text-caption font-medium text-muted-foreground",

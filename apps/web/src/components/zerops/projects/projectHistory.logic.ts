@@ -1,9 +1,10 @@
 /** Recorded release membership supplies overview history; release states use the existing domain rows. */
-import type {
-  CanonicalEnvironmentRow as EnvironmentRow,
-  FlowPullRequest,
-  FlowReleaseRow,
-  ReleaseFailure,
+import {
+  displayChangeTitle,
+  type CanonicalEnvironmentRow as EnvironmentRow,
+  type FlowPullRequest,
+  type FlowReleaseRow,
+  type ReleaseFailure,
 } from "@t3tools/client-runtime/zerops";
 
 /** How many releases History shows before *Show all*. */
@@ -121,7 +122,7 @@ export function historyReleases<R extends HistoryReleaseInput>(input: {
       recorded: release.history?.changes.map((recorded) => ({
         repository: recorded.repo,
         number: recorded.number,
-        title: changeTitle(recorded.title),
+        title: changeTitle(displayChangeTitle(recorded)),
         pull: changes.find(
           (change) => change.repository === recorded.repo && change.number === recorded.number,
         ),
@@ -135,7 +136,7 @@ export function historyReleases<R extends HistoryReleaseInput>(input: {
 /** A failure's one line: HQ's words, or — a stall HQ could not tell the end of — that it is unknown. */
 function releaseFailureWords(failure: ReleaseFailure): string | undefined {
   if (failure.error !== undefined) return failure.error;
-  return failure.kind === "stalled" ? "Deploy status unknown — check it in Zerops" : undefined;
+  return failure.kind === "stalled" ? "Deploy status unknown — check it in Platform" : undefined;
 }
 
 /** A release's second line: how many changes it put live, or where it went back to. */

@@ -8,6 +8,9 @@ import {
   effectId as deriveEffectId,
   type CommandResult,
   type EffectId,
+  type ItemActor,
+  type ItemBody,
+  ItemId,
   type Principal,
   type RejectionReason,
   type RunId,
@@ -34,8 +37,12 @@ export const EFFECT_KINDS = {
   "session.close": { lane: "close", class: "process-bound" },
   "run.prepare": { lane: "side", class: "replay-safe" },
   "provider.steer": { lane: "turn", class: "process-bound" },
-  // Its own lane, run by the Mate-wide fibers: a parked container waking holds no session's work.
+  // The Mate-wide workspace fibers run zcp without holding a session's work.
   "lease.release": { lane: "workspace", class: "replay-safe" },
+  "lease.task": { lane: "workspace", class: "replay-safe" },
+  "run-version.stop-origin": { lane: "workspace", class: "replay-safe" },
+  // HQ's writes by the Mate's own key, beside the lease's: a wait on HQ holds no session's work.
+  "task.started": { lane: "workspace", class: "replay-safe" },
 } as const satisfies Record<string, { lane: ConversationLane; class: EffectClass }>;
 export type EngineEffectKind = keyof typeof EFFECT_KINDS;
 
@@ -75,6 +82,12 @@ export class StepBuilder {
     const [event] = stampEvents(this.state.headSeq, this.envelope, [draft], this.now);
     this.events.push(draft);
     this.state = evolve(this.state, event!);
+  }
+
+  recordClosedItem(body: ItemBody, runId: RunId | null, by: ItemActor = ENGINE_ACTOR): void {
+    const itemId = ItemId.make(`${this.state.conversationId}/b/${this.state.headSeq + 1}`);
+    this.emit({ _tag: "ItemOpened", runId, itemId, key: null, by, body });
+    this.emit({ _tag: "ItemClosed", runId, itemId, body });
   }
 
   effect(

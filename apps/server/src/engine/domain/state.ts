@@ -45,9 +45,13 @@ export const KEPT_ENDED_RUNS = 16;
  * (`answered`) and its latest Mate message's item (`lastMateItem`); 20 keeps on each run the
  * instance its latest admission ask was for (`preparedFor`) and how many it made (`prepareAsks`).
  * 21 keeps the last context reading recorded at a turn end. 22 keeps the usage refusal and its credential.
- * 23 drops the history import's progress. 24 keeps closed items by run.
+ * 23 drops the history import's progress. 24 keeps closed items by run. 25 refolds notices with
+ * their failure sources after the stored events have been brought to the current shape. 26 keeps
+ * every task taken into it (`takenTasks`). 28 keeps every lease bound to it, each with the task
+ * whose run acquired it (`leases`). 29 projects each run's task from its message or the run it
+ * joins, so a continuation keeps its task after older runs leave state.
  */
-export const STATE_VERSION = 24;
+export const STATE_VERSION = 29;
 
 export interface RunRecord {
   readonly id: RunId;
@@ -58,6 +62,7 @@ export interface RunRecord {
   readonly sinceSeq: number;
   readonly trigger: RunTrigger;
   readonly joins: RunId | null;
+  readonly taskId: string | null;
   readonly principal: Principal;
   readonly maintenance: boolean;
   readonly text: string;
@@ -213,6 +218,12 @@ export interface OpenRequest {
   readonly origin?: Pick<OriginAsk, "url" | "repo">;
   /** A repository asked to be connected to GitHub: its name, to word the agent's line. */
   readonly mirror?: Pick<MirrorAsk, "repo">;
+  /** Where zcp offered to start: the question id and the versions it will take as an answer. */
+  readonly start?: Pick<Extract<RequestAsk, { kind: "start" }>["start"], "id" | "candidates">;
+  /** Work proposed for the Board: its title as proposed, to word the agent's line. */
+  readonly board?: Pick<BoardAsk, "title">;
+  /** A plan proposed for the Board: its tasks' titles as proposed, in order, for the agent's line. */
+  readonly boardPlan?: { readonly titles: ReadonlyArray<string> };
 }
 
 /**
@@ -236,6 +247,7 @@ export type VaultAsk = Extract<RequestAsk, { readonly kind: "vault" }>;
 export type SecretAsk = Extract<RequestAsk, { readonly kind: "secret" }>;
 export type OriginAsk = Extract<RequestAsk, { readonly kind: "origin" }>;
 export type MirrorAsk = Extract<RequestAsk, { readonly kind: "mirror" }>;
+export type BoardAsk = Extract<RequestAsk, { readonly kind: "board" }>;
 
 export interface ArmedWake {
   readonly id: WakeId;
@@ -285,8 +297,11 @@ export interface ConversationState {
   readonly runtimeMode: RuntimeMode | null;
   /** The interaction mode of the person's latest message; null before one. */
   readonly interactionMode: ProviderInteractionMode | null;
-  /** The pool container the agent leased, which the person's views show; null: none. */
-  readonly lease: ThreadLease | null;
+  /**
+   * Every pool container the agent leased that is still bound to it, in the order they were bound,
+   * each with the task whose run acquired it.
+   */
+  readonly leases: ReadonlyArray<BoundLease>;
   /**
    * The generation of the conversation's provider thread: bumped when the conversation moves to
    * another instance or driver, whose saved resume state does not carry over, so its next session
@@ -348,6 +363,12 @@ export interface ConversationState {
    */
   readonly sessionTask: string | null;
   /**
+   * The tasks of the Board a person took for this Mate into this conversation (each brief's
+   * `taskId`, in a conversation that is not the Mate's tasks one), in the order of their latest
+   * Take, from the Take on: a brief still queued behind a turn is listed.
+   */
+  readonly takenTasks: ReadonlyArray<string>;
+  /**
    * A usage limit holds the queue until then; `"unknown"` until a probe or a known reset ends it,
    * or the person writes again.
    */
@@ -387,7 +408,7 @@ export const initialState = (conversationId: ConversationId): ConversationState 
   model: null,
   runtimeMode: null,
   interactionMode: null,
-  lease: null,
+  leases: [],
   threadGeneration: 1,
   nextRunOrdinal: 1,
   runs: {},
@@ -408,6 +429,7 @@ export const initialState = (conversationId: ConversationId): ConversationState 
   brief: null,
   lastNativeRef: null,
   sessionTask: null,
+  takenTasks: [],
   pausedUntil: null,
   usageLimit: null,
   usageProbeMs: null,
@@ -423,6 +445,26 @@ export const initialState = (conversationId: ConversationId): ConversationState 
 
 export const activeRun = (state: ConversationState): RunRecord | undefined =>
   state.activeRunId === null ? undefined : state.runs[state.activeRunId];
+
+/**
+ * A lease bound to the conversation, with the task whose run acquired it, if any.
+ */
+export interface BoundLease {
+  readonly lease: ThreadLease;
+  readonly taskId: string | null;
+}
+
+/**
+ * The first lease still bound to the conversation. Its views show it and an archive gives it back.
+ */
+export const workingLease = (state: ConversationState): ThreadLease | null =>
+  state.leases[0]?.lease ?? null;
+
+/** The lease of the run's task, or the conversation's lease for a run without a task. */
+export const leaseOfRun = (state: ConversationState, run: RunRecord): ThreadLease | null =>
+  run.taskId === null
+    ? workingLease(state)
+    : (state.leases.find(({ taskId }) => taskId === run.taskId)?.lease ?? null);
 
 /** A short digest of a body's content: a signal delivered again carries the same one. */
 export const contentDigest = (value: unknown): string => {

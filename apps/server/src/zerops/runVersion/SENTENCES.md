@@ -1,0 +1,7 @@
+next: VR6
+
+- VR1 — The descriptor offers version runs only when zcp lists their capability, and a Mate on an older zcp refuses all three operations before sending a lease command
+- VR2 — The Mate keeps zcp's refusal naming the active run, and forwards a replacement with the same accepted tree, person, origin and request that the start named
+- VR3 — Archiving a conversation asks once to stop its own accepted-version run by origin, with no zcp stop for a conversation whose origin the status file does not name
+- VR4 — A colleague reading along, even a project admin with the same session scopes, is refused all three version run operations before the handler
+- VR5 — The Mate copies feed forwards every run zcp lists, including a starting run, and sends an empty list when zcp removes them without changing the working copies

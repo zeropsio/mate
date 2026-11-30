@@ -1,6 +1,19 @@
 import { useCallback, useLayoutEffect, useRef, type RefObject } from "react";
 import { type LegendListRef } from "@legendapp/list/react";
-import { earlierTurnsAnchor, type MessagesTimelineRow } from "./MessagesTimeline.logic";
+import {
+  EARLIER_SEAM_ID,
+  earlierTurnsAnchor,
+  type MessagesTimelineRow,
+} from "./MessagesTimeline.logic";
+
+/**
+ * The first row of the loaded turns, the one earlier turns arrive above: after the line where
+ * they go when rows were kept from them on their own (`EARLIER_SEAM_ID`), else the first.
+ */
+const firstLoadedRowId = (rows: ReadonlyArray<MessagesTimelineRow>): string | undefined => {
+  const from = rows.findIndex((row) => row.id === EARLIER_SEAM_ID) + 1;
+  return rows.slice(from).find((row) => row.kind !== "seam")?.id;
+};
 
 /** What hands the page back to the person while earlier turns are being placed. */
 const GESTURES = ["wheel", "touchmove", "keydown", "pointerdown"] as const;
@@ -31,22 +44,26 @@ export function useEarlierTurnsAnchor(
     if (viewport !== undefined) {
       stopFollowingRef.current?.();
       stopFollowingRef.current = null;
+      // Rows kept from earlier turns on their own stand above where those turns go: the row held
+      // is one of the loaded turns, which the earlier ones arrive above.
+      const gap = rows.findIndex((row) => row.id === EARLIER_SEAM_ID);
+      const kept = new Set(gap === -1 ? [] : rows.slice(0, gap).map((row) => row.id));
       const anchor = earlierTurnsAnchor(
-        [...viewport.querySelectorAll<HTMLElement>("[data-timeline-row-id]")].map((element) => {
-          const box = element.getBoundingClientRect();
-          return {
-            id: element.dataset.timelineRowId ?? "",
-            kind: element.dataset.timelineRowKind,
-            top: box.top,
-            bottom: box.bottom,
-          };
-        }),
+        [...viewport.querySelectorAll<HTMLElement>("[data-timeline-row-id]")]
+          .filter((element) => !kept.has(element.dataset.timelineRowId ?? ""))
+          .map((element) => {
+            const box = element.getBoundingClientRect();
+            return {
+              id: element.dataset.timelineRowId ?? "",
+              kind: element.dataset.timelineRowKind,
+              top: box.top,
+              bottom: box.bottom,
+            };
+          }),
         viewport.getBoundingClientRect().top,
       );
       earlierAnchorRef.current =
-        anchor === null
-          ? null
-          : { ...anchor, firstId: rows.find((row) => row.kind !== "seam")?.id };
+        anchor === null ? null : { ...anchor, firstId: firstLoadedRowId(rows) };
       if (anchor !== null) {
         const follow = () => {
           const current = earlierAnchorRef.current;
@@ -63,16 +80,21 @@ export function useEarlierTurnsAnchor(
     }
     loadEarlier?.onLoadEarlier();
   }, [listRef, loadEarlier, rows]);
+  // What takes the row back while the list places what arrived. It outlives the draw that brought
+  // the earlier turns: the rows change again as what they show is read (a card's runs, a
+  // picture), and a hold let go with that draw left the row 83 px off where it stood.
+  const settlingRef = useRef<(() => void) | null>(null);
   useLayoutEffect(() => {
     const anchor = earlierAnchorRef.current;
     const viewport = listRef.current?.getScrollableNode() as HTMLElement | undefined;
     if (anchor === null || viewport === undefined) return;
     // Nothing came in above it yet: the earlier turns are still on their way.
-    if (rows.find((row) => row.kind !== "seam")?.id === anchor.firstId) return;
+    if (firstLoadedRowId(rows) === anchor.firstId) return;
     // `anchor` holds the top the last pre-arrival scroll left the row at.
     stopFollowingRef.current?.();
     stopFollowingRef.current = null;
     earlierAnchorRef.current = null;
+    settlingRef.current?.();
     // The list places what arrived in frames of its own: the row is taken
     // back each time it writes a row's place, before the page paints it.
     const settle = () => {
@@ -93,18 +115,24 @@ export function useEarlierTurnsAnchor(
     // then too. The person moving the page takes it over at once.
     viewport.addEventListener("scroll", settle, { passive: true });
     const release = () => {
+      if (settlingRef.current !== release) return;
+      settlingRef.current = null;
+      clearTimeout(done);
       observer.disconnect();
       viewport.removeEventListener("scroll", settle);
       for (const type of GESTURES) viewport.removeEventListener(type, release);
     };
     for (const type of GESTURES) viewport.addEventListener(type, release, { passive: true });
     const done = setTimeout(release, 1000);
-    return () => {
-      clearTimeout(done);
-      release();
-    };
+    settlingRef.current = release;
   }, [listRef, rows]);
-  useLayoutEffect(() => () => stopFollowingRef.current?.(), []);
+  useLayoutEffect(
+    () => () => {
+      stopFollowingRef.current?.();
+      settlingRef.current?.();
+    },
+    [],
+  );
 
   return onLoadEarlier;
 }

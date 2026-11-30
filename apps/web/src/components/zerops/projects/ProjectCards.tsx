@@ -26,7 +26,6 @@ import {
   type ReactNode,
 } from "react";
 
-import { REVIEW_LABEL, standingPressLabel } from "@t3tools/client-runtime/zerops";
 import { Link } from "@tanstack/react-router";
 import { useHqAppDetailHold, useHqAppDetails } from "~/zerops/useHqAppDetail";
 import { useAccountOrgId } from "~/zerops/ZeropsAccountData";
@@ -823,17 +822,16 @@ function ProjectCard<T>({
       {words}
     </Button>
   );
-  const mateWaits = (props.cardWaits?.(entry) ?? []).map((wait) => ({
-    kind: wait.wait.kind,
-    key: wait.wait.key,
-    face: wait.face,
-    text: projectWaitWords(wait.wait).text,
-    verb: verb(
-      projectWaitLabel(wait.wait, group.name),
-      projectWaitWords(wait.wait).verb,
-      wait.onVerb,
-    ),
-  }));
+  const mateWaits = (props.cardWaits?.(entry) ?? []).map((wait) => {
+    const words = projectWaitWords(wait.wait);
+    return {
+      kind: wait.wait.kind,
+      key: wait.wait.key,
+      face: wait.face,
+      text: words.text,
+      verb: verb(projectWaitLabel(wait.wait, group.name), words.verb, wait.onVerb),
+    };
+  });
   const releaseWait = {
     key: "release",
     face: <PackageIcon className="size-4" />,
@@ -1156,7 +1154,7 @@ interface CardMateChoice {
 
 /**
  * A lifted Mate's buttons: a plan's Approve plan and Change it…, a question's options and
- * Answer…, a failure's Ask <Mate> to fix it, a change's Review. Change it… and Answer…
+ * Answer…, a failure's Ask <Mate> to fix it. Change it… and Answer…
  * open a reply in the card; Escape gives the buttons back. What its conversation answers in
  * place (`useMateWrite`) is the page's: `busy` while a send is on its way, `error` when it failed.
  */
@@ -1166,7 +1164,6 @@ export function CardMateLiftActions({
   onApprove,
   onReply,
   onFix,
-  onReview,
   choices = NO_CHOICES,
   allowText = true,
   busy = false,
@@ -1178,7 +1175,6 @@ export function CardMateLiftActions({
   readonly onApprove: (() => void) | undefined;
   readonly onReply: (text: string) => void;
   readonly onFix: () => void;
-  readonly onReview: (from: HTMLElement) => void;
   /** A question's options, an approval's choices. */
   readonly choices?: ReadonlyArray<CardMateChoice>;
   /** Whether it takes an answer in words. */
@@ -1262,11 +1258,5 @@ export function CardMateLiftActions({
       );
     case "fix":
       return <Button onClick={onFix}>Ask {name} to fix it</Button>;
-    case "review":
-      return (
-        <Button onClick={(event) => onReview(event.currentTarget)}>
-          {standingPressLabel(lift.standing, REVIEW_LABEL)}
-        </Button>
-      );
   }
 }

@@ -54,7 +54,7 @@ import {
   type IncidentModel,
 } from "./conversation.logic";
 import { standInOf } from "@t3tools/client-runtime/zerops/serviceMap";
-import { useZeropsLifecycle, useZeropsTopology } from "../../zerops/useZeropsFeeds";
+import { useZeropsMateCopies, useZeropsTopology } from "../../zerops/useZeropsFeeds";
 import {
   detailLines,
   importLines,
@@ -663,10 +663,7 @@ function Instruments({
   // A service the platform works on this moment says nothing stale of itself.
   const topology = useZeropsTopology(incidents.length === 0 ? null : environmentId);
   // zcp's word on what it holds in place, beside the platform's status.
-  const lifecycle = useZeropsLifecycle(
-    incidents.length === 0 ? null : environmentId,
-    threadRef?.threadId ?? null,
-  );
+  const lifecycle = useZeropsMateCopies(incidents.length === 0 ? null : environmentId);
   const standing = incidentsAtRest(
     incidentsStanding(
       incidents,
@@ -917,15 +914,22 @@ export function ConversationAfterWork({
     dock?.afterWork !== undefined || !dockDraws(dock) ? afterWorkLines(dock?.afterWork) : null;
   // As what runs comes and goes, its height eases (`useEasedRoom`).
   const roomRef = useEasedRoom<HTMLElement>(true);
+  // Its entrance plays once: the list puts a row back in the page as it moves it, which would
+  // play the fade again each time and leave the card half drawn while its work runs on.
+  const [entered, setEntered] = useState(false);
   return (
     <section
       ref={roomRef}
       aria-label={`${speaker.name} at work in the background`}
       className={cn(
         RUN_TRAY_WHOLE,
-        "@container/panel animate-panel-in text-card-foreground motion-reduce:animate-none",
+        "@container/panel text-card-foreground",
+        entered ? null : "animate-panel-in motion-reduce:animate-none",
       )}
       data-conversation-after-work={state}
+      onAnimationEnd={(event) => {
+        if (event.target === event.currentTarget) setEntered(true);
+      }}
     >
       <div className={RUN_NOW_LINE}>
         <MateFace

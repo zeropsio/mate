@@ -7,6 +7,10 @@ import {
   type CodeStanding,
 } from "@t3tools/client-runtime/zerops";
 import type { GitHomeAbout } from "@t3tools/shared/hqGitBrowse/home";
+import {
+  readyDraftReader,
+  standingLiterals,
+} from "@t3tools/client-runtime/zerops/standingLiterals";
 import type { GitTreeEntry } from "@t3tools/shared/hqGitBrowse/tree";
 import { BookOpenIcon, ChevronDownIcon, GitBranchIcon } from "lucide-react";
 import { GitHubIcon } from "~/components/Icons";
@@ -75,8 +79,6 @@ const apps = gitOverview({
         kind: "code" as const,
         mateProjectId: `m${number}`,
         url: undefined,
-        mergeability: "mergeable" as const,
-        behind: false,
         merged: false,
         mergedAt: undefined,
         state: "open" as const,
@@ -84,7 +86,7 @@ const apps = gitOverview({
         baseBranch: "main",
         line: "",
         updatedAt: ago(number),
-        ready: true,
+        ...(number === 1 ? standingLiterals.mergeableAuthor : readyDraftReader),
       })),
     },
   ],

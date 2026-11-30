@@ -1,0 +1,137 @@
+{
+  "$provenance": {
+    "producer": "mate-hq",
+    "schema": "GET /api/apps/:appId/changes/:repo/:n/metadata 200",
+    "target": "production HQ, the standing Mate-key fixture in mate-hq docs/operations/alfa.md",
+    "command": "GOTOOLCHAIN=local go run ./cmd/live --hq \u003corigin\u003e --owner-profile test-rw --record-mate-answers \u003cdir\u003e",
+    "steps": [
+      "Prepare the standing Mate-key fixture and sign in the author and eligible merger profiles as in mate-hq docs/operations/alfa.md, Standing fixtures.",
+      "The recorder cuts a fresh review branch from current main, pushes a fixture commit with the standing key, and opens and describes the change at that head.",
+      "Separate author and colleague sessions read the Draft. The author receives a stale-revision refusal and the colleague receives a not-your-change refusal.",
+      "The author Accepts three times at the same revision. The fixture Mate reports a failed build, the author Stops the second build, and the fixture Mate reports the third build passed. The recorder reads version 1, the app-detail delivery and the empty GitHub checks.",
+      "The fixture Mate reports version 1 on its Preview. The author Rebuilds it, asks the eligible colleague to merge, and takes back the ask. The colleague Merges and the author reads the settled change.",
+      "The recorder removes the recovery request, ends both sessions and writes the complete set in the public form."
+    ],
+    "recordedAt": "2026-11-29T19:22:45Z"
+  },
+  "value": {
+    "change": {
+      "standing": {
+        "draft": null,
+        "change": {
+          "kind": "mergeable"
+        }
+      },
+      "may": [
+        "review",
+        "ask",
+        "drop"
+      ],
+      "asks": false,
+      "mergeCandidates": [
+        "v1",
+        "v2"
+      ],
+      "authorUserId": "v3",
+      "acceptedVersion": {
+        "number": 1,
+        "head": "b99a08dc4c1730f992b88227dd190d681843762b",
+        "title": "v5",
+        "acceptedAt": "v6",
+        "text": "6ef6f69a4f041b86e8f04ca0a80b097b077dc52fc22694b2c5bfd1701e5befca",
+        "main": "773196260c4a0df739a062569cb5651c30366c4c",
+        "builtTree": "00fc9a976fa81e4e3a878ebf934489ef73aba499",
+        "body": "v10",
+        "buildId": "v11",
+        "latestBuildId": "v11",
+        "snapshot": {
+          "services": [],
+          "vaultDigest": "v12"
+        },
+        "headRef": "v13",
+        "builtRef": "v14"
+      },
+      "versions": [
+        {
+          "number": 1,
+          "head": "b99a08dc4c1730f992b88227dd190d681843762b",
+          "title": "v5",
+          "acceptedAt": "v6"
+        }
+      ],
+      "previewBuild": {
+        "id": "v11",
+        "repo": "v15",
+        "number": 1,
+        "head": "b99a08dc4c1730f992b88227dd190d681843762b",
+        "main": "773196260c4a0df739a062569cb5651c30366c4c",
+        "origin": "accept",
+        "version": 1,
+        "state": "passed",
+        "steps": [
+          {
+            "part": "v12",
+            "phase": "build",
+            "state": "started"
+          }
+        ],
+        "parts": [
+          {
+            "part": "v12",
+            "setup": "v12",
+            "stage": "v12",
+            "outcome": "ok",
+            "appVersionId": "v11"
+          }
+        ],
+        "at": "v16"
+      },
+      "appId": "v17",
+      "repo": "v15",
+      "number": 1,
+      "mateProjectId": "v18",
+      "branch": "v19",
+      "title": "v5",
+      "body": "v10",
+      "state": "open",
+      "head": "b99a08dc4c1730f992b88227dd190d681843762b",
+      "mergedSha": null,
+      "landedHead": null,
+      "openedAt": "v20",
+      "mergedAt": null,
+      "closedAt": null,
+      "updatedAt": "v6",
+      "mergeability": "clean",
+      "behind": false,
+      "ready": true,
+      "comments": 2,
+      "receipt": null,
+      "mergeRoute": {
+        "via": "hq"
+      }
+    },
+    "review": {
+      "mergeBase": "773196260c4a0df739a062569cb5651c30366c4c",
+      "files": [
+        {
+          "path": "v21",
+          "status": "A",
+          "added": 3,
+          "deleted": 2,
+          "binary": false
+        }
+      ],
+      "filesTruncated": false,
+      "conflictPaths": [],
+      "commits": [
+        {
+          "sha": "b99a08dc4c1730f992b88227dd190d681843762b",
+          "subject": "v5",
+          "authorName": "v22",
+          "at": "v23"
+        }
+      ],
+      "commitsTruncated": false
+    }
+  }
+}

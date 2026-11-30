@@ -3,7 +3,13 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
-import { ConversationAgent, ConversationId, type ThreadLease } from "@t3tools/contracts";
+import {
+  ConversationAgent,
+  ConversationId,
+  type MateMessage,
+  type ThreadLease,
+  mateMessageItemOf,
+} from "@t3tools/contracts";
 
 import type { Command } from "../domain/command.ts";
 import { decide } from "../domain/decide.ts";
@@ -15,6 +21,7 @@ import {
   drive,
   ended,
   envelope,
+  legacyCheckNoticePayload,
   opened,
   prepared,
   r,
@@ -24,6 +31,7 @@ import {
   sqliteWithEngineTables,
   turn,
 } from "../testing/fixtures.ts";
+import { makeRecords } from "../wire/records.ts";
 import { makeEngineStore } from "./EngineStore.ts";
 
 /** Each engine table's row count, by name. */
@@ -295,7 +303,7 @@ it.effect(
     }).pipe(Effect.provide(sqliteWithEngineTables)),
 );
 
-// witness: apps/server/src/engine/store/EngineStore.ts | jsonText({ v: domain.stateVersion, state: next }) → jsonText({ v: domain.stateVersion, state: { ...next, lease: undefined } })
+// witness: apps/server/src/engine/store/EngineStore.ts | jsonText({ v: domain.stateVersion, state: next }) → jsonText({ v: domain.stateVersion, state: { ...next, leases: undefined } })
 it.effect(
   "ES6: A conversation loads from its snapshot and the events after it to the same state as a fold of its whole record, its lease included; breaks: after a restart the conversation is not the one its record holds",
   () =>
@@ -321,14 +329,17 @@ it.effect(
         }
       }
       const loaded = compared.map((each) => each.loaded);
-      expect({ tailFolds: tailFolds > 0, lease: state.lease, loaded, loadedAgain: loaded }).toEqual(
-        {
-          tailFolds: true,
-          lease,
-          loaded: compared.map((each) => each.folded),
-          loadedAgain: compared.map((each) => each.actor),
-        },
-      );
+      expect({
+        tailFolds: tailFolds > 0,
+        leases: state.leases,
+        loaded,
+        loadedAgain: loaded,
+      }).toEqual({
+        tailFolds: true,
+        leases: [{ lease, taskId: null }],
+        loaded: compared.map((each) => each.folded),
+        loadedAgain: compared.map((each) => each.actor),
+      });
     }).pipe(Effect.provide(sqliteWithEngineTables)),
 );
 
@@ -344,7 +355,7 @@ it.effect(
         ...runCycle(1),
       ]);
       // An older build's snapshot at the head: it knew no lease.
-      const { lease: _lease, ...older } = state;
+      const { leases: _leases, ...older } = state;
       yield* sql`
         UPDATE engine_conversation
         SET snapshot_json = ${JSON.stringify({ v: STATE_VERSION - 1, state: older })},
@@ -352,8 +363,8 @@ it.effect(
         WHERE conversation_id = ${conversation}
       `;
       const loaded = yield* (yield* makeEngineStore()).load(conversation);
-      expect({ lease: loaded.lease, loaded }).toEqual({
-        lease,
+      expect({ leases: loaded.leases, loaded }).toEqual({
+        leases: [{ lease, taskId: null }],
         loaded: fold(initialState(conversation), yield* store.events(conversation, 0)),
       });
     }).pipe(Effect.provide(sqliteWithEngineTables)),
@@ -432,6 +443,132 @@ it.effect(
         reason: "invalid-signal",
         rows: { ...before, engine_receipt: before.engine_receipt! + 1 },
         reloaded: running.state,
+      });
+    }).pipe(Effect.provide(sqliteWithEngineTables)),
+);
+
+// witness: apps/server/src/engine/wire/records.ts | OR (kind = 'note' AND json_extract(body_json, '$.card') IS NOT NULL) → OR (kind = 'note' AND json_extract(body_json, '$.card') IS NULL)
+it.effect(
+  "ES10: A conversation's window carries the crew card that opened each run it holds, ended or not, beside the person's messages; breaks: a crewmate's conversation opens on a finished turn with no task, and its card drops in above it on Show work",
+  () =>
+    Effect.gen(function* () {
+      const store = yield* makeEngineStore();
+      const card = {
+        kind: "task",
+        taskId: "task-1",
+        number: 1,
+        title: "Build the page",
+        why: "A form and a list.",
+        doneWhen: null,
+        links: [],
+      } as const;
+      yield* drive(store, initialState(conversation), [
+        { _tag: "Send", text: "Build the page", card },
+        prepared(1),
+        opened(1),
+        sent(1),
+        ended(1),
+        send("and the list"),
+        prepared(2),
+        sent(2),
+        ended(2),
+      ]);
+      const records = yield* makeRecords;
+      const narrow = yield* records.windowsOf(conversation, [r(1), r(2)]);
+      const shown = narrow([r(1), r(2)], { oldestOrdinal: 1, earlier: false });
+      expect(
+        shown.items.map((item) => ({
+          run: item.runId,
+          kind: item.kind,
+          card: item.kind === "note" ? (item.card?.title ?? null) : null,
+        })),
+      ).toEqual([
+        { run: r(1), kind: "note", card: "Build the page" },
+        { run: r(2), kind: "person", card: null },
+      ]);
+    }).pipe(Effect.provide(sqliteWithEngineTables)),
+);
+
+// witness: apps/server/src/engine/domain/decide.send.ts | command.mateMessage === undefined ? {} : { mateMessage: command.mateMessage } → command.mateMessage?.kind === "notice" || command.mateMessage === undefined ? {} : { mateMessage: command.mateMessage }
+it.effect(
+  "ES11: A conflict notice opens one visible notice item and one repair turn after the active turn ends, even when HQ repeats it; breaks: the author waits on a Mate that was never told",
+  () =>
+    Effect.gen(function* () {
+      const conflict = { version: 1, paths: ["index.ts"] };
+      const notice: MateMessage = {
+        id: "conflict-11-v1",
+        chainId: "conflict-11-v1",
+        hop: 1,
+        kind: "notice",
+        about: {
+          appId: "example-app",
+          repo: "app",
+          number: 11,
+          branch: "beta-route",
+          head: "a".repeat(40),
+          conflict,
+        },
+        words:
+          "Please merge main into the branch for change #11 of app, resolve the conflicts, and push the branch.",
+        sentAt: "2026-11-29T03:33:43.680Z",
+      };
+      const repair = envelope(
+        {
+          _tag: "Send",
+          text: notice.words,
+          told: notice.words,
+          mateMessage: mateMessageItemOf(notice),
+        },
+        {
+          id: `mate-message:${notice.id}`,
+          by: { kind: "mate", messageId: notice.id, ownerUserId: "ana" },
+        },
+      );
+      const store = yield* makeEngineStore();
+      const queued = yield* drive(store, initialState(conversation), [
+        send(),
+        prepared(1),
+        opened(1),
+        sent(1),
+        repair,
+      ]);
+      expect(queued.state.runs[r(1)]?.state).toBe("running");
+      expect(queued.state.queue).toEqual([r(2)]);
+      const records = yield* makeRecords;
+      const window = yield* records.windowsOf(conversation, [r(1), r(2)]);
+      const shown = window([r(1), r(2)], { oldestOrdinal: 1, earlier: false });
+      const repairItems = shown.items.filter((item) => item.runId === r(2));
+      expect(repairItems).toHaveLength(1);
+      expect(repairItems[0]).toMatchObject({
+        kind: "person",
+        mateMessage: { id: notice.id, kind: "notice", about: { number: 11, conflict } },
+      });
+
+      const duplicate = yield* drive(store, queued.state, [repair]);
+      expect(duplicate.last).toMatchObject({ duplicate: true, events: [] });
+      const started = yield* drive(store, duplicate.state, [ended(1), prepared(2), sent(2)]);
+      expect(started.state.runs[r(2)]?.state).toBe("running");
+      expect(started.state.nextRunOrdinal).toBe(3);
+      expect(started.state.queue).toEqual([]);
+    }).pipe(Effect.provide(sqliteWithEngineTables)),
+);
+
+// witness: apps/server/src/engine/store/EngineStore.ts | Effect.mapError(storeError("event decode")), → Effect.mapError(storeError("load")),
+it.effect(
+  "ES14: Replaying a saved check notice whose failed check is still called review-build fails at event decode with a schema error. Breaks: a conversation that fails to replay is reported as a generic load failure.",
+  () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const store = yield* makeEngineStore();
+      yield* sql`
+        INSERT INTO engine_event (conversation_id, seq, type, v, at, command_id, payload_json)
+        VALUES (${conversation}, 1, 'ItemOpened', 1, ${T0}, 'notice-send', ${legacyCheckNoticePayload})
+      `;
+      const error = yield* Effect.flip(store.load(conversation));
+      expect(error).toMatchObject({
+        _tag: "EngineStoreError",
+        operation: "event decode",
+        cause: { _tag: "SchemaError" },
       });
     }).pipe(Effect.provide(sqliteWithEngineTables)),
 );

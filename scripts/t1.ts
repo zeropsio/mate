@@ -6,7 +6,7 @@
  * place its wall time is enforced. The units come from `check-sentences.ts`; nothing selects them.
  *
  * `replay <base>` is CI's witness replay: the unit files the diff `<base>..HEAD` touches directly or
- * through a witness's owner, replayed in one `witness-replay.ts` call.
+ * through a witness's owner, replayed in one `witness-replay.ts` call with a workload-based deadline.
  */
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
@@ -14,7 +14,7 @@ import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import { readUnits } from "./check-sentences.ts";
 import { witnessOwners } from "./gate-input-scopes.ts";
-import { decodeVitestReport } from "./witness-replay.ts";
+import { decodeVitestReport, selectReplays } from "./witness-replay.ts";
 
 /** T1's wall-time budget in seconds; raising it is the owner's decision. */
 export const budgetSeconds = 60;
@@ -105,12 +105,17 @@ function replay(root: string, base: string): number {
     console.log("T1 replay: no unit file selected");
     return 0;
   }
-  return (
-    NodeChildProcess.spawnSync("node", ["scripts/witness-replay.ts", ...files], {
-      cwd: root,
-      stdio: "inherit",
-    }).status ?? 1
-  );
+  const witnesses = selectReplays(root, undefined, files).length;
+  // Allow a minute for the unmutated run and two seconds per witness for serial mutations.
+  const seconds = 60 + 2 * witnesses;
+  console.log(`T1 replay: ${witnesses} witnesses, ${seconds} s budget`);
+  const result = NodeChildProcess.spawnSync("node", ["scripts/witness-replay.ts", ...files], {
+    cwd: root,
+    stdio: "inherit",
+    timeout: seconds * 1000,
+  });
+  if (result.error) console.error(`T1 replay: ${result.error.message}`);
+  return result.status ?? 1;
 }
 
 if (import.meta.main) {

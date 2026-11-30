@@ -10,6 +10,7 @@ import type { HqOperation, HqStructure } from "@t3tools/client-runtime/zerops/hq
 import { hqOffer } from "@t3tools/shared/hqOffers";
 import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
 
+import { SIDEBAR_ACCOUNT_DESTINATIONS } from "./SidebarZeropsAccount.logic";
 import { deleteMateConfirmed, lastMateGoes } from "./ZeropsDeleteMateDialog.logic";
 
 /** A Stage or a Production of the project, as its deletion weighs it. */
@@ -346,12 +347,12 @@ export function applicationHoldings(detail: {
   readonly repos:
     | ReadonlyArray<{ readonly name: string; readonly canKeep?: { readonly allow: boolean } }>
     | undefined;
-  readonly changes: ReadonlyArray<{ readonly state: string }> | undefined;
+  readonly openChanges: ReadonlyArray<unknown> | undefined;
 }): ApplicationHoldings | undefined {
-  if (detail.repos === undefined || detail.changes === undefined) return undefined;
+  if (detail.repos === undefined || detail.openChanges === undefined) return undefined;
   return {
     repos: detail.repos.map((repo) => ({ name: repo.name, canKeep: repo.canKeep?.allow === true })),
-    openChanges: detail.changes.filter((change) => change.state === "open").length,
+    openChanges: detail.openChanges.length,
   };
 }
 
@@ -474,7 +475,7 @@ export function deletionReview(input: {
       badge: "Mate",
       fate: "goes",
       switchable: false,
-      line: `Goes first, with its conversations and its workspace in Zerops${mate.services === undefined || mate.services === 0 ? "" : mate.services === 1 ? " and its 1 service" : ` and its ${String(mate.services)} services`}`,
+      line: `Goes first, with its conversations and its workspace in Platform${mate.services === undefined || mate.services === 0 ? "" : mate.services === 1 ? " and its 1 service" : ` and its ${String(mate.services)} services`}`,
       summary: lastMateGoes(mate.name, mate.services),
     });
   const addPart = (part: {
@@ -512,7 +513,7 @@ export function deletionReview(input: {
           ? "You have no access to it."
           : "You are not an Admin of it."
         : letsGo
-          ? "Leaves this project. It keeps running in Zerops: Mate did not make it."
+          ? "Leaves this project. It keeps running in Platform: Mate did not make it."
           : fate === "stays"
             ? kind === "stage"
               ? "Stays in this project"
@@ -524,7 +525,7 @@ export function deletionReview(input: {
       fate === "stays"
         ? title
         : letsGo
-          ? `${title} stays in Zerops and keeps running. Mate lets go of it.`
+          ? `${title} stays in Platform and keeps running. Mate lets go of it.`
           : `${title} ${line.charAt(0).toLowerCase()}${line.slice(1)}`;
     rows.push({
       kind,
@@ -605,7 +606,7 @@ export function deletionReview(input: {
       fate,
       switchable,
       line: partStays
-        ? "Stays while the project keeps something in Zerops."
+        ? "Stays while the project keeps something in Platform."
         : fate === "goes"
           ? "Goes with its history and branches"
           : "Stays, with its history and branches",
@@ -1007,11 +1008,9 @@ export function deletionPageWords(name: string) {
     running:
       "You can leave this page. HQ finishes the deletion, and every device shows how far it got.",
     runningTitle: `Deleting ${name}`,
-    nothing: "Nothing in Zerops.",
+    nothing: "Nothing in Platform.",
     reading: "Reading the project from HQ…",
     gone: "This project is gone.",
-    back: "Back",
-    projects: "Projects",
     cancel: "Cancel",
     again: "Delete again",
     waitingFor: "waiting for",
@@ -1019,4 +1018,32 @@ export function deletionPageWords(name: string) {
     stays: "Stays",
     holdingsReading: "Reading what HQ holds",
   };
+}
+
+/** Where a page goes when it returns: the page before it, or the account's own overview. */
+export interface DeletionReturn {
+  readonly to: "back" | "/zerops";
+  readonly label: string;
+}
+
+/** The overview as the account menu names it, so the button and the menu say one word. */
+const OVERVIEW_LABEL =
+  SIDEBAR_ACCOUNT_DESTINATIONS.find((place) => place.to === "/zerops")?.label ?? "Overview";
+
+/**
+ * Where the gone or refused deletion page's one button goes, named as the place it opens. A gone
+ * project's page before this one is the project's own, gone too, so it opens the overview; a
+ * refused page goes back where there is a page to go back to.
+ */
+export function deletionReturn(input: {
+  readonly gone: boolean;
+  readonly canGoBack: boolean;
+}): DeletionReturn {
+  if (input.gone || !input.canGoBack) return { to: "/zerops", label: OVERVIEW_LABEL };
+  return { to: "back", label: "Back" };
+}
+
+/** Whom a stopped project deletion waits for: what HQ calls them, until HQ has said. */
+export function deletionWaitingPerson(called: string | undefined): string {
+  return called ?? "the person who started it";
 }

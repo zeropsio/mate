@@ -522,9 +522,10 @@ export const makeRecords = Effect.gen(function* () {
   };
 
   /**
-   * What a window shows of its runs: the runs, every person message, request and answer, every
-   * page published above an answer, every open request (wherever it was asked), the newest items
-   * of each run not ended, and the items loose of any run since its oldest run began.
+   * What a window shows of its runs: the runs, every person message, crew card, request and
+   * answer, every page published above an answer, every open request (wherever it was asked), the
+   * newest items of each run not ended, and the items loose of any run since its oldest run began.
+   * A crew card opens its run as a person's message does, so it paints with the conversation.
    *
    * Read once for the widest window a read may send (`runIds`), then narrowed in memory to the
    * groups it does send: a window over its budget carries fewer groups without reading again.
@@ -558,6 +559,7 @@ export const makeRecords = Effect.gen(function* () {
               SELECT * FROM engine_item WHERE +conversation_id = ${conversation}
                 AND ${sql.in("run_id", runIds)}
                 AND (kind IN ('person', 'request')
+                  OR (kind = 'note' AND json_extract(body_json, '$.card') IS NOT NULL)
                   OR (kind = 'call' AND json_extract(body_json, '$.result.page') IS NOT NULL)
                   ${answers.length === 0 ? sql`` : sql`OR ${sql.in("item_id", answers)}`})
             `;
@@ -581,19 +583,29 @@ export const makeRecords = Effect.gen(function* () {
         );
       }
       // From the earliest of the runs, whichever a narrower window starts at.
-      const floor = runs.length === 0 ? undefined : Math.min(...runs.map((run) => run.seq));
+      const first = runs[0];
       const loose =
-        floor === undefined
+        first === undefined
           ? []
           : yield* sql<ItemRow>`
               SELECT * FROM engine_item WHERE conversation_id = ${conversation}
-                AND run_id IS NULL AND opened_seq >= ${floor}
+                AND run_id IS NULL AND opened_seq >= ${first.seq}
             `;
+      // A settled notice can reach a conversation before its first run.
+      const beforeFirstRun =
+        first === undefined || first.ordinal === 1
+          ? yield* sql<ItemRow>`
+              SELECT * FROM engine_item WHERE conversation_id = ${conversation}
+                AND kind = 'person' AND run_id IS NULL
+                ${first === undefined ? sql`` : sql`AND opened_seq < ${first.seq}`}
+            `
+          : [];
       // Why each item is there: for its run (shown, a live tail), an open request, or loose.
       const ofRun = new Set([...shown, ...tails].map((row) => row.item_id));
       const ofRequest = new Set(asked.map((row) => row.item_id));
       const unique = new Map<string, ItemRow>();
-      for (const row of [...shown, ...asked, ...tails, ...loose]) unique.set(row.item_id, row);
+      for (const row of [...shown, ...asked, ...tails, ...loose, ...beforeFirstRun])
+        unique.set(row.item_id, row);
       const requestRows = new Map<string, RequestRow>();
       for (const row of [...runRequests, ...openRequests]) requestRows.set(row.request_id, row);
       const openIds = new Set(openRequests.map((row) => row.request_id));
@@ -604,12 +616,15 @@ export const makeRecords = Effect.gen(function* () {
       return (held: ReadonlyArray<string>, window: EngineWindow) => {
         const holds = new Set(held);
         const kept = runs.filter((run) => holds.has(run.id));
-        const from = kept[0]?.seq;
+        const firstKept = kept[0];
+        const keepBeginning = runs.length === 0 || firstKept?.ordinal === 1;
         const shownItems = allItems.filter(
           (item) =>
             (item.runId !== null && ofRun.has(item.id) && holds.has(item.runId)) ||
             ofRequest.has(item.id) ||
-            (item.runId === null && from !== undefined && item.seq >= from),
+            (item.runId === null &&
+              ((firstKept !== undefined && item.seq >= firstKept.seq) ||
+                (keepBeginning && item.kind === "person"))),
         );
         return {
           runs: kept,

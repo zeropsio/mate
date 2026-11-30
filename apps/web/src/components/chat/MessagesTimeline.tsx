@@ -1,4 +1,5 @@
 import { mateDiagnostics } from "@t3tools/client-runtime/zerops/diagnostics";
+import type { ConversationTask } from "../../zerops/automatedMate.logic";
 import { NO_MATE_LIMIT, type MateLimit } from "@t3tools/client-runtime/data";
 import { deriveTimelineMinimapItems } from "./timelineMinimapItems";
 import { selectedTimelineRowSpan, useSelectedTimelineRowIds } from "./useSelectedTimelineRows";
@@ -19,8 +20,10 @@ const EMPTY_NOTICES: ReadonlyArray<ConversationNotice> = [];
 const NOOP_QUEUED_MESSAGE_ACTION = (_id: string) => {};
 const EMPTY_ORIGIN_ASKS: ReadonlyArray<OriginAskPlace> = [];
 const EMPTY_MIRROR_ASKS: ReadonlyArray<MirrorAskPlace> = [];
+const EMPTY_BOARD_ASKS: ReadonlyArray<BoardAskPlace> = [];
 import { resolveChatListAnchoredEndSpace } from "@t3tools/shared/chatList";
 import { type TimelineScrollDirection } from "@t3tools/client-runtime/zerops/timelineFollow";
+import { conversationBegins, historyAbove } from "@t3tools/client-runtime/zerops/timelineHistory";
 import {
   memo,
   use,
@@ -34,6 +37,7 @@ import {
 import { ownListScrolls } from "./timelineEndFollow";
 import { AsPainted } from "./AsPainted";
 import { TimelineLoadEarlierHeader } from "./TimelineLoadEarlierHeader";
+import { TimelineProviders } from "./TimelineEarlierSeam";
 import { TimelineMinimap } from "./TimelineMinimap";
 import { opensRoom, TimelineRowContent } from "./TimelineRowFrame";
 import { TimelineEmptyState } from "./TimelineEmptyState";
@@ -52,6 +56,7 @@ import { type QueuedComposerMessage } from "../../queuedMessageStore";
 import { ExpandedImagePreview } from "./ExpandedImagePreview";
 import { type RememberedTimelinePosition, readTimelinePosition } from "./timelineScrollAnchoring";
 import {
+  EARLIER_SEAM_ID,
   createMessagesTimelineRowsCache,
   conversationSpeaker,
   deriveMessagesTimelineRows,
@@ -66,6 +71,7 @@ import {
 } from "./MessagesTimeline.logic";
 import type { ThreadEndNotice } from "./threadErrorNotice.logic";
 import { TooltipScrollDismissArea } from "../ui/tooltip";
+import { BareChangeNumbersProvider } from "../zerops/BareChangeNumber";
 import { prefersReducedMotion } from "~/lib/reducedMotion";
 import { cn } from "~/lib/utils";
 import { useZeropsMate } from "~/zerops/useZeropsMates";
@@ -84,6 +90,8 @@ import { useLastWordsClock } from "./useLastWordsClock";
 import { useTimelineProposals } from "./useTimelineProposals";
 import { useEarlierTurnsAnchor } from "./useEarlierTurnsAnchor";
 import { useOpenedIntoView } from "./useOpenedIntoView";
+import { useTaskCardReveal } from "./taskCardReveal";
+import { setTaskBarCard, taskBarScope, taskCardKey } from "../zerops/taskCardSight";
 import { useRememberPosition } from "./useRememberPosition";
 import { useAskRoom } from "./useAskRoom";
 import { useStableRows } from "./useStableRows";
@@ -102,7 +110,6 @@ import { useZeropsThreadActivity } from "../../zerops/useZeropsAgentActivity";
 import {
   TimelineNoticesCtx,
   TimelineRowActivityCtx,
-  TimelineRowCtx,
   TimelineWorkingCtx,
   type TimelineRowActivityState,
   type RowRooms,
@@ -119,6 +126,8 @@ import { CrewTimelineContext } from "../zerops/crew/CrewTaskCard";
 import { CrewmateEmptyState } from "../zerops/crew/CrewmateEmptyState";
 import { NewestReleaseAskContext } from "../zerops/proposal/ProposalCardContainer";
 import { type MirrorAskPlace } from "../zerops/mirror/mirrorAsk.logic";
+import type { StartAskPlace } from "../ask/startAsk.logic";
+import { type BoardAskPlace } from "../zerops/board/boardAsk.logic";
 import { type OriginAskPlace } from "../zerops/origin/originAsk.logic";
 import { type TimelinePersonInput, useTimelinePersonInput } from "./useTimelinePersonInput";
 
@@ -150,7 +159,7 @@ function pacedRow(row: MessagesTimelineRow): boolean {
 
 interface MessagesTimelineProps {
   agentPanelModel?: AgentPanelModel;
-  onOpenAgents?: () => void;
+  onOpenAgents?: (() => void) | undefined;
   /** What runs now in the live turn: deploys, helpers, the task list, background tasks. */
   working?: DockModel | null;
   /** The server's word on work that outlived the turn, while it runs on. */
@@ -158,7 +167,7 @@ interface MessagesTimelineProps {
   /** A failure no run shows, as the conversation's last row (`threadErrorNotice`). */
   endNotice?: ThreadEndNotice | null;
   /** Takes that row away, at its quiet ×. */
-  onDismissEndNotice?: () => void;
+  onDismissEndNotice?: (() => void) | undefined;
   /** The background jobs the server holds live, as watched (`useLiveJobs`). */
   liveJobs?: LiveJobs | null;
   isWorking: boolean;
@@ -168,6 +177,10 @@ interface MessagesTimelineProps {
   originAsks?: ReadonlyArray<OriginAskPlace>;
   /** The repositories the engine asked the person to connect to GitHub (`mirrorAskPlaces`). */
   mirrorAsks?: ReadonlyArray<MirrorAskPlace>;
+  startAsks?: ReadonlyArray<StartAskPlace>;
+  startAsk?: import("./timelineContext").StartAskReading;
+  /** The work the engine proposed for the Board (`boardAskPlaces`). */
+  boardAsks?: ReadonlyArray<BoardAskPlace>;
   /** A person's Stop is in force (`conversationStop`). */
   isStopping?: boolean;
   activeTurnStartedAt: string | null;
@@ -243,8 +256,15 @@ interface MessagesTimelineProps {
    * rows come with the conversation's first paint; one that comes later enters (`opensRoom`).
    */
   flowRead?: boolean;
-  /** Non-null when older turns exist beyond the loaded window. */
-  loadEarlier?: { readonly loading: boolean; readonly onLoadEarlier: () => void } | null;
+  /**
+   * Non-null when older turns exist beyond the loaded window; `from`, where the loaded turns begin
+   * (`windowFrom`): rows before it were kept from earlier turns on their own.
+   */
+  loadEarlier?: {
+    readonly loading: boolean;
+    readonly onLoadEarlier: () => void;
+    readonly from?: string;
+  } | null;
   /** Messages sent during the running turn. They render as ghost bubbles after the live rows. */
   queuedMessages?: ReadonlyArray<QueuedComposerMessage>;
   /** What happened that still holds: the conversation's last rows while it does. */
@@ -263,11 +283,15 @@ interface MessagesTimelineProps {
   onWithdrawHeldMessage?: ((runId: string) => void) | null;
   /** Who the person's messages are headed with (`TimelineRowSharedState.asker`). */
   asker?: string | undefined;
-  onSteerQueuedMessage?: (id: string) => void;
+  onSteerQueuedMessage?: ((id: string) => void) | undefined;
   steerQueuedMessageShortcutLabel?: string | null;
   /** A question or an approval waits on the person: the queue waits with it. */
   queueBlockedByAnswer?: boolean;
-  onRemoveQueuedMessage?: (id: string) => void;
+  /** An automated Mate's current task (`TimelineRowSharedState.automatedTask`). */
+  automatedTask?: ConversationTask | null;
+  onRemoveQueuedMessage?: ((id: string) => void) | undefined;
+  /** The entry projection for this list's Mate, including while the list is kept. */
+  watching?: boolean;
 }
 
 // ---------------------------------------------------------------------------
@@ -280,6 +304,9 @@ export const MessagesTimeline = memo(function MessagesTimeline({
   isCompacting = false,
   originAsks = EMPTY_ORIGIN_ASKS,
   mirrorAsks = EMPTY_MIRROR_ASKS,
+  startAsks,
+  startAsk,
+  boardAsks = EMPTY_BOARD_ASKS,
   isStopping = false,
   activeTurnStartedAt,
   agentPanelModel,
@@ -333,6 +360,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
   onSteerQueuedMessage = NOOP_QUEUED_MESSAGE_ACTION,
   steerQueuedMessageShortcutLabel = null,
   queueBlockedByAnswer = false,
+  automatedTask = null,
   onRemoveQueuedMessage = NOOP_QUEUED_MESSAGE_ACTION,
 }: MessagesTimelineProps) {
   // What runs alongside, a bar that ended showing its ending a moment (pass 35).
@@ -391,16 +419,22 @@ export const MessagesTimeline = memo(function MessagesTimeline({
   // only) is empty while it holds nothing but seams.
   const crew = use(CrewTimelineContext);
   const inCrewmate = crew !== null;
+  const whoLivesHere = useZeropsMate(activeThreadEnvironmentId);
+  const mate = whoLivesHere.kind === "mate" ? whoLivesHere.mate : undefined;
+  const mateName = mate?.name;
+  const mateProjectId = mate?.projectId;
   const rawRows = useMemo(
     () =>
       deriveMessagesTimelineRows({
         cache: rowsCache,
         crewmate: inCrewmate,
+        mate: mateName === undefined ? undefined : { name: mateName, projectId: mateProjectId },
         ...(runCards === null ? {} : { runCards }),
         limit,
         away: away ?? null,
         nowMs,
         newSince,
+        earlierFrom: loadEarlier?.from ?? null,
         timelineEntries,
         latestTurn,
         runningTurnId,
@@ -419,17 +453,24 @@ export const MessagesTimeline = memo(function MessagesTimeline({
         isCompacting,
         originAsks,
         mirrorAsks,
+        startAsks,
+        boardAsks,
       }),
     [
       inCrewmate,
+      mateName,
+      mateProjectId,
       cardPaging,
       liveLines,
       originAsks,
       mirrorAsks,
+      startAsks,
+      boardAsks,
       isCompacting,
       runCards,
       nowMs,
       newSince,
+      loadEarlier?.from,
       timelineEntries,
       latestTurn,
       runningTurnId,
@@ -482,6 +523,15 @@ export const MessagesTimeline = memo(function MessagesTimeline({
   const newestReleaseAsk = useTimelineProposals(stableRows);
 
   const onLoadEarlier = useEarlierTurnsAnchor(listRef, rows, loadEarlier);
+  const earlierInRows = rows.some((row) => row.id === EARLIER_SEAM_ID);
+  const earlierLoading = loadEarlier?.loading === true;
+  const earlierTurns = useMemo(
+    () =>
+      loadEarlier === null || loadEarlier === undefined
+        ? null
+        : { loading: earlierLoading, onLoadEarlier },
+    [loadEarlier, earlierLoading, onLoadEarlier],
+  );
 
   const livePause = useMemo(() => livePauseId(rows), [rows]);
   // Only the server's own pause with nothing after it fills the conversation; the engine's pause
@@ -600,6 +650,20 @@ export const MessagesTimeline = memo(function MessagesTimeline({
     timelineViewportElement,
   });
   const { notePersonSession } = person;
+  // A Take, or the Board's Open its conversation, lands at the task's card (`?task=`).
+  const revealTaskCard = useCallback(
+    (index: number) => {
+      onManualNavigation();
+      notePersonSession({ type: "input", at: performance.now() });
+      void listRef.current?.scrollToIndex({
+        index,
+        animated: !prefersReducedMotion(),
+        viewOffset: 24,
+      });
+    },
+    [listRef, notePersonSession, onManualNavigation],
+  );
+  useTaskCardReveal(rows, listPlaced, revealTaskCard);
 
   useOpenedIntoView(
     timelineViewportElement,
@@ -608,6 +672,35 @@ export const MessagesTimeline = memo(function MessagesTimeline({
     followRoomRef,
     outerFoldsRef,
     followingEndRef,
+  );
+
+  // The conversation's task cards, by row, for the bar over its column (`taskBarCard`).
+  const taskBar = useMemo(() => {
+    if (timelineThread === null) return null;
+    const { environmentId, threadId } = timelineThread;
+    const cards = rows.flatMap((row, index) =>
+      row.kind === "task-ask"
+        ? [
+            {
+              index,
+              key: taskCardKey({
+                environmentId,
+                conversationId: threadId,
+                taskId: row.taskId,
+                source: row.source,
+              }),
+            },
+          ]
+        : [],
+    );
+    return { scope: taskBarScope(environmentId, threadId), cards };
+  }, [rows, timelineThread]);
+  const taskBarScopeKey = taskBar?.scope;
+  useEffect(
+    () => () => {
+      if (taskBarScopeKey !== undefined) setTaskBarCard(taskBarScopeKey, null);
+    },
+    [taskBarScopeKey],
   );
 
   const handleScroll = useTimelineScrollReading({
@@ -621,6 +714,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
     minimapItems,
     minimapStripMap,
     setMinimapCurrentIndex,
+    taskBar,
   });
 
   useEffect(() => {
@@ -651,8 +745,6 @@ export const MessagesTimeline = memo(function MessagesTimeline({
 
   // The Mate once the directory names it, a neutral speaker before; a crewmate's conversation is
   // the crewmate's: its name and its face speak on every line — the work line too (ARCHITECTURE §6).
-  const whoLivesHere = useZeropsMate(activeThreadEnvironmentId);
-  const mate = whoLivesHere.kind === "mate" ? whoLivesHere.mate : undefined;
   const crewmate = crew?.crewmate ?? null;
   const nobody = whoLivesHere.kind === "nobody";
   // The person's other Mates their messages name with `@`: one matcher for the list, none in a
@@ -785,6 +877,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
       onRunShellCommand,
       onImageExpand,
       speaker,
+      startAsk,
       onDismissEndNotice,
       driver: provider,
       standUpAsk,
@@ -804,6 +897,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
       onSteerQueuedMessage,
       steerQueuedMessageShortcutLabel,
       queueBlockedByAnswer,
+      automatedTask,
       onRemoveQueuedMessage,
       arrivedAfter,
       rooms,
@@ -826,6 +920,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
       onRunShellCommand,
       onImageExpand,
       speaker,
+      startAsk,
       onDismissEndNotice,
       provider,
       standUpAsk,
@@ -847,6 +942,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
       onSteerQueuedMessage,
       steerQueuedMessageShortcutLabel,
       queueBlockedByAnswer,
+      automatedTask,
       onRemoveQueuedMessage,
       arrivedAfter,
       rooms,
@@ -945,14 +1041,21 @@ export const MessagesTimeline = memo(function MessagesTimeline({
   // Whether the conversation is seen, and when its rows joined it (`rooms`). What came in the draw
   // that showed it — the fill, or a kept list coming back — came with it, and is placed.
   const keptShown = kept?.shown !== false;
+  // Earlier turns read in above where the conversation began are history: placed, never entering.
+  const beganRef = useRef<string | null>(null);
   useLayoutEffect(() => {
     const wasSeen = seenRef.current;
     seenRef.current = filled && keptShown;
     const inSight = wasSeen && seenRef.current;
+    beganRef.current ??= conversationBegins(rows);
+    const history = historyAbove(rows, beganRef.current);
     const joined = joinedAtRef.current;
     for (const row of rows) {
       if (!opensRoom(row) || joined.has(row.id)) continue;
-      joined.set(row.id, inSight ? performance.now() : Number.NEGATIVE_INFINITY);
+      joined.set(
+        row.id,
+        inSight && !history.has(row.id) ? performance.now() : Number.NEGATIVE_INFINITY,
+      );
     }
   }, [filled, keptShown, rows]);
   const paintedThread = useRef<string | null>(null);
@@ -1035,7 +1138,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
       />
     )
   ) : (
-    <TimelineRowCtx value={sharedState}>
+    <TimelineProviders earlier={earlierTurns} shared={sharedState}>
       <NewestReleaseAskContext value={newestReleaseAsk}>
         <TimelineNoticesCtx value={noticesById}>
           <TimelineRowActivityCtx value={activityState}>
@@ -1096,7 +1199,9 @@ export const MessagesTimeline = memo(function MessagesTimeline({
                     topFadeEnabled && "conversation-scroll-fade",
                   )}
                   ListHeaderComponent={
-                    loadEarlier !== null ? (
+                    // With rows kept from earlier turns, *Load earlier turns* stands where those
+                    // turns go (`seam:earlier`), not above the rows kept.
+                    loadEarlier !== null && !earlierInRows ? (
                       <TimelineLoadEarlierHeader
                         loading={loadEarlier.loading}
                         onLoadEarlier={onLoadEarlier}
@@ -1145,10 +1250,10 @@ export const MessagesTimeline = memo(function MessagesTimeline({
           </TimelineRowActivityCtx>
         </TimelineNoticesCtx>
       </NewestReleaseAskContext>
-    </TimelineRowCtx>
+    </TimelineProviders>
   );
   return (
-    <>
+    <BareChangeNumbersProvider threadRef={threadRef}>
       <ConversationOpeningWaits
         as="div"
         whole
@@ -1173,7 +1278,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
           timestampFormat={timestampFormat}
         />
       )}
-    </>
+    </BareChangeNumbersProvider>
   );
 });
 

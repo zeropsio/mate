@@ -17,6 +17,12 @@
  *
  * @module engine/domain/decide
  */
+import {
+  type CommandId,
+  type MateSettledConflictNoticeItem,
+  mateMessageNoticeHeading,
+} from "@t3tools/contracts";
+
 import type { Command, Decision, Envelope } from "./command.ts";
 import type { ConversationState } from "./state.ts";
 import { Rejected, StepBuilder } from "./decide.step.ts";
@@ -28,7 +34,7 @@ import { armWake, wakeFired } from "./decide.wakes.ts";
 import { limitGone, tryPastLimit } from "./decide.usage.ts";
 import { send, stop } from "./decide.send.ts";
 import { answer, dismiss } from "./decide.questions.ts";
-import { askLeaseRelease } from "./decide.lease.ts";
+import { askLeaseRelease, bindLease, reuseLease } from "./decide.lease.ts";
 import { effectSettled } from "./decide.effects.ts";
 import { signals } from "./decide.signals.ts";
 import { recovered } from "./decide.restart.ts";
@@ -61,12 +67,43 @@ export const decide = (state: ConversationState, envelope: Envelope, now: number
   };
 };
 
+const settledConflictBody = (
+  b: StepBuilder,
+  item: MateSettledConflictNoticeItem,
+  sendId: CommandId = b.envelope.commandId,
+) =>
+  ({
+    kind: "person",
+    text: mateMessageNoticeHeading(item.about, undefined, item.settled),
+    attachments: [],
+    sendId,
+    mateMessage: item,
+    delivery: { state: "delivered", at: b.now },
+  }) as const;
+
 const handle = (b: StepBuilder, command: Command): void => {
   switch (command._tag) {
     case "Send":
       return send(b, command);
-    case "Stop":
+    case "Stop": {
+      if (command.settledConflict !== undefined) {
+        const run = b.state.runs[command.runId];
+        // HQ's read can finish after the queue moved. Only the actor can apply this Stop safely.
+        if (run?.state !== "queued") throw new Rejected("run-not-running");
+        if (
+          run.trigger.kind !== "person" ||
+          run.personBody?.mateMessage?.id !== command.settledConflict.id
+        )
+          throw new Rejected("unknown-run");
+        b.emit({
+          _tag: "ItemUpdated",
+          runId: run.id,
+          itemId: run.trigger.itemId,
+          body: settledConflictBody(b, command.settledConflict, run.personBody.sendId),
+        });
+      }
       return stop(b, command.runId);
+    }
     case "Continue":
       return tryPastLimit(b, "the person asked to continue");
     case "ProviderUsage":
@@ -108,6 +145,7 @@ const handle = (b: StepBuilder, command: Command): void => {
     case "Archive":
       if (b.state.archived) return;
       b.emit({ _tag: "ConversationArchived", by: b.envelope.principal });
+      b.effect("run-version.stop-origin", b.state.conversationId, b.state.headSeq, null, {});
       return askLeaseRelease(b);
     case "Unarchive":
       if (b.state.archived) b.emit({ _tag: "ConversationUnarchived", by: b.envelope.principal });
@@ -119,17 +157,29 @@ const handle = (b: StepBuilder, command: Command): void => {
       )
         b.emit({ _tag: "MateAnswerHeard", messageId: command.messageId });
       return;
+    case "RecordSettledConflictNotice":
+      if (b.state.archived) throw new Rejected("archived");
+      return recordLoose(b, settledConflictBody(b, command.item), {
+        kind: "person",
+        principal: b.envelope.principal,
+      });
+    case "MarkMateAnswer":
+      return recordLoose(b, {
+        kind: "marker",
+        marker: {
+          kind: "mate.answer",
+          answer: { messageId: command.messageId, item: command.itemId, to: command.to },
+        },
+      });
     case "BindLease":
-      // Its first lease is where it works: another the agent acquires is only a container it uses.
-      if (b.state.lease === null) b.emit({ _tag: "LeaseBound", lease: command.lease });
-      return;
-    case "UnbindLease": {
-      const bound = b.state.lease;
-      if (bound !== null && bound.alias === command.ended) {
-        b.emit({ _tag: "LeaseUnbound", alias: bound.alias });
+      return bindLease(b, command);
+    case "LeaseReused":
+      return reuseLease(b, command);
+    case "UnbindLease":
+      if (b.state.leases.some(({ lease }) => lease.alias === command.ended)) {
+        b.emit({ _tag: "LeaseUnbound", alias: command.ended });
       }
       return;
-    }
     case "ArmWake":
       return armWake(b, command);
     case "CancelWake":

@@ -92,6 +92,8 @@ export const ExecutionEnvironmentCapabilities = Schema.Struct({
       Zerops project with `zcp` on PATH. Absent everywhere else, so a client
       renders the Update verb only where the RPC would actually work. */
   mateUpdate: Schema.optionalKey(Schema.Boolean),
+  /** zcp lists `run-version` on this Mate. */
+  runVersion: Schema.optionalKey(Schema.Boolean),
   /** `zerops.mate.checkUpdate` is offered (spec-mate.md §2.9 step 5). Absent
       on servers from before the on-demand check existed, which still offer
       `mateUpdate`; a client never sends the check without this flag. */
@@ -121,6 +123,17 @@ export const ExecutionEnvironmentCapabilities = Schema.Struct({
       login RPCs. Absent on older servers, so a client offers *Add another
       login* only where it would work. */
   mateLogins: Schema.optionalKey(Schema.Boolean),
+  /** Server reads crew.yaml's `ask`: the crew card a crew was set up from. Absent on older
+      servers, which refuse the field: a setup filled in from a card writes it only where this
+      is true, and the card then says only that the Mate has a crew. */
+  crewCardAsk: Schema.optionalKey(Schema.Boolean),
+  /** Applying a crew from a card can also start its first run with the card's goal. */
+  crewSetupRun: Schema.optionalKey(Schema.Boolean),
+  /** Server names on each conversation's row the Board tasks taken into it
+      (`ConversationRow.takenTasks`), a Take landing in a conversation under way.
+      Absent on older servers, whose rows name none: a client reads no taken
+      task's conversation as missing there. */
+  conversationTakenTasks: Schema.optionalKey(Schema.Boolean),
 });
 export type ExecutionEnvironmentCapabilities = typeof ExecutionEnvironmentCapabilities.Type;
 

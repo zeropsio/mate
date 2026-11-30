@@ -1,3 +1,4 @@
+import type { ChangeNoticeRow } from "@t3tools/client-runtime/zerops";
 import {
   extractChangedFiles,
   extractWorkLogToolLifecycleStatus,
@@ -8,6 +9,7 @@ import {
 } from "@t3tools/client-runtime/work-log/activity-normalization";
 import {
   MIRROR_ASK_ACTIVITY_KIND,
+  BOARD_ASK_ACTIVITY_KIND,
   ORIGIN_ASK_ACTIVITY_KIND,
   VAULT_ASK_ACTIVITY_KIND,
   projectActivityLimit,
@@ -58,7 +60,7 @@ import type {
   ZeropsOperation,
   ZeropsTimelineEntry,
 } from "@t3tools/client-runtime/zerops/model";
-import type { ChangeLandedEvent, ReleaseEndedEvent } from "@t3tools/client-runtime/zerops";
+import type { ReleaseEndedEvent } from "@t3tools/client-runtime/zerops";
 
 import {
   isImageAttachment,
@@ -81,6 +83,8 @@ export interface InputQuestion {
   readonly id: string;
   readonly header: string;
   readonly question: string;
+  /** Its choices' labels, in order; none for a question answered in words. */
+  readonly options: ReadonlyArray<string>;
 }
 
 /** The person's answer to one of the Mate's questions, keyed as the tool keys it. */
@@ -366,16 +370,9 @@ export type TimelineEntry =
     }
   | {
       id: string;
-      /**
-       * One of this Mate's changes landing, placed at the moment it landed.
-       *
-       * Not projected from an activity, because nothing the agent did caused
-       * it: a person merged, or HQ's Core did, and the conversation is where
-       * the person reads the work in order.
-       */
-      kind: "change-landed";
+      kind: "change-notice";
       createdAt: string;
-      event: ChangeLandedEvent;
+      event: ChangeNoticeRow;
     }
   | {
       id: string;
@@ -390,7 +387,7 @@ export type TimelineEntry =
     };
 
 /** What the forge and production say into a conversation: a change landing, a release ending. */
-export type TimelineFlowEvent = ChangeLandedEvent | ReleaseEndedEvent;
+export type TimelineFlowEvent = ChangeNoticeRow | ReleaseEndedEvent;
 
 export function workLogEntryIsToolLike(entry: WorkLogEntry): boolean {
   if (entry.tone === "tool" || entry.tone === "thinking" || entry.tone === "error") {
@@ -978,6 +975,7 @@ export function deriveWorkLogEntries(
     if (activity.kind === VAULT_ASK_ACTIVITY_KIND) continue;
     if (activity.kind === ORIGIN_ASK_ACTIVITY_KIND) continue;
     if (activity.kind === MIRROR_ASK_ACTIVITY_KIND) continue;
+    if (activity.kind === BOARD_ASK_ACTIVITY_KIND) continue;
     if (activity.summary === "Checkpoint captured") continue;
     if (isNoContentRuntimeWarning(activity)) continue;
     if (isPlanBoundaryToolActivity(activity)) continue;
@@ -1708,7 +1706,13 @@ function readInputQuestions(value: unknown): InputQuestion[] {
     const id = asTrimmedString(record?.id);
     const question = asTrimmedString(record?.question);
     if (!id || !question) return [];
-    return [{ id, header: asTrimmedString(record?.header) ?? question, question }];
+    const options = Array.isArray(record?.options)
+      ? record.options.flatMap((option) => {
+          const label = asTrimmedString(asRecord(option)?.label);
+          return label ? [label] : [];
+        })
+      : [];
+    return [{ id, header: asTrimmedString(record?.header) ?? question, question, options }];
   });
 }
 
@@ -2052,11 +2056,11 @@ function timelineEntryFromZerops(zeropsEntry: ZeropsTimelineEntry): TimelineEntr
   );
 }
 
-function timelineEntryFromChangeLanded(event: TimelineFlowEvent): TimelineEntry {
+function timelineEntryFromFlowEvent(event: TimelineFlowEvent): TimelineEntry {
   return rememberedTimelineEntry(event, () =>
     "outcome" in event
       ? { id: `zerops:${event.key}`, kind: "release-ended", createdAt: event.endedAt, event }
-      : { id: `zerops:${event.key}`, kind: "change-landed", createdAt: event.landedAt, event },
+      : { id: `zerops:${event.key}`, kind: "change-notice", createdAt: event.at, event },
   );
 }
 
@@ -2379,7 +2383,7 @@ export function deriveTimelineEntriesWithState(
       ...turnPlans.slice(previous.turnPlans.length).map(timelineEntryFromTurnPlan),
       ...workEntries.slice(previous.workEntries.length).map(timelineEntryFromWork),
       ...zeropsEntries.slice(previous.zeropsEntries.length).map(timelineEntryFromZerops),
-      ...changeEvents.slice(previous.changeEvents.length).map(timelineEntryFromChangeLanded),
+      ...changeEvents.slice(previous.changeEvents.length).map(timelineEntryFromFlowEvent),
     ].toSorted(compareTimelineEntries);
     return { ...sources, entries: mergeTimelineEntrySuffix(previous.entries, suffix) };
   }
@@ -2389,7 +2393,7 @@ export function deriveTimelineEntriesWithState(
     ...turnPlans.map(timelineEntryFromTurnPlan),
     ...workEntries.map(timelineEntryFromWork),
     ...zeropsEntries.map(timelineEntryFromZerops),
-    ...changeEvents.map(timelineEntryFromChangeLanded),
+    ...changeEvents.map(timelineEntryFromFlowEvent),
   ];
   // A call that changed mid-run (its row merged its next update) is a new
   // entry where the old one stood: the rest keep their order.

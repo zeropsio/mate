@@ -20,25 +20,34 @@
  *   it as the sender's row or a notice, never as the person's. A run on takes nothing of it:
  *   the engine queues the message behind it, so it starts the next run and every driver gets it as
  *   a turn of its own, whether or not it queues words behind a turn itself.
+ * - **Settled:** a conflict notice reads its Accepted version's current standing from HQ before
+ *   delivery and when standing or its conversation moves while its run is queued. If the notice
+ *   no longer applies, delivery records a closed item without a run, or Stop settles the queued
+ *   run's item in place. If HQ cannot say, the message waits or keeps its place in the queue.
  * - **Admitted for the owner:** the run is for the principal `mate`, with the owner HQ named when
- *   the Mate took the message; it spends the conversation's agent login only where that login's
- *   recorded signer is that owner (`ZeropsTurnAdmission.admitRun`): never a project token, never an
- *   agent nobody signs in to. Until it is, the message waits, said once in the log, asked again
+ *   the Mate took the message. `ZeropsTurnAdmission.admitRun` admits that owner's personal login
+ *   and admits the conversation's OpenCode instance for a conflict notice kept on the author's
+ *   press. Until admission, a peer message waits, said once in the log, asked again
  *   only once a login, its signer, the owner, its conversation or the stand-up's wait moved. Where
  *   admission refused the run it opened before any run of it reached the agent (a sign-in that
  *   moved between, the door unable to say in time), it waits again; a continuation of work already
  *   done is never sent again. HQ naming another owner while it waits, or while its run is still
- *   queued, declines it.
+ *   queued, declines it. A check notice ends `not-admitted` as soon as its owner has no agent that
+ *   can run it, or its run is held at a usage limit and no other such agent can run it. Unknown
+ *   admission keeps the notice taken until its facts move.
  * - **Declined:** on an automated Mate, which takes no Mate's messages, where HQ named no owner,
  *   where the conversation refuses the message for good (archived, an empty message), and after
  *   {@link TAKEN_BACK_WAIT_MS} of sends taken back for now since it was taken; a refusal for
  *   background work is sent again only once that work ended or the session changed.
- * - **Ended:** once the run it started has ended and nothing of it is still to come (a restart's
- *   continuation, a usage wake's resume, the agent's own turn on its finished work, background
- *   work its run left alive, for at most {@link BACKGROUND_WAIT_MS}): `answered` when it completed,
- *   `stopped` when the person's Stop or a restart cut it or its conversation is gone, `failed`
- *   otherwise, a usage limit nothing resumes any more included. An ask's end carries the agent's
- *   last words in its runs, cut to `MATE_MESSAGE_ANSWER_MAX`.
+ * - **Ended:** once the run its work is on has ended and nothing of it is still to come (a
+ *   restart's continuation, a usage wake's resume, the agent's own turn on its finished work,
+ *   background work its run left alive, for at most {@link BACKGROUND_WAIT_MS}, a question a
+ *   restart or crash asked again by message while it waits for its person): `answered` when it
+ *   completed, `stopped` when the person's Stop or a restart cut it or its conversation is gone,
+ *   `failed` otherwise, a usage limit nothing resumes any more included. Its work is on the run it
+ *   started, then on the run its person's answer to that question starts (`runOf`), as without a
+ *   restart the run waits on them and the sender with it. An ask's end carries the agent's last
+ *   words in those runs, cut to `MATE_MESSAGE_ANSWER_MAX`.
  * - **Told:** each end is kept until HQ's `message-ack`, and told on every link once it applied
  *   HQ's `signers`, then each new one as it comes. A restart reads the ledger again, so neither a
  *   message waiting nor an end unheard is lost.
@@ -49,9 +58,16 @@ import {
   CommandId,
   type ConversationAgent,
   ConversationId,
+  type ItemId,
   MATE_MESSAGE_ANSWER_MAX,
+  type MateConflictNotice,
   type MateMessage,
   type MateMessageEnd,
+  type MateMessageFrom,
+  type MateMessageNotAdmittedReason,
+  type MateSettledConflictNoticeItem,
+  agentIdForDriverKind,
+  agentIdForProviderInstance,
   type Principal,
   type RunEnd,
   ZeropsUserId,
@@ -60,8 +76,9 @@ import {
   mateMessageNamesOf,
   mateMessageSenderName,
 } from "@t3tools/contracts";
-import type { KeyLinkUp } from "@t3tools/shared/mateLink";
+import type { KeyLinkUp, LinkedMate } from "@t3tools/shared/mateLink";
 import { leaseMayBeOf } from "@t3tools/shared/hqChanges";
+import { classifyZeropsAgentAuth } from "@t3tools/shared/zeropsAgentAuth";
 import {
   conversationOfBranch,
   resolvePrimaryConversation,
@@ -83,6 +100,13 @@ import { type ConversationView, MateEngine } from "../engine/MateEngine.ts";
 import { ProjectionSnapshotQuery } from "../orchestration/Services/ProjectionSnapshotQuery.ts";
 import { ProviderInstances } from "../spi/providerInstances.ts";
 import { mateMessageAgent } from "./admission/mateMessageAgent.ts";
+import {
+  checkNoticeAfterLimit,
+  checkNoticeLogin,
+  checkNoticeVerdict,
+  type NoticeLogin,
+} from "./admission/checkNotice.ts";
+import { conflictNoticeDelivery, makeConflictNoticeRead } from "./admission/conflictNotice.ts";
 import { engineShellOf } from "./engineOverview.ts";
 import { ZeropsAgentAuth } from "./ZeropsAgentAuth.ts";
 import { ZeropsAgentLogin } from "./ZeropsAgentLogin.ts";
@@ -92,8 +116,7 @@ import { type MessageEntry, ZeropsMateMessageLedger } from "./ZeropsMateMessageL
 import { ZeropsMateOwner } from "./ZeropsMateOwner.ts";
 import { ZeropsProjectSigners } from "./ZeropsProjectSigners.ts";
 import { ZeropsStandUpReceipt } from "./ZeropsStandUpReceipt.ts";
-import { ZeropsTurnAdmission } from "./ZeropsTurnAdmission.ts";
-import { standUpAgents } from "./zeropsSetupSteps.ts";
+import { type TurnRefused, ZeropsTurnAdmission } from "./ZeropsTurnAdmission.ts";
 
 /** What the Mate says of messages up the link. */
 export type MessageUp = Extract<KeyLinkUp, { readonly type: "message-taken" | "message-ended" }>;
@@ -106,6 +129,8 @@ export interface MessageLink {
   readonly receive: (message: MateMessage) => Effect.Effect<void>;
   /** HQ's `message-ack`: the end it recorded is told no more. */
   readonly ack: (id: string) => Effect.Effect<void>;
+  /** A new HQ state can resolve a conflict notice waiting for standing or its queued run. */
+  readonly standingChanged: Effect.Effect<void>;
   /** Once the link applied HQ's `signers`: every end HQ has not acknowledged, then each new one. */
   readonly run: Effect.Effect<never>;
 }
@@ -114,7 +139,10 @@ export class ZeropsMateMessages extends Context.Service<
   ZeropsMateMessages,
   {
     /** A link's side, telling HQ through `send`. */
-    readonly open: (send: (frame: MessageUp) => Effect.Effect<void>) => Effect.Effect<MessageLink>;
+    readonly open: (
+      send: (frame: MessageUp) => Effect.Effect<void>,
+      state: Effect.Effect<Option.Option<LinkedMate>>,
+    ) => Effect.Effect<MessageLink>;
   }
 >()("t3/zerops/ZeropsMateMessages") {}
 
@@ -200,8 +228,50 @@ const endedUp = (id: string, entry: MessageEntry): EndedUp | undefined =>
         type: "message-ended",
         id,
         end: entry.end,
+        ...(entry.reason === undefined ? {} : { reason: entry.reason }),
         ...(entry.words === undefined ? {} : { words: entry.words }),
       };
+
+const principalOf = (id: string, ownerUserId: string): Principal => ({
+  kind: "mate",
+  messageId: id,
+  ownerUserId,
+});
+
+type MessageRun = NonNullable<Effect.Success<ReturnType<MateEngine["Service"]["runOf"]>>>;
+type ReadConflictDelivery = (
+  id: string,
+  about: MateConflictNotice,
+) => Effect.Effect<ReturnType<typeof conflictNoticeDelivery>>;
+
+/** A conflict notice only owns its own queued run. The actor guards the Stop at commit. */
+export const stopSettledConflictNotice = Effect.fnUntraced(function* (
+  message: MateMessage | undefined,
+  ownerUserId: string,
+  view: Pick<ConversationView, "conversationId" | "seq" | "queued">,
+  run: Pick<MessageRun, "runId" | "message">,
+  read: ReadConflictDelivery,
+  deliver: MateEngine["Service"]["deliver"],
+) {
+  if (
+    message?.kind !== "notice" ||
+    !("conflict" in message.about) ||
+    run.message?.opened !== true ||
+    run.message.reached ||
+    !view.queued.some((queued) => queued.id === run.runId)
+  )
+    return false;
+  const verdict = yield* read(message.id, message.about);
+  if (typeof verdict === "string") return false;
+  // A refusal on an advanced run belongs to this view. If it is requeued, a newer view may stop it.
+  const result = yield* deliver(
+    view.conversationId,
+    { _tag: "Stop", runId: run.runId, settledConflict: verdict },
+    CommandId.make(`mate-message-settle:${message.id}:${view.seq}`),
+    principalOf(message.id, ownerUserId),
+  );
+  return result._tag === "Accepted";
+});
 
 export const make = Effect.gen(function* () {
   const engine = yield* MateEngine;
@@ -218,6 +288,14 @@ export const make = Effect.gen(function* () {
   const { cwd } = yield* ServerConfig.ServerConfig;
   const standUp = yield* ZeropsStandUpReceipt;
   const crypto = yield* SecureRandom.SecureRandom;
+  const readConflictStanding = yield* makeConflictNoticeRead;
+  let linkedMate = Effect.succeed(Option.none<LinkedMate>());
+  const conflictDelivery: ReadConflictDelivery = Effect.fnUntraced(function* (id, about) {
+    const standing = Option.isSome(yield* linkedMate)
+      ? yield* readConflictStanding(about)
+      : undefined;
+    return conflictNoticeDelivery(id, about, standing, Option.getOrUndefined(yield* linkedMate));
+  });
   // Each end as it is kept, for every link that tells them.
   const ends = yield* PubSub.unbounded<EndedUp>();
   // Something a message may hang on moved: a burst is looked at once, by one fiber.
@@ -226,29 +304,73 @@ export const make = Effect.gen(function* () {
   // waiting message's admission reads did (its owner, a login, a signer). The first look reads all.
   const moved = new Set<string>();
   let admissionMoved = true;
+  let conflictStandingMoved = false;
   let everything = true;
   // The conversation a person's message goes to, as the last look found it.
   let mainSeen: string | undefined;
   // Each message whose end waits on its run's background work: looked at again at its deadline.
   const deadlines = yield* FiberMap.make<string>();
   // What each waiting message's wait was logged as: each wait said once.
-  const waitSaid = new Map<string, "sign-in" | "stand-up">();
+  const waitSaid = new Map<string, "sign-in" | "stand-up" | "provider" | "standing">();
+  // A selected login's provider snapshot can arrive after its sign-in is admitted.
+  const providerWait = new Map<string, string>();
 
-  const principalOf = (id: string, ownerUserId: string): Principal => ({
-    kind: "mate",
-    messageId: id,
-    ownerUserId,
-  });
+  /**
+   * Marks the note that goes back as the answer to an ask, so every client draws it as addressed to
+   * the asking Mate. Under the ask's id, so a mark told again is recorded once; one that could not
+   * be recorded leaves the answer unmarked, never held back.
+   */
+  const markAnswer = (
+    conversationId: ConversationId,
+    messageId: string,
+    itemId: ItemId,
+    to: MateMessageFrom,
+    ownerUserId: string,
+  ) =>
+    engine
+      .deliver(
+        conversationId,
+        { _tag: "MarkMateAnswer", messageId, itemId, to },
+        CommandId.make(`mate-answer:${messageId}`),
+        principalOf(messageId, ownerUserId),
+      )
+      .pipe(
+        Effect.flatMap((result) =>
+          result._tag === "Rejected"
+            ? Effect.logWarning("zerops mate messages: the conversation refused an answer's mark", {
+                reason: result.rejection.reason,
+              })
+            : Effect.void,
+        ),
+        Effect.catchTags({
+          DeliveryUnrecorded: (error) =>
+            Effect.logWarning("zerops mate messages: an answer's mark could not be recorded", {
+              reason: error.message,
+            }),
+        }),
+      );
 
   /** Keeps the message's end, and tells it on every link; none when it could not be kept. */
-  const settle = (id: string, end: MateMessageEnd, words?: string) =>
+  const settle = (
+    id: string,
+    end: MateMessageEnd,
+    words?: string,
+    reason?: MateMessageNotAdmittedReason,
+  ) =>
     ledger
       .update(id, (entry) => ({
         ...(entry ?? { takenAt: 0 }),
         end,
+        ...(reason === undefined ? {} : { reason }),
         ...(words === undefined ? {} : { words }),
       }))
       .pipe(
+        Effect.tap(() =>
+          Effect.sync(() => {
+            waitSaid.delete(id);
+            providerWait.delete(id);
+          }),
+        ),
         Effect.tap((entry) => {
           const up = endedUp(id, entry);
           return up === undefined ? Effect.void : PubSub.publish(ends, up);
@@ -416,24 +538,8 @@ export const make = Effect.gen(function* () {
    * The agent a message gives the main conversation that has none, or the one it opens
    * (`mateMessageAgent`): its owner's, on an agent they signed in here that admits it.
    */
-  const agentFor = (
-    main: ConversationView | undefined,
-    ownerUserId: string,
-    admitted: (instanceId: string, ownerUserId: string) => Effect.Effect<string | undefined>,
-  ) =>
+  const agentFor = (main: ConversationView | undefined, mayRun: ReadonlyArray<string>) =>
     Effect.gen(function* () {
-      const owner = ZeropsUserId.make(ownerUserId);
-      const candidates = standUpAgents(
-        (yield* agentAuth.latest).agents,
-        yield* signers.signers,
-        owner,
-      );
-      const mayRun = yield* Effect.filter(candidates, (agentId) =>
-        Effect.map(
-          admitted(defaultInstanceIdForAgent(agentId), ownerUserId),
-          (refused) => refused === undefined,
-        ),
-      );
       return mateMessageAgent({
         main,
         standUpSettled: yield* standUp.settled,
@@ -443,6 +549,66 @@ export const make = Effect.gen(function* () {
       });
     });
 
+  /** Reads each possible owner login through the same admission that starts its run. */
+  const messageLogins = (
+    ownerUserId: string,
+    admitted: (instanceId: string) => Effect.Effect<TurnRefused | undefined>,
+  ) =>
+    Effect.gen(function* () {
+      const snapshot = yield* agentAuth.latest;
+      if (!snapshot.available || snapshot.agents.length === 0) return undefined;
+      const attempts = yield* agentLogin.latest;
+      const rows = [
+        ...snapshot.agents.map((agent) => ({
+          id: defaultInstanceIdForAgent(agent.agentId),
+          loginKey: agent.agentId,
+          state: classifyZeropsAgentAuth(agent).kind,
+        })),
+        ...(yield* logins.latest).map((login) => ({
+          id: login.id,
+          loginKey: login.id,
+          state: login.state,
+        })),
+      ];
+      return yield* Effect.forEach(rows, (row) =>
+        Effect.gen(function* () {
+          const attempt = attempts[row.loginKey];
+          const signingIn =
+            attempt !== undefined &&
+            (attempt.startedBy === undefined || attempt.startedBy === ownerUserId) &&
+            !["succeeded", "failed", "cancelled"].includes(attempt.phase);
+          const refusal =
+            row.state === "authorized" && !signingIn ? yield* admitted(row.id) : undefined;
+          const status = checkNoticeLogin({
+            state: row.state,
+            signingIn,
+            admission:
+              refusal === undefined ? "admit" : refusal.undetermined ? "unknown" : "refuse",
+          });
+          return { id: row.id, status };
+        }),
+      );
+    });
+
+  /** Resolve a conversation instance to the login its turn admission uses. */
+  const noticeCurrent = (
+    instanceId: string,
+    candidates: ReadonlyArray<{ readonly id: string; readonly status: NoticeLogin }>,
+  ) =>
+    Effect.gen(function* () {
+      const extra = yield* logins.resolve(instanceId);
+      const agent =
+        extra === undefined
+          ? (agentIdForDriverKind(yield* instances.driverKindOf(instanceId)) ??
+            agentIdForProviderInstance(instanceId))
+          : undefined;
+      const id = extra?.id ?? (agent === undefined ? instanceId : defaultInstanceIdForAgent(agent));
+      return {
+        id,
+        status: candidates.find((candidate) => candidate.id === id)?.status ?? "unknown",
+      } as const;
+    });
+
   /** The project's default model, where a V1 project still holds one; none on a new Mate. */
   const projectDefault = projection.getActiveProjectByWorkspaceRoot(cwd).pipe(
     Effect.map((found) => Option.getOrUndefined(found)?.defaultModelSelection ?? null),
@@ -450,7 +616,11 @@ export const make = Effect.gen(function* () {
   );
 
   /** Logs a message's wait once for what it waits on. */
-  const sayWait = (id: string, on: "sign-in" | "stand-up", reason: string) =>
+  const sayWait = (
+    id: string,
+    on: "sign-in" | "stand-up" | "provider" | "standing",
+    reason: string,
+  ) =>
     waitSaid.get(id) === on
       ? Effect.void
       : Effect.andThen(
@@ -458,47 +628,101 @@ export const make = Effect.gen(function* () {
           Effect.logInfo(
             on === "sign-in"
               ? "zerops mate messages: a message waits for its owner's sign-in"
-              : "zerops mate messages: a message waits for the stand-up",
+              : on === "stand-up"
+                ? "zerops mate messages: a message waits for the stand-up"
+                : on === "provider"
+                  ? "zerops mate messages: a message waits for its provider snapshot"
+                  : "zerops mate messages: a conflict notice waits for HQ standing",
             { reason },
           ),
         );
 
-  /** A message not in the engine yet: put there once its owner's login may run it. */
+  /** Admit a message or record that its conflict has already settled. */
   const start = (
     id: string,
     entry: MessageEntry,
     message: MateMessage,
     ownerUserId: string,
-    admitted: (instanceId: string, ownerUserId: string) => Effect.Effect<string | undefined>,
+    admitted: (instanceId: string) => Effect.Effect<TurnRefused | undefined>,
   ) =>
     Effect.gen(function* () {
-      if (yield* waitedOut(entry)) return yield* settle(id, "declined");
+      providerWait.delete(id);
+      if (message.kind !== "notice" && (yield* waitedOut(entry)))
+        return yield* settle(id, "declined");
       const found = yield* placeOf(id, entry, message);
       if (found === undefined) return;
       const { view, askedFrom } = found;
+      let settledConflict: MateSettledConflictNoticeItem | undefined;
+      if (message.kind === "notice" && "conflict" in message.about) {
+        const verdict = yield* conflictDelivery(id, message.about);
+        if (verdict === "wait") return yield* sayWait(id, "standing", "HQ has no current standing");
+        if (verdict !== "run") settledConflict = verdict;
+      }
       // Taken back while background work lived in the session: sent again once it ended, or once
       // the conversation runs on another session.
       if (
+        settledConflict === undefined &&
         found.place !== undefined &&
         entry.held?.reason === "background-work" &&
         found.view.background !== null &&
         (yield* engine.generation(ConversationId.make(found.place))) === entry.held.generation
       )
         return;
+      // Only a check notice gives up on a definite absence; unknown and registration wait.
+      let noticeCandidates:
+        | ReadonlyArray<{
+            readonly id: string;
+            readonly status: NoticeLogin;
+          }>
+        | undefined;
+      if (message.kind === "notice" && "failed" in message.about) {
+        noticeCandidates = yield* messageLogins(ownerUserId, admitted);
+        if (noticeCandidates === undefined) return;
+        const current =
+          view?.agent == null
+            ? undefined
+            : yield* noticeCurrent(view.agent.instanceId, noticeCandidates);
+        const verdict = checkNoticeVerdict({
+          current: current?.status,
+          others: noticeCandidates
+            .filter((login) => login.id !== current?.id)
+            .map((login) => login.status),
+          usageLimited: false,
+        });
+        if (verdict.kind === "end")
+          return yield* settle(id, "not-admitted", undefined, verdict.reason);
+        if (verdict.kind === "wait")
+          return yield* sayWait(id, "sign-in", "the notice's login is not ready");
+        if (view?.agent == null && !(yield* standUp.settled))
+          return yield* sayWait(id, "stand-up", "the stand-up may open the conversation yet");
+      }
       // A conversation with no agent, or none at all: given its owner's first.
       let given: ConversationAgent | undefined;
-      if (view?.agent == null) {
-        const chosen = yield* agentFor(view, ownerUserId, admitted);
+      if (settledConflict === undefined && view?.agent == null) {
+        const candidates = noticeCandidates ?? (yield* messageLogins(ownerUserId, admitted));
+        if (candidates === undefined) return;
+        const mayRun = candidates
+          .filter((login) => login.status === "ready")
+          .map((login) => login.id);
+        if (mayRun[0] !== undefined) providerWait.set(id, mayRun[0]);
+        const chosen = yield* agentFor(view, mayRun);
+        if (chosen.kind !== "wait-provider") providerWait.delete(id);
         if (chosen.kind === "wait-stand-up")
           return yield* sayWait(id, "stand-up", "the stand-up may open the conversation yet");
         if (chosen.kind === "wait-sign-in")
           return yield* sayWait(id, "sign-in", "no agent its owner signed in here admits it");
+        if (chosen.kind === "wait-provider")
+          return yield* sayWait(id, "provider", "the admitted login's snapshot has not arrived");
         given = chosen.agent;
       }
-      const instanceId = given?.instanceId ?? view?.agent?.instanceId;
-      if (instanceId === undefined) return;
-      const refused = yield* admitted(instanceId, ownerUserId);
-      if (refused !== undefined) return yield* sayWait(id, "sign-in", refused);
+      if (settledConflict === undefined) {
+        const instanceId = given?.instanceId ?? view?.agent?.instanceId;
+        if (instanceId === undefined) return;
+        const refused = yield* admitted(instanceId);
+        if (refused !== undefined) return yield* sayWait(id, "sign-in", refused.message);
+      } else if (found.place === undefined && !(yield* standUp.settled)) {
+        return yield* sayWait(id, "stand-up", "the stand-up may open the conversation yet");
+      }
       // Its conversation is kept before the engine is touched: a restart never sends it to a
       // second one, nor opens a second one. One it opens is chosen once.
       const place = found.place ?? entry.opens ?? (yield* crypto.uuidV4());
@@ -512,12 +736,14 @@ export const make = Effect.gen(function* () {
       if (given !== undefined && !(yield* engine.assignAgent(conversationId, given))) return;
       const result = yield* engine.deliver(
         conversationId,
-        {
-          _tag: "Send",
-          text: wordsOf(message),
-          told: toldOf(message),
-          mateMessage: mateMessageItemOf(message),
-        },
+        settledConflict === undefined
+          ? {
+              _tag: "Send",
+              text: wordsOf(message),
+              told: toldOf(message),
+              mateMessage: mateMessageItemOf(message),
+            }
+          : { _tag: "RecordSettledConflictNotice", item: settledConflict },
         CommandId.make(
           entry.attempt === undefined
             ? `mate-message:${id}`
@@ -545,6 +771,8 @@ export const make = Effect.gen(function* () {
         return;
       }
       waitSaid.delete(id);
+      // A replay after the engine wrote the receipt keeps its result, even if HQ moved since.
+      if (result.runId === undefined) return yield* settle(id, "declined");
       yield* keep(id, ({ held: _held, ...kept }) => ({ ...kept, conversationId: place }));
       // An answer placed elsewhere than the conversation that asked: that one waits on it no more.
       if (askedFrom !== undefined && askedFrom !== place && message.inReplyTo !== undefined)
@@ -557,7 +785,13 @@ export const make = Effect.gen(function* () {
     );
 
   /** A message in the engine: its end once its run ended and nothing of it is still to come. */
-  const follow = (id: string, entry: MessageEntry, conversation: string, ownerUserId: string) =>
+  const follow = (
+    id: string,
+    entry: MessageEntry,
+    conversation: string,
+    ownerUserId: string,
+    admitted: (instanceId: string) => Effect.Effect<TurnRefused | undefined>,
+  ) =>
     Effect.gen(function* () {
       const conversationId = ConversationId.make(conversation);
       const view = yield* engine.conversation(conversationId);
@@ -566,20 +800,82 @@ export const make = Effect.gen(function* () {
       const run = yield* engine.runOf({ conversationId, messageId: id });
       if (run === undefined) return;
       if (run.end === null) {
-        // Its owner moved before its run started: it is not theirs to run any more.
+        // Its owner moved before its run started: it is not theirs to run any more. A run its
+        // person's answer started is theirs.
         const now = yield* owner.owner;
-        const queued = view.queued.some((queuedRun) => queuedRun.id === run.runId);
-        if (now !== undefined && now !== ownerUserId && queued) {
+        if (
+          now !== undefined &&
+          now !== ownerUserId &&
+          run.principal.kind === "mate" &&
+          view.queued.some((queued) => queued.id === run.runId)
+        ) {
           yield* engine.deliver(
             conversationId,
             { _tag: "Stop", runId: run.runId },
             CommandId.make(`mate-message-decline:${id}`),
             principalOf(id, ownerUserId),
           );
-          yield* settle(id, "declined");
+          return yield* settle(id, "declined");
         }
-        return;
+        if (
+          yield* stopSettledConflictNotice(
+            entry.message,
+            ownerUserId,
+            view,
+            run,
+            conflictDelivery,
+            engine.deliver,
+          )
+        )
+          return yield* settle(id, "stopped");
       }
+      if (
+        entry.message?.kind === "notice" &&
+        "failed" in entry.message.about &&
+        (run.end === null ||
+          run.end.kind === "usage-limit" ||
+          (run.end.kind === "failed" &&
+            run.message?.opened === true &&
+            run.message.reached === false &&
+            (run.end.admission !== undefined || run.end.forNow === true)))
+      ) {
+        const candidates = yield* messageLogins(ownerUserId, admitted);
+        const current =
+          view.agent == null || candidates === undefined
+            ? undefined
+            : yield* noticeCurrent(view.agent.instanceId, candidates);
+        const loginVerdict =
+          candidates === undefined
+            ? undefined
+            : checkNoticeVerdict({
+                current: current?.status,
+                others: candidates
+                  .filter((login) => login.id !== current?.id)
+                  .map((login) => login.status),
+                usageLimited: run.end?.kind === "usage-limit",
+              });
+        const verdict =
+          run.end?.kind === "usage-limit"
+            ? checkNoticeAfterLimit(loginVerdict, view.usageResumes?.includes(run.runId) === true)
+            : loginVerdict;
+        if (verdict === undefined) return;
+        if (verdict.kind === "end") {
+          if (run.end === null) {
+            const stopped = yield* engine.deliver(
+              conversationId,
+              { _tag: "Stop", runId: run.runId },
+              CommandId.make(`mate-message-no-agent:${id}`),
+              principalOf(id, ownerUserId),
+            );
+            if (stopped._tag === "Rejected") return;
+          }
+          return yield* settle(id, "not-admitted", undefined, verdict.reason);
+        }
+        if (run.end?.kind === "usage-limit" && verdict.kind === "wait") return;
+      }
+      if (run.end === null) return;
+      // Its question waits for its person, asked again by message: their answer carries it on.
+      if (run.awaitsAnswer === true) return;
       // Admission refused the run it opened before any run of it reached the agent (its owner's
       // sign-in moved, or the door could not say in time): it waits again, for its while.
       if (
@@ -588,9 +884,11 @@ export const make = Effect.gen(function* () {
         run.message.reached === false &&
         (run.end.admission !== undefined || run.end.forNow === true)
       )
-        return (yield* waitedOut({ ...entry, attempt: (entry.attempt ?? 0) + 1 }))
-          ? yield* settle(id, "failed")
-          : yield* again(id);
+        return entry.message?.kind === "notice"
+          ? yield* again(id)
+          : (yield* waitedOut({ ...entry, attempt: (entry.attempt ?? 0) + 1 }))
+            ? yield* settle(id, "failed")
+            : yield* again(id);
       const last = view.lastEnded?.id === run.runId ? view.lastEnded : undefined;
       // A restart's continuation, or the agent's own turn on its finished work, is still to come.
       if (last !== undefined && (view.runDue === true || view.turnDue === true)) return;
@@ -622,12 +920,12 @@ export const make = Effect.gen(function* () {
             : ("failed" as const)
           : endOf(run.end);
       if (end === undefined) return;
-      // An ask's end carries what its agent last said; an answer's carries nothing.
-      const words =
-        entry.message?.kind === "ask" && run.lastWords !== undefined
-          ? answerWordsOf(run.lastWords)
-          : undefined;
-      yield* settle(id, end, words);
+      // An ask's end carries what its agent last said, its note marked as gone to the asking Mate
+      // first; an answer's carries nothing.
+      const said = entry.message?.kind === "ask" ? run.lastWords : undefined;
+      if (said !== undefined && entry.message?.kind === "ask")
+        yield* markAnswer(conversationId, id, said.itemId, entry.message.from, ownerUserId);
+      yield* settle(id, end, said === undefined ? undefined : answerWordsOf(said.text));
     }).pipe(
       Effect.catchTags({
         ViewUnreadable: () => Effect.void,
@@ -638,33 +936,35 @@ export const make = Effect.gen(function* () {
   /**
    * The messages not ended yet, each looked at only where something it hangs on moved: a waiting
    * one's admission is asked again only once a login, a signer, its owner or its conversation
-   * moved, and once per login and owner in a look; a sent one's run only once its conversation's
-   * record moved. Nothing is read while no message is open.
+   * moved, and once per login for the message in a look. A sent notice also follows the facts
+   * it still needs: a check's admission or a queued conflict's standing.
    */
   const look = Effect.gen(function* () {
     const all = everything;
     const admissionDue = admissionMoved || all;
+    const conflictStandingDue = conflictStandingMoved;
     const conversations = new Set(moved);
     everything = false;
     admissionMoved = false;
+    conflictStandingMoved = false;
     moved.clear();
     const open = (yield* ledger.entries).filter(([, entry]) => entry.end === undefined);
     if (open.length === 0) return;
     const automated = yield* automation.automated;
     const now = yield* owner.owner;
-    const answers = new Map<string, string | undefined>();
-    const admitted = (instanceId: string, ownerUserId: string) => {
-      const key = `${instanceId}\n${ownerUserId}`;
+    const answers = new Map<string, TurnRefused | undefined>();
+    const admitted = (instanceId: string, messageId: string, ownerUserId: string) => {
+      const key = `${instanceId}\n${messageId}`;
       if (answers.has(key)) return Effect.succeed(answers.get(key));
       return admission
         .admitRun({
           instanceId,
-          principal: { kind: "mate", messageId: "", ownerUserId: ZeropsUserId.make(ownerUserId) },
+          principal: { kind: "mate", messageId, ownerUserId: ZeropsUserId.make(ownerUserId) },
         })
         .pipe(
           Effect.as(undefined),
           Effect.catchTags({
-            TurnRefused: (refusal) => Effect.succeed(refusal.message),
+            TurnRefused: (refusal) => Effect.succeed(refusal),
           }),
           Effect.tap((answer) => Effect.sync(() => answers.set(key, answer))),
         );
@@ -676,16 +976,22 @@ export const make = Effect.gen(function* () {
         const ownerUserId = entry.ownerUserId;
         if (automated || message === undefined || ownerUserId === undefined)
           return settle(id, "declined");
+        const admit = (instanceId: string) => admitted(instanceId, id, ownerUserId);
+        const conflict = message.kind === "notice" && "conflict" in message.about;
+        const conflictMoved = conflict && conflictStandingDue;
         if (entry.conversationId !== undefined)
-          return all || conversations.has(entry.conversationId)
-            ? follow(id, entry, entry.conversationId, ownerUserId)
+          return all ||
+            conversations.has(entry.conversationId) ||
+            conflictMoved ||
+            (message.kind === "notice" && !conflict && admissionDue)
+            ? follow(id, entry, entry.conversationId, ownerUserId, admit)
             : Effect.void;
         // HQ names another owner while it waits: not theirs to run.
         if (now !== undefined && now !== ownerUserId) return settle(id, "declined");
         const place = entry.target ?? (message.kind === "notice" ? undefined : mainSeen);
         const placeMoved = place === undefined ? conversations.size > 0 : conversations.has(place);
-        return admissionDue || placeMoved
-          ? start(id, entry, message, ownerUserId, admitted)
+        return admissionDue || placeMoved || conflictMoved
+          ? start(id, entry, message, ownerUserId, admit)
           : Effect.void;
       },
       { discard: true },
@@ -775,6 +1081,21 @@ export const make = Effect.gen(function* () {
         ),
     ),
   );
+  // Only waiting selections need a wake when their instance's snapshot appears.
+  yield* Effect.forkScoped(
+    Stream.runForEach(instances.snapshots, (providers) =>
+      [...providerWait.values()].some((id) =>
+        providers.some((provider) => provider.instanceId === id),
+      )
+        ? Effect.andThen(
+            Effect.sync(() => {
+              admissionMoved = true;
+            }),
+            Queue.offer(wake, undefined),
+          )
+        : Effect.void,
+    ),
+  );
   // Another owner reaches a message waiting to be sent and one sent whose run is still queued.
   yield* Effect.forkScoped(
     Stream.runForEach(owner.changes, () =>
@@ -803,22 +1124,28 @@ export const make = Effect.gen(function* () {
   yield* Queue.offer(wake, undefined);
   yield* Effect.forkScoped(Effect.forever(Effect.andThen(Queue.take(wake), look)));
 
-  const open: ZeropsMateMessages["Service"]["open"] = (send) =>
-    Effect.succeed({
-      receive: (message) => receive(message, send),
-      ack,
-      // Following the ends first, so one kept between the first read and them is told.
-      run: Effect.scoped(
-        Effect.gen(function* () {
-          const told = yield* PubSub.subscribe(ends);
-          const unheard = (yield* ledger.entries).flatMap(([id, entry]) => {
-            const up = entry.acked === true ? undefined : endedUp(id, entry);
-            return up === undefined ? [] : [up];
-          });
-          yield* Effect.forEach(unheard, send, { discard: true });
-          return yield* Effect.forever(Effect.flatMap(PubSub.take(told), send));
-        }),
-      ),
+  const open: ZeropsMateMessages["Service"]["open"] = (send, state) =>
+    Effect.sync(() => {
+      linkedMate = state;
+      return {
+        receive: (message) => receive(message, send),
+        ack,
+        standingChanged: Effect.sync(() => {
+          conflictStandingMoved = true;
+        }).pipe(Effect.andThen(Queue.offer(wake, undefined)), Effect.asVoid),
+        // Following the ends first, so one kept between the first read and them is told.
+        run: Effect.scoped(
+          Effect.gen(function* () {
+            const told = yield* PubSub.subscribe(ends);
+            const unheard = (yield* ledger.entries).flatMap(([id, entry]) => {
+              const up = entry.acked === true ? undefined : endedUp(id, entry);
+              return up === undefined ? [] : [up];
+            });
+            yield* Effect.forEach(unheard, send, { discard: true });
+            return yield* Effect.forever(Effect.flatMap(PubSub.take(told), send));
+          }),
+        ),
+      };
     });
 
   return ZeropsMateMessages.of({ open });

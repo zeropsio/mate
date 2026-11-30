@@ -119,7 +119,7 @@ export function ZeropsStopMenu({
         <MenuItem
           render={<a href={zeropsProjectUrl(projectId)} rel="noreferrer" target="_blank" />}
         >
-          Open in Zerops
+          Open in Platform
         </MenuItem>
         <StopPublicAccessStatus access={publicAccess} />
         {routes.length === 0 ? null : (

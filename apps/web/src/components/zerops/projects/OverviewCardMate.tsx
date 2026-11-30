@@ -23,11 +23,9 @@ import {
   mateArrivingUntil,
   matePoseOf,
   mateWaitsOnOwner,
-  READY_TO_MERGE,
+  flowStandingLine,
+  mostUrgentStanding,
   readZeropsMembership,
-  REVIEW_LABEL,
-  standingPressLabel,
-  standingWaits,
   type FlowPullRequest,
 } from "@t3tools/client-runtime/zerops";
 import { asksPerson } from "@t3tools/shared/threadStatus";
@@ -43,6 +41,8 @@ import {
   mateGoing,
   projectMoveOf,
   mateRestartOf,
+  mateProjectChangeOf,
+  mateHandOverOf,
   type AgentAdmissionAttention,
   type MateComing,
 } from "@t3tools/client-runtime/data";
@@ -55,13 +55,12 @@ import { useAccountOrgId, useProjection } from "~/zerops/ZeropsAccountData";
 import { useComposerDraftStore } from "~/composerDraftStore";
 import { useClientSettings } from "~/hooks/useSettings";
 import { cn } from "~/lib/utils";
-import { formatUpcomingTimestamp } from "~/timestampFormat";
-import { mateReviewCount, mateReviewWaits, type ZeropsAgentActivity } from "~/zerops/agentActivity";
+import { formatShortTimestamp, formatUpcomingTimestamp } from "~/timestampFormat";
+import type { ZeropsAgentActivity } from "~/zerops/agentActivity";
 import { useAskMateToFix } from "~/zerops/fixRequest";
 import { mateFace } from "~/zerops/mateFace.logic";
 import { useOpenReview } from "~/zerops/review";
 import { useAskMate } from "~/zerops/useAskMate";
-import { useChangeStandingOf } from "~/zerops/useChangeStandingOf";
 import { useMateFaceWatch, useMateRestartSaid } from "~/zerops/useMateMoments";
 import {
   useMateAwayNow,
@@ -72,7 +71,11 @@ import {
 import { useNowMs, useSecondsNowMs } from "~/zerops/useNowMs";
 import { usePendingSentAsk } from "~/zerops/sentAsk";
 import { useProjectMateActivity } from "~/zerops/useZeropsAgentActivity";
-import { useHqProjectPerson, zeropsMateOwnerOf } from "~/zerops/useZeropsMateOwners";
+import {
+  useHqPersonNames,
+  useHqProjectPerson,
+  zeropsMateOwnerOf,
+} from "~/zerops/useZeropsMateOwners";
 import { useZeropsSessionOptional } from "~/zerops/ZeropsSessionProvider";
 import { MateAutomatedMark } from "../MateAutomatedMark";
 import { MateOwnerMark } from "../MateOwnerMark";
@@ -98,10 +101,11 @@ import { MateDeletionWaitingWords } from "../SidebarMateDeletingLine";
 import { CardMateSlot, CardMateWrite } from "./overviewSlots";
 import { Button } from "../../ui/button";
 import { PlaceDoors } from "../place/PlaceDoors";
-import { changesReadyLine, MateCard } from "../system/MateCard";
-import { changeReviewable, rowStanding } from "../system/ChangeRow.logic";
+import { MateCard } from "../system/MateCard";
 import { MateRow, MateRowTime } from "../system/MateRow";
 import { cardMateReading, cardSecondWords, type CardMateReading } from "./projectCard.logic";
+import { OverviewStandingRows } from "./OverviewStandingRows";
+import { overviewStandingRows } from "./projectsPageRows";
 
 const NO_ADMISSION = Atom.make<AgentAdmissionAttention | null>(null);
 
@@ -131,7 +135,7 @@ export function OverviewCardMate({
   readonly groupId: string | undefined;
   /** Its project's flow, whose changes say whether its own waits on the viewer's review. */
   readonly flow: import("~/zerops/projectFlows").ZeropsProjectFlow | undefined;
-  /** Its open change that asks for review (`changeShowsReview`). */
+  /** The change selected for its project page card. */
   readonly change: FlowPullRequest | undefined;
   /** Still coming up, or never came, as its menu row reads it (`useMateComingOf`). */
   readonly coming?: MateComing | undefined;
@@ -171,24 +175,30 @@ export function OverviewCardMate({
   const awayNowMs = useMateAwayNow(offlineSince);
   const nowMs = useNowMs();
   // How its deletion stands, as its menu row reads it (`mateDeletionOf`).
-  const viewer = useZeropsSessionOptional()?.user?.id;
+  const session = useZeropsSessionOptional();
+  const viewer = session?.user?.id;
+  const person = useHqPersonNames(session?.activeOrganization?.id);
+  const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
+  const reader = {
+    mateName: name,
+    ownerName: people?.owner?.called,
+    userId: viewer,
+    person,
+    clock: (at: string) => formatShortTimestamp(at, timestampFormat),
+  };
+  const standingRows = overviewStandingRows(flow?.changeStandings, projectId, reader);
+  const standing = mostUrgentStanding(
+    flow?.changeStandings?.filter((change) => change.mateProjectId === projectId) ?? [],
+    quiet,
+  );
+  const changePerson = standing?.key === "waits-for-person" ? person(standing.userId) : undefined;
   const deletion = mateDeletionOfProject(candidate.project);
   const deleting = mateGoing(deletion);
   const pose = matePoseOf(candidate, nowMs, deleting ? "deleting" : "up");
-  // Whose press its change waits for where its application limits who merges (`changeStanding`):
-  // one the viewer already asked for waits on the people who merge, not on them.
-  const standingOf = useChangeStandingOf({ appId: groupId });
-  const standingHere = (pull: FlowPullRequest) => standingOf(groupId, pull);
-  const stands = change === undefined ? undefined : standingHere(change);
-  // Said, and pressed, only of a change nothing stops: one that conflicts waits on its Mate.
-  const press = change === undefined ? undefined : rowStanding(change, stands);
-  const says =
-    change === undefined || stands === undefined || !changeReviewable(change)
-      ? undefined
-      : (stands.comment ?? (stands.word === READY_TO_MERGE ? undefined : stands.word));
-  const reviewWaits = mateReviewWaits(flow, projectId, standingHere);
-  // How many of its changes wait so: an automated Mate holds one per task, several at once.
-  const inReview = mateReviewCount(flow, projectId, standingHere);
+  const row = change === undefined ? undefined : flowStandingLine(change, reader);
+  const says = row?.words;
+  const inReview = standingRows.filter((row) => row.tone === "asks").length;
+  const reviewWaits = inReview > 0;
   const restartSaid = useMateRestartSaid(candidate.key);
   const watch = useMateFaceWatch({
     environmentId: candidate.environmentId ?? null,
@@ -206,7 +216,6 @@ export function OverviewCardMate({
     watched: watch.watched,
     free: mateAutomation(candidate.project.hq?.mate)?.task === null,
   });
-  const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
   const read = mateRowReading({
     name,
     connected: up,
@@ -299,12 +308,13 @@ export function OverviewCardMate({
   const automated = mateAutomation(candidate.project.hq?.mate, automatedKey, inReview);
   const asks = activity !== undefined && asksPerson(activity.kind);
   const second = mateRowSecond({
-    now: nowMs,
     view,
     askLine,
     deletion,
     move: { standing: projectMoveOf(candidate.project), name: candidate.project.name },
     restart: mateRestartOf(candidate.project),
+    projectChange: mateProjectChangeOf(candidate.project.hq?.operation),
+    handOver: mateHandOverOf(candidate.project),
     restarting: restartSaid,
     stop: mateStopStanding(candidate),
     outsideHq,
@@ -316,20 +326,13 @@ export function OverviewCardMate({
       owner,
       kind: activity?.kind,
     }),
+    startQuestion: activity?.asksFor === "start",
     asks,
-    change:
-      change === undefined
-        ? undefined
-        : {
-            title: change.title,
-            mine: people?.waitsOnViewer !== false && !standingWaits(press),
-            ...(inReview > 1 ? { count: inReview } : {}),
-            ...(says === undefined ? {} : { says }),
-          },
+    change: standing,
     automated,
   });
   // Its time: a free automated Mate's, when its last task ended (`mateRowTime`).
-  const time = mateRowTime({ slot: view.slot, at: activity?.at, automated });
+  const time = mateRowTime({ view, at: activity?.at, automated });
   // What its crew needs of the viewer takes its line as it takes its menu row's, in the same ink
   // (`crewMayTakeLine`): where the Mate asks the viewer nothing itself and says nothing more urgent.
   const crewMates = useMemo(() => [{ projectId, mine, read: undefined }], [projectId, mine]);
@@ -346,9 +349,6 @@ export function OverviewCardMate({
           view,
           status: activity?.kind,
           mine,
-          review: mine ? change : undefined,
-          standing: stands,
-          reviews: inReview,
           read: answered,
           line:
             crewLine ??
@@ -356,6 +356,7 @@ export function OverviewCardMate({
               second,
               reply: view.reply,
               askLine,
+              changePerson,
               pausedUntil: (at) => formatUpcomingTimestamp(at, timestampFormat),
             }),
         });
@@ -373,27 +374,22 @@ export function OverviewCardMate({
   // Its change's *Review* at the change's end, as its row has it (the owner, 2026-10-11: one word
   // in the time's place was "incredibly poor indication of a new merge request"): a white button,
   // the same whoever's Mate made it (2026-10-12: "I still don't understand why rosa has a
-  // different looking merge request"). Lifted for the viewer's
-  // review, its button carries it — one Review on a card, never two — and its time's place stays
-  // empty. While its line says something else, a step on its way, the Review keeps the time's
-  // place: a change never goes without its button.
+  // different looking merge request"). While its line says something else, a step on its way, the
+  // Review keeps the time's place: a change never goes without its button.
   const review =
-    quiet || change === undefined || groupId === undefined || deleting || outsideHq
-      ? undefined
-      : { mine: people?.waitsOnViewer !== false };
-  const marked =
-    view.coming === undefined && (second.kind === "change" || reading.lift?.kind === "review");
+    quiet || row === undefined || groupId === undefined || deleting || outsideHq ? undefined : row;
+  const marked = view.coming === undefined && second.kind === "change";
   const reviewButton =
-    review === undefined || reading.lift?.kind === "review" ? null : (
+    review?.button === undefined ? null : (
       <Button
         data-zerops-surface="card-mate-review"
         onClick={(event) => {
           openChange(event.currentTarget);
         }}
         size="xs"
-        variant={standingWaits(press) ? "ghost" : "secondary"}
+        variant={review.tone === "asks" ? "secondary" : "ghost"}
       >
-        {standingPressLabel(press, REVIEW_LABEL)}
+        {review.button}
       </Button>
     );
   const write =
@@ -413,7 +409,6 @@ export function OverviewCardMate({
           });
         }}
         onOpen={() => onOpen?.()}
-        onReview={openChange}
         threadId={activity?.threadId}
       />
     );
@@ -470,29 +465,24 @@ export function OverviewCardMate({
   );
   if (card) {
     // On its project's page (`MateCard`): its previews are behind its Sites door, its vault is
-    // beside it, and a change of its that waits is a line of state — the page's Changes list has
-    // the change and its Review, once on the page. What only it can answer (a plan, a question,
-    // a Start) keeps its buttons.
-    const answers = reading.lift?.kind === "review" ? null : write;
-    const standing = view.coming === undefined && !deleting && !outsideHq;
+    // beside it, and a change of its that waits is words of state — the Board has the change and
+    // its Review. What it asks is answered in its conversation and on the Board, so the card
+    // lifts nothing; only a verb its container needs (Start) stands on it.
+    const doorsAvailable = view.coming === undefined && !deleting && !outsideHq;
     return (
       <MateCard
-        actions={answers ?? containerActions}
+        actions={containerActions}
         changes={
-          review === undefined || marked
+          !doorsAvailable || marked || review === undefined
             ? undefined
             : {
                 count: Math.max(1, inReview),
-                mine: review.mine && !standingWaits(press),
-                // To a person who cannot merge it, never theirs to review: ready for their ask,
-                // or waiting for the people who merge.
-                ...(press === undefined
-                  ? {}
-                  : { says: press === "to-ask" ? changesReadyLine(Math.max(1, inReview)) : says }),
+                mine: review.tone === "asks",
+                ...(says === undefined ? {} : { says }),
               }
         }
         doors={
-          standing ? (
+          doorsAvailable ? (
             <PlaceDoors
               look="card"
               name={name}
@@ -510,29 +500,30 @@ export function OverviewCardMate({
         mark={mark}
         name={name}
         onOpen={onOpen}
-        reading={answers === null ? { ...reading, lift: undefined } : reading}
+        person={person}
+        reading={{ ...reading, lift: undefined }}
+        standing={containerLine == null && second.kind === "change" ? second.standing : undefined}
         time={stamp}
       />
     );
   }
   return (
-    <MateRow
-      actions={write ?? containerActions}
-      face={faceDrawn}
-      line={line}
-      mark={mark}
-      name={name}
-      onOpen={onOpen}
-      parts={parts}
-      reading={reading}
-      time={
-        reading.lift?.kind === "review"
-          ? null
-          : reviewButton !== null && !marked
-            ? reviewButton
-            : stamp
-      }
-    />
+    <>
+      <MateRow
+        actions={write ?? containerActions}
+        face={faceDrawn}
+        line={line}
+        mark={mark}
+        name={name}
+        onOpen={onOpen}
+        parts={parts}
+        reading={reading}
+        time={reviewButton !== null && !marked ? reviewButton : stamp}
+      />
+      {groupId === undefined || quiet || deleting || outsideHq ? null : (
+        <OverviewStandingRows groupId={groupId} rows={standingRows} />
+      )}
+    </>
   );
 }
 

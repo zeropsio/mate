@@ -2,7 +2,6 @@ import type { EnvironmentId } from "@t3tools/contracts";
 import {
   ChevronDownIcon,
   FolderIcon,
-  FolderPlusIcon,
   GitBranchIcon,
   SearchIcon,
   SettingsIcon,
@@ -135,22 +134,14 @@ export function SidebarNewThreadButton({
             aria-hidden="true"
           />
         </TooltipTrigger>
-        <TooltipPopup side="right">
+        <TooltipPopup shortcut={newThreadShortcutLabel} side="right">
+          New thread
           {projectGroups.length > 1 ? (
-            <span className="flex flex-col gap-0.5">
-              <span>
-                {newThreadShortcutLabel ? `New thread (${newThreadShortcutLabel})` : "New thread"}
-              </span>
-              <span className="text-muted-foreground">
-                New thread in current project: Shift+click
-                {newThreadInProjectShortcutLabel ? ` (${newThreadInProjectShortcutLabel})` : ""}
-              </span>
+            <span className="block text-muted-foreground">
+              Shift-click for this project
+              {newThreadInProjectShortcutLabel ? ` (${newThreadInProjectShortcutLabel})` : ""}
             </span>
-          ) : newThreadShortcutLabel ? (
-            `New thread (${newThreadShortcutLabel})`
-          ) : (
-            "New thread"
-          )}
+          ) : null}
         </TooltipPopup>
       </Tooltip>
     </div>
@@ -166,8 +157,6 @@ export function SidebarProjectScopeRow({
   setProjectScopeKey,
   openAddProjectSourcePicker,
   handleProjectSettings,
-  roleOffered,
-  openNewZeropsProject,
 }: {
   projectGroups: ReadonlyArray<SidebarProjectSnapshot>;
   projectScopeMenuOpen: boolean;
@@ -180,8 +169,6 @@ export function SidebarProjectScopeRow({
     event: ReactMouseEvent<HTMLButtonElement>,
     projectGroup: SidebarProjectSnapshot,
   ) => void;
-  roleOffered: { readonly newProject: boolean };
-  openNewZeropsProject: () => void;
 }) {
   return (
     <div className="flex items-center gap-1">
@@ -265,28 +252,6 @@ export function SidebarProjectScopeRow({
           </MenuRadioGroup>
         </MenuPopup>
       </Menu>
-      {roleOffered.newProject ? (
-        <Tooltip>
-          <TooltipTrigger
-            render={
-              <SidebarMenuButton
-                size="icon"
-                className="relative shrink-0"
-                onClick={openNewZeropsProject}
-                type="button"
-                aria-label="New project"
-              />
-            }
-          >
-            <FolderPlusIcon />
-            <span
-              className="pointer-events-none absolute left-1/2 top-1/2 size-[max(100%,3rem)] -translate-1/2 pointer-fine:hidden"
-              aria-hidden="true"
-            />
-          </TooltipTrigger>
-          <TooltipPopup side="right">New project</TooltipPopup>
-        </Tooltip>
-      ) : null}
     </div>
   );
 }

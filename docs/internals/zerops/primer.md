@@ -3,17 +3,15 @@
 - A **Mate** is a coding environment in a Zerops project: its code, coding agents and durable work.
 - A **Zerops project** groups services on the platform. It is distinct from an application.
 - A **Platform project** is a Zerops project of the organization that HQ names nowhere (no Mate,
-  environment or birth of it) and that carries no birth tag (`mb-<birthId>`, written by HQ's birth
-  job); the menu lists it apart from the applications, never as a Mate.
+  environment or birth of it); the menu lists it apart from the applications, never as a Mate.
 - **HQ** is the shared authority for applications, repositories, changes and deployments, one
   service for every organization (mate-hq).
 - **Zerops HQ** is Zerops's own sign-in service, shared by every Zerops app (hq.zerops.io); it is
   not HQ. A build that signs in through it shares its session and never holds the refresh token.
 - An **application** groups related repositories and environments in HQ.
 - An **environment** is a place an application's code runs. A Mate is for development, **stage**
-  follows merged work, and **production** runs a release. A Mate's **Preview** is its workspace's
-  running development code. The Mate's stage half runs a change's **Review build** at its described
-  head.
+  follows merged work, and **production** runs a release. A Mate's **Preview** runs the latest
+  accepted version. Accept starts the **Preview build**.
 - A **dev pool** is the Zerops Swarm service a part's development runs in, beside the part's stage.
   A **dev service** is the older shape, one always-on container all branches share; existing ones
   keep working.

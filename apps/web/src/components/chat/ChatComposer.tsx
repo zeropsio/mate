@@ -76,6 +76,7 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 import {
+  boardCommandWords,
   clampCollapsedComposerCursor,
   type ComposerSubmissionIntent,
   type ComposerTrigger,
@@ -87,6 +88,7 @@ import {
   expandCollapsedComposerCursor,
   isPathSuggestionCurrent,
   replaceTextRange,
+  withBoardCommand,
 } from "../../composer-logic";
 import {
   DEFAULT_CONNECTED_COMPOSER_PLACEHOLDER,
@@ -205,6 +207,7 @@ import { getComposerPromptInjectionState, getComposerProviderState } from "./com
 import { getTraitsSectionVisibility } from "./TraitsPicker";
 import { ComposerFooterPrimaryActions } from "./ComposerFooterPrimaryActions";
 import { ComposerAttachFilesButton } from "./ComposerAttachFilesButton";
+import { ComposerPutOnBoardButton } from "./ComposerPutOnBoardButton";
 import { ComposerVaultAddButton, useComposerVaultKeys } from "../zerops/vault/ComposerVaultAdd";
 import { ComposerFullScreenToggle } from "./ComposerFullScreenToggle";
 import { ComposerQuestionAttachments } from "./ComposerQuestionAttachments";
@@ -379,6 +382,12 @@ interface ChatComposerProps {
    */
   crewRunsOn?: { readonly label: string; readonly onEdit: () => void } | undefined;
   /**
+   * A crewmate's chat, known from its first paint: the model the crewmate is set to, which Send
+   * checks in place of the one its conversation last saved; `null` for its login's default, and
+   * while the crew is unread. Absent in every other chat.
+   */
+  crewmateModel?: string | null | undefined;
+  /**
    * The composer's top (C3): what waits on the person — this Mate's change,
    * waiting for their review — as a section inside the composer, sharing its
    * edges and corners, over what they write.
@@ -407,6 +416,11 @@ interface ChatComposerProps {
   onUsageLimitsCommand?: (() => void) | undefined;
   /** Mate's own /mcp: opens the MCP tab; nothing is sent. */
   onMcpCommand?: (() => void) | undefined;
+  /**
+   * The conversation's Mate may put work on its application's Board: Send's split menu offers Put
+   * on board, and `/board` does the same (`boardCommandWords`).
+   */
+  boardOffered?: boolean | undefined;
   /** The composer's environment is not connected: nothing can be sent. */
   environmentUnavailable: boolean;
 
@@ -548,6 +562,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     mentionCrewmates,
     mentionMates,
     crewRunsOn,
+    crewmateModel,
     top,
     phase,
     isConnecting,
@@ -852,9 +867,13 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     projectModelSelection: activeProjectDefaultModelSelection,
     settings,
   });
+  // A crewmate's chat runs the model the crewmate is set to, never the one its conversation last
+  // saved: that is the model Send checks.
   const providerSendBlockReason =
-    getAntigravitySendBlockReason(selectedProviderEntry?.snapshot, selectedModel) ??
-    getProviderCatalogSendBlockReason(selectedProviderEntry?.snapshot);
+    getAntigravitySendBlockReason(
+      selectedProviderEntry?.snapshot,
+      crewmateModel === undefined ? selectedModel : crewmateModel,
+    ) ?? getProviderCatalogSendBlockReason(selectedProviderEntry?.snapshot);
   const providerSendable = agentTakesTurn({
     providerPicked: !noProviderAvailable,
     providerBlock: providerSendBlockReason,
@@ -1281,6 +1300,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   });
 
   const mcpCommandOffered = props.onMcpCommand !== undefined;
+  const boardOffered = props.boardOffered === true;
   const composerMenuItems = useComposerMenuItems({
     composerTrigger,
     mentionCrewmates,
@@ -1288,6 +1308,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     workspaceEntries,
     dataMentions,
     mcpCommandOffered,
+    boardCommandOffered: boardOffered,
     planModeUiEnabled,
     selectedProviderSkills,
     settings,
@@ -2127,6 +2148,14 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
           }
           return;
         }
+        if (item.command === "board") {
+          // Its words follow it: the send asks the agent to propose them for the Board.
+          const applied = applyPromptReplacement(trigger.rangeStart, trigger.rangeEnd, "/board ", {
+            expectedText: snapshot.value.slice(trigger.rangeStart, trigger.rangeEnd),
+          });
+          if (applied) setComposerHighlightedItemId(null);
+          return;
+        }
         if (item.command === "mcp") {
           const applied = applyPromptReplacement(trigger.rangeStart, trigger.rangeEnd, "", {
             expectedText: snapshot.value.slice(trigger.rangeStart, trigger.rangeEnd),
@@ -2895,6 +2924,16 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const handleImplementPlanInNewThreadPrimaryAction = useCallback(() => {
     void onImplementPlanInNewThread();
   }, [onImplementPlanInNewThread]);
+  // Send's Put on board: the draft goes as `/board <words>`, the same send `/board` makes.
+  const handlePutOnBoard = useCallback(() => {
+    const draft = promptRef.current;
+    if (boardCommandWords(draft) === null)
+      applyPromptReplacement(0, draft.length, withBoardCommand(draft), {
+        expectedText: draft,
+        focusEditorAfterReplace: false,
+      });
+    submitComposer();
+  }, [applyPromptReplacement, promptRef, submitComposer]);
   const scheduleComposerCollapseCheck = useCallback(() => {
     if (!isMobileViewport) {
       return;
@@ -3568,6 +3607,12 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                       pickerRef={composerFilePickerRef}
                       onFiles={attachComposerFiles}
                     />
+                    {boardOffered ? (
+                      <ComposerPutOnBoardButton
+                        disabled={!hasSendableContent || isSendBusy || heldSend !== null}
+                        onPress={handlePutOnBoard}
+                      />
+                    ) : null}
                     {showMobilePendingAnswerActions ? null : inlineTasksBadge}
                     {showMobilePendingAnswerActions ? null : inlineStashBadge}
                     <ComposerFooterPrimaryActions

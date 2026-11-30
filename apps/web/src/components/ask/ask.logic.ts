@@ -29,6 +29,30 @@ export type AskState =
 
 export type AskStateKind = AskState["kind"];
 
+/**
+ * How an ask stands in the conversation, by its state (the conversation grammar's rule 4: a box
+ * means it wants you): `asking`, the card in the wash of what waits on the reader, while it waits
+ * on them or their press works; `open`, the plain card while it still wants someone but not the
+ * reader's press as it stands (it failed and says why, or someone else answers it); `told`, a line
+ * that says what became of it once it is answered, put off or replaced, where the card stood.
+ */
+export type AskStanding = "asking" | "open" | "told";
+
+export function askStanding(state: AskStateKind): AskStanding {
+  switch (state) {
+    case "waiting":
+    case "working":
+      return "asking";
+    case "failed":
+    case "othersToAnswer":
+      return "open";
+    case "done":
+    case "notNow":
+    case "replaced":
+      return "told";
+  }
+}
+
 /** A short name for an ask a Mate set up in its words (a fence's), the same each time they are read. */
 export function askKeyOf(source: string): string {
   let hash = 5381;
@@ -81,14 +105,14 @@ export function namesWords(names: ReadonlyArray<string>): string {
 }
 
 /**
- * A settled line with who and when, as much as the source records: "Restarted api · Aleš, 15:02".
+ * A settled line with who and when, as much as the source records: "Restarted api · Dana, 15:02".
  */
 export function answeredWords(words: string, by: string | null, at: string | null): string {
   const when = [by, at].filter((part): part is string => part !== null).join(", ");
   return when === "" ? words : `${words} · ${when}`;
 }
 
-/** "Not now · Aleš, 15:04": who said it and when, as much as the source records. */
+/** "Not now · Dana, 15:04": who said it and when, as much as the source records. */
 export function notNowWords(by: string | null, at: string | null): string {
   return answeredWords(NOT_NOW, by, at);
 }

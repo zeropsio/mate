@@ -1,0 +1,482 @@
+[
+  {
+    "path": "apps/web/src/design/accessFixtures.tsx",
+    "kind": "module",
+    "fingerprint": "legacy-module",
+    "owner": "kit",
+    "reason": "This support module belongs to the hand-written newproject flow.",
+    "expires": "surface:newproject"
+  },
+  {
+    "path": "apps/web/src/design/arrivalHarness.tsx",
+    "kind": "module",
+    "fingerprint": "legacy-module",
+    "owner": "kit",
+    "reason": "This design page was written by hand before flows were data.",
+    "expires": "surface:arrival"
+  },
+  {
+    "path": "apps/web/src/design/asksHarness.tsx",
+    "kind": "module",
+    "fingerprint": "legacy-module",
+    "owner": "kit",
+    "reason": "This design page was written by hand before flows were data.",
+    "expires": "surface:asks"
+  },
+  {
+    "path": "apps/web/src/design/automatedHarness.tsx",
+    "kind": "module",
+    "fingerprint": "legacy-module",
+    "owner": "kit",
+    "reason": "This design page was written by hand before flows were data.",
+    "expires": "surface:automated"
+  },
+  {
+    "path": "apps/web/src/design/automationSettingsHarness.tsx",
+    "kind": "module",
+    "fingerprint": "legacy-module",
+    "owner": "kit",
+    "reason": "This design page was written by hand before flows were data.",
+    "expires": "surface:automation"
+  },
+  {
+    "path": "apps/web/src/design/boardHarness.tsx",
+    "kind": "module",
+    "fingerprint": "legacy-module",
+    "owner": "kit",
+    "reason": "This design page was written by hand before flows were data.",
+    "expires": "surface:board"
+  },
+  {
+    "path": "apps/web/src/design/browserHarness.tsx",
+    "kind": "module",
+    "fingerprint": "legacy-module",
+    "owner": "kit",
+    "reason": "This design page was written by hand before flows were data.",
+    "expires": "surface:browser"
+  },
+  {
+    "path": "apps/web/src/design/cardStates.tsx",
+    "kind": "module",
+    "fingerprint": "legacy-module",
+    "owner": "kit",
+    "reason": "This support module belongs to the hand-written working flow.",
+    "expires": "surface:working"
+  },
+  {
+    "path": "apps/web/src/design/changeFaceHarness.tsx",
+    "kind": "module",
+    "fingerprint": "legacy-module",
+    "owner": "kit",
+    "reason": "This design page was written by hand before flows were data.",
+    "expires": "surface:face"
+  },
+  {
+    "path": "apps/web/src/design/changeHarness.tsx",
+    "kind": "module",
+    "fingerprint": "legacy-module",
+    "owner": "kit",
+    "reason": "This design page was written by hand before flows were data.",
+    "expires": "surface:change"
+  },
+  {
+    "path": "apps/web/src/design/chiefHarness.tsx",
+    "kind": "module",
+    "fingerprint": "legacy-module",
+    "owner": "kit",
+    "reason": "This design page was written by hand before flows were data.",
+    "expires": "surface:chief"
+  },
+  {
+    "path": "apps/web/src/design/comingMenuFixtures.ts",
+    "kind": "module",
+    "fingerprint": "legacy-module",
+    "owner": "kit",
+    "reason": "This support module belongs to the hand-written design flow.",
+    "expires": "surface:design"
+  },
+  {
+    "path": "apps/web/src/design/composerTopHarness.tsx",
+    "kind": "module",
+    "fingerprint": "legacy-module",
+    "owner": "kit",
+    "reason": "This design page was written by hand before flows were data.",
+    "expires": "surface:composer-top"
+  },
+  {
+    "path": "apps/web/src/design/crewHarness.tsx",
+    "kind": "module",
+    "fingerprint": "legacy-module",
+    "owner": "kit",
+    "reason": "This design page was written by hand before flows were data.",
+    "expires": "surface:crew"
+  },
+  {
+    "path": "apps/web/src/design/crewHarnessChats.tsx",
+    "kind": "module",
+    "fingerprint": "legacy-module",
+    "owner": "kit",
+    "reason": "This support module belongs to the hand-written crew flow.",
+    "expires": "surface:crew"
+  },
+  {
+    "path": "apps/web/src/design/crewmateHarness.tsx",
+    "kind": "module",
+    "fingerprint": "legacy-module",
+    "owner": "kit",
+    "reason": "This design page was written by hand before flows were data.",
+    "expires": "surface:crewmate"
+  },
+  {
+    "path": "apps/web/src/design/deleteMateHarness.tsx",
+    "kind": "module",
+    "fingerprint": "legacy-module",
+    "owner": "kit",
+    "reason": "This design page was written by hand before flows were data.",
+    "expires": "surface:delete"
+  },
+  {
+    "path": "apps/web/src/design/detailHarness.tsx",
+    "kind": "module",
+    "fingerprint": "legacy-module",
+    "owner": "kit",
+    "reason": "This design page was written by hand before flows were data.",
+    "expires": "surface:detail"
+  },
+  {
+    "path": "apps/web/src/design/expressHarness.tsx",
+    "kind": "module",
+    "fingerprint": "legacy-module",
+    "owner": "kit",
+    "reason": "This design page was written by hand before flows were data.",
+    "expires": "surface:express"
+  },
+  {
+    "path": "apps/web/src/design/firstRunHarness.tsx",
+    "kind": "module",
+    "fingerprint": "legacy-module",
+    "owner": "kit",
+    "reason": "This design page was written by hand before flows were data.",
+    "expires": "surface:firstrun"
+  },
+  {
+    "path": "apps/web/src/design/githubConnectHarness.tsx",
+    "kind": "module",
+    "fingerprint": "legacy-module",
+    "owner": "kit",
+    "reason": "This design page was written by hand before flows were data.",
+    "expires": "surface:github"
+  },
+  {
+    "path": "apps/web/src/design/gitRepositoryHarness.tsx",
+    "kind": "module",
+    "fingerprint": "legacy-module",
+    "owner": "kit",
+    "reason": "This design page was written by hand before flows were data.",
+    "expires": "surface:git-repository"
+  },
+  {
+    "path": "apps/web/src/design/helpersHarness.tsx",
+    "kind": "module",
+    "fingerprint": "legacy-module",
+    "owner": "kit",
+    "reason": "This design page was written by hand before flows were data.",
+    "expires": "surface:helpers"
+  },
+  {
+    "path": "apps/web/src/design/linksHarness.tsx",
+    "kind": "module",
+    "fingerprint": "legacy-module",
+    "owner": "kit",
+    "reason": "This design page was written by hand before flows were data.",
+    "expires": "surface:links"
+  },
+  {
+    "path": "apps/web/src/design/liveCardHarness.tsx",
+    "kind": "module",
+    "fingerprint": "legacy-module",
+    "owner": "kit",
+    "reason": "This design page was written by hand before flows were data.",
+    "expires": "surface:live"
+  },
+  {
+    "path": "apps/web/src/design/looksHarness.tsx",
+    "kind": "module",
+    "fingerprint": "legacy-module",
+    "owner": "kit",
+    "reason": "This design page was written by hand before flows were data.",
+    "expires": "surface:looks"
+  },
+  {
+    "path": "apps/web/src/design/mentionsHarness.tsx",
+    "kind": "module",
+    "fingerprint": "legacy-module",
+    "owner": "kit",
+    "reason": "This design page was written by hand before flows were data.",
+    "expires": "surface:mentions"
+  },
+  {
+    "path": "apps/web/src/design/minisHarness.tsx",
+    "kind": "module",
+    "fingerprint": "legacy-module",
+    "owner": "kit",
+    "reason": "This design page was written by hand before flows were data.",
+    "expires": "surface:minis"
+  },
+  {
+    "path": "apps/web/src/design/newMateHarness.tsx",
+    "kind": "module",
+    "fingerprint": "legacy-module",
+    "owner": "kit",
+    "reason": "This design page was written by hand before flows were data.",
+    "expires": "surface:newmate"
+  },
+  {
+    "path": "apps/web/src/design/newProjectHarness.tsx",
+    "kind": "module",
+    "fingerprint": "legacy-module",
+    "owner": "kit",
+    "reason": "This design page was written by hand before flows were data.",
+    "expires": "surface:newproject"
+  },
+  {
+    "path": "apps/web/src/design/noticeStackHarness.tsx",
+    "kind": "module",
+    "fingerprint": "legacy-module",
+    "owner": "kit",
+    "reason": "This design page was written by hand before flows were data.",
+    "expires": "surface:notice-stack"
+  },
+  {
+    "path": "apps/web/src/design/openingHarness.tsx",
+    "kind": "module",
+    "fingerprint": "legacy-module",
+    "owner": "kit",
+    "reason": "This design page was written by hand before flows were data.",
+    "expires": "surface:opening"
+  },
+  {
+    "path": "apps/web/src/design/organizationsHarness.tsx",
+    "kind": "module",
+    "fingerprint": "legacy-module",
+    "owner": "kit",
+    "reason": "This design page was written by hand before flows were data.",
+    "expires": "surface:organizations"
+  },
+  {
+    "path": "apps/web/src/design/overviewHarness.tsx",
+    "kind": "module",
+    "fingerprint": "legacy-module",
+    "owner": "kit",
+    "reason": "This design page was written by hand before flows were data.",
+    "expires": "surface:overview"
+  },
+  {
+    "path": "apps/web/src/design/panelsHarness.tsx",
+    "kind": "module",
+    "fingerprint": "legacy-module",
+    "owner": "kit",
+    "reason": "This design page was written by hand before flows were data.",
+    "expires": "surface:panels"
+  },
+  {
+    "path": "apps/web/src/design/pickerHarness.tsx",
+    "kind": "module",
+    "fingerprint": "legacy-module",
+    "owner": "kit",
+    "reason": "This design page was written by hand before flows were data.",
+    "expires": "surface:picker"
+  },
+  {
+    "path": "apps/web/src/design/picturesHarness.tsx",
+    "kind": "module",
+    "fingerprint": "legacy-module",
+    "owner": "kit",
+    "reason": "This design page was written by hand before flows were data.",
+    "expires": "surface:pictures"
+  },
+  {
+    "path": "apps/web/src/design/placeSitesFixtures.ts",
+    "kind": "module",
+    "fingerprint": "legacy-module",
+    "owner": "kit",
+    "reason": "This support module belongs to the hand-written detail flow.",
+    "expires": "surface:detail"
+  },
+  {
+    "path": "apps/web/src/design/pressPage.tsx",
+    "kind": "module",
+    "fingerprint": "legacy-module",
+    "owner": "kit",
+    "reason": "This support module belongs to the hand-written firstrun flow.",
+    "expires": "surface:firstrun"
+  },
+  {
+    "path": "apps/web/src/design/productionAskHarness.tsx",
+    "kind": "module",
+    "fingerprint": "legacy-module",
+    "owner": "kit",
+    "reason": "This support module belongs to the hand-written proposal flow.",
+    "expires": "surface:proposal"
+  },
+  {
+    "path": "apps/web/src/design/projectAutomationHarness.tsx",
+    "kind": "module",
+    "fingerprint": "legacy-module",
+    "owner": "kit",
+    "reason": "This design page was written by hand before flows were data.",
+    "expires": "surface:project-automation"
+  },
+  {
+    "path": "apps/web/src/design/projectMergingFixtures.tsx",
+    "kind": "module",
+    "fingerprint": "legacy-module",
+    "owner": "kit",
+    "reason": "This support module belongs to the hand-written project-automation flow.",
+    "expires": "surface:project-automation"
+  },
+  {
+    "path": "apps/web/src/design/projectPageFixtures.tsx",
+    "kind": "module",
+    "fingerprint": "legacy-module",
+    "owner": "kit",
+    "reason": "This support module belongs to the hand-written overview flow.",
+    "expires": "surface:overview"
+  },
+  {
+    "path": "apps/web/src/design/proposalHarness.tsx",
+    "kind": "module",
+    "fingerprint": "legacy-module",
+    "owner": "kit",
+    "reason": "This design page was written by hand before flows were data.",
+    "expires": "surface:proposal"
+  },
+  {
+    "path": "apps/web/src/design/putLiveHarness.tsx",
+    "kind": "module",
+    "fingerprint": "legacy-module",
+    "owner": "kit",
+    "reason": "This design page was written by hand before flows were data.",
+    "expires": "surface:put-live"
+  },
+  {
+    "path": "apps/web/src/design/queuedHarness.tsx",
+    "kind": "module",
+    "fingerprint": "legacy-module",
+    "owner": "kit",
+    "reason": "This design page was written by hand before flows were data.",
+    "expires": "surface:queued"
+  },
+  {
+    "path": "apps/web/src/design/resultFixtures.tsx",
+    "kind": "module",
+    "fingerprint": "legacy-module",
+    "owner": "kit",
+    "reason": "This support module belongs to the hand-written working flow.",
+    "expires": "surface:working"
+  },
+  {
+    "path": "apps/web/src/design/reviewHarness.tsx",
+    "kind": "module",
+    "fingerprint": "legacy-module",
+    "owner": "kit",
+    "reason": "This design page was written by hand before flows were data.",
+    "expires": "surface:review"
+  },
+  {
+    "path": "apps/web/src/design/reviewHarnessPictures.ts",
+    "kind": "module",
+    "fingerprint": "legacy-module",
+    "owner": "kit",
+    "reason": "This support module belongs to the hand-written change flow.",
+    "expires": "surface:change"
+  },
+  {
+    "path": "apps/web/src/design/reviewHarnessStates.tsx",
+    "kind": "module",
+    "fingerprint": "legacy-module",
+    "owner": "kit",
+    "reason": "This support module belongs to the hand-written change flow.",
+    "expires": "surface:change"
+  },
+  {
+    "path": "apps/web/src/design/settingsNavHarness.tsx",
+    "kind": "module",
+    "fingerprint": "legacy-module",
+    "owner": "kit",
+    "reason": "This design page was written by hand before flows were data.",
+    "expires": "surface:settings-nav"
+  },
+  {
+    "path": "apps/web/src/design/sidebarHarness.tsx",
+    "kind": "module",
+    "fingerprint": "legacy-module",
+    "owner": "kit",
+    "reason": "This design page was written by hand before flows were data.",
+    "expires": "surface:design"
+  },
+  {
+    "path": "apps/web/src/design/sidebarPlanFixtures.ts",
+    "kind": "module",
+    "fingerprint": "legacy-module",
+    "owner": "kit",
+    "reason": "This support module belongs to the hand-written design flow.",
+    "expires": "surface:design"
+  },
+  {
+    "path": "apps/web/src/design/stripHarness.tsx",
+    "kind": "module",
+    "fingerprint": "legacy-module",
+    "owner": "kit",
+    "reason": "This design page was written by hand before flows were data.",
+    "expires": "surface:strip"
+  },
+  {
+    "path": "apps/web/src/design/switchHarness.tsx",
+    "kind": "module",
+    "fingerprint": "legacy-module",
+    "owner": "kit",
+    "reason": "This design page was written by hand before flows were data.",
+    "expires": "surface:switch"
+  },
+  {
+    "path": "apps/web/src/design/systemPartsHarness.tsx",
+    "kind": "module",
+    "fingerprint": "legacy-module",
+    "owner": "kit",
+    "reason": "This design page was written by hand before flows were data.",
+    "expires": "surface:system-parts"
+  },
+  {
+    "path": "apps/web/src/design/taskColumnHarness.tsx",
+    "kind": "module",
+    "fingerprint": "legacy-module",
+    "owner": "kit",
+    "reason": "This support module belongs to the hand-written automated flow.",
+    "expires": "surface:automated"
+  },
+  {
+    "path": "apps/web/src/design/usageTasksHarness.tsx",
+    "kind": "module",
+    "fingerprint": "legacy-module",
+    "owner": "kit",
+    "reason": "This design page was written by hand before flows were data.",
+    "expires": "surface:usage-tasks"
+  },
+  {
+    "path": "apps/web/src/design/vaultHarness.tsx",
+    "kind": "module",
+    "fingerprint": "legacy-module",
+    "owner": "kit",
+    "reason": "This design page was written by hand before flows were data.",
+    "expires": "surface:vault"
+  },
+  {
+    "path": "apps/web/src/design/workingHarness.tsx",
+    "kind": "module",
+    "fingerprint": "legacy-module",
+    "owner": "kit",
+    "reason": "This design page was written by hand before flows were data.",
+    "expires": "surface:working"
+  }
+]

@@ -3,10 +3,14 @@
 // spawner:
 // - `mate status`, `mate update` (ZeropsCli.ts, spec §2.9 MU-2);
 // - `version` (ZeropsCli.ts: which zcp the container runs);
+// - `preview` (ZeropsCli.ts: open a change's copy, spec §2.8);
 // - `where` (ZeropsCli.ts: where the work stands, before a run's message);
+// - `inventory` (ZeropsCli.ts: the copies and branches reported to HQ, spec §2.8d);
 // - `lease acquire` (ZeropsCli.ts: a crew writer takes its own copy);
+// - `lease task` (ZeropsCli.ts: tells zcp the task of a particular lease holding);
 // - `lease release` (ZeropsCli.ts: a removed writer or archived conversation
 //   gives its workspace back; zcp refuses while work is unsaved);
+// - `lease run-check`, `lease run`, `lease run-stop` (ZeropsCli.ts, spec §2.8);
 // - `studio console serve` (ZeropsDataConsole.ts, the Data Console engine host);
 // - `git <host> ls-remote` (ZeropsGitRemoteProbe.ts: a checkout's remote health).
 // The agent sign-in flag is written through the API (ZeropsAgentFlag.ts), not
@@ -25,9 +29,15 @@ const ALLOWED_ARGV = [
   "mate update",
   "studio console serve",
   "lease acquire",
+  "lease task",
   "lease release",
+  "lease run-check",
+  "lease run",
+  "lease run-stop",
   "version",
+  "preview",
   "where",
+  "inventory",
   "git * ls-remote",
 ];
 
@@ -61,7 +71,7 @@ export default defineRule({
         }
         if (!words.length) return;
         const argv = words.join(" ");
-        if (!ALLOWED_ARGV.some((verb) => argv.startsWith(verb))) {
+        if (!ALLOWED_ARGV.some((verb) => argv === verb || argv.startsWith(`${verb} `))) {
           context.report({
             node,
             message: `${file}: zcp argv "${argv}" is outside the MA-6 verb list.`,

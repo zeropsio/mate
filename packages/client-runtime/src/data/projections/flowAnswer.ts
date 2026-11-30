@@ -6,7 +6,6 @@
  *
  * @module data/projections/flowAnswer
  */
-import type { HqMergeAsk } from "@t3tools/shared/hqChanges";
 import type { HqDeployAnswer } from "@t3tools/shared/hqDeploys";
 
 import type { AppDeployRollout } from "../../zerops/hq/deployHandover.logic.ts";
@@ -20,11 +19,6 @@ interface FlowWriteAnswer {
   readonly deploys: HqDeployAnswer | undefined;
   /** The rollout its deploys are of, in its application: what a handed-over answer follows. */
   readonly rollout?: AppDeployRollout;
-  /**
-   * Where the change's ask to merge stands after an ask or its taking back, as HQ answered:
-   * `null` where nobody asks. Absent for every other write.
-   */
-  readonly mergeAsk?: HqMergeAsk | null;
 }
 
 export const flowAnswer: Projection<string, FlowWriteAnswer | null> = {
@@ -36,23 +30,13 @@ export const flowAnswer: Projection<string, FlowWriteAnswer | null> = {
     const receipt = record?.receipt;
     if (record === undefined || receipt == null || receipt.acceptance.kind !== "accepted")
       return null;
-    const result = receipt.acceptance.result as
-      | (Partial<FlowWriteAnswer> & { readonly mergedSha?: string | null })
-      | undefined;
+    const result = receipt.acceptance.result as Partial<FlowWriteAnswer> | undefined;
     const deploys = result?.deploys;
     const intent = record.intent;
-    if (intent.kind === "ask-merge" || intent.kind === "take-back-merge-ask")
-      return {
-        deploys: undefined,
-        ...(result?.mergeAsk === undefined ? {} : { mergeAsk: result.mergeAsk }),
-      };
     if (intent.kind === "release" || intent.kind === "roll-back") {
       const tag = result?.tag ?? receipt.operationId;
       return { tag, deploys, rollout: { appId: intent.appId, cause: "release", ref: tag } };
     }
-    const mergedSha = result?.mergedSha;
-    return intent.kind === "merge-change" && typeof mergedSha === "string"
-      ? { deploys, rollout: { appId: intent.link.appId, cause: "merge", ref: mergedSha } }
-      : { deploys };
+    return { deploys };
   },
 };

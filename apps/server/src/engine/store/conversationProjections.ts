@@ -113,10 +113,14 @@ const projectWith = (
             by: event.by,
             at: event.at,
             summary: event.summary,
+            // The run whose message carries it: where the asking run's work goes on (`goesOnIn`).
+            ...(event.bySend === undefined ? {} : { bySend: event.bySend }),
             ...(event.answers === undefined ? {} : { answers: event.answers }),
             ...(event.attachmentsByQuestionId === undefined
               ? {}
               : { attachmentsByQuestionId: event.attachmentsByQuestionId }),
+            ...(event.taskId === undefined ? {} : { taskId: event.taskId }),
+            ...(event.taskIds === undefined ? {} : { taskIds: event.taskIds }),
           })}
         WHERE request_id = ${event.requestId}
       `.pipe(Effect.asVoid);

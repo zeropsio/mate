@@ -1,7 +1,5 @@
-import { useNowMs } from "~/zerops/useNowMs";
 /** The organization Git overview renders the shared project and repository decisions. */
 import {
-  gitOverviewView as overviewView,
   gitOverviewGroups,
   gitStandingNotice,
   codeStandingLine,
@@ -31,13 +29,13 @@ import ProjectCard, {
   type GitGroup,
   type GitLinks,
 } from "./GitProjectCard";
-import { useContext, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { Button } from "../ui/button";
 import { Card } from "../ui/card";
 import { Loading } from "../ui/loading";
 import { PageHeader } from "../ui/page-header";
 import { Text } from "../ui/text";
-import { InventoryContext, useAccountTrouble } from "~/zerops/inventoryContext";
+import { useInventoryRead, useAccountTrouble } from "~/zerops/inventoryContext";
 import { useHqAppDetailHold } from "~/zerops/useHqAppDetail";
 import { useAccountDataOptional } from "~/zerops/ZeropsAccountData";
 import { appBasePath } from "~/basePath";
@@ -48,8 +46,9 @@ import { useMateNames, useProjectFlows } from "~/zerops/projectFlows";
 import { useChangeOffers } from "~/zerops/useChangeOffers";
 import { useZeropsRegistry } from "~/zerops/useZeropsRegistry";
 import { useZeropsSession } from "~/zerops/ZeropsSessionProvider";
+import type { GitSearch } from "~/routes/git";
 import { ZeropsHostedFrame } from "./landing/ZeropsHostedFrame";
-import { gitPageState, type GitPageState } from "./ZeropsGitPage.logic";
+import { gitPageOverview, gitPageState, type GitPageState } from "./ZeropsGitPage.logic";
 import { useAccountOrgId, useProjection } from "~/zerops/accountData";
 import { KeptCodeQuestion, useKeptCodeAnswer } from "./KeptCodeQuestion";
 import { CodeStandingActions, CodeStandingBanner } from "./CodeStandingActions";
@@ -60,6 +59,8 @@ import {
   WorkspaceBreadcrumbItem,
   WorkspaceBreadcrumbSeparator,
 } from "../WorkspaceBreadcrumb";
+
+export type { GitPageState };
 
 const NO_QUESTIONS = Atom.make<ReadonlyArray<KeptGitQuestionView>>([]);
 
@@ -88,12 +89,13 @@ function Reading({ count = 3 }: { readonly count?: number }) {
 
 type OverviewProps = {
   readonly state: GitPageState;
+  readonly search: GitSearch;
+  readonly onSearchChange: (update: (current: GitSearch) => GitSearch, replace: boolean) => void;
   readonly standingOf: (appId: string) => CodeStandingView;
   readonly questions?: ReadonlyArray<KeptGitQuestionView>;
   readonly answer?:
     | ((view: KeptGitQuestionView, answer: "keep" | "delete") => Promise<void>)
     | undefined;
-  readonly visible?: boolean;
   readonly onAgain?: (() => void) | undefined;
   readonly onAddMate?: ((appId: string) => void) | undefined;
   readonly onDelete?: ((appId: string) => void) | undefined;
@@ -106,15 +108,60 @@ type OverviewProps = {
   readonly onOpenRepository?: ((appId: string, repo: string, view?: "changes") => void) | undefined;
 };
 
-export function ZeropsGitOverview(props: OverviewProps) {
-  const { state, visible = true, standingOf, questions = [] } = props;
-  const [tab, setTab] = useState<"all" | "open" | "kept">("all");
-  const [query, setQuery] = useState("");
-  if (!visible) return null;
-  const apps = state.kind === "read" ? state.apps : [];
-  const openQuestions = questions.map(({ question }) => question);
-  const overview = gitOverviewGroups(apps, (id) => standingOf(id).standing, openQuestions);
-  const shown = overviewView(overview, tab, query, state.kind === "read" ? state.refusals : []);
+function GitOverviewFilter({
+  filter,
+  onSearchChange,
+}: Pick<OverviewProps, "onSearchChange"> & { readonly filter: string }) {
+  const [text, setText] = useState(filter);
+  const [previousFilter, setPreviousFilter] = useState(filter);
+  if (filter !== previousFilter) {
+    setPreviousFilter(filter);
+    setText(filter);
+  }
+
+  return (
+    <InputGroup className="w-72">
+      <InputGroupAddon>
+        <SearchIcon aria-hidden />
+      </InputGroupAddon>
+      <InputGroupInput
+        type="search"
+        size="sm"
+        aria-label="Find a project or repository"
+        placeholder="Find a project or repository"
+        value={text}
+        onChange={(event) => {
+          const nextFilter = event.currentTarget.value;
+          // Preserve the browser's edit while the route applies the search.
+          setText(nextFilter);
+          onSearchChange(
+            ({ filter: _filter, ...current }) =>
+              nextFilter === "" ? current : { ...current, filter: nextFilter },
+            true,
+          );
+        }}
+      />
+    </InputGroup>
+  );
+}
+
+function ZeropsGitOverview(props: OverviewProps) {
+  const { state, search, onSearchChange, standingOf, questions = [] } = props;
+  const { tab, filter, needle, overview, shown, failure, reading, empty, showingLastReadList } =
+    gitPageOverview(
+      state,
+      search,
+      (id) => standingOf(id).standing,
+      questions.map(({ question }) => question),
+    );
+  const selectTab = (id: string) => {
+    if (id === "all" || id === "open" || id === "kept") {
+      onSearchChange(
+        ({ tab: _tab, ...current }) => (id === "all" ? current : { ...current, tab: id }),
+        false,
+      );
+    }
+  };
   const card = (group: GitGroup) => {
     const question = questions.find(({ question }) => question.appId === group.appId);
     return (
@@ -140,18 +187,6 @@ export function ZeropsGitOverview(props: OverviewProps) {
       />
     );
   };
-  const failure = state.kind === "refused" ? null : state.failure;
-  const reading =
-    (state.kind === "unread" && failure === null) ||
-    (state.kind === "read" && state.reading === true);
-  const empty =
-    state.kind === "read" &&
-    overview.projects === 0 &&
-    shown.refusalCount === 0 &&
-    !reading &&
-    failure === null;
-  const nothing =
-    shown.waiting.length + shown.projects.length + shown.kept.length + shown.refusals.length === 0;
   const tabs = [
     { id: "all" as const, label: "All projects" },
     { id: "open" as const, label: "Open changes", count: overview.openChanges },
@@ -164,20 +199,10 @@ export function ZeropsGitOverview(props: OverviewProps) {
           title="Git"
           line="Your organisation's code, by project."
           actions={
-            state.kind === "unread" || state.kind === "refused" || empty ? undefined : (
-              <InputGroup className="w-72">
-                <InputGroupAddon>
-                  <SearchIcon aria-hidden />
-                </InputGroupAddon>
-                <InputGroupInput
-                  type="search"
-                  size="sm"
-                  aria-label="Find a project or repository"
-                  placeholder="Find a project or repository"
-                  value={query}
-                  onChange={(event) => setQuery(event.target.value)}
-                />
-              </InputGroup>
+            state.kind === "unread" ||
+            state.kind === "refused" ||
+            empty === "organization" ? undefined : (
+              <GitOverviewFilter filter={filter} onSearchChange={onSearchChange} />
             )
           }
         />
@@ -192,7 +217,7 @@ export function ZeropsGitOverview(props: OverviewProps) {
             </LogoTile>
           }
         />
-      ) : empty ? (
+      ) : empty === "organization" ? (
         <EmptyState
           size="page"
           title="No code yet"
@@ -212,16 +237,10 @@ export function ZeropsGitOverview(props: OverviewProps) {
       ) : (
         <>
           <div className="flex items-center justify-between gap-4">
-            <TabStrip
-              activeId={tab}
-              items={tabs}
-              onSelect={(id) => {
-                if (id === "all" || id === "open" || id === "kept") setTab(id);
-              }}
-            >
+            <TabStrip activeId={tab} items={tabs} onSelect={selectTab}>
               {tabs.map((item) => (
                 <Tab key={item.id} tabId={item.id} active={tab === item.id} size="md">
-                  <TabPress onClick={() => setTab(item.id)} aria-pressed={tab === item.id}>
+                  <TabPress onClick={() => selectTab(item.id)} aria-pressed={tab === item.id}>
                     <TabLabel>{item.label}</TabLabel>
                     {item.count === undefined || item.count === 0 ? null : (
                       <Badge count tone={item.id === "open" ? "info" : "neutral"}>
@@ -249,10 +268,7 @@ export function ZeropsGitOverview(props: OverviewProps) {
                 </Button>
               }
             >
-              {state.kind === "read" &&
-              state.apps.some((app) => app.repositories.some((repo) => repo.coverage !== "unread"))
-                ? "Showing the last read list."
-                : undefined}
+              {showingLastReadList ? "Showing the last read list." : undefined}
             </Failure>
           )}
           {shown.waiting.length === 0 ? null : (
@@ -294,15 +310,15 @@ export function ZeropsGitOverview(props: OverviewProps) {
               <div className="flex flex-col gap-4">{shown.kept.map(card)}</div>
             </Section>
           )}
-          {nothing && !reading && failure === null ? (
+          {empty !== null ? (
             <EmptyState size="line">
-              {query.trim() !== ""
-                ? `No project or repository matches “${query.trim()}”.`
-                : tab === "open"
+              {empty === "filter"
+                ? `No project or repository matches “${needle}”.`
+                : empty === "open"
                   ? "No open changes."
-                  : tab === "kept"
+                  : empty === "kept"
                     ? "No kept code."
-                    : null}
+                    : "No projects to show."}
             </EmptyState>
           ) : null}
           {reading ? <Reading count={overview.projects === 0 ? 3 : 1} /> : null}
@@ -321,7 +337,7 @@ const STANDING_CARD = {
 };
 
 /** A project's code and its standing, using the same rows and offers as the overview. */
-export function ProjectCode({
+function ProjectCode({
   appId,
   name,
   group,
@@ -480,7 +496,7 @@ export function ProjectCode({
   );
 }
 
-export function ProjectCodeGone() {
+function ProjectCodeGone() {
   const git = useGitLinkProps({});
   return (
     <div className="flex flex-col gap-8">
@@ -522,7 +538,6 @@ export function ProjectCodeGone() {
 }
 
 export function ZeropsGitPage() {
-  const nowMs = useNowMs();
   const { activeOrganization } = useZeropsSession();
   const retryAccount = useAccountDataOptional()?.retry;
   const flow = useProjectFlows("every");
@@ -534,7 +549,7 @@ export function ZeropsGitPage() {
   const questions = useProjection(hqKeptGitQuestions, orgId, NO_QUESTIONS);
   const answer = useKeptCodeAnswer();
   const addMate = useAddMate();
-  const inventory = useContext(InventoryContext);
+  const inventory = useInventoryRead();
   const identities = useAtomValue(shownHqMateIdentitiesAtom);
   const chiefByApp = useMemo(() => {
     const chiefs = new Map<string, { identity?: HqMateIdentity | undefined }>();
@@ -553,13 +568,12 @@ export function ZeropsGitPage() {
   const search = useSearch({ from: "/git" });
   // Each application's repositories and changes are its detail: held while the page draws it.
   useHqAppDetailHold(registry.registry.groups.map(({ groupId }) => groupId));
-  // Every application the person may read the changes of: the one whose changes HQ's rule keeps
-  // from them is listed elsewhere, and is not read here.
   const apps = useMemo(
     () =>
       registry.registry.groups.map((group) => {
         const groupFlow = flow.flows.get(group.groupId);
         const offers = offersOf(group.groupId);
+        const changesFailure = groupFlow?.changesFailure;
         return {
           appId: group.groupId,
           name: group.name,
@@ -567,18 +581,29 @@ export function ZeropsGitPage() {
           readReason: offers?.why.read,
           changes: groupFlow?.changesKnown === true ? groupFlow.pullRequests : undefined,
           repositories: groupFlow?.repos,
-          failure: flow.releaseFailures.get(group.groupId) ?? groupFlow?.changesFailure,
+          failure:
+            flow.releaseFailures.get(group.groupId) ??
+            (changesFailure === undefined
+              ? undefined
+              : { kind: "failed" as const, message: changesFailure }),
         };
       }),
     [flow.flows, flow.releaseFailures, offersOf, registry.registry.groups],
   );
+  const readFailure = flow.readFailure ?? inventory?.error ?? undefined;
   const state = gitPageState({
-    now: nowMs,
     appsKnown: !registry.loading,
     apps,
-    failure: flow.readFailure ?? inventory?.error ?? undefined,
+    failure: readFailure,
     mateName: (projectId) => mateNames.get(projectId),
   });
+  if (search.appId !== undefined && state.deniedAppIds?.has(search.appId)) {
+    return (
+      <ZeropsHostedFrame bar={false} width="wide">
+        <ProjectCodeGone />
+      </ZeropsHostedFrame>
+    );
+  }
   const overviewApp =
     state.kind === "read" ? state.apps.find((app) => app.appId === search.appId) : undefined;
   const repository = overviewApp?.repositories.find((repo) => repo.name === search.repo);
@@ -586,10 +611,9 @@ export function ZeropsGitPage() {
   const detailOpen = search.appId !== undefined && search.repo !== undefined;
   const projectOpen = search.appId !== undefined && search.repo === undefined;
   const projectState = gitPageState({
-    now: nowMs,
     appsKnown: !registry.loading,
     apps: selectedApp === undefined ? [] : [selectedApp],
-    failure: flow.readFailure ?? inventory?.error ?? undefined,
+    failure: readFailure,
     mateName: (projectId) => mateNames.get(projectId),
   });
   const selectedStanding = search.appId === undefined ? undefined : standingOf(search.appId);
@@ -691,7 +715,9 @@ export function ZeropsGitPage() {
           }
           project={selectedApp?.name ?? "Project"}
           repository={repository}
-          changesFailure={selectedApp?.failure ?? flow.readFailure ?? inventory?.error ?? undefined}
+          changesFailure={
+            projectState.kind === "refused" ? undefined : (projectState.failure ?? undefined)
+          }
           onReadChanges={readAgain}
           onOpenChange={(number) => openChange(search.appId!, search.repo!, number)}
           repo={search.repo}
@@ -710,6 +736,10 @@ export function ZeropsGitPage() {
       {detailOpen || projectOpen ? null : (
         <ZeropsGitOverview
           key={activeOrganization?.id ?? "unscoped"}
+          search={search}
+          onSearchChange={(update, replace) => {
+            void navigate({ from: "/git", to: "/git", search: update, replace });
+          }}
           onAgain={readAgain}
           standingOf={standingOf}
           chiefByApp={chiefByApp}

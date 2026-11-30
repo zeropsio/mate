@@ -21,6 +21,7 @@ export {
   workItem,
 } from "./mateEngine.ts";
 export {
+  fixtureOrganization,
   graceOver,
   liveZerops,
   liveProjects,

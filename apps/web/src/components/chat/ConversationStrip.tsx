@@ -32,6 +32,7 @@ import { useHqProjectPerson, zeropsMateOwnerOf } from "~/zerops/useZeropsMateOwn
 import { useZeropsSessionOptional } from "~/zerops/ZeropsSessionProvider";
 import {
   Menu,
+  MenuGroupLabel,
   MenuItem,
   MenuPopup,
   MenuRadioGroup,
@@ -43,7 +44,7 @@ import { stackedThreadToast, toastManager } from "~/lib/toasts";
 import { Button } from "../ui/button";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { CrewmateMenu } from "../zerops/crew/CrewmateMenu";
-import { crewFaces } from "../zerops/crew/SidebarCrewLine.logic";
+import { crewFaces } from "~/zerops/crew/crewDigest";
 import { MateOwnerMark } from "../zerops/MateOwnerMark";
 import { MateFace, MateFaceAsMark } from "../zerops/primitives";
 import { ownerBadge, ownerMark, type BadgeSeat } from "../zerops/SidebarMateRow.logic";
@@ -58,7 +59,6 @@ import {
   lineMotion,
   lineStage,
   mateChats,
-  mateWorks,
   sameLineStage,
   type CrewRoom,
   type LineChats,
@@ -120,17 +120,13 @@ function MateChatsMenu({
 }) {
   const open = chats.chats.find((chat) => chat.open)?.threadId ?? "";
   const { close } = chats;
+  const whose = `${mateName}'s chats`;
   return (
     <span className="me-1.5 flex shrink-0">
       <Menu>
         <MenuTrigger
           render={
-            <Button
-              aria-label={`${mateName}'s chats`}
-              data-conversation-chats
-              size="icon-xs"
-              variant="sidebar"
-            />
+            <Button aria-label={whose} data-conversation-chats size="icon-xs" variant="sidebar" />
           }
         >
           <ChevronDownIcon aria-hidden="true" className="size-3.5" />
@@ -143,6 +139,7 @@ function MateChatsMenu({
             }}
             value={open}
           >
+            <MenuGroupLabel>{whose}</MenuGroupLabel>
             {chats.chats.map((chat) => (
               <MenuRadioItem key={chat.threadId} value={chat.threadId} variant="check">
                 <span className="flex min-w-0 items-baseline gap-2">
@@ -677,6 +674,7 @@ export function ConversationStripView({
 
 interface ConversationStripProps {
   readonly environmentId: EnvironmentId;
+  readonly watching?: boolean;
   /** The chat on screen; `null` for one being started. */
   readonly currentThreadId: ThreadId | null;
   /** The chat on screen, when it is a crewmate's: whose, and its title. */
@@ -702,6 +700,7 @@ interface ConversationStripProps {
  */
 export function ConversationStrip({
   environmentId,
+  watching = false,
   currentThreadId,
   crewChat,
   subject,
@@ -789,14 +788,15 @@ export function ConversationStrip({
     crewChatOpen: crewChat !== null,
     subject,
   });
+  const shownChats = lineChats(chats, currentThreadId, activityByThread);
   return (
     // Another Mate's line is a line of its own: it is drawn anew, never travelled into.
     <ConversationStripView
-      chats={lineChats(chats, currentThreadId, activityByThread)}
+      chats={watching && shownChats !== null ? { ...shownChats, close: null } : shownChats}
       crew={crew}
       key={environmentId}
       renderCrewmateMenu={(crewmate) =>
-        !crewmate.known ? null : (
+        watching || !crewmate.known ? null : (
           <CrewmateMenu
             environmentId={environmentId}
             handle={crewmate.handle}
@@ -814,20 +814,6 @@ export function ConversationStrip({
       renameField={renameField}
       trailing={trailing}
     />
-  );
-}
-
-/** Whether the Mate living in `environmentId` is at work in any of its chats (`mateWorks`). */
-export function useMateWorks(environmentId: EnvironmentId): boolean {
-  const shells = useThreadShells();
-  const activityByThread = useAtomValue(environmentActivitiesAtom(environmentId));
-  return useMemo(
-    () =>
-      mateWorks(
-        mateChats(shells.filter((thread) => thread.environmentId === environmentId)),
-        activityByThread,
-      ),
-    [environmentId, shells, activityByThread],
   );
 }
 

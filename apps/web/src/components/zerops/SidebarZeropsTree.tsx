@@ -22,6 +22,8 @@ import {
   mateGoing,
   projectMoveOf,
   mateRestartOf,
+  mateProjectChangeOf,
+  mateHandOverOf,
   type AgentAdmissionAttention,
 } from "@t3tools/client-runtime/data";
 import { useAccountOrgId, useProjection } from "../../zerops/ZeropsAccountData";
@@ -46,7 +48,7 @@ import { mateStatus } from "../../zerops/mateStatus.logic";
  * lights the open Mate and slides to the next one opened
  * (`SidebarSelectedBand`).
  *
- * A Mate's crew stands one line under it (`SidebarCrewLine`), lit with it as
+ * A Mate's crew stands one line under it (`SidebarCrewMinis`), lit with it as
  * one (`MateUnit`). Its open change rides its own row: the change's mark and
  * title on its line, and *Review* — the one door to merging — in its time's
  * place where the change waits on the viewer.
@@ -83,19 +85,19 @@ import {
   hasMate,
   mateEnvironmentsEmptyReason,
   mateShapeOf,
-  pullRequestsByMate,
   rankZeropsCandidateForListing,
   readZeropsMembership,
   selectMateEnvironments,
-  sidebarChangeLabel,
-  changeInMateReview,
   listedStopComing,
   mateArrivingUntil,
+  mateDot,
   matePoseOf,
+  mostUrgentStanding,
   projectNameInApp,
   stopServes,
   type CanonicalEnvironmentRow as EnvironmentRow,
   type FlowPullRequest,
+  type MateLineStanding,
   type GroupFlowPreview,
   type Moved,
   type GroupFlow,
@@ -129,9 +131,9 @@ import {
   BellOffIcon,
   BoxIcon,
   CloudOffIcon,
-  GitPullRequestIcon,
   PauseIcon,
   SquareIcon,
+  SquareKanbanIcon,
 } from "lucide-react";
 import { Atom } from "effect/reactivity";
 import { shareEqual } from "@t3tools/shared/structuralSharing";
@@ -139,7 +141,6 @@ import { useProjectMateActivity } from "~/zerops/useZeropsAgentActivity";
 import {
   memo,
   useCallback,
-  useContext,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -152,7 +153,9 @@ import {
 } from "react";
 
 import { cn } from "~/lib/utils";
-import { formatUpcomingTimestamp } from "~/timestampFormat";
+import type { HqNavigationChange } from "@t3tools/shared/hqStream";
+import { changeStandingLine, mateLineWords } from "@t3tools/client-runtime/zerops";
+import { formatShortTimestamp, formatUpcomingTimestamp } from "~/timestampFormat";
 import { useComposerDraftStore } from "~/composerDraftStore";
 import { useChangedSinceShown } from "~/hooks/useChangedSinceShown";
 import { SidebarBirthMenu, SidebarComingEnds, type SharedBirthRow } from "./SidebarComingEnds";
@@ -160,15 +163,15 @@ import { LogoTile } from "../ui/logo-tile";
 import { Row } from "../ui/row";
 import { Spinner } from "../ui/spinner";
 import { Button } from "../ui/button";
+import { Text } from "../ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { MateAutomatedMark } from "./MateAutomatedMark";
+import { MateDot } from "./MateDot";
 import { MateOwnerMark } from "./MateOwnerMark";
 import {
   activityMomentOf,
   mateAwake,
   mateBirthFace,
-  mateReviewCount,
-  mateReviewWaits,
   type ZeropsAgentActivity,
 } from "~/zerops/agentActivity";
 import { useBuildsUnderWay } from "~/zerops/ZeropsAccountData";
@@ -177,10 +180,9 @@ import type { MateComing, MenuTree } from "@t3tools/client-runtime/data";
 import { mateFace } from "~/zerops/mateFace.logic";
 import { useMateFaceWatch, useMateRestartSaid } from "~/zerops/useMateMoments";
 import { useStopDeploymentsShown } from "~/zerops/projectFlows";
-import { useChangeStandingOf } from "~/zerops/useChangeStandingOf";
 import { useReleaseOnViewer } from "~/zerops/useReleaseOnViewer";
 import { useStopDeploymentDemand } from "~/zerops/accountForge";
-import { findInventoryProjectRef, InventoryContext } from "~/zerops/inventoryContext";
+import { findInventoryProjectRef, useInventoryRead } from "~/zerops/inventoryContext";
 import { useNowMs } from "~/zerops/useNowMs";
 import { zeropsProjectUrl } from "@t3tools/client-runtime/zerops/gui";
 import {
@@ -233,6 +235,7 @@ import {
 } from "~/zerops/projectOrderPreference";
 import { useApplicationEnvironmentFacts } from "~/zerops/useAddEnvironment";
 import {
+  useHqPersonNames,
   useHqProjectPerson,
   zeropsMateOwnerOf,
   useWaitsOnViewer,
@@ -247,11 +250,11 @@ import {
 } from "./crew/SidebarCrewMinis";
 import { ProjectSites, type ProjectSitesInput, type SitesMate } from "./SidebarProjectSites";
 import {
-  changeReviewItem,
-  changeRowKey,
+  menuStandingItem,
   crewTaskReviewItem,
   type ProjectReviewItem,
 } from "./SidebarProjectReview";
+import { applicationChangeStandings, applicationWaitingCount } from "./SidebarProjectReview.logic";
 import { SidebarSelectedBand, slideSelectedBandTo } from "./SidebarSelectedBand";
 import { InlineButton } from "../ui/button";
 import { Kbd } from "../ui/kbd";
@@ -336,7 +339,6 @@ import {
   mateRowSecond,
   mateRowTime,
   mateAutomation,
-  changeLineWords,
   pendingBornLine,
   type MateRowAskLine,
   type MateRowReply,
@@ -456,12 +458,7 @@ const NO_COMING: ReadonlyArray<ZeropsGroupPendingMember> = [];
 export interface SidebarProjectFlow {
   readonly pullRequests: ReadonlyArray<FlowPullRequest>;
   readonly repos?: ReadonlyArray<import("@t3tools/shared/hqChanges").RepoListEntry> | undefined;
-  /**
-   * Whether HQ told the project's changes; absent reads as told. Until it
-   * does, `pullRequests` is empty for want of an answer, and the menu draws
-   * no change row.
-   */
-  readonly changesKnown?: boolean | undefined;
+  readonly changeStandings?: ReadonlyArray<HqNavigationChange> | undefined;
   readonly environments: ReadonlyMap<string, EnvironmentRow>;
   readonly releaseOffered: boolean;
   /**
@@ -521,7 +518,9 @@ export interface SidebarProjectFlow {
    * everybody: the app held the only token. "This links to gitea as well, no
    * built in interface for PR" (the owner, 2026-09-19).
    */
-  readonly onOpenChange?: ((pull: FlowPullRequest) => void) | undefined;
+  readonly onOpenChange?:
+    | ((change: { readonly repository: string; readonly number: number }) => void)
+    | undefined;
   /** Whether the group's recipe is read, and the tiers it holds: the project menu's *Add* offers. */
   readonly recipeRead?: boolean | undefined;
   readonly recipeTiers?: ReadonlyArray<GroupEnvironmentTier> | undefined;
@@ -803,9 +802,8 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
     lendComing(comingByGroup);
   });
   useLayoutEffect(() => () => lendComing({}), [lendComing]);
-  // Whose press each open change waits for where its application limits who merges
-  // (`changeStanding`): stable until who merges there, or a name, changes.
-  const standingOf = useChangeStandingOf();
+  const viewer = useZeropsSessionOptional()?.user?.id;
+  const person = useHqPersonNames(accountOrgId ?? undefined);
   // Whether a project's offered release is the person's move (`releaseWaitsOnViewer`).
   const releaseOnViewer = useReleaseOnViewer();
   // Every application the tree draws, in HQ's order, as the structure says it.
@@ -838,7 +836,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
   const memberKeys = menuMateKeys(menu);
   const mateKeyOf = (item: T): string => memberKeys.get(item.project.id) ?? item.project.id;
   // Platform's own projects shown are rows to draw; hidden, a zcp container in one is no Mate. Which
-  // project is one is the tree's word: HQ names it nowhere and it carries no birth tag.
+  // project is one is the tree's word: HQ names it nowhere.
   const menuPlatform = new Set(menu.platform.map((project) => project.id));
   const platformOnly = (candidate: T) =>
     menuPlatform.has(candidate.project.id) && (platformProject?.(candidate) ?? false);
@@ -1133,11 +1131,15 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
     if (land === undefined) return;
     const landing = revealLanding(treeRef.current, land);
     if (landing === null) {
-      // A change no row holds — a draft, one its Mate still works on: its own page.
+      // The popover is closed: open the same review from the jump.
       if (land.kind !== "change") return;
       const flow = getFlow?.(land.groupId);
-      const pull = flow?.pullRequests.find((entry) => changeRowKey(entry) === land.key);
-      if (pull !== undefined) flow?.onOpenChange?.(pull);
+      const change = flow?.changeStandings?.find(
+        (entry) => `${entry.repo}#${String(entry.number)}` === land.key,
+      );
+      if (change !== undefined && changeStandingLine(change)?.button !== undefined) {
+        flow?.onOpenChange?.({ repository: change.repo, number: change.number });
+      }
       return;
     }
     focusOnceFree(landing.focus, () => {
@@ -1357,23 +1359,18 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
     readonly id: string;
     readonly group: CanonicalGroup | undefined;
     readonly groupName: string | undefined;
-    readonly flow: SidebarProjectFlow | undefined;
-    /** Its Mates as the menu draws them: the ones at work or lately, then the quiet ones. */
     readonly mateEntries: ReadonlyArray<Entry<T>>;
-    readonly grouped: ReturnType<typeof pullRequestsByMate>;
-    /** Whether change rows are drawn: HQ told them. */
-    readonly changesDrawn: boolean;
+    readonly changeItems: ReadonlyArray<ProjectReviewItem>;
+    readonly changeCounts: ReadonlyMap<string, number>;
     /** Its production and stages, each as the chip and its menu say it. */
     readonly stops: ReadonlyArray<JumpStop>;
   }) => {
-    const { id, group, groupName, mateEntries, grouped } = input;
+    const { id, group, groupName, mateEntries, changeItems, changeCounts } = input;
     if (group !== undefined) {
       jumpProjects.push({ groupId: id, name: group.name, mates: mateEntries.length });
     }
-    const names = new Map<string, string>();
     for (const { item } of mateEntries) {
       const name = projectNameInApp(item.project);
-      names.set(item.project.id, name);
       jumpMates.push(
         jumpMateOf({
           projectId: item.project.id,
@@ -1384,45 +1381,29 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
           owner: getOwner?.(item),
           connected: mateAwake(item, hqMates),
           activity: getActivity?.(item),
-          reviewWaits: mateReviewWaits(input.flow, item.project.id, (pull) => standingOf(id, pull)),
+          reviewWaits: (changeCounts.get(item.project.id) ?? 0) > 0,
           mine: waitsOnViewer(item.project.id),
           pose: matePoseOf(item, minuteMs, mateRowLife(item.project, getComing?.(item))),
         }),
       );
     }
-    if (input.changesDrawn) {
-      // Every open change of the project's, so a Mate's in two repositories name theirs.
-      const among = input.flow?.pullRequests;
-      // A hidden Mate's changes are drawn nowhere, so they are found nowhere.
-      for (const { item } of mateEntries) {
-        const mateProjectId = item.project.id;
-        for (const pull of grouped.byMate.get(mateProjectId) ?? []) {
-          jumpChanges.push({
-            key: changeRowKey(pull),
-            groupId: id,
-            repository: pull.repository,
-            number: pull.number,
-            projectName: groupName,
-            label: sidebarChangeLabel(pull, among),
-            mateProjectId,
-            whose: names.get(mateProjectId),
-          });
-        }
-      }
-    }
-    if (input.changesDrawn) {
-      for (const pull of grouped.others) {
-        jumpChanges.push({
-          key: changeRowKey(pull),
-          groupId: id,
-          repository: pull.repository,
-          number: pull.number,
-          projectName: groupName,
-          label: sidebarChangeLabel(pull, grouped.others),
-          mateProjectId: pull.mateProjectId,
-          whose: pull.mateProjectId,
-        });
-      }
+    for (const item of changeItems) {
+      if (
+        item.target.kind !== "change" ||
+        item.mateProjectId === undefined ||
+        item.standingLine?.button === undefined
+      )
+        continue;
+      jumpChanges.push({
+        key: item.key,
+        groupId: id,
+        repository: item.target.repository,
+        number: item.target.number,
+        projectName: groupName,
+        label: item.label,
+        mateProjectId: item.mateProjectId,
+        whose: item.by?.name,
+      });
     }
     jumpStops.push(...input.stops);
   };
@@ -1474,7 +1455,6 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
         deployments,
         pending: group?.pending ?? [],
       }),
-      minuteMs,
     );
     // Production and its stages are the project's places: its globe opens them, with every
     // address its Mates have, and what goes wrong with them rises to its row (`ProjectSites`).
@@ -1587,12 +1567,6 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
             },
           ]),
     ];
-    // Whether a Mate's own change waits on the person's review — the composer's top's own rule
-    // (`mateNextStep`), on the flow HQ told: its face wears needs-you for it.
-    const standingHere = (pull: FlowPullRequest) => standingOf(id, pull);
-    const reviewWaits = (item: T) => mateReviewWaits(flow, item.project.id, standingHere);
-    // How many of its changes wait so: an automated Mate's line says how many where several do.
-    const inReview = (item: T) => mateReviewCount(flow, item.project.id, standingHere);
     // What its places are doing, as the globe's tag says it (D′): an environment coming up step by
     // step, what landed, a deploy under way — from what the platform says of it (`stopComing`).
     const listedOf = (stop: GroupFlowStop): ListedStop => {
@@ -1650,25 +1624,6 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
               })),
             ],
           };
-    // The open changes: HQ's once it told them.
-    const changesKnown = flow !== undefined && flow.changesKnown !== false;
-    const flowPulls = changesKnown ? projectFlow.pullRequests.map((entry) => entry.pull) : [];
-    // By every Mate, shown or not: a hidden Mate's change is still its own.
-    const grouped = pullRequestsByMate(
-      flowPulls,
-      everyMate.map(({ item }) => item.project.id),
-    );
-    // What the jump box finds here, drawn or folded: a jump opens the project.
-    indexSection({
-      id,
-      group,
-      groupName,
-      flow,
-      mateEntries,
-      grouped,
-      changesDrawn: changesKnown,
-      stops: jumpStopsHere,
-    });
     // Its Mates in the order its open rows stand (`groupMateOrder`): the viewer's first, then
     // colleagues', each in the order made — never by what they did.
     const members = everyMate.map(({ item }) => ({
@@ -1739,57 +1694,71 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
             ...stages.map(({ stop }) => stop.id),
             ...(productionStop === undefined ? [] : [productionStop.id]),
           ].map((projectId) => <StopDemand key={projectId} projectId={projectId} />);
-    // What the Review mark stands for, oldest first as the flow lists it — counted where it is the
-    // viewer's own Mate's or was asked of them (`reviewTagOf`): each shown Mate's
-    // change that asks, each change of no Mate here that asks, then the work its crews have ready
-    // for the viewer's Land — code only (`changeInMateReview`): a recipe change waits on the
-    // project's page, so the header, the composer's top and the menu count alike. A change whose Mate still works asks for no review yet
-    // (the flow's `review`) but stays marked, in progress, so it is always findable (Eli,
-    // 2026-10-14: "why is MR not showing up anywhere"). A hidden Mate's change is drawn nowhere,
-    // as the jump box finds it nowhere.
-    const showsReview = new Map(
-      projectFlow.pullRequests.map((entry) => [entry.pull, entry.review] as const),
+    const shownMates = new Map(ordered.map(({ item, projectId }) => [projectId, item]));
+    const allMateIds = new Set(everyMate.map(({ item }) => item.project.id));
+    const standings = applicationChangeStandings(flow?.changeStandings) ?? [];
+    const changesByMate = new Map<string, HqNavigationChange[]>();
+    for (const standing of standings) {
+      const projectId = standing.mateProjectId;
+      if (!shownMates.has(projectId)) continue;
+      const mateChanges = changesByMate.get(projectId);
+      if (mateChanges === undefined) changesByMate.set(projectId, [standing]);
+      else mateChanges.push(standing);
+    }
+    const changes = standings.filter(
+      (change) =>
+        change.mateProjectId == null ||
+        !allMateIds.has(change.mateProjectId) ||
+        shownMates.has(change.mateProjectId),
     );
-    const inProgress = new Set<FlowPullRequest>();
-    const asking = new Set([
-      ...ordered.flatMap(({ item }) =>
-        (grouped.byMate.get(item.project.id) ?? []).filter((pull) => {
-          if (!changeInMateReview(pull)) return false;
-          if (showsReview.get(pull) !== true) inProgress.add(pull);
-          return true;
-        }),
-      ),
-      ...grouped.others.filter((pull) => changeInMateReview(pull)),
-    ]);
-    const byOf = (item: T): ProjectReviewItem["by"] => {
-      const owner = getOwner?.(item);
-      const colleague = owner !== undefined && !owner.isViewer ? owner : undefined;
-      return {
-        name: projectNameInApp(item.project),
-        ...faceOf(item.project),
-        ownerName: colleague?.called,
-        owner: colleague === undefined ? undefined : ownerMark(colleague),
-      };
-    };
+    const waiting = group === undefined ? undefined : applicationWaitingCount(standings);
+    const waitingLine = waiting === undefined ? undefined : `${String(waiting)} waiting for you`;
+    const changeCounts = new Map<string, number>();
+    const changeItems = changes.flatMap((change) => {
+      const projectId = change.mateProjectId;
+      const mate = projectId == null ? undefined : shownMates.get(projectId);
+      const owner = mate === undefined ? undefined : getOwner?.(mate);
+      const colleague = owner?.isViewer === false ? owner : undefined;
+      const by =
+        mate === undefined
+          ? undefined
+          : {
+              name: projectNameInApp(mate.project),
+              ...faceOf(mate.project),
+              ownerName: colleague?.called,
+              owner: colleague === undefined ? undefined : ownerMark(colleague),
+            };
+      const item = menuStandingItem({
+        change,
+        among: changes,
+        groupId: id,
+        by,
+        reader: {
+          mateName: by?.name ?? "Mate",
+          ownerName: owner?.called,
+          userId: viewer,
+          person,
+          clock: (at) => formatShortTimestamp(at, timestampFormat),
+        },
+      });
+      if (item === undefined) return [];
+      if (projectId != null && item.asks)
+        changeCounts.set(projectId, (changeCounts.get(projectId) ?? 0) + 1);
+      return [item];
+    });
+    const inReview = (item: T) => changeCounts.get(item.project.id) ?? 0;
+    const reviewWaits = (item: T) => inReview(item) > 0;
+    indexSection({
+      id,
+      group,
+      groupName,
+      mateEntries,
+      changeItems,
+      changeCounts,
+      stops: jumpStopsHere,
+    });
     const reviewItems: ReadonlyArray<ProjectReviewItem> = [
-      ...flowPulls
-        .filter((pull) => asking.has(pull))
-        .map((pull) => {
-          const entry = ordered.find((candidate) => candidate.projectId === pull.mateProjectId);
-          const change = changeReviewItem({
-            pull,
-            among: flowPulls,
-            groupId: id,
-            by: entry === undefined ? undefined : byOf(entry.item),
-            // Whose it is, as the menu's Mine holds it: unknown reads as theirs, and so does a
-            // Mate no person owns — nobody else is asked for it. A colleague's is theirs to
-            // merge or to ask for: listed, never counted for the viewer.
-            mine: entry === undefined || entry.mine || getOwner?.(entry.item) === undefined,
-            // One that asks says whose press it waits for; one in progress asks nobody's yet.
-            standing: inProgress.has(pull) ? undefined : standingHere(pull),
-          });
-          return inProgress.has(pull) ? { ...change, inProgress: true as const } : change;
-        }),
+      ...changeItems,
       ...ordered.flatMap(({ item, projectId, mine: own }) =>
         (crewRows.get(projectId)?.reviews ?? []).map((review) =>
           crewTaskReviewItem({
@@ -1802,7 +1771,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
               shape: review.crewmate.shape,
               crewOf: projectNameInApp(item.project),
             },
-            mine: own,
+            asks: own,
             mateProjectId: projectId,
           }),
         ),
@@ -1867,6 +1836,8 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
                 deployedAt: stopDeployedAt(stop.id),
                 down: downOf(serving),
                 routes: stopItem(stop.id)?.routes ?? [],
+                service: stopItem(stop.id)?.services?.statuses.find(({ runtime }) => runtime)
+                  ?.hostname,
               })),
               creating: projectFlow.creatingStages.map((creation) => ({
                 projectId: creation.projectId,
@@ -1969,11 +1940,14 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
       onAskToFix,
     });
     // One Mate's row, as its project's (solo), under its open group (kid), or in no project.
+    const standingOf = (projectId: string) =>
+      mostUrgentStanding(changesByMate.get(projectId) ?? []);
     const mateRow = (item: T, at: "solo" | "kid" | "alone") => {
       const active = item.project.id === activeProjectId;
       const apps =
         projectFlow.mates.find((mate) => mate.projectId === item.project.id)?.previews ?? NO_APPS;
       const number = numbers.get(item.project.id);
+      const change = standingOf(item.project.id);
       return (
         // Keyed as the tree's member (`menuTree`): by the birth HQ made it from, else its project —
         // the key its row had while HQ was making it, so the row stays one row through the hello.
@@ -1993,6 +1967,8 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
             up={mateAwake(item, hqMates)}
             apps={apps}
             candidate={item}
+            change={change}
+            changePerson={change?.key === "waits-for-person" ? person(change.userId) : undefined}
             coming={getComing?.(item)}
             conversationsRead={getConversationsRead?.(item) === true}
             crew={getCrew?.(item)}
@@ -2013,6 +1989,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
             inReview={inReview(item)}
             sites={at === "solo" ? sites : undefined}
             timestampFormat={timestampFormat}
+            waitingLine={at === "solo" ? waitingLine : undefined}
             {...faceOf(item.project)}
           />
         </MateUnit>
@@ -2037,6 +2014,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
             name={member.name}
             onOpen={onOpenComing}
             project={at === "solo" ? projectName : undefined}
+            waitingLine={at === "solo" ? waitingLine : undefined}
           />
         </MateUnit>
       );
@@ -2103,7 +2081,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
             <ProjectBareRow
               groupId={id}
               keys={mateKeys}
-              line={codeStandingLine(codeStandings(id).standing)?.words}
+              line={waitingLine ?? codeStandingLine(codeStandings(id).standing)?.words}
               menu={projectMenu()}
               name={projectName}
               onDragStart={dragOf}
@@ -2144,6 +2122,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
     });
     const { lead, asks } = groupLead(readings);
     const leadEntry = ordered.find((entry) => entry.projectId === lead);
+    const leadStanding = leadEntry === undefined ? undefined : standingOf(leadEntry.projectId);
     const cluster = clusterFaces(
       [...ordered.map((entry) => entry.projectId), ...coming.map((member) => member.projectId)],
       lead,
@@ -2222,6 +2201,11 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
                 conversationsRead: getConversationsRead?.(leadEntry.item) === true,
                 owner: keyedReadings ? undefined : getOwner?.(leadEntry.item),
                 reviewWaits: reviewWaits(leadEntry.item),
+                change: leadStanding,
+                changePerson:
+                  leadStanding?.key === "waits-for-person"
+                    ? person(leadStanding.userId)
+                    : undefined,
                 tint: faceOf(leadEntry.item.project).tint,
                 asks: asks.length > 0,
                 crew: crewRows.get(leadEntry.projectId),
@@ -2260,6 +2244,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
         review={review}
         sites={sites}
         timestampFormat={timestampFormat}
+        waitingLine={waitingLine}
       />
     );
     // Folded, the group is its row alone; a fold under way keeps its Mates drawn until they have
@@ -2406,6 +2391,9 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
           : () => {
               onOpenGroup(group.groupId);
             },
+      onBoard: () => {
+        void navigate({ to: "/group/$groupId/board", params: { groupId: group.groupId } });
+      },
       onAddresses:
         place === undefined || accountOrgId === null
           ? undefined
@@ -2802,7 +2790,7 @@ export function SidebarHqStatus({
           {kind === "slow" ? spinner : <CloudOffIcon aria-hidden="true" className="size-4" />}
           <span className="sr-only">{onAgain === undefined ? line : `${line} Try again.`}</span>
         </TooltipTrigger>
-        <TooltipPopup side="bottom">
+        <TooltipPopup variant="rich" side="bottom">
           {onAgain === undefined ? line : `${line} Press to try again.`}
         </TooltipPopup>
       </Tooltip>
@@ -2853,7 +2841,7 @@ export function SidebarHqStatus({
             <span className={cn("inline-flex items-center gap-1.5", fit)}>{words}</span>
           </TooltipTrigger>
         )}
-        <TooltipPopup side="bottom">
+        <TooltipPopup variant="rich" side="bottom">
           {onAgain === undefined ? line : `${line} Press to try again.`}
         </TooltipPopup>
       </Tooltip>
@@ -2922,7 +2910,7 @@ function rememberMenuRows(orgId: string, count: number): void {
 
 /** A stop's deployment demand, held for as long as its project's row is drawn. */
 function StopDemand({ projectId }: { readonly projectId: string }) {
-  const inventory = useContext(InventoryContext);
+  const inventory = useInventoryRead();
   useStopDeploymentDemand(
     inventory === null ? null : findInventoryProjectRef(inventory, projectId),
   );
@@ -2938,6 +2926,8 @@ interface GroupLeadInput<T extends RosterCandidate> {
   readonly conversationsRead: boolean;
   readonly owner: ZeropsMateOwner | undefined;
   readonly reviewWaits: boolean;
+  readonly change: MateLineStanding | undefined;
+  readonly changePerson: string | undefined;
   readonly tint: MateTintId;
   /** It asks the viewer something they can answer: the line says the ask. */
   readonly asks: boolean;
@@ -2954,6 +2944,7 @@ function GroupRowWords<T extends RosterCandidate>({
   render,
   asksMore,
   timestampFormat,
+  waitingLine,
 }: {
   /** Its Mates' faces together, on the row's mark. */
   readonly mark: ReactNode;
@@ -2966,6 +2957,7 @@ function GroupRowWords<T extends RosterCandidate>({
   /** Asks of the viewer behind the lead's: " · 1 more". */
   readonly asksMore: number;
   readonly timestampFormat: TimestampFormat;
+  readonly waitingLine: string | undefined;
 }) {
   const state = useMateRowState({
     candidate: lead.candidate,
@@ -2976,6 +2968,7 @@ function GroupRowWords<T extends RosterCandidate>({
     owner: lead.owner,
     timestampFormat,
     reviewWaits: lead.reviewWaits,
+    change: lead.change,
   });
   // What its crew needs of the viewer, where the lead itself asks them nothing.
   const crewNeed = state.asksViewer ? undefined : lead.crew?.need;
@@ -3019,7 +3012,8 @@ function GroupRowWords<T extends RosterCandidate>({
         </span>
       }
       line={
-        state.second.kind === "none" && crewNeed === undefined ? (
+        waitingLine ??
+        (state.second.kind === "none" && crewNeed === undefined ? (
           // Its lead's conversations still being read: the line's place held, as a Mate's own row
           // holds it (`mateRowHeldLines`), so the rows under a project never move when it is read
           // (a row with no line is 63 px, with one 66).
@@ -3048,6 +3042,11 @@ function GroupRowWords<T extends RosterCandidate>({
                   draftOf={state.draftOf}
                   known={state.known}
                   second={state.second}
+                  standingLine={
+                    state.second.kind === "change"
+                      ? mateLineWords(state.second.standing, lead.changePerson)
+                      : undefined
+                  }
                   view={state.view}
                 />
               ) : (
@@ -3060,7 +3059,7 @@ function GroupRowWords<T extends RosterCandidate>({
               <span className="shrink-0 whitespace-pre text-muted-foreground">{` · ${String(asksMore)} more`}</span>
             ) : null}
           </span>
-        )
+        ))
       }
     />
   );
@@ -3110,6 +3109,7 @@ function ProjectGroupRow<T extends RosterCandidate>({
   asksMore,
   keyedReadings,
   timestampFormat,
+  waitingLine,
   review,
   sites,
   menu,
@@ -3134,6 +3134,7 @@ function ProjectGroupRow<T extends RosterCandidate>({
   readonly asksMore: number;
   readonly keyedReadings: boolean;
   readonly timestampFormat: TimestampFormat;
+  readonly waitingLine: string | undefined;
   readonly review: ProjectReviewData | undefined;
   readonly sites: ProjectSitesInput | undefined;
   readonly menu: ReadonlyArray<HeadingMenuEntry>;
@@ -3245,7 +3246,10 @@ function ProjectGroupRow<T extends RosterCandidate>({
           const cluster = <ProjectCluster faces={faces} more={more} />;
           return lead === undefined ? (
             <Row
-              line={`${String(mates)} Mates${pendingNeedsAttention ? " · setup needs attention" : " coming up"}`}
+              line={
+                waitingLine ??
+                `${String(mates)} Mates${pendingNeedsAttention ? " · setup needs attention" : " coming up"}`
+              }
               lead={cluster}
               meta={<span className="min-w-16" />}
               pressable="band"
@@ -3264,6 +3268,7 @@ function ProjectGroupRow<T extends RosterCandidate>({
               name={name}
               render={<button {...button} />}
               timestampFormat={timestampFormat}
+              waitingLine={waitingLine}
             />
           ) : (
             <GroupRowWords
@@ -3275,6 +3280,7 @@ function ProjectGroupRow<T extends RosterCandidate>({
               name={name}
               render={<button {...button} />}
               timestampFormat={timestampFormat}
+              waitingLine={waitingLine}
             />
           );
         })()}
@@ -3542,6 +3548,7 @@ function useMateRowState<T extends RosterCandidate>({
   timestampFormat,
   reviewWaits,
   inReview,
+  change,
 }: {
   readonly candidate: T;
   readonly activity: ZeropsAgentActivity | undefined;
@@ -3553,6 +3560,7 @@ function useMateRowState<T extends RosterCandidate>({
   readonly reviewWaits: boolean;
   /** How many of its changes wait for review (`mateReviewCount`). */
   readonly inReview?: number | undefined;
+  readonly change?: MateLineStanding | undefined;
 }) {
   const tags = readZeropsMembership(candidate.project);
   const name = projectNameInApp(candidate.project);
@@ -3730,25 +3738,26 @@ function useMateRowState<T extends RosterCandidate>({
   const automated = mateAutomation(candidate.project.hq?.mate, automatedKey, inReview);
   // The one line under the name (round 5, `mateRowSecond`).
   const second = mateRowSecond({
-    now: nowMs,
     view,
     askLine,
     deletion,
     move: { standing: projectMoveOf(candidate.project), name: candidate.project.name },
     restart: mateRestartOf(candidate.project),
+    projectChange: mateProjectChangeOf(candidate.project.hq?.operation),
+    handOver: mateHandOverOf(candidate.project),
     restarting: restartSaid,
     stop: mateStopStanding(candidate),
     outsideHq,
     noContainer: mateHasNoContainer(candidate),
     mine: hqPeople?.waitsOnViewer,
     waitsOn,
+    startQuestion: activity?.asksFor === "start",
     asks,
-    // Its open changes stand on its project's row (Review), so the row's lines stay the Mate's.
-    change: undefined,
+    change: watch.updating || status?.kind === "limit" ? undefined : change,
     automated,
   });
   // Its time slot: a free automated Mate's, when its last task ended (`mateRowTime`).
-  const time = mateRowTime({ slot: view.slot, at: activity?.at, automated });
+  const time = mateRowTime({ view, at: activity?.at, automated });
   const heldLines = mateRowHeldLines({ second, read: answered });
   // A new ask rises into the row's second line as the person sets it; the
   // ask this browser remembered gives way to the one read without a rise.
@@ -3806,6 +3815,9 @@ function MateRowView<T extends RosterCandidate>({
   numbers = false,
   reviewWaits = false,
   inReview,
+  change,
+  changePerson,
+  waitingLine,
   project,
   kid = false,
   review,
@@ -3844,10 +3856,13 @@ function MateRowView<T extends RosterCandidate>({
   readonly number?: number | undefined;
   /** Option is held: the time slot shows the number instead. */
   readonly numbers?: boolean;
-  /** Its own change waits on the person's review (`mateNextStep`): it wears needs-you. */
+  /** Its own change waits on the person's review according to HQ: it wears needs-you. */
   readonly reviewWaits?: boolean;
   /** How many of its changes wait so (`mateReviewCount`): its line says how many, past one. */
   readonly inReview?: number | undefined;
+  readonly change?: MateLineStanding | undefined;
+  readonly changePerson?: string | undefined;
+  readonly waitingLine?: string | undefined;
   /**
    * The project it is the one Mate of: its row is the project's, "Project · Mate" (the owner,
    * 2026-10-12: "one mate = project would look like a mate named with project and name").
@@ -3879,7 +3894,7 @@ function MateRowView<T extends RosterCandidate>({
     view,
     retainedReply,
     status,
-    dot,
+    dot: conversationDot,
     badge,
     notYours,
     face,
@@ -3901,6 +3916,7 @@ function MateRowView<T extends RosterCandidate>({
     timestampFormat,
     reviewWaits,
     inReview,
+    change,
   });
   const projectMenu = offered?.setupOnly === true ? undefined : groupMenu;
   const actions: MateRowActions | undefined = outsideHq
@@ -3930,6 +3946,13 @@ function MateRowView<T extends RosterCandidate>({
       ? null
       : mateCrewItem({ status: crewStatus, owner, mayChange: setUpAccess.crew === null });
   const unread = activity?.unread === true;
+  const standingLine =
+    second.kind === "change" ? mateLineWords(second.standing, changePerson) : undefined;
+  const dotStanding = second.dotStanding;
+  const standingDot = dotStanding === undefined ? undefined : mateDot(dotStanding, unread);
+  const dot = dotStanding === undefined ? conversationDot : standingDot;
+  const dotLabel =
+    dot === undefined ? undefined : status?.kind === "limit" ? "Provider limit" : mateDotLabel(dot);
   // Stopping from the row is two presses (`stopArmStep`): the ■ or x arms it, a second press
   // within 3 s stops; leaving, Esc, blur, the time or the run ending by itself let it go.
   const [stopArm, setStopArm] = useState<StopArm>(null);
@@ -4057,11 +4080,17 @@ function MateRowView<T extends RosterCandidate>({
         render={<button ref={rowButton} type="button" />}
         aria-current={active ? "true" : undefined}
         aria-label={
-          dot === undefined
+          dotLabel === undefined && standingLine === undefined && waitingLine === undefined
             ? undefined
-            : `${project === undefined || sameName(project, name) ? name : `${project} · ${name}`}, ${
-                status?.kind === "limit" ? "Provider limit" : mateDotLabel(dot)
-              }${crewWords === undefined ? "" : `, ${crewWords}`}`
+            : [
+                project === undefined || sameName(project, name) ? name : `${project} · ${name}`,
+                standingLine,
+                dotStanding === undefined || dot === "unread" ? dotLabel : undefined,
+                waitingLine,
+                crewWords,
+              ]
+                .filter((words) => words !== undefined)
+                .join(", ")
         }
         aria-disabled={deleting || outsideHq || undefined}
         data-zerops-row=""
@@ -4160,8 +4189,7 @@ function MateRowView<T extends RosterCandidate>({
           </span>
         }
         // The name 15/21 — 600 while a result is unseen — its marks after it, which give way
-        // before it does (`Row`'s badges), the time at its end; the one line under it, 14/22. No
-        // other dot: the face carries the state.
+        // before it does (`Row`'s badges), the time and dot at its end, and one line under it.
         strong={view.strongName}
         title={
           <span
@@ -4186,6 +4214,7 @@ function MateRowView<T extends RosterCandidate>({
         badges={
           renaming ? undefined : (
             <>
+              {waitingLine === undefined ? null : <Text variant="meta">{waitingLine}</Text>}
               {kid || (project !== undefined && !sameName(project, name)) ? null : (
                 <ProjectNameMarks />
               )}
@@ -4222,13 +4251,19 @@ function MateRowView<T extends RosterCandidate>({
             data-menu-time-box=""
           >
             <span
-              className={cn("flex items-center", numbers && number !== undefined && "opacity-0")}
+              className={cn(
+                "relative flex items-center",
+                numbers && number !== undefined && "opacity-0",
+              )}
               data-menu-time=""
             >
+              {standingDot === undefined ? null : (
+                <MateDot place="before" surface="sidebar-mate-standing-dot" tone={standingDot} />
+              )}
               <MateSlot
                 at={time.at}
                 slot={time.slot}
-                unseen={view.unseen}
+                unseen={dotStanding === undefined && view.unseen}
                 timestampFormat={timestampFormat}
                 tint={tint}
               />
@@ -4257,6 +4292,7 @@ function MateRowView<T extends RosterCandidate>({
                 draftOf={draftOf}
                 known={known}
                 second={second}
+                standingLine={standingLine}
                 view={view}
               />
             ) : (
@@ -4283,7 +4319,7 @@ function MateRowView<T extends RosterCandidate>({
             }
             tone="muted"
           >
-            Open in Zerops
+            Open in Platform
           </InlineButton>
         </span>
       )}
@@ -4422,6 +4458,7 @@ function MateSecondLine({
   draftOf,
   askChanged,
   known,
+  standingLine,
 }: {
   readonly second: MateRowSecond;
   readonly view: MateRowReading;
@@ -4430,6 +4467,7 @@ function MateSecondLine({
   readonly draftOf: MateDraftOf;
   readonly askChanged: boolean;
   readonly known: boolean;
+  readonly standingLine?: string | undefined;
 }) {
   switch (second.kind) {
     case "coming":
@@ -4441,6 +4479,8 @@ function MateSecondLine({
     case "moving":
     case "moved":
     case "restarting":
+    case "mate-changing":
+    case "handing-over":
     case "stop":
       return (
         <span
@@ -4452,6 +4492,8 @@ function MateSecondLine({
       );
     case "move-failed":
     case "restart-failed":
+    case "mate-change-failed":
+    case "handover-failed":
       return (
         <span
           className="block text-body leading-5.5 truncate text-status-failed-text"
@@ -4527,15 +4569,11 @@ function MateSecondLine({
         <span
           className={cn(
             "block text-body leading-5.5 truncate",
-            second.mine ? "text-sidebar-foreground" : "text-muted-foreground",
+            second.standing.asks ? "text-sidebar-foreground" : "text-muted-foreground",
           )}
           data-zerops-surface="sidebar-mate-change"
         >
-          <GitPullRequestIcon
-            aria-hidden="true"
-            className="me-1.5 inline-block size-3.5 align-[-2px]"
-          />
-          {changeLineWords(second)}
+          {standingLine ?? mateLineWords(second.standing)}
         </span>
       );
     case "ask":
@@ -4611,7 +4649,7 @@ function MateSlot({
             </span>
             <span className="sr-only">{`Paused at a usage limit, available again ${upcoming}`}</span>
           </TooltipTrigger>
-          <TooltipPopup side="right">{`Paused at a usage limit. Available again ${upcoming}.`}</TooltipPopup>
+          <TooltipPopup side="right">{`Usage limit · available again ${upcoming}`}</TooltipPopup>
         </Tooltip>
       );
     }
@@ -4703,6 +4741,7 @@ function MateAskLine({
   }
   const ask = line.kind === "ask" ? line.text : line.ask;
   const by = line.kind === "ask" ? line.by : undefined;
+  const task = line.kind === "ask" && line.task === true;
   const drafting = line.kind === "draft";
   return (
     <span className="grid min-w-0 text-body leading-5.5">
@@ -4721,6 +4760,15 @@ function MateAskLine({
             <span data-zerops-surface="sidebar-mate-asker">{`${by}:`}</span>
           )}
           {by === undefined ? null : " "}
+          {/* A task's brief: the Board's mark, as its heading in the conversation wears it. */}
+          {task ? (
+            <SquareKanbanIcon
+              aria-label="Board task"
+              className="me-1.5 inline size-[1em] align-[-0.125em] text-muted-foreground"
+              data-zerops-surface="sidebar-mate-task-mark"
+              role="img"
+            />
+          ) : null}
           <span data-zerops-surface={drafting ? undefined : "sidebar-mate-subject"}>{ask}</span>
         </span>
       )}
@@ -4778,22 +4826,30 @@ function MateReply({
       // The line rises as a new step arrives, and the sweep runs over its
       // words inside it: two animations, two elements — on one, the sweep's
       // took the rise's place and a new step never rose.
+      // The task's title gives way, never the step: an ellipsis drawn over the sweeping step
+      // read as a smear ("Thinki…" under the sweep). The step stands whole after the title.
       <span
         className={cn(
-          "truncate block text-body leading-5.5 text-muted-foreground/91",
+          "flex min-w-0 overflow-hidden text-body leading-5.5 whitespace-pre text-muted-foreground/91",
           wordsChanged && "animate-words-in motion-reduce:animate-none",
         )}
         data-zerops-surface="sidebar-mate-live-step"
         key={`live:${reply.words}`}
       >
         {task === undefined ? null : (
-          <span className="text-sidebar-foreground" data-zerops-surface="sidebar-mate-live-task">
-            {task} ·{" "}
+          <span
+            className="min-w-0 truncate text-sidebar-foreground"
+            data-zerops-surface="sidebar-mate-live-task"
+          >
+            {task}
           </span>
         )}
-        <RunShimmer inline sweeps>
-          {reply.words}
-        </RunShimmer>
+        <span className="shrink-0">
+          {task === undefined ? null : " · "}
+          <RunShimmer inline sweeps>
+            {reply.words}
+          </RunShimmer>
+        </span>
       </span>
     );
   }
@@ -4850,6 +4906,7 @@ function ComingMateRow({
   project,
   kid = false,
   shared,
+  waitingLine,
 }: {
   readonly name: string;
   readonly coming: ZeropsGroupPendingMember;
@@ -4860,11 +4917,13 @@ function ComingMateRow({
   /** It stands under its project's row, the group open. */
   readonly kid?: boolean;
   readonly shared?: SharedBirthRow | undefined;
+  readonly waitingLine?: string | undefined;
 }) {
   const tint = coming.face?.tint ?? "slate";
   const row = (
     <Row
       aria-current={active ? "true" : undefined}
+      badges={waitingLine === undefined ? undefined : <Text variant="meta">{waitingLine}</Text>}
       data-zerops-mate-row={coming.projectId}
       data-zerops-row=""
       data-zerops-surface="sidebar-mate-coming"

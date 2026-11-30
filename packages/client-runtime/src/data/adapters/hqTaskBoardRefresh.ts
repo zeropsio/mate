@@ -6,7 +6,11 @@
  * gets a pull request; when one of them opens a change; and when its queue grows or shrinks. The
  * organization's limits (with what was spent this month) are read again when any automated task
  * starts, changes state or ends. A task's cost and time alone moving reads nothing again: a row
- * at work takes them from navigation, re-sent on each report.
+ * at work takes them from navigation, re-sent on each report. An HQ with the Board raises the
+ * application's Board revision on every write to one of its tasks (a person's put, take, release,
+ * done and stop included), which reads it again too. Where its merged tasks' changes stand in
+ * production (HQ's positions) is read again when another of its tasks merges, or when the newest
+ * release in one of its productions moves, as navigation streams each production's rollout.
  */
 import { hqAppsScope, placementsScope, type PlacementValue } from "../families/hqNavigation.ts";
 import type { AccountState } from "../model.ts";
@@ -43,7 +47,7 @@ function automatedMates(state: AccountState, orgId: string, appId: string | null
   return mates.sort(([a], [b]) => a.localeCompare(b));
 }
 
-/** What moves an application's task board: its Mates' tasks, their open changes, its queue. */
+/** What moves an application's task board: its Board revision, else its Mates' tasks, their open changes, its queue. */
 export function appTasksSignature(state: AccountState, orgId: string, appId: string): string {
   const mates = automatedMates(state, orgId, appId);
   const read = readsOfState(state);
@@ -59,7 +63,9 @@ export function appTasksSignature(state: AccountState, orgId: string, appId: str
           .sort()
       : [];
   const waiting = app?.kind === "known" ? (app.value.intake?.waiting ?? null) : null;
-  return JSON.stringify([mates.map(([id, task]) => [id, stateOf(task)]), changes, waiting]);
+  // HQ raises it on every write to one of the application's tasks, a person's or the pool's.
+  const board = app?.kind === "known" ? (app.value.boardRevision ?? null) : null;
+  return JSON.stringify([mates.map(([id, task]) => [id, stateOf(task)]), changes, waiting, board]);
 }
 
 /** What moves the organization's spend this month: any automated task's state. */
@@ -67,4 +73,53 @@ export function orgTasksSignature(state: AccountState, orgId: string): string {
   return JSON.stringify(
     automatedMates(state, orgId, null).map(([id, task]) => [id, stateOf(task)]),
   );
+}
+
+/** `repo:number`: how a positions read names a change. */
+export const changeKey = (change: { readonly repo: string; readonly number: number }): string =>
+  `${change.repo}:${String(change.number)}`;
+
+/** The changes of an application's merged tasks, as its tasks' read last said them, by key. */
+export function mergedChanges(
+  state: AccountState,
+  orgId: string,
+  appId: string,
+): ReadonlyArray<{ readonly repo: string; readonly number: number }> {
+  const fact = readsOfState(state).fact("hqAppTasks", JSON.stringify([orgId, appId]));
+  if (fact.kind !== "known") return [];
+  const byKey = new Map<string, { readonly repo: string; readonly number: number }>();
+  for (const task of fact.value) {
+    if (task.state !== "merged") continue;
+    for (const change of [...(task.change === null ? [] : [task.change]), ...(task.changes ?? [])])
+      byKey.set(changeKey(change), change);
+  }
+  return [...byKey.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([, change]) => change);
+}
+
+/**
+ * What moves where an application's merged changes stand: another of its tasks merged, or the
+ * newest release in one of its productions moved (navigation streams each production's rollout).
+ */
+export function releasePositionsSignature(
+  state: AccountState,
+  orgId: string,
+  appId: string,
+): string {
+  const read = readsOfState(state);
+  const app = read.members(hqAppsScope(orgId)).ids.includes(appId)
+    ? read.fact("hqApp", appId)
+    : null;
+  const productions =
+    app?.kind === "known"
+      ? (app.value.environments ?? []).flatMap((environment) => {
+          if (environment.tier !== "production" || !("release" in environment)) return [];
+          const { name, release } = environment;
+          return [
+            release === null
+              ? [name]
+              : [name, release.id, release.tag, release.ended, release.landed ?? null],
+          ];
+        })
+      : [];
+  return JSON.stringify([mergedChanges(state, orgId, appId).map(changeKey), productions]);
 }

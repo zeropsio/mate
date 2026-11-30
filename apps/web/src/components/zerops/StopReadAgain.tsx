@@ -1,17 +1,17 @@
 import { DEPLOYMENT_SURFACE } from "@t3tools/client-runtime/zerops/flow";
 import { knownPresentation } from "@t3tools/client-runtime/zerops/knowledge";
-import { useContext, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 
 import { useStopDeploymentDemand } from "~/zerops/accountForge";
 import { invalidateZerops } from "~/zerops/accountInvalidations";
-import { findInventoryProjectRef, InventoryContext } from "~/zerops/inventoryContext";
+import { findInventoryProjectRef, useInventoryRead } from "~/zerops/inventoryContext";
 import { useStopDeploymentsShown } from "~/zerops/projectFlows";
 import { useAccountDataOptional } from "~/zerops/ZeropsAccountData";
 import { Button } from "../ui/button";
 
 /** One manual attempt on the source projection, beside the failure it reports. */
 export function StopReadAgain({ projectId }: { readonly projectId: string }) {
-  const inventory = useContext(InventoryContext);
+  const inventory = useInventoryRead();
   const data = useAccountDataOptional();
   const [running, setRunning] = useState(false);
   // The stop owns demand even before it has a failure or a menu. Other surfaces share it.

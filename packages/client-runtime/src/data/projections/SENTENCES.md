@@ -1,5 +1,6 @@
-next: PJ159
+next: PJ174
 
+- PJ164 — An HQ stop names the deploy token ids HQ sent and what the person does next, whatever its code; breaks: a person is not told which token to delete, or reads a known HQ code
 - PJ1 — An organization whose balance is below zero is out of credit
 - PJ2 — An organization with a project Zerops stops within eight hours is out of credit, and within three days is low
 - PJ3 — A balance that lasts under three days runs short, unless an automatic top-up refills it
@@ -7,15 +8,13 @@ next: PJ159
 - PJ5 — An organization's cost reads each period, and its daily rate is a thirtieth of the last 30 days' cost
 - PJ6 — A cost answer without the organization reads as unread, never as nothing spent
 - PJ7 — An organization's automatic top-up is read from the decimal amounts Zerops sends
-- PJ8 — A project that limits who merges holds Merge for a person it does not name
-- PJ9 — The person a project names among those who merge is offered Merge
 - PJ10 — The people a project names reach its surfaces as HQ's navigation holds them
 - PJ11 — A Chief refusal that gives its owner's Zerops user id names that person from the organization's member list, and somebody the list does not hold as another person
 - PJ12 — A Mate a person owns names that person as its owner, with their name and picture from the organization's people
 - PJ13 — A detail asked to be read afresh answers a read only once that read has ended, never while it is still live from before
 - PJ14 — A restart is answered only by its own service's restart that still runs or was created at or after its press, never by an earlier one or another service's; it is said not sent only on the person's ask, and never while an unseen restart ended within the clocks' allowance before the press or the history read does not reach back that far
 - PJ15 — A detail whose read is failing answers a read asked afresh only once that read has ended, never from the failure before the ask
-- PJ16 — A start is answered only by a start of its own service, a stop by a stop and a service's restart by a restart, never by another action on that service; a write that names no such process is never said not sent
+- PJ16 — A service's restart is answered only by a restart of that service; a write that names no such process is never said not sent
 - PJ17 — A sampled read answered empty, one its owner withheld and one not read yet are three different answers
 - PJ18 — A process that stopped running without its end ever being pushed is not shown as still running
 - PJ19 — The menu's build indicator is on only while a build or deploy runs, never for other running work, and is unknown before the first read
@@ -85,7 +84,6 @@ next: PJ159
 - PJ87 — An arrival holds its board through its link's first three failures and then lets the link's words speak; breaks: a new Mate warming up reads as not answering, or one that never answers keeps saying it is coming.
 - PJ88 — A Mate whose computer is up and has not answered stays coming until its wait is past its cap; breaks: the seconds in which a new Mate is installed and starts read as a Mate that isn't answering.
 - PJ89 — A Mate the person leaves keeps the attention HQ relayed of it, though its own link confirmed it last; breaks: its menu row loses its last message until a reload
-- PJ90 — A change whose repository merges through GitHub and that GitHub does not have yet offers no Merge and reads as arriving on GitHub in its review and on its row, and the same change in a repository HQ merges itself offers Merge; breaks: a person presses a Merge HQ refuses with github_no_pull.
 - PJ94 — A change HQ's held detail says merged is listed only as merged, never as open from a navigation row that still lists it
 - PJ95 — A parked usage refusal reads limited until its provider deadline and expired from that instant, whether HQ's overview or the Mate's session carries it
 - PJ96 — A birth offers Delete only while its person's role is read live and allows it
@@ -104,7 +102,6 @@ next: PJ159
 - PJ112 — A Mate HQ says is linked is never said to have failed because Zerops marks its service FAILED, and one with no link is offered its restart; breaks: a working Mate's page hides its conversation behind "couldn't restart" (2026-11-20, 16 Mates)
 - PJ113 — A birth and the Mate born of it are one member under the birth's id, before and after the hello; breaks: a new Mate's row is drawn twice or changes key
 - PJ114 — Groups are HQ's applications in their creation order and members keep HQ's order from the first frame; breaks: the menu reorders when the roster or a Mate arrives
-- PJ115 — A roster project HQ names nowhere is a Platform project unless it carries a birth tag; breaks: a Mate being made is offered Set up Mate
 - PJ116 — A member HQ sends stays drawn until HQ removes it. The roster lacking its project, the person's membership, or an absence being verified never takes it away; breaks: a just-made Mate vanishes until search lists it, or rows leave, return and leave during a demotion
 - PJ117 — The viewer's own Chief and another person's registered Chief are no members of the menu, and a Chief birth another person left for whoever its project reaches is one; breaks: the own Chief is listed beside the header, or a colleague's unfinished Chief cannot be continued from the menu
 - PJ118 — An application HQ lists that the tree draws no group for is named undrawn, and a drawn one never is; breaks: a project page opened on it waits forever, or a drawn project's page says it is left out
@@ -113,7 +110,7 @@ next: PJ159
 - PJ122 — HQ listing nothing for the person is their first run, and it moves only with HQ's frames: the roster emptied by a demotion before HQ's word, or still empty when HQ lists the person's Mates again after access is given back, never decides it; breaks: the menu hides at a demotion before HQ removes its rows, or stays behind the first run after a give-back
 - PJ125 — An application whose stages and productions the person reaches none of asks read access for each one HQ names hidden, and one with a reachable stage or production, or none hidden, asks none; breaks: a person who sees nothing of an application finds no way to ask from its page, or a person with a stage is asked again on top of Who has access
 - PJ126 — A person's running access change is shown until HQ ends it, one waiting for its maker offers Continue and Delete, and a failed one offers Delete with its reason in words
-- PJ127 — A Mate member of the menu opens when HQ's entry says the person operates it, is only listed when HQ says read only or none, is judged neither way until the entry arrives, and stays a member whatever it says; breaks: a Read-only person is offered Open, or a Mate leaves the menu on the web's verdict
+- PJ127 — A Mate member of the menu opens when HQ's entry says the person operates or watches it, is only listed when HQ says read only or none, is judged neither way until the entry arrives, and stays a member whatever it says; breaks: a Read-only person is offered Open, or a Mate leaves the menu on the web's verdict
 - PJ128 — A stopped operation reads by who stopped it: Zerops' refusal as Zerops' own words or its code, a failed Zerops process and HQ's own stop each as their own sentence, and a code or origin this build does not know as the code; breaks: HQ's stop or a failed build is blamed on a refusal by Zerops, or Zerops' reason hides behind a code
 - PJ129 — Zerops' whole answer is given as text for a Zerops refusal and for nothing else; breaks: support gets a sentence without the answer behind it, or Details open on a stop Zerops never answered
 - PJ130 — An access change's row says its failure by who stopped it and holds Zerops' answer only for a refusal by Zerops; breaks: a person reads a machine code although Zerops said what to do first, or support gets no answer to look at
@@ -143,3 +140,16 @@ next: PJ159
 - PJ156 — A Mate whose project shows its application's deletion running is being deleted, and waiting it waits with that deletion's id; breaks: a Mate held by its project's deletion opens and takes work the deletion then removes.
 - PJ158 — an app deletion waiting on the Mate's project keeps its kind, as does a Mate deletion; breaks: End describes the Mate's deletion while ending its whole application's.
 - PJ157 — An operation that ended failed is offered again only where HQ offers the reader its start again, and a running, waiting or decided one never is; breaks: a person is shown a Delete again or a Remove that HQ and Zerops refuse the same way, or the Owner who alone can finish is shown none.
+- PJ159 — A Chief cleanup reads each deletion phase and failure in one row and offers End exactly as HQ does; breaks: a refused cleanup hides its project, a proof refusal claims it was kept, or a person loses or gains End
+- PJ160 — An application's cleanup and ordinary birth both decode for every cleanup phase and failure step, while an unknown phase stays unreadable; breaks: one cleanup hides every birth of the application
+- PJ161 — A birth HQ stopped is its own card, and one HQ runs or finished never is, whatever Zerops shows of its container; breaks: a Mate whose container failed shows Delete alone and never its restart
+- PJ162 — A crewmate's conversation names the person who cleared it on that line, and no one on a new session the crew opened by itself; breaks: a colleague's Start fresh, or the crew's own, reads as the person looking having cleared it
+- PJ163 — A failed environment or Put it live operation carries the project HQ says it could not place, and no project is named when HQ omits it; breaks: the person cannot identify the project involved.
+- PJ165 — A Mate container left with no deployment past its first build's grace has failed and offers only its removal, never a deploy from the browser; breaks: the browser restarts a birth HQ owns
+- PJ167 — A task's brief stands in the story where its run took it, under the turn before's end, and nowhere while it waits; a person's own message stands where it was sent, steered or queued; breaks: a second task's brief is drawn inside the first task's run, or a message sent while the Mate works leaves the work it joined
+- PJ168 — A message whose own run started waits no more though its delivery still says queued: it stands where its run started, never as waiting; breaks: a Board brief into an idle Mate stands as next under its own run's card, then jumps above it
+- PJ169 — A kept-code answer waits once recorded, offers another answer with the reason when unsent, and stays closed to another answer when unconfirmed; breaks: Delete code can be sent again while HQ might be taking it, or an unsent answer cannot be retried
+- PJ170 — A conversation's row overlaid on its thread keeps whose words its subject is: a task's brief named by its title, another Mate's message, or the person's own; breaks: a Mate's menu row followed off its own socket reads "You: <task>" or "You: <Mate>: …"
+- PJ171 — An application whose navigation record holds changes this build cannot read is absent from the told changes, while the others stand; breaks: an accepted change HQ sends in a shape this build cannot read takes every page down
+- PJ172 — An outside-production press is saving while its record waits, refused in HQ's words once unsent with the next press under a new request id, and a removal while it takes the statement back; breaks: Save stays offered while HQ is asked, a retry goes under a spent request id, or taking it back reads as saving an address
+- PJ173 — A flow read without planning a release carries HQ's answer to whether the person may release; breaks: Review release is offered on no page but the release's own review

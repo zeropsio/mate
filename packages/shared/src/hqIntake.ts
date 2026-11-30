@@ -13,9 +13,12 @@
  *
  * @module hqIntake
  */
+import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
-import { TrimmedNonEmptyString } from "@t3tools/contracts";
+import { MateTaskSource, mateBoardProtocolOf, TrimmedNonEmptyString } from "@t3tools/contracts";
+
+import type { BoardTask } from "./zeropsPermissions.ts";
 
 /** The label HQ takes issues by when none is chosen. */
 export const DEFAULT_INTAKE_LABEL = "mate";
@@ -246,7 +249,53 @@ export const HqTaskLimitsRequest = Schema.Struct({
 });
 export type HqTaskLimitsRequest = typeof HqTaskLimitsRequest.Type;
 
-/** One task of an application, as its Automation board lists it. */
+/**
+ * Who has a task: the automated pool (HQ handed it to `mateProjectId`), or a person who pressed
+ * Take for one of their own Mates (`userId`, their Zerops user id).
+ */
+export const HqTaskTaker = Schema.Union([
+  Schema.Struct({ kind: Schema.Literal("pool"), mateProjectId: Schema.String }),
+  Schema.Struct({
+    kind: Schema.Literal("person"),
+    userId: Schema.String,
+    mateProjectId: Schema.String,
+  }),
+]);
+export type HqTaskTaker = typeof HqTaskTaker.Type;
+
+/**
+ * One task another task needs, as the needing task reads it: `waiting` while the needed task is
+ * not over; `met` once it ended done with every change linked to it merged; `broken` once it ended
+ * any other way (failed, stopped, dropped, or done with a linked change closed unmerged). A task
+ * with a need not met is `held`; one broken waits for a person to drop that need or stop the task.
+ */
+export const HqTaskNeed = Schema.Struct({
+  taskId: Schema.String,
+  state: Schema.Literals(["waiting", "met", "broken"]),
+  /** The needed task's title, also once it ended out of the Board's read. */
+  title: Schema.optionalKey(Schema.String),
+});
+export type HqTaskNeed = typeof HqTaskNeed.Type;
+
+/**
+ * One moment of a task's history, as HQ keeps it: `asked`, a question its automated Mate asked, at
+ * when it asked it; `answered`, a word its putter said on it from the Board, at when HQ kept it,
+ * never its text (every member reads the Board, the word was said to the Mate); `ready`, when a
+ * held task's needs were met and it went in line.
+ */
+export const HqTaskEvent = Schema.Union([
+  Schema.Struct({ kind: Schema.Literal("asked"), at: Schema.String, question: Schema.String }),
+  Schema.Struct({ kind: Schema.Literal("answered"), at: Schema.String }),
+  Schema.Struct({ kind: Schema.Literal("ready"), at: Schema.String }),
+]);
+export type HqTaskEvent = typeof HqTaskEvent.Type;
+
+/** An event of a kind this client does not know reads `undefined`, so a newer HQ's kind is skipped. */
+const KnownTaskEvent = Schema.Union([HqTaskEvent, Schema.Undefined]).pipe(
+  Schema.catchDecoding(() => Effect.succeedSome(undefined)),
+);
+
+/** One task of an application, as its Board lists it. */
 export const HqAppTask = Schema.Struct({
   id: Schema.String,
   /** Where it came from, linked (`MateTaskSource`'s words and address). */
@@ -254,15 +303,20 @@ export const HqAppTask = Schema.Struct({
   label: Schema.String,
   url: Schema.NullOr(Schema.String),
   /**
-   * Where it stands: `stopping` is live with a person's stop taken, until its Mate stops; `merged`
-   * and `closed` are done with its change merged or closed unmerged.
+   * Where it stands: `held` waits for the tasks it needs (`needs`), handed out and taken by nobody;
+   * `stopping` is live with a person's stop taken, until its Mate stops; `review` is done or taken
+   * while a change linked to it is open (answered only to a read that opts in, `HQ_BOARD_READ`);
+   * `merged` and `closed` are done with its change merged or closed unmerged.
    */
   state: Schema.Literals([
+    "held",
     "queued",
+    "taken",
     "assigned",
     "working",
     "waiting",
     "stopping",
+    "review",
     "done",
     "merged",
     "closed",
@@ -280,6 +334,12 @@ export const HqAppTask = Schema.Struct({
    */
   requestedBy: Schema.NullOr(Schema.String),
   createdAt: Schema.String,
+  /**
+   * When its work began: an automated Mate's, once it took it; a taken task's, once its Mate said
+   * its brief reached the agent (`HqTaskStartedRequest`), `null` while that brief still waits
+   * behind the turn under way: next on its Mate. A taken task on a Mate that says no start reads
+   * its `takenAt`.
+   */
   startedAt: Schema.NullOr(Schema.String),
   endedAt: Schema.NullOr(Schema.String),
   spentUsd: Schema.NullOr(Schema.Number),
@@ -294,6 +354,37 @@ export const HqAppTask = Schema.Struct({
   pullRequest: Schema.NullOr(Schema.Struct({ number: Schema.Int, url: Schema.String })),
   /** Where to follow it in Mate (its own conversation, or its Mate's page). */
   link: Schema.NullOr(Schema.String),
+  /**
+   * The Board's fields, answered only to a read that opts in (`HQ_BOARD_READ`); an HQ that answers
+   * without them names none of a task's sources, takers or linked changes, and no `taken` state.
+   * Where it came from (a person's Put on board is `conversation`; their New task on the Board
+   * itself, `board`).
+   */
+  source: Schema.optionalKey(MateTaskSource),
+  /**
+   * Its brief, the ask's text as its Mate gets it (`MateTask.body`): what a Take sends as its
+   * conversation's first message, and what the Board shows every member.
+   */
+  brief: Schema.optionalKey(Schema.String),
+  /** Who has it; `null`: nobody (queued, or ended). */
+  taker: Schema.optionalKey(Schema.NullOr(HqTaskTaker)),
+  /** When a person took it, while `taken` (ISO). */
+  takenAt: Schema.optionalKey(Schema.NullOr(Schema.String)),
+  /** The changes HQ linked to this task. */
+  changes: Schema.optionalKey(
+    Schema.Array(Schema.Struct({ repo: Schema.String, number: Schema.Int })),
+  ),
+  /**
+   * The tasks of the application it needs, each with where that need stands (`HqTaskNeed`);
+   * answered, with the `held` state, only to a read that opts in to needs too (`HQ_BOARD_READ`).
+   * Absent: it needs none.
+   */
+  needs: Schema.optionalKey(Schema.Array(HqTaskNeed)),
+  /**
+   * Its history, oldest first, its newest 20 moments; answered only to a read that opts in to
+   * history too (`HQ_BOARD_READ`). An event of a kind this client does not know is `undefined`.
+   */
+  history: Schema.optionalKey(Schema.Array(KnownTaskEvent)),
 });
 export type HqAppTask = typeof HqAppTask.Type;
 
@@ -302,3 +393,212 @@ export const HqAppTasksView = Schema.Struct({
   tasks: Schema.Array(HqAppTask),
 });
 export type HqAppTasksView = typeof HqAppTasksView.Type;
+
+/**
+ * A Board task as the task verbs read it (`zeropsPermissions.ts`): where it stands as HQ stores it,
+ * its putter, its taker. HQ shows a task a person took `closed` once every change linked to it
+ * closed unmerged, and `review` while one is open, while it keeps it `taken` (it is still that
+ * person's, to release, finish or stop); its `takenAt`, kept while taken, says so. Any other task
+ * in `review` is stored done.
+ */
+export const boardTaskOf = (task: HqAppTask): BoardTask => ({
+  stored:
+    (task.state === "closed" || task.state === "review") &&
+    task.taker?.kind === "person" &&
+    task.takenAt != null
+      ? "taken"
+      : task.state === "review"
+        ? "done"
+        : task.state,
+  putBy:
+    task.source?.kind === "conversation" || task.source?.kind === "board"
+      ? task.source.putBy
+      : null,
+  protocol: task.source === undefined ? 1 : mateBoardProtocolOf(task.source),
+  taker: task.taker ?? null,
+});
+
+/**
+ * A task a person took that its Mate has not started: HQ has not heard its brief reach the agent
+ * (`startedAt` `null`), so it waits behind the turn under way, next on its Mate. HQ answers a Mate
+ * that says no start as started from its take.
+ */
+export const nextOnItsMate = (task: Pick<HqAppTask, "state" | "startedAt">): boolean =>
+  task.state === "taken" && task.startedAt === null;
+
+/** The longest title and brief a person puts on the Board (`HqPutTaskRequest`). */
+export const BOARD_TITLE_MAX = 120;
+export const BOARD_BRIEF_MAX = 8_000;
+/** The longest answer or steer its putter sends a task (`HqTaskMessageRequest`). */
+export const BOARD_MESSAGE_MAX = 8_000;
+
+/**
+ * `POST /api/apps/:appId/tasks` (a signed-in person): a person's **Put on board** — the title and
+ * the brief, and where they put it from: one of their conversations, its Mate and conversation in
+ * the application (`from`), or the Board itself (no `from`: **New task**, source `board`). HQ
+ * answers `201` {@link HqTaskAnswer}, the task queued at once.
+ */
+export const HqPutTaskRequest = Schema.Struct({
+  title: TrimmedNonEmptyString.check(Schema.isMaxLength(BOARD_TITLE_MAX)),
+  brief: TrimmedNonEmptyString.check(Schema.isMaxLength(BOARD_BRIEF_MAX)),
+  from: Schema.optionalKey(
+    Schema.Struct({
+      mateProjectId: TrimmedNonEmptyString,
+      conversationId: TrimmedNonEmptyString,
+    }),
+  ),
+  /**
+   * The put's own request id, the same on every send of one card's or draft's put
+   * (`boardPutRequestId`): HQ puts one task per id however often it arrives. The client's operation
+   * adds it; a surface never names one.
+   */
+  requestId: Schema.optionalKey(TrimmedNonEmptyString),
+});
+export type HqPutTaskRequest = typeof HqPutTaskRequest.Type;
+
+/**
+ * The request id a Put on board is sent under (`HqPutTaskRequest.requestId`, a plan's
+ * `HqPlanTasksRequest.requestId`): one per card — the board ask's request in its chat of its Mate,
+ * or a New task's draft on the Board (no `from`) — the same on every send of it, from any tab or
+ * device, so HQ answers a repeated put with the task (or a plan's tasks) the first made. A UUID
+ * (version 8) of a 128-bit hash of them; HQ scopes it to the application and the person.
+ */
+export function boardPutRequestId(
+  from: { readonly mateProjectId: string; readonly conversationId: string } | undefined,
+  card: string,
+): string {
+  const hex = hash128(
+    from === undefined
+      ? `board\n${card}`
+      : `${from.mateProjectId}\n${from.conversationId}\n${card}`,
+  );
+  const variant = ((Number.parseInt(hex[16] ?? "0", 16) & 0x3) | 0x8).toString(16);
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-8${hex.slice(13, 16)}-${variant}${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
+}
+
+/** Four 32-bit lanes of a string's hash (cyrb128), as 32 hex digits: the same on every runtime. */
+function hash128(text: string): string {
+  let h1 = 1779033703;
+  let h2 = 3144134277;
+  let h3 = 1013904242;
+  let h4 = 2773480762;
+  for (let at = 0; at < text.length; at++) {
+    const code = text.charCodeAt(at);
+    h1 = h2 ^ Math.imul(h1 ^ code, 597399067);
+    h2 = h3 ^ Math.imul(h2 ^ code, 2869860233);
+    h3 = h4 ^ Math.imul(h3 ^ code, 951274213);
+    h4 = h1 ^ Math.imul(h4 ^ code, 2716044179);
+  }
+  h1 = Math.imul(h3 ^ (h1 >>> 18), 597399067);
+  h2 = Math.imul(h4 ^ (h2 >>> 22), 2869860233);
+  h3 = Math.imul(h1 ^ (h3 >>> 17), 951274213);
+  h4 = Math.imul(h2 ^ (h4 >>> 19), 2716044179);
+  h1 ^= h2 ^ h3 ^ h4;
+  h2 ^= h1;
+  h3 ^= h1;
+  h4 ^= h1;
+  return [h1, h2, h3, h4].map((lane) => (lane >>> 0).toString(16).padStart(8, "0")).join("");
+}
+
+/** The most tasks one plan puts on the Board (`HqPlanTasksRequest`). */
+export const BOARD_PLAN_MAX = 20;
+
+/**
+ * One task of a plan: its plan-local `key`, title and brief, and what it needs — other tasks of the
+ * plan by their keys, or tasks already on the application's Board by their ids.
+ */
+export const HqPlanTask = Schema.Struct({
+  key: TrimmedNonEmptyString.check(Schema.isMaxLength(64)),
+  title: TrimmedNonEmptyString.check(Schema.isMaxLength(BOARD_TITLE_MAX)),
+  brief: TrimmedNonEmptyString.check(Schema.isMaxLength(BOARD_BRIEF_MAX)),
+  needs: Schema.optionalKey(
+    Schema.Array(TrimmedNonEmptyString).check(Schema.isMaxLength(BOARD_PLAN_MAX)),
+  ),
+});
+export type HqPlanTask = typeof HqPlanTask.Type;
+
+/**
+ * `POST /api/apps/:appId/tasks/plan` (a signed-in person): a plan put on the Board in one write,
+ * all or nothing — its tasks, in order, from one of the person's conversations (`from`; absent, put
+ * on the Board itself, as a New task is), under the card's
+ * request id (`boardPutRequestId`), so a repeat answers the same tasks. HQ answers `201`
+ * {@link HqPlanAnswer} (`200` for a repeat); it refuses a cycle (`invalid/plan_cycle`), a need on
+ * no key of the plan nor a task of the application (`invalid/plan_key`), one on another
+ * application's task (`forbidden/need_other_app`) and more than {@link BOARD_PLAN_MAX} tasks
+ * (`invalid/too_many`).
+ */
+export const HqPlanTasksRequest = Schema.Struct({
+  requestId: TrimmedNonEmptyString,
+  from: HqPutTaskRequest.fields.from,
+  tasks: Schema.Array(HqPlanTask).check(Schema.isMinLength(1), Schema.isMaxLength(BOARD_PLAN_MAX)),
+});
+export type HqPlanTasksRequest = typeof HqPlanTasksRequest.Type;
+
+/** A plan's tasks as HQ put them, in the plan's order. */
+export const HqPlanAnswer = Schema.Struct({ tasks: Schema.Array(HqAppTask) });
+export type HqPlanAnswer = typeof HqPlanAnswer.Type;
+
+/**
+ * `POST /api/apps/:appId/tasks/:taskId/take` `{mateProjectId}`: a queued task taken for one of the
+ * person's own Mates in the application; `taken`, its taker that person and Mate.
+ */
+export const HqTakeTaskRequest = Schema.Struct({ mateProjectId: TrimmedNonEmptyString });
+export type HqTakeTaskRequest = typeof HqTakeTaskRequest.Type;
+
+/**
+ * The task as it stands after a person's write to it: `POST …/tasks` (`201`), `…/take`,
+ * `…/release` (`taken` → `queued`), `…/done` (`taken` → `done`) and
+ * `…/needs/:neededId/drop` (a held task no longer held by that need; `queued` if it was the last),
+ * each `200`.
+ */
+export const HqTaskAnswer = Schema.Struct({ task: HqAppTask });
+export type HqTaskAnswer = typeof HqTaskAnswer.Type;
+
+/**
+ * `POST /api/apps/:appId/tasks/:taskId/messages` `{text}` → `204`: its putter answers or steers a
+ * conversation's task a pool Mate holds; it reaches that Mate as a `task-message` (`reply`).
+ */
+export const HqTaskMessageRequest = Schema.Struct({
+  text: TrimmedNonEmptyString.check(Schema.isMaxLength(BOARD_MESSAGE_MAX)),
+});
+export type HqTaskMessageRequest = typeof HqTaskMessageRequest.Type;
+
+/**
+ * `POST /api/mate/tasks/:taskId/started` `{conversationId}` → `204` (the Mate's project key): the
+ * brief of a task its person took on this Mate reached the agent, in that conversation. Until then
+ * HQ reads the task taken but not started, next on its Mate (`HqAppTask.startedAt` `null`); a
+ * start it holds already is kept.
+ */
+export const HqTaskStartedRequest = Schema.Struct({ conversationId: TrimmedNonEmptyString });
+export type HqTaskStartedRequest = typeof HqTaskStartedRequest.Type;
+
+/**
+ * One thing a person set aside until it changes, theirs on every device (HQ keeps it per person):
+ * `item` a key the client builds (`task:<id>`, `change:<appId>/<repo>#<n>`, `ask:<…>`), `revision`
+ * the item's own revision when it was snoozed. The client hides the item while its revision is
+ * still that one.
+ *
+ * - `GET /api/me/snoozes` → {@link HqSnoozesView};
+ * - `PUT /api/me/snoozes` {@link HqSnoozeRequest} → `204`;
+ * - `DELETE /api/me/snoozes?item=…` → `204`.
+ */
+export const HqSnooze = Schema.Struct({
+  item: Schema.String,
+  revision: Schema.String,
+  /** When it was snoozed (ISO). */
+  at: Schema.String,
+});
+export type HqSnooze = typeof HqSnooze.Type;
+
+export const HqSnoozesView = Schema.Struct({ snoozes: Schema.Array(HqSnooze) });
+export type HqSnoozesView = typeof HqSnoozesView.Type;
+
+/** The longest item key and revision HQ keeps for a snooze. */
+export const SNOOZE_ITEM_MAX = 300;
+export const SNOOZE_REVISION_MAX = 200;
+
+export const HqSnoozeRequest = Schema.Struct({
+  item: TrimmedNonEmptyString.check(Schema.isMaxLength(SNOOZE_ITEM_MAX)),
+  revision: TrimmedNonEmptyString.check(Schema.isMaxLength(SNOOZE_REVISION_MAX)),
+});
+export type HqSnoozeRequest = typeof HqSnoozeRequest.Type;

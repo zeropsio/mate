@@ -7,6 +7,8 @@ import { resolveDoor } from "./-door";
 import { loadDoorEnvironmentCount } from "./-doorEnvironments";
 
 const GitSearch = Schema.Struct({
+  tab: Schema.optionalKey(Schema.Literals(["open", "kept"])),
+  filter: Schema.optionalKey(Schema.String),
   appId: Schema.optionalKey(Schema.String),
   repo: Schema.optionalKey(Schema.String),
   rev: Schema.optionalKey(Schema.String),
@@ -28,9 +30,12 @@ export type GitSearch = typeof GitSearch.Type;
 
 const decodeGitSearch = Schema.decodeUnknownOption(GitSearch);
 
+export function validateGitSearch(search: Record<string, unknown>): GitSearch {
+  return Option.getOrElse(decodeGitSearch(search), () => ({}));
+}
+
 export const Route = createFileRoute("/git")({
-  validateSearch: (search): typeof GitSearch.Type =>
-    Option.getOrElse(decodeGitSearch(search), () => ({})),
+  validateSearch: validateGitSearch,
   beforeLoad: async ({ context, location }) => {
     const door = resolveDoor(context.authGateState, {
       pathname: location.pathname,

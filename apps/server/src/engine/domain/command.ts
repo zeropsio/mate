@@ -2,7 +2,7 @@
  * What enters a conversation's actor, and what `decide` makes of it.
  *
  * People send `Send`, `Stop`, `Answer`, `Dismiss`, `Steer`, `SwitchModel`, `SetRuntimeMode`,
- * `ChooseAgent`, `Archive`, `Unarchive`; the Zerops side tells `BindLease` and `UnbindLease`
+ * `ChooseAgent`, `Archive`, `Unarchive`; the Zerops side tells `BindLease`, `LeaseReused` and `UnbindLease`
  * from its agent's `zerops_lease` results; the engine's own fibers tell `WakeFired` (scheduler), `EffectSettled` (worker), `ProviderSignals`
  * (the pump, boundaries only) and `Recovered` (boot). Every input carries a command id: a client's,
  * or one derived from its cause (`ids.ts`).
@@ -24,8 +24,11 @@ import type {
   EffectOutcome,
   ItemActor,
   ItemBody,
+  ItemId,
   KnownEngineEvent,
+  MateMessageFrom,
   MateMessageItem,
+  MateSettledConflictNoticeItem,
   MateTaskMessage,
   MateTaskSource,
   MessageAbout,
@@ -244,6 +247,15 @@ export interface ProviderUsageReport {
   }>;
 }
 
+/**
+ * A task already working on a branch, by the title its own conversation heads it with; `null`:
+ * this server holds no conversation bound to it.
+ */
+export interface HeldTask {
+  readonly taskId: string;
+  readonly title: string | null;
+}
+
 export type Command =
   | {
       readonly _tag: "Send";
@@ -288,7 +300,13 @@ export type Command =
        */
       readonly told?: string;
     }
-  | { readonly _tag: "Stop"; readonly runId?: RunId }
+  | { readonly _tag: "Stop"; readonly runId?: RunId; readonly settledConflict?: never }
+  | {
+      readonly _tag: "Stop";
+      readonly runId: RunId;
+      /** Settles the notice in place if its run is still queued when the Stop is applied. */
+      readonly settledConflict: MateSettledConflictNoticeItem;
+    }
   /** The person asks the work a usage limit holds to try the provider now. */
   | { readonly _tag: "Continue" }
   /** What the provider reports now of the usage of the account the agent is signed in to. */
@@ -351,16 +369,47 @@ export type Command =
     }
   | { readonly _tag: "Archive" }
   | { readonly _tag: "Unarchive" }
-  /** The agent leased a pool container: the conversation is bound to it, unless it has a lease. */
-  | { readonly _tag: "BindLease"; readonly lease: ThreadLease }
+  /**
+   * A pool container the conversation is bound to: one its agent leased, or the next lease of the
+   * group of one of its leases that ended, which carries that lease's task (`task`, `null`: none);
+   * absent, the task is the acquiring run's. `heldTasks` names tasks already working on its branch.
+   */
+  | {
+      readonly _tag: "BindLease";
+      readonly lease: ThreadLease;
+      readonly task?: string | null;
+      readonly providerTurnId?: string;
+      readonly heldTasks?: ReadonlyArray<HeldTask>;
+    }
+  /** The agent acquired a branch whose leases zcp already held. */
+  | {
+      readonly _tag: "LeaseReused";
+      readonly heldTasks: ReadonlyArray<HeldTask>;
+      readonly providerTurnId?: string;
+    }
   /**
    * The Zerops side's: the answer to a message this conversation sent another Mate was settled
    * where it did not open here (`MateAnswerHeard`); nothing where it no longer waits on it.
    */
   | { readonly _tag: "ForgetMateAnswer"; readonly messageId: string }
+  /** Records a settled conflict notice as a conversation item without a run. */
+  | {
+      readonly _tag: "RecordSettledConflictNotice";
+      readonly item: MateSettledConflictNoticeItem;
+    }
+  /**
+   * The Zerops side's: the note that went back as the answer to another Mate's message, and that
+   * Mate: a `mate.answer` marker, so every client draws the note as addressed to it.
+   */
+  | {
+      readonly _tag: "MarkMateAnswer";
+      readonly messageId: string;
+      readonly itemId: ItemId;
+      readonly to: MateMessageFrom;
+    }
   /**
    * A lease ended — released, lost, no longer held, or acquired again by another conversation: the
-   * conversation's is unbound when it is `ended`.
+   * conversation is unbound from it when it is one of its leases.
    */
   | { readonly _tag: "UnbindLease"; readonly ended: string }
   | {

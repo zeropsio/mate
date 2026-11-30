@@ -7,7 +7,10 @@
  * 1786 × 1000. The menu's automated rows are the sidebar harness's Tea Shop; the New Mate
  * dialog's choice is `/design-newmate.html?automated=missing`. `?settle=pending` and
  * `?settle=landed` draw the sources besides GitHub while read and once read, as an unconnected
- * organization's: their sections stand at the same tops in both.
+ * organization's: their sections stand at the same tops in both. `?unit=column` draws a task
+ * conversation's column, its rows in the timeline's own frame (`taskColumnHarness`); `?unit=bar`
+ * (`&task=taken|automated|two|queued`, `&at=top|middle|bottom`) a task's conversation with its cards
+ * and its bar.
  *
  * Fixtures only. Nothing here ships — `design-automated.html` is not `index.html`, and no route
  * imports this module.
@@ -17,10 +20,20 @@ import type {
   OrgAiKeysRead,
   TaskSourceSettingValue,
 } from "@t3tools/client-runtime/data";
-import type { FlowPullRequest } from "@t3tools/client-runtime/zerops";
+import { standingFixture } from "@t3tools/client-runtime/zerops/__fixtures__/mateStanding";
+import {
+  navigationStandingLiteral,
+  standingLiterals,
+} from "@t3tools/client-runtime/zerops/standingLiterals";
 import type { MateTaskSource } from "@t3tools/contracts";
 import type { HqWebhookView } from "@t3tools/shared/hqIntake";
 import { OPENCODE_KEY_PROVIDERS } from "@t3tools/shared/openCodeKeyProviders";
+import {
+  createMemoryHistory,
+  createRootRoute,
+  createRouter,
+  RouterProvider,
+} from "@tanstack/react-router";
 import { StrictMode, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 
@@ -37,13 +50,17 @@ import {
   WebhooksSettingsView,
 } from "~/components/settings/TaskSourcesSettings";
 import {
-  MateTaskCardView,
-  MateTaskMessageRow,
-  MateTaskStatusView,
+  MateTaskBarView,
+  TaskChapterView,
+  MateTaskMessageRowView,
+  TaskQuestionView,
 } from "~/components/zerops/MateTaskCard";
+import { taskMessageOrigin } from "~/components/zerops/mateTaskMessage.logic";
 import { MateFace } from "~/components/zerops/primitives";
-import { changeReviewItem, HeaderReviewDoor } from "~/components/zerops/SidebarProjectReview";
+import { HeaderReviewDoor } from "~/components/zerops/SidebarProjectReview";
+import { mateHeaderReview } from "~/components/zerops/SidebarProjectReview.logic";
 import type { TaskSession } from "~/zerops/taskSession.logic";
+import { BarFrame, TaskBarColumn, TaskColumn } from "./taskColumnHarness";
 import "../index.css";
 
 const params = new URLSearchParams(location.search);
@@ -216,31 +233,18 @@ function Panel({ title, children }: { readonly title: string; readonly children:
 
 const RAYA = { name: "Raya", tint: "amber", shape: "clover" } as const;
 
-/** A change of Raya's waiting for review, as the menu hands it to the app bar's Review. */
-const rayaChange = (number: number, title: string) =>
-  changeReviewItem({
-    pull: {
-      repository: "web",
-      number,
-      title,
-      kind: "code",
-      mateProjectId: "mate-raya",
-    } as unknown as FlowPullRequest,
-    among: [],
-    groupId: "tea-shop",
-    by: RAYA,
-    mine: true,
-  });
-
-const RAYA_CHANGES = [
-  rayaChange(7, "Show the tea's origin"),
-  rayaChange(8, "Add a Back to top link in the footer"),
-];
-
-const doorOf = (items: ReadonlyArray<ReturnType<typeof rayaChange>>) => ({
-  review: { groupId: "tea-shop", projectName: "Tea Shop", items, release: undefined },
-  held: false,
-});
+const RAYA_CHANGES = standingFixture({
+  label: "Raya's changes",
+  mateName: RAYA.name,
+  changes: [
+    navigationStandingLiteral(7, "Show the tea's origin", standingLiterals.mergeableAuthor),
+    navigationStandingLiteral(
+      8,
+      "Add a Back to top link in the footer",
+      standingLiterals.mergeableAuthor,
+    ),
+  ],
+}).rows;
 
 const UP_FOR_REVIEW: TaskSession = {
   status: "review",
@@ -251,6 +255,32 @@ const UP_FOR_REVIEW: TaskSession = {
   change: { repo: "web", number: 8 },
   pullRequest: null,
 };
+
+/** Raya's task up for review: its change is the app bar Review's first. */
+const FOOTER_ISSUE: MateTaskSource = {
+  ...TEA_ISSUE,
+  number: 8,
+  title: "Add a Back to top link in the footer",
+};
+
+/** A task put on the Board that Raya finished: done, with its change waiting in Review. */
+const BANNER_TASK: MateTaskSource = {
+  kind: "board",
+  putBy: "u-dana",
+  title: "Pick a number for the welcome banner",
+};
+const DONE_TASK: TaskSession = { ...UP_FOR_REVIEW, status: "done", taskId: "task-31" };
+
+/** Who reads the harness: their own answer says You. */
+const VIEWER = ["Dana Novak"];
+const IDA_COMMENT = {
+  id: "c1",
+  from: "comment",
+  author: "ida-ops",
+  text: "Keep the old rounding for invoices, only the cart total changes.",
+} as const;
+/** The reader's own answer, given on the Board's panel of the task. */
+const OWN_ANSWER = { id: "c2", from: "reply", author: "Dana Novak", text: "2" } as const;
 
 /** The conversation's app bar as far as its Mate's line goes: face, name, then what follows it. */
 function AppBar({ children }: { readonly children: ReactNode }) {
@@ -336,38 +366,60 @@ function Harness() {
         </Panel>
       </div>
       <div className="grid content-start gap-6">
-        <Panel title="The app bar's Review: a normal Mate, then an automated Mate's task conversation">
+        <Panel title="The app bar's Review: any Mate's, a task's conversation's too">
           <div className="grid max-w-2xl gap-3" data-harness="app-bar-review">
             <AppBar>
-              <HeaderReviewDoor {...doorOf(RAYA_CHANGES.slice(1))} />
+              <HeaderReviewDoor
+                groupId="tea-shop"
+                review={mateHeaderReview(RAYA_CHANGES.slice(1), RAYA.name)}
+              />
             </AppBar>
             <AppBar>
-              <MateTaskStatusView review={doorOf(RAYA_CHANGES.slice(1))} session={UP_FOR_REVIEW} />
-            </AppBar>
-            <AppBar>
-              <MateTaskStatusView review={doorOf(RAYA_CHANGES)} session={UP_FOR_REVIEW} />
-            </AppBar>
-            <AppBar>
-              <MateTaskStatusView
-                onStop={nothing}
-                review={doorOf(RAYA_CHANGES.slice(0, 1))}
-                session={{ ...UP_FOR_REVIEW, status: "waiting", stoppable: true, change: null }}
+              <HeaderReviewDoor
+                groupId="tea-shop"
+                review={mateHeaderReview(RAYA_CHANGES, RAYA.name)}
               />
             </AppBar>
           </div>
         </Panel>
+        <Panel title="A task's bar over its conversation, once its card scrolled away">
+          <div className="grid max-w-2xl gap-3" data-harness="task-bars">
+            <BarFrame>
+              <MateTaskBarView
+                acts={{ board: { groupId: "tea-shop", taskId: "task-8" } }}
+                session={UP_FOR_REVIEW}
+                task={FOOTER_ISSUE}
+              />
+            </BarFrame>
+            <BarFrame>
+              <MateTaskBarView
+                acts={{ board: { groupId: "tea-shop", taskId: "task-31" } }}
+                session={{ ...DONE_TASK, change: null }}
+                task={BANNER_TASK}
+              />
+            </BarFrame>
+            <BarFrame>
+              <MateTaskBarView
+                acts={{ board: { groupId: "tea-shop", taskId: "task-12" }, onStop: nothing }}
+                session={{ ...UP_FOR_REVIEW, status: "waiting", stoppable: true, change: null }}
+                task={TEA_ISSUE}
+              />
+            </BarFrame>
+          </div>
+        </Panel>
         <Panel title="One conversation, a turn per task: two finished, one at work">
           <div className="grid max-w-2xl gap-3">
-            {/* The header follows the conversation's current task. */}
-            <MateTaskStatusView onStop={nothing} session={ONE_CONVERSATION[2]!.session} />
+            {/* The bar follows the conversation's current task. */}
+            <BarFrame>
+              <MateTaskBarView
+                acts={{ board: null, onStop: nothing }}
+                session={ONE_CONVERSATION[2]!.session}
+                task={ONE_CONVERSATION[2]!.task}
+              />
+            </BarFrame>
             {ONE_CONVERSATION.map(({ task, text, session, reply }) => (
               <div className="grid gap-3" key={session.taskId}>
-                <MateTaskCardView
-                  onOpenChange={nothing}
-                  session={session}
-                  task={task}
-                  text={text}
-                />
+                <TaskChapterView onOpenChange={nothing} session={session} task={task} text={text} />
                 {reply === null ? null : <p className="px-1 text-prose text-foreground">{reply}</p>}
               </div>
             ))}
@@ -375,19 +427,8 @@ function Harness() {
         </Panel>
         <Panel title="A task's session, its ask, and a follow-up">
           <div className="grid max-w-2xl gap-3">
-            <MateTaskStatusView
-              onStop={nothing}
-              session={{
-                status: "working",
-                taskId: "task-12",
-                stoppable: true,
-                workedMs: 754_000,
-                spentUsd: 0.42,
-                change: null,
-                pullRequest: null,
-              }}
-            />
-            <MateTaskCardView
+            <TaskChapterView
+              acts={{ board: { groupId: "tea-shop", taskId: "task-12" }, onStop: nothing }}
               onOpenChange={nothing}
               session={{
                 status: "working",
@@ -410,7 +451,7 @@ function Harness() {
                 "Juno saw it on a phone too, so it is not the browser.",
               ].join("\n")}
             />
-            <MateTaskCardView
+            <TaskChapterView
               task={{
                 kind: "slack-thread",
                 workspace: "Acme",
@@ -422,18 +463,27 @@ function Harness() {
               text="Can the shop show prices with tax on the product page?"
             />
             {/* A chat ask's title is its first line: the card says the ask once. */}
-            <MateTaskCardView task={DISCORD_ASK} text="redeisgn footer" />
-            <MateTaskCardView
+            <TaskChapterView task={DISCORD_ASK} text="redeisgn footer" />
+            <TaskChapterView
               task={{ ...DISCORD_ASK, title: "redesign footer" }}
               text={"redesign footer\nkeep the logo on the left\nmatch the header's spacing"}
             />
-            <MateTaskMessageRow
-              message={{
-                id: "c1",
-                from: "comment",
-                author: "ida-ops",
-                text: "Keep the old rounding for invoices, only the cart total changes.",
-              }}
+            {/* The Mate asking, while its task waits on the answer. */}
+            <TaskQuestionView
+              board={{ groupId: "tea-shop", taskId: "task-31" }}
+              mateName="Raya"
+              question="Which number do you prefer, 1 or 2?"
+              said="Which number do you prefer, 1 or 2?"
+              status="waiting"
+            />
+            <MateTaskMessageRowView
+              message={IDA_COMMENT}
+              origin={taskMessageOrigin(IDA_COMMENT, TEA_ISSUE, VIEWER)}
+            />
+            <MateTaskMessageRowView
+              board={{ groupId: "tea-shop", taskId: "task-31" }}
+              message={OWN_ANSWER}
+              origin={taskMessageOrigin(OWN_ANSWER, BANNER_TASK, VIEWER)}
             />
           </div>
         </Panel>
@@ -533,12 +583,45 @@ function Settle({ landed }: { readonly landed: boolean }) {
 }
 
 const settle = params.get("settle");
+const unit = params.get("unit");
+
+function Page() {
+  if (unit === "column") return <TaskColumn />;
+  if (unit === "bar")
+    return (
+      <TaskBarColumn
+        at={
+          params.get("at") === "middle"
+            ? "middle"
+            : params.has("scrolled") || params.get("at") === "bottom"
+              ? "bottom"
+              : "top"
+        }
+        kind={
+          params.get("task") === "automated"
+            ? "automated"
+            : params.get("task") === "two"
+              ? "two"
+              : params.get("task") === "queued"
+                ? "queued"
+                : "taken"
+        }
+      />
+    );
+  return settle === null ? <Harness /> : <Settle landed={settle === "landed"} />;
+}
+
+// The links the task's surfaces draw (to its Board) need a router; nothing here navigates.
+const router = createRouter({
+  routeTree: createRootRoute({ component: Page }),
+  history: createMemoryHistory({ initialEntries: ["/"] }),
+});
 
 const host = document.getElementById("design");
 if (host) {
   createRoot(host).render(
     <StrictMode>
-      {settle === null ? <Harness /> : <Settle landed={settle === "landed"} />}
+      <RouterProvider router={router} />
     </StrictMode>,
   );
 }

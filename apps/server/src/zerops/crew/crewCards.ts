@@ -18,17 +18,25 @@
  * - the **carried** card a new conversation's first turn on an open task
  *   starts from, so every stint begins with a card for its seam line.
  *
+ * The **run report** is the one card a run sends the conversation that started it, with the
+ * run's typed receipt for the client and the words the Mate reads under `CREW_REPORT_OPENER`.
+ *
  * A stint's seam line — why its conversation is new — is `stintReasonWords`;
  * the chat shows it verbatim above the stint's first card. The seam lines no
  * card carries — a landing, a save that reaches the conversation later, a
  * conversation opened between turns — are thread activities; their words
  * are here too.
  *
- *
  * @module crewCards
  */
-import type { CrewApplyChoice, CrewTaskSource } from "@t3tools/contracts";
-import { CREW_CARD_OPENER } from "@t3tools/shared/userAsk";
+import type {
+  CrewApplyChoice,
+  CrewCard,
+  CrewRunEnd,
+  CrewRunEndReceipt,
+  CrewTaskSource,
+} from "@t3tools/contracts";
+import { CREW_CARD_OPENER, CREW_REPORT_OPENER } from "@t3tools/shared/userAsk";
 
 import type { TaskCard } from "./crewTaskData.ts";
 import type { PromptVersions } from "./crewVersions.ts";
@@ -48,7 +56,6 @@ const SOURCE_LABELS: Readonly<Record<CrewTaskSource, string>> = {
   you: "from you",
   message: "from your message",
   lead: "from the lead",
-  issue: "from an issue",
 };
 
 export const taskCard = (
@@ -233,3 +240,68 @@ export const closedSeamWords = (number: number): string =>
 export const carriedCard = (
   task: CardTask & { readonly reason: string; readonly text: string },
 ): string => card(task, "continues", [task.reason, "", task.text.trim()]);
+
+const quoted = (titles: ReadonlyArray<string>): string =>
+  titles.map((title) => `“${title}”`).join(", ");
+
+/** The Mate's agent describes the revision the crew finished in each integration tree. */
+const pieceDescription = (end: CrewRunEnd): string => {
+  switch (end.kind) {
+    case "draft":
+      return end.drafts
+        .map(
+          ({ host, branch, head }) =>
+            `The integrated head on ${JSON.stringify(host)} is ${head} on branch ${JSON.stringify(branch)}.`,
+        )
+        .join(" ");
+    case "no-draft":
+      return "The run has no changes to describe.";
+    case "not-finished":
+      return "The piece is unfinished.";
+    case "unknown":
+      return "The run ended in a way this server cannot describe.";
+  }
+};
+
+export const crewRunReport = (
+  run: CrewRunEndReceipt & {
+    readonly ended: "finished" | "stopped";
+  },
+): { readonly text: string; readonly card: CrewCard } => {
+  const { end, landed } = run;
+  const holding = end.kind === "draft" || end.kind === "not-finished" ? end.holding : [];
+  const summary = [
+    run.ended === "finished" ? "The crew's run finished." : "The crew's run was stopped.",
+    run.landed.length === 0 ? "Nothing landed." : `Landed: ${quoted(run.landed)}.`,
+    ...(holding.length === 0
+      ? []
+      : [`Did not land: ${quoted(holding.map((entry) => entry.task))}.`]),
+    pieceDescription(end),
+  ].join(" ");
+  const instruction =
+    end.kind === "draft"
+      ? ` Verify each named branch is still at its integrated head before describing its Draft. If a head moved, report the mismatch and skip that Draft. ${end.drafts
+          .map(
+            ({ host, branch }) =>
+              `Use zerops_workflow action="describe-change" service=${JSON.stringify(host)} branch=${JSON.stringify(branch)}.`,
+          )
+          .join(" ")}`
+      : "";
+  return {
+    text: `${CREW_REPORT_OPENER}\n${summary}${instruction}`,
+    card: {
+      kind: "run-end",
+      taskId: null,
+      number: null,
+      title: "Crew run",
+      why: summary,
+      doneWhen: null,
+      links: [],
+      runEnd: { end, landed },
+    },
+  };
+};
+
+/** Why a run's report never reached its conversation, for the person's *Waiting on you* row. */
+export const crewRunReportFailed = (reason: string): string =>
+  `The crew couldn't tell the conversation that started its run what it finished: ${reason}`;

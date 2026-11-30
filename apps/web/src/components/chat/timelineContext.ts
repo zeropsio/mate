@@ -24,6 +24,14 @@ import type { DockModel } from "./conversationDock.logic";
 import type { ExpandedImagePreview } from "./ExpandedImagePreview";
 import type { MateMentionMatcher } from "../../zerops/mateMentions";
 import type { MatePersonaAskView } from "../persona/useMatePersonaAsk";
+import type { ConversationTask } from "../../zerops/automatedMate.logic";
+import type { HqNavigationChange } from "@t3tools/shared/hqStream";
+
+export interface StartAskReading {
+  readonly changes: ReadonlyArray<HqNavigationChange> | undefined;
+  readonly author: (id: string) => string | undefined;
+  readonly unavailable?: string | undefined;
+}
 
 /** A conversation's rows that enter by opening their room (`opensRoom`). */
 export interface RowRooms {
@@ -70,6 +78,7 @@ export interface TimelineRowSharedState {
   onDismissEndNotice?: (() => void) | undefined;
   /** Who the conversation is with: the Mate's name and colour. */
   speaker: ConversationSpeaker;
+  startAsk?: StartAskReading | undefined;
   /**
    * The conversation's agent driver (its session's `providerName`): only its own sign-in failure
    * is said as one (`mateFailureWords`).
@@ -113,6 +122,12 @@ export interface TimelineRowSharedState {
   steerQueuedMessageShortcutLabel: string | null;
   /** A question or an approval waits on the person: the queue waits with it. */
   queueBlockedByAnswer?: boolean;
+  /**
+   * The task an automated Mate's conversation works now (`conversationTask`): its agent's last
+   * `QUESTION:` line is drawn as the Mate asking (`taskQuestionOf`); absent in any other
+   * conversation, where the words are read as they are.
+   */
+  automatedTask?: ConversationTask | null;
   onRemoveQueuedMessage: (id: string) => void;
   /**
    * The newest message's time when this conversation opened, on the server's

@@ -31,6 +31,7 @@ import { sameValue } from "./equal.ts";
 import { decided, livePermissionFacts } from "./permissionFacts.ts";
 import { scopeFreshness, scopeSlow } from "./freshness.ts";
 import type { HqAppContents } from "../../zerops/hq/index.ts";
+import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 
 /** Application membership and availability, without joining placements, people or history. */
 export const projectApplications: Projection<
@@ -93,15 +94,17 @@ interface ProjectFlowKey {
   readonly appId: string;
   readonly hqAddress: string | undefined;
   readonly viewer: ZeropsOrganization | undefined;
-  readonly review?:
-    | {
-        readonly permission: ZeropsProjectFlow["release"]["permission"];
-        readonly live: ReleaseLive;
-      }
-    | undefined;
+  /**
+   * HQ's rule for this person releasing the application, in its words; `undefined` while it is not
+   * decided. On every flow, planned or not: each door to a release asks it.
+   */
+  readonly permission?: ZeropsProjectFlow["release"]["permission"];
+  readonly review?: { readonly live: ReleaseLive } | undefined;
 }
 
 export interface CanonicalProjectFlow extends ZeropsProjectFlow {
+  /** The current reader's change rows as HQ lists them in navigation. */
+  readonly changeStandings?: ReadonlyArray<HqNavigationChange> | undefined;
   /**
    * The repositories a Mate ships code to (`codeRepositoriesOf`), as HQ lists them; `undefined`
    * until HQ said its repositories and the recipe's stage and production.
@@ -237,9 +240,7 @@ export const projectFlow: Projection<ProjectFlowKey, CanonicalProjectFlow | unde
       repos: new Map(detail.repos === undefined ? [] : [[appId, detail.repos]]),
       recipes: new Map(recipe === undefined ? [] : [[appId, recipe]]),
       review: key.review !== undefined,
-      permissions: new Map(
-        key.review?.permission === undefined ? [] : [[appId, key.review.permission]],
-      ),
+      permissions: new Map(key.permission === undefined ? [] : [[appId, key.permission]]),
       live: new Map(key.review === undefined ? [] : [[appId, key.review.live]]),
       changes: changes ?? null,
       changesFailure: unavailable ? HQ_CHANGES_UNANSWERED : undefined,
@@ -253,6 +254,7 @@ export const projectFlow: Projection<ProjectFlowKey, CanonicalProjectFlow | unde
         : stops?.environments.find((entry) => entry.id === git.attachment.environmentId)?.git;
     const canonical: CanonicalProjectFlow = {
       ...flow,
+      changeStandings: unavailable ? undefined : app.changes,
       release:
         git === undefined
           ? flow.release

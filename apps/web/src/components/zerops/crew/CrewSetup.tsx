@@ -6,9 +6,13 @@
  * becomes a row of the Mate proposing, with Cancel, and the crew it proposes
  * fills the rows to edit — or from *Start with a lead and two builders*, or
  * *Add someone yourself*. Once drafted, a row per crewmate exactly like the
- * tab's, each opening its job. *Start the crew* makes each builder its own
- * copy of the Mate's code, and each row says how that goes, until the crew
- * stands and the view becomes the tab.
+ * tab's, each opening its job. *Start the crew* places each builder with
+ * nowhere for its copy on the Mate's one dev service or pool as last read
+ * (`withBuildersPlaced`): a crew can be drafted before they are read. Among
+ * several, such a builder's row asks the person to choose, its job picks the
+ * place, and *Start the crew* waits for it. It then
+ * makes each builder its own copy of the Mate's code, and each row says how
+ * that goes, until the crew stands and the view becomes the tab.
  *
  * The draft is kept until the crew starts or the person drops it: the goal
  * for this account (`useCrewSetupDraft`), the picks in the Mate's crew home
@@ -23,6 +27,8 @@ import type { CrewLock } from "@t3tools/client-runtime/zerops/crew/crewAccess";
 import {
   CREW_COPY_READYING,
   CREW_MENU,
+  CREW_RUN_TITLE,
+  CREW_SET_UP_WORD,
   CREW_SETUP_WORDS,
   crewAskMateWord,
   crewBrokenCopyWord,
@@ -40,13 +46,23 @@ import {
   crewSuggestWord,
   crewSuggestedLine,
 } from "@t3tools/client-runtime/zerops/crew/phrases";
-import type { CrewDevHost, CrewHost, Crewmate, EnvironmentId } from "@t3tools/contracts";
+import type {
+  CrewCommand,
+  CrewDevHost,
+  CrewHost,
+  Crewmate,
+  EnvironmentId,
+  ExecutionEnvironmentCapabilities,
+  ServerProvider,
+} from "@t3tools/contracts";
 import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
 import {
   CREW_BRIEF_FILE,
   CREW_HOME_FILE,
+  crewTints,
   renderCrewHome,
-  withSharedDatabase,
+  unplacedBuilders,
+  withBuildersPlaced,
   type CrewDefinition,
   type CrewMemberSpec,
 } from "@t3tools/shared/crewHome";
@@ -71,6 +87,14 @@ import { Row } from "../../ui/row";
 import { MateFace } from "../primitives";
 import { crewGoalFields, crewGoalMarkdown, crewGoalTitleOf } from "./CrewGoal.logic";
 import { CrewChoice, CrewPress, CrewTextButton } from "./CrewParts";
+import { CrewStartFields, useCrewStartOptions } from "./CrewRunDialog";
+import {
+  crewPlanOf,
+  crewRunDraft,
+  crewSpendBlocker,
+  crewStartBlocker,
+  crewStartCommand,
+} from "./CrewRunDialog.logic";
 import {
   crewProposalFailure,
   crewStartState,
@@ -91,6 +115,10 @@ interface CrewSetupProps {
   /** Where a builder's copy can live, and whether each reaches a database (a builder there shares it). */
   readonly devHosts: ReadonlyArray<CrewDevHost>;
   readonly pools: ReadonlyArray<string> | undefined;
+  readonly capabilities?:
+    | Pick<ExecutionEnvironmentCapabilities, "crewCardAsk" | "crewSetupRun">
+    | undefined;
+  readonly providers?: ReadonlyArray<ServerProvider> | undefined;
   readonly mate: {
     readonly name: string;
     readonly tint: MateTintId | undefined;
@@ -191,22 +219,52 @@ export function CrewSetup(props: CrewSetupProps) {
   };
 
   // A crew the Mate set up in its conversation fills the setup in once it is read, as its proposal
-  // does: the goal and the rows, over a draft here — its card's press asked for it.
+  // does: the goal and the rows, over a draft here — its card's press asked for it, and the crew
+  // names the card, so the card says it is set up once it starts (`crewAskState`) — on a Mate
+  // whose server reads that name (`crewCardAsk`); an older one refuses it, so it goes unnamed
+  // there and the card says only that the Mate has a crew. It fills in once the Mate's pools are
+  // read, on the dev services as the crew last read them; a builder the card placed nowhere keeps
+  // its row with nowhere for its copy, and Start places it where there is one place.
   const filledIn = useRef<string | null>(null);
-  const { proposed } = props;
+  const { capabilities, proposed } = props;
   useEffect(() => {
     if (proposed === undefined || filledIn.current === proposed.key) return;
-    if (props.applied || members === null || busy) return;
+    if (props.applied || members === null || busy || capabilities === undefined) return;
+    // The Mate's pools are read first: a card's named pool is never written as a dev service.
+    if (props.pools === undefined) return;
     filledIn.current = proposed.key;
     proposal.cancel();
     setStartFailure(null);
-    draft.setGoal(proposed.goal);
+    draft.setGoal(proposed.goal, { key: proposed.key, from: proposed.from });
     const next = withGoal(
-      crewFromAsk({ seats: proposed.seats, crew: "crew", ...hostsOf, ...mateTint }),
+      crewFromAsk({
+        seats: proposed.seats,
+        ask: capabilities.crewCardAsk === true ? proposed.key : undefined,
+        crew: "crew",
+        ...hostsOf,
+        ...mateTint,
+      }),
       proposed.goal,
     );
     void saveAll(next).then((saved) => setAsked(saved));
   });
+
+  const origin = proposed ?? draft.source;
+  const source = origin?.key === definition?.ask ? origin : undefined;
+  const hasLead = members?.some((member) => member.kind === "lead") === true;
+  const runFromCard = capabilities?.crewSetupRun === true && source !== undefined && hasLead;
+  const logins = (members ?? []).map((member) => ({ id: member.login ?? "claudeAgent" }));
+  const spendBlocker = crewSpendBlocker(
+    logins.map((login) => login.id),
+    props.providers,
+  );
+  const runOptions = useCrewStartOptions(
+    { ...crewRunDraft(null, hasLead), leadMayStart: true },
+    spendBlocker,
+  );
+  const firstRun = runFromCard
+    ? crewStartCommand(runOptions.draft, hasLead, spendBlocker !== null)
+    : null;
 
   const saveGoal = async () => {
     if (definition === null || draft.goal === null) return;
@@ -214,18 +272,25 @@ export function CrewSetup(props: CrewSetupProps) {
   };
 
   /**
-   * Saves the goal as written and each builder on a service with a database sharing it (one
-   * added by hand, or whose service was read since), then applies. A refusal stays beside the
-   * press until it is pressed again.
+   * Saves the goal as written and each builder placed on the services as read now — one with
+   * nowhere for its copy, drafted before they were read, and one on a service with a database
+   * sharing it (added by hand, or whose service was read since) — then applies. A refusal stays
+   * beside the press until it is pressed again.
    */
   const start = async () => {
     if (definition === null) return;
+    let apply: Extract<CrewCommand, { readonly _tag: "apply" }> = { _tag: "apply" };
+    if (runFromCard) {
+      if (firstRun === null) return;
+      const { _tag, ...options } = firstRun;
+      apply = { ...apply, start: { ask: source.key, from: source.from, options } };
+    }
     setStartFailure(null);
-    const declared = withSharedDatabase(definition, databaseHosts);
+    const declared = withBuildersPlaced(definition, hostsOf);
     const next = draft.goal === null ? declared : withGoal(declared);
     const started =
       (next === definition || (await home.save(next, [CREW_HOME_FILE, CREW_BRIEF_FILE]))) &&
-      (await commands.send({ _tag: "apply" })) !== null;
+      (await commands.send(apply)) !== null;
     if (started) draft.clear();
     else setStartFailure(commands.lastFailure() ?? { reason: null, detail: null });
   };
@@ -244,10 +309,19 @@ export function CrewSetup(props: CrewSetupProps) {
 
   const startLock = members === null ? null : (props.startLock?.(members) ?? null);
   const writers = members === null ? [] : members.filter((member) => member.kind === "writer");
+  // Each drafted face as every other surface draws it (`crewTints`), a tint it names none of too.
+  const tints = crewTints(members ?? [], mate.tint);
   const noDevHost =
     props.devHosts.length === 0 &&
     !props.pools?.length &&
     writers.some((member) => member.pool === undefined);
+  // Among several places nothing picks a builder's for it: its row asks, and Start waits.
+  const severalPlaces = devHosts.length + (props.pools?.length ?? 0) > 1;
+  const toPlace = new Set(
+    severalPlaces && definition !== null
+      ? unplacedBuilders(definition).map((member) => member.handle)
+      : [],
+  );
   // The services whose database its builders share: the footer says how many, never their names.
   const sharedDatabases = new Set(
     writers.flatMap((member) =>
@@ -273,6 +347,7 @@ export function CrewSetup(props: CrewSetupProps) {
   const startPress = crewStartState({
     goal,
     drafted,
+    unplaced: toPlace.size > 0,
     blocked:
       busy ||
       props.applied ||
@@ -280,6 +355,11 @@ export function CrewSetup(props: CrewSetupProps) {
       home.issues.some((issue) => issue.code !== "file-missing"),
     lock: startLock === null ? null : crewLockWords(startLock.ownership),
   });
+  const startReason =
+    startPress.reason ??
+    (runFromCard && !startPress.disabled
+      ? crewStartBlocker(runOptions.draft, spendBlocker !== null, true)
+      : null);
   const droppable = !props.applied && (drafted || goal.trim() !== "");
 
   return (
@@ -411,10 +491,12 @@ export function CrewSetup(props: CrewSetupProps) {
             {members.map((member) => (
               <SetupRow
                 applied={props.applied}
+                choosePlace={toPlace.has(member.handle)}
                 crewmate={props.crewmates.find((row) => row.handle === member.handle)}
                 key={member.handle}
                 mateName={mate.name}
                 member={member}
+                tint={tints.get(member.handle)!}
                 onOpen={() => {
                   void saveGoal().then(() => props.onEditCrewmate(member.handle));
                 }}
@@ -460,6 +542,19 @@ export function CrewSetup(props: CrewSetupProps) {
         </p>
       ))}
 
+      {runFromCard && !props.applied ? (
+        <section aria-label={CREW_RUN_TITLE} className="mt-6 flex flex-col gap-2.5">
+          <h3 className="font-medium text-body">{CREW_RUN_TITLE}</h3>
+          <CrewStartFields
+            hasLead={hasLead}
+            mateName={mate.name}
+            options={runOptions}
+            plan={crewPlanOf(logins, props.providers)}
+            spendBlocker={spendBlocker}
+          />
+        </section>
+      ) : null}
+
       <CrewViewFoot>
         <CrewIssues issues={home.issues.filter((issue) => issue.code !== "file-missing")} />
         {startFailure !== null || commands.error === null ? null : (
@@ -484,17 +579,17 @@ export function CrewSetup(props: CrewSetupProps) {
         )}
         <span className="flex items-center gap-1.5">
           <CrewPress
-            disabled={startPress.disabled}
-            label={CREW_SETUP_WORDS.start}
+            disabled={startPress.disabled || (runFromCard && firstRun === null)}
+            label={source !== undefined && !hasLead ? CREW_SET_UP_WORD : CREW_SETUP_WORDS.start}
             onPress={() => void start()}
             size="md"
           />
-          {startPress.reason === null ? null : (
+          {startReason === null ? null : (
             <span
               className="ms-1.5 text-line leading-4.5 text-muted-foreground"
               data-crew-start-reason
             >
-              {startPress.reason}
+              {startReason}
             </span>
           )}
           <span className="grow" />
@@ -536,19 +631,27 @@ function TrioFaces({ mateTint }: { readonly mateTint: MateTintId | undefined }) 
   );
 }
 
-/** A crewmate being set up: the tab's row — its name, the first line of its job — and its copy's progress once it starts. */
+/**
+ * A crewmate being set up: the tab's row — its name, the first line of its job — that a builder
+ * with nowhere for its copy among several places has yet to be placed, and its copy's progress
+ * once it starts.
+ */
 function SetupRow({
   member,
   crewmate,
   applied,
+  choosePlace,
   mateName,
   onOpen,
+  tint,
 }: {
   readonly member: CrewMemberSpec;
   readonly crewmate: Crewmate | undefined;
   readonly applied: boolean;
+  readonly choosePlace: boolean;
   readonly mateName: string;
   readonly onOpen: () => void;
+  readonly tint: MateTintId;
 }) {
   const lane = applied ? (crewmate?.lane ?? null) : null;
   const readying = lane?.state === "creating" || lane?.state === "setting-up";
@@ -560,12 +663,11 @@ function SetupRow({
     <Row
       aria-disabled={applied || undefined}
       data-crew-setup-row={member.handle}
-      lead={
-        <MateFace size={24} state={readying ? "working" : "idle"} tint={member.tint ?? "slate"} />
-      }
+      lead={<MateFace size={24} state={readying ? "working" : "idle"} tint={tint} />}
       line={
         <>
           <span className="block">{sentence}</span>
+          {choosePlace ? <span className="block">{CREW_SETUP_WORDS.choosePlace}</span> : null}
           {readying ? <span className="block">{CREW_COPY_READYING}</span> : null}
           {broken === null ? null : (
             <Text className="block" variant="error">

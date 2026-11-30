@@ -1,12 +1,19 @@
+import type { ChangeNoticeRow } from "@t3tools/client-runtime/zerops";
 import {
   type EngineCardPaging,
   type EngineCardWait,
+  type EngineLiveCall,
   type EngineRunCard,
   type MateLimit,
 } from "@t3tools/client-runtime/data";
 import { isUsageLimitError } from "@t3tools/client-runtime/data";
-import { AGENT_SWITCHED_KIND, HISTORY_CUT_KIND } from "@t3tools/client-runtime/data";
+import {
+  AGENT_SWITCHED_KIND,
+  CHANGE_REFUSED_KIND,
+  HISTORY_CUT_KIND,
+} from "@t3tools/client-runtime/data";
 import type { MateTintId } from "@t3tools/shared/brand";
+import { changeRoutePath } from "@t3tools/shared/hqChanges";
 import { sameValue } from "../../lib/sameValue";
 import {
   batchesByTiming,
@@ -14,10 +21,19 @@ import {
   type BatchRule,
   type LiveBatch,
 } from "@t3tools/shared/liveBatch";
-import type { ChangeLandedEvent, ReleaseEndedEvent } from "@t3tools/client-runtime/zerops";
-import { sentToName, type ZeropsOperation } from "@t3tools/client-runtime/zerops/model";
+import type { ReleaseEndedEvent } from "@t3tools/client-runtime/zerops";
+import { newestPages } from "@t3tools/client-runtime/zerops/publishedPage";
+import {
+  changeRefusalNotice,
+  humanizeToolName,
+  sentToName,
+  type ChangeRefusal,
+  type ZeropsOperation,
+  type ZeropsOperationPullRequest,
+} from "@t3tools/client-runtime/zerops/model";
 import type { AgentPanelModel } from "@t3tools/client-runtime/state/subagentRuntime";
 import {
+  mateMessageSenderName,
   type CallResultPage,
   type CrewSeam,
   type MateMessageItem,
@@ -29,6 +45,14 @@ import {
 } from "@t3tools/contracts";
 
 import {
+  askedQuestionStanding,
+  type AskedQuestionStanding,
+  drawsNothing,
+  foldContinuations,
+  foldRepeatedFailures,
+  panelSenderOf,
+} from "~/lib/conversationGrammar";
+import {
   isActivityWork,
   workEntryDisplayIndicatesToolFailure,
   workEntryIndicatesToolNeutralStatus,
@@ -38,14 +62,17 @@ import {
 } from "../../session-logic";
 import { type ChatMessage, type ProposedPlan } from "../../types";
 import type { ZeropsMateIdentity } from "../../zerops/mateIdentities";
+import type { FixProblem } from "../../zerops/fixRequest";
 import { isQuestionToolCall } from "~/zerops/runSteps/toolCalls";
 import type { ConversationSpeaker } from "./ConversationRows";
 import type { QueuedComposerMessage } from "../../queuedMessageStore";
+import { crewReportOf } from "../ask/crewRunAsk.logic";
 import {
   activityCounts,
   checksStrip,
   deriveConversationStructure,
   deriveOutcome,
+  isLandedNotice,
   outcomeDraws,
   turnsAfter,
   isImageOnlyPlaceholder,
@@ -59,6 +86,8 @@ import {
   standingIncidents,
   stretchIncidents,
   timelineEntryEnd,
+  ACTIVITY_ORDER,
+  type ActivityKind,
   type BrowserStripModel,
   type ConversationTurn,
   type CrewCard,
@@ -84,8 +113,16 @@ import {
 } from "~/zerops/runSteps/steps";
 import type { LiveJobs } from "~/zerops/runSteps/liveJobs";
 import { engineCardEffort, heldLines, withPagedEffort } from "./engineCardPaging.logic";
-import { chatItemHasLine, runEndedWell, selectChatItems, slotModelOf } from "./runCard.logic";
+import {
+  chatItemHasLine,
+  runEndedWell,
+  selectChatItems,
+  slotModelOf,
+  workedMs,
+} from "./runCard.logic";
 import { type MirrorAskPlace, mirrorAskRowId } from "../zerops/mirror/mirrorAsk.logic";
+import type { StartAskPlace } from "../ask/startAsk.logic";
+import { type BoardAskPlace, boardAskRowId } from "../zerops/board/boardAsk.logic";
 import type { OriginAskPlace } from "../zerops/origin/originAsk.logic";
 import { vaultAskOf } from "../zerops/vault/vaultRequest.logic";
 import type { ThreadEndNotice } from "./threadErrorNotice.logic";
@@ -425,13 +462,34 @@ export function liveCallsOf(now: TurnHeaderActivity | null): ReadonlyArray<LiveC
 }
 
 export type ConversationEvent =
-  | { readonly type: "landed"; readonly event: ChangeLandedEvent }
+  | { readonly type: "change-notice"; readonly event: ChangeNoticeRow }
   /** A production release of the Mate's application ended: live, or not, why, and what runs. */
   | { readonly type: "release"; readonly event: ReleaseEndedEvent }
   | { readonly type: "compaction"; readonly label: string }
   | { readonly type: "command"; readonly command: SlashCommand; readonly done: boolean }
   /** The server resumed the thread itself after a usage limit reset. */
   | { readonly type: "resumed" }
+  /**
+   * Something failed and stays failed, said once in the danger tone with its reason: a run that
+   * did not start, a change HQ refused to open. The same failure again counts on its line.
+   */
+  | {
+      readonly type: "failed";
+      readonly words: string;
+      readonly changeRefusal?: {
+        readonly cause: string;
+        readonly press: string;
+        readonly mate: { readonly projectId: string; readonly groupId: undefined } | undefined;
+        readonly problem: FixProblem & { readonly error: string };
+      };
+      /** What to do next, where the latest such failure says it. */
+      readonly next?: string;
+      /** The same failure, one after another: how many times, and when the last came. */
+      readonly times?: number;
+      readonly lastAt?: string;
+    }
+  /** The crew's report on a run this conversation's crew run card started: the crew's words. */
+  | { readonly type: "crew-report"; readonly text: string }
   /** A card the usage limit cut waited for the reset from `from`, and went on in it at `to`. */
   | { readonly type: "waited"; readonly from: string; readonly to: string }
   /**
@@ -505,6 +563,11 @@ export interface RunStatus {
    * not know included. `runEndedWell` never reads it as ended well.
    */
   readonly unfinished?: true;
+  /**
+   * Its answer went back to another Mate, as that Mate's message asked (`ChatMessage.mateAnswerTo`):
+   * its name line says to whom, so the person never reads it as said to them.
+   */
+  readonly answerTo?: string;
 }
 
 /** The usage limit a card waits on: when it resets, and whose it is as its record names it. */
@@ -533,14 +596,28 @@ type MessagesTimelineRowBody =
        * User messages: whether the Mate has read it, the usage limit holds it unsent, or its Mate
        * has not confirmed it yet.
        */
-      receipt: "sent" | "seen" | "held" | "unconfirmed" | null;
+      receipt: "sent" | "seen" | "held" | "queued" | "unconfirmed" | null;
       /** User messages sent into a running turn. */
       aside: boolean;
       /** The client's own placeholder stands in for the text: show the images alone. */
       imageOnly: boolean;
+      /**
+       * A task's brief waiting for its turn: drawn as the task, next, never as the brief's words
+       * (its card stands at its turn once its agent takes it).
+       */
+      waitingTask?: MateTaskSource;
       showAssistantMeta: boolean;
       /** The Mate's last word under a run that has nothing to report: see `FoldsFrom`. */
       foldsFrom?: FoldsFrom;
+      /**
+       * A turn's answer: its last change, which the answer's named Draft, Accept or Merge link.
+       */
+      change?: ZeropsOperationPullRequest;
+      /**
+       * A turn's answer: what its run left (`OutcomeModel`), drawn under the words as what they
+       * leave behind, never between the Mate's name line and its words.
+       */
+      report?: OutcomeModel;
     }
   | ({
       /**
@@ -654,13 +731,31 @@ type MessagesTimelineRowBody =
   | { kind: "notice"; id: string; createdAt: string; noticeId: string }
   /** The task the server handed a crewmate: its card, never the person's bubble. */
   | { kind: "crew-card"; id: string; createdAt: string; task: CrewCard }
-  /** Something said about the task after its Mate took it: its author's, never the viewer's. */
-  | { kind: "task-message"; id: string; createdAt: string; message: MateTaskMessage }
+  /**
+   * Something said about the task after its Mate took it: its author's, never the viewer's; with
+   * the task it is of (HQ's id, and the source its brief brought, where the conversation holds it).
+   */
+  | {
+      kind: "task-message";
+      id: string;
+      createdAt: string;
+      message: MateTaskMessage;
+      taskId: string | null;
+      source: MateTaskSource | null;
+    }
   /**
    * A message another Mate of the person's sent this one, opening its run: that Mate's row ("From
    * Fen · Acme Docs", or "Fen answered"), never the viewer's words.
    */
   | { kind: "mate-message"; id: string; createdAt: string; item: MateMessageItem; text: string }
+  | {
+      /** A request a panel sent (`fromPanel`): whom it stands for, where the panel named them. */
+      kind: "panel-message";
+      id: string;
+      createdAt: string;
+      name: string | null;
+      text: string;
+    }
   /**
    * The conversation's quiet end while a message this Mate sent another waits for its answer: the
    * Mates it waits on, by name. It keeps no run live, and reads the same after a reload.
@@ -786,6 +881,17 @@ type MessagesTimelineRowBody =
       createdAt: string;
       requestId: string;
     }
+  | { kind: "start-request"; id: string; createdAt: string; ask: StartAskPlace }
+  | {
+      /**
+       * Work the Mate proposed for the Board (`zerops_board_propose`): the person puts it there or
+       * not, so it stands after the run and its answer; its card reads the ask as it stands.
+       */
+      kind: "board-request";
+      id: string;
+      createdAt: string;
+      requestId: string;
+    }
   | {
       /**
        * What the organization's Mate proposes (`zerops_org_*`): the person approves or declines
@@ -804,14 +910,23 @@ type MessagesTimelineRowBody =
       /**
        * A new day, a long quiet stretch, where the person left off last time, where the
        * history import cut the conversation's earlier turns (`words` says what stayed behind),
-       * or where another agent took the conversation over (`words` names it).
+       * where another agent took the conversation over (`words` names it), or where the
+       * conversation's earlier turns, not loaded yet, stand between rows kept from them (an open
+       * request) and the turns loaded.
        */
-      seam: "day" | "gap" | "new" | "cut" | "agent";
+      seam: "day" | "gap" | "new" | "cut" | "agent" | "earlier" | "imported";
       words?: string;
       /** It stands before a row of the project's flow, and joins the conversation with it. */
       flow?: true;
     }
   | { kind: "proposed-plan"; id: string; createdAt: string; proposedPlan: ProposedPlan }
+  | {
+      /** A continuation chain's answers before its latest, folded: "2 updates". */
+      kind: "updates";
+      id: string;
+      createdAt: string;
+      messages: ReadonlyArray<ChatMessage>;
+    }
   | {
       kind: "queued-message";
       id: string;
@@ -845,8 +960,23 @@ export type RowGap =
   | "block"
   | "part"
   | "part-words"
+  /** A Mate's name line under the words that started its run: its card's own air does the rest. */
+  | "speaker"
+  /** A Mate's words under its name line. */
+  | "speaker-words"
   | "turn"
   | "turn-after-words"
+  /** A folded answer from another Mate under the words of the turn that asked it. */
+  | "turn-after-words-folded"
+  /** A task's heading: 88 px of air over it, under a row with no copy line under it. */
+  | "chapter"
+  /** A task's heading under words: their copy line is part of that air. */
+  | "chapter-words"
+  /** A run's line under its task's caption. */
+  | "chapter-run"
+  /** A run nobody wrote to start, opening a turn: a turn's room less the well's own top room. */
+  | "run"
+  | "run-after-words"
   | "turn-seam";
 
 /**
@@ -915,6 +1045,12 @@ export type RecordItem =
       readonly key: string;
       readonly at: string;
       readonly questions: ReadonlyArray<string>;
+      /** The run's request: what the question above the composer names. */
+      readonly askId: string;
+      /** The first question's choices, in order. */
+      readonly options: ReadonlyArray<string>;
+      /** What became of it (`askedQuestionStanding`): its card says it, a line once told. */
+      readonly standing: AskedQuestionStanding;
     }
   /** Its words to the person on the way, in full. */
   | {
@@ -1133,6 +1269,12 @@ export type MessagesTimelineRow = MessagesTimelineRowBody & {
    * of its rows draw nothing (`[data-card-whole]`). On each of its rows.
    */
   readonly cardWhole?: true;
+  /**
+   * The finished run whose card this row is a slice of, by its turn's key: folded to its line, such
+   * a card paints no tray on any of its slices (`runFoldOf`), so a finished run's name line reads
+   * the same with results under it as with none.
+   */
+  readonly cardOver?: string;
 };
 
 function isPersonRow(row: MessagesTimelineRow): boolean {
@@ -1150,7 +1292,7 @@ function isMateProse(row: MessagesTimelineRow): boolean {
 
 /**
  * What stands where the person's message would, opening a run nobody typed:
- * a command, a resume, the task handed to a crewmate, what woke the Mate
+ * a command, a resume, the task handed to a crewmate, the crew's report, what woke the Mate
  * (`woke:` — background work no run owns is a line of its own, not an opener).
  */
 function opensRun(row: MessagesTimelineRow): boolean {
@@ -1159,12 +1301,21 @@ function opensRun(row: MessagesTimelineRow): boolean {
     row.kind === "crew-card" ||
     row.kind === "task-message" ||
     row.kind === "mate-message" ||
+    row.kind === "panel-message" ||
     row.kind === "task-ask" ||
-    (row.kind === "event" && (row.event.type === "command" || row.event.type === "resumed"))
+    (row.kind === "event" &&
+      (row.event.type === "command" ||
+        row.event.type === "resumed" ||
+        row.event.type === "crew-report"))
   );
 }
 
 /** The room that opens a new turn under `previous`: after an answer, its copy line is part of it. */
+/** A line of the project's flow: what happened to a change (accepted, asked, merged, dropped). */
+function isChangeNotice(row: MessagesTimelineRow): boolean {
+  return row.kind === "event" && row.event.type === "change-notice";
+}
+
 function turnAfter(previous: MessagesTimelineRow): RowGap {
   return isMateProse(previous) ? "turn-after-words" : "turn";
 }
@@ -1229,7 +1380,10 @@ export function rowGap(
       ? "turn-seam"
       : turnAfter(previous);
   }
-  if (previous.kind === "seam" || previous.kind === "crew-seam")
+  // What follows a rule is a part of what the rule opens. A crew's event line is no rule: a
+  // task's heading after it keeps its chapter's air, as after any event.
+  if (previous.kind === "seam") return isMateProse(row) ? "part-words" : "part";
+  if (previous.kind === "crew-seam" && row.kind !== "crew-card")
     return isMateProse(row) ? "part-words" : "part";
   if (isPersonRow(row)) {
     if (isPersonRow(previous)) return "tight";
@@ -1239,22 +1393,64 @@ export function rowGap(
       return "part";
     return turnAfter(previous);
   }
-  // The answer is the turn's last part, under the card or the words it answers.
-  if (isMateProse(row)) return isMateProse(previous) ? "block" : "part-words";
+  // A continuation's earlier answers fold under its Mate's name line, its latest under them.
+  if (row.kind === "updates") return "speaker-words";
+  // The answer is the turn's last part: under its Mate's name line, or the words it answers.
+  if (isMateProse(row)) {
+    if (isMateProse(previous)) return "block";
+    if (previous.kind === "updates") return "tight";
+    // A finished run's result stands under its Mate's name line: the words follow as under the
+    // line itself (an opened card keeps its room under its own edge, `TimelineRowFrame`).
+    return previous.kind === "record" ||
+      previous.kind === "work-line" ||
+      previous.kind === "outcome"
+      ? "speaker-words"
+      : "part-words";
+  }
   if (row.kind === "record" || row.kind === "work-line") {
     // The card under the words that started its run is a part of their turn;
     // a run nobody wrote to start opens a turn of its own.
-    return isPersonRow(previous) || opensRun(previous) ? "part" : turnAfter(previous);
+    // A task's heading hugs the work under it: the card starts close under the heading's line.
+    if (previous.kind === "task-ask" || previous.kind === "crew-card") return "chapter-run";
+    if (isPersonRow(previous) || opensRun(previous)) return "speaker";
+    return isMateProse(previous) ? "run-after-words" : "run";
   }
+  // Another Mate's answer to this Mate's message folds into the turn that asked it.
+  if (
+    row.kind === "mate-message" &&
+    row.item.kind === "answer" &&
+    row.item.inReplyTo !== undefined &&
+    isMateProse(previous)
+  )
+    return "turn-after-words-folded";
+  // A task's chapter opens with the same air over its heading whatever ends the chapter before:
+  // under words, their copy line is part of it.
+  if (row.kind === "task-ask" || row.kind === "crew-card")
+    return isMateProse(previous) ? "chapter-words" : "chapter";
   if (opensRun(row)) return isPersonRow(previous) ? "part" : turnAfter(previous);
   // A page the Mate published is a part of its turn, as its answer under it is.
   if (row.kind === "page") return previous.kind === "page" ? "block" : "part";
+  // A change HQ refused, said under the answer, is that turn's: the words' copy line is its room.
+  if (row.kind === "event" && row.id.startsWith("refused:") && isMateProse(previous)) return "none";
+  // What happened to a task's run with no words (it never started) stands where its words would.
+  if (row.kind === "event" && (previous.kind === "task-ask" || previous.kind === "crew-card"))
+    return "part";
+  // What happened to changes one after another (a draft accepted, then merged) is one stretch of
+  // the project's flow: its lines stand a line apart, and the stretch a turn's room from the turn
+  // before it. Each a turn apart, two steps of one change read as two scattered remarks.
+  if (isChangeNotice(row) && isChangeNotice(previous)) return "line";
+  // Something that happened outside the turn before it (a change landing, a release, a command,
+  // a failure of the next run) stands a turn's room from it, as anything that opens a turn does.
+  if (row.kind === "event") return turnAfter(previous);
   if (closesTurn(previous)) return row.kind === "outcome" ? "line" : "block";
   // The result hangs from its heading or its record: they read as one.
   if (row.kind === "outcome" && (previous.kind === "work-line" || previous.kind === "record"))
     return "tight";
   return "line";
 }
+
+/** The line where earlier turns not loaded yet stand, after rows kept from them on their own. */
+export const EARLIER_SEAM_ID = "seam:earlier";
 
 export interface StableMessagesTimelineRowsState {
   byId: Map<string, MessagesTimelineRow>;
@@ -1361,7 +1557,7 @@ function approvalPending(stretch: Stretch): Extract<TimelineEntry, { kind: "work
 }
 
 /**
- * The pages a turn's calls published, each once, in the order they were published: a call's
+ * The pages a turn's calls published, each the newest under its title (`newestPages`): a call's
  * record carries its page by reference (`zerops_publish_page`), on the engine only.
  */
 function turnPages(turn: ConversationTurn): Array<Extract<MessagesTimelineRow, { kind: "page" }>> {
@@ -1370,8 +1566,7 @@ function turnPages(turn: ConversationTurn): Array<Extract<MessagesTimelineRow, {
     for (const candidate of stretch.entries) {
       if (candidate.kind !== "generic-call" && candidate.kind !== "work") continue;
       const page = candidate.entry.publishedPage;
-      if (page === undefined || pages.some((shown) => shown.page.asset.id === page.asset.id))
-        continue;
+      if (page === undefined) continue;
       pages.push({
         kind: "page",
         id: `page:${candidate.entry.toolCallId ?? candidate.id}`,
@@ -1380,7 +1575,7 @@ function turnPages(turn: ConversationTurn): Array<Extract<MessagesTimelineRow, {
         itemId: candidate.entry.toolCallId ?? null,
       });
     }
-  return pages;
+  return newestPages(pages, (row) => row.page.title);
 }
 
 /**
@@ -1580,44 +1775,40 @@ function stretchBatch(
 }
 
 /**
- * What the Mate's hands are on: waiting for an answer, the calls it waits on
- * — the newest batch's still open, never one an older batch left marked open
- * (`stretchBatch`) — the thought it is thinking, or its words on their way. A
- * thought with a returned call after it is over: the Mate is between steps,
- * and the thought is the record's.
+ * What the Mate's hands are on: waiting for an answer, the engine run's open
+ * calls, the thought it is thinking, or its words on their way. A pre-engine
+ * run reads its calls from the newest batch (`stretchBatch`). A thought with a
+ * returned call after it is over: the Mate is between steps.
  */
 function liveActivity(
   stretch: Stretch,
   writing: MessageEntry | null,
   tracked: TrackedCommands,
   batch: LiveBatch<BatchEntry>,
+  engineCalls: ReadonlyArray<EngineLiveCall> | undefined,
 ): TurnHeaderActivity {
   const asked = pendingQuestion(stretch);
   if (asked !== null) return { kind: "waiting", on: "answer", key: `question:${asked.id}` };
   // An operation whose call returned runs on in the band; one whose session's
   // follow-up the Mate waits on (`openedAt`) stands in the slot, a line of
   // its own apart from the session's in the record (`liveCallItem`).
-  const open = new Set<TimelineEntry>(
-    batch.open.filter(
-      (entry) =>
-        entry.kind !== "operation" ||
-        entry.operation.returnedAt === undefined ||
-        entry.operation.openedAt !== undefined,
-    ),
+  const open = batch.open.filter(
+    (entry) =>
+      entry.kind !== "operation" ||
+      entry.operation.returnedAt === undefined ||
+      entry.operation.openedAt !== undefined,
   );
-  /** The open calls of the batch up to `index`, oldest first, as the slot shows them. */
-  const callsTo = (index: number): LiveCall[] =>
-    stretch.entries.slice(0, index + 1).flatMap((call): LiveCall[] => {
-      if (!open.has(call)) return [];
+  /** The open calls, oldest first, as the slot shows them. */
+  const callsOf = (entries: ReadonlyArray<BatchEntry>): LiveCall[] =>
+    entries.flatMap((call): LiveCall[] => {
       if (call.kind === "operation") return [{ kind: "operation", operation: call.operation }];
-      if (call.kind !== "work" && call.kind !== "generic-call") return [];
       if (isQuestionToolCall(call.entry)) return [];
       return [{ kind: "step", step: stepOf(call.entry, tracked, true) }];
     });
   const approval = approvalPending(stretch);
   if (approval !== null) {
     // What it asks to run: the call it waits on, else what the request names.
-    const calls = callsTo(stretch.entries.length - 1);
+    const calls = callsOf(open);
     const named = approval.entry.command ?? approval.entry.detail;
     const asking: ReadonlyArray<LiveCall> =
       calls.length > 0
@@ -1629,60 +1820,83 @@ function liveActivity(
       ? { kind: "waiting", on: "approval", asked: asking }
       : { kind: "waiting", on: "approval" };
   }
-  if (writing !== null && stretch.entries.includes(writing)) {
-    return { kind: "writing", note: { key: `note:${writing.id}`, message: writing.message } };
-  }
-  let passed = false;
-  for (let index = stretch.entries.length - 1; index >= 0; index -= 1) {
-    const entry = stretch.entries[index]!;
-    if (open.has(entry)) {
-      if (
-        (entry.kind === "work" || entry.kind === "generic-call") &&
-        isQuestionToolCall(entry.entry)
-      ) {
-        return { kind: "waiting", on: "answer" };
-      }
-      // Every call of the batch is the slot's, operations too: none of them
-      // is in the record until it returns.
-      const calls = callsTo(index);
-      const newest = calls.at(-1);
-      const others = calls.slice(0, -1);
-      if (newest === undefined) continue;
-      const rest = others.length > 0 ? { others } : {};
-      return newest.kind === "step"
-        ? { kind: "step", step: newest.step, ...rest }
-        : { kind: "operation", operation: newest.operation, ...rest };
+  const other = (): TurnHeaderActivity => {
+    if (writing !== null && stretch.entries.includes(writing)) {
+      return { kind: "writing", note: { key: `note:${writing.id}`, message: writing.message } };
     }
-    if (entry.kind === "message") {
-      // A call that started at the instant the message was stamped is no
-      // older than it, whichever the record files first: an open one is what
-      // the Mate's hands are on (run 12: a note and a command's start at
-      // 14:40:20.255Z read "Thinking" through the whole command).
-      const instant = Date.parse(entry.createdAt);
-      if (
-        stretch.entries
-          .slice(0, index)
-          .some((earlier) => open.has(earlier) && Date.parse(earlier.createdAt) === instant)
-      ) {
-        continue;
+    let passed = false;
+    for (let index = stretch.entries.length - 1; index >= 0; index -= 1) {
+      const entry = stretch.entries[index]!;
+      if (entry.kind === "message") {
+        if (entry.message.role !== "reasoning" || passed) {
+          return { kind: "thinking", key: null, messages: [] };
+        }
+        const messages: ChatMessage[] = [];
+        let start: TimelineEntry = entry;
+        for (let back = index; back >= 0; back -= 1) {
+          const candidate = stretch.entries[back]!;
+          if (candidate.kind !== "message" || candidate.message.role !== "reasoning") break;
+          messages.unshift(candidate.message);
+          start = candidate;
+        }
+        return { kind: "thinking", key: `thought:${start.id}`, messages };
       }
-      if (entry.message.role !== "reasoning" || passed) {
-        return { kind: "thinking", key: null, messages: [] };
-      }
-      // The thought it is thinking: the thinking that closes the stretch.
-      const messages: ChatMessage[] = [];
-      let start: TimelineEntry = entry;
-      for (let back = index; back >= 0; back -= 1) {
-        const candidate = stretch.entries[back]!;
-        if (candidate.kind !== "message" || candidate.message.role !== "reasoning") break;
-        messages.unshift(candidate.message);
-        start = candidate;
-      }
-      return { kind: "thinking", key: `thought:${start.id}`, messages };
+      passed = true;
     }
-    passed = true;
+    return { kind: "thinking", key: null, messages: [] };
+  };
+  let calls: LiveCall[];
+  if (engineCalls !== undefined) {
+    calls = engineCalls.map((call): LiveCall => {
+      const match = open.find((entry) =>
+        entry.kind === "operation"
+          ? entry.operation.callIds.includes(call.id)
+          : entry.entry.toolCallId === call.id,
+      );
+      const title = call.title ?? call.words ?? humanizeToolName(call.toolName);
+      if (match?.kind === "operation") {
+        return {
+          kind: "operation",
+          operation: {
+            ...match.operation,
+            phase: "running",
+            openedAt: call.startedAt,
+            liveCallTitle: title,
+          },
+        };
+      }
+      const entry: WorkLogEntry = match?.entry ?? {
+        id: `${call.id}#started`,
+        createdAt: call.startedAt,
+        startedAt: call.startedAt,
+        turnId: null,
+        label: title,
+        tone: "tool",
+        itemType: "mcp_tool_call",
+        toolCallId: call.id,
+        toolLifecycleStatus: "inProgress",
+        callInput: { description: title },
+      };
+      const step = stepOf(entry, tracked, true);
+      return {
+        kind: "step",
+        step: call.title === undefined ? step : { ...step, words: call.title, phrase: null },
+      };
+    });
+  } else {
+    const latest = open.at(-1);
+    if (latest !== undefined && latest.kind !== "operation" && isQuestionToolCall(latest.entry)) {
+      return { kind: "waiting", on: "answer" };
+    }
+    calls = callsOf(open);
   }
-  return { kind: "thinking", key: null, messages: [] };
+  if (calls.length === 0) return other();
+  const newest = calls.at(-1)!;
+  const others = calls.slice(0, -1);
+  const rest = others.length > 0 ? { others } : {};
+  return newest.kind === "step"
+    ? { kind: "step", step: newest.step, ...rest }
+    : { kind: "operation", operation: newest.operation, ...rest };
 }
 
 /**
@@ -1697,6 +1911,41 @@ function isErrorEntry(entry: TimelineEntry): boolean {
     entry.entry.questionAnswer === undefined &&
     !isTaskActivityKind(entry.entry.sourceActivityKind)
   );
+}
+
+function changeRefusalRow(
+  entry: TimelineEntry,
+  mate: Pick<ZeropsMateIdentity, "name" | "projectId"> | undefined,
+): MessagesTimelineRowBody | null {
+  const refusal: ChangeRefusal | null | undefined =
+    entry.kind === "operation"
+      ? entry.operation.changeRefused
+      : entry.kind === "work" && entry.entry.sourceActivityKind === CHANGE_REFUSED_KIND
+        ? { error: entry.entry.label }
+        : undefined;
+  if (refusal == null) return null;
+  const { title, cause, press } = changeRefusalNotice(refusal, mate?.name);
+  const projectId = mate?.projectId;
+  return {
+    kind: "event",
+    id: `refused:${entry.id}`,
+    createdAt: entry.createdAt,
+    event: {
+      type: "failed",
+      words: title,
+      changeRefusal: {
+        cause,
+        press,
+        mate: projectId === undefined ? undefined : { projectId, groupId: undefined },
+        problem: {
+          what: cause,
+          at: entry.createdAt,
+          error: refusal.error,
+          ask: refusal.suggestion ?? "Find out why, fix it, and try again.",
+        },
+      },
+    },
+  };
 }
 
 function isTaskActivityKind(kind: string | undefined): boolean {
@@ -1761,25 +2010,6 @@ export function thoughtParagraphs(text: string): string[] {
   }
   if (title !== null) paragraphs.push(title);
   return paragraphs;
-}
-
-/**
- * A thought's line in the record: its title where it has one (a long thought
- * opens with one in bold), else its first sentence — never the whole wall.
- */
-export function thoughtPreview(messages: ReadonlyArray<Pick<ChatMessage, "text">>): string | null {
-  const text = messages
-    .map((message) => message.text)
-    .join("\n\n")
-    .trim();
-  if (text.length === 0) return null;
-  const title = /^\*\*([^*\n]+)\*\*/.exec(text)?.[1]?.trim();
-  if (title !== undefined && title.length > 0) return title;
-  const plain = text
-    .replace(/[*_`#>]/g, "")
-    .replace(/\s+/g, " ")
-    .trim();
-  return /^(.+?[.!?])(?:\s|$)/.exec(plain)?.[1] ?? plain;
 }
 
 /**
@@ -1848,6 +2078,8 @@ function stretchRecord(input: {
   // the whole run's: a message sent into it must not move them into the
   // record's middle.
   const runLive = input.until === null;
+  // The questions this record drew as cards, by their request: their answers are the cards' to say.
+  const askedHere = new Set<string>();
   const incidentsByKey = new Map(
     (runLive ? [] : stretchIncidents(stretch)).map((incident) => [incident.key, incident] as const),
   );
@@ -1880,6 +2112,9 @@ function stretchRecord(input: {
         : [],
     ),
   );
+  const openCalls = new Set(
+    input.batch.open.flatMap((item) => (item.kind === "operation" ? [] : [item.entry])),
+  );
   let activity: WorkLogEntry[] = [];
   let reasoning: ChatMessage[] = [];
   let reasoningStart: TimelineEntry | null = null;
@@ -1889,9 +2124,7 @@ function stretchRecord(input: {
   let thinkingFrom = stretch.startedAt;
   const flushActivity = () => {
     if (activity.length === 0) return;
-    // While the run goes on, a call still running in a part the person's
-    // message closed is a running line at that part's end; only the one the
-    // Mate is making now stands beside its face.
+    // The current batch stands in the live slot even if the person wrote into the run.
     const entries = omitSupersededLifecycleMarkers(
       // A call that never returned stays: live, the now line's or stale; settled, "No result".
       activity.filter(
@@ -1922,7 +2155,7 @@ function stretchRecord(input: {
           });
           continue;
         }
-        if (stretch.live) continue;
+        if (stretch.live || openCalls.has(last)) continue;
       }
       const call = step.entries[0]!;
       const at =
@@ -2034,6 +2267,8 @@ function stretchRecord(input: {
     switch (entry.kind) {
       case "operation": {
         const op = entry.operation;
+        // The refusal row owns this answer. Its diagnostics go in the fix draft.
+        if (op.changeRefused !== undefined) break;
         const staleAt = staleOperationSince.get(op.key);
         if (op.kind === "browser") {
           // One an older batch left marked open joins where it went stale,
@@ -2043,7 +2278,12 @@ function stretchRecord(input: {
             break;
           }
           // Taken now, it is the now line's; it joins where it ended.
-          if (stretch.live && op.phase === "running") break;
+          if (
+            op.phase === "running" &&
+            (stretch.live ||
+              (runLive && op.returnedAt === undefined && input.batch.open.includes(entry)))
+          )
+            break;
           joinCheck(
             op,
             joinedAt(
@@ -2074,7 +2314,12 @@ function stretchRecord(input: {
           });
           break;
         }
-        if (runLive && op.phase === "running" && op.returnedAt === undefined && stretch.live) {
+        if (
+          runLive &&
+          op.phase === "running" &&
+          op.returnedAt === undefined &&
+          (stretch.live || input.batch.open.includes(entry))
+        ) {
           break;
         }
         // The run is over without it: no result.
@@ -2100,13 +2345,43 @@ function stretchRecord(input: {
             .map((question) => (question.question || question.header).trim())
             .filter((question) => question.length > 0);
           if (questions.length > 0) {
-            push({ kind: "question", key: `question:${entry.id}`, at: entry.createdAt, questions });
+            const records = stretch.entries.map((candidate) =>
+              candidate.kind !== "work"
+                ? {}
+                : {
+                    requestId: candidate.entry.inputRequestId,
+                    question: candidate.entry.inputQuestions?.[0]?.question,
+                    answer:
+                      candidate.entry.inputAnswers === undefined
+                        ? undefined
+                        : candidate.entry.inputAnswers
+                            .map((given) => answerWords(given.answer))
+                            .join(" · "),
+                  },
+            );
+            const standing = askedQuestionStanding(
+              records,
+              stretch.entries.indexOf(entry),
+              runLive,
+            );
+            if (work.inputRequestId !== undefined) askedHere.add(work.inputRequestId);
+            push({
+              kind: "question",
+              key: `question:${entry.id}`,
+              at: entry.createdAt,
+              questions,
+              askId: work.inputRequestId ?? entry.id,
+              options: work.inputQuestions[0]?.options ?? [],
+              standing,
+            });
           }
           break;
         }
-        if (work.interruption !== undefined) {
+        if (work.interruption !== undefined || work.sourceActivityKind === CHANGE_REFUSED_KIND) {
           break;
         } else if (work.crewSeam !== undefined) {
+          // A session starting afresh is the engine's housekeeping: nothing to read.
+          if (drawsNothing({ kind: "crew-seam", seam: work.crewSeam.seam })) break;
           push({
             kind: "crew-seam",
             key: `crew-seam:${entry.id}`,
@@ -2115,6 +2390,8 @@ function stretchRecord(input: {
             words: work.label,
           });
         } else if (work.sourceActivityKind === "context-compaction") {
+          // The engine condensing its context is its housekeeping: nothing to read.
+          if (drawsNothing({ kind: "compacted" })) break;
           push({
             kind: "event",
             key: `event:${entry.id}`,
@@ -2129,7 +2406,9 @@ function stretchRecord(input: {
             push({ kind: "error", key: `error:${entry.id}`, at: entry.createdAt, entry: work });
           }
         } else if (work.inputAnswers !== undefined) {
-          // The person's answer, in their words, under the question it answers.
+          // A question's card says its answer once told; an answer to none drawn here stands as
+          // the person's words.
+          if (work.inputRequestId !== undefined && askedHere.has(work.inputRequestId)) break;
           push({
             kind: "person",
             key: `person:${entry.id}`,
@@ -2172,12 +2451,12 @@ function stretchRecord(input: {
         }
         break;
       }
-      case "change-landed":
+      case "change-notice":
         push({
           kind: "event",
           key: `event:${entry.id}`,
           at: entry.createdAt,
-          event: { type: "landed", event: entry.event },
+          event: { type: "change-notice", event: entry.event },
         });
         break;
       case "release-ended":
@@ -2531,7 +2810,140 @@ export function livePauseStageId(
   return last?.kind === "pause" && last.resumedAt === null ? last.id : null;
 }
 
+/** The rows a turn's card draws: its line, its body, its edge, and what woke its run. */
+const CARD_ROW_KINDS: ReadonlySet<MessagesTimelineRow["kind"]> = new Set([
+  "record",
+  "work-line",
+  "working",
+  "card-end",
+  "background",
+  "outcome",
+]);
+
+/**
+ * Folds each continuation chain (`foldContinuations`): the answers before its latest stand as one
+ * "N updates" row where the first stood, and a continuation's card draws nothing. Says which rows
+ * go; the updates row takes its first folded answer's place in `rows`.
+ */
+function foldContinuationRows(
+  rows: MessagesTimelineRow[],
+  ranges: ReadonlyArray<{
+    readonly turn: ConversationTurn;
+    readonly start: number;
+    readonly end: number;
+  }>,
+  runCards: Readonly<Record<string, EngineRunCard>> | undefined,
+): ReadonlySet<number> {
+  if (runCards === undefined || ranges.length < 2) return new Set();
+  const answerAt = (range: (typeof ranges)[number]) => {
+    for (let index = range.start; index < range.end; index += 1) {
+      const row = rows[index];
+      if (row?.kind === "message" && row.message.role === "assistant") return index;
+    }
+    return -1;
+  };
+  const byKey = new Map(ranges.map((range) => [range.turn.key, range]));
+  const folds = foldContinuations(
+    ranges.map((range) => {
+      const first = range.turn.turnId === null ? undefined : runCards[range.turn.turnId]?.runs[0];
+      return {
+        key: range.turn.key,
+        continues: first?.trigger.kind === "wake" && first.joins !== null,
+        answered: answerAt(range) !== -1,
+        live: range.turn.live,
+      };
+    }),
+  );
+  const drops = new Set<number>();
+  for (const fold of folds) {
+    const answers = fold.foldedAnswers.flatMap((key) => {
+      const index = answerAt(byKey.get(key)!);
+      const row = rows[index];
+      return row?.kind === "message" ? [{ index, message: row.message }] : [];
+    });
+    const [first, ...rest] = answers;
+    if (first === undefined) continue;
+    // The chain's first line says what the whole chain took, its time and its counts, as its card
+    // stands for every run of it: a chain of five runs read "worked 31m" over the answer of the
+    // 2-minute fifth.
+    const records = fold.chain.flatMap((key) => {
+      const range = byKey.get(key)!;
+      for (let index = range.start; index < range.end; index += 1) {
+        const row = rows[index];
+        if (row?.kind === "record") return [{ index, row }];
+      }
+      return [];
+    });
+    const [head] = records;
+    if (head !== undefined && head.row.status !== null && records.length > 1) {
+      const total = records.reduce(
+        (sum, { row }) => sum + (row.status === null ? 0 : workedMs(row.status)),
+        0,
+      );
+      const counts = new Map<ActivityKind, number>();
+      for (const { row } of records) {
+        for (const activity of row.outcome?.activity ?? []) {
+          counts.set(activity.kind, (counts.get(activity.kind) ?? 0) + activity.count);
+        }
+      }
+      rows[head.index] = {
+        ...head.row,
+        status: { ...head.row.status, workedMs: total },
+        outcome:
+          head.row.outcome === null
+            ? null
+            : {
+                ...head.row.outcome,
+                activity: ACTIVITY_ORDER.flatMap((kind) => {
+                  const count = counts.get(kind);
+                  return count === undefined ? [] : [{ kind, count }];
+                }),
+              },
+      };
+    }
+    rows[first.index] = {
+      kind: "updates",
+      id: `updates:${first.message.id}`,
+      createdAt: first.message.createdAt,
+      messages: answers.map((answer) => answer.message),
+    };
+    for (const answer of rest) drops.add(answer.index);
+    for (const key of fold.droppedCards) {
+      const range = byKey.get(key)!;
+      for (let index = range.start; index < range.end; index += 1) {
+        if (CARD_ROW_KINDS.has(rows[index]!.kind)) drops.add(index);
+      }
+    }
+  }
+  return drops;
+}
+
+/**
+ * The same failure one after another (`foldRepeatedFailures`): its first line stands, counting
+ * them and when the last came; the rest go. Says which rows go.
+ */
+function foldFailureRows(rows: MessagesTimelineRow[]): ReadonlySet<number> {
+  const drops = new Set<number>();
+  const failures = rows.map((row) => {
+    if (row.kind !== "event" || row.event.type !== "failed") return null;
+    const { words, changeRefusal } = row.event;
+    return changeRefusal === undefined ? words : `${words}: ${changeRefusal.problem.error}`;
+  });
+  for (const run of foldRepeatedFailures(failures)) {
+    const first = rows[run.index]!;
+    const last = rows[run.last]!;
+    if (first.kind !== "event" || first.event.type !== "failed") continue;
+    rows[run.index] = {
+      ...first,
+      event: { ...first.event, times: run.times, lastAt: last.createdAt },
+    };
+    for (let index = run.index + 1; index <= run.last; index += 1) drops.add(index);
+  }
+  return drops;
+}
+
 export function deriveMessagesTimelineRows(input: {
+  readonly mate?: Pick<ZeropsMateIdentity, "name" | "projectId"> | undefined;
   /**
    * A crewmate's conversation: an answer to its message to another Mate goes to its Mate's main
    * conversation (the crew is its only door), so it never waits on one here.
@@ -2552,6 +2964,8 @@ export function deriveMessagesTimelineRows(input: {
   notices?: ReadonlyArray<string>;
   /** When the person last saw this conversation, if something came since. */
   newSince?: string | null;
+  /** When the loaded turns begin, while earlier ones are not loaded (`windowFrom`). */
+  earlierFrom?: string | null;
   /** The server's word on work that outlived the turn, while it runs on. */
   afterTurnWork?: "working" | "monitoring" | null;
   /** A failure no run shows, at the conversation's end (`threadErrorNotice`). */
@@ -2578,6 +2992,9 @@ export function deriveMessagesTimelineRows(input: {
   originAsks?: ReadonlyArray<OriginAskPlace>;
   /** The repositories the engine asked the person to connect to GitHub, by run card. */
   mirrorAsks?: ReadonlyArray<MirrorAskPlace>;
+  startAsks?: ReadonlyArray<StartAskPlace> | undefined;
+  /** The work the engine proposed for the Board, by run card. */
+  boardAsks?: ReadonlyArray<BoardAskPlace>;
   /**
    * What the last derive of this conversation read and drew
    * (`createMessagesTimelineRowsCache`): a run whose reads are the same draws
@@ -2590,10 +3007,18 @@ export function deriveMessagesTimelineRows(input: {
   const cut = input.timelineEntries.find(
     (entry) => entry.kind === "work" && entry.entry.sourceActivityKind === HISTORY_CUT_KIND,
   );
-  const entries =
-    cut === undefined
-      ? input.timelineEntries
-      : input.timelineEntries.filter((entry) => entry !== cut);
+  // A task's brief still waiting for its turn has no place in the story yet (`personStoryAt`): it
+  // stands under the working turn as the task next, after everything the turn drew, until its run
+  // takes it. The person's own waiting words stand where they were sent, above the working card, as
+  // the work they joined; and so does a brief a usage limit holds, under the pause that holds it.
+  const waits = (entry: TimelineEntry): entry is MessageEntry =>
+    entry.kind === "message" &&
+    entry.message.queued === true &&
+    entry.message.role === "user" &&
+    entry.message.task !== undefined &&
+    input.limit?.kind !== "limited";
+  const waiting = input.timelineEntries.filter(waits);
+  const entries = input.timelineEntries.filter((entry) => entry !== cut && !waits(entry));
   const cache = input.cache;
   if (cache !== undefined) cache.generation += 1;
   const reading = batchReadingOf(entries, { byTiming: batchesByTiming(input.provider) });
@@ -2699,10 +3124,10 @@ export function deriveMessagesTimelineRows(input: {
 
   const landedByTurnKey = new Map<
     string,
-    Array<Extract<TimelineEntry, { kind: "change-landed" }>>
+    Array<Extract<TimelineEntry, { kind: "change-notice" }>>
   >();
   for (const [index, entry] of entries.entries()) {
-    if (entry.kind !== "change-landed") continue;
+    if (!isLandedNotice(entry)) continue;
     const stretch = structure.stretchByIndex.get(index);
     if (!stretch) continue;
     const list = landedByTurnKey.get(stretch.turnKey);
@@ -2726,7 +3151,22 @@ export function deriveMessagesTimelineRows(input: {
   let lastEnd: string | null = null;
   const newSinceMs = input.newSince ? Date.parse(input.newSince) : NaN;
   let newSinceDrawn = !Number.isFinite(newSinceMs);
+  const earlierFromMs = input.earlierFrom ? Date.parse(input.earlierFrom) : NaN;
+  let earlierPlaced = !Number.isFinite(earlierFromMs);
   const seamBefore = (at: string, id: string, flow = false) => {
+    if (!earlierPlaced && Date.parse(at) >= earlierFromMs) {
+      // Rows before the loaded turns were kept from earlier ones on their own: the line stands
+      // where those turns go, in time order, and loads them.
+      if (rows.some((row) => row.kind !== "seam")) {
+        rows.push({
+          kind: "seam",
+          id: EARLIER_SEAM_ID,
+          createdAt: input.earlierFrom!,
+          seam: "earlier",
+        });
+      }
+      earlierPlaced = true;
+    }
     const day = localDayKey(at);
     const atMs = Date.parse(at);
     const endMs = lastEnd === null ? NaN : Date.parse(lastEnd);
@@ -2763,19 +3203,35 @@ export function deriveMessagesTimelineRows(input: {
   // text, or its Mate came before asks were kept). An automated Mate works every task in its one
   // conversation, so a card stands at each task's start; a brief sent again for a task already
   // drawn (a task put back in line and taken again) draws nothing. A brief with no task's id is
-  // of the conversation's own task, an older server's.
+  // of the conversation's own task, an older server's. A brief still queued behind another task's
+  // turn has not started its own: it is the pending message any queued message is, and its card
+  // stands at its turn once it is delivered.
   const briefIds = new Set<string>();
-  const briefTasks = new Set<string | null>();
+  // Each task's source, by HQ's id of it: where what is said of it after came from.
+  const briefTasks = new Map<string | null, MateTaskSource>();
   for (const entry of entries) {
     if (entry.kind !== "message" || entry.message.task === undefined) continue;
+    if (entry.message.queued === true) continue;
     const taskId = entry.message.taskId ?? null;
     if (briefTasks.has(taskId)) continue;
-    briefTasks.add(taskId);
+    briefTasks.set(taskId, entry.message.task);
     briefIds.add(entry.id);
   }
   // One row per Mate's message: an earlier send of it the conversation took back draws none.
   const lastOfMateMessage = new Map<string, string>();
-  for (const entry of entries) {
+  const endedChanges = new Set<string>();
+  for (const entry of input.timelineEntries) {
+    if (entry.kind === "change-notice") {
+      const { changeRef, phraseKey } = entry.event;
+      if (
+        phraseKey.startsWith("merged-") ||
+        phraseKey === "dropped-in-mate" ||
+        phraseKey === "closed-on-github" ||
+        phraseKey === "your-change-closed-on-github"
+      ) {
+        endedChanges.add(changeRoutePath(changeRef.appId, changeRef.repo, changeRef.number));
+      }
+    }
     const fromMate = entry.kind === "message" ? entry.message.mateMessage : undefined;
     if (fromMate !== undefined) lastOfMateMessage.set(fromMate.id, entry.id);
   }
@@ -2785,7 +3241,7 @@ export function deriveMessagesTimelineRows(input: {
     aside: boolean,
   ): MessagesTimelineRow | null => {
     const { task: source, taskAsk, taskId } = entry.message;
-    if (source !== undefined) {
+    if (source !== undefined && entry.message.queued !== true) {
       return !briefIds.has(entry.id)
         ? null
         : {
@@ -2797,9 +3253,19 @@ export function deriveMessagesTimelineRows(input: {
             taskId: taskId ?? null,
           };
     }
+    // A request a panel sent stands as that request, never as the person's own words.
+    if (entry.message.fromPanel === true) {
+      const { name, words } = panelSenderOf(entry.message.text);
+      return { kind: "panel-message", id: entry.id, createdAt: entry.createdAt, name, text: words };
+    }
     const fromMate = entry.message.mateMessage;
     if (fromMate !== undefined) {
       if (lastOfMateMessage.get(fromMate.id) !== entry.id) return null;
+      // The lifecycle row already tells how the change ended.
+      if (fromMate.kind === "notice" && "conflict" in fromMate.about) {
+        const { appId, repo, number } = fromMate.about;
+        if (endedChanges.has(changeRoutePath(appId, repo, number))) return null;
+      }
       return {
         kind: "mate-message",
         id: entry.id,
@@ -2810,7 +3276,15 @@ export function deriveMessagesTimelineRows(input: {
     }
     const heard = entry.message.taskMessage;
     if (heard !== undefined) {
-      return { kind: "task-message", id: entry.id, createdAt: entry.createdAt, message: heard };
+      const taskId = entry.message.taskId ?? null;
+      return {
+        kind: "task-message",
+        id: entry.id,
+        createdAt: entry.createdAt,
+        message: heard,
+        taskId,
+        source: briefTasks.get(taskId) ?? null,
+      };
     }
     const task = crewCardOf(entry.message);
     if (task !== null) {
@@ -2822,6 +3296,15 @@ export function deriveMessagesTimelineRows(input: {
         id: entry.id,
         createdAt: entry.createdAt,
         event: { type: "resumed" },
+      };
+    }
+    const report = crewReportOf(entry.message.text);
+    if (report !== null) {
+      return {
+        kind: "event",
+        id: entry.id,
+        createdAt: entry.createdAt,
+        event: { type: "crew-report", text: report },
       };
     }
     const command = readSlashCommand(entry.message.text);
@@ -3033,7 +3516,33 @@ export function deriveMessagesTimelineRows(input: {
    * for 1m 4s" and a reply, as if the Mate had finished — "it needs to be
    * handled properly").
    */
+  // Where each turn's rows stand, for the folds of continuation chains (`foldContinuations`).
+  const turnRanges: Array<{
+    readonly turn: ConversationTurn;
+    readonly start: number;
+    readonly end: number;
+  }> = [];
+  // Turns brought over from the Mate's first version stand under one line that says so.
+  const importedTurn = (turn: ConversationTurn) =>
+    turn.turnId !== null && input.runCards?.[turn.turnId]?.runs[0]?.trigger.kind === "imported";
+  let afterImported = false;
   const emitTurn = (turn: ConversationTurn) => {
+    const imported = importedTurn(turn);
+    if (imported && !afterImported) {
+      rows.push({
+        kind: "seam",
+        id: `seam:imported:${turn.key}`,
+        createdAt: turn.stretches[0]?.startedAt ?? "",
+        seam: "imported",
+        words: "Earlier, from Mate V1",
+      });
+    }
+    afterImported = imported;
+    const start = rows.length;
+    emitTurnRows(turn);
+    if (rows.length > start) turnRanges.push({ turn, start, end: rows.length });
+  };
+  const emitTurnRows = (turn: ConversationTurn) => {
     if (foldedTurnKeys.has(turn.key)) return;
     const first = turn.stretches[0];
     const last = turn.stretches.at(-1);
@@ -3211,7 +3720,11 @@ export function deriveMessagesTimelineRows(input: {
     // drawn as it will settle: a result that woke the Mate and was answered in
     // one breath flashed a card for a frame, and the answer jumped up as it
     // went (Nova, 2026-09-26).
-    const answeredAlone = turn.live && !hasRecord && answer !== null;
+    const answeredAlone =
+      turn.live &&
+      !hasRecord &&
+      answer !== null &&
+      (engineCard?.liveCalls.length ?? batch.open.length) === 0;
     // Its turns over, what it started goes on: the card stays open on it.
     const waiting = turn.waiting;
     const working = (last.live && !answeredAlone) || waiting;
@@ -3374,12 +3887,35 @@ export function deriveMessagesTimelineRows(input: {
           ),
         ),
       ...(wrote ? { wrote: true as const } : {}),
+      ...(answer?.message.mateAnswerTo === undefined
+        ? {}
+        : { answerTo: mateMessageSenderName(answer.message.mateAnswerTo) }),
     };
     // Who worked and for how long is said once, on the chat's last line,
     // where the Mate's face stands — the live edge while it works, the run's
     // end once it is over. A run with no chat keeps it as a line of its own.
     const chatted = hasRecord || working || turn.interruption !== undefined;
-    if (carded && (!pausedHere || chatted || extras.length > 0)) {
+    // A run that failed before it did or said anything is its failure, once, in the danger tone:
+    // no name line over nothing but the error.
+    const failedAtOnce =
+      !status.live &&
+      status.brokeOff !== undefined &&
+      status.brokeOff.quiet !== true &&
+      answer === null &&
+      extras.length === 0 &&
+      items.every((item) => item.kind === "error");
+    if (failedAtOnce && status.brokeOff !== undefined) {
+      rows.push({
+        kind: "event",
+        id: `failed:${first.key}`,
+        createdAt: first.startedAt,
+        event: {
+          type: "failed",
+          words: `Didn't start: ${status.brokeOff.reason}`,
+          ...(status.brokeOff.next === null ? {} : { next: status.brokeOff.next }),
+        },
+      });
+    } else if (carded && (!pausedHere || chatted || extras.length > 0)) {
       const cardStart = rows.length;
       if (!chatted && !pausedHere) {
         rows.push({
@@ -3408,9 +3944,9 @@ export function deriveMessagesTimelineRows(input: {
                     kind: "after" as const,
                     ...(engineCard?.waitsOn === undefined ? {} : { on: engineCard.waitsOn }),
                   }
-                : working && answer === null
+                : working
                   ? starting === null
-                    ? liveActivity(last, turn.writing, tracked, batch)
+                    ? liveActivity(last, turn.writing, tracked, batch, engineCard?.liveCalls)
                     : { kind: "starting" as const, on: starting }
                   : null;
         const source = {
@@ -3491,10 +4027,9 @@ export function deriveMessagesTimelineRows(input: {
           ...(waiting ? { waiting: true } : {}),
         });
       }
-      // Settled, what runs alongside becomes the run's result, where it was —
-      // its rows under the now line — easing from its height, and the answer
-      // follows.
-      if (result !== null) {
+      // Settled with no words, what runs alongside becomes the run's result, where it was — its
+      // rows under the now line — easing from its height. With words, the result follows them.
+      if (result !== null && answer === null) {
         rows.push({
           kind: "outcome",
           id: result.key,
@@ -3544,7 +4079,7 @@ export function deriveMessagesTimelineRows(input: {
     // from where what ran alongside it stood.
     const pages = turnPages(turn);
     const foldsFrom: FoldsFrom | undefined =
-      result !== null || pages.length > 0 || (turn.live && !answeredAlone)
+      (result !== null && answer === null) || pages.length > 0 || (turn.live && !answeredAlone)
         ? undefined
         : {
             turnKey: turn.key,
@@ -3570,6 +4105,7 @@ export function deriveMessagesTimelineRows(input: {
       });
     // The answer follows the card, settled or still streaming.
     if (answer !== null) {
+      const change = outcome?.changes.at(-1);
       rows.push({
         kind: "message",
         id: answer.id,
@@ -3580,7 +4116,14 @@ export function deriveMessagesTimelineRows(input: {
         imageOnly: false,
         showAssistantMeta: !answer.message.streaming,
         ...(foldsFrom === undefined ? {} : { foldsFrom }),
+        ...(change === undefined ? {} : { change }),
+        ...(result === null ? {} : { report: result }),
       });
+    }
+    // Refusals about a change stand once under the answer, even if the Mate says nothing of them.
+    for (const entry of turn.stretches.flatMap((stretch) => stretch.entries)) {
+      const refusal = changeRefusalRow(entry, input.mate);
+      if (refusal !== null) rows.push(refusal);
     }
     // What it asked the person for follows its words: the person answers it there.
     for (const item of items) {
@@ -3615,6 +4158,24 @@ export function deriveMessagesTimelineRows(input: {
       rows.push({
         kind: "mirror-request",
         id: mirrorAskRowId(ask.requestId),
+        createdAt: ask.createdAt,
+        requestId: ask.requestId,
+      });
+    }
+    for (const ask of input.startAsks ?? []) {
+      if (!turnIds.has(ask.turnId)) continue;
+      rows.push({
+        kind: "start-request",
+        id: `start-request:${ask.requestId}`,
+        createdAt: ask.createdAt,
+        ask,
+      });
+    }
+    for (const ask of input.boardAsks ?? []) {
+      if (!turnIds.has(ask.turnId)) continue;
+      rows.push({
+        kind: "board-request",
+        id: boardAskRowId(ask.requestId),
         createdAt: ask.createdAt,
         requestId: ask.requestId,
       });
@@ -3674,9 +4235,12 @@ export function deriveMessagesTimelineRows(input: {
       seamBefore(
         entry.createdAt,
         entry.id,
-        entry.kind === "change-landed" || entry.kind === "release-ended",
+        entry.kind === "change-notice" || entry.kind === "release-ended",
       );
-      if (isUserMessageEntry(entry)) {
+      const refusal = changeRefusalRow(entry, input.mate);
+      if (refusal !== null) {
+        rows.push(refusal);
+      } else if (isUserMessageEntry(entry)) {
         const person = personRow(entry, index, false);
         if (person !== null) rows.push(person);
       } else if (entry.kind === "message" && entry.message.role === "assistant") {
@@ -3691,12 +4255,12 @@ export function deriveMessagesTimelineRows(input: {
           imageOnly: false,
           showAssistantMeta: !entry.message.streaming,
         });
-      } else if (entry.kind === "change-landed") {
+      } else if (entry.kind === "change-notice") {
         rows.push({
           kind: "event",
           id: `event:${entry.id}`,
           createdAt: entry.createdAt,
-          event: { type: "landed", event: entry.event },
+          event: { type: "change-notice", event: entry.event },
         });
       } else if (entry.kind === "release-ended") {
         rows.push({
@@ -3706,7 +4270,8 @@ export function deriveMessagesTimelineRows(input: {
           event: { type: "release", event: entry.event },
         });
       } else if (entry.kind === "work" && entry.entry.crewSeam !== undefined) {
-        rows.push(crewSeamRow(entry.id, entry.entry, entry.entry.crewSeam));
+        if (!drawsNothing({ kind: "crew-seam", seam: entry.entry.crewSeam.seam }))
+          rows.push(crewSeamRow(entry.id, entry.entry, entry.entry.crewSeam));
       } else if (entry.kind === "work" && entry.entry.sourceActivityKind === AGENT_SWITCHED_KIND) {
         rows.push({
           kind: "seam",
@@ -3717,7 +4282,7 @@ export function deriveMessagesTimelineRows(input: {
         });
       } else if (entry.kind === "work" && isErrorEntry(entry)) {
         rows.push({ kind: "error", id: entry.id, createdAt: entry.createdAt, entry: entry.entry });
-      } else if (entry.kind === "operation") {
+      } else if (entry.kind === "operation" && entry.operation.changeRefused === undefined) {
         // An operation no turn owns has no line to open: its card is all there is.
         rows.push({
           kind: "operation",
@@ -3820,6 +4385,16 @@ export function deriveMessagesTimelineRows(input: {
       dismissible: true,
     });
   }
+  for (const entry of waiting) {
+    const row = personRow(entry, -1, false);
+    if (row === null) continue;
+    const task = entry.message.task;
+    rows.push(
+      row.kind !== "message"
+        ? row
+        : { ...row, receipt: "queued", ...(task === undefined ? {} : { waitingTask: task }) },
+    );
+  }
   input.queuedMessages?.forEach((queuedMessage, index) => {
     rows.push({
       kind: "queued-message",
@@ -3840,7 +4415,11 @@ export function deriveMessagesTimelineRows(input: {
       noticeId,
     });
   }
-  const drops = bareLineDrops(rows);
+  const drops = new Set([
+    ...bareLineDrops(rows),
+    ...foldContinuationRows(rows, turnRanges, input.runCards),
+    ...foldFailureRows(rows),
+  ]);
   if (drops.size > 0) {
     const before = (index: number) => [...drops].filter((dropped) => dropped < index).length;
     for (const [at, [start, end]] of cardRanges.entries()) {
@@ -3850,9 +4429,14 @@ export function deriveMessagesTimelineRows(input: {
   }
   const cards = new Map<number, CardSlice>();
   const whole = new Set<number>();
+  const over = new Map<number, string>();
   for (const [start, end] of cardRanges) {
+    const head = rows[start];
+    const finished =
+      head?.kind === "record" && head.status !== null && !head.live ? head.turnKey : undefined;
     for (let index = start; index < end; index += 1) {
       cards.set(index, index === start ? "top" : index === end - 1 ? "bottom" : "middle");
+      if (finished !== undefined) over.set(index, finished);
     }
     // Nothing under the line but what runs alongside, while nothing does.
     const body = rows.slice(start + 1, end - 1);
@@ -3871,11 +4455,25 @@ export function deriveMessagesTimelineRows(input: {
     // A card's edge is not a row of the conversation: the row after it keeps
     // the room it kept after the card's last row.
     const previous = rows[index - 1]?.kind === "card-end" ? rows[index - 2] : rows[index - 1];
+    // Answers said one after another are one speaker's messages in a row, as a chat groups them:
+    // under one name, a block apart, the copy line and time under the last only.
+    const next = rows[index + 1];
+    if (isMateProse(row) && next !== undefined && isMateProse(next) && row.kind === "message") {
+      return {
+        ...row,
+        showAssistantMeta: false,
+        gap: rowGap(previous, row),
+        ...(card === undefined ? {} : { card }),
+        ...(whole.has(index) ? { cardWhole: true as const } : {}),
+        ...(over.has(index) ? { cardOver: over.get(index)! } : {}),
+      };
+    }
     return {
       ...row,
       gap: row.kind === "card-end" ? "none" : rowGap(previous, row),
       ...(card === undefined ? {} : { card }),
       ...(whole.has(index) ? { cardWhole: true as const } : {}),
+      ...(over.has(index) ? { cardOver: over.get(index)! } : {}),
     };
   });
 }
@@ -3945,7 +4543,8 @@ function isRowUnchanged(a: MessagesTimelineRow, b: MessagesTimelineRow): boolean
     a.createdAt !== b.createdAt ||
     a.gap !== b.gap ||
     a.card !== b.card ||
-    a.cardWhole !== b.cardWhole
+    a.cardWhole !== b.cardWhole ||
+    a.cardOver !== b.cardOver
   ) {
     return false;
   }
@@ -3958,7 +4557,10 @@ function isRowUnchanged(a: MessagesTimelineRow, b: MessagesTimelineRow): boolean
         a.aside === bm.aside &&
         a.imageOnly === bm.imageOnly &&
         a.showAssistantMeta === bm.showAssistantMeta &&
-        sameFold(a.foldsFrom, bm.foldsFrom)
+        sameFold(a.foldsFrom, bm.foldsFrom) &&
+        a.change?.repository === bm.change?.repository &&
+        a.change?.number === bm.change?.number &&
+        sameValue(a.report, bm.report)
       );
     }
     case "record": {

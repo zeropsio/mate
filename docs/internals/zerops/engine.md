@@ -34,6 +34,18 @@ lost-work turn for it. Server sequences order the record; client clocks are for 
 Only evidence ends work. A timer may schedule observation or mark unresponsiveness, but cannot
 settle an outcome. Store the context given to the agent without storing vault secrets.
 
+The inventory sent to HQ takes its live writers from the engine's runs and the crew's copy and task observations.
+
+The conversation owns which task acquired each lease. A run for a task uses a lease bound with
+that task, and a continuation carries the same task into its next run. A run without a task uses
+the conversation's first bound lease. HQ owns the link between a task and its Draft, based on the
+task zcp sends in the open.
+
 The provider bridge translates runtime evidence into engine terms. Missing provider evidence
 stays unknown. New wire members require forward-compatible readers and an explicit protocol
 compatibility boundary.
+
+The crew owns the record of what its lead landed. Its end receipt names one Draft per integration
+host once each branch head contains the piece's landings on that host. The Mate's conversation
+uses those hosts, branches and heads to describe the Drafts through zcp. HQ owns each Draft's
+standing and the author's Accept.

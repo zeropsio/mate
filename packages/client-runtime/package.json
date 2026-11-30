@@ -255,6 +255,10 @@
       "types": "./src/zerops/timelineFollow.ts",
       "default": "./src/zerops/timelineFollow.ts"
     },
+    "./zerops/timelineHistory": {
+      "types": "./src/zerops/timelineHistory.ts",
+      "default": "./src/zerops/timelineHistory.ts"
+    },
     "./zerops/agentOwnership": {
       "types": "./src/zerops/agentOwnership.ts",
       "default": "./src/zerops/agentOwnership.ts"
@@ -515,9 +519,57 @@
       "types": "./src/zerops/releaseFacts.ts",
       "default": "./src/zerops/releaseFacts.ts"
     },
+    "./zerops/yourAppHas": {
+      "types": "./src/zerops/yourAppHas.ts",
+      "default": "./src/zerops/yourAppHas.ts"
+    },
+    "./zerops/draftAddress": {
+      "types": "./src/zerops/draftAddress.ts",
+      "default": "./src/zerops/draftAddress.ts"
+    },
+    "./zerops/draftLook": {
+      "types": "./src/zerops/draftLook.ts",
+      "default": "./src/zerops/draftLook.ts"
+    },
+    "./zerops/partLook": {
+      "types": "./src/zerops/partLook.ts",
+      "default": "./src/zerops/partLook.ts"
+    },
+    "./zerops/tryItTargets": {
+      "types": "./src/zerops/tryItTargets.ts",
+      "default": "./src/zerops/tryItTargets.ts"
+    },
     "./zerops/reviewVerdict": {
       "types": "./src/zerops/reviewVerdict.ts",
       "default": "./src/zerops/reviewVerdict.ts"
+    },
+    "./zerops/standingTable": {
+      "types": "./src/zerops/standingTable.ts",
+      "default": "./src/zerops/standingTable.ts"
+    },
+    "./zerops/draftModes": {
+      "types": "./src/zerops/draftModes.ts",
+      "default": "./src/zerops/draftModes.ts"
+    },
+    "./zerops/__fixtures__/draftModes": {
+      "types": "./src/zerops/__fixtures__/draftModes.ts",
+      "default": "./src/zerops/__fixtures__/draftModes.ts"
+    },
+    "./zerops/standingLiterals": {
+      "types": "./src/zerops/standingLiterals.ts",
+      "default": "./src/zerops/standingLiterals.ts"
+    },
+    "./zerops/__fixtures__/mateStanding": {
+      "types": "./src/zerops/__fixtures__/mateStanding.ts",
+      "default": "./src/zerops/__fixtures__/mateStanding.ts"
+    },
+    "./zerops/__fixtures__/changeNotices": {
+      "types": "./src/zerops/__fixtures__/changeNotices.ts",
+      "default": "./src/zerops/__fixtures__/changeNotices.ts"
+    },
+    "./zerops/__fixtures__/overviewStanding": {
+      "types": "./src/zerops/__fixtures__/overviewStanding.ts",
+      "default": "./src/zerops/__fixtures__/overviewStanding.ts"
     },
     "./zerops/publicRoutes": {
       "types": "./src/zerops/publicRoutes.ts",

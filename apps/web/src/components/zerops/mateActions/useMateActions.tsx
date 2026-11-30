@@ -4,7 +4,9 @@ import {
   faceAction,
   hqOperationOf,
   mateDeletionOfProject,
+  mateProjectChangeOf,
   mateRestartOf,
+  mateHandOverOf,
   mateGoing,
   NO_FACE_ACTION,
   operationFailureDetails,
@@ -41,8 +43,7 @@ import {
  * (`mateDeletionOf`), and a viewer who was in its conversation is taken to the
  * next Mate of its project, or to the projects.
  *
- * *Rename Mate* renames the Mate's project in Zerops, whose name is the Mate's own after its
- * application's (`renamedProjectName`), by the account's one writer of a project's record, where the platform takes it from this person.
+ * *Rename Mate* sends the full name to HQ. The Mate takes that name once HQ confirms it in Zerops.
  * *Change face…* writes the Mate's face to HQ, where every surface reads it from, where HQ's rule
  * lets them: its dialog open until HQ answers, a refusal said there.
  * *Stop* stops the Mate's whole project, its computer and every service beside it, once the person
@@ -65,7 +66,7 @@ import {
 import { heldCandidates } from "@t3tools/client-runtime/zerops/projections";
 import { zeropsErrorMessage } from "@t3tools/client-runtime/zerops/errors";
 import { heldOf } from "@t3tools/client-runtime/zerops/hq";
-import type { MateContainerLevel } from "@t3tools/client-runtime/zerops/mateState";
+import { mateStartOwner, type MateContainerLevel } from "@t3tools/client-runtime/zerops/mateState";
 import { useRouter } from "@tanstack/react-router";
 import {
   useCallback,
@@ -78,7 +79,6 @@ import {
 } from "react";
 
 import { moveAttemptFor, type MoveAttempt } from "./moveAttempt";
-import { MateDeployConfirmation } from "./MateDeployConfirmation";
 import { useMateStates } from "./useMateStates";
 import { RestartMateConfirmation, StopMateConfirmation } from "./MateVerbConfirmation";
 import type { HqMoveTo } from "@t3tools/shared/hqOffers";
@@ -132,7 +132,6 @@ import {
 } from "@t3tools/client-runtime/data";
 import { HAND_OVER_VERB, handOverCandidates } from "~/zerops/mateHandOver.logic";
 import { hqNavigationAtom } from "~/state/zerops";
-import { invalidateZerops } from "~/zerops/accountInvalidations";
 import { useProjectDialog } from "~/zerops/inventoryContext";
 import { captureAccountLifetime, currentAccountEpoch } from "~/zerops/accountLifetime";
 import { useOpenMate } from "~/zerops/useOpenMate";
@@ -147,14 +146,9 @@ import { Atom } from "effect/reactivity";
 import { useProjection } from "~/zerops/ZeropsAccountData";
 import { randomUUID } from "~/lib/utils";
 import { useAccountOperations } from "~/zerops/accountOperations";
-import { startMate, stopMate, submitZeropsWrite, writeTrouble } from "~/zerops/zeropsWrite";
-import { HQ_HANDOVER_UNFINISHED } from "@t3tools/client-runtime/zerops/hq";
+import { submitZeropsWrite, writeTrouble } from "~/zerops/zeropsWrite";
 import { useZeropsSession } from "~/zerops/ZeropsSessionProvider";
-import {
-  projectServicesAtom,
-  sharedBirthsAtom,
-  type SharedBirth,
-} from "@t3tools/client-runtime/data";
+import { sharedBirthsAtom, type SharedBirth } from "@t3tools/client-runtime/data";
 import { useBirthActions } from "~/zerops/useBirthActions";
 import { sharedBirthPresentation, useSharedBirths } from "~/zerops/sharedBirths";
 import { ZeropsOperationEndDialog } from "../ZeropsOperationEnd";
@@ -171,7 +165,6 @@ type MateDialog =
       readonly id: string;
       readonly operationKind: string;
     }
-  | { readonly kind: "redeploy"; readonly candidate: ZeropsCandidatePresentation }
   | { readonly kind: "rename"; readonly candidate: ZeropsCandidatePresentation }
   | {
       readonly kind: "face";
@@ -273,6 +266,7 @@ export interface MateActions {
   ) => MateMenuActions;
   readonly birthFor: (birthId: string) => SharedBirth | undefined;
   readonly birthActionsFor: (birthId: string) => ReadonlyArray<ZeropsMenuEntry>;
+  readonly start: (candidate: ZeropsCandidatePresentation) => void;
   /** Mounted once by the caller: rename, hand over, move. */
   readonly dialogs: ReactNode;
   /**
@@ -334,6 +328,13 @@ export function useMateActions({ serverVersions, levels }: MateActionsInput): Ma
     readonly adopted: boolean;
     readonly name: string;
   } | null>(null);
+  const [endingBirth, setEndingBirth] = useState<{
+    readonly birthId: string;
+    readonly appId: string;
+    readonly orgId: string;
+    readonly key: string;
+    readonly name: string;
+  } | null>(null);
   // A dialog holds its Mate's project as it opened: it closes once the grant withholds it.
   const [dialog, setDialog, captureDialogReply] = useProjectDialog(
     (open: MateDialog) => open.candidate.project.id,
@@ -362,8 +363,10 @@ export function useMateActions({ serverVersions, levels }: MateActionsInput): Ma
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [trouble, setTrouble] = useState<string | null>(null);
   const writing = useRef(new Set<string>());
+  const projectPresses = useRef(new Map<string, string>());
   // A move's start id by its project and body, until HQ answered it.
   const moveAttempts = useRef(new Map<string, MoveAttempt>());
+  const handOverAttempts = useRef(new Map<string, MoveAttempt>());
   const deletionRequests = useRef(new Map<string, NonNullable<ReturnType<typeof deletionStart>>>());
   const choiceRead = useRef({ orgId: activeOrganization?.id, attempt: 0 });
   useEffect(() => {
@@ -519,47 +522,70 @@ export function useMateActions({ serverVersions, levels }: MateActionsInput): Ma
     [activeOrganization],
   );
 
-  /** The Mate's project's services as read: what its Stop and Start write (`mateServicesToWrite`). */
-  const servicesOf = useCallback(
-    (candidate: ZeropsCandidatePresentation) =>
-      atomRegistry.get(projectServicesAtom(candidate.project.id)).services,
-    [atomRegistry],
+  const pressProject = useCallback(
+    async (
+      projectId: string,
+      press:
+        | { readonly kind: "start-mate-stop" | "start-mate-start" }
+        | { readonly kind: "start-mate-rename"; readonly name: string },
+    ) => {
+      if (activeOrganization === null) return;
+      const orgId = activeOrganization.id;
+      const key = JSON.stringify([currentAccountEpoch(), orgId, projectId, press]);
+      const previous = projectPresses.current.get(key);
+      const id = previous ?? randomUUID();
+      // A repeated press after a lost answer asks about the first operation.
+      const { progress, evidence } =
+        previous === undefined
+          ? await operations.submit({ ...press, orgId, projectId, id }, id)
+          : (await operations.askAgain(id),
+            { progress: operations.readProgress(id), evidence: null });
+      if (progress.stage === "uncertain" || progress.stage === "unresolved") {
+        projectPresses.current.set(key, id);
+        throw new Error("HQ may have taken the request. Try again to check.");
+      }
+      projectPresses.current.delete(key);
+      const trouble = writeTrouble(progress, evidence);
+      if (trouble !== null) throw new Error(trouble);
+    },
+    [activeOrganization, operations],
   );
 
   const start = useCallback(
     (candidate: ZeropsCandidatePresentation) => {
-      if (activeOrganization === null) return;
-      const orgId = activeOrganization.id;
-      void write(
-        candidate.key,
-        () => startMate(operations, orgId, candidate, servicesOf(candidate)),
-        refresh,
-      );
+      const owner = mateStartOwner(candidate);
+      if (owner === "hq") {
+        void write(candidate.key, () =>
+          pressProject(candidate.project.id, { kind: "start-mate-start" }),
+        );
+      } else if (owner === "zerops") {
+        void write(candidate.key, async () => {
+          await submitZeropsWrite(operations, activeOrganization?.id ?? null, {
+            kind: "start-project",
+            projectId: candidate.project.id,
+          });
+        });
+      }
     },
-    [activeOrganization, operations, refresh, write, servicesOf],
+    [activeOrganization, operations, pressProject, write],
   );
 
   /**
-   * Stops every running service of the Mate's project — its computer and every service beside
-   * it — until Start. The dialog stays open until Zerops stopped its computer: a refusal is said there.
+   * HQ stops the Mate's services. The dialog stays open until HQ answers the start.
    */
   const stop = useCallback(
     (candidate: ZeropsCandidatePresentation) => {
-      if (activeOrganization === null) return;
-      const orgId = activeOrganization.id;
+      if (activeOrganization === null || writing.current.has(candidate.key)) return;
       const replyToDialog = captureDialogReply();
       setPress({ pending: true, error: null });
       void write(
         candidate.key,
-        () => stopMate(operations, orgId, candidate, servicesOf(candidate)),
-        () => {
-          replyToDialog(null);
-          refresh();
-        },
-        (reason) => setPress({ pending: false, error: reason }),
+        () => pressProject(candidate.project.id, { kind: "start-mate-stop" }),
+        () => replyToDialog(null),
+        (reason) => replyToDialog.ifCurrent(() => setPress({ pending: false, error: reason })),
       );
     },
-    [activeOrganization, operations, refresh, write, captureDialogReply, servicesOf],
+    [activeOrganization, pressProject, write, captureDialogReply],
   );
 
   const restartMate = useRestartMate();
@@ -596,32 +622,36 @@ export function useMateActions({ serverVersions, levels }: MateActionsInput): Ma
    * under its application (`renamedProjectName`).
    */
   const rename = useCallback(
-    (candidate: ZeropsCandidatePresentation, name: string) => {
+    (candidate: ZeropsCandidatePresentation, name: string, fromDialog = false) => {
       if (activeOrganization === null || writing.current.has(candidate.key)) return;
       const full = renamedProjectName(candidate.project, name);
-      if (full === undefined) return;
+      if (full === undefined) {
+        if (fromDialog) setDialog(null);
+        return;
+      }
+      const replyToDialog = captureDialogReply();
+      if (fromDialog) setPress({ pending: true, error: null });
       void write(
         candidate.key,
-        () =>
-          submitZeropsWrite(operations, activeOrganization.id, {
-            kind: "rename-project",
-            projectId: candidate.project.id,
-            name: full,
-            from: candidate.project.name,
-          }),
-        refresh,
+        () => pressProject(candidate.project.id, { kind: "start-mate-rename", name: full }),
+        () => {
+          if (fromDialog) replyToDialog(null);
+        },
+        (reason) => {
+          if (fromDialog)
+            replyToDialog.ifCurrent(() => setPress({ pending: false, error: reason }));
+        },
       );
     },
-    [activeOrganization, operations, refresh, write],
+    [activeOrganization, captureDialogReply, pressProject, setDialog, write],
   );
 
   /**
-   * Hands a Mate over, as the account's `hand-over-mate` operation: one HQ call with the person's
-   * own token, which moves its project's `OWNER` override to the person picked and replaces its key.
-   * The dialog stays open until HQ answers: a refusal, or the phase a stop part way names, is said
-   * there, and Hand it over asks again (HQ finishes what it started). Wherever something may have
-   * been written, the access grant reads every project's grants again at once (`grants-written`),
-   * so the person who handed the Mate over sees what the platform holds now (F11).
+   * Hands a Mate over: one start at HQ (`start-mate-handover`) on the person's access token, which
+   * records the person picked as its owner and replaces its key, with or without this tab; its row
+   * says how that stands on every device (`mateHandOverOf`). No Zerops role is written. The dialog
+   * stays open until HQ answers the start: a refusal is said there. A press again after an answer
+   * that did not come sends the same id with the same body, which HQ answers again.
    */
   const assign = useCallback(
     (candidate: ZeropsCandidatePresentation, ownerUserId: string) => {
@@ -632,24 +662,30 @@ export function useMateActions({ serverVersions, levels }: MateActionsInput): Ma
       writing.current.add(candidate.key);
       setBusyKey(candidate.key);
       setPress({ pending: true, error: null });
+      const projectId = candidate.project.id;
+      const attempt = moveAttemptFor(
+        handOverAttempts.current.get(projectId),
+        ownerUserId,
+        randomUUID,
+      );
+      handOverAttempts.current.set(projectId, attempt);
       void operations
         .submit({
-          kind: "hand-over-mate",
+          kind: "start-mate-handover",
           orgId: activeOrganization.id,
-          projectId: candidate.project.id,
+          projectId,
+          id: attempt.id,
           ownerUserId,
         })
         .then(
           ({ progress, evidence }) => {
+            if (
+              progress.stage !== "uncertain" &&
+              handOverAttempts.current.get(projectId) === attempt
+            )
+              handOverAttempts.current.delete(projectId);
             if (!isCurrent()) return;
             const trouble = writeTrouble(progress, evidence);
-            if (
-              progress.stage === "done" ||
-              progress.stage === "unresolved" ||
-              progress.stage === "uncertain" ||
-              (progress.stage === "refused" && progress.code === HQ_HANDOVER_UNFINISHED)
-            )
-              invalidateZerops({ topic: "access", change: "grants-written" });
             if (trouble !== null) setPress({ pending: false, error: trouble });
             else replyToDialog(null);
           },
@@ -1023,7 +1059,10 @@ export function useMateActions({ serverVersions, levels }: MateActionsInput): Ma
                     const { progress, evidence } = await operations.submit({
                       kind: "continue-operation",
                       orgId,
-                      id: birth.id,
+                      id: birth.deletion?.id ?? birth.id,
+                      ...(birth.deletion !== undefined && birth.projectId !== null
+                        ? { projectId: birth.projectId }
+                        : {}),
                     });
                     const trouble = writeTrouble(progress, evidence);
                     if (trouble !== null) throw new Error(trouble);
@@ -1032,8 +1071,36 @@ export function useMateActions({ serverVersions, levels }: MateActionsInput): Ma
               },
             ]
           : []),
+        ...(orgId !== undefined && sharedBirthPresentation(birth).actions.includes("end-operation")
+          ? [
+              {
+                id: "end-operation",
+                label: "End",
+                variant: "destructive" as const,
+                disabled: busyKey === key,
+                onSelect: () => {
+                  if (birth.deletion !== undefined && candidate !== undefined) {
+                    setDialog({
+                      kind: "end-operation",
+                      candidate,
+                      id: birth.deletion.id,
+                      operationKind: "birth_deletion",
+                    });
+                    return;
+                  }
+                  setEndingBirth({
+                    birthId: birth.id,
+                    appId: birth.appId,
+                    orgId,
+                    key,
+                    name: birth.intent?.placement.name ?? "Mate",
+                  });
+                },
+              },
+            ]
+          : []),
         // Which request Delete sends is HQ's offer: the birth alone, or its project's deletion.
-        ...(birth.offers.includes("delete")
+        ...(birth.deletion === undefined && birth.offers.includes("delete")
           ? [
               {
                 id: "delete",
@@ -1052,7 +1119,9 @@ export function useMateActions({ serverVersions, levels }: MateActionsInput): Ma
               },
             ]
           : []),
-        ...(birth.offers.includes("delete_project") && candidate !== undefined
+        ...(birth.deletion === undefined &&
+        birth.offers.includes("delete_project") &&
+        candidate !== undefined
           ? [
               {
                 id: "delete",
@@ -1133,7 +1202,7 @@ export function useMateActions({ serverVersions, levels }: MateActionsInput): Ma
           ],
         };
       }
-      const { menu, verbs } = stateOf(candidate);
+      const { menu, verbs, operates } = stateOf(candidate);
       if (menu === "none") return { setupOnly: false, entries: [] };
       if (menu === "birth") {
         const birth = births.find((birth) => birth.projectId === candidate.project.id);
@@ -1158,12 +1227,17 @@ export function useMateActions({ serverVersions, levels }: MateActionsInput): Ma
         };
       }
       const busy = busyKey === candidate.key;
-      // HQ's move or restart of it, running or waiting for its maker's fresh token: no second one
-      // meanwhile, and its maker's Continue gives it the token.
+      // HQ's move, restart or hand-over of it, running or waiting for a fresh token: no second one
+      // meanwhile, and the Continue HQ offers the reader gives it theirs.
       const moving = projectMoveOf(candidate.project);
       const moveRuns = moving.kind === "going" || moving.kind === "waiting";
       const restarting = mateRestartOf(candidate.project);
       const restartRuns = restarting.kind === "going" || restarting.kind === "waiting";
+      const change = mateProjectChangeOf(candidate.project.hq?.operation);
+      const changeRuns = change?.open === true;
+      const canRetry = operates && change?.standing.kind === "failed";
+      const handingOver = mateHandOverOf(candidate.project);
+      const handOverRuns = handingOver.kind === "going" || handingOver.kind === "waiting";
       const orgId = activeOrganization?.id;
       const continueOn = (id: string, standing: typeof restarting) =>
         standing.kind === "waiting" && standing.yours && orgId !== undefined
@@ -1188,6 +1262,9 @@ export function useMateActions({ serverVersions, levels }: MateActionsInput): Ma
       const continueMove =
         moving.kind === "renamed-since" ? undefined : continueOn("continue-move", moving);
       const continueRestart = continueOn("continue-restart", restarting);
+      const continueChange =
+        change === undefined ? undefined : continueOn("continue-mate-change", change.standing);
+      const continueHandOver = continueOn("continue-handover", handingOver);
       const deleteAction = verbs.delete
         ? {
             id: "delete",
@@ -1205,19 +1282,11 @@ export function useMateActions({ serverVersions, levels }: MateActionsInput): Ma
       const openFace = changeFace(candidate);
       const serverVersion = serverVersions.get(candidate.key);
       const quick: Array<ZeropsMenuEntry> = [];
-      if (verbs.redeploy) {
-        quick.push({
-          id: "redeploy",
-          label: "Redeploy",
-          disabled: busy,
-          onSelect: () => setDialog({ kind: "redeploy", candidate }),
-        });
-      }
-      if (verbs.start) {
+      if (verbs.start || (canRetry && change?.kind === "mate_start")) {
         quick.push({
           id: "start",
           label: "Start",
-          disabled: busy,
+          disabled: busy || changeRuns || restartRuns,
           onSelect: () => start(candidate),
         });
       }
@@ -1225,18 +1294,18 @@ export function useMateActions({ serverVersions, levels }: MateActionsInput): Ma
         quick.push({
           id: "restart",
           label: "Restart",
-          disabled: busy || restartRuns,
+          disabled: busy || restartRuns || changeRuns,
           onSelect: () => {
             setPress(UNPRESSED);
             setDialog({ kind: "restart", candidate });
           },
         });
       }
-      if (verbs.stop) {
+      if (verbs.stop || (canRetry && change?.kind === "mate_stop")) {
         quick.push({
           id: "stop",
           label: "Stop",
-          disabled: busy || restartRuns,
+          disabled: busy || restartRuns || changeRuns,
           onSelect: () => {
             setPress(UNPRESSED);
             setDialog({ kind: "stop", candidate });
@@ -1252,8 +1321,11 @@ export function useMateActions({ serverVersions, levels }: MateActionsInput): Ma
               {
                 id: "rename-agent",
                 label: "Rename Mate",
-                disabled: busy,
-                onSelect: () => setDialog({ kind: "rename", candidate }),
+                disabled: busy || changeRuns,
+                onSelect: () => {
+                  setPress(UNPRESSED);
+                  setDialog({ kind: "rename", candidate });
+                },
               },
             ]
           : []),
@@ -1267,7 +1339,7 @@ export function useMateActions({ serverVersions, levels }: MateActionsInput): Ma
               {
                 id: "assign",
                 label: HAND_OVER_VERB,
-                disabled: busy,
+                disabled: busy || handOverRuns,
                 onSelect: () => {
                   setPress(UNPRESSED);
                   setDialog({ kind: "assign", candidate });
@@ -1292,6 +1364,10 @@ export function useMateActions({ serverVersions, levels }: MateActionsInput): Ma
         ...endOn("end-move", "project_move", moving),
         ...(continueRestart === undefined ? [] : [continueRestart]),
         ...endOn("end-restart", "mate_restart", restarting),
+        ...(continueChange === undefined ? [] : [continueChange]),
+        ...(change === undefined ? [] : endOn("end-mate-change", change.kind, change.standing)),
+        ...(continueHandOver === undefined ? [] : [continueHandOver]),
+        ...endOn("end-handover", "mate_handover", handingOver),
         ...(verbs.move !== "no"
           ? [
               {
@@ -1355,7 +1431,9 @@ export function useMateActions({ serverVersions, levels }: MateActionsInput): Ma
 
   const renameInPlace = useCallback(
     (candidate: ZeropsCandidatePresentation): MateRenameInPlace | undefined => {
-      if (busyKey === candidate.key || !stateOf(candidate).verbs.rename) return undefined;
+      const change = mateProjectChangeOf(candidate.project.hq?.operation);
+      if (busyKey === candidate.key || !stateOf(candidate).verbs.rename || change?.open === true)
+        return undefined;
       const current = projectNameInApp(candidate.project);
       return {
         initialValue: current,
@@ -1438,8 +1516,29 @@ export function useMateActions({ serverVersions, levels }: MateActionsInput): Ma
           open
         />
       ) : null}
-      {dialog?.kind === "redeploy" ? (
-        <MateDeployConfirmation candidate={dialog.candidate} onClose={close} />
+      {endingBirth !== null ? (
+        <ZeropsOperationEndDialog
+          kind="birth"
+          name={endingBirth.name}
+          onEnd={() => {
+            if (activeOrganization?.id !== endingBirth.orgId) return;
+            void write(endingBirth.key, async () => {
+              const { progress, evidence } = await operations.submit({
+                kind: "end-operation",
+                orgId: endingBirth.orgId,
+                id: endingBirth.birthId,
+                appId: endingBirth.appId,
+                birthId: endingBirth.birthId,
+              });
+              const trouble = writeTrouble(progress, evidence);
+              if (trouble !== null) throw new Error(trouble);
+            });
+          }}
+          onOpenChange={(open) => {
+            if (!open) setEndingBirth(null);
+          }}
+          open
+        />
       ) : null}
       {dialog?.kind === "restart" ? (
         <RestartMateConfirmation
@@ -1470,17 +1569,15 @@ export function useMateActions({ serverVersions, levels }: MateActionsInput): Ma
       {dialog?.kind === "rename" ? (
         <ZeropsRenameDialog
           initialValue={projectNameInApp(dialog.candidate.project)}
+          pending={press.pending}
+          error={press.error}
           key={`rename-agent:${dialog.candidate.key}`}
           label="Mate's name"
           onCancel={close}
           onOpenChange={(open) => {
             if (!open) close();
           }}
-          onSubmit={(name) => {
-            const { candidate } = dialog;
-            close();
-            rename(candidate, name);
-          }}
+          onSubmit={(name) => rename(dialog.candidate, name, true)}
           open
           submitLabel="Rename"
           title={`Rename ${projectNameInApp(dialog.candidate.project)}`}
@@ -1660,7 +1757,7 @@ export function useMateActions({ serverVersions, levels }: MateActionsInput): Ma
             title: `Delete ${deletingBirth.name}?`,
             body: deletingBirth.adopted
               ? adoptedBirthDeleteBody(openBirthLeft(births, deletingBirth.birthId))
-              : "This removes the unfinished setup from the application. A project may still exist in Zerops.",
+              : "This removes the unfinished setup from the application. A project may still exist in Platform.",
             submit: `Delete ${deletingBirth.name}`,
             pending: "Deleting…",
           }}
@@ -1673,6 +1770,7 @@ export function useMateActions({ serverVersions, levels }: MateActionsInput): Ma
     actionsFor,
     birthFor,
     birthActionsFor,
+    start,
     dialogs,
     handOver,
     busyKey,

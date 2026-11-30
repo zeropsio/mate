@@ -7,6 +7,7 @@ import {
   AuthReviewWriteScope,
   AuthTerminalOperateScope,
   AuthExecOperateScope,
+  AuthZeropsClientScopes,
   ORCHESTRATION_WS_METHODS,
   type AuthEnvironmentScope,
   EnvironmentAuthorizationError,
@@ -14,11 +15,14 @@ import {
   WS_METHODS,
   WsRpcGroup,
 } from "@t3tools/contracts";
+import { roleAtLeast } from "@t3tools/shared/zeropsRoles";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import type * as RpcGroup from "effect/rpc/RpcGroup";
+import * as RpcSchema from "effect/rpc/RpcSchema";
 
 import type { KeyUnsafe, MateActing } from "../zerops/ZeropsHqLink.ts";
+import type { ConnectionIdentity } from "../zerops/ZeropsConnections.ts";
 
 type WsRpcMethod = RpcGroup.Rpcs<typeof WsRpcGroup>["_tag"];
 
@@ -92,6 +96,7 @@ const RPC_REQUIRED_SCOPES = {
   [WS_METHODS.zeropsLifecycleGet]: AuthOrchestrationReadScope,
   [WS_METHODS.zeropsStandUpRetry]: AuthOrchestrationOperateScope,
   [WS_METHODS.subscribeZeropsLifecycle]: AuthOrchestrationReadScope,
+  [WS_METHODS.subscribeZeropsMateCopies]: AuthOrchestrationReadScope,
   [WS_METHODS.subscribeZeropsAgentAuth]: AuthOrchestrationReadScope,
   [WS_METHODS.subscribeZeropsHealth]: AuthOrchestrationReadScope,
   [WS_METHODS.subscribeZeropsStandUpVerdict]: AuthOrchestrationReadScope,
@@ -118,8 +123,11 @@ const RPC_REQUIRED_SCOPES = {
   [WS_METHODS.subscribeZeropsMacStream]: AuthOrchestrationReadScope,
   [WS_METHODS.zeropsMacInput]: AuthOrchestrationOperateScope,
   [WS_METHODS.zeropsMacForget]: AuthOrchestrationOperateScope,
-  // Runs a real update on the container — the same authority as exec.run,
-  // not a read (spec-mate.md §2.9 MU-2).
+  // These container operations need the same session scope as exec.run.
+  [WS_METHODS.zeropsDraftPreview]: AuthExecOperateScope,
+  [WS_METHODS.zeropsRunVersionCheck]: AuthExecOperateScope,
+  [WS_METHODS.zeropsRunVersionStart]: AuthExecOperateScope,
+  [WS_METHODS.zeropsRunVersionStop]: AuthExecOperateScope,
   [WS_METHODS.zeropsMateUpdate]: AuthExecOperateScope,
   // A check reads the manifest; it does not operate.
   [WS_METHODS.zeropsMateCheckUpdate]: AuthOrchestrationReadScope,
@@ -245,6 +253,12 @@ const rpcAdministeredError = (requiredScope: AuthEnvironmentScope) =>
     requiredScope,
   });
 
+const rpcWatcherError = (requiredScope: AuthEnvironmentScope) =>
+  new EnvironmentAuthorizationError({
+    message: "This ticket only lets you watch the Mate's conversation.",
+    requiredScope,
+  });
+
 const KEY_UNSAFE_MESSAGES: Record<KeyUnsafe, string> = {
   key_too_wide:
     "Nobody can act in this Mate: HQ does not accept its Zerops key, which reaches more than this Mate's project. Replace it with a key for this project only.",
@@ -255,6 +269,82 @@ const KEY_UNSAFE_MESSAGES: Record<KeyUnsafe, string> = {
 const rpcKeyUnsafeError = (requiredScope: AuthEnvironmentScope, reason: KeyUnsafe) =>
   new EnvironmentAuthorizationError({ message: KEY_UNSAFE_MESSAGES[reason], requiredScope });
 
+interface RpcConnectionAccess {
+  readonly scopes: ReadonlyArray<AuthEnvironmentScope>;
+  readonly watching?: boolean;
+  readonly administers?: boolean;
+  readonly operatingEnded?: Effect.Effect<void> | undefined;
+}
+
+const WATCHER_SCOPES: ReadonlyArray<AuthEnvironmentScope> = [
+  AuthOrchestrationReadScope,
+  AuthRelayReadScope,
+];
+
+/** The same live ticket authorizes a socket's RPCs and its authenticated HTTP requests. */
+export function zeropsConnectionAccess(
+  connection: ConnectionIdentity | undefined,
+): RpcConnectionAccess {
+  if (connection === undefined) return { scopes: [] };
+  const { admission, operatingEnded } = connection;
+  if (admission.entry === "watches") {
+    return {
+      scopes: WATCHER_SCOPES,
+      watching: true,
+    };
+  }
+  return {
+    scopes: AuthZeropsClientScopes,
+    administers: roleAtLeast(admission.role, "ADMIN"),
+    operatingEnded,
+  };
+}
+
+/**
+ * What a watcher (`watches`) may call, named one by one: the live conversation and the Mate's
+ * standing around it. Every other call is refused before its handler: each acting call and every
+ * terminal read (HQ's spec), a read-scoped call that writes shared metadata (a page height, client
+ * activity), and every read of the container beyond the conversation — its files, data console,
+ * screens, processes, Git remotes and configuration. Grant extension is admitted separately by the
+ * registry using a fresh ticket for the same socket's HQ session.
+ */
+const WATCHER_READS: ReadonlySet<string> = new Set<WsRpcMethod>([
+  ORCHESTRATION_WS_METHODS.subscribeShell,
+  ORCHESTRATION_WS_METHODS.getArchivedShellSnapshot,
+  ORCHESTRATION_WS_METHODS.searchThreads,
+  ORCHESTRATION_WS_METHODS.getWorkflowScript,
+  WS_METHODS.subscribeEngineConversation,
+  WS_METHODS.subscribeEngineRows,
+  WS_METHODS.engineReadEarlier,
+  WS_METHODS.engineGetArchivedShellSnapshot,
+  WS_METHODS.engineReadRun,
+  WS_METHODS.engineReadDetail,
+  WS_METHODS.engineReceipt,
+  WS_METHODS.threadsFileWrites,
+  WS_METHODS.threadsWrittenFile,
+  WS_METHODS.assetsCreateUrl,
+  WS_METHODS.reviewGetDiffPreview,
+  WS_METHODS.reviewGetDiffFileContents,
+  WS_METHODS.serverProbe,
+  WS_METHODS.serverGetConfig,
+  WS_METHODS.subscribeServerConfig,
+  WS_METHODS.subscribeServerLifecycle,
+  WS_METHODS.serverGetBackgroundPolicy,
+  WS_METHODS.subscribeBackgroundPolicy,
+  WS_METHODS.zeropsExtendGrant,
+  WS_METHODS.zeropsLifecycleGet,
+  WS_METHODS.subscribeZeropsLifecycle,
+  WS_METHODS.subscribeZeropsMateCopies,
+  WS_METHODS.subscribeZeropsAgentAuth,
+  WS_METHODS.subscribeZeropsHealth,
+  WS_METHODS.subscribeZeropsStandUpVerdict,
+  WS_METHODS.subscribeZeropsAttention,
+  WS_METHODS.subscribeZeropsCrew,
+  WS_METHODS.zeropsCrewTaskPage,
+  WS_METHODS.subscribeVcsStatus,
+  WS_METHODS.subscribeResourceTelemetry,
+]);
+
 /**
  * Authorizes every RPC on one connection against that connection's session scopes, and refuses
  * an acting call unless `acting` says the session's person acts in the Mate: one reading along
@@ -262,25 +352,35 @@ const rpcKeyUnsafeError = (requiredScope: AuthEnvironmentScope, reason: KeyUnsaf
  * while HQ refuses the Mate's key for a safety rule, told why.
  */
 export const rpcScopeAuthorizationLayer = (
-  scopes: ReadonlyArray<AuthEnvironmentScope> | Effect.Effect<ReadonlyArray<AuthEnvironmentScope>>,
+  access: RpcConnectionAccess | Effect.Effect<RpcConnectionAccess>,
   acting: Effect.Effect<MateActing>,
-  administers: Effect.Effect<boolean> = Effect.succeed(false),
 ) =>
   Layer.succeed(RpcScopeAuthorization)((effect, { rpc }) => {
     const requiredScope = requiredScopeForRpcMethod(rpc._tag);
-    return Effect.flatMap(Effect.isEffect(scopes) ? scopes : Effect.succeed(scopes), (current) => {
-      if (!current.includes(requiredScope))
-        return Effect.fail(rpcAuthorizationError(requiredScope));
-      if (!ownerOnlyRpcMethod(rpc._tag)) return effect;
+    const canWatch = WATCHER_READS.has(rpc._tag);
+    return Effect.flatMap(Effect.isEffect(access) ? access : Effect.succeed(access), (current) => {
+      const inScope = current.scopes.includes(requiredScope);
+      if (current.watching) {
+        return canWatch ? effect : Effect.fail(rpcWatcherError(requiredScope));
+      }
+      if (!inScope) return Effect.fail(rpcAuthorizationError(requiredScope));
+      const admittedEffect =
+        !canWatch &&
+        current.operatingEnded !== undefined &&
+        RpcSchema.isStreamSchema(rpc.successSchema)
+          ? Effect.raceFirst(
+              effect,
+              Effect.andThen(current.operatingEnded, Effect.fail(rpcWatcherError(requiredScope))),
+            )
+          : effect;
+      if (!ownerOnlyRpcMethod(rpc._tag)) return admittedEffect;
       return Effect.flatMap(acting, (verdict) => {
-        if (verdict === "acts") return effect;
+        if (verdict === "acts") return admittedEffect;
         if (verdict !== "reads-along")
           return Effect.fail(rpcKeyUnsafeError(requiredScope, verdict));
         if (!ADMINISTERED_UNDER_OPERATE.has(rpc._tag))
           return Effect.fail(rpcReadAlongError(requiredScope));
-        return Effect.flatMap(administers, (admin) =>
-          admin ? effect : Effect.fail(rpcAdministeredError(requiredScope)),
-        );
+        return current.administers ? effect : Effect.fail(rpcAdministeredError(requiredScope));
       });
     });
   });

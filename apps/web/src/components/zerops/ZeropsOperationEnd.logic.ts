@@ -53,10 +53,31 @@ export function operationEndWords(
 ): { readonly title: string; readonly description: string } {
   const unable = "A request already at Zerops may still finish.";
   switch (kind) {
+    case "birth":
+      return {
+        title: `End setting up ${name}?`,
+        description: `${unable} Ending it removes this setup. Its project may remain in Platform and can be deleted there.`,
+      };
     case "mate_restart":
       return {
         title: `End restarting ${name}?`,
         description: `${unable} Ending it frees ${name} for new work and deletes nothing.`,
+      };
+    case "mate_stop":
+    case "mate_start":
+      return {
+        title: `End ${kind === "mate_stop" ? "stopping" : "starting"} ${name}?`,
+        description: `${unable} Services already changed keep their current state.`,
+      };
+    case "mate_rename":
+      return {
+        title: `End renaming ${name}?`,
+        description: unable,
+      };
+    case "mate_handover":
+      return {
+        title: `End handing over ${name}?`,
+        description: `${unable} Ending it frees ${name} for new work and deletes nothing: its new owner stays, and HQ keeps refusing the keys it replaced.`,
       };
     case "project_move":
       return {
@@ -68,6 +89,11 @@ export function operationEndWords(
         title: `End deleting ${name}?`,
         description: `${unable} Ending it frees ${name} for new work. If Zerops was already asked to delete its project, that goes on.`,
       };
+    case "birth_deletion":
+      return {
+        title: `End deleting ${name}'s setup?`,
+        description: `${unable} Ending it leaves the setup open. Anything already removed stays gone.`,
+      };
     case "proposal_effect":
       return {
         title: `End ${name}?`,
@@ -76,7 +102,7 @@ export function operationEndWords(
     case "app_rename":
       return {
         title: `End renaming ${name}?`,
-        description: `${unable} Ending it frees ${name} for new work: projects already renamed in Zerops keep their new names, and the others keep their old ones.`,
+        description: `${unable} Ending it frees ${name} for new work: projects already renamed in Platform keep their new names, and the others keep their old ones.`,
       };
     case "app_deletion":
       return {
@@ -86,7 +112,7 @@ export function operationEndWords(
     case "deploy_key":
       return {
         title: `End setting up ${name}?`,
-        description: `${unable} Ending it frees the application for new work and deletes nothing in Zerops: a deploy key it already made stays.`,
+        description: `${unable} Ending it frees the application for new work and deletes nothing in Platform: a deploy key it already made stays.`,
       };
     case "access":
       return {
@@ -96,7 +122,7 @@ export function operationEndWords(
     case "put_live":
       return {
         title: `End putting ${name} live?`,
-        description: `${unable} Ending it frees the application for new work and deletes nothing in Zerops: what it already put in place stays.`,
+        description: `${unable} Ending it frees the application for new work and deletes nothing in Platform: what it already put in place stays.`,
       };
     case "production_removal":
       return {
@@ -106,7 +132,7 @@ export function operationEndWords(
     default:
       return {
         title: `End setting up ${name}?`,
-        description: `${unable} Ending it frees the application for new work and deletes nothing in Zerops: a stage it already made stays and can be deleted like any stage, and a half-made project may remain in Zerops outside the application; remove it there.`,
+        description: `${unable} Ending it frees the application for new work and deletes nothing in Platform: a stage it already made stays and can be deleted like any stage, and a half-made project may remain in Platform outside the application; remove it there.`,
       };
   }
 }

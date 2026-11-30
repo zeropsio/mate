@@ -25,8 +25,8 @@ Shared principles and words for every client surface. Domain meanings live in [t
 ## 2. Copy glossary
 
 Use short declarative sentences and second person; "developer-first" is the self-description. No hype. These are user-facing words;
-identifiers, comments and test titles keep their code names. `t3code/no-legacy-vocabulary` (R4) fails a retired word in
-user-facing copy and quotes its replacement; `packages/shared/src/legacyVocabulary.ts` holds the enforced list.
+identifiers, comments and test titles keep their code names. `t3code/no-legacy-vocabulary` (R4) checks user-facing copy
+against `packages/shared/src/legacyVocabulary.ts` and quotes the replacement for each match.
 
 One word for each thing:
 
@@ -44,13 +44,16 @@ One word for each thing:
 - **helpers** — a Mate's own sub-agents; on a crew they are crewmates.
 - **persona** — how a Mate works and talks in every chat: a name and instructions its coding agents follow.
   It starts from a template, **from Zerops** or **{organization}'s**, or is written by hand.
-- **workspace** — a Mate's own place to build (the engine's dev service, `appdev`); its private address is
-  **{Mate}'s preview** (the stage half of a dev/stage pair, `appstage`). Engine service names never stand as copy.
+- **workspace** — a Mate's own place to build (the engine's dev service, `appdev`).
+- **Draft** — a private working revision and its working copy. A successful Accept ends the Draft for that revision.
+- **Preview** — a Mate's shareable address on its stage half (`appstage`). It shows the latest accepted version
+  when that version is running there.
 - **Stage**, **Production** — the project's shared environments; "environment" is only their collective word.
 - **sign in**, **signed in**, **sign out** — never log in, logged in or log out.
-- **change** — never pull request or PR. Name a change by its title rather than its number. A merged change is
-  **merged**, never landed. Its merge says **Adds this change to main**; squash and commit counts stay in the
-  Commits fold.
+- **change** — a Draft becomes a change for review when its first version passes Accept. Name a change by its title.
+  A change that reached main is **merged**. Its merge says **Adds this change to main**. Squash and commit counts
+  belong in the Commits fold.
+- **Accept**, **Stop**, **Merge**, **Rebuild Preview**, **Ask to merge**, **Drop it** — the change presses.
 - **PR #n** — only for the GitHub pull request a change is mirrored to, linked to it ("PR #2 on GitHub"); Mate's
   own object stays a **change**.
 - **release** — "Putting {version} live", "{service} gets {version}". No commit hash names a release.
@@ -98,7 +101,7 @@ Source words and the product words that replace them:
   **{Mate}'s vault**, "only {Mate} can read", a name never said of Shared or of an app's vault
 - environment variables, Plain / Sensitive → **vault values**; sensitive: **hidden**
 - control plane (product name) → **Zerops Mate**
-- stage half of a dev/stage pair, appstage → **{Mate}'s preview**
+- stage half of a dev/stage pair, appstage → **{Mate}'s Preview**
 - dev service, appdev → **{Mate}'s workspace**
 - deploying a crewmate's work → **Deploy to {host}**
 - group stage project → **Stage**
@@ -121,7 +124,7 @@ Source words and the product words that replace them:
 - Allow → **Let it; Not now**
 - Back to my tree → **Back to {Mate}'s**
 - parked → **Stopped**
-- writer, reader, lead → **Builds, Reviews, Plans**
+- writer, reader, lead → **Builds, Reviews, Lead**
 - backup set, backup store → **backup, backup bucket**
 - git repositories → **repositories**
 - environment deploy token, token-encryption key → **deploy tokens, key for its deploy tokens**
@@ -208,12 +211,17 @@ Nested rounded edges run parallel: the outer radius is the inner radius plus the
 
 An ask is one thing a Mate needs from a person: approve a prepared change, provide a value only
 they have, connect a sign-in, reveal what the agent cannot see, or choose. A composite ask is
-numbered steps of these. Every ask is the same card, in two densities.
+numbered steps of these. Every ask is the same card, in two densities, both compact.
 
-- **Anatomy**, top to bottom: where it acts (This Mate, Stage, Production, Project or
-  Organization, then the service), a title that is a verb and its subject and says what the main
-  press does, the Mate's why in its own words, the body, then the footer. Production is the only
-  red: its chip and its main press.
+- **Anatomy**: its kind and where it acts (This Mate, Stage, Production, Project or
+  Organization, then the service), a title on one line that is a verb and its subject and says
+  what the main press does, the Mate's why on one quiet line, and one main press with ··· for the
+  rest (Not now). Under them stands only what the press needs (a value's field, a picker the press
+  opens); what explains it folds behind Details. Production is the only red: its chip and its
+  main press.
+- **A box means it wants you**: the card wears the wash of what waits on a person only while it
+  waits on the reader. Answered, put off or replaced, it becomes a line where it stood, saying
+  what became of it.
 - **States**: waiting (the main press and Not now), working (the press as a present participle),
   done (the real result and who), Not now (who and when), failed (the source's own sentence and
   the press that retries), someone else's (who can answer, by name, and a press to ask them),
@@ -347,6 +355,26 @@ numbered steps of these. Every ask is the same card, in two densities.
   - _Enforced by:_ `t3code/page-title-is-page-header` (an `<h1>` outside the kit, written or passed
     as a `render`); its ledger holds the heroes and bars that are not a page's head, and only shrinks
 
+- **R25** — Every kit module has its section and its playground
+  - _Enforced by:_ `t3code/kit-module-shown` (a module of `apps/web/src/components/ui` that no file of
+    `apps/web/src/kit/sections` imports, or none of `apps/web/src/kit/playground`); its ledger only shrinks
+
+- **R26** — Every surface has a flow
+  - _Enforced by:_ `t3code/surface-in-flow` (a component module outside the kit that no flow reaches through
+    value imports, or one a route imports that no flow imports itself) and `scripts/check-guard-exceptions.ts`
+    refuses a diff that changes a listed surface and keeps its entry; its ledger only shrinks
+
+- **R27** — A flow names a component and its fixtures, and decides nothing
+  - _Enforced by:_ `t3code/flow-renders-only` (in `apps/web/src/design` outside the mount and the page: a module
+    that is not a flow, its states or its fixtures; in those, a value import of a product function, hook or
+    atom, a mount of its own, a read of the address or of a `window` global); its ledger holds the pages written
+    before the rule, and only shrinks. A flow names its decision's closed set (`shows`) by a type import
+    from the decision's own module, never through a re-export the product keeps for the kit
+
+- **R28** — A key state has one name
+  - _Enforced by:_ the typechecker (`defineFlow` in `apps/web/src/design/mount.tsx`: a state without a fixture, a
+    fixture without a state, a kind of the surface's closed set that no state shows)
+
 ## 6. Exceptions
 
 A guard exception names one finding, its owner, reason and expiry. Review a changed finding again;
@@ -355,27 +383,32 @@ The machine ledgers own the entries and fingerprints; do not copy their counts i
 
 ## 7. Building with the kit
 
-The kit is the web client's component library (`apps/web/src/components/ui`) and its workbench at
-`/kit`, served by every dev server, preview and production build.
+The kit is the source of truth of the web client's design: the component library
+(`apps/web/src/components/ui`), its workbench at `/kit`, and the flows, each a surface of the product in its
+key states over fixtures (`apps/web/src/design`). Every dev server, preview and production build serves it, at
+`/kit` and `/design/`; it reads no account and calls no server. A UI change is made in its terms, so the kit
+shows the change the moment it lands.
 
-- Before drawing anything, find the piece that does the job. `/kit` groups the components by what
-  they are for, and each page shows its forms, a playground and its import line. Read the
-  component's doc comment before deciding nothing fits.
-- A surface composes kit pieces and lays them out with utilities. A look belongs to the kit, never
-  to the surface: never restyle a piece from outside, and never draw a look by hand that a piece
-  already draws.
-- If nothing fits, extend the kit, not the surface. Add a variant or size when the job is the
-  same, and a new component when it differs. Either one lands in its own commit, before the
-  surface uses it, with:
-  - its doc comment;
-  - its kit section (`apps/web/src/kit/sections/<id>.tsx`, on `kit/Specimen.tsx`'s tiles);
-  - its playground (`apps/web/src/kit/playground/<id>.tsx`).
-
-  A job others would otherwise draw by hand also gets a guard (§5).
-
-- To see a surface in a state, use its flow, never a throwaway page. Each `apps/web/design-*.html`
-  page draws one surface over fixtures (`apps/web/src/design/`) and needs no account, project or
-  Mate. Its states are listed in its `kit-states` meta, and it appears in `/kit` under Flows, with
-  a link per state in light, dark or both. A missing state is added to the surface's flow as a
-  fixture and a `kit-states` entry. A surface without a flow gets one.
-- A look is checked in `/kit` in both appearances and on the canvas's grounds before it lands.
+- **A look is a kit piece.** Before drawing, find the piece that does the job: `/kit` groups them by what they
+  are for, and each page shows its forms, a playground and its import line. A surface composes pieces and lays
+  them out with utilities; it never restyles one and never draws by hand what a piece draws. If nothing fits,
+  extend the kit: a variant or size when the job is the same, a new component when it differs, in its own
+  commit before the surface uses it, with its doc comment, its section (`apps/web/src/kit/sections/<id>.tsx`,
+  on `apps/web/src/kit/Specimen.tsx`'s tiles) and its playground (`apps/web/src/kit/playground/<id>.tsx`). A job others
+  would draw by hand also gets a guard (§5).
+- **A surface is drawn by its flow.** A flow (`apps/web/src/design/<id>.flow.tsx`) names the component the
+  product itself renders and the fixture of each state; the mount (`apps/web/src/design/mount.tsx`) draws it,
+  and alone stands in for the account, the router and the frame. A flow draws nothing itself and calls no
+  product function: where a surface cannot stand on the mount, the wiring it needs moves into a component the
+  product renders, and the flow names that. A new surface lands with its flow.
+- **A key state is a named state of a flow:** each kind the surface's own decision returns, each reader whose
+  presses differ, and missing, partial, stale and refused evidence. It is one line of the flow's states
+  (`apps/web/src/design/<id>.states.ts`) and one fixture in the flow; when a brief names a screen key, that
+  key is its id. Its address is `/design-<id>.html?state=<state>` (`&theme=dark`). A state the product gains
+  lands with its key state in the same change. Open the state's address to see it. A press that records
+  nothing, such as opening a confirmation or a menu, is looked at by opening that address and pressing it.
+  What a press records is evidence. A place a person returns to belongs in the route's search.
+- **Fixtures are the only fake:** literal evidence as its source sends it, or the literal inputs of the
+  component drawn. They live in `apps/web/src/design`, or in a package's own fixtures when its unit reads them
+  too; never beside product code.
+- **A look is checked at its key state's address,** in both appearances, before it lands.

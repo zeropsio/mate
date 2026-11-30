@@ -1,6 +1,6 @@
 /**
- * *New project*, asked from anywhere — the left menu's header button, its pinned row and its
- * empty state, ⌘K. The host (`ZeropsNewProjectHost`) answers by taking the person to the New
+ * *New project*, asked from anywhere outside the first-run form.
+ * The host (`ZeropsNewProjectHost`) answers by taking the person to the New
  * project page, `/zerops/new`, in the main column beside the menu. Create lands the person on the
  * first Mate's own view (`newProjectBirth.ts`).
  *

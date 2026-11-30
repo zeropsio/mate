@@ -8,27 +8,18 @@
  */
 import { HqEnvironmentId, ProjectId } from "@t3tools/contracts";
 import {
-  changeStandingOf,
   type CanonicalEnvironmentRow as EnvironmentRow,
-  type ChangeStandingOf,
   type EnvironmentSlotRow,
   type FlowPullRequest,
   type FlowReleaseRow,
   type GroupFlow,
 } from "@t3tools/client-runtime/zerops";
 import { releaseNotCreatedWords } from "@t3tools/client-runtime/zerops/flow";
-import type { HqAppTask } from "@t3tools/shared/hqIntake";
+import { standingRow } from "@t3tools/client-runtime/zerops/standingTable";
+import { RECIPE_PROPOSAL_TITLE } from "@t3tools/shared/hqRecipe";
 import { MATE_SHAPE_OF_TINT, type MateTintId } from "@t3tools/shared/brand";
 import type { ReactNode } from "react";
 
-import {
-  ProjectAutomationRowView,
-  ProjectAutomationView,
-  type AutomationControls,
-  type PoolMate,
-} from "~/components/zerops/projectAutomation/ProjectAutomation";
-import type { SourceRow } from "~/components/zerops/projectAutomation/projectAutomation.logic";
-import { boardOf } from "~/components/zerops/projectAutomation/taskBoard.logic";
 import type { AccessTableView } from "~/components/zerops/projects/accessTable.logic";
 import { ProjectAccessChips } from "~/components/zerops/projects/ProjectAccessChips";
 import { ProjectHistoryView } from "~/components/zerops/projects/ProjectHistory";
@@ -53,7 +44,7 @@ import {
   ProjectPageBody,
   type ProjectPageFacts,
 } from "~/components/zerops/project/ProjectPageBody";
-import { CHANGES_HELD, lineCopies } from "~/components/zerops/project/projectPage.logic";
+import { CHANGES_HELD } from "~/components/zerops/project/projectPage.logic";
 import {
   lineChangeKey,
   nextReleaseView,
@@ -68,9 +59,8 @@ import type {
 } from "~/components/zerops/projects/ZeropsProjectsFlow";
 import { RepoRowsView } from "~/components/zerops/github/GithubRepoRows";
 import type { RepoListEntry } from "@t3tools/shared/hqChanges";
-import type { AccountScope } from "@t3tools/client-runtime/zerops/data";
-import { InventoryContext, type Inventory } from "~/zerops/inventoryContext";
-import { ZeropsDataContext, type ZeropsDataContextValue } from "~/zerops/zeropsDataContext";
+import { RegistryContext } from "@effect/atom-react";
+import { emptyInventoryRegistry } from "./harnessKit";
 
 const NOW = Date.now();
 const PAGE_PARAMS = new URLSearchParams(location.search);
@@ -83,22 +73,6 @@ const PAGE_PARAMS = new URLSearchParams(location.search);
  * for production, and wait on their own people.
  */
 export const HARNESS_VIEWER = PAGE_PARAMS.get("viewer");
-const HARNESS_MERGERS = { people: ["ada", "sam"] };
-/** Who looks at the harness's pages (`ChangeStandingContext`); `null`: nobody is limited. */
-export const HARNESS_STANDING: ChangeStandingOf | null =
-  HARNESS_VIEWER !== "limited" && HARNESS_VIEWER !== "asked"
-    ? null
-    : changeStandingOf(
-        {
-          apps: {
-            tea: { merges: HARNESS_VIEWER === "limited" ? "held" : "yes", ...HARNESS_MERGERS },
-          },
-          names: { ada: "Ada K.", sam: "Sam R.", dana: "Dana L." },
-        },
-        { userId: HARNESS_VIEWER === "limited" ? "dana" : "ada" },
-      );
-/** Dana L.'s ask to merge, on the change she asked for. */
-export const HARNESS_ASK = { by: "dana", at: new Date(NOW - 25 * 60_000).toISOString() };
 const ago = (minutes: number) => new Date(NOW - minutes * 60_000).toISOString();
 const nothing = () => {};
 const sha = (seed: string) => seed.padEnd(40, "0").slice(0, 40);
@@ -215,8 +189,6 @@ function landed(
     kind: "code",
     mateProjectId,
     url: undefined,
-    mergeability: "mergeable",
-    behind: false,
     merged: true,
     mergedAt: ago(minutes),
     headSha: sha(String(number)),
@@ -317,7 +289,7 @@ const JUNO_INPUT = {
       landed(5, "A notes list, an editor and tags to file notes under", "juno-n", 26 * DAY),
     ].map((change) => ({ ...change, pullRequest: undefined })),
     {
-      ...landed(2, "Mate: the project's import files", "juno-n", 12 * DAY),
+      ...landed(2, RECIPE_PROPOSAL_TITLE, "juno-n", 12 * DAY),
       repository: "group",
       kind: "recipe" as const,
       pullRequest: undefined,
@@ -648,96 +620,6 @@ const RELEASE_WAITING: ReleaseOffer = {
 };
 const RELEASE_NONE: ReleaseOffer = { ...RELEASE_WAITING, offered: false, tag: undefined };
 
-const POOL: ReadonlyArray<PoolMate> = [
-  {
-    projectId: "odo-s",
-    name: "Odo",
-    tint: "slate",
-    shape: undefined,
-    automation: { task: { number: 42, title: "Prices round wrong in the cart" } },
-  },
-  { projectId: "tess-s", name: "Tess", tint: "rose", shape: undefined, automation: { task: null } },
-];
-const ADMIN: AutomationControls = {
-  onAddMate: nothing,
-  onTakeFrom: nothing,
-  onEdit: nothing,
-  onReadAgain: nothing,
-  onOpenSettings: nothing,
-};
-const SOURCES: ReadonlyArray<SourceRow> = [
-  {
-    key: "github",
-    kind: "github",
-    title: "GitHub issues labelled",
-    label: "mate",
-    detail: "acme/store",
-    meta: null,
-  },
-  {
-    key: "slack",
-    kind: "slack",
-    title: "#store-asks",
-    detail: "Slack",
-    meta: null,
-    disconnected: false,
-  },
-];
-const TASK: HqAppTask = {
-  id: "t42",
-  title: "Prices round wrong in the cart",
-  label: "acme/store#42",
-  url: "https://github.com/acme/store/issues/42",
-  state: "working",
-  mate: { projectId: "odo-s", name: "Odo" },
-  requestedBy: "nova-dev",
-  createdAt: ago(14),
-  startedAt: ago(12),
-  endedAt: null,
-  spentUsd: 0.38,
-  workedMs: 720_000,
-  detail: null,
-  change: null,
-  pullRequest: null,
-  link: "https://mate.zerops.io/odo-s/conversation-42",
-};
-const TASKS: ReadonlyArray<HqAppTask> = [
-  TASK,
-  {
-    ...TASK,
-    id: "t45",
-    title: "Czech names for every product",
-    label: "acme/store#45",
-    state: "queued",
-    position: 1,
-    mate: null,
-    startedAt: null,
-    spentUsd: null,
-  },
-  {
-    ...TASK,
-    id: "t39",
-    title: "Prices no longer round down in the cart",
-    state: "merged",
-    mate: { projectId: "tess-s", name: "Tess" },
-    endedAt: ago(300),
-    spentUsd: 1.93,
-    change: { repo: "appdev", number: 14 },
-    pullRequest: null,
-  },
-  {
-    ...TASK,
-    id: "t31",
-    title: "Fix the sold-out badge on mobile",
-    state: "merged",
-    mate: { projectId: "odo-s", name: "Odo" },
-    endedAt: ago(8 * 24 * 60),
-    spentUsd: 3.68,
-    change: { repo: "appdev", number: 11 },
-    pullRequest: null,
-  },
-];
-
 const REPOS = [
   {
     name: "appdev",
@@ -782,32 +664,11 @@ const SPEND_TODAY = {
   ),
 };
 
+const inventoryRegistry = emptyInventoryRegistry();
+
 /** A failed deploy's log reads the account's projects: stand-ins that hold none. */
 function Standins({ children }: { readonly children: ReactNode }) {
-  const inventory: Inventory = {
-    projects: [],
-    isLoading: false,
-    error: null,
-    projectRefs: new Map(),
-    authority: new Map(),
-    lost: new Set(),
-    deleted: [],
-  };
-  const data: ZeropsDataContextValue = {
-    scope: {} as AccountScope,
-    signals: { hidden: () => false, online: () => true, listen: () => () => undefined },
-    organizationRef: () => {
-      throw new Error("not in the harness");
-    },
-    projectRef: () => {
-      throw new Error("not in the harness");
-    },
-  };
-  return (
-    <ZeropsDataContext value={data}>
-      <InventoryContext value={inventory}>{children}</InventoryContext>
-    </ZeropsDataContext>
-  );
+  return <RegistryContext value={inventoryRegistry}>{children}</RegistryContext>;
 }
 
 /** Who reaches a project: four people, three of them on its production. */
@@ -885,44 +746,35 @@ function PageAccess() {
   );
 }
 
-/** The project's whole Automation section, as its row's *Manage* opens it. */
-function PageAutomation({ groupId }: { readonly groupId: string }) {
-  return (
-    <ProjectAutomationView
-      admin={ADMIN}
-      board={
-        groupId === "acme-store"
-          ? {
-              read: { state: "known", board: boardOf(TASKS, NOW, "acme-store") },
-              spend: "$21.40 of $40 this month",
-              onReadAgain: nothing,
-              onOpen: nothing,
-            }
-          : undefined
-      }
-      onOpenMate={nothing}
-      pool={groupId === "acme-store" ? POOL : []}
-      sources={{
-        rows: groupId === "acme-store" ? SOURCES : [],
-        reading: false,
-        withheld: false,
-      }}
-      workingOf={(projectId) => projectId === "odo-s"}
-    />
-  );
+/** A project's fixture inputs: its merged changes and releases, by its id. */
+function harnessInput(groupId: string) {
+  return groupId === "acme-store"
+    ? ACME_INPUT
+    : groupId === "tea"
+      ? TEA_INPUT
+      : groupId === "juno-notes"
+        ? JUNO_INPUT
+        : LINE_INPUTS[groupId];
+}
+
+/** A project's recent changes from fixtures, as the line panel pictures them. */
+function harnessChanges(groupId: string, flow: GroupFlow) {
+  const input = harnessInput(groupId);
+  return cardChanges({
+    open: flow.pullRequests.map((change) => change.pull),
+    merged: input?.merged ?? [],
+    releases: input?.releases ?? [],
+    stage: LINE_INPUTS[groupId]?.stage,
+    production: "stop" in flow.production,
+    productionOutside: flow.production.kind === "outside",
+    limit: CHANGES_HELD,
+  });
 }
 
 /** What the page reads beyond the overview's group, from fixtures, for the project it opened. */
 function harnessFacts(groupId: string, flow: GroupFlow): ProjectPageFacts {
   const line = LINE_INPUTS[groupId];
-  const input =
-    groupId === "acme-store"
-      ? ACME_INPUT
-      : groupId === "tea"
-        ? TEA_INPUT
-        : groupId === "juno-notes"
-          ? JUNO_INPUT
-          : line;
+  const input = harnessInput(groupId);
   const released = groupId === "acme-store" || groupId === "tea";
   const production = "stop" in flow.production ? flow.production.stop : undefined;
   const environments = [
@@ -953,21 +805,7 @@ function harnessFacts(groupId: string, flow: GroupFlow): ProjectPageFacts {
   ];
   return {
     brought: input === undefined ? [] : broughtBy(input.merged, input.releases),
-    changes: cardChanges({
-      standingOf: HARNESS_STANDING === null ? undefined : (pull) => HARNESS_STANDING(groupId, pull),
-      open: flow.pullRequests.map((change) => change.pull),
-      merged: input?.merged ?? [],
-      releases: input?.releases ?? [],
-      stage: line?.stage,
-      production: production !== undefined,
-      productionOutside: flow.production.kind === "outside",
-      limit: CHANGES_HELD,
-    }),
-    // `?reading`: its changes are not read yet; the line holds their room.
-    changesUnknown: PAGE_PARAMS.has("reading") ? "Reading its changes…" : undefined,
     repos: line?.repos ?? (released ? REPOS : []),
-    copies: lineCopies(line?.repos, { orgName: "Acme", now: NOW }),
-    releaseCause: line?.cause,
     environments,
     slots,
     release:
@@ -979,7 +817,6 @@ function harnessFacts(groupId: string, flow: GroupFlow): ProjectPageFacts {
     onAdd: nothing,
     onFinish: nothing,
     finishing: false,
-    repo: released ? "appdev" : undefined,
     // `?undeclared`: HQ has not told which environments exist; the places are the group's lines.
     declared: !PAGE_PARAMS.has("undeclared"),
     fixOf: () =>
@@ -1062,9 +899,10 @@ function harnessWaits<T>(entry: ProjectsFlowGroup<T>): ReadonlyArray<CardWait> {
   // There a change in review is a colleague's Mate's: its own card carries its Review.
   const reviewers = entry.group.groupId.startsWith("mates-") ? [] : entry.flow.mates;
   const reviews = reviewers.flatMap((mate): ReadonlyArray<CardWait> => {
-    const count = mateChangesForReview(entry.flow, mate.projectId).length;
+    const pulls = mateChangesForReview(entry.flow, mate.projectId);
+    const drafts = pulls.filter((pull) => standingRow(pull)?.draft === true).length;
     const tint = MATES[mate.projectId]?.tint ?? "slate";
-    return count === 0
+    return pulls.length === 0
       ? []
       : [
           {
@@ -1074,7 +912,7 @@ function harnessWaits<T>(entry: ProjectsFlowGroup<T>): ReadonlyArray<CardWait> {
               mate: {
                 ...waiting(mate.projectId, mate.name, tint),
                 kind: "change",
-                changes: count,
+                reviewCounts: { drafts, changes: pulls.length - drafts },
               },
               change: undefined,
             },
@@ -1113,8 +951,8 @@ export function HarnessLineMine<T>({
   readonly tintOf: (mateProjectId: string) => MateTintId | undefined;
 }) {
   const groupId = entry.group.groupId;
-  const facts = harnessFacts(groupId, entry.flow);
   const ready = cardReady(entry.flow);
+  const release = harnessFacts(groupId, entry.flow).release;
   return (
     <div className="grid gap-3 p-6" style={{ width: 540 }}>
       <ProjectLine
@@ -1124,7 +962,7 @@ export function HarnessLineMine<T>({
           flow: entry.flow,
           places: placeLines({ flow: entry.flow, nowMs: NOW }),
           tintOf,
-          changes: facts.changes,
+          changes: harnessChanges(groupId, entry.flow),
           changesKnown: true,
           waiting: new Set(
             mateChangesForReview(entry.flow, mine).map((pull) => lineChangeKey(pull)),
@@ -1138,7 +976,7 @@ export function HarnessLineMine<T>({
             },
           ],
           release: {
-            view: nextReleaseView({ release: facts.release, ready }),
+            view: nextReleaseView({ release, ready }),
             ready,
           },
           mine,
@@ -1175,8 +1013,16 @@ export function harnessProjectPage(
         setup={{
           rows: (open) => (
             <>
+              <ProjectPeopleRowView
+                onManage={open.access}
+                view={groupId === "juno-notes" ? MANY_PEOPLE_VIEW : PEOPLE_VIEW}
+              />
+              <MergingRow
+                onManage={open.merging}
+                state={running ? MERGING_STATES.limited : MERGING_STATES.everyone}
+              />
               {repos !== undefined ? (
-                <SetupRow label="Code" rows>
+                <SetupRow label="Code" rows wide>
                   <RepoRowsView
                     admin
                     apps={null}
@@ -1191,29 +1037,23 @@ export function harnessProjectPage(
                   />
                 </SetupRow>
               ) : null}
-              {/* Its automated Mates make Automation a section of the page: no row opens it. */}
-              {groupId === "acme-store" ? null : (
-                <ProjectAutomationRowView
-                  face={() => null}
-                  onAdd={open.automation}
-                  onManage={open.automation}
-                  pool={[]}
-                />
-              )}
-              <ProjectPeopleRowView
-                onManage={open.access}
-                view={groupId === "juno-notes" ? MANY_PEOPLE_VIEW : PEOPLE_VIEW}
+              <ProjectSpendRowView
+                split={
+                  running
+                    ? [
+                        { label: "Production", usd: 14.1 },
+                        { label: "Stages", usd: 6.2 },
+                        { label: "Mates", usd: 11.95 },
+                      ]
+                    : undefined
+                }
+                state={running ? SPEND : SPEND_TODAY}
               />
-              <MergingRow
-                onManage={open.merging}
-                state={running ? MERGING_STATES.limited : MERGING_STATES.everyone}
-              />
-              <ProjectSpendRowView state={running ? SPEND : SPEND_TODAY} />
             </>
           ),
           access: <PageAccess />,
-          automation: <PageAutomation groupId={groupId} />,
-          automationStanding: groupId === "acme-store",
+          // The fixtures' Board, counted as the page counts it; a project with none reads none.
+          boardWaiting: groupId === "acme-store" ? 4 : 0,
           merging: (
             <MergingBody state={running ? MERGING_STATES.limited : MERGING_STATES.everyone} />
           ),

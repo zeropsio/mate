@@ -149,7 +149,7 @@ export function stopKeyGap(input: {
 
 /** Who sets up or renews an environment's deploy key in Zerops Mate. */
 export function keyRenewedBy(where: string, kind: "missing" | "invalid"): string {
-  return `Someone with more than Read access to ${where} in Zerops ${kind === "missing" ? "sets one up" : "renews it"}.`;
+  return `Someone with more than Read access to ${where} in Platform ${kind === "missing" ? "sets one up" : "renews it"}.`;
 }
 
 /** Where a stage HQ holds for a deploy key is finished, by one who may keep its key. */

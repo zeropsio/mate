@@ -1,32 +1,26 @@
 /**
- * What a finished run left, as its result: rows in the card's grid under its
- * worked line, most important first — anything still broken, then what waits
- * for the person, then what runs because of the run with its checks attached
- * (K5) — and under them the pictures it took and looked at, in one strip.
- * Not pills and not a log: a failure the run came back from, a retry, and
- * what its calls came to are the work's, one click away (K6, K9). Each row
- * follows the real thing — the change merged, the service redeployed by a
- * later run or stopped since (`runResult.logic.ts`, `runResultFacts.ts`).
- *
- * A row's mark stands in the card's 28 px column — a state's dot, or a glyph
- * for what the thing is — its words one column in, and its actions on the
- * card's right edge: a blue text action, a way to open what it runs. The
- * strip stands on the same words edge. The rows and the strip rise in once,
- * 40 ms apart, when the run finished while the person watched (T5); read
- * later, they are simply there.
+ * What a finished run left, under its words: the conversation's one box for what is the reader's
+ * to open or decide (a change to review, with its preview and the picture the run took of it; a
+ * crew task ready to land; apps to restart for a new value), a grey line with one mark for
+ * anything still wrong, a plain grey line for what runs where no box carries its way in, and the
+ * pictures the run took where nothing else shows them. A healthy service says nothing beyond its
+ * box's Preview. Not pills, not rows and not a log: a failure the run came back from, a retry and
+ * what its calls came to are the work's, one press away. Each part follows the real thing: the
+ * change merged, the service redeployed by a later run or stopped since (`runResult.logic.ts`,
+ * `runResultFacts.ts`). Arriving while the person watched, it rises in once (T5).
  */
 import { useImageIntent } from "~/assets/MateImages";
 import { AssetImage, ImageUnavailable } from "~/assets/AssetImage";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
-import { ArrowUpRightIcon, GitPullRequestIcon, TriangleAlertIcon, UsersIcon } from "lucide-react";
+import { ArrowUpRightIcon, GitPullRequestIcon } from "lucide-react";
 import {
-  useCallback,
   useContext,
   useEffect,
   useMemo,
   useState,
   type AnimationEvent,
   type CSSProperties,
+  type ReactNode,
 } from "react";
 
 import { useAssetUrlStates, type AssetUrlState } from "../../assets/assetUrls";
@@ -34,14 +28,13 @@ import { formatDayAwareTimestamp } from "../../timestampFormat";
 import { FixAction } from "./FixAction";
 import { RestartAction } from "./RestartAction";
 import { useOpenReview } from "../../zerops/review";
-import { ServiceBrowserLink } from "../ServiceBrowserLink";
+import { ServiceBrowserLink, useLinkDestination } from "../ServiceBrowserLink";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { CrewTryIt } from "../zerops/crew/CrewTryIt";
 import type { OutcomeModel } from "./conversation.logic";
 import type { ExpandedImagePreview } from "./ExpandedImagePreview";
 import {
   resultPictures,
-  placeResultPictures,
   stripShowsFiles,
   resultRows,
   tileRatio,
@@ -53,104 +46,224 @@ import {
 import { useRunResultFacts } from "./runResultFacts";
 import { publishStripFiles } from "./resultStripFiles";
 import { TimelineRowCtx, type TimelineRowSharedState } from "./timelineContext";
-import { Button } from "~/components/ui/button";
+import { Button, InlineButton } from "~/components/ui/button";
+import { Card } from "~/components/ui/card";
+import { Dot } from "~/components/ui/dot";
 import { PictureFrame } from "~/components/ui/picture-frame";
+import { Text } from "~/components/ui/text";
 import { cn } from "~/lib/utils";
-import { Badge, type BadgeTone } from "~/components/ui/badge";
-
-const NOTHING_RISING: ReadonlySet<string> = new Set();
-
-/** The strip's key among what rises: the rows' are theirs. */
-const PICTURES = "pictures";
-
-/** A row's dot in the status tone its state means: running, waiting on the person, broken, at rest. */
-const DOT_TONE: Record<ResultRow["tone"], { readonly tone: BadgeTone; readonly label: string }> = {
-  ok: { tone: "success", label: "Running" },
-  attention: { tone: "warning", label: "Waits on you" },
-  failed: { tone: "danger", label: "Broken" },
-  muted: { tone: "neutral", label: "At rest" },
-};
-
-function RowMark({ row }: { readonly row: ResultRow }) {
-  return (
-    <span
-      aria-hidden="true"
-      // The mark in the card's 28 px column: a broken row's glyph is red, a thing's stays muted;
-      // its dot is a Badge in its tone.
-      className="flex h-full items-center justify-center text-muted-foreground in-data-tall:h-5 data-[tone=failed]:text-status-failed"
-      data-result-mark={row.mark}
-      data-tone={row.tone}
-    >
-      {row.mark === "dot" ? (
-        <Badge aria-label={DOT_TONE[row.tone].label} dot tone={DOT_TONE[row.tone].tone} />
-      ) : row.mark === "alert" ? (
-        <TriangleAlertIcon className="size-4" />
-      ) : row.mark === "change" ? (
-        <GitPullRequestIcon className="size-4" />
-      ) : (
-        <UsersIcon className="size-4" />
-      )}
-    </span>
-  );
-}
-
-function RowSub({ row }: { readonly row: ResultRow }) {
-  const timeline = useContext(TimelineRowCtx) as TimelineRowSharedState | null;
-  const { sub } = row;
-  if (sub === null) return null;
-  if (sub.kind === "text")
-    return (
-      <span className="mt-px block text-body leading-4.5 tabular-nums wrap-anywhere text-muted-foreground">
-        {sub.text}
-      </span>
-    );
-  return (
-    <span className="mt-px block text-body leading-4.5 tabular-nums wrap-anywhere text-muted-foreground">
-      Since {formatDayAwareTimestamp(sub.at, timeline?.timestampFormat ?? "locale")}
-    </span>
-  );
-}
+import type { TimestampFormat } from "@t3tools/contracts/settings";
+import { NoteLine, WrongWords } from "./ConversationRows";
+import { LineMark } from "./LineMark";
+import { changeCardId, useReportAskOnScreen } from "../ask/askReveal";
+import { TEXT_EDGE_OUT } from "./runTray";
 
 type MateOfRun = ResultFacts["mate"];
 
-function RowEnd({ row, mate }: { readonly row: ResultRow; readonly mate: MateOfRun }) {
-  const openReview = useOpenReview();
-  const { action, url, tryIt } = row;
-  const review = action?.kind === "review" ? action.target : null;
-  const fix = action?.kind === "fix" ? action.problem : null;
-  const restart = action?.kind === "restart" ? action.services : null;
-  if (action === null && url === null) return <span />;
+/** A row's state after its title: "Dev server running · 227b804 · both checks passed". */
+function rowSaid(row: ResultRow): string {
+  return [row.words, row.version, row.checked].filter((part) => part != null).join(" · ");
+}
+
+/** Why a row is broken, or since when, as the end of its sentence. */
+function rowWhy(row: ResultRow, timestampFormat: TimestampFormat): string | null {
+  if (row.sub === null) return null;
+  return row.sub.kind === "text"
+    ? row.sub.text
+    : `since ${formatDayAwareTimestamp(row.sub.at, timestampFormat)}`;
+}
+
+/** A row's way to what it runs: a quiet link at the line's end, or nothing where none opens. */
+function OpenLink({ row }: { readonly row: ResultRow }) {
+  // A draft's address it checked opens what stands there now, or nothing (`useDraftAddresses`).
+  const url = useLinkDestination(row.url ?? undefined).href ?? null;
+  if (url === null) return null;
   return (
-    <span className="flex items-center gap-1.5">
-      {fix === null ? null : <FixAction mate={mate} problem={fix} />}
-      {restart === null ? null : <RestartAction services={restart} />}
-      {tryIt === undefined ? null : (
-        <CrewTryIt environmentId={tryIt.environmentId} handle={tryIt.handle} title={row.title} />
-      )}
-      {review === null ? null : (
-        <Button
-          aria-label={`Review ${row.title}`}
-          size="xs"
-          variant="secondary"
-          onClick={(event) => openReview(review, { from: event.currentTarget })}
-        >
-          Review
-        </Button>
-      )}
-      {url === null ? null : (
-        <Button
-          aria-label={`Open ${row.title}`}
-          render={
-            <ServiceBrowserLink href={url} rel="noreferrer" showIndicator={false} target="_blank" />
-          }
-          size="icon-xs"
-          variant="ghost-muted"
-        >
-          <ArrowUpRightIcon aria-hidden="true" />
-        </Button>
-      )}
-    </span>
+    <>
+      {" · "}
+      <InlineButton
+        aria-label={`Open ${row.title}`}
+        render={
+          <ServiceBrowserLink href={url} rel="noreferrer" showIndicator={false} target="_blank" />
+        }
+      >
+        Open
+        <ArrowUpRightIcon aria-hidden="true" className="ms-0.5" />
+      </InlineButton>
+    </>
   );
+}
+
+/** Something still wrong: one grey line with the one mark, and what to do about it. */
+function WrongLine({ row, mate }: { readonly row: ResultRow; readonly mate: MateOfRun }) {
+  const timeline = useContext(TimelineRowCtx) as TimelineRowSharedState | null;
+  const said = rowSaid(row);
+  const why = rowWhy(row, timeline?.timestampFormat ?? "locale");
+  return (
+    // One sentence: what it is, how it stands, why; then what to do about it.
+    <NoteLine
+      data-result-row={row.group}
+      // Broken wears the warning; something that only waits on the reader, its amber dot.
+      mark={
+        row.tone === "attention" ? (
+          <LineMark>
+            <Dot tone="warning" />
+          </LineMark>
+        ) : undefined
+      }
+    >
+      <span className="font-medium text-foreground">{row.title}</span>
+      {said === "" ? null : row.tone === "attention" ? (
+        ` ${said.charAt(0).toLowerCase()}${said.slice(1)}`
+      ) : (
+        <>
+          {" "}
+          <WrongWords>{`${said.charAt(0).toLowerCase()}${said.slice(1)}`}</WrongWords>
+        </>
+      )}
+      {why === null ? null : `: ${why}`}
+      {row.action?.kind === "fix" ? (
+        <>
+          {" · "}
+          <FixAction inline mate={mate} problem={row.action.problem} />
+        </>
+      ) : null}
+      <OpenLink row={row} />
+    </NoteLine>
+  );
+}
+
+/** What runs because of the run, where no box carries its way in: a plain grey line. */
+function RunsLine({ row }: { readonly row: ResultRow }) {
+  const said = rowSaid(row);
+  return (
+    <Text
+      className="flex min-w-0 items-start gap-2"
+      data-result-row={row.group}
+      render={<p />}
+      variant="remark"
+    >
+      {/* Its state as a colour: green runs, grey rests. */}
+      <LineMark>
+        <Dot tone={row.tone === "ok" ? "success" : "neutral"} />
+      </LineMark>
+      <span className="min-w-0 wrap-break-word">
+        <span className="font-medium text-foreground">{row.title}</span>
+        {said === "" ? null : ` · ${said}`}
+        <OpenLink row={row} />
+      </span>
+    </Text>
+  );
+}
+
+/**
+ * The box: one thing that is the reader's to open or decide, with its one main press. A change
+ * carries the picture the run took of it and the way to its preview; nothing else is boxed.
+ */
+function ResultBox({
+  row,
+  mate,
+  preview,
+  picture,
+}: {
+  readonly row: ResultRow;
+  readonly mate: MateOfRun;
+  /** The service that runs the change, for its Preview. */
+  readonly preview: ResultRow | null;
+  readonly picture: ReactNode;
+}) {
+  const openReview = useOpenReview();
+  const previewUrl = useLinkDestination(preview?.url ?? undefined).href ?? null;
+  const { action, tryIt, change } = row;
+  const reviewLabel = action?.kind === "review" ? (action.label ?? "Review") : undefined;
+  // In view, a change's box is where it is reviewed: the strip above the composer gives way.
+  const inView = useReportAskOnScreen(
+    action?.kind === "review" && action.target.kind === "change"
+      ? changeCardId(action.target)
+      : `box:${row.key}`,
+  );
+  const sub =
+    change === undefined
+      ? row.words
+      : [change.numberLabel, row.words, preview?.words].filter((part) => part != null).join(" · ");
+  return (
+    <Card data-result-box={row.mark} ref={inView} variant="flat">
+      <div
+        className={cn(
+          "flex min-w-0 flex-wrap items-center gap-x-3.5 gap-y-3 py-3",
+          picture === null ? "px-3 sm:px-4" : "px-3",
+        )}
+      >
+        {picture}
+        <div className="min-w-0 flex-[1_1_14rem]">
+          <Text className="wrap-anywhere" render={<p />} variant="headline">
+            {change?.title ?? row.title}
+          </Text>
+          {sub === null || sub === "" ? null : (
+            <Text className="flex min-w-0 items-center gap-1.5" render={<p />} variant="remark">
+              {change === undefined ? null : (
+                <GitPullRequestIcon aria-hidden="true" className="size-3.5 shrink-0" />
+              )}
+              <span className="min-w-0">{sub}</span>
+            </Text>
+          )}
+          {row.sub?.kind !== "text" ? null : (
+            <Text render={<p />} variant="remark">
+              {row.sub.text}
+            </Text>
+          )}
+        </div>
+        <span className="ms-auto flex shrink-0 items-center gap-2">
+          {action?.kind === "fix" ? <FixAction mate={mate} problem={action.problem} /> : null}
+          {action?.kind === "restart" ? <RestartAction services={action.services} /> : null}
+          {tryIt === undefined ? null : (
+            <CrewTryIt
+              environmentId={tryIt.environmentId}
+              handle={tryIt.handle}
+              title={row.title}
+            />
+          )}
+          {previewUrl === null ? null : (
+            <Button
+              render={
+                <ServiceBrowserLink
+                  href={previewUrl}
+                  rel="noreferrer"
+                  showIndicator={false}
+                  target="_blank"
+                />
+              }
+              size="sm"
+              variant="secondary"
+            >
+              Preview
+              <ArrowUpRightIcon aria-hidden="true" />
+            </Button>
+          )}
+          {action?.kind !== "review" ? null : (
+            <Button
+              aria-label={`${reviewLabel} ${row.title}`}
+              size="sm"
+              variant={reviewLabel === "View" ? "secondary" : "primary"}
+              onClick={(event) => openReview(action.target, { from: event.currentTarget })}
+            >
+              {reviewLabel}
+            </Button>
+          )}
+        </span>
+      </div>
+    </Card>
+  );
+}
+
+/** Whether a row is the reader's to open or decide: a change or a crew task to review, a restart. */
+function isBox(row: ResultRow): boolean {
+  return row.action?.kind === "review" || row.action?.kind === "restart";
+}
+
+/** Whether a row says something is still wrong: broken, not done, a check that did not finish. */
+function isWrong(row: ResultRow): boolean {
+  return row.group === "broken" || row.tone === "failed" || row.tone === "attention";
 }
 
 /** The pictures' files, by path: as the workspace read them, or as a harness gives them. */
@@ -309,13 +422,16 @@ function PictureStrip({
   files,
   onOpenImage,
   compact = false,
+  tiles = STRIP_TILES,
 }: {
   readonly compact?: boolean;
+  /** The most tiles it draws: the last one of more says how many more. A box's picture is one. */
+  readonly tiles?: number;
   readonly pictures: ReadonlyArray<ResultPicture>;
   readonly files: ResultFiles;
   readonly onOpenImage: (preview: ExpandedImagePreview) => void;
 }) {
-  const shown = pictures.slice(0, STRIP_TILES);
+  const shown = pictures.slice(0, tiles);
   const more = pictures.length - shown.length;
   const viewable = pictures.flatMap((picture, at) => {
     const src = pictureUrl(picture, files);
@@ -332,7 +448,7 @@ function PictureStrip({
           onOpenImage({ images: viewable.map(({ src, name }) => ({ src, name })), index: start });
   };
   return (
-    <div className="col-start-2 flex flex-wrap gap-2" data-result-strip>
+    <div className="flex flex-wrap gap-2" data-result-strip>
       {shown.map((picture, index) => {
         const last = index === shown.length - 1 && more > 0;
         return (
@@ -357,28 +473,6 @@ function PictureStrip({
   );
 }
 
-/** What makes a part of the result rise in once (T5), and drop its rise once it ended. */
-function riseOf(
-  key: string,
-  index: number,
-  rising: ReadonlySet<string>,
-  risen: (key: string) => void,
-): {
-  readonly "data-rising"?: true;
-  readonly style?: CSSProperties;
-  readonly onAnimationEnd?: (event: AnimationEvent<HTMLElement>) => void;
-} {
-  if (!rising.has(key)) return {};
-  return {
-    "data-rising": true,
-    // Row by row, 40 ms apart.
-    style: { animationDelay: `${index * 40}ms` },
-    onAnimationEnd: (event) => {
-      if (event.target === event.currentTarget) risen(key);
-    },
-  };
-}
-
 type TurnReportProps = {
   readonly outcome: OutcomeModel;
   readonly onOpenImage: (preview: ExpandedImagePreview) => void;
@@ -388,6 +482,8 @@ type TurnReportProps = {
   readonly facts?: ResultFacts;
   /** The pictures' files, where they are not read from the app's workspace (a harness). */
   readonly files?: ResultFiles;
+  /** The words above show the pictures the Mate chose: the result draws none of its own. */
+  readonly wordsShowPictures?: boolean;
 };
 
 export function TurnReport(props: TurnReportProps) {
@@ -445,6 +541,7 @@ function Report({
   settling = false,
   facts,
   files,
+  wordsShowPictures = false,
 }: Omit<TurnReportProps, "files"> & {
   /** The pictures' files; null where there is no workspace to read one from. */
   readonly files: ResultFiles | null;
@@ -452,107 +549,73 @@ function Report({
   const read = useRunResultFacts(outcome);
   const now = facts ?? read;
   const rows = useMemo(() => resultRows(outcome, now), [now, outcome]);
-  // Every picture of a service stands under its row; the rest in the strip.
+  // The pictures the run took, once: none where its words show the ones the Mate chose.
   const hasWorkspace = files !== null;
-  const placed = useMemo(
-    () => placeResultPictures(outcome, rows, hasWorkspace),
-    [hasWorkspace, outcome, rows],
-  );
-  const pictures = placed.rest;
-  // What the strip draws, for the card's steps to leave to it (`resultStripFiles`).
+  const pictures = useMemo(() => {
+    if (wordsShowPictures) return [];
+    const all = resultPictures(outcome);
+    return hasWorkspace ? all : all.filter((picture) => picture.kind === "check");
+  }, [hasWorkspace, outcome, wordsShowPictures]);
+  // What the result draws of them, for the work's steps to leave to it (`resultStripFiles`).
   const drawn = useMemo(() => stripShowsFiles(pictures), [pictures]);
   useEffect(() => publishStripFiles(outcome.turnKey, drawn), [drawn, outcome.turnKey]);
-  // The rows the result arrived with, while the person watched, rise once
-  // and drop their rise as it ends: a row that turns up later is simply
-  // there, and one that moves later (a service stopping tonight moves up to
-  // the broken rows) never replays the arrival. The strip rises last.
-  const [rising, setRising] = useState<ReadonlySet<string>>(() =>
-    settling
-      ? new Set([...rows.map((row) => row.key), ...(pictures.length > 0 ? [PICTURES] : [])])
-      : NOTHING_RISING,
-  );
-  const risen = useCallback((key: string) => {
-    setRising((current) => {
-      if (!current.has(key)) return current;
-      const next = new Set(current);
-      next.delete(key);
-      return next;
-    });
-  }, []);
+  // Arriving while the person watched, it rises once and drops its rise as it ends: a part that
+  // turns up later is simply there.
+  const [rising, setRising] = useState(settling);
+  const boxes = rows.filter(isBox);
+  const wrong = rows.filter((row) => !isBox(row) && isWrong(row));
+  const runs = rows.filter((row) => !isBox(row) && !isWrong(row));
+  // A run with one change can show its running service inside the change's box.
+  const changes = boxes.filter((row) => row.change !== undefined);
+  const changeBox = changes.length === 1 ? changes[0] : undefined;
+  const preview = changeBox === undefined ? null : (runs.find((row) => row.url !== null) ?? null);
+  const lines = runs.filter((row) => row !== preview);
   if (rows.length === 0 && pictures.length === 0) return null;
+  const strip = (tiles?: number) => (
+    <PictureStrip
+      compact
+      files={files ?? NO_FILES}
+      onOpenImage={onOpenImage}
+      pictures={pictures}
+      {...(tiles === undefined ? {} : { tiles })}
+    />
+  );
   return (
-    // What a finished run left, as rows in the card's grid: the mark in the card's 28 px column,
-    // the words one column in, the actions on its right edge; 14/20 the row, 13/18 under it.
-    <section aria-label="What this run left" className="flex flex-col" data-turn-report>
-      {rows.map((row, index) => {
-        const own = placed.byRow.get(row.key) ?? [];
-        return (
-          <div
-            key={row.key}
-            // A row with a line under it hangs from its first line. Arriving while the person
-            // watched, the rows rise in once, 40 ms apart; reduced motion fades them.
-            className="grid min-h-8.5 grid-cols-[28px_minmax(0,1fr)_auto] items-center gap-x-2 pe-3.5 text-body data-rising:animate-result-rise data-tall:items-start data-tall:py-1.75 motion-reduce:data-rising:animate-run-fade"
-            data-result-row={row.group}
-            data-tall={row.sub !== null || own.length > 0 || undefined}
-            {...riseOf(row.key, index, rising, risen)}
-          >
-            <RowMark row={row} />
-            <div className="min-w-0">
-              {/* Nothing is cut off: a long name or reason wraps. */}
-              <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 *:min-w-0 *:wrap-anywhere">
-                <span
-                  className="font-medium text-foreground data-broken:text-status-failed-text"
-                  data-broken={row.group === "broken" || undefined}
-                >
-                  {row.title}
-                </span>
-                {row.words === null ? null : (
-                  <span className="text-muted-foreground">{row.words}</span>
-                )}
-                {/* The hash keeps to the row's 20 px. */}
-                {row.version === null ? null : (
-                  <span className="font-mono text-line leading-none text-muted-foreground">
-                    {row.version}
-                  </span>
-                )}
-                {/* What a service's checks found stays on its line: it keeps the line while 12
-                    characters of room are left, and gives way at its end past its room. */}
-                {row.checked === undefined ? null : (
-                  <span className="min-w-[min(12ch,100%)] flex-[1_1_12ch] truncate text-muted-foreground">
-                    {row.words === null && row.version === null ? "" : "· "}
-                    {row.checked}
-                  </span>
-                )}
-              </div>
-              <RowSub row={row} />
-              {own.length === 0 ? null : (
-                <div className="mt-2">
-                  <PictureStrip
-                    compact
-                    onOpenImage={onOpenImage}
-                    pictures={own}
-                    files={files ?? NO_FILES}
-                  />
-                </div>
-              )}
-            </div>
-            <RowEnd mate={now.mate} row={row} />
-          </div>
-        );
-      })}
-      {pictures.length === 0 ? null : (
-        // The run's pictures, one strip under its rows on the card's words edge: 20 px under the
-        // rows; alone, 14 px under the hairline, where a first row's words stand.
+    <section
+      aria-label="What this run left"
+      className="flex min-w-0 flex-col gap-2 data-rising:animate-result-rise motion-reduce:data-rising:animate-run-fade"
+      data-rising={rising || undefined}
+      data-turn-report
+      onAnimationEnd={(event: AnimationEvent<HTMLElement>) => {
+        if (event.target === event.currentTarget) setRising(false);
+      }}
+    >
+      {wrong.map((row) => (
+        <WrongLine key={row.key} mate={now.mate} row={row} />
+      ))}
+      {lines.map((row) => (
+        <RunsLine key={row.key} row={row} />
+      ))}
+      {/* A picture with no box to carry it stands under the lines, on the words' edge. */}
+      {pictures.length === 0 || boxes.length > 0 ? null : <div className="pt-1">{strip()}</div>}
+      {/* A box reaches the column's edges, as the composer does; its words stand on the text edge. */}
+      {boxes.map((row, index) => (
+        // The first stands 24 px under the words, or 16 under a line said before it.
         <div
           className={cn(
-            "grid grid-cols-[28px_minmax(0,1fr)] gap-x-2 pe-3.5 pb-1.5",
-            rows.length === 0 ? "pt-1.75" : "pt-3.25",
+            TEXT_EDGE_OUT,
+            index === 0 && (wrong.length > 0 || lines.length > 0 ? "pt-2" : "pt-1"),
           )}
-          {...riseOf(PICTURES, rows.length, rising, risen)}
+          key={row.key}
         >
-          <PictureStrip files={files ?? NO_FILES} onOpenImage={onOpenImage} pictures={pictures} />
+          <ResultBox
+            mate={now.mate}
+            picture={index === 0 && pictures.length > 0 ? strip(1) : null}
+            preview={row === changeBox ? preview : null}
+            row={row}
+          />
         </div>
-      )}
+      ))}
     </section>
   );
 }

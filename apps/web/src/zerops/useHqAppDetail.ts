@@ -23,6 +23,7 @@ const NOT_READ: HqAppDetailRead = {
   releases: undefined,
   repos: undefined,
   changes: undefined,
+  openChanges: undefined,
   recipes: {},
   read: "unread",
   failure: null,
@@ -74,6 +75,11 @@ export function useHqAppDetailHold(appIds: ReadonlyArray<string>): void {
 /** One application's detail, held while the caller is drawn; not read without one. */
 export function useHqAppDetail(appId: string | null): HqAppDetailRead {
   useHqAppDetailHold(appId === null ? [] : [appId]);
+  return useHeldHqAppDetail(appId);
+}
+
+/** One application's detail, as far as a detail surface already holds it. */
+export function useHeldHqAppDetail(appId: string | null): HqAppDetailRead {
   const orgId = useAccountOrgId();
   return useProjection(
     hqAppDetail,
@@ -146,8 +152,8 @@ interface HqAppReleases {
   readonly repos: ReadonlyMap<string, ReadonlyArray<RepoListEntry>>;
   /** Each application's changes: the open ones and the latest settled, newest first. */
   readonly changes: ReadonlyMap<string, ReadonlyArray<HqChange>>;
-  /** HQ's reason it cannot read an application now, in its words. */
-  readonly failures: ReadonlyMap<string, string>;
+  /** HQ's answer when it cannot read an application now. */
+  readonly failures: ReadonlyMap<string, HqAppFailure>;
 }
 
 /**
@@ -160,12 +166,12 @@ export function useHqAppReleases(appIds: ReadonlyArray<string>): HqAppReleases {
     const releases = new Map<string, ReadonlyArray<Release>>();
     const repos = new Map<string, ReadonlyArray<RepoListEntry>>();
     const changes = new Map<string, ReadonlyArray<HqChange>>();
-    const failures = new Map<string, string>();
+    const failures = new Map<string, HqAppFailure>();
     for (const [appId, detail] of Object.entries(details)) {
       if (detail.releases !== undefined) releases.set(appId, detail.releases);
       if (detail.repos !== undefined) repos.set(appId, detail.repos);
       if (detail.changes !== undefined) changes.set(appId, detail.changes);
-      if (detail.failure !== null) failures.set(appId, hqAppFailureWords(detail.failure));
+      if (detail.failure !== null) failures.set(appId, detail.failure);
     }
     return { releases, repos, changes, failures };
   }, [details]);

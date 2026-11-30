@@ -16,7 +16,7 @@ import type { AccessOperationRow as AccessOperation } from "@t3tools/client-runt
 import type { OrgMembership } from "@t3tools/client-runtime/zerops/teamRoles";
 import { mayChangeAccess } from "@t3tools/client-runtime/zerops/projectAccess";
 import { Trash2Icon } from "lucide-react";
-import { useMemo, useState, type ReactNode } from "react";
+import { useMemo, useState, type ComponentProps } from "react";
 
 import {
   AlertDialog,
@@ -51,6 +51,7 @@ import {
   teamMemberChange,
   type TeamMemberPress,
   type TeamPerson,
+  type TeamView,
 } from "./teamSettings.logic";
 import { Failure } from "../ui/failure";
 import { Loading } from "../ui/loading";
@@ -62,7 +63,7 @@ import { SectionHeader } from "../ui/section";
 import { Separator } from "../ui/separator";
 
 /** What the page asks HQ to start; each rejects with what to tell the person. */
-export interface TeamMemberActions {
+interface TeamMemberActions {
   readonly updateMembership: (membership: OrgMembership) => Promise<void>;
   readonly saveAccess: (changes: ReturnType<typeof draftChanges>) => Promise<void>;
   readonly remove: () => Promise<void>;
@@ -91,7 +92,7 @@ function usePress() {
 }
 
 /** The page drawn from what is known of the person; the drafts are its own. */
-export function TeamMemberView({
+function TeamMemberView({
   person,
   viewerRole,
   grants,
@@ -102,6 +103,7 @@ export function TeamMemberView({
   actions,
   onRemoved,
   takeOver,
+  initialPickerOpen,
   operations = NO_OPERATIONS,
 }: {
   readonly person: TeamPerson;
@@ -118,7 +120,8 @@ export function TeamMemberView({
   readonly actions?: TeamMemberActions;
   readonly onRemoved?: () => void;
   /** What the member made that keeps Zerops refusing their removal, shown above the Danger zone. */
-  readonly takeOver?: ReactNode;
+  readonly takeOver?: ComponentProps<typeof MemberTakeOverView>;
+  readonly initialPickerOpen: boolean;
   /** The viewer's access changes for this person, as HQ shows them. */
   readonly operations?: ReadonlyArray<AccessOperation>;
 }) {
@@ -252,6 +255,7 @@ export function TeamMemberView({
             candidates={candidates}
             chips={chips}
             editable={accessEditable}
+            initialPickerOpen={initialPickerOpen}
             levels={pickerLevels(memberRole)}
             onAdd={(picks) => setDraft(withPicks(shownDraft, picks))}
             onChoose={(projectId, choice) => setDraft(withChoice(shownDraft, projectId, choice))}
@@ -281,7 +285,7 @@ export function TeamMemberView({
           {end === "remove" && takeOver !== undefined ? (
             <>
               <Separator />
-              {takeOver}
+              <MemberTakeOverView {...takeOver} />
             </>
           ) : null}
           <Separator />
@@ -366,6 +370,39 @@ export function TeamMemberView({
   );
 }
 
+type TeamMemberPageState =
+  | Exclude<TeamView, { readonly kind: "people" }>
+  | { readonly kind: "missing" }
+  | { readonly kind: "member"; readonly detail: ComponentProps<typeof TeamMemberView> };
+
+export function TeamMemberPageView({ state }: { readonly state: TeamMemberPageState }) {
+  return (
+    <SettingsPageContainer width="wide">
+      {state.kind === "reading" ? (
+        <Loading label="Who is on the team" shape="page" />
+      ) : state.kind === "unreadable" ? (
+        <Failure cause={state.line} />
+      ) : state.kind === "missing" ? (
+        <EmptyState
+          action={
+            <Button render={<Link to="/settings/team" />} size="sm" variant="link">
+              Back to the team
+            </Button>
+          }
+        >
+          They're no longer on the team.
+        </EmptyState>
+      ) : (
+        <TeamMemberView
+          // A person read again starts the page's drafts over.
+          key={`${state.detail.person.key}:${JSON.stringify(state.detail.person.membership)}`}
+          {...state.detail}
+        />
+      )}
+    </SettingsPageContainer>
+  );
+}
+
 /** Settings → Team → one person. */
 export function TeamMemberPage({ clientUserId }: { readonly clientUserId: string }) {
   const navigate = useNavigate();
@@ -429,54 +466,40 @@ export function TeamMemberPage({ clientUserId }: { readonly clientUserId: string
     [team.operations, userId],
   );
 
+  if (view.kind !== "people") return <TeamMemberPageView state={view} />;
+  if (person == null) return <TeamMemberPageView state={{ kind: "missing" }} />;
   return (
-    <SettingsPageContainer width="wide">
-      {view.kind === "reading" ? (
-        <Loading label="Who is on the team" shape="page" />
-      ) : view.kind === "unreadable" ? (
-        <Failure cause={view.line} />
-      ) : person === undefined || person === null ? (
-        <EmptyState
-          action={
-            <Button render={<Link to="/settings/team" />} size="sm" variant="link">
-              Back to the team
-            </Button>
-          }
-        >
-          They're no longer on the team.
-        </EmptyState>
-      ) : (
-        <TeamMemberView
-          // A person read again starts the page's drafts over.
-          key={`${person.key}:${JSON.stringify(person.membership)}`}
-          {...(actions === undefined ? {} : { actions })}
-          grants={grants}
-          {...(grantsUnread === undefined ? {} : { grantsUnread })}
-          {...(grantsUnread === undefined || read?.refused === true
+    <TeamMemberPageView
+      state={{
+        kind: "member",
+        detail: {
+          ...(actions === undefined ? {} : { actions }),
+          grants,
+          ...(grantsUnread === undefined ? {} : { grantsUnread }),
+          ...(grantsUnread === undefined || read?.refused === true
             ? {}
-            : { onGrantsAgain: () => team.retryGrants(clientUserId) })}
-          onRemoved={() => void navigate({ to: "/settings/team" })}
-          operations={operations}
-          organizationName={team.organizationName}
-          person={person}
-          projects={team.projects}
-          {...(takesOver && person.userId !== undefined
+            : { onGrantsAgain: () => team.retryGrants(clientUserId) }),
+          onRemoved: () => void navigate({ to: "/settings/team" }),
+          operations,
+          organizationName: team.organizationName,
+          person,
+          projects: team.projects,
+          ...(takesOver && person.userId !== undefined
             ? {
-                takeOver: (
-                  <MemberTakeOverView
-                    member={person.userId}
-                    memberName={person.name}
-                    onAgain={takeOver.again}
-                    onReplace={takeOver.replace}
-                    people={people}
-                    read={takeOver.read}
-                  />
-                ),
+                takeOver: {
+                  member: person.userId,
+                  memberName: person.name,
+                  onAgain: takeOver.again,
+                  onReplace: takeOver.replace,
+                  people,
+                  read: takeOver.read,
+                },
               }
-            : {})}
-          viewerRole={team.viewerRole}
-        />
-      )}
-    </SettingsPageContainer>
+            : {}),
+          initialPickerOpen: false,
+          viewerRole: team.viewerRole,
+        },
+      }}
+    />
   );
 }

@@ -1,0 +1,546 @@
+[
+  {
+    "path": "apps/web/src/components/AnimatedHeight.tsx",
+    "kind": "surface",
+    "fingerprint": "missing-flow",
+    "owner": "kit",
+    "reason": "No flow reaches this surface through value imports.",
+    "expires": "surface:animated-height"
+  },
+  {
+    "path": "apps/web/src/components/AppSidebarLayout.tsx",
+    "kind": "surface",
+    "fingerprint": "missing-flow",
+    "owner": "kit",
+    "reason": "A route imports this surface and no flow draws it.",
+    "expires": "surface:app-sidebar-layout"
+  },
+  {
+    "path": "apps/web/src/components/chat/ConversationPanelStandIn.tsx",
+    "kind": "surface",
+    "fingerprint": "missing-flow",
+    "owner": "kit",
+    "reason": "No flow reaches this surface through value imports.",
+    "expires": "surface:conversation-panel-stand-in"
+  },
+  {
+    "path": "apps/web/src/components/ChatViewBoundary.tsx",
+    "kind": "surface",
+    "fingerprint": "missing-flow",
+    "owner": "kit",
+    "reason": "A route imports this surface directly, and flows reach it only through another module.",
+    "expires": "surface:chat-view-boundary"
+  },
+  {
+    "path": "apps/web/src/components/CollectionRead.tsx",
+    "kind": "surface",
+    "fingerprint": "missing-flow",
+    "owner": "kit",
+    "reason": "No flow reaches this surface through value imports.",
+    "expires": "surface:collection-read"
+  },
+  {
+    "path": "apps/web/src/components/CommandPalette.tsx",
+    "kind": "surface",
+    "fingerprint": "missing-flow",
+    "owner": "kit",
+    "reason": "A route imports this surface and no flow draws it.",
+    "expires": "surface:command-palette"
+  },
+  {
+    "path": "apps/web/src/components/CommandPaletteResults.tsx",
+    "kind": "surface",
+    "fingerprint": "missing-flow",
+    "owner": "kit",
+    "reason": "No flow reaches this surface through value imports.",
+    "expires": "surface:command-palette-results"
+  },
+  {
+    "path": "apps/web/src/components/ConfirmDialogHost.tsx",
+    "kind": "surface",
+    "fingerprint": "missing-flow",
+    "owner": "kit",
+    "reason": "A route imports this surface and no flow draws it.",
+    "expires": "surface:confirm-dialog-host"
+  },
+  {
+    "path": "apps/web/src/components/files/ProjectFilePicker.tsx",
+    "kind": "surface",
+    "fingerprint": "missing-flow",
+    "owner": "kit",
+    "reason": "No flow reaches this surface through value imports.",
+    "expires": "surface:project-file-picker"
+  },
+  {
+    "path": "apps/web/src/components/ProviderUpdatePrimaryNotification.tsx",
+    "kind": "surface",
+    "fingerprint": "missing-flow",
+    "owner": "kit",
+    "reason": "A route imports this surface and no flow draws it.",
+    "expires": "surface:provider-update-primary-notification"
+  },
+  {
+    "path": "apps/web/src/components/QuitHoldOverlay.tsx",
+    "kind": "surface",
+    "fingerprint": "missing-flow",
+    "owner": "kit",
+    "reason": "No flow reaches this surface through value imports.",
+    "expires": "surface:quit-hold-overlay"
+  },
+  {
+    "path": "apps/web/src/components/ReopenClosedViewShortcut.tsx",
+    "kind": "surface",
+    "fingerprint": "missing-flow",
+    "owner": "kit",
+    "reason": "The shortcut handles the reopen command and renders no surface of its own.",
+    "expires": "never"
+  },
+  {
+    "path": "apps/web/src/components/RoutePending.tsx",
+    "kind": "surface",
+    "fingerprint": "missing-flow",
+    "owner": "kit",
+    "reason": "A route imports this surface directly, and flows reach it only through another module.",
+    "expires": "surface:route-pending"
+  },
+  {
+    "path": "apps/web/src/components/search/ProjectContentSearchDialog.tsx",
+    "kind": "surface",
+    "fingerprint": "missing-flow",
+    "owner": "kit",
+    "reason": "No flow reaches this surface through value imports.",
+    "expires": "surface:project-content-search-dialog"
+  },
+  {
+    "path": "apps/web/src/components/settings/ActivitySettings.tsx",
+    "kind": "surface",
+    "fingerprint": "missing-flow",
+    "owner": "kit",
+    "reason": "A route imports this surface and no flow draws it.",
+    "expires": "surface:activity-settings"
+  },
+  {
+    "path": "apps/web/src/components/settings/AddProviderInstanceDialog.tsx",
+    "kind": "surface",
+    "fingerprint": "missing-flow",
+    "owner": "kit",
+    "reason": "No flow reaches this surface through value imports.",
+    "expires": "surface:add-provider-instance-dialog"
+  },
+  {
+    "path": "apps/web/src/components/settings/AddProviderInstanceWizardSteps.tsx",
+    "kind": "surface",
+    "fingerprint": "missing-flow",
+    "owner": "kit",
+    "reason": "No flow reaches this surface through value imports.",
+    "expires": "surface:add-provider-instance-wizard-steps"
+  },
+  {
+    "path": "apps/web/src/components/settings/AddUsageLimitSourceDialog.tsx",
+    "kind": "surface",
+    "fingerprint": "missing-flow",
+    "owner": "kit",
+    "reason": "No flow reaches this surface through value imports.",
+    "expires": "surface:add-usage-limit-source-dialog"
+  },
+  {
+    "path": "apps/web/src/components/settings/AutomationSettings.tsx",
+    "kind": "surface",
+    "fingerprint": "missing-flow",
+    "owner": "kit",
+    "reason": "A route imports this surface and no flow draws it.",
+    "expires": "surface:automation-settings"
+  },
+  {
+    "path": "apps/web/src/components/settings/BillingSettings.tsx",
+    "kind": "surface",
+    "fingerprint": "missing-flow",
+    "owner": "kit",
+    "reason": "A route imports this surface and no flow draws it.",
+    "expires": "surface:billing-settings"
+  },
+  {
+    "path": "apps/web/src/components/settings/ConnectionsSettings.tsx",
+    "kind": "surface",
+    "fingerprint": "missing-flow",
+    "owner": "kit",
+    "reason": "A route imports this surface and no flow draws it.",
+    "expires": "surface:connections-settings"
+  },
+  {
+    "path": "apps/web/src/components/settings/CustomModelEditor.tsx",
+    "kind": "surface",
+    "fingerprint": "missing-flow",
+    "owner": "kit",
+    "reason": "No flow reaches this surface through value imports.",
+    "expires": "surface:custom-model-editor"
+  },
+  {
+    "path": "apps/web/src/components/settings/DesktopDownloadRow.tsx",
+    "kind": "surface",
+    "fingerprint": "missing-flow",
+    "owner": "kit",
+    "reason": "No flow reaches this surface through value imports.",
+    "expires": "surface:desktop-download-row"
+  },
+  {
+    "path": "apps/web/src/components/settings/DiagnosticsSettings.tsx",
+    "kind": "surface",
+    "fingerprint": "missing-flow",
+    "owner": "kit",
+    "reason": "A route imports this surface and no flow draws it.",
+    "expires": "surface:diagnostics-settings"
+  },
+  {
+    "path": "apps/web/src/components/settings/FontFamilyPicker.tsx",
+    "kind": "surface",
+    "fingerprint": "missing-flow",
+    "owner": "kit",
+    "reason": "No flow reaches this surface through value imports.",
+    "expires": "surface:font-family-picker"
+  },
+  {
+    "path": "apps/web/src/components/settings/KeybindingsSettings.tsx",
+    "kind": "surface",
+    "fingerprint": "missing-flow",
+    "owner": "kit",
+    "reason": "A route imports this surface and no flow draws it.",
+    "expires": "surface:keybindings-settings"
+  },
+  {
+    "path": "apps/web/src/components/settings/NoOpenMate.tsx",
+    "kind": "surface",
+    "fingerprint": "missing-flow",
+    "owner": "kit",
+    "reason": "No flow reaches this surface through value imports.",
+    "expires": "surface:no-open-mate"
+  },
+  {
+    "path": "apps/web/src/components/settings/NotificationSettings.tsx",
+    "kind": "surface",
+    "fingerprint": "missing-flow",
+    "owner": "kit",
+    "reason": "No flow reaches this surface through value imports.",
+    "expires": "surface:notification-settings"
+  },
+  {
+    "path": "apps/web/src/components/settings/PersonasSettings.tsx",
+    "kind": "surface",
+    "fingerprint": "missing-flow",
+    "owner": "kit",
+    "reason": "A route imports this surface and no flow draws it.",
+    "expires": "surface:personas-settings"
+  },
+  {
+    "path": "apps/web/src/components/settings/PersonaTemplatesSettings.tsx",
+    "kind": "surface",
+    "fingerprint": "missing-flow",
+    "owner": "kit",
+    "reason": "No flow reaches this surface through value imports.",
+    "expires": "surface:persona-templates-settings"
+  },
+  {
+    "path": "apps/web/src/components/settings/ProcessSignalActions.tsx",
+    "kind": "surface",
+    "fingerprint": "missing-flow",
+    "owner": "kit",
+    "reason": "No flow reaches this surface through value imports.",
+    "expires": "surface:process-signal-actions"
+  },
+  {
+    "path": "apps/web/src/components/settings/ProjectSettingsPanel.tsx",
+    "kind": "surface",
+    "fingerprint": "missing-flow",
+    "owner": "kit",
+    "reason": "A route imports this surface and no flow draws it.",
+    "expires": "surface:project-settings-panel"
+  },
+  {
+    "path": "apps/web/src/components/settings/ProviderAccentColorPicker.tsx",
+    "kind": "surface",
+    "fingerprint": "missing-flow",
+    "owner": "kit",
+    "reason": "No flow reaches this surface through value imports.",
+    "expires": "surface:provider-accent-color-picker"
+  },
+  {
+    "path": "apps/web/src/components/settings/ProviderInstanceCard.tsx",
+    "kind": "surface",
+    "fingerprint": "missing-flow",
+    "owner": "kit",
+    "reason": "No flow reaches this surface through value imports.",
+    "expires": "surface:provider-instance-card"
+  },
+  {
+    "path": "apps/web/src/components/settings/ProviderModelsSection.tsx",
+    "kind": "surface",
+    "fingerprint": "missing-flow",
+    "owner": "kit",
+    "reason": "No flow reaches this surface through value imports.",
+    "expires": "surface:provider-models-section"
+  },
+  {
+    "path": "apps/web/src/components/settings/ProviderSettingsForm.tsx",
+    "kind": "surface",
+    "fingerprint": "missing-flow",
+    "owner": "kit",
+    "reason": "No flow reaches this surface through value imports.",
+    "expires": "surface:provider-settings-form"
+  },
+  {
+    "path": "apps/web/src/components/settings/ProviderSettingsPanel.tsx",
+    "kind": "surface",
+    "fingerprint": "missing-flow",
+    "owner": "kit",
+    "reason": "A route imports this surface and no flow draws it.",
+    "expires": "surface:provider-settings-panel"
+  },
+  {
+    "path": "apps/web/src/components/settings/ResourceTelemetryDiagnostics.tsx",
+    "kind": "surface",
+    "fingerprint": "missing-flow",
+    "owner": "kit",
+    "reason": "No flow reaches this surface through value imports.",
+    "expires": "surface:resource-telemetry-diagnostics"
+  },
+  {
+    "path": "apps/web/src/components/settings/SettingsBreadcrumb.tsx",
+    "kind": "surface",
+    "fingerprint": "missing-flow",
+    "owner": "kit",
+    "reason": "A route imports this surface and no flow draws it.",
+    "expires": "surface:settings-breadcrumb"
+  },
+  {
+    "path": "apps/web/src/components/settings/SettingsFontPreviews.tsx",
+    "kind": "surface",
+    "fingerprint": "missing-flow",
+    "owner": "kit",
+    "reason": "No flow reaches this surface through value imports.",
+    "expires": "surface:settings-font-previews"
+  },
+  {
+    "path": "apps/web/src/components/settings/SettingsPanels.tsx",
+    "kind": "surface",
+    "fingerprint": "missing-flow",
+    "owner": "kit",
+    "reason": "A route imports this surface and no flow draws it.",
+    "expires": "surface:settings-panels"
+  },
+  {
+    "path": "apps/web/src/components/settings/SourceControlSettings.tsx",
+    "kind": "surface",
+    "fingerprint": "missing-flow",
+    "owner": "kit",
+    "reason": "A route imports this surface and no flow draws it.",
+    "expires": "surface:source-control-settings"
+  },
+  {
+    "path": "apps/web/src/components/settings/SourceControlWritingSettings.tsx",
+    "kind": "surface",
+    "fingerprint": "missing-flow",
+    "owner": "kit",
+    "reason": "No flow reaches this surface through value imports.",
+    "expires": "surface:source-control-writing-settings"
+  },
+  {
+    "path": "apps/web/src/components/settings/UsageProviderSettings.tsx",
+    "kind": "surface",
+    "fingerprint": "missing-flow",
+    "owner": "kit",
+    "reason": "No flow reaches this surface through value imports.",
+    "expires": "surface:usage-provider-settings"
+  },
+  {
+    "path": "apps/web/src/components/settings/ZeropsSettings.tsx",
+    "kind": "surface",
+    "fingerprint": "missing-flow",
+    "owner": "kit",
+    "reason": "A route imports this surface and no flow draws it.",
+    "expires": "surface:zerops-settings"
+  },
+  {
+    "path": "apps/web/src/components/SlowRpcRequestToastCoordinator.tsx",
+    "kind": "surface",
+    "fingerprint": "missing-flow",
+    "owner": "kit",
+    "reason": "The coordinator reports slow RPC requests through the shared toast and renders no surface of its own.",
+    "expires": "never"
+  },
+  {
+    "path": "apps/web/src/components/ThreadCommandSubtitle.tsx",
+    "kind": "surface",
+    "fingerprint": "missing-flow",
+    "owner": "kit",
+    "reason": "No flow reaches this surface through value imports.",
+    "expires": "surface:thread-command-subtitle"
+  },
+  {
+    "path": "apps/web/src/components/ThreadNotificationCoordinator.tsx",
+    "kind": "surface",
+    "fingerprint": "missing-flow",
+    "owner": "kit",
+    "reason": "The coordinator sends thread notifications and renders no surface of its own.",
+    "expires": "never"
+  },
+  {
+    "path": "apps/web/src/components/zerops/addresses/AddressesSheetContainer.tsx",
+    "kind": "surface",
+    "fingerprint": "missing-flow",
+    "owner": "kit",
+    "reason": "A route imports this surface and no flow draws it.",
+    "expires": "surface:addresses-sheet-container"
+  },
+  {
+    "path": "apps/web/src/components/zerops/chief/ChiefSetupHost.tsx",
+    "kind": "surface",
+    "fingerprint": "missing-flow",
+    "owner": "kit",
+    "reason": "A route imports this surface and no flow draws it.",
+    "expires": "surface:chief-setup-host"
+  },
+  {
+    "path": "apps/web/src/components/zerops/landing/ZeropsAppFailed.tsx",
+    "kind": "surface",
+    "fingerprint": "missing-flow",
+    "owner": "kit",
+    "reason": "No flow reaches this surface through value imports.",
+    "expires": "surface:zerops-app-failed"
+  },
+  {
+    "path": "apps/web/src/components/zerops/landing/ZeropsDataStartupFailure.tsx",
+    "kind": "surface",
+    "fingerprint": "missing-flow",
+    "owner": "kit",
+    "reason": "No flow reaches this surface through value imports.",
+    "expires": "surface:zerops-data-startup-failure"
+  },
+  {
+    "path": "apps/web/src/components/zerops/landing/ZeropsDeviceLoginWait.tsx",
+    "kind": "surface",
+    "fingerprint": "missing-flow",
+    "owner": "kit",
+    "reason": "No flow reaches this surface through value imports.",
+    "expires": "surface:zerops-device-login-wait"
+  },
+  {
+    "path": "apps/web/src/components/zerops/landing/ZeropsHostedLanding.tsx",
+    "kind": "surface",
+    "fingerprint": "missing-flow",
+    "owner": "kit",
+    "reason": "A route imports this surface and no flow draws it.",
+    "expires": "surface:zerops-hosted-landing"
+  },
+  {
+    "path": "apps/web/src/components/zerops/landing/ZeropsHqOverlay.tsx",
+    "kind": "surface",
+    "fingerprint": "missing-flow",
+    "owner": "kit",
+    "reason": "No flow reaches this surface through value imports.",
+    "expires": "surface:zerops-hq-overlay"
+  },
+  {
+    "path": "apps/web/src/components/zerops/MateLinkStage.tsx",
+    "kind": "surface",
+    "fingerprint": "missing-flow",
+    "owner": "kit",
+    "reason": "A route imports this surface and no flow draws it.",
+    "expires": "surface:mate-link-stage"
+  },
+  {
+    "path": "apps/web/src/components/zerops/pipeline/PipelineDialog.tsx",
+    "kind": "surface",
+    "fingerprint": "missing-flow",
+    "owner": "kit",
+    "reason": "A route imports this surface and no flow draws it.",
+    "expires": "surface:pipeline-dialog"
+  },
+  {
+    "path": "apps/web/src/components/zerops/pipeline/PipelineTimeline.tsx",
+    "kind": "surface",
+    "fingerprint": "missing-flow",
+    "owner": "kit",
+    "reason": "No flow reaches this surface through value imports.",
+    "expires": "surface:pipeline-timeline"
+  },
+  {
+    "path": "apps/web/src/components/zerops/pipeline/PipelineViewer.tsx",
+    "kind": "surface",
+    "fingerprint": "missing-flow",
+    "owner": "kit",
+    "reason": "No flow reaches this surface through value imports.",
+    "expires": "surface:pipeline-viewer"
+  },
+  {
+    "path": "apps/web/src/components/zerops/PutLiveHost.tsx",
+    "kind": "surface",
+    "fingerprint": "missing-flow",
+    "owner": "kit",
+    "reason": "A route imports this surface and no flow draws it.",
+    "expires": "surface:put-live-host"
+  },
+  {
+    "path": "apps/web/src/components/zerops/RecoveryOutcomes.tsx",
+    "kind": "surface",
+    "fingerprint": "missing-flow",
+    "owner": "kit",
+    "reason": "A route imports this surface directly, and flows reach it only through another module.",
+    "expires": "surface:recovery-outcomes"
+  },
+  {
+    "path": "apps/web/src/components/zerops/RouteStandIn.tsx",
+    "kind": "surface",
+    "fingerprint": "missing-flow",
+    "owner": "kit",
+    "reason": "A route imports this surface and no flow draws it.",
+    "expires": "surface:route-stand-in"
+  },
+  {
+    "path": "apps/web/src/components/zerops/SidebarJumpBox.tsx",
+    "kind": "surface",
+    "fingerprint": "missing-flow",
+    "owner": "kit",
+    "reason": "No flow reaches this surface through value imports.",
+    "expires": "surface:sidebar-jump-box"
+  },
+  {
+    "path": "apps/web/src/components/zerops/SidebarRevealBridge.tsx",
+    "kind": "surface",
+    "fingerprint": "missing-flow",
+    "owner": "kit",
+    "reason": "No flow reaches this surface through value imports.",
+    "expires": "surface:sidebar-reveal-bridge"
+  },
+  {
+    "path": "apps/web/src/components/zerops/ZeropsMenuPreview.tsx",
+    "kind": "surface",
+    "fingerprint": "missing-flow",
+    "owner": "kit",
+    "reason": "No flow reaches this surface through value imports.",
+    "expires": "surface:zerops-menu-preview"
+  },
+  {
+    "path": "apps/web/src/components/zerops/ZeropsNewMateHost.tsx",
+    "kind": "surface",
+    "fingerprint": "missing-flow",
+    "owner": "kit",
+    "reason": "A route imports this surface and no flow draws it.",
+    "expires": "surface:zerops-new-mate-host"
+  },
+  {
+    "path": "apps/web/src/components/zerops/ZeropsNewProjectComingPage.tsx",
+    "kind": "surface",
+    "fingerprint": "missing-flow",
+    "owner": "kit",
+    "reason": "A route imports this surface and no flow draws it.",
+    "expires": "surface:zerops-new-project-coming-page"
+  },
+  {
+    "path": "apps/web/src/components/zerops/ZeropsNewProjectHost.tsx",
+    "kind": "surface",
+    "fingerprint": "missing-flow",
+    "owner": "kit",
+    "reason": "A route imports this surface directly, and flows reach it only through another module.",
+    "expires": "surface:zerops-new-project-host"
+  }
+]

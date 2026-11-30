@@ -1,6 +1,5 @@
 /**
- * The composer's notice stack — the Mate's link and the connection, the only notices left over the
- * composer (S6) — one, and two with the second stacked behind, attached to the composer's frame.
+ * The composer's notice stack and the conversation's change and Mate notices.
  *
  * Served by the dev server at `/design-notice-stack.html` (`?theme=dark`). Fixtures only: nothing
  * here ships, and no route imports this module.
@@ -8,12 +7,24 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { CpuIcon, PlugZapIcon } from "lucide-react";
+import { RegistryContext } from "@effect/atom-react";
+import { AtomRegistry } from "effect/reactivity";
+import { shownHqAppChangesAtom } from "@t3tools/client-runtime/data";
+import { changeNoticeRows } from "@t3tools/client-runtime/zerops";
+import {
+  navigationStandingLiteral,
+  noticeStackLiterals,
+} from "@t3tools/client-runtime/zerops/standingLiterals";
 
 import {
   ComposerBannerStack,
   type ComposerBannerStackItem,
 } from "~/components/chat/ComposerBannerStack";
+import { EventLine } from "~/components/chat/ConversationRows";
 import { Button } from "~/components/ui/button";
+import { TooltipProvider } from "~/components/ui/tooltip";
+import { MateMessageRow } from "~/components/zerops/MateMessageRow";
+import { hqPeopleAtom } from "~/state/zerops";
 import "../index.css";
 
 const CPU: ComposerBannerStackItem = {
@@ -62,6 +73,59 @@ function Composer({
   );
 }
 
+const params = new URLSearchParams(location.search);
+const state = params.get("state");
+
+function conversationNotices(state: "N-rows" | "N-mate") {
+  const { changes, people, previewFailure } = noticeStackLiterals;
+  const [change] = changes;
+  const registry = AtomRegistry.make({
+    initialValues: [
+      [hqPeopleAtom, people],
+      [
+        shownHqAppChangesAtom,
+        {
+          [change.appId]: [navigationStandingLiteral(change.number, change.title, change)],
+        },
+      ],
+    ],
+  });
+  // Keep each fixture seed through the routed state's first render.
+  registry.mount(hqPeopleAtom);
+  registry.mount(shownHqAppChangesAtom);
+  return (
+    <RegistryContext value={registry}>
+      <TooltipProvider>
+        <div
+          className="flex min-h-screen justify-center bg-background p-10 text-foreground"
+          data-kit-state={`notice-stack/${state}`}
+        >
+          <div className="w-full min-w-0 max-w-3xl">
+            {state === "N-rows" ? (
+              changeNoticeRows(changes, change.mateProjectId, change.authorUserId).map((notice) => (
+                <EventLine
+                  key={notice.key}
+                  event={{ type: "change-notice", event: notice }}
+                  at={notice.at}
+                  speaker={{ name: previewFailure.mateName, tint: "sky" }}
+                  timestampFormat="24-hour"
+                />
+              ))
+            ) : (
+              <MateMessageRow
+                {...previewFailure}
+                markdownCwd={undefined}
+                threadRef={undefined}
+                skills={[]}
+              />
+            )}
+          </div>
+        </div>
+      </TooltipProvider>
+    </RegistryContext>
+  );
+}
+
 function Harness() {
   return (
     <div className="flex min-h-screen flex-col items-center gap-10 bg-background p-10 text-foreground">
@@ -73,9 +137,11 @@ function Harness() {
 
 const host = document.getElementById("design");
 if (host) {
+  const notices = state === "N-rows" || state === "N-mate";
+  if (notices) {
+    document.documentElement.classList.toggle("dark", params.get("theme") === "dark");
+  }
   createRoot(host).render(
-    <StrictMode>
-      <Harness />
-    </StrictMode>,
+    <StrictMode>{notices ? conversationNotices(state) : <Harness />}</StrictMode>,
   );
 }

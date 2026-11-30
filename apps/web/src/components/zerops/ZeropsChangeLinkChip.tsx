@@ -1,4 +1,3 @@
-import { useNowMs } from "~/zerops/useNowMs";
 /**
  * A change's address in a conversation, drawn as the change it names.
  *
@@ -20,7 +19,11 @@ import { useNowMs } from "~/zerops/useNowMs";
  * application, repository and number are in it — and takes its word from the
  * flow, or from HQ for one the flow does not carry (`useLinkedChange`).
  */
-import { changeStateFor, type FlowPullRequest } from "@t3tools/client-runtime/zerops";
+import {
+  changeLineTone,
+  flowStandingLine,
+  type FlowPullRequest,
+} from "@t3tools/client-runtime/zerops";
 import { parseChangeUrl } from "@t3tools/shared/hqChanges";
 import type { ServiceStatusToneId } from "@t3tools/shared/brand";
 import { GitMergeIcon, GitPullRequestArrow, GitPullRequestClosed } from "lucide-react";
@@ -32,7 +35,6 @@ import { Button, InlineButton } from "../ui/button";
 import { Dot } from "../ui/dot";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { useAppsChanges, useHqAddress } from "../../zerops/projectFlows";
-import { useChangeStandingOf } from "../../zerops/useChangeStandingOf";
 import { useLinkedChange } from "../../zerops/useLinkedChange";
 import { Text } from "~/components/ui/text";
 
@@ -42,9 +44,6 @@ import { Text } from "~/components/ui/text";
  * landed glyph read as history, not a contradiction.
  */
 export const ChangeChipMomentContext = createContext<string | null>(null);
-
-/** A change closed without merging, as its review says it. */
-const CLOSED_WITHOUT_MERGING = "Closed without merging";
 
 const TONE_GLYPH: Record<ServiceStatusToneId, string> = {
   ok: "text-status-ok",
@@ -57,7 +56,6 @@ const TONE_GLYPH: Record<ServiceStatusToneId, string> = {
 export function ZeropsChangeLinkChip({
   href,
   words,
-  inferred = false,
   children,
 }: {
   readonly href: string | undefined;
@@ -66,14 +64,8 @@ export function ZeropsChangeLinkChip({
    * keeps in place of the change's line: the sentence was written around them.
    */
   readonly words?: ReactNode;
-  /**
-   * The address was worked out from bare words ("change #17"), not written: a change it does not
-   * reach is said nothing of, and the words stay as written.
-   */
-  readonly inferred?: boolean;
   readonly children: ReactNode;
 }) {
-  const nowMs = useNowMs();
   const openInApp = useContext(AppLinkContext);
   const writtenAt = useContext(ChangeChipMomentContext);
   const hqAddress = useHqAddress();
@@ -90,10 +82,6 @@ export function ZeropsChangeLinkChip({
   // Only a change the flow does not carry is asked for.
   const landed = useLinkedChange(link === null || held !== undefined ? null : link);
   const pull = held ?? (landed.kind === "read" ? landed.pull : undefined);
-  // An open change nothing stops says whose press it waits for (`changeStanding`): "Ready" and
-  // "Waiting for Ada K." to a person who cannot merge it, never "Ready to merge".
-  // Only this change's act: a press on another redraws no chip of this one.
-  const standingOf = useChangeStandingOf({ appId, repository: link?.repo, number: link?.number });
   const follow = href === undefined ? null : (openInApp?.(href) ?? null);
   // Drawn from the url while HQ is still answering: the repository and the
   // number are in the address, so the chip does not have to arrive as a
@@ -101,14 +89,8 @@ export function ZeropsChangeLinkChip({
   // Missing, refused and unavailable are answers, shown beside the original link.
   const reading =
     pull === undefined && link !== null && (landed.kind === "idle" || landed.kind === "reading");
-  // Worked out from bare words, the chip waits for HQ: a guessed change it does not reach would be
-  // a chip taken back.
-  if (inferred && reading) return children;
   if (pull === undefined && !reading) {
-    if (
-      !inferred &&
-      (landed.kind === "gone" || landed.kind === "refused" || landed.kind === "unavailable")
-    ) {
+    if (landed.kind === "gone" || landed.kind === "refused" || landed.kind === "unavailable") {
       return (
         <span className="inline-flex flex-wrap items-baseline gap-1">
           {children}
@@ -139,30 +121,15 @@ export function ZeropsChangeLinkChip({
   // The state is a glyph of one size, never a word of its own width: a change
   // landing reflows nothing in the sentence around it. The words are the
   // tooltip's.
-  // A change closed without merging is over: what it last conflicted with is no longer true.
-  const closed = pull !== undefined && !pull.merged && pull.state === "closed";
-  // Closed because another change's landing carried all of it: merged, and it says as part of which.
-  const landedWith = closed ? pull.landedWith : undefined;
-  const openState =
-    pull === undefined || pull.merged || closed
-      ? undefined
-      : changeStateFor(pull, standingOf(appId, pull), nowMs);
+  const row = pull === undefined ? undefined : flowStandingLine(pull);
+  const phrase = row?.phraseKey;
+  const kind = phrase?.startsWith("merged-")
+    ? "landed"
+    : phrase?.startsWith("dropped-")
+      ? "closed"
+      : "open";
   const state =
-    pull === undefined
-      ? undefined
-      : pull.merged
-        ? { word: "Merged", tone: "ok" as const, kind: "landed" as const }
-        : landedWith !== undefined
-          ? {
-              word: `Merged as part of #${String(landedWith)}`,
-              tone: "ok" as const,
-              kind: "landed" as const,
-            }
-          : closed
-            ? { word: CLOSED_WITHOUT_MERGING, tone: "off" as const, kind: "closed" as const }
-            : openState === undefined
-              ? undefined
-              : { word: openState.word, tone: openState.tone, kind: "open" as const };
+    row?.words === undefined ? undefined : { word: row.words, tone: changeLineTone(row), kind };
   const landedSince =
     pull?.merged === true &&
     writtenAt !== null &&
@@ -207,9 +174,7 @@ export function ZeropsChangeLinkChip({
       </span>
       <span className="font-medium">{words ?? line}</span>
       {state === undefined ? null : (
-        <span className="sr-only">
-          {`, ${state.word}${landedSince ? ", merged since this message" : ""}`}
-        </span>
+        <span className="sr-only">{`, ${landedSince ? "Merged after this message" : state.word}`}</span>
       )}
     </InlineButton>
   );
@@ -218,8 +183,7 @@ export function ZeropsChangeLinkChip({
     <Tooltip>
       <TooltipTrigger render={chip} />
       <TooltipPopup side="top">
-        {state.word}
-        {landedSince ? " — merged after this was written" : ""}
+        {landedSince ? "Merged after this was written" : state.word}
       </TooltipPopup>
     </Tooltip>
   );

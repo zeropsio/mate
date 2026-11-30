@@ -4,12 +4,12 @@
  * (`browserSiteGroups`), each its service's name above its address. A pick opens
  * it as its own tab in the panel's Browser; the row's arrow, or ⌘-click, opens
  * it in a new browser tab. Nothing is drawn while the Mate has no address. In a project with a
- * page, *Project* stands before it and Sites opens the menu's panel of the project.
+ * page, *Board* and *Project* stand before it and Sites opens the menu's panel of the project.
  *
  * The owner, 2026-10-03: "I also question whether ability to open public
  * links shouldnt be in top bar of the main convo".
  */
-import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { useNavigate } from "@tanstack/react-router";
 import { ChevronDownIcon, GlobeIcon, LayoutDashboardIcon } from "lucide-react";
@@ -18,11 +18,13 @@ import { cloneElement, type ReactNode } from "react";
 import type { MateProjectPage } from "~/zerops/mateIdentities";
 import { useMateAddresses } from "~/zerops/useMateAddresses";
 import type { ProjectSitesInput } from "../zerops/SidebarProjectSites";
-import { HeaderSites } from "../zerops/SidebarProjectSites";
+import { ApplicationSites } from "../zerops/SidebarProjectSites";
 import { Button } from "../ui/button";
 import { Menu, MenuGroup, MenuGroupLabel, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { browserSiteGroups } from "../zerops/browserSites.logic";
+import { BoardDoor } from "../zerops/projectAutomation/BoardDoor";
+import { useBoardWaitingCount } from "../zerops/projectAutomation/ProjectAutomation";
 import { MateAddressExternalLink, openMateAddress } from "../zerops/MateAddresses";
 import { Text } from "~/components/ui/text";
 
@@ -75,10 +77,9 @@ function HeldLink({ children }: { readonly children: ReactNode }) {
  * The header's links for the Mate that lives here, decided from who the Mate is (`page`,
  * `mateProjectPage`) on the first frame:
  *
- * - its project has a page: *Project*, at once, and *Sites* — the menu's panel of the project once
- *   the menu has drawn it (`sites`), the Mate's own addresses where they are read first, else its
- *   room held;
- * - not known yet: both rooms held, nothing in them;
+ * - its project has a page: its application's *Board* and *Project*, at once, and *Sites* — the
+ *   application's Sites once the menu has drawn it (`sites`), with its room held meanwhile;
+ * - not known yet: every room held, nothing in them;
  * - no project page, or no Mate: the Mate's own addresses, where it has any.
  */
 export function ChatHeaderLinks({
@@ -86,7 +87,6 @@ export function ChatHeaderLinks({
   threadId,
   page,
   sites,
-  mateProjectId,
   projectInMenu = false,
 }: {
   /** A phone's header carries the project's page in its menu (`ChatHeader`): no door, no room. */
@@ -95,23 +95,23 @@ export function ChatHeaderLinks({
   readonly threadId: ThreadId;
   /** Whether the Mate's project has its own page; absent where no Mate of a project lives here. */
   readonly page?: MateProjectPage | undefined;
-  /** The menu's panel of this Mate's project (`useProjectSitesOf`): where drawn, Sites opens it. */
+  /** The application's Sites input, as read by the project page too. */
   readonly sites?: ProjectSitesInput | undefined;
-  readonly mateProjectId?: string | undefined;
 }) {
-  const { addresses } = useMateAddresses(environmentId, threadId);
+  const { addresses } = useMateAddresses(environmentId);
   const navigate = useNavigate();
   const threadRef = scopeThreadRef(environmentId, threadId);
   const sitesControl =
-    page?.kind === "page" && sites !== undefined && mateProjectId !== undefined ? (
-      <HeaderSites
-        mateProjectId={mateProjectId}
-        sites={sites}
-        threadKey={scopedThreadKey(threadRef)}
-        trigger={sitesButton}
-      >
-        {sitesWords}
-      </HeaderSites>
+    page?.kind === "page" ? (
+      sites === undefined ? null : (
+        <ApplicationSites
+          sites={sites}
+          surface="chat-header-sites"
+          trigger={cloneElement(sitesButton, { "aria-label": "Open the project's sites" })}
+        >
+          {sitesWords}
+        </ApplicationSites>
+      )
     ) : addresses.length === 0 ? null : (
       <Menu>
         <MenuTrigger render={sitesButton}>{sitesWords}</MenuTrigger>
@@ -142,6 +142,9 @@ export function ChatHeaderLinks({
     );
   return (
     <HeaderLinksView
+      board={
+        page?.kind === "page" && !projectInMenu ? <HeaderBoardDoor groupId={page.groupId} /> : null
+      }
       onOpenProject={(groupId) => {
         void navigate({ to: "/group/$groupId/flow", params: { groupId } });
       }}
@@ -152,28 +155,40 @@ export function ChatHeaderLinks({
   );
 }
 
+/** The application's Board, with how many of its tasks wait for the reader. */
+function HeaderBoardDoor({ groupId }: { readonly groupId: string }) {
+  return <BoardDoor count={useBoardWaitingCount(groupId)} groupId={groupId} place="header" />;
+}
+
 /**
  * The links as drawn, from what is known: `sites` is the Sites control where there is one to
- * press. A project with a page holds Sites' room until then; a project not known yet holds both.
+ * press, `board` the application's Board door. A project with a page holds Sites' room until then;
+ * a project not known yet holds every room.
  */
 export function HeaderLinksView({
   page,
   sites,
+  board = null,
   onOpenProject,
   projectInMenu = false,
 }: {
   readonly projectInMenu?: boolean;
   readonly page: MateProjectPage | undefined;
   readonly sites: ReactNode;
+  /** The application's Board door (`BoardDoor`), for a Mate whose project has a page. */
+  readonly board?: ReactNode;
   readonly onOpenProject: (groupId: string) => void;
 }) {
   if (page?.kind === "unknown") {
     return (
       <HeldLink>
         {projectInMenu ? null : (
-          <Button size="sm" variant="sidebar">
-            {projectWords}
-          </Button>
+          <>
+            <BoardDoor count={undefined} groupId={null} place="header" />
+            <Button size="sm" variant="sidebar">
+              {projectWords}
+            </Button>
+          </>
         )}
         <Button size="sm" variant="sidebar">
           {sitesWords}
@@ -185,6 +200,7 @@ export function HeaderLinksView({
   const { groupId } = page;
   return (
     <>
+      {board}
       {projectInMenu ? null : (
         <ProjectPageLink
           onOpen={() => {

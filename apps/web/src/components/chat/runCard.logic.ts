@@ -652,10 +652,18 @@ export type NowLine =
   /** A person's Stop is ending it, and what it started: said from the press on. */
   | { readonly kind: "stopping" }
   /** Over: who, what it did and for how long, and what the effort came to. */
-  | { readonly kind: "worked"; readonly words: string; readonly effort: string | null };
+  | {
+      readonly kind: "worked";
+      readonly words: string;
+      readonly effort: string | null;
+      /** Whose run it was, leading its line: absent where the line's words name it themselves. */
+      readonly name?: string;
+      /** After the name: what its time went to, and to whom it answered (`workedMeta`). */
+      readonly meta: string;
+    };
 
 /** How long a run took of the Mate's own time: its span, less what it waited on the person. */
-function workedMs(status: RunStatus): number {
+export function workedMs(status: RunStatus): number {
   if (status.workedMs !== undefined) return status.workedMs;
   const start = Date.parse(status.startedAt);
   const end = status.endedAt === null ? Number.NaN : Date.parse(status.endedAt);
@@ -704,6 +712,26 @@ export function workedWords(speaker: string, status: RunStatus): string {
   return `${speaker} ${effortVerb(status)} ${took}`;
 }
 
+/**
+ * A run that is over, on its Mate's line after the name: what its time went to ("worked 27s",
+ * "wrote 4s"), so the line says what opens under it, else how it ended ("stopped after 45s",
+ * "didn't start", "worked 1m · until your message"). A run that answered another Mate says to
+ * whom ("answered Fia · worked 36s").
+ */
+export function workedMeta(status: RunStatus): string {
+  const how = workedHow(status);
+  return status.answerTo === undefined ? how : `answered ${status.answerTo} · ${how}`;
+}
+
+function workedHow(status: RunStatus): string {
+  if (status.face === "brokeOff" && status.brokeOff?.beforeStart === true) return "didn't start";
+  const took = formatWorkDuration(workedMs(status));
+  if (status.face === "stopped" || status.face === "brokeOff") return `stopped after ${took}`;
+  if (status.face === "interrupted") return `${effortVerb(status)} ${took} · until your message`;
+  if (status.face === "paused") return `paused at the limit · ${took}`;
+  return `${effortVerb(status)} ${took}`;
+}
+
 /** What the run's time went on: work, words to the person, or thought alone. */
 function effortVerb(status: RunStatus): string {
   return status.worked ? "worked" : status.wrote === true ? "wrote" : "thought";
@@ -726,14 +754,22 @@ export function nowLineOf(input: {
 }): NowLine {
   const { status, now } = input;
   if (!status.live) {
-    return { kind: "worked", words: workedWords(input.speaker, status), effort: input.effort };
+    return {
+      kind: "worked",
+      words: workedWords(input.speaker, status),
+      effort: input.effort,
+      name: input.speaker,
+      meta: workedMeta(status),
+    };
   }
   if (input.stopping === true) return { kind: "stopping" };
   if (status.paused !== undefined)
     return { kind: "paused", provider: status.paused.provider ?? null };
   if (status.away !== undefined) return { kind: "away", words: status.away };
   if (input.compacting) return { kind: "condensing" };
-  if (input.answering) return { kind: "writing" };
+  if (input.answering && now?.kind !== "step" && now?.kind !== "operation") {
+    return { kind: "writing" };
+  }
   if (now === null) return { kind: "thinking", thought: null };
   switch (now.kind) {
     case "waiting":
@@ -859,7 +895,12 @@ export function slotModelOf(input: {
       filler: thinking.filler,
     };
   }
-  if (input.answering || now?.kind === "writing") return { live: [], filler: { kind: "writing" } };
+  if (
+    (input.answering && now?.kind !== "step" && now?.kind !== "operation") ||
+    now?.kind === "writing"
+  ) {
+    return { live: [], filler: { kind: "writing" } };
+  }
   if (now === null) return thinking;
   switch (now.kind) {
     case "after":

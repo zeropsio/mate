@@ -1,6 +1,12 @@
 import { mateNoticeVoice } from "~/zerops/mateNoticeVoice";
+import { useRecordedPerson } from "~/zerops/useZeropsMateOwners";
 import { MateConnectionState } from "../zerops/ZeropsMateEmptyState";
-import { NO_MATE_LIMIT, type MateLimit } from "@t3tools/client-runtime/data";
+import { useAtomValue } from "@effect/atom-react";
+import {
+  NO_MATE_LIMIT,
+  shownHqMateIdentitiesAtom,
+  type MateLimit,
+} from "@t3tools/client-runtime/data";
 /**
  * The conversation's own rows — the line for each stretch of the Mate's work,
  * the receipt on a message it has not read yet, the quiet seams between days,
@@ -14,21 +20,30 @@ import { NO_MATE_LIMIT, type MateLimit } from "@t3tools/client-runtime/data";
  * Presentational: every word comes from the row. Every row here has its final
  * height from its first frame; only words and fixed-size marks change in place.
  */
-import type { ChangeLandedEvent, ReleaseEndedEvent } from "@t3tools/client-runtime/zerops";
-import { useOpenReview } from "~/zerops/review";
+import {
+  changeReference,
+  type ChangeNoticeRow,
+  type ReleaseEndedEvent,
+} from "@t3tools/client-runtime/zerops";
 import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
 import type { TimestampFormat } from "@t3tools/contracts/settings";
 import {
+  CheckIcon,
   CircleAlertIcon,
   ClockIcon,
   GitMergeIcon,
+  GitPullRequestIcon,
+  MessageSquareIcon,
   Minimize2Icon,
   PauseIcon,
+  PlayIcon,
+  RocketIcon,
   SendIcon,
   TerminalIcon,
+  TriangleAlertIcon,
   XIcon,
 } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 
 import { subscribeSecond } from "~/lib/secondTicker";
 import { cn } from "~/lib/utils";
@@ -47,6 +62,9 @@ import type { ConversationEvent, MessagesTimelineRow } from "./MessagesTimeline.
 import { waitedWords } from "./runCard.logic";
 import { Text } from "~/components/ui/text";
 import { Separator } from "~/components/ui/separator";
+import { CrewReport } from "../ask/CrewReport";
+import { FixAction } from "./FixAction";
+import { LineMark } from "./LineMark";
 
 /** Who the conversation is with: a Mate's colour, or the neutral one for a thread without a Mate. */
 export interface ConversationSpeaker {
@@ -58,25 +76,51 @@ export interface ConversationSpeaker {
   readonly helper?: boolean | undefined;
 }
 
+/** The mark of a line that says something went wrong, in the failed ink. */
+export function NoteMark() {
+  return (
+    <LineMark>
+      <TriangleAlertIcon className="text-status-failed-text" />
+    </LineMark>
+  );
+}
+
 /**
- * A row's mark, leading its words on the text edge: 20 px, the column an
- * answer's list bullets hang in, so the words after it start where a list
- * item's and a callout's do. It used to hang in a gutter left of that edge,
- * which put it outside the column the composer draws — and, inside a card,
- * past the card's own border.
+ * Something that went wrong, as the conversation says every such thing: one grey line with one
+ * mark, in plain words, whole (it wraps, it is never cut), with what to do after it.
  */
-export function LineMark({
+export function NoteLine({
   children,
-  className,
+  mark,
+  ...marks
 }: {
   readonly children: ReactNode;
-  readonly className?: string;
-}) {
+  /** Its mark where it is not the warning: a state's dot for something that waits. */
+  readonly mark?: ReactNode;
+} & Record<`data-${string}`, string | undefined>) {
   return (
-    <span aria-hidden="true" className={cn("flex w-5 shrink-0", className)} data-line-mark>
-      {children}
-    </span>
+    <Text {...marks} className="flex min-w-0 items-start gap-2" render={<p />} variant="remark">
+      {mark ?? <NoteMark />}
+      <span className="min-w-0 wrap-break-word">{children}</span>
+    </Text>
   );
+}
+
+/**
+ * A failure's words as a headline and its reason: up to the first colon the headline, in the
+ * failed ink ("Didn't start"), the rest read as any line, so a long reason is not a red paragraph
+ * and the eye finds what failed first. Words with no colon are all headline.
+ */
+export function failureParts(words: string): { readonly head: string; readonly rest: string } {
+  const at = words.indexOf(": ");
+  return at === -1
+    ? { head: words, rest: "" }
+    : { head: words.slice(0, at), rest: words.slice(at + 2) };
+}
+
+/** What went wrong, in the failed ink and the weight of a name: the head of a failure's line. */
+export function WrongWords({ children }: { readonly children: ReactNode }) {
+  return <span className="font-medium text-status-failed-text">{children}</span>;
 }
 
 function elapsedSince(since: string, leftOutMs: number, standingSince: string | null): string {
@@ -129,7 +173,7 @@ export function MessageReceipt({
   resetsAt = null,
   timestampFormat = "locale",
 }: {
-  readonly receipt: "sent" | "seen" | "held" | "unconfirmed";
+  readonly receipt: "sent" | "seen" | "held" | "queued" | "unconfirmed";
   readonly speaker: ConversationSpeaker;
   /** A held message's reset, when the limit names one. */
   readonly resetsAt?: string | null;
@@ -143,7 +187,9 @@ export function MessageReceipt({
         : `Sends when the limit resets ${spokenUpcoming(resetsAt, timestampFormat)}`
       : receipt === "unconfirmed"
         ? unconfirmedWords(speaker.name)
-        : `Not read yet — ${speaker.name} reads it at its next step`;
+        : receipt === "queued"
+          ? `Waiting — ${speaker.name} reads it when this turn ends`
+          : `Not read yet — ${speaker.name} reads it at its next step`;
   const Icon = receipt === "held" ? PauseIcon : ClockIcon;
   return (
     <Tooltip>
@@ -254,15 +300,19 @@ export function Seam({
   readonly timestampFormat: TimestampFormat;
 }) {
   const label =
-    row.seam === "cut"
-      ? (row.words ?? "Earlier turns stayed with the previous engine.")
-      : row.seam === "agent"
-        ? (row.words ?? "Continued on another agent")
-        : row.seam === "day"
-          ? dayLabel(row.createdAt)
-          : row.seam === "new"
-            ? `New since ${formatDayAwareTimestamp(row.createdAt, timestampFormat)}`
-            : formatDayAwareTimestamp(row.createdAt, timestampFormat);
+    row.seam === "earlier"
+      ? "Earlier conversation"
+      : row.seam === "cut"
+        ? (row.words ?? "Earlier turns stayed with the previous engine.")
+        : row.seam === "agent" || row.seam === "imported"
+          ? (row.words ?? "Now on another agent")
+          : row.seam === "day"
+            ? dayLabel(row.createdAt)
+            : row.seam === "new"
+              ? `New since ${formatDayAwareTimestamp(row.createdAt, timestampFormat)}`
+              : formatDayAwareTimestamp(row.createdAt, timestampFormat);
+  // A seam parts the conversation: a rule across the column with its words in it, so a new day
+  // reads as a break and never as one more grey line. Where what is new begins is the blue one.
   return (
     <Separator
       aria-label={label}
@@ -274,36 +324,41 @@ export function Seam({
   );
 }
 
-/** An event's line: its icon on the text edge, its words after it, its time on hover. */
+/** An event's line: grey words on the text edge, its time on hover. */
 function EventShell({
-  icon,
   children,
+  icon,
   at,
   timestampFormat,
 }: {
-  readonly icon: ReactNode;
   readonly children: ReactNode;
-  readonly at: string;
+  /** Its mark: what kind of thing happened. */
+  readonly icon: ReactNode;
+  readonly at: string | undefined;
   readonly timestampFormat: TimestampFormat;
 }) {
   return (
     <Text
-      className="flex min-h-7 min-w-0 items-center"
+      className="flex min-w-0 items-center gap-2"
       render={<div />}
       variant="remark"
       data-conversation-event
     >
       <LineMark>{icon}</LineMark>
-      <Tooltip>
-        <TooltipTrigger render={<span className="min-w-0 truncate" />}>{children}</TooltipTrigger>
-        <TooltipPopup side="top">{formatChatTimestampTooltip(at, timestampFormat)}</TooltipPopup>
-      </Tooltip>
+      {at === undefined ? (
+        <span className="min-w-0 truncate">{children}</span>
+      ) : (
+        <Tooltip>
+          <TooltipTrigger render={<span className="min-w-0 truncate" />}>{children}</TooltipTrigger>
+          <TooltipPopup side="top">{formatChatTimestampTooltip(at, timestampFormat)}</TooltipPopup>
+        </Tooltip>
+      )}
     </Text>
   );
 }
 
 /**
- * How a production release ended, said into the conversation between two rules as a day's seam
+ * How a production release ended, said into the conversation between two rules, as a day's seam
  * is: nobody here did it, and the Mate's next words follow from it. One line at one height, so it
  * moves nothing as it arrives.
  */
@@ -317,83 +372,215 @@ function ReleaseEndedLine({
   readonly timestampFormat: TimestampFormat;
 }) {
   const tag = (name: string) => <Text variant="code">{name}</Text>;
+  const live = event.outcome === "live";
   return (
-    <Text
-      className="flex min-h-7 min-w-0 items-center gap-3"
-      render={<div />}
-      variant="note"
+    // A release is a break in the conversation, as a day is: a rule across the column, its words
+    // and its mark in it.
+    <Separator
+      aria-label={live ? `${event.tag} is live` : `Release ${event.tag} didn't go live`}
       data-conversation-event="release"
       data-release-outcome={event.outcome}
     >
-      <Separator aria-hidden="true" className="min-w-6 flex-1" />
       <Tooltip>
-        <TooltipTrigger render={<span className="min-w-0 truncate" />}>
-          {event.outcome === "live" ? (
-            <>{tag(event.tag)} is live</>
+        <TooltipTrigger render={<span className="flex min-w-0 items-center gap-1.5" />}>
+          {live ? (
+            <LineMark>
+              <RocketIcon className="text-status-ok" />
+            </LineMark>
           ) : (
-            <>
-              Release {tag(event.tag)} didn't go live
-              {event.cause === undefined ? null : `: ${event.cause}`}
-              {event.stillRuns === undefined ? null : <> · {tag(event.stillRuns)} still runs</>}
-            </>
+            <NoteMark />
           )}
+          <span className="min-w-0 truncate">
+            {live ? (
+              <>{tag(event.tag)} is live</>
+            ) : (
+              <>
+                Release {tag(event.tag)} didn't go live
+                {event.cause === undefined ? null : `: ${event.cause}`}
+                {event.stillRuns === undefined ? null : <> · {tag(event.stillRuns)} still runs</>}
+              </>
+            )}
+          </span>
         </TooltipTrigger>
         <TooltipPopup side="top">{formatChatTimestampTooltip(at, timestampFormat)}</TooltipPopup>
       </Tooltip>
-      <Separator aria-hidden="true" className="min-w-6 flex-1" />
-    </Text>
+    </Separator>
   );
 }
 
-/**
- * A merged change's title, which opens its review as the change's page does. Its parent is a
- * flex row, so a long title ends in an ellipsis and the words after it stay.
- */
-export function LandedTitle({ event }: { readonly event: ChangeLandedEvent }) {
-  const openReview = useOpenReview();
-  return (
-    <InlineButton
-      className="min-w-0 shrink"
-      tone="muted"
-      onClick={(press) =>
-        openReview(
-          {
-            kind: "change",
-            groupId: event.groupId,
-            repository: event.repository,
-            number: event.number,
-          },
-          { from: press.currentTarget },
-        )
-      }
-    >
-      <span className="truncate">{event.title}</span>
-    </InlineButton>
-  );
-}
-
-/** A change of this Mate's that merged. */
-function LandedLine({
-  event,
-  at,
-  timestampFormat,
+function NoticePerson({
+  userId,
+  fallback = "Someone",
 }: {
-  readonly event: ChangeLandedEvent;
-  readonly at: string;
-  readonly timestampFormat: TimestampFormat;
+  readonly userId: string;
+  readonly fallback?: string;
 }) {
-  return (
-    <EventShell
-      at={at}
-      icon={<GitMergeIcon className="size-3.5 text-status-ok" />}
-      timestampFormat={timestampFormat}
-    >
-      <span className="flex min-w-0">
-        <LandedTitle event={event} />
-        <span className="shrink-0 whitespace-pre"> merged</span>
-      </span>
-    </EventShell>
+  const person = useRecordedPerson(userId);
+  return person ?? fallback;
+}
+
+function CommentedNoticeWords({
+  notice,
+  title,
+}: {
+  readonly notice: Extract<ChangeNoticeRow, { phraseKey: "commented" }>;
+  readonly title: string;
+}) {
+  const person = useRecordedPerson(notice.personId);
+  const by = notice.personId === null ? "GitHub" : person === "you" ? "You" : (person ?? "Someone");
+  const mate = useAtomValue(
+    shownHqMateIdentitiesAtom,
+    (mates) => mates[notice.toldMateProjectId]?.name,
   );
+  return `${by} commented on ${title} · ${mate ?? "Mate"} was told`;
+}
+
+const mergeEndWords = {
+  conflict: "It conflicts with main.",
+  refused: "The merge was refused.",
+  "check-failed": "A required check failed.",
+  "no-right": "The person merging no longer has permission.",
+  "turned-off": "Automatic merge was turned off.",
+  "not-now": "Automatic merge was stopped.",
+};
+
+const changeNoticeIcons = {
+  accepted: CheckIcon,
+  "version-accepted": CheckIcon,
+  "accepted-by-your-setting": CheckIcon,
+  "accepted-by-rule": CheckIcon,
+  "asked-by-you": SendIcon,
+  "asks-you": SendIcon,
+  "asked-by-person": SendIcon,
+  "pr-opened": GitPullRequestIcon,
+  "pr-updated-for-author": GitPullRequestIcon,
+  "pr-updated": GitPullRequestIcon,
+  "merged-by-you": GitMergeIcon,
+  "merged-by-rule": GitMergeIcon,
+  "merged-by-person": GitMergeIcon,
+  "merged-in-mate": GitMergeIcon,
+  "merged-on-github": GitMergeIcon,
+  "merged-as-part-of": GitMergeIcon,
+  "dropped-in-mate": XIcon,
+  "closed-on-github": XIcon,
+  "your-change-closed-on-github": XIcon,
+  "not-merged": XIcon,
+  "automatic-merge-ended": XIcon,
+  commented: MessageSquareIcon,
+} satisfies Record<ChangeNoticeRow["phraseKey"], typeof CheckIcon>;
+
+export function ChangeNoticeWords({
+  notice,
+  mateName,
+}: {
+  readonly notice: ChangeNoticeRow;
+  readonly mateName: string;
+}) {
+  const title = `"${notice.changeRef.title}"`;
+  switch (notice.phraseKey) {
+    case "accepted": {
+      const hint = notice.mergeHint;
+      return (
+        <>
+          {title} is on the Preview
+          {hint?.kind === "ready" ? " · ready to merge" : null}
+          {hint?.kind === "candidates" ? (
+            <>
+              {" · "}
+              {hint.userIds.map((id, index) => (
+                <Fragment key={id}>
+                  {index > 0 ? " or " : null}
+                  <NoticePerson userId={id} fallback="another person" />
+                </Fragment>
+              ))}
+              {" can merge it"}
+            </>
+          ) : null}
+        </>
+      );
+    }
+    case "version-accepted":
+      return `${title} on the Preview has the new version`;
+    case "accepted-by-your-setting":
+      return `Accepted by your setting · ${title}`;
+    case "accepted-by-rule":
+      return `Accepted by rule · ${title}`;
+    case "commented":
+      return <CommentedNoticeWords notice={notice} title={title} />;
+    case "asked-by-you":
+      return (
+        <>
+          You asked <NoticePerson userId={notice.recipientId} fallback="someone" /> to merge {title}
+        </>
+      );
+    case "asks-you":
+    case "asked-by-person": {
+      const asker =
+        notice.authorId === null ? "Someone" : <NoticePerson userId={notice.authorId} />;
+      return (
+        <>
+          {asker}{" "}
+          {notice.phraseKey === "asks-you" ? (
+            <>asks you to merge {title}</>
+          ) : (
+            <>
+              asked <NoticePerson userId={notice.recipientId} fallback="someone" /> to merge {title}
+            </>
+          )}
+        </>
+      );
+    }
+    case "pr-opened":
+      return `PR #${notice.pullNumber} on GitHub opened for ${title}`;
+    case "pr-updated-for-author":
+      return `PR #${notice.pullNumber} on GitHub has the version you accepted`;
+    case "pr-updated":
+      return `PR #${notice.pullNumber} on GitHub has the new version of ${title}`;
+    case "merged-by-you":
+      return `Merged ${title}`;
+    case "merged-by-rule":
+      return `Merged ${title} automatically`;
+    case "merged-by-person":
+      return (
+        <>
+          <NoticePerson userId={notice.personId} /> merged {title}
+        </>
+      );
+    case "merged-in-mate":
+      return `${title} merged`;
+    case "merged-on-github":
+      return `${title} was merged on GitHub`;
+    case "merged-as-part-of": {
+      const { landing } = notice;
+      const partOf =
+        landing === undefined
+          ? "another change"
+          : changeReference(landing.number, () => landing.title);
+      return `${title} was merged as part of ${partOf}`;
+    }
+    case "dropped-in-mate":
+      return `${title} was dropped`;
+    case "your-change-closed-on-github":
+      return `${title} was closed on GitHub · your work stays in ${mateName}'s code`;
+    case "closed-on-github":
+      return (
+        <>
+          {title} was closed on GitHub ·{" "}
+          {notice.authorId === null ? (
+            "the work"
+          ) : (
+            <>
+              <NoticePerson userId={notice.authorId} fallback="someone" />
+              {"'s work"}
+            </>
+          )}
+          {` stays in ${mateName}'s code`}
+        </>
+      );
+    case "not-merged":
+    case "automatic-merge-ended":
+      return `${title} was not merged${notice.reasonKey === undefined ? "" : ` · ${mergeEndWords[notice.reasonKey]}`}`;
+  }
 }
 
 /** Something that happened in the conversation, not something the Mate wrote. */
@@ -409,27 +596,70 @@ export function EventLine({
   readonly timestampFormat: TimestampFormat;
 }) {
   switch (event.type) {
-    case "landed":
-      return <LandedLine at={at} event={event.event} timestampFormat={timestampFormat} />;
+    case "change-notice": {
+      const phrase = event.event.phraseKey;
+      const Icon = changeNoticeIcons[phrase];
+      const recordedAt =
+        phrase === "pr-opened" ||
+        phrase === "pr-updated" ||
+        phrase === "pr-updated-for-author" ||
+        phrase === "not-merged" ||
+        phrase === "automatic-merge-ended"
+          ? undefined
+          : at;
+      return (
+        <EventShell
+          at={recordedAt}
+          icon={<Icon className="size-3.5" />}
+          timestampFormat={timestampFormat}
+        >
+          <ChangeNoticeWords notice={event.event} mateName={speaker.name} />
+        </EventShell>
+      );
+    }
     case "release":
       return <ReleaseEndedLine at={at} event={event.event} timestampFormat={timestampFormat} />;
     case "compaction":
       return (
-        <EventShell
-          at={at}
-          icon={<Minimize2Icon className="size-3.5" />}
-          timestampFormat={timestampFormat}
-        >
+        <EventShell at={at} icon={<Minimize2Icon />} timestampFormat={timestampFormat}>
           Context condensed — {speaker.name} kept a summary of the conversation so far
         </EventShell>
       );
+    case "failed": {
+      // A failure is one grey line with one mark: what happened, how often, what to do.
+      const repeated =
+        event.times === undefined || event.times < 2
+          ? null
+          : `${event.times} times${
+              event.lastAt === undefined
+                ? ""
+                : ` in ${formatWorkDuration(Math.max(0, Date.parse(event.lastAt) - Date.parse(at)))}`
+            }`;
+      const { head, rest } = failureParts(event.words);
+      const refusal = event.changeRefusal;
+      return (
+        <NoteLine data-conversation-event="failed">
+          <WrongWords>{head}</WrongWords>
+          {refusal === undefined ? (rest === "" ? null : ` ${rest}`) : ` · ${refusal.cause}`}
+          {repeated === null ? null : ` · ${repeated}`}
+          {event.next === undefined ? null : ` ${event.next}`}
+          {refusal === undefined ? null : (
+            <>
+              {" "}
+              <FixAction
+                inline
+                label={refusal.press}
+                mate={refusal.mate}
+                problem={refusal.problem}
+              />
+            </>
+          )}
+        </NoteLine>
+      );
+    }
     case "resumed":
       return (
-        <EventShell
-          at={at}
-          icon={<PauseIcon className="size-3.5 text-status-attention" />}
-          timestampFormat={timestampFormat}
-        >
+        <EventShell at={at} icon={<PlayIcon />} timestampFormat={timestampFormat}>
           The usage limit reset — {speaker.name} picked up where the work stopped
         </EventShell>
       );
@@ -445,13 +675,7 @@ export function EventLine({
       return (
         <EventShell
           at={at}
-          icon={
-            command.name === "compact" ? (
-              <Minimize2Icon className="size-3.5" />
-            ) : (
-              <TerminalIcon className="size-3.5" />
-            )
-          }
+          icon={command.name === "compact" ? <Minimize2Icon /> : <TerminalIcon />}
           timestampFormat={timestampFormat}
         >
           {words}
@@ -468,14 +692,12 @@ export function EventLine({
     }
     case "waited":
       return (
-        <EventShell
-          at={at}
-          icon={<PauseIcon className="size-3.5" />}
-          timestampFormat={timestampFormat}
-        >
+        <EventShell at={at} icon={<PauseIcon />} timestampFormat={timestampFormat}>
           {waitedWords(event.from, event.to, timestampFormat)}
         </EventShell>
       );
+    case "crew-report":
+      return <CrewReport text={event.text} />;
   }
 }
 
@@ -486,6 +708,7 @@ export function EventLine({
  */
 export interface ConversationNotice {
   readonly id: string;
+  /** Its mark: what kind of thing happened. */
   readonly icon: ReactNode;
   /** What happened, on one line; its key words in `<strong>`. */
   readonly words: ReactNode;
@@ -539,14 +762,9 @@ export function NoticeLine({ notice }: { readonly notice: ConversationNotice }) 
           notice.failed ? "items-start py-1.5" : "items-center",
         )}
       >
-        <LineMark
-          className={cn(
-            "items-center [&_svg]:size-4",
-            notice.failed && "h-5 text-status-failed-text",
-          )}
-        >
-          {notice.icon}
-        </LineMark>
+        <span className="me-2 flex h-5 shrink-0 items-start">
+          {notice.failed ? <NoteMark /> : <LineMark>{notice.icon}</LineMark>}
+        </span>
         {notice.failed ? (
           <span className="max-h-20 min-w-0 flex-1 overflow-y-auto whitespace-pre-wrap wrap-break-word">
             {notice.words}
@@ -614,11 +832,7 @@ export function StandUpAskLine({
 }) {
   return (
     <div className="px-3.25 sm:px-4.25" data-mate-standup-ask>
-      <EventShell
-        at={at}
-        icon={<SendIcon className="size-3.5" />}
-        timestampFormat={timestampFormat}
-      >
+      <EventShell at={at} icon={<SendIcon />} timestampFormat={timestampFormat}>
         {words}
       </EventShell>
     </div>
@@ -651,14 +865,14 @@ export function ErrorLine({
       data-conversation-error
       role={calm ? "status" : "alert"}
     >
-      <LineMark className="h-5 items-center">
+      <span aria-hidden="true" className="me-2 flex h-5 shrink-0 items-center">
         <CircleAlertIcon
           className={cn(
             "size-3.5",
             calm ? "text-status-attention-text" : "text-status-failed-text",
           )}
         />
-      </LineMark>
+      </span>
       <div className="min-w-0">
         <p className="min-w-0">{label}</p>
         {extra ? <p className="min-w-0 text-muted-foreground">{extra}</p> : null}
@@ -906,10 +1120,7 @@ export function PauseBlock({
             <TooltipTrigger render={<Text className="shrink-0" variant="meta" />}>
               {row.held === 1 ? "1 more attempt" : `${row.held} more attempts`}
             </TooltipTrigger>
-            <TooltipPopup>
-              The limit refused {row.held === 1 ? "one more attempt" : `${row.held} more attempts`}{" "}
-              during this pause.
-            </TooltipPopup>
+            <TooltipPopup>Refused by the limit during this pause</TooltipPopup>
           </Tooltip>
         ) : null}
       </div>

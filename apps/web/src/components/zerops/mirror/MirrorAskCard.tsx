@@ -6,11 +6,12 @@
  * to the card, where the picker is. Props only: the container reads the engine's record and HQ,
  * and tells the engine how it ended.
  */
-import type { ReactNode } from "react";
+import { type ReactNode, use, useState } from "react";
+import { ConversationWatchContext } from "~/components/chat/conversationWatch";
 
 import { type AskState, NOT_NOW } from "../../ask/ask.logic";
 import { AskCard, type AskDensity, AskFooter } from "../../ask/AskCard";
-import { Button } from "../../ui/button";
+import { Button, InlineButton } from "../../ui/button";
 import { mirrorAskTitle } from "./mirrorAsk.logic";
 
 interface MirrorAskCardProps {
@@ -41,8 +42,13 @@ interface MirrorAskCardProps {
 }
 
 export function MirrorAskCard(props: MirrorAskCardProps) {
+  const watching = use(ConversationWatchContext);
   const { state, density } = props;
   const size = density === "compact" ? "sm" : "md";
+  // In the conversation the picker opens under the card's line at its press, not before.
+  const [picking, setPicking] = useState(false);
+  const picker =
+    !watching && density === "full" && state.kind === "waiting" && picking ? props.picker : null;
   const action =
     state.kind === "failed" ? (
       <Button onClick={props.onRetry} size={size} variant="secondary">
@@ -53,13 +59,19 @@ export function MirrorAskCard(props: MirrorAskCardProps) {
         {NOT_NOW}
       </Button>
     ) : state.kind === "done" && props.remoteUrl !== null ? (
-      <Button
-        render={<a href={props.remoteUrl} rel="noreferrer" target="_blank" />}
-        size={size}
-        variant="ghost"
-      >
-        Open on GitHub
-      </Button>
+      density === "full" ? (
+        <InlineButton render={<a href={props.remoteUrl} rel="noreferrer" target="_blank" />}>
+          Open on GitHub
+        </InlineButton>
+      ) : (
+        <Button
+          render={<a href={props.remoteUrl} rel="noreferrer" target="_blank" />}
+          size={size}
+          variant="ghost"
+        >
+          Open on GitHub
+        </Button>
+      )
     ) : undefined;
   return (
     <div data-mirror-request={props.repo} data-mirror-request-face={state.kind}>
@@ -68,14 +80,18 @@ export function MirrorAskCard(props: MirrorAskCardProps) {
         density={density}
         face={props.face}
         footer={
-          props.pickerFoots === true && density === "full" && state.kind === "waiting" ? null : (
+          props.pickerFoots === true && picker !== null ? null : (
             <AskFooter
               action={action}
               density={density}
               main={
-                density === "compact" && props.onShowInConversation !== undefined
-                  ? { label: "Connect…", onPress: props.onShowInConversation }
-                  : null
+                density === "compact"
+                  ? props.onShowInConversation === undefined
+                    ? null
+                    : { label: "Connect…", onPress: props.onShowInConversation }
+                  : picker === null
+                    ? { label: "Connect…", onPress: () => setPicking(true) }
+                    : null
               }
               onNotNow={props.onNotNow}
               state={state}
@@ -88,7 +104,7 @@ export function MirrorAskCard(props: MirrorAskCardProps) {
         where={{ scope: "project", detail: props.repo }}
         why={props.reason === null ? null : { who: props.mateName, words: props.reason }}
       >
-        {density === "full" && state.kind === "waiting" ? props.picker : null}
+        {picker}
       </AskCard>
     </div>
   );

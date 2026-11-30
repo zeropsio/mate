@@ -1,6 +1,6 @@
 import { expect, it } from "vite-plus/test";
 import * as Option from "effect/Option";
-import type { Item, Request, RunRecord } from "@t3tools/contracts";
+import type { ConversationRow, Item, Request, RunRecord } from "@t3tools/contracts";
 import {
   engineConversationId,
   engineConversationScopes,
@@ -22,6 +22,7 @@ import {
   engineStopTarget,
   engineThread,
   overlayEngineShell,
+  personStoryAt,
 } from "./mateEngine.ts";
 const ENV = "env-ada";
 const key: EngineConversationKey = { environmentId: ENV, conversationId: "thread-ada" };
@@ -152,6 +153,21 @@ it("PJ72: A message whose admission was refused before anything ran goes back to
     messageId: `send-${run1}-1`,
     text: "Start work",
   });
+});
+
+// witness: packages/client-runtime/src/data/projections/mateEngine.ts | item.delivery.state === "queued" && started !== null → item.delivery.state === "queued" && started === null
+it("PJ168: A message whose own run started waits no more though its delivery still says queued: it stands where its run started, never as waiting; breaks: a Board brief into an idle Mate stands as next under its own run's card, then jumps above it", () => {
+  const state = held({
+    runs: [engineRun("thread-ada", 1, { state: "running", end: null, endedAt: null })],
+    items: [
+      personItem(run1, 1, "Count the guestbook entries", {
+        taskId: "task-1",
+        delivery: { state: "queued", at: null },
+      }),
+    ],
+  });
+  const message = thread(state)?.messages[0] as { readonly queued?: true } | undefined;
+  expect(message?.queued).toBeUndefined();
 });
 
 // witness: packages/client-runtime/src/data/projections/mateEngine.ts | stream.fault?.outcome === "authoritative-denial"; → stream.fault?.outcome === "definitive-refusal";
@@ -296,4 +312,65 @@ it("PJ104: An engine conversation its V1 shell already lists stays one thread, w
     [["thread-ada", "Ada (V1)", "full-access", "full-access"]],
     [["thread-ada", "Ada (V1)", "approval-required", "approval-required"]],
   ]);
+});
+
+// witness: packages/client-runtime/src/data/projections/mateEngine.ts | ...(marker.reason === "cleared" && → ...(marker.reason !== "cleared" &&
+it("PJ162: A crewmate's conversation names the person who cleared it on that line, and no one on a new session the crew opened by itself; breaks: a colleague's Start fresh, or the crew's own, reads as the person looking having cleared it", () => {
+  const rotated = (ordinal: number, reason: string): Item =>
+    ({
+      id: `thread-ada/b/${ordinal}`,
+      conversationId: "thread-ada",
+      runId: null,
+      seq: ordinal,
+      rev: ordinal,
+      at: ordinal,
+      by: { kind: "person", principal: { kind: "person", subject: "user-ada" } },
+      kind: "marker",
+      marker: { kind: "session-rotated", reason },
+    }) as Item;
+  const state = held({
+    runs: [engineRun("thread-ada", 1)],
+    items: [personItem(run1, 1, "Build it"), rotated(10, "cleared"), rotated(11, "context")],
+  });
+  expect(
+    thread(state)
+      ?.activities.filter((activity) => activity.kind === "crew.seam")
+      .map((activity) => (activity.payload as { readonly by?: string }).by ?? null),
+  ).toEqual(["user-ada", null]);
+});
+
+// witness: packages/client-runtime/src/data/projections/mateEngine.ts | return taken === null || taken < item.at ? item.at : taken; → return item.at;
+it("PJ167: A task's brief stands in the story where its run took it, under the turn before's end, and nowhere while it waits; a person's own message stands where it was sent, steered or queued; breaks: a second task's brief is drawn inside the first task's run, or a message sent while the Mate works leaves the work it joined", () => {
+  const sent = 1_000;
+  const brief = { taskId: "task-1" };
+  const cases = [
+    { item: { ...brief, delivery: { state: "delivered", at: 9_000 } }, storyAt: 9_000 },
+    { item: { ...brief, delivery: { state: "delivered", at: sent + 4 } }, storyAt: sent + 4 },
+    { item: { ...brief, delivery: { state: "queued", at: null } }, storyAt: null },
+    { item: { ...brief, delivery: { state: "unknown", at: null } }, storyAt: sent },
+    { item: { delivery: { state: "delivered", at: 9_000 } }, storyAt: sent },
+    { item: { delivery: { state: "queued", at: null } }, storyAt: sent },
+    { item: { delivery: { state: "steered", at: sent } }, storyAt: sent },
+  ] as const;
+  for (const { item, storyAt } of cases) {
+    expect(personStoryAt({ at: sent, ...item })).toBe(storyAt);
+  }
+});
+
+// witness: packages/client-runtime/src/data/projections/mateEngine.ts | row.subjectTask === true ? "task" : row.subjectFrom === undefined ? undefined : "mate"; → undefined;
+it("PJ170: A conversation's row overlaid on its thread keeps whose words its subject is: a task's brief named by its title, another Mate's message, or the person's own; breaks: a Mate's menu row followed off its own socket reads \"You: <task>\" or \"You: <Mate>: …\"", () => {
+  const preview = (patch: Partial<ConversationRow>) =>
+    threadsOf(
+      overlayEngineShell(shellOf([]), [
+        engineRow(ENV, "thread-ada", { subject: "Say how many entries there are", ...patch }),
+      ]),
+    )[0]?.latestUserMessagePreview;
+  expect({
+    task: preview({ subjectTask: true })?.from,
+    mate: preview({
+      subject: "Berry: The build is green",
+      subjectFrom: { projectId: "p-berry", mateName: "Berry" },
+    })?.from,
+    typed: preview({})?.from,
+  }).toEqual({ task: "task", mate: "mate", typed: undefined });
 });

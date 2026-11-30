@@ -357,7 +357,10 @@ export const CrewTask = Schema.Struct({
    * code" by it; `null` before, and from an older server, which says nothing.
    */
   landedAt: Schema.NullOr(IsoDateTime).pipe(Schema.withDecodingDefault(Effect.succeed(null))),
-  /** A landed task whose change has gone out with *Deliver*. */
+  /**
+   * A landed task whose landing went out: its patch is on a branch of the copy's origin, as the
+   * Mate last read it. `false` too while that was never read: see `landedNotDelivered`.
+   */
   delivered: Schema.Boolean,
 });
 export type CrewTask = typeof CrewTask.Type;
@@ -391,6 +394,10 @@ export type CrewRunOptions = typeof CrewRunOptions.Type;
 export const CrewRunReason = Schema.Literals(["person", "budget", "time", "usage", "refused"]);
 export type CrewRunReason = typeof CrewRunReason.Type;
 
+/** Where a run came from: the engine conversation whose crew card started it. */
+export const CrewRunFrom = Schema.Struct({ conversationId: TrimmedNonEmptyString });
+export type CrewRunFrom = typeof CrewRunFrom.Type;
+
 /** The crew's latest run in any state; the run dialog takes its defaults from it. */
 export const CrewRun = Schema.Struct({
   id: CrewRunId,
@@ -401,6 +408,10 @@ export const CrewRun = Schema.Struct({
   /** The Zerops user who pressed Start. */
   startedBy: TrimmedNonEmptyString,
   startedAt: IsoDateTime,
+  /** The crew-run card whose press started it; absent for any other run. */
+  ask: Schema.optionalKey(TrimmedNonEmptyString),
+  /** The conversation the run reports to when it ends; absent for a run started elsewhere. */
+  from: Schema.optionalKey(CrewRunFrom),
   /**
    * The time the crew has worked in the run — running with a crew turn
    * running — which its time limit counts; paused time and time the crew sat
@@ -408,6 +419,11 @@ export const CrewRun = Schema.Struct({
    * included; a client reads either the same way.
    */
   elapsedMs: NonNegativeInt,
+  /**
+   * While a crew turn runs, when `elapsedMs` was read: the clock runs on from there. `null` while
+   * it stands (nobody works); absent from a Mate that does not say, read as standing.
+   */
+  countingFrom: Schema.optionalKey(Schema.NullOr(IsoDateTime)),
   spentUsd: Schema.Number.check(Schema.isGreaterThanOrEqualTo(0)),
   /** The usage window's current use; `null` when the login reports none. */
   usagePercent: Schema.NullOr(Schema.Number.check(Schema.isBetween({ minimum: 0, maximum: 100 }))),
@@ -491,6 +507,8 @@ export const CrewSummary = Schema.Struct({
   briefVersion: PositiveInt,
   /** The brief's first two lines. */
   briefExcerpt: Schema.String,
+  /** The crew card whose press set the crew up (`crew.yaml`'s `ask`); absent for any other crew. */
+  ask: Schema.optionalKey(TrimmedNonEmptyString),
 });
 export type CrewSummary = typeof CrewSummary.Type;
 
@@ -517,7 +535,12 @@ export const CrewSeam = Schema.Union([
   }),
   Schema.Struct({ seam: Schema.Literal("closed"), taskId: CrewTaskId, number: PositiveInt }),
   Schema.Struct({ seam: Schema.Literal("saved"), apply: CrewApplyChoice }),
-  Schema.Struct({ seam: Schema.Literal("stint"), previousThreadId: Schema.NullOr(ThreadId) }),
+  Schema.Struct({
+    seam: Schema.Literal("stint"),
+    previousThreadId: Schema.NullOr(ThreadId),
+    /** The person who opened it (*Start fresh*), by their recorded subject; absent: the crew. */
+    by: Schema.optionalKey(Schema.String),
+  }),
   Schema.Struct({
     seam: Schema.Literal("swept"),
     branch: TrimmedNonEmptyString,
@@ -574,8 +597,16 @@ export const CrewSnapshot = Schema.Struct({
   operations: Schema.optional(Schema.Array(CrewOperation)),
   /** Where a writer's copy may live (the crewmate editor's *Service*); empty where crew mode is off. */
   devHosts: Schema.Array(CrewDevHost).pipe(Schema.withDecodingDefault(Effect.succeed([]))),
-  /** Landed tasks whose change has not gone out with *Deliver* yet. */
+  /**
+   * Landed tasks the Mate read as not gone out yet (no branch of the copy's origin holds their
+   * patch); one never read counts here no more than in `delivered`.
+   */
   landedNotDelivered: NonNegativeInt,
+  /**
+   * Landed tasks the Mate reads for whether they went out and has not read yet: they claim
+   * neither. Absent from a Mate that does not say.
+   */
+  landedUnread: Schema.optionalKey(NonNegativeInt),
   /** The engine's last failure the section should show; `null` when none stands. */
   lastError: Schema.NullOr(Schema.String),
 });
@@ -656,14 +687,30 @@ const runRef = { runId: CrewRunId } as const;
  * (PRD §2.3).
  */
 export const CrewCommand = Schema.TaggedUnion({
-  apply: {},
+  apply: {
+    /** The Mate's own tint, which no crewmate it gives a tint takes (`crewTints`); absent: unknown. */
+    mateTint: Schema.optionalKey(CrewTint),
+    /** Start the first run of a crew set up from a conversation, with the person's limits. */
+    start: Schema.optionalKey(
+      Schema.Struct({ ask: TrimmedNonEmptyString, options: CrewRunOptions, from: CrewRunFrom }),
+    ),
+  },
   rebuildCopy: { ...handleRef },
   /** Thaws a host whose redeploy could not be read: the person says it ended. */
   thawHost: { host: Schema.String },
   operationContinue: { ...handleRef, operationId: Schema.String },
   operationDiscard: { ...handleRef, operationId: Schema.String },
   useCrewCopy: { ...handleRef, threadId: ThreadId, expectedPath: Schema.NullOr(Schema.String) },
-  start: CrewRunOptions.fields,
+  start: {
+    ...CrewRunOptions.fields,
+    /** The crew-run card (a `crew-run` fence's key) whose press starts it; absent for any other start. */
+    ask: Schema.optionalKey(TrimmedNonEmptyString),
+    /**
+     * The conversation the press came from (the card's): once the run finishes or stops, the crew
+     * tells it once which tasks landed. Absent for any other start; an older server ignores it.
+     */
+    from: Schema.optionalKey(CrewRunFrom),
+  },
   pause: runRef,
   /**
    * Resumes a paused run. A limit given replaces the run's (a budget above

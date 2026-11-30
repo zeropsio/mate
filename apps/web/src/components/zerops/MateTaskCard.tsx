@@ -1,11 +1,11 @@
 /**
- * A task on an automated Mate, as its conversation shows it: where it stands beside the Mate in the
- * header, with Stop for an Owner or Admin, asked first (`MateTaskStatus`); and the conversation
- * opening with the task, the way an issue page opens — where it came from, its title, what its
- * asker wrote, how long it worked, what it cost, and the change and pull request it made
- * (`MateTaskCard`). The words the agent got with it are its brief, never the person's, so they are
- * never drawn; what people say about the task afterwards, told to its Mate, is drawn as theirs
- * (`MateTaskMessageRow`).
+ * A task, as its conversation shows it: a chapter of the conversation, opened by its heading — the
+ * task's title on one line, where it stands, its one next press and ··· for the rest, its brief
+ * folded under it with where it came from, how long it worked and what it cost (`TaskChapter`,
+ * `TaskHeadingEnd`); the same heading pinned over the column while its chapter is read
+ * (`MateTaskBar`); an automated Mate's question as the Mate asking (`TaskQuestionView`). The words the agent got with
+ * it are its brief, never the person's, so they are never drawn; what people say about the task
+ * afterwards, told to its Mate, is drawn as theirs, said where (`MateTaskMessageRow`).
  */
 import {
   mateTaskSourceAuthor,
@@ -18,26 +18,60 @@ import {
 import {
   ArrowUpRightIcon,
   CalendarClockIcon,
+  ChevronDownIcon,
+  EllipsisIcon,
   HashIcon,
+  MessageSquareIcon,
   MessagesSquareIcon,
-  TimerIcon,
+  SquareKanbanIcon,
   WebhookIcon,
 } from "lucide-react";
-import { useCallback, useState } from "react";
+import { Link } from "@tanstack/react-router";
+import { type ReactNode, use, useState } from "react";
+import { ConversationWatchContext } from "~/components/chat/conversationWatch";
 
-import { pullRequestName, taskAskBeyondTitle } from "~/zerops/automatedMate.logic";
-import { spentWords, taskPillStatus, type TaskSession } from "~/zerops/taskSession.logic";
-import { TASK_STATUS_WORDS, type TaskTone, taskStatusTone, workedWords } from "~/zerops/taskStatus";
-import { useTaskSession } from "~/zerops/useTaskSession";
+import {
+  pullRequestName,
+  taskAskBeyondTitle,
+  type ConversationTask,
+} from "~/zerops/automatedMate.logic";
+import { spentWords, type TaskSession } from "~/zerops/taskSession.logic";
+import { type TaskTone, workedWords } from "~/zerops/taskStatus";
+import { useMateAppId, useTaskSession } from "~/zerops/useTaskSession";
+import { useOpenTaskConversation } from "~/zerops/useBoardTasks";
+import { useZeropsCandidates } from "~/zerops/useZeropsCandidates";
+import { useHqPersonNames, useViewerCalled } from "~/zerops/useZeropsMateOwners";
+import { useZeropsSessionOptional } from "~/zerops/sessionContext";
+import { projectNameInApp, zeropsAccountDisplay } from "@t3tools/client-runtime/zerops";
+import { heldCandidates } from "@t3tools/client-runtime/zerops/projections";
+import {
+  isEndedLane,
+  laneOf,
+  laneState,
+  putOrigin,
+  TAKEN_TASK_PRESSES,
+} from "./projectAutomation/taskBoard.logic";
+import { taskBarScope, taskCardKey, useTaskBarCard } from "./taskCardSight";
+import { type TaskChapterPress, taskChapterPress } from "./taskChapter.logic";
+import {
+  taskMessageOrigin,
+  taskMessageWords,
+  type TaskMessageOrigin,
+} from "./mateTaskMessage.logic";
 
 import { cn } from "~/lib/utils";
+
+import { TEXT_EDGE } from "../chat/runTray";
+import { SpeakerTurn } from "../chat/SpeakerTurn";
+import { MessageBubble } from "../ui/message-bubble";
 
 import { GitHubIcon } from "../Icons";
 import { Badge, type BadgeTone } from "../ui/badge";
 import { Button, InlineButton } from "../ui/button";
-import { HeaderReviewDoor } from "./SidebarProjectReview";
-import { taskReviewItems } from "./SidebarProjectReview.logic";
-import { Card } from "~/components/ui/card";
+import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "../ui/menu";
+import { Separator } from "../ui/separator";
+import { AskCard, AskFooter } from "../ask/AskCard";
+import { type AskState, askKeyOf } from "../ask/ask.logic";
 import { Text } from "~/components/ui/text";
 
 /** "acme/tea-shop#12 · opened by nova-dev": where the task came from, and whose it is. */
@@ -67,9 +101,12 @@ const NOT_KNOWN: TaskSession = {
   pullRequest: null,
 };
 
-/** Where a task came from, as a mark: GitHub's, a Slack channel's, a Discord thread, a webhook, a schedule. */
+/**
+ * Where a task came from, as a mark: GitHub's, a Slack channel's, a Discord thread, a webhook, a
+ * schedule, a conversation, the Board itself.
+ */
 function SourceMark({ source }: { readonly source: MateTaskSource }) {
-  const className = "size-3.5 shrink-0";
+  const className = "size-4 shrink-0 text-muted-foreground";
   switch (source.kind) {
     case "github-issue":
       return <GitHubIcon aria-hidden="true" className={className} />;
@@ -81,133 +118,364 @@ function SourceMark({ source }: { readonly source: MateTaskSource }) {
       return <WebhookIcon aria-hidden="true" className={className} />;
     case "schedule":
       return <CalendarClockIcon aria-hidden="true" className={className} />;
+    case "conversation":
+      return <MessageSquareIcon aria-hidden="true" className={className} />;
+    case "board":
+      return <SquareKanbanIcon aria-hidden="true" className={className} />;
   }
 }
 
-/** The app bar's Review, as a Mate's conversation header holds it (`HeaderReviewDoor`). */
-type TaskReviewDoor = Parameters<typeof HeaderReviewDoor>[0];
-
-/**
- * Where a task stands, beside its Mate in the conversation's header — in sight however far the
- * conversation scrolls — after the app bar's Review its Mate's changes wait on, as a normal Mate's
- * header has it, and Stop, for an Owner or Admin while it can be stopped, asked first.
- */
-export function MateTaskStatus({
-  task,
-  taskId,
-  environmentId,
-  conversationId,
-  review = null,
-}: {
-  /** The conversation's current task (`conversationTask`): its latest brief's. */
-  readonly task: MateTaskSource;
-  /** HQ's id of it, as its brief says; `null`: the one the conversation's id names (`sessionTaskId`). */
-  readonly taskId: string | null;
-  readonly environmentId: EnvironmentId;
-  readonly conversationId: string;
-  /** Its Mate's app-bar Review (`headerReviewItems`); `null` while nothing waits there. */
-  readonly review?: TaskReviewDoor | null;
-}) {
-  const { session, stop } = useTaskSession(task, environmentId, conversationId, taskId);
-  return <MateTaskStatusView onStop={stop ?? undefined} review={review} session={session} />;
+/** Where a task stands on its application's Board: its panel opens there (`?task=`). */
+interface TaskOnBoard {
+  readonly groupId: string;
+  readonly taskId: string;
 }
 
-export function MateTaskStatusView({
-  session = NOT_KNOWN,
-  onStop,
-  review = null,
-}: {
-  /** Where it stands now (`taskSession`); not known: its room held, nothing said. */
-  readonly session?: TaskSession;
-  /** Stops the task, confirmed first; absent while it cannot be stopped from here. */
+/** What the reader may do with a task from its conversation; each absent where it is not offered. */
+export interface TaskActs {
+  /** Where its panel opens on the Board; `null` while not known: nothing to press. */
+  readonly board: TaskOnBoard | null;
+  /** Stops it, asked first: an automated Mate's task, for an Owner or Admin while it can stop. */
   readonly onStop?: (() => void) | undefined;
+  /** A task the person took: marks it done (its taker), or puts it back on the Board's queue. */
+  readonly onDone?: (() => void) | undefined;
+  readonly onRelease?: (() => void) | undefined;
+}
+
+const NO_ACTS: TaskActs = { board: null };
+
+/** A task's session and its presses, as its card and its bar read them (`useTaskSession`). */
+function useTaskActs(
+  task: ConversationTask,
+  environmentId: EnvironmentId,
+  conversationId: string,
+  announce = false,
+): { readonly session: TaskSession; readonly appId: string | null; readonly acts: TaskActs } {
+  const watching = use(ConversationWatchContext);
+  const { session, appId, stop, done, release } = useTaskSession(
+    task.source,
+    environmentId,
+    conversationId,
+    task.taskId,
+    !watching && announce,
+  );
+  return {
+    session,
+    appId,
+    acts: {
+      board:
+        appId === null || session.taskId === null
+          ? null
+          : { groupId: appId, taskId: session.taskId },
+      onStop: watching ? undefined : (stop ?? undefined),
+      onDone: watching ? undefined : (done ?? undefined),
+      onRelease: watching ? undefined : (release ?? undefined),
+    },
+  };
+}
+
+/** Where a task came from, said by the reader's client where its source names nobody it knows. */
+interface TaskCardOrigin {
+  readonly words: string;
+  /** Opens the chat it was put from. */
+  readonly onOpen?: () => void;
+}
+
+/**
+ * The end of a task's heading: where it stands, in the word of the lane its Board stands it in and
+ * that lane's tone (`laneState`); its one next press (`taskChapterPress`); and ··· with the rest —
+ * Mark done and Put back for a task a person took, Stop (asked first, in place), Open on the
+ * Board, the chat it was put from, where it came from, its pull request. One for the chapter's
+ * heading and the bar pinning it, so both say the same words. Until where it stands is read, the
+ * word keeps its room unseen.
+ */
+export function TaskHeadingEnd({
+  task,
+  session,
+  acts,
+  origin,
+  onOpenChange,
+  quiet = false,
+}: {
+  readonly task: MateTaskSource;
+  readonly session: TaskSession;
+  readonly acts: TaskActs;
+  readonly origin?: TaskCardOrigin | undefined;
+  readonly onOpenChange?: (() => void) | undefined;
   /**
-   * Its Mate's app-bar Review, led by this task's change (`taskReviewItems`); where it asks, the
-   * pill does not say the task is up for review again (`taskPillStatus`).
+   * The chapter's own heading: where the task stands, and its menu on hover. Its next press is
+   * the chapter's body there (the box that waits on the reader); the bar pinning the heading
+   * offers it, with the body out of sight.
    */
-  readonly review?: TaskReviewDoor | null;
+  readonly quiet?: boolean;
 }) {
-  const items = review === null ? [] : taskReviewItems(review.review.items, session.change);
-  const status = taskPillStatus(session.status, items.length > 0);
+  const { status } = session;
+  const state =
+    status === null ? null : laneState(laneOf(status), status, session.briefQueued === true);
   const [asking, setAsking] = useState(false);
-  const confirming = asking && onStop !== undefined;
-  const door =
-    review === null ? null : (
-      <HeaderReviewDoor held={review.held} review={{ ...review.review, items }} />
-    );
-  if (status === undefined && onStop === undefined) return door;
-  return (
-    <>
-      {door}
+  const { board, onStop, onDone, onRelease } = acts;
+  const press = taskChapterPress(session, onOpenChange !== undefined);
+  const link = mateTaskSourceLink(task);
+  const { pullRequest } = session;
+  if (asking && onStop !== undefined)
+    return (
       <span
-        className="flex min-w-0 shrink-0 items-center gap-2 text-line"
-        data-zerops-surface="mate-task-session"
+        className="ms-auto flex min-w-0 items-center gap-1 text-line"
+        data-zerops-surface="mate-task-stop-ask"
       >
-        {status === undefined ? null : (
-          // Until its status is read, the label keeps its room unseen: nothing moves when it comes.
-          <span
-            className={cn("flex shrink-0", status === null && "invisible")}
-            data-zerops-surface="mate-task-status"
-          >
-            {/* Its blue is a change to look at, not work under way: it does not breathe. */}
-            <Badge
-              dot
-              pulse={false}
-              tone={status === null ? "neutral" : TASK_DOT[taskStatusTone(status)]}
-            >
-              <span data-zerops-surface="mate-task-status-words">
-                {status === null ? "\u00a0" : TASK_STATUS_WORDS[status]}
-              </span>
-            </Badge>
-          </span>
-        )}
-        {confirming ? (
-          <span className="flex items-center gap-1" data-zerops-surface="mate-task-stop-ask">
-            <span className="text-muted-foreground">
-              Stop this task? Its Mate stops where it got to.
-            </span>
-            <Button
-              onClick={() => {
-                setAsking(false);
-              }}
-              size="sm"
-              variant="ghost"
-            >
-              Keep
-            </Button>
-            <Button
-              onClick={() => {
-                setAsking(false);
-                onStop?.();
-              }}
-              size="sm"
-              variant="destructive"
-            >
-              Stop
-            </Button>
-          </span>
-        ) : onStop !== undefined ? (
-          <Button
-            onClick={() => {
-              setAsking(true);
-            }}
-            size="sm"
-            variant="secondary"
-          >
-            Stop
-          </Button>
-        ) : null}
+        <span className="min-w-0 truncate text-muted-foreground">
+          Stop this task? Its Mate stops where it got to.
+        </span>
+        <Button onClick={() => setAsking(false)} size="sm" variant="ghost">
+          Keep
+        </Button>
+        <Button
+          onClick={() => {
+            setAsking(false);
+            onStop();
+          }}
+          size="sm"
+          variant="destructive"
+        >
+          Stop
+        </Button>
       </span>
-    </>
+    );
+  // Where the task stands, in its state's colour: what tells one chapter from the next.
+  const standing = (
+    <span
+      className={cn("flex shrink-0", state === null && "invisible")}
+      data-zerops-surface="mate-task-status"
+    >
+      {/* Its blue is a change to look at, not work under way: it does not breathe. */}
+      <Badge dot pulse={false} tone={state === null ? "neutral" : TASK_DOT[state.tone]}>
+        <span data-zerops-surface="mate-task-status-words">
+          {state === null ? " " : state.words}
+        </span>
+      </Badge>
+    </span>
+  );
+  // On the chapter's own heading the menu waits for the pointer; its state stays.
+  const menu = (
+    <span
+      className={
+        quiet
+          ? "flex opacity-0 transition-opacity duration-150 ease-out-strong group-hover/task:opacity-100 focus-within:opacity-100 has-data-popup-open:opacity-100 pointer-coarse:opacity-100 motion-reduce:transition-none"
+          : "flex"
+      }
+    >
+      <Menu>
+        <MenuTrigger
+          render={<Button aria-label="The task's menu" size="icon-sm" variant="ghost" />}
+        >
+          <EllipsisIcon aria-hidden="true" />
+        </MenuTrigger>
+        <MenuPopup align="end">
+          {onDone === undefined ? null : (
+            <MenuItem onClick={onDone}>{TAKEN_TASK_PRESSES.done}</MenuItem>
+          )}
+          {onRelease === undefined ? null : (
+            <MenuItem aria-label={TAKEN_TASK_PRESSES.releaseName} onClick={onRelease}>
+              {TAKEN_TASK_PRESSES.release}
+            </MenuItem>
+          )}
+          {onStop === undefined ? null : <MenuItem onClick={() => setAsking(true)}>Stop…</MenuItem>}
+          {onDone === undefined && onRelease === undefined && onStop === undefined ? null : (
+            <MenuSeparator />
+          )}
+          {board === null ? null : (
+            <MenuItem
+              render={
+                <Link
+                  params={{ groupId: board.groupId }}
+                  search={{ task: board.taskId }}
+                  to="/group/$groupId/board"
+                />
+              }
+            >
+              Open on the Board
+            </MenuItem>
+          )}
+          {origin?.onOpen === undefined ? null : (
+            <MenuItem onClick={origin.onOpen}>Open the chat</MenuItem>
+          )}
+          {link === null ? null : (
+            <MenuItem render={<a href={link.url} rel="noreferrer" target="_blank" />}>
+              {link.words}
+            </MenuItem>
+          )}
+          {pullRequest === null || press?.kind === "pull-request" ? null : (
+            <MenuItem render={<a href={pullRequest.url} rel="noreferrer" target="_blank" />}>
+              {`${pullRequestName(pullRequest)} on GitHub`}
+            </MenuItem>
+          )}
+        </MenuPopup>
+      </Menu>
+    </span>
+  );
+  return (
+    <span className="ms-auto flex shrink-0 items-center gap-1.5 text-line">
+      {/* The chapter's heading ends on its state, on the column's edge; the bar on its menu. */}
+      {quiet ? (
+        <>
+          {menu}
+          {standing}
+        </>
+      ) : (
+        <>
+          {standing}
+          <ChapterPress onOpenChange={onOpenChange} press={press} />
+          {menu}
+        </>
+      )}
+    </span>
+  );
+}
+
+/** The heading's one press, its next act (`taskChapterPress`); nothing while there is none. */
+function ChapterPress({
+  press,
+  onOpenChange,
+}: {
+  readonly press: TaskChapterPress;
+  readonly onOpenChange: (() => void) | undefined;
+}) {
+  if (press === null) return null;
+  if (press.kind === "change")
+    return (
+      <Button onClick={onOpenChange} size="sm" variant="primary">
+        Review
+      </Button>
+    );
+  return (
+    <Button
+      render={<a href={press.url} rel="noreferrer" target="_blank" />}
+      size="sm"
+      variant="primary"
+    >
+      Review on GitHub
+      <ArrowUpRightIcon aria-hidden="true" />
+    </Button>
   );
 }
 
 /**
- * A task at the start of its turn, the way an issue page opens: where it came from with a way out
- * to it, its title, what its asker wrote, then how long it worked, what it cost and the change and
- * pull request it made — its own task's, by its id: live while its Mate is on it, settled after.
+ * A task's heading, the conversation's only heading: its title on the text edge, whole, and its
+ * menu at its end on hover (`TaskHeadingEnd`, quiet). The chapter opens with it.
  */
-export function MateTaskCard({
+function TaskHeadingRow(props: Parameters<typeof TaskHeadingEnd>[0]) {
+  return (
+    <div className={cn(TEXT_EDGE, "group/task flex min-w-0 items-start gap-2.5")}>
+      <Text className="min-w-0 flex-1" render={<h3 />} variant="title">
+        {props.task.title}
+      </Text>
+      <span className="flex h-7 shrink-0 items-center">
+        <TaskHeadingEnd {...props} quiet />
+      </span>
+    </div>
+  );
+}
+
+/**
+ * The heading as the bar pins it: where the task came from as a mark, its title on one line (cut
+ * only at its end), where it stands and its next press (`TaskHeadingEnd`).
+ */
+function TaskBarRow(props: Parameters<typeof TaskHeadingEnd>[0]) {
+  return (
+    <div className={cn(TEXT_EDGE, "flex min-h-8 min-w-0 items-center gap-2.5")}>
+      <SourceMark source={props.task} />
+      <Text className="min-w-0 flex-1" render={<h3 />} truncate variant="headline">
+        {props.task.title}
+      </Text>
+      <TaskHeadingEnd {...props} />
+    </div>
+  );
+}
+
+/**
+ * A conversation's task over the top of its column, while no task's heading is in view: the
+ * heading of the chapter being read, the task whose heading stands nearest above what is read
+ * (`taskBarCard`, as the timeline says it), while that task is live (any not Done) — the chapter's
+ * own heading pinned (`TaskHeadingEnd`). It overlays the timeline on the page's ground and moves
+ * nothing in it; it fades and rises in, and is gone again once a heading is in view. A refusal of
+ * a task's stop is said here, once: the bar's watch stands for every task of the conversation,
+ * its heading mounted or not.
+ */
+export function MateTaskBar({
+  tasks,
+  environmentId,
+  conversationId,
+}: {
+  /** Every task the conversation carried, oldest first (`conversationTasks`). */
+  readonly tasks: ReadonlyArray<ConversationTask>;
+  readonly environmentId: EnvironmentId;
+  readonly conversationId: string;
+}) {
+  const named = useTaskBarCard(taskBarScope(environmentId, conversationId));
+  return tasks.map((task) => {
+    const key = taskCardKey({ environmentId, conversationId, ...task });
+    return (
+      <TaskBarWatch
+        acts={{ environmentId, conversationId, task }}
+        key={key}
+        named={key === named}
+      />
+    );
+  });
+}
+
+/** One task's watch: its session read (and its stop's refusal said), and its bar while named. */
+function TaskBarWatch({
+  acts: { task, environmentId, conversationId },
+  named,
+}: {
+  readonly acts: {
+    readonly task: ConversationTask;
+    readonly environmentId: EnvironmentId;
+    readonly conversationId: string;
+  };
+  readonly named: boolean;
+}) {
+  const { session, acts } = useTaskActs(task, environmentId, conversationId, true);
+  const { status } = session;
+  if (!named || status === null || isEndedLane(laneOf(status))) return null;
+  return <MateTaskBarView acts={acts} session={session} task={task.source} />;
+}
+
+/**
+ * The bar itself: the chapter's heading pinned over the top of the conversation's column, on the
+ * page's ground with the heading's rule under it, on the timeline's text edge.
+ */
+export function MateTaskBarView({
+  task,
+  session = NOT_KNOWN,
+  acts = NO_ACTS,
+}: {
+  readonly task: MateTaskSource;
+  readonly session?: TaskSession;
+  readonly acts?: TaskActs;
+}) {
+  return (
+    // The timeline's own gutters, so the heading stands where the chapter's does.
+    <div className="pointer-events-none absolute inset-x-0 top-0 z-20 px-3 sm:px-5">
+      <div
+        className="pointer-events-auto mx-auto w-full max-w-3xl bg-background pt-1.5 motion-safe:animate-task-bar-in"
+        data-zerops-surface="mate-task-bar"
+      >
+        <div className="pb-1.5">
+          <TaskBarRow acts={acts} session={session} task={task} />
+        </div>
+        <Separator />
+      </div>
+    </div>
+  );
+}
+
+/**
+ * A task at the start of its turn, as the chapter it opens: its heading and its brief folded under
+ * it — its own task's, by its id: live while its Mate is on it, settled after.
+ */
+export function TaskChapter({
   task,
   taskId,
   text,
@@ -218,7 +486,7 @@ export function MateTaskCard({
   readonly task: MateTaskSource;
   /** HQ's id of the task, as its brief says; `null`: the one the conversation's id names. */
   readonly taskId: string | null;
-  /** What its asker wrote; the card shows what it says beyond the title (`taskAskBeyondTitle`). */
+  /** What its asker wrote; the brief shows what it says beyond the title (`taskAskBeyondTitle`). */
   readonly text: string;
   readonly environmentId: EnvironmentId;
   readonly conversationId: string;
@@ -228,13 +496,20 @@ export function MateTaskCard({
     readonly number: number;
   }) => void;
 }) {
-  const { session, appId } = useTaskSession(task, environmentId, conversationId, taskId);
+  const { session, appId, acts } = useTaskActs(
+    { source: task, taskId },
+    environmentId,
+    conversationId,
+  );
+  const origin = usePutOrigin(task);
   const openChange =
     onOpenChange === undefined || appId === null || session.change === null
       ? undefined
       : () => onOpenChange({ appId, ...session.change! });
   return (
-    <MateTaskCardView
+    <TaskChapterView
+      acts={acts}
+      origin={origin}
       session={session}
       task={task}
       text={text}
@@ -243,142 +518,386 @@ export function MateTaskCard({
   );
 }
 
-export function MateTaskCardView({
-  task,
-  text = "",
-  session = NOT_KNOWN,
-  onOpenChange,
-}: {
-  readonly task: MateTaskSource;
-  readonly text?: string;
-  /** Where it stands now (`taskSession`); not known: its facts' line holds its room, empty. */
-  readonly session?: TaskSession;
-  readonly onOpenChange?: () => void;
-}) {
-  const link = mateTaskSourceLink(task);
-  const { pullRequest, change } = session;
-  const said = taskAskBeyondTitle(task.title, text);
-  // A long ask stands cut at six lines, as measured before it paints, and opens in place.
-  const [open, setOpen] = useState(false);
-  const [cut, setCut] = useState(false);
-  const watch = useCallback((element: HTMLParagraphElement | null) => {
-    if (element === null) return;
-    const measure = () => setCut(element.scrollHeight > element.clientHeight + 1);
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, []);
-  return (
-    <Card data-zerops-surface="mate-task-card" render={<article />}>
-      <div className="flex flex-col gap-1.5 px-5 pt-3.5 pb-3">
-        <Text className="flex min-w-0 items-center gap-2" render={<div />} variant="remark">
-          <SourceMark source={task} />
-          <span className="min-w-0 truncate">{mateTaskCardSource(task)}</span>
-          {link === null ? null : (
-            <span className="ms-auto shrink-0">
-              <InlineButton render={<a href={link.url} rel="noreferrer" target="_blank" />}>
-                {link.words}
-                <ArrowUpRightIcon aria-hidden="true" className="ms-0.5" />
-              </InlineButton>
-            </span>
-          )}
-        </Text>
-        <Text render={<h3 />} variant="headline">
-          {task.title}
-        </Text>
-        {said === "" ? null : (
-          <div className="flex flex-col items-start gap-1">
-            <p
-              ref={open ? undefined : watch}
-              className={cn(
-                "w-full min-w-0 text-prose break-words whitespace-pre-wrap text-foreground",
-                !open && "line-clamp-6",
-              )}
-            >
-              {said}
-            </p>
-            {open || cut ? (
-              <InlineButton onClick={() => setOpen((value) => !value)}>
-                {open ? "Show less" : "Show all"}
-              </InlineButton>
-            ) : null}
-          </div>
-        )}
-        {/* Its facts' line holds its room from the first frame: what lands moves nothing. */}
-        <Text
-          className="mt-1 flex min-h-6 flex-wrap items-center gap-x-4 gap-y-1"
-          render={<div />}
-          variant="remark"
-          data-zerops-surface="mate-task-facts"
-        >
-          {session.workedMs === null ? null : (
-            <span className="flex items-center gap-1 tabular-nums">
-              <TimerIcon aria-hidden="true" className="size-3.5" />
-              <span className="sr-only">Worked </span>
-              {workedWords(session.workedMs)}
-            </span>
-          )}
-          {session.spentUsd === null ? null : (
-            <span className="text-foreground tabular-nums">
-              <span className="sr-only">Cost so far </span>
-              {spentWords(session.spentUsd)}
-            </span>
-          )}
-          <span className="ms-auto flex items-center gap-x-3">
-            {change === null || onOpenChange === undefined ? null : (
-              <InlineButton onClick={onOpenChange}>Change #{change.number}</InlineButton>
-            )}
-            {pullRequest === null ? null : (
-              <span className="flex items-center gap-1.5">
-                <InlineButton
-                  render={<a href={pullRequest.url} rel="noreferrer" target="_blank" />}
-                >
-                  {pullRequestName(pullRequest)}
-                  <ArrowUpRightIcon aria-hidden="true" className="ms-0.5" />
-                </InlineButton>
-                {pullRequest.state === "open" && pullRequest.checks !== undefined ? (
-                  <span>checks {pullRequest.checks}</span>
-                ) : null}
-              </span>
-            )}
-          </span>
-        </Text>
-      </div>
-    </Card>
-  );
-}
-
-/** Who said a task's follow-up, and where: "ida-ops commented on the issue". */
-function mateTaskMessageHeading(message: Pick<MateTaskMessage, "from" | "author">): string {
-  const who = message.author ?? "Someone";
-  switch (message.from) {
-    case "comment":
-      return `${who} commented on the issue`;
-    case "reply":
-      return `${who} replied in the thread`;
-    case "review":
-      return `${who} commented on the change`;
-    case "edit":
-      return `${who} edited the issue`;
-  }
+/**
+ * Where a task a person put on the Board came from, in the reader's words: who put it, and for one
+ * put from a chat whose chat it was, with the way back to that chat where the reader's list holds
+ * its Mate; a New task put on the Board itself has none. `undefined` for every other source, which
+ * names itself.
+ */
+function usePutOrigin(task: MateTaskSource): TaskCardOrigin | undefined {
+  const session = useZeropsSessionOptional();
+  const personName = useHqPersonNames(session?.activeOrganization?.id);
+  const { listing } = useZeropsCandidates();
+  const openConversation = useOpenTaskConversation();
+  if (task.kind !== "conversation" && task.kind !== "board") return undefined;
+  const mate =
+    task.kind === "board"
+      ? undefined
+      : heldCandidates(listing).rows.find((row) => row.project.id === task.mateProjectId)?.project;
+  const origin = putOrigin(task, {
+    viewerId: session?.user?.id,
+    personName,
+    mateName: () => (mate === undefined ? undefined : projectNameInApp(mate)),
+  });
+  const { conversation } = origin;
+  return {
+    words: origin.full,
+    ...(conversation === null ? {} : { onOpen: () => openConversation(conversation) }),
+  };
 }
 
 /**
- * Something said about a task after its Mate took it, told to it in the task's conversation: its
- * author's words, from where they said them — never drawn as the viewer's own message.
+ * The chapter's opening: its heading (`TaskHeadingRow`), then where it came from and "Brief" on
+ * one grey line; the brief folded under it — what its asker wrote beyond the title, how long it
+ * worked and what it cost. No rule and no box: a heading with air over it, not something that
+ * waits on the reader.
  */
-export function MateTaskMessageRow({ message }: { readonly message: MateTaskMessage }) {
+export function TaskChapterView({
+  task,
+  origin,
+  text = "",
+  session = NOT_KNOWN,
+  acts = NO_ACTS,
+  onOpenChange,
+}: {
+  readonly task: MateTaskSource;
+  /** Its presses, at its heading's end (`TaskHeadingEnd`). */
+  readonly acts?: TaskActs;
+  /** Where it came from in the reader's words, a Put on board's (`usePutOrigin`); else its source's. */
+  readonly origin?: TaskCardOrigin | undefined;
+  readonly text?: string;
+  /** Where it stands now (`taskSession`); not known: its word keeps its room, unseen. */
+  readonly session?: TaskSession;
+  readonly onOpenChange?: () => void;
+}) {
+  const said = taskAskBeyondTitle(task.title, text);
+  const facts = [
+    session.workedMs === null ? null : `Worked ${workedWords(session.workedMs)}`,
+    session.spentUsd === null ? null : spentWords(session.spentUsd),
+  ].filter((fact): fact is string => fact !== null);
   return (
-    <Card data-zerops-surface="mate-task-message">
-      <div className="flex flex-col gap-1 px-4 py-2.5">
-        <Text className="min-w-0" render={<p />} truncate variant="remark">
-          {mateTaskMessageHeading(message)}
-        </Text>
-        <p className="max-h-60 min-w-0 overflow-y-auto text-prose break-words whitespace-pre-wrap text-foreground">
-          {message.text}
-        </p>
+    // A chapter is a section of the conversation: the room over its heading parts it from what
+    // came before (`rowGap`), and the heading hugs the work under it.
+    <article className="grid min-w-0" data-zerops-surface="mate-task-chapter">
+      <div className="grid min-w-0">
+        <TaskHeadingRow
+          acts={acts}
+          onOpenChange={onOpenChange}
+          origin={origin}
+          session={session}
+          task={task}
+        />
+        <ChapterCaption
+          // Where it came from, as its mark: a Board task, an issue, a hook tell apart at a glance.
+          mark={<SourceMark source={task} />}
+          words={origin?.words ?? mateTaskCardSource(task)}
+        >
+          {said === "" && facts.length === 0 ? null : (
+            <>
+              {said === "" ? null : (
+                <Text
+                  className="min-w-0 break-words whitespace-pre-wrap"
+                  render={<p />}
+                  variant="description"
+                >
+                  {said}
+                </Text>
+              )}
+              {facts.length === 0 ? null : (
+                <Text render={<p />} variant="meta" data-zerops-surface="mate-task-facts">
+                  {facts.join(" · ")}
+                </Text>
+              )}
+            </>
+          )}
+        </ChapterCaption>
       </div>
-    </Card>
+    </article>
   );
+}
+
+/**
+ * A chapter's caption, under its heading: where the task came from, by its mark, and "Brief" —
+ * what was asked beyond the title (`children`), folded under it. Nothing to fold: no "Brief".
+ */
+export function ChapterCaption({
+  mark,
+  words,
+  children,
+}: {
+  readonly mark: ReactNode;
+  readonly words: string;
+  /** The brief; `null` where the heading says all of it. */
+  readonly children: ReactNode;
+}) {
+  const [open, setOpen] = useState(false);
+  const foldable = children !== null;
+  return (
+    <>
+      <Text
+        className={cn(TEXT_EDGE, "flex min-w-0 items-center gap-1.5 pt-0.5")}
+        render={<div />}
+        variant="remark"
+      >
+        {mark}
+        <span className="min-w-0 truncate">{words}</span>
+        {foldable ? <span aria-hidden="true">·</span> : null}
+        {foldable ? (
+          <InlineButton
+            aria-expanded={open}
+            onClick={() => setOpen((value) => !value)}
+            tone="muted"
+          >
+            Brief
+            <ChevronDownIcon aria-hidden="true" className={open ? "ms-0.5 rotate-180" : "ms-0.5"} />
+          </InlineButton>
+        ) : null}
+      </Text>
+      {open ? (
+        <div className={cn(TEXT_EDGE, "grid min-w-0 gap-2 pt-3 pb-1")}>{children}</div>
+      ) : null}
+    </>
+  );
+}
+
+/**
+ * An automated Mate's question to a person, its agent's last `QUESTION:` line (`taskQuestionOf`),
+ * as the one card of an ask: "Raya asks", the question, and while the task still waits on it,
+ * Answer on the Board. Once the task no longer waits, the question is the Mate's words again
+ * (`said`): the answer follows it, said by whoever gave it where they gave it
+ * (`MateTaskMessageRow`), or a line says its task ended unanswered. The card is the latest turn's;
+ * an earlier turn's question is words in its answer (`AssistantWords`).
+ */
+export function TaskQuestionCard({
+  mateName,
+  question,
+  said,
+  task,
+  taskId,
+  environmentId,
+  conversationId,
+}: {
+  readonly mateName: string;
+  readonly question: string;
+  /** The question as the Mate's words, drawn once its task no longer waits on it. */
+  readonly said: ReactNode;
+  readonly task: MateTaskSource;
+  readonly taskId: string | null;
+  readonly environmentId: EnvironmentId;
+  readonly conversationId: string;
+}) {
+  const watching = use(ConversationWatchContext);
+  const { session, appId } = useTaskSession(task, environmentId, conversationId, taskId);
+  const { status } = session;
+  return (
+    <TaskQuestionView
+      board={
+        watching || appId === null || session.taskId === null
+          ? null
+          : { groupId: appId, taskId: session.taskId }
+      }
+      mateName={mateName}
+      question={question}
+      said={said}
+      status={
+        status === null || status === "waiting"
+          ? "waiting"
+          : status === "failed" || status === "stopped"
+            ? "ended"
+            : "answered"
+      }
+    />
+  );
+}
+
+export function TaskQuestionView({
+  mateName,
+  question,
+  said,
+  status,
+  board = null,
+}: {
+  readonly mateName: string;
+  readonly question: string;
+  /** The question as the Mate's words, drawn once its task no longer waits on it. */
+  readonly said: ReactNode;
+  /** `waiting` while its task waits on the answer (or that is read); then answered, or ended. */
+  readonly status: "waiting" | "answered" | "ended";
+  /** Where its task's panel opens on the Board, to answer there; `null` while not known. */
+  readonly board?: TaskOnBoard | null;
+}) {
+  if (status !== "waiting")
+    return (
+      <div className={cn(TEXT_EDGE, "grid min-w-0 gap-1.5")}>
+        {said}
+        {status === "ended" ? (
+          <Text render={<p />} variant="remark">
+            Its task ended unanswered
+          </Text>
+        ) : null}
+      </div>
+    );
+  const state: AskState = { kind: "waiting" };
+  return (
+    <AskCard
+      askId={`task-question:${askKeyOf(question)}`}
+      density="full"
+      footer={
+        <AskFooter
+          also={
+            board === null ? (
+              // Its room is held while where its task stands is read.
+              <span aria-hidden="true" className="invisible" inert>
+                <Button render={<span />} size="sm" variant="primary">
+                  Answer on the Board
+                </Button>
+              </span>
+            ) : (
+              <Button
+                render={
+                  <Link
+                    params={{ groupId: board.groupId }}
+                    search={{ task: board.taskId }}
+                    to="/group/$groupId/board"
+                  />
+                }
+                size="sm"
+                variant="primary"
+              >
+                Answer on the Board
+              </Button>
+            )
+          }
+          density="full"
+          state={state}
+        />
+      }
+      kind="question"
+      label={`${mateName} asks`}
+      state={state.kind}
+      title={question}
+      where={null}
+    />
+  );
+}
+
+/**
+ * Something said about a task after its Mate took it, told to it in the task's conversation: who
+ * said it — "You" for the reader — and where, that place a link (`taskMessageOrigin`); never drawn
+ * as the viewer's own message.
+ */
+export function MateTaskMessageRow({
+  message,
+  source,
+  taskId,
+  environmentId,
+}: {
+  readonly message: MateTaskMessage;
+  /** The task it is of, as its brief brought it; `null` where the conversation does not hold it. */
+  readonly source: MateTaskSource | null;
+  readonly taskId: string | null;
+  readonly environmentId: EnvironmentId;
+}) {
+  const session = useZeropsSessionOptional();
+  const called = useViewerCalled();
+  const fullName = session?.user == null ? null : zeropsAccountDisplay(session.user).fullName;
+  const viewer = [called, fullName].filter((name): name is string => name != null);
+  const appId = useMateAppId(environmentId);
+  return (
+    <MateTaskMessageRowView
+      board={appId === null || taskId === null ? null : { groupId: appId, taskId }}
+      message={message}
+      origin={taskMessageOrigin(message, source, viewer)}
+    />
+  );
+}
+
+export function MateTaskMessageRowView({
+  message,
+  origin,
+  board = null,
+}: {
+  readonly message: MateTaskMessage;
+  readonly origin: TaskMessageOrigin;
+  /** Where the task's panel opens on the Board, for an answer given there; `null`: not known. */
+  readonly board?: TaskOnBoard | null;
+}) {
+  const { lead, place } = taskMessageWords(origin);
+  const { to } = origin;
+  const where =
+    to.kind === "url" ? (
+      <InlineButton render={<a href={to.url} rel="noreferrer" target="_blank" />}>
+        {place}
+        <ArrowUpRightIcon aria-hidden="true" className="ms-0.5" />
+      </InlineButton>
+    ) : to.kind === "board" && board !== null ? (
+      <InlineButton
+        render={
+          <Link
+            params={{ groupId: board.groupId }}
+            search={{ task: board.taskId }}
+            to="/group/$groupId/board"
+          />
+        }
+      >
+        {place}
+      </InlineButton>
+    ) : (
+      place
+    );
+  const words = (
+    <p className="max-h-60 min-w-0 overflow-y-auto break-words whitespace-pre-wrap">
+      {message.text}
+    </p>
+  );
+  // What the reader said stands on their side, wherever they said it: their bubble, and over it
+  // where they said it.
+  if (origin.by.kind === "you") {
+    return (
+      <div
+        className="flex min-w-0 flex-col items-end gap-1"
+        data-zerops-surface="mate-task-message"
+      >
+        <div className="flex max-w-4/5 min-w-0">
+          <MessageBubble>{words}</MessageBubble>
+        </div>
+        <Text render={<p />} variant="note">
+          {lead} {where}
+        </Text>
+      </div>
+    );
+  }
+  // Anyone else is a voice as any: the place's mark and who on one line, with where, their words
+  // under it on the same edge.
+  return (
+    <SpeakerTurn
+      face={<PlaceMark where={origin.where} />}
+      meta={
+        <>
+          {origin.act} {where}
+        </>
+      }
+      name={origin.by.kind === "named" ? origin.by.name : "Someone"}
+      surface="mate-task-message"
+    >
+      <div className="min-w-0 text-prose text-foreground">{words}</div>
+    </SpeakerTurn>
+  );
+}
+
+/** Where a follow-up was said, as the mark its task's source wears. */
+function PlaceMark({ where }: { readonly where: TaskMessageOrigin["where"] }) {
+  const className = "size-4 shrink-0";
+  switch (where) {
+    case "issue":
+    case "change":
+      return <GitHubIcon aria-hidden="true" className={className} />;
+    case "slack-thread":
+      return <HashIcon aria-hidden="true" className={className} />;
+    case "discord-thread":
+      return <MessagesSquareIcon aria-hidden="true" className={className} />;
+    case "board":
+    case "task":
+      return <SquareKanbanIcon aria-hidden="true" className={className} />;
+  }
 }

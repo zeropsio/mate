@@ -1,4 +1,5 @@
 import { usePlatformCapabilities } from "../zerops/usePlatformCapabilities";
+import { useMateConversationOffers } from "../zerops/useMateReadOnly";
 import { useBranchAdvice } from "./useBranchAdvice";
 import { isUsageLimitError } from "@t3tools/client-runtime/data";
 import { zeropsCommands } from "../state/zeropsCommands";
@@ -42,6 +43,7 @@ import type {
 import { isUsageLimitsCommand } from "@t3tools/shared/usageLimits";
 import { keptAgentPanelModel } from "./chat/keptAgentPanelModel";
 import { ServiceBrowserScope } from "./ServiceBrowserLink";
+import { useDraftAddresses } from "../zerops/useDraftAddresses";
 import { feedbackNotice } from "./chat/FeedbackNotice";
 import { ComposerPlaceLine, composerPlaceNotice } from "./chat/ComposerPlace";
 import {
@@ -51,6 +53,7 @@ import {
   personNoticeArrived,
   resumeCompactionNotice,
   setupFailedNotice,
+  strandedTakeNotice,
 } from "./chat/conversationNotices";
 import { NoticesOverComposer } from "./chat/NoticesOverComposer";
 import type { ConversationNotice } from "./chat/ConversationRows";
@@ -134,8 +137,10 @@ import { useDiffPanelStore } from "../diffPanelStore";
 import {
   collapseExpandedComposerCursor,
   type ComposerSubmissionIntent,
+  boardCommandWords,
   isStandaloneMcpCommand,
   parseStandaloneComposerSlashCommand,
+  PUT_ON_BOARD_NOTE,
 } from "../composer-logic";
 import {
   createMessageAttachmentPreviewProjector,
@@ -205,6 +210,9 @@ import { makeWorkspaceFileDropHandlers } from "./chat/workspaceFileDrop";
 import { RightPanelTabs } from "./RightPanelTabs";
 import { conversationPanelWidth } from "./chat/conversationPanelStandIn.logic";
 import { ServiceBrowserPanels } from "./ServiceBrowserPanel";
+import { useYourAppHas } from "./zerops/useYourAppHas";
+import { DraftPanels } from "./zerops/DraftPanel";
+import { MateTaskBar } from "./zerops/MateTaskCard";
 import { useMateAddresses } from "../zerops/useMateAddresses";
 import { useCrewValue } from "../zerops/crew/useCrew";
 import { useCrewAccess } from "../zerops/crew/useCrewAccess";
@@ -213,16 +221,27 @@ import { useEditPictureInExpress, useOpenExpressDesign } from "./express/useOpen
 import { ExpressHistoryContext, useExpressHistoryScope } from "./express/useExpressHistory";
 import { CrewAskSignInContext } from "./ask/CrewAsk";
 import { PictureAskContext, usePictureAsks } from "./ask/PictureAsk";
+import { ScheduleAskContext, useScheduleAsksSetAside } from "./ask/ScheduleAsk";
 import { useExpressGate } from "./express/useExpressGate";
 import { useThreadOnScreen } from "../zerops/threadOnScreen";
 import { useZeropsNextStepStrip } from "./zerops/ZeropsNextStepBanner";
+import { startAskPlaces, startAskPlacesKey } from "./ask/startAsk.logic";
+import { useZeropsMateStanding } from "~/zerops/useZeropsMateNextStep";
+import { formatShortTimestamp } from "~/timestampFormat";
 import { zeropsMateAt } from "../zerops/mateIdentities";
-import { automatedMateEntries, conversationTask } from "../zerops/automatedMate.logic";
+import {
+  automatedMateEntries,
+  conversationTask,
+  conversationTasks,
+} from "../zerops/automatedMate.logic";
 import { mateVoiceSpeaks } from "@t3tools/client-runtime/zerops/environments";
 import { useMateVoice } from "../zerops/mateVoiceContext";
 import { useZeropsMate, useZeropsMateDirectory } from "../zerops/useZeropsMates";
 import { mateMentionNotes, useMentionableMates } from "../zerops/mateMentions";
 import { mirrorAskPlaces, mirrorAskPlacesKey } from "./zerops/mirror/mirrorAsk.logic";
+import { boardAskPlaces, boardAskPlacesKey } from "./zerops/board/boardAsk.logic";
+import { useBoardOffers, useStrandedTakesHere } from "../zerops/useBoardTasks";
+import { useApplicationOfProject } from "./zerops/useGitEnvironmentFormInputs";
 import { MirrorAskWatch } from "./zerops/mirror/MirrorAskWatch";
 import { originAskPlaces, originAskPlacesKey } from "./zerops/origin/originAsk.logic";
 import { MateFaceAsMark } from "./zerops/primitives";
@@ -241,7 +260,6 @@ import { crewRunsOn } from "./zerops/crew/CrewEditors.logic";
 import { crewChatNotices } from "./zerops/crew/crewChatNotices";
 import { crewChatEntries } from "./zerops/crew/crewChatSeams";
 import { crewComposerMentions, crewMessageCommand } from "./zerops/crew/crewComposerSend";
-import { queuedSendAwaitsServer, turnSendAsk } from "./chat/queuedMessageSender.logic";
 import {
   crewMessagePlaceholder,
   crewRunsOnWord,
@@ -262,7 +280,7 @@ import {
   useZeropsChangeLandedEvents,
   useZeropsFlowRead,
   useZeropsMateAppDetailHold,
-  useZeropsConversationLandings,
+  useZeropsConversationChangeNotices,
   useZeropsConversationReleases,
   useZeropsProductionLive,
   useZeropsReleaseEnded,
@@ -417,7 +435,7 @@ import { useZeropsAgentSignInDialog } from "~/components/zerops/useZeropsAgentSi
 import { ExpandedImageDialog } from "./chat/ExpandedImageDialog";
 import { PullRequestThreadDialog } from "./PullRequestThreadDialog";
 import { type TimelinePersonInput } from "./chat/useTimelinePersonInput";
-import { KeptTimelines } from "./chat/KeptTimelines";
+import { ConversationTranscript } from "./chat/ConversationTranscript";
 import { OpenMateProvider } from "./zerops/MateMessageRow";
 import { useStableHandlers } from "../hooks/useStableHandlers";
 import {
@@ -430,7 +448,7 @@ import { shouldTypeToFocusComposer } from "./chat/typeToFocus";
 import { rememberTimelineInset, rememberedTimelineInset } from "./chat/timelineInsets";
 import { resolveTimelineIsAtEnd, type MateAway } from "./chat/MessagesTimeline.logic";
 import { ChatHeader } from "./chat/ChatHeader";
-import { useAlsoWorkingHint, useMateWorks } from "./chat/ConversationStrip";
+import { useAlsoWorkingHint } from "./chat/ConversationStrip";
 import { PanelLayoutControls } from "./chat/PanelLayoutControls";
 import { type ExpandedImagePreview } from "./chat/ExpandedImagePreview";
 import { NoActiveThreadState } from "./NoActiveThreadState";
@@ -499,12 +517,14 @@ import {
   resolveComposerProviderSelection,
   resolveDraftHeroState,
   helpersSessionLive,
-  colleagueMateReadOnly,
+  conversationReadOnly,
   composerOpenFocus,
   conversationContentPending,
   localThreadErrorStanding,
+  queuedSendAwaitsServer,
   queuedSendOutcome,
   sendStepAfterUploads,
+  turnSendAsk,
   type QueuedSendFailure,
   newestPersonTurn,
   threadErrorEntryUnchanged,
@@ -584,7 +604,7 @@ const STOPPED_NOTICE = { words: STOPPED_WORDS, calm: true, stop: true } as const
  * What the composer's send made of a message: a turn went, it waits in the queue behind the
  * running one, or it was declined here — with the words that say why, for whoever asked for it.
  */
-type ComposerSendEnd = "sent" | "queued" | { readonly declined: string };
+type ComposerSendEnd = "sent" | { readonly declined: string };
 const declined = (why: string): ComposerSendEnd => ({ declined: why });
 /** A slash command the composer runs itself (`/usage`, `/mcp`, a mode switch): it reaches no agent. */
 const LOCAL_COMMAND = "The composer ran it as its own command.";
@@ -683,6 +703,10 @@ function ConversationView(props: ChatViewProps) {
     reserveTitleBarControlInset = true,
     forceExpandedMobileComposer = false,
   } = props;
+  const admissionProject = useEnvironmentProjectRef(environmentId);
+  const admissionPeople = useHqProjectPerson(admissionProject?.projectId ?? "");
+  const conversationOffers = useMateConversationOffers(environmentId, admissionPeople?.entry);
+  const watching = conversationOffers.read && !conversationOffers.write;
   const draftId = routeKind === "draft" ? props.draftId : null;
   const threadSyncPhase = routeKind === "server" ? (props.threadSyncPhase ?? null) : null;
   // Opening a running thread resyncs for a few frames. Show the sync pill only
@@ -846,8 +870,11 @@ function ConversationView(props: ChatViewProps) {
     if (routeKind !== "server" || !threadHasOlderTurns(routeThreadState)) {
       return null;
     }
+    const page = routeThreadState.page._tag === "Some" ? routeThreadState.page.value : null;
     return {
-      loading: routeThreadState.page._tag === "Some" && routeThreadState.page.value.loadingOlder,
+      loading: page?.loadingOlder === true,
+      // Where the loaded turns begin: rows drawn before it were kept from earlier on their own.
+      ...(page?.windowFrom === undefined ? {} : { from: page.windowFrom }),
       onLoadEarlier: () => {
         requestOlderThreadTurns(routeThreadRef.environmentId, routeThreadRef.threadId);
       },
@@ -1255,7 +1282,7 @@ function ConversationView(props: ChatViewProps) {
     () => [...new Set([...activeKnownTerminalIds, ...panelTerminalIds])],
     [activeKnownTerminalIds, panelTerminalIds],
   );
-  const rightPanelOpen = rightPanelState.isOpen;
+  const rightPanelOpen = !watching && rightPanelState.isOpen;
   const canMaximizeRightPanel = rightPanelOpen && !shouldUseRightPanelSheet;
   const rightPanelMaximized =
     canMaximizeRightPanel && maximizedRightPanelThreadKey === routeThreadKey;
@@ -1648,8 +1675,7 @@ function ConversationView(props: ChatViewProps) {
     reconnectWarningGraceElapsed,
     handleReconnectActiveEnvironment,
   });
-  // The task this conversation works, on an automated Mate: the header names it.
-  const activeThreadMessages = activeThread?.messages;
+  const activeThreadMessages: ReadonlyArray<ChatMessage> | undefined = activeThread?.messages;
   // Adobe Express is a Labs preview: while the person's switch is off, nothing of it shows.
   const expressOn = useExpressGate() === "on";
   // What the conversation holds of Express: the panel's history and a design card's picture.
@@ -1658,8 +1684,9 @@ function ConversationView(props: ChatViewProps) {
     activeThreadMessages,
     expressOn,
   );
-  const activeThreadTask = useMemo(
-    () => conversationTask(activeThreadMessages ?? []),
+  // Every task it carried: each live one's bar stands while its card is out of sight.
+  const activeThreadTasks = useMemo(
+    () => conversationTasks(activeThreadMessages ?? []),
     [activeThreadMessages],
   );
   // An automated Mate runs on the organization's key: no agent a person signs in is offered.
@@ -1669,6 +1696,12 @@ function ConversationView(props: ChatViewProps) {
       const at = zeropsMateAt(zeropsMates, activeThreadEnvironmentId);
       return at.kind === "mate" && at.mate.automated === true;
     })();
+  // The task an automated Mate's turn works, which heads its conversation and its composer; a
+  // person's Mate is one long conversation that takes task after task, headed as any chat.
+  const activeThreadTask = useMemo(
+    () => (automatedHere ? conversationTask(activeThreadMessages ?? []) : null),
+    [activeThreadMessages, automatedHere],
+  );
   const providerInstanceEntries = useMemo(
     () =>
       automatedMateEntries(
@@ -1756,6 +1789,10 @@ function ConversationView(props: ChatViewProps) {
   const originAsks = useMemo(() => originAskPlaces(originAskKey), [originAskKey]);
   const mirrorAskKey = useMemo(() => mirrorAskPlacesKey(threadActivities), [threadActivities]);
   const mirrorAsks = useMemo(() => mirrorAskPlaces(mirrorAskKey), [mirrorAskKey]);
+  const startAskKey = useMemo(() => startAskPlacesKey(threadActivities), [threadActivities]);
+  const startAsks = useMemo(() => startAskPlaces(startAskKey), [startAskKey]);
+  const boardAskKey = useMemo(() => boardAskPlacesKey(threadActivities), [threadActivities]);
+  const boardAsks = useMemo(() => boardAskPlaces(boardAskKey), [boardAskKey]);
   const activeContextWindow = useMemo(
     () => deriveLatestContextWindowSnapshot(threadActivities),
     [threadActivities],
@@ -2084,6 +2121,18 @@ function ConversationView(props: ChatViewProps) {
   // The person's other Mates, named with `@`: the Mate hears which Mate is meant and how to ask it.
   // A crewmate's chat is written to the crewmate, and names none.
   const ownMate = useZeropsMate(environmentId);
+  // Put on board, from Send's menu or `/board`: a person's own Mate's chat (never a crewmate's, nor
+  // an automated Mate's), in an application whose Board the rule lets them put on.
+  const boardMateProjectId =
+    ownMate.kind === "mate" &&
+    ownMate.mate.automated !== true &&
+    (activeThreadShell?.crew ?? null) === null
+      ? ownMate.mate.projectId
+      : undefined;
+  const boardApp = useApplicationOfProject(boardMateProjectId);
+  const boardPutFrom = useBoardOffers(boardApp?.id ?? null)?.putFrom;
+  const boardOffered =
+    boardMateProjectId !== undefined && boardPutFrom?.includes(boardMateProjectId) === true;
   const mentionableMates = useMentionableMates(
     ownMate.kind === "mate" ? ownMate.mate.projectId : undefined,
     (activeThreadShell?.crew ?? null) === null,
@@ -2115,19 +2164,16 @@ function ConversationView(props: ChatViewProps) {
       vaultTurn.changes,
     ],
   );
-  // The Mate hears of every landing; this conversation shows the ones it named.
-  const conversationLandedEvents = useZeropsConversationLandings(
-    changeLandedEvents,
+  const conversationChangeNotices = useZeropsConversationChangeNotices(
+    activeThreadEnvironmentId,
     timelineMessages,
+    zeropsThreadModel.entries,
   );
-  // When the Mate raised each ask about production here: the releases made after one are this
-  // conversation's to hear the end of.
+  // The conversation hears the end of releases made after the Mate asked to release here.
   const productionAsks = useMemo(
     () =>
       zeropsThreadModel.entries.flatMap((entry) =>
-        entry.kind === "operation" &&
-        (entry.operation.proposal?.kind === "release.offer" ||
-          entry.operation.proposal?.kind === "service.create")
+        entry.kind === "operation" && entry.operation.proposal?.kind === "release.offer"
           ? [entry.operation.anchorAt]
           : [],
       ),
@@ -2143,13 +2189,13 @@ function ConversationView(props: ChatViewProps) {
   const conversationFlowEvents = useMemo<ReadonlyArray<TimelineFlowEvent>>(
     () =>
       conversationReleaseEvents.length === 0
-        ? conversationLandedEvents
-        : [...conversationLandedEvents, ...conversationReleaseEvents].toSorted((left, right) =>
-            ("outcome" in left ? left.endedAt : left.landedAt).localeCompare(
-              "outcome" in right ? right.endedAt : right.landedAt,
+        ? conversationChangeNotices
+        : [...conversationChangeNotices, ...conversationReleaseEvents].toSorted((left, right) =>
+            ("outcome" in left ? left.endedAt : left.at).localeCompare(
+              "outcome" in right ? right.endedAt : right.at,
             ),
           ),
-    [conversationLandedEvents, conversationReleaseEvents],
+    [conversationChangeNotices, conversationReleaseEvents],
   );
   const timelineProjectionRef = useRef<{
     threadKey: string | null;
@@ -2260,14 +2306,9 @@ function ConversationView(props: ChatViewProps) {
   // A Mate's new terminal starts in its code checkout, never its bare workspace (`terminalStartCwd`).
   const mateLeases = useThreadLeases(
     activeProject ? environmentId : null,
-    activeThreadId,
     activeThread?.lease ?? null,
   );
-  const mateRepositories = useMateRepositories(
-    activeProject ? environmentId : null,
-    mateLeases,
-    activeThreadId,
-  );
+  const mateRepositories = useMateRepositories(activeProject ? environmentId : null, mateLeases);
   const terminalOpenCwd = activeProject
     ? terminalStartCwd({
         launchCwd: null,
@@ -2337,11 +2378,11 @@ function ConversationView(props: ChatViewProps) {
   });
   // Whose Mate it is, as HQ records it: a colleague's is read along, never written to.
   const admissionMate = zeropsMateAt(zeropsMates, environmentId);
+  const mateStanding = useZeropsMateStanding(
+    admissionMate.kind === "mate" ? admissionMate.mate : undefined,
+  );
   const pageMateName = admissionMate.kind === "mate" ? admissionMate.mate.name : undefined;
-  // Its descriptor places a new Mate before HQ's overview can name its environment.
-  const admissionProject = useEnvironmentProjectRef(environmentId);
   const nativeCapabilities = usePlatformCapabilities(environmentId);
-  const admissionPeople = useHqProjectPerson(admissionProject?.projectId ?? "");
   const admissionOwner =
     zeropsViewerSubject === undefined
       ? undefined
@@ -2367,7 +2408,7 @@ function ConversationView(props: ChatViewProps) {
   }, [composerDraftTarget, composerRef, engineCards, setComposerDraftPrompt]);
   const admission = agentAdmission({
     environmentId,
-    operate: admissionProject === null ? undefined : nativeCapabilities.operate,
+    operate: watching ? false : admissionProject === null ? undefined : nativeCapabilities.operate,
     instanceId: activeProviderInstanceId ?? activeThread?.modelSelection.instanceId,
     viewerSubject: zeropsViewerSubject,
     read: zeropsAgentAuthRead,
@@ -2396,18 +2437,12 @@ function ConversationView(props: ChatViewProps) {
           ? undefined
           : { mine: admissionOwner.isViewer },
   });
-  const colleagueReadOnly =
-    admissionOwner?.isViewer === false
-      ? colleagueMateReadOnly({
-          mateName: admissionMate.kind === "mate" ? admissionMate.mate.name : "This Mate",
-          ownerName: admissionOwner.called,
-        })
-      : admission.readOnly
-        ? {
-            notice: admission.sendBlockReason ?? MATE_READ_ACCESS_LINE,
-            waitingLabel: "Waiting for a project operator",
-          }
-        : null;
+  const colleagueReadOnly = conversationReadOnly({
+    mateName: admissionMate.kind === "mate" ? admissionMate.mate.name : "This Mate",
+    owner: admissionOwner,
+    readOnly: admission.readOnly,
+    reason: admission.sendBlockReason,
+  });
   const readAlongRoom = nextReadAlongRoom(readAlongRoomState, {
     threadKey: routeThreadKey,
     turnId: activeLatestTurn?.turnId ?? null,
@@ -2415,7 +2450,7 @@ function ConversationView(props: ChatViewProps) {
       admission.footer === "held" && (activeThread?.messages.length ?? 0) > 0
         ? composerOverlayHeight
         : 0,
-    readAlong: colleagueReadOnly !== null,
+    readAlong: watching || colleagueReadOnly !== null,
   });
   // Kept as it is derived, in the render that derived it: kept after the commit, every switch drew
   // the conversation a second time in its first frame to store a room nobody had asked for.
@@ -3031,6 +3066,8 @@ function ConversationView(props: ChatViewProps) {
     (href: string) => resolveChangeLink(href) ?? resolveExpressDesign(href),
     [resolveChangeLink, resolveExpressDesign],
   );
+  // A draft's address the Mate wrote opens its draft, or Your app once the draft is gone.
+  const resolveDraftAddress = useDraftAddresses(activeThreadRef);
   const editPictureInExpress = useEditPictureInExpress(activeThreadRef, expressOn);
   // A picture ask's answer: its pictures into the composer, sent with the words that say what
   // they are, after whatever the person had typed.
@@ -3048,6 +3085,7 @@ function ConversationView(props: ChatViewProps) {
     [activeThreadRef],
   );
   const pictureAsks = usePictureAsks(activeThreadMessages);
+  const scheduleAsksSetAside = useScheduleAsksSetAside(activeThreadMessages);
   const pictureAskScope = useMemo(
     () => ({
       answers: pictureAsks.answers,
@@ -3068,7 +3106,7 @@ function ConversationView(props: ChatViewProps) {
     },
     [activeThreadRef],
   );
-  const mateAddresses = useMateAddresses(activeThreadEnvironmentId, activeThreadId);
+  const mateAddresses = useMateAddresses(activeThreadEnvironmentId);
   // Browser opens its own view and nothing else: each public address opens
   // as its own tab only when a person picks it (the header's links, the view's list).
   const addBrowserSurface = useCallback(() => {
@@ -3083,6 +3121,23 @@ function ConversationView(props: ChatViewProps) {
     activeThreadEnvironmentId === null
       ? undefined
       : zeropsMateAt(zeropsMates, activeThreadEnvironmentId);
+  // A stage's pane is Your app of the Mate's application: its header names the app.
+  const yourAppMate = chromeMate?.kind === "mate" ? chromeMate.mate : undefined;
+  const yourAppName = yourAppMate?.project;
+  const yourAppProjectId = yourAppMate?.projectId;
+  const yourAppGroupId = yourAppMate?.groupId;
+  const yourAppMateParts = useMemo(
+    () =>
+      yourAppProjectId === undefined || yourAppGroupId === undefined
+        ? undefined
+        : { projectId: yourAppProjectId, groupId: yourAppGroupId },
+    [yourAppProjectId, yourAppGroupId],
+  );
+  const yourAppHas = useYourAppHas(yourAppMateParts);
+  const yourApp = useMemo(
+    () => (yourAppMateParts === undefined ? undefined : { name: yourAppName, has: yourAppHas }),
+    [yourAppMateParts, yourAppName, yourAppHas],
+  );
   const zeropsChrome = resolveZeropsChatChrome(activeThreadRef, {
     topology: zeropsTopology,
     agentAuth: zeropsAgentAuth,
@@ -3124,7 +3179,7 @@ function ConversationView(props: ChatViewProps) {
     openProviderSetup,
     zeropsSignInDialog,
   ]);
-  const zeropsFooter = admission.footer;
+  const zeropsFooter = watching ? "read-only" : admission.footer;
   // Who writes here is read after the messages: the conversation's fill holds a moment for it,
   // so the composer comes in with the conversation (`useFillFact`). No box stands ahead of it:
   // an empty one stood for as long as a slow Mate took to open, and went before the composer came.
@@ -3392,9 +3447,13 @@ function ConversationView(props: ChatViewProps) {
       }
 
       let result: AtomCommandResult<void, unknown> = AsyncResult.success(undefined);
+      // A crewmate's model is its own, set in its job (`crewRunsOn`): its chat never changes it.
+      const crewmateChat = activeThreadShell?.crew != null;
       const metadataUpdate = resolveThreadMetadataUpdateForNextTurn({
         currentModelSelection: serverThread.modelSelection,
-        ...(input.modelSelection ? { nextModelSelection: input.modelSelection } : {}),
+        ...(input.modelSelection && !crewmateChat
+          ? { nextModelSelection: input.modelSelection }
+          : {}),
         currentBranch: serverThread.branch,
         ...(input.branch ? { nextBranch: input.branch } : {}),
       });
@@ -3447,6 +3506,7 @@ function ConversationView(props: ChatViewProps) {
       return result;
     },
     [
+      activeThreadShell?.crew,
       environmentId,
       serverThread,
       setThreadInteractionMode,
@@ -4199,9 +4259,9 @@ function ConversationView(props: ChatViewProps) {
     ? !activeProject
       ? "Choose a project before compacting"
       : activeThreadShell?.crew != null
-        ? "A crewmate's conversation compacts on its own"
+        ? "A crewmate's chat compacts on its own"
         : !manualCompactionProviderAvailable
-          ? "Compaction is unavailable for this provider"
+          ? "This coding agent can't compact"
           : "Compacting is unavailable right now"
     : null;
   const resumeCompactionNoticeItem = useMemo<ConversationNotice | null>(() => {
@@ -4257,25 +4317,42 @@ function ConversationView(props: ChatViewProps) {
     void handleSwitchCheckoutToThread();
   }, [gitStatusQuery.data?.hasWorkingTreeChanges, handleSwitchCheckoutToThread]);
 
-  /**
-   * The composer's top: this Mate's change waiting for the person's review,
-   * from the project's flow rather than from what the agent said
-   * (`ZeropsNextStepBanner.tsx`); it gives way while a question or an
-   * approval waits on the person, and while the Mate works in any of its chats.
-   * Dismissed, the change still waits in the header's Review.
-   */
-  const mateAtWork = useMateWorks(environmentId);
-  const composerTop = useZeropsNextStepStrip(
+  const pendingStart = activeThreadShell?.pendingAsk === "start";
+  const activeStart = pendingStart ? startAsks.findLast((ask) => ask.state === "open") : undefined;
+  const startUnavailable =
+    watching || admissionOwner?.isViewer !== true
+      ? "Waiting for the Mate’s owner"
+      : admission.readOnly
+        ? (admission.sendBlockReason ?? MATE_READ_ACCESS_LINE)
+        : activeEnvironmentConnectionPhase !== "connected" || threadDetailLoading
+          ? "The Mate is offline"
+          : undefined;
+  const startReading = useMemo(
+    () => ({
+      changes: mateStanding.hqLive ? mateStanding.changes : undefined,
+      author: mateStanding.person,
+      unavailable: startUnavailable,
+    }),
+    [mateStanding.hqLive, mateStanding.changes, mateStanding.person, startUnavailable],
+  );
+  const nextStepStrip = useZeropsNextStepStrip(
     activeThreadRef,
     {
       question: activePendingUserInput !== null,
       approval: activePendingApproval !== null,
-      working: isWorking || mateAtWork,
     },
-    colleagueReadOnly === null,
-    // Its own work leads: the change on the branch of the lease this conversation is bound to.
-    activeThread?.lease?.branch ?? undefined,
+    activeThreadMessages,
+    mateStanding,
+    {
+      pendingAsk: activeThreadShell?.pendingAsk,
+      ask: activeStart,
+      mayAnswer: startUnavailable === undefined,
+      lease: mateLeases[0],
+      clock: (iso) => formatShortTimestamp(iso, timestampFormat),
+    },
+    watching,
   );
+  const composerTop = threadDetailLoading && !pendingStart ? null : nextStepStrip;
   // Typing here while the Mate works in another of its chats, Send's hover says so
   // (`ConversationStrip.tsx`). A crewmate works on its own copy of the code, so another chat's
   // work is no warning there.
@@ -4575,10 +4652,10 @@ function ConversationView(props: ChatViewProps) {
     const isUrgentSystemItem = (item: ComposerBannerStackItem) =>
       item.urgent === true || item.variant === "error" || item.variant === "warning";
     const urgentSystemItems = systemComposerBannerItems.filter(isUrgentSystemItem);
-    if (colleagueReadOnly !== null) return urgentSystemItems;
+    if (watching || colleagueReadOnly !== null) return urgentSystemItems;
     const calmSystemItems = systemComposerBannerItems.filter((item) => !isUrgentSystemItem(item));
     return [...urgentSystemItems, ...calmSystemItems];
-  }, [colleagueReadOnly, systemComposerBannerItems]);
+  }, [colleagueReadOnly, systemComposerBannerItems, watching]);
   // What happened that the person may still act on: quiet rows at the conversation's end, in the
   // order they come (S6). A colleague's conversation is read, not run, and says none of them.
   const crewNextNotice = useMemo(() => crewNextConversationNotice(crewNotices), [crewNotices]);
@@ -4620,10 +4697,15 @@ function ConversationView(props: ChatViewProps) {
           }),
     [pageMateName, setupFailure],
   );
+  // A Take of the person's whose conversation did not open, wherever they land for this Mate.
+  const strandedTakes = useStrandedTakesHere(environmentId);
+  const strandedTakeNotices = useMemo(() => strandedTakes.map(strandedTakeNotice), [strandedTakes]);
   const conversationNotices = useMemo<ReadonlyArray<ConversationNotice>>(() => {
-    if (colleagueReadOnly !== null || threadDetailLoading) return EMPTY_CONVERSATION_NOTICES;
+    if (watching || colleagueReadOnly !== null || threadDetailLoading)
+      return EMPTY_CONVERSATION_NOTICES;
     const notices = [
       setupFailedNoticeItem,
+      ...strandedTakeNotices,
       crewNextNotice,
       ...feedbackNotices,
       usageLimitsAnswer,
@@ -4634,10 +4716,12 @@ function ConversationView(props: ChatViewProps) {
   }, [
     branchChangedNoticeItem,
     colleagueReadOnly,
+    watching,
     crewNextNotice,
     feedbackNotices,
     resumeCompactionNoticeItem,
     setupFailedNoticeItem,
+    strandedTakeNotices,
     threadDetailLoading,
     usageLimitsAnswer,
   ]);
@@ -4766,6 +4850,7 @@ function ConversationView(props: ChatViewProps) {
         context: shortcutContext,
       });
       if (!command) return;
+      if (watching) return;
 
       if (command === "thread.undo") {
         // Only claim the chord when there is an Undo to run; otherwise the
@@ -4932,6 +5017,7 @@ function ConversationView(props: ChatViewProps) {
     addTerminalSurface,
     activeThreadRef,
     canInterruptRunningThread,
+    watching,
     composerBackgroundWork,
     activeThreadKey,
     terminalUiState.terminalOpen,
@@ -5273,7 +5359,11 @@ function ConversationView(props: ChatViewProps) {
       interactionMode: sendInteractionMode,
       interactionModeEnabled: sendInteractionModeEnabled,
     } = sendCtx;
-    const promptForSend = queuedMessage ? queuedMessage.prompt : promptRef.current;
+    // What was typed, kept whole for the composer to restore; `/board` sends its words alone, with a
+    // note asking the agent to propose them for the Board (`PUT_ON_BOARD_NOTE`).
+    const promptTyped = queuedMessage ? queuedMessage.prompt : promptRef.current;
+    const boardWords = boardCommandWords(promptTyped);
+    const promptForSend = boardWords ?? promptTyped;
     // A request a review left in the composer goes about its change while its words still hold it
     // (`askAbout.ts`): its Mate's row then says it works on that change.
     const leftAbout =
@@ -5424,69 +5514,11 @@ function ConversationView(props: ChatViewProps) {
       );
       return declined("Choose a project first.");
     }
-    // With the queue follow-up behavior, a send during a running turn waits in
-    // the queue. It leaves on the next tool boundary, when the turn ends, or
-    // when the user clicks Send now. Steer sends it straight away; the provider
-    // treats a mid-turn send as a steer of the active turn either way.
-    if (
-      !queuedMessage &&
-      phase === "running" &&
-      activeThreadKey &&
-      settings.followUpBehavior === "queue"
-    ) {
-      const queueRefused = composerRef.current?.validateProviderInput(promptForSend);
-      if (queueRefused) return declined(queueRefused);
-      const queuedContext = turnContextFor(promptForSend);
-      useQueuedMessageStore.getState().enqueue(activeThreadKey, {
-        prompt: promptForSend,
-        images: [...composerImages],
-        files: [...composerFiles],
-        terminalContexts: [...composerTerminalContexts],
-        reviewComments: [...composerReviewComments],
-        agentNotes: [...queuedContext.notes],
-        vaultChanges: [...queuedContext.vaultChanges],
-        submissionIntent,
-        // A requested send keeps its ids, and with them whose it is (`ComposerSendIds.fromPanel`).
-        ...(ids === undefined ? {} : { sendIds: ids }),
-        ...(ids?.fromPanel === true ? { fromPanel: true as const } : {}),
-        ...(ids?.about === undefined ? {} : { about: ids.about }),
-        // What it leaves with if its conversation is not on screen by then.
-        sendSettings: {
-          modelSelection: ctxSelectedModelSelection,
-          runtimeMode,
-          interactionMode: sendInteractionMode,
-          promptEffort: outgoingPromptEffort({
-            provider: ctxSelectedProvider,
-            model: ctxSelectedModel,
-            models: ctxSelectedProviderModels,
-            effort: ctxSelectedPromptEffort,
-          }),
-        },
-        queuedAfterToolActivityId: latestCompletedToolActivityId(threadActivities),
-        createdAt: new Date().toISOString(),
-      });
-      promptRef.current = "";
-      // Attachments move with the message; their uploads stay pending. The
-      // refs clear now too, so a Stop before the composer's sync effect runs
-      // does not restore the moved attachments twice.
-      composerImagesRef.current = [];
-      composerTerminalContextsRef.current = [];
-      clearComposerDraftContent(composerDraftTarget);
-      forgetAskAbout(activeThreadKey);
-      composerRef.current?.resetCursorState();
-      // The person's own send pins the end at once, though the message waits
-      // in the queue; its leaving later moves no one.
-      if (
-        nextTimelineFollow(
-          liveFollowUserScrollGenerationRef.current === anchorUserScrollGenerationRef.current,
-          { type: "sent", byPerson: true },
-        )
-      ) {
-        scrollToEnd(false, true);
-      }
-      // Queued, it leaves by itself at the turn's next boundary; its asker hears then.
-      return "queued";
-    }
+    // With the queue follow-up behavior, a send during a running turn waits as the conversation's
+    // next run, held by the Mate: every tab and device sees it and can take it back, and it runs
+    // when the turn ends whether or not this tab is still open. Steer sends it into the turn.
+    const queueBehindTurn =
+      !queuedMessage && phase === "running" && settings.followUpBehavior === "queue";
     const threadIdForSend = activeThread.id;
     const isFirstMessage = !isServerThread || activeThread.messages.length === 0;
     const baseBranchForWorktree =
@@ -5602,7 +5634,7 @@ function ConversationView(props: ChatViewProps) {
       return !draft?.prompt.length && !composerDraftHasUserContent(draft);
     };
     const restoreSentToComposer = (messageId?: MessageId) => {
-      promptRef.current = promptForSend;
+      promptRef.current = promptTyped;
       const retryComposerImages = composerImagesSnapshot.map(cloneComposerImageForRetry);
       composerImagesRef.current = retryComposerImages;
       composerTerminalContextsRef.current = composerTerminalContextsSnapshot;
@@ -5610,7 +5642,7 @@ function ConversationView(props: ChatViewProps) {
       if (messageId !== undefined) {
         store.settleComposerSend(routeThreadRef, messageId, "restore", retryComposerImages);
       } else {
-        setComposerDraftPrompt(composerDraftTarget, promptForSend);
+        setComposerDraftPrompt(composerDraftTarget, promptTyped);
         addComposerDraftImages(composerDraftTarget, retryComposerImages);
         store.syncFiles(
           composerDraftTarget,
@@ -5621,8 +5653,8 @@ function ConversationView(props: ChatViewProps) {
         setComposerDraftReviewComments(composerDraftTarget, composerReviewCommentsSnapshot);
       }
       composerRef.current?.resetCursorState({
-        cursor: collapseExpandedComposerCursor(promptForSend, promptForSend.length),
-        prompt: promptForSend,
+        cursor: collapseExpandedComposerCursor(promptTyped, promptTyped.length),
+        prompt: promptTyped,
         detectTrigger: true,
       });
     };
@@ -5782,7 +5814,7 @@ function ConversationView(props: ChatViewProps) {
         precedingMessageId:
           activeThread.messages.findLast((message) => message.turnId !== null)?.id ?? null,
         content: {
-          prompt: promptForSend,
+          prompt: promptTyped,
           images: composerImagesSnapshot,
           persistedAttachments: savedPictures,
           nonPersistedImageIds: [],
@@ -5882,8 +5914,7 @@ function ConversationView(props: ChatViewProps) {
         }),
       );
     }
-    // The menu's row says what went until the conversation does (`sentAsk.ts`); a queued message
-    // records the same operation here as when the root sender sends it.
+    // The menu's row says what went until the conversation does (`sentAsk.ts`).
     const sentAsk = turnSendAsk({
       trimmedPrompt: trimmed,
       messageId: messageIdForSend,
@@ -5998,12 +6029,14 @@ function ConversationView(props: ChatViewProps) {
         beginBackgroundDraftSubmissionByRef(backgroundThreadRef);
       }
       const sendContext = queuedMessage ? null : turnContextFor(outgoingMessageText);
-      const turnAgentNotes = agentNotesFor(
+      // A Put on board's note leads: it is what the turn is for.
+      const contextNotes = agentNotesFor(
         outgoingMessageText,
         sendContext === null ? (queuedMessage?.agentNotes ?? []) : sendContext.notes,
       );
+      const turnAgentNotes = [...(boardWords === null ? [] : [PUT_ON_BOARD_NOTE]), ...contextNotes];
       const toldVault =
-        turnAgentNotes.length > 0
+        contextNotes.length > 0
           ? sendContext === null
             ? (queuedMessage?.vaultChanges ?? [])
             : sendContext.vaultChanges
@@ -6056,6 +6089,8 @@ function ConversationView(props: ChatViewProps) {
           // A page's ask never names the conversation (`ComposerSendIds.fromPanel`).
           ...(attemptIds?.fromPanel === true ? { fromPanel: true as const } : {}),
           ...(attemptIds?.about === undefined ? {} : { about: attemptIds.about }),
+          ...(attemptIds?.taken === undefined ? {} : { taken: attemptIds.taken }),
+          ...(queueBehindTurn ? { queued: true as const } : {}),
           createdAt: messageCreatedAt,
         },
       }).finally(() => window.clearTimeout(unconfirmedTimer));
@@ -6230,14 +6265,8 @@ function ConversationView(props: ChatViewProps) {
   // would answer nothing and confuse the turn, so the queue holds until the
   // user resolves them.
   const queueBlockedByPendingRequest =
-    activePendingApproval !== null || pendingUserInputs.length > 0;
-  // The open conversation sends its own queue; the root sender sends the others'
-  // (`QueuedMessageSender`). A send in flight from either is waited for here.
-  useEffect(
-    () =>
-      activeThreadKey ? useQueuedMessageStore.getState().holdOpen(activeThreadKey) : undefined,
-    [activeThreadKey],
-  );
+    activePendingApproval !== null || pendingUserInputs.length > 0 || pendingStart;
+  // A queued send in flight is waited for here: the next one never leaves on its boundary.
   const queuedSendInFlight = useQueuedMessageStore((state) =>
     activeThreadKey ? state.queuedSendByThreadKey[activeThreadKey] : undefined,
   );
@@ -7005,10 +7034,10 @@ function ConversationView(props: ChatViewProps) {
   const rightPanelCoversHeader = shouldUseRightPanelSheet && isMobileViewport;
   const panelToggleControls = (
     <PanelLayoutControls
-      terminalAvailable={activeProject !== null}
+      terminalAvailable={!watching && activeProject !== null}
       terminalOpen={terminalUiState.terminalOpen}
       terminalShortcutLabel={shortcutLabelForCommand(keybindings, "terminal.toggle")}
-      rightPanelAvailable={activeProject !== null}
+      rightPanelAvailable={!watching && activeProject !== null}
       rightPanelOpen={rightPanelOpen}
       rightPanelShortcutLabel={shortcutLabelForCommand(keybindings, "rightPanel.toggle")}
       // Suppressed while the Agents surface is visible: the roster itself is
@@ -7094,7 +7123,10 @@ function ConversationView(props: ChatViewProps) {
   };
   // A site's tab is the site alone, drawn by `ServiceBrowserPanels`: no page and no head over it.
   const rightPanelPageBody =
-    activeThreadRef && activeRightPanelSurface && !isRightPanelSite(activeRightPanelSurface) ? (
+    activeThreadRef &&
+    activeRightPanelSurface &&
+    activeRightPanelSurface.kind !== "draft" &&
+    !isRightPanelSite(activeRightPanelSurface) ? (
       <Suspense fallback={<Loading label="The panel" shape="room" />}>
         {(() => {
           switch (activeRightPanelSurface.kind) {
@@ -7297,7 +7329,9 @@ function ConversationView(props: ChatViewProps) {
     ) : null;
   // Every page opens the same way, its head painted before the page itself has read anything.
   const rightPanelContent =
-    rightPanelPageBody === null || activeRightPanelSurface === null ? null : (
+    rightPanelPageBody === null ||
+    activeRightPanelSurface === null ||
+    activeRightPanelSurface.kind === "draft" ? null : (
       <RightPanelPage kind={activeRightPanelSurface.kind} mate={pageMateName}>
         {rightPanelPageBody}
       </RightPanelPage>
@@ -7325,6 +7359,7 @@ function ConversationView(props: ChatViewProps) {
       threadRef={activeThreadRef}
       services={zeropsTopology?.services}
       resolveAppLink={resolveAppLink}
+      resolveDraftAddress={resolveDraftAddress}
       className="relative flex min-h-0 min-w-0 flex-1 overflow-hidden bg-background"
     >
       {rightPanelOpen && !shouldUseRightPanelSheet ? panelLayoutControls : null}
@@ -7346,6 +7381,7 @@ function ConversationView(props: ChatViewProps) {
               toggle and its actions stand where they stood as the sheet comes and goes. */}
           {!rightPanelOpen || rightPanelCoversHeader ? panelLayoutControls : null}
           <ChatHeader
+            watching={watching}
             activeThreadEnvironmentId={activeThread.environmentId}
             activeThreadId={activeThread.id}
             activeThreadTitle={activeThread.title}
@@ -7364,7 +7400,9 @@ function ConversationView(props: ChatViewProps) {
             availableEditors={availableEditors}
             rightPanelOpen={rightPanelOpen && !rightPanelCoversHeader}
             terminalOpen={terminalUiState.terminalOpen}
-            onToggleTerminal={activeProject !== null ? toggleTerminalVisibility : undefined}
+            onToggleTerminal={
+              !watching && activeProject !== null ? toggleTerminalVisibility : undefined
+            }
             onNewThreadInProject={handleNewThreadInActiveProject}
             onStartFresh={handed.startFreshConversation}
             onEditCrewmateJob={handed.editCrewmateJob}
@@ -7378,7 +7416,7 @@ function ConversationView(props: ChatViewProps) {
             onDeleteProjectScript={deleteProjectScript}
           />
         </WorkspacePageHeader>
-        {zeropsSignInDialog.dialog}
+        {watching ? null : zeropsSignInDialog.dialog}
 
         {/* Main content area with optional plan sidebar */}
         <div className="flex min-h-0 min-w-0 flex-1">
@@ -7386,41 +7424,41 @@ function ConversationView(props: ChatViewProps) {
           <div
             className="relative flex min-h-0 min-w-0 flex-1 flex-col"
             data-chat-workspace-drop-target="true"
-            onDragEnter={workspaceFileDropHandlers.onDragEnter}
-            onDragOver={workspaceFileDropHandlers.onDragOver}
-            onDragLeave={workspaceFileDropHandlers.onDragLeave}
-            onDrop={workspaceFileDropHandlers.onDrop}
+            onDragEnter={watching ? undefined : workspaceFileDropHandlers.onDragEnter}
+            onDragOver={watching ? undefined : workspaceFileDropHandlers.onDragOver}
+            onDragLeave={watching ? undefined : workspaceFileDropHandlers.onDragLeave}
+            onDrop={watching ? undefined : workspaceFileDropHandlers.onDrop}
           >
-            <WorkspaceFileDropOverlay shown={isWorkspaceFileDragActive} />
+            <WorkspaceFileDropOverlay shown={!watching && isWorkspaceFileDragActive} />
             {/* Its open asks to connect a repository to GitHub, drawn or not. */}
-            <MirrorAskWatch threadRef={routeKind === "server" ? routeThreadRef : null} />
-            {/* Messages Wrapper */}
-            <div className="relative flex min-h-0 flex-1 flex-col">
-              {/* Messages — LegendList handles virtualization and scrolling
-                  internally. A switch between Mates is at once: the list is
-                  the next conversation's own from the press. One seen a
-                  moment ago is kept, hidden, and shows its rows in place;
-                  another's come in as they are placed. */}
-              <OpenMateProvider>
-                <KeptTimelines
-                  open={routeThreadKey}
-                  warm={warmTimelineAsk}
-                  insetMeasured={timelineInsetMeasured}
-                  insetRemembered={rememberedInset !== undefined}
-                  crewTimeline={crewTimeline}
-                  timeline={{
+            <MirrorAskWatch
+              threadRef={!watching && routeKind === "server" ? routeThreadRef : null}
+            />
+            <OpenMateProvider>
+              <ConversationTranscript
+                timeline={{
+                  open: routeThreadKey,
+                  warm: warmTimelineAsk,
+                  insetMeasured: watching || timelineInsetMeasured,
+                  insetRemembered: watching || rememberedInset !== undefined,
+                  crewTimeline,
+                  timeline: {
+                    watching,
                     agentPanelModel,
-                    onOpenAgents: addAgentsSurface,
+                    onOpenAgents: watching ? undefined : addAgentsSurface,
                     working: dockModel,
                     afterTurnWork: activeBackgroundLiveness,
                     endNotice,
-                    onDismissEndNotice: dismissEndNotice,
+                    onDismissEndNotice: watching ? undefined : dismissEndNotice,
                     liveJobs,
                     isWorking,
                     workingStepLabel,
                     isCompacting,
                     originAsks,
                     mirrorAsks,
+                    startAsks,
+                    startAsk: startReading,
+                    boardAsks,
                     isStopping,
                     activeTurnStartedAt: activeWorkStartedAt,
                     listRef: legendListRef,
@@ -7437,7 +7475,7 @@ function ConversationView(props: ChatViewProps) {
                       activeThread.session?.providerName ??
                       conversationProviderStatus?.driver ??
                       null,
-                    ...(activeProject ? { onRunShellCommand: runShellCommand } : {}),
+                    ...(!watching && activeProject ? { onRunShellCommand: runShellCommand } : {}),
                     onImageExpand: onExpandTimelineImage,
                     markdownCwd: gitCwd ?? undefined,
                     resolvedTheme,
@@ -7448,8 +7486,9 @@ function ConversationView(props: ChatViewProps) {
                       : EMPTY_PROVIDER_SKILLS,
                     anchorMessageId: timelineAnchorMessageId,
                     onAnchorReady: onTimelineAnchorReady,
-                    contentInsetEndAdjustment: zeropsArrivalHoldsComposer ? 0 : timelineInsetEnd,
-                    askRoomEnd: zeropsArrivalHoldsComposer ? 0 : composerAskRoom,
+                    contentInsetEndAdjustment:
+                      watching || zeropsArrivalHoldsComposer ? 0 : timelineInsetEnd,
+                    askRoomEnd: watching || zeropsArrivalHoldsComposer ? 0 : composerAskRoom,
                     liveFollowEnabled: timelineLiveFollowEnabled,
                     onIsAtEndChange,
                     onPersonInput: onTimelinePersonInput,
@@ -7471,44 +7510,81 @@ function ConversationView(props: ChatViewProps) {
                     away: mateAway,
                     interruption: activeServerThread?.session?.interruption ?? null,
                     onRestartContinue:
-                      isWorking || isSendBusy || queueBlockedByPendingRequest || !admission.canSend
+                      watching ||
+                      isWorking ||
+                      isSendBusy ||
+                      queueBlockedByPendingRequest ||
+                      !admission.canSend
                         ? null
                         : handed.restartContinue,
                     onUsageContinue:
-                      isWorking || isSendBusy || queueBlockedByPendingRequest
+                      watching || isWorking || isSendBusy || queueBlockedByPendingRequest
                         ? null
                         : handed.usageContinue,
                     usageContinueTries: engineConversation,
-                    onWithdrawHeldMessage: engineConversation ? handed.withdrawHeldMessage : null,
+                    onWithdrawHeldMessage:
+                      !watching && engineConversation ? handed.withdrawHeldMessage : null,
                     asker: mateAsker(admissionOwner),
-                    onSteerQueuedMessage,
+                    onSteerQueuedMessage: watching ? undefined : onSteerQueuedMessage,
                     queueBlockedByAnswer: queueBlockedByPendingRequest,
+                    automatedTask: activeThreadTask,
                     steerQueuedMessageShortcutLabel: shortcutLabelForCommand(
                       keybindings,
                       "thread.steerQueuedMessage",
                       { context: { terminalFocus: false } },
                     ),
-                    onRemoveQueuedMessage,
+                    onRemoveQueuedMessage: watching ? undefined : onRemoveQueuedMessage,
                     topFadeEnabled: true,
                     loadEarlier: loadEarlierTurns,
                     flowRead,
-                  }}
-                />
-              </OpenMateProvider>
-
-              <ScrollToEndButton
-                showScrollToBottom={showScrollToBottom}
-                composerOverlayHeight={composerOverlayHeight}
-                onJumpToLatest={() => {
-                  if (nextTimelineFollow(false, { type: "jump-to-latest" })) scrollToEnd(true);
+                  },
                 }}
+                watcher={
+                  watching
+                    ? {
+                        environmentId,
+                        change: composerTop,
+                        mateName: pageMateName,
+                        ownerName:
+                          admissionOwner?.isViewer === false ? admissionOwner.called : undefined,
+                        pendingApprovals,
+                        pendingUserInputs,
+                      }
+                    : undefined
+                }
+                overlay={
+                  <>
+                    {/* The conversation's live tasks over the column's top once their cards scrolled
+                    away, keyed by the conversation so one never shows another's. */}
+                    {activeThreadTasks.length > 0 &&
+                    isServerThread &&
+                    activeThreadEnvironmentId !== null ? (
+                      <MateTaskBar
+                        conversationId={activeThread.id}
+                        environmentId={activeThreadEnvironmentId}
+                        key={routeThreadKey}
+                        tasks={activeThreadTasks}
+                      />
+                    ) : null}
+
+                    <ScrollToEndButton
+                      showScrollToBottom={showScrollToBottom}
+                      composerOverlayHeight={watching ? 0 : composerOverlayHeight}
+                      onJumpToLatest={() => {
+                        if (nextTimelineFollow(false, { type: "jump-to-latest" }))
+                          scrollToEnd(true);
+                      }}
+                    />
+                  </>
+                }
               />
-            </div>
+            </OpenMateProvider>
 
             {/* Input bar — centered hero while a draft has no messages, docked at the bottom otherwise */}
             <ConversationOpeningWaits
               as="div"
               foot
+              shown={!watching}
               ref={setComposerOverlayElement}
               data-conversation-footer=""
               data-chat-composer-overlay="true"
@@ -7568,14 +7644,14 @@ function ConversationView(props: ChatViewProps) {
                         </div>
                       ) : null}
                       {/* What stands above the composer is read after the conversation (a notice of
-                          the Mate's health or link, a lead's plan): it stands over the
-                          conversation's end, as an ask does, and never moves it
-                          (`data-over-conversation`, read where the footer is measured). */}
+                        the Mate's health or link, a lead's plan): it stands over the
+                        conversation's end, as an ask does, and never moves it
+                        (`data-over-conversation`, read where the footer is measured). */}
                       <div data-over-conversation="">
                         <ComposerBannerStack className="relative z-0" items={composerBannerItems} />
                       </div>
                       {/* The lead's plan waits above its composer, where its
-                          answer ends (PRD §4.6). */}
+                        answer ends (PRD §4.6). */}
                       {activeCrewmate?.crewmate.kind === "lead" &&
                       activeCrewmate.crewmate.currentThreadId === threadId ? (
                         <div className="mx-auto w-full max-w-3xl pb-2" data-over-conversation="">
@@ -7640,13 +7716,10 @@ function ConversationView(props: ChatViewProps) {
                             />
                           </div>
                           {zeropsFooter === "held" ? (
-                            <ComposerRoomHeld
-                              draft={zeropsHeldDraft}
-                              top={threadDetailLoading ? null : composerTop}
-                            />
+                            <ComposerRoomHeld draft={zeropsHeldDraft} top={composerTop} />
                           ) : colleagueReadOnly !== null ? (
                             <ZeropsReadOnlyConversationFooter
-                              change={threadDetailLoading ? null : composerTop}
+                              change={composerTop}
                               environmentId={environmentId}
                               pendingApprovals={pendingApprovals}
                               pendingUserInputs={pendingUserInputs}
@@ -7683,8 +7756,12 @@ function ConversationView(props: ChatViewProps) {
                               }
                               idlePlaceholder={crewComposerPlaceholder ?? composerPlaceholders.idle}
                               mentionCrewmates={crewMentions}
+                              // A crewmate's chat from its first paint: never the saved model.
+                              crewmateModel={
+                                inCrewChat ? (activeCrewmate?.crewmate.model ?? null) : undefined
+                              }
                               mentionMates={mentionableMates}
-                              top={threadDetailLoading ? null : composerTop}
+                              top={composerTop}
                               {...(crewRunsOnLabel === null || activeCrewmate === null
                                 ? {}
                                 : {
@@ -7723,6 +7800,7 @@ function ConversationView(props: ChatViewProps) {
                                   : undefined
                               }
                               onMcpCommand={addMcpSurface}
+                              boardOffered={boardOffered}
                               externalDrawerAttached={externalComposerDrawerAttached}
                               environmentUnavailable={activeEnvironmentUnavailable}
                               activePendingApproval={activePendingApproval}
@@ -7801,7 +7879,7 @@ function ConversationView(props: ChatViewProps) {
                           className="relative z-0"
                         >
                           {/* Drawn in the held room too, unseen with it, so the composer's
-                              arrival keeps the page where it stands. */}
+                            arrival keeps the page where it stands. */}
                           {showComposerContextStrip && zeropsFooter !== "read-only" && (
                             <div className="pointer-events-auto">
                               <BranchToolbar
@@ -7846,7 +7924,7 @@ function ConversationView(props: ChatViewProps) {
             </ConversationOpeningWaits>
 
             <BranchRestoreConfirmDialog
-              open={branchRestoreConfirmOpen}
+              open={!watching && branchRestoreConfirmOpen}
               onOpenChange={setBranchRestoreConfirmOpen}
               threadBranch={localCheckoutBranchMismatch?.threadBranch ?? ""}
               onConfirm={() => {
@@ -7855,7 +7933,7 @@ function ConversationView(props: ChatViewProps) {
               }}
             />
 
-            {pullRequestDialogState ? (
+            {!watching && pullRequestDialogState ? (
               <PullRequestThreadDialog
                 key={pullRequestDialogState.key}
                 open
@@ -7876,24 +7954,26 @@ function ConversationView(props: ChatViewProps) {
         </div>
         {/* end horizontal flex container */}
 
-        {mountedTerminalThreadRefs.map(({ key: mountedThreadKey, threadRef: mountedThreadRef }) => (
-          <PersistentThreadTerminalDrawer
-            key={mountedThreadKey}
-            threadRef={mountedThreadRef}
-            threadId={mountedThreadRef.threadId}
-            visible={mountedThreadKey === activeThreadKey && terminalUiState.terminalOpen}
-            launchContext={
-              mountedThreadKey === activeThreadKey ? (activeTerminalLaunchContext ?? null) : null
-            }
-            focusRequestId={mountedThreadKey === activeThreadKey ? terminalFocusRequestId : 0}
-            splitShortcutLabel={splitTerminalShortcutLabel ?? undefined}
-            splitVerticalShortcutLabel={splitTerminalVerticalShortcutLabel ?? undefined}
-            newShortcutLabel={newTerminalShortcutLabel ?? undefined}
-            closeShortcutLabel={closeTerminalShortcutLabel ?? undefined}
-            keybindings={keybindings}
-            onAddTerminalContext={addTerminalContextToDraft}
-          />
-        ))}
+        {mountedTerminalThreadRefs
+          .filter(({ threadRef }) => !watching || threadRef.environmentId !== environmentId)
+          .map(({ key: mountedThreadKey, threadRef: mountedThreadRef }) => (
+            <PersistentThreadTerminalDrawer
+              key={mountedThreadKey}
+              threadRef={mountedThreadRef}
+              threadId={mountedThreadRef.threadId}
+              visible={mountedThreadKey === activeThreadKey && terminalUiState.terminalOpen}
+              launchContext={
+                mountedThreadKey === activeThreadKey ? (activeTerminalLaunchContext ?? null) : null
+              }
+              focusRequestId={mountedThreadKey === activeThreadKey ? terminalFocusRequestId : 0}
+              splitShortcutLabel={splitTerminalShortcutLabel ?? undefined}
+              splitVerticalShortcutLabel={splitTerminalVerticalShortcutLabel ?? undefined}
+              newShortcutLabel={newTerminalShortcutLabel ?? undefined}
+              closeShortcutLabel={closeTerminalShortcutLabel ?? undefined}
+              keybindings={keybindings}
+              onAddTerminalContext={addTerminalContextToDraft}
+            />
+          ))}
       </div>
 
       {!shouldUseRightPanelSheet && rightPanelOpen && activeThreadRef ? (
@@ -7923,6 +8003,11 @@ function ConversationView(props: ChatViewProps) {
           getShortcutContext={getShortcutContext}
         >
           {rightPanelContent}
+          <DraftPanels
+            surfaces={rightPanelState.surfaces}
+            activeSurfaceId={activeRightPanelSurface?.id ?? null}
+            threadRef={activeThreadRef}
+          />
           <ServiceBrowserPanels
             key={activeThreadKey}
             surfaces={rightPanelState.surfaces}
@@ -7930,6 +8015,7 @@ function ConversationView(props: ChatViewProps) {
             services={zeropsTopology?.services}
             addresses={mateAddresses.addresses}
             addressesKnown={mateAddresses.known}
+            yourApp={yourApp}
           />
         </RightPanelTabs>
       ) : null}
@@ -7978,6 +8064,11 @@ function ConversationView(props: ChatViewProps) {
             getShortcutContext={getShortcutContext}
           >
             {rightPanelContent}
+            <DraftPanels
+              surfaces={rightPanelState.surfaces}
+              activeSurfaceId={activeRightPanelSurface?.id ?? null}
+              threadRef={activeThreadRef}
+            />
             <ServiceBrowserPanels
               key={activeThreadKey}
               surfaces={rightPanelState.surfaces}
@@ -7985,6 +8076,7 @@ function ConversationView(props: ChatViewProps) {
               services={zeropsTopology?.services}
               addresses={mateAddresses.addresses}
               addressesKnown={mateAddresses.known}
+              yourApp={yourApp}
             />
           </RightPanelTabs>
         </RightPanelSheet>
@@ -8004,7 +8096,9 @@ function ConversationView(props: ChatViewProps) {
     <ExpressHistoryContext value={expressHistory}>
       <PictureAskContext value={pictureAskScope}>
         <CrewAskSignInContext value={zeropsSignInDialog.openFor}>
-          <LocalPreviewRelease value={releaseLocalPreview}>{page}</LocalPreviewRelease>
+          <ScheduleAskContext value={scheduleAsksSetAside}>
+            <LocalPreviewRelease value={releaseLocalPreview}>{page}</LocalPreviewRelease>
+          </ScheduleAskContext>
         </CrewAskSignInContext>
       </PictureAskContext>
     </ExpressHistoryContext>

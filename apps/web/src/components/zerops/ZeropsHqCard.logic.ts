@@ -158,7 +158,7 @@ function backupTrouble(
       const why = backupFailure(backup, structure);
       return [
         why === undefined
-          ? "The last backup failed. HQ's log in Zerops says why."
+          ? "The last backup failed. HQ's log in Platform says why."
           : `The last backup failed: ${why}`,
       ];
     }

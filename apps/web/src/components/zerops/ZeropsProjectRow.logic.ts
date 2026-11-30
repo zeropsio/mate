@@ -3,6 +3,7 @@ import {
   ALMOST_THERE_LINE,
   TAKING_LONGER_LINE,
   RESTARTING_SERVICE_STATUSES,
+  mateProjectChangeOf,
 } from "@t3tools/client-runtime/data";
 /**
  * What a row on the projects screen says and offers — the words and the verb,
@@ -40,9 +41,9 @@ import {
   type MateVisibility,
 } from "@t3tools/client-runtime/zerops/mateAccess";
 import type { ZeropsContainerHealth } from "@t3tools/client-runtime/zerops/containerHealth";
-import { startsAgain } from "@t3tools/client-runtime/zerops/mateState";
+import { mateStartOwner, startsAgain } from "@t3tools/client-runtime/zerops/mateState";
 import type { ServiceStatusToneId } from "@t3tools/shared/brand";
-import { MATE_STOP_WORDS } from "./SidebarMateRow.logic";
+import { mateProjectChangeLine, MATE_STOP_WORDS } from "./SidebarMateRow.logic";
 
 export type ZeropsRowCandidate = ZeropsCandidate & {
   readonly connection?: EnvironmentConnectionPresentation;
@@ -64,7 +65,7 @@ const awaitsEnable = (input: ZeropsRowInput): boolean =>
 export const NOT_IN_HQ_LINE = "Not in this HQ";
 
 /** A Mate whose project holds no container: its body is gone, the tag declares it, nothing runs it. */
-export const NO_CONTAINER_LINE = "This Mate has no container yet.";
+export const NO_CONTAINER_LINE = "This Mate has no computer yet.";
 
 export interface ZeropsRowInput {
   readonly coming?: import("@t3tools/client-runtime/data").MateComing | undefined;
@@ -90,7 +91,7 @@ export interface ZeropsRowInput {
    * candidate's container — what an `initializing` row's detail names,
    * instead of a generic "Zerops Mate is starting."
    */
-  readonly runningProcessKind?: "restart-service" | "start-service" | "start-project" | undefined;
+  readonly runningProcessKind?: "restart-service" | "start-project" | undefined;
   /**
    * `ZCP_MATE_ENABLED`'s own read, by key (`data/projections/mateVariables`),
    * made once no Mate answers its container — the fact that tells a
@@ -165,7 +166,6 @@ export type ZeropsRowAction =
   /** A project the platform failed to create is taken off the account. */
   | { readonly kind: "remove"; readonly label: "Remove" }
   | { readonly kind: "restart"; readonly label: "Restart" }
-  | { readonly kind: "redeploy"; readonly label: "Redeploy" }
   /**
    * A re-probe, nothing that writes (H9) — offered for `unreachable` and
    * `stalled`, which a browser cannot tell apart from a container that
@@ -227,12 +227,11 @@ const RUNNING_PROCESS_DETAIL: Readonly<
   Record<NonNullable<ZeropsRowInput["runningProcessKind"]>, string>
 > = {
   "restart-service": "Restarting the container",
-  "start-service": "Starting the container",
   "start-project": "Starting the project",
 };
 
 /** The line under a Mate whose project is gone on Zerops while HQ still holds it. */
-const MATE_PROJECT_GONE_LINE = "Its project is gone on Zerops. HQ still holds this Mate.";
+const MATE_PROJECT_GONE_LINE = "Its project is gone on Platform. HQ still holds this Mate.";
 
 /**
  * The line under a project the platform failed to create, with the
@@ -457,14 +456,16 @@ export function deriveZeropsRowPresentation(input: ZeropsRowInput): ZeropsRowPre
       detail: mateOnlyOwnerOpensIt(input.ownerName),
     };
   }
-
-  if (input.coming?.kind === "failed" && input.coming.verb === "redeploy") {
+  const change = mateProjectChangeLine(mateProjectChangeOf(candidate.project.hq?.operation));
+  if (change !== undefined) {
+    const failed = change.kind === "mate-change-failed";
     return {
-      status: { label: "Not deployed", tone: "attention" },
-      detail: input.coming.line,
-      detailIsError: true,
+      status: { label: change.label, tone: failed ? "failed" : "busy" },
+      detail: change.text,
+      detailIsError: failed,
     };
   }
+
   // Its flag read off outranks a socket: what it says is that Zerops Mate needs enabling.
   if (candidate.group === "connected" && !awaitsEnable(input)) {
     return { status: { label: "Connected", tone: "ok" } };
@@ -509,7 +510,7 @@ export function deriveZeropsRowPresentation(input: ZeropsRowInput): ZeropsRowPre
     // environment's row never shows this word at all, because for stage and
     // production a missing container is the default and not a fault.
     if (mateHasNoContainer(candidate)) {
-      return { status: { label: "No container", tone: "off" }, detail: NO_CONTAINER_LINE };
+      return { status: { label: "No computer", tone: "off" }, detail: NO_CONTAINER_LINE };
     }
     const transitional = transitionalStatus(candidate);
     if (transitional !== undefined) {
@@ -670,9 +671,7 @@ export function deriveZeropsRowAction(input: ZeropsRowInput): ZeropsRowAction {
   // place of it.
   if (input.visibility === "listed") return { kind: "none" };
 
-  if (input.coming?.kind === "failed" && input.coming.verb === "redeploy") {
-    return can.restart ? { kind: "redeploy", label: "Redeploy" } : { kind: "none" };
-  }
+  const change = mateProjectChangeOf(candidate.project.hq?.operation);
   const enable: ZeropsRowAction = can.enable
     ? { kind: "enable", label: "Enable Zerops Mate" }
     : { kind: "none" };
@@ -709,7 +708,10 @@ export function deriveZeropsRowAction(input: ZeropsRowInput): ZeropsRowAction {
         return { kind: "set-up-mate", label: "Set up Mate" };
       }
       if (transitionalStatus(candidate) !== undefined) return { kind: "none" };
-      return can.start && isStopped(candidate)
+      return can.start &&
+        change?.open !== true &&
+        mateStartOwner(candidate) !== null &&
+        isStopped(candidate)
         ? { kind: "start", label: "Start" }
         : { kind: "none" };
     case "ready":

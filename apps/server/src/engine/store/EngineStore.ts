@@ -47,6 +47,8 @@ export class EngineStoreError extends Schema.TaggedError<EngineStoreError>()("En
   }
 }
 
+export const isEngineStoreError = Schema.is(EngineStoreError);
+
 export interface OwnerCommitInput<S, C, D> {
   readonly envelope: OwnerEnvelope<C>;
   readonly decision: OwnerDecision<D>;
@@ -136,15 +138,16 @@ interface EventRow {
 const decodeResultJson = Schema.decodeUnknownEffect(Schema.fromJsonString(CommandResult));
 const decodeJson = Schema.decodeUnknownEffect(Schema.fromJsonString(Schema.Unknown));
 
-const rowFields = (row: EventRow): Readonly<Record<string, unknown>> => ({
-  ...(JSON.parse(row.payload_json) as object),
-  _tag: row.type,
-  v: row.v,
-  conversationId: row.conversation_id,
-  seq: row.seq,
-  at: row.at,
-  commandId: row.command_id,
-});
+const decodeRowFields = (row: EventRow) =>
+  Effect.map(decodeJson(row.payload_json), (payload): Readonly<Record<string, unknown>> => ({
+    ...(payload as object),
+    _tag: row.type,
+    v: row.v,
+    conversationId: row.conversation_id,
+    seq: row.seq,
+    at: row.at,
+    commandId: row.command_id,
+  }));
 
 const HEADER_KEYS = new Set(["_tag", "v", "conversationId", "seq", "at", "commandId"]);
 
@@ -176,8 +179,6 @@ const stamp = <D, E>(
 const json = (value: unknown): string | null =>
   value === null || value === undefined ? null : JSON.stringify(value);
 const jsonText = (value: unknown): string => JSON.stringify(value);
-
-const isStoreError = Schema.is(EngineStoreError);
 
 const effectState = {
   ok: "done",
@@ -241,7 +242,7 @@ export const makeEngineStore = Effect.fn("makeEngineStore")(function* () {
   const boot = yield* Effect.serviceOption(ServerCommandReadiness);
   const folded = Option.isSome(boot) ? boot.value.advance : Effect.void;
   const storeError = (operation: string) => (cause: unknown) =>
-    isStoreError(cause) ? cause : new EngineStoreError({ operation, cause });
+    isEngineStoreError(cause) ? cause : new EngineStoreError({ operation, cause });
 
   const ownerStore = <
     S extends { readonly headSeq: number },
@@ -415,7 +416,13 @@ export const makeEngineStore = Effect.fn("makeEngineStore")(function* () {
         SELECT conversation_id, seq, type, v, at, command_id, payload_json FROM engine_event
         WHERE conversation_id = ${owner} AND seq > ${afterSeq}
         ORDER BY seq LIMIT ${limit}
-      `.pipe(Effect.flatMap(Effect.forEach((row) => domain.decode(rowFields(row)))));
+      `.pipe(
+        Effect.flatMap((rows) =>
+          Effect.forEach(rows, (row) => Effect.flatMap(decodeRowFields(row), domain.decode)).pipe(
+            Effect.mapError(storeError("event decode")),
+          ),
+        ),
+      );
 
     const load = (owner: ConversationId) =>
       Effect.gen(function* () {

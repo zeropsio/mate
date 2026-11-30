@@ -23,7 +23,6 @@ import {
   RouterProvider,
 } from "@tanstack/react-router";
 import type { AppRouter } from "~/router";
-import type { AccountScope } from "@t3tools/client-runtime/zerops/data";
 import {
   NOT_READ_VAULT,
   type AppEnvironmentsRead,
@@ -31,8 +30,8 @@ import {
 } from "@t3tools/client-runtime/data";
 import { Atom } from "effect/reactivity";
 import { showHarnessPlaces } from "./placeSitesFixtures";
-import { InventoryContext, type Inventory } from "~/zerops/inventoryContext";
-import { ZeropsDataContext, type ZeropsDataContextValue } from "~/zerops/zeropsDataContext";
+import { RegistryContext } from "@effect/atom-react";
+import { emptyInventoryRegistry } from "./harnessKit";
 import { createRoot } from "react-dom/client";
 
 import {
@@ -202,8 +201,6 @@ function change(
     kind: "code",
     mateProjectId,
     url: undefined,
-    mergeability: "mergeable",
-    behind: false,
     merged,
     mergedAt: merged ? at : undefined,
     headSha: sha(String(number)),
@@ -1805,7 +1802,7 @@ function HarnessStates() {
             {
               kind: "failed",
               words:
-                "Zerops did not confirm the new key; check production's access tokens in Zerops, then renew again.",
+                "Zerops did not confirm the new key; check production's access tokens in Platform, then renew again.",
             },
           ],
         ] as const
@@ -2314,32 +2311,11 @@ function HarnessStates() {
   );
 }
 
+const inventoryRegistry = emptyInventoryRegistry();
+
 /** A failed deploy's log reads the account's projects: stand-ins that hold none. */
 function Standins({ children }: { readonly children: ReactNode }) {
-  const inventory: Inventory = {
-    projects: [],
-    isLoading: false,
-    error: null,
-    projectRefs: new Map(),
-    authority: new Map(),
-    lost: new Set(),
-    deleted: [],
-  };
-  const data: ZeropsDataContextValue = {
-    scope: {} as AccountScope,
-    signals: { hidden: () => false, online: () => true, listen: () => () => undefined },
-    organizationRef: () => {
-      throw new Error("not in the harness");
-    },
-    projectRef: () => {
-      throw new Error("not in the harness");
-    },
-  };
-  return (
-    <ZeropsDataContext value={data}>
-      <InventoryContext value={inventory}>{children}</InventoryContext>
-    </ZeropsDataContext>
-  );
+  return <RegistryContext value={inventoryRegistry}>{children}</RegistryContext>;
 }
 
 /** The harness page, standing in the hosted frame inside a sidebar, so the frame draws no lockup. */

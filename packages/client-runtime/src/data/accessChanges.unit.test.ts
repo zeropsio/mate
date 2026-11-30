@@ -1,7 +1,13 @@
 import { expect, it } from "@effect/vitest";
 import { AtomRegistry } from "effect/reactivity";
 
-import { liveProjects, ORG, projectValue, zeropsVersion } from "./__fixtures__/account.ts";
+import {
+  fixtureOrganization,
+  liveProjects,
+  ORG,
+  projectValue,
+  zeropsVersion,
+} from "./__fixtures__/account.ts";
 import { membershipInputs } from "./__fixtures__/membership.ts";
 import { followAccessChanges } from "./accountRuntime/accessChanges.ts";
 import { projectsScope } from "./families/project.ts";
@@ -16,7 +22,7 @@ const heard = (inputs: ReadonlyArray<AccountInput>) => {
   inputs.forEach(store.dispatch);
   registry.set(accountReadsAtom, {
     data: store.data,
-    orgId: ORG,
+    organization: fixtureOrganization(ORG),
     demandDetail: () => () => {},
     renewHeld: () => {},
   });

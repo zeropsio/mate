@@ -7,13 +7,13 @@ import { useAtomValue } from "@effect/atom-react";
 import type { ZeropsGroupPendingMember } from "@t3tools/client-runtime/zerops";
 import type { ZeropsCandidate } from "@t3tools/client-runtime/zerops/candidates";
 import { heldCandidates } from "@t3tools/client-runtime/zerops/projections";
-import { useCallback, useContext, useMemo } from "react";
+import { useCallback, useMemo } from "react";
 
 import { useSharedBirths } from "./sharedBirths";
 import { newMateDoorMates, newMateGate } from "@t3tools/client-runtime/zerops/newMateDoor";
 import { hqNavigationAtom } from "../state/zerops";
 import { projectNameInApp } from "@t3tools/client-runtime/zerops";
-import { InventoryContext } from "./inventoryContext";
+import { useInventoryRead } from "./inventoryContext";
 import { useAppsChanges } from "./projectFlows";
 import { useHqAppDetails } from "./useHqAppDetail";
 import { useAwaitsYourSignIn } from "./useSignInWaits";
@@ -41,7 +41,7 @@ export function useNewMateGate(): (entry: NewMateGateEntry) => string | null {
   const details = useHqAppDetails(appIds);
   const { changes } = useAppsChanges(appIds);
   // A change's Mate no longer drawn is named from the inventory, where one is held.
-  const projects = useContext(InventoryContext)?.projects;
+  const projects = useInventoryRead()?.projects;
   const mateNames = useMemo(
     () => new Map((projects ?? []).map((project) => [project.id, projectNameInApp(project)])),
     [projects],

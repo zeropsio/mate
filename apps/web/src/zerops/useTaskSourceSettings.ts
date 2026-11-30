@@ -6,7 +6,8 @@
  * apps are read and made the same way (`useGithubApp`).
  */
 import {
-  appTaskStops,
+  appTaskPut,
+  appTaskWrites,
   makeTaskSourceSettings,
   taskSourceSetting,
   type AccountStore,
@@ -15,7 +16,7 @@ import {
   type TaskSourceSettingRead,
   type TaskSourceSettingValue,
   type TaskSourceWrite,
-  type TaskStopAction,
+  type TaskWriteAction,
 } from "@t3tools/client-runtime/data";
 import type { HqApi } from "@t3tools/client-runtime/zerops/hq";
 import type {
@@ -23,6 +24,7 @@ import type {
   HqGithubManifestRequest,
   HqGithubManifestView,
 } from "@t3tools/shared/hqGithub";
+import type { HqAppTask, HqPlanTasksRequest, HqPutTaskRequest } from "@t3tools/shared/hqIntake";
 import { useAtomValue } from "@effect/atom-react";
 import { Atom } from "effect/reactivity";
 import { useEffect, useMemo } from "react";
@@ -134,17 +136,17 @@ export function useAppTaskSource<F extends AppSetting>(
   };
 }
 
-const NO_STOPS = Atom.make<Readonly<Record<string, TaskStopAction>>>({});
+const NO_STOPS = Atom.make<Readonly<Record<string, TaskWriteAction>>>({});
 
 export interface TaskStops {
   /** Where this account's stop of each task stands, by the task; a task with none is absent. */
-  readonly stops: Readonly<Record<string, TaskStopAction>>;
+  readonly stops: Readonly<Record<string, TaskWriteAction>>;
   /** Asks HQ to stop the task; its answer is `stops[taskId]`. */
   readonly stop: (taskId: string) => void;
 }
 
 /**
- * The stops of an application's tasks a surface shows, one record per task (`appTaskStops`): the
+ * The stops of an application's tasks a surface shows, one record per task (`appTaskWrites`): the
  * session band and the board read the same one, and a second stop never hides the first.
  */
 export function useAppTaskStops(appId: string | null, taskIds: ReadonlyArray<string>): TaskStops {
@@ -158,7 +160,7 @@ export function useAppTaskStops(appId: string | null, taskIds: ReadonlyArray<str
     [orgId, appId, ids],
   );
   const stops = useAtomValue(
-    store === null || key === null ? NO_STOPS : store.data.project(appTaskStops, key),
+    store === null || key === null ? NO_STOPS : store.data.project(appTaskWrites, key),
   );
   return {
     stops,
@@ -203,4 +205,59 @@ export function useGithubApp(shown = true): GithubAppControls {
       controls.write({ kind: "github-forget", githubAppId });
     },
   };
+}
+
+const IDLE_PUT = Atom.make<TaskWriteAction>({ kind: "idle" });
+
+/** The Board's writes to an application's tasks, each answered by the task as it stands, or `null`. */
+export interface BoardTaskWrites {
+  /** Puts work on the Board from a conversation, pressed on `card`. */
+  readonly put: (card: string, request: HqPutTaskRequest) => Promise<HqAppTask | null>;
+  /** Puts a plan on the Board from a conversation, pressed on `card`, all or nothing. */
+  readonly plan: (
+    card: string,
+    request: Omit<HqPlanTasksRequest, "requestId">,
+  ) => Promise<ReadonlyArray<HqAppTask> | null>;
+  /** Drops one of a held task's needs. */
+  readonly dropNeed: (taskId: string, neededId: string) => Promise<HqAppTask | null>;
+  /** Takes a queued task for one of the person's own Mates. */
+  readonly take: (taskId: string, mateProjectId: string) => Promise<HqAppTask | null>;
+  readonly release: (taskId: string) => Promise<HqAppTask | null>;
+  readonly done: (taskId: string) => Promise<HqAppTask | null>;
+  /** Its putter's answer or steer on a conversation's task a pool Mate holds. */
+  readonly answer: (taskId: string, text: string) => void;
+}
+
+/**
+ * The Board's writes to application `appId`'s tasks; where each stands is `useAppTaskStops`'s
+ * record by the task, and a put's `useAppTaskPut`'s by its card. `null` while no HQ or application
+ * is known.
+ */
+export function useBoardTaskWrites(appId: string | null): BoardTaskWrites | null {
+  const { host, orgId } = useHost();
+  return useMemo(() => {
+    if (host === null || orgId === null || appId === null) return null;
+    const key = { orgId, appId };
+    return {
+      put: (card, request) => host.putTask(key, card, request),
+      plan: (card, request) => host.planTasks(key, card, request),
+      dropNeed: (taskId, neededId) => host.dropNeed(key, taskId, neededId),
+      take: (taskId, mateProjectId) => host.takeTask(key, taskId, mateProjectId),
+      release: (taskId) => host.releaseTask(key, taskId),
+      done: (taskId) => host.doneTask(key, taskId),
+      answer: (taskId, text) => void host.write(key, { kind: "task-message", taskId, text }),
+    };
+  }, [appId, host, orgId]);
+}
+
+/** Where the Put on board pressed on `card` stands (`appTaskPut`): idle where none was pressed. */
+export function useAppTaskPut(appId: string | null, card: string): TaskWriteAction {
+  const { store, orgId } = useHost();
+  const key = useMemo(
+    () => (orgId === null || appId === null ? null : { orgId, appId, card }),
+    [orgId, appId, card],
+  );
+  return useAtomValue(
+    store === null || key === null ? IDLE_PUT : store.data.project(appTaskPut, key),
+  );
 }

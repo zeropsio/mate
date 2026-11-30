@@ -1,21 +1,28 @@
 /**
- * A task's session, as its conversation's header draws it: where the task stands in one word, what
+ * A task's session, as its conversation's card and bar draw it: where the task stands in one word, what
  * it cost and how long it worked as its Mate last reported, the change and pull request it made,
  * and whether a person can stop it now. The Mate's latest task is read from HQ's navigation (live);
  * a task before it from the task's own record (`HqAppTask`, the application's task board).
  */
-import type { TaskStopAction } from "@t3tools/client-runtime/data";
+import type { TaskWriteAction } from "@t3tools/client-runtime/data";
+import type { ReleaseStanding } from "@t3tools/client-runtime/zerops";
 import {
   MATE_TASKS_CONVERSATION_ID,
   mateTaskIdOfConversation,
   type MateTaskSource,
 } from "@t3tools/contracts";
 import type { HqPullRequest } from "@t3tools/shared/hqGithub";
-import type { HqAppTask } from "@t3tools/shared/hqIntake";
+import { nextOnItsMate, type HqAppTask } from "@t3tools/shared/hqIntake";
 import type { HqNavigationMateTask } from "@t3tools/shared/hqStream";
 
 import { taskChain } from "./automatedMate.logic";
-import { isLiveStatus, isStoppableStatus, recordStatus, type TaskStatus } from "./taskStatus";
+import {
+  isLiveStatus,
+  isStoppableStatus,
+  recordStatus,
+  releasedStatus,
+  type TaskStatus,
+} from "./taskStatus";
 
 export interface TaskSessionInput {
   /** The task the conversation's first message brought. */
@@ -28,10 +35,15 @@ export interface TaskSessionInput {
   readonly working: boolean;
   /** The task's own record on its application's board, by its id (`recordOf`), when read. */
   readonly record: HqAppTask | undefined;
-  /** The person may stop it: an Owner or Admin, as HQ's `keep_intake` asks. */
+  /**
+   * Where its change stands in production once merged (`useReleaseStanding`): `undefined` while
+   * HQ has not answered; merged where its record is not on the Board's read (nothing more said).
+   */
+  readonly released: ReleaseStanding | undefined;
+  /** The person may stop it: an Owner or Admin, its putter or its taker (`stopTaskPermission`). */
   readonly canStop: boolean;
-  /** Where this account's stop of it stands (`appTaskStops`); absent: none asked. */
-  readonly stop?: TaskStopAction | undefined;
+  /** Where this account's latest write to it stands (`appTaskWrites`); absent: none made. */
+  readonly stop?: TaskWriteAction | undefined;
 }
 
 export interface TaskSession {
@@ -44,6 +56,11 @@ export interface TaskSession {
   readonly spentUsd: number | null;
   readonly change: { readonly repo: string; readonly number: number } | null;
   readonly pullRequest: HqPullRequest | null;
+  /**
+   * A task the person took whose brief still waits behind the turn under way, as HQ's record says
+   * (`nextOnItsMate`): it says Next (`laneState`). Absent: not.
+   */
+  readonly briefQueued?: true;
 }
 
 const UNKNOWN: TaskSession = {
@@ -131,20 +148,25 @@ export function taskSession(input: TaskSessionInput): TaskSession {
       ? "stopping"
       : said;
   const mine = live === undefined ? undefined : (current ?? undefined);
-  const status = live ?? (record === undefined ? undefined : recordStatus(record));
+  const recorded = live ?? (record === undefined ? undefined : recordStatus(record));
+  // A merged task stands where its change stands in production, once HQ said it.
+  const status = recorded === undefined ? undefined : releasedStatus(recorded, input.released);
   if (status === undefined) return UNKNOWN;
   // A stop sent and not yet shown in what HQ says: it is stopping from the press on.
-  const pressed = input.stop?.kind === "working" && isLiveStatus(status);
+  const pressed =
+    input.stop?.kind === "working" && input.stop.verb === "task-stop" && isLiveStatus(status);
   const shown: TaskStatus = pressed ? "stopping" : status;
   const taskId = input.taskId ?? mine?.id ?? record?.id ?? null;
   const recordPr = record?.pullRequest ?? null;
   return {
     status: shown,
+    ...(record !== undefined && nextOnItsMate(record) ? { briefQueued: true as const } : {}),
     taskId,
     stoppable: input.canStop && taskId !== null && isStoppableStatus(shown),
     workedMs: mine?.workedMs ?? record?.workedMs ?? null,
     spentUsd: mine?.spentUsd ?? record?.spentUsd ?? null,
-    change: record?.change ?? null,
+    // A taken task's change is the latest its taker's Mate linked to it.
+    change: record?.change ?? record?.changes?.at(-1) ?? null,
     pullRequest:
       mine?.pullRequest ??
       (recordPr === null
@@ -159,19 +181,6 @@ export function taskSession(input: TaskSessionInput): TaskSession {
                   : "open",
           }),
   };
-}
-
-/**
- * What the task's pill beside its Mate says, where the app bar's Review door may stand beside it:
- * the door already says the change waits for review, so the pill does not, nor holds room for a
- * word not known yet. `null`: room held, nothing said; `undefined`: no pill.
- */
-export function taskPillStatus(
-  status: TaskStatus | null,
-  reviewDoor: boolean,
-): TaskStatus | null | undefined {
-  if (reviewDoor && (status === null || status === "review")) return undefined;
-  return status;
 }
 
 /** What a task cost in US dollars, to the cent: "$0.42", "<$0.01". */

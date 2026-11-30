@@ -4,7 +4,7 @@ import { runningShort } from "@t3tools/client-runtime/zerops/activity/runningNow
 import { useProjectRoleOffers } from "~/zerops/usePlatformCapabilities";
 import { GitDeliveryStatus } from "./GitDeliveryStatus";
 import { RunningClock } from "./system";
-import { useHqAppDetail } from "~/zerops/useHqAppDetail";
+import { useHqAppDetail, useHqAppDetailHold } from "~/zerops/useHqAppDetail";
 /**
  * A project's places on its row (the menu by project): one popover of every address the app knows
  * for the project — production's, each stage's, every Mate's — with two doors to it. The globe sits
@@ -13,9 +13,8 @@ import { useHqAppDetail } from "~/zerops/useHqAppDetail";
  *
  * A place's section is what its chip's menu said (`ChipMenu`): its state, what went wrong, the fix
  * for the viewer's own Mate, its public access, its links and its way to Zerops. A Mate's section
- * is one row per service by its real hostname (`mateParts`), as a place's addresses are — each
- * part's dev, then its stage; a pool's dev is each workspace zcp holds on it, by its alias, read
- * from a conversation of the Mate (`useMatesLeases`) — then its other addresses. A place with nothing
+ * lists its Preview and dev addresses (`mateParts`), including the running copies of open Drafts
+ * from the Mate's copy feed (`useMatesLeases`), then its other addresses. A place with nothing
  * deployed is its head alone. Each address is listed once and copies from its row or its link
  * (`c`, ⌘C, or the button an address row's hover shows). An address opens in a Mate's side panel
  * (`openInMatePanel`): a Mate's in its own, a place's in one of its application's Mates' — and, from
@@ -23,7 +22,12 @@ import { useHqAppDetail } from "~/zerops/useHqAppDetail";
  *
  * What it says is `SidebarProjectSites.logic.ts`'s; this draws it.
  */
-import type { ZeropsPublicRoute } from "@t3tools/client-runtime/zerops";
+import {
+  versionRunsOf,
+  type BuildProgressStep,
+  type ZeropsPublicRoute,
+} from "@t3tools/client-runtime/zerops";
+import { candidateContainerRuns } from "@t3tools/client-runtime/zerops/candidates";
 import { zeropsProjectUrl } from "@t3tools/client-runtime/zerops/gui";
 import {
   ArrowUpRightIcon,
@@ -51,7 +55,9 @@ import {
   type ReactNode,
 } from "react";
 
+import { toastManager } from "~/lib/toasts";
 import { isMacPlatform } from "~/lib/utils";
+import { formatShortTimestamp } from "~/timestampFormat";
 import { useAddressesSheet } from "~/zerops/addressesSheet";
 import { OpenInMatePanelContext } from "~/zerops/openInMatePanel";
 import type { FixProblem } from "~/zerops/fixRequest";
@@ -59,8 +65,11 @@ import { usePublicAccess } from "~/zerops/usePublicAccess";
 import type { ZeropsMateOwner } from "~/zerops/useZeropsMateOwners";
 import { useRunningNow } from "~/zerops/activity/useRunningNow";
 import { useLacksOwnDomain } from "~/zerops/ownDomain";
-import { useAccountOrgId } from "~/zerops/ZeropsAccountData";
-import { useMatesLeases, type MatesLeases } from "~/zerops/useMatesLeases";
+import { useAccountOrgId, useProjectsServiceValues } from "~/zerops/ZeropsAccountData";
+import { useOpenReview } from "~/zerops/review";
+import { useMatesLeases } from "~/zerops/useMatesLeases";
+import { usePublishedRunVersions, useRunVersionCommands } from "~/zerops/useRunVersion";
+import { usePreviewStandingRead } from "~/zerops/usePreviewStandingRead";
 import { usePutLiveStanding } from "~/zerops/putLive";
 import { applicationOperationAtom } from "~/zerops/useEnvironmentOperation";
 
@@ -75,7 +84,7 @@ import { SectionHeader } from "../ui/section";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { ZeropsMark } from "../ZeropsMark";
 import { mateAddressOpenTarget } from "./MateAddresses.logic";
-import { MateFace } from "./primitives";
+import { MateFace, ProcessSteps } from "./primitives";
 import { useHeadingLine } from "./SidebarHeadingLine";
 import type { HeadingLineInput } from "./SidebarHeadingLine.logic";
 import { MateOwnerMark } from "./MateOwnerMark";
@@ -83,15 +92,14 @@ import { ownerMark } from "./SidebarMateRow.logic";
 import { AskToFix, EnvDot, OpenInZerops, type ChipMate } from "./SidebarProductionChip";
 import type { ChipMenuModel, ChipMenuStop, ProductionChip } from "./SidebarProductionChip.logic";
 import {
-  answeringSections,
   filterSites,
   productionUrl,
-  projectSitesSections,
   applicationSetupOf,
   projectSitesStatus,
   readsLeases,
   sitesHoldNothing,
   sitesLinkCount,
+  sitesRows,
   type SitesLink,
   type SitesMateFacts,
   type SitesService,
@@ -102,6 +110,7 @@ import { StopPublicAccessStatus } from "./StopPublicAccess";
 import { StopReadAgain } from "./StopReadAgain";
 import { RealName } from "~/components/ui/real-name";
 import { Text } from "~/components/ui/text";
+import { versionRunLabel } from "./RunVersionDialog";
 
 /** One of the project's Mates, as its section and the fix list it. */
 export interface SitesMate extends ChipMate {
@@ -147,8 +156,8 @@ const COPIED_MS = 1_200;
 /** How long the section the tag spoke of stays lit. */
 const FLASH_MS = 1_200;
 
-/** A Mate as its section is read, with zcp's leases and pool pairs where a conversation of it read them. */
-const factsOf = (mate: SitesMate, leases: MatesLeases = {}): SitesMateFacts => ({
+/** A Mate's listing facts, available even before Sites opens. */
+const factsOf = (mate: SitesMate): SitesMateFacts => ({
   projectId: mate.candidate.project.id,
   name: mate.name,
   owner: mate.owner === undefined || mate.owner.isViewer ? undefined : mate.owner.called,
@@ -156,9 +165,8 @@ const factsOf = (mate: SitesMate, leases: MatesLeases = {}): SitesMateFacts => (
   hostnames: mate.candidate.services?.hostnames,
   controlPlane: mate.candidate.service?.name,
   pools: mate.candidate.services?.pools,
-  leases: leases[mate.candidate.project.id]?.leases,
-  poolPairs: leases[mate.candidate.project.id]?.poolPairs,
-  standIns: leases[mate.candidate.project.id]?.standIns,
+  leases: undefined,
+  poolPairs: undefined,
 });
 
 /** The section a key names, else — for a stage named differently — the first stage's. */
@@ -206,10 +214,9 @@ export function ProjectSites(
   const tagId = `${id}-tag`;
   const popup = useRef<HTMLDivElement>(null);
 
-  // What the doors say needs no moment: addresses do not age. At rest no Mate's leases are read,
-  // so a dev pool's previews are only possible: they keep the globe from saying none.
+  // What the doors say needs no moment: addresses do not age.
   const restingMates = mates.map((mate) => factsOf(mate));
-  const atRest = projectSitesSections({
+  const atRest = sitesRows({
     production: production?.(0),
     productionUnread: false,
     stages: stages?.(0),
@@ -218,7 +225,7 @@ export function ProjectSites(
     mates: restingMates,
   });
   const reading = atRest.some((section) => section.links === undefined);
-  const none = !reading && sitesHoldNothing(atRest, restingMates);
+  const none = !reading && sitesHoldNothing(atRest);
   const prodUrl = productionUrl(production?.(0));
   const mac = typeof navigator !== "undefined" && isMacPlatform(navigator.platform);
   const globeTip = none
@@ -449,7 +456,7 @@ export function SitesPanel({
   readonly onQuery: (query: string) => void;
   /** The section the tag spoke of: scrolled into view and lit as the popover opens. */
   readonly focusSection: string | undefined;
-  /** Only where the project answers (`answeringSections`): the project's own list. */
+  /** The application's address list, which also names each declared Stage. */
   readonly answering?: boolean | undefined;
   readonly onAskToFix: ProjectSitesInput["onAskToFix"];
   readonly onOpenStop: ProjectSitesInput["onOpenStop"];
@@ -479,25 +486,65 @@ export function SitesPanel({
   const [bound, setBound] = useState<ReadonlyMap<string, ReadonlyArray<ZeropsPublicRoute>>>(
     () => new Map(),
   );
-  // Each Mate's dev pools list their parts' previews, as a conversation of the Mate read zcp's leases.
-  const leases = useMatesLeases(
-    mates
-      .filter((mate) => readsLeases(factsOf(mate)))
-      .map((mate) => ({ projectId: mate.candidate.project.id, threadKey: mate.threadKey })),
+  // Drafts need HQ's recorded branches, and a running Stage uses the title of its merged change.
+  const needsChanges =
+    mates.length > 0 || stg?.stops.some((stop) => stop.stageCommit !== undefined);
+  useHqAppDetailHold(needsChanges ? [groupId] : []);
+  const preview = usePreviewStandingRead(groupId);
+  const runCommands = useRunVersionCommands();
+  const services = useProjectsServiceValues(mates.map((mate) => mate.candidate.project.id));
+  const openReview = useOpenReview();
+  const mateFacts = mates.map((mate): SitesMateFacts => ({
+    ...factsOf(mate),
+    repositories: preview.repositories,
+    runOwner: mate.mine === true,
+    yourApp: {
+      preview: preview.projects?.find((project) => project.projectId === mate.candidate.project.id)
+        ?.mate?.preview,
+      changes: preview.changes,
+      history: preview.history,
+    },
+  }));
+  const leases = useMatesLeases(mateFacts.filter(readsLeases));
+  const runs = new Map(
+    mates.map(({ candidate }) => [
+      candidate.project.id,
+      candidateContainerRuns(candidate)
+        ? versionRunsOf(leases[candidate.project.id]?.copies)
+        : undefined,
+    ]),
   );
-  const every = projectSitesSections({
+  const runVersions = usePublishedRunVersions(
+    groupId,
+    [...runs.values()].flatMap((runs) => runs ?? []),
+    preview.changes,
+  );
+  const sections = sitesRows({
+    answering,
     production: prod,
     productionUnread: prod === undefined && line?.production !== undefined,
     stages: stg,
+    stageChanges: preview.history,
     unreadStages: stg === undefined ? (line?.stages.map((stage) => stage.name) ?? []) : [],
     placeRoutes: (stop) =>
       (stop.projectId === undefined ? undefined : bound.get(stop.projectId)) ?? stop.routes,
-    mates: mates.map((mate) => factsOf(mate, leases)),
+    mates: mateFacts.map((mate) => ({
+      ...mate,
+      ...leases[mate.projectId],
+      versionRuns: runs.get(mate.projectId),
+      runVersions,
+      activeVersions: new Map(
+        services[mate.projectId]?.flatMap(({ name, activeAppVersion }) =>
+          activeAppVersion == null ? [] : [[name, activeAppVersion] as const],
+        ),
+      ),
+    })),
   });
-  const sections = answering ? answeringSections(every) : every;
   const filtering = query.trim() !== "";
-  const kept = new Map(filterSites(sections, query).map((section) => [section.key, section]));
+  const visible = filterSites(sections, query);
+  const kept = new Map(visible.map((section) => [section.key, section]));
   const total = sitesLinkCount(sections);
+  const shown = filtering ? sitesLinkCount(visible) : total;
   const faces = new Map(mates.map((mate) => [mate.candidate.project.id, mate]));
   // An address opens in the side panel of a Mate that knows it, as the popover closes: a Mate's in
   // its own, a place's in one of its application's Mates'. A project with no Mate has no panel.
@@ -617,7 +664,7 @@ export function SitesPanel({
     >
       <div className="flex-none px-4 pt-3 pb-2">
         <SectionHeader
-          count={total === 0 ? undefined : total === 1 ? "1 address" : `${String(total)} addresses`}
+          count={shown === 0 ? undefined : shown === 1 ? "1 address" : `${String(shown)} addresses`}
           level={3}
           title={projectName}
         />
@@ -711,6 +758,7 @@ export function SitesPanel({
                   }}
                   stop={section.stop}
                   title={section.title}
+                  version={section.version}
                 >
                   {body}
                 </PlaceSection>
@@ -723,9 +771,41 @@ export function SitesPanel({
                     title={section.title}
                   />
                   <SitesServices
+                    mateName={section.title}
                     copied={copied}
                     onCopy={copy}
                     onPreview={preview}
+                    onStopVersion={(runId) => {
+                      const mate = faces.get(section.projectId);
+                      const environmentId = mate?.candidate.environmentId;
+                      if (
+                        runCommands === undefined ||
+                        environmentId === undefined ||
+                        mate?.mine !== true
+                      )
+                        return;
+                      void runCommands.stop(environmentId, runId).then((answer) => {
+                        const message =
+                          answer.kind !== "answer"
+                            ? answer.reason
+                            : answer.value !== null && "refused" in answer.value
+                              ? answer.value.refused.message
+                              : undefined;
+                        if (message !== undefined)
+                          toastManager.add({
+                            title: "Could not stop the version",
+                            description: message,
+                            type: "error",
+                          });
+                      });
+                    }}
+                    onEarlierVersions={(change, from) => {
+                      onClose();
+                      openReview(
+                        { kind: "change", groupId, repository: change.repo, number: change.number },
+                        { from, openFold: "versions" },
+                      );
+                    }}
                     services={
                       filtering ? (shown?.kind === "mate" ? shown.services : []) : section.services
                     }
@@ -801,6 +881,7 @@ type ManageDoor = (projectId: string, intent?: "add-domain") => void;
 function PlaceSection({
   stop,
   title,
+  version,
   place,
   quiet,
   manage,
@@ -814,6 +895,7 @@ function PlaceSection({
 }: {
   readonly stop: ChipMenuStop | undefined;
   readonly title: string;
+  readonly version: string | undefined;
   readonly place: "production" | "stage";
   /** Nothing deployed there: its head alone, title and state word. */
   readonly quiet: boolean;
@@ -841,9 +923,9 @@ function PlaceSection({
     title: (
       <>
         {title}
-        {stop?.version === undefined || running !== undefined ? null : (
+        {version === undefined || running !== undefined ? null : (
           <span className="ms-1.5 text-muted-foreground">
-            <RealName>{stop.version}</RealName>
+            <RealName>{version}</RealName>
           </span>
         )}
       </>
@@ -1123,7 +1205,7 @@ function ZeropsDoor({ projectId, name }: { readonly projectId: string; readonly 
       <TooltipTrigger
         render={
           <Button
-            aria-label={`Open ${name} in Zerops`}
+            aria-label={`Open ${name} in Platform`}
             className="group/zerops"
             data-zerops-surface="sidebar-project-sites-zerops"
             render={<a href={zeropsProjectUrl(projectId)} rel="noreferrer" target="_blank" />}
@@ -1135,7 +1217,7 @@ function ZeropsDoor({ projectId, name }: { readonly projectId: string; readonly 
         {/* The mark repeats down the list: quiet until pointed at, then in its own colour. */}
         <ZeropsMark className="size-3.5 opacity-50 grayscale transition-[opacity,filter] duration-150 ease-out-strong group-hover/zerops:opacity-100 group-hover/zerops:grayscale-0 group-focus-visible/zerops:opacity-100 group-focus-visible/zerops:grayscale-0" />
       </TooltipTrigger>
-      <TooltipPopup side="left">Open in Zerops</TooltipPopup>
+      <TooltipPopup side="left">Open in Platform</TooltipPopup>
     </Tooltip>
   );
 }
@@ -1168,12 +1250,14 @@ function SitesLinkRow({
   title,
   onCopyKey,
   onPreview,
+  view,
   ...trigger
 }: Omit<ComponentProps<typeof Row>, "title"> & {
   readonly href: string;
   readonly title: ReactNode;
   readonly onCopyKey: () => void;
   readonly onPreview?: (() => void) | undefined;
+  readonly view?: boolean | undefined;
 }) {
   return (
     <Row
@@ -1188,7 +1272,13 @@ function SitesLinkRow({
         )
       }
       meta={
-        <span aria-hidden="true" className={onPreview === undefined ? "block w-6" : "block w-12"} />
+        <span className="flex items-center gap-2">
+          {view ? <span className="text-muted-foreground">View</span> : null}
+          <span
+            aria-hidden="true"
+            className={onPreview === undefined ? "block w-6" : "block w-12"}
+          />
+        </span>
       }
       onClick={(event) => {
         trigger.onClick?.(event);
@@ -1261,23 +1351,84 @@ function RowButtons({
 }
 
 /**
- * A Mate's services, one row each as a place's addresses are: its hostname, its host — opening in
- * the Mate's side panel where `onPreview` is given, else in a new tab — its other ports' hosts in
- * its tooltip, copying on `c` or ⌘C. A service with nothing to open is its hostname, muted, with
- * why in its host's place: never only on a hover.
+ * A Mate's addresses open in its side panel where `onPreview` is given and copy on `c` or ⌘C.
+ * A service with nothing to open gives the reason in place of its address.
  */
+function SitesVersionRun({
+  row,
+  onStop,
+}: {
+  readonly row: Extract<SitesService, { kind: "running-version" }>;
+  readonly onStop: (runId: string) => void;
+}) {
+  const label =
+    row.version === undefined
+      ? `Change ${row.run.change}, version ${row.run.version}`
+      : versionRunLabel(row.version);
+  const state =
+    row.run.state === "failed"
+      ? `did not start${row.run.reason === undefined ? "" : `: ${row.run.reason}`}`
+      : row.run.state === "starting"
+        ? "starting"
+        : "temporary address";
+  const stop = row.offer?.stop;
+  return (
+    <div data-sites-row="running-version">
+      <Row
+        lead={<span aria-hidden="true" />}
+        size="xs"
+        title="Running version"
+        line={`${label} · ${state}`}
+        lineWraps
+        control={
+          row.offer === null ? undefined : (
+            <div className="flex gap-1.5">
+              {row.offer.addresses.map((address) => (
+                <Button
+                  key={address}
+                  render={<a href={address} rel="noreferrer" target="_blank" />}
+                  size="xs"
+                  variant="secondary"
+                >
+                  Open
+                </Button>
+              ))}
+              {stop == null ? null : (
+                <Button size="xs" variant="destructive" onClick={() => onStop(stop)}>
+                  Stop it
+                </Button>
+              )}
+            </div>
+          )
+        }
+      />
+    </div>
+  );
+}
+
 function SitesServices({
+  mateName,
   services,
   copied,
   onCopy,
   onPreview,
+  onEarlierVersions,
+  onStopVersion,
 }: {
+  readonly mateName: string;
   readonly services: ReadonlyArray<SitesService>;
   readonly copied: string | undefined;
   readonly onCopy: (link: CopiedLink) => void;
   readonly onPreview: Preview | undefined;
+  readonly onStopVersion: (runId: string) => void;
+  readonly onEarlierVersions: (
+    change: { readonly repo: string; readonly number: number },
+    from: HTMLElement,
+  ) => void;
 }) {
   return services.map((row) => {
+    if (row.kind === "running-version")
+      return <SitesVersionRun key={row.key} row={row} onStop={onStopVersion} />;
     const { url } = row;
     if (url === undefined)
       return (
@@ -1295,9 +1446,8 @@ function SitesServices({
                   size="xs"
                   title={
                     <>
-                      {/* Nothing to open: its hostname muted, why in its host's place. */}
                       <span className="me-2 inline-block max-w-[45%] truncate align-top font-medium text-muted-foreground">
-                        <RealName>{row.service}</RealName>
+                        <RealName>{row.label}</RealName>
                       </span>
                       <span className="font-normal text-muted-foreground" data-sites-why="">
                         {row.why?.replace(/\.$/u, "")}
@@ -1315,6 +1465,7 @@ function SitesServices({
     const host = row.host ?? url;
     const link = {
       href: url,
+      view: row.kind === "draft",
       onCopyKey: () => {
         onCopy({ key: row.key, url });
       },
@@ -1327,43 +1478,146 @@ function SitesServices({
       title: (
         <>
           <span className="me-2 inline-block max-w-[45%] truncate align-top font-medium text-foreground">
-            <RealName>{row.service}</RealName>
+            <RealName>{row.label}</RealName>
           </span>
           <span className="font-normal text-muted-foreground">{host}</span>
         </>
       ),
     };
     return (
-      <div
-        className="group/link relative"
-        data-copied={done ? "" : undefined}
-        data-zerops-surface="sidebar-project-sites-service"
-        key={row.key}
-      >
-        {row.more.length === 0 ? (
+      <div data-sites-row={row.kind} key={row.key}>
+        <div
+          className="group/link relative"
+          data-copied={done ? "" : undefined}
+          data-zerops-surface="sidebar-project-sites-service"
+        >
           <SitesLinkRow {...link} />
-        ) : (
-          <Tooltip>
-            <TooltipTrigger render={<SitesLinkRow {...link} />} />
-            <TooltipPopup side="top">
-              {[host, ...row.more].map((each) => (
-                <div key={each}>{each}</div>
-              ))}
-            </TooltipPopup>
-          </Tooltip>
-        )}
-        <RowButtons
-          done={done}
-          host={host}
-          href={url}
-          inPanel={onPreview !== undefined}
-          onCopy={() => {
-            onCopy({ key: row.key, url });
-          }}
-        />
+          <RowButtons
+            done={done}
+            host={host}
+            href={url}
+            inPanel={onPreview !== undefined}
+            onCopy={() => {
+              onCopy({ key: row.key, url });
+            }}
+          />
+        </div>
+        {row.kind === "draft" ? (
+          <div className="ms-7 pb-1.5">
+            <Text render={<p />} variant="meta">
+              temporary address · only while {mateName} works on it
+            </Text>
+            {row.unsaved ? (
+              <Text render={<p />} variant="meta">
+                New work is still open on {mateName}.
+              </Text>
+            ) : null}
+          </div>
+        ) : row.kind === "preview" ? (
+          <SitesPreviewDetails
+            row={row}
+            mateName={mateName}
+            onEarlierVersions={onEarlierVersions}
+          />
+        ) : null}
       </div>
     );
   });
+}
+
+const previewTime = (at: string) => formatShortTimestamp(at, "24-hour");
+const buildPhase = { build: "Build", deploy: "Deploy", health: "Health check" } as const;
+const processState = {
+  started: { state: "running", stateLabel: "Running" },
+  passed: { state: "done", stateLabel: "Done" },
+  failed: { state: "failed", stateLabel: "Failed" },
+  queued: { state: "queued", stateLabel: "Not reached" },
+} as const satisfies Record<
+  BuildProgressStep["state"],
+  Pick<ComponentProps<typeof ProcessSteps>["steps"][number], "state" | "stateLabel">
+>;
+
+function SitesPreviewDetails({
+  row: { standing, progress },
+  mateName,
+  onEarlierVersions,
+}: {
+  readonly row: Extract<SitesService, { kind: "preview" }>;
+  readonly mateName: string;
+  readonly onEarlierVersions: Parameters<typeof SitesServices>[0]["onEarlierVersions"];
+}) {
+  const change = standing.kind === "version" ? standing.has?.change : undefined;
+  let words: ReadonlyArray<string | undefined> = [];
+  switch (standing.kind) {
+    case "version": {
+      const { has, rebuiltAt } = standing;
+      if (has === undefined) break;
+      words = [
+        has.title ?? `Version ${has.version}`,
+        has.at === undefined ? undefined : `accepted ${previewTime(has.at)}`,
+        has.change.disposition === "not-merged" ? "not merged" : has.change.disposition,
+        rebuiltAt === undefined ? undefined : `rebuilt ${previewTime(rebuiltAt)}`,
+      ];
+      break;
+    }
+    case "work":
+      words = [standing.title, `built by ${mateName} while working`, "not accepted"];
+      break;
+    case "birth":
+      words = ["main as first built"];
+      break;
+    case "unpassed":
+      words = [
+        "a version that did not pass",
+        standing.at === undefined ? undefined : previewTime(standing.at),
+      ];
+      break;
+  }
+  if (words.length === 0 && progress === undefined) return null;
+  return (
+    <div className="ms-7 pb-1.5" data-sites-standing={standing.kind}>
+      {words.length === 0 ? null : (
+        <Text render={<p />} variant="meta">
+          {words.filter(Boolean).join(" · ")}
+        </Text>
+      )}
+      {(standing.kind === "version" && standing.note !== undefined) ||
+      change?.mainMoved === true ||
+      change?.earlierVersions === true ? (
+        <div className="flex flex-wrap items-center gap-x-2">
+          {standing.kind === "version" && standing.note !== undefined ? (
+            <Text variant="meta">{standing.note}</Text>
+          ) : null}
+          {change?.mainMoved ? <Text variant="meta">Main has newer changes</Text> : null}
+          {change?.earlierVersions ? (
+            <Button
+              data-sites-nav=""
+              size="xs"
+              variant="link"
+              onClick={(event) => onEarlierVersions(change, event.currentTarget)}
+            >
+              Earlier versions
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
+      {progress === undefined ? null : progress.steps.length > 0 ? (
+        <ProcessSteps
+          aria-label="Preview build steps"
+          density="compact"
+          steps={progress.steps.map((step) => ({
+            id: `${step.part}:${step.phase}`,
+            label: `${step.part} · ${buildPhase[step.phase]}`,
+            ...processState[step.state],
+          }))}
+        />
+      ) : progress.state === "queued" || progress.state === "building" ? (
+        <Text render={<p />} variant="meta">
+          {progress.state === "queued" ? "Preview build queued" : "Building Preview"}
+        </Text>
+      ) : null}
+    </div>
+  );
 }
 
 /**
@@ -1444,78 +1698,25 @@ function SitesLinks({
   });
 }
 
-/**
- * The conversation header's Sites: the panel a row's globe opens, narrowed to production and this
- * conversation's own Mate. Each section's head carries its way to Zerops, so the header needs no
- * Open in Zerops of its own. The Mate's workspaces are read from the conversation it is in, the
- * one its person visits now.
- */
-export function HeaderSites({
-  sites,
-  mateProjectId,
-  threadKey,
-  trigger,
-  children,
-}: {
-  readonly sites: ProjectSitesInput;
-  readonly mateProjectId: string;
-  /** The conversation the header is in, by scoped key; absent, the Mate's last visited one. */
-  readonly threadKey?: string | undefined;
-  readonly trigger: ReactElement;
-  readonly children: ReactNode;
-}) {
-  const mates = sites.mates
-    .filter((mate) => mate.candidate.project.id === mateProjectId)
-    .map((mate) => (threadKey === undefined ? mate : { ...mate, threadKey }));
-  return (
-    <SitesPopover mates={mates} sites={sites} surface="chat-header-sites" trigger={trigger}>
-      {children}
-    </SitesPopover>
-  );
-}
-
 const NO_MATES: ReadonlyArray<SitesMate> = [];
 
 /**
- * The whole project's Sites, from its own page's header: every address it answers at in one list,
- * grouped by where it runs — each place that has any, then each Mate with its previews. A place
- * with no address, and a Mate's service with nothing to open, are left out: the list says where
- * the project answers, and its places say their state on the page under it. `sites` is the project as the menu drew it
- * (`useProjectSitesOfGroup`).
+ * Both application headers open the same list of addresses: its production, stages, and each
+ * Mate's Preview and open Drafts. The trigger and surface identify where the person opened it.
  */
-export function PageSites({
+export function ApplicationSites({
   sites,
+  surface,
   trigger,
   children,
 }: {
   readonly sites: ProjectSitesInput;
+  readonly surface: "project-sites" | "chat-header-sites";
   readonly trigger: ReactElement;
   readonly children: ReactNode;
 }) {
-  const { production, stages } = sites;
-  const listed = useMemo((): ProjectSitesInput => {
-    const answering = (model: ProjectSitesInput["production"]): ProjectSitesInput["production"] =>
-      model === undefined
-        ? undefined
-        : (nowMs) => ({
-            stops: model(nowMs).stops.filter((stop) => stop.routes.length > 0),
-          });
-    return {
-      ...sites,
-      // A place not read yet is not said here either: only where the project answers.
-      line: undefined,
-      production: answering(production),
-      stages: answering(stages),
-    };
-  }, [production, sites, stages]);
   return (
-    <SitesPopover
-      answering
-      mates={sites.mates}
-      sites={listed}
-      surface="project-sites"
-      trigger={trigger}
-    >
+    <SitesPopover answering mates={sites.mates} sites={sites} surface={surface} trigger={trigger}>
       {children}
     </SitesPopover>
   );

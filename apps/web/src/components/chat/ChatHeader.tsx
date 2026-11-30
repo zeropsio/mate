@@ -1,7 +1,6 @@
 import { useMateVoice } from "../../zerops/mateVoiceContext";
 import { mateStatus, type MateStatusAsk } from "../../zerops/mateStatus.logic";
 import { taskTitle, type ConversationTask } from "../../zerops/automatedMate.logic";
-import { MateTaskStatus } from "../zerops/MateTaskCard";
 import { MateLinkMarker } from "../zerops/MateLinkMarker";
 import { MateStatusMarker } from "../zerops/MateStatusMarker";
 import { useTryMateAgain } from "../../zerops/accountEnvironments";
@@ -24,6 +23,7 @@ import {
   EllipsisIcon,
   LayoutDashboardIcon,
   PanelBottomIcon,
+  SquareKanbanIcon,
 } from "lucide-react";
 import { useNavigate } from "@tanstack/react-router";
 import {
@@ -66,19 +66,18 @@ import { ConversationOpeningWaits } from "./ConversationOpeningStage";
 import {
   useProjectPartsDrawn,
   useProjectReviewOf,
-  useProjectSitesOf,
+  useProjectSitesOfGroup,
 } from "~/components/zerops/projectPartsShown";
 import { useLoadFillComes } from "~/lib/loadFills";
 import { HeaderReviewDoor, HeaderReviewSeat } from "../zerops/SidebarProjectReview";
 import { doorSeatStood } from "~/zerops/bootFrame";
-import { headerReviewItems } from "../zerops/SidebarProjectReview.logic";
-import { useHeldBehindReview } from "~/zerops/heldBehindReview";
-import { useMateFixing } from "~/zerops/mateFixing";
+import { mateHeaderReview } from "../zerops/SidebarProjectReview.logic";
+import { useZeropsMateStanding } from "~/zerops/useZeropsMateNextStep";
 import { useRightPanelStore } from "~/rightPanelStore";
 import { RIGHT_PANEL_INLINE_LAYOUT_MEDIA_QUERY } from "~/rightPanelLayout";
 import { MateFaceAsMark } from "../zerops/primitives";
 import { ChatHeaderLinks } from "./ChatHeaderLinks";
-import { ConversationStrip, useMateWorks } from "./ConversationStrip";
+import { ConversationStrip } from "./ConversationStrip";
 import { registerThreadSyncSlot } from "./threadSyncSlot";
 import {
   WorkspaceBreadcrumb,
@@ -98,9 +97,8 @@ interface ChatHeaderProps {
   activeThreadId: ThreadId;
   activeThreadTitle: string;
   /**
-   * The task this conversation works now, on an automated Mate (`conversationTask`): the
-   * conversation is named by it ("#12 Fix the checkout total"), and its status and Stop are its;
-   * absent for any other.
+   * The task this conversation works now (`conversationTask`): the Mate's subject on the strip is
+   * its title, never the brief its first message carried; absent for any other.
    */
   activeThreadTask?: ConversationTask | undefined;
   /**
@@ -119,6 +117,7 @@ interface ChatHeaderProps {
   keybindings: ResolvedKeybindingsConfig;
   availableEditors: ReadonlyArray<EditorId>;
   rightPanelOpen: boolean;
+  watching?: boolean;
   /**
    * The terminal drawer's toggle, where there is a terminal to open: on a phone the header's menu
    * carries it, its own button gone from beside the panel's (`PanelLayoutControls`).
@@ -241,6 +240,7 @@ export const ChatHeader = memo(function ChatHeader({
   keybindings,
   availableEditors,
   rightPanelOpen,
+  watching = false,
   terminalOpen = false,
   onToggleTerminal,
   onNewThreadInProject,
@@ -312,15 +312,20 @@ export const ChatHeader = memo(function ChatHeader({
   // Whether its project has a page, known from who the Mate is on the first frame: the header's
   // links never wait for the menu to say it, and never show one they would take back.
   const projectPage = mate === undefined || mate.chief === true ? undefined : mateProjectPage(mate);
-  // Sites opens the menu's panel for this Mate's project, with its ways to Zerops in it.
-  const headerSites = useProjectSitesOf(mate?.chief === true ? undefined : mate?.projectId);
-  // What waits on a review in its project, the same Review its row's tag opened (the owner,
-  // 2026-10-12: "add it somewhere to the app bar in detail which would trigger the same pop").
-  const headerReview = useProjectReviewOf(mate?.chief === true ? undefined : mate?.projectId);
-  // The Review is the menu's to draw (`projectPartsShown`). Until the menu has drawn this project,
-  // or filled without it, the door may still come: where one stood on this page at the last visit
-  // (`doorSeatStood`) its seat is held, so what the chat is about comes with the conversation and
-  // the door comes into its seat. It waited unseen for the menu before, for seconds on a slow HQ.
+  const headerSites = useProjectSitesOfGroup(
+    projectPage?.kind === "page" ? projectPage.groupId : undefined,
+  );
+  const {
+    groupId: reviewGroupId,
+    rows: standingRows,
+    inventory,
+  } = useZeropsMateStanding(mate, "pill");
+  const headerReview =
+    mate === undefined ? undefined : mateHeaderReview(standingRows, mate.name, inventory);
+  const headerRelease = useProjectReviewOf(
+    mate?.chief === true ? undefined : mate?.projectId,
+  )?.release;
+  // On first paint, the previous width keeps the subject in place while the doors arrive.
   const menuFillComes = useLoadFillComes("menu");
   const reviewComes =
     !useProjectPartsDrawn(mate?.chief === true ? undefined : mate?.projectId) && menuFillComes;
@@ -331,29 +336,16 @@ export const ChatHeader = memo(function ChatHeader({
     () => (reviewComes ? doorSeatStood() : undefined),
     [activeThreadId, reviewComes],
   );
-  // Held while a review stands open: a merge pressed there never slides the goal under the sheet.
-  // The conversation's own word that its Mate works, which holds the composer's strip too.
-  // The change its Mate is fixing stays, saying so, as the composer's top says it.
-  const fixing = useMateFixing(mate?.chief === true ? undefined : mate?.projectId, mate?.name);
-  const conversation = { mateWorks: useMateWorks(activeThreadEnvironmentId), fixing };
-  const reviewTags = useHeldBehindReview(
-    headerReview === undefined ||
-      (headerReviewItems(headerReview.items, mate?.projectId, conversation).length === 0 &&
-        headerReview.release === undefined)
-      ? null
-      : headerReview,
-  );
-  const headerChanges = reviewTags.held
-    ? headerReviewItems(reviewTags.value?.items ?? [], mate?.projectId)
-    : headerReviewItems(reviewTags.value?.items ?? [], mate?.projectId, conversation);
   const lead = headerLead(whoLivesHere.kind, { chief: mate?.chief });
-  const showOpenInPicker = shouldShowOpenInPicker({
-    activeProjectName,
-    activeThreadEnvironmentId,
-    primaryEnvironmentId,
-    remoteOpenMode: remoteOpenState.mode,
-    whoLivesHere: whoLivesHere.kind,
-  });
+  const showOpenInPicker =
+    !watching &&
+    shouldShowOpenInPicker({
+      activeProjectName,
+      activeThreadEnvironmentId,
+      primaryEnvironmentId,
+      remoteOpenMode: remoteOpenState.mode,
+      whoLivesHere: whoLivesHere.kind,
+    });
   const activeThreadRef = useMemo(
     () => scopeThreadRef(activeThreadEnvironmentId, activeThreadId),
     [activeThreadEnvironmentId, activeThreadId],
@@ -516,7 +508,7 @@ export const ChatHeader = memo(function ChatHeader({
   );
   const handleHeaderContextMenu = useCallback(
     (event: ReactMouseEvent) => {
-      if (renamingTitle !== null || crewOrigin !== null) return;
+      if (watching || renamingTitle !== null || crewOrigin !== null) return;
       // The right-side controls (git, scripts, open-in) keep their own
       // behavior, and the crew's faces are other conversations; the Mate, the
       // task after it and the line's empty stretch open the thread menu.
@@ -547,6 +539,7 @@ export const ChatHeader = memo(function ChatHeader({
       onOpenProjectSettings,
       openMenu,
       renamingTitle,
+      watching,
     ],
   );
   const handleRenameKeyDown = useCallback(
@@ -564,11 +557,12 @@ export const ChatHeader = memo(function ChatHeader({
   );
   // A Mate's conversation offers no project actions: the Mate runs what the
   // project needs.
-  const showProjectScripts = whoLivesHere.kind === "nobody" && activeProjectScripts !== undefined;
+  const showProjectScripts =
+    !watching && whoLivesHere.kind === "nobody" && activeProjectScripts !== undefined;
   // The header's one menu: upstream's project actions on a narrow header,
   // and a Mate's own start-over wherever the Mate lives — its owner's, as its
   // server rules: a colleague reading along archives nothing.
-  const startsFresh = mate !== undefined && crewOrigin === null && !mateReadOnly;
+  const startsFresh = !watching && mate !== undefined && crewOrigin === null && !mateReadOnly;
   const projectActionsInMenu = actionsCollapsed && (showProjectScripts || showOpenInPicker);
   const projectPageInMenu = phone && projectPage?.kind === "page" ? projectPage : undefined;
   const menuShown =
@@ -596,9 +590,9 @@ export const ChatHeader = memo(function ChatHeader({
     );
   // What the chat is on: renamed in place, and the thread's menu on a click.
   const titleContent =
-    renamingTitle !== null ? (
+    !watching && renamingTitle !== null ? (
       renameInput(false)
-    ) : isServerThread ? (
+    ) : !watching && isServerThread ? (
       <Tooltip>
         <TooltipTrigger
           render={
@@ -685,6 +679,7 @@ export const ChatHeader = memo(function ChatHeader({
           // the chat is about is the Mate's hover, never words on the line.
           <>
             <ConversationStrip
+              watching={watching}
               crewChat={
                 crewOrigin === null
                   ? null
@@ -694,9 +689,9 @@ export const ChatHeader = memo(function ChatHeader({
               environmentId={activeThreadEnvironmentId}
               onEditBrief={onEditBrief}
               onEditJob={onEditCrewmateJob}
-              onRename={isServerThread && crewOrigin === null ? startRename : null}
+              onRename={!watching && isServerThread && crewOrigin === null ? startRename : null}
               renameField={
-                renamingTitle === null ? null : (
+                watching || renamingTitle === null ? null : (
                   <div className="absolute inset-y-0 start-8.5 end-0 flex max-w-96 items-center">
                     {renameInput(true)}
                   </div>
@@ -704,32 +699,19 @@ export const ChatHeader = memo(function ChatHeader({
               }
               subject={crewOrigin === null && spoken ? headline : null}
               trailing={
-                // What waits on the person, right after the Mate: its Review, the same door for
-                // an automated Mate's task conversation, where the task's state and its Stop
-                // follow it (the owner, 2026-10-19: "why is this different from the normal mate?").
-                activeThreadTask !== undefined && isServerThread ? (
-                  <MateTaskStatus
-                    conversationId={activeThreadId}
-                    environmentId={activeThreadEnvironmentId}
-                    review={
-                      reviewTags.value === null
-                        ? null
-                        : {
-                            review: { ...reviewTags.value, items: headerChanges },
-                            held: reviewTags.held,
-                          }
-                    }
-                    task={activeThreadTask.source}
-                    taskId={activeThreadTask.taskId}
-                  />
-                ) : reviewTags.value === null ? (
+                // The Mate's drafts, changes and work, right after the Mate. A task's
+                // conversation is headed as any other: the task stands in it, on its card and,
+                // once that scrolls away, its bar (`MateTaskBar`).
+                reviewGroupId === undefined ||
+                (headerReview === undefined && headerRelease === undefined) ? (
                   reviewComes && doorSeat !== undefined ? (
                     <HeaderReviewSeat width={doorSeat} />
                   ) : null
                 ) : (
                   <HeaderReviewDoor
-                    held={reviewTags.held}
-                    review={{ ...reviewTags.value, items: headerChanges }}
+                    groupId={reviewGroupId}
+                    release={headerRelease}
+                    review={headerReview}
                   />
                 )
               }
@@ -764,7 +746,7 @@ export const ChatHeader = memo(function ChatHeader({
             {/* The project always leads the header: knowing which project a
             thread lives in is priority zero, and the thread title alone
             doesn't answer it. */}
-            {whoLivesHere.kind === "nobody" && activeProjectName ? (
+            {!watching && whoLivesHere.kind === "nobody" && activeProjectName ? (
               <>
                 <WorkspaceBreadcrumbItem>
                   <Tooltip>
@@ -867,6 +849,21 @@ export const ChatHeader = memo(function ChatHeader({
                         : `Open ${projectPageInMenu.projectName}`}
                     </MenuItem>
                   )}
+                  {projectPageInMenu === undefined ? null : (
+                    // A phone's Board door, beside its project's.
+                    <MenuItem
+                      data-zerops-surface="header-board"
+                      onClick={() => {
+                        void navigate({
+                          to: "/group/$groupId/board",
+                          params: { groupId: projectPageInMenu.groupId },
+                        });
+                      }}
+                    >
+                      <SquareKanbanIcon />
+                      Open the Board
+                    </MenuItem>
+                  )}
                   {terminalInMenu ? (
                     <MenuItem data-header-terminal onClick={onToggleTerminal}>
                       <PanelBottomIcon />
@@ -893,7 +890,6 @@ export const ChatHeader = memo(function ChatHeader({
           >
             <ChatHeaderLinks
               environmentId={activeThreadEnvironmentId}
-              mateProjectId={mate?.projectId}
               page={projectPage}
               projectInMenu={phone}
               sites={headerSites}

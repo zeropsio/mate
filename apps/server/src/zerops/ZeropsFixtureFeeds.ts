@@ -44,10 +44,11 @@ import * as ZeropsAgentAuth from "./ZeropsAgentAuth.ts";
 import * as ZeropsAgentLoginModule from "./ZeropsAgentLogin.ts";
 import * as ZeropsGitRemoteProbe from "./ZeropsGitRemoteProbe.ts";
 import * as ZeropsMateKeyModule from "./ZeropsMateKey.ts";
+import * as ZeropsMateMessageLedger from "./ZeropsMateMessageLedger.ts";
 import { crewLayerInert } from "./crew/crewLayer.ts";
 import { macPairCommands, macRemoveCommands } from "./mac/MacHost.ts";
 import { engineLayer } from "../engine/layer.ts";
-import { serverHandedOverResume } from "../engineSessionDirectory.ts";
+import { serverThreadResume } from "../engineSessionDirectory.ts";
 import {
   noRestartEvidence,
   serverMessagePictures,
@@ -209,19 +210,31 @@ const makeLifecycle = (scene: ShowcaseScene) =>
           snapshot.threadId === threadId ? snapshot : emptyLifecycle(threadId),
         ),
       );
+    const copiesOf = (snapshot: ShowcaseScene["lifecycle"]) => ({
+      ...(snapshot.envelope?.leases === undefined ? {} : { leases: snapshot.envelope.leases }),
+      ...(snapshot.envelope?.services === undefined
+        ? {}
+        : { services: snapshot.envelope.services }),
+    });
 
     return {
       get,
       subscribe: (threadId) =>
-        publisher.subscribeWith(get(threadId)).pipe(
+        publisher.subscribe.pipe(
           Effect.map(({ latest, changes }) => ({
-            latest,
+            latest: latest.threadId === threadId ? latest : emptyLifecycle(threadId),
             changes: Stream.filter(changes, (snapshot) => snapshot.threadId === threadId),
           })),
         ),
+      copies: Effect.map(publisher.latest, copiesOf),
+      subscribeCopies: Effect.map(publisher.subscribe, ({ latest, changes }) => ({
+        latest: copiesOf(latest),
+        changes: Stream.map(changes, copiesOf),
+      })),
       // The scripted scene is authoritative in fixture mode, so provider events
       // cannot mutate the deterministic lifecycle presented to clients.
       ingest: () => Effect.void,
+      ingestCopies: () => Effect.void,
     } satisfies ZeropsLifecycle.ZeropsLifecycle["Service"];
   });
 
@@ -503,10 +516,21 @@ const zeropsCliFixtureLayer = () =>
       mateUpdate: () => {
         throw new Error("ZeropsCli fixture: mateUpdate is unreachable");
       },
+      draftPreview: () => Effect.succeed({ status: "failed", reason: "There is no draft here." }),
+      runVersion: {
+        check: () => Effect.fail(new ZeropsCliModule.ZeropsCliNotFound({ command: "zcp" })),
+        start: () => Effect.fail(new ZeropsCliModule.ZeropsCliNotFound({ command: "zcp" })),
+        stop: () => Effect.fail(new ZeropsCliModule.ZeropsCliNotFound({ command: "zcp" })),
+      },
       // Fixture scenes have no live pool.
       where: () => Effect.succeed(null),
+      inventory: Effect.succeed(undefined),
+      leaseAnswers: Stream.empty,
+      noteLeaseAnswer: Effect.void,
       leaseAcquire: () =>
         Effect.succeed({ outcome: "refused", detail: "There is no dev pool here." }),
+      leaseTask: () =>
+        Effect.succeed({ outcome: "failed", reason: "a fixture scene has no lease to tell" }),
       leaseReleaseCopy: () =>
         Effect.succeed({ outcome: "failed", reason: "a fixture scene releases nothing" }),
       leaseRelease: () =>
@@ -519,6 +543,7 @@ const zeropsMateUpdateFixtureLayer = () =>
     ZeropsMateUpdateModule.ZeropsMateUpdate,
     ZeropsMateUpdateModule.ZeropsMateUpdate.of({
       current: Effect.succeed(undefined),
+      runVersionSupported: Effect.succeed(false),
       changes: Stream.make(undefined),
       check: Effect.succeed(undefined),
       readLocal: Effect.void,
@@ -627,6 +652,7 @@ export const makeFixtureZeropsLayer = (scene: ShowcaseScene) => {
     Layer.provide(loginsFixtureLayer),
     Layer.provide(fixtureSignersLayer),
     Layer.provide(fixtureSignerStandingLayer),
+    Layer.provide(ZeropsMateMessageLedger.layerMemory()),
     Layer.provide(providerInstancesLayer),
   );
   return Layer.mergeAll(
@@ -678,7 +704,7 @@ export const makeFixtureZeropsLayer = (scene: ShowcaseScene) => {
           noRestartEvidence,
           serverWorkspace,
           serverMessagePictures,
-          serverHandedOverResume,
+          serverThreadResume,
         ),
       ),
       Layer.provide(admission),

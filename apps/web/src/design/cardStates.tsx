@@ -1,3 +1,7 @@
+import {
+  navigationStandingLiteral,
+  standingLiterals,
+} from "@t3tools/client-runtime/zerops/standingLiterals";
 import { cn } from "~/lib/utils";
 import { RUN_BAND, RUN_TRAY_SLICE } from "~/components/chat/runTray";
 import { MessageBubble } from "~/components/ui/message-bubble";
@@ -181,6 +185,9 @@ const RUN: ReadonlyArray<RecordItem> = [
     key: "question:q1",
     at: ago(72),
     questions: ["Should /status be reachable without signing in?"],
+    askId: "request-q1",
+    options: ["Yes, open to everyone", "No, behind the sign-in"],
+    standing: { kind: "answered", answer: "No, behind the sign-in", by: null },
   },
   {
     kind: "person",
@@ -300,7 +307,7 @@ const OUTCOME: OutcomeModel = {
   created: [],
   notDone: [],
   planLeft: [],
-  change: { repository: "app", number: 2 },
+  changes: [{ repository: "app", number: 2 }],
   crewTask: null,
   activity: [
     { kind: "edit", count: 3 },
@@ -314,9 +321,17 @@ const OUTCOME: OutcomeModel = {
 const FACTS: ResultFacts = {
   changes: {
     groupId: "group-snap",
-    open: [{ repository: "app", number: 2, title: "Add a /status page" }],
-    merged: [],
-    known: true,
+    rows: [
+      {
+        ...navigationStandingLiteral(
+          2,
+          "Add a /status page",
+          standingLiterals.mergeableOtherMerger,
+        ),
+        repo: "app",
+      },
+    ],
+    reader: { mateName: "Nova", person: () => undefined, clock: (at) => at },
   },
 };
 
@@ -451,7 +466,7 @@ const TESTS_OUTCOME: OutcomeModel = {
   created: [],
   notDone: [],
   planLeft: [],
-  change: null,
+  changes: [],
   crewTask: null,
   activity: [{ kind: "command", count: 1 }],
   later: NOTHING_LATER,

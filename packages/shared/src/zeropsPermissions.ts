@@ -49,6 +49,16 @@ const REASONS = [
   "recipe_changes_files",
   "no_production",
   "not_releaser",
+  "no_own_mate",
+  "task_not_queued",
+  "task_not_taken",
+  "task_not_live",
+  "not_task_taker",
+  "not_task_putter",
+  "not_task_stopper",
+  "not_pool_held",
+  "not_need_dropper",
+  "task_not_held",
 ] as const;
 
 export type Reason = (typeof REASONS)[number];
@@ -227,15 +237,10 @@ export interface MergeLimit {
 const mergesWithin = (member: Member, limit: MergeLimit) =>
   writer(member) || (member.userId !== undefined && limit.people.includes(member.userId));
 
-/**
- * An application's change verbs over its projects; a comment where it has none, by push rights. A
- * merge where the application limits who merges (`mergers`) also takes the organization role or a
- * place among the people it names: a grant on one of its projects is not enough. Asking for a
- * merge (`ask_merge_change`) is the merge without that limit: whoever it holds may ask.
- */
+/** Application-wide change grants. HQ publishes per-change presses separately. */
 export function changePermission(
   facts: PermissionFacts,
-  verb: "read_change" | "comment_change" | "merge_change" | "ask_merge_change" | "close_change",
+  verb: "read_change" | "comment_change" | "merge_change",
   projectIds: ReadonlyArray<string>,
   mergers?: MergeLimit | null,
 ): Decision {
@@ -244,7 +249,6 @@ export function changePermission(
   if (verb === "comment_change" && projectIds.length === 0)
     return appPermission(facts, "push_repo", projectIds);
   const member = facts.member!;
-  if (verb === "close_change" && writer(member)) return ALLOW;
   if (!developsIn(facts, member, projectIds)) return refuse("not_app_developer");
   return verb === "merge_change" && mergers != null && !mergesWithin(member, mergers)
     ? refuse("not_app_merger")
@@ -294,8 +298,11 @@ export function releasePermission(
   mergers?: MergeLimit | null,
 ): Decision {
   if (production?.kind === "git") {
-    const merge = changePermission(facts, "merge_change", projectIds, mergers);
-    return merge.allow || merge.reason !== "not_app_developer" ? merge : refuse("not_releaser");
+    const read = appPermission(facts, "read_app", projectIds);
+    if (!read.allow) return read;
+    const member = facts.member!;
+    if (!developsIn(facts, member, projectIds)) return refuse("not_releaser");
+    return mergers != null && !mergesWithin(member, mergers) ? refuse("not_app_merger") : ALLOW;
   }
   const seen = appPermission(
     facts,
@@ -340,4 +347,144 @@ export function detachPermission(
   if (writer(member) && !isMateKind(held)) return ALLOW;
   if (!projectAdmin) return refuse("not_project_admin");
   return isMateKind(held) ? ALLOW : refuse("not_structure_writer");
+}
+
+/**
+ * A task of an application's Board, as its verbs read it: where it stands as HQ stores it
+ * (`stored` — a taken task whose every change closed unmerged is still `taken`, though HQ shows it
+ * `closed`: the verbs decide on what it is, the Board draws what HQ shows), who put it there (the
+ * person who put it, from a conversation or on the Board directly, by Zerops user id; `null` for
+ * every other source), the least Board protocol a Mate reads its source at
+ * (`mateBoardProtocolOf`), and who has it.
+ */
+export interface BoardTask {
+  readonly stored: string;
+  readonly putBy: string | null;
+  readonly protocol: number;
+  readonly taker:
+    | { readonly kind: "pool"; readonly mateProjectId: string }
+    | { readonly kind: "person"; readonly userId: string; readonly mateProjectId: string }
+    | null;
+}
+
+/**
+ * One of the application's Mates, as a Take reads it: whom HQ names its owner, whether it is
+ * automated, and the Board protocol its server reads (`identity.board`, the `MATE_BOARD_PROTOCOL`
+ * its overview advertises; 0 where it says none): one below a task's ignores the task it is sent,
+ * so it would never be linked to its conversation or end.
+ */
+export interface BoardMate {
+  readonly projectId: string;
+  readonly ownerUserId: string | undefined;
+  readonly automated: boolean;
+  readonly boardProtocol: number;
+}
+
+/** A task still on the Board: held, queued, handed out, at work, waiting on a person, or taken. */
+const LIVE_TASK: ReadonlySet<string> = new Set([
+  "held",
+  "queued",
+  "assigned",
+  "working",
+  "waiting",
+  "taken",
+]);
+
+const takes = (member: Member, task: BoardTask) =>
+  task.taker?.kind === "person" &&
+  member.userId !== undefined &&
+  task.taker.userId === member.userId;
+
+const puts = (member: Member, task: BoardTask) =>
+  task.putBy !== null && member.userId !== undefined && task.putBy === member.userId;
+
+/**
+ * Putting work on an application's Board (`put_task`): whoever sees the application, directly on
+ * its Board (`mateProjectId` absent) or from a conversation of one of its Mates.
+ */
+export function putTaskPermission(
+  facts: PermissionFacts,
+  projectIds: ReadonlyArray<string>,
+  mateProjectId?: string,
+): Decision {
+  const seen = appPermission(facts, "read_app", projectIds);
+  if (!seen.allow) return seen;
+  return mateProjectId === undefined || projectIds.includes(mateProjectId)
+    ? ALLOW
+    : refuse("mate_not_in_app");
+}
+
+/**
+ * Taking a queued task (`take_task`) for one of the person's own Mates in the application — one HQ
+ * names them owner of, never an automated one, and only one whose server reads the task's source;
+ * `mateProjectId` names the Mate, absent: any of theirs (whether the Board offers Take at all).
+ */
+export function takeTaskPermission(
+  facts: PermissionFacts,
+  task: BoardTask,
+  mates: ReadonlyArray<BoardMate>,
+  mateProjectId?: string,
+): Decision {
+  const member = activeMember(facts.member);
+  if (member === undefined) return refuse("not_active_member");
+  const own = mates.some(
+    (mate) =>
+      !mate.automated &&
+      mate.boardProtocol >= task.protocol &&
+      member.userId !== undefined &&
+      mate.ownerUserId === member.userId &&
+      (mateProjectId === undefined || mate.projectId === mateProjectId),
+  );
+  if (!own) return refuse("no_own_mate");
+  return task.stored === "queued" ? ALLOW : refuse("task_not_queued");
+}
+
+/** Giving a taken task back to the queue (`release_task`): its taker, or an owner or admin. */
+export function releaseTaskPermission(facts: PermissionFacts, task: BoardTask): Decision {
+  const member = activeMember(facts.member);
+  if (member === undefined) return refuse("not_active_member");
+  if (!takes(member, task) && !writer(member)) return refuse("not_task_taker");
+  return task.stored === "taken" ? ALLOW : refuse("task_not_taken");
+}
+
+/** Marking a taken task done (`done_task`): its taker alone. */
+export function doneTaskPermission(facts: PermissionFacts, task: BoardTask): Decision {
+  const member = activeMember(facts.member);
+  if (member === undefined) return refuse("not_active_member");
+  if (!takes(member, task)) return refuse("not_task_taker");
+  return task.stored === "taken" ? ALLOW : refuse("task_not_taken");
+}
+
+/** Stopping a task still on the Board (`stop_task`): an owner or admin, its putter, or its taker. */
+export function stopTaskPermission(facts: PermissionFacts, task: BoardTask): Decision {
+  const member = activeMember(facts.member);
+  if (member === undefined) return refuse("not_active_member");
+  if (!writer(member) && !puts(member, task) && !takes(member, task))
+    return refuse("not_task_stopper");
+  return LIVE_TASK.has(task.stored) ? ALLOW : refuse("task_not_live");
+}
+
+/**
+ * Dropping one of a held task's needs (`drop_need`): its putter, or an owner or admin. A need
+ * dropped no longer holds it; the last, and it is queued.
+ */
+export function dropNeedPermission(facts: PermissionFacts, task: BoardTask): Decision {
+  const member = activeMember(facts.member);
+  if (member === undefined) return refuse("not_active_member");
+  if (!writer(member) && !puts(member, task)) return refuse("not_need_dropper");
+  return task.stored === "held" ? ALLOW : refuse("task_not_held");
+}
+
+/**
+ * Answering or steering a task a person put (`answer_task`) while a pool Mate holds it: its putter
+ * alone. A person's taken task is their own conversation, answered there.
+ */
+export function answerTaskPermission(facts: PermissionFacts, task: BoardTask): Decision {
+  const member = activeMember(facts.member);
+  if (member === undefined) return refuse("not_active_member");
+  if (!puts(member, task)) return refuse("not_task_putter");
+  return task.taker?.kind === "pool" &&
+    (task.stored === "assigned" || task.stored === "working" || task.stored === "waiting")
+    ? ALLOW
+    : refuse("not_pool_held");
 }

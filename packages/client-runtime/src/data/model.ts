@@ -209,14 +209,17 @@ export interface Unobservable {
 export interface OperationRecord {
   readonly requestId: string;
   readonly intent: OperationIntent;
-  /** `uncertain`: sent, its answer lost — ask the owner by this id, never send again blindly. */
+  /**
+   * Sent and its answer lost: ask the owner by this id. Only a kind the owner admits again by its
+   * request id (`replayByRequestId`) is sent again, under the same id; any other is never resent.
+   */
   readonly submission:
     | "recorded"
     /** Not taken (refused at the door, never arrived): send again under the same id. */
     | "unsent"
     /** Answer lost, the owner being asked by the id. */
     | "uncertain"
-    /** Answer lost and the owner could not be asked: ask again, never send blindly. */
+    /** Answer lost and the owner could not be asked: ask again, or resend a replayable kind. */
     | "uncertain-unasked"
     | "answered";
   readonly receipt: OperationReceipt | null;

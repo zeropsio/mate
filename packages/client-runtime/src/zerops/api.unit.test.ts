@@ -9,7 +9,7 @@ import {
   zeropsClientsFromUser,
   zeropsInvitationsFromUser,
 } from "./api.ts";
-import { importServicesIntoProject } from "./api/project.ts";
+import { restartService } from "./api/service.ts";
 import { servicePortOrigin } from "./containerAddress.ts";
 
 const project = {
@@ -138,7 +138,7 @@ it("ZV15: A throttled Zerops answer tells its caller to wait as long as its Retr
       expiresIn: 432_000,
       userId: "user-1",
     });
-    const result = await client.listClientProjects("org-1").catch((error: unknown) => error);
+    const result = await client.fetchUser().catch((error: unknown) => error);
     expect(result).toBeInstanceOf(ZeropsApiError);
     expect(result).toMatchObject({ retryAfterMs });
   }
@@ -201,56 +201,6 @@ const writesOf = (received: ReadonlyArray<Received>) =>
 const failureOf = (call: Promise<unknown>): Promise<unknown> =>
   call.catch((error: unknown) => error);
 
-// witness: packages/client-runtime/src/zerops/api.ts | service.activeAppVersion !== null → service.activeAppVersion === undefined
-it("ZV104: Deploying a Mate with no deployment never replaces a deployment or invents settings, and a missing receipt stays uncertain", async () => {
-  const savedSetup =
-    "build:\n  base: ubuntu@22.04\nrun:\n  base: zcp@1\n  ports:\n    - port: 8080\n";
-  const settings = [
-    { key: "ZEROPS_YAML", content: savedSetup },
-    { key: "VSCODE_PASSWORD", content: "kept-password" },
-  ];
-  function mate(input: {
-    readonly activeAppVersion: { readonly id: string } | null;
-    readonly env: ReadonlyArray<{ readonly key: string; readonly content: string }>;
-    readonly receipt: unknown;
-  }) {
-    const platform = zeropsPlatform(({ method, path }) => {
-      if (path === "/service-stack/s1/env") return reply(200, { items: input.env });
-      if (method === "PUT") return reply(200, input.receipt);
-      return reply(200, {
-        id: "s1",
-        name: "zcp",
-        status: "READY_TO_DEPLOY",
-        base: "zcp@1",
-        activeAppVersion: input.activeAppVersion,
-      });
-    });
-    return { client: signedIn(platform.respond), received: platform.received };
-  }
-
-  const deployed = mate({
-    activeAppVersion: { id: "version-1" },
-    env: settings,
-    receipt: { process: { id: "process-1" } },
-  });
-  expect(await failureOf(deployed.client.deployMate("s1"))).toBeInstanceOf(ZeropsApiError);
-  expect(writesOf(deployed.received)).toEqual([]);
-
-  const unsaved = mate({
-    activeAppVersion: null,
-    env: [{ key: "VSCODE_PASSWORD", content: "kept-password" }],
-    receipt: { process: { id: "process-1" } },
-  });
-  expect(await failureOf(unsaved.client.deployMate("s1"))).toBeInstanceOf(ZeropsApiError);
-  expect(writesOf(unsaved.received)).toEqual([]);
-
-  const unreceipted = mate({ activeAppVersion: null, env: settings, receipt: {} });
-  expect(await failureOf(unreceipted.client.deployMate("s1"))).toMatchObject({ kind: "uncertain" });
-  expect(writesOf(unreceipted.received).map((request) => request.path)).toEqual([
-    "/service-stack/s1/trigger-pipeline",
-  ]);
-});
-
 // witness: packages/client-runtime/src/zerops/api.ts | this.#baseUrl = (options.baseUrl ?? DEFAULT_ZEROPS_API_BASE).replace(/\/+$/, ""); → this.#baseUrl = DEFAULT_ZEROPS_API_BASE;
 it("ZV105: The Zerops token is sent only to the configured API base", async () => {
   const platform = zeropsPlatform(() =>
@@ -263,7 +213,7 @@ it("ZV105: The Zerops token is sent only to the configured API base", async () =
   client.restoreSession(session);
 
   await client.fetchUser();
-  await client.listClientProjects("org-1");
+  await client.fetchProject("p1");
 
   expect(platform.received.map((request) => [request.origin, request.authorization])).toEqual([
     ["https://api.app-fra1.zerops.io", "Bearer access-1"],
@@ -296,13 +246,11 @@ it("ZV107: A login answer or read arriving after a local sign-out never signs in
 // witness: packages/client-runtime/src/zerops/api.ts | const mayHaveWritten = options.mayHaveWritten ?? mutatesProject; → const mayHaveWritten = options.mayHaveWritten ?? false;
 it("ZV108: A lost answer to a project write is uncertain and never resent, and a write given up during a token renewal is never sent", async () => {
   const lost = zeropsPlatform(() => Promise.reject(new TypeError("connection lost")));
-  expect(
-    await failureOf(
-      importServicesIntoProject(signedIn(lost.respond).door, "project-1", "services: []"),
-    ),
-  ).toMatchObject({ kind: "uncertain" });
+  expect(await failureOf(restartService(signedIn(lost.respond).door, "service-1"))).toMatchObject({
+    kind: "uncertain",
+  });
   expect(lost.received.map((request) => [request.method, request.path])).toEqual([
-    ["POST", "/project/project-1/service-stack/import"],
+    ["PUT", "/service-stack/service-1/restart"],
   ]);
 
   const renewal = Promise.withResolvers<Response>();
@@ -366,54 +314,13 @@ it("ZV162: A press that hands HQ an operation's token renews a session with less
     ["POST", "/auth/refresh"],
   ]);
 
-  // Hand-over, take-over and the door ask for no operation's token: one minute left is handed.
+  // The take-over list and the door ask for no operation's token: one minute left is handed.
   client.restoreSession({ ...session, expiresAt: "2026-11-20T12:01:00Z" });
   expect(await client.accessToken()).toEqual({
     token: "access-1",
     expiresAt: "2026-11-20T12:01:00Z",
   });
   expect(platform.received).toHaveLength(1);
-});
-
-// witness: packages/client-runtime/src/zerops/api.ts | if (seen.has(project.id)) throw incomplete(); → if (seen.has(project.id)) continue;
-it("ZV109: An inventory is published only after every page; a short or repeated page is a failure", async () => {
-  const project = (id: string) => ({ id, name: id, status: "ACTIVE", clientId: "org-1" });
-  function inventory(
-    pages: ReadonlyArray<{ readonly ids: ReadonlyArray<string>; readonly total: number }>,
-  ) {
-    let page = 0;
-    const platform = zeropsPlatform(() => {
-      const next = pages[page] ?? { ids: [], total: pages[0]?.total ?? 0 };
-      page += 1;
-      return reply(200, { list: next.ids.map(project), total: next.total });
-    });
-    return signedIn(platform.respond).listClientProjects("org-1", { limit: 1 });
-  }
-
-  const whole = await inventory([
-    { ids: ["p1"], total: 2 },
-    { ids: ["p2"], total: 2 },
-  ]);
-  expect(whole.map((entry) => entry.id)).toEqual(["p1", "p2"]);
-
-  expect(
-    await failureOf(
-      inventory([
-        { ids: ["p1"], total: 3 },
-        { ids: ["p2"], total: 3 },
-        { ids: [], total: 3 },
-      ]),
-    ),
-  ).toBeInstanceOf(ZeropsApiError);
-  expect(
-    await failureOf(
-      inventory([
-        { ids: ["p1"], total: 2 },
-        { ids: ["p1"], total: 2 },
-        { ids: ["p2"], total: 2 },
-      ]),
-    ),
-  ).toBeInstanceOf(ZeropsApiError);
 });
 
 // witness: packages/client-runtime/src/zerops/api.ts | if (this.#refreshPromise) return this.#refreshPromise; →
@@ -442,39 +349,4 @@ it("ZV110: Parallel requests refused for an expired token share one refresh", as
   expect(reads.map((read) => read.status)).toEqual(["fulfilled", "fulfilled", "fulfilled"]);
   expect(platform.received.filter((request) => request.path === "/auth/refresh")).toHaveLength(1);
   expect(client.session?.accessToken).toBe("access-2");
-});
-
-// witness: packages/client-runtime/src/zerops/api.ts | publicIpV4Shared: input.publicIpV4Shared ?? false, → publicIpV4Shared: false,
-it("ZV111: Writing a project sends its name and the fields a write would reset, never people's roles", async () => {
-  const project = {
-    id: "p1",
-    name: "Fen",
-    status: "ACTIVE",
-    clientId: "org-1",
-    description: "The billing team's Mate",
-    tagList: ["team:billing"],
-    publicIpV4Shared: true,
-    maxCreditLimit: 25,
-    userRoles: [{ clientUserId: "cu-1", roleCode: "OWNER" }],
-  };
-  const platform = zeropsPlatform(() => reply(200, project));
-
-  await signedIn(platform.respond).writeProject(project, {
-    name: "Nova",
-    tagList: ["team:billing", "mate"],
-  });
-
-  expect(platform.received.map((request) => [request.method, request.path, request.body])).toEqual([
-    [
-      "PUT",
-      "/project/p1",
-      {
-        name: "Nova",
-        description: "The billing team's Mate",
-        tagList: ["team:billing", "mate"],
-        publicIpV4Shared: true,
-        maxCreditLimit: 25,
-      },
-    ],
-  ]);
 });

@@ -1,10 +1,11 @@
-next: ED144
+next: ED167
 
 - ED1 — An origin ask is closed without the person's answer, and the agent hears nothing, once zcp says its repository's address already is an origin in HQ or the Mate withdraws it; another repository's ask of that address and an ask of another address stay open
 - ED2 — An origin asked again for the same repository supersedes the earlier ask, never another repository's
 - ED3 — An origin ask the person answered stays as the person answered it
 - ED4 — A question asked by message, like an ask on a card, is an ask the record keeps and no turn waits on; a question or approval its turn waits on and a helper's ask are not. Breaks: read as waited on, one unanswered question holds every update of its Mate back for days.
-- ED5 — The first lease a conversation's agent acquires binds the conversation, and a second acquire binds nothing
+- ED154 — Every lease the conversation's agent acquires binds the conversation beside the ones it holds, each with the task whose run acquired it — the taken brief of the run under way, or of the run the agent's own turn carries on — and none while no taken task's run is under way; a lease bound already binds nothing again; breaks: a lease the agent acquires for a second task is ignored and that task's change is never linked to it
+- ED155 — The lease a conversation works on is the first of its leases still bound: an archive gives back its branch, and once it ends the next lease bound takes its place; breaks: archiving gives back the branch of a side container instead of the conversation's own work
 - ED6 — A release of its own lease unbinds the conversation; a release of another lease does not
 - ED7 — A lease bound or unbound between sessions keeps the agent's conversation where it works: the next session resumes it and names no lease
 - ED8 — Archiving a conversation bound to a lease asks zcp to release its branch once; archiving again, or with no lease or no branch, asks for no release
@@ -135,3 +136,19 @@ next: ED144
 - ED141 — A run's send carries the where text its admission read, on each send of that run and on no other run's, and a run whose read said nothing sends its message as it is; breaks: after a compaction or an idle close the agent asks zcp where it is before it can act, or the next message repeats a stale block
 - ED142 — After a Claude turn ends above 300,000 context tokens, a single maintenance compaction runs before the next ask; at or below the threshold, on another provider, or at a compaction's end none starts. Breaks: an ask waits for compaction or an already small context is compacted.
 - ED143 — An automatic compaction waiting to send is stopped when the session changes or the agent starts another turn; that turn's end decides again from its own context. Breaks: a new or already compacted context is compacted, or two compactions are sent.
+- ED144 — A run whose session did not open resuming the agent's own thread ends failed saying its resume failed; one whose fresh session did not open does not say so; breaks: a crewmate whose agent lost its thread fails every turn until a person clears its conversation
+- ED145 — A fresh session's seed, from an agent whose session start does not tell it, goes before the next message until a run starts with it, and the record keeps it once, from the rotation; breaks: a crewmate's new session on any agent but Claude starts without its packet
+- ED146 — A zcp call proposes work for the Board only from `zerops_board_propose` answering a title and a brief, both trimmed and cut to what HQ takes; an answer missing either, or any other tool's, asks nothing
+- ED150 — A plan zcp proposes for the Board opens one plan ask with its tasks in its order, each keeping its key and needing only others, each once; a plan of one task is a single task's ask, and one with two tasks under one key, or more tasks than HQ takes, asks nothing; breaks: a plan's task names itself among its needs and HQ refuses the whole plan as a cycle, or a plan HQ refuses reaches the person's card
+- ED151 — A task taken into a conversation under way joins the tasks taken into it from the Take on, queued or not, and a task taken into it again comes last, listed once; breaks: a Take into the Mate's main conversation is refused, a queued Take is stranded, or a task taken twice stands twice on its conversation's row
+- ED152 — A taken task's brief never goes into a turn under way: it waits for a turn the agent starts itself, or one asleep on a dismissed question, to end, first in line, and starts its own run; breaks: a Board task's brief is read at the agent's next step inside another task's turn, and both tasks' work lands in one run
+- ED153 — HQ is told a taken task's start, in its conversation, when its brief reaches the agent, never while it waits behind the turn under way; a message no task was taken with, and a task's brief in the Mate's tasks conversation, tell none; breaks: the Board says a task waiting in line is in progress, or a pool task is told started by a person's Take
+- ED158 — A task run starts without a branch preface until its task has a lease. Its preface then selects the task's lease, including on a continuation after the brief's run leaves state. A run without a task uses the conversation's first lease.
+- ED159 — An automated Mate binds the lease with the task whose run acquired it and tells zcp that task.
+- ED160 — A new task-bound lease queues one replay-safe tell with the holding's exact ID.
+- ED161 — A lease bound without a task queues no tell, even when it succeeds an untasked lease during a task run.
+- ED162 — The next lease in a group tells zcp the task of the earlier lease using the new holding's ID.
+- ED163 — A repeated binding of the same lease queues no second tell.
+- ED164 — A task acquiring another task's branch records a change refusal on its own run, naming that task by its title or as another task when none is held, never by its id, and queues no tell or binding, even when the group gained a lease or the run has since ended.
+- ED165 — A final zcp lease task refusal keeps its receipt and says why on the acquiring run without ending the run or asking another effect.
+- ED166 — An unreadable saved event holds the Mate's restart and reports the store's decode stage and error tag without exposing the notice data. Once corrected, the idle conversation permits the update. Breaks: a Mate stays postponed without a cause its operator can act on.

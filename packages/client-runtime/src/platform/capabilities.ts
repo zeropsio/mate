@@ -74,6 +74,7 @@ export interface IssuedMateTicket {
   readonly origin: string;
   /** How long a connection opened or extended with this ticket may stay open. */
   readonly grantSeconds: number;
+  readonly entry?: import("@t3tools/shared/hqStream").HqMateAdmission;
 }
 
 const NO_MATE_TICKETS = "This client opens no Mate through HQ.";

@@ -5,81 +5,33 @@
  * while it is away (`hqAwayAnswer`). Before the roles are read, none is known.
  */
 import { useAtomValue } from "@effect/atom-react";
-import { viewerMerges, type ViewerMerges } from "@t3tools/client-runtime/zerops";
-import {
-  hqMergeOfferWords,
-  hqOfferWords,
-  mergeLimitWords,
-} from "@t3tools/client-runtime/zerops/hq";
-import { hqOffer, type HqOfferState } from "@t3tools/shared/hqOffers";
+import { accountReadsAtom } from "@t3tools/client-runtime/data";
+import { hqOfferWords, mergeLimitWords } from "@t3tools/client-runtime/zerops/hq";
+import { hqOffer, type HqOffers } from "@t3tools/shared/hqOffers";
 import { useCallback } from "react";
 
-import { zeropsSessionAtom } from "../state/zerops";
 import { useHqStructure } from "./useHqOffers";
 import { usePersonNames } from "./useZeropsMateOwners";
 
-type ChangeVerb = "read" | "comment" | "merge" | "close";
+/** The change offers of an application already listed in the structure. */
+export function changeOffers(can: HqOffers | undefined) {
+  const read = hqOffer(can, "read_change");
+  return {
+    read: read.kind === "allowed",
+    comment: hqOffer(can, "comment_change").kind === "allowed",
+    merge: hqOffer(can, "merge_change").kind === "allowed",
+    why: { read: read.kind === "refused" ? hqOfferWords(read) : undefined },
+  };
+}
 
-const VERBS: { readonly [V in ChangeVerb]: string } = {
-  read: "read_change",
-  comment: "comment_change",
-  merge: "merge_change",
-  close: "close_change",
-};
-
-/**
- * An application's change verbs: whether each is offered, in words why one is not — HQ's refusal,
- * that it has not said, or since when it does not answer — and whether HQ refused reading them.
- * A merge the application's limit holds says who merges there, by name; whoever it holds may ask
- * for the merge instead (`ask`), of the people it names (`mergers`).
- */
-export type ZeropsChangeOffers = { readonly [V in ChangeVerb]: boolean } & {
-  readonly why: { readonly [V in ChangeVerb]?: string };
-  readonly readRefused: boolean;
-  /** Asking the people who merge to merge a change (`ask_merge_change`). */
-  readonly ask: boolean;
-  /** Whether the person merges here, or the application's limit holds them (`viewerMerges`). */
-  readonly merges: ViewerMerges;
-  /** Who merges where the application limits it; absent where it limits nothing. */
-  readonly mergers?: { readonly people: ReadonlyArray<string> } | undefined;
-};
-
-/** An application's offers by its id; `undefined` for one HQ's structure does not hold, or before it. */
-type ZeropsChangeOffersOf = (appId: string) => ZeropsChangeOffers | undefined;
-
-export function useChangeOffers(): ZeropsChangeOffersOf {
+export function useChangeOffers() {
   const structure = useHqStructure();
-  const nameOf = usePersonNames(
-    useAtomValue(zeropsSessionAtom)?.activeOrganization?.organizationId,
-  );
   return useCallback(
-    (appId) => {
+    (appId: string) => {
       const app = structure?.apps.find((candidate) => candidate.id === appId);
-      if (app === undefined) return undefined;
-      const states = Object.fromEntries(
-        Object.entries(VERBS).map(([verb, hqVerb]) => [verb, hqOffer(app.can, hqVerb)]),
-      ) as { readonly [V in ChangeVerb]: HqOfferState };
-      const why: { [V in ChangeVerb]?: string } = {};
-      for (const verb of Object.keys(VERBS) as ReadonlyArray<ChangeVerb>) {
-        const reason =
-          verb === "merge"
-            ? hqMergeOfferWords(states.merge, app.mergers, nameOf)
-            : hqOfferWords(states[verb]);
-        if (reason !== undefined) why[verb] = reason;
-      }
-      return {
-        read: states.read.kind === "allowed",
-        comment: states.comment.kind === "allowed",
-        merge: states.merge.kind === "allowed",
-        close: states.close.kind === "allowed",
-        why,
-        readRefused: states.read.kind === "refused",
-        ask: hqOffer(app.can, "ask_merge_change").kind === "allowed",
-        merges: viewerMerges(states.merge),
-        ...(app.mergers == null ? {} : { mergers: app.mergers }),
-      };
+      return app === undefined ? undefined : changeOffers(app.can);
     },
-    [nameOf, structure],
+    [structure],
   );
 }
 
@@ -125,9 +77,7 @@ export function useEnvironmentDeployOffer(): (projectId: string) => boolean {
  */
 export function useEnvironmentDeployHeld(): (projectId: string) => string | undefined {
   const structure = useHqStructure();
-  const nameOf = usePersonNames(
-    useAtomValue(zeropsSessionAtom)?.activeOrganization?.organizationId,
-  );
+  const nameOf = usePersonNames(useAtomValue(accountReadsAtom)?.organization?.organizationId);
   return useCallback(
     (projectId) => {
       for (const app of structure?.apps ?? []) {

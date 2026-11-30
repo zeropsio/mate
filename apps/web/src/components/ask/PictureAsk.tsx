@@ -152,7 +152,7 @@ function PictureAskCard({
           <AskFooter
             also={
               express && ownPicture !== null ? (
-                <Button onClick={() => upload.current?.click()} size="md" variant="secondary">
+                <Button onClick={() => upload.current?.click()} size="sm" variant="secondary">
                   Use my own picture
                 </Button>
               ) : undefined

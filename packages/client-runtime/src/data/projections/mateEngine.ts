@@ -23,6 +23,7 @@ import {
   type ChatAttachment,
   type ConversationRow,
   type CrewCard,
+  type MateMessageFrom,
   type MateMessageItem,
   type MateTaskMessage,
   type MateTaskSource,
@@ -43,6 +44,7 @@ import {
   type ThreadCrewOrigin,
   type RunRecord,
   isCardAsk,
+  type ThreadMessagePreview,
 } from "@t3tools/contracts";
 import { agentNameOf } from "@t3tools/shared/threadStatus";
 import * as DateTime from "effect/DateTime";
@@ -73,6 +75,7 @@ import {
   type MateMessageSent,
 } from "../../zerops/model/mateMessage.ts";
 import { sameValue } from "./equal.ts";
+import { liveRunActivity } from "../liveRunActivity.ts";
 
 const iso = (ms: number | null | undefined) =>
   DateTime.formatIso(DateTime.makeUnsafe(ms === null || ms === undefined ? 0 : ms));
@@ -154,6 +157,10 @@ interface EngineMessage extends OrchestrationMessage {
   readonly taskMessage?: MateTaskMessage;
   /** Sent by another Mate of the person's: drawn as that Mate's row, never as the person's. */
   readonly mateMessage?: MateMessageItem;
+  /** The Mate's note that went back as its answer to that Mate's message: drawn as addressed to it. */
+  readonly mateAnswerTo?: MateMessageFrom;
+  /** Sent by a press on a page (an ask a side panel wrote), never typed by the person. */
+  readonly fromPanel?: true;
   /**
    * HQ's id of the task the message is for (its brief, a follow-up): every task of an automated
    * Mate runs in its one conversation. Absent on an older task's own conversation, which names it.
@@ -188,6 +195,24 @@ const namedAsMenu = <
 /** Whether a run ended without ever starting: its message never reached the agent. */
 type NeverStarted = (runId: string | null) => boolean;
 
+/**
+ * Where a person's message enters the conversation's story. The person's own words stand where
+ * they were sent, steered into a run or waiting behind it: part of the work going on, above its
+ * card and a line in it, for every agent (the owner, 2026-10-13, again 2026-11-28: "the original
+ * intention was fine"). A task's brief is another task and never joins a turn under way: it stands
+ * where its own run took it, under the turn before's answer; still waiting, it has no place yet
+ * (null), and the conversation draws it under the working turn as the task next.
+ */
+export function personStoryAt(
+  item: Pick<Extract<Item, { kind: "person" }>, "at" | "delivery" | "taskId" | "taskMessage">,
+): number | null {
+  const brief = item.taskId !== undefined && item.taskMessage === undefined;
+  if (!brief) return item.at;
+  if (item.delivery.state === "queued") return null;
+  const taken = item.delivery.at;
+  return taken === null || taken < item.at ? item.at : taken;
+}
+
 function messageOf(
   item: Item,
   cardOf: CardOf,
@@ -195,6 +220,8 @@ function messageOf(
   queued: (runId: string) => boolean = () => false,
   refusedAtAdmission: NeverStarted = () => false,
   mateNamesOf: MateNamesOf = () => undefined,
+  answerTo: (itemId: string) => MateMessageFrom | undefined = () => undefined,
+  runStartedAt: (runId: string) => number | null = () => null,
 ): EngineMessage | null {
   const base = {
     turnId: cardOf(item.runId) as OrchestrationMessage["turnId"],
@@ -202,19 +229,31 @@ function messageOf(
     updatedAt: iso(item.at),
   };
   switch (item.kind) {
-    case "person":
+    case "person": {
       // Refused before anything of its run ran (admission): its words go back to its sender.
       if (item.delivery.state === "refused" && refusedAtAdmission(item.runId)) return null;
+      // Its own run started: it waits no more, whatever its delivery says yet (it lags the run's
+      // start by a moment). A Board brief into an idle Mate stood for 3 s as "Next" under its own
+      // run's card, then jumped above it.
+      const started = item.runId === null ? null : runStartedAt(item.runId);
+      const delivery =
+        item.delivery.state === "queued" && started !== null
+          ? ({ state: "delivered", at: started } as const)
+          : item.delivery;
+      const storyAt = iso(personStoryAt({ ...item, delivery }) ?? item.at);
       return {
         ...base,
+        createdAt: storyAt,
+        updatedAt: storyAt,
         // A message whose run ended before it began names no run, as a V1 message no run took.
         ...(neverStarted(item.runId) ? { turnId: null } : {}),
-        ...(item.delivery.state === "queued" ? { queued: true as const } : {}),
+        ...(delivery.state === "queued" ? { queued: true as const } : {}),
         ...(item.runId !== null && queued(item.runId) ? { heldRunId: item.runId } : {}),
         id: MessageId.make(personMessageId(item)),
         role: "user",
         text: item.text,
-        ...(item.task === undefined ? {} : { task: item.task }),
+        // A source kind this build does not know draws as the person's plain message, never none.
+        ...(item.task === undefined || item.task.kind === "unknown" ? {} : { task: item.task }),
         ...(item.taskAsk === undefined ? {} : { taskAsk: item.taskAsk }),
         ...(item.taskMessage === undefined ? {} : { taskMessage: item.taskMessage }),
         ...(item.mateMessage === undefined
@@ -229,13 +268,15 @@ function messageOf(
                     },
             }),
         ...(item.taskId === undefined ? {} : { taskId: item.taskId }),
+        ...(item.fromPanel === undefined ? {} : { fromPanel: true as const }),
         attachments: item.attachments.filter(
           (attachment): attachment is Extract<ChatAttachment, { type: "image" | "file" }> =>
             attachment.type === "image" || attachment.type === "file",
         ),
         streaming: false,
       };
-    case "note":
+    }
+    case "note": {
       // The crew's card opens its run as V1's card message did, typed.
       if (item.card !== undefined)
         return {
@@ -246,13 +287,16 @@ function messageOf(
           streaming: false,
           crewCard: item.card,
         };
+      const to = answerTo(item.id);
       return {
         ...base,
         id: MessageId.make(item.id),
         role: "assistant",
         text: item.text,
         streaming: item.streaming,
+        ...(to === undefined ? {} : { mateAnswerTo: namedAsMenu(to, mateNamesOf) }),
       };
+    }
     case "thought":
       // A thought still being written is drawn from its first word, which the live text holds.
       return item.preview.length === 0 && !item.streaming
@@ -507,6 +551,8 @@ function workActivities(
 export const HISTORY_CUT_KIND = "history.cut";
 /** The activity kind of the line where another agent took the conversation over. */
 export const AGENT_SWITCHED_KIND = "agent.switched";
+/** A Draft could not take the task of the run working on it. */
+export const CHANGE_REFUSED_KIND = "change.refused";
 
 function markerActivity(
   item: Extract<Item, { kind: "marker" }>,
@@ -564,6 +610,10 @@ function markerActivity(
       return marker.reason === undefined
         ? null
         : activity(item.id, "runtime.note", marker.reason, {}, card, item.at, item.seq);
+    case CHANGE_REFUSED_KIND:
+      return marker.reason === undefined
+        ? null
+        : activity(item.id, marker.kind, marker.reason, {}, card, item.at, item.seq, "error");
     case "crew.seam": {
       const seam = marker.seam;
       if (seam === undefined || seam.seam === "unknown") return null;
@@ -578,12 +628,21 @@ function markerActivity(
       );
     }
     case "session-rotated":
-      // One conversation per crewmate: a new session is a line in it, never a link elsewhere.
+      // One conversation per crewmate: a new session is a line in it, never a link elsewhere. The
+      // person who cleared it is named on its line (`by`), never taken to be the one looking.
       return activity(
         item.id,
         CREW_SEAM_ACTIVITY_KIND,
         crewSessionWord(marker.reason),
-        { seam: "stint", previousThreadId: null },
+        {
+          seam: "stint",
+          previousThreadId: null,
+          ...(marker.reason === "cleared" &&
+          item.by.kind === "person" &&
+          item.by.principal.kind === "person"
+            ? { by: item.by.principal.subject }
+            : {}),
+        },
         card,
         item.at,
         item.seq,
@@ -594,7 +653,7 @@ function markerActivity(
       return activity(
         item.id,
         AGENT_SWITCHED_KIND,
-        name === null ? "Continued on another agent" : `Continued on ${name}`,
+        name === null ? "Now on another agent" : `Now on ${name}`,
         {},
         card,
         item.at,
@@ -829,6 +888,15 @@ function originAskActivity(
 /** The activity a repository asked to be connected to GitHub is: one card in its run. */
 export const MIRROR_ASK_ACTIVITY_KIND = "mirror.requested";
 
+export const START_ASK_ACTIVITY_KIND = "start.requested";
+
+export interface StartAskActivityPayload {
+  readonly requestId: Request["id"];
+  readonly start: Extract<RequestAsk, { readonly kind: "start" }>["start"];
+  readonly state: Request["state"];
+  readonly answer?: string | undefined;
+}
+
 /**
  * What the card for a repository asked to be connected to GitHub reads: the HQ repository, the
  * agent's why, and how the ask stands — open, connected (the GitHub address is HQ's remote, read
@@ -865,6 +933,74 @@ function mirrorAskActivity(
   );
 }
 
+/** The activity work proposed for the Board is: one card in its run. */
+export const BOARD_ASK_ACTIVITY_KIND = "board.proposed";
+
+/**
+ * What the card for work the agent proposed for the Board reads: its title and brief as proposed
+ * (the person may edit both before putting it), and how the ask stands — open, put on the Board,
+ * declined, who and when, or closed some other way.
+ */
+export interface BoardAskActivityPayload {
+  readonly requestId: string;
+  readonly title: string;
+  readonly brief: string;
+  readonly state: "open" | "put" | "declined" | "closed";
+  readonly answer: { readonly by: Principal; readonly at: number } | null;
+  /** Put: HQ's id of the task it became, which the card follows; `null` before, or not recorded. */
+  readonly taskId: string | null;
+  /**
+   * A plan proposed in one go, its tasks in order, each with its plan-local key and the keys (or
+   * Board task ids) it needs; `null` for a single task (`title`, `brief`). A plan's `title` and
+   * `brief` are its first task's.
+   */
+  readonly plan: ReadonlyArray<BoardPlanTaskPayload> | null;
+  /** A plan put: HQ's ids of its tasks in the plan's order; `null` before, or for a single task. */
+  readonly taskIds: ReadonlyArray<string> | null;
+}
+
+/** One task of a plan proposed for the Board, as its card reads it. */
+export interface BoardPlanTaskPayload {
+  readonly key: string;
+  readonly title: string;
+  readonly brief: string;
+  readonly needs: ReadonlyArray<string>;
+}
+
+const BOARD_ASK_STATES: Readonly<Record<string, BoardAskActivityPayload["state"]>> = {
+  open: "open",
+  answered: "put",
+  declined: "declined",
+};
+
+function boardAskActivity(
+  request: Request,
+  ask: Extract<RequestAsk, { readonly kind: "board" | "board-plan" }>,
+  card: string | null,
+): OrchestrationThreadActivity {
+  const plan = ask.kind === "board-plan" ? ask.tasks : null;
+  const first = plan?.[0];
+  const payload: BoardAskActivityPayload = {
+    requestId: request.id,
+    title: ask.kind === "board" ? ask.title : (first?.title ?? ""),
+    brief: ask.kind === "board" ? ask.brief : (first?.brief ?? ""),
+    state: BOARD_ASK_STATES[request.state] ?? "closed",
+    answer: request.answer === undefined ? null : { by: request.answer.by, at: request.answer.at },
+    taskId: request.answer?.taskId ?? null,
+    plan,
+    taskIds: request.answer?.taskIds ?? null,
+  };
+  return activity(
+    `${request.id}#board`,
+    BOARD_ASK_ACTIVITY_KIND,
+    "Proposed for the Board",
+    { ...payload },
+    card,
+    request.at,
+    request.seq,
+  );
+}
+
 /** A request as the asks the panels answer, and its resolution once it is no longer open. */
 function requestActivities(
   request: Request,
@@ -875,6 +1011,27 @@ function requestActivities(
   if (ask.kind === "vault" || ask.kind === "secret") return [vaultAskActivity(request, ask, card)];
   if (ask.kind === "origin") return [originAskActivity(request, ask, card)];
   if (ask.kind === "mirror") return [mirrorAskActivity(request, ask, card)];
+  if (ask.kind === "start") {
+    const payload: StartAskActivityPayload = {
+      requestId: request.id,
+      start: ask.start,
+      state: request.state,
+      answer: request.answer?.summary,
+    };
+    return [
+      activity(
+        `${request.id}#start`,
+        START_ASK_ACTIVITY_KIND,
+        "Asked where to start",
+        { ...payload },
+        card,
+        request.at,
+        request.seq,
+      ),
+    ];
+  }
+  if (ask.kind === "board" || ask.kind === "board-plan")
+    return [boardAskActivity(request, ask, card)];
   const asked =
     ask.kind === "approval"
       ? activity(
@@ -971,10 +1128,20 @@ const shellThreadOf = (read: ProjectionReads, key: EngineConversationKey) => {
 
 /** A held conversation's runs, oldest first, with the card each draws on. */
 function cardsOf(read: ProjectionReads, conversationKey: string, header?: ConversationHeader) {
-  const runs = valuesOf(read, "mateEngineRun", "engineRunsIn", conversationKey).sort(
+  const every = valuesOf(read, "mateEngineRun", "engineRunsIn", conversationKey).sort(
     (left, right) => left.ordinal - right.ordinal,
   );
-  const byId = new Map(runs.map((run) => [run.id as string, run]));
+  const byId = new Map(every.map((run) => [run.id as string, run]));
+  // The engine compacts a long context itself once a turn ended (`/compact` as a maintenance run
+  // joining it): its housekeeping, never a turn of the Mate's. It draws no card, its marker stands
+  // in the card it joins, and the conversation is not working on it: an empty "Abel worked 36s"
+  // stood under the finishing message (production look 3).
+  const hidden = (run: RunRecord): boolean =>
+    run.maintenance &&
+    run.joins !== null &&
+    run.trigger.kind === "wake" &&
+    run.trigger.cause === "compaction";
+  const runs = every.filter((run) => !hidden(run));
   // The run whose card each run draws on, oldest first: the first of the runs it continues. A run
   // that goes on with a card's work — a turn the agent opened itself as a background job ended, a
   // note of work lost, a restart's or a usage limit's continuation — draws its own card once a run
@@ -986,12 +1153,30 @@ function cardsOf(read: ProjectionReads, conversationKey: string, header?: Conver
   // A person's message sent while a run worked, on a driver that takes it only after its turn (and
   // so queued as the next run), is part of that work as a steered one is: it stands above the
   // working card, a line of it, and its run goes on in that card (the owner, 2026-10-13: the same
-  // for every agent and every message).
+  // for every agent and every message). A task's brief is not: it is a turn of its own where its
+  // run took it (`personStoryAt`).
+  const briefRuns = new Set(
+    valuesOf(read, "mateEngineItem", "engineItemsIn", conversationKey).flatMap((item) =>
+      item.kind === "person" &&
+      item.runId !== null &&
+      item.taskId !== undefined &&
+      item.taskMessage === undefined
+        ? [item.runId as string]
+        : [],
+    ),
+  );
   const roots = new Map<string, RunRecord>();
   const answered = new Set<string>();
-  for (const run of runs) {
+  for (const run of every) {
+    if (hidden(run)) {
+      const joined = run.joins === null ? undefined : roots.get(run.joins);
+      roots.set(run.id, joined ?? run);
+      continue;
+    }
     const behind =
-      run.joins === null && run.trigger.kind === "person" ? queuedBehind(runs, run) : undefined;
+      run.joins === null && run.trigger.kind === "person" && !briefRuns.has(run.id)
+        ? queuedBehind(runs, run)
+        : undefined;
     const joined = run.joins === null ? undefined : roots.get(run.joins);
     const root =
       behind !== undefined
@@ -1010,15 +1195,27 @@ function cardsOf(read: ProjectionReads, conversationKey: string, header?: Conver
   };
   // The turn is the live run; a queued run is a message waiting its turn (behind a working run, or
   // held by a usage-limit pause), never the work Stop ends.
-  const active = header?.activeRunId == null ? null : (byId.get(header.activeRunId) ?? null);
-  const latest = header?.latestRunId == null ? null : (byId.get(header.latestRunId) ?? null);
+  const activeRun = header?.activeRunId == null ? null : (byId.get(header.activeRunId) ?? null);
+  const latestRun = header?.latestRunId == null ? null : (byId.get(header.latestRunId) ?? null);
+  const compacting = activeRun !== null && hidden(activeRun);
+  const active = compacting ? null : activeRun;
+  // The turn the compaction joined stays the latest one, over as it ended.
+  const latest =
+    latestRun !== null && hidden(latestRun) ? (byId.get(latestRun.joins ?? "") ?? null) : latestRun;
   const turn: HeldTurn = {
     latestTurn: latest === null ? null : latestTurnOf(latest, rootOf(latest)),
     status: header?.runStatus === "unknown" ? "stopped" : (header?.runStatus ?? "stopped"),
     activeTurnId: active === null ? null : rootOf(active).id,
     runtimeMode: known(header?.runtimeMode) ?? null,
   };
-  return { runs, rootOf, cardOf, latest, turn };
+  // Nothing of the person's is at work while the engine compacts.
+  return {
+    runs,
+    rootOf,
+    cardOf,
+    latest,
+    turn: compacting ? { ...turn, status: "ready" as const } : turn,
+  };
 }
 
 /**
@@ -1117,6 +1314,14 @@ export function engineThreadOf(
         : [],
     ),
   );
+  // The notes that went back as answers to other Mates' messages, each by its `mate.answer` marker.
+  const answers = new Map(
+    items.flatMap((item) =>
+      item.kind === "marker" && item.marker.answer !== undefined
+        ? [[item.marker.answer.item as string, item.marker.answer.to] as const]
+        : [],
+    ),
+  );
   for (const item of items) {
     const message = messageOf(
       item,
@@ -1125,6 +1330,8 @@ export function engineThreadOf(
       (runId) => runById.get(runId)?.state === "queued",
       refusedAtAdmission,
       mateNamesOf,
+      (itemId) => answers.get(itemId),
+      (runId) => runById.get(runId)?.startedAt ?? null,
     );
     if (message !== null) messages.push(message);
     switch (item.kind) {
@@ -1232,9 +1439,20 @@ export function engineThreadOf(
   };
 }
 
+/** What the active run's open call says on its card. */
+export interface EngineLiveCall {
+  readonly id: string;
+  readonly startedAt: string;
+  readonly title?: string;
+  readonly words: string | null;
+  readonly toolName: string;
+}
+
 /** A card's typed runs, and the conversation verdict when the row names that card. */
 export interface EngineRunCard {
   readonly runs: ReadonlyArray<RunRecord>;
+  /** Calls the active run is waiting on, straight from its open items. */
+  readonly liveCalls: ReadonlyArray<EngineLiveCall>;
   readonly openerMessageId?: string;
   /** Its message, refused before anything of it ran: the words go back to the composer. */
   readonly refused?: { readonly messageId: string; readonly text: string };
@@ -1254,7 +1472,7 @@ export interface EngineCardWait {
   readonly commands: number;
 }
 
-/** The typed records on each card, in source order; joining identity decides no run state. */
+/** The typed runs and the active run's open calls, joined to their card. */
 export const engineRunCards: Projection<
   EngineConversationKey,
   Readonly<Record<string, EngineRunCard>> | null
@@ -1264,12 +1482,15 @@ export const engineRunCards: Projection<
   equals: sameValue,
   derive: (read, key) => {
     const id = engineConversationId(key);
-    if (read.fact("mateEngineConversation", id).kind !== "known") return null;
+    const conversation = read.fact("mateEngineConversation", id);
+    if (conversation.kind !== "known") return null;
+    const activeRunId = conversation.value.header.activeRunId;
     const { runs, cardOf } = cardsOf(read, id);
     const cards: Record<
       string,
       {
         runs: RunRecord[];
+        liveCalls: EngineLiveCall[];
         openerMessageId?: string;
         refused?: { messageId: string; text: string };
         state?: ConversationRow["state"];
@@ -1277,19 +1498,23 @@ export const engineRunCards: Projection<
         waitsOn?: EngineCardWait;
       }
     > = {};
-    for (const run of runs) (cards[cardOf(run.id) ?? run.id] ??= { runs: [] }).runs.push(run);
+    for (const run of runs)
+      (cards[cardOf(run.id) ?? run.id] ??= { runs: [], liveCalls: [] }).runs.push(run);
     for (const card of Object.values(cards)) {
       // What its runs left running in the background, once they are over (a monitor watches for
       // hours: never waited on).
       let helpers = 0;
       let commands = 0;
+      const liveItems: Item[] = [];
       for (const run of card.runs)
         for (const itemId of read.index(
           "engineItemsOfRun",
           engineFactId(key.environmentId, run.id),
         )) {
           const item = read.fact("mateEngineItem", itemId);
-          if (item.kind !== "known" || item.value.kind !== "work") continue;
+          if (item.kind !== "known") continue;
+          if (run.id === activeRunId && item.value.by.kind !== "helper") liveItems.push(item.value);
+          if (item.value.kind !== "work") continue;
           card.holdsWork = true;
           // What runs, or waits on the person, as the server's row reads it (`WORK_ALIVE`): an idle
           // helper rests, resumable, so its card closes (the helpers' surface says Idle).
@@ -1299,6 +1524,18 @@ export const engineRunCards: Projection<
           if (item.value.workKind === "helper" || item.value.by.kind === "helper") helpers += 1;
           else commands += 1;
         }
+      const live = liveRunActivity(
+        liveItems.sort((a, b) => a.seq - b.seq),
+        () => null,
+      );
+      if (live.kind === "calls")
+        card.liveCalls = live.calls.map((call) => ({
+          id: call.id,
+          startedAt: iso(call.at),
+          ...(call.presentation?.title === undefined ? {} : { title: call.presentation.title }),
+          words: call.words,
+          toolName: call.tool.name,
+        }));
       if (card.runs.at(-1)?.state === "ended" && helpers + commands > 0)
         card.waitsOn = { helpers, commands };
       const first = card.runs[0];
@@ -1513,7 +1750,7 @@ export function engineCardPagingOf(
     // unless its last run's newest lines are held — a run with no span, held whole as it came
     // (any run that started after the conversation opened), live or settled, or a run's whose
     // span holds its end — when it reaches its end. From its start, a live card whose earlier run
-    // was not read yet held none of its work (Filip's card, Aleš, 2026-10-25), and lost what it
+    // was not read yet held none of its work (Filip's card, the owner, 2026-10-25), and lost what it
     // held as its live run settled.
     const members = runs.filter((member) => cardOf(member.id) === card);
     const last = members.at(-1);
@@ -1632,10 +1869,14 @@ function pageOf(
   const earlier = earlierOf(read, key);
   if (earlier === null || !earlier.more) return Option.none();
   const phase = read.stream(engineEarlierScope(key)).phase;
+  const oldest = valuesOf(read, "mateEngineRun", "engineRunsIn", engineConversationId(key)).find(
+    (run) => run.ordinal === earlier.before,
+  );
   return Option.some({
     beforeCursor: String(earlier.before),
     hasMore: true,
     loadingOlder: phase === "connecting" || phase === "baselining",
+    ...(oldest === undefined ? {} : { windowFrom: iso(oldest.queuedAt) }),
   });
 }
 
@@ -1672,8 +1913,18 @@ const rowWords = (
 > | null => {
   if (row.subject === null && row.snippet === null) return null;
   const createdAt = iso(rowRunAt(row));
+  // Whose words the subject is goes with it: a task's title, or another Mate's message.
+  const from: ThreadMessagePreview["from"] =
+    row.subjectTask === true ? "task" : row.subjectFrom === undefined ? undefined : "mate";
   const asked =
-    row.subject === null ? null : { role: "user" as const, text: row.subject, createdAt };
+    row.subject === null
+      ? null
+      : {
+          role: "user" as const,
+          text: row.subject,
+          createdAt,
+          ...(from === undefined ? {} : { from }),
+        };
   return {
     latestUserMessageAt: asked === null ? null : createdAt,
     latestUserMessagePreview: asked,
@@ -1762,7 +2013,14 @@ export function overlayEngineRow(
     hasPendingApprovals: row.state.kind === "waiting" && row.state.on === "approval",
     hasPendingUserInput:
       row.state.kind === "waiting" && (row.state.on === "question" || isCardAsk(row.state.on)),
-    pendingAsk: row.state.kind === "waiting" && row.state.on === "vault" ? "key" : null,
+    pendingAsk:
+      row.state.kind !== "waiting"
+        ? null
+        : row.state.on === "vault"
+          ? "key"
+          : row.state.on === "start"
+            ? "start"
+            : null,
     updatedAt: iso(row.at),
   };
 }

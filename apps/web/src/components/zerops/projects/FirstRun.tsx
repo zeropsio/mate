@@ -14,11 +14,13 @@
  * One who may not start a project is told why the page is empty, under a face that waits.
  */
 import type { ZeropsMateFace } from "@t3tools/client-runtime/zerops";
-import { Building2Icon } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { Building2Icon, PlusIcon } from "lucide-react";
+import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from "react";
 
+import { Button } from "~/components/ui/button";
 import { EmptyState } from "~/components/ui/empty";
 import { Text } from "~/components/ui/text";
+import { useNewProjectDoor } from "~/zerops/addMateDoor";
 
 import { ZeropsMark } from "../../ZeropsMark";
 import { sidebarAccountDestinationIcon } from "../../sidebar/SidebarChrome";
@@ -45,20 +47,19 @@ import { firstRunWords } from "./firstRun.logic";
 const NOBODY: ZeropsMateFace = { tint: "slate", shape: "squircle" };
 
 /** The screen, wired: it holds the whole window while it stands. */
-export function FirstRunScreen({
-  creates,
-  reachesEveryProject,
-}: {
-  /** The viewer's role starts projects. */
-  readonly creates: boolean;
-  readonly reachesEveryProject: boolean;
-}) {
+export function FirstRunScreen({ reachesEveryProject }: { readonly reachesEveryProject: boolean }) {
   useClaimWholeWindow();
+  const newProject = useNewProjectDoor();
   const account = <FirstRunAccount />;
-  return creates ? (
+  return newProject.kind === "offered" ? (
     <FirstRunStart account={account} reachesEveryProject={reachesEveryProject} />
   ) : (
-    <FirstRunView account={account} form={undefined} reachesEveryProject={reachesEveryProject} />
+    <FirstRunView
+      account={account}
+      form={undefined}
+      newProjectWhy={newProject.kind === "off" ? newProject.why : undefined}
+      reachesEveryProject={reachesEveryProject}
+    />
   );
 }
 
@@ -123,6 +124,7 @@ export function FirstRunView({
   form,
   nameField,
   account,
+  newProjectWhy,
   reachesEveryProject,
 }: {
   /** The New project form, where the viewer's role starts projects. */
@@ -130,8 +132,10 @@ export function FirstRunView({
   /** Its project's name field. */
   readonly nameField?: RefObject<HTMLInputElement | null> | undefined;
   readonly account: ReactNode;
+  readonly newProjectWhy?: string | undefined;
   readonly reachesEveryProject: boolean;
 }) {
+  const newProjectWhyId = useId();
   const words = firstRunWords({ create: form !== undefined, reachesEveryProject });
   return (
     <section
@@ -148,6 +152,25 @@ export function FirstRunView({
         <FirstRunStage form={form} nameField={nameField} note={words.note} />
       ) : words.kind === "wait" ? (
         <EmptyState
+          action={
+            newProjectWhy === undefined ? undefined : (
+              <>
+                <Button
+                  aria-describedby={newProjectWhyId}
+                  disabled
+                  size="sm"
+                  type="button"
+                  variant="secondary"
+                >
+                  <PlusIcon aria-hidden />
+                  New project
+                </Button>
+                <Text id={newProjectWhyId} render={<p />} variant="description">
+                  {newProjectWhy}
+                </Text>
+              </>
+            )
+          }
           mark={<MateFacePreview className="size-16" face={NOBODY} />}
           size="page"
           title={words.heading}

@@ -19,7 +19,6 @@ import { createRoot } from "react-dom/client";
 import { EnvironmentId, MessageId, TurnId, type BackgroundWork } from "@t3tools/contracts";
 import { reduceZeropsOperations, type ZeropsOperation } from "@t3tools/client-runtime/zerops/model";
 import THREE_DEV_SERVERS_RESULT from "../../../../packages/client-runtime/src/zerops/fixtures/zcp/dev-server.three-servers-one-crashed.json?raw";
-import type { AccountScope } from "@t3tools/client-runtime/zerops/data";
 import { enrollmentRefusalWords } from "@t3tools/client-runtime/zerops/hq";
 import { emptyAgentPanelModel } from "@t3tools/client-runtime/state/subagentRuntime";
 
@@ -51,8 +50,8 @@ import { ResultStates } from "./resultFixtures";
 import { foldSteps, stepOf } from "~/zerops/runSteps/steps";
 import type { WorkLogEntry } from "~/session-logic";
 import type { ChatMessage } from "~/types";
-import { InventoryContext, type Inventory } from "~/zerops/inventoryContext";
-import { ZeropsDataContext, type ZeropsDataContextValue } from "~/zerops/zeropsDataContext";
+import { RegistryContext } from "@effect/atom-react";
+import { emptyInventoryRegistry } from "./harnessKit";
 import { StandupReadings } from "~/zerops/activity/useStandupReading";
 import {
   standupReadingOf,
@@ -452,7 +451,7 @@ const REPORT: OutcomeModel = {
   created: [],
   notDone: [],
   planLeft: [],
-  change: null,
+  changes: [],
   crewTask: null,
   activity: [],
   later: { services: [], changes: [], tasks: [], pages: [], views: [], files: [], answered: false },
@@ -1103,7 +1102,7 @@ const GUESTBOOK_RESULT: OutcomeModel = {
       failure: null,
     },
   ],
-  change: null,
+  changes: [],
   checks: { count: 2, views: 2, failures: 0, takes: STAGE_TAKES },
   pictures: STAGE_TAKES.map((take) => ({
     kind: "check" as const,
@@ -1144,6 +1143,16 @@ const REPORT_WITH_ACTIVITY: OutcomeModel = {
 };
 
 function Harness() {
+  const state = new URLSearchParams(location.search).get("state");
+  if (state !== null) {
+    return (
+      <div className="min-h-screen bg-background px-6 py-8">
+        <div className="mx-auto grid w-full max-w-3xl gap-16">
+          <ResultStates state={state} />
+        </div>
+      </div>
+    );
+  }
   return (
     <div className="min-h-screen bg-background px-6 py-8">
       <div className="mx-auto grid w-full max-w-3xl gap-16">
@@ -1531,34 +1540,11 @@ const NAMED_MANY: BackgroundWork = {
   helpers: 5,
 };
 
+const inventoryRegistry = emptyInventoryRegistry();
+
 /** The panel's deploy bars read the platform's pipeline: stand-ins that answer nothing. */
 function Standins({ children }: { readonly children: ReactNode }) {
-  const inventory: Inventory = {
-    projects: [],
-    isLoading: false,
-    error: null,
-    projectRefs: new Map(),
-    authority: new Map(),
-    lost: new Set(),
-    deleted: [],
-  };
-  const data: ZeropsDataContextValue = {
-    // The markdown's commands ask the account's grant what they may do: a
-    // grant that never answers, since nothing here is run.
-    scope: {} as AccountScope,
-    signals: { hidden: () => false, online: () => true, listen: () => () => undefined },
-    organizationRef: () => {
-      throw new Error("not in the harness");
-    },
-    projectRef: () => {
-      throw new Error("not in the harness");
-    },
-  };
-  return (
-    <ZeropsDataContext value={data}>
-      <InventoryContext value={inventory}>{children}</InventoryContext>
-    </ZeropsDataContext>
-  );
+  return <RegistryContext value={inventoryRegistry}>{children}</RegistryContext>;
 }
 
 const host = document.getElementById("design");

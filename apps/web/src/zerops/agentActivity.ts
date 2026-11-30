@@ -31,13 +31,7 @@ import {
   candidateContainerRuns,
   type ZeropsCandidate,
 } from "@t3tools/client-runtime/zerops/candidates";
-import {
-  mateNextStep,
-  matePose,
-  type ChangeStandingRead,
-  type FlowPullRequest,
-  type MatePoseFacts,
-} from "@t3tools/client-runtime/zerops";
+import { matePose, mateStartQuestion, type MatePoseFacts } from "@t3tools/client-runtime/zerops";
 import {
   MATE_ANSWER_WAIT_MS,
   ThreadId,
@@ -85,6 +79,7 @@ export type AgentActivityThread = Pick<
   | "backgroundWork"
   | "stopping"
   | "latestUserMessageAt"
+  | "pendingAsk"
   | "updatedAt"
 > & {
   readonly session: {
@@ -99,12 +94,13 @@ export type AgentActivityThread = Pick<
     OrchestrationLatestTurn,
     "turnId" | "state" | "requestedAt" | "startedAt" | "completedAt"
   > | null;
-  readonly latestUserMessagePreview?: { readonly text: string } | null | undefined;
+  readonly latestUserMessagePreview?:
+    | Pick<ThreadMessagePreview, "text" | "from">
+    | null
+    | undefined;
   readonly latestMessagePreview?: Pick<ThreadMessagePreview, "role" | "text"> | null | undefined;
   readonly planProgress?: { readonly step: string } | null | undefined;
   readonly pendingQuestion?: string | null | undefined;
-  /** It waits on a value its agent asked for (`key`), not a question. */
-  readonly pendingAsk?: "key" | null | undefined;
   readonly usagePause?:
     | { readonly resetsAt: string; readonly pausedAt?: string | undefined }
     | null
@@ -140,10 +136,12 @@ export interface ZeropsAgentActivity {
    */
   readonly at: string;
   /**
-   * When the run it is on started, as its clock counts (`runClockSince`): held from the first
-   * reading of the run, so the clock only moves forward. Absent while no run is on.
+   * The first reported start of the current run, held in the Mate's activity (`runClockOf`).
+   * Absent until its start is known and after the run ends.
    */
   readonly runSince?: string;
+  /** The run whose start is held, shared by the engine row and the shell's turn. */
+  readonly clockRunId?: string;
   /** Its date records conversation work, rather than an untouched chat's update. */
   readonly hasWork?: true | undefined;
   /**
@@ -187,8 +185,7 @@ export interface ZeropsAgentActivity {
    * nothing waits, or where it relays none (the row keeps its last words).
    */
   readonly question?: string | undefined;
-  /** It waits on a value its agent asked the person for, not on a question: "Needs a value". */
-  readonly asksFor?: "key";
+  readonly asksFor?: "key" | "start";
   /**
    * The Mates whose answer to a message it sent has not come yet, by their own names (its row's
    * `awaits`): theirs to answer, never the person's — no "needs you", and any work of its wins.
@@ -236,11 +233,15 @@ export interface ZeropsAgentActivity {
    */
   readonly task: string | undefined;
   /**
-   * When the person last wrote into it: the time their own browser stamped
-   * on the message, so a browser holding what it sent (`sentAsk.ts`) knows
-   * the echo by its own clock.
+   * Its latest ask, as its subject and task say it, is another Mate's message, its words already
+   * led by that Mate's name (`ConversationRow.subjectFrom`): nobody of the person's side asked it.
    */
-  readonly askedAt?: string;
+  readonly askedByMate?: true;
+  /**
+   * Its latest ask is a task's brief, which its subject and task say by the task's title
+   * (`ConversationRow.subjectTask`): nobody typed it, so nobody is named as asking it.
+   */
+  readonly askedByTask?: true;
   /**
    * Not a word of now (`restingActivity`): HQ's last word of a Mate it holds no live link of, or a
    * reading whose socket does not stand — its words and its time, at rest, with nothing only true
@@ -280,17 +281,8 @@ export function mateBirthFace(failed: boolean): MateMarkState {
  * The face a Mate wears for the viewer — the one rule of "waits on you", on every surface that
  * draws it (a row's face and amber dot, a folded heading, the waiting stack, the projects pages):
  *
- * | whose Mate            | its question waits | its change waits (`mateReviewWaits`) |
- * | --------------------- | ------------------ | ------------------------------------ |
- * | the viewer's own      | needs you          | needs you, unless at work            |
- * | another's, or nobody's | at rest            | at rest                              |
- *
- * Own is HQ saying it waits on the viewer, who signed its agent in (`waitsOnViewer`). Another's Mate waits on its
- * owner, not on the viewer: it claims nothing of them here, though its change stays on its row
- * with its press, which says whose it is to give (`changeStanding`): Review for a person who merges
- * in its application, Ask to merge for one who does not. A change its person already asked the
- * people who merge for waits on them, not on its person (`mateReviewCount`). At work, the work
- * shows; the review still waits under it.
+ * A question follows who owns the Mate. A change's own row follows HQ's standing. The face
+ * keeps the Mate's work visible while it runs.
  */
 function mateFaceAwaitingReview(
   face: MateMarkState,
@@ -306,55 +298,6 @@ function mateFaceAwaitingReview(
   if (paused && face === "sleep") return face;
   if (!mine) return face === "needs" ? "idle" : face;
   return reviewWaits && face !== "working" ? "needs" : face;
-}
-
-/**
- * Whether a Mate's own change waits on the person's review: the composer's top's rule
- * (`mateNextStep`), on a project flow HQ answered — the one reading of it for every surface
- * that draws the Mate's face.
- */
-export function mateReviewWaits(
-  flow:
-    | {
-        readonly pullRequests: ReadonlyArray<FlowPullRequest>;
-        /** Absent reads as answered. */
-        readonly changesKnown?: boolean | undefined;
-      }
-    | undefined,
-  mateProjectId: string,
-  standingOf?: MateChangeStandingOf,
-): boolean {
-  return mateReviewCount(flow, mateProjectId, standingOf) > 0;
-}
-
-/** Where a Mate's change stands for the person looking (`useChangeStandingOf`, by its application). */
-export type MateChangeStandingOf = (pull: FlowPullRequest) => ChangeStandingRead;
-
-/**
- * How many of a Mate's own changes wait on the person's review, by the same rule
- * (`mateNextStep`'s `waiting`): an automated Mate holds one per task, several at once; 0 before HQ
- * answered. A change the strip lists that does not merge waits on the Mate or HQ: it counts none,
- * and neither does one the person already asked the people who merge for (`standingOf`).
- */
-export function mateReviewCount(
-  flow:
-    | {
-        readonly pullRequests: ReadonlyArray<FlowPullRequest>;
-        /** Absent reads as answered. */
-        readonly changesKnown?: boolean | undefined;
-      }
-    | undefined,
-  mateProjectId: string,
-  standingOf?: MateChangeStandingOf,
-): number {
-  if (flow === undefined || flow.changesKnown === false) return 0;
-  const step = mateNextStep({
-    pullRequests: flow.pullRequests,
-    mateProjectId,
-    mateName: undefined,
-    standingOf,
-  });
-  return step.kind === "review" ? step.waiting : 0;
 }
 
 /**
@@ -561,7 +504,9 @@ export function threadAgentActivity(
     threadKey: scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id)),
     ...(standUp ? { standUp: true as const } : {}),
     task: agentActivitySubject(thread, "idle"),
-    ...(thread.latestUserMessageAt === null ? {} : { askedAt: thread.latestUserMessageAt }),
+    // Whose words its ask is, where its preview says they are not the person's.
+    ...(thread.latestUserMessagePreview?.from === "task" ? { askedByTask: true as const } : {}),
+    ...(thread.latestUserMessagePreview?.from === "mate" ? { askedByMate: true as const } : {}),
     ...agentActivityLiveStep(thread, resolved.kind),
     ...(agentActivityWaitsOnHelpers(thread, resolved.kind)
       ? {
@@ -573,8 +518,14 @@ export function threadAgentActivity(
     ...(resolved.kind === "input" && thread.pendingAsk === "key"
       ? { asksFor: "key" as const }
       : {}),
+    ...startActivity(resolved.kind === "input" ? thread.pendingAsk : undefined),
     ...(limit.kind === "expired" ? {} : agentActivityErrorLine(thread, resolved.kind)),
   };
+}
+
+function startActivity(pendingAsk: AgentActivityThread["pendingAsk"]) {
+  const question = mateStartQuestion(pendingAsk);
+  return question === undefined ? {} : { asksFor: "start" as const, question: question.words };
 }
 
 /**
@@ -650,6 +601,8 @@ export function restingActivity(activity: ZeropsAgentActivity): ZeropsAgentActiv
     waitsOnHelpers: _helpers,
     backgroundWork: _work,
     errorLine: _error,
+    runSince: _runSince,
+    clockRunId: _clockRunId,
     ...words
   } = activity;
   return {
@@ -793,6 +746,8 @@ export function rowAgentActivity(
     threadKey: scopedThreadKey(scopeThreadRef(environmentId, threadId)),
     ...(standUp ? { standUp: true as const } : {}),
     task: agentActivitySubject(words, "idle"),
+    ...(row.subjectFrom === undefined ? {} : { askedByMate: true as const }),
+    ...(row.subjectTask === true ? { askedByTask: true as const } : {}),
     // Engine rows own state and words; their matching overview still owns the live step.
     ...agentActivityLiveStep(main?.id === threadId ? main : {}, kind),
     ...(state.kind === "working" && state.waitsOnHelpers
@@ -804,6 +759,7 @@ export function rowAgentActivity(
     ...(question === undefined || question.length === 0 ? {} : { question }),
     ...(errorLine === undefined ? {} : { errorLine: maskSecrets(errorLine) }),
     ...(state.kind === "waiting" && state.on === "vault" ? { asksFor: "key" as const } : {}),
+    ...startActivity(state.kind === "waiting" && state.on === "start" ? "start" : undefined),
     // Shown for a day at most, as of each time the row is read again.
     ...awaitsAnswerOf(row, nowMs),
   };

@@ -17,6 +17,24 @@ const environmentSession = { ...prepared, sessionStateAtom: sessionAtoms };
 const EMPTY_PREPARED_CONNECTION_ATOM = Atom.make(Option.none()).pipe(
   Atom.withLabel("web-prepared-connection:empty"),
 );
+const mateEntryValueAtom = Atom.family((environmentId: EnvironmentId) =>
+  Atom.make((get) => {
+    const connected = Option.getOrUndefined(
+      AsyncResult.value(get(environmentSession.mateEntryAtom(environmentId))),
+    );
+    const prepared = Option.getOrUndefined(
+      get(environmentSession.preparedConnectionValueAtom(environmentId)),
+    );
+    return connected ?? prepared?.grant?.entry;
+  }),
+);
+const EMPTY_MATE_ENTRY_ATOM = Atom.make(undefined);
+
+export function useEnvironmentMateEntry(environmentId: EnvironmentId | null) {
+  return useAtomValue(
+    environmentId === null ? EMPTY_MATE_ENTRY_ATOM : mateEntryValueAtom(environmentId),
+  );
+}
 
 export function usePreparedConnection(environmentId: EnvironmentId | null) {
   return useAtomValue(

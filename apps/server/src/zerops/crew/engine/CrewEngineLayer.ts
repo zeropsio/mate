@@ -43,14 +43,14 @@ import {
   type CrewSnapshot,
   type CrewTaskPage,
   type CrewTaskPageInput,
-  type CrewTint,
   type Principal,
   type RecordedCrewSeam,
   type ZeropsLogin,
 } from "@t3tools/contracts";
-import { MATE_TINT_IDS } from "@t3tools/shared/brand";
+import type { MateTintId } from "@t3tools/shared/brand";
 import {
   CREW_HOME_FILE,
+  crewTints,
   parseCrewHome,
   renderCrewHome,
   validateCrewTopology,
@@ -89,6 +89,7 @@ import { CrewWorkspace } from "../CrewWorkspace.ts";
 import { subscribeUpdateChanges } from "../../../update/subscribeChanges.ts";
 import { CrewEngine, type CrewEngineService } from "../CrewEngine.ts";
 import { CREW_ID, CrewHome, refusalOf } from "../CrewHome.ts";
+import { CrewIntegration } from "../CrewIntegration.ts";
 import { makeOver, type CrewMemoryRecords } from "../CrewMemory.ts";
 import { CrewReads } from "../CrewReads.ts";
 import { CrewRuntime } from "../CrewRuntime.ts";
@@ -96,7 +97,7 @@ import { CrewThreadDirectory, CrewToolHost } from "../crewSeams.ts";
 import { CrewShell } from "../CrewShell.ts";
 import { CrewStoreError, type CrewMemoryRow } from "../CrewStore.ts";
 import { closedSeamWords, landedSeamWords, sweptSeamWords } from "../crewCards.ts";
-import type { CrewInput, HostRead } from "./command.ts";
+import type { CrewInput, CrewPieceHead, HostRead } from "./command.ts";
 import { CrewDeliveryContext, type CrewDeliveryContextShape } from "./CrewDeliveryContext.ts";
 import { CrewPlatformProcesses } from "../crewDeployState.ts";
 import { CrewInputUnrecorded, observeCrew } from "./CrewObserver.ts";
@@ -104,6 +105,7 @@ import { crewDomain, crewRefusalOf, type CrewAccepted } from "./CrewOwner.ts";
 import { makeEngineCrewDirectory } from "./crewEngineDirectory.ts";
 import { CrewWorkspaceDirectory } from "./CrewWorkspaceDirectory.ts";
 import { doorLogins, filesDoorLogins } from "./decide.home.ts";
+import { pieceLandings, pieceTasks } from "./decide.run.ts";
 import { noDevServerWords } from "./decide.claims.ts";
 import { makeCrewEngineEffectHandlers } from "./CrewEffectBridge.ts";
 import { movedPlanUsage } from "./planUsage.ts";
@@ -114,12 +116,12 @@ import {
   nextCrewFrame,
   type CrewView,
 } from "./project.ts";
+import { landingsToRead } from "./shipReads.ts";
 import { crewEngineUpdateFacts } from "./updateIdle.ts";
 import {
   DEFAULT_CREW_LOGIN,
   DEFAULT_CREW_TIMING,
   membersInOrder,
-  tasksInOrder,
   type CrewState,
 } from "./state.ts";
 
@@ -259,28 +261,26 @@ const refuse = (reason: CrewRefusalReason, detail: string | null = null) =>
 export const principalOf = (principal: TurnPrincipal): Principal =>
   principal.kind === "session" ? { kind: "person", subject: principal.subject } : principal;
 
-/** Tints for crewmates without one: the first a crewmate of this crew does not wear. */
+/**
+ * Each crewmate's tint at Apply (`crewTints`): its own, else the one it wore, else the first a
+ * crewmate of this crew does not wear, never its Mate's.
+ */
+/** A dev service that answered nothing of what shipped. */
+const NOTHING_READ = { read: new Set<string>(), shipped: new Set<string>() } as const;
+
 const withTints = (
   members: ReadonlyArray<CrewMemberSpec>,
   previous: CrewState,
+  mateTint: MateTintId | undefined,
 ): ReadonlyArray<CrewMemberSpec> => {
-  const chosen = new Map<string, CrewTint>();
-  for (const member of members) {
-    const kept = member.tint ?? previous.members[member.handle]?.tint;
-    if (kept !== undefined && kept !== null) chosen.set(member.handle, kept as CrewTint);
-  }
-  for (const member of members) {
-    if (chosen.has(member.handle)) continue;
-    const taken = new Set(chosen.values());
-    chosen.set(
-      member.handle,
-      (MATE_TINT_IDS.find((tint) => !taken.has(tint)) ?? MATE_TINT_IDS[0]) as CrewTint,
-    );
-  }
-  return members.map((member) => {
-    const tint = chosen.get(member.handle);
-    return tint === undefined ? member : { ...member, tint };
-  });
+  const tints = crewTints(
+    members.map((member) => ({
+      handle: member.handle,
+      tint: member.tint ?? previous.members[member.handle]?.tint,
+    })),
+    mateTint,
+  );
+  return members.map((member) => ({ ...member, tint: tints.get(member.handle)! }));
 };
 
 /** What installs the crew's thread policies for the scope it runs in (`installCrewThreadPolicy`). */
@@ -314,6 +314,7 @@ export const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
     const shell = yield* CrewShell;
     const workspace = yield* CrewWorkspace;
     const reads = yield* CrewReads;
+    const integration = yield* CrewIntegration;
     const runtime = yield* CrewRuntime;
     const cli = yield* ZeropsCli;
     const repositories = yield* ZeropsRepositorySource;
@@ -339,11 +340,40 @@ export const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
 
     const askAs = (input: CrewInput, principal: Principal, id?: string) =>
       Effect.gen(function* () {
+        let command = input;
+        if (
+          (input._tag === "Press" && input.press._tag === "finish") ||
+          (input._tag === "Tool" && input.call.tool === "finish")
+        ) {
+          const current = yield* state;
+          const run = current.run;
+          const tasks =
+            run?.state === "running" &&
+            (input._tag === "Tool" ||
+              (input.press._tag === "finish" && input.press.runId === run.id))
+              ? pieceTasks(current, run)
+              : [];
+          const integrations: CrewPieceHead[] = [];
+          for (const [host, landed] of pieceLandings(tasks)) {
+            if (host === null) continue;
+            const commits = [...landed];
+            const head = yield* integration.pieceHead(host, commits);
+            if (head !== null) integrations.push({ draft: { host, ...head }, commits });
+          }
+          command = {
+            ...input,
+            // The owner matches the run and each host's receipts again when it takes this input.
+            finishRead: {
+              runId: run?.id ?? null,
+              integrations,
+            },
+          };
+        }
         const accepted = yield* door.ask({
           commandId: id === undefined ? yield* commandId(input._tag) : CommandId.make(id),
           conversationId: CREW_OWNER_ID,
           principal,
-          command: input,
+          command,
         });
         return accepted as unknown as CrewAccepted;
       }).pipe(
@@ -576,7 +606,6 @@ export const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
       repositoryOf,
       agentOf,
       workspaceRoot: config.cwd,
-      homeDir: config.homeDir,
       ask: askAs,
       memory,
       reads,
@@ -591,8 +620,6 @@ export const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
       Effect.orElseSucceed(() => 0),
     );
 
-    /** Landed tasks *Deliver* found gone out with your tree, as its draft last read them. */
-    const delivered = new Set<string>();
     const viewOf = (current: CrewState) =>
       Effect.gen(function* () {
         const loginsByHandle: Record<string, CrewLogin> = {};
@@ -606,7 +633,6 @@ export const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
           devHosts: yield* SubscriptionRef.get(devHosts),
           memory: yield* memoryCounts,
           context: {},
-          delivered,
         } satisfies CrewView;
       });
 
@@ -618,6 +644,18 @@ export const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
     const latest = yield* Ref.make<CrewSnapshot>(first);
     /** Each commit the crew's frame was refreshed for: an update's drain reads its facts again. */
     const updateChanged = yield* PubSub.sliding<void>(1);
+    const inventoryChanged = yield* PubSub.unbounded<"refresh" | "writers">();
+    const copyEffects = new Set<string>([
+      "crew.lane.create",
+      "crew.lane.remove",
+      "crew.lane.reset",
+      "crew.lane.keep",
+      "crew.checkpoint",
+      "crew.mergeIn",
+      "crew.land",
+      "crew.app.run",
+      "crew.app.stop",
+    ]);
     /** What in the crew's record still holds an update back; an unreadable record holds it. */
     const updateFacts = Effect.flatMap(state, (current) =>
       Effect.map(frameOf(current), (frame) => crewEngineUpdateFacts(current, frame)),
@@ -643,13 +681,29 @@ export const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
       SubscriptionRef.changes(hub),
     ).pipe(Stream.changesWith((a, b) => crewFrameContent(a) === crewFrameContent(b)));
     yield* Stream.merge(
-      Stream.map(door.subscribe(CREW_OWNER_ID, (yield* state).headSeq), () => undefined).pipe(
-        Stream.catchCause(() => Stream.empty),
-      ),
+      Stream.map(door.subscribe(CREW_OWNER_ID, (yield* state).headSeq), (event) => {
+        if (event._tag === "EffectOutcomeRecorded" && copyEffects.has(event.kind)) {
+          return "refresh" as const;
+        }
+        if (
+          event._tag === "CrewApplied" ||
+          event._tag === "CrewRemoved" ||
+          event._tag === "TaskCreated" ||
+          event._tag === "TaskStepped"
+        ) {
+          return "writers" as const;
+        }
+        return undefined;
+      }).pipe(Stream.catchCause(() => Stream.empty)),
       Stream.map(SubscriptionRef.changes(devHosts), () => undefined),
     ).pipe(
-      Stream.runForEach(() =>
-        refresh.pipe(Effect.andThen(PubSub.publish(updateChanged, undefined))),
+      Stream.runForEach((inventory) =>
+        refresh.pipe(
+          Effect.andThen(PubSub.publish(updateChanged, undefined)),
+          Effect.andThen(
+            inventory === undefined ? Effect.void : PubSub.publish(inventoryChanged, inventory),
+          ),
+        ),
       ),
       Effect.forkIn(scope),
     );
@@ -719,7 +773,7 @@ export const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
       });
 
     /** The crew home as saved, with existing writers' recorded leases resolved before admission. */
-    const loadHome = (current: CrewState, applying: boolean) =>
+    const loadHome = (current: CrewState, applying: boolean, mateTint: MateTintId | undefined) =>
       Effect.gen(function* () {
         const parsed = yield* home.load;
         if (parsed.definition === undefined || parsed.issues.length > 0) {
@@ -803,6 +857,7 @@ export const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
               login: member.login ?? defaultLogin,
             })),
             current,
+            mateTint,
           ),
         };
         return filled;
@@ -946,12 +1001,19 @@ export const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
     ) =>
       Effect.gen(function* () {
         const run = current.run;
-        if (press._tag === "start" || press._tag === "resume") {
+        const setupRun = press._tag === "apply" ? press.start : undefined;
+        if (setupRun !== undefined || press._tag === "start" || press._tag === "resume") {
           const budget =
-            press._tag === "start" ? press.budgetUsd : (press.budgetUsd ?? run?.options.budgetUsd);
+            press._tag === "start"
+              ? press.budgetUsd
+              : press._tag === "resume"
+                ? (press.budgetUsd ?? run?.options.budgetUsd)
+                : setupRun?.options.budgetUsd;
           if (typeof budget !== "number") return;
           const silent = yield* silentSpender(
-            membersInOrder(current).map((member) => member.login),
+            setupRun === undefined
+              ? membersInOrder(current).map((member) => member.login)
+              : (definition?.members ?? []).map((member) => member.login ?? DEFAULT_CREW_LOGIN),
           );
           if (silent !== undefined) {
             return yield* refuse("wrong-state", `${noSpendWords(silent)}: choose No limit.`);
@@ -1030,6 +1092,49 @@ export const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
       });
 
     const io = (error: { readonly message: string }) => refuse("io", error.message);
+
+    /**
+     * Whether landed work went out (`CrewReads.shipped`), told to the crew to keep per task. Read
+     * when the crew's landed work is read — its boot, a feed opened, *Ask to ship* — never on a
+     * cadence, and only the landings `landingsToRead` bounds: a landing read as shipped is not
+     * read again, one read as not shipped is. A host that cannot be read says nothing of its
+     * landings, and the others' answers are told all the same.
+     */
+    const readShipped = Effect.gen(function* () {
+      const current = yield* state;
+      const read: Array<{ taskId: string; commit: string; shipped: boolean }> = [];
+      for (const [host, tasks] of landingsToRead(current, yield* Clock.currentTimeMillis)) {
+        const out = yield* reads
+          .shipped(
+            host,
+            tasks.map((task) => task.landedCommit!),
+          )
+          .pipe(
+            Effect.catch((failure) =>
+              Effect.logWarning("crew: a dev service did not say what shipped", {
+                host,
+                failure: failure.message,
+              }).pipe(Effect.as(NOTHING_READ)),
+            ),
+          );
+        for (const task of tasks) {
+          const commit = task.landedCommit!;
+          if (out.read.has(commit)) {
+            read.push({ taskId: task.id, commit, shipped: out.shipped.has(commit) });
+          }
+        }
+      }
+      if (read.length === 0) return;
+      yield* tell({ _tag: "ShippedRead", read }, `shipped:${yield* Clock.currentTimeMillis}`);
+    }).pipe(
+      Effect.catchCause((cause) => Effect.logWarning("crew: what shipped was not read", cause)),
+    );
+    /** One read at a time; a feed opened while one runs takes that one's answer. */
+    const shippedGate = yield* Semaphore.make(1);
+    const readShippedOnce = Effect.forkIn(
+      Semaphore.withPermitsIfAvailable(shippedGate, 1)(readShipped),
+      scope,
+    );
     const writerHosts = (current: CrewState) => [
       ...new Set(
         membersInOrder(current).flatMap((member) =>
@@ -1053,18 +1158,9 @@ export const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
               for (const path of yield* reads.dirtyPaths(host).pipe(Effect.mapError(io))) {
                 dirtyPaths.push(`${repository.mountPath}/${path}`);
               }
-              const landed = tasksInOrder(current).filter(
-                (task) => task.landedCommit !== null && current.members[task.owner]?.host === host,
-              );
-              const out = yield* reads
-                .delivered(
-                  host,
-                  landed.map((task) => task.landedCommit!),
-                )
-                .pipe(Effect.mapError(io));
-              for (const task of landed) if (out.has(task.landedCommit!)) delivered.add(task.id);
             }
-            yield* refresh;
+            // What went out is read beside it: the press waits on no read.
+            yield* readShippedOnce;
             return { _tag: "deliverDraft", dirtyPaths } satisfies CrewCommandResult;
           }
           case "orphanScan": {
@@ -1129,7 +1225,13 @@ export const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
         if (read !== undefined) return read;
         const needsHome =
           press._tag === "apply" || press._tag === "briefSave" || press._tag === "jobSave";
-        let definition = needsHome ? yield* loadHome(current, press._tag === "apply") : undefined;
+        let definition = needsHome
+          ? yield* loadHome(
+              current,
+              press._tag === "apply",
+              press._tag === "apply" ? press.mateTint : undefined,
+            )
+          : undefined;
         const refusal = yield* admitAt(doorLogins(current, press, definition), principal);
         if (refusal !== null) return yield* refuse("not-allowed", refusal);
         yield* requireSpendReported(current, press, definition);
@@ -1160,6 +1262,8 @@ export const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
           }
         }
         const claimed = yield* claimAttachments(current, press);
+        // Apply from a card can queue the lead's first turn in the same decision.
+        if (press._tag === "apply") yield* activate;
         yield* askAs(
           {
             _tag: "Press",
@@ -1185,7 +1289,6 @@ export const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
         );
         kept.length = 0;
         if (press._tag === "discard") yield* discardSettled(press.taskId);
-        if (press._tag === "apply") yield* activate;
         // Taken out of crew.yaml too, so the next Apply does not bring it back (V1's).
         if (press._tag === "removeCrewmate")
           yield* removeFromHome([press.handle]).pipe(Effect.ignore);
@@ -1232,10 +1335,7 @@ export const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
       });
 
     const taskPage = (input: CrewTaskPageInput): Effect.Effect<CrewTaskPage> =>
-      Effect.gen(function* () {
-        const current = yield* state;
-        return crewTaskPage(current, input, yield* viewOf(current));
-      });
+      Effect.map(state, (current) => crewTaskPage(current, input));
 
     const service: CrewEngineService = {
       // The front is served only once its boot (the import, the observer, the sweep) has run.
@@ -1246,7 +1346,9 @@ export const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
       }),
       // A sign-in reaches the crew as an input of its record; there is no pass of its own to wait on.
       nextLoginReconciliation: Effect.never,
-      snapshot: frames,
+      // A feed opened reads what of the crew's landed work went out, beside its frames.
+      snapshot: Stream.unwrap(Effect.as(readShippedOnce, frames)),
+      inventory: { snapshot: Ref.get(latest), changes: Stream.fromPubSub(inventoryChanged) },
       updateFacts,
       updateChanges: Stream.fromPubSub(updateChanged),
       subscribeUpdateChanges: subscribeUpdateChanges(updateChanged),
@@ -1301,6 +1403,7 @@ export const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
       `configure:${yield* Clock.currentTimeMillis}`,
     );
     yield* listDevHosts.pipe(Effect.ignore);
+    yield* readShippedOnce;
     const booted = yield* state;
     if (booted.applied !== null) {
       yield* verify(membersInOrder(booted)).pipe(Effect.ignore);

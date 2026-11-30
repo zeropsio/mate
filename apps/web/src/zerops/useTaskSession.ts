@@ -4,7 +4,8 @@
  * else the one its Mate is on): HQ's navigation for its Mate's
  * latest task, its activity for whether it works now, its application's board (`hqAppTasks`,
  * read again as navigation says its tasks moved) for the task's own record — and the person's
- * stop of it, the same write and the same record the board's Stop has (`appTaskStops`).
+ * stop of it, offered by the Board's one Stop rule (`boardOffers`), the same write and the same
+ * record the Board's Stop has (`appTaskWrites`).
  */
 import type { EnvironmentId, MateTaskSource } from "@t3tools/contracts";
 import { useAtomValue } from "@effect/atom-react";
@@ -14,8 +15,9 @@ import { toastManager } from "~/lib/toasts";
 
 import { hqPlacementsAtom } from "../state/zerops";
 import { recordOf, sessionTaskId, taskSession, type TaskSession } from "./taskSession.logic";
-import { useOrgOffers } from "./useHqOffers";
-import { useAppTaskSource, useAppTaskStops } from "./useTaskSourceSettings";
+import { useBoardOffers } from "./useBoardTasks";
+import { useAppTaskSource, useAppTaskStops, useBoardTaskWrites } from "./useTaskSourceSettings";
+import { useReleaseStanding } from "./useReleaseStanding";
 import { useProjectMateActivity } from "./useZeropsAgentActivity";
 import { useKnownMate } from "./useZeropsMates";
 
@@ -25,6 +27,24 @@ interface TaskSessionView {
   readonly appId: string | null;
   /** Stops the task, once confirmed; `null` while it cannot be stopped from here. */
   readonly stop: (() => void) | null;
+  /** A taken task's Done, for its taker; `null` where it is not offered. */
+  readonly done: (() => void) | null;
+  /** A taken task given back to the queue, by its taker or an owner or admin; `null`: not offered. */
+  readonly release: (() => void) | null;
+}
+
+/** HQ's placements, and the project of the Mate living in the environment. */
+function useMatePlacement(environmentId: EnvironmentId) {
+  return {
+    projectId: useKnownMate(environmentId)?.projectId,
+    placements: useAtomValue(hqPlacementsAtom),
+  };
+}
+
+/** The application the Mate living in the environment is of; `null` while not known, or none. */
+export function useMateAppId(environmentId: EnvironmentId): string | null {
+  const { projectId, placements } = useMatePlacement(environmentId);
+  return (projectId === undefined ? undefined : placements?.get(projectId))?.appId ?? null;
 }
 
 export function useTaskSession(
@@ -33,10 +53,13 @@ export function useTaskSession(
   conversationId: string,
   /** HQ's id of the task its brief carries; `null` where it carries none (an older server's). */
   brief: string | null,
+  /**
+   * This reader says HQ's refusal of the stop: the one surface that stands for the task whatever
+   * scrolled (its bar's host), so a refusal is said once however many surfaces read the session.
+   */
+  announce = false,
 ): TaskSessionView {
-  const projectId = useKnownMate(environmentId)?.projectId;
-  const placements = useAtomValue(hqPlacementsAtom);
-  const canStop = useOrgOffers()("stop_task").kind === "allowed";
+  const { projectId, placements } = useMatePlacement(environmentId);
   const working = useProjectMateActivity(projectId ?? "")?.kind === "working";
   const placement = projectId === undefined ? undefined : placements?.get(projectId);
   // Not known while the Mate, HQ's placements or its record's task (an older HQ) are not read.
@@ -45,6 +68,9 @@ export function useTaskSession(
   const taskId = sessionTaskId({ brief, conversationId, current });
   const appId = placement?.appId ?? null;
   const board = useAppTaskSource("hqAppTasks", appId);
+  const released = useReleaseStanding(appId);
+  // The one Stop rule (`stopTaskPermission`): an owner or admin, its putter, or its taker.
+  const offers = useBoardOffers(appId);
   const setting = board.read.setting;
   const record = recordOf(taskId, setting.state === "known" ? setting.held : null);
   const stops = useAppTaskStops(appId, taskId === null ? [] : [taskId]);
@@ -55,7 +81,10 @@ export function useTaskSession(
     current,
     working,
     record,
-    canStop: canStop && appId !== null,
+    // Its record off the Board's read: merged, nothing more said; before that read lands, unknown.
+    released:
+      record !== undefined ? released(record) : setting.state === "known" ? "merged" : undefined,
+    canStop: taskId !== null && offers?.tasks?.[taskId]?.stop === true,
     stop,
   });
   // HQ's refusal of this stop, said once as it lands: one that stood before this view is not news.
@@ -63,12 +92,24 @@ export function useTaskSession(
   useEffect(() => {
     if (stop === said.current) return;
     said.current = stop;
-    if (stop?.kind === "failed" || stop?.kind === "unresolved")
+    if (announce && (stop?.kind === "failed" || stop?.kind === "unresolved"))
       toastManager.add({ type: "error", title: stop.words });
-  }, [stop]);
+  }, [announce, stop]);
+  const offer = taskId === null ? undefined : offers?.tasks?.[taskId];
+  const writes = useBoardTaskWrites(appId);
+  // A taken task's chat offers Done and Release; its Stop stays on the Board.
+  const taken = offer?.done === true || offer?.release === true;
   return {
     session,
     appId,
-    stop: session.stoppable && taskId !== null ? () => stops.stop(taskId) : null,
+    stop: session.stoppable && taskId !== null && !taken ? () => stops.stop(taskId) : null,
+    done:
+      offer?.done === true && taskId !== null && writes !== null
+        ? () => void writes.done(taskId)
+        : null,
+    release:
+      offer?.release === true && taskId !== null && writes !== null
+        ? () => void writes.release(taskId)
+        : null,
   };
 }

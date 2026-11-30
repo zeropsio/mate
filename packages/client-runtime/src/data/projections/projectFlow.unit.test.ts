@@ -278,3 +278,13 @@ it("PJ51: An accepted release keeps production releasing until HQ publishes its 
     ended.registry.dispose();
   }
 });
+
+// witness: packages/client-runtime/src/data/projections/projectFlow.ts | key.permission === undefined ? [] : [[appId, key.permission]] → key.review === undefined ? [] : [[appId, key.permission]]
+it("PJ173: A flow read without planning a release carries HQ's answer to whether the person may release; breaks: Review release is offered on no page but the release's own review", () => {
+  const { store } = fixture();
+  const permission = (answer: { readonly allowed: true } | undefined) =>
+    projectFlow.derive(readsOfState(store.state()), { ...key, permission: answer })?.release
+      .permission;
+  expect(permission({ allowed: true })).toEqual({ allowed: true });
+  expect(permission(undefined)).toBeUndefined();
+});

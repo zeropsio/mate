@@ -1,4 +1,3 @@
-import { useNowMs } from "~/zerops/useNowMs";
 import { Failure } from "~/components/ui/failure";
 import { keyRenewPress } from "~/zerops/renewDeployKey.logic";
 import type { RunningLine } from "@t3tools/client-runtime/zerops/activity/runningNow";
@@ -10,6 +9,7 @@ import {
   appEnvironments,
   hqNavigation,
   environmentById,
+  NOT_READ_INVENTORY,
   type VaultView,
 } from "@t3tools/client-runtime/data";
 import { Atom } from "effect/reactivity";
@@ -44,8 +44,7 @@ import { StopReadAgain } from "./StopReadAgain";
 import { StopTierStops } from "./StopTierStops";
 import {
   cannotTellWhatRuns,
-  changeStateFor,
-  type ChangeStandingRead,
+  flowStandingLine,
   type FlowPullRequest,
   flowVerbKey,
   flowVerbLabel,
@@ -82,7 +81,7 @@ import {
   type StopVerdict,
   type StopView,
 } from "@t3tools/client-runtime/zerops/flow";
-import { useCallback, useContext, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 
 import type { HqDeployAnswer } from "@t3tools/shared/hqDeploys";
 
@@ -95,7 +94,6 @@ import {
   useStopDeploymentsShown,
 } from "~/zerops/projectFlows";
 import { useKeepDeployKeyOffer } from "~/zerops/useChangeOffers";
-import { useChangeStandingOf } from "~/zerops/useChangeStandingOf";
 import { useDeployKeyRenewal, type DeployKeyRenewal } from "~/zerops/useEnvironmentOperation";
 import { useRunningNow } from "~/zerops/activity/useRunningNow";
 import { useOpenReview } from "~/zerops/review";
@@ -131,11 +129,10 @@ import { ZeropsStopMenu } from "./ZeropsStopMenu";
 import { useEnableRoute } from "~/zerops/useEnableRoute";
 import {
   findInventoryProjectRef,
-  HeldInventoryContext,
+  useInventoryRead,
   withheldProjectNotice,
 } from "~/zerops/inventoryContext";
 import { useStopServices } from "~/zerops/accountForge";
-import { useZeropsInventory } from "~/zerops/ZeropsInventoryProvider";
 import { unreadFlowWords, type UnreadFlowWords } from "~/zerops/hqRead.logic";
 import type { ZeropsServiceRow } from "@t3tools/client-runtime/zerops/serviceMap";
 import {
@@ -165,6 +162,8 @@ import {
   changesWaitingForStage,
   createsFirstLine,
   laterChangesLine,
+  NO_PLACE,
+  placeAbsent,
   placeFixProblem,
   placeHeaderLine,
   stageNextTitle,
@@ -179,7 +178,6 @@ import {
   changeRowLine,
   PlaceLine,
   readyOfFlow,
-  rowStanding,
   RunningNow,
   useApplicationPlaces,
   usePageTrail,
@@ -242,7 +240,7 @@ export function ZeropsStopDetailPage({
     NO_ROUTE_ENVIRONMENT,
   );
   const read = useProjection(appEnvironments, key, NO_ROUTE_ENVIRONMENTS);
-  const inventory = useZeropsInventory();
+  const inventory = useInventoryRead() ?? NOT_READ_INVENTORY;
   const navigation = useProjection(hqNavigation, orgId, NO_ROUTE_NAVIGATION);
   const status = useFlowNavigation(orgId);
   const unread = unreadFlowWords({
@@ -294,6 +292,7 @@ export function ZeropsStopDetailPage({
       <ZeropsUnresolvedStopDetailPage
         groupId={groupId}
         environmentId={environmentId}
+        environmentsTold={read.environments !== undefined}
         groupName={navigation?.structure?.apps.find((app) => app.id === groupId)?.name}
         note={note}
       />
@@ -320,24 +319,32 @@ export function ZeropsStopDetailPage({
 function ZeropsUnresolvedStopDetailPage({
   groupId,
   environmentId,
+  environmentsTold,
   groupName,
   note,
 }: {
   readonly groupId: string;
   readonly environmentId: string;
+  /** HQ told the project's environments, none of them this address's. */
+  readonly environmentsTold: boolean;
   readonly groupName: string | undefined;
   readonly note: UnreadFlowWords | null;
 }) {
-  const inventory = useZeropsInventory();
-  const held = useContext(HeldInventoryContext);
-  const stops = runtimeStopsOf(groupId, held?.projects ?? inventory.projects, undefined).filter(
+  const inventory = useInventoryRead() ?? NOT_READ_INVENTORY;
+  const stops = runtimeStopsOf(groupId, inventory.projects, undefined).filter(
     (stop) => stop.projectId === environmentId,
   );
   const deployments = useStopDeploymentsShown(stops.map((stop) => stop.projectId));
   const trail = usePageTrail({ project: { groupId, name: groupName }, here: stops[0]?.name });
+  const absent = placeAbsent({
+    environmentsTold,
+    inventoryRead: !inventory.isLoading,
+    legacyStops: stops.length,
+  });
+  const shown = note ?? (absent ? NO_PLACE : null);
   return (
     <DetailShell title={stops[0]?.name} trail={trail}>
-      {note !== null ? <UnreadNote words={note} /> : <StopVerdictStandIn />}
+      {shown !== null ? <UnreadNote words={shown} /> : <StopVerdictStandIn />}
       <ZeropsRuntimeStops stops={stops} deployments={deployments} />
     </DetailShell>
   );
@@ -419,8 +426,6 @@ function ZeropsProjectStopDetailPage({
   const tags = useReleaseTags(flow?.releases);
   const openChange = useOpenChange(groupId, repo);
   // Whose press each open change waits for where the application limits who merges.
-  const standingOf = useChangeStandingOf();
-  const standingHere = (pull: FlowPullRequest) => standingOf(groupId, pull);
   const openCarried = useOpenCarriedChange(groupId);
   const carried = useStopCarried(
     groupId,
@@ -456,9 +461,9 @@ function ZeropsProjectStopDetailPage({
   const routes = publicAccess.routes;
   const offers = publicAccess.offers;
   const route = useEnableRoute();
-  const inventory = useZeropsInventory();
+  const inventory = useInventoryRead();
   const platform = useStopServices(
-    withheld === null ? findInventoryProjectRef(inventory, projectId) : null,
+    withheld === null && inventory !== null ? findInventoryProjectRef(inventory, projectId) : null,
   );
   // Every service the place runs, with its use and its last day, for the services table.
   const serviceMap = usePlaceServiceMap(withheld === null ? projectId : undefined);
@@ -592,7 +597,7 @@ function ZeropsProjectStopDetailPage({
         ? changesWaitingForRelease(flow.merged, flow.releases)
         : NO_CHANGES
       : stop.source === "main"
-        ? changesWaitingForStage(flow.pullRequests, standingHere)
+        ? changesWaitingForStage(flow.pullRequests)
         : NO_CHANGES;
   const onItsWay =
     !production || releasingTag === undefined
@@ -655,7 +660,6 @@ function ZeropsProjectStopDetailPage({
             : undefined
         }
         nextChanges={onItsWay?.carried ?? waitingChanges}
-        standingOf={standingHere}
         laterChanges={onItsWay?.later}
         releasesRead={flow.releasesKnown ? "known" : hqAnswered ? "unanswered" : "reading"}
         servicesRead={platform.state !== "unread" && platform.state !== "reading" && hqAnswered}
@@ -970,7 +974,6 @@ export function ZeropsStopPane({
   deployFailed = false,
   ready,
   nextChanges = NO_CHANGES,
-  standingOf,
   laterChanges = 0,
   releasesNotDeployed,
   releasesRead = "known",
@@ -1073,11 +1076,6 @@ export function ZeropsStopPane({
    * on a stage, the open changes that merge to it.
    */
   readonly nextChanges?: ReadonlyArray<FlowPullRequest> | undefined;
-  /**
-   * Where each open change stands for the person looking (`useChangeStandingOf`, by the place's
-   * application): its row's words and press, and the card's title. Absent: theirs to review.
-   */
-  readonly standingOf?: ((pull: FlowPullRequest) => ChangeStandingRead) | undefined;
   /** While a release is on its way: how many changes merged after it and wait for the next. */
   readonly laterChanges?: number | undefined;
   /** The releases HQ refused before anything of them deployed (`releasesNotDeployed`). */
@@ -1177,7 +1175,6 @@ export function ZeropsStopPane({
   readonly enablingServiceId?: string | null;
   readonly routeTrouble?: string | null;
 }) {
-  const nowMs = useNowMs();
   const [allReleases, setAllReleases] = useState(false);
   // The part of the vault its drawer opens at: a part's row of the aside's card; else its top.
   const [vaultPart, setVaultPart] = useState<string | undefined>(undefined);
@@ -1296,11 +1293,9 @@ export function ZeropsStopPane({
     const open = !pull.merged;
     // A merged change waiting for a release is calm: its row says no word. An open one says
     // where it stands.
-    const read = open ? standingOf?.(pull) : undefined;
-    const words = open ? (changeStateFor(pull, read, nowMs)?.word ?? "Open") : undefined;
+    const words = open ? (flowStandingLine(pull)?.words ?? "Open") : undefined;
     return (
       <ChangeRow
-        standing={rowStanding(pull, read)}
         at={open ? pull.updatedAt : pull.mergedAt}
         face={faces?.(pull.mateProjectId)}
         key={`${pull.repository}#${String(pull.number)}`}
@@ -1499,10 +1494,7 @@ export function ZeropsStopPane({
               </PlaceSection>
             ) : (
               <PlaceSection label={<SectionHeader title={<>Next on {head.title}</>} />}>
-                <PlaceNextCard
-                  state="stage"
-                  title={stageNextTitle(nextChanges, head.title, standingOf)}
-                >
+                <PlaceNextCard state="stage" title={stageNextTitle(nextChanges, head.title)}>
                   {nextRows}
                 </PlaceNextCard>
               </PlaceSection>

@@ -1,0 +1,813 @@
+import type { ZeropsPublicRoute } from "@t3tools/client-runtime/zerops";
+import type { RunningLine } from "@t3tools/client-runtime/zerops/activity/runningNow";
+import {
+  runVersionLiterals,
+  sitesCopyLiterals,
+  sitesDraftLiterals,
+  sitesStandingLiterals,
+} from "@t3tools/client-runtime/zerops/__fixtures__/mateStanding";
+import {
+  EnvironmentId,
+  ZeropsUserId,
+  type ZeropsLease,
+  type ZeropsStateEnvelope,
+  type ZeropsVersionRun,
+} from "@t3tools/contracts";
+import type { HqChange, HqPreview } from "@t3tools/shared/hqChanges";
+import type { HqNavigationChange } from "@t3tools/shared/hqStream";
+import type { ComponentProps } from "react";
+
+import type {
+  ChipMenuModel,
+  ChipMenuStop,
+  ProductionChip,
+} from "~/components/zerops/SidebarProductionChip.logic";
+import { SitesPanel, type SitesMate } from "~/components/zerops/SidebarProjectSites";
+import type { ZeropsReviewProvider } from "~/components/zerops/review/ZeropsReviewProvider";
+
+import type { EvidenceFixture, FlowEvidence } from "./mount";
+import { minutesAgo } from "./time.fixtures";
+
+const route = (service: string, host: string, port = 80): ZeropsPublicRoute => ({
+  service,
+  port,
+  host,
+  url: `https://${host}`,
+});
+
+const stop = (over: Partial<ChipMenuStop> & Pick<ChipMenuStop, "name">): ChipMenuStop => ({
+  projectId: `p-${over.name}`,
+  version: undefined,
+  dot: "ok",
+  word: "Running",
+  tone: "muted",
+  note: undefined,
+  fix: undefined,
+  routes: [],
+  ...over,
+});
+
+function mate(
+  app: string,
+  name: string,
+  [tint, shape]: readonly [SitesMate["tint"], SitesMate["shape"]],
+  over: {
+    readonly owner?: string;
+    readonly routes?: ReadonlyArray<ZeropsPublicRoute> | undefined;
+    readonly hostnames?: ReadonlyArray<string>;
+    readonly pools?: ReadonlyArray<string>;
+  } = {},
+): SitesMate {
+  const id = `${app}-${name.toLowerCase()}`;
+  return {
+    candidate: {
+      key: `${id}:zcp`,
+      project: {
+        id,
+        name,
+        status: "ACTIVE",
+        tagList: ["mate"],
+        hq: { appId: app, appName: app, kind: "mate", mate: { face: "" } },
+      },
+      group: "connected",
+      environmentId: EnvironmentId.make(`env-${id}`),
+      service: { id: "zcp", name: "zcp", status: "ACTIVE" },
+      ...(over.routes === undefined ? {} : { routes: over.routes }),
+      ...(over.hostnames === undefined
+        ? {}
+        : {
+            services: {
+              hostnames: over.hostnames,
+              ...(over.pools === undefined ? {} : { pools: over.pools }),
+            },
+          }),
+    },
+    tint,
+    shape,
+    mine: over.owner === undefined,
+    threadKey: undefined,
+    name,
+    owner:
+      over.owner === undefined
+        ? undefined
+        : {
+            name: over.owner,
+            called: over.owner,
+            initials: over.owner.slice(0, 1),
+            avatarUrl: null,
+            isViewer: false,
+          },
+  };
+}
+
+type SitesProps = ComponentProps<typeof SitesPanel>;
+type SitesFixture = EvidenceFixture<ComponentProps<typeof ZeropsReviewProvider>>;
+type Commit = NonNullable<FlowEvidence["account"]>["commits"][number];
+type Baseline = Extract<Commit, { kind: "baseline-commit" }>;
+
+const ORG = "sites-fixture";
+
+const viewer: FlowEvidence["viewer"] = {
+  user: { id: ZeropsUserId.make("sites-viewer"), email: "reviewer@example.com" },
+  activeOrganization: null,
+};
+const ignore = () => {};
+
+function fixture(
+  groupId: string,
+  projectName: string,
+  {
+    production,
+    stages,
+    mates = [],
+    line,
+    answering,
+  }: Partial<Pick<SitesProps, "production" | "stages" | "mates" | "line" | "answering">>,
+  evidence?: Omit<FlowEvidence, "viewer">,
+): SitesFixture {
+  return {
+    kind: "evidence",
+    props: {
+      children: (
+        <SitesPanel
+          answering={answering}
+          focusSection={undefined}
+          groupId={groupId}
+          line={line}
+          mates={mates}
+          onAskToFix={ignore}
+          onClose={ignore}
+          onOpenStop={() => ignore}
+          onQuery={ignore}
+          panelMates={mates}
+          production={production}
+          projectName={projectName}
+          query=""
+          stages={stages}
+        />
+      ),
+    },
+    evidence: { viewer, ...evidence },
+  };
+}
+
+const VERSION_MATE = mate("sprig", "Wren", ["olive", "clover"], {
+  routes: [route("web", "preview.sprig.example")],
+  hostnames: ["dev", "web"],
+  pools: ["dev"],
+});
+const VERSION_ENVIRONMENT = EnvironmentId.make("env-sprig-wren");
+const VERSION_AT = sitesStandingLiterals.version.change.updatedAt;
+const VERSION_REPO = {
+  name: runVersionLiterals.change.repo,
+  url: "https://hq.example/git/team/sprig/web.git",
+  mainHead: null,
+  updatedAt: VERSION_AT,
+};
+
+const envelope = {
+  phase: "idle",
+  environment: "container",
+  project: { id: VERSION_MATE.candidate.project.id, name: VERSION_MATE.name },
+  generated: VERSION_AT,
+  leases: [],
+  services: [
+    {
+      status: "ACTIVE",
+      bootstrapped: true,
+      hostname: "dev",
+      typeVersion: "swarm@1",
+      runtimeClass: "pool",
+      stages: [{ hostname: "web" }],
+    },
+    {
+      status: "ACTIVE",
+      bootstrapped: true,
+      hostname: "web",
+      typeVersion: "bun@1.3",
+      runtimeClass: "dynamic",
+    },
+  ],
+} satisfies ZeropsStateEnvelope;
+
+// The copy feed pairs the workspace and stage. HQ reports the version on that stage.
+const copyId = encodeURIComponent(JSON.stringify([VERSION_ENVIRONMENT, {}]));
+const STAGE = { id: "p-stage", name: "stage", host: "stage.sprig.example" };
+const STAGE_CHANGE = {
+  ...sitesDraftLiterals.change,
+  number: 11,
+  title: "Show notes by tag",
+  state: "merged",
+  standing: { draft: null, change: { kind: "merged", reason: "in Mate" } },
+  mergedSha: "a41c09e0123456789abcdef0123456789abcdef0",
+  mergedAt: VERSION_AT,
+} satisfies HqChange;
+const PRODUCTION = { id: "p-production", name: "production", host: "sprig.example" };
+const zeropsRevision = { kind: "zerops", version: 1 } as const;
+const hqRevision = { kind: "hq", incarnation: "fixture", revision: 1 } as const;
+const allDrafts = [
+  sitesDraftLiterals.change,
+  {
+    ...sitesDraftLiterals.change,
+    number: 9,
+    branch: "feature/filter",
+    title: "Filter the results",
+  },
+  {
+    ...sitesDraftLiterals.change,
+    number: 10,
+    branch: "feature/quick-add",
+    title: "Add a shortcut",
+  },
+];
+const draftLeases = allDrafts.map((draft, index): ZeropsLease => ({
+  ...sitesCopyLiterals.running[0]!,
+  alias: `dev-${index + 1}`,
+  branch: draft.branch,
+  devServers: [
+    {
+      name: "web",
+      url: `https://draft-${draft.number}.sprig.example`,
+      status: "running",
+      readAt: VERSION_AT,
+    },
+  ],
+}));
+
+function zeropsBaseline(
+  scope: "projects" | "services" | "routings",
+  rows: Baseline["rows"],
+): Baseline {
+  return {
+    kind: "baseline-commit",
+    scope: `zerops:${ORG}:${scope}`,
+    generation: 0,
+    via: "zerops-realtime",
+    members: rows.map(({ id }) => id),
+    rows,
+  };
+}
+
+function versionFixture(
+  {
+    preview,
+    change,
+    related = [],
+  }: {
+    readonly preview?: HqPreview;
+    readonly change: HqNavigationChange;
+    readonly related?: ReadonlyArray<HqNavigationChange>;
+  },
+  leases: ReadonlyArray<ZeropsLease>,
+  {
+    places = false,
+    activeVersionId,
+    runs,
+    listAllDrafts = false,
+  }: {
+    readonly places?: boolean;
+    readonly activeVersionId?: string | undefined;
+    readonly runs?: ReadonlyArray<ZeropsVersionRun>;
+    readonly listAllDrafts?: boolean;
+  } = {},
+): SitesFixture {
+  const appPlaces = listAllDrafts ? [STAGE] : places ? [STAGE, PRODUCTION] : [];
+  const projects = [
+    VERSION_MATE.candidate.project,
+    ...appPlaces.map(({ id, name }) => ({ id, name, status: "ACTIVE", tagList: [] })),
+  ];
+  const services = activeVersionId === undefined ? appPlaces : projects;
+  const runMetadata = runVersionLiterals.change;
+  const link = { appId: runMetadata.appId, repo: change.repo, number: change.number };
+  const version =
+    change.acceptedVersion == null
+      ? null
+      : {
+          ...runVersionLiterals.version,
+          ...change.acceptedVersion,
+          builtTree: runs === undefined ? null : runVersionLiterals.version.builtTree,
+          snapshot: runs === undefined ? null : runVersionLiterals.version.snapshot,
+        };
+  const metadata = [
+    ...(preview?.kind !== "version" || version === null
+      ? []
+      : [
+          {
+            owner: JSON.stringify({ link }),
+            change: {
+              ...runMetadata,
+              ...change,
+              head: version.head,
+              acceptedVersion: version,
+              versions: [version],
+            },
+          },
+        ]),
+    ...(runs === undefined
+      ? []
+      : [
+          {
+            owner: JSON.stringify({
+              link,
+              snapshot: { version: runVersionLiterals.version.number },
+            }),
+            change: runMetadata,
+          },
+        ]),
+  ].map(({ owner, change }): Baseline => {
+    const id = JSON.stringify([ORG, owner]);
+    return {
+      kind: "baseline-commit",
+      scope: `hq:${ORG}:hq-change-metadata:${owner}`,
+      generation: 0,
+      via: "hq-stream",
+      members: [id],
+      rows: [
+        {
+          family: "hqChangeMetadata",
+          id,
+          value: {
+            change,
+            review: {
+              mergeBase: null,
+              files: null,
+              filesTruncated: false,
+              conflictPaths: [],
+              commits: null,
+              commitsTruncated: false,
+            },
+          },
+          revision: hqRevision,
+        },
+      ],
+    };
+  });
+  return fixture(
+    "sprig",
+    "Sprig",
+    {
+      mates: [VERSION_MATE],
+      answering: listAllDrafts,
+      ...(appPlaces.includes(STAGE)
+        ? {
+            stages: () => ({
+              stops: [
+                stop({
+                  name: STAGE.name,
+                  projectId: STAGE.id,
+                  stageCommit: "a41c09e",
+                  routes: [route("web", STAGE.host)],
+                }),
+              ],
+            }),
+          }
+        : {}),
+      ...(appPlaces.includes(PRODUCTION)
+        ? {
+            production: () => ({
+              stops: [
+                stop({
+                  name: PRODUCTION.name,
+                  projectId: PRODUCTION.id,
+                  routes: [route("web", PRODUCTION.host)],
+                }),
+              ],
+            }),
+          }
+        : {}),
+    },
+    {
+      atomSeeds: {
+        mates: new Map([
+          [
+            VERSION_ENVIRONMENT,
+            {
+              serviceId: "zcp",
+              projectId: envelope.project.id,
+              name: VERSION_MATE.name,
+              tint: VERSION_MATE.tint,
+              shape: VERSION_MATE.shape,
+              project: "Sprig",
+              groupId: "sprig",
+              projectUrl: "https://app.zerops.io/project/sprig-wren",
+              connected: true,
+            },
+          ],
+        ]),
+      },
+      account: {
+        orgId: ORG,
+        commits: [
+          zeropsBaseline(
+            "projects",
+            projects.map((project) => ({
+              family: "project",
+              id: project.id,
+              value: { ...project, clientId: ORG },
+              revision: zeropsRevision,
+            })),
+          ),
+          zeropsBaseline(
+            "services",
+            services.map(({ id: projectId }) => ({
+              family: "service",
+              id: `${projectId}-web`,
+              value: {
+                id: `${projectId}-web`,
+                name: "web",
+                status: "ACTIVE",
+                projectId,
+                ports: [{ port: 80, scheme: "http" }],
+                ...(projectId === envelope.project.id && activeVersionId !== undefined
+                  ? { activeAppVersion: { id: activeVersionId } }
+                  : {}),
+              },
+              revision: zeropsRevision,
+            })),
+          ),
+          zeropsBaseline(
+            "routings",
+            appPlaces.map(({ id: projectId, host }) => ({
+              family: "publicRouting",
+              id: `${projectId}-routing`,
+              value: {
+                projectId,
+                isEditable: true,
+                sslEnabled: true,
+                domains: [{ domainName: host, sslStatus: "ACTIVE" }],
+                locations: [{ path: "/", port: 80, serviceStackId: `${projectId}-web` }],
+              },
+              revision: zeropsRevision,
+            })),
+          ),
+          {
+            kind: "baseline-commit",
+            scope: "hq:sites-fixture:hq-app-detail:sprig",
+            generation: 0,
+            via: "hq-stream",
+            members: ["sprig/repos", "sprig/changes"],
+            rows: [
+              {
+                family: "hqAppDetail",
+                id: "sprig/repos",
+                value: { kind: "repos", value: [sitesDraftLiterals.repo, VERSION_REPO] },
+                revision: hqRevision,
+              },
+              {
+                family: "hqAppDetail",
+                id: "sprig/changes",
+                value: {
+                  kind: "changes",
+                  value: [
+                    ...(listAllDrafts ? allDrafts : [sitesDraftLiterals.change]),
+                    ...(appPlaces.includes(STAGE) ? [STAGE_CHANGE] : []),
+                  ],
+                },
+                revision: hqRevision,
+              },
+            ],
+          },
+          {
+            kind: "baseline-commit",
+            scope: `mate:mateCopies-${copyId}:mateCopies`,
+            generation: 0,
+            via: "mate-direct",
+            members: [copyId],
+            rows: [
+              {
+                family: "mateCopies",
+                id: copyId,
+                value: {
+                  snapshot: {
+                    services: envelope.services,
+                    leases,
+                    ...(runs === undefined ? {} : { runs }),
+                  },
+                  observedAtMs: Date.parse(envelope.generated),
+                },
+                revision: { kind: "mate-link", sequence: 1 },
+              },
+            ],
+          },
+          ...metadata,
+          {
+            kind: "baseline-commit",
+            scope: "hq:sites-fixture:hq-apps",
+            generation: 0,
+            via: "hq-stream",
+            members: ["sprig"],
+            rows: [
+              {
+                family: "hqApp",
+                id: "sprig",
+                value: {
+                  id: "sprig",
+                  name: "Sprig",
+                  projectIds: [envelope.project.id],
+                  changes: [change, ...related],
+                },
+                revision: { kind: "hq", incarnation: "fixture", revision: 1 },
+              },
+            ],
+          },
+          {
+            kind: "baseline-commit",
+            scope: "hq:sites-fixture:hq-placements",
+            generation: 0,
+            via: "hq-stream",
+            members: [envelope.project.id],
+            rows: [
+              {
+                family: "placement",
+                id: envelope.project.id,
+                value: {
+                  projectId: envelope.project.id,
+                  name: VERSION_MATE.name,
+                  appId: "sprig",
+                  kind: "mate",
+                  mate: {
+                    madeBy: null,
+                    standupRequestedBy: null,
+                    bornAt: VERSION_AT,
+                    ...(preview === undefined ? {} : { preview: [preview] }),
+                  },
+                },
+                revision: { kind: "hq", incarnation: "fixture", revision: 1 },
+              },
+            ],
+          },
+        ],
+      },
+    },
+  );
+}
+
+const DOWN: ProductionChip = { label: "prod", state: "down", version: "v2.3.0" };
+
+/** What the platform runs in the busy production of the release on its way. */
+const BUSY_PRODUCTION = "p-acme-production";
+const RUNNING: ReadonlyArray<RunningLine> = [
+  {
+    id: "process-shop",
+    service: "shop",
+    words: "Building v0.1.61",
+    doing: "is building v0.1.61",
+    trail: undefined,
+    waiting: false,
+    behind: undefined,
+    since: minutesAgo(3),
+    version: "v0.1.61",
+    kind: "build",
+    versionId: undefined,
+    rank: 2,
+  },
+];
+
+export const sitesFixtures = {
+  releasing: fixture(
+    "acme",
+    "Acme Shop",
+    {
+      production: (): ChipMenuModel => ({
+        stops: [
+          stop({
+            name: "production",
+            projectId: BUSY_PRODUCTION,
+            version: "v0.1.60",
+            dot: "spinner",
+            word: "Releasing v0.1.61",
+            routes: [route("shop", "shop.acme.example")],
+          }),
+        ],
+      }),
+      mates: [mate("acme", "Juno", ["sky", "pick"], { routes: [] })],
+    },
+    { running: { [BUSY_PRODUCTION]: RUNNING } },
+  ),
+  "production-down": fixture("quill", "Quillmark", {
+    production: (): ChipMenuModel => ({
+      stops: [
+        stop({
+          name: "production",
+          version: "v2.3.0",
+          dot: "failed",
+          word: "Down",
+          tone: "red",
+          note: "Down: app failed on the platform. v2.3.0 was the last release.",
+          fix: {
+            what: "Production is down: app failed on the platform",
+            at: undefined,
+            error: undefined,
+            ask: "Find out why and bring it back.",
+          },
+          routes: [
+            route("app", "quillmark.example.com"),
+            route("app", "www.quillmark.example.com"),
+            route("api", "api.quillmark.example.com"),
+          ],
+        }),
+      ],
+    }),
+    stages: (): ChipMenuModel => ({
+      stops: [
+        stop({
+          name: "stage",
+          stageCommit: "a41c09e",
+          word: "Deployed 3 h ago",
+          routes: [route("app", "app-1f3a.prg1.zerops.app")],
+        }),
+      ],
+    }),
+    mates: [
+      mate("quill", "Nell", ["sky", "pick"], {
+        routes: [
+          route("appdev", "appdev-2b71-3000.prg1.zerops.app", 3000),
+          route("appstage", "appstage-2b71.prg1.zerops.app"),
+        ],
+        hostnames: ["appdev", "appstage", "db"],
+      }),
+      mate("quill", "Odo", ["violet", "gem"], {
+        owner: "Pia Lund",
+        routes: [
+          route("apidev", "apidev-77c0-3000.prg1.zerops.app", 3000),
+          route("apidev", "apidev-77c0-9000.prg1.zerops.app", 9000),
+        ],
+      }),
+      mate("quill", "Rue", ["amber", "hexagon"], { owner: "Tomas Berg", routes: undefined }),
+      mate("quill", "Sef", ["olive", "clover"], { routes: [] }),
+    ],
+    line: {
+      production: { projectId: "p-production", chip: DOWN, coming: undefined, building: false },
+      stages: [
+        { projectId: "p-stage", name: "stage", coming: undefined, serves: true, building: false },
+      ],
+    },
+  }),
+  "release-failed": fixture("lumen", "Lumen Docs", {
+    production: () => ({
+      stops: [
+        stop({
+          name: "production",
+          version: "v0.9.4",
+          dot: "attention",
+          word: "Release failed",
+          tone: "amber",
+          note: "Release v0.9.5 failed deploying web: the build step exited with code 2. v0.9.4 is still serving.",
+          routes: [route("web", "docs.lumen.example.org")],
+        }),
+      ],
+    }),
+    mates: [
+      mate("lumen", "Ivo", ["coral", "pentagon"], {
+        routes: [route("webdev", "webdev-4c2e.prg1.zerops.app")],
+      }),
+    ],
+  }),
+  "dev-ports": fixture("flip", "Flipbook", {
+    mates: [
+      mate("flip", "Filip", ["sky", "pick"], {
+        routes: [
+          route("flipdev", "flipdev-3a9c-5196.prg1.zerops.app", 5196),
+          route("flipdev", "flipdev-3a9c-5193.prg1.zerops.app", 5193),
+          route("flipdev", "flipdev-3a9c-5195.prg1.zerops.app", 5195),
+          route("flipstage", "flipstage-3a9c.prg1.zerops.app"),
+        ],
+        hostnames: ["flipdev", "flipstage", "db"],
+      }),
+    ],
+  }),
+  "stage-coming": fixture("harbor", "Harbor", {
+    stages: () => ({
+      stops: [stop({ name: "stage", projectId: undefined, dot: "spinner", word: "Setting up" })],
+    }),
+    mates: [
+      mate("harbor", "Juno", ["rose", "flower"], {
+        routes: [route("appdev", "appdev-9e10.prg1.zerops.app")],
+      }),
+    ],
+    line: {
+      production: undefined,
+      stages: [
+        {
+          projectId: "p-hstage",
+          name: "stage",
+          coming: { kind: "coming", step: "build" },
+          serves: false,
+          building: false,
+        },
+      ],
+    },
+  }),
+  "many-addresses": fixture("atlas", "Atlas Commerce", {
+    production: () => ({
+      stops: [
+        stop({
+          name: "production",
+          version: "v4.12.0",
+          routes: [
+            route("storefront", "shop.atlas.example.com"),
+            route("storefront", "www.atlas.example.com"),
+            route("admin", "admin.atlas.example.com"),
+            route("api", "api.atlas.example.com"),
+            route("media", "media.atlas.example.com"),
+          ],
+        }),
+      ],
+    }),
+    stages: () => ({
+      stops: [
+        stop({
+          name: "qa",
+          stageCommit: "3e9d1aa",
+          routes: [route("storefront", "qa.atlas.example.app")],
+        }),
+        stop({
+          name: "beta",
+          routes: [route("storefront", "beta.atlas.example.app")],
+        }),
+      ],
+    }),
+    mates: [
+      mate("atlas", "Kit", ["sand", "seal"], {
+        routes: [
+          route("storefrontdev", "storefrontdev-11aa.prg1.zerops.app"),
+          route("storefrontstage", "storefrontstage-11aa.prg1.zerops.app"),
+        ],
+      }),
+      mate("atlas", "Moss", ["slate", "squircle"], {
+        owner: "Ines Varga",
+        routes: [route("admindev", "admindev-2c3d.prg1.zerops.app")],
+      }),
+    ],
+  }),
+  "nothing-deployed": fixture("noola", "Noola", {
+    production: () => ({
+      stops: [stop({ name: "production", word: "Not released yet", dot: "off", empty: true })],
+    }),
+    stages: () => ({
+      stops: [stop({ name: "stage", word: "Not deployed yet", dot: "off", empty: true })],
+    }),
+    mates: [
+      mate("noola", "Odin", ["amber", "hexagon"], {
+        routes: [
+          ...["api", "edge", "web"].map((part) =>
+            route(`${part}stage`, `${part}stage-5e2b.prg1.zerops.app`),
+          ),
+          route("mailpit", "mailpit-5e2b-8025.prg1.zerops.app"),
+        ],
+        hostnames: [
+          "noola",
+          "mailpit",
+          ...["api", "edge", "runner", "web"].flatMap((part) => [`${part}pool`, `${part}stage`]),
+        ],
+        pools: ["apipool", "edgepool", "runnerpool", "webpool"],
+      }),
+    ],
+  }),
+  "no-address": fixture("fern", "Fernway", {
+    mates: [mate("fern", "Pip", ["olive", "clover"], { routes: [] })],
+  }),
+  version: versionFixture(sitesStandingLiterals.version, sitesCopyLiterals.freed),
+  "all-sites-with-drafts": versionFixture(sitesStandingLiterals.version, draftLeases, {
+    listAllDrafts: true,
+  }),
+  "D-all": versionFixture(sitesStandingLiterals.version, sitesCopyLiterals.running, {
+    places: true,
+  }),
+  "D-freed": versionFixture(sitesStandingLiterals.version, sitesCopyLiterals.freed, {
+    places: true,
+  }),
+  "D-unsaved": versionFixture(sitesStandingLiterals.version, sitesCopyLiterals.unsaved, {
+    places: true,
+  }),
+  "D-birth": versionFixture(sitesStandingLiterals.birth, sitesCopyLiterals.freed, { places: true }),
+  "D-unknown": versionFixture(
+    { change: sitesStandingLiterals.unknown.change },
+    sitesCopyLiterals.freed,
+    {
+      places: true,
+    },
+  ),
+  "D-work": versionFixture(sitesStandingLiterals.work, sitesCopyLiterals.running, { places: true }),
+  "D-work-building": versionFixture(sitesStandingLiterals.workBuilding, sitesCopyLiterals.running, {
+    places: true,
+  }),
+  "D-unpassed": versionFixture(sitesStandingLiterals.unpassed, sitesCopyLiterals.freed, {
+    places: true,
+    activeVersionId: sitesStandingLiterals.unpassed.change.previewBuild.parts[0]?.appVersionId,
+  }),
+  "D-rebuilt": versionFixture(sitesStandingLiterals.rebuilt, sitesCopyLiterals.freed, {
+    places: true,
+  }),
+  "D-building": versionFixture(sitesStandingLiterals.building, sitesCopyLiterals.running, {
+    places: true,
+  }),
+  "D-running": versionFixture(
+    { preview: sitesStandingLiterals.version.preview, change: runVersionLiterals.change },
+    sitesCopyLiterals.freed,
+    { places: true, runs: [runVersionLiterals.running] },
+  ),
+  "D-without": versionFixture(sitesStandingLiterals.without, sitesCopyLiterals.freed, {
+    places: true,
+  }),
+};

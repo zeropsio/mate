@@ -1,13 +1,27 @@
+import { expect, it } from "@effect/vitest";
 import { BootId } from "@t3tools/contracts";
-import { expect, it } from "vite-plus/test";
+import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
 
 import { AGENT_STOPPED_ITSELF } from "../../../engine/MateEngine.ts";
+import { CrewIntegration } from "../CrewIntegration.ts";
+import { CrewStore } from "../CrewStore.ts";
+import { CrewWorkspace } from "../CrewWorkspace.ts";
+import { taskAssignment, type CrewDecision, type CrewPieceHead } from "./command.ts";
+import { decidePieceEnd, pieceLandings, pieceTasks } from "./decide.run.ts";
+import { NEVER_RESUMED } from "./decide.step.ts";
+import { makeLand, type LandValue } from "./effects/land.ts";
+import { stampCrewEvents } from "./events.ts";
+import { evolveCrew } from "./evolve.ts";
+import { appToOpen, type CrewState } from "./state.ts";
 import {
   CrewWorld,
   OPTIONS,
   OTHER,
+  PERSON,
   finish,
   home,
+  landIt,
   lead,
   newTask,
   reader,
@@ -297,6 +311,17 @@ it("CD8: A turn its agent ends at the run's budget stops its task at the budget,
   ]).toEqual([["task"], "working", "budget", 0.054]);
 });
 
+// witness: apps/server/src/zerops/crew/engine/decide.run.ts | if (!sessionHadTurn(member.session)) continue; → if (member.session.running === null) continue;
+it("CD79: A run's start opens no new session for a crewmate whose session has had no turn yet, and one that has had a turn goes on in a new session", () => {
+  const w = new CrewWorld();
+  w.apply(home(writer("backend"), reader("reviewer")));
+  newTask(w, "reviewer", "Read it");
+  w.run("reviewer");
+  w.end("reviewer");
+  run(w, "person");
+  expect([sessions(w, "backend"), sessions(w, "reviewer")]).toEqual([0, 1]);
+});
+
 // witness: apps/server/src/zerops/crew/engine/decide.advance.ts | member.carryOn.as === null && run === undefined → member.carryOn.as === null && b.state.run === null
 it("CD9: A restart sends no turn into a run the person paused; Resume carries the task on", () => {
   const w = new CrewWorld();
@@ -421,6 +446,40 @@ it("CD16: A task back from rework is reviewed afresh, its earlier accept gone", 
     "review",
     ["task", "resolve"],
     ["review", "review"],
+  ]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.land.ts | if (review.state !== "blocked") continue; → if (review.state !== "working") continue;
+it("CD84: A reader blocked while the task it reviews went back to its builder goes on with its review, unasked, once that task is back in review", () => {
+  const w = underReview();
+  // The lead's wake for #1 waits for the reader's verdict.
+  w.run("lead");
+  w.end("lead");
+  asks(w, "reviewer", "The app does not answer. Is it running?");
+  w.end("reviewer");
+  for (const wake of w.armed("lead-wake")) {
+    w.advance(wake.dueAt - w.now);
+    w.fire("lead-wake", wake.key);
+  }
+  // The lead sends #1 back and passes the question on: only #1's rework answers it.
+  w.run("lead");
+  w.tool("lead", {
+    tool: "review",
+    input: { task: 1, verdict: "reject", note: "Make it answer." },
+  });
+  w.tool("lead", {
+    tool: "report",
+    input: { status: "blocked", summary: "?", question: "Resume the review once #1 is back." },
+  });
+  w.end("lead");
+  const waiting = w.task(2).state;
+  w.run("backend");
+  finish(w, "backend");
+  expect([waiting, w.task(1).state, w.task(2).state, w.turns("reviewer")]).toEqual([
+    "blocked",
+    "review",
+    "working",
+    ["task", "continue"],
   ]);
 });
 
@@ -584,4 +643,522 @@ it("CD26: Remove the crew is refused while a run is on or a crewmate's copy hold
   w.press({ _tag: "removeCrew" });
   expect(w.rejection()).toBe("unlanded-commits");
   expect(w.state).toBe(before);
+});
+
+/** The lead plans a reader's review of a writer's task, and the person starts it. */
+const reviewPlanned = (w: CrewWorld, reviews: string) => {
+  w.tool("lead", {
+    tool: "propose",
+    plan: [{ owner: "reviewer", title: `Review ${reviews}`, brief: "Check it.", reviews }],
+  });
+  const review = Object.values(w.state.tasks).find((task) => task.owner === "reviewer")!;
+  w.press({ _tag: "planAccept", taskIds: [review.id] });
+};
+
+/** A writer's #1 in the lead's review, and a reader at work on #2, which reviews it. */
+const underReview = () => {
+  const w = new CrewWorld();
+  w.apply(home(lead(), writer("backend"), reader("reviewer")));
+  w.press({ _tag: "start", ...LEAD_LANDS }, OTHER);
+  w.quiet();
+  newTask(w, "backend", "First");
+  w.start("backend");
+  finish(w, "backend");
+  reviewPlanned(w, "#1");
+  w.run("reviewer");
+  return w;
+};
+
+const lands = (w: CrewWorld, handle: string) => w.pending("crew.land", handle) !== undefined;
+
+// witness: apps/server/src/zerops/crew/engine/decide.tools.ts | if (member.kind !== "lead") return readerVerdict(b, member, task, call.input); → if (member.kind === "writer") return readerVerdict(b, member, task, call.input);
+it("CD80: A reader's verdict lands nothing: it waits on the reader's own task for the lead, and only the lead's accept lands the task it reviews", () => {
+  const w = underReview();
+  w.tool("reviewer", { tool: "review", input: { task: 1, verdict: "accept", note: "Checked." } });
+  const after = [w.task(1).state, lands(w, "backend"), w.task(2).verdict];
+  w.tool("lead", { tool: "review", input: { task: 1, verdict: "accept", note: "" } });
+  expect([...after, lands(w, "backend")]).toEqual([
+    "review",
+    false,
+    { verdict: "accept", note: "Checked." },
+    true,
+  ]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.tools.ts | if (given.id !== task.id) { → if (given.id === task.id) {
+it("CD81: A reader gives its verdict only on the task its own task reviews: one on another task is refused and changes nothing", () => {
+  const w = new CrewWorld();
+  w.apply(home(lead(), writer("ada"), writer("bob"), reader("reviewer")));
+  w.press({ _tag: "start", ...LEAD_LANDS }, OTHER);
+  w.quiet();
+  newTask(w, "ada", "Menu");
+  newTask(w, "bob", "Score");
+  w.start("ada");
+  w.start("bob");
+  finish(w, "ada");
+  finish(w, "bob");
+  reviewPlanned(w, "#1");
+  w.run("reviewer");
+  w.tool("reviewer", { tool: "review", input: { task: 2, verdict: "reject", note: "No." } });
+  expect([w.reply()?.isError, w.task(2).state, w.task(3).verdict]).toEqual([
+    true,
+    "review",
+    undefined,
+  ]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.advance.ts | (task.reviews === undefined || b.state.tasks[task.reviews]?.state === "review"), → true,
+it("CD82: A reader's task that reviews another starts only once that task is in review, and the lead is woken for that task only once the reader reported", () => {
+  const w = new CrewWorld();
+  w.apply(home(lead(), writer("backend"), reader("reviewer")));
+  w.press({ _tag: "start", ...LEAD_LANDS }, OTHER);
+  w.quiet();
+  newTask(w, "backend", "First");
+  w.start("backend");
+  reviewPlanned(w, "#1");
+  const early = w.turns("reviewer").length;
+  finish(w, "backend");
+  w.run("reviewer");
+  const beforeReport = w.turns("lead").length;
+  w.tool("reviewer", { tool: "report", input: { status: "done", summary: "Looks right." } });
+  w.end("reviewer");
+  expect([early, beforeReport, w.turns("lead")]).toEqual([0, 0, ["review"]]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.observed.ts | if (event.detail === "resume-failed" && delivery?.text != null) { → if (event.detail === "refused" && delivery?.text != null) {
+it("CD83: A crewmate's turn whose session could not resume its agent's own thread goes again on a new session, which starts from the crewmate's packet, with nobody pressing anything; when its agent cannot resume twice more in the attempt, the task parks saying so; breaks: one lost thread fails the crewmate's every turn until a person clears its conversation", () => {
+  const w = new CrewWorld();
+  w.apply(home(lead(), writer("backend")));
+  w.press({ _tag: "start", ...OPTIONS }, OTHER);
+  w.quiet();
+  newTask(w, "backend", "First");
+  const lost = () => {
+    w.run("backend", false);
+    w.end(
+      "backend",
+      { kind: "failed", reason: "Invalid params", next: null },
+      {
+        detail: "resume-failed",
+      },
+    );
+  };
+  w.settle("crew.lane.reset", "backend", { _tag: "ready", resetTo: null });
+  lost();
+  // Its card never reached the agent: the task has not started yet.
+  expect([w.task(1).state, w.controls("backend").at(-1), w.turns("backend")]).toEqual([
+    "queued",
+    "RotateSession",
+    ["task", "task"],
+  ]);
+  w.quiet();
+  lost();
+  w.quiet();
+  lost();
+  expect([w.task(1).state, w.task(1).wait?.reason]).toEqual(["parked", NEVER_RESUMED]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.tools.ts | ...(owner?.kind === "reader" && task.reviews === undefined → ...(owner?.kind === "lead" && task.reviews === undefined
+it('CD85: A reader\'s task the lead plans names what it reviews: one that names nothing is refused and nothing is planned, and one that says "none" is planned reviewing no task; breaks: a review left untied to the work, whose reader opens no app and holds no verdict', () => {
+  const w = new CrewWorld();
+  w.apply(home(lead(), writer("backend"), reader("reviewer")));
+  w.press({ _tag: "start", ...LEAD_LANDS }, OTHER);
+  w.quiet();
+  newTask(w, "backend", "First");
+  const plan = (reviews?: string) =>
+    w.tool("lead", {
+      tool: "propose",
+      plan: [
+        {
+          owner: "reviewer",
+          title: `Read ${reviews ?? "it"}`,
+          brief: "Check it.",
+          ...(reviews === undefined ? {} : { reviews }),
+        },
+      ],
+    });
+  plan();
+  const refused = [w.reply()?.isError, Object.keys(w.state.tasks).length];
+  plan("none");
+  const planned = Object.values(w.state.tasks).find((task) => task.owner === "reviewer");
+  expect([...refused, w.reply()?.isError, planned?.reviews]).toEqual([true, 1, false, undefined]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/state.ts | if (reviewed.owner.handle !== handle) { → if (reviewed.owner.handle === handle) {
+it("CD86: A reader opens only the app of the writer whose task its own task reviews, on that writer's service and crew port; another writer's app, and any app before its task reviews one, is refused; breaks: a reviewer opening another crewmate's app, or none at all", () => {
+  const w = new CrewWorld();
+  w.tell({
+    _tag: "Press",
+    press: { _tag: "apply" },
+    door: { refusal: null },
+    home: home(lead(), writer("ada"), writer("bob", { host: "apidev" }), reader("reviewer")),
+    hosts: {
+      appdev: { crewPorts: [3001], integration: null },
+      apidev: { crewPorts: [3001], integration: null },
+    },
+  });
+  w.settleAll("crew.deliver", (command) => command._tag !== "Send");
+  w.settleAll("crew.lane.create", () => true, { _tag: "ready" });
+  w.press({ _tag: "start", ...LEAD_LANDS }, OTHER);
+  w.quiet();
+  newTask(w, "ada", "Menu");
+  w.start("ada");
+  finish(w, "ada");
+  const reviewer = { handle: "reviewer", kind: "reader" } as const;
+  const early = appToOpen(w.state, reviewer, "ada");
+  reviewPlanned(w, "#1");
+  w.run("reviewer");
+  expect([
+    "refusal" in early,
+    appToOpen(w.state, reviewer, "ada"),
+    "refusal" in appToOpen(w.state, reviewer, "bob"),
+  ]).toEqual([true, { host: "appdev", port: 3001 }, true]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.presses.ts | const sent = { text: facts.turn.text, card: facts.turn.card }; → const sent = { text: facts.turn.text, card: null };
+it("CD87: Continue on a card turn a restart could not carry on sends the card again, never its words as the person's own message; breaks: the crew's words show in the crewmate's conversation as the person's", () => {
+  const w = new CrewWorld();
+  w.apply(home(reader("reviewer")));
+  newTask(w, "reviewer", "Read it");
+  w.run("reviewer");
+  w.end("reviewer", CUT);
+  restarted(w);
+  w.refuse("reviewer", "The login is signed out.");
+  w.press({
+    _tag: "operationContinue",
+    handle: "reviewer",
+    operationId: `interrupted:${w.task(1).id}`,
+  });
+  expect(w.turns("reviewer")).toEqual(["task", "continue", "continue"]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.advance.ts | rotateSession(b, member, member.rotateWhenFree.reason, member.rotateWhenFree.as); → rotateSession(b, member, member.rotateWhenFree.reason, { kind: "engine" });
+it("CD88: Start fresh pressed while its crewmate is busy clears its conversation once it is free, as the person who pressed it; breaks: the line in its conversation names nobody, or the crew, as the one who cleared it", () => {
+  const w = new CrewWorld();
+  w.apply(home(writer("backend")));
+  newTask(w, "backend", "First");
+  w.start("backend");
+  w.tool("backend", { tool: "report", input: { status: "done", summary: "Done." } });
+  w.end("backend");
+  w.checkpoint("backend");
+  w.press({ _tag: "startFresh", handle: "backend" }, OTHER);
+  const owed = w.controls("backend").filter((tag) => tag === "RotateSession").length;
+  w.mergeAndCheck("backend");
+  const rotation = w.effects.find(
+    (effect) =>
+      effect.payload.kind === "crew.deliver" && effect.payload.command._tag === "RotateSession",
+  )?.payload;
+  expect([owed, rotation?.kind === "crew.deliver" ? rotation.principal : null]).toEqual([0, OTHER]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.land.ts | const asked = member.kind === "reader" && task.source === "message"; → const asked = false;
+it("CD92: A person's message to a reader closes once the reader reports and is free: its answer is in its chat and nothing of it waits to be landed; breaks: every question to a reviewer waits in Needs you as work to review, with nothing to land", () => {
+  const w = new CrewWorld();
+  w.apply(home(reader("reviewer")));
+  w.press({ _tag: "message", handle: "reviewer", text: "Which model are you?", attachments: [] });
+  w.run("reviewer");
+  w.tool("reviewer", { tool: "report", input: { status: "done", summary: "Composer." } });
+  w.end("reviewer");
+  expect([w.task(1).source, w.task(1).state]).toEqual(["message", "landed"]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.presses.ts | , whileSettingUp: true →
+it("CD100: Starting a new crew from its card starts the lead on the saved goal under the chosen limits while the builders' copies are made. The run names the card and its conversation, and approved work waits for its copy. Breaks: the setup applies but sits idle until a second chat request", () => {
+  const w = new CrewWorld();
+  const definition = { ...home(lead(), writer("backend")), ask: "game-card" };
+  const options = { ...OPTIONS, budgetUsd: 5, timeLimitHours: 8, leadMayStart: true } as const;
+  const from = { conversationId: "mate-thread" };
+  const apply = { _tag: "apply", start: { ask: definition.ask, from, options } } as const;
+
+  expect(w.press(apply, OTHER, definition)._tag).toBe("Accept");
+  expect(w.state.run).toMatchObject({ state: "running", ask: definition.ask, from, options });
+  expect(w.press(apply, OTHER, definition)._tag).toBe("Reject");
+  expect(w.turns("lead")).toEqual(["message"]);
+  expect(w.lastTurnAs("lead")).toEqual(OTHER);
+
+  w.quiet();
+  w.run("lead");
+  w.tool("lead", {
+    tool: "propose",
+    plan: [{ owner: "backend", title: "Build the game", brief: definition.brief.text }],
+  });
+  expect([w.task(1).state, w.pending("crew.lane.reset", "backend")]).toEqual(["queued", undefined]);
+  w.settle("crew.lane.create", "backend", { _tag: "ready" });
+  w.start("backend");
+  expect([w.task(1).state, w.lastTurnAs("backend")]).toEqual([
+    "working",
+    { kind: "crew", startedBy: "user-2" },
+  ]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.run.ts | const principal = crewAs(run.startedBy); → const principal = b.envelope.principal;
+it("CD95: A run a crew run card started tells the card's conversation once, when it is stopped or finished, which of its tasks landed and which did not, as the person who started it; a pause tells it nothing; breaks: the Mate never hears its crew is done, or hears it in the name of whoever pressed Stop", () => {
+  const w = new CrewWorld();
+  w.apply(home(writer("backend")));
+  w.press({ _tag: "start", ...OPTIONS, from: { conversationId: "mate-thread" } }, OTHER);
+  const runId = w.state.run!.id;
+  newTask(w, "backend", "HUD");
+  w.start("backend");
+  finish(w, "backend");
+  landIt(w, 1);
+  newTask(w, "backend", "Score");
+  const reports = () =>
+    w.effects.flatMap((effect) =>
+      effect.payload.kind === "crew.deliver" &&
+      effect.payload.conversationId === "mate-thread" &&
+      effect.payload.command._tag === "Send"
+        ? [{ as: effect.payload.principal, text: effect.payload.command.text }]
+        : [],
+    );
+  w.press({ _tag: "pause", runId });
+  const afterPause = reports().length;
+  w.press({ _tag: "stop", runId }, PERSON);
+  const [report, ...more] = reports();
+  expect([
+    afterPause,
+    more.length,
+    report?.as,
+    ["HUD", "Score"].every((title) => report?.text.includes(title)),
+  ]).toEqual([0, 0, { kind: "crew", startedBy: "user-2" }, true]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.run.ts | if (checked.size !== commits.size || [...commits].some((commit) => !checked.has(commit))) { → if (checked.size === 0) {
+it("CD96: A crew piece names one Draft at the branch head containing every landing and says whose copy still holds work. Read-only work makes no Draft, and sent-back work or an unverified landing keeps the piece unfinished", () => {
+  const earlier = "a".repeat(40);
+  const draft = { host: "appdev", branch: "ui/navigation", head: COMMIT };
+  const integration = { draft, commits: [earlier, COMMIT] };
+  const landed = [
+    { kind: "landed", task: "Navigation", host: "appdev", commit: earlier },
+    { kind: "landed", task: "Breadcrumbs", host: "appdev", commit: COMMIT },
+  ] as const;
+  const holding = { kind: "in-copy", task: "Search", copy: "Rin" } as const;
+  const rework = { kind: "unfinished", task: "Tabs", copy: "Ada" } as const;
+  expect([
+    decidePieceEnd(landed, [integration]),
+    decidePieceEnd([...landed, holding], [integration]),
+    decidePieceEnd([{ kind: "read-only" }, { kind: "read-only" }], []),
+    decidePieceEnd([...landed, rework], [integration]),
+    decidePieceEnd(landed, [{ ...integration, commits: [COMMIT] }]),
+    decidePieceEnd([holding], []),
+    decidePieceEnd(landed, [integration], true),
+  ]).toEqual([
+    { kind: "draft", drafts: [draft], holding: [] },
+    { kind: "draft", drafts: [draft], holding: [{ task: "Search", copy: "Rin" }] },
+    { kind: "no-draft" },
+    { kind: "not-finished", holding: [{ task: "Tabs", copy: "Ada" }] },
+    { kind: "not-finished", holding: [] },
+    { kind: "not-finished", holding: [{ task: "Search", copy: "Rin" }] },
+    { kind: "not-finished", holding: [] },
+  ]);
+});
+
+const replay = (w: CrewWorld, from: CrewState, decision: CrewDecision) => {
+  if (decision._tag !== "Accept") throw new Error("expected recorded events");
+  w.state = stampCrewEvents(
+    from.headSeq,
+    { conversationId: from.ownerId, commandId: "replayed-command" },
+    decision.step.events,
+    w.now,
+  ).reduce(evolveCrew, from);
+  return restarted(w);
+};
+
+const landingsAsked = (decision: CrewDecision) =>
+  decision._tag === "Accept"
+    ? decision.step.effects.flatMap(({ payload }) =>
+        payload.kind === "crew.land" ? [payload] : [],
+      )
+    : [];
+
+// witness: apps/server/src/zerops/crew/engine/effects/land.ts | const value: LandValue = { _tag: "already-landed", commit }; → const value: LandValue = yield* integration.land(inputOf(payload));
+it.effect(
+  "CD97: A lead's accept asks for one landing per task, and boot takes the stored receipt or adopts the assignment's trailer without asking to land again",
+  () =>
+    Effect.gen(function* () {
+      const w = underReview();
+      const beforeAccept = w.state;
+      const accept = w.tool("lead", {
+        tool: "review",
+        input: { task: 1, verdict: "accept", note: "" },
+      });
+      const task = w.task(1);
+      const pending = w.pending("crew.land", "backend")!;
+      expect(landingsAsked(accept).map(({ taskId, assignment }) => [taskId, assignment])).toEqual([
+        [task.id, taskAssignment(task)],
+      ]);
+      expect(landingsAsked(replay(w, beforeAccept, accept))).toEqual([]);
+
+      const unused = () => Effect.die("unexpected dependency in landing adoption");
+      const outcome = yield* Effect.flatMap(makeLand, (handler) =>
+        handler.adopt({
+          ...pending,
+          conversationId: w.state.ownerId,
+          ownerKind: "crew",
+          state: "running",
+          attempt: 2,
+          availableAt: w.now,
+          claimedBoot: BootId.make("boot-2"),
+          lastError: null,
+          outcome: null,
+          settleAttempt: 0,
+        }),
+      ).pipe(
+        Effect.provideService(CrewIntegration, {
+          pieceHead: unused,
+          landingEvidence: (host, assignment) =>
+            Effect.succeed(
+              host === "appdev" && assignment === taskAssignment(task) ? COMMIT : null,
+            ),
+          dropLandingAnchor: () => Effect.void,
+          land: () => Effect.succeed({ _tag: "landed", commit: "d".repeat(40) }),
+          mergeIn: unused,
+          snapshotRefs: unused,
+          police: unused,
+        }),
+        Effect.provideService(CrewStore, {
+          requireLane: (crew, lane) =>
+            Effect.succeed({
+              crew,
+              lane,
+              host: "appdev",
+              branch: `crew/${lane}`,
+              dispatchCommit: null,
+              recordedTip: "b".repeat(40),
+              lastLanding: null,
+              refSnapshot: null,
+              lockfileHash: null,
+              frozenSince: null,
+            }),
+          putLane: unused,
+          getLane: unused,
+          updateLane: unused,
+          deleteLane: unused,
+          lanes: unused,
+          lanesOnHost: unused,
+        }),
+        Effect.provideService(CrewWorkspace, {
+          adopt: (_key, input) => Effect.succeed({ _tag: "adopted", tip: input.landed! }),
+          rebuild: unused,
+          create: unused,
+          keepAndReset: unused,
+          prepareDispatch: unused,
+          freeze: unused,
+          unfreeze: unused,
+          recover: unused,
+          sweep: unused,
+          cleanup: unused,
+          orphanScan: unused,
+          commitTurn: unused,
+          trackedEdits: unused,
+        }),
+      );
+      const adopted = { _tag: "already-landed", commit: COMMIT } as const;
+      expect(outcome).toEqual(Option.some({ kind: "ok", value: adopted }));
+      const beforeReceipt = w.state;
+      const receipt = w.settle("crew.land", "backend", adopted satisfies LandValue);
+      expect(landingsAsked(replay(w, beforeReceipt, receipt))).toEqual([]);
+      expect([w.task(1).state, w.task(1).landedCommit]).toEqual(["landed", COMMIT]);
+    }),
+);
+
+// witness: apps/server/src/zerops/crew/engine/decide.run.ts | if (finishing.kind !== "moved") throw wrongState(`the run is ${runFrom(run)}`); → if (finishing.kind !== "moved" && run.state !== "finished") throw wrongState(`the run is ${runFrom(run)}`);
+it("CD98: Finishing tells the starting Mate once, at the verified head, even if the finish is pressed twice. An unverified finish tells it nothing", () => {
+  const w = new CrewWorld();
+  w.apply(home(writer("backend")));
+  w.press({ _tag: "start", ...OPTIONS, from: { conversationId: "mate-thread" } });
+  const runId = w.state.run!.id;
+  newTask(w, "backend", "Navigation");
+  w.start("backend");
+  finish(w, "backend");
+  landIt(w, 1);
+
+  const reports = () =>
+    w.delivered.flatMap(({ command, handle }) =>
+      handle === null && command._tag === "Send" ? [command.card?.runEnd] : [],
+    );
+  w.press({ _tag: "finish", runId });
+  expect([w.rejection(), reports().length]).toEqual(["wrong-state", 0]);
+
+  const end = () =>
+    w.tell({
+      _tag: "Press",
+      press: { _tag: "finish", runId },
+      door: { refusal: null },
+      finishRead: {
+        runId,
+        integrations: [
+          { draft: { host: "appdev", branch: "ui/navigation", head: COMMIT }, commits: [COMMIT] },
+        ],
+      },
+    });
+  end();
+  end();
+  expect(reports()).toEqual([
+    {
+      end: {
+        kind: "draft",
+        drafts: [{ host: "appdev", branch: "ui/navigation", head: COMMIT }],
+        holding: [],
+      },
+      landed: ["Navigation"],
+    },
+  ]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.run.ts | const verified = integrations.find(({ draft }) => draft.host === host); → const verified = integrations.find(({ draft }) => draft.host === host || integrations.length > 1);
+it("CD99: A crew on two dev services finishes when each head proves its own landings. A landing on the wrong host leaves the run open", () => {
+  const w = new CrewWorld();
+  w.apply(home(lead(), writer("backend"), writer("frontend", { host: "webdev" })));
+  w.press({ _tag: "start", ...OPTIONS, from: { conversationId: "mate-thread" } });
+  const run = w.state.run!;
+  const webCommit = "d".repeat(40);
+  for (const [handle, title, commit] of [
+    ["backend", "Navigation API", COMMIT],
+    ["frontend", "Navigation page", webCommit],
+  ] as const) {
+    newTask(w, handle, title);
+    w.start(handle);
+    finish(w, handle);
+    const task = Object.values(w.state.tasks).find((row) => row.owner === handle)!;
+    w.press({ _tag: "land", taskId: task.id });
+    w.settle("crew.land", handle, { _tag: "landed", commit });
+  }
+
+  const landings = pieceLandings(pieceTasks(w.state, run));
+  expect([...landings].map(([host, commits]) => [host, [...commits]])).toEqual([
+    ["appdev", [COMMIT]],
+    ["webdev", [webCommit]],
+  ]);
+
+  const api = { host: "appdev", branch: "work/navigation", head: COMMIT };
+  const web = { host: "webdev", branch: "work/navigation", head: webCommit };
+  const finishWith = (integrations: ReadonlyArray<CrewPieceHead>) =>
+    w.tell({
+      _tag: "Tool",
+      handle: "lead",
+      runId: null,
+      call: { tool: "finish" },
+      finishRead: { runId: run.id, integrations },
+    });
+  const reports = () =>
+    w.delivered.flatMap(({ command, handle }) =>
+      handle === null && command._tag === "Send" ? [command.card?.runEnd] : [],
+    );
+
+  finishWith([
+    { draft: { ...api, head: webCommit }, commits: [webCommit] },
+    { draft: { ...web, head: COMMIT }, commits: [COMMIT] },
+  ]);
+  expect([w.rejection(), w.state.run?.state, reports()]).toEqual(["wrong-state", "running", []]);
+
+  finishWith([
+    { draft: api, commits: [COMMIT] },
+    { draft: web, commits: [webCommit] },
+  ]);
+  expect(w.state.run?.state).toBe("finished");
+  expect(reports()).toEqual([
+    {
+      end: { kind: "draft", drafts: [api, web], holding: [] },
+      landed: ["Navigation API", "Navigation page"],
+    },
+  ]);
 });

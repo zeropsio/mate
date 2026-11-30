@@ -323,7 +323,7 @@ it("PJ53: A release whose preflight has a credential, diverged or unknown blocke
   }
 });
 
-// witness: packages/client-runtime/src/zerops/projectFlow.ts | row.repo === change.repo && row.number === change.number && row.state !== "open" → false
+// witness: packages/client-runtime/src/zerops/projectFlow.ts | !isActiveChange(row.state), → false,
 it("PJ94: A change HQ's held detail says merged is listed only as merged, never as open from a navigation row that still lists it", () => {
   const listed: HqNavigationChange = {
     repo: "api",
@@ -334,8 +334,10 @@ it("PJ94: A change HQ's held detail says merged is listed only as merged, never 
     hasHead: true,
     updatedAt: "2026-11-19T06:52:00Z",
     mergeability: "clean",
-    ready: true,
     pullRequest: { number: 26, url: "https://github.com/acme/api/pull/26", state: "open" },
+    standing: { draft: null, change: null },
+    may: [],
+    asks: false,
   };
   const landed: HqChange = {
     appId: "merge-lab",
@@ -355,9 +357,11 @@ it("PJ94: A change HQ's held detail says merged is listed only as merged, never 
     updatedAt: "2026-11-19T06:52:40Z",
     mergeability: "clean",
     behind: false,
-    ready: true,
     comments: 0,
     receipt: null,
+    standing: { draft: null, change: { kind: "merged", reason: "in Mate" } },
+    may: [],
+    asks: false,
   };
   const changes = groupChangesOf(
     { "merge-lab": [listed] },

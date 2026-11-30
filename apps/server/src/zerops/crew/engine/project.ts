@@ -28,13 +28,14 @@ import {
   type CrewTint,
   type Crewmate,
 } from "@t3tools/contracts";
-import { MATE_TINT_IDS } from "@t3tools/shared/brand";
+import { crewTints } from "@t3tools/shared/crewHome";
 import * as DateTime from "effect/DateTime";
 
 import { CREW_OFF_SNAPSHOT } from "../crewSnapshot.ts";
 import { QUESTION_TO_PERSON_MS } from "./decide.tools.ts";
 import { UNATTENDED_MS } from "./decide.land.ts";
 import { attemptsOf } from "./decide.step.ts";
+import { landingsToRead } from "./shipReads.ts";
 import {
   hostFrozen,
   isOpenTask,
@@ -42,6 +43,7 @@ import {
   leadOf,
   membersInOrder,
   questionKey,
+  reviewUnderWay,
   runElapsedMs,
   tasksInOrder,
   usagePercentOf,
@@ -65,8 +67,6 @@ export interface CrewView {
   readonly memory: Readonly<Record<string, { readonly entries: number; readonly unfiled: number }>>;
   /** A crewmate's live context against its window, from the gauge. */
   readonly context: Readonly<Record<string, { readonly tokens: number; readonly window: number }>>;
-  /** Landed tasks whose commit your remote already has. */
-  readonly delivered: ReadonlySet<string>;
 }
 
 /** A crewmate's finished tasks the board keeps; older ones page through `crew.taskPage`. */
@@ -86,15 +86,21 @@ const firstLines = (text: string, count: number): string =>
 
 const FINISHED: ReadonlySet<string> = new Set(["landed", "discarded"]);
 
+/**
+ * Whether a landed task's landing went out, as the Mate last read its own landing commit on the
+ * copy's origin; `undefined` while that commit was never read, which claims nothing either way.
+ */
+const shipped = (task: TaskRecord): boolean | undefined =>
+  task.state !== "landed" ||
+  task.landedCommit === null ||
+  task.shipRead?.commit !== task.landedCommit
+    ? undefined
+    : task.shipRead.shipped;
+
 const devHostsOf = (view: CrewView): ReadonlyArray<CrewDevHost> =>
   Object.entries(view.devHosts)
     .map(([host, database]) => ({ host, database }))
     .toSorted((a, b) => a.host.localeCompare(b.host));
-
-const tintOf = (member: MemberRecord): CrewTint =>
-  (MATE_TINT_IDS as ReadonlyArray<string>).includes(member.tint ?? "")
-    ? (member.tint as CrewTint)
-    : "slate";
 
 const laneState = (
   state: CrewState,
@@ -111,7 +117,7 @@ const laneState = (
   return { state: "ready", detail: null };
 };
 
-const toTask = (state: CrewState, task: TaskRecord, view: CrewView): CrewTask => {
+const toTask = (state: CrewState, task: TaskRecord): CrewTask => {
   const stats = state.members[task.owner]?.lane?.stats ?? null;
   return {
     id: task.id,
@@ -140,7 +146,7 @@ const toTask = (state: CrewState, task: TaskRecord, view: CrewView): CrewTask =>
     review: task.review,
     landedCommit: task.landedCommit,
     landedAt: task.state === "landed" && task.landedAt !== null ? iso(task.landedAt) : null,
-    delivered: task.state === "landed" && view.delivered.has(task.id),
+    delivered: shipped(task) === true,
   };
 };
 
@@ -200,16 +206,20 @@ const taskAttention = (
       const lead = leadOf(state);
       const reviewing =
         state.lead.serving?.taskId === task.id && lead !== undefined && lead.active !== null;
-      return reviewing || view.nowMs - task.updatedAt < UNATTENDED_MS
+      // The lead waits for a review it planned (`reviewUnderWay`): that review's own row says what
+      // holds it (its question to you, its plan to start), never a second need here.
+      return reviewing || reviewUnderWay(state, task) || view.nowMs - task.updatedAt < UNATTENDED_MS
         ? undefined
         : row("review-wait");
     }
     case "queued": {
-      // A dependency that will not land holds it for good.
-      const gone = task.dependsOn.some((id) => {
-        const dependency = state.tasks[id]?.state;
-        return dependency === "discarded" || dependency === "parked";
-      });
+      // A dependency that will not land, or a task to review that will not, holds it for good.
+      const gone = [...task.dependsOn, ...(task.reviews === undefined ? [] : [task.reviews])].some(
+        (id) => {
+          const dependency = state.tasks[id]?.state;
+          return dependency === "discarded" || dependency === "parked";
+        },
+      );
       if (gone) return row("dependency-gone");
       return task.cantStart === null
         ? undefined
@@ -328,6 +338,7 @@ const toCrewmate = (
   member: MemberRecord,
   tasks: ReadonlyArray<TaskRecord>,
   view: CrewView,
+  tint: CrewTint,
 ): Crewmate => {
   const own = tasks.filter((task) => task.owner === member.handle);
   const open = own.find((task) => isOpenTask(task.state));
@@ -338,7 +349,7 @@ const toCrewmate = (
   return {
     handle: member.handle,
     displayName: member.displayName,
-    tint: tintOf(member),
+    tint,
     kind: member.kind,
     jobFirstLine: member.jobFirstLine,
     jobVersion: member.jobVersion,
@@ -398,7 +409,10 @@ const toRun = (state: CrewState, nowMs: number): CrewRun | null => {
     reasonDetail: run.reasonDetail,
     startedBy: run.startedBy,
     startedAt: iso(run.startedAt),
+    ...(run.ask === undefined ? {} : { ask: run.ask }),
+    ...(run.from === undefined ? {} : { from: run.from }),
     elapsedMs: runElapsedMs(run, nowMs),
+    countingFrom: run.since === null ? null : iso(nowMs),
     spentUsd: run.spentUsd,
     usagePercent: usagePercentOf(state),
     options: run.options,
@@ -469,6 +483,8 @@ export const crewSnapshotOf = (state: CrewState, view: CrewView): CrewSnapshot =
   }
   const tasks = boardTasks(state);
   const all = tasksInOrder(state);
+  const members = membersInOrder(state);
+  const tints = crewTints(members);
   const claimAttention = Object.entries(state.claims)
     .filter(([, claim]) => claim.state === "requested")
     .map(([host, claim]): CrewAttention => ({
@@ -490,8 +506,11 @@ export const crewSnapshotOf = (state: CrewState, view: CrewView): CrewSnapshot =
       briefTitle: applied.definition.brief.title,
       briefVersion: applied.briefVersion,
       briefExcerpt: firstLines(applied.definition.brief.text, 2),
+      ...(applied.definition.ask === undefined ? {} : { ask: applied.definition.ask }),
     },
-    crewmates: membersInOrder(state).map((member) => toCrewmate(state, member, all, view)),
+    crewmates: members.map((member) =>
+      toCrewmate(state, member, all, view, tints.get(member.handle)!),
+    ),
     hosts: Object.entries(state.hosts)
       .toSorted(([a], [b]) => a.localeCompare(b))
       .map(([host, record]) => {
@@ -508,7 +527,7 @@ export const crewSnapshotOf = (state: CrewState, view: CrewView): CrewSnapshot =
           },
         };
       }),
-    board: { tasks: tasks.map((task) => toTask(state, task, view)) },
+    board: { tasks: tasks.map((task) => toTask(state, task)) },
     run: toRun(state, view.nowMs),
     attention: [
       ...all.flatMap((task) => taskAttention(state, task, view) ?? []),
@@ -518,10 +537,10 @@ export const crewSnapshotOf = (state: CrewState, view: CrewView): CrewSnapshot =
     ],
     operations: state.attention.flatMap((entry) => operationOf(state, entry) ?? []),
     devHosts: devHostsOf(view),
-    landedNotDelivered: all.filter(
-      (task) =>
-        task.state === "landed" && task.landedCommit !== null && !view.delivered.has(task.id),
-    ).length,
+    landedNotDelivered: all.filter((task) => shipped(task) === false).length,
+    landedUnread: [...landingsToRead(state, view.nowMs).values()]
+      .flat()
+      .filter((task) => shipped(task) === undefined).length,
     lastError: state.lastError,
   };
 };
@@ -530,11 +549,7 @@ export const crewSnapshotOf = (state: CrewState, view: CrewView): CrewSnapshot =
  * A crewmate's finished work, newest first, before a cursor: what the board no longer carries.
  * The cursor is the last task's `#N`, opaque to the client.
  */
-export const crewTaskPage = (
-  state: CrewState,
-  input: CrewTaskPageInput,
-  view: CrewView,
-): CrewTaskPage => {
+export const crewTaskPage = (state: CrewState, input: CrewTaskPageInput): CrewTaskPage => {
   const before = input.before === null ? Number.POSITIVE_INFINITY : Number(input.before);
   const limit = input.limit ?? TASK_PAGE_DEFAULT;
   const finished = tasksInOrder(state)
@@ -543,7 +558,7 @@ export const crewTaskPage = (
     .toReversed();
   const page = finished.slice(0, limit);
   return {
-    tasks: page.map((task) => toTask(state, task, view)),
+    tasks: page.map((task) => toTask(state, task)),
     next: finished.length > limit ? String(page.at(-1)!.number) : null,
   };
 };

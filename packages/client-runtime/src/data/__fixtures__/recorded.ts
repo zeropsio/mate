@@ -40,10 +40,23 @@ const decodeRecording = Schema.decodeUnknownSync(
   ),
 );
 
+/** Reads the recorded JSON value before the consumer decodes it. */
+export function recordedValue(schema: string, name: `${string}/${string}`): unknown {
+  return readRecording(schema, name, (value) => value);
+}
+
 export function recorded<K extends keyof typeof schemas>(
   schema: K,
   name: `${string}/${string}`,
 ): (typeof schemas)[K]["Type"] {
+  return readRecording(schema, name, Schema.decodeUnknownSync(schemas[schema]));
+}
+
+function readRecording<T>(
+  schema: string,
+  name: `${string}/${string}`,
+  decode: (value: unknown) => T,
+): T {
   const file = NodePath.join(import.meta.dirname, "recordings", `${name}.json`);
   try {
     const recording = decodeRecording(NodeFS.readFileSync(file, "utf8"));
@@ -52,7 +65,7 @@ export function recorded<K extends keyof typeof schemas>(
       throw new Error(`names producer "${recording.$provenance.producer}", expected "${producer}"`);
     if (recording.$provenance.schema !== schema)
       throw new Error(`names schema "${recording.$provenance.schema}", expected "${schema}"`);
-    return Schema.decodeUnknownSync(schemas[schema])(recording.value);
+    return decode(recording.value);
   } catch (error) {
     throw new Error(`${file}: ${error instanceof Error ? error.message : String(error)}`, {
       cause: error,

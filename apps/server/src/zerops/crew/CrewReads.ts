@@ -1,8 +1,9 @@
 /**
  * CrewReads - what the engine reads off a dev service, over `CrewShell`, to
- * record for the snapshot and to fill a card: never at subscribe time, always
- * at a moment the engine already works on the service (Apply, turn end, a
- * landing, a press).
+ * record for the snapshot and to fill a card: at a moment the engine already
+ * works on the service (Apply, turn end, a landing, a press), and whether
+ * landed work went out when the crew's landed work is read (its boot, a feed
+ * opened, *Ask to ship*), bounded and kept per landing.
  *
  * - **Topology** at Apply: the service's `zerops.yaml` (its crew ports) and
  *   whether its ssh environment reaches a database. The environment never
@@ -12,8 +13,11 @@
  *   (`HEAD...crew/<handle>`), whether the copy holds uncommitted work, and the
  *   lane's commits since its task started, for a new stint's seed.
  * - **Your tree**: its dirty paths (*Deliver*'s draft names them) and which
- *   landing commits a remote branch already holds (delivered).
+ *   landings went out: a landing commit whose patch is on a branch of the
+ *   tree's origin (HQ, which every push goes through), by patch identity, so
+ *   work rebased or cherry-picked onto a branch of the Mate's own counts.
  * - **A crewmate's changes** for `crew_diff`, cut to what a tool answer carries.
+ * - **A page of a writer's own app** for `crew_open_app`, fetched on the writer's service.
  *
  * @module CrewReads
  */
@@ -25,13 +29,15 @@ import * as Layer from "effect/Layer";
 import { shellQuote } from "../ZeropsWorkspaceAccess.ts";
 import { laneBranch, laneDirectory } from "./crewLanes.ts";
 import {
+  CrewGitError,
   CrewShell,
   field,
+  fields,
   fieldsOf,
   git,
   runFields,
   script,
-  type CrewGitError,
+  shellVariable,
   type CrewShellError,
 } from "./CrewShell.ts";
 
@@ -56,6 +62,23 @@ export interface LaneStats {
 /** What a `crew_diff` answer carries at most. */
 export const DIFF_MAX_CHARS = 40_000;
 
+/** What a `crew_open_app` answer carries of a page at most. */
+export const PAGE_MAX_CHARS = 40_000;
+
+/** A page of a writer's own app, as its service fetched it from the app's port. */
+export interface AppPage {
+  /** Its HTTP status; `null` when nothing answered. */
+  readonly status: number | null;
+  readonly contentType: string;
+  /** Its body, cut at {@link PAGE_MAX_CHARS}. */
+  readonly body: string;
+  /** Why nothing answered, in curl's words; `"curl"` when the service has no curl. */
+  readonly failure: string;
+}
+
+/** The line between a page's fields and its body. */
+const PAGE_BODY = "\n--- page ---\n";
+
 /**
  * Names and values that mean the service's environment reaches a database:
  * a connection URL of a database engine, or a conventional variable.
@@ -64,6 +87,15 @@ const DATABASE_ENV_PATTERN =
   "^(DATABASE_URL|DB_URL|DB_HOST|DB_HOSTNAME|POSTGRES_HOST|MYSQL_HOST|MONGO_URL|MONGODB_URI)=|=(postgres|postgresql|mysql|mariadb|mongodb|mongodb\\+srv)://";
 
 const READ_TIMEOUT = Duration.seconds(30);
+
+/** How long a shipped read starts new landings for, inside its {@link READ_TIMEOUT}. */
+const SHIPPED_BUDGET = Duration.seconds(20);
+
+/** How many of the origin's branches, newest first, a landing's patch is looked for on. */
+export const SHIPPED_BRANCHES_MAX = 50;
+
+/** A full commit id, the only thing a shipped read puts in its script. */
+const COMMIT_ID = /^[0-9a-f]{40,64}$/u;
 
 export interface CrewReadsService {
   /** `zerops.yaml` (or `zerops.yml`) of the service's tree; undefined when it has none. */
@@ -80,11 +112,21 @@ export interface CrewReadsService {
   ) => Effect.Effect<ReadonlyArray<string>, CrewReadError>;
   /** Your tree's uncommitted paths, relative to it. */
   readonly dirtyPaths: (host: string) => Effect.Effect<ReadonlyArray<string>, CrewReadError>;
-  /** The given commits some remote-tracking branch already contains. */
-  readonly delivered: (
+  /**
+   * Of the given landing commits, those it could read (`read`), and those whose patch a branch of
+   * the tree's origin holds (`shipped`): the commit itself, or one with the same patch (`git
+   * cherry`) on a branch whose tip is no older than the landing commit — a branch that took the
+   * patch moved since it was made — at most {@link SHIPPED_BRANCHES_MAX} of them, newest first.
+   * Landings are read in the order given while its budget lasts; one it did not reach, or that
+   * the remote timeout cut, is not read.
+   */
+  readonly shipped: (
     host: string,
     commits: ReadonlyArray<string>,
-  ) => Effect.Effect<ReadonlySet<string>, CrewReadError>;
+  ) => Effect.Effect<
+    { readonly read: ReadonlySet<string>; readonly shipped: ReadonlySet<string> },
+    CrewReadError
+  >;
   /** A crewmate's changes against your tree, optionally one path. */
   readonly diff: (
     host: string,
@@ -93,6 +135,15 @@ export interface CrewReadsService {
   ) => Effect.Effect<string, CrewReadError>;
   /** A hash of the lockfiles in a lane, so a merge-in that moves one reruns setup. */
   readonly lockfileHash: (host: string, handle: string) => Effect.Effect<string, CrewReadError>;
+  /**
+   * A page of the app a writer runs from its copy, fetched on its own service from the app's port,
+   * so it answers wherever the copy lives: a dev service or a pool's lease.
+   */
+  readonly openApp: (
+    host: string,
+    port: number,
+    path: string,
+  ) => Effect.Effect<AppPage, CrewReadError>;
 }
 
 export class CrewReads extends Context.Service<CrewReads, CrewReadsService>()(
@@ -190,19 +241,41 @@ export const make = Effect.gen(function* () {
       `${git("integration", ["status", "--porcelain", "--untracked-files=all"])} | cut -c4- | sed 's/^/path\t/'\n`,
     ).pipe(Effect.map((out) => fieldsOf(out, "path").filter((path) => !path.startsWith(".crew/"))));
 
-  const delivered: CrewReadsService["delivered"] = (host, commits) =>
-    commits.length === 0
-      ? Effect.succeed(new Set())
-      : read(
-          host,
-          "delivered",
-          commits
-            .map(
-              (commit) =>
-                `[ -n "$(${git("integration", ["branch", "-r", "--contains", commit])} 2>/dev/null)" ] && printf 'delivered\\t%s\\n' ${shellQuote(commit)}\n`,
-            )
-            .join("") + "true\n",
-        ).pipe(Effect.map((out) => new Set(fieldsOf(out, "delivered"))));
+  const shipped: CrewReadsService["shipped"] = (host, commits) => {
+    const landings = commits.filter((commit) => COMMIT_ID.test(commit));
+    if (landings.length === 0) return Effect.succeed({ read: new Set(), shipped: new Set() });
+    const c = shellVariable("c");
+    const ref = shellVariable("ref");
+    const seconds = Duration.toSeconds(SHIPPED_BUDGET);
+    // Landing by landing, in the order given: each one's verdict is printed once it is whole, and
+    // none starts past the budget, so what came before a slow one is kept.
+    const body =
+      `deadline=$(( $(date +%s) + ${seconds} ))\n` +
+      `for c in ${landings.map(shellQuote).join(" ")}; do\n` +
+      `  [ "$(date +%s)" -lt "$deadline" ] || break\n` +
+      // A commit the tree does not hold is not read: nothing is claimed of it.
+      `  made=$(${git("integration", ["log", "-1", "--format=%ct", c])} 2>/dev/null) || continue\n` +
+      `  if [ -n "$(${git("integration", ["for-each-ref", "--count=1", "--contains", c, "refs/remotes/origin"])} 2>/dev/null)" ]; then\n` +
+      `    printf 'read\\t%s\\nshipped\\t%s\\n' "$c" "$c"; continue\n` +
+      `  fi\n` +
+      `  verdict=no; whole=yes\n` +
+      `  for ref in $(${git("integration", ["for-each-ref", "--sort=-committerdate", `--count=${SHIPPED_BRANCHES_MAX}`, "--format=%(committerdate:unix) %(refname)", "refs/remotes/origin"])} | awk -v made="$made" '$1 >= made && $2 !~ /\\/HEAD$/ { print $2 }'); do\n` +
+      `    if [ "$(date +%s)" -ge "$deadline" ]; then whole=no; break; fi\n` +
+      `    out=$(${git("integration", ["cherry", ref, c, shellVariable("c^")])} 2>/dev/null) || continue\n` +
+      `    case "$out" in "+"*) ;; *) verdict=yes; break ;; esac\n` +
+      `  done\n` +
+      `  [ "$whole" = yes ] || break\n` +
+      `  printf 'read\\t%s\\n' "$c"\n` +
+      `  [ "$verdict" = no ] || printf 'shipped\\t%s\\n' "$c"\n` +
+      `done\n`;
+    // What it printed stands whatever its exit: a timeout keeps the landings read before it.
+    return shell.run(host, script(body), { timeout: READ_TIMEOUT }).pipe(
+      Effect.map((result) => {
+        const out = fields(result.stdout);
+        return { read: new Set(fieldsOf(out, "read")), shipped: new Set(fieldsOf(out, "shipped")) };
+      }),
+    );
+  };
 
   const diff: CrewReadsService["diff"] = (host, handle, path) =>
     shell
@@ -234,14 +307,57 @@ export const make = Effect.gen(function* () {
         `printf 'hash\\t%s\\n' "$(${git({ lane: handle }, ["ls-files", "-s", "--", ...LOCKFILE_PATHSPECS])} | cksum | cut -d' ' -f1)"\n`,
     ).pipe(Effect.map((out) => field(out, "hash") ?? ""));
 
+  const openApp: CrewReadsService["openApp"] = (host, port, path) =>
+    shell
+      .run(
+        host,
+        script(
+          `command -v curl >/dev/null 2>&1 || { printf 'failure\\tcurl\\n'; exit 0; }\n` +
+            `page=$(mktemp) && err=$(mktemp) || exit 1\n` +
+            `curl -sS --max-time 20 -o "$page" -w 'status\\t%{http_code}\\ncontent\\t%{content_type}\\n' ${shellQuote(`http://127.0.0.1:${port}${path}`)} 2>"$err"\n` +
+            `printf 'failure\\t%s' "$(head -n 1 "$err" | tr '\\t' ' ')"\n` +
+            `printf ${shellQuote(PAGE_BODY.replaceAll("\n", "\\n"))}\n` +
+            `head -c ${PAGE_MAX_CHARS + 1} "$page"\n` +
+            `rm -f "$page" "$err"\n`,
+        ),
+        { timeout: READ_TIMEOUT },
+      )
+      .pipe(
+        Effect.flatMap((result) => {
+          if (result.code !== 0) {
+            return Effect.fail(
+              new CrewGitError({
+                host,
+                operation: "openApp",
+                detail: result.stderr.trim() || `exit ${result.code}`,
+              }),
+            );
+          }
+          const split = result.stdout.indexOf(PAGE_BODY);
+          const head = fields(split === -1 ? result.stdout : result.stdout.slice(0, split));
+          const body = split === -1 ? "" : result.stdout.slice(split + PAGE_BODY.length);
+          const status = Number(field(head, "status") ?? 0);
+          return Effect.succeed({
+            status: status > 0 ? status : null,
+            contentType: field(head, "content") ?? "",
+            body:
+              body.length > PAGE_MAX_CHARS
+                ? `${body.slice(0, PAGE_MAX_CHARS)}\n… cut at ${PAGE_MAX_CHARS} characters.`
+                : body,
+            failure: field(head, "failure") ?? "",
+          });
+        }),
+      );
+
   return CrewReads.of({
+    openApp,
     zeropsYaml,
     reachesDatabase,
     integration,
     laneStats,
     laneLog,
     dirtyPaths,
-    delivered,
+    shipped,
     diff,
     lockfileHash,
   });

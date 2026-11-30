@@ -8,18 +8,16 @@ import type { HqOutsideEnvironment } from "@t3tools/shared/hqEnvironment";
 import type { UnreadEnvironment } from "@t3tools/client-runtime/zerops/hq";
 import { mateParts, type MatePart } from "@t3tools/client-runtime/zerops/mateParts";
 import {
+  displayChangeTitle,
   deployWord,
   firstDeployLine,
   STAGE_SETTING_UP,
   firstDeployTone,
-  flowVerbKey,
-  flowVerbLabel,
   hasMate,
   projectNameInApp,
   placeAddresses,
   releaseContentsSummary,
   releaseInFlightReason,
-  REVIEW_LABEL,
   type CanonicalEnvironmentRow as EnvironmentRow,
   type FlowPullRequest,
   type Moved,
@@ -234,7 +232,6 @@ function containerStateOf(kind: ZeropsRowAction["kind"]): ContainerState {
     case "enable":
     case "remove":
     case "restart":
-    case "redeploy":
     case "none":
       return "other";
   }
@@ -284,24 +281,6 @@ export function shownUngrouped<T extends ZeropsCandidate>(
   rows: ReadonlyArray<{ readonly item: T; readonly action: ZeropsRowAction["kind"] }>,
 ): ReadonlyArray<{ readonly item: T; readonly action: ZeropsRowAction["kind"] }> {
   return rows.filter(({ item, action }) => hasMate(item) || action === "set-up-mate");
-}
-
-/**
- * What a change's row offers: *Review*, the one door to merging it (R1) — and while its merge runs,
- * or waits for HQ's stream to bring it merged, that it is merging. Its close says so in its review.
- */
-export function changeRowVerb(
-  pending: ReadonlySet<string>,
-  groupId: string,
-  pull: Pick<FlowPullRequest, "repository" | "number">,
-): string {
-  const merge = flowVerbKey({
-    kind: "merge",
-    groupId,
-    repository: pull.repository,
-    number: pull.number,
-  });
-  return pending.has(merge) ? flowVerbLabel("merge", true) : REVIEW_LABEL;
 }
 
 /**
@@ -800,7 +779,7 @@ export function projectRowLine(input: {
     return {
       kind: "needs-you",
       text: step.text,
-      ...(pull === undefined ? {} : { detail: pull.title }),
+      ...(pull === undefined ? {} : { detail: displayChangeTitle(pull) }),
       tone: nextStepTone(step.kind),
     };
   };

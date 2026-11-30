@@ -95,6 +95,10 @@
       "types": "./src/threadStatus.ts",
       "import": "./src/threadStatus.ts"
     },
+    "./taskQuestion": {
+      "types": "./src/taskQuestion.ts",
+      "import": "./src/taskQuestion.ts"
+    },
     "./zeropsRoles": {
       "types": "./src/zeropsRoles.ts",
       "import": "./src/zeropsRoles.ts"
@@ -134,6 +138,10 @@
     "./hqMergers": {
       "types": "./src/hqMergers.ts",
       "import": "./src/hqMergers.ts"
+    },
+    "./hqModes": {
+      "types": "./src/hqModes.ts",
+      "import": "./src/hqModes.ts"
     },
     "./hqOutsideProduction": {
       "types": "./src/hqOutsideProduction.ts",

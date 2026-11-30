@@ -19,6 +19,7 @@ import { Atom } from "effect/reactivity";
 import { identity } from "effect/Function";
 import { useMemo } from "react";
 import { appAtomRegistry } from "../rpc/atomRegistry";
+import type { ChatMessage } from "../types";
 import { environmentProjects } from "./projects";
 import { environmentServerConfigsAtom } from "./server";
 import {
@@ -183,9 +184,8 @@ export function useThread(
   return useMemo(() => mergeEnvironmentThread(detail, shell), [detail, shell]);
 }
 
-export function useThreadMessages(
-  ref: ScopedThreadRef | null,
-): ReadonlyArray<OrchestrationMessage> {
+/** The timeline's messages, including typed cards and notices from the engine. */
+export function useThreadMessages(ref: ScopedThreadRef | null): ReadonlyArray<ChatMessage> {
   return useAtomValue(
     ref === null ? EMPTY_MESSAGES_ATOM : environmentThreadDetails.messagesAtom(ref),
   );

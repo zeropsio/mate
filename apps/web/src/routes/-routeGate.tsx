@@ -221,7 +221,7 @@ function RouteGateActions({
           size="sm"
           variant="secondary"
         >
-          Open in Zerops
+          Open in Platform
         </Button>
       ) : null}
       {toProjects ? (

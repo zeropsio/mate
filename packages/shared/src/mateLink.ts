@@ -31,6 +31,7 @@
  * @module mateLink
  */
 import {
+  ConversationId,
   ZeropsUserId,
   ConversationRow,
   CrewAttention,
@@ -47,6 +48,7 @@ import {
   MateHealth,
   MateMessage,
   MateMessageEnd,
+  MateMessageNotAdmittedReason,
   MatePersona,
   MateTask,
   MateTaskMessage,
@@ -132,6 +134,12 @@ export const OverviewIdentity = Schema.Struct({
    * (`MATE_MESSAGES_PROTOCOL`); absent: HQ sends none.
    */
   messages: Schema.optionalKey(Schema.Struct({ protocol: Schema.Int })),
+  /**
+   * That it takes a task a person put on the Board, by its protocol (`MATE_BOARD_PROTOCOL`): 1, one
+   * put from a conversation; 2, also one put on the Board directly; 3, it also tells a taken task's
+   * start. Absent: HQ hands it none.
+   */
+  board: Schema.optionalKey(Schema.Struct({ protocol: Schema.Int })),
 });
 export type OverviewIdentity = typeof OverviewIdentity.Type;
 
@@ -264,7 +272,7 @@ export const OverviewLogins = Schema.Record(Schema.String, LoginDigest).check(
 export type OverviewLogins = typeof OverviewLogins.Type;
 
 /**
- * An applied crew as the sidebar draws it (`SidebarCrewLine`). An open vocabulary — a tint, an
+ * An applied crew as the sidebar draws it (`SidebarCrewMinis`). An open vocabulary — a tint, an
  * attention kind — travels as a string, so a newer crew never closes an older HQ's link.
  */
 export const CrewDigest = Schema.Struct({
@@ -279,6 +287,12 @@ export const CrewDigest = Schema.Struct({
       threadKind: Schema.NullOr(MateThreadKind),
       /** The login its turns spend, resolved by the Mate. */
       loginKey: Schema.NullOr(TrimmedNonEmptyString),
+      /**
+       * Its current chat's latest turn: a chat that asks again asks in a new turn, so it is the
+       * revision of what the chat asks (`snoozeOf`). Absent before its first turn, and from a Mate
+       * older than it.
+       */
+      turnId: Schema.optionalKey(OrchestrationLatestTurn.fields.turnId),
     }),
   ).check(atMost(MATE_CREW_BOUNDS.crewmates)),
   attention: Schema.Array(
@@ -375,6 +389,38 @@ export const MateOverviewSections = Schema.Struct({
 });
 export type MateOverviewSections = typeof MateOverviewSections.Type;
 
+export const InventoryLine = Schema.Struct({
+  repo: TrimmedNonEmptyString,
+  host: TrimmedNonEmptyString,
+  branch: TrimmedNonEmptyString,
+  head: Schema.String,
+  kind: Schema.Literals(["lease", "worktree", "branch", "crew-copy", "helper"]),
+  alias: Schema.optionalKey(Schema.String),
+  path: Schema.optionalKey(Schema.String),
+  unsaved: Count,
+  unpushed: Count,
+  address: Schema.optionalKey(Schema.String),
+  holder: Schema.optionalKey(
+    Schema.Struct({
+      conversationId: Schema.optionalKey(ConversationId),
+      crewmate: Schema.optionalKey(Schema.Struct({ handle: Schema.String, name: Schema.String })),
+      taskId: Schema.optionalKey(Schema.String),
+    }),
+  ),
+  writes: Schema.optionalKey(TrimmedNonEmptyString),
+});
+
+/** The most inventory lines HQ admits, within the common link frame's byte limit. */
+export const MATE_INVENTORY_LINES_MAX = 752;
+
+export const InventoryUp = Schema.Struct({
+  type: Schema.Literal("inventory"),
+  at: IsoDateTime,
+  lines: Schema.Array(InventoryLine).check(Schema.isMaxLength(MATE_INVENTORY_LINES_MAX)),
+  unobserved: Schema.Array(TrimmedNonEmptyString),
+});
+export type InventoryUp = typeof InventoryUp.Type;
+
 export const MateLinkUp = Schema.Union([
   Schema.Struct({ type: Schema.Literal("auto-update-policy"), requestId: Schema.String }),
   UsageLinkUp,
@@ -391,6 +437,7 @@ export const MateLinkUp = Schema.Union([
   }),
   Schema.Struct({ type: Schema.Literal("health"), health: MateHealth }),
   Schema.Struct({ type: Schema.Literal("attention"), attention: MateAttention }),
+  InventoryUp,
   /** How a task HQ handed it stands (`MateTaskReport`): once taken, then on each move. */
   Schema.Struct({ type: Schema.Literal("task-state"), report: MateTaskReport }),
 ]);
@@ -610,24 +657,39 @@ export const KeyLinkUp = Schema.Union([
     type: Schema.Literal("message-ended"),
     id: Schema.String,
     end: MateMessageEnd,
+    reason: Schema.optionalKey(MateMessageNotAdmittedReason),
     words: Schema.optionalKey(Schema.String),
   }),
 ]);
 export type KeyLinkUp = typeof KeyLinkUp.Type;
 
-/** HQ's ticket: a one-use admission of one person's HQ session to the Mate, or an extension. */
-export const TicketDown = Schema.Struct({
-  type: Schema.Literal("ticket"),
+const TicketClaims = {
   ticket: Ticket,
   userId: ZeropsUserId,
   sessionId: Schema.String,
   expiresIn: Schema.Number.check(Schema.isInt(), Schema.isGreaterThan(0)),
   // How long a connection opened or extended with this ticket may stay open.
   grantSeconds: Schema.Number.check(Schema.isInt(), Schema.isGreaterThan(0)),
+};
+
+/** HQ's one-use ticket to operate the Mate, or to extend the current admission. */
+const OperatingTicketDown = Schema.Struct({
+  type: Schema.Literal("ticket"),
+  ...TicketClaims,
+  entry: Schema.optionalKey(Schema.Literal("operates")),
   // The role the person enters at; absent only where Zerops did not answer HQ, and then the
   // ticket only extends a connection already open.
   role: Schema.optionalKey(MateTicketRole),
 });
+
+export const TicketDown = Schema.Union([
+  OperatingTicketDown,
+  Schema.Struct({
+    type: Schema.Literal("watch-ticket"),
+    ...TicketClaims,
+    entry: Schema.Literal("watches"),
+  }),
+]);
 
 export const KeyLinkDown = Schema.Union([
   AutoUpdatePolicyDown,
@@ -639,7 +701,7 @@ export const KeyLinkDown = Schema.Union([
     admission: Admission,
     ...StateExtras,
   }),
-  TicketDown,
+  ...TicketDown.members,
   Schema.Struct({ type: Schema.Literal("close-session"), sessionId: Schema.String }),
   Schema.Struct({
     type: Schema.Literal("git-credential"),

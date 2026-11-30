@@ -6,6 +6,7 @@
 import {
   runId as deriveRunId,
   wakeId as deriveWakeId,
+  type ItemActor,
   type ItemBody,
   type Principal,
   type ProviderInteractionMode,
@@ -17,12 +18,11 @@ import {
   type RunTrigger,
   type TurnHandle,
   isCardAsk,
-  ItemId,
 } from "@t3tools/contracts";
 
 import type { EventDraft } from "./command.ts";
 import * as told from "./told.ts";
-import { activeRun, type ConversationState, type RunRecord } from "./state.ts";
+import { activeRun, leaseOfRun, type ConversationState, type RunRecord } from "./state.ts";
 import {
   ENGINE,
   ENGINE_ACTOR,
@@ -37,6 +37,7 @@ import {
   releaseLostWork,
   workLives,
 } from "./decide.lostWork.ts";
+import { tellTaskStarted } from "./decide.taskChange.ts";
 import { armIdle, endTurnDue, cancelIdle, closeSession, misfit } from "./decide.sessions.ts";
 import { answerCarried, reopenCarried, askAgainByMessage } from "./decide.carried.ts";
 
@@ -131,14 +132,15 @@ export const admitNext = (b: StepBuilder): void => {
  * starts work: the send waits. Each ask is a new effect (`n`): an id already asked is dropped.
  */
 const askAdmission = (b: StepBuilder, run: RunRecord): void => {
+  const lease = leaseOfRun(b.state, run);
+  // An unscoped read lists other branches. A task starts without that preface while it has no lease.
+  const readsWhere = told.hearsWhere(run) && (run.taskId === null || lease !== null);
   b.effect("run.prepare", run.id, run.prepareAsks + 1, run.id, {
     runId: run.id,
     instanceId: b.state.agent?.instanceId ?? null,
     principal: run.principal,
     trigger: run.trigger,
-    ...(told.hearsWhere(run)
-      ? { where: b.state.lease === null ? {} : { lease: b.state.lease.alias } }
-      : {}),
+    ...(readsWhere ? { where: lease === null ? {} : { lease: lease.alias } } : {}),
   });
 };
 
@@ -243,22 +245,22 @@ const withBrief = (b: StepBuilder, run: RunRecord, text: string): string => {
   return `${brief.text}\n\n${text}`;
 };
 
+/** A new session; its line is the person's who asked for it (`by`), else the engine's. */
 export const rotate = (
   b: StepBuilder,
   reason: RotateSessionReason,
   fresh: boolean,
   seed: string | null,
+  by: ItemActor = ENGINE_ACTOR,
 ): void => {
   b.emit({ _tag: "SessionRotated", reason, fresh, seed });
-  recordLoose(b, { kind: "marker", marker: { kind: "session-rotated", reason } });
+  recordLoose(b, { kind: "marker", marker: { kind: "session-rotated", reason } }, by);
   if (seed !== null) recordLoose(b, { kind: "context", notes: [seed] });
 };
 
 /** An item of the conversation's own, under no run, closed as it opens. */
-export const recordLoose = (b: StepBuilder, body: ItemBody): void => {
-  const id = ItemId.make(`${b.state.conversationId}/b/${b.state.headSeq + 1}`);
-  b.emit({ _tag: "ItemOpened", runId: null, itemId: id, key: null, by: ENGINE_ACTOR, body });
-  b.emit({ _tag: "ItemClosed", runId: null, itemId: id, body });
+export const recordLoose = (b: StepBuilder, body: ItemBody, by: ItemActor = ENGINE_ACTOR): void => {
+  b.recordClosedItem(body, null, by);
 };
 
 /** The admitted run sends now, if nothing holds it any more. */
@@ -406,6 +408,7 @@ export const markStarted = (
     b.emit({ _tag: "BriefGiven", runId: run.id });
   }
   updatePerson(b, run, delivery);
+  tellTaskStarted(b, run);
   armWatchdog(b, b.run(run.id), b.now);
   // The message carrying an answer reached the agent: that is the answer's evidence.
   const carried = answerCarried(b, run);

@@ -8,6 +8,7 @@
  * Served by the dev server at `/design-firstrun.html` (`?theme=dark`; `?role=developer` — one who
  * starts projects but reaches only the ones given; `reader` — one who sees every project but starts
  * none; `guest` — one who sees only what is shared; `?places=2` or `3` — an account with more places).
+ * `?state=cannot-create` shows the disabled New project press and its reason.
  * Open it at the owner's 1786 × 1000. `window.__firstRunHarness.create()` names the project and
  * presses Create, for a script that records the transition.
  *
@@ -31,12 +32,15 @@ import { FirstRunFormView, FirstRunView } from "~/components/zerops/projects/Fir
 import { SidebarZeropsAccount } from "~/components/zerops/SidebarZeropsAccount";
 import { prefersReducedMotion } from "~/lib/reducedMotion";
 import type { AppRouter } from "~/router";
+import { ASK_TO_CREATE_PROJECTS } from "~/zerops/addMateDoor";
 import "../index.css";
 import { beginHarnessPress, HarnessPressPage } from "./pressPage";
 
 const params = new URLSearchParams(location.search);
 const ROLE = params.get("role");
-const CREATES = ROLE !== "reader" && ROLE !== "guest";
+const NEW_PROJECT_WHY =
+  params.get("state") === "cannot-create" ? ASK_TO_CREATE_PROJECTS : undefined;
+const CREATES = NEW_PROJECT_WHY === undefined && ROLE !== "reader" && ROLE !== "guest";
 const REACHES_EVERY_PROJECT = ROLE !== "developer" && ROLE !== "guest";
 const PLACES = [
   { id: "prg1", name: "EU Central (prg1)", latencyMs: 15 },
@@ -50,7 +54,12 @@ const ACCOUNT = zeropsAccountDisplay({
   fullName: "Ada Lovelace",
   firstName: "Ada",
 });
-const ORGANIZATION = { id: "org-acme", name: "Acme", membershipId: "m-acme", roleCode: "OWNER" };
+const ORGANIZATION = {
+  id: "org-acme",
+  name: "Acme",
+  membershipId: "m-acme",
+  roleCode: NEW_PROJECT_WHY === undefined ? "OWNER" : "BASIC_USER",
+};
 
 /** Create's landing as the router's `mate-birth` transition plays it in the app. */
 function birthTransition(update: () => void): void {
@@ -133,6 +142,7 @@ function Harness() {
           <FirstRunView
             account={account}
             form={undefined}
+            newProjectWhy={NEW_PROJECT_WHY}
             reachesEveryProject={REACHES_EVERY_PROJECT}
           />
         )}

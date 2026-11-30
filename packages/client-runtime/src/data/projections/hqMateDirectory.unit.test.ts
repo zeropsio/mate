@@ -2,6 +2,7 @@ import { EnvironmentId } from "@t3tools/contracts";
 import { AtomRegistry } from "effect/reactivity";
 import { expect, it } from "vite-plus/test";
 import { seedHqNavigation } from "../__fixtures__/hqNavigation.ts";
+import { fixtureOrganization } from "../__fixtures__/account.ts";
 import { placementsScope } from "../families/hqNavigation.ts";
 import {
   accountReadsAtom,
@@ -83,7 +84,7 @@ const seeded = () => {
   const show = (orgId: string | null = ORG) =>
     registry.set(accountReadsAtom, {
       data: store.data,
-      orgId,
+      organization: orgId === null ? null : fixtureOrganization(orgId),
       demandDetail: () => () => {},
       renewHeld: () => {},
     });

@@ -1,12 +1,6 @@
 export { BeadMark } from "./BeadMark";
 export { ChangeList, ChangeRow, CutText } from "./ChangeRow";
-export {
-  changeReviewable,
-  changeRowLine,
-  openChangeWords,
-  rowStanding,
-  type RowStanding,
-} from "./ChangeRow.logic";
+export { changeRowLine } from "./ChangeRow.logic";
 export { Crumbs, PageTrail, usePageTrail, type Crumb } from "./Crumbs";
 export { GrowsInPlace } from "./GrowsInPlace";
 export { MateRow, MateRowTime } from "./MateRow";
@@ -23,10 +17,7 @@ export {
   lineChangeKey,
   lineMarkOf,
   projectLine,
-  projectLineFull,
-  waitingWords,
-  type LineCopy,
-  type LineGroup,
+  type LineCaption,
   type LineWork,
   type ProjectLineInput,
   type ProjectLineView,

@@ -14,7 +14,11 @@
  * run, so it never asks the run to go on under a limit it has reached
  * (`resumeRefusal` on the server); the usage stop is raised or turned off.
  */
-import { crewLandingWords, crewPlanWords } from "@t3tools/client-runtime/zerops/crew/phrases";
+import {
+  CREW_RUN_WORDS,
+  crewLandingWords,
+  crewPlanWords,
+} from "@t3tools/client-runtime/zerops/crew/phrases";
 
 import {
   type CrewCommand,
@@ -64,6 +68,21 @@ export function crewLandingOptions(
   return crewLandingModes(hasLead).map((mode) => ({ mode, ...crewLandingWords(mode, mateName) }));
 }
 
+/**
+ * The choices the dialog shows and starts: a crew that can't keep a budget (a crewmate's agent
+ * reports no spend, `crewSpendBlocker`) reads No limit, the one spend choice that starts it, until
+ * the person picks a spend themself — whether that is known as the dialog opens or a moment later,
+ * once the crew's agents are read.
+ */
+export function crewDraftShown(
+  draft: CrewRunDraft,
+  spendBlocked: boolean,
+  budgetPicked: boolean,
+): CrewRunDraft {
+  return spendBlocked && !budgetPicked ? { ...draft, budget: "unlimited", budgetText: "" } : draft;
+}
+
+/** The dialog's choices as it opens: the last run's, else the first run's with no budget picked. */
 export function crewRunDraft(lastRun: CrewRun | null, hasLead: boolean): CrewRunDraft {
   if (lastRun === null) {
     return {
@@ -139,6 +158,23 @@ export function crewPlanOf(
 }
 
 /**
+ * Why Start can't start the run yet, in the person's words, said beside it; `null` once it can.
+ * It names exactly what `crewStartCommand` refuses, and a crew not read yet.
+ */
+export function crewStartBlocker(
+  draft: CrewRunDraft,
+  spendBlocked: boolean,
+  current: boolean,
+): string | null {
+  if (!current) return CREW_RUN_WORDS.reading;
+  if (draft.budget === null) return CREW_RUN_WORDS.chooseSpend;
+  if (spendBlocked && draft.budget !== "unlimited") return CREW_RUN_WORDS.noBudget;
+  if (limitOf(draft.budget, draft.budgetText) === null) return CREW_RUN_WORDS.typeSpend;
+  if (limitOf(draft.time, draft.timeText) === null) return CREW_RUN_WORDS.typeHours;
+  return null;
+}
+
+/**
  * The dialog's *Start*; `null` until a budget is picked and both limits read,
  * and for a dollar budget the crew can't keep (`spendBlocked`).
  */
@@ -146,7 +182,7 @@ export function crewStartCommand(
   draft: CrewRunDraft,
   hasLead: boolean,
   spendBlocked: boolean,
-): CrewCommand | null {
+): Extract<CrewCommand, { readonly _tag: "start" }> | null {
   const budgetUsd = draft.budget === null ? null : limitOf(draft.budget, draft.budgetText);
   const timeLimitHours = limitOf(draft.time, draft.timeText);
   if (budgetUsd === null || timeLimitHours === null) return null;

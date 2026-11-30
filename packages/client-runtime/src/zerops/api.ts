@@ -19,12 +19,6 @@ import type {
   ZeropsUser,
 } from "./api/account.ts";
 import type { ZeropsProject } from "./api/project.ts";
-import type { ZeropsService } from "./api/service.ts";
-import type { ZeropsServiceEnvVar } from "./api/variables.ts";
-import { listIntegrationTokens } from "./api/integrationTokens.ts";
-import { isZcpService } from "./containerAddress.ts";
-import type { ZeropsIntegrationToken } from "./groupReach.ts";
-import { buildZcpDeploymentYaml } from "./newProject.ts";
 import {
   isUsableZeropsSession,
   isZeropsSession,
@@ -72,37 +66,6 @@ function renewsBeforeHanding(held: ZeropsSession, ask: ZeropsAccessAsk | undefin
   if (ask === undefined) return false;
   if ("refused" in ask) return held.accessToken === ask.refused;
   return !operationTokenFresh(Date.parse(held.expiresAt), ask.operationAtMs);
-}
-
-/**
- * The body of `PUT /project/{id}` that writes a project's name and tags.
- *
- * Five fields, and `userRoles` is not among them. The platform replaces the
- * record, and `userRoles` is an object on the wire whose omission means "leave
- * the roles alone" and whose inclusion would rewrite who can reach the
- * project. A name or a tag write has no business doing that.
- */
-function projectWriteBody(input: {
-  readonly name: string;
-  readonly description?: string | undefined;
-  readonly tagList: ReadonlyArray<string>;
-  readonly publicIpV4Shared?: boolean | undefined;
-  readonly maxCreditLimit?: number | null | undefined;
-}): {
-  readonly name: string;
-  readonly description: string;
-  readonly tagList: ReadonlyArray<string>;
-  readonly publicIpV4Shared: boolean;
-  readonly maxCreditLimit: number | null;
-} {
-  return {
-    name: input.name,
-    description: input.description ?? "",
-    // The list the writer planned (`withZeropsMateTag`): the project's own tags with the marker.
-    tagList: input.tagList,
-    publicIpV4Shared: input.publicIpV4Shared ?? false,
-    maxCreditLimit: input.maxCreditLimit ?? null,
-  };
 }
 
 /**
@@ -366,54 +329,6 @@ function waitForPromiseOrAbort<T>(
   });
 }
 
-interface ListProjectsOptions {
-  readonly statuses?: ReadonlyArray<string>;
-  readonly limit?: number;
-  /** Stops every page read of the listing. */
-  readonly signal?: AbortSignal;
-}
-
-/** Offset pagination is shared by the direct list and permission-filtered
- * search. A changing count, duplicate page, or short incomplete response must
- * be retried as an inventory read, never published as confirmed deletion. */
-async function readProjectPages<T extends { readonly id: string }>(
-  limit: number,
-  load: (offset: number) => Promise<{
-    readonly items: ReadonlyArray<T> | undefined;
-    readonly total: number | undefined;
-  }>,
-): Promise<ReadonlyArray<T>> {
-  const projects: T[] = [];
-  const seen = new Set<string>();
-  let expectedTotal: number | undefined;
-  const incomplete = () =>
-    new ZeropsApiError("Zerops returned an incomplete project inventory.", "unexpected");
-  if (!Number.isInteger(limit) || limit < 1) throw incomplete();
-  for (let page = 0; page < 100; page += 1) {
-    const response = await load(projects.length);
-    if (!Array.isArray(response.items)) throw incomplete();
-    if (response.total !== undefined) {
-      if (
-        !Number.isInteger(response.total) ||
-        response.total < 0 ||
-        (expectedTotal !== undefined && expectedTotal !== response.total)
-      )
-        throw incomplete();
-      expectedTotal = response.total;
-    }
-    for (const project of response.items) {
-      if (seen.has(project.id)) throw incomplete();
-      seen.add(project.id);
-      projects.push(project);
-    }
-    if (expectedTotal !== undefined) {
-      if (projects.length === expectedTotal) return projects;
-      if (projects.length > expectedTotal || response.items.length === 0) throw incomplete();
-    } else if (response.items.length < limit) return projects;
-  }
-  throw incomplete();
-}
-
 /**
  * Owns request serialization so N parallel 401s cause exactly one refresh, and
  * so the caller never has to think about the Authorization header.
@@ -665,159 +580,9 @@ export class ZeropsApiClient {
     readonly generation: number;
   } | null = null;
 
-  /**
-   * The organizations whose direct project list refused this account, each with the account epoch
-   * it refused in. Zerops answers `GET /client/{id}/project` with 403 for a Developer or Guest
-   * membership, whose access is per project, and that is its final answer for the person: their
-   * lists read `/project/search` from then on, the read the platform applies their roles to.
-   */
-  readonly #projectListRefusals = new Map<string, number>();
-
-  /** Whether `clientId`'s direct project list refused this account in this epoch. */
-  projectListRefused(clientId: string): boolean {
-    return this.#projectListRefusals.get(clientId) === this.#generation;
-  }
-
-  /** Keeps `clientId`'s direct project list refused for the rest of this account epoch. */
-  noteProjectListRefused(clientId: string): void {
-    this.#projectListRefusals.set(clientId, this.#generation);
-  }
-
-  /**
-   * `GET /client/{id}/project` — the direct read. It is lag-free: a project is
-   * visible here before its create call has even returned, while the
-   * Elasticsearch-backed `POST /project/search` trails it. Anything just
-   * created is resolved through this call, never through a search.
-   */
-  async listClientProjects(
-    clientId: string,
-    options: ListProjectsOptions = {},
-  ): Promise<ReadonlyArray<ZeropsProject>> {
-    const limit = options.limit ?? 500;
-    return readProjectPages(limit, async (offset) => {
-      const query = new URLSearchParams({ limit: String(limit) });
-      if (offset) query.set("offset", String(offset));
-      if (options.statuses?.length) query.set("statuses", options.statuses.join(","));
-      const response = await this.#request<{
-        readonly list?: ReadonlyArray<ZeropsProject>;
-        // `total` is what it answers (measured 2026-09-18); without it the
-        // reader had no count to check a page against, so a page the platform
-        // cut short read as the end of the account rather than as a failure.
-        readonly total?: number;
-        readonly totalCount?: number;
-      }>(`/client/${clientId}/project?${query.toString()}`, { signal: options.signal ?? null });
-      return { items: response.list, total: response.total ?? response.totalCount };
-    });
-  }
-
-  /**
-   * Lists the projects this membership may actually see.
-   *
-   * OWNER/ADMIN-style memberships use the lag-free client read. Zerops
-   * intentionally rejects that endpoint for Developer/Guest memberships,
-   * whose access is expressed by per-project roles; the same `/project/search`
-   * query used by the platform GUI applies those permissions server-side.
-   */
-  async listAccessibleClientProjects(
-    clientId: string,
-    options: ListProjectsOptions = {},
-  ): Promise<ReadonlyArray<ZeropsProject>> {
-    return (await this.readAccessibleClientProjects(clientId, options)).projects;
-  }
-
-  /**
-   * `listAccessibleClientProjects`, saying which read answered. `direct` is the
-   * lag-free client read, whose rows carry each project's `userRoles` exactly as
-   * `GET /project/{id}` does (measured 2026-10-01, 6 of 6 projects equal). The
-   * search fallback's rows carry only the searcher's own grants (measured
-   * 2026-10-03 as the Example Org Developer: Cyd's row named their `OWNER` alone, its
-   * own read the Mate key's `BASIC_USER` beside it), so a caller judging access
-   * or anyone's grant from a row trusts only a direct one.
-   */
-  async readAccessibleClientProjects(
-    clientId: string,
-    options: ListProjectsOptions = {},
-  ): Promise<{ readonly projects: ReadonlyArray<ZeropsProject>; readonly direct: boolean }> {
-    if (!this.projectListRefused(clientId)) {
-      try {
-        return { projects: await this.listClientProjects(clientId, options), direct: true };
-      } catch (cause) {
-        if (!(cause instanceof ZeropsApiError) || cause.kind !== "forbidden") throw cause;
-        this.noteProjectListRefused(clientId);
-      }
-    }
-
-    const limit = options.limit ?? 500;
-    const projects = await readProjectPages(limit, async (offset) => {
-      const response = await this.#request<{
-        readonly items?: ReadonlyArray<ZeropsProject>;
-        readonly totalHits?: number;
-      }>(
-        "/project/search",
-        {
-          method: "POST",
-          signal: options.signal ?? null,
-          body: JSON.stringify({
-            limit,
-            ...(offset ? { offset } : {}),
-            search: [{ name: "clientId", operator: "eq", value: clientId }],
-          }),
-        },
-        { operationKind: "read" },
-      );
-      return { items: response.items, total: response.totalHits };
-    });
-    if (!options.statuses?.length) return { projects, direct: false };
-    const statuses = new Set(options.statuses);
-    return { projects: projects.filter((project) => statuses.has(project.status)), direct: false };
-  }
-
-  /**
-   * `PUT /project/{id}` with `name` and `tagList` — the one call that writes a
-   * project's name and tags, and only the TagWriter makes it
-   * (`data/operations/executors/projectTags.ts`), with a record it just read and changed.
-   *
-   * `project` is the read the record came from: the platform replaces the
-   * record, so the fields the write must not change are round-tripped from it
-   * (`projectWriteBody`), and `userRoles` is never sent.
-   */
-  async writeProject(
-    project: ZeropsProject,
-    record: { readonly name: string; readonly tagList: ReadonlyArray<string> },
-    beforeWrite?: () => Promise<void>,
-  ): Promise<ZeropsProject> {
-    return this.#request<ZeropsProject>(
-      `/project/${project.id}`,
-      {
-        method: "PUT",
-        body: JSON.stringify(
-          projectWriteBody({
-            name: record.name,
-            description: project.description,
-            tagList: record.tagList,
-            publicIpV4Shared: project.publicIpV4Shared,
-            maxCreditLimit: project.maxCreditLimit,
-          }),
-        ),
-      },
-      {
-        operationKind: "project-write",
-        ...(beforeWrite === undefined ? {} : { beforeProjectWrite: beforeWrite }),
-      },
-    );
-  }
-
   /** `GET /project/{id}` — also the membership check: 200 member, 403 not. */
   fetchProject(projectId: string, signal?: AbortSignal): Promise<ZeropsProject> {
     return this.#request<ZeropsProject>(`/project/${projectId}`, { signal: signal ?? null });
-  }
-
-  /** The organization's integration tokens as Zerops lists them to this account (`GET /client/{id}/integration-token/list`). */
-  integrationTokens(
-    clientId: string,
-    signal?: AbortSignal,
-  ): Promise<ReadonlyArray<ZeropsIntegrationToken>> {
-    return listIntegrationTokens(this.door, clientId, signal);
   }
 
   /**
@@ -900,100 +665,6 @@ export class ZeropsApiClient {
         await waitForPromiseOrAbort(this.#refreshSession(), signal);
       return attempt();
     }
-  }
-
-  /**
-   * `GET /project/{id}/service-stack` — the project's own services.
-   *
-   * Answered under `list`, not the `items` the search endpoints use (measured
-   * 2026-09-18): reading only `items` made every project look empty.
-   */
-  async listProjectServices(
-    projectId: string,
-    signal?: AbortSignal,
-  ): Promise<ReadonlyArray<ZeropsService>> {
-    const response = await this.#request<{
-      readonly list?: ReadonlyArray<ZeropsService>;
-      readonly items?: ReadonlyArray<ZeropsService>;
-    }>(
-      `/project/${projectId}/service-stack?limit=500`,
-      { signal: signal ?? null },
-      { operationKind: "read" },
-    );
-    return response.list ?? response.items ?? [];
-  }
-
-  /** Redeploy a Mate whose container has no active app version, retaining its saved run config. */
-  async deployMate(
-    serviceId: string,
-    signal?: AbortSignal,
-    beforeWrite?: () => Promise<void>,
-  ): Promise<{ readonly processId: string }> {
-    const generation = this.#generation;
-    const service = await this.#request<ZeropsService>(`/service-stack/${serviceId}`, {
-      signal: signal ?? null,
-    });
-    if (
-      !isZcpService(service) ||
-      service.status !== "READY_TO_DEPLOY" ||
-      service.activeAppVersion !== null
-    )
-      throw new ZeropsApiError(
-        "This Mate no longer needs a deployment. Refresh its status.",
-        "invalid-input",
-      );
-    const env = await this.#serviceEnv(serviceId, signal);
-    const saved = env.find((entry) => entry.key === "ZEROPS_YAML")?.content;
-    // Reuse existing secrets, including older Mates without a dedicated integration key.
-    // Publishing a code-server container still requires the password creation requires.
-    const configured = env.some(
-      (entry) => entry.key === "VSCODE_PASSWORD" && entry.content.length > 0,
-    );
-    if (!saved || !configured)
-      throw new ZeropsApiError(
-        "The Mate's saved deployment settings are unavailable.",
-        "invalid-input",
-      );
-    let zeropsYaml: string;
-    try {
-      zeropsYaml = buildZcpDeploymentYaml(service.name, saved);
-    } catch {
-      throw new ZeropsApiError(
-        "The Mate's saved run configuration is unavailable.",
-        "invalid-input",
-      );
-    }
-    this.#assertGeneration(generation);
-    const answer = await this.#request<{ readonly process?: { readonly id?: string } }>(
-      `/service-stack/${serviceId}/trigger-pipeline`,
-      {
-        method: "PUT",
-        signal: signal ?? null,
-        body: JSON.stringify({ zeropsYaml, enableSubdomainAccess: true }),
-      },
-      {
-        operationKind: "project-write",
-        ...(beforeWrite === undefined ? {} : { beforeProjectWrite: beforeWrite }),
-      },
-    );
-    if (!answer.process?.id)
-      throw new ZeropsApiError(
-        "Zerops accepted the deployment but did not return its process, so it cannot be followed.",
-        "uncertain",
-      );
-    return { processId: answer.process.id };
-  }
-
-  /** `GET /service-stack/{id}/env` — the service's own env records. */
-  async #serviceEnv(
-    serviceId: string,
-    signal?: AbortSignal,
-  ): Promise<ReadonlyArray<ZeropsServiceEnvVar>> {
-    const body = await this.#request<{ readonly items?: ReadonlyArray<ZeropsServiceEnvVar> }>(
-      `/service-stack/${serviceId}/env`,
-      { signal: signal ?? null },
-    );
-    return body.items ?? [];
   }
 
   async #setSession(session: ZeropsSession | null): Promise<void> {

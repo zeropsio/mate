@@ -205,7 +205,7 @@ const TROUBLE: Readonly<Record<string, string>> = {
 export function addressTrouble(code: string | undefined, write?: AddressWrite): string | undefined {
   if (code === "publicHttpRoutingDuplicateDomainNameInAnotherRouting") {
     const named = write?.kind === "add-domain" ? write.domains.join(" or ") : "That domain";
-    return `${named} is already in use on Zerops.`;
+    return `${named} is already in use on Platform.`;
   }
   return code === undefined ? undefined : TROUBLE[code];
 }

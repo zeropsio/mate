@@ -6,6 +6,7 @@
  */
 import {
   ENGINE_EVENT_VERSION,
+  isMateTaskConversation,
   type EngineEvent,
   type ItemActor,
   type ItemBody,
@@ -78,6 +79,20 @@ const said = (
   return next === undefined ? state : withRun(state, id, (run) => ({ ...run, lastSaid: next }));
 };
 
+/**
+ * A taken task's brief, in a conversation that is not the Mate's tasks one, takes the task into it,
+ * last of `takenTasks`, where a second Take of it moves it.
+ */
+const takenInto = (
+  state: ConversationState,
+  body: Extract<ItemBody, { kind: "person" }>,
+): ConversationState => {
+  const taskId = body.taskId;
+  if (taskId === undefined || isMateTaskConversation(state.conversationId)) return state;
+  if (state.takenTasks.at(-1) === taskId) return state;
+  return { ...state, takenTasks: [...state.takenTasks.filter((id) => id !== taskId), taskId] };
+};
+
 /** What a question asked by message asks, by question id: its answer's message names each. */
 const askedQuestions = (
   questions: ReadonlyArray<unknown>,
@@ -106,6 +121,7 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
         sinceSeq: event.seq,
         trigger: event.trigger,
         joins: event.joins,
+        taskId: event.joins === null ? null : (state.runs[event.joins]?.taskId ?? null),
         principal: event.principal,
         maintenance: event.maintenance,
         text: event.text,
@@ -298,6 +314,7 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
           lastActivityAt: body.kind === "person" ? run.lastActivityAt : event.at,
           sinceSeq: own ? event.seq : run.sinceSeq,
           personBody: own ? body : run.personBody,
+          taskId: own ? (body.taskId ?? null) : run.taskId,
           // A person's message reached the sleeping turn: it no longer waits for one.
           awaitsMessage: body.kind === "person" ? false : run.awaitsMessage,
         };
@@ -313,13 +330,14 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
         };
         // Only a message waiting for its own run is newer work; another Mate's is never the
         // person writing, so it holds back no resume or continuation of theirs.
+        const taken = takenInto(answered, body);
         return body.delivery.state === "queued" && body.mateMessage === undefined
-          ? { ...answered, lastPersonSeq: event.seq }
-          : answered;
+          ? { ...taken, lastPersonSeq: event.seq }
+          : taken;
       }
       // A steered message joins the run, open with it: its steer's outcome may still change it.
       return {
-        ...counted,
+        ...(body.kind === "person" ? takenInto(counted, body) : counted),
         items: {
           ...counted.items,
           [event.itemId]: {
@@ -453,6 +471,13 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
               ? { origin: { url: event.ask.url, repo: event.ask.repo } }
               : {}),
             ...(event.ask.kind === "mirror" ? { mirror: { repo: event.ask.repo } } : {}),
+            ...(event.ask.kind === "start"
+              ? { start: { id: event.ask.start.id, candidates: event.ask.start.candidates } }
+              : {}),
+            ...(event.ask.kind === "board" ? { board: { title: event.ask.title } } : {}),
+            ...(event.ask.kind === "board-plan"
+              ? { boardPlan: { titles: event.ask.tasks.map((task) => task.title) } }
+              : {}),
           },
         },
       };
@@ -495,6 +520,8 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
             ...(answered?.secret === undefined ? {} : { secret: answered.secret }),
             ...(answered?.origin === undefined ? {} : { origin: answered.origin }),
             ...(answered?.mirror === undefined ? {} : { mirror: answered.mirror }),
+            ...(answered?.board === undefined ? {} : { board: answered.board }),
+            ...(answered?.boardPlan === undefined ? {} : { boardPlan: answered.boardPlan }),
           },
         },
         answering: Object.fromEntries(
@@ -611,10 +638,14 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
       return { ...state, archived: false };
     case "MateAnswerHeard":
       return { ...state, ...answerHeard(state, event.messageId) };
-    case "LeaseBound":
-      return { ...state, lease: event.lease };
+    case "LeaseBound": {
+      const kept = state.leases.filter(({ lease }) => lease.alias !== event.lease.alias);
+      return { ...state, leases: [...kept, { lease: event.lease, taskId: event.taskId ?? null }] };
+    }
     case "LeaseUnbound":
-      return state.lease?.alias === event.alias ? { ...state, lease: null } : state;
+      return state.leases.some(({ lease }) => lease.alias === event.alias)
+        ? { ...state, leases: state.leases.filter(({ lease }) => lease.alias !== event.alias) }
+        : state;
     case "LeaseReleaseSettled":
       // A receipt only: a release that went unbinds the conversation by its own `LeaseUnbound`.
       return state;

@@ -63,33 +63,3 @@ export const changeDiscussion: Projection<
     return reason === null ? { kind: "reading" } : { kind: "failed", reason };
   },
 };
-
-export type DiscussionGate =
-  | { readonly kind: "reading" }
-  | { readonly kind: "read" }
-  | { readonly kind: "failed"; readonly reason: string };
-
-/** Phases in which HQ's link observes nothing until something outside it changes. */
-const LET_GO: ReadonlySet<string> = new Set(["idle", "paused", "closed"]);
-
-/**
- * Whether a comment may be sent now: once the conversation is read, so what it already holds is
- * known. Not while it is still read; and never while HQ's link is let go — no HQ named, another
- * organization shown — when no read will come.
- */
-export const discussionGate: Projection<
-  { readonly orgId: string; readonly link: ChangeLink },
-  DiscussionGate
-> = {
-  name: "discussionGate",
-  keyOf: ({ orgId, link }) => `${orgId}:${discussionId(link)}`,
-  equals: sameValue,
-  derive: (read, key) => {
-    const discussion = changeDiscussion.derive(read, key);
-    if (discussion.kind !== "reading")
-      return discussion.kind === "read" ? { kind: "read" } : discussion;
-    return LET_GO.has(read.stream(linkKeys.hq(key.orgId)).phase)
-      ? { kind: "failed", reason: NOT_ANSWERING }
-      : discussion;
-  },
-};

@@ -12,8 +12,8 @@ this repository's checks, inputs and suites. Suites other than T1 run only when 
   sentence check, guard ledgers and the repository guards run on every diff. Other stages run when
   the diff touches their inputs: these include workflow schema, lockfile policy, release smoke,
   typecheck, the runtime cycle ratchet, the web build and the server pack. The web build takes the
-  switches of the `prod` setup in `zerops.yml`, including the service worker, and fails if they are
-  missing. CI runs the stages against its clean checkout.
+  switches of the `prod` setup in `zerops.yml`, including the service worker and the design
+  harness, and fails if they are missing. CI runs the stages against its clean checkout.
 
 - Unit files are `*.unit.test.ts` directly beside a `SENTENCES.md`. `scripts/check-sentences.ts`,
   always in the gate, holds the list's format, the mapping of ids to cases, witness lines and
@@ -57,8 +57,11 @@ this repository's checks, inputs and suites. Suites other than T1 run only when 
   repository” in `zeropsio/mate-hq:docs/architecture/testing.md` for how they are recorded.
   A recording that no longer decodes is recorded again there, never edited here. Copy a recording
   only in the card whose case reads it.
-- Test visible behaviour against the surface's input (record it reads → what it shows), so swapping
-  data sources turns it red.
+- A web unit that says what a surface shows reads the surface's key state: its fixture through the
+  decision the surface calls, or, where the sentence is about what is drawn from a record, the state's own element
+  (`stateElement`, `apps/web/src/design/mount.tsx`) rendered in process. It asserts values the fixture holds and
+  which presses are offered, so swapping data sources turns it red. A sentence about a state no flow has adds the
+  state first.
 - Model catalogue entries are configuration. Validate their schema; do not pin individual names,
   aliases, badges, version boundaries or profile assignments in tests. Test changes to catalogue
   semantics with synthetic providers and model names.

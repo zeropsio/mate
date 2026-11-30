@@ -31,6 +31,7 @@ export function useReleaseOffer(
     offered: releaseOffered({
       allowed: gate?.allowed,
       recheck: flow?.release.git?.delivery?.recheck,
+      mayRelease: flow?.release.permission?.allowed,
       putLive: operation,
     }),
     reason: gate === undefined || gate.allowed ? undefined : gate.reason,

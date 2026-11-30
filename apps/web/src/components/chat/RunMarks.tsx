@@ -3,7 +3,9 @@ import { use, useState, type ReactNode } from "react";
 import { cn } from "~/lib/utils";
 import { MateFace } from "../zerops/primitives";
 import { Spinner } from "../ui/spinner";
+import { Text } from "../ui/text";
 import { TimelineRowCtx } from "./timelineContext";
+import { ElapsedSince } from "./ConversationRows";
 
 /** What kind of thing a bubble is, in the muted ink: the mark it wears in the Mate's column. */
 export function DidMark({ icon: Icon }: { readonly icon: LucideIcon }) {
@@ -39,12 +41,14 @@ export function StepMark({
 }
 
 /**
- * A call running in the working row, at its line's end: a spinner, the one
- * thing in the card that turns. Its time is the run's, on the card's head (K3).
+ * A call running in the working row, with its own elapsed time and spinner.
  */
-export function RunsNow() {
+export function RunsNow({ since }: { readonly since: string }) {
   return (
-    <span className="flex h-[1lh] shrink-0 items-center ps-2" data-runs-now>
+    <span className="flex h-[1lh] shrink-0 items-center gap-1.5 ps-2" data-runs-now>
+      <Text variant="remark">
+        <ElapsedSince since={since} />
+      </Text>
       <Spinner aria-hidden="true" role="presentation" size="xs" tone="muted" />
     </span>
   );
@@ -74,11 +78,11 @@ export function FailedMark({ failure }: { readonly failure: Failure }) {
 }
 
 /**
- * The Mate's column, beside a bubble: 28 px, the width of its face at the
- * chat's foot, 8 px off the bubbles — one grid for everything in the card
- * (K1). A bubble's mark stands in it centred on the bubble's first line.
+ * The mark column of a run's lines: 20 px on the card's text edge, the width of the Mate's face,
+ * 8 px off the words. A mark stands in it centred on its line's first line: the Mate's face on
+ * what it does now, a step's kind on each line of the log.
  */
-export const MARK_COLUMN = "w-7 shrink-0";
+export const MARK_COLUMN = "w-5 shrink-0";
 export const MARK_GAP = "gap-2";
 
 /** Which first line a mark stands beside: the words', a call's or a thought's. */
@@ -86,8 +90,8 @@ export type MarkLine = "words" | "call" | "thought";
 
 /** Each first line's top and height: the Mate's words 8 px under their bubble's top, a row's at its top. */
 const MARK_LINE: Record<MarkLine, string> = {
-  words: "pt-2 text-prose leading-5",
-  call: "text-prose leading-5",
+  words: "pt-2 text-body",
+  call: "text-body",
   thought: "text-line leading-5",
 };
 

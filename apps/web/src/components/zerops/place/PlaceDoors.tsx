@@ -19,7 +19,7 @@ import { useProjectSitesOfGroup } from "~/components/zerops/projectPartsShown";
 
 import { Button } from "../../ui/button";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../../ui/tooltip";
-import { MateSites, PageSites, PlaceSites } from "../SidebarProjectSites";
+import { ApplicationSites, MateSites, PlaceSites } from "../SidebarProjectSites";
 import type { MateSitesDoor, PlaceSitesDoor } from "./placeDoors.logic";
 
 type Look = "line" | "beside-verb" | "page" | "card";
@@ -142,33 +142,28 @@ export function usePlaceSitesDrawn(groupId: string): boolean {
 
 /**
  * The whole project's Sites, in its page's header: the worded door a place's page has, opening
- * every address of the project grouped by where it runs (`PageSites`). It says **All sites**: the
+ * every address of the project grouped by where it runs (`ApplicationSites`). It says **All sites**: the
  * page has a Sites door on every place and every Mate, each opening only its own (the owner,
- * 2026-11-11: "now we have ten sites button which each do something diff"). Draws nothing where
- * the project answers nowhere (`answers`), or where the menu has not drawn it.
- *
- * Props: `groupId`; `name` (the project's); `answers` (it has an address or a Mate's preview:
- * `projectAnswers(…)`).
+ * 2026-11-11: "now we have ten sites button which each do something diff"). The door is available
+ * once the menu has drawn the project. Its Draft addresses are read when opened.
  */
 export function ProjectSitesDoor({
   groupId,
   name,
-  answers,
 }: {
   readonly groupId: string;
   readonly name: string;
-  readonly answers: boolean;
 }) {
-  const drawn = useProjectSitesOfGroup(answers ? groupId : undefined);
+  const drawn = useProjectSitesOfGroup(groupId);
   if (drawn === undefined) return null;
   return (
     <Door label={`All sites · ${name}`} look="page">
       {(button) => (
-        <PageSites sites={drawn} trigger={button}>
+        <ApplicationSites sites={drawn} surface="project-sites" trigger={button}>
           <GlobeIcon aria-hidden="true" />
           <span>All sites</span>
           <ChevronDownIcon aria-hidden="true" className={MARK.page} />
-        </PageSites>
+        </ApplicationSites>
       )}
     </Door>
   );

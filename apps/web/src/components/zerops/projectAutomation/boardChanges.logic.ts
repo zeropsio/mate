@@ -1,0 +1,84 @@
+import {
+  changeLineTone,
+  flowStandingLine,
+  type FlowPullRequest,
+  type StandingReader,
+} from "@t3tools/client-runtime/zerops";
+
+import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
+
+export interface BoardChangeRow {
+  readonly pull: FlowPullRequest;
+  readonly words: string | undefined;
+  /**
+   * Where it stands needs attention, as the words it says do (`changeLineTone`): a conflict, a
+   * failed build or checks, a dropped base; never a quiet state the reader is asked about.
+   */
+  readonly stuck: boolean;
+}
+
+export type BoardChangeMateOf = (projectId: string) =>
+  | {
+      readonly name: string;
+      readonly tint?: MateTintId | undefined;
+      readonly shape?: MateShapeId | undefined;
+      readonly mine?: boolean | undefined;
+      /** An automated Mate: its rows name it, not a person. */
+      readonly automated?: boolean | undefined;
+    }
+  | undefined;
+
+/**
+ * The application's open changes as this reader's Board lists them, once HQ's standing of every
+ * one is read: the ones that ask the reader (`waiting`, the Board's box), then the rest open —
+ * accepted changes first, then Drafts (`inReview`, Up for review), the latest first. A change merged
+ * or dropped is in neither.
+ */
+export function overviewSections(input: {
+  readonly changes: ReadonlyArray<FlowPullRequest> | undefined;
+  readonly mateOf?: BoardChangeMateOf;
+  readonly reader: Omit<StandingReader, "mateName">;
+}) {
+  const read = (input.changes ?? []).flatMap((pull) => {
+    const reader = {
+      ...input.reader,
+      mateName: input.mateOf?.(pull.mateProjectId)?.name ?? "Its Mate",
+    };
+    const line = flowStandingLine(pull, reader);
+    return line === undefined || pull.standing === undefined
+      ? []
+      : [{ pull, standing: pull.standing, line }];
+  });
+  const waiting: BoardChangeRow[] = [];
+  const open: BoardChangeRow[] = [];
+  const drafts: BoardChangeRow[] = [];
+  if (read.length === input.changes?.length) {
+    read.sort(
+      ({ pull: left }, { pull: right }) =>
+        (right.updatedAt ?? "").localeCompare(left.updatedAt ?? "") || right.number - left.number,
+    );
+    for (const {
+      pull,
+      standing: { change, draft },
+      line,
+    } of read) {
+      if (change?.kind === "dropped" || change?.kind === "merged") continue;
+      // An Accepted version remains open while HQ withholds its standing during a Rebuild.
+      const accepted = change !== null || pull.acceptedVersion !== undefined;
+      if (!accepted && draft === null) continue;
+      const asks = line.tone === "asks";
+      const row: BoardChangeRow = {
+        pull,
+        // The row is the task itself: it says where the change stands, not which task it does.
+        words: line.namedAsk ?? line.state,
+        stuck: changeLineTone(line) === "attention",
+      };
+      if (asks) waiting.push(row);
+      else if (accepted) open.push(row);
+      else drafts.push(row);
+    }
+  }
+  return { waiting, inReview: [...open, ...drafts] };
+}
+
+export type BoardChangeOverview = ReturnType<typeof overviewSections>;

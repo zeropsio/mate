@@ -347,7 +347,7 @@ export function projectLatestUsagePause(
 ): UsageLimitNotice | null {
   for (let index = entries.length - 1; index >= 0; index -= 1) {
     const entry = entries[index]!;
-    if (entry.kind === "change-landed" || entry.kind === "turn-plan") continue;
+    if (entry.kind === "turn-plan") continue;
     if (entry.kind !== "message") return null;
     if (entry.message?.role === "user" || entry.message?.role === "reasoning") continue;
     const limit = projectLimitEntry(entry);

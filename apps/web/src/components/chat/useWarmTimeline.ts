@@ -38,11 +38,10 @@ import {
   projectKeptTimeline,
 } from "./conversationDerivations";
 import { resolveThreadSyncPhase } from "../../threadSync";
-import {
-  useZeropsChangeLandedEvents,
-  useZeropsConversationLandings,
-} from "../../zerops/useZeropsChangeLandedEvents";
-import { useZeropsLifecycle } from "../../zerops/useZeropsFeeds";
+import { useZeropsConversationChangeNotices } from "../../zerops/useZeropsChangeLandedEvents";
+import { useEnvironmentProjectRef, useZeropsLifecycle } from "../../zerops/useZeropsFeeds";
+import { useHqProjectPerson } from "../../zerops/useZeropsMateOwners";
+import { useMateConversationOffers } from "../../zerops/useMateReadOnly";
 import { useDeployBuilds, useRunningBuildDemand } from "../../zerops/activity/useDeployBuilds";
 import { deriveDock, foldBackgroundTasks } from "./conversationDock.logic";
 import { readTimelinePosition } from "./timelineScrollAnchoring";
@@ -78,6 +77,7 @@ export type WarmTimelineProps = Pick<
   | "syncing"
   | "usagePause"
   | "loadEarlier"
+  | "watching"
 >;
 
 const NO_ACTIVITIES: [] = [];
@@ -133,6 +133,10 @@ export function useWarmTimeline(
   );
   const { thread, detail, shell, status } = read;
   const environmentId = ref?.environmentId ?? null;
+  const mateProject = useEnvironmentProjectRef(environmentId);
+  const person = useHqProjectPerson(mateProject?.projectId ?? "");
+  const offers = useMateConversationOffers(environmentId, person?.entry);
+  const watching = offers.read && !offers.write;
   const threadId = ref?.threadId ?? null;
   const activities = thread?.activities ?? NO_ACTIVITIES;
   const latestTurn = thread?.latestTurn ?? null;
@@ -195,8 +199,7 @@ export function useWarmTimeline(
       project(message, (attachment) => urlById.get(attachment.id)),
     );
   }, [project, resources, serverMessages, urls]);
-  const landed = useZeropsChangeLandedEvents(environmentId);
-  const landings = useZeropsConversationLandings(landed, messages);
+  const changeEvents = useZeropsConversationChangeNotices(environmentId, messages, zeropsEntries);
   const proposedPlans = thread?.proposedPlans;
   const entries = useMemo(
     () =>
@@ -208,10 +211,19 @@ export function useWarmTimeline(
           before,
           turnPlans,
           zeropsEntries,
-          landings,
+          changeEvents,
         ),
       ).entries,
-    [activities, threadKey, landings, messages, proposedPlans, turnPlans, workLog, zeropsEntries],
+    [
+      activities,
+      threadKey,
+      changeEvents,
+      messages,
+      proposedPlans,
+      turnPlans,
+      workLog,
+      zeropsEntries,
+    ],
   );
   const phase = derivePhase(session);
   const isWorking = phase === "running" || phase === "connecting";
@@ -283,6 +295,7 @@ export function useWarmTimeline(
       syncing: syncPhase !== null,
       usagePause,
       loadEarlier,
+      watching,
     };
   }, [
     activeTurnStartedAt,
@@ -296,6 +309,7 @@ export function useWarmTimeline(
     runningTurnId,
     syncPhase,
     usagePause,
+    watching,
     working,
   ]);
 }

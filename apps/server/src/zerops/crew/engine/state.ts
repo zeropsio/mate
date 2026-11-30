@@ -73,9 +73,12 @@ export interface SessionRecord {
   readonly count: number;
   /** Why the current one opened; `null` for the first. */
   readonly lastReason: CrewSessionReason | null;
-  /** The prompt versions it started with; `null` before its first turn. */
+  /**
+   * The prompt versions it runs: its first turn's, or for a new crewmate's first session those
+   * of the Apply that added it; `null` otherwise before its first turn.
+   */
   readonly running: PromptVersions | null;
-  /** Whose work it serves (the first task's starter); `null` before its first task. */
+  /** Whose work it serves (its first turn's starter); `null` before its first turn. */
   readonly principal: string | null;
   /** The login it started on. */
   readonly login: string;
@@ -130,8 +133,14 @@ export interface MemberRecord {
   readonly session: SessionRecord;
   /** How the save that left its prompt pending applies. */
   readonly apply: CrewApplyChoice | null;
-  /** A rotation owed between turns: a press or a save that found its turn running. */
-  readonly rotateWhenFree: RotationReason | "budget" | null;
+  /**
+   * A rotation owed between turns: a press or a save that found it busy, and whom it acts for (the
+   * person who pressed or saved, or the run's starter), as it would have at once.
+   */
+  readonly rotateWhenFree: {
+    readonly reason: RotationReason | "budget";
+    readonly as: Principal;
+  } | null;
   /** The run its conversation runs now. */
   readonly active: ActiveRun | null;
   /** Why the run its task stood on ended, and when; `null` while one runs. */
@@ -189,9 +198,23 @@ export interface TaskRecord {
   /** When its crewmate asked its open question. */
   readonly askedAt: number | null;
   readonly review: CrewReview | null;
+  /** The task this reader's task reviews: the lead's plan names it. */
+  readonly reviews?: string;
+  /** This reader's verdict on the task it reviews: it decides nothing, the lead acts on it. */
+  readonly verdict?: { readonly verdict: CrewReview["verdict"]; readonly note: string };
   readonly check: (CrewCheck & { readonly tip: string | null }) | null;
   readonly landedCommit: string | null;
+  /**
+   * The dev service whose tree took its landing, as it landed: what the run finishes and reads as
+   * shipped there, wherever its crewmate is since. Null until it lands, or when it landed nothing.
+   */
+  readonly landedHost: string | null;
   readonly landedAt: number | null;
+  /**
+   * Whether its landing went out: its patch is on a branch of the copy's origin, as the Mate last
+   * read it (`CrewReads.shipped`), for the landing commit it read. Absent: never read.
+   */
+  readonly shipRead?: { readonly commit: string; readonly shipped: boolean };
   /** Admission refused to start it, in admission's words. */
   readonly cantStart: { readonly text: string; readonly at: number } | null;
   /** Standing `working` with no turn running: since when, and why its last turn ended. */
@@ -274,6 +297,10 @@ export interface RunRecord {
   readonly since: number | null;
   /** The lead's wakes in this run. */
   readonly leadWakes: number;
+  /** The crew-run card whose press started it; absent for any other run. */
+  readonly ask?: string;
+  /** The conversation that card stands in: the run reports to it once when it ends. */
+  readonly from?: { readonly conversationId: ConversationId };
 }
 
 /** A wake the lead was given, by its key; the lead's next run serves it. */
@@ -385,8 +412,12 @@ export interface OperationFacts {
   readonly row: boolean;
   /** The effect *Continue* asks again, as it was asked. */
   readonly redo?: { readonly kind: string };
-  /** The turn *Continue* sends again. */
-  readonly turn?: { readonly text: string; readonly principal: Principal };
+  /** The turn *Continue* sends again: its words, its card (`null`: a person's own words). */
+  readonly turn?: {
+    readonly text: string;
+    readonly card: CrewCard | null;
+    readonly principal: Principal;
+  };
 }
 
 export interface AppliedCrew {
@@ -490,11 +521,81 @@ export const isOpenTask = (state: CrewTaskState): boolean => !NOT_OPEN.has(state
 export const tasksInOrder = (state: CrewState): ReadonlyArray<TaskRecord> =>
   Object.values(state.tasks).toSorted((a, b) => a.number - b.number);
 
+/** A reader's task before its report: its verdict is not in yet. */
+const REVIEW_UNDER_WAY: ReadonlySet<CrewTaskState> = new Set([
+  "proposed",
+  "queued",
+  "working",
+  "rework",
+  "blocked",
+  "merging",
+  "checking",
+]);
+
+/** The readers' tasks that review `task`, in board order. */
+export const reviewsOf = (state: CrewState, task: TaskRecord): ReadonlyArray<TaskRecord> =>
+  tasksInOrder(state).filter((other) => other.reviews === task.id);
+
+/** A writer runs its own app on a crew port, which `crew_open_app` opens on its service. */
+export const opensApp = (member: MemberRecord): boolean =>
+  member.kind === "writer" && member.host !== null && member.crewPort !== null;
+
+/**
+ * Where a writer's own app answers inside the project, for a browser: its service and crew port. A
+ * copy on a pool's lease has no address the crew knows.
+ */
+export const appAddressOf = (member: MemberRecord): string | null =>
+  member.host === null || member.pool !== null || member.crewPort === null
+    ? null
+    : `http://${member.host}:${member.crewPort}`;
+
+/** The writer's task a reader's task reviews, and that writer. */
+export const reviewedWorkOf = (
+  state: CrewState,
+  task: TaskRecord,
+): { readonly task: TaskRecord; readonly owner: MemberRecord } | undefined => {
+  const reviewed = task.reviews === undefined ? undefined : state.tasks[task.reviews];
+  const owner = reviewed === undefined ? undefined : state.members[reviewed.owner];
+  return reviewed === undefined || owner === undefined ? undefined : { task: reviewed, owner };
+};
+
+/** A reader still reviews `task`: the lead's verdict waits for theirs. */
+export const reviewUnderWay = (state: CrewState, task: TaskRecord): boolean =>
+  reviewsOf(state, task).some((other) => REVIEW_UNDER_WAY.has(other.state));
+
 export const tasksOf = (state: CrewState, handle: string): ReadonlyArray<TaskRecord> =>
   tasksInOrder(state).filter((task) => task.owner === handle);
 
 export const openTaskOf = (state: CrewState, handle: string): TaskRecord | undefined =>
   tasksOf(state, handle).find((task) => isOpenTask(task.state));
+
+/**
+ * The writer's app `crew_open_app` opens for `opener`, on the writer's service and crew port: a
+ * reader's only the writer's whose task its own task reviews, the lead's any writer's.
+ */
+export const appToOpen = (
+  state: CrewState,
+  opener: { readonly handle: string; readonly kind: CrewMemberKind },
+  handle: string,
+): { readonly host: string; readonly port: number } | { readonly refusal: string } => {
+  if (opener.kind === "reader") {
+    const own = openTaskOf(state, opener.handle);
+    const reviewed = own === undefined ? undefined : reviewedWorkOf(state, own);
+    if (reviewed === undefined)
+      return { refusal: "Your task reviews no task, so it opens no app." };
+    if (reviewed.owner.handle !== handle) {
+      return {
+        refusal: `You open only @${reviewed.owner.handle}'s app: your task reviews #${reviewed.task.number}.`,
+      };
+    }
+  }
+  const target = state.members[handle];
+  if (target?.kind !== "writer") return { refusal: `@${handle} is no writer on the crew.` };
+  if (target.host === null || target.crewPort === null) {
+    return { refusal: `@${handle}'s copy has no crew port, so its app has nowhere to answer.` };
+  }
+  return { host: target.host, port: target.crewPort };
+};
 
 export const membersInOrder = (state: CrewState): ReadonlyArray<MemberRecord> =>
   state.order.flatMap((handle) => {
@@ -567,6 +668,12 @@ export const isTurnPurpose = (purpose: DeliveryRecord["purpose"]): purpose is De
 /** The crewmate's conversation runs a turn, or one is on its way. */
 export const isWorking = (state: CrewState, handle: string): boolean =>
   state.members[handle]?.active != null || delivering(state, handle);
+
+/**
+ * A session has had a turn once one was sent into it: its first turn names whose work it serves.
+ * `running` is no such sign, since a new crewmate's session holds its versions from Apply.
+ */
+export const sessionHadTurn = (session: SessionRecord): boolean => session.principal !== null;
 
 /** A crewmate the crew may hand a turn to now: nothing runs in its conversation or its copy. */
 export const isFree = (state: CrewState, handle: string): boolean =>

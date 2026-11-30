@@ -59,6 +59,10 @@ export interface OrganizationRef {
   readonly organizationId: ZeropsOrganizationId;
 }
 
+export function makeOrganizationRef(account: AccountRef, id: string): OrganizationRef {
+  return { kind: "organization", account, organizationId: ZeropsOrganizationId.make(id) };
+}
+
 export interface ProjectRef {
   readonly kind: "project";
   readonly organization: OrganizationRef;

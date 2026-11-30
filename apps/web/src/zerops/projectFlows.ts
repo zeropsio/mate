@@ -10,6 +10,7 @@ import {
   appEnvironments,
   shownHqAppChangesAtom,
   type AppEnvironmentsRead,
+  type HqAppFailure,
   projectFlow,
   projectApplications,
 } from "@t3tools/client-runtime/data";
@@ -37,7 +38,7 @@ import { mateDiagnostics } from "@t3tools/client-runtime/zerops/diagnostics";
 import type { Deployment } from "@t3tools/client-runtime/zerops/flow";
 import type { Shown } from "@t3tools/client-runtime/zerops/knowledge";
 import { Atom } from "effect/reactivity";
-import { useContext, useEffect, useMemo } from "react";
+import { useEffect, useMemo } from "react";
 
 import { hqNavigationAtom } from "../state/zerops";
 import { useDetailProjects } from "./accountEnvironments";
@@ -45,18 +46,17 @@ import { useStatedVersions, useStopDeployments } from "./accountForge";
 import { configuredHq } from "./accountHq";
 import {
   findInventoryProjectRef,
-  HeldInventoryContext,
-  InventoryContext,
+  useHeldInventory,
+  useInventoryRead,
   inventoryProjectRefKey,
-  type Inventory,
   projectAuthority,
-  useZeropsInventory,
   withheldProjectNotice,
 } from "./inventoryContext";
 import {
   groupChangesOf,
   HQ_CHANGES_UNANSWERED,
   NOT_COMPARED,
+  NOT_READ_INVENTORY,
   type GroupChanges,
   type ReleaseLive,
   type ReleasePlan,
@@ -94,7 +94,7 @@ export interface ProjectFlows {
    * Why HQ's last read of an application's releases and repositories did not answer, by its id;
    * what was read before stands in its flow.
    */
-  readonly releaseFailures: ReadonlyMap<string, string>;
+  readonly releaseFailures: ReadonlyMap<string, HqAppFailure>;
 }
 
 const EMPTY_FLOWS: ReadonlyMap<string, ZeropsProjectFlow> = new Map();
@@ -115,10 +115,10 @@ export function useHqAddress(): string {
 
 /** Every Mate's name by its project, for a surface that meets a bot login (`mate-{projectId}`). */
 export function useMateNames(): ReadonlyMap<string, string> {
-  const inventory = useZeropsInventory();
+  const projects = useHeldInventory()?.projects ?? NOT_READ_INVENTORY.projects;
   return useMemo(
-    () => new Map(inventory.projects.map((project) => [project.id, projectNameInApp(project)])),
-    [inventory.projects],
+    () => new Map(projects.map((project) => [project.id, projectNameInApp(project)])),
+    [projects],
   );
 }
 
@@ -208,12 +208,6 @@ export function useAppsChanges(appIds: ReadonlyArray<string>): AppsChanges {
   return useMemo(() => ({ hqAddress, changes: rows }), [hqAddress, rows]);
 }
 
-const NO_INVENTORY = {
-  projects: [],
-  projectRefs: new Map(),
-  authority: new Map(),
-} as unknown as Inventory;
-
 /**
  * What each Zerops project's stop runs, by project id — the platform's answer, read for the
  * projects a detail holds; a project the grant withholds says so, at this read.
@@ -222,7 +216,7 @@ const NO_INVENTORY = {
 export function useStopDeploymentsShown(
   projectIds?: ReadonlyArray<string>,
 ): ReadonlyMap<string, Shown<Deployment>> {
-  const inventory = useContext(InventoryContext) ?? NO_INVENTORY;
+  const inventory = useInventoryRead() ?? NOT_READ_INVENTORY;
   const detailProjects = useDetailProjects();
   const named = projectIds === undefined ? null : projectIds.join("\n");
   const refs = useMemo(
@@ -299,6 +293,22 @@ export function useCompactProjectFlows(
   const navigation = useFlowNavigation(orgId ?? null);
   const hqAddress = navigation.hqAddress;
   const appKey = apps === "every" ? null : apps.join("\n");
+  // HQ's rule for this person releasing each application, in its words; who merges, by name, where
+  // a release to Git is held by the application's merge limit. On every flow, whether or not its
+  // page plans a release: each door to one asks it (`releaseOffered`).
+  const hqStructure = useAtomValue(hqNavigationAtom);
+  const told = hqStructure.orgId === orgId ? hqStructure.structure?.apps : undefined;
+  const nameOf = usePersonNames(orgId);
+  const permissions = useMemo(
+    () =>
+      new Map(
+        (told ?? []).map((app) => [
+          app.id,
+          releaseGateOf(app.can, { mergers: app.mergers, nameOf }),
+        ]),
+      ),
+    [nameOf, told],
+  );
   const atom = useMemo(
     () =>
       Atom.make((get): ProjectFlows => {
@@ -326,6 +336,7 @@ export function useCompactProjectFlows(
               appId,
               hqAddress,
               viewer: session.activeOrganization ?? undefined,
+              permission: permissions.get(appId),
               review: reviews?.get(appId),
             }),
           );
@@ -348,6 +359,7 @@ export function useCompactProjectFlows(
       session.activeOrganization,
       hqAddress,
       appKey,
+      permissions,
       reviews,
       navigation,
     ],
@@ -365,7 +377,7 @@ export function useProjectFlows(
   const planned = compare || options.plan === true;
   const canonical = useCompactProjectFlows(apps);
   const session = useZeropsSession();
-  const inventory = useZeropsInventory();
+  const inventory = useInventoryRead() ?? NOT_READ_INVENTORY;
   const clientId = session.activeOrganization?.id;
 
   // The organization's applications as HQ's navigation lists them; none before it said them.
@@ -389,7 +401,7 @@ export function useProjectFlows(
    * account's half of every row. Read from the inventory as held: a project the grant withholds is
    * still in its group, and its stop renders withheld where it is drawn.
    */
-  const held = useContext(HeldInventoryContext);
+  const held = useHeldInventory();
   const heldProjects = useMemo(
     () =>
       (held === null ? [] : held.projects).filter((project) => {
@@ -470,19 +482,6 @@ export function useProjectFlows(
 
   // A Mate's changes, linked at the organization's official address: the flows stand on them
   // wherever HQ answers.
-  // HQ's rule for this person releasing each group, in its words; who merges, by name, where a
-  // release to Git is held by the group's merge limit.
-  const nameOf = usePersonNames(clientId);
-  const permissions = useMemo(
-    () =>
-      new Map(
-        appIds.map((groupId) => {
-          const app = told?.find(({ id }) => id === groupId);
-          return [groupId, releaseGateOf(app?.can, { mergers: app?.mergers, nameOf })];
-        }),
-      ),
-    [appIds, nameOf, told],
-  );
   const gitLive = useMemo(() => {
     const values = new Map<
       string,
@@ -629,7 +628,6 @@ export function useProjectFlows(
             appIds.map((id) => [
               id,
               {
-                permission: permissions.get(id),
                 live: {
                   ...(live.get(id) ?? {
                     moved: compare ? NOT_COMPARED : undefined,
@@ -642,7 +640,7 @@ export function useProjectFlows(
             ]),
           )
         : undefined,
-    [appIds, compare, planned, permissions, live, gitLive],
+    [appIds, compare, planned, live, gitLive],
   );
   const reviewed = useCompactProjectFlows(apps, reviews);
   const flows = reviewed.flows;

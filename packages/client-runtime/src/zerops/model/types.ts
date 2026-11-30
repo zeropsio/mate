@@ -335,6 +335,14 @@ export type ZeropsReadResult =
       readonly rows: ReadonlyArray<ZeropsDiscoverRow>;
     };
 
+/** zcp's failure details for the Mate's fix request. */
+export interface ChangeRefusal {
+  readonly class?: string | undefined;
+  readonly apiCode?: string | undefined;
+  readonly error: string;
+  readonly suggestion?: string | undefined;
+}
+
 export interface ZeropsOperation {
   /** `op:<callId>` for every per-call kind; `bootstrap:<founderCallId>` for a session. Never re-keyed. */
   readonly key: string;
@@ -355,6 +363,8 @@ export interface ZeropsOperation {
    * call, not its founder's — absent while it waits on none.
    */
   readonly openedAt?: string;
+  /** The open call's own title, when a live row presents this operation. */
+  readonly liveCallTitle?: string;
   /**
    * The model response of its call the Mate waits on, else of the call that
    * started it; absent where the provider names none.
@@ -368,6 +378,11 @@ export interface ZeropsOperation {
   readonly voiceSource: "agent" | "mate";
   readonly statusWord: string;
   readonly closing?: string;
+  /**
+   * A failed handover belongs outside the run's work. Null when it has no diagnostic or a later
+   * open settled it in this turn. Absent for other operations.
+   */
+  readonly changeRefused?: ChangeRefusal | null;
   readonly steps: ReadonlyArray<ZeropsOperationStep>;
   readonly links: ReadonlyArray<ZeropsOperationLink>;
   /** The operation's calls, anchor first: one per per-call kind, a bootstrap session's members and joined imports. */
@@ -480,7 +495,6 @@ export interface ZeropsSessionView {
   readonly phase?: string;
   /** `phase === "idle"` only. */
   readonly idleScenario?: string;
-  readonly serviceCount?: number;
   /** The open (or latest) bootstrap session, client-derived — `envelope.bootstrap` is nil on the wire. */
   readonly bootstrap?: {
     readonly key: string;

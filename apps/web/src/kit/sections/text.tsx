@@ -5,6 +5,7 @@ import { Specimen, SpecimenBlock, SpecimenGrid, Specimens } from "../Specimen";
 import { specimenLabel, variantsOf } from "../specimenLabel";
 
 const VARIANTS = variantsOf<TextVariant>({
+  title: true,
   headline: true,
   heading: true,
   label: true,
@@ -18,6 +19,7 @@ const VARIANTS = variantsOf<TextVariant>({
 
 /** Words each kind of text says in the product. */
 const SAID: Record<TextVariant, string> = {
+  title: "Show the delivery date on the order page",
   headline: "Approve the release to Production",
   heading: "Storage limit",
   label: "Branches",

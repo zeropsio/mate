@@ -4,6 +4,11 @@ import * as NodeFS from "node:fs";
 import * as NodeModule from "node:module";
 import * as NodePath from "node:path";
 import * as NodeURL from "node:url";
+import {
+  KIT_MODULES,
+  KIT_PLAYGROUNDS,
+  KIT_SECTIONS,
+} from "@t3tools/oxlint-plugin-t3code/kitModules";
 import { isPlainStringLiteral } from "@t3tools/oxlint-plugin-t3code/zoneSource";
 import { parseSync } from "oxc-parser";
 import * as Schema from "effect/Schema";
@@ -592,9 +597,35 @@ export const hashGuardContext = (options: {
   return hash.digest("hex");
 };
 
-export const guardCacheKey = (context: string, path: string, content: string): string =>
+export type GraphGuardRule = "kit-module-shown" | "surface-in-flow";
+
+export const isGraphGuardRule = (rule: string): rule is GraphGuardRule =>
+  rule === "kit-module-shown" || rule === "surface-in-flow";
+
+/** A changed source or a changed module inventory can change who imports an unchanged file. */
+export function hashGuardGraphSources(
+  rule: GraphGuardRule,
+  sources: ReadonlyMap<string, string>,
+): string {
+  const inputs =
+    rule === "surface-in-flow"
+      ? [...sources]
+      : [...sources].filter(([path]) =>
+          [KIT_MODULES, KIT_SECTIONS, KIT_PLAYGROUNDS].some((root) => path.startsWith(root)),
+        );
+  return NodeCrypto.createHash("sha256")
+    .update(JSON.stringify([rule, inputs.toSorted(([a], [b]) => a.localeCompare(b))]))
+    .digest("hex");
+}
+
+export const guardCacheKey = (
+  context: string,
+  path: string,
+  content: string,
+  graphInputs?: string,
+): string =>
   NodeCrypto.createHash("sha256")
-    .update(JSON.stringify([context, path, content]))
+    .update(JSON.stringify([context, path, content, graphInputs]))
     .digest("hex");
 
 const recordDigest = (key: string, findings: ReadonlyArray<CachedGuardFinding>) =>

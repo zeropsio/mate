@@ -1,4 +1,5 @@
 import { RecoveryOutcomeStatus } from "../components/zerops/RecoveryOutcomes";
+import { BirthDeletionOutcomes } from "../components/zerops/BirthDeletionOutcomes";
 import { AgentAdmissionComposition } from "../zerops/AgentAdmissionComposition";
 import { ConversationOpeningProvider } from "~/components/chat/ConversationOpeningStage";
 import { useThreadDetail } from "~/state/entities";
@@ -43,7 +44,6 @@ import { CommandPalette } from "../components/CommandPalette";
 import { ConfirmDialogHost } from "../components/ConfirmDialogHost";
 import { ProviderUpdatePrimaryNotification } from "../components/ProviderUpdatePrimaryNotification";
 import { ThreadNotificationCoordinator } from "../components/ThreadNotificationCoordinator";
-import { QueuedMessageSender } from "../components/QueuedMessageSender";
 import { ReopenClosedViewShortcut } from "../components/ReopenClosedViewShortcut";
 import { SlowRpcRequestToastCoordinator } from "../components/SlowRpcRequestToastCoordinator";
 import { ZeropsHostedLanding } from "../components/zerops/landing/ZeropsHostedLanding";
@@ -325,7 +325,14 @@ function SignedInRootRouteView() {
     <AgentAdmissionComposition>
       <ZeropsReviewProvider>
         <CommandPalette>
-          <AppSidebarLayout status={<RecoveryOutcomeStatus />}>
+          <AppSidebarLayout
+            status={
+              <>
+                <RecoveryOutcomeStatus />
+                <BirthDeletionOutcomes />
+              </>
+            }
+          >
             <ConversationOpeningProvider>
               <RouteGateView
                 gate={gate}
@@ -385,7 +392,6 @@ function SignedInRootRouteView() {
         <FontAppearanceSync />
         {primaryEnvironmentAuthenticated ? <AuthenticatedTracingBootstrap /> : null}
         <ThreadNotificationCoordinator />
-        <QueuedMessageSender />
         <ReopenClosedViewShortcut />
         <ConfirmDialogHost />
         <SlowRpcRequestToastCoordinator />

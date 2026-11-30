@@ -1,7 +1,7 @@
 /**
  * The menu row (`ConversationRow`): what the sidebar, the face and HQ's relayed row read of a
  * conversation, from its view. Its subject is the latest ask's first line (the person's, or another
- * Mate's message said as its), its
+ * Mate's message said as its), or, for a task's brief, which nobody typed, the task's title; its
  * snippet the agent's latest words, its state the run's — and a run a restart cut says why and
  * whether it carries on. Pure; texts masked and cut to what a row shows.
  *
@@ -9,6 +9,7 @@
  */
 import {
   isCardAsk,
+  type ItemTaskSource,
   isRefusedAttempt,
   type BackgroundWork,
   type ConversationRow,
@@ -19,7 +20,7 @@ import {
   mateMessageSenderName,
   type RunEnd,
 } from "@t3tools/contracts";
-import { maskSecrets, messagePreviewText } from "@t3tools/shared/messagePreview";
+import { maskSecrets, messagePreviewText, messageWords } from "@t3tools/shared/messagePreview";
 import { attachmentsLabel, userAskOf, type UserAskSource } from "@t3tools/shared/userAsk";
 
 import { runStatusOf, turnStateOf } from "./runState.ts";
@@ -94,12 +95,25 @@ const askWords = (request: ViewRequest): string | null => {
       return rowText(ask.reason ?? ask.url);
     case "mirror":
       return rowText(ask.reason ?? `Connect ${ask.repo} to GitHub`);
+    case "board":
+      return rowText(`Put on board: ${ask.title}`);
+    case "board-plan":
+      return rowText(`Put a plan on the board: ${ask.tasks.map((task) => task.title).join(", ")}`);
     default:
       return null;
   }
 };
 
-const WAITS_ON = ["approval", "question", "vault", "origin", "mirror", "plan"] as const;
+const WAITS_ON = [
+  "approval",
+  "question",
+  "vault",
+  "origin",
+  "mirror",
+  "start",
+  "board",
+  "plan",
+] as const;
 type WaitsOn = (typeof WAITS_ON)[number];
 const waitsOn = (kind: string): kind is WaitsOn =>
   (WAITS_ON as ReadonlyArray<string>).includes(kind);
@@ -175,8 +189,10 @@ export const rowStateOf = (view: ConversationView): ConversationRowState => {
     };
   }
   const card = cardAsk(view);
-  if (card !== undefined && waitsOn(card.ask.kind)) {
-    return { kind: "waiting", on: card.ask.kind, words: askWords(card) };
+  // A plan for the Board waits on the person as a board ask does: older readers know that word.
+  const cardOn = card?.ask.kind === "board-plan" ? "board" : card?.ask.kind;
+  if (card !== undefined && cardOn !== undefined && waitsOn(cardOn)) {
+    return { kind: "waiting", on: cardOn, words: askWords(card) };
   }
   if (view.pausedUntil !== null) {
     return { kind: "paused", resetsAt: view.pausedUntil === "unknown" ? null : view.pausedUntil };
@@ -230,18 +246,39 @@ const answerOf = (view: ConversationView): ConversationView["lastAgent"] =>
     : view.lastAgent;
 
 /**
+ * A notice's line as this server can keep it true: a conflict notice names its change's standing
+ * only once its receipt settled it (those words only move forward); before, it says only that the
+ * notice came, as the change's standing is HQ's and may have moved since.
+ */
+const noticeLineOf = (notice: Extract<MateMessageItem, { kind: "notice" }>): string =>
+  "conflict" in notice.about && notice.settled === undefined
+    ? `Conflict notice for #${notice.about.number}`
+    : mateMessageNoticeHeading(notice.about, undefined, notice.settled);
+
+/**
  * An ask's line as whoever made it said it: the person's as they wrote it, another Mate's message
  * as "<Mate>: …", and an answer that woke the asker as "<Mate> answered: …".
  */
 export const attributedLine = (line: string, from: MateMessageItem | undefined): string => {
   if (from === undefined) return line;
-  if (from.kind === "notice") return mateMessageNoticeHeading(from.about);
+  if (from.kind === "notice") return noticeLineOf(from);
   const name = mateMessageSenderName(from.from);
   return from.kind === "answer" ? `${name} answered: ${line}` : `${name}: ${line}`;
 };
 
+/**
+ * The task a brief is of, by its title, the way its conversation heads it; none for a source of a
+ * kind this build cannot read, whose brief is then quoted as any message.
+ */
+export const taskTitleOf = (task: ItemTaskSource | undefined): string | null =>
+  task !== undefined && "title" in task && typeof task.title === "string"
+    ? rowText(task.title)
+    : null;
+
 const saidLineOf = (said: NonNullable<ConversationView["latestAsk"]>): string | null => {
-  if (said.mateMessage?.kind === "notice") return mateMessageNoticeHeading(said.mateMessage.about);
+  if (said.mateMessage?.kind === "notice") return noticeLineOf(said.mateMessage);
+  const task = taskTitleOf(said.task);
+  if (task !== null) return task;
   const line = subjectOf(said);
   return line === null ? null : rowText(attributedLine(line, said.mateMessage));
 };
@@ -263,6 +300,7 @@ export const conversationRowOf = (
   const latest = latestOf(view);
   const state = rowStateOf(view);
   const said = view.latestAsk;
+  const answer = answerOf(view);
   const saidBy = said === null ? undefined : saidByOf(said);
   const asked =
     view.openRequests.find((request) => request.runId === view.activeRun?.id) ??
@@ -288,7 +326,9 @@ export const conversationRowOf = (
           },
     subject: said === null ? null : saidLineOf(said),
     ...(saidBy === undefined ? {} : { subjectFrom: saidBy }),
-    snippet: rowText(answerOf(view)?.text),
+    ...(said !== null && taskTitleOf(said.task) !== null ? { subjectTask: true as const } : {}),
+    // Mask while quoted credentials are intact. Remove destinations before the row limit.
+    snippet: rowText(answer === null ? null : messageWords(maskSecrets(answer.text))),
     at: view.updatedAt,
     askedAt: asked?.at ?? null,
     ...(view.awaits.length === 0
@@ -301,6 +341,7 @@ export const conversationRowOf = (
           })),
         }),
     ...(view.workingOn === undefined ? {} : { workingOn: view.workingOn }),
+    ...(view.takenTasks === undefined ? {} : { takenTasks: [...view.takenTasks] }),
     ...(view.runtimeMode == null ? {} : { runtimeMode: view.runtimeMode }),
     ...(view.lease == null ? {} : { lease: view.lease }),
     ...(view.archived ? { archived: true as const } : {}),

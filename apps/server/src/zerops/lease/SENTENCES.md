@@ -1,4 +1,4 @@
-next: LB13
+next: LB16
 
 - LB1 — An acquire binds its conversation to the lease it leased by that lease's alias, pool, branch, repository and the time zcp acquired it; a lease acquired for no branch is bound with none
 - LB2 — A group acquire binds its conversation to the first lease its result lists that zcp did not already hold
@@ -12,3 +12,6 @@ next: LB13
 - LB10 — A conversation whose lease another conversation acquired again is bound next to the earliest-acquired lease of its branch still held that the other did not lease in that call
 - LB11 — A lease handed out again under the same alias while no call read it unbinds the conversation bound to the lease before, whether the new lease is of the same branch or another
 - LB12 — The conversation that acquired an alias handed out again stays bound at a later read of that lease, even while the last checked read still names the lease before
+- LB13 — A conversation keeps every lease bound to it: its acquire binds the lease it leased beside the ones it holds, and when one of those ends in the same call it is bound to the next of that lease's group, with that lease's task
+- LB14 — An acquire carries the tasks of the exact holdings it reused and of the held siblings in its branch to the acquiring turn.
+- LB15 — A task an acquire finds on its branch carries the title of the conversation bound to that task, and a task no conversation here is bound to carries none; breaks: the refusal names another task by the wrong title

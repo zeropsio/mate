@@ -13,9 +13,8 @@
  * live: Reveal shows an example value for half a minute; `?only=reveal` draws those alone. Then a
  * Mate proposing an MCP server for its agents: with a key to type, proposed for the whole project,
  * waiting for a sign-in and its paste fallback, connected, and failed; `?only=mcp` shows those
- * alone. Before them all, a Mate's two asks about production — creating a service it lacks, and
- * releasing what waits — in each state, and the conversation hearing how a release ended
- * (`productionAskHarness`); `?only=production` shows those alone.
+ * alone. The release offer and its outcome in the conversation appear first.
+ * `?only=production` shows those fixtures alone.
  *
  * Served by the dev server at `/design-proposal.html`. Fixtures only: nothing here ships, and no
  * route imports this module.
@@ -199,7 +198,7 @@ function McpCard(card: (typeof MCP_CARDS)[number]) {
         title: card.proposal.params.server.title,
         signsIn: auth === "oauth" || auth === "oauth-app",
         keyed: card.proposal.params.credentials.length > 0,
-        by: "Aleš",
+        by: "Ada",
         at: "15:20",
       })}
       mateFace={<MateFace size={24} state="needs" tint="sky" />}
@@ -529,7 +528,7 @@ function Card(card: (typeof CARDS)[number]) {
       approveBlocked={card.approveBlocked}
       chiefTarget={card.chiefTarget}
       decidedAt={stage === "open" ? null : "15:02"}
-      decidedBy={stage === "open" ? null : "Aleš"}
+      decidedBy={stage === "open" ? null : "Ada"}
       domainState={card.domainState}
       domainRecords={card.domainRecords}
       doneWords={card.doneWords}
@@ -624,7 +623,7 @@ function Reveal(fixture: (typeof REVEALS)[number]) {
   const state = revealAskState({
     phase,
     decision,
-    by: decision === undefined ? null : "Aleš",
+    by: decision === undefined ? null : "Ada",
     at: decision === undefined ? null : "15:32",
     authority: fixture.authority ?? MAY,
   });

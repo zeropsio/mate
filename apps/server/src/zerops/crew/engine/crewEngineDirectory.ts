@@ -25,13 +25,13 @@ import {
   type ThreadId,
 } from "@t3tools/contracts";
 
-import { conversationOfThread } from "../../../engine/pump/TurnPump.ts";
+import { conversationOfThread, providerThreadOf } from "../../../engine/pump/TurnPump.ts";
 import type { ProviderInstanceAgent } from "../../../spi/providerInstances.ts";
 import type { ZeropsRepository } from "../../ZeropsRepositorySource.ts";
 import { crewLane } from "../CrewDefinition.ts";
 import { CREW_ID } from "../CrewHome.ts";
 import type { CrewMemoryService, CrewMemoryTask } from "../CrewMemory.ts";
-import { crewRefusedRoots, type GateContext, type GateTurn } from "../CrewPolicy.ts";
+import { type GateContext, type GateTurn } from "../CrewPolicy.ts";
 import type { CrewPromptMember } from "../crewPrompt.ts";
 import type { CrewReadsService } from "../CrewReads.ts";
 import type {
@@ -43,9 +43,12 @@ import type {
 import type { CrewInput, CrewToolCall } from "./command.ts";
 import type { CrewAccepted } from "./CrewOwner.ts";
 import {
+  appAddressOf,
+  appToOpen,
   isOpenTask,
   membersInOrder,
   openTaskOf,
+  reviewedWorkOf,
   sessionBudgetUsd,
   tasksInOrder,
   type CrewState,
@@ -82,16 +85,17 @@ export interface EngineCrewDirectoryInputs {
   readonly agentOf: (login: string) => Effect.Effect<ProviderInstanceAgent | undefined>;
   /** The Mate's tree: where readers and the lead work, and relative paths resolve. */
   readonly workspaceRoot: string;
-  /** The Mate's home directory (`ServerConfig.homeDir`), refused as a writer root. */
-  readonly homeDir: string;
   /** Tells the crew owner one input as `principal`. */
   readonly ask: (
     input: CrewInput,
     principal: Principal,
   ) => Effect.Effect<CrewAccepted, CrewCommandError>;
   readonly memory: CrewMemoryService;
-  readonly reads: Pick<CrewReadsService, "diff">;
+  readonly reads: Pick<CrewReadsService, "diff" | "openApp">;
 }
+
+/** A path on an app: from its root, one line, no spaces. */
+const APP_PATH = /^\/[^\s]*$/u;
 
 const THREAD_GENERATION = /\/s\/(\d+)$/u;
 
@@ -132,10 +136,7 @@ export const makeEngineCrewDirectory = (inputs: EngineCrewDirectoryInputs) => {
               other.host === member.host,
           )
           .flatMap((other) => other.migrations),
-        refusedRoots: crewRefusedRoots({
-          workspaceRoot: inputs.workspaceRoot,
-          home: inputs.homeDir,
-        }),
+        codeRoot: inputs.workspaceRoot,
         realpath: realpathOrNearest,
         workspaceRoot: inputs.workspaceRoot,
         turn,
@@ -147,10 +148,18 @@ export const makeEngineCrewDirectory = (inputs: EngineCrewDirectoryInputs) => {
         payloadTimeoutSeconds: CREW_PAYLOAD_TIMEOUT_SECONDS,
       } as const;
       if (member.kind !== "writer") {
+        const own = openTaskOf(state, member.handle);
+        const reviewed = own === undefined ? undefined : reviewedWorkOf(state, own);
+        const app = reviewed === undefined ? null : appAddressOf(reviewed.owner);
         return {
           gate: {
             kind: "live",
-            member: { handle: member.handle, kind: member.kind, env: spec.env },
+            member: {
+              handle: member.handle,
+              kind: member.kind,
+              ...(app === null ? {} : { reviewsApp: app }),
+              env: spec.env,
+            },
             ...base,
           },
           prompt: { handle: member.handle, kind: member.kind },
@@ -322,6 +331,23 @@ export const makeEngineCrewDirectory = (inputs: EngineCrewDirectoryInputs) => {
           changes.trim() === "" ? `@${handle} has no changes against your tree.` : changes,
         );
       }).pipe(Effect.catch((failure) => Effect.succeed(error(failure.message)))),
+    openApp: (member, input) =>
+      Effect.gen(function* () {
+        const handle = input.handle.replace(/^@/u, "");
+        const path = input.path ?? "/";
+        const app = appToOpen(yield* inputs.state, member, handle);
+        if ("refusal" in app) return error(app.refusal);
+        if (!APP_PATH.test(path)) return error(`${path}: give a path from the app's root, like /.`);
+        const page = yield* inputs.reads.openApp(app.host, app.port, path);
+        if (page.failure === "curl") return error(`${app.host} has no curl to open the app with.`);
+        if (page.status === null) {
+          return error(
+            `Nothing answers on port ${app.port} in @${handle}'s copy on ${app.host}` +
+              `${page.failure === "" ? "" : ` (${page.failure})`}: its app answers only while @${handle} runs it.`,
+          );
+        }
+        return text(`GET ${path} → ${page.status} ${page.contentType}\n\n${page.body}`.trimEnd());
+      }).pipe(Effect.catch((failure) => Effect.succeed(error(failure.message)))),
     showOnDev: (member, input) => tool(member, { tool: "show-on-dev", reason: input.reason }),
     propose: (member, plan) => tool(member, { tool: "propose", plan }),
     review: (member, input) => tool(member, { tool: "review", input }),
@@ -342,14 +368,16 @@ export const makeEngineCrewDirectory = (inputs: EngineCrewDirectoryInputs) => {
 
   /**
    * The state packet a crewmate's new session starts from (a rotation's seed): its memory, its
-   * open task and its copy's ground; none for a crewmate that keeps no memory.
+   * open task and its copy's ground, read as the crewmate is on its current session (an older
+   * one is not live and knows no copy); none for a crewmate that keeps no memory.
    */
   const sessionPacket = (handle: string) =>
     Effect.gen(function* () {
       const state = yield* inputs.state;
       const member = state.members[handle];
       if (member === undefined) return null;
-      const memberOf = yield* memberFor(`${member.conversationId}/s/0` as ThreadId);
+      const current = (yield* inputs.generation(member.conversationId)) ?? 1;
+      const memberOf = yield* memberFor(providerThreadOf(member.conversationId, current));
       if (Option.isNone(memberOf) || !memberOf.value.prompt.memory) return null;
       return yield* inputs.memory
         .packet(memberOf.value, memoryTask(state, handle))

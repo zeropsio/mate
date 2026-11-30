@@ -7,8 +7,7 @@
  * and keeps maintenance quiet at its foot: one outlined action, a quiet Turn off or on, and Remove
  * alone at the right edge. "Add a tool" in the head opens the same card the Mate proposes with.
  *
- * `McpPanelBody` draws a list it is given and reports what the person does; `McpPanel` feeds it
- * from the Mate (`useMcpServers`). The harness (`/design-mcp.html`) draws the body over a fixture.
+ * `McpPanelBody` draws the Tools surface. `McpPanel` supplies the Mate's reads and commands.
  */
 import { Failure } from "~/components/ui/failure";
 import {
@@ -79,7 +78,7 @@ import { Card } from "~/components/ui/card";
 import { List } from "~/components/ui/list";
 import { Fact, Facts } from "~/components/ui/facts";
 
-export const MCP_WORDS = {
+const MCP_WORDS = {
   builtIn: "Built in",
   readFailed: "Couldn't read the tools.",
   tryAgain: "Try again",
@@ -165,6 +164,7 @@ interface McpProposalRow {
   readonly id: string;
   readonly name: string;
   readonly reason: string | null;
+  /** Mounts with the open row, so its reads stay scoped to that disclosure. */
   readonly card: ReactNode;
 }
 
@@ -230,7 +230,7 @@ export function McpPanelBody(props: {
   readonly observe?: ReactNode;
   readonly proposals?: ReadonlyArray<McpProposalRow> | undefined;
 }) {
-  const { state, driver, act } = props;
+  const { state, driver, act, observe } = props;
   const mate = props.mateName ?? "this Mate";
   const rows = useMemo(
     () => (state.list === null ? [] : buildMcpRows(state.list, driver)),
@@ -337,7 +337,7 @@ export function McpPanelBody(props: {
                     act={act}
                     agents={state.list?.agents ?? []}
                     key={row.name}
-                    observe={row.managed ? props.observe : undefined}
+                    observe={row.managed ? observe : undefined}
                     onOpenChange={(next) => toggleOpen(row.name, next)}
                     onRefresh={props.onRetry}
                     open={open.has(row.name)}
@@ -827,7 +827,7 @@ function ToolNames({ tools }: { readonly tools: ReadonlyArray<McpServerRow["tool
         ) : (
           <Tooltip key={tool.name}>
             <TooltipTrigger render={<span />}>{chip}</TooltipTrigger>
-            <TooltipPopup>{tool.description}</TooltipPopup>
+            <TooltipPopup variant="rich">{tool.description}</TooltipPopup>
           </Tooltip>
         );
       })}
@@ -1245,7 +1245,6 @@ function McpAddCard(props: {
               onPress: () => void submit(),
               disabled: !filled,
             }}
-            note={MCP_WORDS.addNote(props.mate)}
             state={
               failure !== null
                 ? { kind: "waiting" }
@@ -1255,6 +1254,7 @@ function McpAddCard(props: {
             }
           />
         }
+        note={MCP_WORDS.addNote(props.mate)}
         kind="mcp-add"
         state={pending ? "working" : "waiting"}
         title={MCP_WORDS.addTitle(props.mate)}

@@ -24,6 +24,7 @@ import type {
   CrewCard,
   CrewCommand,
   CrewRefusalReason,
+  CrewRunDraft,
   CrewTaskState,
   EffectId,
   EffectOutcome,
@@ -71,6 +72,17 @@ export type CrewToolCall =
   | { readonly tool: "show-on-dev"; readonly reason: string | null }
   | { readonly tool: "memory"; readonly op: unknown };
 
+/** A host's branch and immutable head checked against that host's landing receipts. */
+export interface CrewPieceHead {
+  readonly draft: CrewRunDraft;
+  readonly commits: ReadonlyArray<string>;
+}
+
+interface FinishRead {
+  readonly runId: string | null;
+  readonly integrations: ReadonlyArray<CrewPieceHead>;
+}
+
 export type CrewInput =
   | {
       readonly _tag: "Press";
@@ -85,12 +97,14 @@ export type CrewInput =
        * and your tree's branch and head there.
        */
       readonly hosts?: Readonly<Record<string, HostRead>>;
+      readonly finishRead?: FinishRead;
     }
   | {
       readonly _tag: "Tool";
       readonly handle: string;
       readonly runId: RunId | null;
       readonly call: CrewToolCall;
+      readonly finishRead?: FinishRead;
     }
   /**
    * A range of an observed conversation's record, `from` (at most the crew's cursor + 1) to
@@ -114,6 +128,18 @@ export type CrewInput =
       readonly outcome: EffectOutcome;
     }
   | { readonly _tag: "Recovered"; readonly bootId: BootId }
+  /**
+   * What the Mate read of landed tasks' landing commits on the copy's origin: whether each one's
+   * patch is on one of its branches (`CrewReads.shipped`).
+   */
+  | {
+      readonly _tag: "ShippedRead";
+      readonly read: ReadonlyArray<{
+        readonly taskId: string;
+        readonly commit: string;
+        readonly shipped: boolean;
+      }>;
+    }
   /** Zerops pushed a process of the project, or its socket (re)connected: frozen hosts read again. */
   | { readonly _tag: "ProcessesMoved" }
   /** The wiring's timing for the crew (tests shorten it). */

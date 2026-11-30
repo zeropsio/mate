@@ -11,7 +11,7 @@
  * - `working`: at its first job;
  * - `blinking`: at work while its socket reconnects — its face still works;
  * - `remembered`: its row from HQ's last word of it, stored while it slept, its socket not open yet;
- * - `stopped`: its birth alone, its setup stopped before Zerops made its project.
+ * - `stopped`: its birth alone, HQ stopped after Zerops gave no answer to the project create.
  *
  * Each phase carries the menu's tree (`menuTree`) a real account would derive from HQ's word: the
  * harness seeds `menuTreeAtom` with it, so Quinn comes up from its birth as in the app.
@@ -26,6 +26,7 @@ import { EnvironmentId, ThreadId, ZeropsUserId } from "@t3tools/contracts";
 import type { SharedBirthRow } from "~/components/zerops/SidebarComingEnds";
 import { restingActivity, type ZeropsAgentActivity } from "~/zerops/agentActivity";
 import {
+  birthPresentation,
   MENU_LOADING,
   mateArrival,
   type MateComing,
@@ -138,7 +139,7 @@ const ADA_WORDS = words("acme-ada", {
   subject: "Add search to the docs",
   task: "Add search to the docs",
   awaitingWords: true,
-  at: minutesAgo(3),
+  at: minutesAgo(8 * 24 * 60),
   liveStep: { words: "Build the search index" },
 });
 const QUINN_AT_WORK = words("acme-quinn", {
@@ -148,6 +149,7 @@ const QUINN_AT_WORK = words("acme-quinn", {
   task: "Stand up development of the project.",
   awaitingWords: true,
   at: minutesAgo(1),
+  runSince: minutesAgo(1),
   liveStep: { words: "Setting up the project" },
 });
 
@@ -198,6 +200,18 @@ const quinnBirth = (projectId: string | null): NonNullable<MenuMate["birth"]> =>
   offers: [],
 });
 
+const QUINN_STOPPED_BIRTH = {
+  ...quinnBirth(null),
+  operation: {
+    kind: "birth",
+    phase: "project_requested",
+    at: QUINN_BORN,
+    acceptedAt: QUINN_BORN,
+    failure: { step: "create", code: "project_create_failed", at: QUINN_BORN, origin: "hq" },
+  },
+  state: "failed",
+} satisfies NonNullable<MenuMate["birth"]>;
+
 /** HQ's placement of a candidate's project, from its `project.hq`; a born Mate names its birth. */
 function placementOf(
   candidate: CandidateRow,
@@ -241,7 +255,7 @@ function quinnMember(phase: ComingPhase, quinn: CandidateRow | undefined): MenuM
       key: QUINN_BIRTH_ID,
       projectId: null,
       bornAt: QUINN_BORN,
-      birth: quinnBirth(null),
+      birth: phase === "stopped" ? QUINN_STOPPED_BIRTH : quinnBirth(null),
       intent: QUINN_INTENT,
       placement: null,
       visibility: "open",
@@ -272,9 +286,23 @@ export interface ComingMenu {
 }
 
 /** Quinn's birth row once its setup stopped, as `getBirth` reads it from HQ's birth. */
+const quinnStopped = birthPresentation({
+  id: QUINN_BIRTH_ID,
+  appId: "acme",
+  appName: "Acme Docs",
+  face: QUINN_FACE,
+  projectId: null,
+  importProcessId: null,
+  intent: QUINN_INTENT,
+  startedAt: BORN_AT,
+  progress: { phase: "creating-project", next: { kind: "wait", for: "hq" }, reason: null },
+  state: QUINN_STOPPED_BIRTH.state,
+  offers: QUINN_STOPPED_BIRTH.offers,
+  failure: QUINN_STOPPED_BIRTH.operation.failure,
+});
 const QUINN_STOPPED: SharedBirthRow = {
-  line: "Setup stopped while creating its project",
-  attention: true,
+  line: quinnStopped.row,
+  attention: quinnStopped.attention,
   entries: [],
 };
 

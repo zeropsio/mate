@@ -72,8 +72,9 @@ adds the person's Zerops access token and its expiry at send. An HQ operation ru
 after the request ends, and Zerops revokes it when any page of the session renews the session, up to
 30 minutes before its expiry; so the press hands an operation a token with at least an hour left,
 renewing the session first when it has less, as after a 401 (a refused renewal ends the session, an
-unreachable one fails the press, and nothing reaches HQ). Hand-over, take-over and HQ's door finish
-within the request and carry the current token as is. Every birth is HQ's `operation`: its progress, its failure and who may
+unreachable one fails the press, and nothing reaches HQ). A Mate's hand-over and a take-over replace
+of a token in use are HQ operations too; the take-over list and HQ's door finish within the request
+and carry the current token as is. Every birth is HQ's `operation`: its progress, its failure and who may
 continue it, which every surface reads through navigation from any device; after the intent the
 client only reads it, and a birth without one reads as unknown and cannot be continued. A token
 Zerops revokes anyway (a sign-out, a rotation elsewhere, a lapse) stops the operation with
@@ -92,7 +93,7 @@ in no application are the ungrouped ones, its Chiefs placed by HQ's Chief fields
 live and New Mate read their group from it as the menu and the projects page do. Each member is joined by
 project id to the person's Zerops roster, which adds facts and never removes a member. A birth and
 the Mate born of it are one member under one key, the birth's id, from its first frame on. A roster
-project HQ names nowhere and without HQ's birth tag is a Platform project. Every order is HQ's own
+project HQ names nowhere is a Platform project. Every order is HQ's own
 times; nothing of the tab's own state (a press, its clock) adds, keys or orders a row. The menu
 paints at HQ's first answer, never waiting on the roster or a timer; with HQ unreachable on a cold
 load it shows no project rows and says so.
@@ -141,13 +142,17 @@ the account store, a projection in `packages/client-runtime/src/data/projections
 pure rule in `packages/client-runtime/src/zerops` or `packages/shared/src`; over what only this tab
 holds (a press it runs, a draft), a module in `apps/web/src/zerops` beside that state.
 `apps/web/src/zerops` otherwise only wires verdicts to the tab: atoms, hooks, the tab's stores.
-A `*.logic.ts` under `apps/web/src/components` shapes one surface's view from verdicts it is handed:
-order, folding, tones, sizes, that surface's own words. It decides nothing a second surface needs;
-an answer or a sentence two surfaces need is a verdict and moves down, with its words.
+A `*.logic.ts` under `apps/web/src/components` shapes one surface's view from the verdicts it receives.
+It supplies that surface's order, folding, tones, sizes and wording. Shared verdicts and shared
+wording belong in the owning layer.
 Imports run one way: `components/` → `apps/web/src/zerops` → `packages/client-runtime` →
 `packages/shared`, never back. `t3code/no-upward-components-import` holds the web half with no
 exceptions. Inside the client runtime `data` imports `zerops` and never the reverse:
 `t3code/no-upward-data-import` holds it with no exceptions.
+
+HQ supplies a change's standing, available presses (`may`) and whether it waits on each reader
+(`asks`). One client table maps that answer to a phrase key and tone and keeps the presses in
+HQ's order. Surfaces supply the wording for the key.
 
 A conversation's code folder is its leased checkout, then its worktree, then its workspace, as
 `conversationCodeFolder` in `packages/client-runtime/src/zerops/gitTab.ts` decides.
@@ -161,10 +166,10 @@ Record an operation and its identity before sending. Acceptance, reflection in o
 completion are separate states. An accepted operation retains its observation demand after the
 originating surface closes. A write whose answer names the value as it stands after it commits
 that answer, ordered after every read begun before it, and reads nothing again. Operation predicates stay pure; adapters and executors own remote I/O.
-What a surface offers is decided by one pure rule per verb, mirrored from the owner that enforces
-it: verbs HQ answers in `packages/shared/src/zeropsPermissions.ts`, Zerops' own writes beside their
-domain in `packages/client-runtime/src/zerops` (team roles in `teamRoles.ts`, project access in
-`projectAccess.ts`). Surfaces call the rule, never restate it; the owner's refusal at the write wins.
+For locally mirrored verbs, each offer comes from one pure rule. HQ mirrors live in
+`packages/shared/src/zeropsPermissions.ts`. Zerops mirrors live beside their domain in
+`packages/client-runtime/src/zerops` (team roles in `teamRoles.ts`, project access in
+`projectAccess.ts`). The owner decides at the write.
 
 Resolve a lost answer by its original request identity, handle or uniquely attributable owner
 evidence. Never blindly repeat a write that may have been accepted. A disappearing process or an

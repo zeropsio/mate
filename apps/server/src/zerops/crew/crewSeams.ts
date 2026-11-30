@@ -75,6 +75,8 @@ export interface CrewProposedTask {
   readonly doneWhen?: string;
   /** Titles or `#N` numbers of tasks in the same plan or on the board. */
   readonly dependsOn?: ReadonlyArray<string>;
+  /** A reader's task: the title or `#N` of the writer's task it reviews. */
+  readonly reviews?: string;
 }
 
 export interface CrewReviewInput {
@@ -115,6 +117,11 @@ export class CrewToolHost extends Context.Service<
     readonly diff: (
       member: CrewThreadMember,
       input: { readonly handle?: string; readonly path?: string },
+    ) => Effect.Effect<CrewToolText>;
+    /** A page of a writer's own app: a reader's, of the writer its task reviews; the lead's, any. */
+    readonly openApp: (
+      member: CrewThreadMember,
+      input: { readonly handle: string; readonly path?: string },
     ) => Effect.Effect<CrewToolText>;
     readonly showOnDev: (
       member: CrewThreadMember,

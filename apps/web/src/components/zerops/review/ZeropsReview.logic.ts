@@ -8,31 +8,15 @@
  *
  * Pure: no DOM, no clock.
  */
-import type { MessageAbout, ZeropsDevServer, ZeropsLease } from "@t3tools/contracts";
 import {
   deployedVersion,
-  leaseOfRepository,
+  displayChangeTitle,
   type Moved,
   type ProductionRun,
   type ReviewPrimary,
-  type ReviewState,
-  type ReviewVerdict,
   type ReleaseReplaces,
-  type ZeropsPublicRoute,
-  PRODUCTION_OUTSIDE_DECIDES,
 } from "@t3tools/client-runtime/zerops";
-import { keyRenewedBy, stopKeyGap } from "@t3tools/client-runtime/zerops/flow";
-import type { HqEnvironmentTarget } from "@t3tools/shared/hqEnvironment";
-import type { KeyRenewal } from "~/zerops/renewDeployKey.logic";
-import {
-  isBrowsableUrl,
-  mateParts,
-  poolWorkspaceLink,
-} from "@t3tools/client-runtime/zerops/mateParts";
-import { parseAttachmentUrl, repoOfUrl, type HqReviewBuild } from "@t3tools/shared/hqChanges";
-import { normalizeGitRemoteUrl } from "@t3tools/shared/git";
-import { NO_ACCESS } from "~/zerops/hqRead.logic";
-import { environmentTitle } from "../place/place.logic";
+import { parseAttachmentUrl } from "@t3tools/shared/hqChanges";
 
 export type ReviewKind = "change" | "release" | "rollback" | "crew-task";
 
@@ -311,86 +295,6 @@ export function diffFold(input: { readonly total: number; readonly all: boolean 
   return { shown, rest: undefined };
 }
 
-/**
- * Where a change's code opens in the Git browser: an open change's files at its head; a merged
- * one's commit on `main`, the page that says what it added there, its files read at that commit.
- * None where HQ named neither.
- */
-export function changeCode(pull: {
-  readonly merged: boolean;
-  readonly headSha?: string | undefined;
-  readonly mergeCommitSha?: string | undefined;
-}): { readonly sha: string; readonly view: "code" | "commit"; readonly words: string } | undefined {
-  if (pull.merged && pull.mergeCommitSha !== undefined)
-    return { sha: pull.mergeCommitSha, view: "commit", words: "Commit on main" };
-  if (pull.headSha === undefined) return undefined;
-  return { sha: pull.headSha, view: "code", words: "Browse files" };
-}
-
-/**
- * Whom a change's Fix asks and about what: the conversation of the change's own branch in its
- * repository, never the one the review was opened from, about the change at its head.
- */
-export function changeFixOptions(pull: {
-  readonly branch?: string | undefined;
-  readonly repositoryUrl?: string | undefined;
-  readonly repository: string;
-  readonly number: number;
-  readonly headSha?: string | undefined;
-}): {
-  readonly branch: string | undefined;
-  readonly repositoryUrl: string | undefined;
-  readonly about: MessageAbout;
-} {
-  return {
-    branch: pull.branch,
-    repositoryUrl: pull.repositoryUrl,
-    // Once sent, its Mate's row names this change at this head until its run ends.
-    about: {
-      kind: "change",
-      repo: pull.repository,
-      number: pull.number,
-      ...(pull.headSha === undefined ? {} : { head: pull.headSha }),
-    },
-  };
-}
-
-/**
- * The branch a change's review names beside its number: the one its Mate named, so a Mate's
- * several changes in one repository read apart. None for HQ's own `mate/…` branch of a change that
- * named none, whose number already says which it is, nor where HQ named none.
- */
-export function reviewBranch(pull: { readonly branch?: string | undefined }): string | undefined {
-  const branch = pull.branch;
-  return branch === undefined || branch === "" || branch.startsWith("mate/") ? undefined : branch;
-}
-
-/**
- * Its Mate's other open changes in the change's repository, by number: the review links each, so
- * the person steps between a Mate's parallel work there. Never another Mate's.
- */
-export function otherOpenChanges<
-  T extends {
-    readonly repository: string;
-    readonly number: number;
-    readonly mateProjectId: string;
-    readonly merged: boolean;
-  },
->(
-  pull: Pick<T, "repository" | "number" | "mateProjectId">,
-  pullRequests: ReadonlyArray<T>,
-): ReadonlyArray<T> {
-  return pullRequests
-    .filter(
-      (other) =>
-        other.repository === pull.repository &&
-        other.mateProjectId === pull.mateProjectId &&
-        other.number !== pull.number &&
-        !other.merged,
-    )
-    .toSorted((left, right) => left.number - right.number);
-}
-
 /** The status letter in a file row's 16 px box. */
 export function changeFileLetter(status: string): "A" | "M" | "D" | "R" | "C" {
   switch (status) {
@@ -451,7 +355,10 @@ export function releaseChangeRows(input: {
       seen.add(key);
       rows.set(entry, {
         key,
-        title: change === null ? commit.subject : change.title.replace(LANDED_AS, ""),
+        title:
+          change === null
+            ? commit.subject
+            : displayChangeTitle({ repo: repository, title: change.title }).replace(LANDED_AS, ""),
         change: change === null ? undefined : { repository, number: change.number },
         ...(change === null ? { commit: { repository, sha: commit.sha } } : {}),
         mateProjectId: change?.mateProjectId,
@@ -510,40 +417,6 @@ export function crewLandCommand(task: { readonly id: string; readonly state: str
   };
 }
 
-/**
- * What a change's review says before the change is read, when the project's flow does not hold
- * it: it spins only while a read of it is in flight. A read never sent says why — no account to
- * read it through, or the organization's HQ not known yet — never a spinner that does not end.
- */
-export function changeReadVerdict(input: {
-  readonly repository: string;
-  readonly number: number;
-  /** The read of the change on its own; `idle` until the organization's official HQ is known. */
-  readonly read:
-    | { readonly kind: "idle" | "reading" | "gone" }
-    | { readonly kind: "refused" | "unavailable"; readonly reason: string };
-  readonly failure?: string | undefined;
-  readonly projectKnown?: boolean | undefined;
-}): ReviewVerdict {
-  const which = `${input.repository} #${String(input.number)}`;
-  const verdict = (
-    tone: ReviewVerdict["tone"],
-    title: string,
-    why: string = which,
-  ): ReviewVerdict => ({ state: "checking", tone, title, why, fix: undefined });
-  const { read } = input;
-  if (read.kind === "reading") return verdict("busy", "Reading this change");
-  if (read.kind === "gone") {
-    return verdict("attention", `${input.repository} has no change #${String(input.number)}`);
-  }
-  if (read.kind === "refused" || read.kind === "unavailable")
-    return verdict("attention", "This change could not be read", read.reason);
-  if (input.failure !== undefined)
-    return verdict("attention", "This change could not be read", input.failure);
-  if (input.projectKnown === false) return verdict("attention", NO_ACCESS.title, NO_ACCESS.why);
-  return verdict("quiet", "Waiting for the organization's HQ");
-}
-
 /** A field somebody types into: its keys are its own, ⌘↵ included. */
 export function isField(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
@@ -557,259 +430,6 @@ export function isField(target: EventTarget | null): boolean {
 // ---------------------------------------------------------------------------
 // The sheet: the line under the title and the footnote under the buttons
 // ---------------------------------------------------------------------------
-
-/** States where a change still waits on its press. */
-const WAITING_ON_PRESS: ReadonlySet<ReviewState> = new Set(["ready", "github-checks-failed"]);
-
-/**
- * The foot explains the wait for GitHub, so that verdict leaves its why empty. A ready
- * release's title and a failed GitHub check's own line already explain those verdicts.
- * A ready change also says its why for a draft, when `main` moved on, or when its verdict asks.
- */
-export function whySaid(verdict: ReviewVerdict, more: boolean): boolean {
-  if (
-    verdict.why === "" ||
-    verdict.state === "release-ready" ||
-    verdict.state === "github-checks-failed"
-  ) {
-    return false;
-  }
-  return verdict.state !== "ready" || more || verdict.showWhy === true;
-}
-
-/** "a", "a and b", "a, b and c". */
-const listed = (names: ReadonlyArray<string>): string =>
-  names.length <= 1 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
-
-/** The main-following stages with the deploy-key gap HQ's facts reveal. */
-export interface MergeStage {
-  readonly name: string;
-  readonly environment?: string | undefined;
-  readonly projectId?: string | undefined;
-  readonly gap: ReturnType<typeof stopKeyGap>;
-}
-
-/** Shape the flow's stages for the review without adding another key-state decision. */
-export function mergeStageInputs(
-  entries: ReadonlyArray<{
-    readonly name: string;
-    readonly environment: string;
-    readonly target: HqEnvironmentTarget;
-    readonly keyHeld: boolean;
-    readonly keyInvalid: boolean;
-  }>,
-  mayKeep: (projectId: string) => boolean | undefined,
-): ReadonlyArray<MergeStage> {
-  return entries.map((entry) => {
-    if (entry.target.kind !== "zerops") return { name: entry.name, gap: undefined };
-    const projectId = entry.target.projectId;
-    return {
-      name: entry.name,
-      environment: entry.environment,
-      projectId,
-      gap: stopKeyGap({ ...entry, mayKeep: mayKeep(projectId), project: entry.name }),
-    };
-  });
-}
-
-/** Which stages run a merge, and the first one whose key holds it. */
-export function mergeStages(input: {
-  readonly state: ReviewState;
-  readonly recipe: boolean;
-  readonly stages: ReadonlyArray<MergeStage>;
-  readonly mayRenew: boolean;
-}): {
-  readonly runs: ReadonlyArray<string>;
-  readonly held: { readonly stage: MergeStage; readonly offer: "renew" | "told" } | undefined;
-} {
-  if (!WAITING_ON_PRESS.has(input.state) || input.recipe)
-    return { runs: input.stages.map((stage) => stage.name), held: undefined };
-  const held = input.stages.find((stage) => stage.gap !== undefined);
-  return {
-    runs: input.stages.filter((stage) => stage.gap === undefined).map((stage) => stage.name),
-    held:
-      held === undefined ? undefined : { stage: held, offer: input.mayRenew ? "renew" : "told" },
-  };
-}
-
-/**
- * What merging does, said under the buttons: a merge is added to `main`, each stage that deploys
- * merges from it runs it (`stageDeploysMerges`) — no other is promised one — and production
- * keeps its release until the person releases, or — where HQ's rule refused them the release —
- * until it is released while the change waits on its press. Where no
- * stage deploys it, and for a setup change, which deploys nothing, the review's own words say what
- * merging does: they also say where merging is not offered, or its files were never shown.
- */
-export function mergeFoot(input: {
-  readonly state: ReviewState;
-  readonly consequence: string;
-  /** The stages that deploy what merges into `main`, with their key gaps. */
-  readonly stages: ReadonlyArray<MergeStage>;
-  readonly mayRenew: boolean;
-  readonly renewal?: KeyRenewal | undefined;
-  /** The release production runs. */
-  readonly live: string | undefined;
-  /** {@link changeReceipt}'s warning: parts not tried at the change. */
-  readonly warning?: string | undefined;
-  /** A recipe change: what its merge does is the review's to say. */
-  readonly recipe?: boolean | undefined;
-  /**
-   * Production is deployed outside Mate (`downstream.productionOutside`): the merge
-   * offers nothing to release, and says only that production is elsewhere.
-   */
-  readonly productionOutside?: boolean | undefined;
-  /** `false` where HQ's rule refused the person the release: nothing then says "you release". */
-  readonly mayRelease?: boolean | undefined;
-}): string {
-  if (!WAITING_ON_PRESS.has(input.state) || input.recipe === true) return input.consequence;
-  const keeps =
-    input.live !== undefined
-      ? ` Production keeps ${input.live} until ${input.mayRelease === false ? "it is released" : "you release"}.`
-      : input.productionOutside === true
-        ? ` ${PRODUCTION_OUTSIDE_DECIDES}`
-        : "";
-  const stages = mergeStages({
-    state: input.state,
-    recipe: false,
-    stages: input.stages,
-    mayRenew: input.mayRenew,
-  });
-  // Each by its title, as its row reads it: "demo-app-stage" is Stage.
-  const runs = stages.runs.map((name) => environmentTitle("stage", name));
-  const held = stages.held;
-  const gap = held?.stage.gap;
-  const stopped =
-    held === undefined || gap === undefined
-      ? ""
-      : `${environmentTitle("stage", held.stage.name)} does not run it: ${gap.kind === "missing" ? "it has no deploy key yet" : "its deploy key no longer works"}.`;
-  const repair =
-    gap === undefined
-      ? ""
-      : input.renewal?.kind === "failed"
-        ? ` ${input.renewal.words}`
-        : held?.offer === "told"
-          ? ` ${keyRenewedBy(`the ${gap.project} project`, gap.kind)}`
-          : "";
-  const foot =
-    held === undefined && runs.length === 0
-      ? input.consequence
-      : `Adds it to main; ${runs.length === 0 ? "" : `${listed(runs)} ${runs.length === 1 ? "runs" : "run"} it.${held === undefined ? "" : " "}`}${stopped}${keeps}${repair}`;
-  return input.warning === undefined ? foot : `${input.warning} ${foot}`;
-}
-
-/**
- * Whether a stage deploys what merges into `main`, so the merge foot may say so: it follows
- * `main`, and it has deployed from it — it runs a commit, or HQ took a deploy of it live. A stage
- * and never deployed (Larkspur's, 2026-10-28: its stage tier waited in a
- * setup change) is promised nothing.
- */
-export function stageDeploysMerges(row: {
-  readonly tier: string;
-  readonly source: string;
-  readonly commit: string | undefined;
-  readonly deploys: ReadonlyArray<{ readonly kind: string; readonly state: string }>;
-}): boolean {
-  if (row.tier !== "stage" || row.source !== "main") return false;
-  return (
-    row.commit !== undefined ||
-    row.deploys.some((job) => job.kind === "deploy" && job.state === "live")
-  );
-}
-
-/** The change's own workspace and the passing Review build's public stages. */
-export interface ReviewTryTargets {
-  readonly previews: ReadonlyArray<{ readonly service: string; readonly url: string }>;
-  readonly previewState: "reading" | "not-running" | "available";
-  readonly builds: ReadonlyArray<{
-    readonly service: string;
-    readonly url: string;
-    readonly head: string;
-    readonly at: string;
-  }>;
-}
-
-/** Select the branch's workspace and only a stage proven by a passing result at its head. */
-export function tryItTargets(input: {
-  readonly routes: ReadonlyArray<ZeropsPublicRoute>;
-  readonly hostnames: ReadonlyArray<string>;
-  readonly pools: ReadonlyArray<string> | undefined;
-  readonly controlPlane: string | undefined;
-  readonly tier: string | undefined;
-  readonly repository: string;
-  readonly repositoryUrl: string | undefined;
-  /** The external repository HQ says this repository follows or mirrors. */
-  readonly repositoryRemote: string | undefined;
-  readonly branch: string | undefined;
-  readonly head: string | undefined;
-  readonly reviewBuild: HqReviewBuild | undefined;
-  readonly leases: ReadonlyArray<ZeropsLease> | undefined;
-  /** The classic dev checkout's branch, null when read and not a branch. */
-  readonly classicBranch: string | null | undefined;
-  /** The dev servers zcp last read on the classic service. */
-  readonly classicServers: ReadonlyArray<ZeropsDevServer> | undefined;
-}): ReviewTryTargets {
-  const { parts } = mateParts({
-    services: input.hostnames.map((hostname) => ({ hostname })),
-    routes: input.routes,
-    pools: input.pools,
-    controlPlane: input.controlPlane,
-    tier: input.tier,
-  });
-  const classic = parts.find((part) => part.devService === input.repository && !part.pooled);
-  const changeRepo = input.repositoryUrl === undefined ? null : repoOfUrl(input.repositoryUrl);
-  let repositoryUnread = false;
-  const previews = (input.leases ?? []).flatMap((lease) => {
-    if (input.branch === undefined || lease.branch !== input.branch) return [];
-    const link = poolWorkspaceLink(lease);
-    if (link.url === undefined) return [];
-    const remoteMatches =
-      lease.repo !== undefined &&
-      input.repositoryRemote !== undefined &&
-      normalizeGitRemoteUrl(lease.repo) === normalizeGitRemoteUrl(input.repositoryRemote);
-    const leaseRepo = lease.repo === undefined ? null : repoOfUrl(lease.repo);
-    if (remoteMatches) return [{ service: lease.alias, url: link.url }];
-    if (
-      changeRepo === null ||
-      leaseRepo === null ||
-      changeRepo.hq.toLowerCase() !== leaseRepo.hq.toLowerCase()
-    ) {
-      repositoryUnread = true;
-      return [];
-    }
-    return leaseOfRepository(lease.repo, input.repositoryUrl)
-      ? [{ service: lease.alias, url: link.url }]
-      : [];
-  });
-  if (input.branch !== undefined && input.classicBranch === input.branch && classic !== undefined) {
-    const link = poolWorkspaceLink({ state: "held", devServers: input.classicServers });
-    if (link.url !== undefined) previews.push({ service: classic.devService, url: link.url });
-  }
-  const reading =
-    input.branch === undefined ||
-    ((input.pools === undefined || input.pools.length > 0) && input.leases === undefined) ||
-    repositoryUnread ||
-    (classic !== undefined &&
-      (input.classicBranch === undefined ||
-        (input.classicBranch === input.branch && input.classicServers === undefined)));
-  const build = input.reviewBuild;
-  const builds =
-    build?.state === "passing" && input.head !== undefined && build.head === input.head
-      ? (build.parts ?? []).flatMap((part) => {
-          if (part.outcome !== "ok") return [];
-          const route = input.routes.find(
-            (entry) => isBrowsableUrl(entry.url) && new URL(entry.url).hostname === part.stage,
-          );
-          return route === undefined
-            ? []
-            : [{ service: route.service, url: route.url, head: build.head, at: build.at }];
-        })
-      : [];
-  return {
-    previews,
-    previewState: previews.length > 0 ? "available" : reading ? "reading" : "not-running",
-    builds,
-  };
-}
 
 /**
  * The code production runs, per service, where it runs one whole commit of a repository it builds
@@ -890,4 +510,29 @@ export function sinceWords(at: string | undefined, now: number): string | undefi
     return then.toLocaleDateString("en-US", { weekday: "short" });
   }
   return then.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+}
+
+/** What "Try it" says of the app while it answers at no address: in the slot its press would hold. */
+export const APP_ADDRESS_MISSING = "Your app has no address yet.";
+
+/** One place in "Try it"'s row. */
+export type ReviewTryItem =
+  | { readonly kind: "app"; readonly service: string; readonly url: string }
+  | { readonly kind: "app-missing" }
+  | { readonly kind: "draft" };
+
+/**
+ * "Try it"'s row: a *Your app* press for each address the app answers at or, while it answers at
+ * none, the line naming it (`APP_ADDRESS_MISSING`) in that press's slot, so it never reads as about
+ * *Open draft*; then *Open draft* while the change's draft can open. Every press it holds acts.
+ */
+export function reviewTryRow(
+  builds: ReadonlyArray<{ readonly service: string; readonly url: string }>,
+  draftOpenable: boolean,
+): ReadonlyArray<ReviewTryItem> {
+  const app: ReadonlyArray<ReviewTryItem> =
+    builds.length === 0
+      ? [{ kind: "app-missing" }]
+      : builds.map((build) => ({ kind: "app", service: build.service, url: build.url }));
+  return draftOpenable ? [...app, { kind: "draft" }] : app;
 }

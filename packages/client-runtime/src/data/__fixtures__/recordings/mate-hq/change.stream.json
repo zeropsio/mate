@@ -1,0 +1,275 @@
+{
+  "$provenance": {
+    "producer": "mate-hq",
+    "schema": "WebSocket /api/structure/ws app-detail scope-values",
+    "target": "production HQ, the standing Mate-key fixture in mate-hq docs/operations/alfa.md",
+    "command": "GOTOOLCHAIN=local go run ./cmd/live --hq \u003corigin\u003e --owner-profile test-rw --record-mate-answers \u003cdir\u003e",
+    "steps": [
+      "Prepare the standing Mate-key fixture and sign in the author and eligible merger profiles as in mate-hq docs/operations/alfa.md, Standing fixtures.",
+      "The recorder cuts a fresh review branch from current main, pushes a fixture commit with the standing key, and opens and describes the change at that head.",
+      "Separate author and colleague sessions read the Draft. The author receives a stale-revision refusal and the colleague receives a not-your-change refusal.",
+      "The author Accepts three times at the same revision. The fixture Mate reports a failed build, the author Stops the second build, and the fixture Mate reports the third build passed. The recorder reads version 1, the app-detail delivery and the empty GitHub checks.",
+      "The fixture Mate reports version 1 on its Preview. The author Rebuilds it, asks the eligible colleague to merge, and takes back the ask. The colleague Merges and the author reads the settled change.",
+      "The recorder removes the recovery request, ends both sessions and writes the complete set in the public form."
+    ],
+    "recordedAt": "2026-11-29T19:22:45Z"
+  },
+  "value": {
+    "type": "scope-values",
+    "scope": {
+      "kind": "app-detail",
+      "appId": "v1"
+    },
+    "incarnation": "v2",
+    "revision": 1,
+    "values": [
+      {
+        "key": "repos",
+        "value": [
+          {
+            "branchChanges": {},
+            "canDelete": {
+              "allow": false,
+              "reason": "v3"
+            },
+            "canKeep": {
+              "allow": false,
+              "reason": "v3"
+            },
+            "commitChanges": {},
+            "mainHead": null,
+            "name": "v4",
+            "remote": null,
+            "updatedAt": "v5",
+            "url": "v6",
+            "usedBytes": 2
+          },
+          {
+            "branchChanges": {
+              "v7": {
+                "mateId": "v8",
+                "number": 1
+              }
+            },
+            "canDelete": {
+              "allow": false,
+              "reason": "v9"
+            },
+            "canKeep": {
+              "allow": true
+            },
+            "commitChanges": {
+              "773196260c4a0df739a062569cb5651c30366c4c": {
+                "mateId": "v8",
+                "number": 3
+              }
+            },
+            "mainHead": "773196260c4a0df739a062569cb5651c30366c4c",
+            "name": "v11",
+            "remote": null,
+            "updatedAt": "v12",
+            "url": "v13",
+            "usedBytes": 4
+          }
+        ]
+      },
+      {
+        "key": "changes",
+        "value": [
+          {
+            "standing": {
+              "draft": null,
+              "change": {
+                "kind": "mergeable"
+              }
+            },
+            "may": [
+              "review",
+              "ask",
+              "drop"
+            ],
+            "asks": false,
+            "mergeCandidates": [
+              "v14",
+              "v15"
+            ],
+            "authorUserId": "v16",
+            "acceptedVersion": {
+              "number": 1,
+              "head": "b99a08dc4c1730f992b88227dd190d681843762b",
+              "title": "v18",
+              "acceptedAt": "v19",
+              "text": "6ef6f69a4f041b86e8f04ca0a80b097b077dc52fc22694b2c5bfd1701e5befca",
+              "main": "773196260c4a0df739a062569cb5651c30366c4c",
+              "builtTree": "00fc9a976fa81e4e3a878ebf934489ef73aba499",
+              "body": "v22",
+              "buildId": "v23",
+              "latestBuildId": "v23",
+              "snapshot": {
+                "services": [],
+                "vaultDigest": "v24"
+              },
+              "headRef": "v25",
+              "builtRef": "v26"
+            },
+            "versions": [
+              {
+                "number": 1,
+                "head": "b99a08dc4c1730f992b88227dd190d681843762b",
+                "title": "v18",
+                "acceptedAt": "v19"
+              }
+            ],
+            "previewBuild": {
+              "id": "v23",
+              "repo": "v11",
+              "number": 1,
+              "head": "b99a08dc4c1730f992b88227dd190d681843762b",
+              "main": "773196260c4a0df739a062569cb5651c30366c4c",
+              "origin": "accept",
+              "version": 1,
+              "state": "passed",
+              "steps": [
+                {
+                  "part": "v24",
+                  "phase": "build",
+                  "state": "started"
+                }
+              ],
+              "parts": [
+                {
+                  "part": "v24",
+                  "setup": "v24",
+                  "stage": "v24",
+                  "outcome": "ok",
+                  "appVersionId": "v23"
+                }
+              ],
+              "at": "v27"
+            },
+            "appId": "v1",
+            "repo": "v11",
+            "number": 1,
+            "mateProjectId": "v8",
+            "branch": "v7",
+            "title": "v18",
+            "body": "v22",
+            "state": "open",
+            "head": "b99a08dc4c1730f992b88227dd190d681843762b",
+            "mergedSha": null,
+            "landedHead": null,
+            "openedAt": "v28",
+            "mergedAt": null,
+            "closedAt": null,
+            "updatedAt": "v19",
+            "mergeability": "clean",
+            "behind": false,
+            "ready": true,
+            "comments": 2,
+            "receipt": null,
+            "mergeRoute": {
+              "via": "hq"
+            }
+          },
+          {
+            "standing": {
+              "draft": null,
+              "change": {
+                "kind": "merged",
+                "reason": "in Mate"
+              }
+            },
+            "may": [
+              "review"
+            ],
+            "asks": false,
+            "authorUserId": "v16",
+            "acceptedVersion": {
+              "number": 1,
+              "head": "86093a7b9769f1dd51e5414d055569462874b41a",
+              "title": "v30",
+              "acceptedAt": "v31",
+              "text": "8f8f0a61eafa4e782efe2cf8cce716155388868a947f2edd9e3932ce3aebfd6d",
+              "main": "1c9cd7d9e9ffc64a9fc185c5549caeda962adffa",
+              "builtTree": "d77a240486d5ebd1658cd292a1265063939c2162",
+              "body": "v22",
+              "buildId": "v35",
+              "latestBuildId": "v36",
+              "snapshot": {
+                "services": [],
+                "vaultDigest": "v24"
+              },
+              "headRef": "v37",
+              "builtRef": "v38"
+            },
+            "versions": [
+              {
+                "number": 1,
+                "head": "86093a7b9769f1dd51e5414d055569462874b41a",
+                "title": "v30",
+                "acceptedAt": "v31"
+              }
+            ],
+            "previewBuild": {
+              "id": "v36",
+              "repo": "v11",
+              "number": 3,
+              "head": "86093a7b9769f1dd51e5414d055569462874b41a",
+              "main": "1c9cd7d9e9ffc64a9fc185c5549caeda962adffa",
+              "origin": "rebuild",
+              "version": 1,
+              "state": "passed",
+              "steps": [
+                {
+                  "part": "v24",
+                  "phase": "build",
+                  "state": "started"
+                }
+              ],
+              "parts": [
+                {
+                  "part": "v24",
+                  "setup": "v24",
+                  "stage": "v24",
+                  "outcome": "ok",
+                  "appVersionId": "v36"
+                }
+              ],
+              "at": "v39"
+            },
+            "appId": "v1",
+            "repo": "v11",
+            "number": 3,
+            "mateProjectId": "v8",
+            "title": "v30",
+            "body": "v22",
+            "state": "merged",
+            "head": "86093a7b9769f1dd51e5414d055569462874b41a",
+            "mergedSha": "773196260c4a0df739a062569cb5651c30366c4c",
+            "landedHead": "86093a7b9769f1dd51e5414d055569462874b41a",
+            "openedAt": "v40",
+            "mergedAt": "v12",
+            "closedAt": null,
+            "updatedAt": "v12",
+            "mergeability": "already_merged",
+            "behind": false,
+            "ready": true,
+            "comments": 2,
+            "receipt": null,
+            "firstCodeMerge": true,
+            "landedOutside": false,
+            "merge": {
+              "id": "v41",
+              "version": 1,
+              "by": "v15",
+              "via": "hq",
+              "state": "merged",
+              "mergedSha": "773196260c4a0df739a062569cb5651c30366c4c"
+            }
+          }
+        ]
+      }
+    ],
+    "removals": []
+  }
+}

@@ -19,6 +19,7 @@ import type {
   ConversationAgent,
   ConversationId,
   EngineEvent,
+  ItemId,
   Principal,
   RunEnd,
   RunEndSource,
@@ -164,6 +165,8 @@ export interface MateEngineService {
   ) => Effect.Effect<ConversationView | undefined, ViewUnreadable>;
   /** The conversation whose record moved, each time it does: its view may have changed. */
   readonly changes: Stream.Stream<ConversationId>;
+  /** A committed writer change, or the settle of a turn or a helper. */
+  readonly inventoryChanges?: Stream.Stream<"writers" | "settled">;
   /** Stops every live session on these instances (a sign-out); best-effort, never fails. */
   readonly stopSessionsOn: (
     instanceIds: ReadonlyArray<string>,
@@ -246,7 +249,9 @@ export interface MateEngineService {
   /**
    * The latest run a wake started, the one a provider turn belongs to, a task's latest in its
    * conversation (a person may have run more there since), or the latest a Mate's message started
-   * there (a continuation of it included), ended or not.
+   * there (a continuation of it included), ended or not. A Mate message's work goes on past a run
+   * a session's end cut (`goesOnIn`): its restart's continuation, or the run its person's answer
+   * to the question it asked again by message starts, is its run then.
    */
   readonly runOf: (
     find:
@@ -267,16 +272,22 @@ export interface MateEngineService {
          */
         readonly reachedAgent: boolean | "unknown";
         /**
-         * A Mate message's runs only: the agent's last words in them, said whole — what its asker
-         * hears back. Absent: it said none.
+         * A Mate message's runs only: the agent's last words in them and the runs carrying its work
+         * on, said whole — what its asker hears back — and the note that said them. Absent: it said
+         * none.
          */
-        readonly lastWords?: string;
+        readonly lastWords?: { readonly itemId: ItemId; readonly text: string };
         /**
          * A Mate message's runs only: whether this run is the one the message itself opened (its
          * trigger is the message), not a continuation of it; and whether any run of it reached
          * the agent.
          */
         readonly message?: { readonly opened: boolean; readonly reached: boolean };
+        /**
+         * A Mate message's runs only: a session's end cut it while it waited on a question, asked
+         * again by message, that still waits for its person: their answer's run carries it on.
+         */
+        readonly awaitsAnswer?: true;
       }
     | undefined
   >;

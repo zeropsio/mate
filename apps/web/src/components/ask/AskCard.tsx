@@ -1,16 +1,37 @@
 /**
- * One card for everything a Mate asks of a person, in two densities: `full` in the conversation
- * where it was asked, `compact` above the composer while the Mate is stopped on it. Top to bottom:
- * where it acts, what the main press does, the Mate's why in its words, the body (`AskFacts`,
- * `AskSteps`, `AskSecretField`, `AskRevealed`), and the footer (`AskFooter`) — the only part that
- * changes with the state, so the card stays where the person saw it. Production is the only red:
- * its chip and its main press. Props only: each kind's container reads its source.
+ * One box for everything a Mate asks of a person, in two densities: `full` in the conversation
+ * where it was asked, `compact` above the composer while the Mate is stopped on it. In the
+ * conversation it is the conversation's one box ("a box means something is yours to open or
+ * decide"): the title, the Mate's why on one grey line, and its one main press with ··· for the
+ * rest (`AskFooter`); under them only what the press needs (a value's field, a picker opened by
+ * its press: `AskSecretField`, `AskSteps`), and behind Details what explains it (`AskFacts`). It is
+ * a box only while it waits on the reader (`askStanding`); answered, put off or replaced, it is a
+ * grey line where it stood, saying what became of it. Production is the only red: its chip and its
+ * main press. Props only: each kind's container reads its source.
  */
-import { Children, type ReactNode, useState } from "react";
+import {
+  CalendarClockIcon,
+  ChevronDownIcon,
+  CircleHelpIcon,
+  EllipsisIcon,
+  EyeIcon,
+  FolderGit2Icon,
+  ImageIcon,
+  KeyRoundIcon,
+  type LucideIcon,
+  PlugIcon,
+  SparklesIcon,
+  SquareKanbanIcon,
+  UserRoundIcon,
+  UsersIcon,
+} from "lucide-react";
+import { Children, type ComponentType, type ReactNode, use, useState } from "react";
+import { ConversationWatchContext } from "../chat/conversationWatch";
 
 import { Badge } from "../ui/badge";
-import { Button } from "../ui/button";
+import { Button, InlineButton } from "../ui/button";
 import { Card } from "../ui/card";
+import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
 import { Fact, Facts } from "../ui/facts";
 import { Spinner } from "../ui/spinner";
 import { StepNumber, type StepNumberState } from "../ui/step-number";
@@ -20,11 +41,17 @@ import {
   type AskStateKind,
   type AskWhere,
   NOT_NOW,
+  askStanding,
   askWhereWords,
   isProduction,
 } from "./ask.logic";
 import { Text } from "~/components/ui/text";
 import { List } from "~/components/ui/list";
+import { cn } from "~/lib/utils";
+
+import { LineMark } from "../chat/LineMark";
+import { TEXT_EDGE } from "../chat/runTray";
+import { GitHubIcon } from "../Icons";
 
 export type AskDensity = "full" | "compact";
 
@@ -45,11 +72,48 @@ interface AskCardProps {
   readonly face?: ReactNode;
   /** Compact: goes to the card in the conversation. */
   readonly onShowInConversation?: (() => void) | undefined;
-  /** Compact: one quiet line under the title ("Goes to the vault, not the chat"). */
+  /**
+   * One quiet line under the title ("Goes to the vault, not the chat"): compact, in place of the
+   * why; in the conversation, under what the press needs while it waits.
+   */
   readonly note?: ReactNode;
+  /** In the conversation: its kind's words where the kind's own do not fit ("Crew run"). */
+  readonly label?: string | undefined;
+  /**
+   * In the conversation, once told: what it asked about, before what became of it ("Test account
+   * e-mail · In Flo's vault"), for a kind whose words do not name it.
+   */
+  readonly subject?: string | undefined;
+  /** In the conversation: what explains it, folded behind Details while it waits. */
+  readonly details?: ReactNode | undefined;
+  /**
+   * What the press needs, under the card while it wants someone; once told, what it became, where a
+   * kind follows it on (the task a Board put made), under its line.
+   */
   readonly children?: ReactNode;
   readonly footer: ReactNode;
 }
+
+/** Each kind's mark, and its words for a screen reader before the box's title. */
+const ASK_KINDS: Readonly<
+  Record<string, { readonly words: string; readonly icon: LucideIcon | ComponentType }>
+> = {
+  vault: { words: "Vault value", icon: KeyRoundIcon },
+  mirror: { words: "GitHub", icon: GitHubIcon },
+  origin: { words: "Where the code lives", icon: FolderGit2Icon },
+  board: { words: "For the Board", icon: SquareKanbanIcon },
+  proposal: { words: "Proposal", icon: SparklesIcon },
+  proposal_effect: { words: "Proposal", icon: SparklesIcon },
+  reveal: { words: "Reveal", icon: EyeIcon },
+  mcp: { words: "Tool", icon: PlugIcon },
+  "mcp-add": { words: "Tool", icon: PlugIcon },
+  picture: { words: "Picture", icon: ImageIcon },
+  schedule: { words: "Schedule", icon: CalendarClockIcon },
+  crew: { words: "Crew", icon: UsersIcon },
+  persona: { words: "Persona", icon: UserRoundIcon },
+  question: { words: "Question", icon: CircleHelpIcon },
+};
+const ANY_KIND = { words: "Ask", icon: CircleHelpIcon };
 
 function WhereChip({ where }: { readonly where: AskWhere | null }) {
   if (where === null) return null;
@@ -57,70 +121,190 @@ function WhereChip({ where }: { readonly where: AskWhere | null }) {
 }
 
 export function AskCard(props: AskCardProps) {
-  return props.density === "compact" ? <AskCardFace {...props} /> : <FullAskCard {...props} />;
+  return props.density === "compact" ? (
+    <AskCardDock {...props} />
+  ) : (
+    <ConversationAskCard {...props} />
+  );
 }
 
-/** The conversation's card says whether it is in view, so the dock shows only while it is not. */
-function FullAskCard(props: AskCardProps) {
-  return <AskCardFace {...props} cardRef={useReportAskOnScreen(props.askId)} />;
-}
-
-function AskCardFace(
-  props: AskCardProps & { readonly cardRef?: ((node: HTMLElement | null) => void) | undefined },
-) {
-  const { title, why } = props;
-  // Nothing to draw is no body, and no gap for one.
-  const body = Children.toArray(props.children).length === 0 ? undefined : props.children;
-  const marks = {
-    "aria-label": title,
+/** What reads the card (the dock's "Show in conversation", the composer's top) finds it by these. */
+function askMarks(props: AskCardProps) {
+  return {
+    "aria-label": props.title,
     role: "group",
     "data-ask-id": props.askId,
     "data-ask-kind": props.kind,
     "data-ask-density": props.density,
     "data-ask-state": props.state,
   } as const;
+}
 
-  if (props.density === "compact") {
-    return (
-      <AskDock
-        actions={
-          <>
-            {props.footer}
-            {props.onShowInConversation === undefined ? null : (
-              <Button onClick={props.onShowInConversation} size="sm" variant="ghost">
-                Show in conversation
-              </Button>
-            )}
-          </>
-        }
-        askId={props.askId}
-        detail={props.note}
-        face={props.face}
-        kind={props.kind}
-        label={title}
-        state={props.state}
-        title={title}
-        where={props.where}
+/** Nothing to draw is no body, and no gap for one. */
+function bodyOf(children: ReactNode): ReactNode | undefined {
+  return Children.toArray(children).length === 0 ? undefined : children;
+}
+
+function AskCardDock(props: AskCardProps) {
+  const { title } = props;
+  return (
+    <AskDock
+      actions={
+        <>
+          {props.footer}
+          {props.onShowInConversation === undefined ? null : (
+            <Button onClick={props.onShowInConversation} size="sm" variant="ghost">
+              Show in conversation
+            </Button>
+          )}
+        </>
+      }
+      askId={props.askId}
+      detail={props.note}
+      face={props.face}
+      kind={props.kind}
+      label={title}
+      state={props.state}
+      title={title}
+      where={props.where}
+    >
+      {bodyOf(props.children)}
+    </AskDock>
+  );
+}
+
+/**
+ * The card in the conversation: its kind and where it acts, the title, the why on one quiet line,
+ * the main press and ··· beside them; under them what the press needs while it wants someone, and
+ * Details folded. Told (answered, put off, replaced), the card is a line where it stood. It says
+ * whether it is in view, so the dock shows only while it is not.
+ */
+function ConversationAskCard(props: AskCardProps) {
+  const cardRef = useReportAskOnScreen(props.askId);
+  const { title, why, where } = props;
+  const body = bodyOf(props.children);
+  const marks = askMarks(props);
+  const kind = ASK_KINDS[props.kind] ?? ANY_KIND;
+  const Icon = kind.icon;
+  const standing = askStanding(props.state);
+  const [detailsOpen, setDetailsOpen] = useState(false);
+
+  if (standing === "told") {
+    // Put off, the line names what was put off, for a kind that names no subject of its own.
+    const subject = props.subject ?? (props.state === "notNow" ? title : undefined);
+    const line = (
+      <Text
+        {...(body === undefined ? marks : {})}
+        className={cn(TEXT_EDGE, "flex min-w-0 items-center")}
+        ref={body === undefined ? cardRef : undefined}
+        render={<div />}
+        variant="remark"
       >
-        {body}
-      </AskDock>
+        <span className="me-2 flex shrink-0">
+          <LineMark>
+            <Icon />
+          </LineMark>
+        </span>
+        {subject === undefined ? null : (
+          <>
+            <span className="min-w-0 shrink truncate font-medium text-foreground">{subject}</span>
+            <span aria-hidden="true" className="px-1.5">
+              ·
+            </span>
+          </>
+        )}
+        <div className="min-w-0 flex-1">{props.footer}</div>
+      </Text>
+    );
+    // What it became, where a kind follows it on (the task a Board put made): under its line.
+    return body === undefined ? (
+      line
+    ) : (
+      <div {...marks} className="grid min-w-0 gap-1.5" ref={cardRef}>
+        {line}
+        <div className={cn(TEXT_EDGE, "grid min-w-0 gap-2 empty:hidden")}>{body}</div>
+      </div>
     );
   }
 
+  const asking = standing === "asking";
+  const production = where !== null && isProduction(where);
   return (
-    <Card {...marks} ref={props.cardRef} size="sm" variant="flat">
-      <div className="grid min-w-0 gap-3">
-        <div className="grid min-w-0 justify-items-start gap-1.5">
-          <WhereChip where={props.where} />
-          <p className="text-emphasis font-medium text-foreground">{title}</p>
+    <Card {...marks} ref={cardRef} variant="flat">
+      {/* The box's words stand on the conversation's text edge, 16 px inside its 1 px edge: its
+          title, its reason, and under them everything its press needs. */}
+      <div className="@container grid min-w-0 px-3 py-3.5 sm:px-4">
+        <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2.5 @max-md:grid-cols-1">
+          <div className="grid min-w-0 grid-cols-[20px_minmax(0,1fr)] gap-x-2 gap-y-0.5">
+            {/* Its kind's mark, on the box's text edge beside its title: a key, a board, a plug. */}
+            <span
+              aria-hidden="true"
+              className="flex h-6 items-center justify-center text-muted-foreground [&_svg]:size-4"
+            >
+              <Icon />
+            </span>
+            <Text className="line-clamp-2" render={<p />} variant="headline">
+              <span className="sr-only">
+                {props.label ?? kind.words}
+                {where === null ? "" : `, ${askWhereWords(where)}`}:{" "}
+              </span>
+              {title}
+            </Text>
+            {(why === null || why === undefined) && !production ? null : (
+              <Text
+                className="col-start-2 line-clamp-2"
+                render={<p />}
+                variant="remark"
+                data-ask-why
+              >
+                {production ? (
+                  <Badge className="me-1.5 align-middle" tone="danger">
+                    {askWhereWords(where)}
+                  </Badge>
+                ) : null}
+                {why?.words}
+              </Text>
+            )}
+          </div>
+          {asking ? <div className="flex min-w-0 justify-end">{props.footer}</div> : null}
         </div>
-        {why === null || why === undefined ? null : (
-          <Text render={<p />} variant="description" data-ask-why>
-            <span className="font-medium">{why.who}:</span> <q>{why.words}</q>
-          </Text>
-        )}
-        {body === undefined ? null : <div className="grid min-w-0 gap-2">{body}</div>}
-        {props.footer}
+        {/* What the press needs stands under the title, on the title's edge: the kind's mark
+            hangs alone in its column, so the box reads down one line. */}
+        <div className="grid min-w-0 gap-2.5 ps-7 pt-3 empty:hidden">
+          {asking ? null : props.footer}
+          {body === undefined ? null : (
+            <div className="grid min-w-0 gap-2 empty:hidden">{body}</div>
+          )}
+          {asking && props.note !== undefined ? (
+            <Text render={<p />} variant="note">
+              {props.note}
+            </Text>
+          ) : null}
+          {asking && props.details !== undefined ? (
+            <Text
+              className="grid min-w-0 justify-items-start gap-2"
+              render={<div />}
+              variant="remark"
+            >
+              <InlineButton
+                aria-expanded={detailsOpen}
+                onClick={() => setDetailsOpen((open) => !open)}
+                tone="muted"
+              >
+                Details
+                <ChevronDownIcon
+                  aria-hidden="true"
+                  className={detailsOpen ? "ms-0.5 rotate-180" : "ms-0.5"}
+                />
+              </InlineButton>
+              {detailsOpen ? (
+                <div className="grid w-full min-w-0 gap-2 text-body text-foreground">
+                  {props.details}
+                </div>
+              ) : null}
+            </Text>
+          ) : null}
+        </div>
       </div>
     </Card>
   );
@@ -208,8 +392,6 @@ export interface AskFooterProps {
   readonly onNotNow?: (() => void) | undefined;
   /** More presses between the main one and Not now: "Only Juno". */
   readonly also?: ReactNode;
-  /** A quiet note after the presses while it waits: "Goes to the vault, not the chat". */
-  readonly note?: ReactNode;
   /** The one press beside a line: Try again, Ask Petr, Open it again, Hide. */
   readonly action?: ReactNode;
 }
@@ -221,16 +403,36 @@ export interface AskFooterProps {
  * paints is placed.
  */
 export function AskFooter(props: AskFooterProps) {
-  const { state, density } = props;
+  const watching = use(ConversationWatchContext);
+  const { density } = props;
+  const state: AskState = !watching
+    ? props.state
+    : props.state.kind === "waiting"
+      ? { kind: "othersToAnswer", words: "Waiting for a project operator" }
+      : props.state.kind === "working"
+        ? { ...props.state, pressed: null }
+        : props.state;
+  const action = watching ? undefined : props.action;
   const size = density === "compact" ? "sm" : "md";
   const pressing = state.kind === "waiting" || (state.kind === "working" && state.pressed !== null);
   const face = pressing ? "presses" : state.kind;
   const [first] = useState(face);
   const [moved, setMoved] = useState(false);
   if (!moved && face !== first) setMoved(true);
+  const told = askStanding(state.kind) === "told";
 
   const body = pressing ? (
-    <Presses {...props} size={size} />
+    density === "compact" ? (
+      <Presses {...props} size={size} />
+    ) : (
+      <ConversationPresses {...props} />
+    )
+  ) : density === "full" && told ? (
+    // The line that stands where the card stood: what became of it, and its one way on.
+    <div className="flex min-w-0 items-center gap-x-3">
+      <span className="min-w-0 truncate">{state.words}</span>
+      {action === undefined ? null : <span className="shrink-0">{action}</span>}
+    </div>
   ) : (
     <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
       <div className="grid min-w-0 flex-1 gap-0.5">
@@ -241,7 +443,7 @@ export function AskFooter(props: AskFooterProps) {
           </Text>
         ) : null}
       </div>
-      {props.action}
+      {action}
     </div>
   );
   return (
@@ -249,7 +451,9 @@ export function AskFooter(props: AskFooterProps) {
       className={
         density === "compact"
           ? "flex min-h-7 items-center text-body"
-          : "flex min-h-8 items-center text-body"
+          : told
+            ? "flex min-h-7 min-w-0 items-center"
+            : "flex min-h-8 min-w-0 items-center text-body"
       }
       data-ask-footer={state.kind}
     >
@@ -259,6 +463,52 @@ export function AskFooter(props: AskFooterProps) {
       >
         {body}
       </div>
+    </div>
+  );
+}
+
+/**
+ * The conversation's presses: the main one, any the kind adds, and ··· holding Not now — the
+ * pressed one spinning while it works, the others held.
+ */
+function ConversationPresses(props: AskFooterProps) {
+  const { state, main } = props;
+  const working = state.kind === "working" ? state : null;
+  return (
+    <div className="flex min-w-0 flex-wrap items-center justify-end gap-1.5">
+      {working === null ? props.also : null}
+      {main === null || main === undefined ? null : (
+        <Button
+          disabled={working !== null || main.disabled === true}
+          onClick={main.onPress}
+          size="sm"
+          data-ask-main=""
+          variant={props.destructive === true ? "destructive" : "primary"}
+        >
+          {working?.pressed === "main" ? <Spinner size="xs" /> : null}
+          {working?.pressed === "main" ? working.words : main.label}
+        </Button>
+      )}
+      {working?.pressed === "notNow" ? (
+        <Button disabled size="sm" variant="ghost" data-ask-not-now="">
+          <Spinner size="xs" />
+          {NOT_NOW}
+        </Button>
+      ) : props.onNotNow === undefined ? null : (
+        <Menu>
+          <MenuTrigger
+            disabled={working !== null}
+            render={<Button aria-label="More" size="icon-sm" variant="ghost" />}
+          >
+            <EllipsisIcon aria-hidden="true" />
+          </MenuTrigger>
+          <MenuPopup align="end">
+            <MenuItem data-ask-not-now="" onClick={props.onNotNow}>
+              {NOT_NOW}
+            </MenuItem>
+          </MenuPopup>
+        </Menu>
+      )}
     </div>
   );
 }
@@ -293,10 +543,6 @@ function Presses(props: AskFooterProps & { readonly size: "sm" | "md" }) {
           {NOT_NOW}
         </Button>
       )}
-      {/* Compact, the card's line under its title says it (`AskCard`'s `note`). */}
-      {working === null && props.note !== undefined && props.density === "full" ? (
-        <Text variant="note">{props.note}</Text>
-      ) : null}
     </div>
   );
 }
@@ -369,7 +615,7 @@ export interface AskStep {
   /** A quiet word beside it: an address, whose access it uses. */
   readonly detail?: ReactNode;
   readonly state: "done" | "now" | "next";
-  /** What it came to, at its end: "Added", "Signed in as Aleš". */
+  /** What it came to, at its end: "Added", "Signed in as Dana". */
   readonly end?: string | undefined;
 }
 

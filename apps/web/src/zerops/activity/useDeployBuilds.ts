@@ -22,6 +22,7 @@ import {
   type RestartReading,
   type RestartProcess,
   historyScope,
+  NOT_READ_INVENTORY,
   NOT_READ_PROCESSES,
   type Projection,
   type ProjectKey,
@@ -31,7 +32,7 @@ import { sameValue } from "../../lib/sameValue";
 import { useAccountOrgId, useProjection } from "../ZeropsAccountData";
 
 import type { Known } from "@t3tools/client-runtime/zerops/knowledge";
-import { findInventoryProjectRef, projectAuthority, useZeropsInventory } from "../inventoryContext";
+import { findInventoryProjectRef, projectAuthority, useInventoryRead } from "../inventoryContext";
 import { useZeropsSessionOptional } from "../ZeropsSessionProvider";
 import { type ProjectActivitySnapshot, useProjectActivityDemand } from "./useProjectActivity";
 
@@ -123,7 +124,7 @@ export function useDeployBuilds(lifecycle: Known<ZeropsLifecycle> | undefined): 
   readonly restarts: (process: RestartProcess) => RestartReading;
 } {
   const session = useZeropsSessionOptional();
-  const inventory = useZeropsInventory();
+  const inventory = useInventoryRead() ?? NOT_READ_INVENTORY;
   const thread = useMemo(
     () => (lifecycle === undefined ? threadProjectOf(lifecycle) : keptThreadProject(lifecycle)),
     [lifecycle],

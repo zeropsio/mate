@@ -9,6 +9,7 @@
  * @module hq/structure
  */
 import type { MateLiveView } from "@t3tools/shared/hqMates";
+import { HqApplicationModes } from "@t3tools/shared/hqModes";
 import { HqNavigationEnvironments } from "@t3tools/shared/hqStream";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -16,6 +17,7 @@ import * as Schema from "effect/Schema";
 import type { HqAppContents, HqBirth, HqStructure } from "./client.ts";
 
 const readEnvironments = Schema.decodeUnknownOption(HqNavigationEnvironments);
+const readModes = Schema.decodeUnknownOption(HqApplicationModes);
 
 type HqApp = HqStructure["apps"][number];
 type HqUngrouped = HqStructure["ungrouped"];
@@ -70,6 +72,9 @@ function appOf(value: HqApp): HqApp {
     environments: sent,
     births: told,
     contents: held,
+    draftMode: _draftMode,
+    automaticSteps: _automaticSteps,
+    newWorkStart: _newWorkStart,
     ...app
   } = value as HqApp & {
     readonly environments?: unknown;
@@ -81,6 +86,7 @@ function appOf(value: HqApp): HqApp {
   return {
     ...app,
     projects: app.projects,
+    ...Option.getOrUndefined(readModes(value)),
     ...(environments === undefined ? {} : { environments }),
     ...(Array.isArray(told) ? { births: told.filter(isBirth) } : {}),
     ...(isContents(held) ? { contents: held } : {}),

@@ -13,6 +13,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import {
   ConversationId,
   ItemBody,
+  type ItemTaskSource,
   Principal,
   RequestAsk,
   RequestId,
@@ -36,6 +37,8 @@ import { userAskOf } from "@t3tools/shared/userAsk";
 import { Conversations } from "../Conversations.ts";
 import { isUsageWake } from "../domain/evolve.ts";
 import type { AwaitedAnswer } from "../domain/mateAsks.ts";
+import { workingLease } from "../domain/state.ts";
+import { taskTitleOf } from "./conversationRow.ts";
 
 /** How many of the person's newest messages the last ask looks through: past this many commands
  * in a row it is none. */
@@ -110,6 +113,11 @@ export interface ConversationView {
     readonly text: string;
     readonly at: number;
     readonly attachments?: ReadonlyArray<{ readonly type: string; readonly mimeType?: string }>;
+    /**
+     * The task whose brief it is (a Take from the Board, or a task handed to an automated Mate):
+     * its words are the brief the agent got, which nobody typed.
+     */
+    readonly task?: ItemTaskSource;
   } | null;
   /**
    * The same, among the messages the person typed: a request a page sent for them (`fromPanel`)
@@ -134,6 +142,11 @@ export interface ConversationView {
    * queued a run, or one steered into it — whose run has not ended. Absent: none.
    */
   readonly workingOn?: ConversationWorkingOn;
+  /**
+   * The Board tasks a person took into it, in the order of their latest Take
+   * (`ConversationState.takenTasks`). Absent: none.
+   */
+  readonly takenTasks?: ReadonlyArray<string>;
   /** The agent's latest words, once said whole. */
   readonly lastAgent: { readonly text: string; readonly at: number } | null;
   /** The newest call of the run on, while it runs. */
@@ -145,6 +158,8 @@ export interface ConversationView {
    * a monitor, which watches for hours and is never waited on. Absent: none named.
    */
   readonly work?: ReadonlyArray<BackgroundWorkItem>;
+  /** A helper is still running in this conversation, including after its turn ended. */
+  readonly hasLiveHelpers?: true;
   /** Its background work ended and the agent's own turn on it is due (`AGENT_TURN_DUE_MS`). */
   readonly turnDue?: true;
   /**
@@ -277,18 +292,19 @@ export const readConversationView = (conversationId: ConversationId) =>
     const textOf = (row: { readonly body_json: string; readonly at: number } | undefined) =>
       row === undefined
         ? Effect.succeed(null)
-        : Effect.map(decodeBody(row.body_json), (body) =>
-            "text" in body && typeof body.text === "string"
-              ? {
-                  text: body.text,
-                  at: row.at,
-                  ...(body.kind === "person" ? { attachments: body.attachments } : {}),
-                  ...(body.kind === "person" && body.mateMessage !== undefined
-                    ? { mateMessage: body.mateMessage }
-                    : {}),
-                }
-              : null,
-          );
+        : Effect.map(decodeBody(row.body_json), (body) => {
+            if (!("text" in body) || typeof body.text !== "string") return null;
+            const task = body.kind === "person" ? body.task : undefined;
+            return {
+              text: body.text,
+              at: row.at,
+              ...(body.kind === "person" ? { attachments: body.attachments } : {}),
+              ...(body.kind === "person" && body.mateMessage !== undefined
+                ? { mateMessage: body.mateMessage }
+                : {}),
+              ...(task === undefined ? {} : { task }),
+            };
+          });
     // The person's newest message that asks something (`userAskOf`): a slash command, the
     // usage-limit resume or a crew card after their ask is no word of theirs, and the ask stays
     // what the conversation is about (a `/compact` left Mates' rows reading "Nothing asked yet").
@@ -386,7 +402,7 @@ export const readConversationView = (conversationId: ConversationId) =>
       seq: head.head_seq,
       agent: state.agent,
       runtimeMode: state.runtimeMode,
-      lease: state.lease,
+      lease: workingLease(state),
       archived: state.archived,
       createdAt: first?.at ?? head.updated_at,
       updatedAt: head.updated_at,
@@ -409,6 +425,7 @@ export const readConversationView = (conversationId: ConversationId) =>
       // Waited on for at most a day; the fold drops one a later run a message started outlived.
       awaits: state.awaits.filter((awaited) => now - awaited.at < MATE_ANSWER_WAIT_MS),
       ...(workingOn === undefined ? {} : { workingOn }),
+      ...(state.takenTasks.length === 0 ? {} : { takenTasks: state.takenTasks }),
       lastAgent: yield* textOf(yield* item({ kind: "note", open: false, by: "mate" })),
       liveCall:
         callBody?.kind === "call" && call !== undefined
@@ -416,6 +433,7 @@ export const readConversationView = (conversationId: ConversationId) =>
           : null,
       background: alive.length === 0 ? null : named.length === 0 ? "monitoring" : "working",
       ...(named.length === 0 ? {} : { work: named }),
+      ...(helpersAlive.size === 0 ? {} : { hasLiveHelpers: true as const }),
       ...(Object.values(state.wakes).some((wake) => wake.kind === "agent-turn-due")
         ? { turnDue: true as const }
         : {}),
@@ -450,19 +468,53 @@ const conversationIds = Effect.gen(function* () {
   return rows.map((row) => ConversationId.make(row.conversation_id));
 });
 
-/** Every conversation bound to a lease, and whether every conversation's record was read. */
+/**
+ * Every lease bound to a conversation, with the task whose run acquired it and its title, and whether every
+ * conversation's record was read.
+ */
 export interface ConversationLeases {
   readonly leases: ReadonlyArray<{
     readonly conversationId: ConversationId;
     readonly lease: ThreadLease;
+    readonly taskId: string | null;
+    /** That task's title, as the conversation heads it; `null`: no task, or none it holds. */
+    readonly taskTitle: string | null;
   }>;
   /** False when a record could not be read: what it holds is not known, never none. */
   readonly complete: boolean;
 }
 
 /**
- * The lease each conversation the engine holds a record of is bound to, from its record alone —
- * never its view, which reads its runs, requests and items besides. One whose record cannot be
+ * The title of a task a conversation took, as the conversation heads it: from the newest brief that
+ * brought it. None where no brief of it is held, or it could not be read (logged).
+ */
+const takenTaskTitle = (conversationId: ConversationId, taskId: string) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const [row] = yield* sql<{ readonly body_json: string }>`
+      SELECT body_json FROM engine_item
+      WHERE conversation_id = ${conversationId} AND kind = 'person'
+        AND json_extract(body_json, '$.taskId') = ${taskId}
+        AND json_extract(body_json, '$.task') IS NOT NULL
+      ORDER BY opened_seq DESC LIMIT 1
+    `;
+    if (row === undefined) return null;
+    const body = yield* decodeBody(row.body_json);
+    return body.kind === "person" ? taskTitleOf(body.task) : null;
+  }).pipe(
+    Effect.catchCause((cause) =>
+      Effect.logWarning("Mate engine: a taken task's title could not be read", {
+        conversationId,
+        taskId,
+        cause,
+      }).pipe(Effect.as(null)),
+    ),
+  );
+
+/**
+ * The leases each conversation the engine holds a record of is bound to, from its record, and the
+ * title of each lease's task from the brief that brought it — never its view, which reads its runs,
+ * requests and items besides. One whose record cannot be
  * read is logged and leaves the list incomplete; the next read tries it again.
  */
 export const readConversationLeases = Effect.gen(function* () {
@@ -470,8 +522,8 @@ export const readConversationLeases = Effect.gen(function* () {
   const leases: Array<ConversationLeases["leases"][number]> = [];
   let complete = true;
   for (const conversationId of yield* conversationIds) {
-    const lease = yield* conversations.state(conversationId).pipe(
-      Effect.map((state) => ({ held: state.lease })),
+    const bound = yield* conversations.state(conversationId).pipe(
+      Effect.map((state) => state.leases),
       Effect.catchCause((cause) =>
         Effect.logWarning("Mate engine: a conversation's record could not be read", {
           conversationId,
@@ -479,8 +531,13 @@ export const readConversationLeases = Effect.gen(function* () {
         }).pipe(Effect.as(undefined)),
       ),
     );
-    if (lease === undefined) complete = false;
-    else if (lease.held != null) leases.push({ conversationId, lease: lease.held });
+    if (bound === undefined) complete = false;
+    else {
+      for (const { lease, taskId } of bound) {
+        const taskTitle = taskId === null ? null : yield* takenTaskTitle(conversationId, taskId);
+        leases.push({ conversationId, lease, taskId, taskTitle });
+      }
+    }
   }
   return { leases, complete } satisfies ConversationLeases;
 });

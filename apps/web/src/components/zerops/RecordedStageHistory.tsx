@@ -1,4 +1,4 @@
-import type { FlowPullRequest } from "@t3tools/client-runtime/zerops";
+import { displayChangeTitle, type FlowPullRequest } from "@t3tools/client-runtime/zerops";
 import type { RepoListEntry } from "@t3tools/shared/hqChanges";
 
 import { Row } from "~/components/ui/row";
@@ -36,7 +36,7 @@ export function RecordedStageHistory({
                 pressable
                 render={<button type="button" />}
                 size="sm"
-                title={change.title}
+                title={displayChangeTitle(change)}
               />
             </li>
           ))}

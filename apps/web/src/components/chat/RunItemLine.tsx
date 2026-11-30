@@ -3,7 +3,9 @@ import { use, type ReactNode } from "react";
 import { cn } from "~/lib/utils";
 import { MARK_COLUMN, MARK_GAP, type MarkLine, Mark, HelperFace } from "./RunMarks";
 import { AnswerFiles, PersonMark } from "./RunPersonMark";
-import { NoteBubble, QuestionBubble, ThoughtBubble } from "./RunWordsBubbles";
+import { Bubble } from "./RunBubble";
+import { NoteBubble, ThoughtBubble } from "./RunWordsBubbles";
+import { questionAskState } from "../ask/QuestionAsk";
 import { StepBubble } from "./RunCallBubbles";
 import {
   StandupBubble,
@@ -15,6 +17,7 @@ import {
 import { HelpersBubble, TaskBubble, PlanBubble } from "./RunHelperBubbles";
 import { NoticeBubble, EventCaption } from "./RunNoticeBubbles";
 import { CrewSeamActivity } from "../zerops/crew/CrewTaskCard";
+import { Text } from "../ui/text";
 import { MateFace } from "../zerops/primitives";
 import { type RecordItem } from "./MessagesTimeline.logic";
 import { TimelineRowCtx } from "./timelineContext";
@@ -85,7 +88,7 @@ export function itemLine(item: RecordItem, undone: ReadonlySet<string>): ChatLin
     case "question":
       return {
         key: item.key,
-        bubble: <QuestionBubble questions={item.questions} />,
+        bubble: <RunQuestion item={item} />,
         mark: <SpeakerMark />,
         asks: true,
         said: true,
@@ -184,8 +187,9 @@ export function ChatRow({
   readonly children: ReactNode;
 }) {
   const rises = useRisesIn();
+  const inSlot = use(InSlotContext);
   // In the working row an item stands alone: the panel's own padding is its room.
-  const roomy = said && !use(InSlotContext);
+  const roomy = said && !inSlot;
   // What it opens is kept by its key, across its slot row and its history row.
   children = <ChatLineContext value={lineKey}>{children}</ChatLineContext>;
   if (across) {
@@ -201,9 +205,10 @@ export function ChatRow({
       data-chat-row
       data-run-key={lineKey}
     >
-      {/* The Mate's column, on a phone's card too: it holds the marks that
-          tell the bubbles apart, so every bubble keeps one edge. */}
-      {mark === undefined ? (
+      {/* The mark column: what kind of line it is, so the log's lines tell apart and every line's
+          words start on one edge. The Mate's own words in the log wear none: its face stands once,
+          on the card's head, and in the working row beside what it does now. */}
+      {mark === undefined || (said && !inSlot) ? (
         <span aria-hidden="true" className={MARK_COLUMN} />
       ) : (
         <Mark line={markLine}>{mark}</Mark>
@@ -220,5 +225,59 @@ export function ChatRow({
         {children}
       </div>
     </li>
+  );
+}
+
+/**
+ * A question the Mate asked with its question tool, in its work: its words in its bubble, with its
+ * choices while it waits (it is answered above the message field) and what became of it once told.
+ */
+function RunQuestion({ item }: { readonly item: Extract<RecordItem, { kind: "question" }> }) {
+  const inSlot = use(InSlotContext);
+  // Still waiting, it is answered in the one box that asks, above the message field: here it is
+  // what its Mate said. In the working row its words stand on the row's own ground, beside its
+  // face: the row is their bubble, never a bubble in a row in a card. In the work above, it is
+  // its Mate's bubble as its other words are.
+  if (item.standing.kind === "waiting") {
+    const words = (
+      <span className="grid min-w-0 gap-0.5">
+        {item.questions.map((question) => (
+          <span className="min-w-0 text-foreground" key={question}>
+            {question}
+          </span>
+        ))}
+        {item.options.length === 0 ? null : (
+          <Text render={<span />} variant="remark">
+            {item.options.join(" · ")}
+          </Text>
+        )}
+      </span>
+    );
+    return inSlot ? (
+      <div className="min-w-0 text-body">{words}</div>
+    ) : (
+      <Bubble kind="note" tone="speech">
+        {words}
+      </Bubble>
+    );
+  }
+  // Told, in the work it is still what its Mate said, its face beside it: its words in its
+  // bubble and what became of it under them, never a second mark of its own.
+  const told = questionAskState(item.standing);
+  return (
+    <Bubble kind="note" tone="speech">
+      <span className="grid min-w-0 gap-0.5">
+        {item.questions.map((question) => (
+          <span className="min-w-0 text-foreground" key={question}>
+            {question}
+          </span>
+        ))}
+        {told.kind === "waiting" ? null : (
+          <Text render={<span />} variant="remark">
+            {told.words}
+          </Text>
+        )}
+      </span>
+    </Bubble>
   );
 }

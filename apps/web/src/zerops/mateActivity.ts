@@ -22,7 +22,7 @@ import type { EnvironmentConnectionPhase } from "@t3tools/client-runtime/connect
 import type { MateLimit } from "@t3tools/client-runtime/data";
 import type { MateAttentionRead } from "@t3tools/client-runtime/data";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
-import type { EnvironmentId, MateAttention, ThreadId } from "@t3tools/contracts";
+import type { ConversationRow, EnvironmentId, MateAttention, ThreadId } from "@t3tools/contracts";
 import type { MateLiveView } from "@t3tools/shared/hqMates";
 import { shareEqual } from "@t3tools/shared/structuralSharing";
 import {
@@ -98,11 +98,7 @@ export function matesActivityOf(
   previous?: ReadonlyMap<string, ZeropsAgentActivity>,
   nowMs = Date.now(),
 ): ReadonlyMap<string, ZeropsAgentActivity> {
-  const next = readMatesActivity(input);
-  for (const [projectId, entry] of next) {
-    const runSince = runClockSince(previous?.get(projectId), entry, nowMs);
-    if (runSince !== undefined) next.set(projectId, { ...entry, runSince });
-  }
+  const next = readMatesActivity(input, previous, nowMs);
   return previous === undefined ? next : shareActivities(previous, next);
 }
 
@@ -116,32 +112,35 @@ const ON_A_RUN: ReadonlySet<ThreadStatusKind> = new Set([
   "planReady",
 ]);
 
-const laterOf = (at: string, other: string | undefined): string =>
-  other !== undefined && Date.parse(other) > Date.parse(at) ? other : at;
-
 /**
- * Where a Mate's menu clock counts from: this run's start, and only forward. It is set where the
- * reading first sees the run at work — never before the person's ask, nor before the moment this
- * page watched the run begin — and held through the waits within the run, whatever date a later
- * reading brings (the queue's, the provider's start, a relay's, the previous turn's end). Gone once
- * the run ends.
+ * The first start reported for the run this row shows, held across readings of that run,
+ * including its waits. Attention may say a Mate is working before the conversation reports
+ * a start, or while another conversation is working.
  */
-export function runClockSince(
+function runClockOf(
+  activity: ZeropsAgentActivity,
   previous: ZeropsAgentActivity | undefined,
-  next: ZeropsAgentActivity,
-  nowMs: number,
-): string | undefined {
-  if (!ON_A_RUN.has(next.kind)) return undefined;
+  row: ConversationRow | undefined,
+  turn: AgentActivityThread["latestTurn"] | undefined,
+): Pick<ZeropsAgentActivity, "runSince" | "clockRunId"> {
+  if (!ON_A_RUN.has(activity.kind)) return {};
+  const runningTurn = turn?.state === "running" ? turn : undefined;
+  const runId = row === undefined ? runningTurn?.turnId : row.activeRunId;
+  if (runId == null) return {};
   if (
     previous?.runSince !== undefined &&
-    previous.threadKey === next.threadKey &&
-    ON_A_RUN.has(previous.kind)
-  )
-    return previous.runSince;
-  if (!UNDER_WAY.has(next.kind)) return undefined;
-  const asked = laterOf(next.at, next.askedAt);
-  const watched = previous !== undefined && previous.remembered !== true;
-  return watched ? laterOf(asked, new Date(nowMs).toISOString()) : asked;
+    previous.clockRunId === runId &&
+    previous.threadKey === activity.threadKey
+  ) {
+    return { runSince: previous.runSince, clockRunId: runId };
+  }
+  const startedAt =
+    row === undefined
+      ? runningTurn?.startedAt
+      : row.state.kind === "working" && !row.state.waitsOnHelpers
+        ? new Date(row.state.since).toISOString()
+        : undefined;
+  return startedAt == null ? {} : { runSince: startedAt, clockRunId: runId };
 }
 
 function shareActivities(
@@ -158,7 +157,11 @@ function shareActivities(
   return same ? previous : next;
 }
 
-function readMatesActivity(input: MatesActivityInput): Map<string, ZeropsAgentActivity> {
+function readMatesActivity(
+  input: MatesActivityInput,
+  previous: ReadonlyMap<string, ZeropsAgentActivity> | undefined,
+  nowMs: number,
+): Map<string, ZeropsAgentActivity> {
   const shellsByEnvironment = new Map<EnvironmentId, EnvironmentThreadShell[]>();
   for (const thread of input.threads) {
     const shells = shellsByEnvironment.get(thread.environmentId);
@@ -184,6 +187,8 @@ function readMatesActivity(input: MatesActivityInput): Map<string, ZeropsAgentAc
       followed: input.standing.has(environmentId),
       lastVisitedAtById,
       limits: input.limits,
+      previous: previous?.get(projectId),
+      nowMs,
     });
     if (entry !== undefined) activity.set(projectId, entry);
   }
@@ -215,6 +220,8 @@ function attentionActivity(input: {
    */
   readonly followed: boolean;
   readonly lastVisitedAtById: Readonly<Record<string, string>>;
+  readonly previous: ZeropsAgentActivity | undefined;
+  readonly nowMs: number;
 }): ZeropsAgentActivity | undefined {
   const { attention, environmentId } = input;
   const restartQuestion =
@@ -251,10 +258,10 @@ function attentionActivity(input: {
   const limit = input.limits?.get(scopedThreadKey(scopeThreadRef(environmentId, threadId)));
   const read =
     row !== undefined
-      ? rowAgentActivity(row, environmentId, visited, undefined, limit, main)
+      ? rowAgentActivity(row, environmentId, visited, input.nowMs, limit, main)
       : heldWords === undefined
         ? undefined
-        : threadAgentActivity(heldWords, visited, undefined, limit);
+        : threadAgentActivity(heldWords, visited, input.nowMs, limit);
   if (read === undefined) return undefined;
   const question = attention.questions.find(
     (question) =>
@@ -326,7 +333,10 @@ function attentionActivity(input: {
       ? { errorLine }
       : {}),
   };
-  return input.live ? activity : restingActivity(activity);
+  if (!input.live) return restingActivity(activity);
+  // A shell kept for its words after its socket closed does not report a current run.
+  const turn = shell === undefined || input.followed ? heldWords?.latestTurn : undefined;
+  return { ...activity, ...runClockOf(activity, input.previous, row, turn) };
 }
 
 /**

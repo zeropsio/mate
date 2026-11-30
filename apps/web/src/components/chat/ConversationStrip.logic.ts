@@ -233,7 +233,7 @@ export function lineCrew(input: {
         open: opens(crewmate.handle),
         known: true,
         threadId: crewmate.currentThreadId,
-        role: crewmateRoleWords(mateName, lead),
+        role: crewmateRoleWords(mateName, crewmate.kind),
         job: lead ? null : crewJobSentence(crewmate.jobFirstLine, crewmate.displayName) || null,
         status: status === null ? null : statusLabel(status.kind),
       };
@@ -252,7 +252,7 @@ export function lineCrew(input: {
     open: opens(face.handle),
     known: false,
     threadId: null,
-    role: crewmateRoleWords(mateName, face.lead),
+    role: crewmateRoleWords(mateName, face.lead ? "lead" : null),
     job: null,
     status: null,
   }));
@@ -270,7 +270,7 @@ export function lineCrew(input: {
       open: true,
       known: false,
       threadId: null,
-      role: crewmateRoleWords(mateName, false),
+      role: crewmateRoleWords(mateName, null),
       job: null,
       status: null,
     },
@@ -424,17 +424,6 @@ export function lineLeaving(
 }
 
 /**
- * Whether the Mate is at work in any of its chats (`mateChats`): a turn running, or helpers it
- * started still running after the turn. A watch loop alone is not work.
- */
-export function mateWorks(
-  chats: ReadonlyArray<EnvironmentThreadShell>,
-  activityByThread: ReadonlyMap<ThreadId, ZeropsAgentActivity>,
-): boolean {
-  return chats.some((chat) => activityByThread.get(chat.id)?.kind === "working");
-}
-
-/**
  * What Send's hover says while you type in one chat and the Mate is at work in
  * another: nothing is refused — two chats are two terminals on one tree — but
  * the person should know both are changing the same files. The
@@ -455,5 +444,5 @@ export function alsoWorkingLine(input: {
   );
   if (index < 0) return null;
   const where = index === 0 ? "your main chat" : `‘${input.chats[index]!.title}’`;
-  return `${input.mateName} is also working in ${where} — both change the same files.`;
+  return `${input.mateName} is also working in ${where}, on the same files`;
 }

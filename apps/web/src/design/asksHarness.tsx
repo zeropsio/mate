@@ -2,10 +2,11 @@
  * Mate Asks: every verb on the board ("Mate Asks", 2026-11-04) in every state, built from the ask
  * kit — approve on production, provide (the vault ask itself, and one for the Mate's own vault,
  * which only the Mate reads), connect as steps with the paste
- * fallback, reveal, an organization's proposal with "Only Juno", and a crew to set up — in the conversation's
+ * fallback, reveal, an organization's proposal with "Only Juno", a crew to set up, and a schedule for
+ * the project's automated Mates — in the conversation's
  * column at the owner's size (1786 wide, the left menu at 435, `?menu=` for another). `Full` draws
  * each as the conversation does; `Compact` as above the composer while the Mate is stopped on it.
- * `?theme=dark`, `?density=compact`.
+ * `?theme=dark`, `?density=compact`, `?schedule=` for the schedule card's state.
  *
  * Served by the dev server at `/design-asks.html`. Fixtures only: nothing here ships, and no
  * route imports this module.
@@ -13,7 +14,6 @@
 import { deriveZeropsThreadModel, operationLineWords } from "@t3tools/client-runtime/zerops/model";
 import type { ZeropsOperation } from "@t3tools/client-runtime/zerops/model";
 import {
-  type CrewStatus,
   type OrchestrationThreadActivity,
   ProviderDriverKind,
   ProviderInstanceId,
@@ -41,7 +41,19 @@ import {
 } from "~/components/ask/AskCard";
 import { AskRevealed } from "~/components/ask/AskSecret";
 import { CrewAskCardView } from "~/components/ask/CrewAsk";
-import { type CrewAskAvailability, parseCrewAsk } from "~/components/ask/crewAsk.logic";
+import { CrewRunAskCardView } from "~/components/ask/CrewRunAsk";
+import { parseCrewRunAsk } from "~/components/ask/crewRunAsk.logic";
+import {
+  type CrewAskAvailability,
+  type CrewAskStanding,
+  parseCrewAsk,
+} from "~/components/ask/crewAsk.logic";
+import { ScheduleAskCardView, type SchedulePress } from "~/components/ask/ScheduleAsk";
+import { StartAsk } from "~/components/ask/StartAsk";
+import { startAskRows } from "~/components/ask/startAsk.logic";
+import { parseScheduleAsk, scheduleAskRequest } from "~/components/ask/scheduleAsk.logic";
+import { SourceDialog } from "~/components/zerops/projectAutomation/ProjectAutomation";
+import { AppSchedulesView } from "~/components/zerops/projectAutomation/sourceForms";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { ToggleGroup, ToggleGroupItem } from "~/components/ui/toggle-group";
@@ -71,6 +83,7 @@ import {
 import type { GitMirrorApps } from "~/zerops/useGitMirrorApps";
 import "../index.css";
 import { harnessFramed } from "./harnessPage";
+import { startAskFixtures } from "./startAsk.fixtures";
 
 const params = new URLSearchParams(location.search);
 const MENU = Number(params.get("menu") ?? 435);
@@ -135,6 +148,7 @@ function Card(props: {
   readonly why: string;
   readonly state: AskState;
   readonly footer: Omit<AskFooterProps, "state" | "density">;
+  readonly note?: string;
   readonly children?: ReactNode;
 }) {
   return (
@@ -151,7 +165,7 @@ function Card(props: {
         />
       }
       kind={props.id}
-      note={props.footer.note}
+      note={props.note}
       onShowInConversation={props.density === "compact" ? () => undefined : undefined}
       state={props.state.kind}
       title={props.title}
@@ -193,8 +207,8 @@ const CAN_SET = ["Petr", "Jana"];
 const APPROVE: Readonly<Record<ApproveState, AskState>> = {
   waiting: { kind: "waiting" },
   working: { kind: "working", words: "Setting on production…", pressed: "main" },
-  done: { kind: "done", words: "Set on production by Aleš · api restarted at 15:02", told: null },
-  notNow: { kind: "notNow", words: "Not now · Aleš, 15:04" },
+  done: { kind: "done", words: "Set on production by Ada · api restarted at 15:02", told: null },
+  notNow: { kind: "notNow", words: "Not now · Ada, 15:04" },
   failed: {
     kind: "failed",
     words: "Zerops refused: api is mid-deploy. Try again when it finishes.",
@@ -265,7 +279,7 @@ const asked = (over: Partial<VaultAskModel> = {}): VaultAskModel => ({
   askedAt: new Date(VAULT_FIXTURE_NOW - 5 * 60_000).toISOString(),
   ...over,
 });
-const ALES = { by: { kind: "person", subject: "user-ales" }, at: VAULT_FIXTURE_NOW } as const;
+const ADA = { by: { kind: "person", subject: "user-ada" }, at: VAULT_FIXTURE_NOW } as const;
 
 function provideSource(state: ProvideState): VaultAskSource {
   const ask =
@@ -279,15 +293,15 @@ function provideSource(state: ProvideState): VaultAskSource {
     mateName: MATE,
     record:
       state === "done"
-        ? { state: "saved", answer: ALES }
+        ? { state: "saved", answer: ADA }
         : state === "notNow"
-          ? { state: "declined", answer: ALES }
+          ? { state: "declined", answer: ADA }
           : { state: "open", answer: null },
     vault: vaultAskState(VAULT_FIXTURE, ask),
     matesOwn: false,
     pending: state === "working" ? "save" : null,
     refusal: state === "failed" ? "Zerops refused it: the key exists already." : null,
-    nameOf: (subject) => (subject === "user-ales" ? "Aleš" : undefined),
+    nameOf: (subject) => (subject === "user-ada" ? "Ada" : undefined),
     clock: () => "15:11",
   };
 }
@@ -392,12 +406,12 @@ function ownSource(state: OwnState, ask: VaultAskModel): VaultAskSource {
   return {
     ask,
     mateName: OWN_MATE,
-    record: state === "done" ? { state: "saved", answer: ALES } : { state: "open", answer: null },
+    record: state === "done" ? { state: "saved", answer: ADA } : { state: "open", answer: null },
     vault: vaultAskState(VAULT_MATE_FIXTURE, ask),
     matesOwn: vaultAskIsMates(VAULT_MATE_FIXTURE, ask),
     pending: state === "working" ? "save" : null,
     refusal: null,
-    nameOf: (subject) => (subject === "user-ales" ? "Aleš" : undefined),
+    nameOf: (subject) => (subject === "user-ada" ? "Ada" : undefined),
     clock: () => "15:11",
   };
 }
@@ -502,9 +516,9 @@ function elsewhereSource(
     mateName: MATE,
     record:
       state === "done"
-        ? { state: "saved", answer: ALES }
+        ? { state: "saved", answer: ADA }
         : state === "notNow"
-          ? { state: "declined", answer: ALES }
+          ? { state: "declined", answer: ADA }
           : { state: "open", answer: null },
     // The restart that failed came after the save: the value is in Production already.
     vault: state === "failed" ? SAVED_IN_PRODUCTION : vaultAskState(VAULT_FIXTURE, ask),
@@ -514,7 +528,7 @@ function elsewhereSource(
       state === "failed"
         ? "It's saved in Production, but app didn't restart: the service is busy with another process."
         : null,
-    nameOf: (subject) => (subject === "user-ales" ? "Aleš" : undefined),
+    nameOf: (subject) => (subject === "user-ada" ? "Ada" : undefined),
     clock: () => "15:11",
     readOnly: state === "readOnly" ? "Only someone who can change Production can add it." : null,
   };
@@ -674,7 +688,7 @@ function Connect({ density }: { readonly density: AskDensity }) {
               label: "Sign in to Linear",
               detail: `as you; ${MATE} uses your access`,
               state: state === "done" ? "done" : added ? "now" : "next",
-              end: state === "done" ? "Signed in as Aleš" : undefined,
+              end: state === "done" ? "Signed in as Ada" : undefined,
             },
           ]}
         />
@@ -707,7 +721,7 @@ const REVEAL: Readonly<Record<RevealState, AskState>> = {
   waiting: { kind: "waiting" },
   confirm: { kind: "working", words: "Confirm on your signed-in device to reveal.", pressed: null },
   revealed: { kind: "done", words: "Only on your screen · recorded at HQ", told: null },
-  hidden: { kind: "done", words: "Revealed to Aleš at 15:32 · hidden again", told: null },
+  hidden: { kind: "done", words: "Revealed to Ada at 15:32 · hidden again", told: null },
   othersToAnswer: {
     kind: "othersToAnswer",
     words: authorityWords("Only people with production access can reveal this.", CAN_REVEAL),
@@ -724,11 +738,11 @@ function Reveal({ density }: { readonly density: AskDensity }) {
       name="Reveal"
     >
       <Card
+        note="Only on your screen"
         density={density}
         footer={{
           main: { label: "Reveal production value", onPress: () => setState("confirm") },
           onNotNow: NOTHING,
-          note: "Only on your screen",
           action:
             state === "revealed"
               ? quiet(density, "Hide", "ghost")
@@ -765,7 +779,7 @@ type ChooseState = (typeof CHOOSE_STATES)[number][0];
 const ORIGIN = {
   url: "https://github.com/acme/shop",
   repo: "appdev",
-  reason: "So my changes open as pull requests where your team reviews them.",
+  reason: "So my changes open on GitHub where your team reviews them.",
 };
 
 function Choose({ density }: { readonly density: AskDensity }) {
@@ -781,7 +795,7 @@ function Choose({ density }: { readonly density: AskDensity }) {
         ask={ORIGIN}
         github={{
           apps: MIRROR_APPS,
-          viewerId: "u-ales",
+          viewerId: "u-ada",
           organization: "Acme",
           repos: [],
           rules: undefined,
@@ -802,7 +816,7 @@ function Choose({ density }: { readonly density: AskDensity }) {
           connected: false,
           url: ORIGIN.url,
           mateName: MATE,
-          by: state === "connected" || state === "declined" ? "Aleš" : null,
+          by: state === "connected" || state === "declined" ? "Ada" : null,
           at: state === "connected" || state === "declined" ? "15:44" : null,
         })}
       />
@@ -824,7 +838,7 @@ const MIRROR_STATES = [
 type MirrorState = (typeof MIRROR_STATES)[number][0];
 const MIRROR = {
   repo: "shop",
-  reason: "You asked for pull requests on GitHub. shop isn't connected to a repository yet.",
+  reason: "You asked to review changes on GitHub. shop isn't connected to a repository yet.",
   remote: "https://github.com/acme/shop",
 };
 
@@ -854,7 +868,7 @@ const MIRROR_APPS: GitMirrorApps = {
       account: "acme",
       accountType: "Organization",
       standing: "accepted",
-      addedBy: "u-ales",
+      addedBy: "u-ada",
       manageUrl: "https://github.com/organizations/acme/settings/installations/7001",
       createsRepositories: false,
       repositories: [
@@ -883,7 +897,7 @@ const MIRROR_APPS: GitMirrorApps = {
     },
   ],
 };
-const PEOPLE: Readonly<Record<string, string>> = { "u-ales": "Aleš", "u-dana": "Dana K." };
+const PEOPLE: Readonly<Record<string, string>> = { "u-ada": "Ada", "u-dana": "Dana K." };
 
 /**
  * An organization whose only GitHub app is a teammate's own (a personal account owns it), installed
@@ -1033,7 +1047,7 @@ function Mirror({ density }: { readonly density: AskDensity }) {
               repo={MIRROR.repo}
               returned={null}
               usedApps={[]}
-              viewerId="u-ales"
+              viewerId="u-ada"
             />
           )
         }
@@ -1058,7 +1072,7 @@ function Mirror({ density }: { readonly density: AskDensity }) {
               ? "Only an Owner or Admin can connect a repository to GitHub here."
               : null,
           mateName: MATE,
-          by: answered ? "Aleš" : null,
+          by: answered ? "Ada" : null,
           at: answered ? "12:20" : null,
         })}
       />
@@ -1085,10 +1099,10 @@ const SCOPE: Readonly<Record<ScopeState, AskState>> = {
   done: {
     kind: "done",
     words:
-      "Added for the organization by Aleš · each Mate shows it under MCP, waiting for its sign-in",
+      "Added for the organization by Ada · each Mate shows it under MCP, waiting for its sign-in",
     told: null,
   },
-  narrowed: { kind: "done", words: `Added for ${MATE} only by Aleš`, told: null },
+  narrowed: { kind: "done", words: `Added for ${MATE} only by Ada`, told: null },
 };
 
 function OrganizationScope({ density }: { readonly density: AskDensity }) {
@@ -1210,6 +1224,7 @@ const CREW_ASK = parseCrewAsk(
         part: "Builds the payment API.",
         agent: "codex",
         model: "gpt-6-sol",
+        host: "apidev",
       },
       {
         name: "Ivo",
@@ -1223,19 +1238,42 @@ const CREW_ASK = parseCrewAsk(
   }),
 )!;
 
-type CrewAskState = "ready" | "signIn" | "applied" | "off";
+type CrewAskState =
+  | "ready"
+  | "several"
+  | "signIn"
+  | "applied"
+  | "other"
+  | "held"
+  | "unread"
+  | "off";
 const CREW_ASK_STATES: ReadonlyArray<readonly [CrewAskState, string]> = [
   ["ready", "Waiting"],
+  ["several", "Several dev services"],
   ["signIn", "Not signed in to Codex"],
   ["applied", "Crew set up"],
+  ["other", "Another crew"],
+  ["held", "HQ's word only"],
+  ["unread", "Crew unread"],
   ["off", "Crews off"],
 ];
+
+/** Each state's crew as the card reads it: the Mate's own, HQ's last word, or nobody's yet. */
+const CREW_ASK_STANDING: Readonly<Record<CrewAskState, CrewAskStanding>> = {
+  ready: { status: "none", from: "mate", ours: false },
+  several: { status: "none", from: "mate", ours: false },
+  signIn: { status: "none", from: "mate", ours: false },
+  applied: { status: "applied", from: "mate", ours: true },
+  other: { status: "applied", from: "mate", ours: false },
+  held: { status: "applied", from: "hq", ours: false },
+  unread: null,
+  off: { status: "off", from: "mate", ours: false },
+};
 
 /** The crew card: drawn in the conversation only, so one density. */
 function CrewSetUp({ density }: { readonly density: AskDensity }) {
   const [state, setState] = useState<CrewAskState>("ready");
   if (density === "compact") return null;
-  const status: CrewStatus = state === "applied" ? "applied" : state === "off" ? "off" : "none";
   return (
     <Specimen
       chips={<States label="Crew ask" onChange={setState} states={CREW_ASK_STATES} value={state} />}
@@ -1250,8 +1288,212 @@ function CrewSetUp({ density }: { readonly density: AskDensity }) {
         onSignIn={() => undefined}
         availability={state === "signIn" ? CODEX_SIGNED_OUT : undefined}
         providers={[CLAUDE_LOGIN, CODEX_LOGIN]}
-        status={status}
+        places={
+          state === "unread"
+            ? null
+            : state === "several"
+              ? { devHosts: ["apidev", "webdev"], pools: [] }
+              : { devHosts: ["appdev"], pools: [] }
+        }
+        standing={CREW_ASK_STANDING[state]}
       />
+    </Specimen>
+  );
+}
+
+const CREW_RUN_ASK = parseCrewRunAsk(
+  JSON.stringify({
+    title: "Run the crew on the entry count",
+    why: "Theo builds it in his own copy, and Mira checks it before it goes into your code.",
+    goal: 'Show how many entries there are above the guestbook list: "3 entries", "1 entry", nothing when there are none.\n\n## Done when\n- The count matches the list on the preview for zero, one and several entries.',
+  }),
+)!;
+
+const CREW_RUN_CREW = [
+  {
+    handle: "ines",
+    displayName: "Ines",
+    tint: "amber",
+    kind: "lead",
+    jobFirstLine: "Plans the work and approves each finished part.",
+  },
+  {
+    handle: "theo",
+    displayName: "Theo",
+    tint: "sky",
+    kind: "writer",
+    jobFirstLine: "Builds the guestbook's pages in his own copy.",
+  },
+  {
+    handle: "mira",
+    displayName: "Mira",
+    tint: "olive",
+    kind: "reader",
+    jobFirstLine: "Reviews each finished part against the goal.",
+  },
+] as const;
+
+const NOBODY_WORKING: ReadonlySet<string> = new Set();
+
+type CrewRunState = "ready" | "locked" | "started" | "over" | "other" | "noLead" | "none";
+const CREW_RUN_STATES: ReadonlyArray<readonly [CrewRunState, string]> = [
+  ["ready", "Waiting"],
+  ["locked", "Not yours to run"],
+  ["started", "Started from the card"],
+  ["over", "Its run is over"],
+  ["other", "Another run works"],
+  ["noLead", "No lead"],
+  ["none", "No crew"],
+];
+
+const crewRunOf = (state: CrewRunState) =>
+  state === "started" || state === "over" || state === "other"
+    ? ({
+        id: "run-1",
+        state: state === "over" ? "finished" : "running",
+        reason: null,
+        reasonDetail: null,
+        startedBy: "user-ada",
+        startedAt: "2026-11-27T18:00:00.000Z",
+        ...(state === "other" ? {} : { ask: CREW_RUN_ASK.key }),
+        elapsedMs: 0,
+        spentUsd: 0,
+        usagePercent: null,
+        options: {
+          budgetUsd: "unlimited",
+          timeLimitHours: 2,
+          stopAtUsagePercent: 80,
+          landing: "lead",
+          devGrant: false,
+          leadMayStart: true,
+        },
+      } as const)
+    : null;
+
+/** The crew run card: drawn in the conversation only, so one density. */
+function CrewRun({ density }: { readonly density: AskDensity }) {
+  const [state, setState] = useState<CrewRunState>("ready");
+  if (density === "compact") return null;
+  return (
+    <Specimen
+      chips={<States label="Crew run" onChange={setState} states={CREW_RUN_STATES} value={state} />}
+      density={density}
+      name="Run the crew"
+    >
+      <CrewRunAskCardView
+        ask={CREW_RUN_ASK}
+        crewmates={
+          state === "none"
+            ? []
+            : state === "noLead"
+              ? CREW_RUN_CREW.filter((crewmate) => crewmate.kind !== "lead")
+              : CREW_RUN_CREW
+        }
+        crew={{ crewmates: CREW_RUN_CREW, board: { tasks: [] }, hosts: [], attention: [] }}
+        lock={state === "locked" ? "someone-else" : null}
+        mate={{ name: MATE }}
+        onOpenCrew={NOTHING}
+        onStart={NOTHING}
+        run={crewRunOf(state)}
+        status={state === "none" ? "none" : "applied"}
+        working={NOBODY_WORKING}
+      />
+    </Specimen>
+  );
+}
+
+const SCHEDULE_ASK = parseScheduleAsk(
+  JSON.stringify({
+    title: "Update the dependencies every night",
+    why: "You've asked me to do this three Mondays running; a schedule does it while nobody is here.",
+    name: "Nightly dependency update",
+    brief:
+      "Update the dependencies to their latest compatible versions, run the tests and the build, and open a change when both pass. Leave major versions alone and say which ones are waiting.",
+    every: "day",
+    at: "03:00",
+  }),
+)!;
+const SCHEDULE_REQUEST = scheduleAskRequest(SCHEDULE_ASK, "Europe/Prague");
+
+type ScheduleAskState = "ready" | "none" | "working" | "made" | "refused" | "member" | "notNow";
+const SCHEDULE_ASK_STATES: ReadonlyArray<readonly [ScheduleAskState, string]> = [
+  ["ready", "Waiting"],
+  ["none", "No automated Mates"],
+  ["working", "Creating"],
+  ["made", "Created"],
+  ["refused", "Refused"],
+  ["member", "Not an Admin"],
+  ["notNow", "Not now"],
+];
+const SCHEDULE_PRESS: Partial<Record<ScheduleAskState, SchedulePress>> = {
+  working: { kind: "working" },
+  refused: {
+    kind: "refused",
+    words: "A project holds at most 20 of these. Delete one first.",
+  },
+};
+
+/** The schedule card: drawn in the conversation only, so one density. */
+function ScheduleSetUp({ density }: { readonly density: AskDensity }) {
+  const [state, setState] = useState<ScheduleAskState>(
+    () => SCHEDULE_ASK_STATES.find(([id]) => id === params.get("schedule"))?.[0] ?? "ready",
+  );
+  const [editing, setEditing] = useState(params.get("schedule") === "edit");
+  if (density === "compact") return null;
+  return (
+    <Specimen
+      chips={
+        <States
+          label="Schedule ask"
+          onChange={setState}
+          states={SCHEDULE_ASK_STATES}
+          value={state}
+        />
+      }
+      density={density}
+      name="Schedule recurring work"
+    >
+      <ScheduleAskCardView
+        admin={state !== "member"}
+        ask={SCHEDULE_ASK}
+        automatedMates={state === "none" ? 0 : 2}
+        made={state === "made" ? { rule: SCHEDULE_REQUEST.rule } : undefined}
+        mate={MATE}
+        onAddAutomatedMates={() => undefined}
+        onCreate={() => undefined}
+        onEdit={() => {
+          setEditing(true);
+        }}
+        onNotNow={() => undefined}
+        onOpenAutomation={() => undefined}
+        press={SCHEDULE_PRESS[state] ?? { kind: "idle" }}
+        project="Acme store"
+        request={SCHEDULE_REQUEST}
+        setAside={state === "notNow"}
+      />
+      {/* Edit…: the Automation section's own schedule form, filled in with the ask. */}
+      {editing ? (
+        <SourceDialog
+          kind="schedule"
+          onClose={() => {
+            setEditing(false);
+          }}
+        >
+          <AppSchedulesView
+            controls={{
+              read: {
+                setting: { state: "known", held: [], stale: false },
+                action: { kind: "idle" },
+                revealed: null,
+              },
+              write: () => undefined,
+              again: () => undefined,
+            }}
+            initial={SCHEDULE_REQUEST}
+            name="Acme store"
+          />
+        </SourceDialog>
+      ) : null}
     </Specimen>
   );
 }
@@ -1260,6 +1502,28 @@ function Harness() {
   const [density, setDensity] = useState<AskDensity>(
     params.get("density") === "compact" ? "compact" : "full",
   );
+  const state = params.get("state");
+  const start = Object.entries(startAskFixtures).find(([key]) => key === state)?.[1];
+  if (start !== undefined) {
+    return (
+      <div className="flex h-screen bg-background text-foreground" data-kit-state={`asks/${state}`}>
+        <div className="shrink-0 border-e border-border bg-sidebar" style={{ width: MENU }} />
+        <div className="min-w-0 flex-1 px-5 py-8">
+          <div className="mx-auto w-full max-w-3xl">
+            <StartAsk
+              askId={start.ask.id}
+              author={(id) => (id === "dana" ? "Dana" : "Ada")}
+              choices={startAskRows(start.ask, start.changes)}
+              clock={(iso) => iso.slice(11, 16)}
+              mateName="Wren"
+              onAnswer={() => undefined}
+              standing={{ kind: "open" }}
+            />
+          </div>
+        </div>
+      </div>
+    );
+  }
   return (
     <div className="flex h-screen bg-background text-foreground">
       <div className="shrink-0 border-e border-border bg-sidebar" style={{ width: MENU }} />
@@ -1291,6 +1555,8 @@ function Harness() {
           <Mirror density={density} />
           <OrganizationScope density={density} />
           <CrewSetUp density={density} />
+          <CrewRun density={density} />
+          <ScheduleSetUp density={density} />
         </div>
       </div>
     </div>

@@ -7,9 +7,7 @@ import {
   productionRunsOf,
   releaseContentsSummary,
   releaseFailureOf,
-  type GroupFlow,
 } from "@t3tools/client-runtime/zerops";
-import { releaseNotCreated, releaseNotCreatedWords } from "@t3tools/client-runtime/zerops/flow";
 import { useAskMateToFix } from "~/zerops/fixRequest";
 import { useFixMates } from "~/zerops/fixMates";
 import { heldCandidates } from "@t3tools/client-runtime/zerops/projections";
@@ -34,9 +32,6 @@ import { useRepoGovernance } from "~/zerops/useRepoGovernance";
 import { useAppMergers } from "~/zerops/useAppMergers";
 import { useAppOutsideProduction } from "~/zerops/useAppOutsideProduction";
 import { useAddMateDoor } from "~/zerops/addMateDoor";
-import { useChangeStandingOf } from "~/zerops/useChangeStandingOf";
-import { useNowMs } from "~/zerops/useNowMs";
-import { useZeropsSessionOptional } from "~/zerops/ZeropsSessionProvider";
 import { Button } from "../ui/button";
 import { Loading } from "../ui/loading";
 import { Skeleton } from "../ui/skeleton";
@@ -50,20 +45,15 @@ import {
   type ProjectPageSetup,
 } from "./project/ProjectPageBody";
 import { SetupRow } from "./project/SetupCard";
-import { lineCopies, liveBrought, pageChanges } from "./project/projectPage.logic";
+import { liveBrought } from "./project/projectPage.logic";
 import type {
   ProjectPageSlot,
   ProjectsFlowGroup,
   ZeropsProjectsFlowProps,
 } from "./projects/ZeropsProjectsFlow";
 import { ProjectSpendRow } from "./projects/ProjectSpend";
-import { spendProjectIds } from "./projects/projectSpend.logic";
-import { groupRepository } from "./projects/projectHistory.logic";
-import {
-  ProjectAutomation,
-  ProjectAutomationRow,
-  useAutomationStanding,
-} from "./projectAutomation/ProjectAutomation";
+import { spendPartsOf } from "./projects/projectSpend.logic";
+import { useBoardWaitingCount } from "./projectAutomation/ProjectAutomation";
 import { ProjectMerging, ProjectMergingRow } from "./projectMerging/ProjectMerging";
 import { openMains } from "./projectMerging/projectMerging.logic";
 import { useReleaseOffer } from "./ZeropsReleaseVerb";
@@ -171,34 +161,23 @@ function ProjectPage<T>({
     return group === undefined ? NO_ASKS : accessAsksOf(group);
   });
   const facts = {
-    ...useProjectPageFacts(groupId, flow, recipeFailure, entry.flow),
+    ...useProjectPageFacts(groupId, flow, recipeFailure),
     fixOf: usePlaceFix(groupId, flow, props.cardPlaces?.(entry)),
     // Whether its production is deployed outside Mate: the press that says so, on Going live.
     outside: useAppOutsideProduction(groupId),
     accessAsks: asks.length === 0 ? undefined : <HiddenEnvironmentAsks hidden={asks} />,
   };
   const groupName = useGroupName(groupId);
-  const spendIds = useMemo(() => spendProjectIds(entry.flow), [entry.flow]);
+  const spendParts = useMemo(() => spendPartsOf(entry.flow), [entry.flow]);
   const repos = flow?.codeRepos ?? flow?.repos;
   // Who merges: one read and one write for the row and the section it opens.
   const merging = useAppMergers(groupId);
   const builders = useProjectBuilders(groupId);
   const rules = useRepoGovernance(groupId).of;
   const openOnGithub = useMemo(() => openMains(repos, rules), [repos, rules]);
-  const automationStanding = useAutomationStanding(groupId);
   const setup: ProjectPageSetup = {
     rows: (open) => (
       <>
-        {/* Each code repository and where its code goes: once it has one. */}
-        {groupName === undefined || flow === undefined || (repos ?? []).length === 0 ? null : (
-          <SetupRow label="Code" rows surface="project-repositories">
-            <ProjectRepositories groupId={groupId} groupName={groupName} repos={repos} />
-          </SetupRow>
-        )}
-        {/* Standing on the page, Automation needs no row to open it. */}
-        {automationStanding ? null : (
-          <ProjectAutomationRow groupId={groupId} onManage={open.automation} />
-        )}
         <ProjectPeopleRow groupId={groupId} onManage={open.access} />
         <ProjectMergingRow
           builders={builders}
@@ -206,12 +185,17 @@ function ProjectPage<T>({
           onManage={open.merging}
           open={openOnGithub}
         />
-        <ProjectSpendRow appId={groupId} projectIds={spendIds} />
+        {/* Each code repository and where its code goes: once it has one. */}
+        {groupName === undefined || flow === undefined || (repos ?? []).length === 0 ? null : (
+          <SetupRow label="Code" rows surface="project-repositories" wide>
+            <ProjectRepositories groupId={groupId} groupName={groupName} repos={repos} />
+          </SetupRow>
+        )}
+        <ProjectSpendRow appId={groupId} parts={spendParts} />
       </>
     ),
     access: <ProjectPeople groupId={groupId} />,
-    automation: <ProjectAutomation groupId={groupId} name={groupName} repos={repos} />,
-    automationStanding,
+    boardWaiting: useBoardWaitingCount(groupId),
     merging: <ProjectMerging merging={merging} open={openOnGithub} />,
   };
   return (
@@ -286,43 +270,11 @@ function useProjectPageFacts(
   groupId: string,
   flow: ZeropsProjectFlow | undefined,
   recipeFailure: ReturnType<typeof useHqAppFailure>,
-  groupFlow: GroupFlow,
 ): ProjectPageFacts {
   const deployments = useStopDeploymentsShown();
   const environments = flow?.environments ?? NO_ENVIRONMENTS;
   const release = useReleaseOffer(groupId, flow);
   const { withheldNotice } = useWithheldStops(environments);
-  const orgName = useZeropsSessionOptional()?.activeOrganization?.name;
-  const nowMs = useNowMs();
-  // Whose press each open change waits for where the application limits who merges.
-  const standingOf = useChangeStandingOf();
-  // Why the last release did not go live, as production's own page says it, where HQ names the
-  // services it could not create. Read from the flow alone: what Zerops lists there is the place
-  // page's own read.
-  const failure =
-    flow === undefined || !flow.releasesKnown
-      ? undefined
-      : releaseFailureOf({
-          releases: flow.releases,
-          environmentInputs: flow.environmentInputs,
-          stalled: flow.release.stalled,
-        });
-  const productionInput = flow?.environmentInputs.find(
-    (entry) => entry.tier === "production" && entry.target.kind === "zerops",
-  );
-  const notCreated =
-    flow === undefined ||
-    failure === undefined ||
-    productionInput?.target.kind !== "zerops" ||
-    withheldNotice(productionInput.target.projectId) !== null
-      ? undefined
-      : releaseNotCreated({
-          tier: "production",
-          releases: flow.releases,
-          services: productionInput.services,
-          creationFailures: productionInput.creationFailures,
-          missing: [],
-        });
   const firstDeployOf = useStageFirstDeploys(flow);
   const environmentFacts = useApplicationEnvironmentFacts();
   const addEnvironment = useAddEnvironment();
@@ -369,19 +321,7 @@ function useProjectPageFacts(
         });
   return {
     brought: liveBrought(flow),
-    changes: pageChanges({
-      now: nowMs,
-      flow: groupFlow,
-      read: flow,
-      standingOf: (pull) => standingOf(groupId, pull),
-    }),
-    changesUnknown:
-      flow === undefined || !flow.changesKnown
-        ? (flow?.changesFailure ?? "Reading its changes…")
-        : undefined,
     repos: flow?.repos,
-    copies: lineCopies(flow?.codeRepos ?? flow?.repos, { orgName, now: nowMs }),
-    releaseCause: notCreated === undefined ? undefined : releaseNotCreatedWords(notCreated),
     environments,
     slots,
     release,
@@ -396,7 +336,6 @@ function useProjectPageFacts(
     finishing: finishing.finishing.has(groupId),
     withheldNotice,
     firstDeployOf,
-    repo: groupRepository(environments),
     declared: flow?.declarationsRead === true,
     readFailures:
       flow === undefined ? null : (

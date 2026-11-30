@@ -6,6 +6,7 @@ import { takeOverToken } from "./hqTakeOver.ts";
 import { HQ_TASK_SOURCE_KINDS } from "./hqTaskSources.ts";
 import { WORKSPACE_MUTATION_KINDS } from "./mateWorkspace.ts";
 import { mateWriteFile } from "./mateWriteFile.ts";
+import { startVersionRun, stopVersionRun } from "./runVersion.ts";
 import { mateAction } from "./mateActions.ts";
 import { mateUpdate } from "./mateUpdate.ts";
 import { mateSendTurn } from "./mateSendTurn.ts";
@@ -26,7 +27,6 @@ import { askReadAccess, closeReadAccess } from "./hqReadAccess.ts";
 import { deleteAccessChange, startAccessChanges } from "./hqAccess.ts";
 import { HQ_WRITE_KINDS } from "./hqWrites.ts";
 import { PERSONA_TEMPLATE_KINDS } from "./hqPersonaTemplates.ts";
-import { createServices } from "./createServices.ts";
 import { answerKeptGit } from "./hqAppWrites.ts";
 import {
   connectGitRemoteViaApp,
@@ -37,21 +37,16 @@ import {
 } from "./hqGithubRemote.ts";
 import { setRepoCap } from "./hqRepoStorage.ts";
 import { setMergers } from "./hqMergers.ts";
+import { HQ_MODE_WRITE_KINDS } from "./hqModes.ts";
 import { setOutsideProduction } from "./hqOutsideProduction.ts";
 import { FLOW_WRITE_KINDS } from "./flowWrites.ts";
 import type { RegisteredOperationKind } from "./kind.ts";
-import { mateDeploy } from "./mateDeploy.ts";
 import { mateRestart } from "./mateRestart.ts";
-import { renameProject } from "./renameProject.ts";
 import { serviceRestart } from "./serviceRestart.ts";
 import { startProject } from "./startProject.ts";
-import { startService } from "./startService.ts";
-import { stopService } from "./stopService.ts";
 import { deleteService } from "./deleteService.ts";
-import { updateProjectTags } from "./updateProjectTags.ts";
 import { vaultWrite } from "./vaultWrite.ts";
 import { ADDRESS_WRITE_KINDS } from "./addressWrites.ts";
-import { APP_ACCESS_KINDS } from "./appAccess.ts";
 
 /** The registry, checked once at startup: each kind once. Its kinds keep their names' types. */
 function defineOperationKinds<const Kinds extends ReadonlyArray<RegisteredOperationKind>>(
@@ -78,18 +73,14 @@ export const OPERATION_KINDS = defineOperationKinds([
   mateSendTurn,
   ...MATE_ENGINE_KINDS,
   mateAction,
+  startVersionRun,
+  stopVersionRun,
   mateRestart,
-  mateDeploy,
   mateUpdate,
   enableSubdomainAccess,
   cancelBuild,
-  startService,
-  stopService,
   deleteService,
   startProject,
-  renameProject,
-  updateProjectTags,
-  createServices,
   ...HQ_WRITE_KINDS,
   ...PERSONA_TEMPLATE_KINDS,
   ...HQ_CHIEF_KINDS,
@@ -107,12 +98,12 @@ export const OPERATION_KINDS = defineOperationKinds([
   deleteRepository,
   setRepoCap,
   setMergers,
+  ...HQ_MODE_WRITE_KINDS,
   setOutsideProduction,
   vaultWrite,
   serviceRestart,
   ...FLOW_WRITE_KINDS,
   ...ADDRESS_WRITE_KINDS,
-  ...APP_ACCESS_KINDS,
 ]);
 
 /** The kind an intent belongs to, in a registry: the account's, or a test's own. */

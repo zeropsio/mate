@@ -80,6 +80,32 @@ export const ScheduleSource = Schema.Struct({
 });
 export type ScheduleSource = typeof ScheduleSource.Type;
 
+/**
+ * A person's **Put on board** in one of their conversations: who put it (their Zerops user id), the
+ * Mate and conversation it came from, and the title they saw; the brief they saw is the task's
+ * body. The way back to that conversation opens only for people with access to that Mate.
+ */
+export const ConversationSource = Schema.Struct({
+  kind: Schema.Literal("conversation"),
+  putBy: TrimmedNonEmptyString,
+  mateProjectId: TrimmedNonEmptyString,
+  conversationId: TrimmedNonEmptyString,
+  title: SourceTitle,
+});
+export type ConversationSource = typeof ConversationSource.Type;
+
+/**
+ * A person's **New task** on an application's Board: who put it (their Zerops user id) and the
+ * title they wrote; the brief they wrote is the task's body. No Mate and no conversation stand
+ * behind it, so it has no way back.
+ */
+export const BoardSource = Schema.Struct({
+  kind: Schema.Literal("board"),
+  putBy: TrimmedNonEmptyString,
+  title: SourceTitle,
+});
+export type BoardSource = typeof BoardSource.Type;
+
 /** Where a task came from, as its card draws it. */
 export const MateTaskSource = Schema.Union([
   GithubIssueSource,
@@ -87,8 +113,36 @@ export const MateTaskSource = Schema.Union([
   DiscordThreadSource,
   WebhookSource,
   ScheduleSource,
+  ConversationSource,
+  BoardSource,
 ]);
 export type MateTaskSource = typeof MateTaskSource.Type;
+
+/**
+ * The Board protocol a Mate advertises in its overview (`identity.board`): 1, it takes a task put
+ * on the Board from a conversation (`ConversationSource`); 2, also one a person put on the Board
+ * directly (`BoardSource`); 3, it also tells HQ a taken task's start, when its brief reaches the
+ * agent (`HqTaskStartedRequest`). HQ hands an automated Mate only the sources its protocol reads,
+ * and reads a taken task on a Mate below 3 as started from its take.
+ */
+export const MATE_BOARD_PROTOCOL = 3;
+
+/**
+ * The least Board protocol a Mate reads a task's source at (`MATE_BOARD_PROTOCOL`): 2 for one put
+ * on the Board directly, 1 for every other. A Mate below it cannot take the task, by HQ's hand-out
+ * or a person's Take.
+ */
+export function mateBoardProtocolOf(source: MateTaskSource): number {
+  return source.kind === "board" ? 2 : 1;
+}
+
+/**
+ * A task of the Board a person took for one of their own Mates, as its brief carries it: HQ's id of
+ * the task and where it came from. The brief is sent as the person into the conversation it is
+ * taken into, whose task in hand it is from then on (`ConversationRow.takenTasks`).
+ */
+export const TakenTask = Schema.Struct({ taskId: TrimmedNonEmptyString, source: MateTaskSource });
+export type TakenTask = typeof TakenTask.Type;
 
 /** What a task may spend before its Mate stops it and says where it got to. */
 export const MateTaskLimits = Schema.Struct({
@@ -197,7 +251,8 @@ export type MateTaskMessage = typeof MateTaskMessage.Type;
 
 /**
  * Where a task came from, in people's words: "acme/tea-shop#12", "#support on Slack", "#dev on
- * Discord", "the Sentry webhook", "the Weekly upkeep schedule".
+ * Discord", "the Sentry webhook", "the Weekly upkeep schedule", "a conversation", "the Board" (who put
+ * it and whose Mate it was are names the reader's client knows, never the source).
  */
 export function mateTaskSourceLabel(source: MateTaskSource): string {
   switch (source.kind) {
@@ -211,10 +266,18 @@ export function mateTaskSourceLabel(source: MateTaskSource): string {
       return `the ${source.name} webhook`;
     case "schedule":
       return `the ${source.name} schedule`;
+    case "conversation":
+      return "a conversation";
+    case "board":
+      return "the Board";
   }
 }
 
-/** The way out to where a task came from, and the words on it; none for a schedule's. */
+/**
+ * The way out to where a task came from, and the words on it; none for a schedule's, nor for a
+ * conversation's (its way back is a route in Mate, open only to people with access to its Mate),
+ * nor for one put on the Board directly: it came from nowhere else.
+ */
 export function mateTaskSourceLink(
   source: MateTaskSource,
 ): { readonly url: string; readonly words: string } | null {
@@ -228,13 +291,21 @@ export function mateTaskSourceLink(
     case "webhook":
       return source.url === null ? null : { url: source.url, words: "Open" };
     case "schedule":
+    case "conversation":
+    case "board":
       return null;
   }
 }
 
-/** Who asked, where the source knows: an issue's author, a message's sender. */
+/**
+ * Who asked, where the source knows: an issue's author, a message's sender. A person's put (from a
+ * conversation or on the Board) names its putter by Zerops user id (`putBy`), which the reader's
+ * client names.
+ */
 export function mateTaskSourceAuthor(source: MateTaskSource): string | null {
-  return source.kind === "schedule" ? null : source.author;
+  return source.kind === "schedule" || source.kind === "conversation" || source.kind === "board"
+    ? null
+    : source.author;
 }
 
 /**

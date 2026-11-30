@@ -3,6 +3,7 @@ import { use } from "react";
 import { PublishedPage } from "./PublishedPage";
 import { ConversationAfterWork } from "./ConversationWorking";
 import { RunChat, RunLine } from "./RunChat";
+import { RUN_TRAY_WHOLE, RUN_LINE_BARE } from "./runTray";
 import { BackgroundLine } from "./RunBackgroundLine";
 import { backgroundLineOf, backgroundRowItems } from "./backgroundLine.logic";
 import {
@@ -12,8 +13,10 @@ import {
   TimelineWorkingCtx,
 } from "./timelineContext";
 import { ErrorLine, EventLine, NoticeLine, Seam } from "./ConversationRows";
+import { TimelineEarlierSeam } from "./TimelineEarlierSeam";
+import { CrewReport } from "../ask/CrewReport";
 import { CrewTaskCard } from "../zerops/crew/CrewTaskCard";
-import { MateTaskCard } from "../zerops/MateTaskCard";
+import { TaskChapter } from "../zerops/MateTaskCard";
 import { useRightPanelStore } from "~/rightPanelStore";
 import type { MessagesTimelineRow as TimelineRow } from "./MessagesTimeline.logic";
 
@@ -30,7 +33,7 @@ export function TaskCardTimelineRow({
   const { threadRef } = use(TimelineRowCtx);
   if (threadRef === null) return null;
   return (
-    <MateTaskCard
+    <TaskChapter
       conversationId={threadRef.threadId}
       environmentId={threadRef.environmentId}
       onOpenChange={(change) =>
@@ -59,8 +62,21 @@ export function ErrorTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "e
   );
 }
 
+/**
+ * A run's line with nothing under it: its card whole, the frame, height, face and words of a card
+ * holding its line alone (the owner, 2026-09-30: "why the collapsed state has no bg"); what comes
+ * under it later opens the card below the line, which stays where it stood.
+ */
 export function WorkLineTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "work-line" }> }) {
-  return <RunLine status={row} />;
+  // Heading a card of rows under it, the card's slice is its frame.
+  // Over, it is its Mate's name line: the tray stands only while the run works.
+  return row.card === undefined ? (
+    <div className={row.live ? RUN_TRAY_WHOLE : RUN_LINE_BARE}>
+      <RunLine status={row} />
+    </div>
+  ) : (
+    <RunLine status={row} />
+  );
 }
 
 /** Work that outlived the turn: the Mate at work, smaller, until it ends. */
@@ -133,9 +149,14 @@ export function NoticeTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "
   return notice === undefined ? null : <NoticeLine notice={notice} />;
 }
 
-/** The task the server handed a crewmate, drawn as a task (`CrewTaskCard.tsx`). */
+/** The crew's end report or the task it handed a crewmate. */
 export function CrewCardTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "crew-card" }> }) {
-  return <CrewTaskCard card={row.task} id={row.id} />;
+  const receipt = row.task.typed?.runEnd;
+  return receipt === undefined ? (
+    <CrewTaskCard card={row.task} id={row.id} />
+  ) : (
+    <CrewReport receipt={receipt} />
+  );
 }
 
 /** A page the Mate published, right above its answer. */
@@ -154,5 +175,9 @@ export function PageTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "pa
 
 export function SeamTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "seam" }> }) {
   const ctx = use(TimelineRowCtx);
-  return <Seam row={row} timestampFormat={ctx.timestampFormat} />;
+  return row.seam === "earlier" ? (
+    <TimelineEarlierSeam row={row} timestampFormat={ctx.timestampFormat} />
+  ) : (
+    <Seam row={row} timestampFormat={ctx.timestampFormat} />
+  );
 }

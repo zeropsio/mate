@@ -17,6 +17,7 @@
  */
 import {
   callStep,
+  StartAskValue,
   type CallResult,
   type ItemActor,
   type ItemBody,
@@ -27,6 +28,7 @@ import {
   type ThreadTokenUsageSnapshot,
   type TurnHandle,
 } from "@t3tools/contracts";
+import * as Schema from "effect/Schema";
 
 import type {
   AppendStream,
@@ -42,9 +44,18 @@ import type {
 import type { ZeropsActivityResult } from "../../activity/zeropsActivityResult.ts";
 import type { ProviderSignal } from "../domain/command.ts";
 import { AGENT_TURN_DUE_MS } from "../domain/decide.sessions.ts";
+import { boardAskOfCall } from "./boardAsk.ts";
 import { mirrorAskOfCall, mirrorSettledOfCall } from "./mirrorAsk.ts";
 import { originAskOfCall, originSettledOfCall } from "./originAsk.ts";
-import { vaultAskOfCall, vaultStoredOfCall } from "./vaultAsk.ts";
+import { isRecord, vaultAskOfCall, vaultStoredOfCall, zcpAnswerOfCall } from "./vaultAsk.ts";
+
+const isStartAskValue = Schema.is(StartAskValue);
+
+function startAskOfCall(body: ItemBody): Extract<RequestAsk, { kind: "start" }> | null {
+  const requested = zcpAnswerOfCall(body, "zerops_lease")?.requested;
+  const start = isRecord(requested) ? requested.start : undefined;
+  return isStartAskValue(start) ? { kind: "start", start } : null;
+}
 
 /** How long a body's text is in the record; the rest is the item's detail. */
 export const ITEM_TEXT_LIMIT = 16 * 1024;
@@ -369,15 +380,18 @@ export const makeToCore = (options: ToCoreOptions = {}): ToCore => {
             ...(detail === undefined ? {} : { detail }),
             ...afterEnd,
           });
-          // A call that asked the person for a value, to connect an origin, or to connect a
-          // repository to GitHub, opens the ask on its turn: the agent does not wait on it, and
-          // the person answers it on its card.
-          const asked = vaultAskOfCall(body) ?? originAskOfCall(body) ?? mirrorAskOfCall(body);
+          // A call that asked the person opens the ask on its turn. The person answers on its card.
+          const asked =
+            vaultAskOfCall(body) ??
+            originAskOfCall(body) ??
+            mirrorAskOfCall(body) ??
+            boardAskOfCall(body) ??
+            startAskOfCall(body);
           if (asked !== null) {
             signals.push({
               kind: "request-opened",
               turn: item.turn,
-              key: `${asked.kind}:${signal.item}`,
+              key: `${asked.kind}:${asked.kind === "start" ? asked.start.id : signal.item}`,
               ask: asked,
             });
           }

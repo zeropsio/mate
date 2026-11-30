@@ -38,7 +38,7 @@ export interface TeamPlace {
   readonly groupId: string | null;
 }
 
-export interface TeamInput {
+interface TeamInput {
   /** The organization's member list as the data layer holds it. */
   readonly members: {
     readonly known: boolean;

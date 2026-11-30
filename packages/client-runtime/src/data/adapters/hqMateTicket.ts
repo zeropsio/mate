@@ -122,6 +122,7 @@ const issuedOf = (issued: HqMateTicket): IssuedMateTicket => ({
   ticket: issued.ticket,
   origin: issued.origin,
   grantSeconds: issued.grantSeconds,
+  ...(issued.entry === "operates" || issued.entry === "watches" ? { entry: issued.entry } : {}),
 });
 
 /**

@@ -27,8 +27,6 @@ export interface AppRenameView {
   readonly line: { readonly words: string; readonly failed: boolean } | undefined;
   /** Each project of the rename the person sees, with its result. */
   readonly projects: ReadonlyArray<AppRenameProject>;
-  /** A different name is safe when no project is known to have refused the last rename. */
-  readonly mayRename: boolean;
 }
 
 /** A lost answer can be asked again by id; a new failure starts a new attempt. */
@@ -58,13 +56,20 @@ function projectWords(
   if (result === "renamed_since")
     return {
       projectId: project.projectId,
-      words: `${name}: renamed since in Zerops, so it keeps that name`,
+      words: `${name}: renamed since in Platform, so it keeps that name`,
       failed: true,
+    };
+  // HQ kept the name at planning (it does not begin with the application's), so it never sent it.
+  if (result === "kept")
+    return {
+      projectId: project.projectId,
+      words: `${name}: its name does not start with the application's, so it keeps it`,
+      failed: false,
     };
   if (result === "moved")
     return {
       projectId: project.projectId,
-      words: `${name}: moved to another project, not renamed`,
+      words: `${name}: moved to another application, not renamed`,
       failed: false,
     };
   if (result === "gone")
@@ -88,30 +93,24 @@ export function appRenameView(
 ): AppRenameView {
   const projects =
     rename.kind === "none" ? [] : (operation?.projects ?? []).map((p) => projectWords(p, nameOf));
-  const results = operation?.projects ?? [];
-  const mayRename =
-    rename.kind !== "failed" ||
-    (results.length > 0 && results.every((project) => !project.result?.startsWith(REFUSED)));
   switch (rename.kind) {
     case "going":
       return {
-        line: { words: "Renaming its projects in Zerops…", failed: false },
+        line: { words: "Renaming its projects in Platform…", failed: false },
         projects,
-        mayRename,
       };
     case "failed":
       return {
         line: {
           words:
             rename.failure.code === RENAMES_LEFT
-              ? "Not every project was renamed in Zerops."
-              : `Its projects were not renamed in Zerops · ${operationFailureWords(rename.failure)}`,
+              ? "Not every project was renamed in Platform."
+              : `Its projects were not renamed in Platform · ${operationFailureWords(rename.failure)}`,
           failed: true,
         },
         projects,
-        mayRename,
       };
     default:
-      return { line: undefined, projects, mayRename };
+      return { line: undefined, projects };
   }
 }

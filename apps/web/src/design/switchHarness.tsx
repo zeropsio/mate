@@ -16,7 +16,9 @@
  * line — Fen and a crew of three, each chat one of the four — so a press on
  * a face swaps the conversation as the line moves, `?first=<ms>` for a live
  * Mate that has done nothing yet, `?deploy=<from>,<to>` for a deploy running
- * alongside its run, and `?end=<ms>` for its run's end).
+ * alongside its run, and `?end=<ms>` for its run's end). `?earlier=1` opens Nova on
+ * its newest turns alone, an approval asked in an earlier turn kept above them, and *Load
+ * earlier turns* where those turns go.
  * `window.__switchHarness
  * .switchTo("juno")` switches from a script, so a per-frame sampler can watch
  * a switch it started itself, `.say("mira", text)` lands a message at a
@@ -27,6 +29,12 @@
  * Fixtures only. Nothing here ships — `design-switch.html` is not
  * `index.html`, and no route imports this module.
  */
+import {
+  createMemoryHistory,
+  createRootRoute,
+  createRouter,
+  RouterProvider,
+} from "@tanstack/react-router";
 import {
   StrictMode,
   useCallback,
@@ -39,14 +47,30 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
+import {
+  accountReadsAtom,
+  MENU_LOADING,
+  NOT_READ_HQ,
+  shownHqMenuNavigationAtom,
+  shownHqNavigationAtom,
+} from "@t3tools/client-runtime/data";
+import { ORG } from "@t3tools/client-runtime/data/fixtures";
 import type { LegendListRef } from "@legendapp/list/react";
 import { EnvironmentId, MessageId, ThreadId, TurnId } from "@t3tools/contracts";
+import { crewmateRoleWords } from "@t3tools/client-runtime/zerops/crew/phrases";
+import type { CandidateRow } from "@t3tools/client-runtime/zerops/projections";
+import {
+  menuStandingLiterals,
+  navigationOfOverviewLiteral,
+} from "@t3tools/client-runtime/zerops/standingLiterals";
 import type { MateTintId } from "@t3tools/shared/brand";
-import type { AccountScope } from "@t3tools/client-runtime/zerops/data";
+import { AtomRegistry } from "effect/reactivity";
 
 import { emptyAgentPanelModel } from "@t3tools/client-runtime/state/subagentRuntime";
 import { nextTimelineFollow } from "@t3tools/client-runtime/zerops/timelineFollow";
 import { Button } from "~/components/ui/button";
+import { SidebarContent, SidebarProvider } from "~/components/ui/sidebar";
+import { SidebarZeropsTree, type SidebarProjectFlow } from "~/components/zerops/SidebarZeropsTree";
 import { ConversationStripView } from "~/components/chat/ConversationStrip";
 import { deriveDock } from "~/components/chat/conversationDock.logic";
 import type { LineCrewmate } from "~/components/chat/ConversationStrip.logic";
@@ -55,8 +79,13 @@ import type { MessagesTimeline } from "~/components/chat/MessagesTimeline";
 import { WorkspacePageHeader } from "~/components/WorkspacePageHeader";
 import { readTimelinePosition } from "~/components/chat/timelineScrollAnchoring";
 import type { TimelineEntry } from "~/session-logic";
-import { InventoryContext, type Inventory } from "~/zerops/inventoryContext";
-import { ZeropsDataContext, type ZeropsDataContextValue } from "~/zerops/zeropsDataContext";
+import { RegistryContext } from "@effect/atom-react";
+import { emptyInventoryRegistry } from "./harnessKit";
+import type { AppRouter } from "~/router";
+import { AccountDataContext, type AccountData } from "~/zerops/accountData";
+import { menuTreeAtom } from "~/zerops/menuRows";
+import { ZeropsSessionContext } from "~/zerops/sessionContext";
+import type { ZeropsSessionValue } from "~/zerops/ZeropsSessionProvider";
 import "../index.css";
 import { harnessAppearance, harnessFramed } from "./harnessPage";
 
@@ -337,22 +366,43 @@ const LANDED_PARAM = params.get("landed");
 const LANDED_MS =
   LANDED_PARAM === null ? null : LANDED_PARAM === "never" ? Infinity : Number(LANDED_PARAM);
 const FLOW_THREAD = params.get("thread") ?? "nova";
+const EARLIER = params.get("earlier") === "1";
+/** Where Nova's loaded turns begin with `?earlier=1`: its tenth turn on. */
+const EARLIER_FROM = at(9 * 11);
+/** An approval Nova asked in its third turn and nobody gave, kept above the turns loaded. */
+const KEPT_APPROVAL: TimelineEntry = {
+  id: "nova-approval-2",
+  kind: "work",
+  createdAt: at(2 * 11, 30),
+  entry: {
+    id: "nova-approval-2",
+    createdAt: at(2 * 11, 30),
+    turnId: TurnId.make("nova-turn-2"),
+    label: "Approval requested",
+    tone: "info",
+    sourceActivityKind: "approval.requested",
+    requestKind: "command",
+    detail: "npm run db:migrate",
+  },
+};
 const ANCHORED = params.get("anchor") === "1";
 const LANDED_MID = params.get("landedAt") === "mid";
 const LANDED_ID = `${FLOW_THREAD}-landed`;
 const LANDED_ROW = `[data-timeline-row-id="event:${LANDED_ID}"]`;
 const novaLanding = (createdAt: string): TimelineEntry => ({
   id: LANDED_ID,
-  kind: "change-landed",
+  kind: "change-notice",
   createdAt,
   event: {
     key: `landed:${LANDED_ID}`,
-    groupId: "application-harness",
-    repository: "storefront",
-    number: 42,
-    title: "Show HQ's sign-in in the landing's card",
-    line: "storefront #42",
-    landedAt: createdAt,
+    phraseKey: "merged-in-mate",
+    changeRef: {
+      appId: "application-harness",
+      repo: "storefront",
+      number: 42,
+      title: "Show HQ's sign-in in the landing's card",
+    },
+    at: createdAt,
   },
 });
 
@@ -792,9 +842,33 @@ function useHarnessThread(key: string) {
   }, []);
   const loading = shown === "loading";
   const flowRead = useFlowRead();
+  // `?earlier=1`: Nova's earlier turns come with a press, after the server's wait.
+  const [earlier, setEarlier] = useState<"window" | "loading" | "all">(
+    EARLIER && thread.key === FLOW_THREAD ? "window" : "all",
+  );
+  const loadEarlier = useMemo(
+    () =>
+      earlier === "all"
+        ? null
+        : {
+            loading: earlier === "loading",
+            from: EARLIER_FROM,
+            onLoadEarlier: () => {
+              setEarlier("loading");
+              setTimeout(() => setEarlier("all"), LATENCY_MS);
+            },
+          },
+    [earlier],
+  );
   const entries = useMemo(() => {
     if (loading) return [];
-    const whole = [...conversationOf(thread, tick, ended), ...(heard.get(thread.key) ?? [])];
+    const all = [...conversationOf(thread, tick, ended), ...(heard.get(thread.key) ?? [])];
+    const whole =
+      EARLIER && thread.key === FLOW_THREAD
+        ? earlier === "all"
+          ? [...all, KEPT_APPROVAL].toSorted((a, b) => a.createdAt.localeCompare(b.createdAt))
+          : [KEPT_APPROVAL, ...all.filter((entry) => entry.createdAt >= EARLIER_FROM)]
+        : all;
     const own =
       ANCHORED && thread.key === FLOW_THREAD
         ? whole.slice(
@@ -807,8 +881,16 @@ function useHarnessThread(key: string) {
     if (!LANDED_MID) return [...own, novaLanding(new Date(STREAM_STARTED).toISOString())];
     const middle = Math.floor(own.length / 2);
     return [...own.slice(0, middle), novaLanding(own[middle]!.createdAt), ...own.slice(middle)];
-  }, [loading, thread, tick, ended, heard, flowRead]);
-  return { thread, live: thread.live === true && !ended, ended, phase: shown, entries, flowRead };
+  }, [loading, thread, tick, ended, heard, flowRead, earlier]);
+  return {
+    thread,
+    live: thread.live === true && !ended,
+    ended,
+    phase: shown,
+    entries,
+    flowRead,
+    loadEarlier,
+  };
 }
 
 const COMPOSER_HEIGHT = 132;
@@ -827,7 +909,8 @@ const keptForever = () => true;
 const readsNothing = () => null;
 
 function Pane({ threadKey }: { readonly threadKey: string }) {
-  const { thread, live, ended, phase, entries, flowRead } = useHarnessThread(threadKey);
+  const { thread, live, ended, phase, entries, flowRead, loadEarlier } =
+    useHarnessThread(threadKey);
   const listRef = useRef<LegendListRef | null>(null);
   const routeThreadKey = threadKeyOf(thread.key);
   // As ChatView: a thread left mid-read reopens there, any other follows its
@@ -932,6 +1015,7 @@ function Pane({ threadKey }: { readonly threadKey: string }) {
             topFadeEnabled: true,
             // As ChatView: the list waits a moment for the flow, out of sight.
             flowRead: thread.key !== FLOW_THREAD || flowRead,
+            loadEarlier,
           }}
         />
       </div>
@@ -953,11 +1037,11 @@ const LINE_CREW: ReadonlyArray<{
   readonly key: string;
   readonly name: string;
   readonly tint: MateTintId;
-  readonly lead: boolean;
+  readonly kind: "lead" | "writer" | "reader";
 }> = [
-  { key: "nova", name: "Lead", tint: "violet", lead: true },
-  { key: "juno", name: "World Server", tint: "sky", lead: false },
-  { key: "mira", name: "Game Rules", tint: "rose", lead: false },
+  { key: "nova", name: "Lead", tint: "violet", kind: "lead" },
+  { key: "juno", name: "World Server", tint: "sky", kind: "writer" },
+  { key: "mira", name: "Game Rules", tint: "rose", kind: "reader" },
 ];
 
 /** The line over the pane, as `ChatHeader` draws it for a Mate with a crew. */
@@ -973,11 +1057,11 @@ function LineHeader({
     name: seat.name,
     tint: seat.tint,
     face: seat.key === "mira" ? "working" : "idle",
-    lead: seat.lead,
+    lead: seat.kind === "lead",
     open: seat.key === current,
     known: true,
     threadId: ThreadId.make(seat.key),
-    role: seat.lead ? ", Fen's lead" : ", one of Fen's crew",
+    role: crewmateRoleWords("Fen", seat.kind),
     job: null,
     status: null,
   }));
@@ -1059,41 +1143,154 @@ function Harness() {
   );
 }
 
-/** The markdown's commands ask the account's grant what they may do: stand-ins that answer nothing. */
-function Standins({ children }: { readonly children: ReactNode }) {
-  const inventory: Inventory = {
-    projects: [],
-    isLoading: false,
-    error: null,
-    projectRefs: new Map(),
-    authority: new Map(),
-    lost: new Set(),
-    deleted: [],
+const inventoryRegistry = emptyInventoryRegistry();
+
+function standingMenu(state: "M-rows" | "M-app") {
+  const app = { id: "postcards", name: "Postcards" };
+  const changes =
+    state === "M-rows"
+      ? menuStandingLiterals.rows.flatMap((mate) => mate.changes)
+      : menuStandingLiterals.application.map(navigationOfOverviewLiteral);
+  const ids = new Set(changes.map((change) => change.mateProjectId));
+  const candidates: ReadonlyArray<CandidateRow> = menuStandingLiterals.rows.flatMap(
+    ({ name, projectId }) =>
+      ids.has(projectId)
+        ? [
+            {
+              key: `${projectId}:zcp`,
+              presence: "known",
+              group: "connected",
+              environmentId: EnvironmentId.make(`env-${projectId}`),
+              project: {
+                id: projectId,
+                name,
+                status: "ACTIVE",
+                tagList: ["mate"],
+                hq: { appId: app.id, appName: app.name, kind: "mate", mate: { face: "" } },
+              },
+              service: { id: `zcp-${projectId}`, name: "zcp", status: "ACTIVE" },
+            },
+          ]
+        : [],
+  );
+  const { userId, called } = menuStandingLiterals.person;
+  const navigation = {
+    ...NOT_READ_HQ,
+    orgId: ORG,
+    read: "read" as const,
+    people: { [userId]: { name: called, called, clientUserId: "member-ada" } },
   };
-  const data: ZeropsDataContextValue = {
-    scope: {} as AccountScope,
-    signals: { hidden: () => false, online: () => true, listen: () => () => undefined },
-    organizationRef: () => {
-      throw new Error("not in the harness");
-    },
-    projectRef: () => {
-      throw new Error("not in the harness");
-    },
+  const seeds = [
+    [
+      menuTreeAtom,
+      {
+        ...MENU_LOADING,
+        state: "known",
+        groups: [{ ...app, createdAt: undefined, hiddenEnvironments: [], members: [] }],
+      },
+    ],
+    [shownHqNavigationAtom, navigation],
+    [shownHqMenuNavigationAtom, navigation],
+  ] as const;
+  const registry = emptyInventoryRegistry(AtomRegistry.make({ initialValues: seeds }));
+  // The memory route can mount after the registry would drop an unused seed.
+  for (const [atom] of seeds) registry.mount<unknown>(atom);
+  const reads = registry.get(accountReadsAtom);
+  if (reads === null) throw new Error("The menu fixture has no account reads");
+  const noOperation = () => {
+    throw new Error("The design menu has no account connection");
   };
+  const account: AccountData = {
+    ...reads,
+    retry: () => {},
+    showHq: () => {},
+    readNavigation: noOperation,
+    moveOffers: noOperation,
+    logs: null,
+    readDetail: async () => false,
+    revalidate: () => {},
+    retryDetail: () => {},
+    compare: noOperation,
+  };
+  const flow: SidebarProjectFlow = {
+    pullRequests: [],
+    changeStandings: changes,
+    environments: new Map(),
+    releaseOffered: false,
+  };
+  const router = createRouter({
+    routeTree: createRootRoute({
+      component: () => (
+        <SidebarProvider className="block" data-kit-state={`switch/${state}`}>
+          <aside
+            className="flex h-screen flex-col border-e border-border bg-sidebar text-sidebar-foreground"
+            data-sidebar="sidebar"
+            style={{ width: 435 }}
+          >
+            <SidebarContent>
+              <div className="ps-2.25 pe-2 pt-4 pb-1">
+                <SidebarZeropsTree
+                  activeProjectId="wren"
+                  candidates={candidates}
+                  complete
+                  getFlow={(groupId) => (groupId === app.id ? flow : undefined)}
+                  onBrowseProjects={() => {}}
+                  onSelect={() => {}}
+                  timestampFormat="24-hour"
+                />
+              </div>
+            </SidebarContent>
+          </aside>
+        </SidebarProvider>
+      ),
+    }),
+    history: createMemoryHistory({ initialEntries: ["/"] }),
+  }) as unknown as AppRouter;
+  const viewer = {
+    user: { id: "dana" },
+    activeOrganization: null,
+  } as unknown as ZeropsSessionValue;
   return (
-    <ZeropsDataContext value={data}>
-      <InventoryContext value={inventory}>{children}</InventoryContext>
-    </ZeropsDataContext>
+    <Standins registry={registry}>
+      <ZeropsSessionContext value={viewer}>
+        <AccountDataContext value={account}>
+          <RouterProvider router={router} />
+        </AccountDataContext>
+      </ZeropsSessionContext>
+    </Standins>
   );
 }
 
+/** The fixture's reads and grant have no live account to ask. */
+function Standins({
+  children,
+  registry = inventoryRegistry,
+}: {
+  readonly children: ReactNode;
+  readonly registry?: AtomRegistry.AtomRegistry;
+}) {
+  return <RegistryContext value={registry}>{children}</RegistryContext>;
+}
+
+// The timeline reads the address (a task's card to show): it needs a router; nothing here
+// navigates.
+const router = createRouter({
+  routeTree: createRootRoute({ component: Harness }),
+  history: createMemoryHistory({ initialEntries: ["/"] }),
+});
+
 const host = document.getElementById("design");
 if (host) {
+  const state = params.get("state");
   createRoot(host).render(
     <StrictMode>
-      <Standins>
-        <Harness />
-      </Standins>
+      {state === "M-rows" || state === "M-app" ? (
+        standingMenu(state)
+      ) : (
+        <Standins>
+          <RouterProvider router={router} />
+        </Standins>
+      )}
     </StrictMode>,
   );
 }

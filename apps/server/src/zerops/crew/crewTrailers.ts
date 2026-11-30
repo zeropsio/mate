@@ -13,7 +13,7 @@
  */
 
 const LANE_TRAILER = "Crew-Lane";
-const ASSIGNMENT_TRAILER = "Crew-Assignment";
+export const ASSIGNMENT_TRAILER = "Crew-Assignment";
 /** On every lane commit the engine writes: the operation whose step wrote it (`crew_operation`). */
 export const OPERATION_TRAILER = "Crew-Operation";
 
@@ -21,6 +21,8 @@ export const OPERATION_TRAILER = "Crew-Operation";
 export const operationMessage = (message: string, operation: string | undefined): string =>
   operation === undefined ? message : `${message}\n\n${OPERATION_TRAILER}: ${operation}`;
 
-/** The trailer paragraph of a landing's message. */
-export const landingTrailers = (lane: string, assignment: string): string =>
-  `${LANE_TRAILER}: ${lane}\n${ASSIGNMENT_TRAILER}: ${assignment}`;
+/** The landing's subject followed by its final trailer paragraph. */
+export const landingMessage = (title: string, lane: string, assignment: string): string => {
+  const subject = title.split("\n")[0]?.trim() || assignment;
+  return `${subject}\n\n${LANE_TRAILER}: ${lane}\n${ASSIGNMENT_TRAILER}: ${assignment}`;
+};

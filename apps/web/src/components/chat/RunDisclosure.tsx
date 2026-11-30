@@ -5,6 +5,7 @@ import { ChevronDownIcon } from "lucide-react";
 import { cn } from "~/lib/utils";
 import { Button, InlineButton } from "../ui/button";
 import { Collapsible, CollapsibleTrigger } from "../ui/collapsible";
+import { Text } from "../ui/text";
 import { META, ROW } from "./RunBubble";
 import { RunShimmer } from "./RunShimmer";
 import { keepInPlace, scrollerOf } from "./keepInPlace";
@@ -239,11 +240,12 @@ export function OutputBlock({
 }
 
 /**
- * A bubble's first line: its words, and at the right edge its time and the
- * chevron, centred on the first line of words however far they wrap. What kind
- * of thing it is stands in the Mate's column beside it (`Mark`), so the words
- * of every bubble start on one edge. In a card of calls the chevron keeps its
- * slot on every row, so each call's time stands on the card's one edge.
+ * A line's first line: its words, and at the right edge its time and the
+ * chevron, centred on the first line of words however far they wrap. In the
+ * working row it is what the Mate does now, in ink, with the Mate's face beside
+ * it (`Mark`); in the log it is a grey line on the well's text edge. In a run
+ * of calls the chevron keeps its slot on every row, so each call's time stands
+ * on the well's one edge.
  */
 export function Headline({
   children,
@@ -269,24 +271,21 @@ export function Headline({
   readonly running?: boolean;
 }) {
   const listed = use(ListedContext);
-  // In the slot a row has no time of its own: it gets it when it lands, and the run's one clock
-  // stands on the card's foot.
+  // The working row draws its running indicator and elapsed time in `now`.
   if (use(InSlotContext)) {
     return (
-      <span className={cn("flex min-w-0 items-start gap-2 font-medium", ROW)}>
+      <Text className="flex min-w-0 items-start gap-2" render={<span />} variant="heading">
         <RunShimmer className="min-w-0 flex-1 break-words" sweeps={running}>
           {children}
         </RunShimmer>
         {now}
-      </span>
+      </Text>
     );
   }
   return (
     <span
-      className={cn(
-        "flex min-w-0 items-start gap-2",
-        listed ? cn(META, "text-foreground/80") : ROW,
-      )}
+      // A line of the log: grey, at the well's 13 px, so the Mate's own words among them lead.
+      className={cn("flex min-w-0 items-start gap-2 text-muted-foreground", listed ? META : ROW)}
     >
       <RunShimmer className="min-w-0 flex-1 break-words" sweeps={running}>
         {children}

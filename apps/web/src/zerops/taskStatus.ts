@@ -5,30 +5,44 @@
  * the task worked (`workedWords`, never the wall time since it came), and for one that ended,
  * when it ended (`endedWords`).
  */
+import type { ReleaseStanding } from "@t3tools/client-runtime/zerops";
 import type { HqAppTask } from "@t3tools/shared/hqIntake";
 
 export type TaskStatus =
+  | "held"
   | "queued"
+  | "taken"
   | "starting"
   | "working"
   | "waiting"
   | "stopping"
   | "review"
   | "merged"
+  | "unreleased"
+  | "live"
+  | "final"
   | "closed"
   | "done"
   | "failed"
   | "stopped";
 
-/** Each status in a word or two, as every surface says it beside its dot. */
+/**
+ * Each status in a word or two, as every surface says it beside its dot: the Board's lane words
+ * where a lane holds it, so a task a person took says In progress wherever it is drawn.
+ */
 export const TASK_STATUS_WORDS: Readonly<Record<TaskStatus, string>> = {
+  held: "Waits for other tasks",
   queued: "Queued",
+  taken: "In progress",
   starting: "Starting",
   working: "Working",
   waiting: "Waiting for you",
   stopping: "Stopping",
   review: "Up for review",
   merged: "Merged",
+  unreleased: "On main",
+  live: "Live",
+  final: "Merged",
   closed: "Closed",
   done: "Done",
   failed: "Failed",
@@ -39,13 +53,18 @@ export const TASK_STATUS_WORDS: Readonly<Record<TaskStatus, string>> = {
 export type TaskTone = "working" | "needs" | "review" | "finished" | "failed" | "quiet";
 
 const TASK_STATUS_TONE: Readonly<Record<TaskStatus, TaskTone>> = {
+  held: "quiet",
   queued: "quiet",
+  taken: "working",
   starting: "quiet",
   working: "working",
   waiting: "needs",
   stopping: "quiet",
   review: "review",
   merged: "finished",
+  unreleased: "finished",
+  live: "finished",
+  final: "finished",
   closed: "quiet",
   done: "finished",
   failed: "failed",
@@ -57,7 +76,9 @@ export const taskStatusTone = (status: TaskStatus): TaskTone => TASK_STATUS_TONE
 
 /** A task not over yet: HQ can stop it, and it is on the board's At work or Queued. */
 export const isLiveStatus = (status: TaskStatus): boolean =>
+  status === "held" ||
   status === "queued" ||
+  status === "taken" ||
   status === "starting" ||
   status === "working" ||
   status === "waiting" ||
@@ -67,17 +88,36 @@ export const isLiveStatus = (status: TaskStatus): boolean =>
 export const isStoppableStatus = (status: TaskStatus): boolean =>
   isLiveStatus(status) && status !== "stopping";
 
-/** Where a task stands by its own record (`HqAppTask`): done with a change is up for review. */
-export function recordStatus(
-  task: Pick<HqAppTask, "state" | "change" | "pullRequest">,
-): TaskStatus {
-  switch (task.state) {
-    case "assigned":
-      return "starting";
-    case "done":
-      return task.change !== null || task.pullRequest !== null ? "review" : "done";
-    default:
-      return task.state;
+/**
+ * Where a task stands by its own record (`HqAppTask`), as HQ's Board says it: `review` is HQ's for a
+ * done or taken task while a change linked to it is open (`with=review`).
+ */
+export function recordStatus(task: Pick<HqAppTask, "state">): TaskStatus {
+  return task.state === "assigned" ? "starting" : task.state;
+}
+
+/**
+ * A merged task's status once HQ said where its change stands (`taskReleaseStanding`): live in a
+ * production, waiting for a release, final where its application has no production Mate delivers
+ * to, or merged with nothing more said. `undefined` while HQ has
+ * not been asked; every other status stands as it is.
+ */
+export function releasedStatus(
+  status: TaskStatus,
+  standing: ReleaseStanding | undefined,
+): TaskStatus | undefined {
+  if (status !== "merged") return status;
+  switch (standing) {
+    case undefined:
+      return undefined;
+    case "live":
+      return "live";
+    case "waiting":
+      return "unreleased";
+    case "final":
+      return "final";
+    case "merged":
+      return "merged";
   }
 }
 

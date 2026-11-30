@@ -3,8 +3,16 @@ import { ProviderDriverKind, RuntimeRequestId, TurnId } from "@t3tools/contracts
 import * as Effect from "effect/Effect";
 import type * as EffectAcpSchema from "effect-acp/compat";
 
-import { makeAcpRequestOpenedEvent, makeAcpRequestResolvedEvent } from "./AcpCoreRuntimeEvents.ts";
-import { mergeToolCallState, parseSessionUpdateEvent } from "./AcpRuntimeModel.ts";
+import {
+  makeAcpRequestOpenedEvent,
+  makeAcpRequestResolvedEvent,
+  makeAcpToolCallEvent,
+} from "./AcpCoreRuntimeEvents.ts";
+import {
+  mergeToolCallState,
+  parseSessionUpdateEvent,
+  permissionAnswerDeclines,
+} from "./AcpRuntimeModel.ts";
 import { sanitizeAcpStderrExcerpt } from "./AcpStderr.ts";
 import {
   antigravityApprovalOptions,
@@ -16,7 +24,12 @@ import {
   sanitizeAntigravityToolPayload,
   selectAntigravityPermissionOptionId,
 } from "./AntigravityProtocol.ts";
-import { applyCursorAcpModelSelection, buildCursorAcpSpawnInput } from "./CursorAcpSupport.ts";
+import {
+  applyCursorAcpModelSelection,
+  buildCursorAcpSpawnInput,
+  cursorOwnSettings,
+  resolveCursorModeId,
+} from "./CursorAcpSupport.ts";
 import { applyGrokAcpModelSelection, grokAcpSpawnArgs } from "./GrokAcpSupport.ts";
 
 const makeGrokRecordingRuntime = () => {
@@ -190,6 +203,118 @@ it("AP2: Cursor starts with `--force` only under full access and with `--auto-re
       cwd: "/tmp/project",
     });
   }
+});
+
+// witness: apps/server/src/provider/acp/CursorAcpSupport.ts | : [...(yield* besideTheWayDown(confine.reads, entriesOf)), `${confine.reads}/.*`]; → : [...(yield* besideTheWayDown(confine.reads, entriesOf))];
+it.effect(
+  "AP20: A read-only thread's Cursor starts with settings of its own that refuse every read beside the way down to its working folder and in that folder's dot-folders, and with project settings off",
+  () =>
+    Effect.gen(function* () {
+      const entries: Readonly<Record<string, ReadonlyArray<string>>> = {
+        "/": ["etc", "home", "tmp", "var"],
+        "/var": ["lib", "www"],
+      };
+      expect(
+        yield* cursorOwnSettings({ reads: "/var/www" }, (directory) =>
+          Effect.succeed(entries[directory] ?? []),
+        ),
+      ).toEqual({
+        version: 1,
+        permissions: {
+          allow: [],
+          deny: [
+            "Read(/etc)",
+            "Read(/etc/**)",
+            "Read(/home)",
+            "Read(/home/**)",
+            "Read(/tmp)",
+            "Read(/tmp/**)",
+            "Read(/var/lib)",
+            "Read(/var/lib/**)",
+            "Read(/var/www/.*)",
+            "Read(/var/www/.*/**)",
+          ],
+        },
+      });
+      expect(
+        buildCursorAcpSpawnInput(
+          undefined,
+          "/var/www",
+          { HOME: "/home/mate" },
+          "approval-required",
+          "/state/read-only-threads/cursor/thread-1",
+        ),
+      ).toEqual({
+        command: "cursor-agent",
+        args: ["--disable-project-configs", "acp"],
+        cwd: "/var/www",
+        env: { HOME: "/home/mate", CURSOR_CONFIG_DIR: "/state/read-only-threads/cursor/thread-1" },
+      });
+    }),
+);
+
+// witness: apps/server/src/provider/acp/CursorAcpSupport.ts | : [...(yield* besideTheWayDown(confine.writes, entriesOf)), `${confine.writes}/.git`]; → : [...(yield* besideTheWayDown(confine.writes, entriesOf))];
+it.effect(
+  "AP22: A crew writer's Cursor starts with settings of its own that refuse every write beside the way down to its copy and into the copy's git internals, and every read outside the code",
+  () =>
+    Effect.gen(function* () {
+      const entries: Readonly<Record<string, ReadonlyArray<string>>> = {
+        "/": ["tmp", "var"],
+        "/var": ["www"],
+        "/var/www": [".mate", "api", "app"],
+        "/var/www/app": [".crew", "README.md"],
+        "/var/www/app/.crew": ["sol", "vera"],
+      };
+      expect(
+        yield* cursorOwnSettings(
+          { reads: "/var/www", writes: "/var/www/app/.crew/sol" },
+          (directory) => Effect.succeed(entries[directory] ?? []),
+        ),
+      ).toEqual({
+        version: 1,
+        permissions: {
+          allow: [],
+          deny: [
+            "Read(/tmp)",
+            "Read(/tmp/**)",
+            "Read(/var/www/.*)",
+            "Read(/var/www/.*/**)",
+            "Write(/tmp)",
+            "Write(/tmp/**)",
+            "Write(/var/www/.mate)",
+            "Write(/var/www/.mate/**)",
+            "Write(/var/www/api)",
+            "Write(/var/www/api/**)",
+            "Write(/var/www/app/README.md)",
+            "Write(/var/www/app/README.md/**)",
+            "Write(/var/www/app/.crew/vera)",
+            "Write(/var/www/app/.crew/vera/**)",
+            "Write(/var/www/app/.crew/sol/.git)",
+            "Write(/var/www/app/.crew/sol/.git/**)",
+          ],
+        },
+      });
+    }),
+);
+
+// witness: apps/server/src/provider/acp/CursorAcpSupport.ts | if (input.runtimeMode === "approval-required" && !input.writes) { → if (input.runtimeMode === "approval-required") {
+it("AP23: Cursor runs a supervised thread in its ask mode, which neither edits nor runs commands, except a profiled thread that changes files, which runs in agent mode, and plan stays plan", () => {
+  const modeState = {
+    currentModeId: "agent",
+    availableModes: [
+      { id: "agent", name: "Agent", description: "Full agent capabilities with tool access" },
+      { id: "plan", name: "Plan", description: "Read-only mode for planning" },
+      { id: "ask", name: "Ask", description: "Q&A mode - no edits or command execution" },
+    ],
+  };
+  const mode = (writes: boolean, interactionMode?: "plan") =>
+    resolveCursorModeId({
+      interactionMode,
+      runtimeMode: "approval-required",
+      writes,
+      modeState,
+    });
+  expect([mode(false), mode(true), mode(true, "plan")]).toEqual(["ask", "agent", "plan"]);
 });
 
 // witness: apps/server/src/provider/acp/CursorAcpSupport.ts | yield* input.runtime.setModel(resolveCursorAcpBaseModelId(input.model)).pipe( → yield* input.runtime.setModel(input.model ?? "").pipe(
@@ -803,4 +928,67 @@ it("AP15: Only a local image path (a workspace path, a Windows path or a local f
       parseToolUpdate(normalizeAntigravitySessionUpdate(imageNotification)).toolCall,
     ).data.imagePath,
   ).toBe("/workspace/brain/result image.png");
+});
+
+// witness: apps/server/src/provider/acp/AcpRuntimeModel.ts | ...(next.declined || previous?.declined ? { declined: true as const } : {}), → ...(next.declined ? { declined: true as const } : {}),
+it("AP19: A call whose permission ask was answered with one of the ask's own reject options ends declined, though its agent then reports it completed or failed; an allow, a cancelled ask and an option the ask never offered leave the call as its agent reports it", () => {
+  // The asks as Cursor (cursor-agent 2026.10.22) and Antigravity (agy 1.5.18) send them.
+  const cursorAsk = {
+    sessionId: "session-1",
+    toolCall: { toolCallId: "call-1", kind: "execute", title: "`wc -l a.txt`" },
+    options: [
+      { optionId: "allow-once", name: "Allow once", kind: "allow_once" },
+      { optionId: "allow-always", name: "Allow always", kind: "allow_always" },
+      { optionId: "reject-once", name: "Reject", kind: "reject_once" },
+    ],
+  } satisfies EffectAcpSchema.RequestPermissionRequest;
+  const agyAsk = {
+    sessionId: "session-1",
+    toolCall: { toolCallId: "call-1", kind: "execute", title: "wc -l a.txt" },
+    options: [
+      { optionId: "allow", name: "Allow", kind: "allow_once" },
+      { optionId: "deny", name: "Deny", kind: "reject_once" },
+      { optionId: "never", name: "Never", kind: "reject_always" },
+    ],
+  } satisfies EffectAcpSchema.RequestPermissionRequest;
+  const picked = (optionId: string): EffectAcpSchema.RequestPermissionResponse => ({
+    outcome: { outcome: "selected", optionId },
+  });
+  const endsAs = (
+    ask: EffectAcpSchema.RequestPermissionRequest,
+    answer: EffectAcpSchema.RequestPermissionResponse,
+    reported: "completed" | "failed",
+  ) => {
+    const asked = {
+      toolCallId: "call-1",
+      kind: "execute",
+      status: "inProgress" as const,
+      data: {},
+    };
+    const tracked = permissionAnswerDeclines(ask, answer)
+      ? { ...asked, declined: true as const }
+      : asked;
+    const update = parseSessionUpdateEvent({
+      sessionId: "session-1",
+      update: { sessionUpdate: "tool_call_update", toolCallId: "call-1", status: reported },
+    }).events.find((event) => event._tag === "ToolCallUpdated");
+    if (update?._tag !== "ToolCallUpdated") throw new Error("no tool call update");
+    const event = makeAcpToolCallEvent({
+      stamp: { eventId: "event-1" as never, createdAt: "2026-11-27T00:00:00.000Z" },
+      provider: ProviderDriverKind.make("cursor"),
+      threadId: "thread-1" as never,
+      turnId: TurnId.make("turn-1"),
+      toolCall: mergeToolCallState(tracked, update.toolCall),
+      rawPayload: {},
+    });
+    return event.type === "item.completed" ? event.payload.status : event.type;
+  };
+
+  expect(endsAs(cursorAsk, picked("reject-once"), "completed")).toBe("declined");
+  expect(endsAs(agyAsk, picked("deny"), "failed")).toBe("declined");
+  expect(endsAs(agyAsk, picked("never"), "completed")).toBe("declined");
+  expect(endsAs(cursorAsk, picked("allow-once"), "completed")).toBe("completed");
+  expect(endsAs(agyAsk, picked("allow"), "failed")).toBe("failed");
+  expect(endsAs(cursorAsk, { outcome: { outcome: "cancelled" } }, "completed")).toBe("completed");
+  expect(endsAs(cursorAsk, picked("deny"), "completed")).toBe("completed");
 });

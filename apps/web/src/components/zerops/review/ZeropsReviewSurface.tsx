@@ -1,3 +1,5 @@
+import type { DraftLook } from "@t3tools/client-runtime/zerops/draftLook";
+import { draftAbsentLine, draftStateLine } from "@t3tools/client-runtime/zerops/partLook";
 import { isField } from "./ZeropsReview.logic";
 /**
  * The review, drawn: every read already done and handed in, so a harness and a test can show
@@ -54,7 +56,6 @@ import { Row } from "~/components/ui/row";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "~/components/ui/collapsible";
 import { Failure } from "~/components/ui/failure";
 import { Button, InlineButton } from "~/components/ui/button";
-import { useCopyToClipboard } from "~/hooks/useCopyToClipboard";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "~/components/ui/menu";
 import { Spinner } from "~/components/ui/spinner";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
@@ -71,9 +72,11 @@ import { InPhoneBar } from "../system/PhoneBar";
 
 import { ZeropsDeployAnswer, type DeployWhereRow } from "../ZeropsDeployAnswer";
 import {
+  APP_ADDRESS_MISSING,
   changeFileLetter,
   diffFold,
   pressesPrimary,
+  reviewTryRow,
   type ReleaseChangeRow,
   type ReviewFrame,
   type ReviewKind,
@@ -164,6 +167,7 @@ export interface ZeropsReviewSurfaceProps {
   /** The title as it is drawn, where it sets a name apart; `title` is its text. */
   readonly titleWords?: ReactNode;
   readonly titleId?: string | undefined;
+  readonly headerActions?: ReactNode;
   /**
    * The one line under the title, where the review says where it stands itself: it takes the
    * place of the verdict's line and its why, and never wraps, so the head keeps its height.
@@ -171,20 +175,21 @@ export interface ZeropsReviewSurfaceProps {
   readonly subtitle?: ReactNode;
   /** The line under the title, before the verdict's words: "#12". */
   readonly meta?: ReactNode;
-  /** After the meta: where else it lives — the pull request it is on GitHub, linked. */
-  readonly elsewhere?: ReactNode;
-  /** After that: its code in the Git browser, linked. */
+  /** After the meta: its code in the Git browser, linked. */
   readonly code?: ReactNode;
-  /** The line's last words, after the verdict's: "✓ checks passed". */
+  /**
+   * The line's last words, after the verdict's: "✓ checks passed", or where else it lives (the
+   * pull request it is on GitHub, a quiet link).
+   */
   readonly status?: ReactNode;
-  readonly verdict: ReviewVerdict;
+  readonly verdict: Omit<ReviewVerdict, "state"> & { readonly state: string };
   /** Whether the line says the verdict's title; a release ready to go says its own line only. */
   readonly verdictInLine?: boolean | undefined;
-  /** Whether the verdict's why is said under the line (`whySaid`). */
+  /** Whether the verdict's why is said under the line. */
   readonly whySaid?: boolean | undefined;
   /**
-   * A fact said under the line, before the verdict's why: one the person acts on before pressing
-   * (a change's checks on GitHub).
+   * Facts said under the line, before the verdict's why: the Board task a change does, and one the
+   * person acts on before pressing (a change's checks on GitHub).
    */
   readonly notice?: ReactNode;
   /** "Ask Nova to resolve it": the fix, where there is a Mate of the person's to ask. */
@@ -193,7 +198,7 @@ export interface ZeropsReviewSurfaceProps {
   readonly fixNote?: string | undefined;
   /** The sections, in reading order. */
   readonly children?: ReactNode;
-  /** The foot's note, under the buttons: what happens next, or why the button is held. */
+  /** The foot's note, over the buttons: what happens next, or why the button is held. */
   readonly consequence: string;
   /** The note that will stand once what is loading has loaded: the foot keeps its room. */
   readonly consequenceRoom?: string | undefined;
@@ -255,9 +260,9 @@ export function ZeropsReviewSurface({
   title,
   titleWords,
   titleId,
+  headerActions,
   subtitle,
   meta,
-  elsewhere,
   code,
   status,
   verdict,
@@ -290,7 +295,6 @@ export function ZeropsReviewSurface({
   const Title = frame === "page" ? "h1" : "h2";
   const buttonsRow = useRef<HTMLDivElement | null>(null);
   const pressed = useHeldButtons(held, buttonsRow);
-  const { copyToClipboard, isCopied } = useCopyToClipboard({ target: "the refusal" });
   // Where the foot's words stood as the review opened: only what replaces them eases in.
   const [openedAt] = useState(noteKey);
   const [moved, setMoved] = useState(false);
@@ -301,17 +305,16 @@ export function ZeropsReviewSurface({
   // buttons keep their one row.
   const leadingFix = primary?.plain === true ? fix : undefined;
   const linkedFix = leadingFix === undefined ? fix : undefined;
-  const whyCopy =
-    whySaid && verdict.copyWhy === true ? (
-      <Button onClick={() => copyToClipboard(verdict.why)} size="sm" variant="link">
-        {isCopied ? "Copied" : "Copy"}
-      </Button>
-    ) : null;
   const softAsk = leadingFix === undefined ? ask : undefined;
+  // Closing is the foot's only press: nothing beside it to be quiet next to.
+  const lone =
+    primary === undefined &&
+    settled === undefined &&
+    softAsk === undefined &&
+    secondary === undefined &&
+    undo === undefined;
   const line: Array<{ readonly key: string; readonly node: ReactNode }> = [];
   if (meta !== undefined && meta !== null) line.push({ key: "meta", node: meta });
-  if (elsewhere !== undefined && elsewhere !== null)
-    line.push({ key: "elsewhere", node: elsewhere });
   if (code !== undefined && code !== null) line.push({ key: "code", node: code });
   if (verdictInLine) {
     line.push({
@@ -440,14 +443,11 @@ export function ZeropsReviewSurface({
               {fix !== undefined || fixNote === undefined ? null : (
                 <AlertDescription>{fixNote}</AlertDescription>
               )}
-              {whyCopy === null && linkedFix === undefined ? null : (
+              {linkedFix === undefined ? null : (
                 <AlertAction>
-                  {whyCopy}
-                  {linkedFix === undefined ? null : (
-                    <Button onClick={linkedFix.onPress} size="sm" variant="link">
-                      {linkedFix.label}
-                    </Button>
-                  )}
+                  <Button onClick={linkedFix.onPress} size="sm" variant="link">
+                    {linkedFix.label}
+                  </Button>
                 </AlertAction>
               )}
             </Alert>
@@ -455,7 +455,6 @@ export function ZeropsReviewSurface({
             // All is well: the why is a quiet line under the title.
             <div className={WHY}>
               {whySaid ? <span>{verdict.why}</span> : null}
-              {whyCopy}
               {linkedFix === undefined ? null : (
                 <Button onClick={linkedFix.onPress} size="sm" variant="link">
                   {linkedFix.label}
@@ -465,6 +464,9 @@ export function ZeropsReviewSurface({
             </div>
           )
         ) : null}
+        {headerActions === undefined ? null : (
+          <div className="mt-2 flex flex-wrap items-center gap-2">{headerActions}</div>
+        )}
       </header>
       <div
         className={`${frame === "page" ? BODY_PAGE : BODY_SHEET} ${QUEUE_IN_SLIDES}`}
@@ -488,6 +490,48 @@ export function ZeropsReviewSurface({
           className={`${frame === "page" ? FOOT_PAGE : FOOT_SHEET} ${QUEUE_IN_FADES}`}
           data-queue-in={queue?.arrived}
         >
+          {/*
+            What pressing does, and who asked for it, are said first; the presses are the foot's
+            last line, so no note hangs under a quiet press as if it were that press's own.
+          */}
+          {asked === undefined ? null : (
+            <p className="-mb-2 text-body leading-4.5 text-foreground tabular-nums">{asked}</p>
+          )}
+          {consequence === "" &&
+          noteAction === undefined &&
+          consequenceRoom === undefined ? null : (
+            <p
+              aria-live={consequenceBusy || noteKey !== undefined ? "polite" : undefined}
+              className={`${consequenceRoom === undefined ? CONSEQ : CONSEQ_ROOM} ${CONSEQ_TONE[consequenceTone ?? "quiet"]}`}
+            >
+              {consequence === "" ? null : consequenceBusy ? (
+                <Badge dot tone="info" wrap>
+                  {consequence}
+                </Badge>
+              ) : (
+                <span
+                  className={swap === undefined ? undefined : "motion-safe:animate-zerops-appear"}
+                  key={noteKey}
+                >
+                  {consequence}
+                </span>
+              )}
+              {consequenceRoom === undefined ? null : (
+                <span aria-hidden="true" className="invisible">
+                  {consequenceRoom}
+                </span>
+              )}
+              {noteAction === undefined ? null : (
+                <InlineButton
+                  data-review-note-action=""
+                  onClick={noteAction.onPress}
+                  tone={consequence === "" ? "muted" : "default"}
+                >
+                  {noteAction.label}
+                </InlineButton>
+              )}
+            </p>
+          )}
           <div className="flex flex-wrap-reverse items-center gap-2 empty:hidden" ref={buttonsRow}>
             {answers !== undefined ? (
               answers
@@ -497,13 +541,16 @@ export function ZeropsReviewSurface({
                 secondary === undefined &&
                 undo === undefined ? null : (
                   // The quiet words' text stands on the foot's edge, over the line of what happens
-                  // next: a button's padding and border sit outside it.
-                  <div className="-ms-3 flex items-center gap-2">
+                  // next: a button's padding and border sit outside it. Where closing is all the
+                  // foot offers (a release on its way, or live), it is a press with an edge.
+                  <div
+                    className={lone ? "flex items-center gap-2" : "-ms-3 flex items-center gap-2"}
+                  >
                     {dismiss === undefined || frame === "page" ? null : (
                       <Button
                         data-review-secondary={secondary === undefined ? "" : undefined}
                         onClick={onClose}
-                        variant="ghost"
+                        variant={lone ? "secondary" : "ghost"}
                       >
                         {dismiss}
                       </Button>
@@ -575,45 +622,6 @@ export function ZeropsReviewSurface({
               </>
             )}
           </div>
-          {/* Who asked the person to press the one button, hugging the note it belongs with. */}
-          {asked === undefined ? null : (
-            <p className="-mb-2 text-body leading-4.5 text-foreground tabular-nums">{asked}</p>
-          )}
-          {consequence === "" &&
-          noteAction === undefined &&
-          consequenceRoom === undefined ? null : (
-            <p
-              aria-live={consequenceBusy || noteKey !== undefined ? "polite" : undefined}
-              className={`${consequenceRoom === undefined ? CONSEQ : CONSEQ_ROOM} ${CONSEQ_TONE[consequenceTone ?? "quiet"]}`}
-            >
-              {consequence === "" ? null : consequenceBusy ? (
-                <Badge dot tone="info" wrap>
-                  {consequence}
-                </Badge>
-              ) : (
-                <span
-                  className={swap === undefined ? undefined : "motion-safe:animate-zerops-appear"}
-                  key={noteKey}
-                >
-                  {consequence}
-                </span>
-              )}
-              {consequenceRoom === undefined ? null : (
-                <span aria-hidden="true" className="invisible">
-                  {consequenceRoom}
-                </span>
-              )}
-              {noteAction === undefined ? null : (
-                <InlineButton
-                  data-review-note-action=""
-                  onClick={noteAction.onPress}
-                  tone={consequence === "" ? "muted" : "default"}
-                >
-                  {noteAction.label}
-                </InlineButton>
-              )}
-            </p>
-          )}
         </footer>
       )}
     </>
@@ -677,6 +685,8 @@ const LINE_PART_AFTER_DOT = `${LINE_PART} max-sm:before:absolute max-sm:before:s
 /** The verdict's words in the line, in their tone. */
 const VERDICT_TONE: Record<ReviewVerdict["tone"], string> = {
   ok: "inline-flex items-center gap-1.5",
+  // What asks the reader is said in ink: the press under it is the call, never a link's blue.
+  asks: "inline-flex items-center gap-1.5 text-foreground",
   done: "inline-flex items-center gap-1.5",
   quiet: "inline-flex items-center gap-1.5",
   attention: "inline-flex items-center gap-1.5 text-status-attention-text",
@@ -918,63 +928,65 @@ export function useReviewFold(initiallyOpen = false): ReviewFoldState & {
   };
 }
 
-/** "Try it": the change's Preview and, when it passed, its Review build. */
+const NO_PREVIEW_LINKS: ReadonlyArray<{ readonly service: string; readonly url: string }> = [];
+
+/** "Try it": the app's stage and, while the change is open, its draft. */
 export function ReviewTry({
-  previews,
-  previewState,
-  builds = [],
+  draft,
+  mateName,
+  onOpenDraft,
+  builds = NO_PREVIEW_LINKS,
 }: {
-  readonly previews: ReadonlyArray<{ readonly service: string; readonly url: string }>;
-  readonly previewState?: "reading" | "not-running" | "available" | undefined;
+  readonly draft: DraftLook;
+  /** The change's Mate, as the review names it. */
+  readonly mateName: string;
+  readonly onOpenDraft: (() => void) | undefined;
   readonly builds?:
     | ReadonlyArray<{
         readonly service: string;
         readonly url: string;
-        readonly head: string;
-        readonly at: string;
       }>
     | undefined;
 }) {
   return (
     <ReviewSection title="Try it">
-      <div className="flex flex-wrap gap-2">
-        {previews.map((preview) => (
-          <Button
-            className="max-w-full"
-            key={preview.service}
-            render={<a href={preview.url} rel="noreferrer" target="_blank" />}
-            size="sm"
-            variant="secondary"
-          >
-            <GlobeIcon aria-hidden="true" />
-            <span className="flex-none font-medium">Preview</span>
-            <span className="min-w-0 truncate text-muted-foreground">· {preview.service}</span>
-            <ArrowUpRightIcon aria-hidden="true" />
-          </Button>
-        ))}
-        {builds.map((build) => (
-          <Button
-            className="max-w-full"
-            key={build.service}
-            render={<a href={build.url} rel="noreferrer" target="_blank" />}
-            size="sm"
-            variant="secondary"
-          >
-            <GlobeIcon aria-hidden="true" />
-            <span className="flex-none font-medium">Review build</span>
-            <span className="min-w-0 truncate text-muted-foreground">
-              · {build.service} · {build.head.slice(0, 7)} ·{" "}
-              <time dateTime={build.at}>{new Date(build.at).toLocaleString()}</time>
-            </span>
-            <ArrowUpRightIcon aria-hidden="true" />
-          </Button>
-        ))}
+      <div className="flex flex-wrap items-center gap-2">
+        {reviewTryRow(builds, draft.kind === "openable").map((item) =>
+          item.kind === "app" ? (
+            <Button
+              className="max-w-full"
+              key={`${item.service}:${item.url}`}
+              render={<a href={item.url} rel="noreferrer" target="_blank" />}
+              size="sm"
+              title={item.url}
+              variant="secondary"
+            >
+              <GlobeIcon aria-hidden="true" />
+              <span className="flex-none font-medium">Your app</span>
+              <ArrowUpRightIcon aria-hidden="true" />
+            </Button>
+          ) : item.kind === "app-missing" ? (
+            // The press's slot, at its height: the row keeps its place when the address comes.
+            <Text className="flex min-h-7 items-center" key="app-missing" variant="description">
+              {APP_ADDRESS_MISSING}
+            </Text>
+          ) : (
+            <Button key="draft" size="sm" variant="secondary" onClick={onOpenDraft}>
+              <GlobeIcon aria-hidden="true" />
+              Open draft
+            </Button>
+          ),
+        )}
       </div>
-      {previews.length > 0 ? null : (
+      {draft.kind !== "openable" ? (
         <Text className="mt-1.5" render={<p />} variant="description">
-          {previewState === "reading" ? "Preview not read yet." : "Preview is not running."}
+          {draftAbsentLine(draft, mateName)}
         </Text>
-      )}
+      ) : draftStateLine(draft.state) !== undefined ? (
+        <Text className="mt-1.5" render={<p />} variant="description">
+          Draft: {draftStateLine(draft.state)}
+        </Text>
+      ) : null}
     </ReviewSection>
   );
 }

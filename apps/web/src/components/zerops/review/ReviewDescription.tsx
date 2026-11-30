@@ -24,8 +24,8 @@ import ChatMarkdown, {
   type MarkdownPicture,
 } from "~/components/ChatMarkdown";
 import { Button, InlineButton } from "~/components/ui/button";
+import { Text } from "~/components/ui/text";
 import { PictureFrame } from "~/components/ui/picture-frame";
-import { Card } from "~/components/ui/card";
 import {
   Dialog,
   DialogMediaClose,
@@ -46,7 +46,7 @@ import {
   reviewDescription,
   reviewPictureBox,
 } from "./ZeropsReview.logic";
-import { ReviewSection, ReviewSkeleton } from "./ZeropsReviewSurface";
+import { ReviewSection, ReviewSkeleton, type ReviewFoldState } from "./ZeropsReviewSurface";
 
 /** The section's label, unless the description heads a part of its own with it. */
 const WHAT_IT_DOES = "What it does";
@@ -67,6 +67,7 @@ export function ReviewDescription({
   hqAddress,
   pictures,
   onOpenRun,
+  fold,
 }: {
   /** Where a file it names opens; absent, such a file opens nothing. */
   readonly code?: ChangeCodeAt | undefined;
@@ -80,6 +81,7 @@ export function ReviewDescription({
   readonly pictures: ChangePictureSource | undefined;
   /** Opens the run that made it, where one is known. */
   readonly onOpenRun: (() => void) | undefined;
+  readonly fold?: ReviewFoldState | undefined;
 }) {
   // Words once shown stay while the change is read again (a merge reads it anew): the description
   // never gives its place back to a skeleton.
@@ -107,37 +109,33 @@ export function ReviewDescription({
           setLeaving(false);
         }}
       >
-        <ReviewSection title={WHAT_IT_DOES}>
-          <Card size="sm" variant="inset">
-            <ReviewSkeleton lines={2} />
-          </Card>
+        <ReviewSection fold={fold} title={fold === undefined ? WHAT_IT_DOES : "Description"}>
+          <ReviewSkeleton lines={2} />
         </ReviewSection>
       </div>
     ) : null;
   }
   return (
     <ReviewSection
-      action={
-        onOpenRun === undefined ? undefined : (
-          <InlineButton onClick={onOpenRun}>The run that made it</InlineButton>
-        )
-      }
-      title={WHAT_IT_DOES}
+      fold={fold}
+      title={fold === undefined ? WHAT_IT_DOES : "Description"}
       // Its own heading says it: the label does not say it twice.
-      titleShown={shown.kind !== "body" || !descriptionHeads(shown.text, WHAT_IT_DOES)}
+      titleShown={
+        fold !== undefined || shown.kind !== "body" || !descriptionHeads(shown.text, WHAT_IT_DOES)
+      }
     >
-      <Card size="sm" variant="inset">
-        {shown.kind === "body" ? (
-          <DescriptionBody
-            code={code}
-            hqAddress={hqAddress}
-            pictures={pictures}
-            text={shown.text}
-          />
-        ) : (
-          <ReviewSkeleton lines={2} />
-        )}
-      </Card>
+      {/* The Mate's words as plain text under the section's name: no box around them. */}
+      {shown.kind === "body" ? (
+        <DescriptionBody code={code} hqAddress={hqAddress} pictures={pictures} text={shown.text} />
+      ) : (
+        <ReviewSkeleton lines={2} />
+      )}
+      {onOpenRun === undefined ? null : (
+        // The way deeper is the section's last line: its label's line ends in its fold alone.
+        <Text className="mt-2" render={<p />} variant="remark">
+          <InlineButton onClick={onOpenRun}>The run that made it</InlineButton>
+        </Text>
+      )}
     </ReviewSection>
   );
 }

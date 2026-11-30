@@ -1,36 +1,181 @@
 import { expect, it } from "vite-plus/test";
-import { ZeropsStateEnvelope } from "@t3tools/contracts";
-import * as Schema from "effect/Schema";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { ReviewTry } from "./ZeropsReviewSurface.tsx";
 import { keyRenewFailureWords, keyRenewOffer } from "../../../zerops/renewDeployKey.logic.ts";
 import { operationFailureWords, type HqOperationStanding } from "@t3tools/client-runtime/data";
+import { changeReviewLook } from "@t3tools/client-runtime/zerops/draftLook";
+import { previewBuildParts } from "@t3tools/client-runtime/zerops/partLook";
+import { standingLiterals } from "@t3tools/client-runtime/zerops/standingLiterals";
+import type { HqChange } from "@t3tools/shared/hqChanges";
+import { changeSheetVerdict } from "./ZeropsChangeReview.logic.ts";
 import {
-  changeMergeVerdict,
-  type ChangeReviewInput,
-} from "@t3tools/client-runtime/zerops/reviewVerdict";
-import recordedLeases from "../../../../../../packages/client-runtime/src/zerops/fixtures/zcp/envelope.lease-status.json" with { type: "json" };
-import recordedClassic from "../../../../../../packages/client-runtime/src/zerops/fixtures/zcp/envelope.single-pair.json" with { type: "json" };
-import {
-  changeFixOptions,
   crewLandCommand,
   descriptionPicture,
-  mergeStages,
   releaseChangeRows,
-  tryItTargets,
-  whySaid,
+  reviewTryRow,
 } from "./ZeropsReview.logic.ts";
 
-// witness: apps/web/src/components/zerops/review/ZeropsReview.logic.ts | branch: pull.branch, → branch: undefined,
-it("RV1: A change that conflicts with main asks its branch's conversation to resolve it, about the change at its head", () => {
-  const options = changeFixOptions({
-    branch: "badge",
-    repositoryUrl: "https://github.com/acme/apidev",
-    repository: "apidev",
-    number: 1,
-    headSha: "4f1c2e9",
-  });
-  expect(options.branch).toBe("badge");
-  expect(options.repositoryUrl).toBe("https://github.com/acme/apidev");
-  expect(options.about).toEqual({ kind: "change", repo: "apidev", number: 1, head: "4f1c2e9" });
+// witness: apps/web/src/components/zerops/review/ZeropsChangeReview.logic.ts | const canMerge = readerWords.isAuthor && mayMerge === true; → const canMerge = readerWords.isAuthor && mayMerge === false;
+it("RV16: The sheet's body names who can merge a ready draft, that the Mate was told of a failure, and who merges main", () => {
+  const at = "2026-11-29T08:15:00Z";
+  const head = "a".repeat(40);
+  const base = {
+    appId: "app",
+    repo: "web",
+    number: 7,
+    branch: "colours",
+    mateProjectId: "p-wren",
+    authorUserId: "dana",
+    title: "Colours",
+    body: "Use the same palette in the web app and in email.",
+    state: "open",
+    head,
+    mergedSha: null,
+    landedHead: null,
+    openedAt: at,
+    updatedAt: at,
+    mergedAt: null,
+    closedAt: null,
+    mergeability: "clean",
+    behind: false,
+    comments: 0,
+    receipt: null,
+  } as const;
+  const failed = {
+    ...base,
+    ...standingLiterals.failed,
+    previewBuild: {
+      id: "preview-3",
+      repo: "web",
+      number: 7,
+      head,
+      state: "failed",
+      origin: "accept",
+      at,
+      parts: [
+        {
+          part: "web",
+          setup: "web",
+          stage: "web-wren.example.com",
+          outcome: "failed",
+          phase: "build",
+          reason: "The colour check failed",
+        },
+      ],
+    },
+  } as const satisfies HqChange;
+  const notice = {
+    kind: "notice",
+    id: "preview-failure-3",
+    about: {
+      appId: "app",
+      repo: "web",
+      number: 7,
+      branch: "colours",
+      head,
+      failed: ["preview-build"],
+      buildId: "preview-3",
+    },
+  } as const;
+  const rows: ReadonlyArray<{
+    readonly label: string;
+    readonly change: HqChange;
+    readonly mayMerge?: boolean;
+    readonly messages?: Parameters<typeof changeSheetVerdict>[2]["previewFailureMessages"];
+    readonly body: string;
+  }> = [
+    {
+      label: "ready, may merge",
+      change: { ...base, ...standingLiterals.ready },
+      mayMerge: true,
+      body: "Accept puts this version on the Preview. If it passes there, it becomes a change you can merge.",
+    },
+    {
+      label: "ready, limited to two named mergers",
+      change: { ...base, ...standingLiterals.ready, mergeCandidates: ["ada", "sam"] },
+      mayMerge: false,
+      body: "Accept puts this version on the Preview. If it passes there, it becomes a change Ada K. or Sam R. can merge.",
+    },
+    {
+      label: "ready, merger unnamed",
+      change: { ...base, ...standingLiterals.ready },
+      mayMerge: false,
+      body: "Accept puts this version on the Preview. If it passes there, it becomes a change a merger can merge.",
+    },
+    {
+      label: "ready on GitHub",
+      change: { ...base, ...standingLiterals.readyAcceptFirst, mergeRoute: { via: "github" } },
+      mayMerge: true,
+      body: "Accept puts this version on the Preview. If it passes there, it becomes a change and Mate opens its PR on GitHub.",
+    },
+    {
+      label: "failed, matching notice",
+      change: failed,
+      messages: [[{ mateMessage: notice }]],
+      body: "web · build failed: The colour check failed. This version did not become a change. Wren was told.",
+    },
+    {
+      label: "failed, notice for an earlier build",
+      change: failed,
+      messages: [
+        [{ mateMessage: { ...notice, about: { ...notice.about, buildId: "preview-2" } } }],
+      ],
+      body: "web · build failed: The colour check failed. This version did not become a change.",
+    },
+    {
+      label: "conflict",
+      change: { ...base, ...standingLiterals.conflictAuthor },
+      body: "2 files. Wren merges main into it; that is a new version to accept.",
+    },
+    {
+      label: "conflict, Mate already asked",
+      change: { ...base, ...standingLiterals.conflictTold },
+      body: "2 files. Wren was told. Wren merges main into it; that is a new version to accept.",
+    },
+  ];
+  const names = new Map([
+    ["dana", "Dana"],
+    ["ada", "Ada K."],
+    ["sam", "Sam R."],
+  ]);
+  for (const { label, change, mayMerge, messages, body } of rows) {
+    const verdict = changeSheetVerdict(change, changeReviewLook(change, undefined), {
+      canViewBase: false,
+      conflictCount: 2,
+      mateName: "Wren",
+      mayMerge,
+      nameOf: (id) => names.get(id),
+      now: Date.parse(at),
+      parts: previewBuildParts(change.previewBuild),
+      previewFailureMessages: messages,
+      viewerId: "dana",
+    });
+    expect(verdict.body, label).toBe(body);
+  }
+});
+
+// witness: apps/web/src/components/zerops/review/ZeropsReviewSurface.tsx | {reviewTryRow(builds, draft.kind === "openable").map((item) => → {reviewTryRow(builds, draft.kind !== "openable").map((item) =>
+it("RV13: A review offers an openable draft through a button inside Mate; breaks: a person opens a lease address or has no way into a draft.", () => {
+  const copy = { kind: "service", hostname: "webdev", branch: "feature" } as const;
+  const openable = renderToStaticMarkup(
+    createElement(ReviewTry, {
+      draft: { kind: "openable", copy },
+      mateName: "Nova",
+      onOpenDraft: () => {},
+    }),
+  );
+  expect(openable).toContain("<button");
+  expect(openable).not.toContain("<a ");
+  const unavailable = renderToStaticMarkup(
+    createElement(ReviewTry, {
+      draft: { kind: "unavailable", why: "none" },
+      mateName: "Nova",
+      onOpenDraft: () => {},
+    }),
+  );
+  expect(unavailable).not.toContain("<button");
+  expect(unavailable).not.toContain("<a ");
 });
 
 const hq = "https://hq.bakery.test";
@@ -134,265 +279,16 @@ it("RV7: A renewal HQ ended at its retire step is told as a kept key whose previ
   expect(keyRenewFailureWords(key)).toBe(operationFailureWords(key));
 });
 
-// witness: apps/web/src/components/zerops/review/ZeropsReview.logic.ts | runs: input.stages.filter((stage) => stage.gap === undefined).map((stage) => stage.name), → runs: input.stages.map((stage) => stage.name),
-it("RV5: A change waiting on its press promises its merge only to the stages whose deploy key works, names the first stage its key holds, and offers that key's renewal to whoever HQ's rule lets renew it and tells anyone else who does; a recipe change and a change no longer waiting say nothing of keys; breaks: a person merges on \"Stage runs it\" while the stage deploys nothing, or one who may renew is sent to look for an admin.", () => {
-  const a = { name: "a", gap: undefined };
-  const ai = { name: "a", gap: { kind: "invalid", project: "a" } } as const;
-  const am = { name: "a", gap: { kind: "missing", project: "a" } } as const;
-  const b = { name: "b", gap: undefined };
-  const bi = { name: "b", gap: { kind: "invalid", project: "b" } } as const;
-  const rows = [
-    [{ state: "ready", recipe: false, stages: [a], mayRenew: true }, ["a"], undefined, undefined],
-    [{ state: "ready", recipe: false, stages: [ai], mayRenew: true }, [], "a", "renew"],
-    [{ state: "ready", recipe: false, stages: [ai], mayRenew: false }, [], "a", "told"],
-    [{ state: "ready", recipe: false, stages: [am], mayRenew: false }, [], "a", "told"],
-    [{ state: "ready", recipe: false, stages: [ai, b], mayRenew: true }, ["b"], "a", "renew"],
-    [{ state: "ready", recipe: false, stages: [ai, bi], mayRenew: true }, [], "a", "renew"],
-    [
-      { state: "github-checks-failed", recipe: false, stages: [ai], mayRenew: true },
-      [],
-      "a",
-      "renew",
-    ],
-    [{ state: "merged", recipe: false, stages: [ai], mayRenew: true }, ["a"], undefined, undefined],
-    [{ state: "ready", recipe: true, stages: [ai], mayRenew: true }, ["a"], undefined, undefined],
-  ] as const;
-  for (const [input, runs, held, offer] of rows) {
-    const answer = mergeStages(input);
-    expect(answer.runs).toEqual(runs);
-    expect(answer.held?.stage.name).toBe(held);
-    expect(answer.held?.offer).toBe(offer);
-  }
-});
-
-const previewHead = "a".repeat(40);
-const previewAt = "2026-11-26T20:00:00Z";
-const previewRepo = "https://hq.example/git/org/app/web.git";
-const previewRoutes = [
-  { service: "webstage", url: "https://stage.example", host: "stage.example", port: 443 },
-];
-const previewLeases = [
-  {
-    alias: "webpool-1",
-    pool: "webpool",
-    state: "held",
-    branch: "one",
-    repo: previewRepo,
-    devServers: [{ name: "web", status: "running", url: "https://one.example", readAt: previewAt }],
-  },
-  {
-    alias: "webpool-2",
-    pool: "webpool",
-    state: "held",
-    branch: "two",
-    repo: previewRepo,
-    devServers: [{ name: "web", status: "running", url: "https://two.example", readAt: previewAt }],
-  },
-  {
-    alias: "webpool-3",
-    pool: "webpool",
-    state: "held",
-    branch: "one",
-    repo: "https://hq.example/git/org/other/web.git",
-    devServers: [
-      { name: "web", status: "running", url: "https://other.example", readAt: previewAt },
-    ],
-  },
-];
-const previewInput = {
-  routes: previewRoutes,
-  hostnames: ["webpool", "webstage"],
-  pools: ["webpool"],
-  controlPlane: undefined,
-  tier: undefined,
-  repository: "web",
-  repositoryUrl: previewRepo,
-  repositoryRemote: undefined,
-  branch: "one",
-  head: previewHead,
-  reviewBuild: undefined,
-  leases: previewLeases,
-  classicBranch: undefined,
-  classicServers: undefined,
-};
-
-// witness: apps/web/src/components/zerops/review/ZeropsReview.logic.ts | lease.branch !== input.branch → false
-it("RV9: A change's Preview opens only a running workspace on its branch and repository, and an unread workspace is not claimed stopped; breaks: a review opens another change's workspace.", () => {
-  const cases = [
-    {
-      input: { ...previewInput, branch: "one" },
-      state: "available",
-      urls: ["https://one.example"],
-    },
-    {
-      input: { ...previewInput, branch: "two" },
-      state: "available",
-      urls: ["https://two.example"],
-    },
-    { input: { ...previewInput, branch: "three" }, state: "not-running", urls: [] },
-    { input: { ...previewInput, branch: undefined }, state: "reading", urls: [] },
-    { input: { ...previewInput, leases: undefined }, state: "reading", urls: [] },
-    {
-      input: { ...previewInput, leases: [{ ...previewLeases[0]!, repo: undefined }] },
-      state: "reading",
-      urls: [],
-    },
-    {
-      input: {
-        ...previewInput,
-        leases: [{ ...previewLeases[0]!, repo: "https://github.com/example/web" }],
-      },
-      state: "reading",
-      urls: [],
-    },
-    {
-      input: {
-        ...previewInput,
-        repositoryRemote: "https://github.com/example/web.git",
-        leases: [{ ...previewLeases[0]!, repo: "git@github.com:example/web.git" }],
-      },
-      state: "available",
-      urls: ["https://one.example"],
-    },
-    {
-      input: {
-        ...previewInput,
-        repositoryRemote: "https://github.com/example/other",
-        leases: [{ ...previewLeases[0]!, repo: "https://github.com/example/web" }],
-      },
-      state: "reading",
-      urls: [],
-    },
-    {
-      input: { ...previewInput, leases: [{ ...previewLeases[0]!, state: "parked" }] },
-      state: "not-running",
-      urls: [],
-    },
-  ] as const;
-  for (const { input, state, urls } of cases) {
-    const result = tryItTargets(input);
-    expect(result.previewState).toBe(state);
-    expect(result.previews.map((entry) => entry.url)).toEqual(urls);
-  }
-  const classic = {
-    ...previewInput,
-    routes: [
-      { service: "webdev", url: "https://classic.example", host: "classic.example", port: 443 },
-    ],
-    hostnames: ["webdev"],
-    pools: [],
-    repository: "webdev",
-    leases: undefined,
-    classicBranch: "one",
-    classicServers: [
-      { name: "web", status: "running", url: "https://classic.example", readAt: previewAt },
-    ],
-  };
-  const classicCases = [
-    { input: classic, state: "available", urls: ["https://classic.example"] },
-    { input: { ...classic, branch: "two" }, state: "not-running", urls: [] },
-    { input: { ...classic, classicServers: undefined }, state: "reading", urls: [] },
-    {
-      input: {
-        ...classic,
-        classicServers: [{ ...classic.classicServers[0]!, status: "stopped" }],
-      },
-      state: "not-running",
-      urls: [],
-    },
-  ] as const;
-  for (const { input, state, urls } of classicCases) {
-    const result = tryItTargets(input);
-    expect(result.previewState).toBe(state);
-    expect(result.previews.map((entry) => entry.url)).toEqual(urls);
-  }
-  const recorded = Schema.decodeUnknownSync(ZeropsStateEnvelope)(recordedLeases);
-  const withoutRunningServer = tryItTargets({
-    ...previewInput,
-    branch: "feat-a",
-    repositoryUrl: "https://github.com/example/weather",
-    leases: recorded.leases,
+// witness: apps/web/src/components/zerops/review/ZeropsReview.logic.ts | builds.length === 0 → builds.length < 0
+it('RV15: "Try it" holds a Your app press for each address the app answers at, or while it answers at none the line naming it in that press\'s slot, then Open draft while the draft can open; breaks: the line says no address under a working Open draft as if the draft could not open, or a press stands that cannot act', () => {
+  const stage = { service: "webstage", url: "https://webstage.example.app" };
+  expect({
+    noAddressDraft: reviewTryRow([], true).map((item) => item.kind),
+    noAddress: reviewTryRow([], false).map((item) => item.kind),
+    addressDraft: reviewTryRow([stage], true).map((item) => item.kind),
+  }).toEqual({
+    noAddressDraft: ["app-missing", "draft"],
+    noAddress: ["app-missing"],
+    addressDraft: ["app", "draft"],
   });
-  expect(withoutRunningServer.previewState).toBe("not-running");
-  expect(withoutRunningServer.previews).toEqual([]);
-  const recordedService = Schema.decodeUnknownSync(ZeropsStateEnvelope)(recordedClassic);
-  const fromRecordedService = tryItTargets({
-    ...classic,
-    repository: "appdev",
-    hostnames: ["appdev", "appstage"],
-    routes: [
-      {
-        service: "appdev",
-        url: "https://appdev-1df2-3000.prg1.zerops.app",
-        host: "appdev-1df2-3000.prg1.zerops.app",
-        port: 3000,
-      },
-    ],
-    classicServers: recordedService.services.find((entry) => entry.hostname === "appdev")
-      ?.devServers,
-  });
-  expect(fromRecordedService.previews.map((entry) => entry.url)).toEqual([
-    "https://appdev-1df2-3000.prg1.zerops.app",
-  ]);
-});
-
-// witness: apps/web/src/components/zerops/review/ZeropsReview.logic.ts | build.head === input.head → true
-it("RV10: A Review build link opens a public stage only when its result passed at the change's head; breaks: a review offers a stage built for another commit.", () => {
-  const part = { setup: "web", stage: "stage.example", outcome: "ok" as const };
-  const passing = { state: "passing" as const, head: previewHead, at: previewAt, parts: [part] };
-  const cases = [
-    { build: passing, head: previewHead, urls: ["https://stage.example"] },
-    { build: passing, head: "b".repeat(40), urls: [] },
-    { build: { ...passing, state: "failing" as const }, head: previewHead, urls: [] },
-    { build: { ...passing, state: "awaiting" as const }, head: previewHead, urls: [] },
-    { build: { ...passing, state: "unavailable" as const }, head: previewHead, urls: [] },
-    {
-      build: { ...passing, parts: [{ ...part, outcome: "failed" as const }] },
-      head: previewHead,
-      urls: [],
-    },
-    { build: undefined, head: previewHead, urls: [] },
-    {
-      build: { ...passing, parts: [{ ...part, stage: "private-stage" }] },
-      head: previewHead,
-      urls: [],
-    },
-  ];
-  for (const { build, head, urls } of cases) {
-    expect(
-      tryItTargets({ ...previewInput, reviewBuild: build, head }).builds.map((entry) => entry.url),
-    ).toEqual(urls);
-  }
-});
-
-// witness: apps/web/src/components/zerops/review/ZeropsReview.logic.ts | return verdict.state !== "ready" || more || verdict.showWhy === true; → return verdict.state !== "ready" || more;
-it("RV11: A ready, current change says its Review build result once, and stays quiet without one; breaks: a passing build is hidden under Ready to merge.", () => {
-  const head = "a".repeat(40);
-  const pull: ChangeReviewInput["pull"] = {
-    number: 7,
-    headSha: head,
-    kind: "code",
-    baseBranch: "main",
-    mergeability: "mergeable",
-    merged: false,
-    mergedAt: undefined,
-    state: "open",
-    behind: false,
-    ready: true,
-  };
-  const shown = (reviewBuild: ChangeReviewInput["pull"]["reviewBuild"]) => {
-    const { verdict } = changeMergeVerdict({
-      pull: { ...pull, ...(reviewBuild === undefined ? {} : { reviewBuild }) },
-      mateName: "Nova",
-    });
-    expect(verdict.title).toBe("Ready to merge");
-    return whySaid(verdict, false) ? verdict.why : undefined;
-  };
-  expect(shown({ state: "passing", head, at: "2026-11-26T20:00:00Z" })).toBe(
-    "No conflicts with main · Review build passed",
-  );
-  expect(shown({ state: "unavailable", head, at: "2026-11-26T20:00:00Z" })).toBe(
-    "No conflicts with main · Review build unavailable",
-  );
-  expect(shown(undefined)).toBeUndefined();
 });

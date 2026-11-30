@@ -7,7 +7,7 @@ import type { ZeropsCandidate } from "./candidates.ts";
 import type { ContainerLevel } from "./environments/containerMachine.ts";
 import {
   mateArrivalOf,
-  mateServicesToWrite,
+  mateStartOwner,
   mateState,
   type MateFacts,
   type MateViewerFacts,
@@ -56,7 +56,7 @@ it("ZV155: A Mate whose deletion HQ runs is not offered Delete again while the l
   expect(asked.verbs.delete).toBe(false);
 });
 
-// witness: packages/client-runtime/src/zerops/mateState.ts | candidate.project.hq === undefined && → false &&
+// witness: packages/client-runtime/src/zerops/mateState.ts | facts.arrival === "none"; → false;
 it("ZV157: A Mate the platform is deleting, or one HQ's current placement does not hold while no birth or press brings it up, is read so and offers no verb at all; breaks: a Mate whose row reads Deleting… or Not in this HQ still offers Restart and Delete in its menu", () => {
   const { hq: _placed, ...unplacedProject } = RUNNING.project;
   const unplaced: ZeropsCandidate = { ...RUNNING, project: unplacedProject };
@@ -180,7 +180,7 @@ it("ZV158: Delete, Change face and Move are offered only where HQ offers the vie
 });
 
 // witness: packages/client-runtime/src/zerops/mateState.ts | : mayWork && viewer.visibility === "open"); → : mayWork);
-it("ZV159: Start, Stop, Restart and Redeploy are offered only to a viewer who may operate the Mate, never to one who may only see it or whose role only reads its project, nor to a viewer the surface does not know; breaks: a Read-only viewer's menu or Mate page offers Restart", () => {
+it("ZV159: Start, Stop and Restart are offered only to a viewer who may operate the Mate, never to one who may only see it or whose role only reads its project, nor to a viewer the surface does not know; breaks: a Read-only viewer's menu or Mate page offers Restart", () => {
   const roles: Readonly<Record<ZeropsOrgRole, boolean>> = {
     OWNER: true,
     ADMIN: true,
@@ -206,14 +206,12 @@ it("ZV159: Start, Stop, Restart and Redeploy are offered only to a viewer who ma
       expect(mateState(facts({ viewer })).verbs.restart).toBe(operates);
       expect(mateState(facts({ viewer })).verbs.stop).toBe(operates);
       expect(mateState(facts({ viewer, candidate: stopped })).verbs.start).toBe(operates);
-      expect(mateState(facts({ viewer, arrival: "redeploy" })).verbs.redeploy).toBe(operates);
     }
   }
   expect(mateState(facts({ viewer: null })).verbs).toMatchObject({
     start: false,
     stop: false,
     restart: false,
-    redeploy: false,
     delete: false,
     access: false,
   });
@@ -245,6 +243,7 @@ it("ZV174: An Owner is offered Start on a stopped project HQ does not place, whi
   const state = mateState(facts({ candidate: STOPPED_PLAIN, viewer: plainViewer("OWNER") }));
   expect(state.operates).toBe(true);
   expect(state.verbs.start).toBe(true);
+  expect(mateStartOwner(STOPPED_PLAIN)).toBe("zerops");
 });
 
 // witness: packages/client-runtime/src/zerops/mateState.ts | ? facts.placementKnown && mayWork → ? mayWork
@@ -348,6 +347,7 @@ it("ZV160: Restart is offered on an active project and container unless the plat
   for (const [over, start] of starts) {
     const candidate = { ...(over.service === undefined ? containerless : RUNNING), ...over };
     expect(mateState(facts({ candidate })).verbs.start).toBe(start);
+    if (start) expect(mateStartOwner(candidate)).toBe("hq");
   }
 });
 
@@ -374,31 +374,12 @@ it("ZV176: Stop is offered on a running project that holds its Mate container, n
   }
 });
 
-// witness: packages/client-runtime/src/zerops/mateState.ts | ...touched.filter((service) => !isZcpService(service)), → ...touched,
-it("ZV178: A Mate's Stop writes each running service of its project and its Start each stopped one, never a platform service, its Mate container last; breaks: a Stop refused partway has stopped the Mate's own computer and left its app running", () => {
-  const services = [
-    { id: "zcp", name: "zcp", status: "ACTIVE", base: "zcp@1" },
-    { id: "appdev", name: "appdev", status: "ACTIVE", base: "nodejs@24" },
-    { id: "core", name: "core", status: "ACTIVE", isSystem: true },
-    { id: "db", name: "db", status: "STOPPED", base: "postgresql@17" },
-    { id: "appstage", name: "appstage", status: "ACTIVE", base: "nodejs@24" },
-  ];
-  expect(mateServicesToWrite("stop", services)).toEqual(["appdev", "appstage", "zcp"]);
-  expect(
-    mateServicesToWrite(
-      "start",
-      services.map((service) => ({ ...service, status: "STOPPED" })),
-    ),
-  ).toEqual(["appdev", "db", "appstage", "zcp"]);
-});
-
 // witness: packages/client-runtime/src/zerops/mateState.ts | if (facts.arrival === "coming") return state("setup", { ...NO_VERBS, delete: remove }); → if (false) return state("setup", { ...NO_VERBS, delete: remove });
-it("ZV161: A Mate whose shared birth is open holds its birth's own menu, one still coming up holds Delete alone, and one whose container has no deployment offers Redeploy and no Start; breaks: a Mate whose setup stalls offers Restart beside Delete", () => {
+it("ZV161: A Mate whose shared birth is open holds its birth's own menu, one still coming up holds Delete alone, and one whose container has no deployment has failed and offers no Start and no Redeploy; breaks: a Mate whose setup stalls offers Restart beside Delete, or a browser deploys a birth HQ owns", () => {
   expect(mateArrivalOf(undefined)).toBe("none");
   expect(mateArrivalOf({ kind: "coming", birth: { attention: false } })).toBe("birth");
   expect(mateArrivalOf({ kind: "coming" })).toBe("coming");
-  expect(mateArrivalOf({ kind: "failed", verb: "redeploy" })).toBe("redeploy");
-  expect(mateArrivalOf({ kind: "failed", verb: "remove" })).toBe("failed");
+  expect(mateArrivalOf({ kind: "failed" })).toBe("failed");
 
   const birth = mateState(facts({ arrival: "birth" }));
   expect(birth.menu).toBe("birth");
@@ -410,13 +391,12 @@ it("ZV161: A Mate whose shared birth is open holds its birth's own menu, one sti
     Object.entries(coming.verbs).filter(([, verb]) => verb !== false && verb !== "no"),
   ).toEqual([["delete", true]]);
 
-  const stoppedNoDeploy = {
+  const noDeploy = {
     ...RUNNING,
     group: "unavailable" as const,
-    service: { id: "s-zcp", name: "zcp", status: "STOPPED" },
+    service: { id: "s-zcp", name: "zcp", status: "READY_TO_DEPLOY" },
   };
-  const redeploy = mateState(facts({ candidate: stoppedNoDeploy, arrival: "redeploy" }));
-  expect(redeploy.verbs.redeploy).toBe(true);
-  expect(redeploy.verbs.start).toBe(false);
-  expect(mateState(facts({ candidate: stoppedNoDeploy })).verbs.redeploy).toBe(false);
+  const failed = mateState(facts({ candidate: noDeploy, arrival: "failed" }));
+  expect(failed.verbs.start).toBe(false);
+  expect(Object.keys(failed.verbs)).not.toContain("redeploy");
 });

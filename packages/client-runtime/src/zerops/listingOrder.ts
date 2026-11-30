@@ -42,7 +42,7 @@ const hostnameOrder = new Intl.Collator("en", { sensitivity: "base", numeric: tr
  * - 1 — `provisioning`: the project or its container is still coming up.
  * - 2 — `unavailable` while the project itself is `ACTIVE`: Mate is not
  *   enabled on the container, the container is not answering, or there is
- *   no container yet (`missingContainer`).
+ *   no computer yet (`missingContainer`).
  * - 3 — the project is not `ACTIVE` at all (`STOPPED` or any other
  *   non-active status) — the coarsest, least actionable case.
  */

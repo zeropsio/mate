@@ -8,13 +8,11 @@ import {
   type ProjectRef,
   type ScopeAuthority,
 } from "../../zerops/data/index.ts";
-import { deriveZeropsCandidates, type ZeropsCandidate } from "../../zerops/candidates.ts";
 import { placeProjects, placementsOf, type HqPlacements } from "../../zerops/hq/placement.ts";
 import type { Projection } from "../store.ts";
-import { platformInventory, type PlatformInventory } from "./platformInventory.ts";
+import { platformInventory } from "./platformInventory.ts";
 import { hqMenuNavigation } from "./hqNavigation.ts";
 import { hqMateLogins, hqMateReady } from "./hqMates.ts";
-import { projectServices } from "./services.ts";
 import { placementsScope } from "../families/hqNavigation.ts";
 import { scopeFreshness } from "./freshness.ts";
 import type { ScopeFreshness } from "../../zerops/scopeFreshness.ts";
@@ -24,11 +22,13 @@ export interface InventoryKey {
   readonly organization: OrganizationRef;
   readonly viewer: ZeropsOrganization | undefined;
 }
-export interface InventoryRead extends Omit<PlatformInventory, "projects"> {
+/** Content and access drawn by inventory consumers, independent of transport status. */
+export interface InventoryContents {
   readonly projects: ReadonlyArray<ZeropsProject>;
   readonly projectRefs: ReadonlyMap<string, ProjectRef>;
   readonly authority: ReadonlyMap<string, ScopeAuthority>;
   readonly lost: ReadonlySet<string>;
+  readonly deleted: ReadonlyArray<string>;
   readonly isLoading: boolean;
   readonly error: string | null;
 }
@@ -68,8 +68,8 @@ export const inventoryPlacements: Projection<string, HqPlacements | null> = {
   equals: (a, b) => a === b || (a !== null && b !== null && sameValue([...a], [...b])),
 };
 
-export const inventory: Projection<InventoryKey, InventoryRead> = {
-  name: "inventory",
+export const inventoryContents: Projection<InventoryKey, InventoryContents> = {
+  name: "inventoryContents",
   keyOf: (key) => JSON.stringify(key),
   derive: (read, { organization, viewer }) => {
     const orgId = organization.organizationId;
@@ -95,11 +95,11 @@ export const inventory: Projection<InventoryKey, InventoryRead> = {
       );
     }
     return {
-      ...platform,
       projects,
       projectRefs,
       authority,
       lost: new Set(platform.denied),
+      deleted: platform.deleted,
       isLoading: platform.read !== "read",
       error: platform.failure,
     };
@@ -111,56 +111,12 @@ export const inventory: Projection<InventoryKey, InventoryRead> = {
     ),
 };
 
-/** Content and access drawn by inventory consumers, independent of transport status. */
-export type InventoryContents = Pick<
-  InventoryRead,
-  "projects" | "projectRefs" | "authority" | "lost" | "deleted" | "isLoading" | "error"
->;
-export const inventoryContents: Projection<InventoryKey, InventoryContents> = {
-  name: "inventoryContents",
-  keyOf: inventory.keyOf,
-  derive: (read, key) => {
-    const { projects, projectRefs, authority, lost, deleted, isLoading, error } = inventory.derive(
-      read,
-      key,
-    );
-    return { projects, projectRefs, authority, lost, deleted, isLoading, error };
-  },
-  equals: (a, b) =>
-    sameValue(
-      { ...a, projectRefs: [...a.projectRefs], authority: [...a.authority], lost: [...a.lost] },
-      { ...b, projectRefs: [...b.projectRefs], authority: [...b.authority], lost: [...b.lost] },
-    ),
-};
-
-/** The candidates needed by a connection host; service pushes do not rerender the inventory. */
-export const inventoryCandidates: Projection<InventoryKey, ReadonlyArray<ZeropsCandidate>> = {
-  name: "inventoryCandidates",
-  keyOf: inventory.keyOf,
-  derive: (read, key) =>
-    inventory.derive(read, key).projects.flatMap((project) =>
-      deriveZeropsCandidates(
-        project,
-        projectServices.derive(read, {
-          orgId: key.organization.organizationId,
-          projectId: project.id,
-        }).services ?? null,
-        new Map(),
-      ),
-    ),
-  equals: sameValue,
-};
-export const NOT_READ_INVENTORY: InventoryRead = {
+export const NOT_READ_INVENTORY: InventoryContents = {
   projects: [],
-  denied: [],
   deleted: [],
   projectRefs: new Map(),
   authority: new Map(),
   lost: new Set(),
-  read: "unread",
-  live: false,
-  failure: null,
-  trouble: null,
   isLoading: true,
   error: null,
 };

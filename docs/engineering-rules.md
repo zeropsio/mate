@@ -24,6 +24,10 @@ that repository, or from GitHub.
   maintainer. The public contracts in this repository and in the zcp spec cover everything else.
 - A change that crosses a seam changes every repository on it: the owning spec first, then each
   side. A seam change that leaves one side on the old contract is unfinished.
+  Land and release each step as a complete change on its own, starting with expand (the owner
+  accepts the old and new contracts), then moving each consumer to the new contract, and ending
+  with cut (the owner removes the old contract), with no release waiting on another repository's
+  unreleased change.
 
 ## 2. One name, one owner, one source
 

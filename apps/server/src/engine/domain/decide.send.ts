@@ -20,6 +20,7 @@ import { turnDueWakeId, closeSession } from "./decide.sessions.ts";
 import { queueRun, admitNext, endRun, actsForSomeone } from "./decide.runs.ts";
 import { refuseOverWork } from "./decide.settings.ts";
 import { steerInto } from "./decide.steer.ts";
+import { takenBrief } from "./decide.taskChange.ts";
 import { cancelUsageWakes } from "./decide.usage.ts";
 
 export const send = (b: StepBuilder, command: Extract<Command, { _tag: "Send" }>): void => {
@@ -34,11 +35,30 @@ export const send = (b: StepBuilder, command: Extract<Command, { _tag: "Send" }>
     (command.maintenance === true || command.card !== undefined
       ? command.text
       : toldWith(command.text, command.context));
-  // A Mate's message waits for the turn asleep on the person's answer: it is never that answer.
-  const sleeping = command.mateMessage === undefined ? sleepingTurn(b) : undefined;
+  // A task's brief or follow-up names its task wherever it goes: queued, or into a sleeping turn.
+  const tasked = {
+    ...(command.task === undefined ? {} : { task: command.task }),
+    ...(command.taskAsk === undefined ? {} : { taskAsk: command.taskAsk }),
+    ...(command.taskId === undefined ? {} : { taskId: command.taskId }),
+  };
+  // A Mate's message waits for the turn asleep on the person's answer: it is never that answer; nor
+  // is a taken task's brief, which starts a run of its own.
+  const sleeping =
+    command.mateMessage === undefined && takenBrief(b, command) === undefined
+      ? sleepingTurn(b)
+      : undefined;
   if (sleeping !== undefined) {
     // Queued behind it, the message would never come: the turn waits for it.
-    steerInto(b, sleeping.run, sleeping.sessionId, command.text, attachments, told, command.about);
+    steerInto(
+      b,
+      sleeping.run,
+      sleeping.sessionId,
+      command.text,
+      attachments,
+      told,
+      command.about,
+      tasked,
+    );
     return;
   }
   const ordinal = b.state.nextRunOrdinal;
@@ -69,10 +89,8 @@ export const send = (b: StepBuilder, command: Extract<Command, { _tag: "Send" }>
             sendId: b.envelope.commandId,
             ...(command.fromPanel === true ? { fromPanel: true as const } : {}),
             ...(command.about === undefined ? {} : { about: command.about }),
-            ...(command.task === undefined ? {} : { task: command.task }),
-            ...(command.taskAsk === undefined ? {} : { taskAsk: command.taskAsk }),
+            ...tasked,
             ...(command.taskMessage === undefined ? {} : { taskMessage: command.taskMessage }),
-            ...(command.taskId === undefined ? {} : { taskId: command.taskId }),
             ...(command.mateMessage === undefined ? {} : { mateMessage: command.mateMessage }),
             delivery: { state: "queued", at: null },
           }

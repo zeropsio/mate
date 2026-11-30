@@ -34,7 +34,7 @@ import { RASTER_CONTENT_TYPES } from "@t3tools/shared/hqAttachments";
  * than that token, which this client sends as `Authorization:
  * Bearer` and renews before it ends with the same request and a current token, keeping its id.
  * Create, an operation's Continue, hand-over and take-over replace also carry the access token for
- * HQ’s Zerops writes.
+ * HQ’s Zerops writes; a take-over list read carries it for HQ's Zerops read.
  * Where the account keeps it (`kept`), a load presents the kept session before any sign-in.
  *
  * Every failure is an {@link HqError}: `unavailable` when HQ could not be reached or does not
@@ -45,25 +45,48 @@ import { RASTER_CONTENT_TYPES } from "@t3tools/shared/hqAttachments";
  * @module hq/client
  */
 import {
+  type AcceptChangePin,
+  AcceptChangeReceipt,
+  AskMateReceipt,
+  AskMergeReceipt,
   AppReposGovernance,
   type HqRepoGovernance,
   attachmentPath,
+  changeQuerySuffix,
   ChangeMetadataResponse,
   ChangeCommitsResponse,
-  ChangeDetailResponse,
   type ChangeDetailQuery,
+  type ChangeDiscussionLink,
+  type ChangeMetadataQuery,
+  type ChangePressRequest,
+  type ChangeVersionPin,
+  type CloseChangePin,
+  CloseChangeReceipt,
+  type HandDraftAuthorPin,
+  HandDraftAuthorReceipt,
   HqChange,
   HqChangeComment,
+  type HqPreview,
   type AttachmentLink,
   type ChangeLink,
+  type MergeChangePin,
+  type MergeRecipientPin,
+  MergeVersionReceipt,
+  RebuildChangeReceipt,
+  type StopBuildPin,
+  StopBuildReceipt,
+  TakeBackMergeReceipt,
 } from "@t3tools/shared/hqChanges";
 import { GitCredential, GitCredentialList, type GitCredentialRecord } from "@t3tools/shared/hqGit";
 import { RecipeTierResponse } from "@t3tools/shared/hqRecipe";
 import { type HqDeployAnswer, WithDeploys } from "@t3tools/shared/hqDeploys";
 import {
+  RELEASE_POSITIONS_PER_READ,
   Release,
   ReleaseListResponse,
+  ReleasePositionsResponse,
   ReleaseServicePlan,
+  type ReleasePosition,
   type CreateReleaseRequest,
   type ProductionShape,
   type RollbackRequest,
@@ -73,8 +96,20 @@ import type {
   HqHiddenEnvironment,
   HqNavigationIntake,
   HqNavigationMateTask,
+  HqNavigationTakenTask,
 } from "@t3tools/shared/hqStream";
 import { HqMergersAnswer, type HqMergers, type HqMergersRequest } from "@t3tools/shared/hqMergers";
+import {
+  type HqAutomaticSteps,
+  HqAutomaticStepsAnswer,
+  type HqAutomaticStepsValue,
+  type HqDraftMode,
+  HqDraftModeAnswer,
+  type HqDraftModeValue,
+  type HqNewWorkStart,
+  HqNewWorkStartAnswer,
+  type HqNewWorkStartValue,
+} from "@t3tools/shared/hqModes";
 import {
   HqOutsideProductionAnswer,
   type HqOutsideProductionRequest,
@@ -87,6 +122,14 @@ import {
   HqIntakeView,
   HqScheduleView,
   HqAppTasksView,
+  HqSnoozesView,
+  HqPlanAnswer,
+  HqTaskAnswer,
+  type HqPlanTasksRequest,
+  type HqPutTaskRequest,
+  type HqSnooze,
+  type HqTakeTaskRequest,
+  type HqTaskMessageRequest,
   HqSlackChannels,
   HqSlackView,
   type HqTaskLimitsRequest,
@@ -101,7 +144,7 @@ import {
   type HqSlackConnectRequest,
   type HqWebhookRequest,
 } from "@t3tools/shared/hqIntake";
-import { HqTakeOverList, HqTakeOverReplaced } from "@t3tools/shared/hqTakeOver";
+import { HqTakeOverList, HqTakeOverStarted } from "@t3tools/shared/hqTakeOver";
 import { HqChatLink } from "@t3tools/shared/hqChatLinks";
 import type { OverviewLogins } from "@t3tools/shared/mateLink";
 import type { RoleProjectKind } from "@t3tools/shared/zeropsRoles";
@@ -121,7 +164,6 @@ import { fileSize } from "../gitBrowse/blob.ts";
 import { heldType } from "../gitBrowse/raw.ts";
 
 import { type FetchImplementation, type ZeropsAccess, type ZeropsAccessAsk } from "../api.ts";
-import type { ZeropsIntegrationToken } from "../groupReach.ts";
 import type { CanonicalHqEnvironment } from "./environments.ts";
 import {
   GIT_BOX_UNAVAILABLE,
@@ -155,6 +197,7 @@ export interface HqMateRecord {
  * reader may observe it (`hqMates.ts`) — its agents' logins.
  */
 export interface HqMate extends Partial<HqMateRecord> {
+  readonly preview?: ReadonlyArray<HqPreview> | undefined;
   readonly birthId?: string | null;
   /** The accepted setup import, retained after its browser press ends. */
   readonly importProcessId?: string | undefined;
@@ -177,6 +220,8 @@ export interface HqMate extends Partial<HqMateRecord> {
   readonly automated?: boolean | undefined;
   /** The task an automated Mate is on, or none. */
   readonly task?: HqNavigationMateTask | null | undefined;
+  /** The Board's tasks its person took for it and has not finished (`HqNavigationTakenTask`). */
+  readonly taken?: ReadonlyArray<HqNavigationTakenTask> | undefined;
   /** Zerops refused its key and HQ dropped it, until a hand-over admits a new one. */
   readonly keyRefused?: true | undefined;
 }
@@ -268,6 +313,9 @@ export interface HqStructure {
      * people it names. Absent: whoever may push merges.
      */
     readonly mergers?: HqMergers;
+    readonly draftMode?: HqDraftMode;
+    readonly automaticSteps?: HqAutomaticSteps;
+    readonly newWorkStart?: HqNewWorkStart;
     /** Its stages and productions Zerops does not list to the person, to ask read access to. */
     readonly hiddenEnvironments?: ReadonlyArray<HqHiddenEnvironment>;
   }>;
@@ -289,6 +337,9 @@ export const HqBirthOperation = Schema.Struct({
     "import_requested",
     "import_accepted",
     "restart_requested",
+    "delete_requested",
+    "delete_accepted",
+    "project_gone",
   ]),
   at: Schema.String,
   acceptedAt: Schema.String,
@@ -303,6 +354,8 @@ export const HqBirthOperation = Schema.Struct({
         "key",
         "import",
         "restart",
+        "delete",
+        "prove",
         "zerops",
       ]),
     }),
@@ -325,16 +378,17 @@ export type HqBirthState = typeof HqBirthState.Type;
 
 /**
  * A request a birth's state lets its reader ask HQ for (navigation, `births[].offers`): `continue`
- * its operation, `delete` the birth alone, or `delete_project`, the Mate deletion of its project.
+ * its operation, `end` its waiting operation, `delete` the birth alone, or `delete_project`, the
+ * Mate deletion of its project.
  * An offer is no permission: HQ decides the reader's right again at the press.
  */
-export const HqBirthOffer = Schema.Literals(["continue", "delete", "delete_project"]);
+export const HqBirthOffer = Schema.Literals(["continue", "end", "delete", "delete_project"]);
 export type HqBirthOffer = typeof HqBirthOffer.Type;
 
 /**
- * One thing an adopted birth's attempt may have written to the existing project, which its Delete
- * leaves there (navigation, `births[].left`): the `zcp` service its import asked for, the Mate key
- * it minted (HQ refuses that key from then on), the project's `mate` tag, its isolation settings,
+ * One thing an adopted birth's attempt may have written to the existing project (navigation,
+ * `births[].left`): the `zcp` service its import asked for, the Mate key it minted, the project's
+ * `mate` tag, its isolation settings,
  * the `OWNER` grant it asked for a person, and what enabling the project's own zcp service wrote
  * to it (the Mate key and HQ's address as secrets, `ZCP_MATE_ENABLED`, a restart).
  */
@@ -356,7 +410,7 @@ export type HqBirthLeft = (typeof HQ_BIRTH_LEFT)[number];
  * or stopped with its failure, which names who stopped it and why,
  * and while it waits for its maker the person whose Continue it waits for. An
  * application's rename names the projects of its receipt the person sees, each with its result once
- * it has one (`renamed`, `renamed_since`, `moved`, `gone` or `refused:<Zerops' code>`). Its kind and
+ * it has one (`renamed`, `renamed_since`, `kept`, `moved`, `gone` or `refused:<Zerops' code>`). Its kind and
  * phase are read as strings: a kind or phase this build does not know never takes its project away.
  */
 export const HqOperation = Schema.Struct({
@@ -366,6 +420,8 @@ export const HqOperation = Schema.Struct({
   at: Schema.String,
   acceptedAt: Schema.String,
   failure: Schema.optionalKey(HqOperationFailure),
+  /** The project named by a failed environment placement, when HQ lets this reader see it. */
+  unplacedProjectId: Schema.optionalKey(Schema.String),
   continueBy: Schema.optionalKey(Schema.String),
   /** What an application's operation ended at for the person to decide (`release_review`). */
   needs: Schema.optionalKey(Schema.String),
@@ -395,6 +451,17 @@ export const HqOperation = Schema.Struct({
 });
 export type HqOperation = typeof HqOperation.Type;
 
+/** A deletion HQ retains for its maker until its outcome is acknowledged. */
+export const HqBirthDeletion = Schema.Struct({
+  id: Schema.String,
+  birthId: Schema.String,
+  projectId: Schema.optionalKey(Schema.String),
+  operation: HqOperation,
+  outcome: Schema.optionalKey(Schema.String),
+  unconfirmedSetup: Schema.optionalKey(Schema.Array(Schema.String)),
+});
+export type HqBirthDeletion = typeof HqBirthDeletion.Type;
+
 /** Where a project stands, or is moved to: an application (`null`: none) and its kind there. */
 export interface HqPlacementSide {
   readonly appId: string | null;
@@ -403,11 +470,9 @@ export interface HqPlacementSide {
 
 /**
  * The reviewed effect an approval carries (`mate-hq spec/protocol.md` S19b), which HQ carries out
- * as its `proposal_effect` operation: a service's start, stop or restart; a domain routed to a
- * service's port; the services a release plan creates, imported into production (`hostnames`,
- * each once, and `planHash`, the hash of the plan the person read); access changes, one per
- * person, each with the operation id the client chose; or a message to the named Mate's project,
- * which HQ's mailbox delivers.
+ * as its `proposal_effect` operation. It starts, stops or restarts a service, routes a domain
+ * to a service's port, changes access with one client-chosen operation id per person, or
+ * delivers a message to the named Mate's project through HQ's mailbox.
  */
 export type HqProposalEffect =
   | {
@@ -419,11 +484,6 @@ export type HqProposalEffect =
       readonly serviceId: string;
       readonly domains: ReadonlyArray<string>;
       readonly port: number;
-    }
-  | {
-      readonly kind: "service.create";
-      readonly hostnames: ReadonlyArray<string>;
-      readonly planHash: string;
     }
   | { readonly kind: "access.set"; readonly changes: ReadonlyArray<HqStartedAccessChange> }
   | {
@@ -457,7 +517,7 @@ export interface HqProjectMoveStart {
 /**
  * A stage or a production added to an application (`POST /api/apps/:appId/environments`, S13d),
  * which HQ runs as its `environment` operation on the person's token: a new project (`create`, its
- * services from `recipe`, a Zerops import YAML) or an existing unattached one (`projectId`). `id`
+ * stage services read by HQ from the recipe repository) or an existing unattached one (`projectId`). `id`
  * is the operation's, made by the client; the same id with the same body is answered again.
  */
 export interface HqEnvironmentStart {
@@ -470,7 +530,6 @@ export interface HqEnvironmentStart {
     readonly corePackage?: string;
     /** Who reaches the project beyond their organization role, as births' `userRoles`. */
     readonly access: ReadonlyArray<{ readonly clientUserId: string; readonly roleCode: string }>;
-    readonly recipe?: string;
   };
   readonly environment?: { readonly name: string };
 }
@@ -509,9 +568,8 @@ export type HqCreateBirth = {
   readonly intent: BirthIntent;
   /** The persona its stand-up runs with; HQ keeps it only with a stand-up ask. */
   readonly standupPersona?: MatePersona;
-  /** Its recipe's tier as converted for a Mate's import: present exactly with a tier recipe. */
+  /** Project variables for a tier birth, kept separately from the recipe HQ reads. */
   readonly tier?: {
-    readonly yaml: string;
     readonly variables?: ReadonlyArray<TierProjectVariable>;
   };
 } & (
@@ -680,6 +738,7 @@ export interface HqMateTicket {
   readonly expiresIn: number;
   readonly origin: string;
   readonly grantSeconds: number;
+  readonly entry?: import("@t3tools/shared/hqStream").HqMateAdmission;
 }
 
 export interface RepoGovernanceEntry {
@@ -783,6 +842,17 @@ export interface HqApi {
    * and starts it, as its `mate_restart` operation. `id` as `startMateDeletion`'s.
    */
   readonly startMateRestart: (projectId: string, start: { readonly id: string }) => Promise<void>;
+  /** HQ starts or stops the services of a Mate's project on the carried access token (S13d). */
+  readonly startMatePower: (
+    projectId: string,
+    verb: "stop" | "start",
+    start: { readonly id: string },
+  ) => Promise<void>;
+  /** HQ renames the project and records the Mate's name once Zerops confirms it (S13d). */
+  readonly startMateRename: (
+    projectId: string,
+    start: { readonly id: string; readonly name: string },
+  ) => Promise<void>;
   /**
    * Starts a production's removal with the person's access token (`POST
    * /api/apps/{appId}/productions/{projectId}/removal`): HQ retires its deploy token and lets go of
@@ -861,14 +931,19 @@ export interface HqApi {
    * /api/access-changes/{id}`); one still running is refused (`operation_running`).
    */
   readonly deleteAccessChange: (id: string) => Promise<void>;
-  /** Deletes an unbound birth; HQ rechecks the person's current role. */
-  readonly deleteBirth: (birthId: string) => Promise<void>;
+  /** Starts a birth deletion on the person's token; its outcome is in navigation. */
+  readonly deleteBirth: (birthId: string, start: { readonly id: string }) => Promise<void>;
+  /** Acknowledges the maker's ended birth-deletion outcome. */
+  readonly acknowledgeBirthDeletion: (id: string) => Promise<void>;
   /**
-   * Hands a Mate over to `ownerUserId` (`POST /api/mates/:projectId/hand-over`): HQ moves its
-   * project's `OWNER` override and replaces its key, with the person's own access token. A stop part
-   * way is HQ's `409 handover_unfinished`, its words naming the phase; asking again finishes it.
+   * Starts a Mate's hand-over to `ownerUserId` with the person's access token (`POST
+   * /api/mates/:projectId/hand-over`): HQ records its new owner and replaces its key, as its
+   * `mate_handover` operation. `id` as `startMateDeletion`'s.
    */
-  readonly handOver: (projectId: string, ownerUserId: string) => Promise<void>;
+  readonly handOver: (
+    projectId: string,
+    start: { readonly id: string; readonly ownerUserId: string },
+  ) => Promise<void>;
   /**
    * "Run again": the environment's newest deploy of `service`, at `sha`, ended, asked again as the
    * person (`POST /api/apps/:appId/environments/:name/redeploy`): where HQ's submission of it
@@ -906,22 +981,20 @@ export interface HqApi {
   readonly removeAiKey: (provider: string) => Promise<void>;
   /**
    * The integration tokens a member minted that keep Zerops refusing their removal, as HQ picks
-   * them for an Owner or Admin out of `list`, the organization's integration tokens as Zerops
-   * listed them to that person (`POST /api/members/:userId/take-over`).
+   * them for an Owner or Admin (`POST /api/members/:userId/take-over`). HQ reads them with the
+   * person's current access token.
    */
-  readonly takeOverList: (
-    userId: string,
-    list: ReadonlyArray<ZeropsIntegrationToken>,
-  ) => Promise<HqTakeOverList>;
+  readonly takeOverList: (userId: string) => Promise<HqTakeOverList>;
   /**
-   * Replaces one of them with a token minted with the person's own access token, then deletes it
-   * (`POST /api/members/:userId/take-over/:tokenId`); a Mate's key goes to `ownerUserId` when given.
+   * Takes one of them over with the person's access token (`POST
+   * /api/members/:userId/take-over/:tokenId`): `null` once HQ deleted one it no longer uses, else
+   * the operation `id` HQ started to replace it; a Mate's key goes to `ownerUserId` when given.
    */
   readonly takeOver: (
     userId: string,
     tokenId: string,
-    ownerUserId: string | undefined,
-  ) => Promise<HqTakeOverReplaced>;
+    start: { readonly id: string; readonly ownerUserId?: string },
+  ) => Promise<HqTakeOverStarted | null>;
   /**
    * Takes a chat account link HQ said to the person's Slack or Discord account: that account is
    * theirs in the organization from now on (`POST /api/chat-links`).
@@ -965,6 +1038,14 @@ export interface HqApi {
   readonly deleteWebhook: (appId: string, webhookId: string) => Promise<void>;
   /** An application's schedules (`GET /api/apps/:appId/schedules`). */
   readonly schedules: (appId: string) => Promise<ReadonlyArray<HqScheduleView>>;
+  /**
+   * Where each merged change stands in the application's productions (`GET
+   * /api/apps/:appId/releases/positions`), asked `RELEASE_POSITIONS_PER_READ` at a time.
+   */
+  readonly releasePositions: (
+    appId: string,
+    changes: ReadonlyArray<{ readonly repo: string; readonly number: number }>,
+  ) => Promise<ReadonlyArray<ReleasePosition>>;
   readonly makeSchedule: (appId: string, request: HqScheduleRequest) => Promise<HqScheduleView>;
   readonly deleteSchedule: (appId: string, scheduleId: string) => Promise<void>;
   /**
@@ -974,6 +1055,36 @@ export interface HqApi {
   readonly appTasks: (appId: string) => Promise<ReadonlyArray<HqAppTask>>;
   /** Stops one of them (`POST /api/apps/:appId/tasks/:taskId/stop`). */
   readonly stopAppTask: (appId: string, taskId: string) => Promise<void>;
+  /** A person's Put on board from a conversation (`POST /api/apps/:appId/tasks`): the task queued. */
+  readonly putAppTask: (appId: string, request: HqPutTaskRequest) => Promise<HqAppTask>;
+  /**
+   * A person's plan from a conversation, all or nothing (`POST /api/apps/:appId/tasks/plan`): its
+   * tasks as HQ put them, in the plan's order.
+   */
+  readonly planAppTasks: (
+    appId: string,
+    request: HqPlanTasksRequest,
+  ) => Promise<ReadonlyArray<HqAppTask>>;
+  /** One of a held task's needs dropped (`POST …/tasks/:taskId/needs/:neededId/drop`). */
+  readonly dropAppTaskNeed: (appId: string, taskId: string, neededId: string) => Promise<HqAppTask>;
+  /** A queued task taken for one of the person's own Mates (`POST …/tasks/:taskId/take`). */
+  readonly takeAppTask: (
+    appId: string,
+    taskId: string,
+    request: HqTakeTaskRequest,
+  ) => Promise<HqAppTask>;
+  /** A taken task given back to the queue (`POST …/tasks/:taskId/release`). */
+  readonly releaseAppTask: (appId: string, taskId: string) => Promise<HqAppTask>;
+  /** A taken task marked done by its taker (`POST …/tasks/:taskId/done`). */
+  readonly doneAppTask: (appId: string, taskId: string) => Promise<HqAppTask>;
+  /** Its putter's answer or steer on a conversation's task a pool Mate holds (`POST …/messages`). */
+  readonly messageAppTask: (
+    appId: string,
+    taskId: string,
+    request: HqTaskMessageRequest,
+  ) => Promise<void>;
+  /** What the person set aside until it changes, on every device (`GET /api/me/snoozes`). */
+  readonly snoozes: () => Promise<ReadonlyArray<HqSnooze>>;
   /** The organization's limits on each task (`GET /api/org/task-limits`). */
   readonly taskLimits: () => Promise<HqTaskLimitsView>;
   readonly setTaskLimits: (limits: HqTaskLimitsRequest) => Promise<HqTaskLimitsView>;
@@ -1051,6 +1162,13 @@ export interface HqApi {
     appId: string,
     people: ReadonlyArray<string> | null,
   ) => Promise<HqMergers | null>;
+  readonly setDraftMode: (appId: string, mode: HqDraftModeValue) => Promise<HqDraftMode>;
+  readonly setAutomaticSteps: (
+    appId: string,
+    value: HqAutomaticStepsValue,
+  ) => Promise<HqAutomaticSteps>;
+  readonly seeDraftModeHint: (appId: string) => Promise<void>;
+  readonly setNewWorkStart: (appId: string, value: HqNewWorkStartValue) => Promise<HqNewWorkStart>;
   /**
    * Says the application's production is deployed outside Mate
    * (`PUT /api/apps/:appId/outside-production`), at `address` or at none given; `null` lifts it.
@@ -1105,6 +1223,7 @@ export interface HqApi {
   readonly changeMetadata: (
     link: ChangeLink,
     signal?: AbortSignal,
+    snapshot?: ChangeMetadataQuery,
   ) => Promise<ChangeMetadataResponse>;
   /** Reads explicitly requested commit history without file patches. */
   readonly changeCommits: (
@@ -1112,40 +1231,49 @@ export interface HqApi {
     signal?: AbortSignal,
     snapshot?: ChangeDetailQuery,
   ) => Promise<ChangeCommitsResponse>;
-  /**
-   * Reads whether the change merges as HQ judges it now, at the displayed head and main: no file or
-   * commit is read.
-   */
-  readonly changeVerdict: (
-    link: ChangeLink,
-    signal?: AbortSignal,
-    snapshot?: ChangeDetailQuery,
-  ) => Promise<ChangeDetailResponse>;
   /** Says `body` on a change, as the person. */
-  readonly commentOnChange: (link: ChangeLink, body: string) => Promise<HqChangeComment>;
-  /**
-   * Squashes a change into `main` as the person, if its head is still `expectedHead` — the head
-   * they were shown; HQ answers the change merged, or refuses with one of `MERGE_REFUSALS`.
-   */
-  readonly mergeChange: (link: ChangeLink, expectedHead: string) => Promise<Asked<HqChange>>;
-  /** Closes a change without merging it, as the person; its branch stays. */
-  readonly closeChange: (link: ChangeLink, expectedHead: string | null) => Promise<HqChange>;
-  /**
-   * Hands an open change whose Mate is gone to the application's Mate `mateProjectId`, as the
-   * person; its branch stays, that Mate's from then on.
-   */
-  readonly handChange: (link: ChangeLink, mateProjectId: string) => Promise<HqChange>;
-  /**
-   * Asks the people who merge the change's application to merge it, as a person its limit on who
-   * merges holds (`POST …/changes/:repo/:n/merge-ask`): HQ answers the change carrying its
-   * `mergeAsk`, the first one kept where it was asked already.
-   */
-  readonly askMerge: (link: ChangeLink) => Promise<HqChange>;
-  /**
-   * Takes an ask to merge back (`DELETE …/changes/:repo/:n/merge-ask`), as whoever asked or
-   * whoever merges: HQ answers the change without it, as it is where nothing was asked.
-   */
-  readonly takeBackMergeAsk: (link: ChangeLink) => Promise<HqChange>;
+  readonly commentOnChange: (link: ChangeDiscussionLink, body: string) => Promise<HqChangeComment>;
+  readonly acceptRevision: (
+    link: ChangeLink,
+    request: ChangePressRequest<AcceptChangePin>,
+  ) => Promise<AcceptChangeReceipt>;
+  readonly stopAutomaticMerge: (
+    link: ChangeLink,
+    request: ChangePressRequest<ChangeVersionPin>,
+  ) => Promise<void>;
+  readonly resumeDraftRule: (link: ChangeLink, request: ChangePressRequest) => Promise<void>;
+  readonly stopPreviewBuild: (
+    link: ChangeLink,
+    request: ChangePressRequest<StopBuildPin>,
+  ) => Promise<StopBuildReceipt>;
+  readonly rebuildVersion: (
+    link: ChangeLink,
+    request: ChangePressRequest<ChangeVersionPin>,
+  ) => Promise<RebuildChangeReceipt>;
+  readonly mergeReviewedChange: (
+    link: ChangeLink,
+    request: ChangePressRequest<MergeChangePin>,
+  ) => Promise<MergeVersionReceipt | Asked<HqChange>>;
+  readonly askVersionMerge: (
+    link: ChangeLink,
+    request: ChangePressRequest<MergeRecipientPin>,
+  ) => Promise<AskMergeReceipt>;
+  readonly takeBackVersionMergeAsk: (
+    link: ChangeLink,
+    request: ChangePressRequest<ChangeVersionPin>,
+  ) => Promise<TakeBackMergeReceipt>;
+  readonly askMate: (
+    link: ChangeLink,
+    request: ChangePressRequest<ChangeVersionPin>,
+  ) => Promise<AskMateReceipt>;
+  readonly closeReviewedChange: (
+    link: ChangeLink,
+    request: ChangePressRequest<CloseChangePin>,
+  ) => Promise<CloseChangeReceipt>;
+  readonly handDraftAuthor: (
+    link: ChangeLink,
+    request: ChangePressRequest<HandDraftAuthorPin>,
+  ) => Promise<HandDraftAuthorReceipt>;
   /** A picture of a change, read as the person (`attachmentPath`). */
   readonly changeAttachment: (link: AttachmentLink, signal?: AbortSignal) => Promise<Blob>;
   /**
@@ -1308,8 +1436,6 @@ async function errorOf(response: Response, { gitSetup, merge }: CallAsk): Promis
       hqRefusalWords({
         code,
         reason,
-        ...(refusal?.phase !== undefined ? { phase: refusal.phase } : {}),
-        ...(refusal?.finishRole !== undefined ? { finishRole: refusal.finishRole } : {}),
         gitSetup,
         ...(isRemoteRefusal(body) ? { remote: body } : {}),
         ...(refusal?.zerops !== undefined ? { zerops: refusal.zerops } : {}),
@@ -1409,13 +1535,12 @@ const readChangeMetadata = decoded(ChangeMetadataResponse, "a change's record");
 const HqSupportExchange = Schema.Struct({ exchange: Schema.String });
 const readSupportExchange = decoded(HqSupportExchange, "a support exchange");
 const readChangeCommits = decoded(ChangeCommitsResponse, "a change's commits");
-const readChangeVerdict = decoded(ChangeDetailResponse, "a change's review");
 const readIntakeView = decoded(HqIntakeView, "GitHub issues as tasks");
 const readAiKeys = decoded(Schema.Array(HqAiKeyView), "the organization's AI keys");
 const readActivity = decoded(HqActivityPage, "the organization's activity");
 const readAiKey = decoded(HqAiKeyView, "an AI key");
 const readTakeOverList = decoded(HqTakeOverList, "a member's tokens to take over");
-const readTakeOverReplaced = decoded(HqTakeOverReplaced, "a token's take-over");
+const readTakeOverStarted = decoded(HqTakeOverStarted, "a token's take-over");
 const readChatLink = decoded(HqChatLink, "a chat account link");
 const readSlack = decoded(HqSlackView, "the Slack app");
 const readSlackChannels = decoded(HqSlackChannels, "the Slack app's channels");
@@ -1434,6 +1559,20 @@ const readSchedules = decoded(
   "a project's schedules",
 );
 const readAppTasks = decoded(HqAppTasksView, "a project's tasks");
+const readTaskAnswer = decoded(HqTaskAnswer, "a task");
+const readPlanAnswer = decoded(HqPlanAnswer, "a plan's tasks");
+const readSnoozes = decoded(HqSnoozesView, "what you set aside");
+
+/**
+ * The Board's opt-in on a read of an application's tasks: an HQ that knows the Board answers its
+ * fields (`HqAppTask.source`, `taker`, `takenAt`, `changes`, the `taken` state) only to a read that
+ * asks for them, the tasks put on the Board directly (source `board`) only to one that also asks
+ * for those, its needs (`HqAppTask.needs`, the `held` state), its history (`HqAppTask.history`)
+ * and the `review` state only to one that asks for each, so older clients keep decoding; this
+ * client always asks for all five, each its own `with`, `board` first (an older HQ reads the first
+ * alone).
+ */
+export const HQ_BOARD_READ = "with=board&with=board-source&with=needs&with=history&with=review";
 const readTaskLimits = decoded(HqTaskLimitsView, "the limits per task");
 const readCreatedBirth = decoded(
   Schema.Struct({ ...HqRecordedBirth.fields, appId: Schema.String }),
@@ -1448,13 +1587,13 @@ const readCreatedRemote = decoded(
   "a repository HQ created on GitHub",
 );
 const readComment = decoded(HqChangeComment, "a change's comment");
-const readChange = decoded(HqChange, "a change");
 const readMerged = decodedAsked(HqChange, "a merged change");
 
 const readGitCredential = decoded(GitCredential, "a Git password");
 const readGitCredentialList = decoded(GitCredentialList, "Git passwords");
 const readRecipeTier = decoded(RecipeTierResponse, "a recipe's tier");
 const readReleases = decoded(ReleaseListResponse, "an application's releases");
+const readReleasePositions = decoded(ReleasePositionsResponse, "where merged changes stand");
 const readRelease = decodedAsked(Release, "a release");
 const readDeploys = decoded(WithDeploys, "deploys");
 
@@ -1824,6 +1963,50 @@ export function makeHqApi(input: {
     }
   };
 
+  const changePress = async <Answer, Pin>(
+    link: ChangeLink,
+    action:
+      | "accept"
+      | "not-now"
+      | "try-again"
+      | "stop"
+      | "rebuild"
+      | "merge"
+      | "merge-ask"
+      | "ask-mate"
+      | "close"
+      | "hand-author",
+    request: ChangePressRequest<Pin>,
+    readReceipt: (response: Response) => Promise<Answer>,
+    method: "POST" | "DELETE" = "POST",
+  ): Promise<Answer> => {
+    const response = await authorized(
+      `${changePath(link)}/${action}`,
+      { method, body: JSON.stringify(request) },
+      true,
+      false,
+      "no-retry",
+    );
+    // A success status without a readable receipt leaves the press's outcome unknown.
+    return readReceipt(response).catch(() => {
+      throw uncertain();
+    });
+  };
+
+  const putAppMode = (
+    appId: string,
+    key: "draft-mode" | "automatic-steps" | "draft-mode/hint" | "new-work-start",
+    body:
+      | { readonly mode: HqDraftModeValue }
+      | { readonly value: HqAutomaticStepsValue | HqNewWorkStartValue }
+      | { readonly seen: true },
+  ) =>
+    authorized(
+      `/api/apps/${encodeURIComponent(appId)}/${key}`,
+      { method: "PUT", body: JSON.stringify(body) },
+      true,
+    );
+
   /**
    * A write whose answer was lost, decided by what HQ holds now: `holds` reads it back — what the
    * write would have answered, or `undefined` while HQ holds nothing of it. Nothing held, or no
@@ -1861,9 +2044,10 @@ export function makeHqApi(input: {
   };
 
   /**
-   * Create, Continue, an access change's start and a deletion, removal, move or rename start need a token that
-   * outlives the session's next renewal, and its expiry: the operation runs on it after the request
-   * ends. Hand-over and take-over finish within the request and carry just the current token.
+   * Create, Continue, an access change's start, a hand-over, a take-over replace and a deletion,
+   * removal, move or rename start need a token that outlives the session's next renewal, and its
+   * expiry: the operation runs on it after the request ends. The take-over list and the door finish
+   * within the request and carry just the current token.
    */
   const withAccess = async <T extends object>(body: T, needsExpiry = false) => {
     const access = await input.accessToken(needsExpiry ? { operationAtMs: now() } : undefined);
@@ -1940,12 +2124,6 @@ export function makeHqApi(input: {
   // Only a lost release/rollback write answer needs this direct confirmation, never a load.
   const releasesOf = async (appId: string) =>
     (await readReleases(await authorized(releasesPath(appId)))).releases;
-  /** The change as HQ holds it, if it is in `state`; its record, never its diff. */
-  const changeIn = async (link: ChangeLink, state: HqChange["state"]) => {
-    const { change } = await readChangeMetadata(await authorized(`${changePath(link)}/metadata`));
-    return change.state === state ? change : undefined;
-  };
-
   return {
     ...makeChiefCalls({ authorized, decoded }),
     structure: structureOf,
@@ -2043,9 +2221,6 @@ export function makeHqApi(input: {
         {
           signIn: "Sign in with your Zerops account to approve this.",
           inFlight: "Another change on this project is running. Approve this once it ends.",
-          refused: {
-            service_not_planned: "Production changed since this was read, so nothing was created.",
-          },
         },
         approval.effect.kind !== "mate.message" && approval.effect.kind !== "chief.message",
       ),
@@ -2053,6 +2228,16 @@ export function makeHqApi(input: {
       startOperation(`/api/projects/${encodeURIComponent(projectId)}/restart`, start, {
         signIn: "Sign in with your Zerops account to restart this Mate.",
         inFlight: "HQ is still finishing its last change to this Mate. Restart it once that ends.",
+      }),
+    startMatePower: (projectId, verb, start) =>
+      startOperation(`/api/projects/${encodeURIComponent(projectId)}/${verb}`, start, {
+        signIn: `Sign in with your Zerops account to ${verb} this Mate.`,
+        inFlight: "HQ is still finishing its last change to this Mate. Try again once that ends.",
+      }),
+    startMateRename: (projectId, start) =>
+      startOperation(`/api/projects/${encodeURIComponent(projectId)}/rename`, start, {
+        signIn: "Sign in with your Zerops account to rename this Mate.",
+        inFlight: "HQ is still finishing its last change to this Mate. Rename it once that ends.",
       }),
     startProductionRemoval: (appId, projectId, start) =>
       startOperation(
@@ -2118,20 +2303,26 @@ export function makeHqApi(input: {
     deleteAccessChange: async (id) => {
       await authorized(`/api/access-changes/${encodeURIComponent(id)}`, { method: "DELETE" }, true);
     },
-    deleteBirth: async (birthId) => {
+    deleteBirth: async (birthId, start) => {
       await authorized(
         `/api/births/${encodeURIComponent(birthId)}`,
-        { method: "DELETE", body: JSON.stringify({}) },
+        { method: "DELETE", body: JSON.stringify(await withAccess(start, true)) },
         true,
       );
     },
-    handOver: async (projectId, ownerUserId) => {
+    acknowledgeBirthDeletion: async (id) => {
       await authorized(
-        `/api/mates/${encodeURIComponent(projectId)}/hand-over`,
-        { method: "POST", body: JSON.stringify(await withAccess({ ownerUserId })) },
+        `/api/birth-deletions/${encodeURIComponent(id)}`,
+        { method: "DELETE" },
         true,
       );
     },
+    handOver: (projectId, start) =>
+      startOperation(`/api/mates/${encodeURIComponent(projectId)}/hand-over`, start, {
+        signIn: "Sign in with your Zerops account to hand this Mate over.",
+        inFlight:
+          "HQ is still finishing its last change to this Mate. Hand it over once that ends.",
+      }),
     redeploy: async (appId, environment, deploy) =>
       (
         await readDeploys(
@@ -2267,108 +2458,64 @@ export function makeHqApi(input: {
         true,
       );
     },
-    changeMetadata: async (link, signal) =>
+    changeMetadata: async (link, signal, snapshot = {}) =>
       readChangeMetadata(
-        await authorized(`${changePath(link)}/metadata`, signal === undefined ? {} : { signal }),
+        await authorized(
+          `${changePath(link)}/metadata${changeQuerySuffix(snapshot)}`,
+          signal === undefined ? {} : { signal },
+        ),
       ),
-    changeCommits: async (link, signal, snapshot = {}) => {
-      const search = new URLSearchParams(snapshot).toString();
-      return readChangeCommits(
+    changeCommits: async (link, signal, snapshot = {}) =>
+      readChangeCommits(
         await authorized(
-          `${changePath(link)}/commits${search === "" ? "" : `?${search}`}`,
+          `${changePath(link)}/commits${changeQuerySuffix(snapshot)}`,
           signal === undefined ? {} : { signal },
         ),
-      );
-    },
-    changeVerdict: async (link, signal, snapshot = {}) => {
-      const search = new URLSearchParams(snapshot).toString();
-      return readChangeVerdict(
-        await authorized(
-          `${changePath(link)}${search === "" ? "" : `?${search}`}`,
-          signal === undefined ? {} : { signal },
-        ),
-      );
-    },
+      ),
     // A comment has no name of its own: one whose answer was lost stays uncertain here, and the
     // account's operation tells it from HQ's conversation by its author.
     commentOnChange: async (link, body) =>
       readComment(
         await authorized(
           `${changePath(link)}/comments`,
-          { method: "POST", body: JSON.stringify({ body }) },
+          { method: "POST", body: JSON.stringify({ body, version: link.version }) },
           true,
         ),
       ),
-    mergeChange: (link, expectedHead) =>
-      confirmed(
-        async () =>
-          readMerged(
-            await authorized(
-              `${changePath(link)}/merge`,
-              { method: "POST", body: JSON.stringify({ expectedHead }) },
-              true,
-            ),
-          ),
-        async () => heldAsked(await changeIn(link, "merged")),
-        ["already_merged", "change_not_open"],
+    acceptRevision: (link, request) =>
+      changePress(link, "accept", request, decoded(AcceptChangeReceipt, "an Acceptance receipt")),
+    stopAutomaticMerge: (link, request) =>
+      changePress(link, "not-now", request, () => Promise.resolve()),
+    resumeDraftRule: (link, request) =>
+      changePress(link, "try-again", request, () => Promise.resolve()),
+    stopPreviewBuild: (link, request) =>
+      changePress(link, "stop", request, decoded(StopBuildReceipt, "a Stop receipt")),
+    rebuildVersion: (link, request) =>
+      changePress(link, "rebuild", request, decoded(RebuildChangeReceipt, "a Rebuild receipt")),
+    mergeReviewedChange: (link, request) =>
+      "expectedVersion" in request
+        ? changePress(link, "merge", request, decoded(MergeVersionReceipt, "a Merge receipt"))
+        : changePress(link, "merge", request, readMerged),
+    askVersionMerge: (link, request) =>
+      changePress(link, "merge-ask", request, decoded(AskMergeReceipt, "a merge ask receipt")),
+    takeBackVersionMergeAsk: (link, request) =>
+      changePress(
+        link,
+        "merge-ask",
+        request,
+        decoded(TakeBackMergeReceipt, "a take-back receipt"),
+        "DELETE",
       ),
-    closeChange: (link, expectedHead) =>
-      confirmed(
-        async () =>
-          readChange(
-            await authorized(
-              `${changePath(link)}/close`,
-              { method: "POST", body: JSON.stringify({ expectedHead }) },
-              true,
-            ),
-          ),
-        () => changeIn(link, "closed"),
-        ["change_not_open"],
-      ),
-    askMerge: (link) =>
-      confirmed(
-        async () =>
-          readChange(
-            await authorized(
-              `${changePath(link)}/merge-ask`,
-              { method: "POST", body: JSON.stringify({}) },
-              true,
-            ),
-          ),
-        async () => {
-          const held = await changeIn(link, "open");
-          return held?.mergeAsk === undefined ? undefined : held;
-        },
-      ),
-    takeBackMergeAsk: (link) =>
-      confirmed(
-        async () =>
-          readChange(
-            await authorized(
-              `${changePath(link)}/merge-ask`,
-              { method: "DELETE", body: JSON.stringify({}) },
-              true,
-            ),
-          ),
-        async () => {
-          const held = await changeIn(link, "open");
-          return held?.mergeAsk === undefined ? held : undefined;
-        },
-      ),
-    handChange: (link, mateProjectId) =>
-      confirmed(
-        async () =>
-          readChange(
-            await authorized(
-              `${changePath(link)}/hand`,
-              { method: "POST", body: JSON.stringify({ mateProjectId }) },
-              true,
-            ),
-          ),
-        async () => {
-          const held = await changeIn(link, "open");
-          return held?.mateProjectId === mateProjectId ? held : undefined;
-        },
+    askMate: (link, request) =>
+      changePress(link, "ask-mate", request, decoded(AskMateReceipt, "an Ask Mate receipt")),
+    closeReviewedChange: (link, request) =>
+      changePress(link, "close", request, decoded(CloseChangeReceipt, "a Drop receipt")),
+    handDraftAuthor: (link, request) =>
+      changePress(
+        link,
+        "hand-author",
+        request,
+        decoded(HandDraftAuthorReceipt, "a handover receipt"),
       ),
     changeAttachment: async (link, signal) =>
       (
@@ -2417,26 +2564,23 @@ export function makeHqApi(input: {
         true,
       );
     },
-    takeOverList: async (userId, list) =>
-      readTakeOverList(
+    takeOverList: async (userId) => {
+      return readTakeOverList(
         await authorized(`/api/members/${encodeURIComponent(userId)}/take-over`, {
           method: "POST",
-          body: JSON.stringify({ list }),
+          body: JSON.stringify(await withAccess({})),
         }),
-      ),
-    takeOver: async (userId, tokenId, ownerUserId) =>
-      readTakeOverReplaced(
-        await authorized(
-          `/api/members/${encodeURIComponent(userId)}/take-over/${encodeURIComponent(tokenId)}`,
-          {
-            method: "POST",
-            body: JSON.stringify(
-              await withAccess(ownerUserId === undefined ? {} : { ownerUserId }),
-            ),
-          },
-          true,
-        ),
-      ),
+      );
+    },
+    takeOver: async (userId, tokenId, start) => {
+      const response = await authorized(
+        `/api/members/${encodeURIComponent(userId)}/take-over/${encodeURIComponent(tokenId)}`,
+        { method: "POST", body: JSON.stringify(await withAccess(start, true)) },
+        true,
+      );
+      // `204`: a token HQ no longer used, deleted; `202`: the operation that replaces one in use.
+      return response.status === 204 ? null : readTakeOverStarted(response);
+    },
     takeChatLink: async (code) => {
       try {
         return readChatLink(
@@ -2529,6 +2673,22 @@ export function makeHqApi(input: {
     schedules: async (appId) =>
       (await readSchedules(await authorized(`/api/apps/${encodeURIComponent(appId)}/schedules`)))
         .schedules,
+    releasePositions: async (appId, changes) => {
+      const reads: Array<Promise<ReadonlyArray<ReleasePosition>>> = [];
+      for (let at = 0; at < changes.length; at += RELEASE_POSITIONS_PER_READ) {
+        const asked = new URLSearchParams(
+          changes
+            .slice(at, at + RELEASE_POSITIONS_PER_READ)
+            .map(({ repo, number }): [string, string] => ["change", `${repo}:${String(number)}`]),
+        );
+        reads.push(
+          authorized(`${releasesPath(appId)}/positions?${asked.toString()}`)
+            .then(readReleasePositions)
+            .then(({ positions }) => positions),
+        );
+      }
+      return (await Promise.all(reads)).flat();
+    },
     makeSchedule: async (appId, request) =>
       readSchedule(
         await authorized(
@@ -2548,7 +2708,11 @@ export function makeHqApi(input: {
       );
     },
     appTasks: async (appId) =>
-      (await readAppTasks(await authorized(`/api/apps/${encodeURIComponent(appId)}/tasks`))).tasks,
+      (
+        await readAppTasks(
+          await authorized(`/api/apps/${encodeURIComponent(appId)}/tasks?${HQ_BOARD_READ}`),
+        )
+      ).tasks,
     stopAppTask: async (appId, taskId) => {
       await authorized(
         `/api/apps/${encodeURIComponent(appId)}/tasks/${encodeURIComponent(taskId)}/stop`,
@@ -2556,6 +2720,74 @@ export function makeHqApi(input: {
         true,
       );
     },
+    putAppTask: async (appId, request) =>
+      (
+        await readTaskAnswer(
+          await authorized(
+            `/api/apps/${encodeURIComponent(appId)}/tasks`,
+            { method: "POST", body: JSON.stringify(request satisfies HqPutTaskRequest) },
+            true,
+          ),
+        )
+      ).task,
+    planAppTasks: async (appId, request) =>
+      (
+        await readPlanAnswer(
+          await authorized(
+            `/api/apps/${encodeURIComponent(appId)}/tasks/plan`,
+            { method: "POST", body: JSON.stringify(request satisfies HqPlanTasksRequest) },
+            true,
+          ),
+        )
+      ).tasks,
+    dropAppTaskNeed: async (appId, taskId, neededId) =>
+      (
+        await readTaskAnswer(
+          await authorized(
+            `/api/apps/${encodeURIComponent(appId)}/tasks/${encodeURIComponent(taskId)}/needs/${encodeURIComponent(neededId)}/drop`,
+            { method: "POST", body: JSON.stringify({}) },
+            true,
+          ),
+        )
+      ).task,
+    takeAppTask: async (appId, taskId, request) =>
+      (
+        await readTaskAnswer(
+          await authorized(
+            `/api/apps/${encodeURIComponent(appId)}/tasks/${encodeURIComponent(taskId)}/take`,
+            { method: "POST", body: JSON.stringify(request satisfies HqTakeTaskRequest) },
+            true,
+          ),
+        )
+      ).task,
+    releaseAppTask: async (appId, taskId) =>
+      (
+        await readTaskAnswer(
+          await authorized(
+            `/api/apps/${encodeURIComponent(appId)}/tasks/${encodeURIComponent(taskId)}/release`,
+            { method: "POST", body: JSON.stringify({}) },
+            true,
+          ),
+        )
+      ).task,
+    doneAppTask: async (appId, taskId) =>
+      (
+        await readTaskAnswer(
+          await authorized(
+            `/api/apps/${encodeURIComponent(appId)}/tasks/${encodeURIComponent(taskId)}/done`,
+            { method: "POST", body: JSON.stringify({}) },
+            true,
+          ),
+        )
+      ).task,
+    messageAppTask: async (appId, taskId, request) => {
+      await authorized(
+        `/api/apps/${encodeURIComponent(appId)}/tasks/${encodeURIComponent(taskId)}/messages`,
+        { method: "POST", body: JSON.stringify(request satisfies HqTaskMessageRequest) },
+        true,
+      );
+    },
+    snoozes: async () => (await readSnoozes(await authorized("/api/me/snoozes"))).snoozes,
     taskLimits: async () => readTaskLimits(await authorized("/api/org/task-limits")),
     setTaskLimits: async (limits) =>
       readTaskLimits(
@@ -2692,6 +2924,34 @@ export function makeHqApi(input: {
       // HQ took it: an answer this build cannot read leaves who merges unknown.
       try {
         return (await decoded(HqMergersAnswer, "who can merge")(response)).mergers;
+      } catch {
+        throw uncertain();
+      }
+    },
+    setDraftMode: async (appId, mode) => {
+      const response = await putAppMode(appId, "draft-mode", { mode });
+      try {
+        return (await decoded(HqDraftModeAnswer, "how your drafts move")(response)).draftMode;
+      } catch {
+        throw uncertain();
+      }
+    },
+    setAutomaticSteps: async (appId, value) => {
+      const response = await putAppMode(appId, "automatic-steps", { value });
+      try {
+        return (await decoded(HqAutomaticStepsAnswer, "automatic steps")(response)).automaticSteps;
+      } catch {
+        throw uncertain();
+      }
+    },
+    seeDraftModeHint: async (appId) => {
+      await putAppMode(appId, "draft-mode/hint", { seen: true });
+    },
+    setNewWorkStart: async (appId, value) => {
+      const response = await putAppMode(appId, "new-work-start", { value });
+      try {
+        return (await decoded(HqNewWorkStartAnswer, "where new work starts")(response))
+          .newWorkStart;
       } catch {
         throw uncertain();
       }

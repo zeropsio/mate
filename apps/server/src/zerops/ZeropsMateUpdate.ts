@@ -23,13 +23,15 @@ import type { ExecutionEnvironmentUpdate } from "@t3tools/contracts";
 import { ServerConfig } from "../config.ts";
 import { isZeropsEnvironment } from "./ZeropsEnvironment.ts";
 import { ZeropsCli } from "./ZeropsCli.ts";
-import type { MateStatusResult } from "./zeropsMateUpdateParse.ts";
+import { zcpSupportsRunVersion, type MateStatusResult } from "./zeropsMateUpdateParse.ts";
 
 export class ZeropsMateUpdate extends Context.Service<
   ZeropsMateUpdate,
   {
     /** The last good `mate status` answer, mapped to the descriptor shape. Absent per MU-3. */
     readonly current: Effect.Effect<ExecutionEnvironmentUpdate | undefined>;
+    /** The installed zcp's capability from the same status read. */
+    readonly runVersionSupported: Effect.Effect<boolean>;
     /** {@link current} now, then every time it changes: the Mate's link to HQ follows it. */
     readonly changes: Stream.Stream<ExecutionEnvironmentUpdate | undefined>;
     /**
@@ -124,6 +126,7 @@ export const make = (options: ZeropsMateUpdateOptions) =>
 
     return {
       current: SubscriptionRef.get(state),
+      runVersionSupported: Effect.sync(() => zcpSupportsRunVersion(reading)),
       changes: SubscriptionRef.changes(state),
       check,
       readLocal,

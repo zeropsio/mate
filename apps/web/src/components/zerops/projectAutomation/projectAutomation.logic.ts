@@ -202,26 +202,14 @@ export function connectionMissing(
 }
 
 /**
- * How a project's page shows its Automation section: to an Owner or Admin always — they set it up
- * there; to anyone else once it holds something to read: an automated Mate, or a source.
- */
-export function automationSection(input: {
-  readonly admin: boolean;
-  readonly pool: number;
-  readonly sources: number;
-}): "shown" | "hidden" {
-  if (input.admin) return "shown";
-  return input.pool > 0 || input.sources > 0 ? "shown" : "hidden";
-}
-
-/**
  * Where a task's Stop stands on its row: at rest; asking whether to, in the row; under way; or
  * refused, in HQ's words, on the row it was pressed on.
  */
 export type RowPress =
   | { readonly kind: "idle" }
   | { readonly kind: "asking" }
-  | { readonly kind: "working" }
+  /** `words`: what is under way, where the row says it ("Taking it…"). */
+  | { readonly kind: "working"; readonly words?: string }
   | { readonly kind: "refused"; readonly words: string };
 
 export function sourceRowPress(input: {

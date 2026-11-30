@@ -7,7 +7,7 @@
 import type { ActivityProcess } from "@t3tools/client-runtime/zerops/activity/dto";
 import { useEffect, useMemo, useRef } from "react";
 
-import { projectAuthority, useZeropsInventory } from "../inventoryContext";
+import { projectAuthority, useInventoryRead } from "../inventoryContext";
 import { useAccountDataOptional } from "../ZeropsAccountData";
 import { useProjectsActivityRead } from "./useProjectActivity";
 
@@ -15,9 +15,12 @@ import { useProjectsActivityRead } from "./useProjectActivity";
 export function useProjectsProcesses(
   projectIds: ReadonlyArray<string>,
 ): ReadonlyMap<string, ReadonlyArray<ActivityProcess> | undefined> {
-  const inventory = useZeropsInventory();
+  const inventory = useInventoryRead();
   const admitted = useMemo(
-    () => projectIds.filter((id) => projectAuthority(inventory, id).kind !== "withheld"),
+    () =>
+      inventory === null
+        ? []
+        : projectIds.filter((id) => projectAuthority(inventory, id).kind !== "withheld"),
     [inventory, projectIds],
   );
   // Each project's history held while it is followed: one joining or leaving takes or lets go of

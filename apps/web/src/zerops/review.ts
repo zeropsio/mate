@@ -39,6 +39,9 @@ export type ReviewTarget =
 export interface OpenReviewOptions {
   /** What was pressed: the review opens from it, and focus returns to it. */
   readonly from?: HTMLElement | null | undefined;
+  /** The change review can open directly on a version or its Versions fold. */
+  readonly version?: number | undefined;
+  readonly openFold?: "versions" | undefined;
   /**
    * Several changes waiting for the same person, reviewed together in this order
    * (`reviewQueueOrder`): the review opens on `target` and steps through them.
@@ -77,17 +80,6 @@ export const ReviewQueueContext = createContext<ReviewQueueControl | null>(null)
 /** The open review's queue; none where it shows one thing. */
 export function useReviewQueue(): ReviewQueueControl | null {
   return useContext(ReviewQueueContext);
-}
-
-/** Whether a review stands open over the page. */
-export const ReviewShownContext = createContext(false);
-
-/**
- * Whether a review stands open over the page: what stands behind it keeps its shape until it
- * closes (`useHeldBehindReview`).
- */
-export function useReviewShown(): boolean {
-  return useContext(ReviewShownContext);
 }
 
 /** One key per thing under review, so two doors to it open one review. */

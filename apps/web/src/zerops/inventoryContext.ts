@@ -1,24 +1,28 @@
-import { createContext, useContext, useMemo } from "react";
+import { useMemo } from "react";
 
 import { useDialogState } from "./useDialogState";
 
-import type { InventoryTroubleVoice } from "./inventoryTrouble.logic";
-import { type ZeropsCandidate } from "@t3tools/client-runtime/zerops/candidates";
+import { accountTroubleOf, type AccountTrouble } from "./inventoryTrouble.logic";
+import {
+  deriveZeropsCandidates,
+  type ZeropsCandidate,
+} from "@t3tools/client-runtime/zerops/candidates";
 import { type ScopeAuthority } from "@t3tools/client-runtime/zerops/data";
 import type { ConversationAccess } from "@t3tools/client-runtime/zerops/environments";
 import { knownPresentation, type KnownSurface } from "@t3tools/client-runtime/zerops/knowledge";
 
-import { inventoryCandidates } from "@t3tools/client-runtime/data";
-import { useAccountData } from "./accountData";
-import { useZeropsData } from "./zeropsDataContext";
-import { useZeropsSession } from "./ZeropsSessionProvider";
+import {
+  accountReadsAtom,
+  inventoryStatus,
+  projectsServicesAtom,
+} from "@t3tools/client-runtime/data";
+import { sameValue } from "../lib/sameValue";
+import { inventoryReadAtom } from "../state/zerops";
+import { useAccountDataOptional } from "./accountData";
 import { Atom } from "effect/reactivity";
 import { useAtomValue } from "@effect/atom-react";
 
-export type {
-  InventoryContents as Inventory,
-  InventoryProjection,
-} from "@t3tools/client-runtime/data";
+export type { InventoryContents as Inventory } from "@t3tools/client-runtime/data";
 export { findInventoryProjectRef, inventoryProjectRefKey } from "@t3tools/client-runtime/data";
 import {
   findInventoryProjectRef,
@@ -96,7 +100,21 @@ export function withheldProjectNotices(inventory: Inventory): ReadonlyArray<stri
   return [...notices];
 }
 
-const NO_CANDIDATES = Atom.make<ReadonlyArray<ZeropsCandidate>>([]);
+export function useInventoryRead(): Inventory | null {
+  return useAtomValue(inventoryReadAtom);
+}
+
+/** Demand follows the project roster alone, without changes to its other inventory fields. */
+const heldInventoryAtom = Atom.make((get) => {
+  const inventory = get(inventoryReadAtom);
+  return inventory === null ? null : { projects: inventory.projects };
+}).pipe(Atom.withEquality(sameValue));
+
+export function useHeldInventory(): Pick<Inventory, "projects"> | null {
+  return useAtomValue(heldInventoryAtom);
+}
+
+const NO_CANDIDATES: ReadonlyArray<ZeropsCandidate> = [];
 
 /**
  * Folds every inventory project against its services, as the organization's services listing
@@ -105,34 +123,24 @@ const NO_CANDIDATES = Atom.make<ReadonlyArray<ZeropsCandidate>>([]);
  * empty group map) — a caller that also needs group tags derives them from the same candidates
  * afterward.
  */
-export function useInventoryCandidates(): ReadonlyArray<ZeropsCandidate> {
-  const account = useAccountData();
-  const { activeOrganization } = useZeropsSession();
-  const { organizationRef } = useZeropsData();
-  return useAtomValue(
-    useMemo(
-      () =>
-        activeOrganization === null
-          ? NO_CANDIDATES
-          : account.data.project(inventoryCandidates, {
-              organization: organizationRef(activeOrganization.id),
-              viewer: activeOrganization,
-            }),
-      [account.data, activeOrganization, organizationRef],
-    ),
+const inventoryCandidatesAtom = Atom.make((get) => {
+  const inventory = get(heldInventoryAtom);
+  if (inventory === null || inventory.projects.length === 0) return NO_CANDIDATES;
+  const { projects } = inventory;
+  const services = get(projectsServicesAtom(projects.map(({ id }) => id).join(",")));
+  const groups = new Map();
+  return projects.flatMap((project) =>
+    deriveZeropsCandidates(project, services[project.id]?.services ?? null, groups),
   );
+});
+
+export function useInventoryCandidates(): ReadonlyArray<ZeropsCandidate> {
+  return useAtomValue(inventoryCandidatesAtom);
 }
 
-export const InventoryContext = createContext<Inventory | null>(null);
-
-/**
- * The visible project roster used by demand wiring; rendered content reads `InventoryContext`.
- */
-export const HeldInventoryContext = createContext<Pick<Inventory, "projects"> | null>(null);
-
 export function useZeropsInventory(): Inventory {
-  const inventory = useContext(InventoryContext);
-  if (!inventory) throw new Error("Zerops inventory requires a verified account.");
+  const inventory = useInventoryRead();
+  if (inventory === null) throw new Error("Zerops inventory requires a verified account.");
   return inventory;
 }
 
@@ -141,35 +149,36 @@ export function useZeropsInventory(): Inventory {
  * moment its source withholds it or proves it lost. A captured copy outlives a withheld read.
  */
 export function useProjectDialog<T>(projectOf: (dialog: T) => string) {
-  const inventory = useZeropsInventory();
+  const inventory = useInventoryRead();
   const state = useDialogState<T>();
   const [dialog, setDialog, captureReply] = state;
   if (dialog === null) return [null, setDialog, captureReply] as const;
   const projectId = projectOf(dialog);
-  if (inventory.lost.has(projectId) || projectAuthority(inventory, projectId).kind === "withheld") {
+  if (
+    inventory !== null &&
+    (inventory.lost.has(projectId) || projectAuthority(inventory, projectId).kind === "withheld")
+  ) {
     setDialog(null);
     return [null, setDialog, captureReply] as const;
   }
   return state;
 }
 
-/**
- * What the account has to say at the menu's foot, as facts: its lapse, or its inventory's lasting
- * trouble, whether the organization in view has answered again, what isn't answering, and the
- * actions. The line (`useAccountVoice`) owns how Try now reads while it runs. Null outside the
- * account's product.
- */
-export interface AccountTrouble {
-  readonly trouble: InventoryTroubleVoice | null;
-  /** The organization in view has not answered or is recovering. */
-  readonly unanswered: boolean;
-  /** What isn't answering; null when nothing is named. */
-  readonly subject: string | null;
-  readonly retry: () => void;
-}
-
-export const AccountTroubleContext = createContext<AccountTrouble | null>(null);
+const INVENTORY_NOT_LIVE = { live: false, trouble: null };
+const inventoryStatusAtom = Atom.make((get) => {
+  const account = get(accountReadsAtom);
+  return account === null || account.organization === null
+    ? INVENTORY_NOT_LIVE
+    : get(account.data.project(inventoryStatus, account.organization.organizationId));
+});
 
 export function useAccountTrouble(): AccountTrouble | null {
-  return useContext(AccountTroubleContext);
+  const account = useAccountDataOptional();
+  const read = useAtomValue(inventoryStatusAtom);
+  const name = account?.viewer?.name;
+  const retry = account?.retry;
+  return useMemo(
+    () => (retry === undefined ? null : accountTroubleOf(read, name, retry)),
+    [read, name, retry],
+  );
 }

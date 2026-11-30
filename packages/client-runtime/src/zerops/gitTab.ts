@@ -42,25 +42,17 @@ import {
   sameZeropsLeaseGroup,
   ZEROPS_GIT_REMOTE_DETAIL_MAX_CHARS,
   type ZeropsLease,
-  type ZeropsLifecycle,
+  type ZeropsMateCopies,
 } from "@t3tools/contracts";
 import type { ServiceStatusToneId } from "@t3tools/shared/brand";
 import { leaseMayBeOf, repoOfUrl } from "@t3tools/shared/hqChanges";
 
-import type { MergeabilityKind } from "./changeMergeability.ts";
 import type { GroupEnvironment } from "./groupEnvironments.ts";
 import { isPoolOrSandboxServiceType } from "./infrastructureType.ts";
 import type { Known } from "./knowledge/index.ts";
+import { changeLineTone, flowStandingLine, type ChangeStandingLine } from "./mateNextStep.ts";
 import { branchLabel } from "./mateIdentity.ts";
 import type { FlowPullRequest } from "./projectFlow.ts";
-import {
-  ARRIVING_ON_GITHUB,
-  GITHUB_CHECKS_FAILED,
-  githubChecksFailed,
-  reviewBuildVerdict,
-  REVIEW_LABEL,
-  waitsForGithub,
-} from "./reviewVerdict.ts";
 import { poolPairsIn, servicePairs, type PoolPair } from "./servicePairs.ts";
 import type { ZeropsTopologyService } from "./topology.ts";
 
@@ -188,7 +180,7 @@ export type GitBlockState =
   | "in-review"
   | "merged";
 
-type GitBlockActionKind = "update-from-main" | "push" | "review";
+type GitBlockActionKind = "update-from-main" | "push";
 
 export interface GitBlockAction {
   readonly kind: GitBlockActionKind;
@@ -276,52 +268,6 @@ export function environmentForBranch(
 }
 
 /** Why a pull request offers no *Merge*, the tone that says it, and who moves it. */
-export interface PullRequestBlocked {
-  readonly kind: "checking" | "behind" | "empty";
-  readonly word: string;
-  readonly tone: ServiceStatusToneId;
-  /**
-   * What to ask the Mate that wrote the change, where asking is what moves it
-   * — and `undefined` where nothing is waiting on anyone.
-   *
-   * Nobody reading this menu is going to rebase a branch they have not checked
-   * out, in a repository they have no session for. The Mate does it, so the
-   * row that reports the problem is the row that hands it over: "who is going
-   * to deal with it? you still need the agent to take care of it" (the owner,
-   * 2026-09-19). A merge still being worked out is the one refusal with
-   * nothing to ask for — waiting is the correct move.
-   */
-  readonly ask: string | undefined;
-}
-
-/**
- * The same answer with its own tone, because the dot beside the word has to
- * mean the word. A branch that has fallen behind is nobody's failure and
- * nothing is running: it is the one thing on the row asking for a person,
- * which is what `attention` means.
- */
-export function pullRequestBlocked(pull: {
-  readonly number: number;
-  readonly mergeability: MergeabilityKind;
-}): PullRequestBlocked | null {
-  if (pull.mergeability === "mergeable") return null;
-  // Nothing in it that `main` lacks: nothing is in anybody's way, and nobody is asked anything.
-  if (pull.mergeability === "empty")
-    return { kind: "empty", word: "nothing to merge", tone: "off", ask: undefined };
-  // Not said yet whether it merges: that is nobody's to act on, and a rebase
-  // asked for on the strength of it would be work invented by the surface.
-  if (pull.mergeability === "checking")
-    return { kind: "checking", word: "checking", tone: "busy", ask: undefined };
-  return {
-    kind: "behind",
-    word: "conflicts with main",
-    tone: "attention",
-    // Capitalised: the sentence is shown verbatim on a change's page as well
-    // as written into a composer, and a page does not open mid-sentence.
-    ask: `Change #${pull.number} no longer merges cleanly. Merge main into it, resolve the conflicts, and deliver it again.`,
-  };
-}
-
 /**
  * The quiet line under a repository's name: `feature/invoices ↑3 · 2 files
  * changed`.
@@ -396,14 +342,7 @@ function commits(count: number): { readonly subject: string; readonly verb: stri
 function gitVerdict(input: {
   readonly state: GitBlockState;
   readonly checkout: GitCheckoutState;
-  readonly pullRequestNumber: number | undefined;
-  /** Whether HQ would take the merge. Not whether it is a good idea. */
-  readonly mergeability: MergeabilityKind;
-  /** GitHub's checks failed on the change's latest push (`githubChecksFailed`). */
-  readonly checksFailed: boolean;
-  readonly reviewBuild: ReturnType<typeof reviewBuildVerdict>;
-  readonly checksGivenUp?: true | undefined;
-  readonly githubHandoff: boolean;
+  readonly row: ChangeStandingLine | undefined;
   readonly baseBranch: string;
   readonly trouble: string;
 }): GitVerdict | undefined {
@@ -424,29 +363,18 @@ function gitVerdict(input: {
       return { tone: "off", text: "Nothing committed yet", ask: undefined };
     case "merged":
       return { tone: "ok", text: "Merged", ask: undefined };
-    case "in-review":
-      // The same pull request has a page of its own and a row in every list.
-      // Two surfaces answering the same question in two colours is how a
-      // release came to wear a rebase's amber, so the tones here are the tones
-      // there — held to it by a test that reads them all. The words are the
-      // plain state a change row says after its Mate's name ("Ready to merge").
+    case "in-review": {
+      const { row } = input;
+      if (row?.words === undefined) return undefined;
       return {
-        ...inReview(
-          input.mergeability,
-          input.baseBranch,
-          input.checksFailed,
-          input.githubHandoff,
-          input.reviewBuild,
-          input.checksGivenUp,
-        ),
+        tone: changeLineTone(row),
+        text: row.words,
         ask:
-          input.pullRequestNumber === undefined
-            ? undefined
-            : pullRequestBlocked({
-                number: input.pullRequestNumber,
-                mergeability: input.mergeability,
-              })?.ask,
+          row.phraseKey === "conflict" && row.tone === "asks"
+            ? `Change #${row.number} no longer merges cleanly. Merge main into it, resolve the conflicts, and deliver it again.`
+            : undefined,
       };
+    }
     case "behind": {
       const { subject } = commits(input.checkout.behindCount);
       return {
@@ -480,49 +408,6 @@ function gitVerdict(input: {
   }
 }
 
-/**
- * A change's answer, by whether HQ would take it, in this tab's words. While it
- * is not said yet whether it merges, that is what it says, never a rebase. Grey
- * for one nothing stops: no signal about it is not a good signal, the same
- * quiet its own page gives it.
- */
-function inReview(
-  mergeability: MergeabilityKind,
-  baseBranch: string,
-  checksFailed: boolean,
-  githubHandoff: boolean,
-  build: ReturnType<typeof reviewBuildVerdict>,
-  givenUp?: true,
-): Omit<GitVerdict, "ask"> {
-  switch (mergeability) {
-    case "mergeable":
-      if (githubHandoff) return { tone: "busy", text: ARRIVING_ON_GITHUB };
-      if (build?.state === "awaiting" || build?.state === "failing")
-        return {
-          tone: build.state === "awaiting" && !checksFailed ? "busy" : "attention",
-          text: `${build.word}${checksFailed ? ` · ${GITHUB_CHECKS_FAILED}` : ""}`,
-        };
-      // Never "Ready to merge" over failed checks: its row and its review say the same.
-      return checksFailed
-        ? {
-            tone: "attention",
-            text: `${GITHUB_CHECKS_FAILED}${givenUp === true && build === undefined ? " · over to you" : ""}${build === undefined ? "" : ` · ${build.word}`}`,
-          }
-        : {
-            tone: "off",
-            text: build === undefined ? "Ready to merge" : `Ready to merge · ${build.word}`,
-          };
-    case "empty":
-      return { tone: "off", text: "Nothing to merge" };
-    case "checking":
-      return { tone: "busy", text: "Checking whether it merges" };
-    case "conflicting":
-      // A conflict is with the branch the change goes onto, by its own name.
-      return { tone: "attention", text: `Conflicts with ${baseBranch}` };
-  }
-}
-
-/** What a repository whose remote did not answer says, on its own line above its work. */
 const GIT_UNREACHABLE_LINE = "Can't reach the repository";
 
 /** What a checkout that could not be read says, in place of its work. */
@@ -571,7 +456,7 @@ function stateOf(checkout: GitCheckoutState, changes: GitChangeState): GitBlockS
   if (checkout.read === false || !changes.read) return "unread";
   if (!checkout.isRepo) return "no-repository";
   if (changes.change?.merged === true) return "merged";
-  if (changes.change?.state === "open") return "in-review";
+  if (changes.change !== undefined) return "in-review";
   if (!checkout.hasUpstream || checkout.aheadCount > 0) return "unpushed";
   if (checkout.behindCount > 0) return "behind";
   return "untouched";
@@ -605,9 +490,6 @@ function actionOf(checkout: GitCheckoutState, state: GitBlockState): GitBlockAct
       ownerOnly: true,
     };
   }
-  if (state === "in-review") {
-    return { kind: "review", label: REVIEW_LABEL, running: REVIEW_LABEL, ownerOnly: false };
-  }
   return undefined;
 }
 
@@ -615,7 +497,7 @@ function actionOf(checkout: GitCheckoutState, state: GitBlockState): GitBlockAct
 export function gitBlock(input: {
   readonly checkout: GitCheckoutState;
   readonly changes: GitChangeState;
-  readonly now?: number | undefined;
+  readonly standing?: ChangeStandingLine | undefined;
   readonly declarations: ReadonlyArray<Pick<GroupEnvironment, "name" | "tier" | "sources">>;
   readonly evidence: GitBlockEvidence;
   /** Whose Mate this is, so its own branch reads as a name rather than an id. */
@@ -653,13 +535,7 @@ export function gitBlock(input: {
   const verdict = gitVerdict({
     state,
     checkout,
-    pullRequestNumber: change?.number,
-    // Read only in review, which has a change.
-    mergeability: change?.mergeability ?? "checking",
-    checksFailed: change !== undefined && githubChecksFailed(change),
-    reviewBuild: reviewBuildVerdict(change?.reviewBuild, input.now, change?.checksGivenUp),
-    checksGivenUp: change?.checksGivenUp,
-    githubHandoff: change !== undefined && waitsForGithub(change),
+    row: input.standing ?? (change === undefined ? undefined : flowStandingLine(change)),
     baseBranch,
     trouble,
   });
@@ -757,10 +633,10 @@ export const CODE_IN_POOL_LINE =
  */
 export function gitEmptyLine(
   services: ReadonlyArray<Pick<ZeropsTopologyService, "hostname">>,
-  lifecycle: Known<ZeropsLifecycle> | undefined,
+  lifecycle: Known<ZeropsMateCopies> | undefined,
 ): string {
   if (lifecycle?.state !== "known") return NO_REPOSITORY_LINE;
-  const snapshots = lifecycle.value.envelope?.services ?? [];
+  const snapshots = lifecycle.value.services ?? [];
   const held = new Set(services.map((service) => service.hostname));
   const pools = [
     ...poolPairsIn(snapshots).map(({ pool }) => pool),
@@ -785,6 +661,7 @@ export interface CheckoutLease {
   readonly branch: string | null;
   /** The repository its group is keyed by beside the branch (zcp's `repo`); none where zcp named none. */
   readonly repo?: string | undefined;
+  readonly start?: ZeropsLease["start"];
 }
 
 /**
@@ -798,10 +675,16 @@ export interface CheckoutLease {
 export function threadLeases(
   lease: CheckoutLease | null | undefined,
   read:
-    | ReadonlyArray<Pick<ZeropsLease, "alias" | "pool" | "branch" | "state" | "repo">>
+    | ReadonlyArray<Pick<ZeropsLease, "alias" | "pool" | "branch" | "state" | "repo" | "start">>
     | undefined,
 ): ReadonlyArray<CheckoutLease> {
   if (lease == null) return [];
+  const bound = read?.find(
+    (other) =>
+      other.alias === lease.alias &&
+      isZeropsLeaseHeld(other.state) &&
+      sameZeropsLeaseGroup(lease, other),
+  );
   const others = (read ?? []).filter(
     (other) =>
       other.alias !== lease.alias &&
@@ -809,7 +692,7 @@ export function threadLeases(
       sameZeropsLeaseGroup(lease, other),
   );
   return [
-    lease,
+    bound?.start === undefined ? lease : { ...lease, start: bound.start },
     ...others.map(({ alias, pool, branch: checkedOut, repo }) => ({
       alias,
       pool,

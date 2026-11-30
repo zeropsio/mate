@@ -1,5 +1,9 @@
 import { HqEnvironmentId } from "@t3tools/contracts";
-import { type HqNavigationRead, type AppEnvironmentsRead } from "@t3tools/client-runtime/data";
+import {
+  NOT_READ_INVENTORY,
+  type HqNavigationRead,
+  type AppEnvironmentsRead,
+} from "@t3tools/client-runtime/data";
 import { Atom } from "effect/reactivity";
 import { RuntimeStopPublicAccess } from "./StopPublicAccess";
 /**
@@ -40,7 +44,7 @@ import { heldCandidates } from "@t3tools/client-runtime/zerops/projections";
 import type { ServiceStatusToneId } from "@t3tools/shared/brand";
 import { useNavigate } from "@tanstack/react-router";
 import { ChevronRightIcon } from "lucide-react";
-import { useCallback, useContext, useId, useMemo } from "react";
+import { useCallback, useId, useMemo } from "react";
 
 import { useZeropsCandidates } from "~/zerops/useZeropsCandidates";
 import {
@@ -56,8 +60,11 @@ import { PageHeader } from "../ui/page-header";
 import { Crumbs, PageTrail, usePageTrail, type Crumb } from "./system";
 import { STATUS_BADGE_TONE, VerdictPanelWaiting } from "./primitives";
 import { ZeropsChangeReview } from "./review/ZeropsChangeReview";
-import { HeldInventoryContext, withheldProjectNotice } from "~/zerops/inventoryContext";
-import { useZeropsInventory } from "~/zerops/ZeropsInventoryProvider";
+import {
+  useHeldInventory,
+  useInventoryRead,
+  withheldProjectNotice,
+} from "~/zerops/inventoryContext";
 import { unreadFlowWords, type UnreadFlowWords } from "~/zerops/hqRead.logic";
 import { Button, InlineButton } from "../ui/button";
 import { Loading } from "../ui/loading";
@@ -103,7 +110,7 @@ export function useWithheldStops(environments: ReadonlyArray<EnvironmentRow> | u
   readonly withheldNotice: (projectId: string) => string | null;
   readonly shown: ReadonlyArray<EnvironmentRow>;
 } {
-  const inventory = useZeropsInventory();
+  const inventory = useInventoryRead() ?? NOT_READ_INVENTORY;
   const withheldNotice = useCallback(
     // A row of the project's page: a removal is its own route's to say (a rename proves one).
     (projectId: string) =>
@@ -129,7 +136,7 @@ export function useWithheldStops(environments: ReadonlyArray<EnvironmentRow> | u
  * the name HQ places its members under; undefined only while neither knows it.
  */
 export function useGroupName(groupId: string): string | undefined {
-  const held = useContext(HeldInventoryContext);
+  const held = useHeldInventory();
   const listed = useGroup(groupId)?.name;
   return listed ?? (held === null ? undefined : heldGroupLabel(held.projects, groupId));
 }
@@ -211,10 +218,9 @@ export function runtimeStopsOf(
  * agent does, and they stand for the stage in the *Environments* section.
  */
 export function useRuntimeStops(groupId: string): ReadonlyArray<RuntimeStopIdentity> {
-  const inventory = useZeropsInventory();
-  const held = useContext(HeldInventoryContext);
+  const projects = useHeldInventory()?.projects ?? NOT_READ_INVENTORY.projects;
   const declared = useAppsEnvironments(useMemo(() => [groupId], [groupId]))[groupId]?.environments;
-  return runtimeStopsOf(groupId, held?.projects ?? inventory.projects, declared);
+  return runtimeStopsOf(groupId, projects, declared);
 }
 
 /** Runtime remains readable when HQ's changes/release detail has not answered. */

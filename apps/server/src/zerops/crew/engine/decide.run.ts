@@ -4,13 +4,18 @@
  * @module crew/engine/decide.run
  */
 import {
+  ConversationId,
   type CrewCommand,
+  type CrewRunEnd,
+  type CrewRunFrom,
   type CrewRunOptions,
   type CrewRunReason,
   type RunId,
 } from "@t3tools/contracts";
+import { crewRunReport } from "../crewCards.ts";
 import { runTransition } from "../crewMachines.ts";
 import { answerCard, questionCard, reviewCard, type SentCard } from "./cards.ts";
+import { type CrewEffectPayload, type CrewPieceHead } from "./command.ts";
 import {
   isFree,
   isWorking,
@@ -19,14 +24,18 @@ import {
   openTaskOf,
   questionKey,
   reviewKey,
+  reviewUnderWay,
   runElapsedMs,
   runningRun,
+  sessionHadTurn,
   tasksInOrder,
   usagePercentOf,
   type CrewState,
   type LeadWake,
   type MemberRecord,
+  type PendingEffect,
   type RunRecord,
+  type TaskRecord,
 } from "./state.ts";
 import { wrongState, type Builder, userOf, crewAs, dispatchPrincipal } from "./decide.step.ts";
 import {
@@ -46,10 +55,14 @@ const HOUR_MS = 3_600_000;
 
 const nextWake = (state: CrewState): { wake: LeadWake; card: SentCard } | undefined => {
   for (const task of tasksInOrder(state)) {
-    if (task.state === "review" && state.lead.woken[reviewKey(task)] === undefined) {
+    if (
+      task.state === "review" &&
+      state.lead.woken[reviewKey(task)] === undefined &&
+      !reviewUnderWay(state, task)
+    ) {
       return {
         wake: { key: reviewKey(task), kind: "review", taskId: task.id },
-        card: reviewCard(task),
+        card: reviewCard(state, task),
       };
     }
     const question = task.report?.question;
@@ -268,16 +281,21 @@ export const followClock = (b: Builder): void => {
 };
 
 /**
- * A run's cap reaches the crew's sessions: one with no turn rotates now (its copy's work aside: a
- * session is not its copy), a working one at its turn's end.
+ * A run's cap reaches the crew's sessions that have had a turn: a free one rotates now (its copy's
+ * work aside: a session is not its copy), a working one at its turn's end. A session with no turn
+ * yet opens under the cap at its first, so it stays as it is.
  */
 const rotateForBudget = (b: Builder): void => {
   for (const member of membersInOrder(b.state)) {
-    if (member.session.running === null) continue;
+    if (!sessionHadTurn(member.session)) continue;
     if (!isWorking(b.state, member.handle)) {
       rotateSession(b, member, "budget", b.envelope.principal);
     } else {
-      b.emit({ _tag: "CrewmateUpdated", handle: member.handle, set: { rotateWhenFree: "budget" } });
+      b.emit({
+        _tag: "CrewmateUpdated",
+        handle: member.handle,
+        set: { rotateWhenFree: { reason: "budget", as: b.envelope.principal } },
+      });
     }
   }
 };
@@ -309,11 +327,21 @@ const lanesReady = (state: CrewState): boolean =>
 export const runFrom = (run: RunRecord | null) =>
   run === null || run.state === "stopped" || run.state === "finished" ? "none" : run.state;
 
-export const startRun = (b: Builder, options: CrewRunOptions): void => {
+export const startRun = (
+  b: Builder,
+  options: CrewRunOptions,
+  source: {
+    readonly ask: string | undefined;
+    readonly from: CrewRunFrom | undefined;
+    readonly whileSettingUp?: true;
+  },
+): void => {
+  const { ask, from, whileSettingUp } = source;
   const moved = runTransition(runFrom(b.state.run), {
     type: "start",
     admitted: true,
-    lanesReady: lanesReady(b.state),
+    // The lead plans without a copy. Queued tasks still wait for their own copies to be ready.
+    lanesReady: whileSettingUp === true || lanesReady(b.state),
   });
   if (moved.kind === "held") throw wrongState("the crewmates' copies are still being made");
   if (moved.kind === "illegal") throw wrongState(`the run is ${runFrom(b.state.run)}`);
@@ -331,6 +359,10 @@ export const startRun = (b: Builder, options: CrewRunOptions): void => {
       keptMs: 0,
       since: null,
       leadWakes: 0,
+      ...(ask === undefined ? {} : { ask }),
+      ...(from === undefined
+        ? {}
+        : { from: { conversationId: ConversationId.make(from.conversationId) } }),
     },
   });
   rotateForBudget(b);
@@ -375,14 +407,180 @@ export const stopRun = (b: Builder, runId: string): void => {
   });
   b.cancel("run-time", run.id, "the run stopped");
   interruptCrew(b);
+  const tasks = pieceTasks(b.state, run);
+  reportRun(b, run, tasks, decidePieceEnd(tasks, [], true), "stopped");
+};
+
+/** The run owns the tasks it made and the work it landed from an earlier run. */
+const runTasks = (state: CrewState, run: RunRecord): ReadonlyArray<TaskRecord> =>
+  tasksInOrder(state).filter(
+    (task) =>
+      task.state !== "discarded" &&
+      (task.runId === run.id || (task.landedAt !== null && task.landedAt >= run.startedAt)),
+  );
+
+type PieceTask =
+  | {
+      readonly kind: "landed";
+      readonly task: string;
+      readonly host: string | null;
+      readonly commit: string;
+    }
+  | { readonly kind: "read-only" }
+  | { readonly kind: "in-copy"; readonly task: string; readonly copy: string }
+  | { readonly kind: "unfinished"; readonly task: string; readonly copy: string | null };
+
+export const pieceTasks = (state: CrewState, run: RunRecord): ReadonlyArray<PieceTask> =>
+  runTasks(state, run).map((task) => {
+    const member = state.members[task.owner];
+    if (task.state === "landed") {
+      return task.landedCommit === null
+        ? { kind: "read-only" }
+        : {
+            kind: "landed",
+            task: task.title,
+            host: task.landedHost,
+            commit: task.landedCommit,
+          };
+    }
+    if (
+      member?.kind === "reader" &&
+      task.report?.status === "done" &&
+      (task.state === "ready" || task.state === "review")
+    ) {
+      return { kind: "read-only" };
+    }
+    const copy =
+      member?.lane != null && member.lane.state !== "missing" ? member.displayName : null;
+    const waitsToLand =
+      task.landAs !== null ||
+      state.heldLandings[task.id] !== undefined ||
+      (task.state === "ready" &&
+        (run.options.landing === "check" ||
+          (run.options.landing === "lead" && task.review?.verdict === "accept")));
+    switch (task.state) {
+      case "working":
+      case "blocked":
+      case "merging":
+      case "checking":
+      case "review":
+      case "ready":
+        if (copy !== null && task.counters.reworks === 0 && !waitsToLand) {
+          return { kind: "in-copy", task: task.title, copy };
+        }
+        break;
+    }
+    return { kind: "unfinished", task: task.title, copy };
+  });
+
+/** Both the Git read and the decision use the same scope for each integration tree. */
+export const pieceLandings = (
+  tasks: ReadonlyArray<PieceTask>,
+): ReadonlyMap<string | null, ReadonlySet<string>> => {
+  const byHost = new Map<string | null, Set<string>>();
+  for (const task of tasks) {
+    if (task.kind !== "landed") continue;
+    const commits = byHost.get(task.host) ?? new Set<string>();
+    commits.add(task.commit);
+    byHost.set(task.host, commits);
+  }
+  return byHost;
+};
+
+export const decidePieceEnd = (
+  tasks: ReadonlyArray<PieceTask>,
+  integrations: ReadonlyArray<CrewPieceHead>,
+  stopped = false,
+): CrewRunEnd => {
+  const holding = tasks.flatMap((task) =>
+    task.kind === "in-copy" || task.kind === "unfinished"
+      ? [{ task: task.task, copy: task.copy }]
+      : [],
+  );
+  if (stopped || tasks.some((task) => task.kind === "unfinished")) {
+    return { kind: "not-finished", holding };
+  }
+  const landed = pieceLandings(tasks);
+  if (landed.size === 0) {
+    return holding.length === 0 ? { kind: "no-draft" } : { kind: "not-finished", holding };
+  }
+  const [first, ...rest] = integrations;
+  if (first === undefined || integrations.length !== landed.size) {
+    return { kind: "not-finished", holding };
+  }
+  for (const [host, commits] of landed) {
+    const verified = integrations.find(({ draft }) => draft.host === host);
+    const checked = new Set(verified?.commits);
+    if (checked.size !== commits.size || [...commits].some((commit) => !checked.has(commit))) {
+      return { kind: "not-finished", holding };
+    }
+  }
+  return { kind: "draft", drafts: [first.draft, ...rest.map(({ draft }) => draft)], holding };
 };
 
 export const finishRun = (b: Builder, run: RunRecord): void => {
   const finishing = runTransition(runFrom(run), { type: "finish" });
   if (finishing.kind !== "moved") throw wrongState(`the run is ${runFrom(run)}`);
+  const input = b.envelope.input;
+  const read = input._tag === "Press" || input._tag === "Tool" ? input.finishRead : undefined;
+  if (read !== undefined && read.runId !== run.id) throw wrongState("that run is over");
+  const tasks = pieceTasks(b.state, run);
+  const end = decidePieceEnd(tasks, read?.integrations ?? []);
+  if (end.kind === "not-finished") {
+    throw wrongState(
+      end.holding.length > 0
+        ? `The crew still has work to finish: ${end.holding.map((entry) => entry.task).join(", ")}.`
+        : "The crew could not verify the branch heads for all its landed work.",
+    );
+  }
   b.emit({
     _tag: "RunUpdated",
     set: { state: "finished", keptMs: runElapsedMs(run, b.now), since: null },
   });
   b.cancel("run-time", run.id, "the run finished");
+  reportRun(b, run, tasks, end, "finished");
+};
+
+/** A pending effect that is a run's report: the one turn the crew sends to no crewmate. */
+export const isRunReport = (pending: PendingEffect): boolean => {
+  const payload = pending.payload as CrewEffectPayload;
+  return (
+    payload.kind === "crew.deliver" && payload.handle === null && payload.command._tag === "Send"
+  );
+};
+
+/**
+ * A run a crew-run card started tells the card's conversation once, as it ends, which of its
+ * tasks landed and what ends the piece, as the person who started it, by command.
+ * The ending happens once per run, and the delivery's receipt holds it to one across a restart.
+ * Never to a conversation of the crew's own: the crew tracks every turn it sends a crewmate.
+ */
+const reportRun = (
+  b: Builder,
+  run: RunRecord,
+  tasks: ReadonlyArray<PieceTask>,
+  end: CrewRunEnd,
+  ended: "finished" | "stopped",
+): void => {
+  const to = run.from?.conversationId;
+  if (
+    to === undefined ||
+    to === b.state.ownerId ||
+    membersInOrder(b.state).some((member) => member.conversationId === to)
+  ) {
+    return;
+  }
+  const landed = tasks.flatMap((task) => (task.kind === "landed" ? [task.task] : []));
+  const { text, card } = crewRunReport({ ended, end, landed });
+  const principal = crewAs(run.startedBy);
+  b.effect(
+    {
+      kind: "crew.deliver",
+      conversationId: to,
+      handle: null,
+      command: { _tag: "Send", text, card, principal },
+      principal,
+    },
+    to,
+  );
 };

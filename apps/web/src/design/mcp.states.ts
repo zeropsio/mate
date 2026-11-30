@@ -1,0 +1,20 @@
+export default {
+  title: "Tools",
+  area: "Panels",
+  states: [
+    { id: "default", label: "Tools and a proposal" },
+    { id: "list", label: "Tool list" },
+    { id: "loading", label: "Loading" },
+    { id: "error", label: "Read failed" },
+    { id: "stale", label: "Stale list" },
+    { id: "busy", label: "Refreshing" },
+    { id: "empty", label: "No tools" },
+    { id: "agent-codex", label: "Codex tools" },
+    { id: "agent-cursor", label: "Cursor tools" },
+    { id: "agent-opencode", label: "OpenCode tools" },
+    { id: "configured", label: "Tools not reached yet" },
+    { id: "fail", label: "Tool action refused" },
+    { id: "sign-in-mate", label: "Sign-in returns to the Mate" },
+    { id: "sign-in-paste", label: "Sign-in needs a pasted address" },
+  ],
+} as const;

@@ -46,7 +46,7 @@ export function repositoryChanges(repository: GitOverviewRepository | undefined)
   if (repository.coverage === "unread") return { kind: "unread" };
   return {
     kind: "read",
-    open: repository.changes.filter(({ pull }) => pull.state === "open"),
+    open: repository.changes,
     stale: repository.coverage === "failed",
   };
 }

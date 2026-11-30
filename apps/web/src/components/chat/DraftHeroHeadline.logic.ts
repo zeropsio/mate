@@ -12,22 +12,6 @@ export function draftHeroProjectName(input: {
 }
 
 /**
- * What a new conversation with no project to pick says: an invitation to add one only to a role
- * that may create it (`roleOffers`); to anyone else, that there is none yet — never a door to New
- * project they would be refused at.
- */
-export function draftHeroNoProject(mayCreateProject: boolean): {
-  /** The headline. */
-  readonly words: string;
-  /** "Add a project" opens New project. */
-  readonly offersNewProject: boolean;
-} {
-  return mayCreateProject
-    ? { words: "Add a project to start", offersNewProject: true }
-    : { words: "No project to start in yet", offersNewProject: false };
-}
-
-/**
  * What a new conversation's headline asks: what to do in its project, once that is known; in a
  * Mate's environment whose project is still read, nothing yet — it has a project, and saying there
  * is none (or offering to pick one) would be taken back the moment it is read; elsewhere, to pick

@@ -8,7 +8,6 @@ import { RpcUpdateAdmission, rpcAdmitOf } from "./RpcUpdateAdmission.ts";
 import { ZeropsSetup } from "./zerops/ZeropsSetup.ts";
 import { actingIn, hqKeyOf, ZeropsHqLink } from "./zerops/ZeropsHqLink.ts";
 import { ZeropsMateOwner } from "./zerops/ZeropsMateOwner.ts";
-import { roleAtLeast } from "@t3tools/shared/zeropsRoles";
 import { ThreadFileWrites } from "./zerops/ThreadFileWrites.ts";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -19,7 +18,6 @@ import * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
 import {
   AuthSessionId,
-  AuthZeropsClientScopes,
   ClientSurface,
   type OrchestrationClientOrigin,
   OrchestrationGetSnapshotError,
@@ -67,7 +65,7 @@ import * as ServerEnvironment from "./environment/ServerEnvironment.ts";
 import * as RemoteOpenTargets from "./environment/RemoteOpenTargets.ts";
 import * as BackgroundPolicy from "./background/BackgroundPolicy.ts";
 import * as EnvironmentAuth from "./auth/EnvironmentAuth.ts";
-import { rpcScopeAuthorizationLayer } from "./auth/RpcAuthorization.ts";
+import { rpcScopeAuthorizationLayer, zeropsConnectionAccess } from "./auth/RpcAuthorization.ts";
 import * as ProcessDiagnostics from "./diagnostics/ProcessDiagnostics.ts";
 import * as ProcessResourceMonitor from "./diagnostics/ProcessResourceMonitor.ts";
 import * as ResourceTelemetry from "./resourceTelemetry/ResourceTelemetry.ts";
@@ -437,7 +435,7 @@ export const websocketRpcRouteLayer = HttpRouter.add(
         sessionId: AuthSessionId.make(admitted.value.connectionId),
         subject: zeropsSubjectOf(admitted.value.userId),
         method: "bearer-access-token",
-        scopes: AuthZeropsClientScopes,
+        scopes: zeropsConnectionAccess(admitted.value).scopes,
       };
       let buffered = Option.isSome(first) ? first.value.slice(1) : [];
       const restReader: Socket.Reader = {
@@ -468,12 +466,12 @@ export const websocketRpcRouteLayer = HttpRouter.add(
           readClientConnectionOrigin(request),
         );
     }
-    const currentScopes =
+    const access =
       handle !== undefined && Option.isSome(connections)
         ? connections.value
             .current(handle)
-            .pipe(Effect.map((current) => (Option.isSome(current) ? AuthZeropsClientScopes : [])))
-        : Effect.succeed(session.scopes);
+            .pipe(Effect.map((current) => zeropsConnectionAccess(Option.getOrUndefined(current))))
+        : { scopes: session.scopes };
     // Asked on every acting call: HQ may name another owner, or refuse the key, while the socket
     // stays open.
     const hqLink = Option.getOrUndefined(yield* Effect.serviceOption(ZeropsHqLink));
@@ -486,18 +484,6 @@ export const websocketRpcRouteLayer = HttpRouter.add(
             hqLink.standing,
             (owner, standing) => actingIn(owner, standing, SessionSubject.make(session.subject)),
           );
-    // An admin of the Mate's project keeps someone else's Mate current: asked per call too, of
-    // the role the connection's last ticket gave it; nobody administers without a ticket.
-    const administers =
-      handle !== undefined && Option.isSome(connections)
-        ? connections.value
-            .current(handle)
-            .pipe(
-              Effect.map(
-                (current) => Option.isSome(current) && roleAtLeast(current.value.role, "ADMIN"),
-              ),
-            )
-        : Effect.succeed(false);
     const rpcWebSocketHttpEffect = yield* Effect.gen(function* () {
       const { protocol, httpEffect } = yield* RpcServer.makeProtocolWithHttpEffectWebsocket;
       // Terminal output and a conversation's opening run ahead of the client's acks, each inside
@@ -508,10 +494,7 @@ export const websocketRpcRouteLayer = HttpRouter.add(
           withStreamWindows(protocol, { ...terminalOutputWindows, ...engineStreamWindows }),
         ),
         Effect.provide(
-          Layer.merge(
-            rpcScopeAuthorizationLayer(currentScopes, acting, administers),
-            rpcInstrumentationLayer,
-          ),
+          Layer.merge(rpcScopeAuthorizationLayer(access, acting), rpcInstrumentationLayer),
         ),
         Effect.forkScoped,
       );

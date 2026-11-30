@@ -6,13 +6,18 @@
  * Held readable applications stand while other reads are pending. Pending, refused and failed
  * reads each have a visible state; a failed read stands beside whatever else was read.
  */
+import type { HqAppFailure } from "@t3tools/client-runtime/data";
 import {
   gitOverview,
+  gitOverviewGroups,
+  gitOverviewView,
+  type CodeStanding,
   type FlowPullRequest,
   type GitOverviewApp,
   type GitRepositoryFacts,
 } from "@t3tools/client-runtime/zerops";
-import { hqRefusalWords } from "@t3tools/client-runtime/zerops/hq";
+import { couldntRead, hqRefusalWords } from "@t3tools/client-runtime/zerops/hq";
+import type { GitSearch } from "~/routes/git";
 import { githubName, hostWords } from "./gitMirror.logic";
 
 /** The remote or followed repository's host and path, if HQ has named one. */
@@ -30,19 +35,18 @@ export function repositoryWhere(facts: GitRepositoryFacts | undefined): string |
 export interface GitPageApp {
   readonly appId: string;
   readonly name: string;
-  /** Whether HQ offers the person its changes (`useChangeOffers`); `undefined` while unsaid. */
+  /** Whether HQ offers the person its changes; `undefined` until the structure lists it. */
   readonly read: boolean | undefined;
   readonly readReason?: string | undefined;
   /** The changes open on it a push reached, as HQ's stream says them; `undefined` until told. */
   readonly changes: ReadonlyArray<FlowPullRequest> | undefined;
   /** Its repositories, as HQ last listed them with its releases; `undefined` until it answered. */
   readonly repositories: ReadonlyArray<{ readonly name: string } & GitRepositoryFacts> | undefined;
-  /** Why HQ's last read of its repositories did not answer, beside what it read before. */
-  readonly failure: string | undefined;
+  readonly failure: HqAppFailure | undefined;
 }
 
-export type GitPageState =
-  | { readonly kind: "unread"; readonly failure: string | null }
+export type GitPageState = { readonly deniedAppIds?: ReadonlySet<string> } & (
+  | { readonly kind: "unread"; readonly failure: string | null; readonly reading?: boolean }
   | { readonly kind: "refused"; readonly reason: string }
   | {
       readonly kind: "read";
@@ -54,39 +58,76 @@ export type GitPageState =
         readonly name: string;
         readonly reason: string;
       }>;
-    };
+    }
+);
+
+export function gitPageOverview(
+  state: GitPageState,
+  search: GitSearch,
+  standingOf: (appId: string) => CodeStanding,
+  questions: ReadonlyArray<{ readonly appId: string; readonly appName: string }>,
+) {
+  const tab = search.tab ?? "all";
+  const filter = search.filter ?? "";
+  const overview = gitOverviewGroups(
+    state.kind === "read" ? state.apps : [],
+    standingOf,
+    questions.filter(({ appId }) => !state.deniedAppIds?.has(appId)),
+  );
+  const shown = gitOverviewView(overview, tab, filter, state.kind === "read" ? state.refusals : []);
+  const failure = state.kind === "refused" ? null : state.failure;
+  const reading =
+    state.kind !== "refused" && (state.reading ?? (state.kind === "unread" && failure === null));
+  const lists = [shown.waiting, shown.projects, shown.kept];
+  const nothing = lists.every((groups) => groups.length === 0) && shown.refusals.length === 0;
+  const showingLastReadList =
+    failure !== null && lists.some((groups) => groups.some(({ listed }) => listed));
+  const needle = filter.trim();
+  let empty: "organization" | "filter" | "all" | "open" | "kept" | null = null;
+  if (nothing && !reading && state.kind !== "refused") {
+    if (failure === null && overview.projects === 0 && shown.refusalCount === 0) {
+      empty = "organization";
+    } else if (needle !== "") {
+      empty = "filter";
+    } else {
+      empty = tab;
+    }
+  }
+  return { tab, filter, needle, overview, shown, failure, reading, empty, showingLastReadList };
+}
 
 export function gitPageState(input: {
-  readonly now?: number | undefined;
   /** The organization's applications are known: HQ's structure has answered. */
   readonly appsKnown: boolean;
-  /** Why the structure, permission facts or changes could not be read. */
+  /** Why the structure or permission facts could not be read, in the web's words. */
   readonly failure?: string | undefined;
   readonly apps: ReadonlyArray<GitPageApp>;
   /** A Mate's name by its project. */
   readonly mateName: (projectId: string) => string | undefined;
 }): GitPageState {
-  // Only the applications the page lists: why another was not read is not its to say.
-  if (!input.appsKnown) return { kind: "unread", failure: input.failure ?? null };
-  const refusals = input.apps.flatMap((app) =>
+  const deniedAppIds = new Set(
+    input.apps.flatMap((app) => (app.failure?.kind === "denied" ? [app.appId] : [])),
+  );
+  const visibility = deniedAppIds.size === 0 ? {} : { deniedAppIds };
+  if (!input.appsKnown) return { kind: "unread", failure: input.failure ?? null, ...visibility };
+  const apps = input.apps.filter((app) => !deniedAppIds.has(app.appId));
+  const refusals = apps.flatMap((app) =>
     app.read === false && app.readReason !== undefined
       ? [{ appId: app.appId, name: app.name, reason: app.readReason }]
       : [],
   );
-  const seen = input.apps.filter((app) => app.read === true);
-  const reasons = new Set([
-    ...(input.failure === undefined ? [] : [input.failure]),
-    ...input.apps.flatMap((app) =>
-      app.read === false || app.failure === undefined ? [] : [`${app.name}: ${app.failure}`],
-    ),
-  ]);
-  const failure = reasons.size === 0 ? null : [...reasons].join(" ");
-  const waiting =
-    input.apps.some((app) => app.read === undefined) ||
-    seen.some(
-      (app) =>
-        app.failure === undefined && (app.changes === undefined || app.repositories === undefined),
-    );
+  const seen = apps.filter((app) => app.read === true);
+  const reasons = input.failure === undefined ? [] : [input.failure];
+  if (apps.some((app) => app.read !== false && app.failure?.kind === "failed")) {
+    reasons.push(couldntRead("repositories and changes from HQ"));
+  }
+  const failure = reasons.length === 0 ? null : reasons.join(" ");
+  const waiting = apps.some(
+    (app) =>
+      app.failure === undefined &&
+      (app.read === undefined ||
+        (app.read && (app.changes === undefined || app.repositories === undefined))),
+  );
   const read = seen.flatMap((app) =>
     app.repositories === undefined
       ? []
@@ -99,27 +140,29 @@ export function gitPageState(input: {
             coverage:
               app.changes === undefined
                 ? ("unread" as const)
-                : app.failure !== undefined || input.failure !== undefined
+                : app.failure?.kind === "failed" || input.failure !== undefined
                   ? ("failed" as const)
                   : ("complete" as const),
           },
         ],
   );
-  // Nothing read, and something failed: why, never an empty page.
-  if (read.length === 0 && (waiting || failure !== null)) return { kind: "unread", failure };
-  if (input.apps.length > 0 && seen.length === 0)
+  if (read.length === 0 && refusals.length === 0 && (waiting || failure !== null))
+    return { kind: "unread", failure, reading: waiting, ...visibility };
+  if (apps.length > 0 && seen.length === 0 && !waiting && failure === null)
     return {
       kind: "refused",
       reason:
         refusals.length > 0
           ? [...new Set(refusals.map(({ reason }) => reason))].join(" ")
           : hqRefusalWords({ code: "forbidden", reason: "changes_not_seen" }),
+      ...visibility,
     };
   return {
     kind: "read",
-    apps: gitOverview({ apps: read, mateName: input.mateName, now: input.now }),
+    apps: gitOverview({ apps: read, mateName: input.mateName }),
     failure,
     ...(waiting ? { reading: true } : {}),
     ...(refusals.length > 0 ? { refusals } : {}),
+    ...visibility,
   };
 }

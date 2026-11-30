@@ -1,0 +1,393 @@
+import { RegistryContext } from "@effect/atom-react";
+import {
+  accountReadsAtom,
+  agentUsage,
+  makeAccountStore,
+  mateFeedReadsAtom,
+  shownHqAppChangesAtom,
+  type AccountStore,
+  type OperationExecutor,
+  type OperationInput,
+  type Operations,
+} from "@t3tools/client-runtime/data";
+import { fixtureOrganization } from "@t3tools/client-runtime/data/fixtures";
+import type { RunningLine } from "@t3tools/client-runtime/zerops/activity/runningNow";
+import { UsageReportQuery, type UsageReport } from "@t3tools/contracts";
+import {
+  createMemoryHistory,
+  createRootRoute,
+  createRoute,
+  createRouter,
+  RouterContextProvider,
+  RouterProvider,
+} from "@tanstack/react-router";
+import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
+import { AtomRegistry, type Atom } from "effect/reactivity";
+import { useEffect, useState } from "react";
+import type { ComponentProps, ComponentType, CSSProperties, ReactElement } from "react";
+
+import { RightPanelPage } from "~/components/RightPanelPage";
+import { PreviewPanelShell } from "~/components/RightPanelShell";
+import { TEXT_EDGE } from "~/components/chat/runTray";
+import { Sidebar, SidebarProvider } from "~/components/ui/sidebar";
+import { StatusPage } from "~/components/ui/status-page";
+import { ToastProvider } from "~/components/ui/toast";
+import { cn } from "~/lib/utils";
+import { AccountDataContext, type AccountData } from "~/zerops/accountData";
+import {
+  accountOperations,
+  AccountOperationsContext,
+  type AccountOperationExecutors,
+} from "~/zerops/accountOperations";
+import { RunningNowFixture } from "~/zerops/activity/useRunningNow";
+import type { ZeropsMateDirectory } from "~/zerops/mateIdentities";
+import { OpenInMatePanelContext } from "~/zerops/openInMatePanel";
+import { ZeropsSessionContext } from "~/zerops/sessionContext";
+import { allCandidateListingAtom } from "~/zerops/useZeropsCandidates";
+import { FixedNowContext } from "~/zerops/useNowMs";
+import { zeropsMatesAtom } from "~/zerops/useZeropsMates";
+import type { ZeropsSessionValue } from "~/zerops/ZeropsSessionProvider";
+
+import { NOW } from "./time.fixtures";
+
+interface FlowState<Id extends string> {
+  readonly id: Id;
+  readonly label: string;
+}
+
+/** A flow's states file, `<name>.states.ts`: its file name is the flow's name and address. */
+export interface FlowStates<Id extends string = string> {
+  readonly title: string;
+  readonly area: string;
+  readonly states: readonly [FlowState<Id>, ...FlowState<Id>[]];
+}
+
+type ShownKinds<State> = State extends { readonly shows: infer Kind } ? Kind : never;
+type MissingKinds<State, Kind> = Exclude<Kind, ShownKinds<State>>;
+
+type DecisionCoverage<State, Kind extends string> = [Kind] extends [never]
+  ? unknown
+  : { readonly states: readonly { readonly shows: Kind }[] } & (MissingKinds<
+      State,
+      Kind
+    > extends never
+      ? unknown
+      : { readonly missingKinds: MissingKinds<State, Kind> });
+
+const FRAMES = {
+  menu: "h-dvh bg-background text-foreground",
+  page: "flex h-dvh flex-col bg-background text-foreground",
+  conversation: "flex h-dvh flex-col bg-background text-foreground px-3 pt-3 sm:px-5 sm:pt-4",
+  popover:
+    "m-4 w-96 max-w-[calc(100%-2rem)] overflow-hidden rounded-card bg-popover text-popover-foreground shadow-popup [--available-height:calc(100dvh-2rem)]",
+  panel: "flex h-dvh justify-end bg-background text-foreground",
+  toast: "h-dvh bg-background text-foreground",
+};
+
+type StoreCommit =
+  | Extract<
+      Parameters<AccountStore["dispatch"]>[0],
+      { readonly kind: "baseline-commit" | "delivery" | "membership" | "rows" | "stream" }
+    >
+  | OperationInput;
+
+export interface FlowEvidence {
+  readonly viewer: Pick<ZeropsSessionValue, "user" | "activeOrganization">;
+  readonly account?: {
+    readonly orgId: string;
+    readonly commits: ReadonlyArray<StoreCommit>;
+    readonly usageReport?: Omit<UsageReport, "query">;
+  };
+  readonly atomSeeds?: {
+    readonly mates?: ZeropsMateDirectory;
+    readonly candidates?: Atom.Type<typeof allCandidateListingAtom>;
+    readonly appChanges?: Atom.Type<typeof shownHqAppChangesAtom>;
+  };
+  readonly running?: Readonly<Record<string, ReadonlyArray<RunningLine>>>;
+}
+
+interface FlowRoute {
+  /** The route's path pattern, with named parameters where it has them. */
+  readonly path: `/${string}`;
+  /** The initial history entry, including any search. */
+  readonly entry: `/${string}`;
+}
+
+export interface EvidenceFixture<Props extends object> {
+  readonly kind: "evidence";
+  readonly props: Props;
+  readonly evidence: FlowEvidence;
+  readonly route?: FlowRoute;
+}
+
+interface RouteFixture<Props extends object> {
+  readonly kind: "route";
+  readonly props: Props;
+  readonly route: FlowRoute;
+}
+
+type MountFixture<Props extends object> = EvidenceFixture<Props> | RouteFixture<Props>;
+type Fixture<Props extends object> = Props | MountFixture<Props>;
+
+function isMountFixture<Props extends object>(
+  fixture: Fixture<Props>,
+): fixture is MountFixture<Props> {
+  return (
+    "kind" in fixture &&
+    "props" in fixture &&
+    ((fixture.kind === "evidence" && "evidence" in fixture) ||
+      (fixture.kind === "route" && "route" in fixture))
+  );
+}
+
+const ignore = () => {};
+const noSessionChange = async () => {};
+const holdNothing = () => ignore;
+const decodeUsageQuery = Schema.decodeUnknownSync(Schema.fromJsonString(UsageReportQuery));
+const noAccountOperation = async () => {
+  throw new Error("The design mount has no account connection.");
+};
+
+const KIT_WRITE_REFUSAL = "The design kit sends nothing.";
+const refuseKitWrite: OperationExecutor["submit"] = () =>
+  Effect.fail({
+    outcome: "transient",
+    writeNotSent: true,
+    message: KIT_WRITE_REFUSAL,
+  });
+
+// Both HQ side doors record the intent through the same coordinator. The kit discards
+// the candidate and code, and its executor refuses the write.
+const submitWithoutCredential = (
+  operations: Operations,
+  requestId: string,
+  intent: Parameters<Operations["submit"]>[0],
+) => operations.submit(intent, requestId);
+
+export const kitExecutors: AccountOperationExecutors = {
+  hq: {
+    sendBaseRepair: () => KIT_WRITE_REFUSAL,
+    submit: refuseKitWrite,
+    submitGitCandidate: submitWithoutCredential,
+    submitChatLink: submitWithoutCredential,
+  },
+  zerops: { submit: refuseKitWrite },
+};
+
+function withEvidence(evidence: FlowEvidence, view: ReactElement): ReactElement {
+  const { atomSeeds, viewer, running } = evidence;
+  const seeds = [
+    ...(atomSeeds?.mates === undefined ? [] : [[zeropsMatesAtom, atomSeeds.mates] as const]),
+    ...(atomSeeds?.candidates === undefined
+      ? []
+      : [[allCandidateListingAtom, atomSeeds.candidates] as const]),
+    ...(atomSeeds?.appChanges === undefined
+      ? []
+      : [[shownHqAppChangesAtom, atomSeeds.appChanges] as const]),
+  ];
+  const registry = AtomRegistry.make({ initialValues: seeds });
+  const store = makeAccountStore(registry);
+  const operations = accountOperations(store, registry, kitExecutors);
+  let account: AccountData | null = null;
+  if (evidence.account !== undefined) {
+    const { orgId, commits, usageReport } = evidence.account;
+    for (const commit of commits) store.dispatch(commit);
+    account = {
+      orgId,
+      organization: fixtureOrganization(orgId),
+      data: store.data,
+      retry: ignore,
+      showHq: ignore,
+      readNavigation: noAccountOperation,
+      moveOffers: noAccountOperation,
+      logs: null,
+      demandDetail: ({ family, ownerId }) => {
+        if (family === "agentUsage" && usageReport !== undefined) {
+          // Keep the literal report attached to the period and grouping the page asks for.
+          const id = agentUsage.keyOf({ orgId, owner: ownerId });
+          store.dispatch({
+            kind: "baseline-commit",
+            scope: `hq:${orgId}:agent-usage:${ownerId}`,
+            generation: 0,
+            via: "hq-stream",
+            members: [id],
+            rows: [
+              {
+                family,
+                id,
+                value: { ...usageReport, query: decodeUsageQuery(ownerId) },
+                revision: { kind: "hq", incarnation: "fixture", revision: 1 },
+              },
+            ],
+          });
+        }
+        return ignore;
+      },
+      readDetail: async () => false,
+      renewHeld: ignore,
+      revalidate: ignore,
+      retryDetail: ignore,
+      compare: noAccountOperation,
+    };
+    registry.set(accountReadsAtom, account);
+    // Keep the binding through the routed state's first render, which can follow this turn.
+    registry.mount(accountReadsAtom);
+    registry.set(mateFeedReadsAtom, {
+      data: store.data,
+      hold: holdNothing,
+      revalidate: ignore,
+      retry: ignore,
+      onClose: store.onClose,
+    });
+  }
+  // Mount after setting the account so the first read keeps its seed over the account it depends on.
+  for (const [atom] of seeds) registry.mount<unknown>(atom);
+  const session: Pick<
+    ZeropsSessionValue,
+    | "user"
+    | "activeOrganization"
+    | "status"
+    | "organizationStatus"
+    | "organizations"
+    | "selectOrganization"
+    | "signOut"
+  > = {
+    status: viewer.user === null ? "signed-out" : "signed-in",
+    organizationStatus: viewer.activeOrganization === null ? "idle" : "selected",
+    organizations: viewer.activeOrganization === null ? [] : [viewer.activeOrganization],
+    selectOrganization: noSessionChange,
+    signOut: noSessionChange,
+    ...viewer,
+  };
+  return (
+    <RegistryContext value={registry}>
+      {/* The fixture supplies the viewer's facts. It has no session to change. */}
+      <ZeropsSessionContext value={session as ZeropsSessionValue}>
+        <AccountDataContext value={account}>
+          <AccountOperationsContext value={operations}>
+            <OpenInMatePanelContext value={ignore}>
+              <RunningNowFixture value={running === undefined ? null : (id) => running[id] ?? []}>
+                {view}
+              </RunningNowFixture>
+            </OpenInMatePanelContext>
+          </AccountOperationsContext>
+        </AccountDataContext>
+      </ZeropsSessionContext>
+    </RegistryContext>
+  );
+}
+
+function withRouter(view: ReactElement, route: FlowRoute | undefined): ReactElement {
+  const root = createRootRoute();
+  const routeTree =
+    route === undefined
+      ? root
+      : root.addChildren([
+          createRoute({ getParentRoute: () => root, path: route.path, component: () => view }),
+        ]);
+  const router = createRouter({
+    routeTree,
+    history: createMemoryHistory({ initialEntries: [route?.entry ?? "/"] }),
+  });
+  // Views without a route match also render synchronously for in-process readers.
+  return (
+    <FixedNowContext value={NOW}>
+      {route === undefined ? (
+        <RouterContextProvider router={router}>{view}</RouterContextProvider>
+      ) : (
+        <RouterProvider router={router} />
+      )}
+    </FixedNowContext>
+  );
+}
+
+/** Give a legacy harness the same fixture account and router as a flow. */
+export function legacyStateElement(view: ReactElement, evidence: FlowEvidence): ReactElement {
+  return withRouter(withEvidence(evidence, view), undefined);
+}
+
+type FlowFrame =
+  | { readonly frame: "menu" | "page" | "conversation" | "popover" | "toast" }
+  | {
+      readonly frame: "panel";
+      readonly panel: Omit<ComponentProps<typeof RightPanelPage>, "children">;
+    };
+
+export type DesignFlow = FlowFrame & {
+  readonly defaultState: string;
+  readonly viewFor: (
+    id: string,
+  ) => { readonly element: ReactElement; readonly route: FlowRoute | undefined } | undefined;
+};
+
+/** Bind each listed state to the inputs or evidence of the component the product renders. */
+export function defineFlow<
+  const State extends FlowState<string>,
+  Props extends object,
+  Kind extends string = never,
+>(
+  definition: FlowStates<State["id"]> & { readonly states: readonly State[] } & DecisionCoverage<
+      NoInfer<State>,
+      Kind
+    >,
+  {
+    view: View,
+    states,
+    ...frame
+  }: FlowFrame & {
+    readonly view: ComponentType<Props>;
+    readonly states: Readonly<Record<NoInfer<State["id"]>, Fixture<NoInfer<Props>>>>;
+  },
+): DesignFlow {
+  const fixtures = new Map<string, Fixture<Props>>(
+    definition.states.map(({ id }) => [id, states[id]]),
+  );
+  return {
+    defaultState: definition.states[0].id,
+    ...frame,
+    viewFor(id) {
+      const fixture = fixtures.get(id);
+      if (fixture === undefined) return undefined;
+      if (!isMountFixture(fixture)) return { element: <View {...fixture} />, route: undefined };
+      const view = <View {...fixture.props} />;
+      return {
+        element: fixture.kind === "evidence" ? withEvidence(fixture.evidence, view) : view,
+        route: fixture.route,
+      };
+    },
+  };
+}
+
+function ToastFrame({ children }: { readonly children: ReactElement }) {
+  const [ready, setReady] = useState(false);
+  // A view can publish a toast on mount. Let the provider subscribe before mounting it.
+  useEffect(() => setReady(true), []);
+  return <ToastProvider>{ready ? children : null}</ToastProvider>;
+}
+
+/** The frame around the selected state, shared by the browser and in-process readers. */
+export function stateElement(flow: DesignFlow, id: string): ReactElement {
+  const state = flow.viewFor(id);
+  const content = state?.element ?? <StatusPage title={`no state ${id}`} />;
+  const frame = (
+    <div className={FRAMES[flow.frame]} data-kit-state={id}>
+      {flow.frame === "panel" ? (
+        <PreviewPanelShell mode="inline" widthStorageKey="mate:design:panel-width">
+          <RightPanelPage {...flow.panel}>{content}</RightPanelPage>
+        </PreviewPanelShell>
+      ) : flow.frame === "menu" ? (
+        <SidebarProvider className="h-full" style={{ "--sidebar-width": "435px" } as CSSProperties}>
+          <Sidebar collapsible="none">{content}</Sidebar>
+        </SidebarProvider>
+      ) : flow.frame === "conversation" ? (
+        <div className={cn("mx-auto w-full min-w-0 max-w-3xl", TEXT_EDGE)}>{content}</div>
+      ) : flow.frame === "toast" ? (
+        <ToastFrame>{content}</ToastFrame>
+      ) : (
+        content
+      )}
+    </div>
+  );
+  return withRouter(frame, state?.route);
+}

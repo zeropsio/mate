@@ -29,7 +29,7 @@ function Slide({
 export default defineKitSection({
   id: "slide-confirm",
   title: "SlideConfirm",
-  purpose: "A one-way confirmation, slid left to right, that something in Zerops is deleted.",
+  purpose: "A one-way confirmation, slid left to right, that something in Platform is deleted.",
   group: "Kit",
   kind: "Fields",
   source: "apps/web/src/components/ui/slide-confirm.tsx",

@@ -1,8 +1,10 @@
+import { changeWaitsOnViewer } from "@t3tools/client-runtime/zerops";
 import { ownerAtAdd } from "@t3tools/client-runtime/zerops/projectAccess";
-import { projectServicesAtom, shownHqListNavigationAtom } from "@t3tools/client-runtime/data";
+import { makeOrganizationRef } from "@t3tools/client-runtime/zerops/data";
+import { shownHqListNavigationAtom } from "@t3tools/client-runtime/data";
 import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
 import { useAddMateOffer } from "../../zerops/useHqOffers";
-import { useAddMateDoor } from "../../zerops/addMateDoor";
+import { useAddMateDoor, useNewProjectDoor, type AddMateDoor } from "../../zerops/addMateDoor";
 import { useCodeStandings } from "../../zerops/useCodeStandings";
 import { codeStandingLine } from "@t3tools/client-runtime/zerops";
 import { useNewMateGate } from "../../zerops/useNewMateGates";
@@ -10,12 +12,11 @@ import { placementNotice } from "./projects/placementNotice.logic";
 import { overviewPaints } from "./projects/projectsView.logic";
 import { useGitEnvironmentFormInputs } from "~/components/zerops/useGitEnvironmentFormInputs";
 import { isChief } from "@t3tools/client-runtime/zerops/chief";
-import { roleOffers } from "@t3tools/client-runtime/data";
 import { usePlatformCapabilities } from "~/zerops/usePlatformCapabilities";
 import { useOpenMate } from "~/zerops/useOpenMate";
 import { useProjectsPageRows } from "./projects/projectsPageRows";
 import { useProjectsInventory } from "~/zerops/projectsInventory";
-import { creationHandoff, hqOperationOf } from "@t3tools/client-runtime/data";
+import { creationHandoff, hqOperationOf, NOT_READ_INVENTORY } from "@t3tools/client-runtime/data";
 import { applicationOperationsAtom } from "~/zerops/useEnvironmentOperation";
 import { useHqPersonNames } from "~/zerops/useZeropsMateOwners";
 import { writeTrouble } from "~/zerops/zeropsWrite";
@@ -31,13 +32,12 @@ import { useMateUpgradeRecovery, type UpgradeRecovery } from "~/zerops/useMateUp
  * (`ZeropsNewProjectHost`), not here.
  */
 
-import { RegistryContext, useAtomValue } from "@effect/atom-react";
+import { useAtomValue } from "@effect/atom-react";
 import * as DateTime from "effect/DateTime";
-import { useNavigate, useRouteContext, useSearch } from "@tanstack/react-router";
+import { useNavigate, useSearch } from "@tanstack/react-router";
 import { EnvironmentId } from "@t3tools/contracts";
-import type { EnvironmentConnectionPhase } from "@t3tools/client-runtime/connection";
 import type * as React from "react";
-import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 
 import type { MateMarkState } from "@t3tools/shared/brand";
 import { PlayIcon, PlusIcon } from "lucide-react";
@@ -52,6 +52,7 @@ import {
 } from "@t3tools/client-runtime/data";
 import { menuTreeAtom } from "~/zerops/menuRows";
 import { useOfferedReleases, useViewerWaits } from "~/components/zerops/useSidebarWaiting";
+import { waitingGroupId, waitingProjectId } from "~/zerops/waiting.logic";
 import { useSecondsNowMs } from "~/zerops/useNowMs";
 import { useApplicationEnvironmentFacts } from "~/zerops/useAddEnvironment";
 import { hqPlacementsAtom, hqPlacementStatusAtom } from "~/state/zerops";
@@ -88,7 +89,7 @@ import {
 } from "~/zerops/useEnvironmentCreation";
 import { useConnectMate, type MateConnectTarget } from "~/zerops/accountEnvironments";
 import { useZeropsContainers } from "~/zerops/zeropsContainers";
-import { useAccountOrgId } from "~/zerops/accountData";
+import { useAccountData, useAccountOrgId } from "~/zerops/accountData";
 import { placeVaults, type PlaceVault } from "./vault/placeVault.logic";
 import { usePlaceVaultDrawer } from "./vault/StopVault";
 import { VaultPanelContainer } from "./vault/VaultPanelContainer";
@@ -101,24 +102,18 @@ import {
   useZeropsCandidates,
   type ZeropsCandidatePresentation,
 } from "~/zerops/useZeropsCandidates";
-import { useZeropsSession, type ZeropsSessionStatus } from "~/zerops/ZeropsSessionProvider";
-import { withheldProjectNotices } from "~/zerops/inventoryContext";
-import { useZeropsInventory } from "~/zerops/ZeropsInventoryProvider";
+import { useZeropsSession } from "~/zerops/ZeropsSessionProvider";
+import { withheldProjectNotices, useInventoryRead } from "~/zerops/inventoryContext";
 import { useProjectCreations } from "~/zerops/useProjectCreations";
 import { useZeropsFirstBuilds } from "~/zerops/useZeropsFirstBuilds";
-import { useChangeStandingOf } from "~/zerops/useChangeStandingOf";
 import { useNowMs } from "~/zerops/useNowMs";
 import { mateUpdateStatus } from "~/zerops/mateUpdate";
 import { useMateUpdateStates } from "~/zerops/useMateUpdate";
 import { useAccountOperations } from "~/zerops/accountOperations";
-import { useZeropsData } from "~/zerops/zeropsDataContext";
-import { startMate } from "~/zerops/zeropsWrite";
-import type { AuthGateState } from "~/environments/primary/auth";
 import {
   activityMomentOf,
   activityOfNow,
   listedMateFace,
-  mateReviewWaits,
   type ZeropsAgentActivity,
 } from "~/zerops/agentActivity";
 import { mateAutomation } from "./SidebarMateRow.logic";
@@ -283,48 +278,6 @@ function EnvironmentWaitingWords({
 }) {
   const name = useHqPersonNames(orgId)(userId);
   return `Its setup stopped: waiting for ${name ?? "the person who started it"} to continue.`;
-}
-
-export function autoConnectServedZeropsEnvironment(input: {
-  readonly attempted: { current: boolean };
-  readonly status: ZeropsSessionStatus;
-  readonly zeropsToken: string | null;
-  readonly appOrigin: string;
-  readonly authGate: AuthGateState;
-  readonly candidates: ReadonlyArray<{
-    readonly group: ZeropsCandidate["group"];
-    readonly containerOrigin?: string;
-    readonly connection?: { readonly phase: EnvironmentConnectionPhase };
-  }>;
-  readonly connect: (containerOrigin: string) => void;
-}): void {
-  if (
-    input.attempted.current ||
-    input.status !== "signed-in" ||
-    !input.zeropsToken ||
-    input.authGate.status !== "requires-auth" ||
-    // The throwaway door, which is the only one this client presents at.
-    !input.authGate.auth.bootstrapMethods.includes("zerops-throwaway")
-  ) {
-    return;
-  }
-  const appOrigin = normalizeOrigin(input.appOrigin);
-  const servedCandidate = input.candidates.find(
-    (candidate) =>
-      candidate.containerOrigin !== undefined &&
-      normalizeOrigin(candidate.containerOrigin) === appOrigin,
-  );
-  if (
-    appOrigin === null ||
-    servedCandidate === undefined ||
-    servedCandidate.group === "connected" ||
-    servedCandidate.connection !== undefined
-  ) {
-    return;
-  }
-
-  input.attempted.current = true;
-  input.connect(appOrigin);
 }
 
 /**
@@ -546,37 +499,62 @@ function SignedOutNotice({ message }: { readonly message: string }) {
  * (`projectsFreshnessNotice`), and New project on its end. The list keeps itself current.
  */
 export function ZeropsProjectsHeader({
-  newProject = true,
+  newProject = { kind: "offered" },
   notice = null,
   onRetry,
 }: {
-  /** New project, where the viewer's role creates projects (`roleOffers`). */
-  readonly newProject?: boolean;
+  readonly newProject?: AddMateDoor;
   readonly notice?: ProjectsListingNotice | null;
   readonly onRetry?: (() => void) | undefined;
 }) {
   const inBar = useInPhoneBar();
+  const why = newProject.kind === "off" ? newProject.why : undefined;
+  const whyId = useId();
+  const reason =
+    why === undefined ? undefined : (
+      <Text className={inBar ? "text-end" : "max-w-[25cqi]"} id={whyId} variant="note">
+        {why}
+      </Text>
+    );
+  const action =
+    newProject.kind === "none" ? undefined : (
+      <Button
+        aria-describedby={why === undefined ? undefined : whyId}
+        disabled={why !== undefined}
+        onClick={why === undefined ? askNewProject : undefined}
+        size="sm"
+        variant="secondary"
+      >
+        <PlusIcon />
+        New project
+      </Button>
+    );
   return (
-    <InPhoneBar>
-      <PageHeader
-        actions={
-          newProject ? (
-            <Button onClick={askNewProject} size="sm" variant="secondary">
-              <PlusIcon />
-              New project
-            </Button>
-          ) : undefined
-        }
-        // Its line stands on the menu's logo row, centre to centre, not a bar's height below it;
-        // on a phone it is the bar's line, beside the menu's button.
-        className={inBar ? "min-w-0 flex-1" : "-mt-2"}
-        data-zerops-project-scope="true"
-        summary={
-          notice === null ? undefined : <ProjectsFreshness notice={notice} onRetry={onRetry} />
-        }
-        title="Overview"
-      />
-    </InPhoneBar>
+    <>
+      <InPhoneBar>
+        <PageHeader
+          actions={
+            inBar || reason === undefined ? (
+              action
+            ) : (
+              <>
+                {reason}
+                {action}
+              </>
+            )
+          }
+          // Its line stands on the menu's logo row, centre to centre, not a bar's height below it;
+          // on a phone it is the bar's line, beside the menu's button.
+          className={inBar ? "min-w-0 flex-1" : "@container -mt-2"}
+          data-zerops-project-scope="true"
+          summary={
+            notice === null ? undefined : <ProjectsFreshness notice={notice} onRetry={onRetry} />
+          }
+          title="Overview"
+        />
+      </InPhoneBar>
+      {inBar ? reason : undefined}
+    </>
   );
 }
 
@@ -649,8 +627,7 @@ export function useZeropsProjectConnection(): {
   ) => Promise<void>;
 } {
   const { health } = useZeropsContainers();
-  const { organizationRef } = useZeropsData();
-  const { activeOrganization } = useZeropsSession();
+  const { organization } = useAccountData();
   const exchangeZeropsIdentity = useConnectMate("user");
   const navigate = useNavigate();
   const [opening, setOpening] = useState<OpeningTarget | null>(null);
@@ -674,14 +651,17 @@ export function useZeropsProjectConnection(): {
       // container, which the left menu rightly leaves out; here it is ACTIVE
       // with a zcp, so its organization's inventory is read again and the row
       // appears.
-      if (organizationId !== null) {
-        invalidateZerops({ topic: "inventory", organization: organizationRef(organizationId) });
+      if (organizationId !== null && organization !== null) {
+        invalidateZerops({
+          topic: "inventory",
+          organization: makeOrganizationRef(organization.account, organizationId),
+        });
       }
       setOpening(null);
       setConnectError(null);
       await navigate({ to: "/", search: { environmentId: String(environmentId) } });
     },
-    [navigate, organizationRef],
+    [navigate, organization],
   );
 
   /** The organization the connected container's opening was in. */
@@ -699,10 +679,13 @@ export function useZeropsProjectConnection(): {
       const organizationId = organizationOf(containerOrigin);
       return {
         origin: containerOrigin,
-        organization: organizationId === null ? null : organizationRef(organizationId),
+        organization:
+          organizationId === null || organization === null
+            ? null
+            : makeOrganizationRef(organization.account, organizationId),
       };
     },
-    [organizationOf, organizationRef],
+    [organization, organizationOf],
   );
 
   const connectContainer = useCallback(
@@ -747,7 +730,6 @@ export function useZeropsProjectConnection(): {
     });
   }, []);
 
-  const activeOrganizationId = activeOrganization?.id;
   const retryProjectConnection = useCallback(() => {
     retryZeropsProjectConnection({
       connectError,
@@ -757,14 +739,11 @@ export function useZeropsProjectConnection(): {
       },
       // Nothing to connect yet: the organization is read again, and what is ready is connected.
       retryProvisioning: () => {
-        if (activeOrganizationId === undefined) return;
-        invalidateZerops({
-          topic: "inventory",
-          organization: organizationRef(activeOrganizationId),
-        });
+        if (organization === null) return;
+        invalidateZerops({ topic: "inventory", organization });
       },
     });
-  }, [activeOrganizationId, connectContainer, connectError, failedOrigin, organizationRef]);
+  }, [connectContainer, connectError, failedOrigin, organization]);
 
   const upgradeRecovery = useMateUpgradeRecovery(
     connectError ? upgradeOrigin : null,
@@ -811,14 +790,9 @@ export function ZeropsProjectsContent({
   // Mate's own panel, which tells the Mate (changing a value under a Mate at work and restarting
   // its services from outside would pull its ground away).
   const placeVault = usePlaceVaultDrawer(useAccountOrgId(), mateVaultBody);
-  const authGate = useRouteContext({
-    from: "__root__",
-    select: (context) => context.authGateState,
-  });
-  const { activeOrganization, client, organizationStatus, status, user } = useZeropsSession();
+  const { activeOrganization, organizationStatus, status, user } = useZeropsSession();
   const operations = useAccountOperations();
-  const registry = useContext(RegistryContext);
-  const inventory = useZeropsInventory();
+  const inventory = useInventoryRead() ?? NOT_READ_INVENTORY;
   const { listing, error, refresh: refreshCandidates } = useZeropsCandidates();
   // The rows read so far; `listing` says whether they are all there are, and
   // the page's notice says so while they are not (`projectsListingNotice`).
@@ -897,13 +871,8 @@ export function ZeropsProjectsContent({
   // A Mate's state as the menu reads it (`mateState`): its row says "Not in this HQ" by that alone.
   const stateOf = useMateStates(containerLevels);
   const [enablingCandidateKey, setEnablingCandidateKey] = useState<string | null>(null);
-  const [startingCandidateKey, setStartingCandidateKey] = useState<string | null>(null);
   const [restartingCandidateKey, setRestartingCandidateKey] = useState<string | null>(null);
   const restartMate = useRestartMate();
-
-  // The server that served this page gets one automatic identity exchange.
-  // A failed exchange stays manual so rerenders cannot hammer the door.
-  const autoConnectingRef = useRef(false);
 
   const [toolError, setToolError] = useState<string | null>(null);
   const [creation, setCreation] = useState<EnvironmentCreationView | null>(null);
@@ -963,9 +932,7 @@ export function ZeropsProjectsContent({
   // Whose a Mate this person may see and not open is, as HQ names its owner: no member list read.
   const projectPeople = useAtomValue(shownHqProjectPeopleAtom);
 
-  // What the viewer's role makes here.
-  const capabilities = usePlatformCapabilities(null);
-  const roleOffered = roleOffers(capabilities);
+  const newProjectDoor = useNewProjectDoor();
 
   /** The row whose connect failed: its line carries the failure and the retry. */
   const connectFailedOn = (candidate: ZeropsCandidate): boolean =>
@@ -1078,14 +1045,15 @@ export function ZeropsProjectsContent({
     [activeOrganization, createMateBirth, setConnectError, settingUpKey],
   );
 
+  const mateActions = useMateActions({ serverVersions, levels: containerLevels });
   const busyKeys = useMemo(
     () =>
       new Set(
-        [enablingCandidateKey, settingUpKey, startingCandidateKey, restartingCandidateKey].filter(
+        [enablingCandidateKey, settingUpKey, mateActions.busyKey, restartingCandidateKey].filter(
           (key) => key !== null,
         ),
       ),
-    [enablingCandidateKey, settingUpKey, startingCandidateKey, restartingCandidateKey],
+    [enablingCandidateKey, settingUpKey, mateActions.busyKey, restartingCandidateKey],
   );
 
   // The quiet actions: rename an agent, move a project. Each
@@ -1360,22 +1328,8 @@ export function ZeropsProjectsContent({
         return;
       }
       case "start": {
-        if (activeOrganization === null) return;
         setConnectError(null);
-        setStartingCandidateKey(candidate.key);
-        const write = startMate(
-          operations,
-          activeOrganization.id,
-          candidate,
-          registry.get(projectServicesAtom(candidate.project.id)).services,
-        );
-        void readContainerAfter(candidate, write)
-          .catch((cause: unknown) => {
-            setConnectError(zeropsErrorMessage(cause));
-          })
-          .finally(() => {
-            setStartingCandidateKey(null);
-          });
+        mateActions.start(candidate);
         return;
       }
       case "restart": {
@@ -1446,9 +1400,8 @@ export function ZeropsProjectsContent({
   // the person a Mate here, or the project's setup files not ready for another.
   const addMateGate = useNewMateGate();
   const addMateDoor = useAddMateDoor();
-  const addMateWhy = (groupId: string): string | null => {
-    // Refused to a person who works with a Mate here: whom to ask (`addMateDoor`).
-    const door = addMateDoor(groupId);
+  const addMateWhy = (groupId: string, door = addMateDoor(groupId)): string | null => {
+    // Refused to a person who works here: whom to ask (`addMateDoor`).
     if (door.kind === "off") return door.why;
     const entry = groupTree.groups.find((candidate) => candidate.group.groupId === groupId);
     if (entry === undefined) return null;
@@ -1466,10 +1419,6 @@ export function ZeropsProjectsContent({
         : groupTree.groups.find((entry) => entry.group.groupId === creationRequest.groupId),
     [creationRequest, groupTree.groups],
   );
-  // Every verb a Mate has, from the one place that defines them — shared with
-  // a project's own page, which listed its Mates and could do nothing to them.
-  const mateActions = useMateActions({ serverVersions, levels: containerLevels });
-
   // The recipe is the application's, read as the person through its HQ (guide
   // 4.3) — never a sibling's export, which carried service shapes without their
   // build setup and produced environments that could not build.
@@ -1490,8 +1439,6 @@ export function ZeropsProjectsContent({
   const projectFlow = useCompactProjectFlows("every");
   const verbs = useFlowVerbs();
   const deployments = useStopDeploymentsShown();
-  // Whose press each change waits for where its application limits who merges.
-  const standingOf = useChangeStandingOf();
   // What HQ's rule shows this person of each project's changes: a project listed to them whose
   // changes it does not says so in their steps, never "None yet".
 
@@ -1506,11 +1453,14 @@ export function ZeropsProjectsContent({
       candidate,
       hqMates,
       activity: activityOf(candidate),
-      reviewWaits: mateReviewWaits(
-        groupId === undefined ? undefined : projectFlow.flows.get(groupId),
-        candidate.project.id,
-        (pull) => standingOf(groupId, pull),
-      ),
+      reviewWaits:
+        groupId !== undefined &&
+        projectFlow.flows
+          .get(groupId)
+          ?.changeStandings?.some(
+            (change) =>
+              change.mateProjectId === candidate.project.id && changeWaitsOnViewer(change),
+          ) === true,
       mine: projectPeople[candidate.project.id]?.waitsOnViewer === true,
       // Waking while it comes up and arrives, as its row in the menu.
       pose: matePoseOf(candidate, nowMs),
@@ -1721,20 +1671,6 @@ export function ZeropsProjectsContent({
       setSettled(null);
   }, [settled, halfMade]);
 
-  useEffect(() => {
-    autoConnectServedZeropsEnvironment({
-      attempted: autoConnectingRef,
-      status,
-      zeropsToken: client.session?.accessToken ?? null,
-      appOrigin: window.location.origin,
-      authGate,
-      candidates,
-      connect: (containerOrigin) => {
-        void connectContainer(containerOrigin);
-      },
-    });
-  }, [authGate, candidates, client.session?.accessToken, connectContainer, status]);
-
   // Every group's flow, from the one derivation the thread and the left menu
   // read too (`groupFlow`): what each step holds and the one next step.
   const groupLines = useMemo(
@@ -1809,8 +1745,9 @@ export function ZeropsProjectsContent({
     );
     const waits = new Set(
       waiting.items.flatMap((item) => {
+        const projectId = waitingProjectId(item);
         const groupId =
-          item.kind === "release" ? item.release.groupId : groupOf.get(item.mate.projectId);
+          waitingGroupId(item) ?? (projectId === undefined ? undefined : groupOf.get(projectId));
         return groupId === undefined ? [] : [groupId];
       }),
     );
@@ -1862,10 +1799,15 @@ export function ZeropsProjectsContent({
     const asks = new Set<string>();
     const reviews = new Set<string>();
     for (const item of waiting.items) {
+      const projectId = waitingProjectId(item);
       const groupId =
-        item.kind === "release" ? item.release.groupId : groupOf.get(item.mate.projectId);
+        waitingGroupId(item) ?? (projectId === undefined ? undefined : groupOf.get(projectId));
       if (groupId === undefined) continue;
-      (item.kind === "release" || item.kind === "change" ? reviews : asks).add(groupId);
+      const review =
+        item.kind === "release" ||
+        item.kind === "change" ||
+        (item.kind === "crew" && item.crew.need.kind === "ready");
+      (review ? reviews : asks).add(groupId);
     }
     return { asks, reviews };
   }, [candidates, waiting.items]);
@@ -2108,7 +2050,7 @@ export function ZeropsProjectsContent({
         <OverviewCardMate
           candidate={candidate}
           card={layout === "page-card"}
-          change={review}
+          change={layout === "page-card" ? review : undefined}
           coming={input.coming}
           // A Mate whose container has something to say first says it: coming up, a failed
           // connect and its retry, an update under way.
@@ -2367,7 +2309,7 @@ export function ZeropsProjectsContent({
       ?.firstDeploy;
   // The page's one line of trouble: a refusal of something done here — a
   // merge or a release the project flow refused included — one at a time.
-  const trouble = toolError ?? route.trouble ?? verbs.trouble;
+  const trouble = toolError ?? route.trouble ?? verbs.trouble ?? mateActions.trouble;
   const ungroupedRows = shownUngrouped(
     groupTree.ungrouped.map((candidate) => ({
       item: candidate,
@@ -2423,7 +2365,7 @@ export function ZeropsProjectsContent({
         <OverviewFilters
           mine={flowGroups.filter((entry) => filterFacts.mine.has(entry.group.groupId)).length}
           onShow={onShow}
-          ownsMates={roleOffered.newProject}
+          ownsMates={newProjectDoor.kind === "offered"}
           show={search.show}
           // The things that wait on the viewer, the menu's badge's number at the same moment.
           waiting={waiting.items.length}
@@ -2548,16 +2490,19 @@ export function ZeropsProjectsContent({
         // As the project's own page offers it: always there, standing off with why where HQ says
         // one — never coming and going with what the platform says of its Mates.
         // A person who only reads is offered none (`addMateDoor`): not theirs to want.
-        addMate={({ group }) =>
-          addMateDoor(group.groupId).kind === "none"
-            ? undefined
-            : {
-                onAdd: () => {
-                  requestEnvironment(group.groupId, "dev");
-                },
-                why: creationRunning ? PUT_LIVE_AFTER_CREATION : addMateWhy(group.groupId),
-              }
-        }
+        addMate={({ group }) => {
+          const door = addMateDoor(group.groupId);
+          if (door.kind === "none") return undefined;
+          return {
+            onAdd: () => {
+              requestEnvironment(group.groupId, "dev");
+            },
+            why:
+              creationRunning && door.kind !== "off"
+                ? PUT_LIVE_AFTER_CREATION
+                : addMateWhy(group.groupId, door),
+          };
+        }}
         // A broken production waits on the viewer: their own Mate in the project is asked to fix
         // it, as the menu's production chip asks; with none of theirs there, its page says why.
         placeFix={(entry) => {
@@ -2824,7 +2769,7 @@ export function ZeropsProjectsContent({
       {/* A project's own page heads itself (`ProjectPageBody`). */}
       {painted && project === undefined ? (
         <ZeropsProjectsHeader
-          newProject={roleOffered.newProject}
+          newProject={newProjectDoor}
           notice={projectsFreshnessNotice(listing, nowMs)}
           onRetry={refreshCandidates}
         />
@@ -2886,7 +2831,6 @@ export function ZeropsProjectsPage({ inPanel = false }: { readonly inPanel?: boo
   if (stands)
     return (
       <FirstRunScreen
-        creates={roleOffers(capabilities).newProject}
         reachesEveryProject={!capabilities.membershipKnown || capabilities.reachesEveryProject}
       />
     );
