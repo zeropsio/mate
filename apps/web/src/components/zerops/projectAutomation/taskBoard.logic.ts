@@ -238,6 +238,8 @@ export interface BoardRow {
   /** Its pull request on GitHub, else its change in Mate; `null` where it made none. */
   readonly change: {
     readonly label: string;
+    /** As its row's line says it, in the grammar of every change's row: "#14", or "PR #358". */
+    readonly said: string;
     readonly href: string;
     readonly external: boolean;
   } | null;
@@ -341,13 +343,16 @@ export function taskConversationRoute(
  * the latest change a person's Mate linked to the task it took.
  */
 function changeLink(task: HqAppTask, context: BoardContext): BoardRow["change"] {
-  if (task.pullRequest !== null)
-    return { label: pullRequestName(task.pullRequest), href: task.pullRequest.url, external: true };
+  if (task.pullRequest !== null) {
+    const label = pullRequestName(task.pullRequest);
+    return { label, said: label, href: task.pullRequest.url, external: true };
+  }
   const change = task.change ?? task.changes?.at(-1) ?? null;
   if (change === null) return null;
   const key = lineChangeKey({ repository: change.repo, number: change.number });
   return {
     label: context.changeLabels?.get(key) ?? changeNumberLabel(change.number, undefined),
+    said: `#${String(change.number)}`,
     href: changeRoutePath(context.appId ?? "", change.repo, change.number),
     external: false,
   };
@@ -959,7 +964,7 @@ export function rowLine(
   if (press.kind === "working") return parts(press.words ?? "…");
   if (row.broken.length > 0) return [{ text: brokenWords(row.broken), tone: "attention" }];
   const who = rowWho(row, mate);
-  const change = row.change?.label ?? null;
+  const change = row.change?.said ?? null;
   switch (row.lane) {
     case "waiting": {
       const asker = mate ?? "Its Mate";
