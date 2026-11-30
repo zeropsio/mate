@@ -62,6 +62,7 @@ import { resolveAttachmentPath } from "../../attachmentStore.ts";
 import { ServerConfig } from "../../config.ts";
 import { makePersonaReader } from "../../personaInstructions.ts";
 import { ServerSettingsService } from "../../serverSettings.ts";
+import { withSessionEnvironment } from "../ProviderInstanceEnvironment.ts";
 import {
   codexThreadStart,
   codexTurnModelSelection,
@@ -1873,6 +1874,7 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
           thread.modelSelection,
           options?.models ? yield* options.models : [],
         );
+        const environment = withSessionEnvironment(options?.environment, input.launchEnvironment);
         const runtimeInput: CodexSessionRuntimeOptions = {
           threadId: input.threadId,
           providerInstanceId: boundInstanceId,
@@ -1880,7 +1882,7 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
           binaryPath: codexConfig.binaryPath,
           ...(options?.models ? { models: options.models } : {}),
           launchArgs: resolveCodexLaunchArgs(codexConfig.launchArgs, options?.environment),
-          ...(options?.environment ? { environment: options.environment } : {}),
+          ...(environment === undefined ? {} : { environment }),
           ...(codexConfig.homePath ? { homePath: codexConfig.homePath } : {}),
           ...(isCodexResumeCursorSchema(input.resumeCursor)
             ? { resumeCursor: input.resumeCursor }

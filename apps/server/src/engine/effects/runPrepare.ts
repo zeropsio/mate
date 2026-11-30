@@ -17,7 +17,7 @@ import type { Principal, RunTrigger } from "@t3tools/contracts";
 
 import { OWNER_RETRY } from "../outbox/EffectOutbox.ts";
 import type { EffectHandler } from "../outbox/EffectWorker.ts";
-import { WorkWhere as WorkWherePort } from "../ports.ts";
+import { TakenTasks, WorkWhere as WorkWherePort } from "../ports.ts";
 import { makeAdmit } from "./admission.ts";
 import { failed, ok } from "./shared.ts";
 
@@ -27,11 +27,13 @@ interface Payload {
   readonly principal: Principal;
   readonly trigger: RunTrigger;
   readonly where?: { readonly lease?: string };
+  readonly followUpTask?: string;
 }
 
 export const makeRunPrepare = Effect.gen(function* () {
   const admit = yield* makeAdmit;
   const port = yield* Effect.serviceOption(WorkWherePort);
+  const tasks = yield* Effect.serviceOption(TakenTasks);
   return {
     kind: "run.prepare",
     run: (row) =>
@@ -61,8 +63,18 @@ export const makeRunPrepare = Effect.gen(function* () {
               ...(refused.admission === undefined ? {} : { admission: refused.admission }),
               ...(refused.undetermined === true || refused.forNow === true ? { forNow: true } : {}),
             });
+          const task = payload.followUpTask;
+          const taken =
+            task !== undefined && Option.isSome(tasks)
+              ? yield* tasks.value.isTakenHere(task)
+              : null;
+          const takenTask = taken === null ? undefined : taken ? task : null;
           const where = read === null ? null : yield* Fiber.join(read);
-          return where === null ? ok() : ok({ where });
+          if (where === null && takenTask === undefined) return ok();
+          return ok({
+            ...(where === null ? {} : { where }),
+            ...(takenTask === undefined ? {} : { takenTask }),
+          });
         }),
       ),
   } satisfies EffectHandler;

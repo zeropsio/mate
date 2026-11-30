@@ -37,7 +37,7 @@ import {
   releaseLostWork,
   workLives,
 } from "./decide.lostWork.ts";
-import { tellTaskStarted } from "./decide.taskChange.ts";
+import { chapterTask, takenTaskOfRun, tellTaskStarted } from "./decide.taskChange.ts";
 import { armIdle, endTurnDue, cancelIdle, closeSession, misfit } from "./decide.sessions.ts";
 import { answerCarried, reopenCarried, askAgainByMessage } from "./decide.carried.ts";
 
@@ -135,11 +135,13 @@ const askAdmission = (b: StepBuilder, run: RunRecord): void => {
   const lease = leaseOfRun(b.state, run);
   // An unscoped read lists other branches. A task starts without that preface while it has no lease.
   const readsWhere = told.hearsWhere(run) && (run.taskId === null || lease !== null);
+  const followUpTask = run.taskId === null ? chapterTask(b.state, run) : null;
   b.effect("run.prepare", run.id, run.prepareAsks + 1, run.id, {
     runId: run.id,
     instanceId: b.state.agent?.instanceId ?? null,
     principal: run.principal,
     trigger: run.trigger,
+    ...(followUpTask === null ? {} : { followUpTask }),
     ...(readsWhere ? { where: lease === null ? {} : { lease: lease.alias } } : {}),
   });
 };
@@ -165,6 +167,7 @@ const selectionOf = (state: ConversationState) =>
  * only on the instance its settled admission was asked for; for any other it is asked again.
  */
 export const dispatch = (b: StepBuilder, run: RunRecord, justOpened = false): void => {
+  const takenTask = takenTaskOfRun(b.state, run);
   if (isAutoCompaction(run)) {
     const session = b.state.session;
     const joined = run.joins === null ? undefined : b.state.runs[run.joins];
@@ -173,7 +176,7 @@ export const dispatch = (b: StepBuilder, run: RunRecord, justOpened = false): vo
       session === null ||
       b.state.closing !== null ||
       session.id !== joined?.sessionId ||
-      misfit(b.state, session) !== null
+      misfit(b.state, session, takenTask) !== null
     ) {
       endRun(b, run, { kind: "stopped", by: ENGINE }, "inferred-from-effect");
       return admitNext(b);
@@ -196,7 +199,7 @@ export const dispatch = (b: StepBuilder, run: RunRecord, justOpened = false): vo
   const held = b.state.sessionTask ?? null;
   if (task !== null && held !== null && held !== task) rotate(b, "task", true, null);
   const session = b.state.session;
-  const lacks = session === null || justOpened ? null : misfit(b.state, session);
+  const lacks = session === null || justOpened ? null : misfit(b.state, session, takenTask);
   if (lacks === "settings" && workLives(b.state)) return;
   if (lacks !== null) return closeSession(b, lacks);
   if (session !== null) {
@@ -225,6 +228,7 @@ export const dispatch = (b: StepBuilder, run: RunRecord, justOpened = false): vo
     model: b.state.model,
     options: b.state.agent?.options ?? null,
     ...(b.state.runtimeMode === null ? {} : { runtimeMode: b.state.runtimeMode }),
+    ...(takenTask === null ? {} : { takenTask }),
     // A fresh rotation resumes nothing: its session starts on a thread of its own.
     resume: rotation?.fresh === true ? null : b.state.lastNativeRef,
     rotateFrom: b.state.rotatingFrom,

@@ -4,8 +4,8 @@
  * `<hq>/changes/<appId>/<repo>/<n>`), which names its application and repository, and its branch
  * (`branch`, the one HQ bound it to; none from an HQ that named none). Every agent opens a change
  * through this one tool, so the conversation that called it is the one that opened the change,
- * whichever agent it runs: what links a taken task's change to its task (`task.change`) where no
- * lease bound with a task covers its branch.
+ * whichever agent it runs. An answer with a task receipt already has its link in HQ. The
+ * separate `task.change` write serves older zcp installations.
  *
  * @module engine/pump/changeOpened
  */
@@ -39,8 +39,9 @@ export function changeOpenedOfCall(body: ItemBody, args: unknown): ChangeOpened 
   if (typeof args !== "object" || args === null || !("action" in args)) return null;
   if (args.action !== CHANGE_OPEN_ACTION) return null;
   const answer = zcpAnswerOfCall(body, CHANGE_OPEN_TOOL);
-  const change = answer === null ? null : changeOfZcpAnswer(answer);
-  if (answer === null || change === null) return null;
+  if (answer === null || (typeof answer.task === "string" && answer.task !== "")) return null;
+  const change = changeOfZcpAnswer(answer);
+  if (change === null) return null;
   // A change zcp names has an address that parses: its origin is the HQ that holds it.
   const opened = { hq: new URL(String(answer.pullRequestUrl)).origin, ...change };
   const branch = typeof answer.branch === "string" ? answer.branch.trim() : "";

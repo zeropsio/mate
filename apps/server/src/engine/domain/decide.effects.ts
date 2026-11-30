@@ -43,6 +43,7 @@ export interface SessionOpenedValue {
   readonly options?: ReadonlyArray<ProviderOptionSelection> | null;
   /** The runtime mode the session opened with. */
   readonly runtimeMode?: RuntimeMode;
+  readonly takenTask?: string;
   /** The brief it read from the record, when the open was asked for one. */
   readonly brief?: string;
   /**
@@ -55,6 +56,7 @@ export interface SessionOpenedValue {
 /** What a `run.prepare` effect read for the run. */
 export interface RunPreparedValue {
   readonly where?: string;
+  readonly takenTask?: string | null;
 }
 
 export const effectSettled = (b: StepBuilder, id: EffectId, outcome: EffectOutcome): void => {
@@ -371,6 +373,7 @@ const openSession = (b: StepBuilder, value: unknown): void => {
     ...(opened.instanceId === undefined ? {} : { instanceId: opened.instanceId }),
     ...(opened.options == null ? {} : { options: [...opened.options] }),
     ...(opened.runtimeMode === undefined ? {} : { runtimeMode: opened.runtimeMode }),
+    ...(opened.takenTask === undefined ? {} : { takenTask: opened.takenTask }),
     model: opened.model,
     nativeRef: opened.nativeRef,
     capabilities: opened.capabilities,

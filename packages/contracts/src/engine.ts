@@ -1371,6 +1371,8 @@ export const SessionOpened = event("SessionOpened", {
   options: Schema.optionalKey(Schema.Array(ProviderOptionSelection)),
   /** The runtime mode it opened with: a session fits only the conversation's. */
   runtimeMode: Schema.optionalKey(RuntimeMode),
+  /** The taken Board task in the provider launch. */
+  takenTask: Schema.optionalKey(Schema.String),
   /**
    * What goes before the next message the agent is sent (`BriefGiven`): the brief read from the
    * record as it opened, when another agent took the conversation over (`AgentAssigned.brief`),

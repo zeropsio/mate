@@ -237,12 +237,20 @@ it("ED107: A plan or a maintenance command waits for the agent's turn to end, fi
 
 // witness: apps/server/src/engine/domain/decide.ownTurns.ts | if (takenBrief(b, first.personBody) !== undefined) return; → if (first.personBody?.taskMessage !== undefined) return;
 it("ED152: A taken task's brief never goes into a turn under way: it waits for a turn the agent starts itself, or one asleep on a dismissed question, to end, first in line, and starts its own run; breaks: a Board task's brief is read at the agent's next step inside another task's turn, and both tasks' work lands in one run", () => {
-  const brief = send("Cache the menu.", { taskId: "task-7" });
-  const own = play([...idle, brief, selfTurn()]);
+  const taskId = "task-7";
+  const brief = send("Cache the menu.", { taskId });
+  const taskSession = [
+    send("Read the menu code.", { taskId }),
+    prepared(1),
+    opened(1, { steer: true, takenTask: taskId }),
+    sent(1),
+    turnEnded,
+  ];
+  const own = play([...taskSession, brief, selfTurn()]);
   expect(own.state.queue).toEqual([r(2)]);
   expect(own.state.runs[r(3)]).toMatchObject({ state: "running", trigger: { cause: "self" } });
   expect(own.effects.map((effect) => effect.kind)).not.toContain("provider.steer");
-  const after = play([...idle, brief, selfTurn(), prepared(2), bgEnded()]);
+  const after = play([...taskSession, brief, selfTurn(), prepared(2), bgEnded()]);
   expect(after.state.runs[r(2)]?.state).toBe("sending");
   expect(after.effects.map((effect) => effect.kind)).toEqual(["provider.send"]);
 

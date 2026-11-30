@@ -1,8 +1,7 @@
 /**
  * What HQ is told of a task a person took into a conversation: when its brief reached the agent
- * and which change the agent opened for it. A taken brief starts its own run. A change opened on
- * the branch of a lease bound with a task is linked by zcp, which sends that task with the open;
- * any other change is linked here to the task of the chapter that opened it.
+ * and, for an older zcp that gives no opening receipt for the task, which change it opened.
+ * A taken brief starts its own run.
  *
  * @module engine/domain/decide.taskChange
  */
@@ -38,6 +37,12 @@ export const takenBrief = (
     ? undefined
     : body.taskId;
 
+/** The task to give the provider for a run or a continuation of its work. */
+export const takenTaskOfRun = (state: ConversationState, run: RunRecord): string | null =>
+  isMateTaskConversation(state.conversationId)
+    ? null
+    : (run.taskId ?? run.preparedTakenTask ?? null);
+
 /**
  * A run carrying a taken task's brief started: the brief reached the agent, and HQ is told the
  * task's start in this conversation. Told once per run; HQ keeps the first start of a task.
@@ -53,14 +58,13 @@ export const tellTaskStarted = (b: StepBuilder, run: RunRecord): void => {
 };
 
 /**
- * The task of the chapter `turn` is in: its run's taken brief, else that of the latest run before
+ * The task of the run's chapter: its taken brief, else that of the latest run before
  * it whose brief reached the agent — a person's follow-up goes on with the task taken last, as the
  * conversation draws it under that task's heading. None before the conversation's first Take, or
  * once that run has left the state.
  */
-const chapterTask = (state: ConversationState, turn: TurnHandle): string | null => {
-  const run = runOfTurn(state, turn);
-  if (run === undefined) return null;
+export const chapterTask = (state: ConversationState, run: RunRecord): string | null => {
+  if (isMateTaskConversation(state.conversationId)) return null;
   if (run.taskId !== null) return run.taskId;
   let latest: RunRecord | undefined;
   for (const other of Object.values(state.runs)) {
@@ -71,7 +75,7 @@ const chapterTask = (state: ConversationState, turn: TurnHandle): string | null 
 };
 
 /**
- * A change the conversation opened that no lease bound with a task covers — work on a dev pair,
+ * A change an older zcp opened that no lease bound with a task covers — work on a dev pair,
  * another repository's lease of its branch, or a lease no taken task's run acquired — linked to
  * the task of the chapter whose turn opened it. A lease bound with a task leaves the link to zcp: its
  * open carries that task, and a tell answered after the open links the change already open. zcp
@@ -97,7 +101,10 @@ export const askTaskChangeLink = (
         taskId !== null && lease.branch === change.branch && leaseMayBeOf(lease.repo, change),
     );
   if (tasked) return;
-  const taskId = chapterTask(b.state, change.turn);
+  const run = runOfTurn(b.state, change.turn);
+  if (run === undefined) return;
+  const taskId =
+    run.preparedTakenTask === undefined ? chapterTask(b.state, run) : run.preparedTakenTask;
   if (taskId === null) return;
   b.effect("task.change", `${b.state.conversationId}/task-change`, b.state.headSeq, null, {
     taskId,

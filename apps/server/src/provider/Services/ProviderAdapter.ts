@@ -85,6 +85,11 @@ export interface ProviderThreadSnapshot {
   readonly turns: ReadonlyArray<ProviderThreadTurnSnapshot>;
 }
 
+export type ProviderSessionLaunchInput = ProviderSessionStartInput & {
+  /** Server-owned overrides for this session's local launch. */
+  readonly launchEnvironment?: Readonly<Record<string, string>>;
+};
+
 export interface ProviderAdapterShape<TError> {
   /**
    * Provider kind implemented by this adapter.
@@ -96,7 +101,7 @@ export interface ProviderAdapterShape<TError> {
    * Start a provider-backed session.
    */
   readonly startSession: (
-    input: ProviderSessionStartInput,
+    input: ProviderSessionLaunchInput,
   ) => Effect.Effect<ProviderSession, TError>;
 
   /**

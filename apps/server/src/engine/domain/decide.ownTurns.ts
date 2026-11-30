@@ -11,7 +11,7 @@ import type { StepBuilder } from "./decide.step.ts";
 import { withLostWorkNote } from "./decide.lostWork.ts";
 import { misfit } from "./decide.sessions.ts";
 import { queueRun, markStarted } from "./decide.runs.ts";
-import { takenBrief } from "./decide.taskChange.ts";
+import { takenBrief, takenTaskOfRun } from "./decide.taskChange.ts";
 
 /** A turn the agent started on its own: a run that joins the run whose work it reports. */
 /**
@@ -48,9 +48,9 @@ export const steerOpened = (b: StepBuilder, turn: TurnHandle): RunId | undefined
 export const waitingMessage = (b: StepBuilder): RunRecord | undefined => {
   const session = b.state.session;
   if (session === null || !session.capabilities.steer || b.state.closing !== null) return;
-  if (misfit(b.state, session) !== null) return;
   const first = activeRun(b.state);
   if (first?.state !== "admitted") return;
+  if (misfit(b.state, session, takenTaskOfRun(b.state, first)) !== null) return;
   if (first.trigger.kind !== "person" || first.principal.kind !== "person") return;
   if (first.maintenance || first.interactionMode !== "default") return;
   if (takenBrief(b, first.personBody) !== undefined) return;

@@ -510,6 +510,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
             command: "zcp",
             args: ["serve"],
             alwaysLoad: true,
+            ...(input.launchEnvironment === undefined ? {} : { env: input.launchEnvironment }),
           },
         },
       };
