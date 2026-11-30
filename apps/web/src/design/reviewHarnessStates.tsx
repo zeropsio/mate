@@ -355,6 +355,7 @@ export const CHANGE_KIT_STATES: ReadonlyArray<ChangeKitStateEntry> = [
   { id: "B-ready-nothing", label: "Draft ready, no recorded parts", answer: B.ready },
   { id: "B-draft-other", label: "Colleague's draft", answer: readyDraftReader },
   { id: "B-accepting", label: "On its way to the Preview", answer: B.acceptingBuilding },
+  { id: "B-accepting-stage", label: "Waiting for the Preview stage", answer: B.acceptingStage },
   { id: "B-failed", label: "Preview failed", answer: failedDraftTold },
   { id: "B-rule-stopped", label: "Automatic accept stopped", answer: B.ruleStopped },
   { id: "B-not-your-mate", label: "Mate handed over", answer: B.blockedNotYourMate },
@@ -484,6 +485,13 @@ function kitPreviewBuild(id: string): HqChange["previewBuild"] {
   switch (id) {
     case "B-accepting":
       return WEB_PREVIEW_BUILD;
+    case "B-accepting-stage":
+      return {
+        ...WEB_PREVIEW_BUILD,
+        wait: "stage",
+        reason: "stage_lock",
+        steps: [],
+      };
     case "B-work-stopped":
       return { ...stoppedWorkBuild, ...KIT_LINK, head: HEAD };
     case "B-failed":

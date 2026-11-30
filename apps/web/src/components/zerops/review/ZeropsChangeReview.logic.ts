@@ -56,6 +56,8 @@ export function versionTime(at: string, now: number): string {
 interface StandingWords {
   readonly title: string;
   readonly body: string;
+  /** A quiet body that remains necessary even while the title already says the busy state. */
+  readonly whySaid?: true;
   /** A fact that belongs on the same line as the GitHub link. */
   readonly statusDetail?: string;
   /** HQ's notes on the standing, one line each in HQ's order: facts, said beside any body. */
@@ -198,14 +200,17 @@ export function changeSheetVerdict(
     note === "accepted-by-rule"
       ? `Accepted by rule${taskWords === undefined ? "" : ` · ${taskWords}`}.`
       : "";
-  const accepting = (body: string) =>
+  const accepting = (body: string, whySaid?: true) =>
     sheet({
       title: "On its way to the Preview",
       body: [body, thenMerges].filter(Boolean).join(" "),
       tone: "busy",
+      ...(whySaid === undefined ? {} : { whySaid }),
     });
   const failure = failedParts(parts);
   const failureLine = failure !== "" ? `${failure} ` : "";
+  const stageWaitWords =
+    "Another build is using the Preview stage. This Draft waits for that stage to be free.";
   // The sheet says where the change stands in the words of the row that opened it.
   const readyTitle = "Draft ready";
   const namedMergers = () =>
@@ -245,7 +250,7 @@ export function changeSheetVerdict(
     case "accepting-waiting-offline":
       return accepting(`${mateName} is offline.`);
     case "accepting-waiting-stage":
-      return accepting(`${mateName} waits for a stage.`);
+      return accepting(stageWaitWords, true);
     case "accepting-unavailable":
       return accepting(
         change.standing?.draft?.kind === "accepting" &&
