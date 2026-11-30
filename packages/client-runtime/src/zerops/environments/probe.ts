@@ -37,7 +37,7 @@ export type ProbeReading =
   | { readonly kind: "not-answering"; readonly initAt: string | null }
   /** Neither route is served: an older zcp, or one with `ZCP_MATE_ENABLED` off. */
   | { readonly kind: "predates-mate" }
-  /** No usable answer before the deadline: the container is away, or restarting. */
+  /** The address gave no usable answer. */
   | { readonly kind: "unreachable" };
 
 /**

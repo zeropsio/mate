@@ -274,6 +274,7 @@ it("ZV160: Restart is offered on an active project and container unless the plat
   const restarts: Readonly<Record<ContainerLevel["level"], boolean>> = {
     unknown: true,
     ready: true,
+    "address-unreachable": true,
     creating: false,
     provisioning: false,
     booting: true,

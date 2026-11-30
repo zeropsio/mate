@@ -1,4 +1,4 @@
-next: EN23
+next: EN28
 
 - EN1 — A Mate HQ says is online, in a tab that reads nothing of it, is never said to be starting or late there: its container reads as not read yet, as in a tab loaded since
 - EN2 — A Mate coming up that HQ says is online and somebody waits on is read when its cap runs out, and is late only once a reading sent since then finds it still not up
@@ -22,3 +22,8 @@ next: EN23
 - EN20 — A container whose service Zerops marks FAILED is ready while this tab's socket to its Mate is connected, and not stopped while HQ says the Mate is live; breaks: a working Mate reads stopped and its conversation stays shut
 - EN21 — A route's Mate the owner's reads say is stopped is never said not to answer however long its route waits, and a running one that stays quiet is once the deadline passes; breaks: its Owner is never offered Start and a Read only viewer is offered Try again
 - EN22 — An opening over a verdict with words of its own, a Mate not answering or a container booting, never ends however long it waits, and one with none, or a ready one, does; breaks: a Mate not answering trades its name, its time and Open in Zerops for This Mate isn't answering after 20 s
+- EN23 — A browser that gets no answer from an online Mate's address can check public access or try again without restarting the Mate
+- EN24 — When a restart ends and the online Mate's address still gives no answer, the route reports the unreachable address
+- EN25 — When HQ reports a Mate online after its probe went unanswered, the route reports the unreachable address
+- EN26 — When HQ reports a Mate offline, its unanswered address no longer says the Mate is online
+- EN27 — An online Mate whose address answers again can open in the browser

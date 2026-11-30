@@ -90,9 +90,7 @@ function concludeWithoutDescriptor(
   descriptor: MatePathReading,
   health: MatePathReading,
 ): Exclude<ZeropsContainerHealth, "ready" | "stalled"> {
-  // A server error anywhere means the container is on its way up, so it can
-  // never be read as an old container needing a restart — that would restart
-  // something that is already starting.
+  // A server error supplies no usable answer about the Mate's state.
   if (descriptor.kind === "server-error" || health.kind === "server-error") {
     return "unreachable";
   }
@@ -112,9 +110,8 @@ function concludeWithoutDescriptor(
   }
 
   // The readiness route gave no answer at all. If the descriptor gave none
-  // either, the container itself is away; otherwise nginx is answering
-  // something that is neither route, which is again a container not serving
-  // Zerops Mate.
+  // either, the machine uses its other evidence. Otherwise nginx is serving
+  // something other than Zerops Mate.
   return descriptor.kind === "blocked" ? "unreachable" : "predates-mate";
 }
 

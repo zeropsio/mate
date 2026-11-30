@@ -67,6 +67,9 @@ Controls that need HQ stay as they are; a write while HQ is away is answered at 
 never queued. A wait for fresh HQ evidence (an accepted write's settlement, a birth's end) waits for a
 live HQ.
 
+HQ owns a Mate's online presence through its link. The browser's own probe supplies reachability
+of the Mate's public address from that browser, since it takes a separate path.
+
 Every birth (a New project, an added Mate, a Chief) submits one birth intent to HQ. The HQ client
 adds the person's Zerops access token and its expiry at send. An HQ operation runs on that token
 after the request ends, and Zerops revokes it when any page of the session renews the session, up to

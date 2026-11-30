@@ -18,8 +18,9 @@
  *   connect since the platform began restarting ends that restart while its status still says
  *   RESTARTING. A FAILED service whose socket is connected or whose Mate HQ says is live is not
  *   `inactive`, nor down: the link outranks the status Zerops left it in (`failedButLinked`). A ready container no socket holds stays ready through `READY_SILENCE_MS` of
- *   unanswered probes, long enough for the platform to say why; silent past it, it is a boot
- *   that only failed probes suggest — `guessed`, read at the backing-off intervals, and capped.
+ *   unanswered probes, long enough for the platform to say why. If HQ says the Mate is online,
+ *   an unanswered probe means its address doesn't answer the browser. Without that evidence it
+ *   is a boot that only failed probes suggest — `guessed`, read on the backing-off ladder and capped.
  * - A container coming up whose Mate HQ speaks for (`hq`) is read off HQ's presence, never on a
  *   timer: HQ newly saying its Mate is online reads it once (`probe`). One HQ cannot speak for is
  *   polled. Where something reads the container, HQ's word only asks for a read: the reading
@@ -86,6 +87,7 @@ export type InitAtBaseline =
 export type ContainerLevel =
   | { readonly level: "unknown" }
   | { readonly level: "ready" }
+  | { readonly level: "address-unreachable" }
   | { readonly level: "creating"; readonly since: Instant }
   | { readonly level: "provisioning"; readonly since: Instant }
   | {
@@ -236,6 +238,7 @@ export const containerVerdict = (machine: ContainerMachine): ContainerVerdict =>
   switch (state.level) {
     case "unknown":
     case "ready":
+    case "address-unreachable":
     case "needs-enable":
     case "needs-update":
     case "not-yet-available":
@@ -263,14 +266,17 @@ export const containerVerdict = (machine: ContainerMachine): ContainerVerdict =>
  * running out asks for one read where something reads it, and where nothing does the level ends
  * (`hqSaysOnlineComingUp`). A boot nothing vouches for — only
  * failed probes say it, as of a dead Mate or a zcp serving none — is polled only while someone
- * waits on it (`watched`: the route's, the screen's, a lease's), on the backing-off ladder.
+ * waits on it (`watched`: the route's, the screen's, a lease's), on the backing-off ladder. An
+ * online Mate whose address doesn't answer uses the same ladder.
  */
 export const probeCadence = (machine: ContainerMachine, watched = false): ProbeCadence => {
   if (machine.hq === "coming" || platformSaysDown(machine)) return { kind: "none" };
   if (hqReadsWayUp(machine)) return ON_DEMAND;
   switch (machine.state.level) {
+    case "address-unreachable":
     case "booting":
-      if (machine.state.guessed) return watched ? { kind: "poll", overdue: true } : ON_DEMAND;
+      if (machine.state.level === "address-unreachable" || machine.state.guessed)
+        return watched ? { kind: "poll", overdue: true } : ON_DEMAND;
       return { kind: "poll", overdue: machine.overdue };
     case "restarting":
     case "updating":
@@ -472,6 +478,9 @@ const fromReading = (machine: ContainerMachine, reading: ProbeReading | null): C
     // the link meanwhile says it reconnects (§4.4 row 10).
     if (reading.kind !== "predates-mate" && current.level === "ready" && !silent(machine)) {
       return current;
+    }
+    if (reading.kind !== "predates-mate" && machine.hq === "live") {
+      return { level: "address-unreachable" };
     }
     // The flag reads off: no Mate is here yet, whatever its address answered or did not.
     if (machine.mateFlag === false) return { level: "needs-enable" };
@@ -731,10 +740,7 @@ const hear = (machine: ContainerMachine, presence: HqPresence | null, now: Insta
   const next: ContainerMachine = { ...machine, hq: presence };
   const state = machine.state;
   if (!announced(state)) {
-    // HQ's link decides whether a FAILED service is down (`failedButLinked`).
-    if (presence !== "restarting" && machine.platform?.service?.endsWith("FAILED") === true)
-      return settleLevel(next, now);
-    return presence === "restarting" ? settleLevel(announce(next, now), now) : next;
+    return settleLevel(presence === "restarting" ? announce(next, now) : next, now);
   }
   switch (presence) {
     case "offline":

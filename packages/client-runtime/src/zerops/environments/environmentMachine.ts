@@ -72,6 +72,7 @@ export type Presence =
 export type ContainerVerdict =
   | { readonly level: "unknown" }
   | { readonly level: "ready" }
+  | { readonly level: "address-unreachable" }
   | { readonly level: "creating"; readonly overdue: boolean }
   | { readonly level: "provisioning"; readonly overdue: boolean }
   /**

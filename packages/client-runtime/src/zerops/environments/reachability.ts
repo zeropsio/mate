@@ -32,7 +32,7 @@ export type ConnectingOn =
 /** The container levels that are a verdict of their own (row 7). */
 export type ContainerReachability = Exclude<
   ContainerVerdict,
-  { readonly level: "unknown" } | { readonly level: "ready" }
+  { readonly level: "unknown" | "ready" | "address-unreachable" }
 >;
 
 /** What a live link keeps showing as a notice while the container restarts under it (row 5). */
@@ -58,6 +58,7 @@ export type Reachability =
     }
   | { readonly kind: "ready"; readonly notice: ContainerNotice | null }
   | { readonly kind: "no-address"; readonly reason: NoOriginReason }
+  | { readonly kind: "address-unreachable" }
   | { readonly kind: "container"; readonly container: ContainerReachability }
   | { readonly kind: "waiting-for-zerops" }
   | {
@@ -210,6 +211,7 @@ export function selectReachability(
   }
   // 6
   if (presence.kind === "no-origin") return { kind: "no-address", reason: presence.reason };
+  if (container.level === "address-unreachable") return { kind: "address-unreachable" };
   // 7 — a boot only failed probes suggest is a link failing, never a start: a reconnect where its
   // link was lost (row 10), its server not answering otherwise.
   if (container.level === "booting" && container.guessed === true) {
@@ -408,6 +410,11 @@ export function reachabilityPhrase(
       return phrase(verdict.notice === null ? null : noticePhrase(verdict.notice));
     case "no-address":
       return phrase("This Mate has no public address.", ["open-in-zerops"]);
+    case "address-unreachable":
+      return phrase(`${context.mateName} is online. This browser can't reach its address.`, [
+        "try-now",
+        "open-in-zerops",
+      ]);
     case "container":
       return containerPhrase(verdict.container, context.mateName);
     case "waiting-for-zerops":

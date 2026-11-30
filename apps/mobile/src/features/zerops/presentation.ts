@@ -130,6 +130,7 @@ function mateState(candidate: MobileCandidate, nowMs: number): ZeropsCandidatePr
     case "update-required":
     case "update-unavailable":
     case "no-address":
+    case "address-unreachable":
       return withNotice(
         {
           label: "Unavailable",

@@ -12,8 +12,10 @@ import {
   type HqPresence,
 } from "./containerMachine.ts";
 import { containerHealthOf } from "./containerRows.ts";
+import { initialEnvironment } from "./environmentMachine.ts";
 import type { Instant } from "./exchange.ts";
 import type { ProbeReading } from "./probe.ts";
+import { reachabilityPhrase, selectReachability } from "./reachability.ts";
 
 const START_MS = 1_800_000_000_000;
 
@@ -50,6 +52,12 @@ const ZCP_INIT_AT = "2026-11-18T08:00:00Z";
 const silent = (sentMs: number): ContainerEvent => ({
   type: "PROBED",
   reading: { kind: "not-answering", initAt: ZCP_INIT_AT },
+  sentAt: instant(sentMs),
+});
+
+const unreachable = (sentMs: number): ContainerEvent => ({
+  type: "PROBED",
+  reading: { kind: "unreachable" },
   sentAt: instant(sentMs),
 });
 
@@ -202,7 +210,7 @@ it("EN4: A Mate somebody else restarted, in a tab that reads nothing of it, is n
   expect(process.machine.state).toEqual({ level: "unknown" });
 });
 
-// witness: packages/client-runtime/src/zerops/environments/containerMachine.ts | return presence === "restarting" ? settleLevel(announce(next, now), now) : next; → return next;
+// witness: packages/client-runtime/src/zerops/environments/containerMachine.ts | return settleLevel(presence === "restarting" ? announce(next, now) : next, now); → return settleLevel(next, now);
 it("EN5: A Mate HQ says is restarting is said to be restarting in a tab with no socket to it, though every probe of it goes unanswered: never that it isn't answering", () => {
   const step = announcedUnanswered();
   expect(containerVerdict(step.machine)).toEqual({
@@ -359,4 +367,72 @@ it("EN20: A container whose service Zerops marks FAILED is ready while this tab'
   expect(probeCadence(live.machine, true).kind).not.toBe("none");
   const offline = feed([hq(false)], true, live);
   expect(containerVerdict(offline.machine)).toEqual({ level: "inactive", status: "FAILED" });
+});
+
+// witness: packages/client-runtime/src/zerops/environments/containerMachine.ts | if (reading.kind !== "predates-mate" && machine.hq === "live") { → if (reading.kind !== "predates-mate" && machine.hq === "live" && current.level !== "unknown") {
+it("EN23: A browser that gets no answer from an online Mate's address can check public access or try again without restarting the Mate", () => {
+  const first = feed([platform("ACTIVE"), hq(true), unreachable(START_MS + 2_500)], true);
+  const later = at(first, { type: "TICK" }, first.nowMs + CONTAINER_CAPS_MS.booting + 1, true);
+  const environment = {
+    ...initialEnvironment({ record: null }),
+    container: containerVerdict(later.machine),
+  };
+  const reachability = selectReachability(environment, null);
+  expect(reachability).toEqual({ kind: "address-unreachable" });
+  expect(
+    reachabilityPhrase(reachability, { mateName: "Wren", nowMs: later.nowMs }).actions,
+  ).toEqual(["try-now", "open-in-zerops"]);
+});
+
+// witness: packages/client-runtime/src/zerops/environments/containerMachine.ts | if (reading.kind !== "predates-mate" && machine.hq === "live") { → if (reading.kind !== "predates-mate" && machine.hq === "live" && current.level !== "restarting") {
+it("EN24: When a restart ends and the online Mate's address still gives no answer, the route reports the unreachable address", () => {
+  const ended = feed(
+    [
+      platform("ACTIVE"),
+      hq(true),
+      { type: "INTENT", intent: { kind: "restart", since: instant(START_MS + 3_000) } },
+      { type: "PROCESS", running: true },
+      { type: "PROCESS", running: false },
+    ],
+    true,
+  );
+  const stale = feed([unreachable(ended.nowMs - 1)], true, ended);
+  expect(containerVerdict(stale.machine)).toEqual({
+    level: "restarting",
+    by: "you",
+    overdue: false,
+  });
+  const fresh = feed([unreachable(stale.nowMs + 1)], true, stale);
+  expect(containerVerdict(fresh.machine)).toEqual({ level: "address-unreachable" });
+});
+
+// witness: packages/client-runtime/src/zerops/environments/containerMachine.ts | return settleLevel(presence === "restarting" ? announce(next, now) : next, now); → return presence === "live" && state.level === "booting" ? next : settleLevel(presence === "restarting" ? announce(next, now) : next, now);
+it("EN25: When HQ reports a Mate online after its probe went unanswered, the route reports the unreachable address", () => {
+  const waiting = feed([platform("ACTIVE"), silent(START_MS + 1_500)], true);
+  expect(containerVerdict(waiting.machine)).toEqual({
+    level: "booting",
+    overdue: false,
+    guessed: true,
+  });
+  const online = feed([hq(true)], true, waiting);
+  expect(containerVerdict(online.machine)).toEqual({ level: "address-unreachable" });
+});
+
+// witness: packages/client-runtime/src/zerops/environments/containerMachine.ts | return settleLevel(presence === "restarting" ? announce(next, now) : next, now); → return presence === "offline" && state.level === "address-unreachable" ? next : settleLevel(presence === "restarting" ? announce(next, now) : next, now);
+it("EN26: When HQ reports a Mate offline, its unanswered address no longer says the Mate is online", () => {
+  const online = feed([platform("ACTIVE"), hq(true), unreachable(START_MS + 2_500)], true);
+  const offline = feed([hq(false)], true, online);
+  expect(containerVerdict(offline.machine)).toEqual({
+    level: "booting",
+    overdue: false,
+    guessed: true,
+  });
+});
+
+// witness: packages/client-runtime/src/zerops/environments/containerMachine.ts | if (reading === null || machine.reading === null) return current; → if (reading === null || machine.reading === null || (current.level === "address-unreachable" && reading.kind === "ready")) return current;
+it("EN27: An online Mate whose address answers again can open in the browser", () => {
+  const online = feed([platform("ACTIVE"), hq(true), unreachable(START_MS + 2_500)], true);
+  expect(probeCadence(online.machine, true)).toEqual({ kind: "poll", overdue: true });
+  const recovered = feed([answered(online.nowMs + 500)], true, online);
+  expect(containerVerdict(recovered.machine)).toEqual({ level: "ready" });
 });
