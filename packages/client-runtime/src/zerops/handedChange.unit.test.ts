@@ -119,27 +119,52 @@ it("ZV226: Only a failed open-change or describe-change with an error has a refu
   expect(call({ resultText: undefined })).toBeNull();
 });
 
-// witness: packages/client-runtime/src/zerops/model/operations.ts | if (opened !== undefined && compareAnchors(anchorOf(call), anchorOf(opened)) < 0) → if (opened !== undefined && compareAnchors(anchorOf(call), anchorOf(opened)) > 0)
-it("ZV246: A successful draft open settles earlier open refusals for that branch and target in its turn; breaks: a ready draft is shown as failed", () => {
+// witness: packages/client-runtime/src/zerops/model/operations.ts | if (handed !== undefined && compareAnchors(anchorOf(call), anchorOf(handed)) < 0) → if (handed !== undefined && compareAnchors(anchorOf(call), anchorOf(handed)) > 0)
+it("ZV246: A completed open or describe that names a change settles earlier draft refusals for its repository in the same turn; breaks: a draft already opened still asks for repair, or a refusal with no recovery disappears", () => {
   const branch = "home-thanks-line";
-  const reason = "This Mate already holds as many open changes as HQ keeps here.";
+  const reason = "No working copy was found.";
   const refused = (id: string, input: Record<string, unknown>, turnId = "turn-1"): ZeropsCall => ({
     ...callEntry(id, "open-change", "failed", JSON.stringify({ error: reason })).call,
     turnId,
-    input: { action: "open-change", branch, ...input },
+    input: { action: "open-change", ...input },
   });
-  const first = refused("a", {});
-  const unrelated = [
-    refused("b", { branch: "another-branch" }),
-    refused("c", { service: "api" }),
-    refused("d", {}, "turn-2"),
-  ];
-  const retry = {
-    ...callEntry("e", "open-change", "completed", answer(7)).call,
-    input: { action: "open-change", branch: `refs/heads/${branch}` },
-    startedAt: "2026-11-27T22:31:01.000Z",
+  const first = refused("a", { service: "apppool-7" });
+  const second = refused("b", { branch: `refs/heads/${branch}` });
+  const otherTurn = refused("c", { branch }, "turn-2");
+  const address = {
+    pullRequest: 7,
+    pullRequestUrl: "https://hq.example.invalid/changes/app-1/site/7",
   };
-  const later = { ...refused("f", {}), startedAt: "2026-11-27T22:31:02.000Z" };
+  const completed = (action: "open-change" | "describe-change", fields: object): ZeropsCall => ({
+    ...callEntry(
+      "e",
+      action,
+      "completed",
+      JSON.stringify({ ...address, service: "apppool-8", ...fields }),
+    ).call,
+    input: { action, service: "apppool-8" },
+    startedAt: "2026-11-27T22:31:01.000Z",
+  });
+  const opened = completed("open-change", { branch, created: true });
+  const described = completed("describe-change", { described: true });
+  const later = { ...refused("f", { branch }), startedAt: "2026-11-27T22:31:02.000Z" };
+  const otherRepository = {
+    ...callEntry(
+      "0",
+      "open-change",
+      "completed",
+      JSON.stringify({
+        pullRequest: 7,
+        pullRequestUrl: "https://hq.example.invalid/changes/app-2/site/7",
+        service: "api-dev",
+        branch,
+        created: true,
+      }),
+    ).call,
+    input: { action: "open-change", service: "api-dev" },
+  };
+  const otherRefusal = refused("d", { service: "api-dev" });
+  const addressedRefusal = refused("g", { service: "apppool-8" });
   const project = (calls: ReadonlyArray<ZeropsCall>) =>
     reduceZeropsOperations(calls, { projectId: undefined, builds: () => "unobservable" });
   const notices = ({ operations }: ReturnType<typeof project>) =>
@@ -147,20 +172,30 @@ it("ZV246: A successful draft open settles earlier open refusals for that branch
       changeRefused == null ? [] : [[key, changeRefused.error]],
     );
 
-  expect(notices(project([first]))).toEqual([["op:a", reason]]);
+  const outstanding = [
+    ["op:a", reason],
+    ["op:b", reason],
+  ];
+  expect(notices(project([first, second]))).toEqual(outstanding);
+  expect(notices(project([first, second, { ...opened, resultText: "{}" }]))).toEqual(outstanding);
+  for (const handover of [opened, described]) {
+    const settled = project([later, handover, first, otherTurn, second]);
+    expect(notices(settled)).toEqual([
+      ["op:c", reason],
+      ["op:f", reason],
+    ]);
+    expect(
+      settled.genericCalls.map((call) =>
+        handedChangeOfCall({ ...call, completed: call.status === "completed" }),
+      ),
+    ).toEqual([{ repository: "site", number: 7 }]);
+  }
   expect(
-    notices(project([first, { ...retry, resultText: answer(7, "site", "another-branch") }])),
-  ).toEqual([["op:a", reason]]);
-  const settled = project([first, retry]);
-  expect(notices(settled)).toEqual([]);
-  expect(
-    settled.genericCalls.map((call) =>
-      handedChangeOfCall({ ...call, completed: call.status === "completed" }),
-    ),
-  ).toEqual([{ repository: "site", number: 7 }]);
-  expect(notices(project([first, ...unrelated, retry, later]))).toEqual(
-    ["b", "c", "d", "f"].map((id) => [`op:${id}`, reason]),
-  );
+    notices(project([otherRepository, otherRefusal, addressedRefusal, second, opened])),
+  ).toEqual([
+    ["op:b", reason],
+    ["op:d", reason],
+  ]);
 });
 
 // witness: packages/client-runtime/src/zerops/model/handedChange.ts | : failureClass === "unreachable" → : failureClass === "offline"

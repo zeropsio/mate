@@ -21,7 +21,6 @@ const HANDOVER_ACTIONS: ReadonlySet<string> = new Set(["open-change", "describe-
 interface ChangeCall {
   readonly toolName: string;
   readonly input: Readonly<Record<string, unknown>> | undefined;
-  readonly completed: boolean;
   readonly resultText?: string | undefined;
 }
 
@@ -42,16 +41,26 @@ function readChangeAnswer(resultText: string | undefined): Record<string, unknow
   }
 }
 
+function readHandoverAnswer(call: ChangeCall, completed: boolean) {
+  if (!completed || !isHandoverCall(call)) return null;
+  const answer = readChangeAnswer(call.resultText);
+  if (answer === null) return null;
+  const change = changeOfZcpAnswer(answer);
+  return change === null ? null : { answer, change };
+}
+
 /**
  * The change a finished `zerops_workflow` open-change or describe-change call names in its answer;
  * none for its close-change, a call that did not complete, or any other tool. `toolName` is
  * normalized, as `ZeropsCall.toolName`.
  */
-export function handedChangeOfCall(call: ChangeCall): ZeropsOperationPullRequest | null {
-  if (!call.completed || !isHandoverCall(call)) return null;
-  const answer = readChangeAnswer(call.resultText);
-  const change = answer === null ? null : changeOfZcpAnswer(answer);
-  return change === null ? null : { repository: change.repo, number: change.number };
+export function handedChangeOfCall(
+  call: ChangeCall & { readonly completed: boolean },
+): ZeropsOperationPullRequest | null {
+  const handover = readHandoverAnswer(call, call.completed);
+  return handover === null
+    ? null
+    : { repository: handover.change.repo, number: handover.change.number };
 }
 
 /**
@@ -59,7 +68,7 @@ export function handedChangeOfCall(call: ChangeCall): ZeropsOperationPullRequest
  * undefined when the call is not a failed handover.
  */
 export function refusedChangeOfCall(
-  call: Omit<ChangeCall, "completed"> & Pick<ZeropsCall, "status">,
+  call: ChangeCall & Pick<ZeropsCall, "status">,
 ): ChangeRefusal | null | undefined {
   if (call.status !== "failed" || !isHandoverCall(call)) return undefined;
   const answer = readChangeAnswer(call.resultText);
@@ -87,33 +96,64 @@ export function changeRefusalNotice(
   return { title: "Draft needs attention", cause, press: `Ask ${mateName} to fix it` };
 }
 
-/** A retry names the same branch and service in the same turn. A service alone can move branches. */
-export function draftOpenRequest(call: ZeropsCall): { key: string; branch: string } | null {
-  if (call.toolName !== CHANGE_TOOL || call.input.action !== "open-change" || call.turnId === null)
-    return null;
-  const branch = readString(call.input.branch)
+function readBranch(value: unknown): string | undefined {
+  return readString(value)
     ?.trim()
     .replace(/^refs\/heads\//u, "");
-  if (!branch) return null;
-  const service = readString(call.input.service)?.trim() ?? "";
-  return { key: JSON.stringify([call.turnId, service, branch]), branch };
 }
 
-/** The latest completed open for each request, in call order, where zcp handed over that branch. */
-export function latestDraftOpens(
-  calls: ReadonlyArray<ZeropsCall>,
-): ReadonlyMap<string, ZeropsCall> {
-  const opened = new Map<string, ZeropsCall>();
+interface RepositoryHandovers {
+  latest: ZeropsCall;
+  readonly services: Set<string>;
+  readonly branches: Set<string>;
+}
+
+type TurnHandovers = ReadonlyMap<string, ReadonlyMap<string, RepositoryHandovers>>;
+
+/** Index completed handovers in call order, using the repository named by each reply. */
+export function draftHandoversByTurn(calls: ReadonlyArray<ZeropsCall>): TurnHandovers {
+  const turns = new Map<string, Map<string, RepositoryHandovers>>();
   for (const call of calls) {
-    if (call.status !== "completed") continue;
-    const request = draftOpenRequest(call);
-    if (request === null) continue;
-    const answer = readChangeAnswer(call.resultText);
-    if (answer?.branch === request.branch && changeOfZcpAnswer(answer) !== null) {
-      opened.set(request.key, call);
-    }
+    if (call.turnId === null) continue;
+    const handover = readHandoverAnswer(call, call.status === "completed");
+    if (handover === null) continue;
+    const { answer, change } = handover;
+    const repositories = turns.get(call.turnId) ?? new Map<string, RepositoryHandovers>();
+    turns.set(call.turnId, repositories);
+    const key = JSON.stringify([change.appId, change.repo]);
+    const repository = repositories.get(key) ?? {
+      latest: call,
+      services: new Set<string>(),
+      branches: new Set<string>(),
+    };
+    repository.latest = call;
+    repositories.set(key, repository);
+    const service = readString(answer.service)?.trim();
+    // A describe reply names the change but omits the branch it was asked to describe.
+    const branch = readBranch(answer.branch ?? call.input.branch);
+    if (service) repository.services.add(service);
+    if (branch) repository.branches.add(branch);
   }
-  return opened;
+  return turns;
+}
+
+/** A refusal can lack a repository address. Use selectors to disambiguate a multi-repository turn. */
+export function handoverForRefusal(call: ZeropsCall, turns: TurnHandovers): ZeropsCall | undefined {
+  const repositories = call.turnId === null ? undefined : turns.get(call.turnId);
+  if (repositories === undefined) return undefined;
+  const candidates = [...repositories.values()];
+  if (candidates.length === 1) return candidates[0]?.latest;
+
+  const service = readString(call.input.service)?.trim();
+  const addressed = service ? candidates.filter((repo) => repo.services.has(service)) : [];
+  if (addressed.length === 1) return addressed[0]?.latest;
+
+  const branch = readBranch(call.input.branch);
+  if (!branch) return undefined;
+  const matching = (addressed.length > 0 ? addressed : candidates).filter((repo) =>
+    repo.branches.has(branch),
+  );
+  return matching.length === 1 ? matching[0]?.latest : undefined;
 }
 
 const NO_CHANGES: ReadonlySet<string> = new Set();

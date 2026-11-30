@@ -183,7 +183,7 @@ next: ZV371
 - ZV243 — Your app shows the Accepted version HQ reports on that Preview part, with details for that exact version when held; breaks: a partial deploy labels a part with a newer version it never ran.
 - ZV244 — A change brought over before the Preview is waiting for its author and quiet for other readers, while a failed build stays stuck; breaks: a change that never ran tells every reader that its build failed
 - ZV245 — A Draft names the person who can Accept it or who stopped it for each reader; breaks: a colleague is told they stopped the author's Draft
-- ZV246 — A successful draft open settles earlier open refusals for that branch and target in its turn; breaks: a ready draft is shown as failed
+- ZV246 — A completed open or describe that names a change settles earlier draft refusals for its repository in the same turn; breaks: a draft already opened still asks for repair, or a refusal with no recovery disappears
 - ZV247 — A failed Draft's strip names its Mate when the chat holds a notice for that build; breaks: the author misses a delivered notice or sees a retry credited with an earlier build's notice
 - ZV248 — Preview build steps follow HQ's part order and the build, deploy, health order within each part; breaks: a part's deploy step is drawn before its build
 - ZV249 — A Preview build marks its first failed step and shows no later step as done; breaks: a step after the failed one shows as done
