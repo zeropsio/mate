@@ -45,7 +45,9 @@ function reviewWrite(
       return { kind: "resume-draft-rule" as const };
     case "stop": {
       const build = change.previewBuild;
-      const pin = build?.origin === "rebuild" ? version : described;
+      // A Rebuild keeps its own version while newer work is on screen.
+      const rebuilt = build?.version === undefined ? undefined : { expectedVersion: build.version };
+      const pin = build?.origin === "rebuild" ? rebuilt : described;
       return build === undefined || pin === undefined
         ? undefined
         : {
