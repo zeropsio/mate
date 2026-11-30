@@ -13,7 +13,7 @@ import { Skeleton } from "~/components/ui/skeleton";
 import { Toggle, ToggleGroup } from "~/components/ui/toggle-group";
 
 import { MateOwnerMark } from "../MateOwnerMark";
-import { MateFace } from "../primitives";
+import { MateFace, StepGlyph } from "../primitives";
 import { useProjectSitesOfGroup } from "../projectPartsShown";
 import type { SitesSection, SitesService } from "../SidebarProjectSites.logic";
 import { ownerMark } from "../SidebarMateRow.logic";
@@ -156,7 +156,15 @@ function MatePreviews({
                   )}
                   {line.status === undefined ? null : (
                     <span className="ms-2 flex shrink-0 items-center">
-                      <StatusView status={line.status} />
+                      {line.status.busy === true ? (
+                        // A build under way wears the Sites list's mark for it.
+                        <span className="inline-flex items-center gap-1.5 text-line text-foreground">
+                          <StepGlyph state="running" />
+                          {line.status.text}
+                        </span>
+                      ) : (
+                        <StatusView status={line.status} />
+                      )}
                     </span>
                   )}
                 </span>
