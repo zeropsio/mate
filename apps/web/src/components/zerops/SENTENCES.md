@@ -258,3 +258,4 @@ next: MN261
 - MN+9 — A draft receipt from before a disconnect cannot finish the new opening attempt
 - MN+10 — A failed first opening stays visible until retry and then prepares a new attempt
 - MN+11 — A provider signed in outside Mate says so on the page, offers Mate sign-in to an operator and tells a watcher who can sign in
+- MN+12 — Every menu door for a Mate not being deleted enters its page, where an existing conversation opens for any viewer, an operator starts the first and a watcher waits without a draft or sees the required sign-in

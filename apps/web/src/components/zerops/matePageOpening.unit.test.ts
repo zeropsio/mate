@@ -4,6 +4,7 @@ import { DraftId } from "~/composerDraftStore";
 import {
   advanceMatePageOpening,
   initialMatePageOpening,
+  matePageDoor,
   type MatePageOpening,
   type MatePageOpeningEvent,
 } from "~/zerops/matePageOpening";
@@ -127,4 +128,24 @@ it("MN+10: A failed first opening stays visible until retry and then prepares a 
   expect(read(failed)).toBe(failed);
   const retry = advanceMatePageOpening(failed, { kind: "retry" });
   expect(read(retry).kind).toBe("starting-first-conversation");
+});
+
+// witness: apps/web/src/zerops/matePageOpening.ts | return input.going ? { kind: "going" } : { kind: "page" }; → return { kind: "page" };
+it("MN+12: Every menu door for a Mate not being deleted enters its page, where an existing conversation opens for any viewer, an operator starts the first and a watcher waits without a draft or sees the required sign-in", () => {
+  expect(matePageDoor({ going: true }).kind).toBe("going");
+  expect(matePageDoor({ going: false }).kind).toBe("page");
+
+  const rows = [
+    [{}, "starting-first-conversation"],
+    [{ write: false }, "waiting-for-operator"],
+    [
+      {
+        write: false,
+        signIn: { ...needsSignIn, canSignIn: false, waitsOnViewer: false },
+      },
+      "needs-sign-in",
+    ],
+    [{ write: false, thread, detailReady: true }, "ready"],
+  ] as const;
+  for (const [facts, kind] of rows) expect(read(initialMatePageOpening, facts).kind).toBe(kind);
 });

@@ -24,6 +24,13 @@ export type MatePageOpening = OpeningStage & { readonly draft: DraftConversation
 
 export const initialMatePageOpening: MatePageOpening = { kind: "loading", draft: null };
 
+/** Every door enters the page machine; only a Mate already going away has nowhere to enter. */
+export type MatePageDoor = { readonly kind: "going" } | { readonly kind: "page" };
+
+export function matePageDoor(input: { readonly going: boolean }): MatePageDoor {
+  return input.going ? { kind: "going" } : { kind: "page" };
+}
+
 interface OpeningEvidence {
   readonly route: "loading" | "link" | "blocked" | "linked";
   readonly project: ScopedProjectRef | null;
