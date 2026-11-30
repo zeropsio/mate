@@ -17,6 +17,8 @@ import {
 import { HelpersBubble, TaskBubble, PlanBubble } from "./RunHelperBubbles";
 import { NoticeBubble, EventCaption } from "./RunNoticeBubbles";
 import { CrewSeamActivity } from "../zerops/crew/CrewTaskCard";
+import { MateMessageRunLine, MateMessageRunMark } from "../zerops/MateMessageRow";
+import { echoOfMessage } from "./messagePictures.logic";
 import { Text } from "../ui/text";
 import { MateFace } from "../zerops/primitives";
 import { type RecordItem } from "./MessagesTimeline.logic";
@@ -93,8 +95,26 @@ export function itemLine(item: RecordItem, undone: ReadonlySet<string>): ChatLin
         asks: true,
         said: true,
       };
-    case "person":
+    case "person": {
+      // Another Mate's message or HQ's notice is no word of the person's: a line under its
+      // sender's mark, never the person's bubble.
+      const other = item.message?.mateMessage;
+      if (item.message !== undefined && other !== undefined)
+        return {
+          key: item.key,
+          bubble: (
+            <Bubble kind="mate-message" tone="speech">
+              <MateMessageRunLine
+                item={other}
+                line={echoOfMessage(item.message.text, item.message.attachments ?? []).line}
+              />
+            </Bubble>
+          ),
+          mark: <MateMessageRunMark item={other} />,
+          markLine: "voice",
+        };
       return { key: item.key, bubble: <PersonMark item={item} />, theirs: true };
+    }
     case "operation":
       return {
         key: item.key,

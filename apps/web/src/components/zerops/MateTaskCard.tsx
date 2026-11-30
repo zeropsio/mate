@@ -878,6 +878,7 @@ export function MateTaskMessageRowView({
         </>
       }
       name={origin.by.kind === "named" ? origin.by.name : "Someone"}
+      other={{}}
       surface="mate-task-message"
     >
       <div className="min-w-0 text-prose text-foreground">{words}</div>

@@ -52,7 +52,6 @@ import { FOLD_FADE_MASK, foldsLikeAMessage } from "../chat/messageFold";
 import { InlineButton } from "../ui/button";
 import { Text } from "../ui/text";
 import { MateFace } from "./primitives";
-import { mateTintStyle } from "./mateTint";
 import { mateNoticeLook, noticePersonSentence } from "./MateMessageRow.logic";
 
 /**
@@ -216,15 +215,10 @@ function PeerMessageRow({
       surface="mate-message"
       to={answered ? undefined : mateName}
       verb={item.kind === "answer" ? "answered" : "asked"}
+      other={{ tint: look.tint }}
       toggle={answered ? { open, onToggle: () => setOpen((shown) => !shown) } : undefined}
     >
-      {/* Words that are not the conversation's own Mate's: on the name's edge, a rule in the
-          speaker's hue running down from its face, so they never read as an answer to you. */}
-      <div
-        className="relative min-w-0 ps-7 before:absolute before:inset-y-0 before:start-2.5 before:w-0.5 before:-translate-x-1/2 before:rounded-full before:bg-mate-edge"
-        data-mate-message-words=""
-        style={mateTintStyle(look.tint)}
-      >
+      <>
         <div
           className={folded ? "relative min-w-0 max-h-44 overflow-hidden" : "min-w-0"}
           data-mate-message-folded={folded ? "true" : "false"}
@@ -256,8 +250,52 @@ function PeerMessageRow({
             </InlineButton>
           </Text>
         ) : null}
-      </div>
+      </>
     </SpeakerTurn>
+  );
+}
+
+/** The mark of a message that reached the Mate in its work: its sender's face, a notice's mark. */
+export function MateMessageRunMark({ item }: { readonly item: MateMessageItem }) {
+  return item.kind === "notice" ? <NoteMark /> : <PeerFace projectId={item.from.projectId} />;
+}
+
+function PeerFace({ projectId }: { readonly projectId: string }) {
+  return <MateFace size={20} state="idle" {...useMateLook(projectId)} />;
+}
+
+/**
+ * Another Mate's message, or HQ's notice, where it reached the Mate in its work: one line on the
+ * log's edge beside its sender's mark, who said it and then how it starts; the message itself
+ * stands whole on the page above the card. The person's own words keep their bubble on their
+ * side: another voice in that bubble read as the person's.
+ */
+export function MateMessageRunLine({
+  item,
+  line,
+}: {
+  readonly item: MateMessageItem;
+  /** How its words start. */
+  readonly line: string;
+}) {
+  if (item.kind === "notice") return <NoticeRunLine item={item} />;
+  return (
+    <p className="min-w-0 truncate" data-chat-kind="mate-message">
+      <span className="font-medium text-foreground">{mateMessageSenderName(item.from)}</span>
+      <Text className="ms-1.5" render={<span />} variant="voice">
+        {item.kind === "answer" ? "answered" : "asked"}
+      </Text>
+      {line === "" ? null : <span className="ms-1.5 text-foreground">{line}</span>}
+    </p>
+  );
+}
+
+function NoticeRunLine({ item }: { readonly item: Extract<MateMessageItem, { kind: "notice" }> }) {
+  const { heading } = mateNoticeLook(item, useNoticeChange(item.about));
+  return (
+    <p className="min-w-0 truncate font-medium text-foreground" data-chat-kind="mate-notice">
+      {heading}
+    </p>
   );
 }
 
@@ -388,6 +426,7 @@ export function PanelMessageRow({
       face={<SendIcon aria-hidden="true" className="size-4 text-muted-foreground" />}
       meta="approved by you"
       name={row.name === null ? "A request" : `${row.name}'s request`}
+      other={{}}
       surface="panel-message"
       to={ctx.speaker.name}
       verb="to"

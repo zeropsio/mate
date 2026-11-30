@@ -9,6 +9,9 @@ import type { ReactNode } from "react";
 import { Button } from "~/components/ui/button";
 import { Text } from "~/components/ui/text";
 import { cn } from "~/lib/utils";
+import type { MateTintId } from "@t3tools/shared/brand";
+
+import { mateTintStyle } from "../zerops/mateTint";
 
 import { TEXT_EDGE } from "./runTray";
 
@@ -20,6 +23,7 @@ export function SpeakerTurn({
   quiet = false,
   meta,
   toggle,
+  other,
   children,
   surface,
 }: {
@@ -36,6 +40,12 @@ export function SpeakerTurn({
   readonly quiet?: boolean;
   /** A quiet fact after the name: "answered", "approved by you to send", where it was said. */
   readonly meta?: ReactNode;
+  /**
+   * Its words are another voice's than the conversation's own Mate (another Mate, a colleague, a
+   * request sent in): they hang on the name's edge under a rule running down from its mark, in the
+   * speaker's hue where it has one, so they never read as the Mate's answer to the person.
+   */
+  readonly other?: { readonly tint?: MateTintId | undefined } | undefined;
   /** Its words fold under the name line: the line is their press. */
   readonly toggle?: { readonly open: boolean; readonly onToggle: () => void } | undefined;
   readonly children?: ReactNode;
@@ -73,7 +83,8 @@ export function SpeakerTurn({
           )}
         >
           {face == null ? null : (
-            <span aria-hidden="true" className="flex h-5 shrink-0 items-center">
+            // Every mark in the faces' 20 px column, centred: one axis down the conversation.
+            <span aria-hidden="true" className="flex size-5 shrink-0 items-center justify-center">
               {face}
             </span>
           )}
@@ -102,7 +113,24 @@ export function SpeakerTurn({
           )}
         </p>
       </div>
-      {children === undefined || !open ? null : <div className="min-w-0 pt-2">{children}</div>}
+      {children === undefined || !open ? null : (
+        <div className="min-w-0 pt-2">
+          {other === undefined ? (
+            children
+          ) : (
+            <div
+              className={cn(
+                "relative min-w-0 ps-7 before:absolute before:inset-y-0 before:start-2.5 before:w-0.5 before:-translate-x-1/2 before:rounded-full",
+                other.tint === undefined ? "before:bg-border" : "before:bg-mate-edge",
+              )}
+              data-speaker-words=""
+              style={other.tint === undefined ? undefined : mateTintStyle(other.tint)}
+            >
+              {children}
+            </div>
+          )}
+        </div>
+      )}
     </article>
   );
 }
