@@ -17,6 +17,7 @@ import {
 import { helpersBubbleOf } from "./helpersBubble.logic";
 import { formatWorkDuration } from "./conversation.logic";
 import { opensOnto } from "./opens.logic";
+import { usePanelDraws } from "./conversationWatch";
 import { showHelper } from "./helperFocus";
 import { ElapsedSince } from "./ConversationRows";
 import { helperRowLine, helperSpan } from "./helpers.logic";
@@ -46,46 +47,54 @@ const AGENT_STATUS_WORD: Record<RuntimeSubagent["status"], string> = {
  */
 function HelperRow({ agent }: { readonly agent: RuntimeSubagent }) {
   const ctx = use(TimelineRowCtx);
+  const opensWork = usePanelDraws({ kind: "agents" });
   const word = AGENT_STATUS_WORD[agent.status];
   const { since, ranMs } = helperSpan(agent);
   const line = helperRowLine(agent);
+  const said = {
+    title: (
+      <span
+        className={cn(
+          "font-normal",
+          agent.status === "failed" ? "text-status-failed-text" : "text-foreground/90",
+        )}
+      >
+        {agent.title}
+      </span>
+    ),
+    meta: (
+      <>
+        {word}
+        {since !== null ? (
+          <>
+            {" · "}
+            <ElapsedSince since={since} />
+          </>
+        ) : ranMs !== null && ranMs >= 1000 ? (
+          ` · ${formatWorkDuration(ranMs)}`
+        ) : null}
+      </>
+    ),
+    line: line === null ? undefined : <span className="line-clamp-2">{line}</span>,
+  };
   return (
     <li className="grid min-w-0">
-      <Row
-        size="xs"
-        pressable
-        aria-label={`${agent.title}: ${word}. Open its work`}
-        onClick={() => {
-          if (ctx.threadRef !== null) showHelper(scopedThreadKey(ctx.threadRef), agent.id);
-          ctx.onOpenAgents();
-        }}
-        render={<button type="button" />}
-        title={
-          <span
-            className={cn(
-              "font-normal",
-              agent.status === "failed" ? "text-status-failed-text" : "text-foreground/90",
-            )}
-          >
-            {agent.title}
-          </span>
-        }
-        meta={
-          <>
-            {word}
-            {since !== null ? (
-              <>
-                {" · "}
-                <ElapsedSince since={since} />
-              </>
-            ) : ranMs !== null && ranMs >= 1000 ? (
-              ` · ${formatWorkDuration(ranMs)}`
-            ) : null}
-          </>
-        }
-        line={line === null ? undefined : <span className="line-clamp-2">{line}</span>}
-        lineWraps
-      />
+      {opensWork ? (
+        <Row
+          size="xs"
+          pressable
+          aria-label={`${agent.title}: ${word}. Open its work`}
+          onClick={() => {
+            if (ctx.threadRef !== null) showHelper(scopedThreadKey(ctx.threadRef), agent.id);
+            ctx.onOpenAgents();
+          }}
+          render={<button type="button" />}
+          {...said}
+          lineWraps
+        />
+      ) : (
+        <Row size="xs" {...said} lineWraps />
+      )}
     </li>
   );
 }

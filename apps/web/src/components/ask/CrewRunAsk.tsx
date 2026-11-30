@@ -23,6 +23,7 @@ import {
 } from "@t3tools/shared/crewHome";
 import { type ReactNode, useMemo, useState } from "react";
 
+import { usePanelDraws } from "../chat/conversationWatch";
 import { openCrewTab } from "~/zerops/crew/crewTab";
 import { withBrief } from "~/zerops/crew/crewHome";
 import { useCrew } from "~/zerops/crew/useCrew";
@@ -194,6 +195,7 @@ export function CrewRunAskCardView({
   readonly onStart: (() => void) | null;
   readonly onOpenCrew: () => void;
 }) {
+  const opensCrew = usePanelDraws({ kind: "crew" });
   const hasLead =
     crewmates === null ? null : crewmates.some((crewmate) => crewmate.kind === "lead");
   const state = crewRunAskState({ status, run, hasLead }, ask.key, mate?.name);
@@ -217,7 +219,7 @@ export function CrewRunAskCardView({
           tint: crewmate.tint,
           working: working.has(crewmate.handle),
         }))}
-        onOpen={onOpenCrew}
+        onOpen={opensCrew ? onOpenCrew : undefined}
         state={line}
         title={ask.title}
       />

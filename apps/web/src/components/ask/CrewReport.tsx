@@ -8,6 +8,7 @@ import { use } from "react";
 
 import { openCrewTab } from "~/zerops/crew/crewTab";
 import { useCrew } from "~/zerops/crew/useCrew";
+import { usePanelDraws } from "../chat/conversationWatch";
 import { SpeakerTurn } from "../chat/SpeakerTurn";
 import { TimelineRowCtx } from "../chat/timelineContext";
 import { InlineButton } from "../ui/button";
@@ -22,6 +23,7 @@ type CrewReportBody =
 export function CrewReport(body: CrewReportBody) {
   const { threadRef, activeThreadEnvironmentId, speaker } = use(TimelineRowCtx);
   const { view } = useCrew(activeThreadEnvironmentId);
+  const opensCrew = usePanelDraws({ kind: "crew" });
   return (
     <CrewReportView
       {...body}
@@ -36,7 +38,11 @@ export function CrewReport(body: CrewReportBody) {
             }))
       }
       mateName={speaker.name}
-      onOpen={threadRef === null ? undefined : () => openCrewTab(threadRef, { setUp: false })}
+      onOpen={
+        threadRef === null || !opensCrew
+          ? undefined
+          : () => openCrewTab(threadRef, { setUp: false })
+      }
     />
   );
 }

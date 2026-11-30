@@ -27,7 +27,11 @@ export type DraftAddressResolver = (url: string) => DraftAddressLink | null;
 
 const NO_LINK: DraftAddressLink = { href: undefined };
 
-export function useDraftAddresses(threadRef: ScopedThreadRef | null): DraftAddressResolver {
+export function useDraftAddresses(
+  threadRef: ScopedThreadRef | null,
+  /** Whether the conversation's panel draws a draft for this person; its link is words otherwise. */
+  draftDrawn: boolean,
+): DraftAddressResolver {
   const inventory = useInventoryRead();
   const projectId = useMateOfEnvironment(threadRef?.environmentId)?.projectId;
   const project = inventory?.projects.find((entry) => entry.id === projectId);
@@ -78,6 +82,7 @@ export function useDraftAddresses(threadRef: ScopedThreadRef | null): DraftAddre
       switch (look.kind) {
         case "draft": {
           if (groupId === undefined) return null;
+          if (!draftDrawn) return NO_LINK;
           const { repository, number } = look.change.pull;
           return {
             href: url,
@@ -93,6 +98,6 @@ export function useDraftAddresses(threadRef: ScopedThreadRef | null): DraftAddre
           return NO_LINK;
       }
     },
-    [groupId, leases, mine, poolPairs, pools, routes, threadRef],
+    [draftDrawn, groupId, leases, mine, poolPairs, pools, routes, threadRef],
   );
 }

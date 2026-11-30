@@ -98,6 +98,7 @@ import {
   type GitRepoAt,
 } from "../gitBrowser/GitBrowserLink";
 import { RunVersionDialog, versionRunLabel } from "../RunVersionDialog";
+import { panelDraws } from "../watcherPanel.logic";
 import { DRAFT_MODE_HASH } from "../projectMerging/projectMerging.logic";
 import { useChangeReviewRead, useMatePreviews, useReviewFiles } from "./reviewReads";
 import { ReviewDescription } from "./ReviewDescription";
@@ -507,7 +508,10 @@ function AdmittedChangeReview({
         });
       }}
       onOpenDraft={
-        targets.draft.kind === "openable" && targets.draft.state === "running" && look.draft
+        targets.draft.kind === "openable" &&
+        targets.draft.state === "running" &&
+        look.draft &&
+        panelDraws({ kind: "draft" }, watching)
           ? () => {
               props.onClose();
               openDraft(change.mateProjectId, target);

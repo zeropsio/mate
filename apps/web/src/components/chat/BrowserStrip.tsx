@@ -47,6 +47,7 @@ import {
   type BrowserStripModel,
   type BrowserTakeState,
 } from "./conversation.logic";
+import { usePanelDraws } from "./conversationWatch";
 import type { ExpandedImagePreview } from "./ExpandedImagePreview";
 import { CheckRead } from "./CheckRead";
 import { useNearViewport } from "../../hooks/useNearViewport";
@@ -188,6 +189,7 @@ export function BrowserStrip({
   readonly bare?: boolean;
 }) {
   const intent = useImageIntent();
+  const drawsBrowser = usePanelDraws({ kind: "browser" });
   const latest = strip.checks.at(-1)!;
   const running = latest.phase === "running";
   // A picked take holds the stage until a new check starts.
@@ -256,8 +258,9 @@ export function BrowserStrip({
   const openPanel = () => {
     if (threadRef !== null) useRightPanelStore.getState().open(threadRef, "browser");
   };
+  const live = onStage === latest && running;
   const onStageClick = () => {
-    if (onStage === latest && running) openPanel();
+    if (live) openPanel();
     else openShot(onStage.key);
   };
 
@@ -369,6 +372,16 @@ export function BrowserStrip({
               aria-label={`${caption} as the check read it on ${DEVICE_WORD[device].toLowerCase()}`}
               className={frameLook}
               data-browser-strip-stage="read"
+              role="img"
+            >
+              {frameBody}
+            </div>
+          ) : live && !drawsBrowser ? (
+            // The container's own browser is not this person's to open: a frame, not a button.
+            <div
+              aria-label={`Live view of ${caption} on ${DEVICE_WORD[device].toLowerCase()}`}
+              className={frameLook}
+              data-browser-strip-stage="live"
               role="img"
             >
               {frameBody}

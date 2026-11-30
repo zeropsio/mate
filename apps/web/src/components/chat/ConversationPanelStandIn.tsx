@@ -13,6 +13,7 @@ import { useRightPanelStore, type ThreadRightPanelState } from "~/rightPanelStor
 
 import { RightPanelTabs } from "../RightPanelTabs";
 import { Loading } from "../ui/loading";
+import { watcherPanel } from "../zerops/watcherPanel.logic";
 import { conversationPanelStandIn } from "./conversationPanelStandIn.logic";
 import { PanelLayoutControls, RightPanelMaximizeControl } from "./PanelLayoutControls";
 
@@ -28,10 +29,12 @@ const nothing = () => undefined;
 export function useConversationPanelStandIn(
   threadKey: string | undefined,
   chief: boolean,
+  watching: boolean,
 ): ReactNode {
-  const panel = useRightPanelStore((state) =>
+  const stored = useRightPanelStore((state) =>
     threadKey === undefined ? CLOSED : (state.byThreadKey[threadKey] ?? CLOSED),
   );
+  const { panel, launcher, toggle } = watcherPanel(stored, watching);
   const sheet = useMediaQuery(RIGHT_PANEL_INLINE_LAYOUT_MEDIA_QUERY);
   const standIn = conversationPanelStandIn({ panel, sheet, chief });
   if (standIn === null || threadKey === undefined) return null;
@@ -47,10 +50,10 @@ export function useConversationPanelStandIn(
           liveAgentCount={0}
           onToggleRightPanel={nothing}
           onToggleTerminal={nothing}
-          rightPanelAvailable
+          rightPanelAvailable={toggle}
           rightPanelOpen
           rightPanelShortcutLabel={null}
-          terminalAvailable
+          terminalAvailable={!watching}
           terminalOpen={false}
           terminalShortcutLabel={null}
         />
@@ -58,6 +61,7 @@ export function useConversationPanelStandIn(
       <RightPanelTabs
         inert
         mode="inline"
+        launcher={launcher}
         widthStorageKey={`t3code:preview-panel-width:${threadKey}`}
         {...(standIn.defaultWidth === undefined ? {} : { defaultWidth: standIn.defaultWidth })}
         surfaces={standIn.surfaces}

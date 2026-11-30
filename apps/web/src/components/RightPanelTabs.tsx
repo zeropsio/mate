@@ -91,6 +91,8 @@ interface RightPanelTabsProps {
   onCloseAllSurfaces: () => void;
   onCopyFilePath: (relativePath: string) => void;
   availability: Record<RightPanelKind, RightPanelAvailability>;
+  /** Whether a person may add a page here: the "+", its shortcut and its cards. */
+  launcher?: boolean | undefined;
   onAdd: (kind: Exclude<RightPanelKind, "file" | "terminal">) => void;
   /** A launcher letter's alias, a page's second part (Code's D: what changed); else `onAdd`. */
   onAddAt?: (kind: Exclude<RightPanelKind, "file" | "terminal">) => void;
@@ -687,11 +689,12 @@ export function RightPanelTabs(props: RightPanelTabsProps) {
   const addSurfaceTriggerRef = useRef<HTMLButtonElement>(null);
   const surfaceContentRef = useRef<HTMLDivElement>(null);
   const hasSurfaces = props.surfaces.length > 0;
+  const launcher = props.launcher ?? true;
 
   // Mod+T opens the add menu; with no tab open the launcher is that menu, so
   // the shortcut moves to it. Capture phase, like the launcher's letters.
   const onNewSurfaceKeyDown = useEffectEvent((event: KeyboardEvent) => {
-    if (event.defaultPrevented || event.isComposing || !props.keybindings) return;
+    if (event.defaultPrevented || event.isComposing || !props.keybindings || !launcher) return;
     if (
       resolveShortcutCommand(event, props.keybindings, {
         context: { ...props.getShortcutContext?.(), rightPanelOpen: true },
@@ -823,7 +826,7 @@ export function RightPanelTabs(props: RightPanelTabsProps) {
       >
         <TabStrip
           action={
-            hasSurfaces ? (
+            hasSurfaces && launcher ? (
               <Menu open={addSurfaceMenuOpen} onOpenChange={setAddSurfaceMenuOpen}>
                 <MenuTrigger
                   render={
@@ -922,7 +925,7 @@ export function RightPanelTabs(props: RightPanelTabsProps) {
         className="flex min-h-0 flex-1 flex-col"
         data-right-panel-surface-content
       >
-        {props.activeSurfaceId === null ? (
+        {props.activeSurfaceId === null && launcher ? (
           <RightPanelEmptyState actions={addSurfaceActions} />
         ) : (
           props.children

@@ -27,6 +27,7 @@ import { createContext, type ReactNode, use, useMemo } from "react";
 
 import { useServerConfigs } from "~/state/entities";
 import { useMateOfEnvironment } from "~/zerops/accountEnvironments";
+import { usePanelDraws } from "../chat/conversationWatch";
 import { openCrewTab, openCrewView } from "~/zerops/crew/crewTab";
 import { useCrew, useMateCrew } from "~/zerops/crew/useCrew";
 import { useCrewPools } from "~/zerops/crew/useCrewPools";
@@ -135,6 +136,7 @@ function CrewAskCard({
   );
   const signIn = use(CrewAskSignInContext);
   const mate = whoLivesHere.kind === "mate" ? whoLivesHere.mate : undefined;
+  const opensCrew = usePanelDraws({ kind: "crew" });
   const openCrew = () => openCrewTab(threadRef, { setUp: false });
   if (snapshot?.run?.ask === ask.key) {
     const working = new Set(
@@ -151,7 +153,7 @@ function CrewAskCard({
       return (
         <CrewRunLine
           faces={snapshot.crewmates.map((row) => ({ ...row, working: working.has(row.handle) }))}
-          onOpen={openCrew}
+          onOpen={opensCrew ? openCrew : undefined}
           state={line}
           title={ask.title}
         />

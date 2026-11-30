@@ -70,6 +70,7 @@ import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import type { DockModel } from "./conversationDock.logic";
 import { ElapsedSince, type ConversationSpeaker } from "./ConversationRows";
 import { DetailRow, spanOf, ToneDot } from "./DetailRow";
+import { usePanelDraws } from "./conversationWatch";
 import { showHelper } from "./helperFocus";
 import { standupBar } from "./standupBar.logic";
 import { OperationDetail } from "./RunOperationBubbles";
@@ -650,6 +651,7 @@ function Instruments({
   readonly onDrawn?: (() => void) | undefined;
 }) {
   const hold = useHoldReading();
+  const opensHelpers = usePanelDraws({ kind: "agents" });
   const [open, setOpen] = useState<ReadonlySet<string>>(() => new Set());
   // A bar whose control stopped opening is shut (`useShutWhenItStopsOpening`).
   const shut = (key: string) =>
@@ -781,10 +783,15 @@ function Instruments({
                 {helpers.rows.map((helper) => (
                   <DetailRow
                     key={helper.id}
-                    onOpen={() => {
-                      if (threadRef !== null) showHelper(scopedThreadKey(threadRef), helper.id);
-                      onOpenAgents();
-                    }}
+                    onOpen={
+                      opensHelpers
+                        ? () => {
+                            if (threadRef !== null)
+                              showHelper(scopedThreadKey(threadRef), helper.id);
+                            onOpenAgents();
+                          }
+                        : undefined
+                    }
                     time={spanOf(helper.startedAt, helper.endedAt)}
                     title={helper.title}
                     tone={helper.tone}
@@ -792,9 +799,11 @@ function Instruments({
                 ))}
               </ul>
               {/* An inline button takes its line's size: the line is a row's, 13 px on 20. */}
-              <p className="m-0 mt-2 ms-9 text-line">
-                <InlineButton onClick={onOpenAgents}>Open the helpers panel</InlineButton>
-              </p>
+              {opensHelpers ? (
+                <p className="m-0 mt-2 ms-9 text-line">
+                  <InlineButton onClick={onOpenAgents}>Open the helpers panel</InlineButton>
+                </p>
+              ) : null}
             </InstrumentDetail>
           ) : null}
         </Arriving>
@@ -903,6 +912,7 @@ export function ConversationAfterWork({
   readonly onOpenAgents: () => void;
 }) {
   // The server says "monitoring" for any shell; only a watch loop watches.
+  const opensHelpers = usePanelDraws({ kind: "agents" });
   const running = dock?.background?.tasks.filter((task) => task.state === "running") ?? [];
   const watching =
     dock?.afterWork === undefined &&
@@ -971,7 +981,7 @@ export function ConversationAfterWork({
             ) : (
               <DetailRow
                 key={line.key}
-                onOpen={line.helper ? onOpenAgents : undefined}
+                onOpen={line.helper && opensHelpers ? onOpenAgents : undefined}
                 time={line.startedAt === null ? null : spanOf(line.startedAt, null)}
                 title={line.title}
                 tone="busy"
