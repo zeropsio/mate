@@ -303,10 +303,12 @@ it("RV18: Wherever the sheet offers an Accept press on a Draft whose chat works 
   }
 });
 
-// witness: apps/web/src/components/zerops/review/ZeropsChangeReview.logic.ts | return accepting(stageWaitWords, true); → return accepting(stageWaitWords);
-it("RV+1: A Draft held by a stage lock says that another build has the Preview stage it waits to become free; breaks: two Drafts on one stage both read as moving", () => {
+const acceptingStageChange = (
+  reason: "stage_lock" | "stage_unavailable",
+  retryAt?: string,
+): HqChange => {
   const at = "2026-11-30T08:15:00Z";
-  const change = {
+  return {
     appId: "app",
     repo: "web",
     number: 8,
@@ -329,13 +331,30 @@ it("RV+1: A Draft held by a stage lock says that another build has the Preview s
     comments: 0,
     receipt: null,
     ...standingLiterals.acceptingStage,
-  } as const satisfies HqChange;
+    previewBuild: {
+      id: "build-stage",
+      repo: "web",
+      number: 8,
+      head: "a".repeat(40),
+      origin: "accept",
+      state: "queued",
+      wait: "stage",
+      reason,
+      ...(retryAt === undefined ? {} : { retryAt }),
+      at,
+    },
+  };
+};
+
+// witness: apps/web/src/components/zerops/review/ZeropsChangeReview.logic.ts | return accepting(stageWaitWords, true); → return accepting(stageWaitWords);
+it("RV+1: A Draft held by a stage lock says that another build has the Preview stage it waits to become free; breaks: two Drafts on one stage both read as moving", () => {
+  const change = acceptingStageChange("stage_lock");
   const verdict = changeSheetVerdict(change, changeReviewLook(change, undefined), {
     canViewBase: false,
     conflictCount: 0,
     mateName: "Wren",
     nameOf: () => undefined,
-    now: Date.parse(at),
+    now: Date.parse("2026-11-30T08:15:00Z"),
     parts: [],
     viewerId: "dana",
   });
@@ -343,6 +362,26 @@ it("RV+1: A Draft held by a stage lock says that another build has the Preview s
   expect({ title: verdict.title, body: verdict.body, whySaid: verdict.whySaid }).toEqual({
     title: "On its way to the Preview",
     body: "Another build is using the Preview stage. This Draft waits for that stage to be free.",
+    whySaid: true,
+  });
+});
+
+// witness: apps/web/src/components/zerops/review/ZeropsChangeReview.logic.ts | const retryAt = change.previewBuild?.retryAt; → const retryAt = undefined;
+it("RV+2: A Draft whose Preview stage did not answer says so and names when its Mate tries again; breaks: a stage outage is mistaken for another build holding the stage", () => {
+  const change = acceptingStageChange("stage_unavailable", "2026-11-30T08:21:00Z");
+  const verdict = changeSheetVerdict(change, changeReviewLook(change, undefined), {
+    canViewBase: false,
+    conflictCount: 0,
+    mateName: "Wren",
+    nameOf: () => undefined,
+    now: Date.parse("2026-11-30T08:15:00Z"),
+    parts: [],
+    viewerId: "dana",
+  });
+
+  expect({ title: verdict.title, body: verdict.body, whySaid: verdict.whySaid }).toEqual({
+    title: "On its way to the Preview",
+    body: "The Preview stage did not answer. Wren tries again at 09:21.",
     whySaid: true,
   });
 });
