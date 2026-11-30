@@ -55,6 +55,7 @@ it("ZV253: An active version is visible to both readers and only the owner can s
     places: L.running.parts,
     addresses: [L.running.parts[0]?.address],
     stop: null,
+    words: "Version 3 runs in the temporary place dev-2 on dev, separate from the Preview.",
   });
   expect(runVersionOffer({ ...accepted, run: L.running })).toMatchObject({
     kind: "active",
@@ -67,6 +68,8 @@ it("ZV253: An active version is visible to both readers and only the owner can s
     places: [],
     addresses: [],
     stop: L.starting.id,
+    words:
+      "Version 3 is starting in a temporary development place, separate from the Preview. Stopping this version run frees its place.",
   });
 });
 
@@ -77,6 +80,19 @@ it("ZV+4: An active version offer keeps zcp's temporary places with the run ID t
     places: L.running.parts,
     stop: L.running.id,
   });
+});
+
+// witness: packages/client-runtime/src/zerops/runVersion.ts | if (!mayStop) return sentence; → if (mayStop) return sentence;
+it("ZV+5: An active version says where it runs, and only a person offered Stop is told what Stop frees; breaks: a reader is told about an action they cannot take", () => {
+  const owner = runVersionOffer({ ...accepted, run: L.running });
+  const reader = runVersionOffer({ ...accepted, owner: false, run: L.running });
+
+  expect(owner?.kind === "active" ? owner.words : undefined).toBe(
+    "Version 3 runs in the temporary place dev-2 on dev, separate from the Preview. Stopping this version run frees that place.",
+  );
+  expect(reader?.kind === "active" ? reader.words : undefined).toBe(
+    "Version 3 runs in the temporary place dev-2 on dev, separate from the Preview.",
+  );
 });
 
 // witness: packages/client-runtime/src/zerops/runVersion.ts | run.commit === version.builtTree → true
