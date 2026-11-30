@@ -714,6 +714,11 @@ export const make = (options: ZeropsLoginsOptions) =>
                 Queue.offerUnsafe(checks, undefined);
               }),
             );
+            const credPresent = yield* probeCredential(login);
+            yield* Ref.update(facts, (current) => ({
+              ...current,
+              [login.id]: { ...UNKNOWN_FACTS, credPresent },
+            }));
             yield* requestCheck(login.id);
           }
         }
