@@ -27,14 +27,14 @@ const signedOut = {
 const authorized = { ...signedOut, state: "authorized", present: true } as const;
 
 // witness: packages/client-runtime/src/zerops/mateSignIn.ts | if (input.logins === undefined || input.logins.length === 0) return UNKNOWN_MATE_SIGN_IN; → if (input.logins === undefined) return UNKNOWN_MATE_SIGN_IN;
-it("ZV+6: A Mate with no login evidence stays unknown", () => {
+it("ZV+7: A Mate with no login evidence stays unknown", () => {
   for (const logins of [undefined, []]) {
     expect(mateSignInStanding({ ...input, logins })).toEqual({ kind: "unknown" });
   }
 });
 
 // witness: packages/client-runtime/src/zerops/mateSignIn.ts | if (input.automated || input.agentReady) → if (input.automated && input.agentReady)
-it("ZV+7: An automated Mate or a Mate with a ready agent that needs no sign-in never asks for a personal sign-in", () => {
+it("ZV+8: An automated Mate or a Mate with a ready agent that needs no sign-in never asks for a personal sign-in", () => {
   const rows = [
     [
       { automated: true, agentReady: false },
@@ -51,7 +51,7 @@ it("ZV+7: An automated Mate or a Mate with a ready agent that needs no sign-in n
 });
 
 // witness: packages/client-runtime/src/zerops/mateSignIn.ts | viewerCanRun: usable.some((login) => login.token || login.signer === input.viewer), → viewerCanRun: usable.some((login) => login.signer === input.viewer),
-it("ZV+8: A token or the viewer's own recorded login can run for them, while a colleague's recorded login still counts as signed in", () => {
+it("ZV+9: A token or the viewer's own recorded login can run for them, while a colleague's recorded login still counts as signed in", () => {
   const rows = [
     [{ ...authorized, signedInBy: "owner" }, true],
     [{ ...authorized, signedInBy: "colleague" }, false],
@@ -66,7 +66,7 @@ it("ZV+8: A token or the viewer's own recorded login can run for them, while a c
 });
 
 // witness: packages/client-runtime/src/zerops/mateSignIn.ts | signer: login.signedInBy ?? input.signers?.[login.key], → signer: login.signedInBy,
-it("ZV+9: HQ's current signer can establish standing for an authorized personal login, but an unread or unrelated signer cannot", () => {
+it("ZV+10: HQ's current signer can establish standing for an authorized personal login, but an unread or unrelated signer cannot", () => {
   const rows = [
     [undefined, { kind: "unknown" }],
     [{ "claude-code": "owner" }, { kind: "signed-in", viewerCanRun: true }],
@@ -84,7 +84,7 @@ it("ZV+9: HQ's current signer can establish standing for an authorized personal 
 });
 
 // witness: packages/client-runtime/src/zerops/mateSignIn.ts | const canSignIn = input.entry === "operates"; → const canSignIn = input.entry === "operates" || input.entry === "watches";
-it("ZV+10: A personal provider signed in outside Mate says so, offers Mate sign-in to an operator and only its standing to a watcher", () => {
+it("ZV+11: A personal provider signed in outside Mate says so, offers Mate sign-in to an operator and only its standing to a watcher", () => {
   const rows = [
     ["operates", true, true],
     ["watches", false, false],
@@ -108,7 +108,7 @@ it("ZV+10: A personal provider signed in outside Mate says so, offers Mate sign-
 });
 
 // witness: packages/client-runtime/src/zerops/mateSignIn.ts | const waitsOnViewer = canSignIn && input.awaitedBy === input.viewer; → const waitsOnViewer = canSignIn;
-it("ZV+11: A first sign-in is offered to an operator and waits on the person the Mate names", () => {
+it("ZV+12: A first sign-in is offered to an operator and waits on the person the Mate names", () => {
   const rows = [
     ["owner", true],
     ["colleague", false],
@@ -126,7 +126,7 @@ it("ZV+11: A first sign-in is offered to an operator and waits on the person the
 });
 
 // witness: packages/client-runtime/src/zerops/mateSignIn.ts | login.state === "needs-reauth" || login.state === "reconnect" → login.state === "needs-reauth"
-it("ZV+12: A recorded login that needs reconnection or reauthorization still asks for sign-in again", () => {
+it("ZV+13: A recorded login that needs reconnection or reauthorization still asks for sign-in again", () => {
   for (const state of ["needs-reauth", "reconnect"] as const) {
     expect(
       mateSignInStanding({ ...input, logins: [{ ...authorized, state, signedInBy: "owner" }] }),
@@ -135,7 +135,7 @@ it("ZV+12: A recorded login that needs reconnection or reauthorization still ask
 });
 
 // witness: packages/client-runtime/src/zerops/mateSignIn.ts | !login.signingIn && → (login.state === "registering" || !login.signingIn) &&
-it("ZV+13: A login still being registered holds the sign-in even after its signer arrives", () => {
+it("ZV+14: A login still being registered holds the sign-in even after its signer arrives", () => {
   expect(
     mateSignInStanding({
       ...input,
@@ -145,7 +145,7 @@ it("ZV+13: A login still being registered holds the sign-in even after its signe
 });
 
 // witness: packages/client-runtime/src/zerops/mateSignIn.ts | logins.some((login) => login.state === "registering" && !login.signingIn) → logins.every((login) => login.state === "registering" && !login.signingIn)
-it("ZV+14: A provider check in progress leaves the sign-in standing unknown when no other login is usable", () => {
+it("ZV+15: A provider check in progress leaves the sign-in standing unknown when no other login is usable", () => {
   const logins = [{ ...authorized, state: "registering" }, signedOut] as const;
   expect(mateSignInStanding({ ...input, logins })).toEqual({ kind: "unknown" });
 });

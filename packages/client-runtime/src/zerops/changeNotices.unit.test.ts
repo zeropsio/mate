@@ -12,7 +12,7 @@ import {
 const acceptance = { key: "app:web#1:accepted:1", phraseKey: "accepted" } as const;
 
 // witness: packages/client-runtime/src/zerops/changeNotices.ts | version: version.number }; → version: 1 };
-it("ZV+7: A later Acceptance names its version number once, also after a Rebuild of that version stops", () => {
+it("ZV+5: A later Acceptance names its version number once, also after a Rebuild of that version stops", () => {
   const before = N.laterVersion;
   const after = {
     ...before,

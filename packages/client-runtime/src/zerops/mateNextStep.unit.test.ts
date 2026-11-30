@@ -33,7 +33,7 @@ const reader = {
 };
 
 // witness: packages/client-runtime/src/zerops/mateNextStep.ts | !row.phraseKey.startsWith("accepting-") && → !row.phraseKey.startsWith("merging-") &&
-it("ZV+6: A colleague who cannot stop a Draft's running Preview build sees its build standing in place of the author's name", () => {
+it("ZV+4: A colleague who cannot stop a Draft's running Preview build sees its build standing in place of the author's name", () => {
   const change = { ...standingLiterals.acceptingBuildingReader, repo: "app", authorUserId: "dana" };
   const row = standingRow(change);
   expect(row?.phraseKey).toBe("accepting-building");

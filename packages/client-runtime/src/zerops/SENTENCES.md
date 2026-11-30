@@ -315,20 +315,18 @@ next: ZV379
 - ZV376 — A draft refused by HQ's open limit says the Mate's open drafts fill the limit and what frees it, and offers no fix; breaks: the person is told to have the Mate fix a draft nothing is wrong with.
 - ZV377 — Stop pins the described revision of an Accept's and a work build; breaks: a work build's Stop is missing on a Draft with no version, or answers that the draft moved
 - ZV378 — Stop pins a Rebuild by the build's own version, also while newer work is shown; breaks: a Rebuild under newer work has no Stop, or its Stop answers that the draft moved
-- ZV+4 — An active version offer keeps zcp's temporary places with the run ID that Stop receives; breaks: the sheet cannot say where the version runs or which run Stop ends
-- ZV+5 — An active version says where it runs, and only a person offered Stop is told what Stop frees; breaks: a reader is told about an action they cannot take
-- ZV+1 — Stop pins the described revision of an Accept's and a work build; breaks: a work build's Stop is missing on a Draft with no version, or answers that the draft moved
-- ZV+2 — Stop pins a Rebuild by the build's own version, also while newer work is shown; breaks: a Rebuild under newer work has no Stop, or its Stop answers that the draft moved
-- ZV+3 — Every ended work build closes a retained active check, saying stopped only for Stop and otherwise that it did not finish
-- ZV+6 — A colleague who cannot stop a Draft's running Preview build sees its build standing in place of the author's name
-- ZV+7 — A later Acceptance names its version number once, also after a Rebuild of that version stops
-- ZV+8 — The conversation can replay a superseded release when successful deploy receipts cover every released entry, and names the target of a completed rollback
-- ZV+6 — A Mate with no login evidence stays unknown
-- ZV+7 — An automated Mate or a Mate with a ready agent that needs no sign-in never asks for a personal sign-in
-- ZV+8 — A token or the viewer's own recorded login can run for them, while a colleague's recorded login still counts as signed in
-- ZV+9 — HQ's current signer can establish standing for an authorized personal login, but an unread or unrelated signer cannot
-- ZV+10 — A personal provider signed in outside Mate says so, offers Mate sign-in to an operator and only its standing to a watcher
-- ZV+11 — A first sign-in is offered to an operator and waits on the person the Mate names
-- ZV+12 — A recorded login that needs reconnection or reauthorization still asks for sign-in again
-- ZV+13 — A login still being registered holds the sign-in even after its signer arrives
-- ZV+14 — A provider check in progress leaves the sign-in standing unknown when no other login is usable
+- ZV+1 — Every ended work build closes a retained active check, saying stopped only for Stop and otherwise that it did not finish
+- ZV+2 — An active version offer keeps zcp's temporary places with the run ID that Stop receives; breaks: the sheet cannot say where the version runs or which run Stop ends
+- ZV+3 — An active version says where it runs, and only a person offered Stop is told what Stop frees; breaks: a reader is told about an action they cannot take
+- ZV+4 — A colleague who cannot stop a Draft's running Preview build sees its build standing in place of the author's name
+- ZV+5 — A later Acceptance names its version number once, also after a Rebuild of that version stops
+- ZV+6 — The conversation can replay a superseded release when successful deploy receipts cover every released entry, and names the target of a completed rollback
+- ZV+7 — A Mate with no login evidence stays unknown
+- ZV+8 — An automated Mate or a Mate with a ready agent that needs no sign-in never asks for a personal sign-in
+- ZV+9 — A token or the viewer's own recorded login can run for them, while a colleague's recorded login still counts as signed in
+- ZV+10 — HQ's current signer can establish standing for an authorized personal login, but an unread or unrelated signer cannot
+- ZV+11 — A personal provider signed in outside Mate says so, offers Mate sign-in to an operator and only its standing to a watcher
+- ZV+12 — A first sign-in is offered to an operator and waits on the person the Mate names
+- ZV+13 — A recorded login that needs reconnection or reauthorization still asks for sign-in again
+- ZV+14 — A login still being registered holds the sign-in even after its signer arrives
+- ZV+15 — A provider check in progress leaves the sign-in standing unknown when no other login is usable

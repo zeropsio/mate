@@ -147,7 +147,7 @@ it("ZV241: A review shows the parts and steps HQ recorded for the Preview; break
 });
 
 // witness: packages/client-runtime/src/zerops/partLook.ts | build?.state === "queued" → build?.state === "unavailable"
-it("ZV+3: Every ended work build closes a retained active check, saying stopped only for Stop and otherwise that it did not finish", () => {
+it("ZV+1: Every ended work build closes a retained active check, saying stopped only for Stop and otherwise that it did not finish", () => {
   const [building] = previewBuildParts({ ...stoppedWorkBuild, state: "building" });
   const [queued] = previewBuildParts({ ...stoppedWorkBuild, state: "queued" });
   const [stopped] = previewBuildParts(stoppedWorkBuild);

@@ -5,7 +5,7 @@ import { releaseEndedWords } from "./projectFlow.ts";
 import type { FlowReleaseRow } from "./release.ts";
 
 // witness: packages/client-runtime/src/zerops/releaseEnded.ts | release.entries.every(({ service, commit }) => landed.get(service)?.sha === commit) → release.entries.some(({ service, commit }) => landed.get(service)?.sha === commit)
-it("ZV+8: The conversation can replay a superseded release when successful deploy receipts cover every released entry, and names the target of a completed rollback", () => {
+it("ZV+6: The conversation can replay a superseded release when successful deploy receipts cover every released entry, and names the target of a completed rollback", () => {
   const old: FlowReleaseRow = {
     tag: "v0.1.1",
     taggedAt: "2026-11-30T08:00:00.000Z",
