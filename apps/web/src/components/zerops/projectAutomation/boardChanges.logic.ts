@@ -33,7 +33,7 @@ export type BoardChangeMateOf = (projectId: string) =>
 /**
  * The application's open changes as this reader's Board lists them, once HQ's standing of every
  * one is read: the ones that ask the reader (`waiting`, the Board's box), then the rest open —
- * accepted changes first, then Drafts (`inReview`, Up for review), the latest first. A change merged
+ * accepted changes first, then Drafts (`inReview`, In review), the latest first. A change merged
  * or dropped is in neither.
  */
 export function overviewSections(input: {

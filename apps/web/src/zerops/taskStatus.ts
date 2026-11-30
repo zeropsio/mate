@@ -38,7 +38,7 @@ export const TASK_STATUS_WORDS: Readonly<Record<TaskStatus, string>> = {
   working: "Working",
   waiting: "Waiting for you",
   stopping: "Stopping",
-  review: "Up for review",
+  review: "In review",
   merged: "Merged",
   unreleased: "On main",
   live: "Live",

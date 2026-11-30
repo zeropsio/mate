@@ -83,7 +83,7 @@ export type Lane =
 
 /**
  * The lanes in the order the Board draws them: what waits for the reader first (its box, never a
- * lane of its own), then what is under way and what is up for review, then what is next in line,
+ * lane of its own), then what is under way and what is in review, then what is next in line,
  * then what ended: merged and waiting for production (`main`), live in production, merged where the
  * application has no production Mate delivers to (`final`: the merge is the last step Mate
  * confirms, so an application shows Live or Merged as its last lane, never both), or any other way
@@ -708,7 +708,7 @@ function taskOfChange(change: BoardChangeRow, open: ReadonlyArray<BoardRow>): Bo
 /**
  * The Board as its page draws it. The box (`box`): its Mates' questions and needs that broke, then
  * the changes that ask the reader. Then the lanes, each with its rows: a change and the task it
- * became one row, the task leaving the lane it stood in; Up for review the changes open that ask
+ * became one row, the task leaving the lane it stood in; In review the changes open that ask
  * nobody first. An ended lane shows its latest few (`Board.shown`) until the reader opens it
  * (`opened`); Live and Merged count the ones that merged this week. While the Board reads, the box
  * and each lane hold the rows navigation says will land, and the merged lane is unnamed: which of
@@ -1260,7 +1260,9 @@ export function historyOf(
   }
   add(
     "ended",
-    status === "review" ? "Done, up for review" : TASK_STATUS_WORDS[status],
+    status === "review"
+      ? `Done, ${TASK_STATUS_WORDS.review.toLowerCase()}`
+      : TASK_STATUS_WORDS[status],
     task.endedAt,
   );
   // Oldest first; moments at one time keep the order they happen in (a stable sort).

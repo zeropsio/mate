@@ -82,7 +82,7 @@ const UNKNOWN: TaskSession = {
  * Where the Mate's latest task stands, as navigation says it, while it is this one. HQ says a task
  * its Mate finished, whose change still waits for review (`done`); one navigation names without
  * `ended` or `done` is live — an older HQ says neither, so its record says which; a pull request
- * open says it is up for review; else it is at work, between its runs. `undefined`: it is not
+ * open says it is in review; else it is at work, between its runs. `undefined`: it is not
  * this one, or not read.
  */
 function fromNavigation(input: TaskSessionInput): TaskStatus | undefined {
@@ -92,7 +92,7 @@ function fromNavigation(input: TaskSessionInput): TaskStatus | undefined {
     case "earlier":
       return undefined;
     case "ended":
-      // Done, with a pull request it left open: up for review.
+      // Done, with a pull request it left open: in review.
       return chain.ended === "done" && chain.pullRequest !== undefined
         ? chain.pullRequest.state === "open"
           ? "review"

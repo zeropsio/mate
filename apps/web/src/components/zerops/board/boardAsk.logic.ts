@@ -103,8 +103,8 @@ export const ON_THE_BOARD = "On the board";
 
 /**
  * Where a task put from this conversation stands, in a word or two after the done line: Waits for
- * other tasks, Queued, In progress, Asks you (or Waits on you, a need of it broken), Up for
- * review, On main, then how else it ended.
+ * other tasks, Queued, In progress, Asks you (or Waits on you, a need of it broken), In review,
+ * On main, then how else it ended.
  */
 export function boardTaskStateWords(row: BoardRow): string {
   switch (row.lane) {
@@ -180,7 +180,7 @@ function planTaskWords(row: BoardRow): string {
     case "waiting":
       return row.broken.length > 0 ? "waiting on a person" : "asking";
     case "review":
-      return "up for review";
+      return TASK_STATUS_WORDS.review.toLowerCase();
     case "main":
     case "live":
     case "final":

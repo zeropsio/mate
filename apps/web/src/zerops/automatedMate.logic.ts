@@ -205,7 +205,7 @@ export function taskChain(
   if (current.ended !== undefined)
     return { kind: "ended", ended: current.ended, pullRequest: current.pullRequest };
   if (current.stopping === true) return { kind: "stopping" };
-  // HQ says its Mate finished it: up for review, whatever the Mate does meanwhile.
+  // HQ says its Mate finished it: in review, whatever the Mate does meanwhile.
   if (current.done === true) return { kind: "done", pullRequest: current.pullRequest };
   if (working) return { kind: "working", pullRequest: current.pullRequest };
   if (current.waiting === true) return { kind: "waiting" };

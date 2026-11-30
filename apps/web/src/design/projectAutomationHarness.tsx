@@ -989,7 +989,7 @@ const STATES: ReadonlyArray<{
   },
   {
     id: "failed",
-    title: "A failure: one task failed, one was stopped, one is up for review",
+    title: "A failure: one task failed, one was stopped, one is in review",
     view: (
       <Automation
         admin={ADMIN}
@@ -1215,7 +1215,7 @@ const PAGE_STATES: ReadonlyArray<{
       ["page-working", "a pool Mate at work", DATES.id],
       ["page-taken", "a task you took: Mark done, Put back", REPOT.id],
       ["page-asks-chat", "a question answered in its conversation", FERTILISER.id],
-      ["page-review", "a change up for review", WISHLIST.id],
+      ["page-review", "a change in review", WISHLIST.id],
       ["page-merged", "a merged task", SORT.id],
       ["page-failed", "a failed task", CATALOGUE.id],
     ] as const
@@ -1334,7 +1334,7 @@ const SESSIONS: ReadonlyArray<readonly [string, TaskSession]> = [
   ],
   ["Stopping", { ...AT, status: "stopping", workedMs: 1_200_000, spentUsd: 1.37 }],
   [
-    "Up for review, change in Mate",
+    "In review, change in Mate",
     {
       ...AT,
       status: "review",
@@ -1344,7 +1344,7 @@ const SESSIONS: ReadonlyArray<readonly [string, TaskSession]> = [
     },
   ],
   [
-    "Up for review, PR open, checks passing",
+    "In review, PR open, checks passing",
     {
       ...AT,
       status: "review",

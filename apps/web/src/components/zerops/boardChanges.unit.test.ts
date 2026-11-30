@@ -72,7 +72,7 @@ it("MN202: While HQ's standing of any open change is unread, the Board lists non
 });
 
 // witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | const tasks = (lanes?.[lane.id] ?? []).filter((row) => !absorbed.has(row.id)); → const tasks = lanes?.[lane.id] ?? [];
-it("MN205: The Board's box holds its Mates' questions, then the changes that ask the reader; a change and the task it became are one row, in the box or under Up for review, and the task leaves the lane it stood in; breaks: the reader sees a task and its change as two pieces of work, or a question to them below the fold", () => {
+it("MN205: The Board's box holds its Mates' questions, then the changes that ask the reader; a change and the task it became are one row, in the box or under In review, and the task leaves the lane it stood in; breaks: the reader sees a task and its change as two pieces of work, or a question to them below the fold", () => {
   const task: HqAppTask = {
     id: "layout-task",
     title: "Layout",
@@ -162,13 +162,13 @@ it("MN205: The Board's box holds its Mates' questions, then the changes that ask
 });
 
 // witness: apps/web/src/components/zerops/projectAutomation/boardChanges.logic.ts | return { waiting, inReview: [...open, ...drafts] }; → return { waiting, inReview: [...drafts, ...open] };
-it("MN207: Up for review lists the open changes newest first, then the Drafts the reader may see; breaks: an old change sits above the one just accepted, or a Draft above work ready to merge", () => {
+it("MN207: In review lists the open changes newest first, then the Drafts the reader may see; breaks: an old change sits above the one just accepted, or a Draft above work ready to merge", () => {
   const { inReview } = read(literals.legend);
   expect(numbers(inReview)).toEqual([24, 23, 27]);
 });
 
 // witness: apps/web/src/components/zerops/projectAutomation/boardChanges.logic.ts | const accepted = change !== null || pull.acceptedVersion !== undefined; → const accepted = change !== null;
-it("MN209: A Rebuild keeps its accepted change under Up for review while HQ withholds its standing; breaks: a change being rebuilt drops off the Board until its build ends", () => {
+it("MN209: A Rebuild keeps its accepted change under In review while HQ withholds its standing; breaks: a change being rebuilt drops off the Board until its build ends", () => {
   const { waiting, inReview } = read(literals.rebuilding);
   expect([numbers(waiting), numbers(inReview)]).toEqual([[], [25]]);
 });
