@@ -49,7 +49,7 @@ import {
   type ChangeMetadataResponse,
 } from "@t3tools/shared/hqChanges";
 import { Link, useParams, useRouter } from "@tanstack/react-router";
-import { useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from "react";
 
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "~/components/ui/alert";
 import { Button, InlineButton } from "~/components/ui/button";
@@ -103,7 +103,6 @@ import { ReviewCommits } from "./ReviewCommits";
 import {
   BUILD_PHASE_WORDS,
   changeSheetVerdict,
-  failedParts,
   reviewRunTarget,
   versionTime,
   type ChangeReviewDelivery,
@@ -1119,6 +1118,7 @@ export function ChangeReviewView({
   const description = useReviewFold(true);
   const files = useReviewFold((props.openFiles?.length ?? 0) > 0);
   const checks = useReviewFold();
+  const [checksShownFor, setChecksShownFor] = useState<string>();
   const versions = useReviewFold(props.openFold === "versions");
   const commits = useReviewFold();
   const conversation = useReviewFold(props.openFold === "conversation");
@@ -1164,6 +1164,17 @@ export function ChangeReviewView({
   const runOffer =
     runVersion === undefined ? null : (props.versionRuns?.offer(runVersion.number) ?? null);
   const parts = previewBuildParts(change.previewBuild);
+  // A build on its way is what the reader watches: its checks open, once per build. One that
+  // failed is said in the head, in full.
+  const buildId = change.previewBuild?.id;
+  if (
+    buildId !== undefined &&
+    checksShownFor !== buildId &&
+    parts.some((part) => buildPartLine(part).some(({ tone }) => tone === "busy"))
+  ) {
+    setChecksShownFor(buildId);
+    checks.show();
+  }
   const copy = changeSheetVerdict(change, look, {
     canViewBase: props.onViewBase !== undefined,
     conflictCount: detail.review.conflictPaths.length,
@@ -1201,7 +1212,8 @@ export function ChangeReviewView({
   const pr = change.pullRequest;
   const github =
     pr === undefined ? undefined : (
-      <InlineButton render={<a href={pr.url} rel="noreferrer" target="_blank" />}>
+      // Where else it lives, after where it stands: a quiet link, the state keeps the eye.
+      <InlineButton render={<a href={pr.url} rel="noreferrer" target="_blank" />} tone="muted">
         {pullRequestName(pr)} on GitHub
       </InlineButton>
     );
@@ -1216,7 +1228,7 @@ export function ChangeReviewView({
     <ZeropsReviewSurface
       back={props.back}
       consequence=""
-      elsewhere={github}
+      status={github}
       face={props.face}
       frame={frame}
       kind="change"
@@ -1647,31 +1659,58 @@ function actionWords(
   }
 }
 
+/**
+ * A build's parts, one line each: the part, then how far it got (the steps it reached while it
+ * runs, each in the ink of its own state; its one verdict once it ended).
+ */
 function BuildChecks({ parts }: { readonly parts: ReadonlyArray<PreviewBuildPart> }) {
-  if (parts.length === 0) return "No checks recorded.";
   return (
-    <dl className="space-y-3">
-      {parts.map(({ name, steps, result }) => (
-        <div key={name}>
-          <dt className="font-medium">{name}</dt>
-          <dd className="text-muted-foreground">
-            {steps
-              .map(({ phase, state }) => `${BUILD_PHASE_WORDS[phase]} · ${BUILD_STEP_WORDS[state]}`)
-              .join(" / ")}
-            {result === undefined ? null : (
-              <div>
-                {result.outcome === "ok"
-                  ? "Passed"
-                  : result.outcome === "not_run"
-                    ? "Did not run"
-                    : failedParts([{ name, result, steps }])}
-              </div>
-            )}
-          </dd>
-        </div>
+    <ul className="grid">
+      {parts.map((part) => (
+        <li
+          className="grid min-h-8 grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-3 py-1.5 text-body"
+          key={part.name}
+        >
+          <span className="min-w-0 truncate text-foreground">{part.name}</span>
+          <Text variant="remark">
+            {buildPartLine(part).map(({ words, tone }, index) => (
+              <Fragment key={words}>
+                {index === 0 ? null : " · "}
+                <span className={BUILD_LINE_INK[tone]}>{words}</span>
+              </Fragment>
+            ))}
+          </Text>
+        </li>
       ))}
-    </dl>
+    </ul>
   );
+}
+
+const BUILD_LINE_INK = {
+  busy: "text-status-busy-text",
+  failed: "text-status-failed-text",
+  quiet: undefined,
+} as const;
+
+type BuildLinePart = { readonly words: string; readonly tone: keyof typeof BUILD_LINE_INK };
+
+function buildPartLine({ steps, result }: PreviewBuildPart): ReadonlyArray<BuildLinePart> {
+  if (result?.outcome === "ok") return [{ words: "Passed", tone: "quiet" }];
+  if (result?.outcome === "not_run") return [{ words: "Did not run", tone: "quiet" }];
+  if (result !== undefined) {
+    const phase = result.phase === undefined ? "" : `${BUILD_PHASE_WORDS[result.phase]} `;
+    const state = result.outcome === "failed" ? "failed" : "did not answer";
+    const reason = result.reason === undefined ? "" : `: ${result.reason.replace(/\.$/u, "")}`;
+    const words = `${phase}${state}${reason}`;
+    return [{ words: words.charAt(0).toUpperCase() + words.slice(1), tone: "failed" }];
+  }
+  // While it runs, the steps it has not reached are not said.
+  const reached = steps.filter(({ state }) => state !== "queued");
+  if (reached.length === 0) return [{ words: "Not started", tone: "quiet" }];
+  return reached.map(({ phase, state }) => ({
+    words: `${BUILD_PHASE_WORDS[phase]} ${BUILD_STEP_WORDS[state]}`,
+    tone: state === "failed" ? "failed" : state === "started" ? "busy" : "quiet",
+  }));
 }
 
 const BUILD_STEP_WORDS = {

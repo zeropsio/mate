@@ -175,11 +175,12 @@ export interface ZeropsReviewSurfaceProps {
   readonly subtitle?: ReactNode;
   /** The line under the title, before the verdict's words: "#12". */
   readonly meta?: ReactNode;
-  /** After the meta: where else it lives — the pull request it is on GitHub, linked. */
-  readonly elsewhere?: ReactNode;
-  /** After that: its code in the Git browser, linked. */
+  /** After the meta: its code in the Git browser, linked. */
   readonly code?: ReactNode;
-  /** The line's last words, after the verdict's: "✓ checks passed". */
+  /**
+   * The line's last words, after the verdict's: "✓ checks passed", or where else it lives (the
+   * pull request it is on GitHub, a quiet link).
+   */
   readonly status?: ReactNode;
   readonly verdict: Omit<ReviewVerdict, "state"> & { readonly state: string };
   /** Whether the line says the verdict's title; a release ready to go says its own line only. */
@@ -197,7 +198,7 @@ export interface ZeropsReviewSurfaceProps {
   readonly fixNote?: string | undefined;
   /** The sections, in reading order. */
   readonly children?: ReactNode;
-  /** The foot's note, under the buttons: what happens next, or why the button is held. */
+  /** The foot's note, over the buttons: what happens next, or why the button is held. */
   readonly consequence: string;
   /** The note that will stand once what is loading has loaded: the foot keeps its room. */
   readonly consequenceRoom?: string | undefined;
@@ -262,7 +263,6 @@ export function ZeropsReviewSurface({
   headerActions,
   subtitle,
   meta,
-  elsewhere,
   code,
   status,
   verdict,
@@ -315,8 +315,6 @@ export function ZeropsReviewSurface({
     undo === undefined;
   const line: Array<{ readonly key: string; readonly node: ReactNode }> = [];
   if (meta !== undefined && meta !== null) line.push({ key: "meta", node: meta });
-  if (elsewhere !== undefined && elsewhere !== null)
-    line.push({ key: "elsewhere", node: elsewhere });
   if (code !== undefined && code !== null) line.push({ key: "code", node: code });
   if (verdictInLine) {
     line.push({
@@ -492,6 +490,48 @@ export function ZeropsReviewSurface({
           className={`${frame === "page" ? FOOT_PAGE : FOOT_SHEET} ${QUEUE_IN_FADES}`}
           data-queue-in={queue?.arrived}
         >
+          {/*
+            What pressing does, and who asked for it, are said first; the presses are the foot's
+            last line, so no note hangs under a quiet press as if it were that press's own.
+          */}
+          {asked === undefined ? null : (
+            <p className="-mb-2 text-body leading-4.5 text-foreground tabular-nums">{asked}</p>
+          )}
+          {consequence === "" &&
+          noteAction === undefined &&
+          consequenceRoom === undefined ? null : (
+            <p
+              aria-live={consequenceBusy || noteKey !== undefined ? "polite" : undefined}
+              className={`${consequenceRoom === undefined ? CONSEQ : CONSEQ_ROOM} ${CONSEQ_TONE[consequenceTone ?? "quiet"]}`}
+            >
+              {consequence === "" ? null : consequenceBusy ? (
+                <Badge dot tone="info" wrap>
+                  {consequence}
+                </Badge>
+              ) : (
+                <span
+                  className={swap === undefined ? undefined : "motion-safe:animate-zerops-appear"}
+                  key={noteKey}
+                >
+                  {consequence}
+                </span>
+              )}
+              {consequenceRoom === undefined ? null : (
+                <span aria-hidden="true" className="invisible">
+                  {consequenceRoom}
+                </span>
+              )}
+              {noteAction === undefined ? null : (
+                <InlineButton
+                  data-review-note-action=""
+                  onClick={noteAction.onPress}
+                  tone={consequence === "" ? "muted" : "default"}
+                >
+                  {noteAction.label}
+                </InlineButton>
+              )}
+            </p>
+          )}
           <div className="flex flex-wrap-reverse items-center gap-2 empty:hidden" ref={buttonsRow}>
             {answers !== undefined ? (
               answers
@@ -582,45 +622,6 @@ export function ZeropsReviewSurface({
               </>
             )}
           </div>
-          {/* Who asked the person to press the one button, hugging the note it belongs with. */}
-          {asked === undefined ? null : (
-            <p className="-mb-2 text-body leading-4.5 text-foreground tabular-nums">{asked}</p>
-          )}
-          {consequence === "" &&
-          noteAction === undefined &&
-          consequenceRoom === undefined ? null : (
-            <p
-              aria-live={consequenceBusy || noteKey !== undefined ? "polite" : undefined}
-              className={`${consequenceRoom === undefined ? CONSEQ : CONSEQ_ROOM} ${CONSEQ_TONE[consequenceTone ?? "quiet"]}`}
-            >
-              {consequence === "" ? null : consequenceBusy ? (
-                <Badge dot tone="info" wrap>
-                  {consequence}
-                </Badge>
-              ) : (
-                <span
-                  className={swap === undefined ? undefined : "motion-safe:animate-zerops-appear"}
-                  key={noteKey}
-                >
-                  {consequence}
-                </span>
-              )}
-              {consequenceRoom === undefined ? null : (
-                <span aria-hidden="true" className="invisible">
-                  {consequenceRoom}
-                </span>
-              )}
-              {noteAction === undefined ? null : (
-                <InlineButton
-                  data-review-note-action=""
-                  onClick={noteAction.onPress}
-                  tone={consequence === "" ? "muted" : "default"}
-                >
-                  {noteAction.label}
-                </InlineButton>
-              )}
-            </p>
-          )}
         </footer>
       )}
     </>
