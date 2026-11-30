@@ -2,16 +2,28 @@ import { expect, it } from "@effect/vitest";
 import { BootId } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
+import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 import { AGENT_STOPPED_ITSELF } from "../../../engine/MateEngine.ts";
-import { CrewIntegration } from "../CrewIntegration.ts";
-import { decideDraft, type MateDraftChange, type PoolTreeRead } from "../crewDraft.ts";
+import type { EffectRow } from "../../../engine/outbox/EffectOutbox.ts";
+import * as ProcessRunner from "../../../processRunner.ts";
+import * as ZeropsCli from "../../ZeropsCli.ts";
+import { CrewIntegration, make as makeCrewIntegration } from "../CrewIntegration.ts";
+import {
+  decideDraft,
+  type MateDraftChange,
+  type PlaceDraftAnswer,
+  type PoolTreeRead,
+} from "../crewDraft.ts";
+import { CrewShell } from "../CrewShell.ts";
 import { CrewStore } from "../CrewStore.ts";
 import { CrewWorkspace } from "../CrewWorkspace.ts";
 import { taskAssignment, type CrewDecision, type CrewPieceHead } from "./command.ts";
 import { decidePieceEnd, pieceLandings, pieceTasks } from "./decide.run.ts";
 import { NEVER_RESUMED } from "./decide.step.ts";
 import { makeLand, type LandValue } from "./effects/land.ts";
+import { makeTreeHandBack } from "./effects/treeHandBack.ts";
+import { makeTreeStart } from "./effects/treeStart.ts";
 import { stampCrewEvents } from "./events.ts";
 import { evolveCrew } from "./evolve.ts";
 import { appToOpen, type CrewState } from "./state.ts";
@@ -1014,6 +1026,8 @@ it.effect(
           mergeIn: unused,
           snapshotRefs: unused,
           police: unused,
+          treeBranch: unused,
+          placeTree: unused,
         }),
         Effect.provideService(CrewStore, {
           requireLane: (crew, lane) =>
@@ -1283,36 +1297,167 @@ const firstRunInDraft = (changes: ReadonlyArray<MateDraftChange> | null = [DRAFT
   return w;
 };
 
+/** A builder's tree as its git answers, and the git and zcp runs over it. */
+interface DraftRig {
+  readonly tree: { head: string; outside: ReadonlyArray<string>; unsaved: ReadonlyArray<string> };
+  readonly moves: Array<string>;
+  readonly zcp: Array<ReadonlyArray<string>>;
+}
+
+const draftRig = (tree: Partial<DraftRig["tree"]> = {}): DraftRig => ({
+  tree: { head: COMMIT, outside: [], unsaved: [], ...tree },
+  moves: [],
+  zcp: [],
+});
+
+/** Runs a world's newest Draft effect through its handler over `rig`. */
+const runDraftEffect = (
+  w: CrewWorld,
+  kind: "crew.tree.start" | "crew.tree.handBack",
+  target: string,
+  rig: DraftRig,
+) => {
+  const row: EffectRow = {
+    ...w.pending(kind, target)!,
+    conversationId: w.state.ownerId,
+    ownerKind: "crew",
+    state: "running",
+    attempt: 1,
+    availableAt: w.now,
+    claimedBoot: BootId.make("boot-1"),
+    lastError: null,
+    outcome: null,
+    settleAttempt: 0,
+  };
+  const shell = CrewShell.of({
+    repository: () => Effect.die("not read"),
+    run: (_host, body) =>
+      Effect.sync(() => {
+        const move = /'?(merge|reset)'? '?-q'? '?(--ff-only|--keep)'? '?([0-9a-f]{40})/u.exec(body);
+        if (move) {
+          rig.moves.push(`${move[1]} ${move[2]}`);
+          rig.tree.head = move[3]!;
+          rig.tree.outside = [];
+        }
+        const stdout = move
+          ? "moved\tyes\n"
+          : [
+              `tree\t${rig.tree.head}`,
+              ...rig.tree.outside.map((commit) => `outside\t${commit}`),
+              ...rig.tree.unsaved.map((commit) => `unsaved\t${commit}`),
+            ].join("\n");
+        return { stdout, stderr: "", code: 0, timedOut: false };
+      }),
+  });
+  const runner = ProcessRunner.ProcessRunner.of({
+    run: ({ args }) =>
+      Effect.sync(() => {
+        rig.zcp.push(args);
+        return {
+          stdout: "",
+          stderr: "",
+          code: ChildProcessSpawner.ExitCode(0),
+          timedOut: false,
+          stdoutTruncated: false,
+          stderrTruncated: false,
+          stdoutInvalidUtf8: false,
+          stderrInvalidUtf8: false,
+        };
+      }),
+  });
+  return Effect.gen(function* () {
+    const cli = yield* ZeropsCli.make({ command: "zcp", baseArgs: [], cwd: "/var/www" }).pipe(
+      Effect.provideService(ProcessRunner.ProcessRunner, runner),
+    );
+    const integration = yield* makeCrewIntegration.pipe(Effect.provideService(CrewShell, shell));
+    const handler =
+      kind === "crew.tree.start"
+        ? yield* makeTreeStart.pipe(
+            Effect.provideService(ZeropsCli.ZeropsCli, cli),
+            Effect.provideService(CrewIntegration, integration),
+          )
+        : yield* makeTreeHandBack.pipe(Effect.provideService(ZeropsCli.ZeropsCli, cli));
+    const result = yield* handler.run(row);
+    return result._tag === "Done" && result.outcome.kind === "ok" ? result.outcome.value : result;
+  }).pipe(Effect.scoped, Effect.provideService(CrewStore, unusedStore));
+};
+
+const unusedStore = CrewStore.of(
+  (() => {
+    const unused = () => Effect.die("no copy is read");
+    return {
+      requireLane: unused,
+      putLane: unused,
+      getLane: unused,
+      updateLane: unused,
+      deleteLane: unused,
+      lanes: unused,
+      lanesOnHost: unused,
+    };
+  })(),
+);
+
 const rows = (w: CrewWorld) => w.state.attention.map(({ id, text }) => [id, text]);
 
 // witness: apps/server/src/zerops/crew/engine/decide.run.ts | if (decided.kind === "no-draft") return beginRun(b, run, as); → if (decided.kind === "no-draft" || source.goal !== undefined) return beginRun(b, run, as);
-it("CD+1: A run that names a Draft starts each pool builder's tree at that Draft's head before its first task", () => {
-  const w = firstRunInDraft();
-  expect([w.state.run, w.turns("lead")]).toEqual([null, []]);
-  const placed = w.effects.flatMap(({ payload }) =>
-    payload.kind === "crew.tree.start" ? [[payload.host, payload.branch, payload.head]] : [],
-  );
-  expect(placed).toEqual([
-    ["apppool-1", "first-page", HEAD],
-    ["apppool-2", "first-page", HEAD],
-  ]);
-  // The copy is cut from the tree, so the tree is asked for first, in the same lane.
-  const onBackend = w.effects
-    .filter(({ lane }) => lane === "git/backend")
-    .map(({ payload }) => payload.kind);
-  expect(onBackend).toEqual(["crew.tree.start", "crew.lane.create"]);
+it.effect(
+  "CD+1: A run that names a Draft starts each pool builder's tree at that Draft's head before its first task",
+  () =>
+    Effect.gen(function* () {
+      const w = firstRunInDraft();
+      expect([w.state.run, w.turns("lead")]).toEqual([null, []]);
+      const placed = w.effects.flatMap(({ payload }) =>
+        payload.kind === "crew.tree.start" ? [[payload.host, payload.branch, payload.head]] : [],
+      );
+      expect(placed).toEqual([
+        ["apppool-1", "first-page", HEAD],
+        ["apppool-2", "first-page", HEAD],
+      ]);
+      // The copy is cut from the tree, so the tree is asked for first, in the same lane.
+      const onBackend = w.effects
+        .filter(({ lane }) => lane === "git/backend")
+        .map(({ payload }) => payload.kind);
+      expect(onBackend).toEqual(["crew.tree.start", "crew.lane.create"]);
 
-  w.settle("crew.tree.start", "apppool-1", { kind: "fast-forwarded" });
-  expect(w.state.run).toBe(null);
-  w.settle("crew.tree.start", "apppool-2", { kind: "already-there" });
-  const { title: _title, ...draft } = OPEN;
-  expect([w.state.run?.state, w.state.run?.draft, w.turns("lead")]).toEqual([
-    "running",
-    draft,
-    ["message"],
-  ]);
-  expect(w.lastTurnAs("lead")).toEqual(OTHER);
-});
+      // Run again after its boot died, it finds the tree at the head and moves nothing.
+      const behind = draftRig();
+      const answer = yield* runDraftEffect(w, "crew.tree.start", "backend", behind);
+      const again = yield* runDraftEffect(w, "crew.tree.start", "backend", behind);
+      expect([answer, again, behind.moves, behind.zcp[0]]).toEqual([
+        { kind: "fast-forwarded" },
+        { kind: "already-there" },
+        ["merge --ff-only"],
+        ["git", "apppool-1", "fetch", "origin", "refs/heads/first-page"],
+      ]);
+      w.settle("crew.tree.start", "apppool-1", { kind: "fast-forwarded" });
+      expect(w.state.run).toBe(null);
+      w.settle("crew.tree.start", "apppool-2", { kind: "already-there" });
+      const { title: _title, ...draft } = OPEN;
+      expect([w.state.run?.state, w.state.run?.draft, w.turns("lead")]).toEqual([
+        "running",
+        draft,
+        ["message"],
+      ]);
+      expect(w.lastTurnAs("lead")).toEqual(OTHER);
+    }),
+);
+
+// witness: apps/server/src/zerops/crew/crewDraft.ts | if (read.unsaved.length > 0 || read.dirty) { → if (read.dirty) {
+it.effect("CD+4: A tree holding work in no Draft refuses the start and changes nothing", () =>
+  Effect.gen(function* () {
+    const w = firstRunInDraft();
+    const holding = draftRig({ outside: [OWN], unsaved: [OWN] });
+    const answer = yield* runDraftEffect(w, "crew.tree.start", "backend", holding);
+    expect([answer, holding.moves]).toEqual([
+      { kind: "holds-work", commits: [OWN], dirty: false },
+      [],
+    ]);
+    w.settle("crew.tree.start", "apppool-1", answer as PlaceDraftAnswer);
+    w.settle("crew.tree.start", "apppool-2", { kind: "already-there" });
+    expect([w.state.run, w.state.starting, w.turns("lead")]).toEqual([null, null, []]);
+    expect(rows(w).map(([id]) => id)).toEqual(["draft-start:apppool-1"]);
+  }),
+);
 
 /** A run in a Draft with one landing on its builder's tree, finished by the person. */
 const finishedInDraft = () => {
@@ -1362,39 +1507,54 @@ const finishedInDraft = () => {
 };
 
 // witness: apps/server/src/zerops/crew/engine/decide.run.ts | const words = handBackRefusalWords(answer, asked.title); → const words = undefined as string | undefined;
-it("CD+3: A run that names a Draft finishes only once its head is in the Draft's branch, and reports that Draft", () => {
-  const { w, pressFinish, reports, pushes } = finishedInDraft();
-  // Pressed again meanwhile, it hands nothing over twice.
-  pressFinish();
-  expect(pushes()).toEqual([
-    {
-      kind: "crew.tree.handBack",
-      handle: "backend",
-      host: "apppool-1",
-      branch: "first-page",
-      head: COMMIT,
-    },
-  ]);
-  expect([w.state.run?.state, reports()]).toEqual(["running", []]);
+it.effect(
+  "CD+3: A run that names a Draft finishes only once its head is in the Draft's branch, and reports that Draft",
+  () =>
+    Effect.gen(function* () {
+      const { w, pressFinish, reports, pushes } = finishedInDraft();
+      // Pressed again meanwhile, it hands nothing over twice.
+      pressFinish();
+      expect(pushes()).toEqual([
+        {
+          kind: "crew.tree.handBack",
+          handle: "backend",
+          host: "apppool-1",
+          branch: "first-page",
+          head: COMMIT,
+        },
+      ]);
+      expect([w.state.run?.state, reports()]).toEqual(["running", []]);
+      const rig = draftRig();
+      const pushed = yield* runDraftEffect(w, "crew.tree.handBack", "backend", rig);
+      const again = yield* runDraftEffect(w, "crew.tree.handBack", "backend", rig);
+      // The push is a fast-forward of one commit onto one branch, so the same one again changes nothing.
+      const push = ["git", "apppool-1", "push", "origin", `${COMMIT}:refs/heads/first-page`];
+      expect([pushed, again, rig.zcp, rig.moves]).toEqual([
+        { kind: "pushed" },
+        { kind: "pushed" },
+        [push, push],
+        [],
+      ]);
 
-  w.settle("crew.tree.handBack", "backend", { kind: "draft-moved" });
-  expect([w.state.run?.state, reports(), rows(w).map(([id]) => id)]).toEqual([
-    "running",
-    [],
-    ["draft-finish:apppool-1"],
-  ]);
+      w.settle("crew.tree.handBack", "backend", { kind: "draft-moved" });
+      expect([w.state.run?.state, reports(), rows(w).map(([id]) => id)]).toEqual([
+        "running",
+        [],
+        ["draft-finish:apppool-1"],
+      ]);
 
-  pressFinish();
-  w.settle("crew.tree.handBack", "backend", { kind: "pushed" });
-  expect([w.state.run?.state, rows(w), reports()]).toEqual([
-    "finished",
-    [],
-    [
-      {
-        kind: "draft",
-        drafts: [{ host: "apppool-1", branch: "first-page", head: COMMIT, number: 3 }],
-        holding: [],
-      },
-    ],
-  ]);
-});
+      pressFinish();
+      w.settle("crew.tree.handBack", "backend", { kind: "pushed" });
+      expect([w.state.run?.state, rows(w), reports()]).toEqual([
+        "finished",
+        [],
+        [
+          {
+            kind: "draft",
+            drafts: [{ host: "apppool-1", branch: "first-page", head: COMMIT, number: 3 }],
+            holding: [],
+          },
+        ],
+      ]);
+    }),
+);

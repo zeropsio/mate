@@ -41,6 +41,8 @@ import type { LaneKey } from "../../CrewWorkspace.ts";
 
 /** The crew effect kinds, one handler each. */
 export const CREW_EFFECT_KINDS = {
+  treeStart: "crew.tree.start",
+  treeHandBack: "crew.tree.handBack",
   laneCreate: "crew.lane.create",
   laneReset: "crew.lane.reset",
   checkpoint: "crew.checkpoint",

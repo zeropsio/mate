@@ -42,7 +42,7 @@ export interface PoolTreeRead {
   readonly unsaved: ReadonlyArray<string>;
 }
 
-type TreeRead =
+export type TreeRead =
   | PoolTreeRead
   | { readonly kind: "pool"; readonly fetched: false; readonly detail: string }
   /** The Mate's own checkout on a dev service, which the engine never switches. */
