@@ -1,13 +1,19 @@
 /**
- * The composer's notice stack and the conversation's change and Mate notices.
+ * The composer's notice stack, the conversation's change and Mate notices, and the new version's.
  *
  * Served by the dev server at `/design-notice-stack.html` (`?theme=dark`). Fixtures only: nothing
  * here ships, and no route imports this module.
  */
-import { StrictMode } from "react";
+import { StrictMode, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import { CpuIcon, PlugZapIcon } from "lucide-react";
 import { RegistryContext } from "@effect/atom-react";
+import {
+  createMemoryHistory,
+  createRootRoute,
+  createRouter,
+  RouterProvider,
+} from "@tanstack/react-router";
 import { AtomRegistry } from "effect/reactivity";
 import { shownHqAppChangesAtom } from "@t3tools/client-runtime/data";
 import { changeNoticeRows } from "@t3tools/client-runtime/zerops";
@@ -22,8 +28,10 @@ import {
 } from "~/components/chat/ComposerBannerStack";
 import { EventLine } from "~/components/chat/ConversationRows";
 import { Button } from "~/components/ui/button";
+import { ToastProvider } from "~/components/ui/toast";
 import { TooltipProvider } from "~/components/ui/tooltip";
 import { MateMessageRow } from "~/components/zerops/MateMessageRow";
+import { makeNewVersionNotice } from "~/lib/newVersion";
 import { hqPeopleAtom } from "~/state/zerops";
 import "../index.css";
 
@@ -126,6 +134,39 @@ function conversationNotices(state: "N-rows" | "N-mate") {
   );
 }
 
+const hearLiveBuild = makeNewVersionNotice("0.15.101+2352cd8");
+
+function NewVersion() {
+  // Runs after the provider's own effects, which hear the toast.
+  useEffect(() => hearLiveBuild("0.15.101+f2a4852"), []);
+  return (
+    <ToastProvider>
+      <div
+        className="min-h-screen bg-background text-foreground"
+        data-kit-state="notice-stack/N-new-version"
+      />
+    </ToastProvider>
+  );
+}
+
+// The toasts read the conversation in view off the route.
+const newVersionRouter = createRouter({
+  routeTree: createRootRoute({ component: NewVersion }),
+  history: createMemoryHistory({ initialEntries: ["/"] }),
+});
+
+function shown(name: string | null) {
+  switch (name) {
+    case "N-rows":
+    case "N-mate":
+      return conversationNotices(name);
+    case "N-new-version":
+      return <RouterProvider router={newVersionRouter} />;
+    default:
+      return undefined;
+  }
+}
+
 function Harness() {
   return (
     <div className="flex min-h-screen flex-col items-center gap-10 bg-background p-10 text-foreground">
@@ -137,11 +178,9 @@ function Harness() {
 
 const host = document.getElementById("design");
 if (host) {
-  const notices = state === "N-rows" || state === "N-mate";
-  if (notices) {
+  const notice = shown(state);
+  if (notice !== undefined) {
     document.documentElement.classList.toggle("dark", params.get("theme") === "dark");
   }
-  createRoot(host).render(
-    <StrictMode>{notices ? conversationNotices(state) : <Harness />}</StrictMode>,
-  );
+  createRoot(host).render(<StrictMode>{notice ?? <Harness />}</StrictMode>);
 }

@@ -14,7 +14,7 @@
  * origin: an update that finds no script keeps the installed worker.
  */
 
-import { outcomeOf, PRECACHE_CALM_MS } from "./appShell.logic";
+import { BUILD_MESSAGE, outcomeOf, PRECACHE_CALM_MS } from "./appShell.logic";
 import { installStaticRoutes, makeAppShellWorker } from "./appShellWorker";
 
 interface ExtendableEvent extends Event {
@@ -31,6 +31,11 @@ interface FetchEvent extends ExtendableEvent {
   respondWith(response: Promise<Response>): void;
 }
 
+interface MessageEventOfPage extends Event {
+  readonly data: unknown;
+  readonly ports: readonly MessagePort[];
+}
+
 interface WorkerScope {
   readonly registration: ServiceWorkerRegistration;
   readonly clients: { claim(): Promise<void> };
@@ -38,6 +43,7 @@ interface WorkerScope {
   addEventListener(type: "install", listener: (event: RoutingInstallEvent) => void): void;
   addEventListener(type: "activate", listener: (event: ExtendableEvent) => void): void;
   addEventListener(type: "fetch", listener: (event: FetchEvent) => void): void;
+  addEventListener(type: "message", listener: (event: MessageEventOfPage) => void): void;
 }
 
 const worker = globalThis as unknown as WorkerScope;
@@ -69,4 +75,12 @@ worker.addEventListener("activate", (event) => {
 worker.addEventListener("fetch", (event) => {
   const answer = appShell.answer(event.request, (work) => event.waitUntil(work));
   if (answer !== undefined) event.respondWith(answer);
+});
+
+// Answered on the port the page sent, and never unasked.
+worker.addEventListener("message", (event) => {
+  const { data } = event;
+  if (typeof data !== "object" || data === null || !("type" in data)) return;
+  if (data.type !== BUILD_MESSAGE) return;
+  event.ports[0]?.postMessage({ type: BUILD_MESSAGE, build: import.meta.env.APP_BUILD });
 });
