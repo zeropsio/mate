@@ -72,8 +72,8 @@ function Previews({
             value={[shown]}
             variant="segmented"
           >
-            <Toggle value="all">All previews</Toggle>
-            <Toggle value="mine">My previews</Toggle>
+            <Toggle value="all">All</Toggle>
+            <Toggle value="mine">Mine</Toggle>
           </ToggleGroup>
         ) : null}
       </div>
