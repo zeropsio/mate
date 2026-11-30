@@ -16,7 +16,6 @@ import { Card } from "../../ui/card";
 import { ComposerFrame } from "../../ui/composer-frame";
 import { Text } from "../../ui/text";
 import { Textarea } from "../../ui/textarea";
-import { MateFace, PersonAvatar } from "../primitives";
 
 /** Where its putter's answer stands: sent, on its way, or refused in HQ's words. */
 export type BoardAnswerState =
@@ -44,6 +43,8 @@ export function BoardTaskRowView({
   readonly onOpenChange?: ((href: string) => void) | undefined;
 }) {
   const holder = row.holder;
+  // Who has it, in words: the line is read after its title, on the card's words edge, so no face
+  // or avatar stands before the title to push it off the edge the other rows' titles keep.
   const who =
     holder === null
       ? null
@@ -51,42 +52,42 @@ export function BoardTaskRowView({
         ? (face?.name ?? holder.name)
         : holder.mate === null
           ? `Taken by ${holder.name}`
-          : `${holder.name === "you" ? "Your" : `${holder.name}’s`} ${holder.mate}`;
+          : holder.name === "you"
+            ? `In your ${holder.mate}`
+            : `In ${holder.name}’s ${holder.mate}`;
   return (
     <div className="grid min-w-0 gap-2" data-board-task={row.id} data-board-task-lane={row.lane}>
-      <div className="flex min-h-7 min-w-0 items-center gap-2.5">
-        {holder?.kind === "person" ? (
-          <PersonAvatar name={holder.called ?? holder.name} size={20} />
-        ) : face === undefined ? null : (
-          <MateFace
-            shape={face.shape}
-            size={20}
-            state={row.lane === "progress" ? "working" : row.lane === "waiting" ? "needs" : "idle"}
-            tint={face.tint}
-          />
+      <p className="m-0 min-w-0 truncate text-prose">
+        <span className="font-medium text-foreground">{row.title}</span>
+        {who === null && row.change === null ? null : (
+          <Text render={<span />} variant="voice">
+            {who === null ? null : ` · ${who}`}
+            {row.change === null ? null : (
+              <>
+                {" · "}
+                {row.change.external ? (
+                  <InlineButton
+                    render={<a href={row.change.href} rel="noreferrer" target="_blank" />}
+                  >
+                    {row.change.label}
+                    <ArrowUpRightIcon aria-hidden="true" className="ms-0.5" />
+                  </InlineButton>
+                ) : onOpenChange === undefined ? (
+                  row.change.label
+                ) : (
+                  <InlineButton
+                    onClick={() => {
+                      if (row.change !== null) onOpenChange(row.change.href);
+                    }}
+                  >
+                    {row.change.label}
+                  </InlineButton>
+                )}
+              </>
+            )}
+          </Text>
         )}
-        <Text className="min-w-0 flex-1" truncate variant="heading">
-          {row.title}
-        </Text>
-        {/* Who has it and its change, in the line's quieter step. */}
-        <Text className="flex shrink-0 items-center gap-3" render={<span />} variant="remark">
-          {who === null ? null : <span>{who}</span>}
-          {row.change === null ? null : row.change.external ? (
-            <InlineButton render={<a href={row.change.href} rel="noreferrer" target="_blank" />}>
-              {row.change.label}
-              <ArrowUpRightIcon aria-hidden="true" className="ms-0.5" />
-            </InlineButton>
-          ) : onOpenChange === undefined ? null : (
-            <InlineButton
-              onClick={() => {
-                if (row.change !== null) onOpenChange(row.change.href);
-              }}
-            >
-              {row.change.label}
-            </InlineButton>
-          )}
-        </Text>
-      </div>
+      </p>
       {question === null ? null : (
         <BoardTaskQuestion answer={answer} asker={who ?? "Its Mate"} question={question} />
       )}

@@ -73,6 +73,8 @@ import { Separator } from "../ui/separator";
 import { AskCard, AskFooter } from "../ask/AskCard";
 import { type AskState, askKeyOf } from "../ask/ask.logic";
 import { Text } from "~/components/ui/text";
+import { LineMark } from "../chat/LineMark";
+import { TaskBrief } from "./TaskBrief";
 
 /** "acme/tea-shop#12 · opened by nova-dev": where the task came from, and whose it is. */
 function mateTaskCardSource(task: MateTaskSource): string {
@@ -313,15 +315,17 @@ export function TaskHeadingEnd({
       </Menu>
     </span>
   );
+  // The chapter's heading says where the task stands right after its title, its menu at the end.
+  if (quiet)
+    return (
+      <>
+        <span className="flex shrink-0 items-center text-prose">{standing}</span>
+        <span className="ms-auto flex shrink-0 items-center">{menu}</span>
+      </>
+    );
   return (
     <span className="ms-auto flex shrink-0 items-center gap-1.5 text-prose">
-      {/* The chapter's heading ends on its state, on the column's edge; the bar on its menu. */}
-      {quiet ? (
-        <>
-          {menu}
-          {standing}
-        </>
-      ) : (
+      {quiet ? null : (
         <>
           {standing}
           <ChapterPress onOpenChange={onOpenChange} press={press} />
@@ -365,13 +369,33 @@ function ChapterPress({
  */
 function TaskHeadingRow(props: Parameters<typeof TaskHeadingEnd>[0]) {
   return (
-    <div className={cn(TEXT_EDGE, "group/task flex min-w-0 items-start gap-2.5")}>
-      <Text className="min-w-0 flex-1" render={<h3 />} variant="headline">
-        {props.task.title}
+    <ChapterHeading mark={<SourceMark source={props.task} />} title={props.task.title}>
+      <TaskHeadingEnd {...props} quiet />
+    </ChapterHeading>
+  );
+}
+
+/**
+ * A chapter's heading, as every other line of the conversation stands: its mark in the faces'
+ * column (where it came from), its title on the names' edge, and what is said of it right after
+ * the title (where it stands), never stranded at the column's far end.
+ */
+export function ChapterHeading({
+  mark,
+  title,
+  children,
+}: {
+  readonly mark: ReactNode;
+  readonly title: string;
+  readonly children?: ReactNode;
+}) {
+  return (
+    <div className={cn(TEXT_EDGE, "group/task flex min-h-7 min-w-0 items-center gap-2")}>
+      <LineMark>{mark}</LineMark>
+      <Text className="min-w-0 truncate" render={<h3 />} variant="headline">
+        {title}
       </Text>
-      <span className="flex h-7 shrink-0 items-center">
-        <TaskHeadingEnd {...props} quiet />
-      </span>
+      {children}
     </div>
   );
 }
@@ -587,22 +611,10 @@ export function TaskChapterView({
           session={session}
           task={task}
         />
-        <ChapterCaption
-          // Where it came from, as its mark: a Board task, an issue, a hook tell apart at a glance.
-          mark={<SourceMark source={task} />}
-          words={origin?.words ?? mateTaskCardSource(task)}
-        >
+        <ChapterCaption words={origin?.words ?? mateTaskCardSource(task)}>
           {said === "" && facts.length === 0 ? null : (
             <>
-              {said === "" ? null : (
-                <Text
-                  className="min-w-0 break-words whitespace-pre-wrap"
-                  render={<p />}
-                  variant="description"
-                >
-                  {said}
-                </Text>
-              )}
+              {said === "" ? null : <TaskBrief text={said} />}
               {facts.length === 0 ? null : (
                 <Text render={<p />} variant="meta" data-zerops-surface="mate-task-facts">
                   {facts.join(" · ")}
@@ -621,11 +633,9 @@ export function TaskChapterView({
  * what was asked beyond the title (`children`), folded under it. Nothing to fold: no "Brief".
  */
 export function ChapterCaption({
-  mark,
   words,
   children,
 }: {
-  readonly mark: ReactNode;
   readonly words: string;
   /** The brief; `null` where the heading says all of it. */
   readonly children: ReactNode;
@@ -634,27 +644,31 @@ export function ChapterCaption({
   const foldable = children !== null;
   return (
     <>
-      <Text
-        className={cn(TEXT_EDGE, "flex min-w-0 items-center gap-1.5 pt-0.5")}
-        render={<div />}
-        variant="voice"
-      >
-        {mark}
-        <span className="min-w-0 truncate">{words}</span>
-        {foldable ? <span aria-hidden="true">·</span> : null}
-        {foldable ? (
-          <InlineButton
-            aria-expanded={open}
-            onClick={() => setOpen((value) => !value)}
-            tone="muted"
-          >
-            Brief
-            <ChevronDownIcon aria-hidden="true" className={open ? "ms-0.5 rotate-180" : "ms-0.5"} />
-          </InlineButton>
-        ) : null}
+      {/* Under its heading's title, on that title's edge: the heading's mark is the chapter's.
+          The indent stands inside the row, where the text edge's own padding cannot override it. */}
+      <Text className={cn(TEXT_EDGE, "flex min-w-0")} render={<div />} variant="voice">
+        <span className="flex min-w-0 items-center gap-1.5 ps-7">
+          <span className="min-w-0 truncate">{words}</span>
+          {foldable ? <span aria-hidden="true">·</span> : null}
+          {foldable ? (
+            <InlineButton
+              aria-expanded={open}
+              onClick={() => setOpen((value) => !value)}
+              tone="muted"
+            >
+              Brief
+              <ChevronDownIcon
+                aria-hidden="true"
+                className={open ? "ms-0.5 rotate-180" : "ms-0.5"}
+              />
+            </InlineButton>
+          ) : null}
+        </span>
       </Text>
       {open ? (
-        <div className={cn(TEXT_EDGE, "grid min-w-0 gap-2 pt-3 pb-1")}>{children}</div>
+        <div className={cn(TEXT_EDGE, "min-w-0 pt-3 pb-1")}>
+          <div className="grid min-w-0 gap-2 ps-7">{children}</div>
+        </div>
       ) : null}
     </>
   );

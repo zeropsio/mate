@@ -16,6 +16,7 @@ import { Button } from "../../ui/button";
 import { Input } from "../../ui/input";
 import { Textarea } from "../../ui/textarea";
 import { BoardTaskRowView } from "./BoardTaskRow";
+import { messageWords } from "@t3tools/shared/messagePreview";
 
 /** The card's main press and its title: what it does. */
 export const PUT_ON_BOARD = "Put on board";
@@ -99,7 +100,8 @@ export function BoardAskCardView({
         subject={task === null ? title : undefined}
         title={title.trim() === "" ? "A task for the Board" : title}
         where={{ scope: "project", detail: appName }}
-        why={brief.trim() === "" ? null : { who: mateName, words: brief }}
+        // The brief is markdown for whoever takes the task; its one line here reads as words.
+        why={brief.trim() === "" ? null : { who: mateName, words: messageWords(brief) }}
       >
         {fields ? (
           <div className="grid min-w-0 gap-2">
@@ -120,7 +122,10 @@ export function BoardAskCardView({
             />
           </div>
         ) : task !== null ? (
-          <BoardTaskRowView {...task} />
+          // Under its told line, on that line's words edge (its mark's column and gap in).
+          <div className="ps-7">
+            <BoardTaskRowView {...task} />
+          </div>
         ) : null}
       </AskCard>
     </div>

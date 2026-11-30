@@ -956,7 +956,7 @@ export type RowGap =
   | "turn-after-words"
   /** A folded answer from another Mate under the words of the turn that asked it. */
   | "turn-after-words-folded"
-  /** A task's heading: 88 px of air over it, under a row with no copy line under it. */
+  /** A task's heading: 64 px of air over it, under a row with no copy line under it. */
   | "chapter"
   /** A task's heading under words: their copy line is part of that air. */
   | "chapter-words"

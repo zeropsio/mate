@@ -353,7 +353,7 @@ export function withBoardCommand(text: string): string {
  * self-contained task through its tool and leaves the work to whoever takes it.
  */
 export const PUT_ON_BOARD_NOTE =
-  "The person asks to put this on the Board: propose it with zerops_board_propose as one task whose title and brief anyone can act on without this chat, say so in one sentence, and do not start it.";
+  "The person asks to put this on the Board: propose it with zerops_board_propose as one task whose title and brief anyone can act on without this chat. Write the brief only into the proposal, never as words to the person: its card shows it. Then say so in one sentence, and do not start it.";
 
 /** `/mcp` alone is Mate's own: it opens the MCP tab and never reaches the agent. */
 export function isStandaloneMcpCommand(text: string): boolean {

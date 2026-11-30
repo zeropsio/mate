@@ -27,14 +27,13 @@ import type {
 import { CircleCheckIcon, GitMergeIcon, RotateCcwIcon, SaveIcon, UsersIcon } from "lucide-react";
 import { createContext, use, useMemo, type ComponentProps, type ReactNode } from "react";
 
-import { cn } from "~/lib/utils";
-import { TEXT_EDGE } from "../../chat/runTray";
 import type { CrewCard } from "../../chat/conversation.logic";
 import { crewTaskCardModel } from "./CrewTaskCard.logic";
 import { CrewEventLine, CrewSeamLine } from "./CrewSeamLine";
 import { useRecordedPerson } from "~/zerops/useZeropsMateOwners";
 import { Text } from "~/components/ui/text";
-import { ChapterCaption } from "../MateTaskCard";
+import { ChapterCaption, ChapterHeading } from "../MateTaskCard";
+import { TaskBrief } from "../TaskBrief";
 
 export interface CrewTimeline {
   /** The timeline row of the stint's first card, while the conversation is loaded from its start. */
@@ -87,24 +86,14 @@ export function CrewTaskCard({ id, card }: { readonly id: string; readonly card:
           heading on the text edge and its caption, what it asks folded behind "Brief" — never a
           box (a box is what waits on the reader), never a wall of the lead's words over the work. */}
       <div className="grid min-w-0" data-crew-task-card>
-        <Text className={cn(TEXT_EDGE, "min-w-0")} render={<h3 />} variant="title">
-          {model.heading}
-        </Text>
-        <ChapterCaption
-          mark={<UsersIcon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />}
-          words={CREW_TASK_WORD}
-        >
+        <ChapterHeading
+          mark={<UsersIcon aria-hidden="true" className="text-muted-foreground" />}
+          title={model.heading}
+        />
+        <ChapterCaption words={CREW_TASK_WORD}>
           {brief === "" && model.doneWhen === null ? null : (
             <>
-              {brief === "" ? null : (
-                <Text
-                  className="min-w-0 break-words whitespace-pre-wrap"
-                  render={<p />}
-                  variant="description"
-                >
-                  {brief}
-                </Text>
-              )}
+              {brief === "" ? null : <TaskBrief text={brief} />}
               {model.doneWhen === null ? null : (
                 <Text render={<p />} variant="description">
                   <span className="font-medium text-foreground">Done when:</span> {model.doneWhen}
