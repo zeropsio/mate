@@ -363,6 +363,8 @@ const liveLayer = Layer.mergeAll(
         Layer.provide(MateEngineLive),
       ),
     ),
+    Layer.provide(ZeropsAgentAuthLive),
+    Layer.provide(ZeropsLoginsLive),
     Layer.provide(ZeropsProjectSignersModule.layer),
     Layer.provide(ZeropsSignerStandingModule.layer),
   ),
