@@ -34,7 +34,6 @@ import {
   agentIdForProviderInstance,
   type AgentAdmissionRefusal,
   type SessionSubject,
-  type ZeropsAgentLoginState,
   type ZeropsLoginState,
   type ZeropsUserId,
   zeropsUserIdOf,
@@ -54,6 +53,7 @@ import {
   asksStanding,
   loginRefusalMessage,
   type MessageAnswer,
+  signInInProgress,
   turnRefusalMessage,
 } from "./admission/admissionVerdict.ts";
 import * as ZeropsAgentAuth from "./ZeropsAgentAuth.ts";
@@ -119,17 +119,6 @@ export function principalUserId(principal: TurnPrincipal): ZeropsUserId | undefi
       return principal.startedBy;
   }
 }
-
-/** Whether `person` is signing a login in here now; `startedBy` is absent on a sign-in by nobody named. */
-const signingInBy = (
-  login: ZeropsAgentLoginState | undefined,
-  person: ZeropsUserId | undefined,
-): boolean =>
-  login !== undefined &&
-  (login.startedBy === undefined || login.startedBy === person) &&
-  login.phase !== "succeeded" &&
-  login.phase !== "failed" &&
-  login.phase !== "cancelled";
 
 /**
  * Whether a login beyond the defaults holds a credential here, by its state —
@@ -234,7 +223,7 @@ export const make = Effect.gen(function* () {
         kind: "login",
         login,
         refusal,
-        signingIn: row?.state === "registering" || signingInBy(signIn, person),
+        signingIn: signInInProgress(row, signIn, person),
       };
     }
 
@@ -268,11 +257,11 @@ export const make = Effect.gen(function* () {
       agentId,
       token: agent.flagToken,
       refusal,
-      // A registration that failed says so once: nothing more of it is to come.
-      signingIn:
-        (classifyZeropsAgentAuth(agent).kind === "registering" &&
-          agent.registration?.status !== "failed") ||
-        signingInBy(signIn, person),
+      signingIn: signInInProgress(
+        { state: classifyZeropsAgentAuth(agent).kind, registration: agent.registration },
+        signIn,
+        person,
+      ),
     };
   });
 
