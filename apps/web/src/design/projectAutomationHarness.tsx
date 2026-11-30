@@ -1478,14 +1478,8 @@ function BoardHead({
         </Button>
       }
       line={
-        board === undefined ? undefined : (
-          <CrewLine
-            board={board}
-            onAddMate={nothing}
-            onOpenMate={nothing}
-            pool={pool}
-            workingOf={at}
-          />
+        board === undefined || pool.length === 0 ? undefined : (
+          <CrewLine board={board} onOpenMate={nothing} pool={pool} workingOf={at} />
         )
       }
       title="Board"
@@ -1536,7 +1530,6 @@ function BoardPageAt({
           crew={
             <CrewLine
               board={board}
-              onAddMate={nothing}
               onOpenMate={nothing}
               pool={BUSY_POOL}
               workingOf={working(SOL)}

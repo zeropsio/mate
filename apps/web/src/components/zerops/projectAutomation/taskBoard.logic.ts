@@ -1330,24 +1330,29 @@ export function taskRowPress(input: {
   return { kind: "idle" };
 }
 
+/** A Board with no task yet: what a task is for, how one gets here and how it gets done. */
+export const NO_TASKS_WORDS = {
+  name: "Tasks",
+  none: "None yet. Keep work here for later: add a task with New task, or ask a Mate to put one on the Board. Take a task into your Mate when you want it done.",
+} as const;
+
 /**
- * A Board no automated Mate works, under its title: how its tasks get taken, and for a reader who
- * may add one, what an automated Mate changes ("<state> <add> <then>", `add` the press). It states
- * what happens to a task here; "No automated Mate takes these tasks" named a thing the reader may
- * never have met and left the tasks' fate unsaid.
+ * A Board no automated Mate works, said in a group of its own at the page's foot: that none
+ * does, what one would do and what happens to a task meanwhile, and the press that adds one.
+ * Under the title it read as a slogan over the tasks ("No automated Mate takes these tasks").
  */
 export const NO_POOL_WORDS = {
-  state: "Tasks wait here until someone takes one into their Mate.",
+  name: "Automated Mates",
+  none: "None yet. An automated Mate takes tasks from this Board by itself. Until one does, a task waits for someone to take it into their Mate.",
   add: "Add an automated Mate",
-  then: "and it takes them by itself.",
 } as const;
 
 /**
  * The Board's crew in one line, under its title: its automated Mates by name, which of them are
  * free to take the next task — none, the ones that are, or all — and the organization's spend this
  * month (`spend`, `spendLine`); a Mate counts as busy while it is on a task, asks the person, or HQ
- * holds it on a change that waits for review (`held`, by project). Without automated Mates it says
- * how the Board's tasks get taken then (`NO_POOL_WORDS`).
+ * holds it on a change that waits for review (`held`, by project). Without automated Mates the
+ * page's head says nothing: its foot does (`NO_POOL_WORDS`).
  */
 export function crewLine(
   pool: ReadonlyArray<{
@@ -1360,7 +1365,7 @@ export function crewLine(
   held: ReadonlySet<string>,
   spend: string | null,
 ): string {
-  if (pool.length === 0) return NO_POOL_WORDS.state;
+  if (pool.length === 0) return NO_POOL_WORDS.none;
   const free = pool.filter(
     ({ projectId, automation }) =>
       !held.has(projectId) && (automation.task === null || automation.task.done === true),

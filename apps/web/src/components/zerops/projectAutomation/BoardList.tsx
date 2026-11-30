@@ -43,6 +43,7 @@ import { useRowMotion } from "./useRowMotion";
 import type { BoardChangesView, BoardVerbs, BoardView } from "./boardView";
 import type { RowPress } from "./projectAutomation.logic";
 import {
+  NO_TASKS_WORDS,
   activeTask,
   boardLanes,
   changeLine,
@@ -907,12 +908,18 @@ export function BoardLanes({
 /** The key the keyboard knows the release's row by. */
 const RELEASE_KEY = "release";
 
-/** A Board with no task yet. */
+/**
+ * A Board with no task yet, as a group of its own on the lanes' edge, built as the groups at the
+ * page's foot are: that it holds none, what a task is for and how one gets here and gets done.
+ */
 function NoTasks() {
   return (
-    <Text className="m-0 px-2.5 pt-2 pb-1.5" render={<p />} variant="description">
-      No tasks yet.
-    </Text>
+    <section className={LANE} data-zerops-board={NO_TASKS_WORDS.name}>
+      <LaneHeading name={NO_TASKS_WORDS.name} />
+      <Text className="m-0 max-w-[76ch] px-3 pt-0.5 pb-2" render={<p />} variant="description">
+        {NO_TASKS_WORDS.none}
+      </Text>
+    </section>
   );
 }
 

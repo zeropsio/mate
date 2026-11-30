@@ -93,13 +93,18 @@ export function BoardPage({
           <NewBoardTask appId={groupId} key={groupId} />
         }
         board={view}
-        crew={<CrewLine board={view} onAddMate={addMate} onOpenMate={onOpenMate} pool={pool} />}
+        crew={
+          pool.length === 0 ? undefined : (
+            <CrewLine board={view} onOpenMate={onOpenMate} pool={pool} />
+          )
+        }
         list={
           <BoardAutomation
             board={view}
             changes={changes}
             groupId={groupId}
             name={name}
+            noPool={pool.length === 0 ? { onAddMate: addMate } : undefined}
             repos={flow?.codeRepos ?? flow?.repos}
           />
         }

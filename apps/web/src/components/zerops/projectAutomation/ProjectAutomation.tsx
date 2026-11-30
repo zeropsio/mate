@@ -58,7 +58,9 @@ import { hqMateVersionsAtom, hqPlacementsAtom } from "~/state/zerops";
 import { useNowMs } from "~/zerops/useNowMs";
 import { useAtomValue } from "@effect/atom-react";
 
-import { Button, InlineButton } from "../../ui/button";
+import { PlusIcon } from "lucide-react";
+import { Button } from "../../ui/button";
+import { Text } from "../../ui/text";
 import {
   Dialog,
   DialogDescription,
@@ -73,7 +75,7 @@ import { MateFace } from "../primitives";
 import { lineChangeKey } from "../system/projectLine.logic";
 import { mateAutomation, type MateAutomationLine } from "../SidebarMateRow.logic";
 import { boardAnswerState } from "../board/boardAsk.logic";
-import { BoardLanes } from "./BoardList";
+import { BOARD_ROW, BoardLanes, LaneHeading } from "./BoardList";
 import { BoardSources } from "./BoardSources";
 import type { BoardChangesView, BoardView, Predicted, SourceControls } from "./boardView";
 import {
@@ -156,6 +158,7 @@ export function BoardAutomation({
   repos,
   board,
   changes,
+  noPool,
 }: {
   readonly groupId: string;
   /** The project's name; undefined while the listing has not named it. */
@@ -164,6 +167,7 @@ export function BoardAutomation({
   readonly repos: ReadonlyArray<RepoListEntry> | undefined;
   readonly board: BoardView;
   readonly changes: BoardChangesView;
+  readonly noPool?: { readonly onAddMate: (() => void) | undefined } | undefined;
 }) {
   const { activeOrganization } = useZeropsSession();
   const admin = roleAtLeast(activeOrganization?.roleCode, "ADMIN");
@@ -182,6 +186,7 @@ export function BoardAutomation({
       <ProjectAutomationView
         board={board}
         changes={changes}
+        noPool={noPool}
         sources={{ rows, reading: intake.read.intake === undefined, withheld }}
       />
     );
@@ -193,6 +198,7 @@ export function BoardAutomation({
       groupId={groupId}
       intake={intake}
       name={name ?? "This project"}
+      noPool={noPool}
       repos={repos}
     />
   );
@@ -528,6 +534,7 @@ function AdminAutomation({
   intake,
   board,
   changes,
+  noPool,
 }: {
   readonly board: BoardView;
   readonly changes: BoardChangesView;
@@ -535,6 +542,7 @@ function AdminAutomation({
   readonly name: string;
   readonly repos: ReadonlyArray<RepoListEntry> | undefined;
   readonly intake: ReturnType<typeof useAppIntake>;
+  readonly noPool: { readonly onAddMate: (() => void) | undefined } | undefined;
 }) {
   const slack = useAppTaskSource("hqAppSlack", groupId);
   const discord = useAppTaskSource("hqAppDiscord", groupId);
@@ -600,6 +608,7 @@ function AdminAutomation({
           },
         }}
         board={board}
+        noPool={noPool}
         sources={sources}
       />
       {open === null ? null : (
@@ -748,61 +757,69 @@ function PoolFaceView({
 
 /**
  * The Board's crew, under its title (`crewLine`): its automated Mates' faces, each opening its Mate,
- * then their names, which are free, and the organization's spend this month; with none, how its
- * tasks get taken and, where the reader may add one, *Add an automated Mate* as a word of that
- * sentence (`NO_POOL_WORDS`).
+ * then their names, which are free, and the organization's spend this month. A Board with none
+ * draws no line here: its foot says so (`BoardNoPool`).
  */
 export function CrewLine({
   pool,
   board,
   onOpenMate,
-  onAddMate,
   workingOf,
 }: {
   readonly pool: ReadonlyArray<PoolMate>;
   readonly board: BoardView;
   readonly onOpenMate: (projectId: string) => void;
-  readonly onAddMate: (() => void) | undefined;
   /** Which pool Mates work, supplied by the harness. */
   readonly workingOf?: ((projectId: string) => boolean) | undefined;
 }) {
   const held = board.read.state === "known" ? board.read.board.blocked : [];
   return (
     <span className="flex min-w-0 items-center gap-2" data-zerops-surface="board-crew">
-      {pool.length === 0 ? null : (
-        <span className="-ms-1 flex flex-none">
-          {pool.map((mate) =>
-            workingOf === undefined ? (
-              <PoolFace key={mate.projectId} mate={mate} onOpen={onOpenMate} />
-            ) : (
-              <PoolFaceView
-                key={mate.projectId}
-                mate={mate}
-                onOpen={onOpenMate}
-                working={workingOf(mate.projectId)}
-              />
-            ),
-          )}
-        </span>
-      )}
-      {pool.length === 0 ? (
-        // One sentence, its press a word of it: read whole, it wraps as words.
-        <span className="min-w-0 text-pretty">
-          {NO_POOL_WORDS.state}
-          {onAddMate === undefined ? null : (
-            <>
-              {" "}
-              <InlineButton onClick={onAddMate}>{NO_POOL_WORDS.add}</InlineButton>{" "}
-              {NO_POOL_WORDS.then}
-            </>
-          )}
-        </span>
-      ) : (
-        <span className="min-w-0 tabular-nums max-sm:whitespace-normal sm:truncate">
-          {crewLine(pool, new Set(held.map(({ projectId }) => projectId)), board.spend)}
-        </span>
-      )}
+      <span className="-ms-1 flex flex-none">
+        {pool.map((mate) =>
+          workingOf === undefined ? (
+            <PoolFace key={mate.projectId} mate={mate} onOpen={onOpenMate} />
+          ) : (
+            <PoolFaceView
+              key={mate.projectId}
+              mate={mate}
+              onOpen={onOpenMate}
+              working={workingOf(mate.projectId)}
+            />
+          ),
+        )}
+      </span>
+      <span className="min-w-0 tabular-nums max-sm:whitespace-normal sm:truncate">
+        {crewLine(pool, new Set(held.map(({ projectId }) => projectId)), board.spend)}
+      </span>
     </span>
+  );
+}
+
+/**
+ * A Board no automated Mate works, at the page's foot before its sources and built as they are:
+ * that none does and what one would do, then *Add an automated Mate* where the reader may add one.
+ */
+export function BoardNoPool({ onAddMate }: { readonly onAddMate: (() => void) | undefined }) {
+  return (
+    <div
+      className={BOARD_ROW.lane}
+      data-zerops-board={NO_POOL_WORDS.name}
+      data-zerops-surface="board-no-pool"
+    >
+      <LaneHeading name={NO_POOL_WORDS.name} />
+      <div className="flex flex-col items-start gap-3 px-3 pt-0.5 pb-2">
+        <Text className="m-0 max-w-[76ch]" render={<p />} variant="description">
+          {NO_POOL_WORDS.none}
+        </Text>
+        {onAddMate === undefined ? null : (
+          <Button onClick={onAddMate} size="sm" variant="secondary">
+            <PlusIcon aria-hidden="true" />
+            {NO_POOL_WORDS.add}
+          </Button>
+        )}
+      </div>
+    </div>
   );
 }
 
@@ -820,11 +837,14 @@ export function ProjectAutomationView({
   changes,
   admin,
   sources,
+  noPool,
 }: {
   /** The task board; absent, none is drawn. */
   readonly board?: BoardView | undefined;
   readonly changes?: BoardChangesView | undefined;
   readonly admin?: AutomationControls | undefined;
+  /** No automated Mate works the Board: its foot says so, with the press where the reader may add one. */
+  readonly noPool?: { readonly onAddMate: (() => void) | undefined } | undefined;
   readonly sources?: {
     readonly rows: ReadonlyArray<SourceRow>;
     readonly reading: boolean;
@@ -834,11 +854,17 @@ export function ProjectAutomationView({
   return (
     <section
       aria-label="Board"
-      className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-8"
+      // With no box over them, the lanes stand on the page's own edge: inset to a box that is
+      // not there, they read as indented for nothing.
+      className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-8 sm:[&:not(:has([data-zerops-surface=board-box]))]:-mx-4.75"
       data-zerops-surface="project-automation"
     >
       {board === undefined ? null : <BoardLanes board={board} changes={changes} />}
-      {sources === undefined ? null : <BoardSources admin={admin?.sources} sources={sources} />}
+      {/* How the Board runs, set off from its lanes: who takes its tasks, where they come from. */}
+      <div className="mt-6 grid min-w-0 grid-cols-[minmax(0,1fr)] gap-8 empty:hidden">
+        {noPool === undefined ? null : <BoardNoPool onAddMate={noPool.onAddMate} />}
+        {sources === undefined ? null : <BoardSources admin={admin?.sources} sources={sources} />}
+      </div>
     </section>
   );
 }

@@ -64,7 +64,7 @@ export function BoardSources({
   const count = rows.filter((row) => row.kind !== "failed").length;
   return (
     <div
-      className={cn(BOARD_ROW.lane, "mt-6")}
+      className={BOARD_ROW.lane}
       data-zerops-board={SOURCES_WORDS.name}
       data-zerops-surface="project-automation-sources"
     >
@@ -104,7 +104,7 @@ export function BoardSources({
       ) : admin === undefined ? null : (
         // No source yet: the group says so and what one does, then the kinds to pick from.
         <div className="flex flex-col gap-3 px-3 pt-0.5 pb-2">
-          <Text className="m-0" render={<p />} variant="description">
+          <Text className="m-0 max-w-[76ch]" render={<p />} variant="description">
             {SOURCES_WORDS.none}
           </Text>
           <div className="flex flex-wrap gap-2">
