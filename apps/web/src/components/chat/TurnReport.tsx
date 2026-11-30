@@ -47,16 +47,16 @@ import { useRunResultFacts } from "./runResultFacts";
 import { publishStripFiles } from "./resultStripFiles";
 import { TimelineRowCtx, type TimelineRowSharedState } from "./timelineContext";
 import { Button, InlineButton } from "~/components/ui/button";
-import { Card } from "~/components/ui/card";
 import { Dot } from "~/components/ui/dot";
 import { PictureFrame } from "~/components/ui/picture-frame";
+import { Separator } from "~/components/ui/separator";
 import { Text } from "~/components/ui/text";
 import { cn } from "~/lib/utils";
 import type { TimestampFormat } from "@t3tools/contracts/settings";
 import { NoteLine, WrongWords } from "./ConversationRows";
 import { LineMark } from "./LineMark";
 import { changeCardId, useReportAskOnScreen } from "../ask/askReveal";
-import { TEXT_EDGE_OUT } from "./runTray";
+import { ANSWER_CARD, ANSWER_CARD_EDGE, TEXT_EDGE_OUT } from "./runTray";
 
 type MateOfRun = ResultFacts["mate"];
 
@@ -166,12 +166,15 @@ function ResultBox({
   mate,
   preview,
   picture,
+  untitled = false,
 }: {
   readonly row: ResultRow;
   readonly mate: MateOfRun;
   /** The service that runs the change, for its Preview. */
   readonly preview: ResultRow | null;
   readonly picture: ReactNode;
+  /** A heading over it names the work: a change says its number and standing on one line. */
+  readonly untitled?: boolean;
 }) {
   const openReview = useOpenReview();
   const url = preview?.url ?? undefined;
@@ -195,18 +198,20 @@ function ResultBox({
       ? row.words
       : [change.numberLabel, row.words, preview?.words].filter((part) => part != null).join(" · ");
   return (
-    <Card data-result-box={row.mark} ref={inView} variant="flat">
+    <div data-result-box={row.mark} ref={inView}>
       <div
         className={cn(
           "flex min-w-0 flex-wrap items-center gap-x-3.5 gap-y-3 py-3",
-          picture === null ? "px-3 sm:px-4" : "px-3",
+          picture !== null ? "px-3" : ANSWER_CARD_EDGE,
         )}
       >
         {picture}
         <div className="min-w-0 flex-[1_1_14rem]">
-          <Text className="wrap-anywhere" render={<p />} variant="headline">
-            {change?.title ?? row.title}
-          </Text>
+          {untitled && change !== undefined ? null : (
+            <Text className="wrap-anywhere" render={<p />} variant="headline">
+              {change?.title ?? row.title}
+            </Text>
+          )}
           {sub === null || sub === "" ? null : (
             <Text className="flex min-w-0 items-center gap-1.5" render={<p />} variant="remark">
               {change === undefined ? null : (
@@ -260,7 +265,7 @@ function ResultBox({
           )}
         </span>
       </div>
-    </Card>
+    </div>
   );
 }
 
@@ -492,6 +497,16 @@ type TurnReportProps = {
   readonly files?: ResultFiles;
   /** The words above show the pictures the Mate chose: the result draws none of its own. */
   readonly wordsShowPictures?: boolean;
+  /**
+   * It stands inside the answer's card: its lines take the card's inner edge, and a box is the
+   * card's foot under a rule, never a second card in it.
+   */
+  readonly inCard?: boolean;
+  /**
+   * It stands under its task's heading, which names the work: a change's box is one line, its
+   * number and where it stands, never the title a second time.
+   */
+  readonly underTask?: boolean;
 };
 
 export function TurnReport(props: TurnReportProps) {
@@ -550,6 +565,8 @@ function Report({
   facts,
   files,
   wordsShowPictures = false,
+  inCard = false,
+  underTask = false,
 }: Omit<TurnReportProps, "files"> & {
   /** The pictures' files; null where there is no workspace to read one from. */
   readonly files: ResultFiles | null;
@@ -591,39 +608,66 @@ function Report({
   return (
     <section
       aria-label="What this run left"
-      className="flex min-w-0 flex-col gap-2 data-rising:animate-result-rise motion-reduce:data-rising:animate-run-fade"
+      className={cn(
+        "flex min-w-0 flex-col data-rising:animate-result-rise motion-reduce:data-rising:animate-run-fade",
+        inCard ? null : "gap-2",
+      )}
       data-rising={rising || undefined}
       data-turn-report
       onAnimationEnd={(event: AnimationEvent<HTMLElement>) => {
         if (event.target === event.currentTarget) setRising(false);
       }}
     >
-      {wrong.map((row) => (
-        <WrongLine key={row.key} mate={now.mate} row={row} />
-      ))}
-      {lines.map((row) => (
-        <RunsLine key={row.key} row={row} />
-      ))}
-      {/* A picture with no box to carry it stands under the lines, on the words' edge. */}
-      {pictures.length === 0 || boxes.length > 0 ? null : <div className="pt-1">{strip()}</div>}
-      {/* A box reaches the column's edges, as the composer does; its words stand on the text edge. */}
-      {boxes.map((row, index) => (
-        // The first stands 24 px under the words, or 16 under a line said before it.
-        <div
-          className={cn(
-            TEXT_EDGE_OUT,
-            index === 0 && (wrong.length > 0 || lines.length > 0 ? "pt-2" : "pt-1"),
-          )}
-          key={row.key}
-        >
-          <ResultBox
-            mate={now.mate}
-            picture={index === 0 && pictures.length > 0 ? strip(1) : null}
-            preview={row === changeBox ? preview : null}
-            row={row}
-          />
-        </div>
-      ))}
+      {(() => {
+        const said = (
+          <>
+            {wrong.map((row) => (
+              <WrongLine key={row.key} mate={now.mate} row={row} />
+            ))}
+            {lines.map((row) => (
+              <RunsLine key={row.key} row={row} />
+            ))}
+            {/* A picture with no box to carry it stands under the lines, on the words' edge. */}
+            {pictures.length === 0 || boxes.length > 0 ? null : (
+              <div className="pt-1">{strip()}</div>
+            )}
+          </>
+        );
+        const hasSaid =
+          wrong.length > 0 || lines.length > 0 || (pictures.length > 0 && boxes.length === 0);
+        // In the answer's card its lines stand on the card's inner edge, under the words.
+        if (!inCard) return said;
+        return hasSaid ? (
+          <div className={cn(ANSWER_CARD_EDGE, "flex min-w-0 flex-col gap-2 pb-3.5")}>{said}</div>
+        ) : null;
+      })()}
+      {(() => {
+        if (boxes.length === 0) return null;
+        // Each box is a slice of one card, under a rule: the answer's card as its foot, or a card
+        // of the same ground where the turn left no words to stand under.
+        const slices = boxes.map((row, index) => (
+          <div key={row.key}>
+            {inCard || index > 0 ? <Separator /> : null}
+            <ResultBox
+              untitled={underTask}
+              mate={now.mate}
+              picture={index === 0 && pictures.length > 0 ? strip(1) : null}
+              preview={row === changeBox ? preview : null}
+              row={row}
+            />
+          </div>
+        ));
+        if (inCard) return slices;
+        // The card reaches the column's edges, as the composer does; its words stand on the text
+        // edge. It stands 24 px under the words, or 16 under a line said before it.
+        return (
+          <div
+            className={cn(TEXT_EDGE_OUT, wrong.length > 0 || lines.length > 0 ? "pt-2" : "pt-1")}
+          >
+            <div className={ANSWER_CARD}>{slices}</div>
+          </div>
+        );
+      })()}
     </section>
   );
 }

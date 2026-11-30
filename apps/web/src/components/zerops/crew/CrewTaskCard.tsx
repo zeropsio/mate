@@ -32,7 +32,7 @@ import { crewTaskCardModel } from "./CrewTaskCard.logic";
 import { CrewEventLine, CrewSeamLine } from "./CrewSeamLine";
 import { useRecordedPerson } from "~/zerops/useZeropsMateOwners";
 import { Text } from "~/components/ui/text";
-import { ChapterCaption, ChapterHeading } from "../MateTaskCard";
+import { ChapterCaption, ChapterHeading, useChapterBrief } from "../MateTaskCard";
 import { TaskBrief } from "../TaskBrief";
 
 export interface CrewTimeline {
@@ -70,6 +70,7 @@ export function CrewTaskCard({ id, card }: { readonly id: string; readonly card:
   const previous = origin?.previousThreadId ?? null;
   // The heading already says a brief that only repeats it.
   const brief = model.text.trim() === model.heading.trim() ? "" : model.text.trim();
+  const fold = useChapterBrief(brief !== "" || model.doneWhen !== null);
   return (
     <div className="flex flex-col gap-3">
       {origin === null ? null : (
@@ -87,11 +88,12 @@ export function CrewTaskCard({ id, card }: { readonly id: string; readonly card:
           box (a box is what waits on the reader), never a wall of the lead's words over the work. */}
       <div className="grid min-w-0" data-crew-task-card>
         <ChapterHeading
+          brief={fold}
           mark={<UsersIcon aria-hidden="true" className="text-muted-foreground" />}
           title={model.heading}
         />
-        <ChapterCaption words={CREW_TASK_WORD}>
-          {brief === "" && model.doneWhen === null ? null : (
+        <ChapterCaption open={fold?.open === true} words={CREW_TASK_WORD}>
+          {fold === undefined ? null : (
             <>
               {brief === "" ? null : <TaskBrief text={brief} />}
               {model.doneWhen === null ? null : (

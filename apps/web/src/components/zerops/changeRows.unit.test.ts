@@ -1,7 +1,7 @@
 import { TurnId } from "@t3tools/contracts";
 import { assert, expect, it } from "vite-plus/test";
 
-import { twoDraftReport } from "../../design/change-rows.fixtures";
+import { draftAddressReport, twoDraftReport } from "../../design/change-rows.fixtures";
 import type { TimelineEntry } from "../../session-logic";
 import { deriveConversationStructure, deriveOutcome } from "../chat/conversation.logic";
 import { resultRows } from "../chat/runResult.logic";
@@ -91,4 +91,15 @@ it("MN278: A later working turn leaves a Draft's result card in place until it c
       "change:web#6",
     ]);
   }
+});
+
+// witness: apps/web/src/components/chat/runResult.logic.ts | if (opensNothing && service.word === DEV_SERVER_RUNS) continue; → if (opensNothing && service.word === "") continue;
+it('MN292: A dev server that only runs, with no address to open, is not told as what a turn left; breaks: every answer ends on a "Dev server running" line the reader can do nothing with', () => {
+  const [service] = draftAddressReport.outcome.live;
+  assert(service !== undefined);
+  const outcome = { ...draftAddressReport.outcome, changes: [] };
+  expect(resultRows({ ...outcome, live: [{ ...service, url: null }] })).toEqual([]);
+  expect(resultRows({ ...outcome, live: [service] }).map((row) => row.key)).toEqual([
+    "service:apppool-1",
+  ]);
 });

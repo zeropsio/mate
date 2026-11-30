@@ -18,6 +18,14 @@
   border-radius: 0.05px;
 }
 
+/* On the tray's ground (the run's card, the answer's) a block of code stands on the page's: the
+   tray's grey is the code ground's own lightness in both themes, so a block on it was told by its
+   hairline alone. A token set for a subtree has no utility. */
+[data-run-tray],
+[data-mate-answer] {
+  --code-background: var(--background);
+}
+
 /* The run's scroll bar stands apart from the lines and from the card's edge: the app's 6 px
    thumb in a 16 px gutter, 6 px from the lines, 4 px from the edge, short of the top and bottom
    (the owner, 2026-10-05). The thumb is what is left of its box inside two transparent borders

@@ -59,6 +59,7 @@ import {
   type OutcomeModel,
   type OutcomePicture,
   type OutcomeService,
+  DEV_SERVER_RUNS,
 } from "./conversation.logic";
 
 // ---------------------------------------------------------------------------
@@ -541,10 +542,14 @@ function changeRows(outcome: OutcomeModel, facts: ResultFacts): ResultRow[] {
     if (outcome.later.changes.includes(turnChangeKey(own))) return [];
     const same = (candidate: { readonly repo: string; readonly number: number }) =>
       candidate.repo === own.repository && candidate.number === own.number;
-    // Open, navigation lists it; ended, only HQ's detail still has it, and its box says how it ended.
+    // Open, navigation lists it; ended, only HQ's detail still has it, and its box says how it
+    // ended — unless it is a task's: the task's heading over the turn says where that stands.
     const change =
       changes.rows.find(same) ??
-      changes.ended?.find((candidate) => same(candidate) && standingEnded(standingRow(candidate)));
+      changes.ended?.find(
+        (candidate) =>
+          same(candidate) && candidate.task == null && standingEnded(standingRow(candidate)),
+      );
     const row =
       change === undefined ? null : chatStandingRow(change, changes.groupId, changes.reader);
     return row === null ? [] : [row];
@@ -656,6 +661,10 @@ export function resultRows(outcome: OutcomeModel, facts: ResultFacts = NO_FACTS)
     const row = serviceRow(service, own, facts.services?.get(service.hostname));
     if (row === null) continue;
     shown.add(service.hostname);
+    // A dev server that simply runs, with no address to open and no page checked on it: the
+    // turn left nothing there for the reader to open or decide.
+    const opensNothing = row.url === null && row.action === null && own.length === 0;
+    if (opensNothing && service.word === DEV_SERVER_RUNS) continue;
     rows.push(row);
   }
   const standing = (page: CheckedPage) => {

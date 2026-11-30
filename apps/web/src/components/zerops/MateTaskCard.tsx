@@ -17,14 +17,11 @@ import {
 } from "@t3tools/contracts";
 import {
   ArrowUpRightIcon,
-  CalendarClockIcon,
   ChevronDownIcon,
   EllipsisIcon,
   HashIcon,
-  MessageSquareIcon,
   MessagesSquareIcon,
   SquareKanbanIcon,
-  WebhookIcon,
 } from "lucide-react";
 import { Link } from "@tanstack/react-router";
 import { type ReactNode, use, useState } from "react";
@@ -107,24 +104,12 @@ const NOT_KNOWN: TaskSession = {
  * Where a task came from, as a mark: GitHub's, a Slack channel's, a Discord thread, a webhook, a
  * schedule, a conversation, the Board itself.
  */
-function SourceMark({ source }: { readonly source: MateTaskSource }) {
-  const className = "size-4 shrink-0 text-muted-foreground";
-  switch (source.kind) {
-    case "github-issue":
-      return <GitHubIcon aria-hidden="true" className={className} />;
-    case "slack-thread":
-      return <HashIcon aria-hidden="true" className={className} />;
-    case "discord-thread":
-      return <MessagesSquareIcon aria-hidden="true" className={className} />;
-    case "webhook":
-      return <WebhookIcon aria-hidden="true" className={className} />;
-    case "schedule":
-      return <CalendarClockIcon aria-hidden="true" className={className} />;
-    case "conversation":
-      return <MessageSquareIcon aria-hidden="true" className={className} />;
-    case "board":
-      return <SquareKanbanIcon aria-hidden="true" className={className} />;
-  }
+/**
+ * A task's mark in the conversation: the Board's, whatever sent the task there. Where it came from
+ * is said in words under its title, so the faces' column holds one mark for every chapter.
+ */
+function TaskMark() {
+  return <SquareKanbanIcon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />;
 }
 
 /** Where a task stands on its application's Board: its panel opens there (`?task=`). */
@@ -179,6 +164,8 @@ function useTaskActs(
 /** Where a task came from, said by the reader's client where its source names nobody it knows. */
 interface TaskCardOrigin {
   readonly words: string;
+  /** The reader put it from this very conversation: its chapter says nothing of where it came from. */
+  readonly here?: boolean;
   /** Opens the chat it was put from. */
   readonly onOpen?: () => void;
 }
@@ -321,15 +308,16 @@ export function TaskHeadingEnd({
     </span>
   );
   // The chapter's heading says where the task stands right after its title, its menu at the end.
-  // Its Mark done stands on the chapter's own heading too: no box under the answer carries it.
+  // Its Mark done stands on the chapter's own heading too, right after the word it answers: no
+  // box under the answer carries it, and a press at the column's far end reads as nobody's.
   if (quiet)
     return (
       <>
-        <span className="flex shrink-0 items-center text-prose">{standing}</span>
-        <span className="ms-auto flex shrink-0 items-center gap-1.5">
+        <span className="flex shrink-0 items-center gap-2 text-prose">
+          {standing}
           {press?.kind === "done" ? <ChapterPress onDone={onDone} press={press} /> : null}
-          {menu}
         </span>
+        <span className="ms-auto flex shrink-0 items-center">{menu}</span>
       </>
     );
   return (
@@ -358,7 +346,7 @@ function ChapterPress({
   if (press === null) return null;
   if (press.kind === "done")
     return (
-      <Button onClick={onDone} size="sm" variant="primary">
+      <Button onClick={onDone} size="xs" variant="secondary">
         {TAKEN_TASK_PRESSES.done}
       </Button>
     );
@@ -384,9 +372,12 @@ function ChapterPress({
  * A task's heading, the conversation's only heading: its title on the text edge, whole, and its
  * menu at its end on hover (`TaskHeadingEnd`, quiet). The chapter opens with it.
  */
-function TaskHeadingRow(props: Parameters<typeof TaskHeadingEnd>[0]) {
+function TaskHeadingRow({
+  brief,
+  ...props
+}: Parameters<typeof TaskHeadingEnd>[0] & { readonly brief: ChapterBrief | undefined }) {
   return (
-    <ChapterHeading mark={<SourceMark source={props.task} />} title={props.task.title}>
+    <ChapterHeading brief={brief} mark={<TaskMark />} title={props.task.title}>
       <TaskHeadingEnd {...props} quiet />
     </ChapterHeading>
   );
@@ -400,10 +391,13 @@ function TaskHeadingRow(props: Parameters<typeof TaskHeadingEnd>[0]) {
 export function ChapterHeading({
   mark,
   title,
+  brief,
   children,
 }: {
   readonly mark: ReactNode;
   readonly title: string;
+  /** What was asked beyond the title, folded under the heading: its fold, right after the title. */
+  readonly brief?: ChapterBrief | undefined;
   readonly children?: ReactNode;
 }) {
   return (
@@ -412,9 +406,31 @@ export function ChapterHeading({
       <Text className="min-w-0 truncate" render={<h3 />} variant="headline">
         {title}
       </Text>
+      {brief === undefined ? null : (
+        <InlineButton
+          aria-expanded={brief.open}
+          aria-label="Brief"
+          onClick={brief.onToggle}
+          tone="muted"
+        >
+          <ChevronDownIcon aria-hidden="true" className={brief.open ? "rotate-180" : undefined} />
+        </InlineButton>
+      )}
       {children}
     </div>
   );
+}
+
+/** A chapter's brief as its heading folds it: whether it is open, and the press that turns it. */
+export interface ChapterBrief {
+  readonly open: boolean;
+  readonly onToggle: () => void;
+}
+
+/** A chapter's brief, shut at first; `undefined` where there is nothing to fold. */
+export function useChapterBrief(foldable: boolean): ChapterBrief | undefined {
+  const [open, setOpen] = useState(false);
+  return foldable ? { open, onToggle: () => setOpen((value) => !value) } : undefined;
 }
 
 /**
@@ -424,7 +440,7 @@ export function ChapterHeading({
 function TaskBarRow(props: Parameters<typeof TaskHeadingEnd>[0]) {
   return (
     <div className={cn(TEXT_EDGE, "flex min-h-8 min-w-0 items-center gap-2.5")}>
-      <SourceMark source={props.task} />
+      <TaskMark />
       <Text className="min-w-0 flex-1" render={<h3 />} truncate variant="headline">
         {props.task.title}
       </Text>
@@ -542,7 +558,7 @@ export function TaskChapter({
     environmentId,
     conversationId,
   );
-  const origin = usePutOrigin(task);
+  const origin = usePutOrigin(task, conversationId);
   const openChange =
     onOpenChange === undefined || appId === null || session.change === null
       ? undefined
@@ -565,7 +581,7 @@ export function TaskChapter({
  * its Mate; a New task put on the Board itself has none. `undefined` for every other source, which
  * names itself.
  */
-function usePutOrigin(task: MateTaskSource): TaskCardOrigin | undefined {
+function usePutOrigin(task: MateTaskSource, conversationId: string): TaskCardOrigin | undefined {
   const session = useZeropsSessionOptional();
   const personName = useHqPersonNames(session?.activeOrganization?.id);
   const { listing } = useZeropsCandidates();
@@ -583,6 +599,10 @@ function usePutOrigin(task: MateTaskSource): TaskCardOrigin | undefined {
   const { conversation } = origin;
   return {
     words: origin.full,
+    here:
+      task.kind === "conversation" &&
+      task.conversationId === conversationId &&
+      task.putBy === session?.user?.id,
     ...(conversation === null ? {} : { onOpen: () => openConversation(conversation) }),
   };
 }
@@ -616,6 +636,7 @@ export function TaskChapterView({
     session.workedMs === null ? null : `Worked ${workedWords(session.workedMs)}`,
     session.spentUsd === null ? null : spentWords(session.spentUsd),
   ].filter((fact): fact is string => fact !== null);
+  const brief = useChapterBrief(said !== "" || facts.length > 0);
   return (
     // A chapter is a section of the conversation: the room over its heading parts it from what
     // came before (`rowGap`), and the heading hugs the work under it.
@@ -623,13 +644,17 @@ export function TaskChapterView({
       <div className="grid min-w-0">
         <TaskHeadingRow
           acts={acts}
+          brief={brief}
           onOpenChange={onOpenChange}
           origin={origin}
           session={session}
           task={task}
         />
-        <ChapterCaption words={origin?.words ?? mateTaskCardSource(task)}>
-          {said === "" && facts.length === 0 ? null : (
+        <ChapterCaption
+          open={brief?.open === true}
+          words={origin?.here === true ? null : (origin?.words ?? mateTaskCardSource(task))}
+        >
+          {brief === undefined ? null : (
             <>
               {said === "" ? null : <TaskBrief text={said} />}
               {facts.length === 0 ? null : (
@@ -646,43 +671,32 @@ export function TaskChapterView({
 }
 
 /**
- * A chapter's caption, under its heading: where the task came from, by its mark, and "Brief" —
- * what was asked beyond the title (`children`), folded under it. Nothing to fold: no "Brief".
+ * A chapter's caption, under its heading: where the task came from, and the brief its heading
+ * folds (`ChapterHeading`'s `brief`) once that is open. Nothing to say of where it came from and
+ * nothing open: no line at all.
  */
 export function ChapterCaption({
   words,
+  open,
   children,
 }: {
-  readonly words: string;
+  /** Where it came from; `null` where the reader put it from this very conversation. */
+  readonly words: string | null;
+  /** The heading's fold is open: the brief stands under the caption. */
+  readonly open: boolean;
   /** The brief; `null` where the heading says all of it. */
   readonly children: ReactNode;
 }) {
-  const [open, setOpen] = useState(false);
-  const foldable = children !== null;
   return (
     <>
       {/* Under its heading's title, on that title's edge: the heading's mark is the chapter's.
           The indent stands inside the row, where the text edge's own padding cannot override it. */}
-      <Text className={cn(TEXT_EDGE, "flex min-w-0")} render={<div />} variant="voice">
-        <span className="flex min-w-0 items-center gap-1.5 ps-7">
-          <span className="min-w-0 truncate">{words}</span>
-          {foldable ? <span aria-hidden="true">·</span> : null}
-          {foldable ? (
-            <InlineButton
-              aria-expanded={open}
-              onClick={() => setOpen((value) => !value)}
-              tone="muted"
-            >
-              Brief
-              <ChevronDownIcon
-                aria-hidden="true"
-                className={open ? "ms-0.5 rotate-180" : "ms-0.5"}
-              />
-            </InlineButton>
-          ) : null}
-        </span>
-      </Text>
-      {open ? (
+      {words === null ? null : (
+        <Text className={cn(TEXT_EDGE, "flex min-w-0")} render={<div />} variant="voice">
+          <span className="min-w-0 truncate ps-7">{words}</span>
+        </Text>
+      )}
+      {open && children !== null ? (
         <div className={cn(TEXT_EDGE, "min-w-0 pt-3 pb-1")}>
           <div className="grid min-w-0 gap-2 ps-7">{children}</div>
         </div>

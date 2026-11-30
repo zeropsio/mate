@@ -59,6 +59,28 @@ export const RUN_TRAY_WHOLE =
  * A finished run's line with nothing under it: the tray's top geometry, painting nothing, and no
  * foot, so the words under it stand as close to their name as under a folded run's.
  */
+/**
+ * The Mate's answer as a card: the working card's ground and corner, so the card a run worked in
+ * becomes the card its answer stands in with no change of surface, and white stays where the
+ * person acts (the composer, what waits on them). Its inner edge is the tray's.
+ */
+export const ANSWER_CARD = "rounded-sheet border border-transparent bg-run-tray";
+export const ANSWER_CARD_EDGE = "px-4 max-sm:px-3";
+
+/**
+ * A finished run's line with its answer under it is the head of the answer's card: its box is
+ * painted folded or open, keeps the card's top corners only, and holds no room under it, so it
+ * reaches the answer's body through the edge row (`ANSWER_CARD_BODY`). Its work open, a rule under
+ * the log parts what it did from what it said. Added to the whole card's top slice.
+ */
+export const RUN_TRAY_HEAD =
+  "before:rounded-b-none has-data-[run-fold=folded]:before:opacity-100 has-data-[run-fold=shown]:mb-0 has-data-[run-fold=shown]:border-b has-data-[run-fold=shown]:border-b-rule has-data-[run-fold=shown]:pb-3 has-data-[run-fold=watched]:mb-0 has-data-[run-fold=watched]:border-b has-data-[run-fold=watched]:border-b-rule has-data-[run-fold=watched]:pb-3";
+/** A card with rows under its line and its answer under those: its edge row is a band of it. */
+export const RUN_TRAY_JOINT = "h-2 border-x border-transparent bg-run-tray";
+/** The answer under its run's line: the card's body, 2 px under the head so no joint shows. */
+export const ANSWER_CARD_BODY =
+  "-mt-0.5 rounded-b-sheet border border-transparent border-t-0 bg-run-tray";
+
 export const RUN_LINE_BARE = "border-x border-t border-transparent px-4 pt-2.75 max-sm:px-3";
 
 /**

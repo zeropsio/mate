@@ -62,6 +62,9 @@ export function BoardAskCardView({
   // Its fields open at Edit, and stand open where the put failed before HQ took it.
   const [editing, setEditing] = useState(false);
   const fields = editable && (editing || state.kind === "failed");
+  // The task's own row under the told line: none where its chapter in this conversation holds it
+  // and its Mate asks nothing there.
+  const row = task !== null && task.here === true && task.question === null ? null : task;
   return (
     <div data-board-request={requestId} data-board-request-face={state.kind}>
       <AskCard
@@ -96,7 +99,8 @@ export function BoardAskCardView({
             : `Everyone in ${appName} can read it.`
         }
         state={state.kind}
-        // Told, its line names the task until the task's own row is read under it.
+        // Told, its line names the task until the task's own row is read under it. Taken into this
+        // conversation's Mate, the line stands alone: the chapter under it names the task.
         subject={task === null ? title : undefined}
         title={title.trim() === "" ? "A task for the Board" : title}
         where={{ scope: "project", detail: appName }}
@@ -121,10 +125,10 @@ export function BoardAskCardView({
               value={brief}
             />
           </div>
-        ) : task !== null ? (
+        ) : row !== null ? (
           // Under its told line, on that line's words edge (its mark's column and gap in).
           <div className="ps-7">
-            <BoardTaskRowView {...task} />
+            <BoardTaskRowView {...row} />
           </div>
         ) : null}
       </AskCard>

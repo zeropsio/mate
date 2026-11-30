@@ -2296,6 +2296,9 @@ function dedupeAdjacent(phases: ReadonlyArray<string>): string[] {
 // The outcome
 // ---------------------------------------------------------------------------
 
+/** A dev server's word while it runs (`OutcomeService.word`). */
+export const DEV_SERVER_RUNS = "Dev server running";
+
 export interface OutcomeService {
   readonly hostname: string;
   /** As the run left it: running, not running, or still broken. */
@@ -2946,7 +2949,7 @@ export function deriveOutcome(input: {
       services.set(host, {
         hostname: host,
         tone: running ? "ok" : "attention",
-        word: running ? "Dev server running" : "Dev server not running",
+        word: running ? DEV_SERVER_RUNS : "Dev server not running",
         version: known?.version ?? null,
         url,
         at: operation.settledAt ?? operation.anchorAt,

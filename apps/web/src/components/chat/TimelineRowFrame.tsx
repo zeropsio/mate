@@ -1,4 +1,11 @@
-import { RUN_TRAY_SLICE, RUN_TRAY_SLICE_BARE, RUN_TRAY_SLICE_WHOLE, TEXT_EDGE } from "./runTray";
+import {
+  RUN_TRAY_HEAD,
+  RUN_TRAY_JOINT,
+  RUN_TRAY_SLICE,
+  RUN_TRAY_SLICE_BARE,
+  RUN_TRAY_SLICE_WHOLE,
+  TEXT_EDGE,
+} from "./runTray";
 import { jobsLineStandsFolded } from "./backgroundLine.logic";
 import { runFoldOf, subscribeRunFolds } from "./runCard.logic";
 import { NO_MATE_LIMIT } from "@t3tools/client-runtime/data";
@@ -81,7 +88,7 @@ const GAP_CLASS: Record<RowGap, string> = {
   "run-after-words": "sm:pt-4",
   chapter: "pt-12 sm:pt-16",
   "chapter-words": "pt-6 sm:pt-9",
-  "chapter-run": "pt-3",
+  "chapter-run": "pt-2.5",
   "turn-seam": "pt-6 sm:pt-14",
 };
 
@@ -129,7 +136,22 @@ function rowInset(row: TimelineRow): string {
  * a band of the card with its room inside; a row of its own is the bottom
  * edge. One frame, one surface, one inner edge — the composer's.
  */
-function sliceClassName(card: CardSlice, whole: boolean, bare: boolean, finished: boolean): string {
+function sliceClassName(
+  card: CardSlice,
+  whole: boolean,
+  bare: boolean,
+  finished: boolean,
+  worded: boolean,
+): string {
+  // Its answer stands in it: the line is the card's head, painted folded or open.
+  if (worded) {
+    if (whole) {
+      return card === "top"
+        ? cn(RUN_TRAY_SLICE_WHOLE.top, RUN_TRAY_HEAD)
+        : RUN_TRAY_SLICE_WHOLE[card];
+    }
+    return card === "bottom" ? RUN_TRAY_JOINT : RUN_TRAY_SLICE[card];
+  }
   if (whole) return RUN_TRAY_SLICE_WHOLE[card];
   if (bare) return RUN_TRAY_SLICE_BARE[card];
   // A finished run's card opened: the words under it keep a part's room under its edge, as the
@@ -277,7 +299,13 @@ export const TimelineRowContent = memo(function TimelineRowContent({ row }: { ro
       ) : (
         <div
           className={cn(
-            sliceClassName(card, row.cardWhole === true, bare, row.cardOver !== undefined),
+            sliceClassName(
+              card,
+              row.cardWhole === true,
+              bare,
+              row.cardOver !== undefined,
+              row.cardWords === true,
+            ),
             // A card drawn whole holds no room in its panel.
             card === "middle" && row.cardWhole !== true ? gap : null,
           )}

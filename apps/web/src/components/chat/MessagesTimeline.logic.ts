@@ -614,6 +614,11 @@ type MessagesTimelineRowBody =
        * leave behind, never between the Mate's name line and its words.
        */
       report?: OutcomeModel;
+      /**
+       * Its turn opens under its task's heading (`task-ask`): a change it left belongs to the task
+       * that heading names, so its box says the change's number and standing, never the title again.
+       */
+      underTask?: true;
     }
   | ({
       /**
@@ -1264,6 +1269,11 @@ export type MessagesTimelineRow = MessagesTimelineRowBody & {
    * the same with results under it as with none.
    */
   readonly cardOver?: string;
+  /**
+   * A finished run's card and the answer right under it are one card: the run's line is its head,
+   * the answer its body. On the card's rows and on the answer's, which keeps no room above it.
+   */
+  readonly cardWords?: true;
 };
 
 function isPersonRow(row: MessagesTimelineRow): boolean {
@@ -4005,11 +4015,13 @@ export function deriveMessagesTimelineRows(input: {
         ...(result === null ? {} : { report: result }),
       });
     }
-    // Refusals about a change stand once under the answer, even if the Mate says nothing of them.
-    for (const entry of turn.stretches.flatMap((stretch) => stretch.entries)) {
-      const refusal = changeRefusalRow(entry, input.mate);
-      if (refusal !== null) rows.push(refusal);
-    }
+    // A refusal about a change stands once under the answer, even if the Mate says nothing of it:
+    // the turn's last one, however many times the Mate tried.
+    const refusal = turn.stretches
+      .flatMap((stretch) => stretch.entries)
+      .map((entry) => changeRefusalRow(entry, input.mate))
+      .findLast((row) => row !== null);
+    if (refusal != null) rows.push(refusal);
     // What it asked the person for follows its words: the person answers it there.
     for (const item of items) {
       if (item.kind !== "operation") continue;
@@ -4332,6 +4344,31 @@ export function deriveMessagesTimelineRows(input: {
       for (let index = start; index < end; index += 1) whole.add(index);
     }
   }
+  // A finished run's answer, the row right after its card, stands in that card; of several said
+  // one after another, the first.
+  const worded = new Set<number>();
+  for (const [start, end] of cardRanges) {
+    const answer = rows[end];
+    if (!over.has(start) || answer === undefined || !isMateProse(answer)) continue;
+    for (let index = start; index <= end; index += 1) worded.add(index);
+  }
+  // A finished run with nothing under its line is that line alone: it heads its answer the same.
+  rows.forEach((row, index) => {
+    const answer = rows[index + 1];
+    if (row.kind === "work-line" && !row.live && answer !== undefined && isMateProse(answer)) {
+      worded.add(index);
+      worded.add(index + 1);
+    }
+  });
+  // The answers whose turn a task's heading opens: every answer down to the next thing that opens
+  // a run.
+  const underTask = new Set<number>();
+  let headed = false;
+  rows.forEach((row, index) => {
+    if (row.kind === "task-ask") headed = true;
+    else if (isPersonRow(row) || opensRun(row)) headed = false;
+    else if (headed && isMateProse(row)) underTask.add(index);
+  });
   if (cache !== undefined) forgetUnused(cache);
   return rows.map((row, index) => {
     const card = cards.get(index);
@@ -4345,18 +4382,25 @@ export function deriveMessagesTimelineRows(input: {
       return {
         ...row,
         showAssistantMeta: false,
-        gap: rowGap(previous, row),
+        gap: worded.has(index) ? "none" : rowGap(previous, row),
         ...(card === undefined ? {} : { card }),
         ...(whole.has(index) ? { cardWhole: true as const } : {}),
         ...(over.has(index) ? { cardOver: over.get(index)! } : {}),
+        ...(worded.has(index) ? { cardWords: true as const } : {}),
+        ...(underTask.has(index) ? { underTask: true as const } : {}),
       };
     }
     return {
       ...row,
-      gap: row.kind === "card-end" ? "none" : rowGap(previous, row),
+      gap:
+        row.kind === "card-end" || (worded.has(index) && isMateProse(row))
+          ? "none"
+          : rowGap(previous, row),
       ...(card === undefined ? {} : { card }),
       ...(whole.has(index) ? { cardWhole: true as const } : {}),
       ...(over.has(index) ? { cardOver: over.get(index)! } : {}),
+      ...(worded.has(index) ? { cardWords: true as const } : {}),
+      ...(underTask.has(index) && row.kind === "message" ? { underTask: true as const } : {}),
     };
   });
 }
@@ -4427,7 +4471,8 @@ function isRowUnchanged(a: MessagesTimelineRow, b: MessagesTimelineRow): boolean
     a.gap !== b.gap ||
     a.card !== b.card ||
     a.cardWhole !== b.cardWhole ||
-    a.cardOver !== b.cardOver
+    a.cardOver !== b.cardOver ||
+    a.cardWords !== b.cardWords
   ) {
     return false;
   }
@@ -4443,6 +4488,7 @@ function isRowUnchanged(a: MessagesTimelineRow, b: MessagesTimelineRow): boolean
         sameFold(a.foldsFrom, bm.foldsFrom) &&
         a.change?.repository === bm.change?.repository &&
         a.change?.number === bm.change?.number &&
+        a.underTask === bm.underTask &&
         sameValue(a.report, bm.report)
       );
     }

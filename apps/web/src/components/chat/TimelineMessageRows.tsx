@@ -33,7 +33,13 @@ import { cn } from "~/lib/utils";
 import { useEngineLiveMessage } from "./useEngineLiveMessage";
 import { formatChatTimestampTooltip, formatDayAwareTimestamp } from "../../timestampFormat";
 import { TimelineRowActivityCtx, TimelineRowCtx } from "./timelineContext";
-import { TEXT_EDGE, TEXT_EDGE_OUT } from "./runTray";
+import {
+  ANSWER_CARD,
+  ANSWER_CARD_BODY,
+  ANSWER_CARD_EDGE,
+  TEXT_EDGE,
+  TEXT_EDGE_OUT,
+} from "./runTray";
 import { TaskQuestionCard } from "../zerops/MateTaskCard";
 import { taskQuestionOf } from "@t3tools/shared/taskQuestion";
 import { mateTaskSourceLabel, type TurnId } from "@t3tools/contracts";
@@ -450,6 +456,8 @@ export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind
           showMeta={row.showAssistantMeta}
           // `part-words`: under what is not its run's line (a task's heading, a seam, a message).
           speaks={row.gap === "part-words"}
+          headed={row.cardWords === true}
+          underTask={row.underTask === true}
         />
       </TurnChangeContext>
     </>
@@ -546,7 +554,7 @@ function MateProseWords({
 function SpeakerLine() {
   const ctx = use(TimelineRowCtx);
   return (
-    <div aria-hidden="true" className="mb-2 flex min-w-0 items-center gap-2">
+    <div aria-hidden="true" className="flex min-w-0 items-center gap-2">
       {ctx.speaker.helper ? (
         <HelperFace />
       ) : (
@@ -564,6 +572,8 @@ function MateProse({
   showMeta,
   report = null,
   speaks = false,
+  headed = false,
+  underTask = false,
 }: {
   readonly message: ChatMessage;
   readonly showMeta: boolean;
@@ -571,6 +581,10 @@ function MateProse({
   readonly report?: OutcomeModel | null;
   /** No line of its run stands over the words: they lead with the Mate's own (`SpeakerLine`). */
   readonly speaks?: boolean;
+  /** Its run's line is the card's head (`MessagesTimelineRow.cardWords`): this is the body. */
+  readonly headed?: boolean;
+  /** Its turn opens under its task's heading (`MessagesTimelineRow.underTask`). */
+  readonly underTask?: boolean;
 }) {
   const ctx = use(TimelineRowCtx);
   const message = useEngineLiveMessage(recorded);
@@ -599,15 +613,34 @@ function MateProse({
   );
   return (
     <div className="min-w-0">
-      {speaks ? <SpeakerLine /> : null}
-      <div ref={wordsRef}>
-        {/* Its answer to another Mate's message went to that Mate: its name line says to whom
-            (`RunStatus.answerTo`), and its words read as any of its answers. */}
-        {words}
+      {/* What the Mate said is the conversation's one card on its side, as the person's words are
+          the one bubble on theirs: its edges the column's (the composer's), its words on the text
+          edge, who said it as its head (its run's line, or its own where no run's stands) and
+          what the turn left as its foot. */}
+      <div className={TEXT_EDGE_OUT}>
+        <div className={headed ? ANSWER_CARD_BODY : ANSWER_CARD} data-mate-answer="">
+          {speaks ? (
+            <div className={cn(ANSWER_CARD_EDGE, "pt-3")}>
+              <SpeakerLine />
+            </div>
+          ) : null}
+          <div
+            className={cn(ANSWER_CARD_EDGE, headed || speaks ? "pt-2 pb-3.5" : "py-3.5")}
+            ref={wordsRef}
+          >
+            {/* Its answer to another Mate's message went to that Mate: its name line says to whom
+                (`RunStatus.answerTo`), and its words read as any of its answers. */}
+            {words}
+          </div>
+          {report === null ? null : (
+            <AnswerReport
+              outcome={report}
+              underTask={underTask}
+              wordsShowPictures={wordsShowPicture(messageText)}
+            />
+          )}
+        </div>
       </div>
-      {report === null ? null : (
-        <AnswerReport outcome={report} wordsShowPictures={wordsShowPicture(messageText)} />
-      )}
       {showMeta ? (
         <div
           className="-ms-1.5 mt-1 flex h-6 items-center gap-1 text-muted-foreground text-caption tabular-nums opacity-0 transition-opacity duration-200 pointer-coarse:opacity-100 focus-within:opacity-100 group-hover/assistant:opacity-100"

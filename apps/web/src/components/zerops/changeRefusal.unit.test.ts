@@ -36,3 +36,20 @@ it("MN267: A setup failure offers a repair only while its conversation is at res
   expect(resting.action?.onAction).toBe(setupFailureEvidence.onHandOver);
   expect(working.id).toBe(resting.id);
 });
+
+// witness: apps/web/src/components/chat/MessagesTimeline.logic.ts | .findLast((row) => row !== null); → .find((row) => row !== null);
+it('MN291: A turn that failed to prepare a draft more than once tells its last refusal, once; breaks: the same "Draft needs attention" line repeats under the answer for every try', () => {
+  const timeline = unresolvedChangeConversation.props.timeline.timeline;
+  const rows = deriveMessagesTimelineRows({
+    timelineEntries: timeline.timelineEntries,
+    isWorking: timeline.isWorking,
+    activeTurnStartedAt: timeline.activeTurnStartedAt,
+    mate: { name: "Nova", projectId: "design-nova" },
+  });
+  const errors = rows.flatMap((row) =>
+    row.kind === "event" && row.event.type === "failed" && row.event.changeRefusal !== undefined
+      ? [row.event.changeRefusal.error]
+      : [],
+  );
+  expect(errors).toEqual(['No working copy was found for branch "hide-sold-out-products".']);
+});

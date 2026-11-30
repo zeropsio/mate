@@ -26,12 +26,18 @@ export type BoardAnswerState =
 
 export function BoardTaskRowView({
   row,
+  here = false,
   face,
   question,
   answer,
   onOpenChange,
 }: {
   readonly row: BoardRow;
+  /**
+   * It was taken into this conversation's own Mate: its chapter here says who has it, its change
+   * and where it stands, so the row says its title alone.
+   */
+  readonly here?: boolean;
   /** The face of the Mate that has it, where the reader's list holds it. */
   readonly face: BoardFace | undefined;
   /** What its pool Mate asks, while it waits on an answer; `null`: it asks nothing. */
@@ -46,7 +52,7 @@ export function BoardTaskRowView({
   // Who has it, in words: the line is read after its title, on the card's words edge, so no face
   // or avatar stands before the title to push it off the edge the other rows' titles keep.
   const who =
-    holder === null
+    holder === null || here
       ? null
       : holder.kind === "pool"
         ? (face?.name ?? holder.name)
@@ -58,11 +64,12 @@ export function BoardTaskRowView({
   return (
     <div className="grid min-w-0 gap-2" data-board-task={row.id} data-board-task-lane={row.lane}>
       <p className="m-0 min-w-0 truncate text-prose">
-        <span className="font-medium text-foreground">{row.title}</span>
-        {who === null && row.change === null ? null : (
+        {/* A record of what went to the Board, not a heading: the chapter's title is the bold one. */}
+        <span className="text-foreground">{row.title}</span>
+        {who === null && (here || row.change === null) ? null : (
           <Text render={<span />} variant="voice">
             {who === null ? null : ` · ${who}`}
-            {row.change === null ? null : (
+            {row.change === null || here ? null : (
               <>
                 {" · "}
                 {row.change.external ? (

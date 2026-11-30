@@ -106,7 +106,7 @@ function BoardAsk({
   // The task this card put, until the engine took it: a Try again tells the engine, never puts again.
   const [putTaskId, setPutTaskId] = useState<string | null>(null);
   const taskId = ask.taskId ?? putTaskId;
-  const task = useFollowedTask(appId, taskId);
+  const task = useFollowedTask(appId, taskId, mateProjectId);
 
   const tell = async (said: { outcome: "put"; taskId: string } | { outcome: "declined" }) => {
     setRefusal(null);
@@ -195,7 +195,7 @@ function BoardPlan({
   // The tasks this card put, until the engine took them: a Try again tells the engine, never puts again.
   const [putTaskIds, setPutTaskIds] = useState<ReadonlyArray<string> | null>(null);
   const taskIds = ask.taskIds ?? putTaskIds;
-  const followed = useFollowedTasks(appId, taskIds);
+  const followed = useFollowedTasks(appId, taskIds, mateProjectId);
 
   const tell = async (
     said: { outcome: "put"; taskIds: ReadonlyArray<string> } | { outcome: "declined" },
@@ -276,7 +276,12 @@ function BoardPlan({
  */
 const NO_IDS: ReadonlyArray<string> = [];
 
-function useFollowedTasks(appId: string | null, taskIds: ReadonlyArray<string> | null) {
+function useFollowedTasks(
+  appId: string | null,
+  taskIds: ReadonlyArray<string> | null,
+  /** The conversation's own Mate: a task taken into it has its chapter here. */
+  mateProjectId: string | undefined,
+) {
   const board = useAppTaskSource("hqAppTasks", taskIds === null ? null : appId);
   const released = useReleaseStanding(taskIds === null ? null : appId);
   const setting = board.read.setting;
@@ -318,6 +323,7 @@ function useFollowedTasks(appId: string | null, taskIds: ReadonlyArray<string> |
       const record = setting.held.find((each) => each.id === row.id);
       followed.set(row.id, {
         row,
+        here: row.holder?.kind === "person" && row.holder.projectId === mateProjectId,
         face: row.holder === null ? undefined : faces.get(row.holder.projectId),
         question:
           row.lane === "waiting" && row.broken.length === 0 ? (record?.detail ?? null) : null,
@@ -348,6 +354,7 @@ function useFollowedTasks(appId: string | null, taskIds: ReadonlyArray<string> |
     setting,
     taskIds,
     writes,
+    mateProjectId,
   ]);
 }
 
@@ -356,7 +363,12 @@ function useFollowedTasks(appId: string | null, taskIds: ReadonlyArray<string> |
  * question a pool Mate asks its putter with the field to answer it, offered by the one rule. `null`
  * while none is named, or the Board has not answered it.
  */
-function useFollowedTask(appId: string | null, taskId: string | null) {
+function useFollowedTask(
+  appId: string | null,
+  taskId: string | null,
+  /** The conversation's own Mate: a task taken into it has its chapter here. */
+  mateProjectId: string | undefined,
+) {
   const board = useAppTaskSource("hqAppTasks", taskId === null ? null : appId);
   const released = useReleaseStanding(taskId === null ? null : appId);
   const setting = board.read.setting;
@@ -393,6 +405,7 @@ function useFollowedTask(appId: string | null, taskId: string | null) {
   const answerState = boardAnswerState(asked.stops[taskId]);
   return {
     row: shown,
+    here: shown.holder?.kind === "person" && shown.holder.projectId === mateProjectId,
     face: shown.holder === null ? undefined : faces.get(shown.holder.projectId),
     question: shown.lane === "waiting" ? record.detail : null,
     answer:
