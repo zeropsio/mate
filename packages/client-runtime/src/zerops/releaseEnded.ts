@@ -1,6 +1,6 @@
 /**
- * How an application's production releases ended, for the conversation and the Mate: each release
- * production runs now, and each that did not go live, with the cause the flow knows.
+ * How an application's production releases ended, from the live release and the deploy receipts
+ * that the flow still holds.
  *
  * Pure: no network, no clock, no platform globals (rule R1).
  *
@@ -54,39 +54,81 @@ function causeOf(failure: ReleaseFailure): string | undefined {
 }
 
 /**
- * Every release that ended as the flow can tell it, oldest first: the one production runs, and
- * each that did not go live — its creation failed, HQ refused it, its deploy failed or stalled. A
- * release on its way says nothing yet, and neither does an earlier one production has moved past:
- * what the flow no longer records is not guessed.
+ * Release outcomes, oldest first. Retained successful deploys can prove that a previous release
+ * went live when they cover every entry the release carried.
  */
 export function releaseEndedEvents(input: {
   /** Newest first, as the flow lists them. */
   readonly releases: ReadonlyArray<FlowReleaseRow>;
   readonly failureOf: (release: FlowReleaseRow) => ReleaseFailure | undefined;
   readonly creations: ReadonlyArray<ReleaseCreationFailed>;
+  /** The release-tagged deploys still in production's navigation history. */
+  readonly jobs?:
+    | ReadonlyArray<Pick<HqJob, "kind" | "cause" | "ref" | "service" | "sha" | "state" | "endedAt">>
+    | undefined;
   /** Production's newest rollout: when the release it deploys ended there. */
   readonly rollout?: { readonly tag: string; readonly endedAt: string | null } | null | undefined;
 }): ReadonlyArray<ReleaseEndedEvent> {
   const live = input.releases.find((release) => release.standing === "live");
   const rolloutEnd = (tag: string) =>
     input.rollout?.tag === tag ? (input.rollout.endedAt ?? undefined) : undefined;
+  const landedByTag = new Map<string, Map<string, { readonly sha: string; readonly at: string }>>();
+  for (const job of input.jobs ?? []) {
+    if (
+      job.kind !== "deploy" ||
+      job.cause !== "release" ||
+      job.state !== "live" ||
+      job.ref === null ||
+      job.service === null ||
+      job.sha === null ||
+      job.endedAt === null
+    )
+      continue;
+    let landed = landedByTag.get(job.ref);
+    if (landed === undefined) landedByTag.set(job.ref, (landed = new Map()));
+    const prior = landed.get(job.service);
+    if (prior === undefined || job.endedAt > prior.at) {
+      landed.set(job.service, { sha: job.sha, at: job.endedAt });
+    }
+  }
   const events: Array<ReleaseEndedEvent> = [];
   for (const release of input.releases) {
     const { tag, taggedAt } = release;
-    if (release.standing === "live") {
+    const creation = input.creations.find((entry) => entry.tag === tag);
+    const failure = release.standing === "live" ? undefined : input.failureOf(release);
+    const landed = landedByTag.get(tag);
+    const older = live !== undefined && Date.parse(taggedAt) < Date.parse(live.taggedAt);
+    let historicalEnd: string | undefined;
+    if (
+      older &&
+      creation === undefined &&
+      failure === undefined &&
+      release.verdict === "approved" &&
+      landed !== undefined &&
+      release.entries.length > 0 &&
+      release.entries.every(({ service, commit }) => landed.get(service)?.sha === commit)
+    ) {
+      for (const { service } of release.entries) {
+        const at = landed.get(service)?.at;
+        if (at !== undefined && (historicalEnd === undefined || at > historicalEnd)) {
+          historicalEnd = at;
+        }
+      }
+    }
+    if (release.standing === "live" || historicalEnd !== undefined) {
       events.push({
         key: `release-ended:${tag}:live`,
         tag,
         outcome: "live",
         taggedAt,
-        endedAt: rolloutEnd(tag) ?? taggedAt,
+        endedAt: historicalEnd ?? rolloutEnd(tag) ?? taggedAt,
         cause: undefined,
         stillRuns: undefined,
+        ...(historicalEnd === undefined ? {} : { historical: true }),
+        ...(release.rollbackOf === undefined ? {} : { rollbackOf: release.rollbackOf }),
       });
       continue;
     }
-    const creation = input.creations.find((entry) => entry.tag === tag);
-    const failure = input.failureOf(release);
     if (creation === undefined && failure === undefined) continue;
     events.push({
       key: `release-ended:${tag}:failed`,

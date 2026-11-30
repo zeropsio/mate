@@ -512,14 +512,18 @@ export function productionRelease(
 
 /**
  * A production release ending, as a conversation places it and its Mate is told of it: it runs
- * there now, or it did not go live. Read from the application's releases as the flow holds them,
- * never from a passing event, so a reload says the same.
+ * there now, went live earlier, or did not go live. Read from the application's releases and its
+ * retained receipts, so a reload says the same.
  */
 export interface ReleaseEndedEvent {
   /** Stable across reads, so a timeline can key on it. */
   readonly key: string;
   readonly tag: string;
   readonly outcome: "live" | "failed";
+  /** A successful release seen in retained history that production has moved past. */
+  readonly historical?: true;
+  /** The target of a completed rollback. */
+  readonly rollbackOf?: string;
   /** When HQ made the release. */
   readonly taggedAt: string;
   /** When it ended, as far as the flow says: its deploy's end, else when HQ made it. */
@@ -532,7 +536,10 @@ export interface ReleaseEndedEvent {
 
 /** "Release v0.1.5 didn't go live: db could not be created · v0.1.3 still runs", "v0.1.6 is live". */
 export function releaseEndedWords(event: ReleaseEndedEvent): string {
-  if (event.outcome === "live") return `${event.tag} is live`;
+  if (event.outcome === "live") {
+    if (event.rollbackOf !== undefined) return `Rolled back to ${event.rollbackOf} as ${event.tag}`;
+    return `${event.tag} ${event.historical === true ? "went live" : "is live"}`;
+  }
   const failed = `Release ${event.tag} didn't go live${event.cause === undefined ? "" : `: ${event.cause}`}`;
   return event.stillRuns === undefined ? failed : `${failed} · ${event.stillRuns} still runs`;
 }

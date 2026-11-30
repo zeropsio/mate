@@ -378,6 +378,7 @@ export function useAppReleaseEnded(groupId: string | undefined): ReadonlyArray<R
       releases: flow.releases,
       failureOf: (release) => releaseFailure(release, reads),
       creations: releaseCreationsFailed(production?.jobs ?? []),
+      jobs: production?.jobs,
       rollout: production?.release,
     });
   }, [flow, production]);
@@ -404,14 +405,17 @@ export function useZeropsReleaseEnded(
  * each one from the ask up to the first that did not fail — that ended after its first loaded
  * message. A Mate's other conversations stay free of releases that were never theirs.
  */
-function conversationReleases(input: {
+export function conversationReleases(input: {
   readonly events: ReadonlyArray<ReleaseEndedEvent>;
   /** The application's releases, newest first, with the changes each recorded. */
   readonly releases: ReadonlyArray<{
     readonly tag: string;
     readonly taggedAt: string;
     readonly history?:
-      | { readonly changes: ReadonlyArray<{ readonly repo: string; readonly number: number }> }
+      | {
+          readonly changes: ReadonlyArray<{ readonly repo: string; readonly number: number }>;
+          readonly removed?: ReadonlyArray<{ readonly repo: string; readonly number: number }>;
+        }
       | undefined;
   }>;
   readonly messages: ReadonlyArray<SaidMessage>;
@@ -431,7 +435,7 @@ function conversationReleases(input: {
   );
   const ours = new Set(
     releases.flatMap((release) =>
-      release.history?.changes.some((change) => {
+      [...(release.history?.changes ?? []), ...(release.history?.removed ?? [])].some((change) => {
         const key = `${change.repo}#${String(change.number)}`;
         return mentioned.has(key) || input.mine?.has(key) === true;
       }) === true

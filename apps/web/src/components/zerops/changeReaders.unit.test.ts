@@ -1,6 +1,7 @@
 import { expect, it } from "vite-plus/test";
 import type { HqChange } from "@t3tools/shared/hqChanges";
 import { HqNavigationChange } from "@t3tools/shared/hqStream";
+import { ReleaseHistory } from "@t3tools/shared/hqRelease";
 import { Schema } from "effect";
 import { droppedRepair, mergedRepair } from "~/design/mate-notice.fixtures";
 import type { TimelineEntry } from "~/session-logic";
@@ -26,6 +27,7 @@ import { standingRow } from "@t3tools/client-runtime/zerops/standingTable";
 import { deriveTimelineEntries } from "~/session-logic";
 import {
   conversationChangeNotices,
+  conversationReleases,
   mateChangesByNumber,
 } from "~/zerops/useZeropsChangeLandedEvents";
 import { deriveMessagesTimelineRows } from "../chat/MessagesTimeline.logic";
@@ -33,7 +35,71 @@ import { chatStandingRow } from "../chat/runResult.logic";
 import { overviewStandingRows } from "./projects/projectsPageRows";
 import { mateHeaderReview, menuStandingItem, reviewMarkOf } from "./SidebarProjectReview.logic";
 import { mateSitesRows } from "./SidebarProjectSites.logic";
+import { releaseOfferView } from "./proposal/productionAsk.logic";
 import { lineMarkOf } from "./system/projectLine.logic";
+
+// witness: packages/shared/src/hqRelease.ts | removed: Schema.optionalKey(Schema.Array(ReleaseHistoryChange)), →
+it("MN+14: A completed rollback appears in the conversation of work that it removes", () => {
+  const history = Schema.decodeSync(ReleaseHistory)({
+    ranges: [],
+    changes: [],
+    removed: [{ repo: "web", number: 3, title: "Make a wider table" }],
+    commitCount: 0,
+    outsideCommitCount: 0,
+  });
+  const taggedAt = "2026-11-30T08:30:00.000Z";
+  const event = {
+    key: "release-ended:v0.1.2:live",
+    tag: "v0.1.2",
+    taggedAt,
+    outcome: "live",
+    rollbackOf: "v0.1.0",
+    endedAt: "2026-11-30T08:40:00.000Z",
+    cause: undefined,
+    stillRuns: undefined,
+  } as const;
+  const input = {
+    events: [event],
+    releases: [{ tag: event.tag, taggedAt, history }],
+    messages: [{ text: "", createdAt: "2026-11-30T08:00:00.000Z" }],
+    hqAddress: undefined,
+    asks: [],
+  };
+  expect(conversationReleases({ ...input, mine: new Set(["web#3"]) })).toEqual([event]);
+  expect(conversationReleases({ ...input, mine: new Set(["api#3"]) })).toEqual([]);
+});
+
+// witness: apps/web/src/components/zerops/proposal/productionAsk.logic.ts | outcome.historical === true || outcome.rollbackOf !== undefined → outcome.rollbackOf !== undefined
+it("MN+15: A release ask describes a previous success in the past tense and names a rollback as a rollback", () => {
+  const taggedAt = "2026-11-30T08:30:00.000Z";
+  const event = {
+    key: "release-ended:v0.1.2:live",
+    tag: "v0.1.2",
+    taggedAt,
+    outcome: "live",
+    endedAt: taggedAt,
+    cause: undefined,
+    stillRuns: undefined,
+  } as const;
+  const input = {
+    params: { head: "f".repeat(40), suggestion: event.tag },
+    askedAt: "2026-11-30T08:00:00.000Z",
+    live: undefined,
+    releases: [event],
+    newerAsk: false,
+    decision: undefined,
+    decisionKnown: true,
+    address: "https://app.example.com",
+    by: null,
+    at: null,
+  };
+  expect(
+    releaseOfferView({ ...input, ended: [{ ...event, historical: true }] }).state,
+  ).toMatchObject({ kind: "done", words: "v0.1.2 went live" });
+  expect(
+    releaseOfferView({ ...input, ended: [{ ...event, rollbackOf: "v0.1.0" }] }).state,
+  ).toMatchObject({ kind: "done", words: "Rolled back to v0.1.0 as v0.1.2" });
+});
 
 const groupId = "app";
 const reader = { mateName: "Wren", person: () => undefined, clock: (at: string) => at };

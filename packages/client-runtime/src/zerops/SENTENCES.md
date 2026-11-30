@@ -322,3 +322,4 @@ next: ZV379
 - ZV+3 — Every ended work build closes a retained active check, saying stopped only for Stop and otherwise that it did not finish
 - ZV+6 — A colleague who cannot stop a Draft's running Preview build sees its build standing in place of the author's name
 - ZV+7 — A later Acceptance names its version number once, also after a Rebuild of that version stops
+- ZV+8 — The conversation can replay a superseded release when successful deploy receipts cover every released entry, and names the target of a completed rollback

@@ -2,7 +2,7 @@
  * The release offer reads HQ's release plan, the flow's releases and HQ's decision record.
  * The release review also reads the planned service descriptions here.
  */
-import type { ReleaseEndedEvent } from "@t3tools/client-runtime/zerops";
+import { releaseEndedWords, type ReleaseEndedEvent } from "@t3tools/client-runtime/zerops";
 import { serviceTypeWords } from "@t3tools/client-runtime/zerops";
 
 import { type AskState, namesWords, notNowWords } from "../../ask/ask.logic";
@@ -159,9 +159,17 @@ export function releaseOfferView(input: {
   const endOf = (tag: string) => input.ended.find((event) => event.tag === tag);
   const went = after.find((release) => endOf(release.tag)?.outcome !== "failed");
   if (went !== undefined) {
-    if (endOf(went.tag)?.outcome === "live")
+    const outcome = endOf(went.tag);
+    if (outcome?.outcome === "live")
       return view(
-        { kind: "done", words: liveWords(went.tag, input.address), told: null },
+        {
+          kind: "done",
+          words:
+            outcome.historical === true || outcome.rollbackOf !== undefined
+              ? releaseEndedWords(outcome)
+              : liveWords(went.tag, input.address),
+          told: null,
+        },
         { suggestion: went.tag },
       );
     // The newest release with no end yet is on its way; an earlier one production moved past.

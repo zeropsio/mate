@@ -23,6 +23,7 @@ import {
 import {
   changeReference,
   type ChangeNoticeRow,
+  releaseEndedWords,
   type ReleaseEndedEvent,
 } from "@t3tools/client-runtime/zerops";
 import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
@@ -377,7 +378,7 @@ function ReleaseEndedLine({
     // A release is a break in the conversation, as a day is: a rule across the column, its words
     // and its mark in it.
     <Separator
-      aria-label={live ? `${event.tag} is live` : `Release ${event.tag} didn't go live`}
+      aria-label={releaseEndedWords(event)}
       data-conversation-event="release"
       data-release-outcome={event.outcome}
     >
@@ -391,8 +392,14 @@ function ReleaseEndedLine({
             <NoteMark />
           )}
           <span className="min-w-0 truncate">
-            {live ? (
-              <>{tag(event.tag)} is live</>
+            {live && event.rollbackOf !== undefined ? (
+              <>
+                Rolled back to {tag(event.rollbackOf)} as {tag(event.tag)}
+              </>
+            ) : live ? (
+              <>
+                {tag(event.tag)} {event.historical === true ? "went live" : "is live"}
+              </>
             ) : (
               <>
                 Release {tag(event.tag)} didn't go live
