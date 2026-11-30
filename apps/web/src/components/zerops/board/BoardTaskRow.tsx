@@ -2,7 +2,7 @@
  * A task put on the Board from this conversation, as its put card holds it once it is there: its
  * title, who has it (a pool Mate's face, or a person's face and their Mate), the change it made and,
  * while a pool Mate asks the person who put it, the question with a field to answer it. Where the
- * task stands is the card's done line (`boardTaskStateWords`). Props only: the card reads its
+ * task stands is the Board's and its chapter heading's. Props only: the card reads its
  * sources.
  */
 import { ArrowUpIcon, ArrowUpRightIcon } from "lucide-react";

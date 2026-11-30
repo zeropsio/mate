@@ -11,8 +11,6 @@ import {
 } from "@t3tools/client-runtime/data";
 import type { OrchestrationThreadActivity, TurnId } from "@t3tools/contracts";
 
-import { TASK_STATUS_WORDS } from "~/zerops/taskStatus";
-
 import { type AskState, notNowWords } from "../../ask/ask.logic";
 import type { BoardRow } from "../projectAutomation/taskBoard.logic";
 import type { BoardAnswerState } from "./BoardTaskRow";
@@ -102,29 +100,6 @@ export function boardAskSelector(
 export const ON_THE_BOARD = "On the board";
 
 /**
- * Where a task put from this conversation stands, in a word or two after the done line: Waits for
- * other tasks, Queued, In progress, Asks you (or Waits on you, a need of it broken), In review,
- * On main, then how else it ended.
- */
-export function boardTaskStateWords(row: BoardRow): string {
-  switch (row.lane) {
-    case "queued":
-      return TASK_STATUS_WORDS[row.status === "held" ? "held" : "queued"];
-    case "progress":
-      return TASK_STATUS_WORDS.taken;
-    case "waiting":
-      return row.state ?? "Asks you";
-    case "review":
-      return TASK_STATUS_WORDS.review;
-    case "main":
-    case "live":
-    case "final":
-    case "done":
-      return TASK_STATUS_WORDS[row.status];
-  }
-}
-
-/**
  * The card's state: the engine's record first (put, declined, closed), else this card's put to
  * HQ as it stands — working, refused (its words), or answered with the engine not told yet.
  */
@@ -141,13 +116,12 @@ export function boardAskState(input: {
 }): AskState {
   switch (input.state) {
     case "put": {
+      // Where the task stands is the Board's and, once taken here, its chapter heading's to say:
+      // the card only says it went there. Stopped or failed, it is off the Board's way, quietly.
       const task = input.task ?? null;
-      if (task === null) return { kind: "done", words: ON_THE_BOARD, told: null };
-      const words = `${ON_THE_BOARD} · ${boardTaskStateWords(task)}`;
-      // Stopped or failed: off the Board's way, said quietly; else it moves on as it should.
-      return task.status === "failed" || task.status === "stopped"
-        ? { kind: "replaced", words }
-        : { kind: "done", words, told: null };
+      return task !== null && (task.status === "failed" || task.status === "stopped")
+        ? { kind: "replaced", words: ON_THE_BOARD }
+        : { kind: "done", words: ON_THE_BOARD, told: null };
     }
     case "declined":
       return { kind: "notNow", words: notNowWords(input.by, input.at) };
@@ -170,43 +144,8 @@ export function boardAskState(input: {
   }
 }
 
-/** Where a plan's task stands, in the few words its card's done line counts it by. */
-function planTaskWords(row: BoardRow): string {
-  switch (row.lane) {
-    case "queued":
-      return row.status === "held" ? "waiting for others" : "queued";
-    case "progress":
-      return "in progress";
-    case "waiting":
-      return row.broken.length > 0 ? "waiting on a person" : "asking";
-    case "review":
-      return TASK_STATUS_WORDS.review.toLowerCase();
-    case "main":
-    case "live":
-    case "final":
-    case "done":
-      return TASK_STATUS_WORDS[row.status].toLowerCase();
-  }
-}
-
 /**
- * A plan's done line once it is on the Board: how many of its tasks stand where, in the order they
- * first stand there ("On the board · 1 in progress · 2 waiting for others"); its words alone while
- * the Board has not answered them.
- */
-export function planDoneWords(rows: ReadonlyArray<BoardRow | null>): string {
-  const counts = new Map<string, number>();
-  for (const row of rows)
-    if (row !== null) {
-      const words = planTaskWords(row);
-      counts.set(words, (counts.get(words) ?? 0) + 1);
-    }
-  const parts = [...counts].map(([words, count]) => `${String(count)} ${words}`);
-  return [ON_THE_BOARD, ...parts].join(" · ");
-}
-
-/**
- * What a plan's task needs, in the plan's own numbers: "After #1", "After #1 and #3"; a need on a
+ * What a plan's task needs, in the plan's own numbers: "After task 1", "After tasks 1 and 3"; a need on a
  * task already on the Board (by id, not a key of the plan) says so. `null`: it needs none. It is
  * the plan's order, said the same once on the Board, where each task's row says where it stands.
  */
@@ -217,7 +156,7 @@ export function planNeedsWords(
   if (needs.length === 0) return null;
   const numbers = needs.flatMap((need) => {
     const at = keys.indexOf(need);
-    return at === -1 ? [] : [`#${String(at + 1)}`];
+    return at === -1 ? [] : [String(at + 1)];
   });
   const outside = needs.length - numbers.length;
   const said = [
@@ -226,7 +165,10 @@ export function planNeedsWords(
   ];
   const listed =
     said.length <= 1 ? said.join("") : `${said.slice(0, -1).join(", ")} and ${said.at(-1) ?? ""}`;
-  return `After ${listed}`;
+  // "#" names a change; a plan's own numbers are its tasks.
+  return numbers.length === 0
+    ? `After ${listed}`
+    : `After ${numbers.length === 1 ? "task" : "tasks"} ${listed}`;
 }
 
 /**
@@ -243,7 +185,7 @@ export function boardPlanState(input: {
   readonly tasks: ReadonlyArray<BoardRow | null>;
 }): AskState {
   if (input.state === "put") {
-    const words = planDoneWords(input.tasks);
+    const words = ON_THE_BOARD;
     const read = input.tasks.filter((row) => row !== null);
     return read.length > 0 &&
       read.length === input.tasks.length &&
