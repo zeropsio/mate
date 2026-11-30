@@ -1331,11 +1331,23 @@ export function taskRowPress(input: {
 }
 
 /**
+ * A Board no automated Mate works, under its title: how its tasks get taken, and for a reader who
+ * may add one, what an automated Mate changes ("<state> <add> <then>", `add` the press). It states
+ * what happens to a task here; "No automated Mate takes these tasks" named a thing the reader may
+ * never have met and left the tasks' fate unsaid.
+ */
+export const NO_POOL_WORDS = {
+  state: "Tasks wait here until someone takes one into their Mate.",
+  add: "Add an automated Mate",
+  then: "and it takes them by itself.",
+} as const;
+
+/**
  * The Board's crew in one line, under its title: its automated Mates by name, which of them are
  * free to take the next task — none, the ones that are, or all — and the organization's spend this
  * month (`spend`, `spendLine`); a Mate counts as busy while it is on a task, asks the person, or HQ
  * holds it on a change that waits for review (`held`, by project). Without automated Mates it says
- * none takes the Board's tasks.
+ * how the Board's tasks get taken then (`NO_POOL_WORDS`).
  */
 export function crewLine(
   pool: ReadonlyArray<{
@@ -1348,7 +1360,7 @@ export function crewLine(
   held: ReadonlySet<string>,
   spend: string | null,
 ): string {
-  if (pool.length === 0) return "No automated Mate takes these tasks";
+  if (pool.length === 0) return NO_POOL_WORDS.state;
   const free = pool.filter(
     ({ projectId, automation }) =>
       !held.has(projectId) && (automation.task === null || automation.task.done === true),

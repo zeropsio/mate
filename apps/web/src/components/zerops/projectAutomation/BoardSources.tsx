@@ -2,7 +2,8 @@
  * Where the project takes tasks from, at the foot of the Board's page, on its rows' edges: each
  * source its mark, what it is, and under it where or when and how many of its tasks wait. For an
  * Owner or Admin a row opens its form — its Stop and its Delete live there — and *Add* offers every
- * kind; with none set yet, the kinds stand in the group that will hold them.
+ * kind; with none set yet, the group says so and what a source does, over the kinds to pick from,
+ * each with its mark.
  */
 import {
   CalendarClockIcon,
@@ -22,7 +23,12 @@ import { Text } from "../../ui/text";
 import { WaitLine } from "../WaitLine";
 import { BOARD_ROW, LaneHeading } from "./BoardList";
 import type { SourceControls } from "./boardView";
-import { SOURCE_KINDS, type SourceKind, type SourceRow } from "./projectAutomation.logic";
+import {
+  SOURCE_KINDS,
+  SOURCES_WORDS,
+  type SourceKind,
+  type SourceRow,
+} from "./projectAutomation.logic";
 
 /** A source's mark: GitHub's, a channel's, a webhook, a schedule, as a task's card has them. */
 function SourceMark({ kind }: { readonly kind: SourceKind }) {
@@ -59,7 +65,7 @@ export function BoardSources({
   return (
     <div
       className={cn(BOARD_ROW.lane, "mt-6")}
-      data-zerops-board="Takes tasks from"
+      data-zerops-board={SOURCES_WORDS.name}
       data-zerops-surface="project-automation-sources"
     >
       <LaneHeading
@@ -83,7 +89,7 @@ export function BoardSources({
           )
         }
         count={count === 0 ? undefined : count}
-        name="Takes tasks from"
+        name={SOURCES_WORDS.name}
       />
       {!none ? (
         <ul className={BOARD_ROW.rows}>
@@ -96,20 +102,26 @@ export function BoardSources({
           <WaitLine text="Reading…" />
         </div>
       ) : admin === undefined ? null : (
-        // No source yet: the kinds stand in the group that will hold them.
-        <div className="flex flex-wrap gap-2 px-2.5 pt-1 pb-2">
-          {SOURCE_KINDS.map((entry) => (
-            <Button
-              key={entry.kind}
-              onClick={() => {
-                admin.onTakeFrom(entry.kind);
-              }}
-              size="sm"
-              variant="secondary"
-            >
-              {entry.label}
-            </Button>
-          ))}
+        // No source yet: the group says so and what one does, then the kinds to pick from.
+        <div className="flex flex-col gap-3 px-3 pt-0.5 pb-2">
+          <Text className="m-0" render={<p />} variant="description">
+            {SOURCES_WORDS.none}
+          </Text>
+          <div className="flex flex-wrap gap-2">
+            {SOURCE_KINDS.map((entry) => (
+              <Button
+                key={entry.kind}
+                onClick={() => {
+                  admin.onTakeFrom(entry.kind);
+                }}
+                size="sm"
+                variant="secondary"
+              >
+                <SourceMark kind={entry.kind} />
+                {entry.label}
+              </Button>
+            ))}
+          </div>
         </div>
       )}
       {sources.withheld ? (

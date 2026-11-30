@@ -58,7 +58,7 @@ import { hqMateVersionsAtom, hqPlacementsAtom } from "~/state/zerops";
 import { useNowMs } from "~/zerops/useNowMs";
 import { useAtomValue } from "@effect/atom-react";
 
-import { Button } from "../../ui/button";
+import { Button, InlineButton } from "../../ui/button";
 import {
   Dialog,
   DialogDescription,
@@ -89,6 +89,7 @@ import {
   boardWaitingCount,
   heldOnItsChange,
   crewLine,
+  NO_POOL_WORDS,
   predictedBoard,
   spendLine,
   taskRowPress,
@@ -747,8 +748,9 @@ function PoolFaceView({
 
 /**
  * The Board's crew, under its title (`crewLine`): its automated Mates' faces, each opening its Mate,
- * then their names, which are free, and the organization's spend this month; with none, that none
- * takes the Board's tasks and *Add a Mate* where the reader may add one.
+ * then their names, which are free, and the organization's spend this month; with none, how its
+ * tasks get taken and, where the reader may add one, *Add an automated Mate* as a word of that
+ * sentence (`NO_POOL_WORDS`).
  */
 export function CrewLine({
   pool,
@@ -783,13 +785,22 @@ export function CrewLine({
           )}
         </span>
       )}
-      <span className="min-w-0 tabular-nums max-sm:whitespace-normal sm:truncate">
-        {crewLine(pool, new Set(held.map(({ projectId }) => projectId)), board.spend)}
-      </span>
-      {pool.length > 0 || onAddMate === undefined ? null : (
-        <Button onClick={onAddMate} size="sm" variant="link">
-          Add a Mate
-        </Button>
+      {pool.length === 0 ? (
+        // One sentence, its press a word of it: read whole, it wraps as words.
+        <span className="min-w-0 text-pretty">
+          {NO_POOL_WORDS.state}
+          {onAddMate === undefined ? null : (
+            <>
+              {" "}
+              <InlineButton onClick={onAddMate}>{NO_POOL_WORDS.add}</InlineButton>{" "}
+              {NO_POOL_WORDS.then}
+            </>
+          )}
+        </span>
+      ) : (
+        <span className="min-w-0 tabular-nums max-sm:whitespace-normal sm:truncate">
+          {crewLine(pool, new Set(held.map(({ projectId }) => projectId)), board.spend)}
+        </span>
       )}
     </span>
   );

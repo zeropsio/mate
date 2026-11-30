@@ -32,6 +32,12 @@ export const SOURCE_KINDS: ReadonlyArray<{ readonly kind: SourceKind; readonly l
   { kind: "schedule", label: "Schedule" },
 ];
 
+/** The sources' group on the Board's page: its name, and what it says while it holds none. */
+export const SOURCES_WORDS = {
+  name: "Task sources",
+  none: "None yet. A source puts tasks on this Board by itself. Pick where they should come from:",
+} as const;
+
 /** What every source's row says. */
 interface SourceWords {
   readonly key: string;
