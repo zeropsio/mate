@@ -1852,7 +1852,10 @@ function liveActivity(
             ...match.operation,
             phase: "running",
             openedAt: call.startedAt,
-            liveCallTitle: title,
+            // A platform operation says itself ("Checking /status in the browser"); only the
+            // agent's own words for the call say more. A provider's label for it is generic, and
+            // one labels every call "Ran command", a browser check's included.
+            ...(call.words === null ? {} : { liveCallTitle: call.words }),
           },
         };
       }

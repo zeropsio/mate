@@ -127,6 +127,9 @@ export function readyOfFlow(flow: ZeropsProjectFlow): CardReady | undefined {
         environmentInputs: flow.environmentInputs,
         stalled: flow.release.stalled,
       }) !== undefined,
+    ...(summary.subjects.length === 0
+      ? {}
+      : { names: { subjects: summary.subjects, more: summary.more } }),
   };
 }
 
@@ -161,10 +164,23 @@ export function boardReleaseRow(input: Parameters<typeof nextReleaseView>[0]): {
         ready.changeCount === undefined
           ? plural(ready.count, ready.atLeast, "change", "changes")
           : plural(ready.changeCount, false, "change", "changes");
+      const since = ready.from === undefined ? "" : ` since ${ready.from}`;
+      // What it carries by name, where HQ read it: one change by its title, more by the first and a
+      // count, so a release whose changes came by no task says where it came from.
+      const names = ready.names;
+      const [first] = names?.subjects ?? [];
+      const rest = names === undefined ? 0 : names.subjects.length - 1 + names.more;
       return {
         title,
         line: [
-          { text: `${changes} merged${ready.from === undefined ? "" : ` since ${ready.from}`}` },
+          {
+            text:
+              first === undefined
+                ? `${changes} merged${since}`
+                : rest === 0
+                  ? `"${first}" merged${since}`
+                  : `"${first}" and ${plural(rest, false, "more change", "more changes")} merged${since}`,
+          },
         ],
         verb: view.verb,
       };
