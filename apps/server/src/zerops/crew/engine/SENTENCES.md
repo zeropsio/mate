@@ -1,4 +1,4 @@
-next: CD107
+next: CD108
 
 - CD1 — A conversation that outgrows its context rotates at once; the third time the task stops
 - CD2 — Show on dev: request, Allow sends the claim turn, dev serving the copy holds it, Back to my tree releases
@@ -105,3 +105,4 @@ next: CD107
 - CD104 — A tree holding work in no Draft refuses the start and changes nothing
 - CD105 — A run works in an open Draft of its Mate as HQ's link state has it, a builder's tree goes to it only when nothing is lost, and the finished head goes in only as a fast-forward
 - CD106 — A crew whose snapshot was written before a run could wait for its Draft starts its next run as any other; breaks: after an update a crew that stood refuses every Start
+- CD107 — When an envelope drops a lease's starting change, the Mate's copy feed still sends the lease with the start field omitted

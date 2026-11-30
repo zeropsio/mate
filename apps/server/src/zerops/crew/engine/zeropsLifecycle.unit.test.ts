@@ -1,5 +1,6 @@
 import {
   ConversationId,
+  ZeropsMateCopies,
   type ItemLifecyclePayload,
   type SpiEvent,
   type ZeropsCopyStatus,
@@ -13,6 +14,7 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Queue from "effect/Queue";
 import * as Ref from "effect/Ref";
+import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 
 import { conversationOfThread, providerThreadOf } from "../../../engine/MateEngine.ts";
@@ -1039,6 +1041,36 @@ it.effect(
         yield* lifecycle.ingest(statusReading([{ ...fileLease, state: "held" }]));
         expect((yield* lifecycle.copies).leases?.[0]?.copyState).toBe("stopped");
       }),
+    ),
+);
+
+// witness: apps/server/src/zerops/ZeropsLifecycle.ts | ...(start === undefined ? {} : { start }), → start,
+it.effect(
+  "CD107: When an envelope drops a lease's starting change, the Mate's copy feed still sends the lease with the start field omitted",
+  () =>
+    withLifecycle((lifecycle) =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          const encode = Schema.encodeExit(Schema.toCodecJson(ZeropsMateCopies));
+          const held = { ...fileLease, state: "held" };
+          const start = { base: { number: 2, version: 3 }, without: [4] };
+          yield* lifecycle.ingestCopies({ leases: [fileLease], devServices: null });
+          yield* lifecycle.ingest(statusReading([{ ...held, start }]));
+          const before = yield* lifecycle.subscribeCopies;
+          expect(encode(before.latest)).toMatchObject({
+            _tag: "Success",
+            value: { leases: [{ alias: held.alias, start }] },
+          });
+
+          yield* lifecycle.ingest(statusReading([held]));
+          const after = yield* lifecycle.subscribeCopies;
+          expect(encode(after.latest)).toMatchObject({
+            _tag: "Success",
+            value: { leases: [{ alias: held.alias }] },
+          });
+          expect(after.latest.leases?.[0]).not.toHaveProperty("start");
+        }),
+      ),
     ),
 );
 

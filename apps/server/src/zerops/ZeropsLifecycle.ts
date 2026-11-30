@@ -505,23 +505,25 @@ export const make = (options: ZeropsLifecycleOptions) =>
                     item.acquiredAt === lease.acquiredAt &&
                     item.branch === lease.branch,
                 );
-                return read === undefined
-                  ? lease
-                  : withLastRead(
-                      {
-                        ...lease,
-                        ...read,
-                        start: read.start,
-                        alias: lease.alias,
-                        pool: lease.pool,
-                        branch: lease.branch,
-                        repo: lease.repo,
-                        containerHostname: lease.containerHostname,
-                        acquiredAt: lease.acquiredAt,
-                        state: isZeropsLeaseHeld(read.state) ? read.state : lease.state,
-                      },
-                      lease,
-                    );
+                if (read === undefined) return lease;
+                // zcp omits start once the branch has a change (spec-mate §2.8a.3).
+                const { start: _previousStart, ...copy } = lease;
+                const { start, ...observation } = read;
+                return withLastRead(
+                  {
+                    ...copy,
+                    ...observation,
+                    ...(start === undefined ? {} : { start }),
+                    alias: lease.alias,
+                    pool: lease.pool,
+                    branch: lease.branch,
+                    repo: lease.repo,
+                    containerHostname: lease.containerHostname,
+                    acquiredAt: lease.acquiredAt,
+                    state: isZeropsLeaseHeld(read.state) ? read.state : lease.state,
+                  },
+                  lease,
+                );
               });
             } else {
               leases = withLastLeases(envelope.leases, leases);
