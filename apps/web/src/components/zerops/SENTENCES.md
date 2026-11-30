@@ -241,3 +241,4 @@ next: MN261
 - MN+8 — A turn report labels its address as Draft or Preview only when the link goes there
 - MN+9 — A chat link redirected from a former Draft address labels the destination by its current address
 - MN+10 — Version start marks the dev-pool reservation running only after the Mate reports that phase
+- MN+11 — A production release that carries several changes names their count, and a retry of the same set points to the release it retries

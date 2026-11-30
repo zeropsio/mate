@@ -6,9 +6,30 @@ import {
   changeNoticeLiterals as N,
   discussionLiterals as D,
   standingLiterals as L,
+  stoppedWorkBuild,
 } from "./standingLiterals.ts";
 
 const acceptance = { key: "app:web#1:accepted:1", phraseKey: "accepted" } as const;
+
+// witness: packages/client-runtime/src/zerops/changeNotices.ts | version: version.number }; → version: 1 };
+it("ZV+7: A later Acceptance names its version number once, also after a Rebuild of that version stops", () => {
+  const before = N.laterVersion;
+  const after = {
+    ...before,
+    previewBuild: {
+      ...stoppedWorkBuild,
+      repo: before.repo,
+      number: before.number,
+      head: before.acceptedVersion.head,
+      origin: "rebuild",
+      version: before.acceptedVersion.number,
+    },
+  } satisfies HqChange;
+  expect(changeNoticeRows([before, after], "mate", "dana")).toMatchObject([
+    acceptance,
+    { key: "app:web#1:accepted:2", phraseKey: "version-accepted", version: 2 },
+  ]);
+});
 
 // witness: packages/client-runtime/src/zerops/changeNotices.ts | if (accepted.reason === "on GitHub") { → if (accepted.reason === "on GitHub" && author) {
 it("ZV280: Every reader sees Acceptance, Merge and GitHub close facts for an admitted change; breaks: a teammate misses a landing or the chat credits someone else's Merge to them.", () => {

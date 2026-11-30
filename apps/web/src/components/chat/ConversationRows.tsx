@@ -500,7 +500,7 @@ export function ChangeNoticeWords({
       );
     }
     case "version-accepted":
-      return `${title} on the Preview has the new version`;
+      return `Accepted version ${notice.version} of ${title}`;
     case "accepted-by-your-setting":
       return `Accepted by your setting · ${title}`;
     case "accepted-by-rule":

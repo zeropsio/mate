@@ -2126,7 +2126,7 @@ function HarnessStates() {
 
       <State
         label="A production whose releases name their changes"
-        note="Tea Shop as HQ records it: each release is titled by a change and opens onto the repositories it moved, never one it did not; v0.1.9 moved both. The oldest were made before that was recorded, and three wait behind the quiet verb."
+        note="Tea Shop as HQ records it: each release names its one change or counts the group. v0.1.9 moved both repositories. The oldest were made before that was recorded, and three wait behind the quiet verb."
       >
         <StopState
           fixture={{
