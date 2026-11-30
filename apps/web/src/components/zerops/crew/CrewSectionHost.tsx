@@ -53,6 +53,9 @@ import { hasCrewSetupDraft } from "../../../zerops/crew/crewSetupDraft";
 import { useCrewCommand } from "../../../zerops/crew/useCrewCommand";
 import { useCrewPools } from "../../../zerops/crew/useCrewPools";
 import { useOpenReview } from "../../../zerops/review";
+import { useMateOpenDrafts } from "../../../zerops/useMateOpenDrafts";
+import { useKnownMate } from "../../../zerops/useZeropsMates";
+import { crewDraftLine } from "../../ask/crewAsk.logic";
 import { ZeropsAskDialog } from "../ZeropsAskDialog";
 import { crewDevHosts, crewWaitingMembers } from "./CrewEditors.logic";
 import { useCrewHome } from "../../../zerops/crew/useCrewHome";
@@ -120,6 +123,7 @@ export function CrewSectionHost({
   const navigate = useNavigate();
   const openReview = useOpenReview();
   const pools = useCrewPools(environmentId);
+  const openDrafts = useMateOpenDrafts(useKnownMate(environmentId));
   const config = useServerConfigs().get(environmentId);
   const providers = config?.providers;
   // A draft kept from before (a reload, a closed tab) opens the setup it belongs to.
@@ -265,6 +269,7 @@ export function CrewSectionHost({
           mate={{ name: mateName, tint: mate?.tint, shape: mate?.shape }}
           onAskPorts={askPorts}
           proposeWith={proposeWith}
+          openDrafts={openDrafts}
           proposed={view.proposed}
           onClose={() => setView(null)}
           onEditCrewmate={(handle) => setView({ kind: "job", handle })}
@@ -321,6 +326,12 @@ export function CrewSectionHost({
     }
     return (
       <CrewSection
+        draft={crewDraftLine(
+          run === null || run.state === "finished" || run.state === "stopped"
+            ? undefined
+            : run.draft,
+          openDrafts,
+        )}
         waiting={{
           members: waiting,
           onAdd: changeLocked ? null : () => void editorCommands.send({ _tag: "apply" }),

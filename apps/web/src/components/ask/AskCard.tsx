@@ -67,6 +67,8 @@ interface AskCardProps {
   readonly title: string;
   /** The Mate's own words for why it asks. */
   readonly why?: { readonly who: string; readonly words: string } | null | undefined;
+  /** In the conversation: one line right under the title, saying where its work goes. */
+  readonly line?: string | undefined;
   readonly state: AskStateKind;
   /** Compact: the asking Mate's face, waiting on the person. */
   readonly face?: ReactNode;
@@ -250,6 +252,11 @@ function ConversationAskCard(props: AskCardProps) {
               </span>
               {title}
             </Text>
+            {props.line === undefined ? null : (
+              <Text className="col-start-2 line-clamp-2" render={<p />} variant="remark">
+                {props.line}
+              </Text>
+            )}
             {(why === null || why === undefined) && !production ? null : (
               <Text
                 className="col-start-2 line-clamp-2"

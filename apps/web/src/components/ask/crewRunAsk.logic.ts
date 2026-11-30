@@ -5,12 +5,12 @@
  * what became of its press from the crew, never from the press. Once that run ends, the crew's
  * report arrives in the card's conversation (`crewReportOf`).
  */
-import type { CrewCommand, CrewRun, CrewStatus } from "@t3tools/contracts";
+import type { CrewCommand, CrewRun, CrewRunDraftKey, CrewStatus } from "@t3tools/contracts";
 import { CREW_REPORT_OPENER, isCrewReport } from "@t3tools/shared/userAsk";
 
 import { crewGoalTitleOf } from "../zerops/crew/CrewGoal.logic";
 import { type AskState, askKeyOf } from "./ask.logic";
-import { crewAskGoalLead } from "./crewAsk.logic";
+import { crewAskDraftOf, crewAskGoalLead } from "./crewAsk.logic";
 
 const LONGEST_TITLE = 240;
 const LONGEST_TEXT = 4000;
@@ -23,6 +23,8 @@ export interface CrewRunAsk {
   readonly why: string | undefined;
   /** The crew's new brief: what it builds and why, then its binding decisions and when it is done. */
   readonly goal: string;
+  /** The open Draft its run works in. */
+  readonly draft: CrewRunDraftKey | undefined;
 }
 
 function text(value: unknown, longest: number): string | undefined {
@@ -46,8 +48,9 @@ export function parseCrewRunAsk(source: string): CrewRunAsk | null {
     LONGEST_TITLE,
   );
   const goal = text(fields.goal, LONGEST_TEXT);
-  if (title === undefined || goal === undefined) return null;
-  return { key: askKeyOf(source.trim()), title, why: text(fields.why, LONGEST_TEXT), goal };
+  const draft = crewAskDraftOf(fields.draft);
+  if (title === undefined || goal === undefined || draft === null) return null;
+  return { key: askKeyOf(source.trim()), title, why: text(fields.why, LONGEST_TEXT), goal, draft };
 }
 
 /** The brief the press saves: titled, as the goal's editor titles one, by its first sentence. */

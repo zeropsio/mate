@@ -47,6 +47,7 @@ import { mateMarkStateForThreadStatus } from "@t3tools/shared/threadStatus";
 import { LockIcon } from "lucide-react";
 import type { ComponentProps, ReactNode } from "react";
 
+import type { CrewDraftLine } from "../../ask/crewAsk.logic";
 import { EmptyState } from "../../ui/empty";
 import { Failure } from "../../ui/failure";
 import { MateFace } from "../primitives";
@@ -147,6 +148,8 @@ export interface CrewSectionProps {
   readonly environmentId: EnvironmentId;
   readonly snapshot: CrewSnapshot;
   readonly view: CrewView<EnvironmentThreadShell>;
+  /** Where the run that is on puts its work; `null` for work of its own, or with no run on. */
+  readonly draft: CrewDraftLine | null;
   readonly mateName: string;
   /** The Mate's tree, where the composer's `@` finds files; `null` while unread. */
   readonly treeCwd: string | null;
@@ -215,6 +218,7 @@ export function CrewSection(props: CrewSectionProps) {
     <section className="flex flex-col pb-6" data-crew-section="applied">
       <CrewHead
         crew={snapshot.crew ?? { briefTitle: "", briefExcerpt: "" }}
+        draft={props.draft}
         error={props.errorAt(CREW_ORIGIN.run) ?? engineError}
         letItWork={run === null || run.state === "finished" || run.state === "stopped"}
         mode={{ ...mode, press }}

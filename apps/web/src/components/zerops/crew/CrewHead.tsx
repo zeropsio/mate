@@ -21,6 +21,7 @@ import type { CrewSummary } from "@t3tools/contracts";
 
 import { cn } from "~/lib/utils";
 
+import type { CrewDraftLine } from "../../ask/crewAsk.logic";
 import { Failure } from "../../ui/failure";
 import { Button, InlineButton } from "../../ui/button";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../../ui/menu";
@@ -32,6 +33,7 @@ export type CrewHeadMenuItem = "goal" | "addCrewmate" | "letItWork" | "removeCre
 
 export function CrewHead({
   crew,
+  draft,
   mode,
   letItWork,
   error,
@@ -40,6 +42,8 @@ export function CrewHead({
   onModePress,
 }: {
   readonly crew: Pick<CrewSummary, "briefTitle" | "briefExcerpt">;
+  /** The Draft the run that is on works in; `null` for work of its own, or with no run on. */
+  readonly draft: CrewDraftLine | null;
   readonly mode: CrewModeLine;
   /** *Let it work on its own…* and *Remove the crew* are on offer while no run is on. */
   readonly letItWork: boolean;
@@ -131,6 +135,11 @@ export function CrewHead({
           </Menu>
         )}
       </div>
+      {draft === null ? null : (
+        <Text className="truncate" render={<p />} variant="remark">
+          {draft.words}
+        </Text>
+      )}
       <div className="flex h-5 items-center gap-2 text-line">
         <span
           // Its words change in place: its height never moves.

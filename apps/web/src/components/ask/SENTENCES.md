@@ -10,3 +10,5 @@ next: AK12
 - AK9 — The start card offers exactly zcp's candidate versions in its order and marks its likely choice and reason; breaks: the card offers a version or change the Mate was not offered, or reorders the choices
 - AK10 — The start card offers only another request when any candidate moved or the current changes cannot be read; breaks: a press picks an accepted version already superseded or no longer open
 - AK11 — A start choice answers its existing request with the single value of that press; breaks: the Mate starts from a version the person did not pick
+- AK+1 — A crew run and a crew setup card hand the Draft their fence names to the start, and a fence whose Draft does not read is no card; breaks: the crew builds on main while its card names a Draft
+- AK+2 — A card names the Draft its run works in by HQ's title now, and once HQ lists the Mate's open Drafts without it the card says so and its Start is off; breaks: a crew is started in a Draft already merged, or a card calls a Draft closed before HQ was read

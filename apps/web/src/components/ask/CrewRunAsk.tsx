@@ -29,6 +29,7 @@ import { withBrief } from "~/zerops/crew/crewHome";
 import { useCrew } from "~/zerops/crew/useCrew";
 import { useCrewAccess } from "~/zerops/crew/useCrewAccess";
 import { type UseCrewCommand, useCrewCommand } from "~/zerops/crew/useCrewCommand";
+import { useMateOpenDrafts } from "~/zerops/useMateOpenDrafts";
 import { useZeropsMate } from "~/zerops/useZeropsMates";
 import { InlineButton } from "../ui/button";
 import { Card } from "../ui/card";
@@ -40,7 +41,7 @@ import { CrewRunDialog, type CrewRunDialogAsk } from "../zerops/crew/CrewRunDial
 import { AskCard, AskFooter } from "./AskCard";
 import { CrewRunLine } from "./CrewRunLine";
 import { type CrewRunLineCrew, crewRunLineState } from "./crewRunLine.logic";
-import { crewAskGoalLead } from "./crewAsk.logic";
+import { type CrewDraftLine, crewAskGoalLead, crewDraftLine } from "./crewAsk.logic";
 import {
   type CrewRunAsk,
   crewRunAskState,
@@ -106,6 +107,7 @@ function CrewRunAskCard({
   const commands = useCrewCommand(environmentId);
   const [dialog, setDialog] = useState<CrewRunDialogAsk | null>(null);
   const lock = access.reach({ kind: "crew" });
+  const draft = crewDraftLine(ask.draft, useMateOpenDrafts(mate));
   // `null` while the crew is unread: who is on it is not known yet, never no one.
   const crewmates = useMemo(
     () => (view === null ? null : view.crewmates.map((row) => row.crewmate)),
@@ -126,6 +128,7 @@ function CrewRunAskCard({
         ask={ask}
         crew={snapshot}
         crewmates={crewmates}
+        draft={draft}
         lock={access.reading ? null : (lock?.ownership ?? null)}
         mate={mate}
         onOpenCrew={() => openCrewTab(threadRef, { setUp: false })}
@@ -140,6 +143,7 @@ function CrewRunAskCard({
                   card: {
                     key: ask.key,
                     from: { conversationId: threadRef.threadId },
+                    draft: ask.draft,
                     before: saveGoal(ask),
                   },
                 })
@@ -172,6 +176,7 @@ export function CrewRunAskCardView({
   run,
   crew,
   crewmates,
+  draft,
   working,
   lock,
   onStart,
@@ -189,6 +194,8 @@ export function CrewRunAskCardView({
   readonly crewmates: ReadonlyArray<
     Pick<Crewmate, "handle" | "displayName" | "tint" | "kind" | "jobFirstLine">
   > | null;
+  /** The Draft its run works in; `null` for work of its own. */
+  readonly draft: CrewDraftLine | null;
   /** Why this viewer may not run the crew; `null` where they may, or while that is read. */
   readonly lock: Parameters<typeof crewLockWords>[0] | null;
   /** Opens the run's limits; `null` while the crew is not current here or not this viewer's to run. */
@@ -238,7 +245,11 @@ export function CrewRunAskCardView({
           density="full"
           main={
             live && lock === null
-              ? { label: "Start the crew…", disabled: onStart === null, onPress: () => onStart?.() }
+              ? {
+                  label: "Start the crew…",
+                  disabled: onStart === null || draft?.closed === true,
+                  onPress: () => onStart?.(),
+                }
               : null
           }
           state={state}
@@ -295,6 +306,7 @@ export function CrewRunAskCardView({
       note={live && lock !== null ? crewLockWords(lock) : undefined}
       kind="crew"
       label="Crew run"
+      line={live ? draft?.words : undefined}
       state={state.kind}
       title={ask.title}
       where={null}

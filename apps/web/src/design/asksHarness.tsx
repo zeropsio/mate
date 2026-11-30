@@ -12,6 +12,7 @@
  * route imports this module.
  */
 import { deriveZeropsThreadModel, operationLineWords } from "@t3tools/client-runtime/zerops/model";
+import type { MateOpenDraft } from "@t3tools/client-runtime/zerops/projectFlow";
 import type { ZeropsOperation } from "@t3tools/client-runtime/zerops/model";
 import {
   type OrchestrationThreadActivity,
@@ -46,6 +47,7 @@ import { parseCrewRunAsk } from "~/components/ask/crewRunAsk.logic";
 import {
   type CrewAskAvailability,
   type CrewAskStanding,
+  crewDraftLine,
   parseCrewAsk,
 } from "~/components/ask/crewAsk.logic";
 import { ScheduleAskCardView, type SchedulePress } from "~/components/ask/ScheduleAsk";
@@ -1287,6 +1289,7 @@ function CrewSetUp({ density }: { readonly density: AskDensity }) {
         onSetUp={() => undefined}
         onSignIn={() => undefined}
         availability={state === "signIn" ? CODEX_SIGNED_OUT : undefined}
+        draft={null}
         providers={[CLAUDE_LOGIN, CODEX_LOGIN]}
         places={
           state === "unread"
@@ -1390,6 +1393,7 @@ function CrewRun({ density }: { readonly density: AskDensity }) {
               : CREW_RUN_CREW
         }
         crew={{ crewmates: CREW_RUN_CREW, board: { tasks: [] }, hosts: [], attention: [] }}
+        draft={null}
         lock={state === "locked" ? "someone-else" : null}
         mate={{ name: MATE }}
         onOpenCrew={NOTHING}
@@ -1399,6 +1403,30 @@ function CrewRun({ density }: { readonly density: AskDensity }) {
         working={NOBODY_WORKING}
       />
     </Specimen>
+  );
+}
+
+/** The crew-run card for work in an open Draft, as HQ lists the Mate's Drafts. */
+const CREW_RUN_DRAFT_STATES: Readonly<Record<string, ReadonlyArray<MateOpenDraft>>> = {
+  "Q-crew-run-draft": [{ repo: "app", number: 3, title: "First page" }],
+  "Q-crew-run-closed": [],
+};
+
+function CrewRunInDraft({ open }: { readonly open: ReadonlyArray<MateOpenDraft> }) {
+  return (
+    <CrewRunAskCardView
+      ask={CREW_RUN_ASK}
+      crew={{ crewmates: CREW_RUN_CREW, board: { tasks: [] }, hosts: [], attention: [] }}
+      crewmates={CREW_RUN_CREW}
+      draft={crewDraftLine({ number: 3 }, open)}
+      lock={null}
+      mate={{ name: MATE }}
+      onOpenCrew={NOTHING}
+      onStart={NOTHING}
+      run={null}
+      status="applied"
+      working={NOBODY_WORKING}
+    />
   );
 }
 
@@ -1504,21 +1532,25 @@ function Harness() {
   );
   const state = params.get("state");
   const start = Object.entries(startAskFixtures).find(([key]) => key === state)?.[1];
-  if (start !== undefined) {
+  const inDraft = state === null ? undefined : CREW_RUN_DRAFT_STATES[state];
+  if (start !== undefined || inDraft !== undefined) {
     return (
       <div className="flex h-screen bg-background text-foreground" data-kit-state={`asks/${state}`}>
         <div className="shrink-0 border-e border-border bg-sidebar" style={{ width: MENU }} />
         <div className="min-w-0 flex-1 px-5 py-8">
           <div className="mx-auto w-full max-w-3xl">
-            <StartAsk
-              askId={start.ask.id}
-              author={(id) => (id === "dana" ? "Dana" : "Ada")}
-              choices={startAskRows(start.ask, start.changes)}
-              clock={(iso) => iso.slice(11, 16)}
-              mateName="Wren"
-              onAnswer={() => undefined}
-              standing={{ kind: "open" }}
-            />
+            {start === undefined ? null : (
+              <StartAsk
+                askId={start.ask.id}
+                author={(id) => (id === "dana" ? "Dana" : "Ada")}
+                choices={startAskRows(start.ask, start.changes)}
+                clock={(iso) => iso.slice(11, 16)}
+                mateName="Wren"
+                onAnswer={() => undefined}
+                standing={{ kind: "open" }}
+              />
+            )}
+            {inDraft === undefined ? null : <CrewRunInDraft open={inDraft} />}
           </div>
         </div>
       </div>

@@ -25,6 +25,8 @@ import {
   type CrewLandingMode,
   type CrewLogin,
   type CrewRun,
+  type CrewRunDraftKey,
+  type CrewRunFrom,
   driverKindForAgent,
   type ServerProvider,
 } from "@t3tools/contracts";
@@ -197,6 +199,19 @@ export function crewStartCommand(
     leadMayStart: hasLead && draft.leadMayStart,
   };
 }
+
+/** The card a run starts from: its name, the conversation it stands in and the Draft it names. */
+export interface CrewRunSource {
+  readonly key: string;
+  readonly from: CrewRunFrom;
+  readonly draft?: CrewRunDraftKey | undefined;
+}
+
+/** A card's press: the run names its card and works in the card's Draft. */
+export const crewStartFromCard = <C extends Extract<CrewCommand, { readonly _tag: "start" }>>(
+  start: C,
+  { key, from, draft }: CrewRunSource,
+) => ({ ...start, ask: key, from, ...(draft === undefined ? {} : { draft }) });
 
 /** The limit that stopped a paused run, which *Keep going* asks more of; `null` for any other stop. */
 type CrewResumeLimit = "budget" | "time" | "usage";

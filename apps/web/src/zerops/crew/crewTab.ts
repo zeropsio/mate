@@ -8,7 +8,12 @@
  * away with a view open never opens it again by itself. *Crew* drops an ask
  * no tab took up. In memory only: a reload forgets it.
  */
-import type { CrewRunFrom, EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
+import type {
+  CrewRunDraftKey,
+  CrewRunFrom,
+  EnvironmentId,
+  ScopedThreadRef,
+} from "@t3tools/contracts";
 import type { CrewAskSeat } from "@t3tools/shared/crewTemplates";
 import { useEffect, useState } from "react";
 import { create } from "zustand";
@@ -25,6 +30,8 @@ export interface CrewTabProposal {
   readonly from: CrewRunFrom;
   readonly goal: string;
   readonly seats: ReadonlyArray<CrewAskSeat>;
+  /** The open Draft its first run works in. */
+  readonly draft?: CrewRunDraftKey;
 }
 
 /**
