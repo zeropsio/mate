@@ -6,7 +6,6 @@
 
 import type {
   ChangeStartVersion,
-  MateMessageItem,
   OrchestrationThreadShell,
   ZeropsLeaseStart,
 } from "@t3tools/contracts";
@@ -53,7 +52,7 @@ type StripButton = RowButton | "Stop" | "Not now" | typeof ASK_TO_MERGE;
 interface StandingWords {
   readonly title: string;
   readonly detail: StandingDetail;
-  readonly failedPreviewBuild?: ChangeStandingFacts["previewBuild"];
+  readonly mateTold?: boolean;
   readonly summary?: string;
   /**
    * Where it stands alone, where `summary` also says how it came to be: a row that is the task
@@ -486,8 +485,6 @@ export function mateStartingFrom(
 
 export type MateStartingFrom = NonNullable<ReturnType<typeof mateStartingFrom>>;
 
-type NoticeMessages = ReadonlyArray<{ readonly mateMessage?: MateMessageItem | undefined }>;
-
 function previewHealthFailed(build: ChangeStandingFacts["previewBuild"]): boolean {
   return (
     build?.parts?.some((part) => part.outcome === "failed" && part.phase === "health") === true
@@ -500,37 +497,28 @@ function notMergedFact(phrase: StandingPhraseKey) {
   return words.startsWith("GitHub") ? words : words.charAt(0).toLowerCase() + words.slice(1);
 }
 
-/** A notice in the conversation proves this build's failure was delivered to the Mate. */
-export function mateWasToldOfPreviewFailure(
-  build: ChangeStandingFacts["previewBuild"],
-  messages?: NoticeMessages,
+/**
+ * Whether a failed Draft says its Mate was told, as HQ records it for every reader: not after a failed
+ * health check, where the person is asked to tell it.
+ */
+export function saysMateTold(
+  change: Pick<ChangeStandingFacts, "standing" | "previewBuild">,
 ): boolean {
-  const failureNoticeBuildId = build?.id;
-  if (failureNoticeBuildId === undefined || previewHealthFailed(build)) return false;
+  const draft = change.standing?.draft;
   return (
-    messages?.some(({ mateMessage }) => {
-      if (mateMessage?.kind !== "notice") return false;
-      const { about } = mateMessage;
-      return (
-        "failed" in about &&
-        about.failed.includes("preview-build") &&
-        about.buildId === failureNoticeBuildId
-      );
-    }) ?? false
+    draft?.kind === "failed" && draft.mateTold === true && !previewHealthFailed(change.previewBuild)
   );
 }
 
 export function mateStandingStrip(
   rows: ReadonlyArray<MateStandingLine>,
   mateName: string,
-  messages?: NoticeMessages,
 ): MateStandingStrip | undefined {
   const [lead] = rows;
   if (lead === undefined) return undefined;
   const asking = rows.filter((row) => row.asks);
   if (rows.length === 1) {
-    const { button, failedPreviewBuild } = lead.words;
-    const told = mateWasToldOfPreviewFailure(failedPreviewBuild, messages);
+    const { button, mateTold: told } = lead.words;
     const { askMate, facts } = lead;
     const viewBase = askMate === undefined ? lead.viewBase : undefined;
     const offeredButton =
@@ -739,7 +727,7 @@ export function standingWords(
         detail: [failure, health ? `Tell ${mateName} what to change` : ""]
           .filter(Boolean)
           .join(" · "),
-        failedPreviewBuild: change.previewBuild,
+        mateTold: saysMateTold(change),
         summary: "did not pass on the Preview",
       };
     }

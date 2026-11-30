@@ -379,19 +379,25 @@ it("ZV359: The strip heads several changes by how many wait for the reader, and 
   }
 });
 
-// witness: packages/client-runtime/src/zerops/mateNextStep.ts | about.buildId === failureNoticeBuildId → about.buildId !== failureNoticeBuildId
-it("ZV247: A failed Draft's strip names its Mate when the chat holds a notice for that build; breaks: the author misses a delivered notice or sees a retry credited with an earlier build's notice", () => {
+// witness: packages/client-runtime/src/zerops/mateNextStep.ts | draft.mateTold === true && → draft.mateTold !== true &&
+it("ZV247: A failed Draft's strip says its Mate was told once HQ says so, and not after a failed health check; breaks: only the chat that holds the notice says it, or the strip says the Mate was told beside asking its person to tell it", () => {
   const scenario = composerStandingStates["S-failed"]!;
   const change = scenario.changes[0]!;
   const build = change.previewBuild!;
-  const { mateName, strip } = standingFixture(scenario);
-  const failure = standingFixture({ ...scenario, messages: [] }).strip?.facts;
+  const facts = (...changes: typeof scenario.changes) =>
+    standingFixture({ ...scenario, changes }).strip?.facts;
+  const { mateName } = standingFixture(scenario);
+  const untold = facts({ ...change, ...standingLiterals.failed });
 
-  expect(failure).toContain(build.parts![0]!.part);
-  expect(failure).not.toContain(mateName);
-  expect(strip?.facts).toContain(failure);
-  expect(strip?.facts).toContain(mateName);
+  expect(untold).toContain(build.parts![0]!.part);
+  expect(untold).not.toContain(mateName);
+  expect(facts(change)).toContain(untold);
+  expect(facts(change)).toContain(mateName);
 
-  const retry = { ...change, previewBuild: { ...build, id: "preview-retry" } };
-  expect(standingFixture({ ...scenario, changes: [retry] }).strip?.facts).toBe(failure);
+  const health = {
+    previewBuild: { ...build, parts: [{ ...build.parts![0]!, phase: "health" as const }] },
+  };
+  expect(facts({ ...change, ...health })).toBe(
+    facts({ ...change, ...standingLiterals.failed, ...health }),
+  );
 });

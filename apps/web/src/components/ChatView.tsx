@@ -4355,7 +4355,6 @@ function ConversationView(props: ChatViewProps) {
       question: activePendingUserInput !== null,
       approval: activePendingApproval !== null,
     },
-    activeThreadMessages,
     mateStanding,
     {
       pendingAsk: activeThreadShell?.pendingAsk,
