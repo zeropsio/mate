@@ -1,6 +1,6 @@
 /**
  * The brief: what another agent taking a started conversation over is told of it, read from the
- * record — the person's messages, the previous agent's words and a line per call, oldest first,
+ * record — the person's messages, the previous agent's words and each tool's name, oldest first,
  * cut to the latest part that fits. Nothing of the previous session carries over, so this is
  * all the new agent knows of what came before.
  *
@@ -21,7 +21,7 @@ const CALL_MAX = 200;
 const ITEMS_READ = 800;
 
 const HEAD =
-  "You are taking this conversation over from another agent; nothing of its session carries over. Below is the conversation so far as its record keeps it — the person's messages, the previous agent's words and one line per tool call, oldest first. Read it as what came before; the person's new message follows it.";
+  "You are taking this conversation over from another agent; nothing of its session carries over. Below are the person's messages, the previous agent's words and the names of tools it called, oldest first. The person's new message follows it.";
 
 const cut = (text: string, max: number) =>
   text.length <= max ? text : `${text.slice(0, max - 1).trimEnd()}…`;
@@ -40,10 +40,8 @@ export const briefLine = (body: ItemBody): string | null => {
       const text = body.text.trim();
       return text === "" ? null : `Agent: ${cut(text, MESSAGE_MAX)}`;
     }
-    case "call": {
-      const input = body.input?.replace(/\s+/gu, " ").trim();
-      return cut(`  · ${body.tool.name}${input ? `: ${input}` : ""}`, CALL_MAX);
-    }
+    case "call":
+      return cut(`  · ${body.tool.name}`, CALL_MAX);
     default:
       return null;
   }
