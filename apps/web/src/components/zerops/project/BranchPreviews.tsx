@@ -18,7 +18,7 @@ import { useProjectSitesOfGroup } from "../projectPartsShown";
 import type { SitesSection, SitesService } from "../SidebarProjectSites.logic";
 import { ownerMark } from "../SidebarMateRow.logic";
 import { useSitesSections, ZeropsDoor, type SitesMate } from "../SidebarProjectSites";
-import { AddressLink, ManageAddresses, PlaceRow, StatusView, VisitSplit } from "./Publishing";
+import { ManageAddresses, PlaceRow, VisitSplit } from "./Publishing";
 import type { PreviewsShown, PublishStatus } from "./publishing.logic";
 
 export function BranchPreviews({ groupId }: { readonly groupId: string }) {
@@ -98,7 +98,7 @@ function Previews({
 }
 
 /**
- * One Mate's row: its face and name (and whose); each of its addresses with its state; then its
+ * One Mate's row: its face and name (and whose); a Preview building or failed; then its
  * Zerops door, its addresses' settings and *Visit* (with every address where it has
  * several).
  */
@@ -120,6 +120,8 @@ function MatePreviews({
   const addresses = lines.flatMap((line) =>
     line.url === undefined ? [] : [{ service: line.label, url: line.url }],
   );
+  // Only a build under way or one that failed is said: an address is its Visit.
+  const building = lines.find((line) => line.status !== undefined)?.status;
   return (
     <div data-zerops-preview-mate={projectId}>
       <PlaceRow
@@ -141,28 +143,9 @@ function MatePreviews({
           </>
         }
         address={
-          reading ? (
-            <Skeleton className="h-4 w-56" />
-          ) : lines.length === 0 ? (
+          !reading && addresses.length === 0 && building === undefined ? (
             <span className="text-line text-muted-foreground">No preview yet</span>
-          ) : (
-            <span className="flex flex-col gap-1">
-              {lines.map((line) => (
-                <span className="flex min-w-0 items-center gap-4" key={line.key}>
-                  <span className="flex w-50 shrink-0 items-center">
-                    <StatusView status={line.status} />
-                  </span>
-                  {line.url === undefined ? (
-                    <span className="truncate text-line text-muted-foreground" title={line.why}>
-                      {line.label}
-                    </span>
-                  ) : (
-                    <AddressLink url={line.url} />
-                  )}
-                </span>
-              ))}
-            </span>
-          )
+          ) : undefined
         }
         groupId={groupId}
         lead={
@@ -188,17 +171,16 @@ function MatePreviews({
           </>
         }
         projectId={undefined}
+        status={building}
       />
     </div>
   );
 }
 
 interface PreviewLine {
-  readonly key: string;
-  readonly why: string | undefined;
   readonly label: string;
   readonly url: string | undefined;
-  readonly status: PublishStatus;
+  readonly status: PublishStatus | undefined;
 }
 
 /** A Mate's addresses as its row says them: its parts' services, then its other addresses. */
@@ -210,8 +192,6 @@ function previewLines(
       ? []
       : [
           {
-            key: service.key,
-            why: service.why,
             label: service.label,
             url: service.url,
             status: serviceStatus(service),
@@ -219,23 +199,20 @@ function previewLines(
         ],
   );
   const links = (section.links ?? []).map((link): PreviewLine => ({
-    key: link.key,
-    why: undefined,
     label: link.service,
     url: link.url,
-    status: { tone: "success", text: "Running" },
+    status: undefined,
   }));
   return [...services, ...links];
 }
 
-/** A service's state: building while its Preview builds, failed where its last build did not pass. */
-function serviceStatus(service: SitesService): PublishStatus {
+/** A Preview's build: under way, or failed where its last build did not pass; else nothing. */
+function serviceStatus(service: SitesService): PublishStatus | undefined {
   if (service.kind === "preview") {
     const state = service.progress?.state;
     if (state === "queued" || state === "building")
       return { tone: "info", text: "Building…", busy: true };
     if (service.standing.kind === "unpassed") return { tone: "warning", text: "Build failed" };
   }
-  if (service.url === undefined) return { tone: "neutral", text: "Not running" };
-  return { tone: "success", text: "Running" };
+  return undefined;
 }
