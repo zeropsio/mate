@@ -11,6 +11,7 @@ import {
   type AdmissionFacts,
   bestAnswer,
   limitedAnswer,
+  signInInProgress,
 } from "./admissionVerdict.ts";
 import { keepHeard, standingNow } from "./heldStanding.ts";
 
@@ -301,6 +302,24 @@ it("TA+3: HQ's notice of a failed Preview build or failed checks runs on a login
 it("TA+6: A check notice on an instance no longer in the settings ends no-agent, and one on an instance listed but not live waits for its snapshot; breaks: a failed check waits forever on a login its person removed", () => {
   expect(answers(checks(["preview-build"]), [removed])).toEqual(["end no-agent"]);
   expect(answers(checks(["preview-build"]), [notLive])).toEqual(["wait for provider"]);
+});
+
+// witness: apps/server/src/zerops/admission/admissionVerdict.ts | if (row?.verification?.status === "checking") return true; → if (row?.verification?.status === "unknown") return true;
+it("TA+7: A login's sign-in is in progress while its person is signing it in, its registration is pending or its check has not answered, and no longer once the attempt ended, the registration failed or the check answered; breaks: a restart hands a failed check to a person before a second login's check has answered", () => {
+  const progress = (
+    row: Parameters<typeof signInInProgress>[0],
+    attempt?: Parameters<typeof signInInProgress>[1],
+  ) => signInInProgress(row, attempt, JAN);
+  expect(progress({ state: "not-authorized", verification: { status: "checking" } })).toBe(true);
+  expect(progress({ state: "not-authorized", verification: { status: "unauthenticated" } })).toBe(
+    false,
+  );
+  expect(progress({ state: "registering" })).toBe(true);
+  expect(progress({ state: "registering", registration: { status: "failed" } })).toBe(false);
+  expect(progress(undefined, { phase: "awaiting-code", startedBy: JAN })).toBe(true);
+  expect(progress(undefined, { phase: "awaiting-code", startedBy: EVA })).toBe(false);
+  for (const phase of ["succeeded", "failed", "cancelled"] as const)
+    expect(progress(undefined, { phase, startedBy: JAN })).toBe(false);
 });
 
 const run = { kind: "run" } as const;

@@ -4,6 +4,9 @@ import type {
   MateMessage,
   MateMessageNotAdmittedReason,
   ZeropsAgentId,
+  ZeropsAgentLoginState,
+  ZeropsLogin,
+  ZeropsUserId,
 } from "@t3tools/contracts";
 import {
   zeropsAgentUnavailableReason,
@@ -31,7 +34,7 @@ export type AdmissionTarget =
       readonly kind: "login";
       readonly login: Pick<MateLogin, "id" | "agent" | "kind" | "label">;
       readonly refusal: GateRefusal | undefined;
-      /** The turn's person is signing it in now, or its sign-in is being registered. */
+      /** Its sign-in is in progress for the turn's person ({@link signInInProgress}). */
       readonly signingIn: boolean;
     }
   /** An agent's own login, whether a project token authorizes it, and the map's answer (`turnRefusal`). */
@@ -309,6 +312,25 @@ function turnVerdict({
     };
   }
   return { _tag: "Admit" };
+}
+
+/**
+ * Whether a login's sign-in is in progress for `person`: their own attempt here (`startedBy` is
+ * absent on one by nobody named), its registration, or its check, which a restart asks again. A
+ * registration that failed says so once: nothing more of it is to come.
+ */
+export function signInInProgress(
+  row: Pick<ZeropsLogin, "state" | "verification" | "registration"> | undefined,
+  attempt: Pick<ZeropsAgentLoginState, "phase" | "startedBy"> | undefined,
+  person: ZeropsUserId | undefined,
+): boolean {
+  if (row?.state === "registering" && row.registration?.status !== "failed") return true;
+  if (row?.verification?.status === "checking") return true;
+  return (
+    attempt !== undefined &&
+    (attempt.startedBy === undefined || attempt.startedBy === person) &&
+    !["succeeded", "failed", "cancelled"].includes(attempt.phase)
+  );
 }
 
 function messageSignIn(
