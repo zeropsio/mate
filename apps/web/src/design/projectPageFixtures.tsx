@@ -1,6 +1,6 @@
 /**
  * A project's own page for the overview harness (`?page=`): what its places, changes and side
- * column read beyond the overview's group — its environments, what its release brought, its
+ * column read beyond the overview's group — its environments, its
  * changes, repositories, automation, people and spend — as `ProjectPageBody` draws them once every
  * read is in. Acme Store runs a production and three stages with two automated Mates; Tea Shop runs
  * a stage and a production; any other project has nothing released yet. Fixtures only: nothing
@@ -25,7 +25,6 @@ import { ProjectAccessChips } from "~/components/zerops/projects/ProjectAccessCh
 import { ProjectHistoryView } from "~/components/zerops/projects/ProjectHistory";
 import { historyReleases } from "~/components/zerops/projects/projectHistory.logic";
 import {
-  broughtBy,
   cardChanges,
   cardReady,
   mateChangesForReview,
@@ -804,7 +803,6 @@ function harnessFacts(groupId: string, flow: GroupFlow): ProjectPageFacts {
         )),
   ];
   return {
-    brought: input === undefined ? [] : broughtBy(input.merged, input.releases),
     repos: line?.repos ?? (released ? REPOS : []),
     environments,
     slots,

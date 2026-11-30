@@ -13,11 +13,7 @@ import { Fragment, useRef, useState, type ReactNode } from "react";
 import { Badge } from "~/components/ui/badge";
 
 import type { CanonicalEnvironmentRow as EnvironmentRow } from "@t3tools/client-runtime/zerops";
-import type {
-  EnvironmentSlotRow,
-  FirstDeploy,
-  FlowPullRequest,
-} from "@t3tools/client-runtime/zerops";
+import type { EnvironmentSlotRow, FirstDeploy } from "@t3tools/client-runtime/zerops";
 import { useNowMs } from "~/zerops/useNowMs";
 import { comingKeyOf } from "~/zerops/projectsInventory";
 import type { ZeropsProjectFlow } from "~/zerops/projectFlows";
@@ -55,8 +51,6 @@ import { SectionHeader } from "~/components/ui/section";
 
 /** What the page reads beyond the overview's group: the project's environments and its release. */
 export interface ProjectPageFacts {
-  /** What production's live release brought (`liveBrought`). */
-  readonly brought: ReadonlyArray<FlowPullRequest>;
   /** Its repositories, as a git place's delivery names them. */
   readonly repos: ZeropsProjectFlow["repos"];
   readonly environments: ReadonlyArray<EnvironmentRow>;

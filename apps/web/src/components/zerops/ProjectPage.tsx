@@ -45,7 +45,6 @@ import {
   type ProjectPageSetup,
 } from "./project/ProjectPageBody";
 import { SetupRow } from "./project/SetupCard";
-import { liveBrought } from "./project/projectPage.logic";
 import type {
   ProjectPageSlot,
   ProjectsFlowGroup,
@@ -320,7 +319,6 @@ function useProjectPageFacts(
           releasing: flow.release.inFlight,
         });
   return {
-    brought: liveBrought(flow),
     repos: flow?.repos,
     environments,
     slots,

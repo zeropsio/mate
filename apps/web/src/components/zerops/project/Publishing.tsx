@@ -22,9 +22,8 @@ import {
 import { Fragment, useState, type ReactNode } from "react";
 
 import type { EnvironmentSlotRow, GroupFlowAddress } from "@t3tools/client-runtime/zerops";
-import { displayChangeTitle } from "@t3tools/client-runtime/zerops";
 import { Badge } from "~/components/ui/badge";
-import { Button, InlineButton } from "~/components/ui/button";
+import { Button } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
 import { CopyButton } from "~/components/ui/copy-button";
 import { Group } from "~/components/ui/group";
@@ -57,7 +56,7 @@ import {
   type OutsideControl,
 } from "./OutsideProduction";
 import type { PlaceFix, ProjectPageFacts } from "./ProjectPageBody";
-import { BROUGHT_SHOWN, productionFirst } from "./projectPage.logic";
+import { productionFirst } from "./projectPage.logic";
 import { PAGE_GROUP } from "./pageLayout";
 import {
   ADD_STAGE,
@@ -132,11 +131,7 @@ export function Publishing<T>({
           status={face.status}
           version={versionOf(entry)}
         />
-        {face.box === undefined ? (
-          line === undefined || line.trouble ? null : (
-            <Brought brought={facts.brought} version={versionOf(entry)} />
-          )
-        ) : (
+        {face.box === undefined ? null : (
           <ProductionBoxView
             box={face.box}
             fix={fix}
@@ -871,44 +866,5 @@ function BoxFrame({
         {children}
       </div>
     </div>
-  );
-}
-
-/**
- * "v0.1.3 brought: … · … · + 3" — what production's live release brought, on one wrapped line; "+ N"
- * names the rest.
- */
-function Brought({
-  brought,
-  version,
-}: {
-  readonly brought: ProjectPageFacts["brought"];
-  readonly version: string | undefined;
-}) {
-  const [all, setAll] = useState(false);
-  if (brought.length === 0 || version === undefined) return null;
-  const shown = all ? brought : brought.slice(0, BROUGHT_SHOWN);
-  const more = brought.length - shown.length;
-  return (
-    <Text
-      className="px-3 pb-3 ps-14"
-      render={<p />}
-      variant="remark"
-      data-zerops-surface="project-brought"
-    >
-      <RealName>{version}</RealName> brought: {shown.map(displayChangeTitle).join(" · ")}
-      {more > 0 ? (
-        <>
-          {" · "}
-          <InlineButton
-            onClick={() => {
-              setAll(true);
-            }}
-          >
-            + {more}
-          </InlineButton>
-        </>
-      ) : null}
-    </Text>
   );
 }

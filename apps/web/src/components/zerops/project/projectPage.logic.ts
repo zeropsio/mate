@@ -1,6 +1,6 @@
 /**
  * What a project's page says, from the reads its overview card already takes: its recent changes,
- * what the live release brought and its code's copies elsewhere. Pure: no React.
+ * and its code's copies elsewhere. Pure: no React.
  */
 import {
   type EnvironmentSlotRow,
@@ -13,7 +13,6 @@ import type { ZeropsProjectFlow } from "~/zerops/projectFlows";
 import { applicationStage } from "../system/applicationPlaces.logic";
 import type { CardWait } from "../projects/ZeropsProjectsFlow";
 import {
-  broughtBy,
   cardChanges,
   mateChangesForReview,
   type CardChange,
@@ -62,15 +61,6 @@ export function pageChanges(input: {
     productionOutside: flow.production.kind === "outside",
     limit: CHANGES_HELD,
   });
-}
-
-/** How many of what the live release brought are named before "+ N". */
-export const BROUGHT_SHOWN = 3;
-
-/** What production's live release brought, by title; none while its releases are unread. */
-export function liveBrought(read: ZeropsProjectFlow | undefined): ReadonlyArray<FlowPullRequest> {
-  if (read === undefined || !read.releasesKnown) return [];
-  return broughtBy(read.merged, read.releases);
 }
 
 /** Production's slot, then every stage's — the order the project's card says them in. */
