@@ -116,6 +116,7 @@ const PAGE_STATES = [
   "name-empty",
   "name-differs",
   "name-held",
+  "mate-still-works",
   "name-matches",
   "all-goes",
   "stage-stays",
@@ -317,7 +318,10 @@ const ACME_PROJECT: DeletionProject = {
         ),
       }),
 };
-const PAGE_MATE = HAS_MATE ? { projectId: QUINN.project.id, name: QUINN.project.name } : undefined;
+const PAGE_MATE =
+  HAS_MATE && STATE !== "mate-still-works"
+    ? { projectId: QUINN.project.id, name: QUINN.project.name }
+    : undefined;
 const ACME_OFFER = deletionOffer({ mate: PAGE_MATE, project: ACME_PROJECT });
 const PAGE_STATE = deletionPageState({
   structureRead: true,
