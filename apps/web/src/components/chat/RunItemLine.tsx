@@ -85,6 +85,7 @@ export function itemLine(item: RecordItem, undone: ReadonlySet<string>): ChatLin
         key: item.key,
         bubble: <NoteBubble message={item.message} />,
         mark: <SpeakerMark />,
+        markLine: "voice",
         said: true,
       };
     case "question":
@@ -226,9 +227,9 @@ export function ChatRow({
       data-run-key={lineKey}
     >
       {/* The mark column: what kind of line it is, so the log's lines tell apart and every line's
-          words start on one edge. The Mate's own words in the log wear none: its face stands once,
-          on the card's head, and in the working row beside what it does now. */}
-      {mark === undefined || (said && !inSlot) ? (
+          words start on one edge. The Mate's own words wear its face, as a step wears its kind:
+          without it they stood markless among marked lines, and read as nobody's. */}
+      {mark === undefined ? (
         <span aria-hidden="true" className={MARK_COLUMN} />
       ) : (
         <Mark line={markLine}>{mark}</Mark>

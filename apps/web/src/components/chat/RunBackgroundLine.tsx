@@ -1,13 +1,21 @@
-import { ChevronDownIcon } from "lucide-react";
+import {
+  BanIcon,
+  CheckIcon,
+  ChevronDownIcon,
+  CircleDashedIcon,
+  TriangleAlertIcon,
+} from "lucide-react";
 import { useState } from "react";
-import { cn } from "~/lib/utils";
 import { Collapsible, CollapsibleTrigger } from "../ui/collapsible";
-import { Dot } from "../ui/dot";
+import { Spinner } from "../ui/spinner";
+import { LineMark } from "./LineMark";
 import { OutputBlock } from "./RunDisclosure";
 import {
   backgroundItemWord,
+  backgroundSaid,
   reportsInline,
   type BackgroundLineModel,
+  type BackgroundState,
 } from "./backgroundLine.logic";
 import { useHoldReading } from "./runCardContext";
 import { Text } from "~/components/ui/text";
@@ -16,51 +24,56 @@ import { Text } from "~/components/ui/text";
 // Background work, outside any card
 // ---------------------------------------------------------------------------
 
+/** How it stands, as its mark in the faces' column: an event's mark, never a list's bullet. */
+function StateMark({
+  state,
+  standing,
+}: {
+  readonly state: BackgroundState;
+  readonly standing: boolean;
+}) {
+  if (state === "running")
+    return <Spinner aria-hidden="true" role="presentation" size="xs" tone="muted" />;
+  if (state === "failed")
+    return <TriangleAlertIcon className={standing ? "text-status-failed-text" : undefined} />;
+  if (state === "stopped") return <BanIcon />;
+  if (state === "lost") return <CircleDashedIcon />;
+  return <CheckIcon />;
+}
+
 /**
- * Background work as one quiet line (`backgroundLine.logic`): what a turn
- * sent to the background, on its own card, or what woke the run under it —
- * what runs, what finished, what failed — and, opened, each task once, a
- * failure first, with what it reported; never the line's own words again.
+ * Background work as one quiet line (`backgroundLine.logic`): what woke the run under it, or a
+ * turn's own jobs at the foot of its opened card — what happened first, in the conversation's
+ * quiet ink, then the task's own label — and, opened, each task once, a failure first, with what
+ * it reported; never the line's own words again. It is a line about the work, so it reads as an
+ * event does: in ink under a bullet it read as the first words of the answer under it.
  * Red is a failure that still stands (`line.failed`): a run that ended well
  * says what failed of its jobs in the same words, as quiet as the rest (K9).
  */
 export function BackgroundLine({ line }: { readonly line: BackgroundLineModel }) {
   const hold = useHoldReading();
   const [open, setOpen] = useState(false);
-  const { words, where, failed, items, single: lone } = line;
+  const { words, detail, failed, items, single: lone } = line;
   const opens = items.length > 0;
   const head = (
-    <span className="flex min-w-0 items-center text-prose">
-      {/* The page's mark column: its dot where an event's icon stands, its
-          words on the edge the answer's list items start on. */}
-      <span aria-hidden="true" className="flex w-5 shrink-0 justify-center">
-        <span className="flex size-3.5 items-center justify-center">
-          <Dot size="sm" tone={failed ? "danger" : "neutral"} />
-        </span>
+    <Text className="flex min-w-0 items-center gap-2" render={<span />} variant="voice">
+      <LineMark>
+        <StateMark standing={failed} state={line.mark} />
+      </LineMark>
+      <span className="min-w-0 truncate">
+        {/* Several: the mark says one failed, the words say which in their own. */}
+        <span className={failed && lone ? "text-status-failed-text" : undefined}>{words}</span>
+        {detail === null ? null : ` · ${detail}`}
       </span>
-      <span
-        className={cn(
-          "min-w-0 truncate",
-          // Several: the dot says one failed, the words say which in their own.
-          failed && lone ? "text-status-failed-text" : "text-foreground/85",
-        )}
-      >
-        {words}
-      </span>
-      {where === null ? null : (
-        <Text className="ms-2.5 shrink-0" variant="voice">
-          {where}
-        </Text>
-      )}
       {opens ? (
         <ChevronDownIcon
           aria-hidden="true"
-          className="ms-2.5 size-3 shrink-0 text-muted-foreground/70 opacity-0 transition-[opacity,rotate] duration-150 group-hover/disclose:opacity-100 group-aria-expanded/disclose:rotate-180 group-aria-expanded/disclose:opacity-100"
+          className="size-3.5 shrink-0 text-muted-foreground transition-[rotate] duration-150 group-aria-expanded/disclose:rotate-180"
         />
       ) : null}
-    </span>
+    </Text>
   );
-  const said = where === null ? words : `${words}, ${where}`;
+  const said = backgroundSaid(line);
   return (
     <div className="grid min-w-0 gap-2" data-background-line>
       {opens ? (
@@ -84,7 +97,7 @@ export function BackgroundLine({ line }: { readonly line: BackgroundLineModel })
       )}
       {open ? (
         <ul
-          className="grid min-w-0 animate-detail-in gap-3 ps-5 motion-reduce:animate-none"
+          className="grid min-w-0 animate-detail-in gap-3 ps-7 motion-reduce:animate-none"
           data-chat-detail
         >
           {items.map((item) => (

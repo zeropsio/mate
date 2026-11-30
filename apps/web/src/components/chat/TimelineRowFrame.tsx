@@ -1,4 +1,5 @@
 import { RUN_TRAY_SLICE, RUN_TRAY_SLICE_BARE, RUN_TRAY_SLICE_WHOLE, TEXT_EDGE } from "./runTray";
+import { jobsLineStandsFolded } from "./backgroundLine.logic";
 import { runFoldOf, subscribeRunFolds } from "./runCard.logic";
 import { NO_MATE_LIMIT } from "@t3tools/client-runtime/data";
 import {
@@ -185,6 +186,10 @@ export const TimelineRowContent = memo(function TimelineRowContent({ row }: { ro
   const content = <TimelineRowBody row={row} />;
   const { arrivedAfter, standUpAsk, rooms, routeThreadKey } = use(TimelineRowCtx);
   const bare = useCardFolded(routeThreadKey, row.cardOver) && row.cardWhole !== true;
+  // A turn's own background jobs are part of its record: its card folded shows them only while a
+  // failure of theirs still stands (`jobsLineStandsFolded`), and takes no room otherwise.
+  const tucked =
+    bare && row.kind === "background" && row.id.startsWith("jobs:") && !jobsLineStandsFolded(row);
   const [entering] = useState(() => messageEnters(row, arrivedAfter));
   const [roomOpens] = useState(() => opensRoom(row) && rooms?.joinedInSight(row.id) === true);
   // Landed from the run's slot, it never rose in: drawn again, it still has arrived.
@@ -234,7 +239,14 @@ export const TimelineRowContent = memo(function TimelineRowContent({ row }: { ro
   // Its entrance plays once: the list moves a row among its siblings by putting it back in the
   // page, which plays a running entrance again (recheck on 0.15.44: every answer rose in twice).
   const [entered, setEntered] = useState(false);
-  const drawn = (
+  const drawn = tucked ? (
+    <div
+      ref={ref}
+      data-timeline-row-id={row.id}
+      data-timeline-row-kind={row.kind}
+      data-row-tucked=""
+    />
+  ) : (
     <div
       ref={ref}
       className={cn(
