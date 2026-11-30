@@ -131,6 +131,8 @@ const standingState = params.get("state");
 const WORKS_CANNOT_CREATE = standingState === "works-cannot-create";
 /** One Mate HQ holds no record of, for a person HQ offers its record. */
 const OUTSIDE_HQ = standingState === "O-outside";
+/** Two projects HQ holds with no Mate, beside the drawn ones. */
+const KEPT = standingState === "O-kept";
 const theme = params.get("theme");
 document.documentElement.classList.toggle(
   "dark",
@@ -1723,7 +1725,7 @@ function HarnessPage() {
     <div
       className="flex h-dvh bg-background text-foreground"
       data-kit-state={
-        WORKS_CANNOT_CREATE || OUTSIDE_HQ || standingChanges !== undefined
+        WORKS_CANNOT_CREATE || OUTSIDE_HQ || KEPT || standingChanges !== undefined
           ? `overview/${standingState}`
           : undefined
       }
@@ -1742,6 +1744,7 @@ function HarnessPage() {
                   ? { kind: "off", why: ASK_TO_CREATE_PROJECTS }
                   : { kind: "offered" }
               }
+              noMateCount={KEPT ? 2 : 0}
             />
           ) : null}
           {/* The overview's body, as the app's stands it under its head (`ZeropsProjectsContent`). */}
