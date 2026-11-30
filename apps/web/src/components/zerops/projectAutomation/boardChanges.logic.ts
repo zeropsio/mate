@@ -3,6 +3,7 @@ import {
   flowStandingLine,
   type ChangeStandingLine,
   type FlowPullRequest,
+  type NextMove,
   type StandingReader,
 } from "@t3tools/client-runtime/zerops";
 
@@ -10,7 +11,12 @@ import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
 
 export interface BoardChangeRow {
   readonly pull: FlowPullRequest;
+  /** Its number as its row says it: "#8" in the box, "Draft #8" or "Change #8" in review. */
+  readonly numberLabel: string;
   readonly words: string | undefined;
+  /** In review, who moves next where it is not the reader (`NextMove`), said in place of `words`. */
+  readonly next: NextMove | undefined;
+  /** The reader's one press, in the box only: in review the move is someone else's. */
   readonly button: ChangeStandingLine["button"];
   /**
    * Where it stands needs attention, as the words it says do (`changeLineTone`): a conflict, a
@@ -71,9 +77,11 @@ export function overviewSections(input: {
       const asks = line.tone === "asks";
       const row: BoardChangeRow = {
         pull,
+        numberLabel: asks ? `#${String(pull.number)}` : line.numberLabel,
         // The row is the task itself: it says where the change stands, not which task it does.
         words: line.namedAsk ?? line.state,
-        button: line.button,
+        next: asks ? undefined : line.next,
+        button: asks ? line.button : undefined,
         stuck: changeLineTone(line) === "attention",
       };
       if (asks) waiting.push(row);

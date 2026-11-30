@@ -22,7 +22,7 @@ import type {
   TaskSourceWrite,
   TaskWriteAction,
 } from "@t3tools/client-runtime/data";
-import { SENDING_TAKEN_WORDS } from "@t3tools/client-runtime/zerops";
+import { nextMoveWords, SENDING_TAKEN_WORDS } from "@t3tools/client-runtime/zerops";
 import { changeNumberLabel } from "@t3tools/client-runtime/zerops/standingTable";
 import type { BoardSource, ConversationSource } from "@t3tools/contracts";
 
@@ -1042,12 +1042,15 @@ export function rowLine(
 /**
  * The line under a change's title, as every surface that lists a change says it: who (`who`), its
  * number, and where it stands in HQ's words — a change that is stuck (a conflict, a failed build)
- * in the attention ink.
+ * in the attention ink. In review, who moves next in place of where it stands, where HQ's
+ * standing says it is someone else's move: "Karlos · Draft #8 · Accepts next".
  */
 export function changeLine(change: BoardChangeRow, who: string): ReadonlyArray<LinePart> {
+  if (change.next !== undefined)
+    return parts(who, change.numberLabel, nextMoveWords(change.next, who));
   const standing = change.words === undefined ? null : capital(change.words);
   return [
-    ...parts(who, `#${String(change.pull.number)}`),
+    ...parts(who, change.numberLabel),
     ...(standing === null
       ? []
       : [{ text: standing, ...(change.stuck ? { tone: "attention" as const } : {}) }]),

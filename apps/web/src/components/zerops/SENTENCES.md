@@ -230,7 +230,7 @@ next: MN291
 - MN258 — Hand over tells each person apart by their address and organization role under the name; breaks: two members of one name are two identical rows
 - MN259 — A watcher's panel draws a draft's address, a change and a site and no surface that reads the Mate's container; breaks: a watcher's press opens nothing, or a watcher is shown the container's files or terminal.
 - MN260 — Tabs a watcher cannot be shown stay stored and undrawn: the panel shows the first tab they can be shown, and stays closed without one; breaks: a panel opens on a tab a watcher may not see, or closing it loses the Mate's person's tabs.
-- MN261 — The Board offers Review for the author's ready Draft and View for the change that waits for a merger
+- MN261 — The Board offers Review for the author's ready Draft in its box; a row in review offers no press and names who moves next, a colleague's Draft its author; breaks: a row in review invites the reader to a move that is someone else's, or leaves unsaid whose move it is
 - MN262 — A delivered check notice says only that the Mate was told; breaks: delivery promises a repair that never started
 - MN263 — A hand-over candidate's project grant is shown ahead of their organization role
 - MN264 — A hand-over picker offers the current owner only when the Mate's key was refused

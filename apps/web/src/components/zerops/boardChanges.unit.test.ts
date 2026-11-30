@@ -26,20 +26,31 @@ const readers = [
   { id: "lee", changes: literals.readers.colleague, counts: [2, 0, 1], waiting: [] },
 ] as const;
 
-// witness: apps/web/src/components/zerops/projectAutomation/boardChanges.logic.ts | button: line.button, → button: asks ? line.button : undefined,
-it("MN261: The Board offers Review for the author's ready Draft and View for the change that waits for a merger", () => {
-  const { waiting, inReview } = read(literals.author);
+// witness: apps/web/src/components/zerops/projectAutomation/boardChanges.logic.ts |         button: asks ? line.button : undefined, →         button: line.button,
+it("MN261: The Board offers Review for the author's ready Draft in its box; a row in review offers no press and names who moves next, a colleague's Draft its author; breaks: a row in review invites the reader to a move that is someone else's, or leaves unsaid whose move it is", () => {
+  const { waiting } = read(literals.author);
   const [draft, change] = literals.author;
   expect(waiting.map(({ pull, button }) => [pull.number, button])).toEqual([
     [draft.number, "Review"],
   ]);
-  expect(inReview.map(({ pull, button }) => [pull.number, button])).toEqual([
-    [change.number, "View"],
+  const { inReview } = overviewSections({
+    changes: literals.colleague.map((change) => flowChange(change, "https://hq.example")),
+    reader: {
+      userId: "lee",
+      person: (id) => (id === "dana" ? "Dana" : undefined),
+      clock: (at) => at,
+    },
+  });
+  expect(
+    inReview.map(({ pull, button, next }) => [pull.number, button, next?.who, next !== undefined]),
+  ).toEqual([
+    [change.number, undefined, undefined, true],
+    [draft.number, undefined, "Dana", true],
   ]);
 });
 
 // witness: apps/web/src/components/zerops/projectAutomation/boardChanges.logic.ts | else if (accepted) open.push(row); → if (accepted) open.push(row);
-it("MN201: Each change that asks this reader appears once, in the box of the Board and never also under Up for review; breaks: the reader sees the same change twice, or misses the one that asks them", () => {
+it("MN201: Each change that asks this reader appears once, in the box of the Board and never also under In review; breaks: the reader sees the same change twice, or misses the one that asks them", () => {
   for (const { id, changes, waiting: expected } of readers) {
     const { waiting, inReview } = read(changes, id);
     expect(numbers(waiting)).toEqual(expected);

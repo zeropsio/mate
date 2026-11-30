@@ -71,7 +71,29 @@ interface StandingWords {
   readonly listDetail?: string;
   readonly button?: StripButton | null;
   readonly namedAsk?: string;
+  readonly next?: NextMove;
 }
+
+/**
+ * Who moves next on open work whose next move is not the reader's, as a row in review says it: a
+ * Draft ready that its author accepts, an accepted change that a merger merges (the person HQ
+ * asked, else its `mergeCandidates`), else nobody named: it waits for a merger.
+ */
+export interface NextMove {
+  /** The person who moves, where HQ names them: a row that already names them says only the move. */
+  readonly who?: string | undefined;
+  /** The move after `who` ("accepts next"), or all of it where nobody is named. */
+  readonly move: string;
+}
+
+/** A next move in a row's words: "Karlos accepts next", or "Accepts next" where `named` is Karlos. */
+export function nextMoveWords(next: NextMove, named?: string): string {
+  const said =
+    next.who === undefined || next.who === named ? next.move : `${next.who} ${next.move}`;
+  return said.charAt(0).toUpperCase() + said.slice(1);
+}
+
+const WAITS_FOR_A_MERGER: NextMove = { move: "waits for a merger" };
 
 export interface MateStandingLine {
   readonly repository: string;
@@ -154,6 +176,8 @@ export interface ChangeStandingLine extends StandingRow {
   readonly namedAsk?: string | undefined;
   readonly detail?: string | undefined;
   readonly button?: RowButton | undefined;
+  /** Who moves next where it is not the reader (`NextMove`); absent: the reader, or nobody said. */
+  readonly next?: NextMove | undefined;
 }
 
 const unnamedReader: StandingReader = {
@@ -286,6 +310,13 @@ export function changeStandingLine(
       : row.phraseKey === "working"
         ? "Draft"
         : (words?.summary ?? (words?.title === title ? undefined : words?.title));
+  // A Draft ready that is not the reader's to accept (`draftFor`) is its author's next.
+  const next =
+    readerWords.draftFor !== undefined && row.phraseKey?.startsWith("ready") === true
+      ? readerWords.authorName === undefined
+        ? { move: "its author accepts next" }
+        : { who: readerWords.authorName, move: "accepts next" }
+      : words?.next;
   return {
     ...row,
     repository: change.repo,
@@ -298,6 +329,7 @@ export function changeStandingLine(
     detail: words?.listDetail,
     namedAsk: words?.namedAsk,
     button: canViewChange(row) ? standingButton(row, words) : undefined,
+    ...(next === undefined ? {} : { next }),
   };
 }
 
@@ -833,10 +865,10 @@ export function standingWords(
       const waitingOnName = waitingOn === undefined ? undefined : reader.person(waitingOn);
       if ((mayAsk && recipient === undefined) || (!mayMerge && someoneElses)) {
         const names = (recipient === undefined ? candidates : [recipient]).map(reader.person);
-        const people =
-          names.length > 0 && names.every((name) => name !== undefined)
-            ? new Intl.ListFormat("en", { type: "disjunction" }).format(names)
-            : "a merger";
+        const named = names.length > 0 && names.every((name) => name !== undefined);
+        const people = named
+          ? new Intl.ListFormat("en", { type: "disjunction" }).format(names)
+          : "a merger";
         return {
           ...preview,
           detail: `${acceptedByRule ? "Accepted by rule" : "It is a change now"} · ${people} can merge it${task}`,
@@ -845,6 +877,7 @@ export function standingWords(
           origin,
           facts: `${people} can merge it`,
           button: mayAsk && recipient === undefined ? ASK_TO_MERGE : "View",
+          next: named ? { who: people, move: "can merge it" } : WAITS_FOR_A_MERGER,
         };
       }
       if (recipient !== undefined && recipient === reader.userId && asks) {
@@ -868,6 +901,10 @@ export function standingWords(
           origin: taskWords ?? "",
           facts: acceptedByRule ? "accepted by rule" : "",
           button: "View",
+          next:
+            waitingOnName === undefined
+              ? WAITS_FOR_A_MERGER
+              : { who: waitingOnName, move: "can merge it" },
         };
       }
       const checks = change.pullRequest?.checks;

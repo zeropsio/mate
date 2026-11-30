@@ -524,20 +524,19 @@ function TaskItem({
 
 /**
  * A change on the Board, one row with the task it became where the Board holds it: titled by the
- * task, led by the Mate that made it, with its number, standing and the press that opens it. The
- * row itself opens the task's panel if there is one, or the change's review.
+ * task, led by the Mate that made it, with its number and standing. In the box it ends with the
+ * reader's press; in review, where the move is someone else's, its line says whose and it ends with
+ * its age. The row itself opens the task's panel if there is one, or the change's review.
  */
 function ChangeItem({
   item,
   board,
   changes,
-  inBox,
   option,
 }: {
   readonly item: BoardChangeItem;
   readonly board: BoardView;
   readonly changes: BoardChangesView;
-  readonly inBox: boolean;
   readonly option: RowOption;
 }) {
   const { change, task } = item;
@@ -558,7 +557,7 @@ function ChangeItem({
               open(event.currentTarget);
             }}
             size="sm"
-            variant={inBox ? "secondary" : "ghost"}
+            variant="secondary"
           >
             {change.button}
           </Button>
@@ -785,7 +784,6 @@ export function BoardLanes({
       <ChangeItem
         board={view}
         changes={changes}
-        inBox={inBox}
         item={item}
         key={item.key}
         option={optionOf(item.key)}
