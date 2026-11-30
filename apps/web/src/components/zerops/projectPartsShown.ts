@@ -1,26 +1,23 @@
 import { useSyncExternalStore } from "react";
 
-import type { ProjectReviewTags } from "~/components/zerops/SidebarProjectReview";
+import type { ProjectReviewData } from "~/components/zerops/SidebarRowMarks";
 import type { ProjectSitesInput } from "~/components/zerops/SidebarProjectSites";
-
-/** What a project's row hands its Review tag (`ProjectReviewTags`). */
-type ProjectReviewInput = Parameters<typeof ProjectReviewTags>[0];
 
 /** One project as the menu drew it: its places, what waits on a review, and its Mates. */
 interface ProjectParts {
   readonly mateIds: ReadonlyArray<string>;
   readonly sites: ProjectSitesInput | undefined;
-  readonly review: ProjectReviewInput | undefined;
+  readonly review: ProjectReviewData | undefined;
 }
 
 /** Each Mate's project was drawn, with its Review input where there is one. */
-let byMate: ReadonlyMap<string, ProjectReviewInput | undefined> = new Map();
+let byMate: ReadonlyMap<string, ProjectReviewData | undefined> = new Map();
 /** Sites by application, for its headers and the doors on its places. */
 let byGroup: ReadonlyMap<string, ProjectSitesInput> = new Map();
 const listeners = new Set<() => void>();
 
 export function showProjectParts(drawn: Iterable<ProjectParts>): void {
-  const next = new Map<string, ProjectReviewInput | undefined>();
+  const next = new Map<string, ProjectReviewData | undefined>();
   const groups = new Map<string, ProjectSitesInput>();
   for (const parts of drawn) {
     for (const mateId of parts.mateIds) next.set(mateId, parts.review);
@@ -69,7 +66,7 @@ export function useProjectPartsDrawn(mateProjectId: string | undefined): boolean
 
 export function useProjectReviewOf(
   mateProjectId: string | undefined,
-): ProjectReviewInput | undefined {
+): ProjectReviewData | undefined {
   return useSyncExternalStore(
     subscribe,
     () => (mateProjectId === undefined ? undefined : byMate.get(mateProjectId)),

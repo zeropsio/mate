@@ -386,6 +386,18 @@ export function putLiveHoldsRelease(operation: HqOperation | undefined): boolean
   return hqOperationOf(operation, "put_live").kind === "going";
 }
 
+export function releaseProgressOf(input: {
+  readonly putLive: HqOperation | undefined;
+  readonly inFlight: string | undefined;
+  readonly rollbacks: ReadonlyMap<string, string>;
+}): string | undefined {
+  const birth = putLiveOf(input.putLive);
+  if (birth.kind === "going" && !birth.releasing) return "Making production…";
+  if (input.inFlight === undefined) return birth.kind === "going" ? "Releasing…" : undefined;
+  const target = input.rollbacks.get(input.inFlight);
+  return target === undefined ? `Releasing ${input.inFlight}…` : `Rolling back to ${target}…`;
+}
+
 /** What production's line says of a *Put it live*: its title, and its step or why it stopped. */
 export function putLiveProgress(
   project: string,

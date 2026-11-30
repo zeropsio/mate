@@ -533,6 +533,7 @@ export interface SidebarProjectFlow {
   readonly releaseTag?: string | undefined;
   /** The release tag on its way to production (`releaseInFlight`), which the chip says. */
   readonly releaseInFlight?: string | undefined;
+  readonly releaseProgress?: string | undefined;
 }
 
 export interface SidebarZeropsTreeProps<T extends RosterCandidate> {
@@ -1928,6 +1929,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
             groupId: id,
             projectName,
             items: reviewItems,
+            progress: flow?.releaseProgress,
             release:
               flow?.releaseOffered === true
                 ? {

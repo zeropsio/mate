@@ -51,11 +51,13 @@ import {
   crewNextConversationNotice,
   noticesHome,
   personNoticeArrived,
+  releaseProgressNotice,
   resumeCompactionNotice,
   setupFailedNotice,
   strandedTakeNotice,
 } from "./chat/conversationNotices";
 import { NoticesOverComposer } from "./chat/NoticesOverComposer";
+import { useProjectReviewOf } from "./zerops/projectPartsShown";
 import type { ConversationNotice } from "./chat/ConversationRows";
 import { derivePendingRequests } from "@t3tools/client-runtime/pending-requests";
 import {
@@ -4714,10 +4716,22 @@ function ConversationView(props: ChatViewProps) {
   // A Take of the person's whose conversation did not open, wherever they land for this Mate.
   const strandedTakes = useStrandedTakesHere(environmentId);
   const strandedTakeNotices = useMemo(() => strandedTakes.map(strandedTakeNotice), [strandedTakes]);
+  const releaseReview = useProjectReviewOf(
+    ownMate.kind === "mate" && ownMate.mate.chief !== true ? ownMate.mate.projectId : undefined,
+  );
+  const progress = releaseReview?.progress;
+  const releaseGroup = releaseReview?.groupId;
   const conversationNotices = useMemo<ReadonlyArray<ConversationNotice>>(() => {
-    if (watching || colleagueReadOnly !== null || threadDetailLoading)
-      return EMPTY_CONVERSATION_NOTICES;
+    if (threadDetailLoading) return EMPTY_CONVERSATION_NOTICES;
+    const release =
+      progress === undefined || releaseGroup === undefined
+        ? null
+        : releaseProgressNotice(releaseGroup, progress);
+    if (watching || colleagueReadOnly !== null) {
+      return release === null ? EMPTY_CONVERSATION_NOTICES : [release];
+    }
     const notices = [
+      release,
       setupFailedNoticeItem,
       ...strandedTakeNotices,
       crewNextNotice,
@@ -4733,6 +4747,8 @@ function ConversationView(props: ChatViewProps) {
     watching,
     crewNextNotice,
     feedbackNotices,
+    progress,
+    releaseGroup,
     resumeCompactionNoticeItem,
     setupFailedNoticeItem,
     strandedTakeNotices,

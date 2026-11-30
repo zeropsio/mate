@@ -125,6 +125,7 @@ import { useNewProjectDoor } from "../zerops/addMateDoor";
 import { useOpenPutLive } from "../zerops/putLive";
 import { applicationOperationsAtom } from "../zerops/useEnvironmentOperation";
 import { releaseOffered } from "~/zerops/waiting.logic";
+import { releaseProgressOf } from "~/zerops/putLive.logic";
 import { useSetUpEnvironment } from "../zerops/setUpEnvironment";
 import { useAskNewProject } from "../zerops/newProjectAsk";
 import { useTeamOffers } from "../zerops/usePlatformCapabilities";
@@ -300,6 +301,8 @@ export default function Sidebar() {
     (groupId: string): SidebarProjectFlow | undefined => {
       const flow = zeropsProjectFlows.get(groupId);
       if (flow === undefined) return undefined;
+      const putLive = applicationOperations.get(groupId);
+      const rollbacks = rollbacksOf(flow.releases);
       return {
         pullRequests: flow.pullRequests,
         changeStandings: flow.changeStandings,
@@ -312,7 +315,7 @@ export default function Sidebar() {
           allowed: flow.release.gate.allowed,
           recheck: flow.release.git?.delivery?.recheck,
           mayRelease: flow.release.permission?.allowed,
-          putLive: applicationOperations.get(groupId),
+          putLive,
         }),
         // What a release would put in front of people: the count the
         // chips' menus say waits for production.
@@ -330,7 +333,8 @@ export default function Sidebar() {
           stalled: flow.release.stalled,
         }),
         // HQ's roll backs: production's chip says one on its way by what it goes back to.
-        releaseRollbacks: rollbacksOf(flow.releases),
+        releaseRollbacks: rollbacks,
+        releaseProgress: releaseProgressOf({ putLive, rollbacks, inFlight: flow.release.inFlight }),
         // What the project menu's *Add stage* and *Put it live* are offered from.
         recipeRead: flow.recipeRead,
         recipeTiers: flow.recipeTiers,

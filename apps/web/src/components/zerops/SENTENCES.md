@@ -246,3 +246,4 @@ next: MN261
 - MN+13 — A working Mate keeps its live step while a Draft asks the reader, and keeps the Draft's mark
 - MN+14 — A completed rollback appears in the conversation of work that it removes
 - MN+15 — A release ask describes a previous success in the past tense and names a rollback as a rollback
+- MN+16 — The conversation keeps a production status while HQ makes production, releases a version or rolls it back

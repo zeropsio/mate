@@ -239,13 +239,15 @@ export function HeaderReviewDoor({
   groupId,
   review,
   release,
+  progress,
 }: {
   readonly defaultOpen?: boolean;
   readonly groupId: string;
   readonly review: MateHeaderReview | undefined;
   readonly release?: ReleaseWaiting | undefined;
+  readonly progress?: string | undefined;
 }): ReactNode {
-  if (review === undefined && release === undefined) return null;
+  if (review === undefined && release === undefined && progress === undefined) return null;
   const quiet = (review?.quiet ?? true) && (release === undefined || release.quiet === true);
   return (
     <span className="ms-3 me-3.5 inline-flex flex-none items-center" data-chat-header-review="">
@@ -258,7 +260,12 @@ export function HeaderReviewDoor({
         {review === undefined ? null : (
           <MateReviewTag defaultOpen={defaultOpen} groupId={groupId} review={review} />
         )}
-        {release === undefined ? null : (
+        {progress !== undefined ? (
+          <span className={TAG} data-quiet="" data-menu-tag="" data-release-progress="">
+            <RocketIcon aria-hidden="true" className="block size-3.5 flex-none" />
+            {progress}
+          </span>
+        ) : release === undefined ? null : (
           <ReleaseTag groupId={groupId} phase="rest" release={release} />
         )}
       </span>
