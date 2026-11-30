@@ -97,6 +97,12 @@ that repository, or from GitHub.
   (variables, parameters, view data, imports, config keys) in the same change. Nothing written but
   never read, no uncalled function, no component without a live consumer: delete them in the same
   change, never polish them.
+- **A refactoring has a plan and ends whole.** Replacing a wrong concept is the one change that may
+  touch the components that grew around it. It starts from a written plan: the model that replaces
+  them, every place on the old way found by search, the order of steps, each shipping complete with
+  the product working, and what each step deletes. It ends when the search finds no place on the old
+  way; a refactoring left half done is a defect. A change with no such plan touches only its own
+  part.
 - **No compatibility code for our own data and deployments.** No branch for old rows or old state,
   no backfill job, no code for old and new instances running side by side. When a change gives
   existing data a shape the new code does not accept, its description lists that data and the new
