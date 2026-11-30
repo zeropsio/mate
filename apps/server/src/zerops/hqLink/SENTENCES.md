@@ -1,5 +1,6 @@
-next: HL28
+next: HL29
 
+- HL28 — A change in what the stage halves run goes up as its own section, an unchanged one goes up in no frame, and a link whose overview carries none sends none; breaks: Sites names the version before the Accept
 - HL20 — The Mate reads the contract 2 inventory from zcp's last stdout line with all its copy facts; breaks: HQ loses the address of a running copy
 - HL21 — Each connection reads and sends a whole inventory after the overview with a later time than the prior report; breaks: HQ keeps the previous inventory or the Mate speaks before the overview
 - HL22 — An equal inventory waits for a changed line or host; breaks: a fresh read time alone floods the link

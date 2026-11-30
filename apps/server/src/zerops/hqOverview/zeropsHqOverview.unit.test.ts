@@ -15,7 +15,7 @@ import * as Schema from "effect/Schema";
 import { expect, it } from "vite-plus/test";
 
 import { mateOverviewOf } from "./zeropsHqOverview.ts";
-import { parseZcpStatus, type ZcpStatus } from "../zeropsSetupSteps.ts";
+import { heldPreview, parseZcpStatus, type ZcpStatus } from "../zeropsSetupSteps.ts";
 
 const decodeShell = Schema.decodeUnknownSync(OrchestrationThreadShell);
 const decodeCrew = Schema.decodeUnknownSync(CrewSnapshot);
@@ -826,6 +826,53 @@ it("HO40: HQ receives zcp's stand-up error when one was written, masked and cut 
     ...failed,
     error: `${"w".repeat(279)}…`,
   });
+});
+
+// witness: apps/server/src/zerops/hqOverview/zeropsHqOverview.ts | { preview: input.preview } → { preview: [] }
+it("HO42: HQ is told which app version each stage half runs, as zcp wrote it, and nothing when zcp has not said; breaks: Sites names no running change, or names a version the stage does not run", () => {
+  const overviewWithFile = (file: object) =>
+    decodeOverview(
+      mateOverviewOf({
+        identity: IDENTITY,
+        threads: [],
+        auth: NO_LOGINS,
+        crew: undefined,
+        preview: parseZcpStatus({ version: 1, ...file })?.preview,
+      }),
+    );
+  const preview = [
+    { repo: "api", part: "apistage", appVersionId: null },
+    { repo: "app", part: "appstage", appVersionId: "av-17-2" },
+  ];
+  expect(overviewWithFile({ preview }).preview).toEqual(preview);
+  expect(overviewWithFile({ preview: [] }).preview).toEqual([]);
+  expect("preview" in overviewWithFile({})).toBe(false);
+});
+
+// witness: apps/server/src/zerops/zeropsSetupSteps.ts | status?.preview ?? held; → status?.preview;
+it("HO43: zcp's status file replaces what the stage halves run with the array it gives, an empty one included, and keeps it where it gives none, gives one it cannot read or cannot be read itself, the rest of the file still read; breaks: a stage that is gone stays in Sites, or a broken entry clears the Preview or loses the stand-up", () => {
+  const file = {
+    version: 1,
+    standup: { state: "done", endedAt: "2026-11-25T20:01:00Z" },
+  };
+  const held = [{ repo: "app", part: "appstage", appVersionId: "av-17-1" }];
+  const next = { repo: "app", part: "appstage", appVersionId: "av-17-2" };
+  const cases = [
+    { label: "array", raw: { ...file, preview: [next] }, expected: [next] },
+    { label: "empty array", raw: { ...file, preview: [] }, expected: [] },
+    { label: "absent", raw: file, expected: held },
+    {
+      label: "malformed entry",
+      raw: { ...file, preview: [next, { repo: "app", part: "webstage" }] },
+      expected: held,
+    },
+    { label: "unreadable file", raw: undefined, expected: held },
+  ];
+  for (const { label, raw, expected } of cases) {
+    const status = parseZcpStatus(raw);
+    expect(heldPreview(held, status ?? null), label).toEqual(expected);
+    if (raw !== undefined) expect(status?.standup?.state, label).toBe("done");
+  }
 });
 
 // witness: apps/server/src/zerops/hqOverview/zeropsHqOverview.ts | standup.state === "running" ? standup.startedAt : standup.endedAt → standup.state === "running" ? standup.endedAt : standup.endedAt
