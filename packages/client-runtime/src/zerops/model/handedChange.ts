@@ -4,7 +4,7 @@
  */
 import { changeOfZcpAnswer } from "@t3tools/shared/hqChanges";
 
-import { readRecord, readString } from "../cards/decode.ts";
+import { readRecord, readString, readStringArray } from "../cards/decode.ts";
 import type {
   ChangeRefusal,
   ZeropsCall,
@@ -109,10 +109,20 @@ interface RepositoryHandovers {
 }
 
 type TurnHandovers = ReadonlyMap<string, ReadonlyMap<string, RepositoryHandovers>>;
+interface DraftHandovers {
+  readonly turns: TurnHandovers;
+  readonly services: ReadonlyMap<string, ReadonlyMap<string, string>>;
+}
+
+/** zcp gives each lease an alias of the form `<pool>-<number>`. */
+function leasePool(service: string): string | undefined {
+  return /^([a-z][a-z0-9]{0,39})-[0-9]+$/u.exec(service)?.[1];
+}
 
 /** Index completed handovers in call order, using the repository named by each reply. */
-export function draftHandoversByTurn(calls: ReadonlyArray<ZeropsCall>): TurnHandovers {
+export function draftHandoversByTurn(calls: ReadonlyArray<ZeropsCall>): DraftHandovers {
   const turns = new Map<string, Map<string, RepositoryHandovers>>();
+  const services = new Map<string, Map<string, string>>();
   for (const call of calls) {
     if (call.turnId === null) continue;
     const handover = readHandoverAnswer(call, call.status === "completed");
@@ -128,31 +138,62 @@ export function draftHandoversByTurn(calls: ReadonlyArray<ZeropsCall>): TurnHand
     };
     repository.latest = call;
     repositories.set(key, repository);
-    const service = readString(answer.service)?.trim();
     // A describe reply names the change but omits the branch it was asked to describe.
     const branch = readBranch(answer.branch ?? call.input.branch);
-    if (service) repository.services.add(service);
     if (branch) repository.branches.add(branch);
+    for (const name of [answer.service, ...readStringArray(answer.parts)]) {
+      const service = readString(name)?.trim();
+      if (!service) continue;
+      const pool = leasePool(service);
+      for (const selector of pool === undefined ? [service] : [service, pool]) {
+        repository.services.add(selector);
+        const named = services.get(selector) ?? new Map<string, string>();
+        services.set(selector, named);
+        const returnedAt = call.settledAt ?? call.startedAt;
+        const first = named.get(key);
+        if (first === undefined || returnedAt < first) named.set(key, returnedAt);
+      }
+    }
   }
-  return turns;
+  return { turns, services };
 }
 
-/** A refusal can lack a repository address. Use selectors to disambiguate a multi-repository turn. */
-export function handoverForRefusal(call: ZeropsCall, turns: TurnHandovers): ZeropsCall | undefined {
-  const repositories = call.turnId === null ? undefined : turns.get(call.turnId);
-  if (repositories === undefined) return undefined;
-  const candidates = [...repositories.values()];
-  if (candidates.length === 1) return candidates[0]?.latest;
+/** A handover can establish a service's repository before this turn or anywhere in it. */
+function repositoriesOfService(
+  service: string,
+  repositories: ReadonlyMap<string, RepositoryHandovers>,
+  earlierThan: string,
+  handovers: DraftHandovers,
+): Set<string> {
+  const matches = new Set<string>();
+  for (const [key, returnedAt] of handovers.services.get(service) ?? []) {
+    if (returnedAt < earlierThan || repositories.get(key)?.services.has(service)) matches.add(key);
+  }
+  return matches;
+}
 
+/** A refusal needs repository evidence from its service or, if unnamed, its branch. */
+export function handoverForRefusal(
+  call: ZeropsCall,
+  handovers: DraftHandovers,
+): ZeropsCall | undefined {
+  const repositories = call.turnId === null ? undefined : handovers.turns.get(call.turnId);
+  if (repositories === undefined) return undefined;
   const service = readString(call.input.service)?.trim();
-  const addressed = service ? candidates.filter((repo) => repo.services.has(service)) : [];
-  if (addressed.length === 1) return addressed[0]?.latest;
+  if (service) {
+    const addressed = repositoriesOfService(service, repositories, call.startedAt, handovers);
+    const pool = leasePool(service);
+    const matching =
+      addressed.size === 0 && pool !== undefined
+        ? repositoriesOfService(pool, repositories, call.startedAt, handovers)
+        : addressed;
+    const [key] = matching;
+    return matching.size === 1 && key !== undefined ? repositories.get(key)?.latest : undefined;
+  }
 
   const branch = readBranch(call.input.branch);
   if (!branch) return undefined;
-  const matching = (addressed.length > 0 ? addressed : candidates).filter((repo) =>
-    repo.branches.has(branch),
-  );
+  const matching = [...repositories.values()].filter((repo) => repo.branches.has(branch));
   return matching.length === 1 ? matching[0]?.latest : undefined;
 }
 
