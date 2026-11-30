@@ -1,4 +1,4 @@
-next: PJ173
+next: PJ174
 
 - PJ164 — An HQ stop names the deploy token ids HQ sent and what the person does next, whatever its code; breaks: a person is not told which token to delete, or reads a known HQ code
 - PJ1 — An organization whose balance is below zero is out of credit
@@ -152,3 +152,4 @@ next: PJ173
 - PJ170 — A conversation's row overlaid on its thread keeps whose words its subject is: a task's brief named by its title, another Mate's message, or the person's own; breaks: a Mate's menu row followed off its own socket reads "You: <task>" or "You: <Mate>: …"
 - PJ171 — An application whose navigation record holds changes this build cannot read is absent from the told changes, while the others stand; breaks: an accepted change HQ sends in a shape this build cannot read takes every page down
 - PJ172 — An outside-production press is saving while its record waits, refused in HQ's words once unsent with the next press under a new request id, and a removal while it takes the statement back; breaks: Save stays offered while HQ is asked, a retry goes under a spent request id, or taking it back reads as saving an address
+- PJ173 — A flow read without planning a release carries HQ's answer to whether the person may release; breaks: Review release is offered on no page but the release's own review

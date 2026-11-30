@@ -94,12 +94,12 @@ interface ProjectFlowKey {
   readonly appId: string;
   readonly hqAddress: string | undefined;
   readonly viewer: ZeropsOrganization | undefined;
-  readonly review?:
-    | {
-        readonly permission: ZeropsProjectFlow["release"]["permission"];
-        readonly live: ReleaseLive;
-      }
-    | undefined;
+  /**
+   * HQ's rule for this person releasing the application, in its words; `undefined` while it is not
+   * decided. On every flow, planned or not: each door to a release asks it.
+   */
+  readonly permission?: ZeropsProjectFlow["release"]["permission"];
+  readonly review?: { readonly live: ReleaseLive } | undefined;
 }
 
 export interface CanonicalProjectFlow extends ZeropsProjectFlow {
@@ -240,9 +240,7 @@ export const projectFlow: Projection<ProjectFlowKey, CanonicalProjectFlow | unde
       repos: new Map(detail.repos === undefined ? [] : [[appId, detail.repos]]),
       recipes: new Map(recipe === undefined ? [] : [[appId, recipe]]),
       review: key.review !== undefined,
-      permissions: new Map(
-        key.review?.permission === undefined ? [] : [[appId, key.review.permission]],
-      ),
+      permissions: new Map(key.permission === undefined ? [] : [[appId, key.permission]]),
       live: new Map(key.review === undefined ? [] : [[appId, key.review.live]]),
       changes: changes ?? null,
       changesFailure: unavailable ? HQ_CHANGES_UNANSWERED : undefined,

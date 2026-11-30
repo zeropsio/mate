@@ -293,6 +293,22 @@ export function useCompactProjectFlows(
   const navigation = useFlowNavigation(orgId ?? null);
   const hqAddress = navigation.hqAddress;
   const appKey = apps === "every" ? null : apps.join("\n");
+  // HQ's rule for this person releasing each application, in its words; who merges, by name, where
+  // a release to Git is held by the application's merge limit. On every flow, whether or not its
+  // page plans a release: each door to one asks it (`releaseOffered`).
+  const hqStructure = useAtomValue(hqNavigationAtom);
+  const told = hqStructure.orgId === orgId ? hqStructure.structure?.apps : undefined;
+  const nameOf = usePersonNames(orgId);
+  const permissions = useMemo(
+    () =>
+      new Map(
+        (told ?? []).map((app) => [
+          app.id,
+          releaseGateOf(app.can, { mergers: app.mergers, nameOf }),
+        ]),
+      ),
+    [nameOf, told],
+  );
   const atom = useMemo(
     () =>
       Atom.make((get): ProjectFlows => {
@@ -320,6 +336,7 @@ export function useCompactProjectFlows(
               appId,
               hqAddress,
               viewer: session.activeOrganization ?? undefined,
+              permission: permissions.get(appId),
               review: reviews?.get(appId),
             }),
           );
@@ -342,6 +359,7 @@ export function useCompactProjectFlows(
       session.activeOrganization,
       hqAddress,
       appKey,
+      permissions,
       reviews,
       navigation,
     ],
@@ -464,19 +482,6 @@ export function useProjectFlows(
 
   // A Mate's changes, linked at the organization's official address: the flows stand on them
   // wherever HQ answers.
-  // HQ's rule for this person releasing each group, in its words; who merges, by name, where a
-  // release to Git is held by the group's merge limit.
-  const nameOf = usePersonNames(clientId);
-  const permissions = useMemo(
-    () =>
-      new Map(
-        appIds.map((groupId) => {
-          const app = told?.find(({ id }) => id === groupId);
-          return [groupId, releaseGateOf(app?.can, { mergers: app?.mergers, nameOf })];
-        }),
-      ),
-    [appIds, nameOf, told],
-  );
   const gitLive = useMemo(() => {
     const values = new Map<
       string,
@@ -623,7 +628,6 @@ export function useProjectFlows(
             appIds.map((id) => [
               id,
               {
-                permission: permissions.get(id),
                 live: {
                   ...(live.get(id) ?? {
                     moved: compare ? NOT_COMPARED : undefined,
@@ -636,7 +640,7 @@ export function useProjectFlows(
             ]),
           )
         : undefined,
-    [appIds, compare, planned, permissions, live, gitLive],
+    [appIds, compare, planned, live, gitLive],
   );
   const reviewed = useCompactProjectFlows(apps, reviews);
   const flows = reviewed.flows;
