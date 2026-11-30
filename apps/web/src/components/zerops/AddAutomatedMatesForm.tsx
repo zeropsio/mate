@@ -37,6 +37,7 @@ import {
   automatedFaces,
   automatedNames,
   automatedNext,
+  automatedSourcesSentence,
   automatedSubmit,
   automatedWhatTheyDo,
   type AutomatedSources,
@@ -79,6 +80,7 @@ export interface AddAutomatedMatesFormProps {
   readonly tierLoading: boolean;
   /** Where the project's tasks come from, as read (`automatedSourcesWords`). */
   readonly sources: AutomatedSources;
+  readonly boardLink: ReactNode;
   /** Whether the organization holds the key they run on, and whether the viewer may set it. */
   readonly keyState: AutomatedKeyState;
   readonly admin: boolean;
@@ -167,11 +169,17 @@ export function AddAutomatedMatesForm(props: AddAutomatedMatesFormProps) {
   };
   const whatTheyDo = (keyState: AutomatedKeyState, sources: AutomatedSources = props.sources) => {
     const note = newMateKeyNote(keyState, props.admin);
+    const source = automatedSourcesSentence(count, sources);
     return (
       <>
+        {source === null ? null : (
+          <>
+            {source.text}
+            {source.board ? <> {props.boardLink}.</> : null}{" "}
+          </>
+        )}
         {automatedWhatTheyDo({
           count,
-          sources,
           key: keyState,
           limits: props.limits,
         }).join(" ")}

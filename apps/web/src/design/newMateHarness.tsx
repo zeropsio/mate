@@ -30,6 +30,7 @@ import { StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 
 import { AddAutomatedMatesForm } from "~/components/zerops/AddAutomatedMatesForm";
+import { InlineButton } from "~/components/ui/button";
 import type { AutomatedSources } from "~/components/zerops/addAutomatedMates.logic";
 import { Dialog, DialogPopup } from "~/components/ui/dialog";
 import { ZeropsEnvironmentCreationDialog } from "~/components/zerops/ZeropsEnvironmentCreationDialog";
@@ -172,6 +173,7 @@ function Harness() {
           <DialogPopup className="max-w-lg">
             <AddAutomatedMatesForm
               admin={AUTOMATION.admin}
+              boardLink={<InlineButton render={<a href="/group/acme/board" />}>Board</InlineButton>}
               groupName="Acme Docs"
               keyState={AUTOMATION.key}
               limits={{
