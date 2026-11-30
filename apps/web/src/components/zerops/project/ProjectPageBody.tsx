@@ -99,6 +99,7 @@ export interface ProjectPageFacts {
   /** Its repositories, as a git place's delivery names them. */
   readonly repos: ZeropsProjectFlow["repos"];
   readonly environments: ReadonlyArray<EnvironmentRow>;
+  readonly hasMatePreview: boolean;
   /** Its places: what exists, and a slot for each tier that does not (`environmentSlots`). */
   readonly slots: ReadonlyArray<EnvironmentSlotRow>;
   readonly release: ReleaseOffer;
@@ -282,7 +283,10 @@ function ProjectPlaces<T>({
   readonly lines: ReadonlyArray<PlaceLineData>;
 }) {
   const groupId = entry.group.groupId;
-  const { slots, environments } = facts;
+  const { environments } = facts;
+  const slots = facts.hasMatePreview
+    ? facts.slots.filter((slot) => slot.kind !== "slot" || slot.tier !== "stage")
+    : facts.slots;
   const lineOf = (projectId: string) => lines.find((line) => line.projectId === projectId);
   const nextInput = {
     release: facts.release,
@@ -363,7 +367,7 @@ function ProjectPlaces<T>({
   const stageSlot =
     productionSlot === undefined
       ? undefined
-      : facts.slots.find((slot) => slot.kind === "slot" && slot.tier === "stage");
+      : slots.find((slot) => slot.kind === "slot" && slot.tier === "stage");
   const placeSlots = productionFirst(slots).filter(
     (slot) => slot !== productionSlot && slot !== stageSlot,
   );

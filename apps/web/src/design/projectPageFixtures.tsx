@@ -807,6 +807,7 @@ function harnessFacts(groupId: string, flow: GroupFlow): ProjectPageFacts {
     brought: input === undefined ? [] : broughtBy(input.merged, input.releases),
     repos: line?.repos ?? (released ? REPOS : []),
     environments,
+    hasMatePreview: groupId === "line-notlive",
     slots,
     release:
       flow.production.kind === "releasing"

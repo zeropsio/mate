@@ -1,5 +1,10 @@
 import { unreadEnvironmentsWords } from "@t3tools/client-runtime/zerops/hq";
-import { accessAsksOf, appEnvironments, hqNavigation } from "@t3tools/client-runtime/data";
+import {
+  accessAsksOf,
+  appEnvironments,
+  hqNavigation,
+  shownHqNavigationAtom,
+} from "@t3tools/client-runtime/data";
 import type { HqHiddenEnvironment } from "@t3tools/shared/hqStream";
 import { useAtomValue } from "@effect/atom-react";
 import {
@@ -273,6 +278,14 @@ function useProjectPageFacts(
 ): ProjectPageFacts {
   const deployments = useStopDeploymentsShown();
   const environments = flow?.environments ?? NO_ENVIRONMENTS;
+  const hasMatePreview = useAtomValue(
+    shownHqNavigationAtom,
+    (read) =>
+      read.structure?.apps
+        .find(({ id }) => id === groupId)
+        ?.projects.some(({ mate }) => mate?.preview?.some(({ kind }) => kind !== "unknown")) ===
+      true,
+  );
   const release = useReleaseOffer(groupId, flow);
   const { withheldNotice } = useWithheldStops(environments);
   const firstDeployOf = useStageFirstDeploys(flow);
@@ -323,6 +336,7 @@ function useProjectPageFacts(
     brought: liveBrought(flow),
     repos: flow?.repos,
     environments,
+    hasMatePreview,
     slots,
     release,
     onAdd: (tier) => {
