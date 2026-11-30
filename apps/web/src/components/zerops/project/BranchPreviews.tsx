@@ -18,7 +18,7 @@ import { useProjectSitesOfGroup } from "../projectPartsShown";
 import type { SitesSection, SitesService } from "../SidebarProjectSites.logic";
 import { ownerMark } from "../SidebarMateRow.logic";
 import { useSitesSections, ZeropsDoor, type SitesMate } from "../SidebarProjectSites";
-import { AddressLink, ManageAddresses, PlaceRow, StatusView } from "./Publishing";
+import { ManageAddresses, PlaceRow, VisitSplit } from "./Publishing";
 import type { PreviewsShown, PublishStatus } from "./publishing.logic";
 
 export function BranchPreviews({ groupId }: { readonly groupId: string }) {
@@ -82,20 +82,26 @@ function Previews({
           None of your Mates has a preview yet.
         </p>
       ) : (
-        listed.map((mate) => (
-          <MatePreviews
-            groupId={groupId}
-            key={mate.candidate.project.id}
-            mate={mate}
-            section={sectionOf(mate.candidate.project.id)}
-          />
-        ))
+        <div className="divide-y">
+          {listed.map((mate) => (
+            <MatePreviews
+              groupId={groupId}
+              key={mate.candidate.project.id}
+              mate={mate}
+              section={sectionOf(mate.candidate.project.id)}
+            />
+          ))}
+        </div>
       )}
     </Card>
   );
 }
 
-/** One Mate's row: its face and name (and whose), then each of its addresses with its state. */
+/**
+ * One Mate's row: its face and name (and whose); a preview that is building or failed says so;
+ * then its Zerops door, its addresses' settings and *Visit* (with every address where it has
+ * several).
+ */
 function MatePreviews({
   mate,
   section,
@@ -109,42 +115,32 @@ function MatePreviews({
   const mark = mate.owner === undefined || mate.owner.isViewer ? undefined : ownerMark(mate.owner);
   const owner = mate.owner === undefined || mate.owner.isViewer ? undefined : mate.owner.called;
   const lines = section === undefined ? [] : previewLines(section);
-  // A Mate whose addresses are not read yet holds its line's room.
+  // A Mate whose addresses are not read yet holds its Visit's room.
   const reading = section !== undefined && section.links === undefined && lines.length === 0;
+  const addresses = lines.flatMap((line) =>
+    line.url === undefined ? [] : [{ service: line.label, url: line.url }],
+  );
+  // Only what is not running is said: a running preview is its Visit.
+  const unwell = lines.find((line) => line.status.tone !== "success")?.status;
   return (
-    <div className="border-t" data-zerops-preview-mate={projectId}>
+    <div data-zerops-preview-mate={projectId}>
       <PlaceRow
         actions={
           <>
-            <ZeropsDoor name={mate.name} projectId={projectId} />
+            <ZeropsDoor name={mate.name} projectId={projectId} variant="secondary" />
             <ManageAddresses groupId={groupId} name={mate.name} projectId={projectId} />
+            {reading ? (
+              <Skeleton className="h-8 w-20 rounded-control" />
+            ) : (
+              <VisitSplit
+                addresses={addresses}
+                groupId={groupId}
+                manageInMenu={false}
+                name={mate.name}
+                projectId={projectId}
+              />
+            )}
           </>
-        }
-        address={
-          reading ? (
-            <Skeleton className="h-4 w-56" />
-          ) : lines.length === 0 ? (
-            <span className="text-line text-muted-foreground">No preview yet</span>
-          ) : (
-            <span className="flex flex-col gap-1">
-              {lines.map((line) => (
-                <span className="flex min-w-0 items-center gap-4" key={line.key}>
-                  <span className="flex w-50 shrink-0 items-center">
-                    <StatusView status={line.status} />
-                  </span>
-                  {line.url === undefined ? (
-                    <span className="truncate text-line text-muted-foreground" title={line.why}>
-                      {line.label}
-                    </span>
-                  ) : (
-                    <span className="flex min-w-0 items-center gap-2" title={line.label}>
-                      <AddressLink url={line.url} />
-                    </span>
-                  )}
-                </span>
-              ))}
-            </span>
-          )
         }
         groupId={groupId}
         lead={
@@ -170,16 +166,17 @@ function MatePreviews({
           </>
         }
         projectId={undefined}
+        status={reading || lines.length > 0 ? unwell : NO_PREVIEW}
       />
     </div>
   );
 }
 
+const NO_PREVIEW: PublishStatus = { tone: "neutral", text: "No preview yet" };
+
 interface PreviewLine {
-  readonly key: string;
   readonly label: string;
   readonly url: string | undefined;
-  readonly why: string | undefined;
   readonly status: PublishStatus;
 }
 
@@ -192,19 +189,15 @@ function previewLines(
       ? []
       : [
           {
-            key: service.key,
             label: service.label,
             url: service.url,
-            why: service.why,
             status: serviceStatus(service),
           },
         ],
   );
   const links = (section.links ?? []).map((link): PreviewLine => ({
-    key: link.key,
     label: link.service,
     url: link.url,
-    why: undefined,
     status: { tone: "success", text: "Running" },
   }));
   return [...services, ...links];

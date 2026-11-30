@@ -15,7 +15,6 @@ import {
   FlaskConicalIcon,
   GlobeIcon,
   OctagonAlertIcon,
-  PencilRulerIcon,
   RocketIcon,
   Settings2Icon,
   SlidersHorizontalIcon,
@@ -188,11 +187,6 @@ export function Publishing<T>({
       return (
         <PlaceCard key="production" place="production">
           <PlaceRow
-            address={
-              outside === undefined || outside.address === null ? (
-                <Quiet>{NO_ADDRESS_YET}</Quiet>
-              ) : undefined
-            }
             actions={
               <>
                 {outside !== undefined && outside.address !== null ? (
@@ -245,7 +239,6 @@ export function Publishing<T>({
     return (
       <PlaceCard key={slot.tier} place="stage">
         <PlaceRow
-          address={<Quiet>{NO_ADDRESS_YET}</Quiet>}
           actions={
             slot.add ? (
               <Button
@@ -573,21 +566,25 @@ export function AddressLink({ url }: { readonly url: string }) {
 
 /**
  * *Visit* and its addresses: the press opens the place's first address; the chevron beside it
- * lists every address ("Open an address"), each to copy or open, then *Manage addresses*. A
- * place with no address and nothing to manage draws nothing.
+ * lists every address ("Open an address"), each to copy or open, then *Manage addresses* (left
+ * out where the row has its own settings press: `manageInMenu`). A place with no address draws
+ * nothing.
  */
-function VisitSplit({
+export function VisitSplit({
   addresses,
   name,
   groupId,
   projectId,
+  manageInMenu = true,
 }: {
   readonly addresses: ReadonlyArray<GroupFlowAddress>;
   readonly name: string;
   readonly groupId: string;
   readonly projectId: string | undefined;
+  readonly manageInMenu?: boolean;
 }) {
-  const manage = useManageAddresses(groupId, projectId);
+  const managed = useManageAddresses(groupId, projectId);
+  const manage = manageInMenu ? managed : undefined;
   // The place's own address first: its own domain over a zerops.app subdomain.
   const primary = placeLineAddress({ kind: "production", addresses });
   const first = primary === undefined ? addresses[0] : { service: "", url: primary.url };
@@ -738,7 +735,7 @@ export function ManageAddresses({
             aria-label={`Manage the addresses of ${name}`}
             onClick={manage}
             size="icon-sm"
-            variant="ghost-muted"
+            variant="secondary"
           />
         }
       >
@@ -783,10 +780,7 @@ function ProductionBoxView({
     case "ready":
       return (
         <BoxFrame tone="default">
-          <span className="flex min-w-0 items-center gap-2 font-medium text-foreground">
-            <PencilRulerIcon aria-hidden="true" className="size-5 shrink-0 text-primary" />
-            {box.title}
-          </span>
+          <span className="min-w-0 font-medium text-foreground">{box.title}</span>
           <span className="flex shrink-0 items-center gap-1">
             <Button
               render={<Link params={{ groupId }} to="/group/$groupId/board" />}
