@@ -233,3 +233,5 @@ next: MN261
 - MN260 — Tabs a watcher cannot be shown stay stored and undrawn: the panel shows the first tab they can be shown, and stays closed without one; breaks: a panel opens on a tab a watcher may not see, or closing it loses the Mate's person's tabs.
 - MN+2 — A delivered check notice says only that the Mate was told; breaks: delivery promises a repair that never started
 - MN+1 — The Board offers Review for the author's ready Draft and View for the change that waits for a merger
+- MN+3 — A hand-over candidate's project grant is shown ahead of their organization role
+- MN+4 — A hand-over picker offers the current owner only when the Mate's key was refused
