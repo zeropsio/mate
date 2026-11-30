@@ -91,14 +91,9 @@ export function changeNoticeRows(
     const author = authorId === readerId;
     const put = (fact: string, at: string, phrase: NoticePhrase, factTitle = title) => {
       const key = `${prefix}:${fact}`;
-      // A replay without the rule note cannot replace explicit evidence of who acted.
+      // A replay without the rule note cannot replace explicit evidence of who merged.
       const previous = rows.get(key)?.phraseKey;
-      if (
-        previous === "accepted-by-your-setting" ||
-        previous === "accepted-by-rule" ||
-        previous === "merged-by-rule"
-      )
-        return;
+      if (previous === "merged-by-rule") return;
       if (previous !== undefined && phrase.phraseKey === "merged-in-mate") return;
       rows.set(key, { ...phrase, key, at, changeRef: { ...changeRef, title: factTitle } });
     };
@@ -120,11 +115,7 @@ export function changeNoticeRows(
     for (const version of versions) {
       const current = acceptedVersion?.number === version.number;
       let phrase: NoticePhrase = { phraseKey: "version-accepted" };
-      if (
-        current &&
-        accepted?.kind === "mergeable" &&
-        accepted.notes?.includes("accepted by rule")
-      ) {
+      if (version.byRule === true) {
         phrase = { phraseKey: author ? "accepted-by-your-setting" : "accepted-by-rule" };
       } else if (version.number === 1) {
         phrase = { phraseKey: "accepted", mergeHint: current ? mergeHintFor(change) : undefined };

@@ -35,6 +35,7 @@ const reader = {
 // witness: packages/client-runtime/src/zerops/mateNextStep.ts | const summary = `ready to merge${acceptedSuffix}${task}`; → const summary = taskWords === undefined ? `ready to merge${acceptedSuffix}` : accepted + taskWords;
 it("ZV365: A task's note joins a change's standing words and never replaces them; breaks: a change ready to merge reads only where its task came from", () => {
   const { task, pullRequest: _pullRequest, ...change } = taskStandingLiterals.mergeableMerger;
+  const { byRule: _byRule, ...personVersion } = change.acceptedVersion;
   const author = { ...change, hasHead: true, authorUserId: "dana" };
   const github = { number: 25, url: "https://github.example/postcards/web/pull/25" };
   const openPr = { ...github, state: "open" } as const;
@@ -92,7 +93,7 @@ it("ZV365: A task's note joins a change's standing words and never replaces them
     ],
     [
       "author who accepted manually",
-      { ...author, standing: standingLiterals.mergeableAuthor.standing },
+      { ...author, acceptedVersion: personVersion },
       "dana",
       "ready to merge",
       "",

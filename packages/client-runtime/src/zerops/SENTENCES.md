@@ -215,14 +215,14 @@ next: ZV372
 - ZV275 — When HQ withholds automatic steps the three withheld modes carry its reason and the person who set Off, and Step by step stays chosen
 - ZV276 — The switch is changeable only when HQ offers it to this reader
 - ZV277 — Lowering is offered only when a choice takes Merge from the rule and this reader has merges waiting
-- ZV278 — An acceptance that will merge and the versions accepted or merged by rule keep HQ's notes alongside their standings
+- ZV278 — An acceptance that will merge and a change merged by rule keep HQ's notes, and a change ready to merge names the rule exactly when HQ says the rule accepted its version; breaks: the rule line appears for a person's Accept or in another standing
 - ZV279 — An unrecognized reason keeps the not-merged row and only HQ's presses
 - ZV280 — Every reader sees Acceptance, Merge and GitHub close facts for an admitted change; breaks: a teammate misses a landing or the chat credits someone else's Merge to them.
 - ZV281 — A replay keeps the same notice keys after more facts arrive; breaks: the chat says the same Acceptance or Merge again on reconnect.
 - ZV282 — A conversation can only show notices from its own reader-visible HQ changes; breaks: another Mate's change or a change the reader no longer sees appears in the chat.
 - ZV283 — A named ask has one shared key and wording for its author, its recipient and other readers; breaks: a teammate misses an ask or is told to merge work assigned to someone else.
 - ZV284 — A later Acceptance, a replaced ask and a second refused Merge each introduce one fact key; breaks: another action on the same change is swallowed or a replay makes another row.
-- ZV285 — An automatic Acceptance or Merge uses a rule phrase on the same key for each reader; breaks: a replay repeats the action or loses its rule attribution.
+- ZV285 — A version HQ says the rule accepted uses a rule phrase on its own key for each reader in every state of the change, as an automatic Merge does on its key; breaks: the chat credits a person once the change merges or the page reloads, or names the rule for a version a person accepted.
 - ZV286 — A refused automatic Merge has a shared key and reason while HQ names who it waits on; breaks: another eligible merger is addressed or an unknown reason loses the notice.
 - ZV287 — Every reader sees a pull request open and update for published Accepted versions; breaks: the chat claims GitHub has code that was accepted on the Preview but is still sending.
 - ZV288 — A failed draft takes the Mate line before a ready draft

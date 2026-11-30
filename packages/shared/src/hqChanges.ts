@@ -206,6 +206,8 @@ export const HqVersionSummary = Schema.Struct({
   head: Sha,
   title: ChangeTitle,
   acceptedAt: Instant,
+  /** True when the rule accepted this version. HQ omits it for a person's Accept. */
+  byRule: Schema.optionalKey(Schema.Boolean),
 });
 
 const HqAcceptedVersion = Schema.Struct({

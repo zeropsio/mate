@@ -390,7 +390,7 @@ export function changeSheetVerdict(
             case "checks state":
               return checks;
             // Who accepted it is the body's.
-            case "accepted by rule":
+            default:
               return [];
           }
         }),
