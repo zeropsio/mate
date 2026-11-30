@@ -2,8 +2,8 @@
 // @effect-diagnostics nodeBuiltinImport:off globalConsole:off -- test runner CLI.
 /**
  * T1: every unit's cases, whole, one `vp test run` per workspace package, one after another. The
- * gate runs it at every landing (a red case blocks); CI's `T1` job runs it with `--budget`, the one
- * place its wall time is enforced. The units come from `check-sentences.ts`; nothing selects them.
+ * gate and CI's `T1` job run it with `--budget` to enforce the child CPU-time limit. The units
+ * come from `check-sentences.ts`; nothing selects them.
  *
  * `replay <base>` is CI's witness replay: the unit files the diff `<base>..HEAD` touches directly or
  * through a witness's owner, replayed in one `witness-replay.ts` call with a workload-based deadline.
@@ -14,10 +14,11 @@ import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import { readUnits } from "./check-sentences.ts";
 import { witnessOwners } from "./gate-input-scopes.ts";
+import { t1CpuBudget } from "./lib/t1-budget.ts";
 import { decodeVitestReport, selectReplays } from "./witness-replay.ts";
 
-/** T1's wall-time budget in seconds; raising it is the owner's decision. */
-export const budgetSeconds = 60;
+/** T1's child CPU-time budget in seconds; raising it is the owner's decision. */
+const cpuBudgetSeconds = 90;
 
 /** Unit files changed in `paths`, or holding a witness whose owner is in `paths`. */
 export function unitReplaySelection(root: string, paths: ReadonlyArray<string>): string[] {
@@ -39,14 +40,15 @@ function packageOf(root: string, file: string): string {
   return directory;
 }
 
-/** Runs every unit file; returns the case count and whether every run was green. */
-function runUnits(root: string): { readonly cases: number; readonly green: boolean } {
+/** Runs every unit file and collects each package's test and timing results. */
+function runUnits(root: string) {
   const packages = new Map<string, string[]>();
   for (const file of readUnits(root).flatMap((unit) => unit.files)) {
     const pkg = packageOf(root, file);
     packages.set(pkg, [...(packages.get(pkg) ?? []), NodePath.posix.relative(pkg, file)]);
   }
-  if (!packages.size) return { cases: 0, green: true };
+  const timings: string[] = [];
+  if (!packages.size) return { cases: 0, green: true, timings };
   const reports = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t1-"));
   let cases = 0;
   let green = true;
@@ -55,13 +57,18 @@ function runUnits(root: string): { readonly cases: number; readonly green: boole
       .toSorted(([a], [b]) => a.localeCompare(b))
       .entries()) {
       const report = NodePath.join(reports, `${index}.json`);
+      const timing = NodePath.join(reports, `${index}.time`);
       const packageRoot = NodePath.join(root, pkg);
       const config = NodeFS.existsSync(NodePath.join(packageRoot, "vite.config.ts"))
         ? []
         : ["--config", NodePath.relative(packageRoot, NodePath.join(root, "vite.config.ts"))];
       const run = NodeChildProcess.spawnSync(
-        "vp",
+        "/usr/bin/time",
         [
+          "-p",
+          "-o",
+          timing,
+          "vp",
           "test",
           "run",
           ...files,
@@ -72,7 +79,9 @@ function runUnits(root: string): { readonly cases: number; readonly green: boole
         ],
         { cwd: NodePath.join(root, pkg), stdio: "inherit" },
       );
-      if (run.error) console.error(`T1 ${pkg}: ${run.error.message}`);
+      if (run.error || !NodeFS.existsSync(timing))
+        throw new Error(`T1 ${pkg}: ${run.error?.message ?? "time wrote no report"}`);
+      timings.push(NodeFS.readFileSync(timing, "utf8"));
       if (run.status !== 0) green = false;
       if (!NodeFS.existsSync(report)) {
         console.error(`T1 ${pkg}: Vitest wrote no report`);
@@ -86,7 +95,7 @@ function runUnits(root: string): { readonly cases: number; readonly green: boole
   } finally {
     NodeFS.rmSync(reports, { recursive: true, force: true });
   }
-  return { cases, green };
+  return { cases, green, timings };
 }
 
 /** The diff `<base>..HEAD`'s unit replay; CI's checkout holds only the two commits, so no merge-base. */
@@ -127,10 +136,13 @@ if (import.meta.main) {
     process.exit(1);
   }
   const started = process.hrtime.bigint();
-  const { cases, green } = runUnits(root);
-  const seconds = Number(process.hrtime.bigint() - started) / 1e9;
-  console.log(`T1 ${cases} cases ${seconds.toFixed(1)} s (budget ${budgetSeconds} s)`);
-  const over = args[0] === "--budget" && seconds > budgetSeconds;
+  const { cases, green, timings } = runUnits(root);
+  const wallSeconds = Number(process.hrtime.bigint() - started) / 1e9;
+  const { cpuSeconds, overBudget } = t1CpuBudget(timings, cpuBudgetSeconds);
+  console.log(
+    `T1 ${cases} cases cpu ${cpuSeconds.toFixed(2)} s wall ${wallSeconds.toFixed(1)} s (budget ${cpuBudgetSeconds} CPU-s)`,
+  );
+  const over = args[0] === "--budget" && overBudget;
   if (over) console.error("T1 over budget");
   process.exit(green && !over ? 0 : 1);
 }
