@@ -87,6 +87,8 @@ export interface NewProjectFailure {
   readonly reason: string;
   /** The platform may have taken the creation anyway: trying again could make it twice. */
   readonly uncertain: boolean;
+  /** HQ's own code for its refusal; absent where nothing answered. */
+  readonly code?: string | undefined;
 }
 
 /**
@@ -141,7 +143,11 @@ const stopOf = (
   certain = false,
 ): NewProjectFailure | null =>
   step.state === "stopped"
-    ? { reason: step.reason ?? unobserved, uncertain: certain ? false : step.uncertain }
+    ? {
+        reason: step.reason ?? unobserved,
+        uncertain: certain ? false : step.uncertain,
+        code: step.code,
+      }
     : null;
 
 /** Where a creation this tab holds stands, read off its steps' operations (`creationSteps`). */
@@ -283,20 +289,55 @@ export const CREDIT_REFUSED_LINE =
 const refusedForCredit = (failed: NewProjectFailure) =>
   !failed.uncertain && /\bcredit\b/iu.test(failed.reason);
 
+/** What a person may do about a Create that stopped. */
+export type CreateRefusalWay =
+  /** What they asked will not do as it is: it is changed, and asked for as a new Create. */
+  | "edit"
+  /** The same Create, under its own id, may be taken yet. */
+  | "try-again"
+  /** Credit first (`CREDIT_REFUSED_LINE`), then the same Create. */
+  | "add-credit"
+  /** The platform may have taken it: the projects page lists it if it did. */
+  | "go-to-projects"
+  /** Nothing pressed here changes HQ's answer. */
+  | "none";
+
+/** HQ's refusals that have a way on: any other, one this build does not know included, has none. */
+const CREATE_WAYS = new Map<string, CreateRefusalWay>([
+  ["app_name_taken", "edit"],
+  ["name_length", "edit"],
+  ["face_length", "edit"],
+  ["persona", "edit"],
+  ["intent_length", "edit"],
+  ["operation_in_flight", "try-again"],
+  ["operation_running", "try-again"],
+]);
+
+/**
+ * The way on from a Create that stopped. One nothing answered, or that this tab stopped itself,
+ * carries no code and may be sent again; one HQ refused for certain is never sent again as it was.
+ */
+export function createRefusalWay(failed: NewProjectFailure): CreateRefusalWay {
+  if (failed.uncertain) return "go-to-projects";
+  if (refusedForCredit(failed)) return "add-credit";
+  return failed.code === undefined ? "try-again" : (CREATE_WAYS.get(failed.code) ?? "none");
+}
+
 /**
  * What its view says under the headline (`MateComing`): coming up while it runs; where it stopped,
- * why, with *Try again* — for want of credit, with HQ to add it first — or, where the platform may
- * have taken it anyway, the way to the projects, where it would be listed.
+ * why, with the way on (`createRefusalWay`) — *Try again*, HQ to add credit first, or, where the
+ * platform may have taken it anyway, the projects, where it would be listed. What is to change, and
+ * what nothing changes, has no press of its own: `creationEnds` says what it ends with.
  */
 export function newProjectComing(birth: NewProjectBirth): MateComing {
   if (birth.failed === null) return { kind: "coming", line: COMING_UP_LINE };
-  if (birth.step === "create" && refusedForCredit(birth.failed))
-    return { kind: "failed", line: CREDIT_REFUSED_LINE, verb: "add-credit" };
+  const way = createRefusalWay(birth.failed);
+  if (way === "add-credit") return { kind: "failed", line: CREDIT_REFUSED_LINE, verb: way };
   const why = asSentence(birth.failed.reason);
   return {
     kind: "failed",
     line: why.length === 0 ? NOT_SET_UP_LINE : why,
-    verb: birth.failed.uncertain ? "go-to-projects" : "try-again",
+    verb: way === "edit" || way === "none" ? null : way,
   };
 }
 

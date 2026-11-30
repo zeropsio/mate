@@ -1673,6 +1673,18 @@ export function ComingBelow({
             </Button>
           )}
         </>
+      ) : coming.verb === null && ends !== undefined ? (
+        // Nothing to send again: an Add starts over, its name there to change.
+        <>
+          {ends.onStartOver === undefined ? null : (
+            <Button variant="primary" size="md" onClick={ends.onStartOver}>
+              Start over
+            </Button>
+          )}
+          <Button size="sm" onClick={ends.onDismiss} variant="ghost">
+            Dismiss
+          </Button>
+        </>
       ) : null
     ) : null;
   // What the steps leave to read whole, under them and over the way on — each step keeps one line:

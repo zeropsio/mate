@@ -28,6 +28,7 @@ import * as Effect from "effect/Effect";
 
 import { HqError, type HqApi } from "../../../zerops/hq/client.ts";
 import {
+  birthRefusalWords,
   chatLinkRefusalWords,
   HQ_NOT_OPEN,
   mergersRefusalWords,
@@ -344,6 +345,16 @@ function mergersFault(cause: unknown): StreamFault | UncertainAcceptance {
   return words === undefined ? fault : { ...fault, message: words };
 }
 
+/** HQ's answer to a Create as a fault: its refusal, or its not answering, in the route's own words. */
+function birthFault(cause: unknown): StreamFault | UncertainAcceptance {
+  const fault = faultOf(cause, true);
+  // A stopped Git box says which part does not answer: no other word replaces it.
+  if (!(cause instanceof HqError) || cause.kind === "uncertain" || cause.box !== undefined)
+    return fault;
+  const words = birthRefusalWords(cause);
+  return words === undefined ? fault : { ...fault, message: words };
+}
+
 /** HQ's answer to the statement as a fault: its refusal in plain words. */
 function outsideProductionFault(cause: unknown): StreamFault | UncertainAcceptance {
   const fault = faultOf(cause, true);
@@ -611,7 +622,7 @@ export function makeHqExecutor(ports: {
               const { kind: _kind, orgId: _orgId, ...birth } = intent;
               return api.createBirth(birth);
             },
-            catch: (cause) => faultOf(cause, true),
+            catch: birthFault,
           }),
           ({ id, appId }) => answered(requestId, id, { birthId: id, appId }),
         );

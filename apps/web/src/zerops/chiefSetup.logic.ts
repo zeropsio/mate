@@ -6,8 +6,8 @@
  * only what comes before and after it: its Create on its way, HQ's refusal of it, and the project
  * HQ's birth made, until the person's Chief is observed there.
  *
- * A Create that stops says why, and *Try again* sends the same Create under the same birth id:
- * HQ makes it once.
+ * A Create that stops says why; where HQ may take it yet, *Try again* sends the same Create under the
+ * same birth id: HQ makes it once.
  */
 import { birthStopped, type SharedBirth } from "@t3tools/client-runtime/data";
 import type { BirthLineStep } from "@t3tools/client-runtime/zerops/birthProgress";
@@ -24,6 +24,8 @@ export type ChiefSetup =
       readonly birthId: string;
       /** Why, in plain words. */
       readonly reason: string;
+      /** The same Create may be taken yet (`createRefusalWay`). */
+      readonly again: boolean;
     }
   /** HQ's birth made its project: the setup waits for the person's Chief to be observed there. */
   | { readonly phase: "done"; readonly birthId: string; readonly projectId: string };
@@ -40,7 +42,7 @@ export type ChiefSetupEvent =
    */
   | { readonly type: "observed"; readonly projectId: string }
   /** Its Create stopped: HQ refused it, or did not answer. */
-  | { readonly type: "failed"; readonly reason: string }
+  | { readonly type: "failed"; readonly reason: string; readonly again: boolean }
   | { readonly type: "again" };
 
 export const CHIEF_SETUP_IDLE: ChiefSetup = { phase: "idle" };
@@ -66,10 +68,12 @@ export function chiefSetupAfter(setup: ChiefSetup, event: ChiefSetupEvent): Chie
         : setup;
     case "failed":
       return setup.phase === "running"
-        ? { phase: "failed", birthId: setup.birthId, reason: event.reason }
+        ? { phase: "failed", birthId: setup.birthId, reason: event.reason, again: event.again }
         : setup;
     case "again":
-      return setup.phase === "failed" ? { phase: "running", birthId: setup.birthId } : setup;
+      return setup.phase === "failed" && setup.again
+        ? { phase: "running", birthId: setup.birthId }
+        : setup;
   }
 }
 

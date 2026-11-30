@@ -60,6 +60,7 @@ export {
   type HqJob,
 } from "./environments.ts";
 export {
+  birthRefusalWords,
   couldntRead,
   deployKeyTrouble,
   type DeployKeyTrouble,
