@@ -1,5 +1,11 @@
 /**
- * Tell HQ that a task taken on this Mate reached its agent, using the Mate's own key.
+ * What HQ is told of a task a person took on this Mate (the engine's `TakenTasks`, wired in
+ * `engineAdapters.ts`), under the Mate's own key, the one door HQ opens to a Mate for it:
+ * `POST {hqOrigin}/api/mate/tasks/:taskId/started {conversationId}`, its brief reached the agent;
+ * `POST {hqOrigin}/api/mate/tasks/:taskId/change {repo, number}`, a change of this Mate linked to it.
+ * HQ answers `204` once kept (a start or a link it holds already included) and refuses a task not
+ * taken on this Mate, or a change not this Mate's own or not open; an HQ from before a route answers
+ * it `404`, a refusal like any other.
  *
  * @module ZeropsTakenTasks
  */
@@ -9,7 +15,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
-import type { HqTaskStartedRequest } from "@t3tools/shared/hqIntake";
+import type { HqTaskChangeRequest, HqTaskStartedRequest } from "@t3tools/shared/hqIntake";
 
 import * as ServerConfig from "../config.ts";
 import type { TakenTaskAnswer } from "../engine/ports.ts";
@@ -25,13 +31,8 @@ export const make = Effect.gen(function* () {
   const config = yield* ServerConfig.ServerConfig;
   const mateKey = yield* ZeropsMateKey;
   const httpClient = yield* HttpClient.HttpClient;
-  const started = ({
-    taskId,
-    conversationId,
-  }: {
-    readonly taskId: string;
-    readonly conversationId: string;
-  }): Effect.Effect<TakenTaskAnswer> =>
+  /** `POST` of `body` to the task's `verb` on the Mate door, as HQ answered it. */
+  const tell = (taskId: string, verb: "started" | "change", body: object) =>
     Effect.gen(function* () {
       const environment = config.zerops;
       if (environment === undefined)
@@ -39,13 +40,13 @@ export const make = Effect.gen(function* () {
       const key = yield* mateKey.read;
       if (key === undefined) return { outcome: "unreachable", why: "no Mate key" } as const;
       const request = HttpClientRequest.post(
-        `${environment.hqOrigin}/api/mate/tasks/${encodeURIComponent(taskId)}/started`,
+        `${environment.hqOrigin}/api/mate/tasks/${encodeURIComponent(taskId)}/${verb}`,
       ).pipe(
         HttpClientRequest.setHeaders({
           authorization: `Project ${key}`,
           accept: "application/json",
         }),
-        HttpClientRequest.bodyJsonUnsafe({ conversationId } satisfies HqTaskStartedRequest),
+        HttpClientRequest.bodyJsonUnsafe(body),
       );
       return yield* httpClient.execute(request).pipe(
         Effect.flatMap((response): Effect.Effect<TakenTaskAnswer, unknown> =>
@@ -76,5 +77,22 @@ export const make = Effect.gen(function* () {
         }),
       );
     });
-  return { started };
+  return {
+    started: (input: {
+      readonly taskId: string;
+      readonly conversationId: string;
+    }): Effect.Effect<TakenTaskAnswer> =>
+      tell(input.taskId, "started", {
+        conversationId: input.conversationId,
+      } satisfies HqTaskStartedRequest),
+    link: (input: {
+      readonly taskId: string;
+      readonly repo: string;
+      readonly number: number;
+    }): Effect.Effect<TakenTaskAnswer> =>
+      tell(input.taskId, "change", {
+        repo: input.repo,
+        number: input.number,
+      } satisfies HqTaskChangeRequest),
+  };
 });

@@ -13,6 +13,7 @@ import {
 import { BOARD_TITLE_MAX } from "@t3tools/shared/hqIntake";
 
 import { boardAskOfCall } from "../pump/boardAsk.ts";
+import { changeOpenedOfCall } from "../pump/changeOpened.ts";
 import type { Command, EffectDraft } from "./command.ts";
 import { decide } from "./decide.ts";
 import { fold, stampEvents } from "./evolve.ts";
@@ -131,10 +132,22 @@ const TAKEN = {
   },
 } as const;
 
-/** A lease the agent acquired. */
-const leased = (alias: string, branch: string): Extract<Command, { _tag: "BindLease" }> => ({
+const HQ_ADDRESS = "https://hq.example.zerops.app";
+
+/** A lease the agent acquired, of HQ's repository `repo` where one is named. */
+const leased = (
+  alias: string,
+  branch: string,
+  repo?: string,
+): Extract<Command, { _tag: "BindLease" }> => ({
   _tag: "BindLease",
-  lease: { alias, pool: "webpool", branch, acquiredAt: "2026-11-28T08:42:00.123456789Z" },
+  lease: {
+    alias,
+    pool: "webpool",
+    branch,
+    acquiredAt: "2026-11-28T08:42:00.123456789Z",
+    ...(repo === undefined ? {} : { repo: `${HQ_ADDRESS}/git/acme/app-1/${repo}` }),
+  },
 });
 
 /** A brief of the person's Take of `taskId` from the Board. */
@@ -469,4 +482,153 @@ it("ED151: A task taken into a conversation under way joins the tasks taken into
     takenTasks: ["task-8", "task-7"],
     refused: [],
   });
+});
+
+/** A change kiln#`number` on `branch` the agent opened in the turn of the conversation's `ordinal`th run. */
+const changeOpened = (
+  conversation: ConversationId,
+  ordinal: number,
+  number: number,
+  branch = "menu-cache",
+): Command => ({
+  _tag: "ProviderSignals",
+  sessionId: s1,
+  signals: [
+    {
+      kind: "change-opened",
+      turn: runId(conversation, ordinal) as string as TurnHandle,
+      hq: HQ_ADDRESS,
+      appId: "app-1",
+      repo: "kiln",
+      number,
+      branch,
+    },
+  ],
+});
+
+const links = (effects: ReadonlyArray<EffectDraft>) =>
+  effects.filter((effect) => effect.kind === "task.change").map((effect) => effect.payload);
+
+// witness: packages/shared/src/hqChanges.ts | if (matched === null || Number(matched[3]) !== number) return null; → if (matched === null) return null;
+it("ED+1: A change the agent opened is read off zcp's `open-change` answer as the HQ, application and repository its address names and the number it answers, only where both agree, with the branch it names; any other answer or tool names no change", () => {
+  const opened = (pullRequest: unknown, pullRequestUrl: unknown) => ({
+    service: "appdev",
+    branch: "menu-cache",
+    pullRequest,
+    pullRequestUrl,
+    created: true,
+    message: "Change #4 is open.",
+  });
+  const HQ = "https://hq.example.invalid/changes/app-1";
+  const change = { hq: "https://hq.example.invalid", appId: "app-1", number: 4 };
+  const { branch: _branch, ...unbranched } = opened(4, `${HQ}/kiln/4`);
+  const rows: ReadonlyArray<readonly [ItemBody, unknown]> = [
+    [
+      zcpCall(opened(4, `${HQ}/kiln/4`), "zerops_workflow"),
+      { ...change, repo: "kiln", branch: "menu-cache" },
+    ],
+    [
+      zcpCall(opened(4, `${HQ}/kiln%20two/4`), "zerops_workflow"),
+      { ...change, repo: "kiln two", branch: "menu-cache" },
+    ],
+    [zcpCall(unbranched, "zerops_workflow"), { ...change, repo: "kiln" }],
+    [zcpCall(opened(4, `${HQ}/kiln/5`), "zerops_workflow"), null],
+    [zcpCall(opened(4, "https://hq.example.invalid/apps/app-1"), "zerops_workflow"), null],
+    [zcpCall(opened("4", `${HQ}/kiln/4`), "zerops_workflow"), null],
+    [zcpCall(opened(4, `${HQ}/kiln/4`), "zerops_deploy"), null],
+  ];
+  for (const [body, change] of rows)
+    expect(changeOpenedOfCall(body, { action: "open-change" })).toEqual(change);
+});
+
+// witness: apps/server/src/engine/pump/changeOpened.ts | if (args.action !== CHANGE_OPEN_ACTION) return null; → if (args.action === "close-change") return null;
+it("ED+2: Only the agent's `open-change` call links a change to a taken task: its `describe-change`, a call without its action, or any other action naming the same change in the same fields links nothing; breaks: describing or closing a change links it to the task again, or a closed change is linked as if opened", () => {
+  const answer = {
+    service: "appdev",
+    branch: "menu-cache",
+    pullRequest: 4,
+    pullRequestUrl: "https://hq.example.invalid/changes/app-1/kiln/4",
+  };
+  const body = zcpCall(answer, "zerops_workflow");
+  const rows: ReadonlyArray<readonly [unknown, unknown]> = [
+    [
+      { action: "open-change" },
+      {
+        hq: "https://hq.example.invalid",
+        appId: "app-1",
+        repo: "kiln",
+        number: 4,
+        branch: "menu-cache",
+      },
+    ],
+    [{ action: "describe-change" }, null],
+    [{ action: "update-change" }, null],
+    [{}, null],
+    [undefined, null],
+  ];
+  for (const [args, change] of rows) expect(changeOpenedOfCall(body, args)).toEqual(change);
+});
+
+// witness: apps/server/src/engine/domain/decide.taskChange.ts | if (tasked) return; → if (!tasked) return;
+it("ED+3: A change no lease bound with a task covers — work on a dev pair, another repository's lease of its branch, or a lease no taken task's run acquired — is linked to the task of the run whose turn opened it: its taken brief, or that of the run the agent's own turn carries on, never a brief waiting behind that turn; a change on the branch of a lease bound with a task is left to zcp, whose open carries that task, and a run no taken brief started, such as the person's follow-up, links none; breaks: a person's Take on their Mate, working on its dev pair, never ends when its change merges", () => {
+  const chat = ConversationId.make("ana-chat");
+  const own = "own" as TurnHandle;
+  const scene = atWork(
+    chat,
+    { _tag: "Send", text: "The menu reads every visit; cache it.", ...TAKEN },
+    [
+      changeOpened(chat, 1, 4),
+      take("task-8"),
+      changeOpened(chat, 1, 5),
+      turnEnded(chat, 1),
+      // Bound while no run is under way: no task's run acquired it.
+      leased("webpool-2", "pair-work"),
+      ...started(chat, 2),
+      leased("webpool-3", "feat-x", "other"),
+      changeOpened(chat, 2, 6, "feat-x"),
+      changeOpened(chat, 2, 7, "pair-work"),
+      leased("webpool-4", "feat-y", "kiln"),
+      changeOpened(chat, 2, 10, "feat-y"),
+      turnEnded(chat, 2),
+      {
+        _tag: "ProviderSignals",
+        sessionId: s1,
+        signals: [
+          {
+            kind: "turn-started",
+            turn: own,
+            origin: "self",
+            providerTurnId: "t3",
+            reportsOn: runId(chat, 2),
+          },
+        ],
+      },
+      {
+        _tag: "ProviderSignals",
+        sessionId: s1,
+        signals: [
+          {
+            kind: "change-opened",
+            turn: own,
+            hq: HQ_ADDRESS,
+            appId: "app-1",
+            repo: "kiln",
+            number: 8,
+            branch: "menu-cache",
+          },
+          { kind: "turn-ended", turn: own, outcome: { kind: "completed" }, source: "agent" },
+        ],
+      },
+      { _tag: "Send", text: "Also the footer." },
+      ...started(chat, 4),
+      changeOpened(chat, 4, 9),
+    ],
+  );
+  expect(links(scene.effects)).toEqual([
+    { taskId: "task-7", repo: "kiln", number: 4 },
+    { taskId: "task-7", repo: "kiln", number: 5 },
+    { taskId: "task-8", repo: "kiln", number: 6 },
+    { taskId: "task-8", repo: "kiln", number: 7 },
+    { taskId: "task-8", repo: "kiln", number: 8 },
+  ]);
 });

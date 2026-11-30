@@ -370,7 +370,7 @@ export const HqAppTask = Schema.Struct({
   taker: Schema.optionalKey(Schema.NullOr(HqTaskTaker)),
   /** When a person took it, while `taken` (ISO). */
   takenAt: Schema.optionalKey(Schema.NullOr(Schema.String)),
-  /** The changes HQ linked to this task. */
+  /** The changes linked to it, a taken task's by its Mate (`POST /api/mate/tasks/:taskId/change`). */
   changes: Schema.optionalKey(
     Schema.Array(Schema.Struct({ repo: Schema.String, number: Schema.Int })),
   ),
@@ -562,6 +562,17 @@ export const HqTaskMessageRequest = Schema.Struct({
   text: TrimmedNonEmptyString.check(Schema.isMaxLength(BOARD_MESSAGE_MAX)),
 });
 export type HqTaskMessageRequest = typeof HqTaskMessageRequest.Type;
+
+/**
+ * `POST /api/mate/tasks/:taskId/change` `{repo, number}` → `204` (the Mate's project key): this
+ * Mate's own open change linked to a task its person took on this Mate. A taken task ends `done`
+ * when a linked change merges.
+ */
+export const HqTaskChangeRequest = Schema.Struct({
+  repo: TrimmedNonEmptyString,
+  number: Schema.Int.check(Schema.isGreaterThan(0)),
+});
+export type HqTaskChangeRequest = typeof HqTaskChangeRequest.Type;
 
 /**
  * `POST /api/mate/tasks/:taskId/started` `{conversationId}` → `204` (the Mate's project key): the
