@@ -7,6 +7,8 @@
 import { GitBranchIcon } from "lucide-react";
 import { useState } from "react";
 
+import { cn } from "~/lib/utils";
+
 import { Card } from "~/components/ui/card";
 import { RealName } from "~/components/ui/real-name";
 import { Skeleton } from "~/components/ui/skeleton";
@@ -141,7 +143,9 @@ function MatePreviews({
           reading ? (
             <Skeleton className="h-4 w-56" />
           ) : (
-            <span className="flex min-w-0 flex-col gap-1">
+            <span
+              className={cn("flex min-w-0 flex-col", lines.length > 1 ? "gap-2 py-2" : "gap-1")}
+            >
               {lines.map((line) => (
                 <span className="flex min-w-0 items-center gap-2" key={line.key}>
                   <span className="shrink-0 text-line font-medium text-foreground">
@@ -174,7 +178,8 @@ function MatePreviews({
         }
         groupId={groupId}
         lead={
-          <span className="relative inline-flex size-6 shrink-0">
+          // Centred in the header icon's 32 px, so faces stand under it.
+          <span className="relative mx-1 inline-flex size-6 shrink-0">
             <MateFace shape={mate.shape} size={24} state="idle" tint={mate.tint ?? "slate"} />
             {mark === undefined ? null : (
               <MateOwnerMark
