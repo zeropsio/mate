@@ -306,6 +306,13 @@ export function ZeropsReviewSurface({
   const leadingFix = primary?.plain === true ? fix : undefined;
   const linkedFix = leadingFix === undefined ? fix : undefined;
   const softAsk = leadingFix === undefined ? ask : undefined;
+  // Closing is the foot's only press: nothing beside it to be quiet next to.
+  const lone =
+    primary === undefined &&
+    settled === undefined &&
+    softAsk === undefined &&
+    secondary === undefined &&
+    undo === undefined;
   const line: Array<{ readonly key: string; readonly node: ReactNode }> = [];
   if (meta !== undefined && meta !== null) line.push({ key: "meta", node: meta });
   if (elsewhere !== undefined && elsewhere !== null)
@@ -494,13 +501,16 @@ export function ZeropsReviewSurface({
                 secondary === undefined &&
                 undo === undefined ? null : (
                   // The quiet words' text stands on the foot's edge, over the line of what happens
-                  // next: a button's padding and border sit outside it.
-                  <div className="-ms-3 flex items-center gap-2">
+                  // next: a button's padding and border sit outside it. Where closing is all the
+                  // foot offers (a release on its way, or live), it is a press with an edge.
+                  <div
+                    className={lone ? "flex items-center gap-2" : "-ms-3 flex items-center gap-2"}
+                  >
                     {dismiss === undefined || frame === "page" ? null : (
                       <Button
                         data-review-secondary={secondary === undefined ? "" : undefined}
                         onClick={onClose}
-                        variant="ghost"
+                        variant={lone ? "secondary" : "ghost"}
                       >
                         {dismiss}
                       </Button>

@@ -73,6 +73,21 @@ export function TaskPanel({
   const asker = holderName(row, face) ?? "Its Mate";
   const answersHere =
     verbs !== undefined && row.answeredHere && row.question !== null && offer?.answer === true;
+  const route = row.route;
+  // The way to its conversation stands beside who has it: the foot holds what acts on the task.
+  const conversation =
+    can.conversation && route !== null ? (
+      <InlineButton
+        onClick={(event) => {
+          if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
+          event.preventDefault();
+          board.onOpen(route);
+        }}
+        render={<a href={route} />}
+      >
+        Open conversation
+      </InlineButton>
+    ) : null;
   return (
     <div
       aria-label={row.title}
@@ -149,8 +164,12 @@ export function TaskPanel({
                       .filter((said) => said !== null && said !== "")
                       .join(" · ")}
                   </span>
+                  {conversation}
                 </span>
               </Fact>
+            )}
+            {row.holder !== null || conversation === null ? null : (
+              <Fact label="Conversation">{conversation}</Fact>
             )}
             {row.needs.length === 0 ? null : (
               <Fact label="Needs">
@@ -170,11 +189,10 @@ export function TaskPanel({
           </Facts>
           {row.brief === null ? null : (
             <Part title="Brief">
-              <Card size="sm" variant="inset">
-                <p className="m-0 text-body leading-5.5 whitespace-pre-wrap text-foreground">
-                  {row.brief}
-                </p>
-              </Card>
+              {/* Its words as plain text under their name, as a change's description is. */}
+              <p className="m-0 text-body leading-5.5 whitespace-pre-wrap text-foreground">
+                {row.brief}
+              </p>
             </Part>
           )}
           {row.history.length === 0 ? null : (
@@ -430,7 +448,7 @@ function Actions({
   // The answer is the question's own: its field, or its way to the conversation.
   const primary = can.primary === "answer" ? null : can.primary;
   const asking = press.kind === "asking";
-  const nothing = primary === null && !can.release && !can.done && !can.stop && !can.conversation;
+  const nothing = primary === null && !can.release && !can.done && !can.stop;
   if (nothing && press.kind === "idle") return null;
   return (
     <div className="shrink-0">
@@ -464,6 +482,8 @@ function Actions({
             </Button>
           </div>
         ) : (
+          // The kit's foot: the quiet press on its edge, then what else the rules allow, the one
+          // press last.
           <div className="flex min-w-0 flex-wrap items-center justify-end gap-2">
             {verbs !== undefined && can.stop ? (
               <Button
@@ -499,15 +519,6 @@ function Actions({
               >
                 {TAKEN_TASK_PRESSES.done}
               </Button>
-            ) : null}
-            {can.conversation && row.route !== null ? (
-              <OpenPress
-                href={row.route}
-                label="Open its conversation"
-                onOpen={board.onOpen}
-                size="sm"
-                variant="secondary"
-              />
             ) : null}
             {verbs === undefined || primary === null ? null : (
               <VerbPress board={board} row={row} variant="primary" verb={primary} verbs={verbs} />

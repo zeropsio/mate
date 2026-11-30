@@ -1176,6 +1176,12 @@ export function ChangeReviewView({
   const moved = props.operation?.moved === true;
   const movedPress = props.operation?.movedPress;
   const offeredDrop = writes.find((action) => action.press === "drop");
+  /** The foot's one press: the first Accept, Merge, Not now, or Try again. */
+  const leads = (action: WriteAction) =>
+    action.press === firstAccept ||
+    action.press === "merge" ||
+    action.press === "not-now" ||
+    action.press === "try-again";
   const drop =
     offeredDrop === undefined
       ? undefined
@@ -1207,7 +1213,16 @@ export function ChangeReviewView({
       frame={frame}
       kind="change"
       kindLabel={copy.kindLabel}
-      meta={`${mateName} · #${String(change.number)}`}
+      meta={
+        // The line's own dot between its parts, at the line's own spacing.
+        <>
+          {mateName}
+          <span aria-hidden="true" className="mx-1.5">
+            ·
+          </span>
+          #{change.number}
+        </>
+      }
       notice={
         notes.length === 0 && props.modeHintLink === undefined ? undefined : (
           <>
@@ -1316,56 +1331,66 @@ export function ChangeReviewView({
           </Alert>
         ) : (
           <>
-            {basePresses.map(({ press, label }, index) => {
-              const viewing = press.kind === "view-base";
-              return (
-                <Button
-                  disabled={
-                    viewing ? props.onViewBase === undefined : props.operation?.changing === true
-                  }
-                  key={press.kind}
-                  variant={index === 0 ? "primary" : "secondary"}
-                  onClick={(event) => {
-                    const from = event.currentTarget;
-                    actOnBasePress(change, press, {
-                      mate: mateName,
-                      title: `"${look.title}"`,
-                      titleOf,
-                      askMate: (mateProjectId, prompt, subject) =>
-                        setBaseRefusal(props.onAskMate?.(mateProjectId, prompt, subject)),
-                      view: (base) => props.onViewBase?.(base, from),
-                    });
-                  }}
-                >
-                  {label}
-                </Button>
-              );
-            })}
-            {writes.map((action) => (
+            {offeredDrop === undefined ? null : (
+              // The quiet press on the foot's edge, as every review's foot has it.
               <Button
+                className="-ms-3 me-auto"
                 disabled={writeDisabled}
-                key={
-                  action.write.kind === "ask-version-merge"
-                    ? `ask:${action.write.userId}`
-                    : action.press
-                }
-                onClick={() =>
-                  action.press === "drop" ? setConfirmation(action) : pressWrite(action)
-                }
-                variant={
-                  action.press === firstAccept ||
-                  action.press === "merge" ||
-                  action.press === "not-now" ||
-                  action.press === "try-again"
-                    ? "primary"
-                    : action.press === "drop"
-                      ? "ghost"
-                      : "secondary"
-                }
+                onClick={() => setConfirmation(offeredDrop)}
+                variant="ghost"
               >
-                {actionWords(action, change, nameOf, mateName, acceptLabel)}
+                {actionWords(offeredDrop, change, nameOf, mateName, acceptLabel)}
               </Button>
-            ))}
+            )}
+            {basePresses
+              .map((offered, index) => ({ ...offered, index }))
+              // Its first press is its one press: it stands last.
+              .toReversed()
+              .map(({ press, label, index }) => {
+                const viewing = press.kind === "view-base";
+                return (
+                  <Button
+                    className="first:ms-auto"
+                    disabled={
+                      viewing ? props.onViewBase === undefined : props.operation?.changing === true
+                    }
+                    key={press.kind}
+                    variant={index === 0 ? "primary" : "secondary"}
+                    onClick={(event) => {
+                      const from = event.currentTarget;
+                      actOnBasePress(change, press, {
+                        mate: mateName,
+                        title: `"${look.title}"`,
+                        titleOf,
+                        askMate: (mateProjectId, prompt, subject) =>
+                          setBaseRefusal(props.onAskMate?.(mateProjectId, prompt, subject)),
+                        view: (base) => props.onViewBase?.(base, from),
+                      });
+                    }}
+                  >
+                    {label}
+                  </Button>
+                );
+              })}
+            {writes
+              .filter((action) => action.press !== "drop")
+              // The one press stands last, on the foot's far edge.
+              .toSorted((left, right) => Number(leads(left)) - Number(leads(right)))
+              .map((action) => (
+                <Button
+                  className="first:ms-auto"
+                  disabled={writeDisabled}
+                  key={
+                    action.write.kind === "ask-version-merge"
+                      ? `ask:${action.write.userId}`
+                      : action.press
+                  }
+                  onClick={() => pressWrite(action)}
+                  variant={leads(action) ? "primary" : "secondary"}
+                >
+                  {actionWords(action, change, nameOf, mateName, acceptLabel)}
+                </Button>
+              ))}
             {refused === undefined ? null : (
               <ReviewFailed
                 what="HQ could not complete the request."
