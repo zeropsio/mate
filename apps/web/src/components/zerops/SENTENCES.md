@@ -1,4 +1,4 @@
-next: MN258
+next: MN259
 
 - MN170 — The inventory and a render of its projects read the account's listing synchronously; breaks: a Kit state has no projects without mounting the product.
 - MN171 — Without a selected organization, the account inventory is null and a screen that requires it throws; breaks: a signed-out screen can read another organization's inventory.
@@ -228,3 +228,4 @@ next: MN258
 - MN255 — The Overview and the first run say in one line how many projects HQ holds with no Mate, and say nothing of one that is unread, asked about, in use or being deleted; breaks: a person never learns a project they started still exists, or the same project is counted beside its kept-code question
 - MN256 — A Mate nobody signed in offers its sign-in only to a person HQ lets operate it, and tells a watcher who can; breaks: a colleague is promised the Mate and every sign-in press is refused
 - MN257 — Every refusal of a Create HQ's spec lists is said in words and has one way on: what was asked is edited, only an unanswered or a busy one is sent again, and any other, one this build does not know included, offers no press; breaks: Try again resends a Create HQ refused for certain, or a person reads a bare code
+- MN258 — Hand over tells each person apart by their address and organization role under the name; breaks: two members of one name are two identical rows
