@@ -779,16 +779,9 @@ function ProductionBoxView({
   switch (box.kind) {
     case "ready":
       return (
-        <BoxFrame tone="default">
+        <BoxFrame stacked tone="default">
           <span className="min-w-0 font-medium text-foreground">{box.title}</span>
-          <span className="flex shrink-0 items-center gap-1">
-            <Button
-              render={<Link params={{ groupId }} to="/group/$groupId/board" />}
-              size="sm"
-              variant="secondary"
-            >
-              {REVIEW_CHANGES}
-            </Button>
+          <span className="flex flex-wrap items-center gap-1">
             <Button
               data-zerops-primary-action={PUBLISH_LIVE}
               onClick={(event) => {
@@ -798,6 +791,13 @@ function ProductionBoxView({
             >
               <RocketIcon aria-hidden="true" />
               {PUBLISH_LIVE}
+            </Button>
+            <Button
+              render={<Link params={{ groupId }} to="/group/$groupId/board" />}
+              size="sm"
+              variant="secondary"
+            >
+              {REVIEW_CHANGES}
             </Button>
           </span>
         </BoxFrame>
@@ -848,16 +848,22 @@ function FixBox({ title, fix }: { readonly title: string; readonly fix: PlaceFix
 
 function BoxFrame({
   tone,
+  stacked = false,
   children,
 }: {
   readonly tone: "default" | "failed";
+  /** Its words above its buttons, not beside them. */
+  readonly stacked?: boolean;
   readonly children: ReactNode;
 }) {
   return (
     <div className="px-3 pb-3">
       <div
         className={cn(
-          "flex min-h-14 flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-control py-2.5 ps-4 pe-3 text-body",
+          "flex min-h-14 rounded-control text-body",
+          stacked
+            ? "flex-col items-start gap-3 p-4"
+            : "flex-wrap items-center justify-between gap-x-4 gap-y-2 py-2.5 ps-4 pe-3",
           tone === "failed" ? "bg-status-failed-surface" : "bg-primary/6",
         )}
         data-zerops-place-box={tone}
