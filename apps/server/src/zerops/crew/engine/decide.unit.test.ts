@@ -1,11 +1,14 @@
 import { expect, it } from "@effect/vitest";
-import { BootId } from "@t3tools/contracts";
+import { BootId, CommandId } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
+import * as SqlClient from "effect/sql/SqlClient";
 
 import { AGENT_STOPPED_ITSELF } from "../../../engine/MateEngine.ts";
 import type { EffectRow } from "../../../engine/outbox/EffectOutbox.ts";
+import { makeEngineStore } from "../../../engine/store/EngineStore.ts";
+import { sqliteWithEngineTables } from "../../../engine/testing/fixtures.ts";
 import * as ProcessRunner from "../../../processRunner.ts";
 import * as ZeropsCli from "../../ZeropsCli.ts";
 import { CrewIntegration, make as makeCrewIntegration } from "../CrewIntegration.ts";
@@ -19,6 +22,7 @@ import { CrewShell } from "../CrewShell.ts";
 import { CrewStore } from "../CrewStore.ts";
 import { CrewWorkspace, dispatchStart } from "../CrewWorkspace.ts";
 import { taskAssignment, type CrewDecision, type CrewPieceHead } from "./command.ts";
+import { crewDomain, type CrewOwnerCommand } from "./CrewOwner.ts";
 import { decidePieceEnd, pieceLandings, pieceTasks } from "./decide.run.ts";
 import { NEVER_RESUMED } from "./decide.step.ts";
 import { makeLand, type LandValue } from "./effects/land.ts";
@@ -26,7 +30,7 @@ import { makeTreeHandBack } from "./effects/treeHandBack.ts";
 import { makeTreeStart } from "./effects/treeStart.ts";
 import { stampCrewEvents } from "./events.ts";
 import { evolveCrew } from "./evolve.ts";
-import { appToOpen, type CrewState } from "./state.ts";
+import { appToOpen, initialCrewState, type CrewState } from "./state.ts";
 import {
   CrewWorld,
   OPTIONS,
@@ -1202,7 +1206,7 @@ const poolTree = (read: Partial<PoolTreeRead> = {}): PoolTreeRead => ({
 });
 
 // witness: apps/server/src/zerops/crew/crewDraft.ts | if (read.unsaved.length > 0 || read.dirty) { → if (read.dirty) {
-it("CD+5: A run works in an open Draft of its Mate as HQ's link state has it, a builder's tree goes to it only when nothing is lost, and the finished head goes in only as a fast-forward", () => {
+it("CD105: A run works in an open Draft of its Mate as HQ's link state has it, a builder's tree goes to it only when nothing is lost, and the finished head goes in only as a fast-forward", () => {
   const key = { number: 3 };
   const start = (
     draft: { readonly repo?: string; readonly number: number } | undefined,
@@ -1401,7 +1405,7 @@ const rows = (w: CrewWorld) => w.state.attention.map(({ id, text }) => [id, text
 
 // witness: apps/server/src/zerops/crew/engine/decide.run.ts | if (decided.kind === "no-draft") return beginRun(b, run, as); → if (decided.kind === "no-draft" || source.goal !== undefined) return beginRun(b, run, as);
 it.effect(
-  "CD+1: A run that names a Draft starts each pool builder's tree at that Draft's head before its first task",
+  "CD101: A run that names a Draft starts each pool builder's tree at that Draft's head before its first task",
   () =>
     Effect.gen(function* () {
       const w = firstRunInDraft();
@@ -1443,7 +1447,7 @@ it.effect(
 );
 
 // witness: apps/server/src/zerops/crew/crewDraft.ts | if (read.unsaved.length > 0 || read.dirty) { → if (read.dirty) {
-it.effect("CD+4: A tree holding work in no Draft refuses the start and changes nothing", () =>
+it.effect("CD104: A tree holding work in no Draft refuses the start and changes nothing", () =>
   Effect.gen(function* () {
     const w = firstRunInDraft();
     const holding = draftRig({ outside: [OWN], unsaved: [OWN] });
@@ -1460,7 +1464,7 @@ it.effect("CD+4: A tree holding work in no Draft refuses the start and changes n
 );
 
 // witness: apps/server/src/zerops/crew/CrewWorkspace.ts | return copy.dirty || copy.ownWork ? "tip" : "head"; → return "tip";
-it("CD+2: A builder's copy with no work of its own starts its task at its tree's head", () => {
+it("CD102: A builder's copy with no work of its own starts its task at its tree's head", () => {
   const copy = { tip: COMMIT, head: HEAD, lastLanding: null, dirty: false, ownWork: false };
   expect([
     dispatchStart(copy),
@@ -1521,7 +1525,7 @@ const finishedInDraft = () => {
 
 // witness: apps/server/src/zerops/crew/engine/decide.run.ts | const words = handBackRefusalWords(answer, asked.title); → const words = undefined as string | undefined;
 it.effect(
-  "CD+3: A run that names a Draft finishes only once its head is in the Draft's branch, and reports that Draft",
+  "CD103: A run that names a Draft finishes only once its head is in the Draft's branch, and reports that Draft",
   () =>
     Effect.gen(function* () {
       const { w, pressFinish, reports, pushes } = finishedInDraft();
@@ -1570,4 +1574,43 @@ it.effect(
         ],
       ]);
     }),
+);
+
+// witness: apps/server/src/zerops/crew/engine/CrewOwner.ts | stateVersion: 2, → stateVersion: 1,
+it.effect(
+  "CD106: A crew whose snapshot was written before a run could wait for its Draft starts its next run as any other; breaks: after an update a crew that stood refuses every Start",
+  () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const store = (yield* makeEngineStore()).owner(crewDomain);
+      const press = (n: number, state: CrewState, command: CrewOwnerCommand) => {
+        const envelope = {
+          commandId: CommandId.make(`press-${n}`),
+          conversationId: state.ownerId,
+          principal: PERSON,
+          command,
+        };
+        const decision = crewDomain.decide(state, envelope, n);
+        return store.commit({ envelope, decision, state, now: n });
+      };
+      const { state } = yield* press(1, initialCrewState(), {
+        _tag: "Press",
+        press: { _tag: "apply" },
+        door: { refusal: null },
+        home: home(lead()),
+      });
+      const { starting: _starting, ...older } = state;
+      yield* sql`
+        UPDATE engine_conversation
+        SET snapshot_json = ${JSON.stringify({ v: 1, state: older })},
+          snapshot_seq = ${state.headSeq}
+        WHERE conversation_id = ${state.ownerId}
+      `;
+      const { result, state: started } = yield* press(2, yield* store.load(state.ownerId), {
+        _tag: "Press",
+        press: { _tag: "start", ...OPTIONS },
+        door: { refusal: null },
+      });
+      expect([result._tag, started.run?.state]).toEqual(["Accepted", "running"]);
+    }).pipe(Effect.provide(sqliteWithEngineTables)),
 );

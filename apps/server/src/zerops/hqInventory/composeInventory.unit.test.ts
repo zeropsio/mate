@@ -166,7 +166,7 @@ it("HI7: A helper with no separate branch writes its chat's worktree after the t
 
 // witness: apps/server/src/zerops/engineOverview.ts | ...(pieceBranch === undefined ? {} : { pieceBranch }), → ...(pieceBranch === undefined ? {} : {}),
 it.effect(
-  "HI+1: A crewmate's running copy writes the Draft its run works in; breaks: a Draft offers Accept while the crew builds on it",
+  "HI8: A crewmate's running copy writes the Draft its run works in; breaks: a Draft offers Accept while the crew builds on it",
   () =>
     Effect.gen(function* () {
       const writes = (state: string, draft?: object) => {

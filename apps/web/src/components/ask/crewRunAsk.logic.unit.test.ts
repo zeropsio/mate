@@ -68,7 +68,7 @@ it("AK6: The crew's report on a run a card started reads as the crew's words alo
 });
 
 // witness: apps/web/src/components/zerops/crew/CrewSetup.logic.ts | start: { ask: key, from, options, ...(draft === undefined ? {} : { draft }) }, → start: { ask: key, from, options },
-it("AK+1: A crew run and a crew setup card hand the Draft their fence names to the start, and a fence whose Draft does not read is no card; breaks: the crew builds on main while its card names a Draft", () => {
+it("AK12: A crew run and a crew setup card hand the Draft their fence names to the start, and a fence whose Draft does not read is no card; breaks: the crew builds on main while its card names a Draft", () => {
   const run = { title: "Run the crew", goal: "Add a map." };
   const setup = { ...run, crew: [{ name: "Theo", role: "builder", part: "Builds the map." }] };
   const runOf = (draft: object) => parseCrewRunAsk(JSON.stringify({ ...run, ...draft }));
@@ -106,7 +106,7 @@ it("AK+1: A crew run and a crew setup card hand the Draft their fence names to t
 });
 
 // witness: apps/web/src/components/ask/crewAsk.logic.ts | if (open !== null && found === undefined) { → if (found === undefined) {
-it("AK+2: A card names the Draft its run works in by HQ's title now, and once HQ lists the Mate's open Drafts without it the card says so and its Start is off; breaks: a crew is started in a Draft already merged, or a card calls a Draft closed before HQ was read", () => {
+it("AK13: A card names the Draft its run works in by HQ's title now, and once HQ lists the Mate's open Drafts without it the card says so and its Start is off; breaks: a crew is started in a Draft already merged, or a card calls a Draft closed before HQ was read", () => {
   const open = [{ repo: "app", number: 3, title: "First page" }];
   const line = (draft: Parameters<typeof crewDraftLine>[0], drafts: typeof open | null) => {
     const said = crewDraftLine(draft, drafts);
