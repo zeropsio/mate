@@ -56,6 +56,13 @@ interface StandingWords {
   readonly failedPreviewBuild?: ChangeStandingFacts["previewBuild"];
   readonly summary?: string;
   /**
+   * Where it stands alone, where `summary` also says how it came to be: a row that is the task
+   * itself (the Board's), or one among several, says this much.
+   */
+  readonly state?: string;
+  /** How it came to be, after where it stands: "accepted by rule · task from GitHub issue #12". */
+  readonly origin?: string;
+  /**
    * What a row adds after its state: never the change's title, nor what the state already says.
    * Absent: its `detail`.
    */
@@ -76,6 +83,8 @@ export interface MateStandingLine {
    * draft it is, else its short state; `undefined` where HQ says nothing more than its title.
    */
   readonly state: string | undefined;
+  /** How it came to be, where its one row says so after its state; empty: nothing. */
+  readonly origin: string;
   /** What the row adds after its state (`StandingWords.facts`); empty: nothing. */
   readonly facts: StandingDetail;
   /** The ink its state is said in (`changeLineTone`): trouble, on its way, or quiet. */
@@ -139,6 +148,8 @@ export interface ChangeStandingLine extends StandingRow {
   readonly title: string;
   readonly draftLabel: "Draft" | undefined;
   readonly words?: string | undefined;
+  /** Where it stands alone, without how it came to be: a row that is the task itself says this. */
+  readonly state?: string | undefined;
   readonly namedAsk?: string | undefined;
   readonly detail?: string | undefined;
   readonly button?: RowButton | undefined;
@@ -260,6 +271,12 @@ export function changeStandingLine(
           github: github !== undefined && isBrowsableUrl(github.url) ? github : undefined,
           row,
         });
+  const said =
+    row.phraseKey === "unknown"
+      ? "Change status unknown"
+      : row.phraseKey === "working"
+        ? "Draft"
+        : (words?.summary ?? (words?.title === title ? undefined : words?.title));
   return {
     ...row,
     repository: change.repo,
@@ -267,12 +284,8 @@ export function changeStandingLine(
     numberLabel: changeNumberLabel(change.number, row),
     title,
     draftLabel: readerWords.draftLabel,
-    words:
-      row.phraseKey === "unknown"
-        ? "Change status unknown"
-        : row.phraseKey === "working"
-          ? "Draft"
-          : (words?.summary ?? (words?.title === title ? undefined : words?.title)),
+    words: said,
+    state: words?.state ?? said,
     detail: words?.listDetail,
     namedAsk: words?.namedAsk,
     button: canViewChange(row) ? standingButton(row, words) : undefined,
@@ -324,7 +337,10 @@ export function mateStandingRows(
     const viewBase = row.basePresses?.find((press) => press.kind === "view-base");
     const said =
       draftFor === undefined
-        ? (words.namedAsk ?? words.summary ?? (words.title === title ? undefined : words.title))
+        ? (words.namedAsk ??
+          words.state ??
+          words.summary ??
+          (words.title === title ? undefined : words.title))
         : `Draft for ${draftFor}`;
     const state = said === undefined ? undefined : said.charAt(0).toUpperCase() + said.slice(1);
     const given = words.facts ?? words.detail;
@@ -336,6 +352,7 @@ export function mateStandingRows(
       kind,
       phraseKey,
       state,
+      origin: draftFor === undefined ? (words.origin ?? "") : "",
       // A fact that only repeats the state is not said twice.
       facts: typeof given === "string" && given.toLowerCase() === state?.toLowerCase() ? "" : given,
       tone: inked === "attention" ? "attention" : inked === "busy" ? "busy" : "quiet",
@@ -807,6 +824,9 @@ export function standingWords(
       const acceptedSuffix = acceptedByRule ? " · accepted by rule" : "";
       const task = taskWords === undefined ? "" : ` · ${taskWords}`;
       const summary = `ready to merge${acceptedSuffix}${task}`;
+      const origin = [acceptedByRule ? "accepted by rule" : "", taskWords ?? ""]
+        .filter(Boolean)
+        .join(" · ");
       const titleDetail = `${changeTitle}${acceptedSuffix}${task}`;
       const recipient = change.asked?.userId;
       const mayMerge = presses.includes("merge");
@@ -823,6 +843,8 @@ export function standingWords(
           ...preview,
           detail: `${acceptedByRule ? "Accepted by rule" : "It is a change now"} · ${people} can merge it${task}`,
           summary,
+          state: "ready to merge",
+          origin,
           facts: `${people} can merge it`,
           button: mayAsk && recipient === undefined ? ASK_TO_MERGE : "View",
         };
@@ -834,9 +856,7 @@ export function standingWords(
           title: `${namedAsk} ${label}`,
           detail: titleDetail,
           summary,
-          facts: [acceptedByRule ? "accepted by rule" : "", taskWords ?? ""]
-            .filter(Boolean)
-            .join(" · "),
+          facts: origin,
           namedAsk,
         };
       }
@@ -846,6 +866,8 @@ export function standingWords(
           ...preview,
           detail: `${accepted}Waits for ${merger}${task}`,
           summary: `waits for ${merger}${task}`,
+          state: `waits for ${merger}`,
+          origin: taskWords ?? "",
           facts: acceptedByRule ? "accepted by rule" : "",
           button: "View",
         };
@@ -865,7 +887,9 @@ export function standingWords(
             ? `${accepted}On the Preview${task}`
             : pr(`${accepted}${checkWords}${task}`),
         summary,
-        // The summary says ready to merge, by which rule and for which task: the row adds GitHub's.
+        state: "ready to merge",
+        origin,
+        // The row says ready to merge, by which rule and for which task, and adds GitHub's.
         facts: someoneElses || github === undefined ? "" : pr(checkWords),
       };
     }

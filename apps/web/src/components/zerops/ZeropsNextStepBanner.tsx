@@ -55,9 +55,12 @@ function GitHubLink({ github }: { readonly github: NonNullable<MateStandingLine[
 function StandingFacts({
   row,
   facts,
+  origin = "",
 }: {
   readonly row: MateStandingLine;
   readonly facts: MateStandingStrip["facts"];
+  /** How it came to be, said by a change's one row; a row among several leaves it to the review. */
+  readonly origin?: string;
 }) {
   return (
     <>
@@ -70,6 +73,7 @@ function StandingFacts({
           </span>
         </>
       )}
+      {origin === "" ? null : <> · {origin}</>}
       {facts === "" ? null : typeof facts === "string" ? (
         <> · {facts}</>
       ) : (
@@ -307,7 +311,7 @@ export function ZeropsNextStepStrip({
             {lead.title}
           </Text>
           <Text render={<p />} variant="remark">
-            <StandingFacts facts={strip.facts} row={lead} />
+            <StandingFacts facts={strip.facts} origin={lead.origin} row={lead} />
           </Text>
         </div>
         <div className="flex items-center gap-1.5">

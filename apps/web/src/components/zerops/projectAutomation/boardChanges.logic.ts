@@ -69,7 +69,8 @@ export function overviewSections(input: {
       const asks = line.tone === "asks";
       const row: BoardChangeRow = {
         pull,
-        words: line.namedAsk ?? line.words,
+        // The row is the task itself: it says where the change stands, not which task it does.
+        words: line.namedAsk ?? line.state,
         stuck: changeLineTone(line) === "attention",
       };
       if (asks) waiting.push(row);

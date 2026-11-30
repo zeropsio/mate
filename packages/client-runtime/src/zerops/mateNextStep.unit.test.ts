@@ -107,10 +107,14 @@ it("ZV365: A task's note joins a change's standing words and never replaces them
       const row = { ...facts, ...taskFacts };
       const description = `${name} ${suffix.length === 0 ? "without" : "with"} a task`;
       expect(changeStandingLine(row, viewer)?.words, description).toBe(summary + suffix);
-      // The strip's row says the task once: in its state, or beside whom it asks.
+      // The strip's row says the task once: after its state, or beside whom it asks.
       const strip = mateStandingStrip(mateStandingRows([row], viewer), viewer.mateName);
       const added = strip?.facts;
-      const said = [strip?.lead.state, typeof added === "string" ? added : added?.after].join(" ");
+      const said = [
+        strip?.lead.state,
+        strip?.lead.origin,
+        typeof added === "string" ? added : added?.after,
+      ].join(" ");
       expect(said.split("task from GitHub issue #12").length - 1, description).toBe(
         suffix.length === 0 ? 0 : 1,
       );
@@ -314,6 +318,7 @@ it("ZV359: The strip heads several changes by how many wait for the reader, and 
     kind: "change",
     phraseKey: "mergeable",
     state: undefined,
+    origin: "",
     facts: "",
     tone: "quiet",
     asks: false,
