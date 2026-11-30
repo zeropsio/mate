@@ -399,6 +399,11 @@ export interface BoardContext {
   /** Whether HQ holds a Mate, by its project, on its open change (`heldOnItsChange`). */
   readonly held?: (projectId: string) => boolean;
   /** The reader's Zerops user id: a task they put or took says "you". */
+  /**
+   * An automated Mate takes the Board's queued tasks in their order: a queued row says its place
+   * in line. `false`: none does, there is no line, and a queued task waits for someone to take it.
+   */
+  readonly inLine?: boolean;
   readonly viewerId?: string | undefined;
   /** What every surface calls a person, by their Zerops user id. */
   readonly personName?: (userId: string) => string | undefined;
@@ -609,7 +614,9 @@ export function boardOf(
       origin: originOf(task, context),
       holder,
       position:
-        lane === "queued" && status !== "held" ? (task.position ?? lanes.queued.length + 1) : null,
+        lane === "queued" && status !== "held" && context.inLine !== false
+          ? (task.position ?? lanes.queued.length + 1)
+          : null,
       // Its putter drops the need or stops it (an owner or admin may too).
       state:
         broken.length > 0
@@ -1003,7 +1010,11 @@ export function rowLine(
             : `After ${quoted(first.title)}${waiting.length > 1 ? ` and ${String(waiting.length - 1)} more` : ""}`,
         );
       }
-      return parts(row.position === null ? null : inLine(row.position), fromWords(row.origin));
+      // In no line (no automated Mate takes the Board's tasks), where it came from leads the line.
+      const from = fromWords(row.origin);
+      return row.position === null
+        ? parts(from === null ? null : capital(from))
+        : parts(inLine(row.position), from);
     }
     case "review":
     case "live":

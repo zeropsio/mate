@@ -392,6 +392,7 @@ function useTaskBoard(
     if (held === null || !placed) return null;
     const made = boardOf(held, nowMs, {
       appId: groupId,
+      inLine: pool.length > 0,
       live,
       changeLabels,
       released,
@@ -427,6 +428,7 @@ function useTaskBoard(
     personName,
     faces,
     takenConversations,
+    pool.length,
   ]);
   const shownIds = useMemo(() => (held === null ? [] : held.map((task) => task.id)), [held]);
   // The reader's own Takes on this Board whose conversation none of their Mate's carries.
