@@ -246,7 +246,9 @@ it("ZV236: The review keeps the standing, versions and ordered presses HQ answer
         repo: change.repo,
         number: change.number,
         head: draft ? revision.head : accepted.head,
-        origin: draft ? "accept" : "rebuild",
+        ...(draft
+          ? ({ origin: "accept" } as const)
+          : ({ origin: "rebuild", version: accepted.number } as const)),
         state: "building",
         at,
       },
@@ -294,51 +296,57 @@ it("ZV236: The review keeps the standing, versions and ordered presses HQ answer
   }
 });
 
-// witness: packages/client-runtime/src/zerops/changeAct.ts | build?.origin === "rebuild" ? version : described; → build?.origin === "accept" ? described : version;
-it("ZV+1: Stop pins the described revision of an Accept's and a work build and the accepted version of a rebuild; breaks: a work build's Stop is missing on a Draft with no version, or answers that the draft moved", () => {
-  const described = { expectedHead: revision.head, expectedText: revision.text };
-  const rebuilt = { expectedVersion: accepted.number };
-  const onDraft = { revision, standing: L.working.standing };
-  const onNewerWork = { ...onDraft, acceptedVersion: accepted, versions: versionList };
-  const onVersion = {
-    standing: L.rebuilding.standing,
-    acceptedVersion: accepted,
-    versions: versionList,
+const newerWork = {
+  revision,
+  standing: L.working.standing,
+  acceptedVersion: accepted,
+  versions: versionList,
+};
+
+function stopActions(
+  facts: Pick<HqChange, "revision" | "standing" | "acceptedVersion" | "versions">,
+  build: Pick<NonNullable<HqChange["previewBuild"]>, "origin" | "version">,
+) {
+  const record: HqChange = {
+    ...change,
+    ...facts,
+    may: ["stop"],
+    previewBuild: {
+      id: "running",
+      repo: change.repo,
+      number: change.number,
+      head: change.head,
+      state: "building",
+      at,
+      ...build,
+    },
   };
-  const cases = [
-    ["accept", onDraft, described],
-    ["work", onDraft, described],
-    ["work", onNewerWork, described],
-    ["rebuild", onVersion, rebuilt],
-  ] as const;
-  for (const [origin, facts, pin] of cases) {
-    const record: HqChange = {
-      ...change,
-      ...facts,
-      may: ["stop"],
-      previewBuild: {
-        id: "running",
-        repo: change.repo,
-        number: change.number,
-        head: change.head,
-        origin,
-        state: "building",
-        at,
-      },
-    };
-    const actions = changeReviewActions(record, changeReviewLook(record, undefined));
-    expect(actions).toEqual([
-      {
-        press: "stop",
-        write: {
-          kind: "stop-preview-build",
-          buildId: "running",
-          link: { appId: change.appId, repo: change.repo, number: change.number },
-          ...pin,
-        },
-      },
-    ]);
-  }
+  return changeReviewActions(record, changeReviewLook(record, undefined));
+}
+
+const stopWith = (pin: object) => ({
+  press: "stop",
+  write: {
+    kind: "stop-preview-build",
+    buildId: "running",
+    link: { appId: change.appId, repo: change.repo, number: change.number },
+    ...pin,
+  },
+});
+
+// witness: packages/client-runtime/src/zerops/changeAct.ts | build?.origin === "rebuild" ? rebuilt : described; → build?.origin === "accept" ? described : rebuilt;
+it("ZV+1: Stop pins the described revision of an Accept's and a work build; breaks: a work build's Stop is missing on a Draft with no version, or answers that the draft moved", () => {
+  const onDraft = { revision, standing: L.working.standing };
+  const described = stopWith({ expectedHead: revision.head, expectedText: revision.text });
+  expect(stopActions(onDraft, { origin: "accept" })).toEqual([described]);
+  expect(stopActions(onDraft, { origin: "work" })).toEqual([described]);
+  expect(stopActions(newerWork, { origin: "work" })).toEqual([described]);
+});
+
+// witness: packages/client-runtime/src/zerops/changeAct.ts | build?.origin === "rebuild" ? rebuilt : described; → build?.origin === "rebuild" ? version : described;
+it("ZV+2: Stop pins a Rebuild by the build's own version, also while newer work is shown; breaks: a Rebuild under newer work has no Stop, or its Stop answers that the draft moved", () => {
+  const build = { origin: "rebuild", version: accepted.number } as const;
+  expect(stopActions(newerWork, build)).toEqual([stopWith({ expectedVersion: accepted.number })]);
 });
 
 // witness: packages/client-runtime/src/zerops/draftLook.ts | body: version?.body ?? change.body, → body: change.body,
