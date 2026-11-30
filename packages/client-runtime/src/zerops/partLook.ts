@@ -19,27 +19,32 @@ export interface PartLook {
 
 type PreviewBuild = NonNullable<HqChange["previewBuild"]>;
 type PartResult = NonNullable<PreviewBuild["parts"]>[number];
+type PreviewBuildStep = Omit<BuildProgressStep, "state"> & {
+  readonly state: BuildProgressStep["state"] | "stopped";
+};
 
 export interface PreviewBuildPart {
   readonly name: string;
   readonly result?: PartResult;
-  readonly steps: ReadonlyArray<BuildProgressStep>;
+  readonly steps: ReadonlyArray<PreviewBuildStep>;
 }
 
 /** Parts appear from either report. A terminal result never invents progress steps. */
 export function previewBuildParts(
   build: HqChange["previewBuild"],
 ): ReadonlyArray<PreviewBuildPart> {
-  const parts = new Map<
-    string,
-    { name: string; result?: PartResult; steps: BuildProgressStep[] }
-  >();
+  const parts = new Map<string, { name: string; result?: PartResult; steps: PreviewBuildStep[] }>();
   const partOf = (name: string) => {
     const part = parts.get(name) ?? { name, steps: [] };
     parts.set(name, part);
     return part;
   };
-  for (const step of buildProgress(build?.steps)) partOf(step.part).steps.push(step);
+  for (const step of buildProgress(build?.steps)) {
+    // A Stop ends the build while retaining its last progress report.
+    partOf(step.part).steps.push(
+      build?.state === "stopped" && step.state === "started" ? { ...step, state: "stopped" } : step,
+    );
+  }
   for (const result of build?.parts ?? []) partOf(result.part).result = result;
   return [...parts.values()];
 }

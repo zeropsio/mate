@@ -12,6 +12,7 @@ import {
   newerDraftReader,
   readyDraftReader,
   standingLiterals,
+  stoppedWorkBuild,
 } from "@t3tools/client-runtime/zerops/standingLiterals";
 import { reviewPreviewOf } from "@t3tools/client-runtime/zerops/partLook";
 import {
@@ -357,6 +358,7 @@ export const CHANGE_KIT_STATES: ReadonlyArray<ChangeKitStateEntry> = [
   { id: "B-rule-stopped", label: "Automatic accept stopped", answer: B.ruleStopped },
   { id: "B-not-your-mate", label: "Mate handed over", answer: B.blockedNotYourMate },
   { id: "B-stopped", label: "Stopped", answer: B.readyStopped },
+  { id: "B-work-stopped", label: "Work build stopped", answer: B.working },
   {
     id: "B-stopped-other",
     label: "Colleague reads a stopped Draft",
@@ -473,6 +475,8 @@ function kitPreviewBuild(id: string): HqChange["previewBuild"] {
   switch (id) {
     case "B-accepting":
       return WEB_PREVIEW_BUILD;
+    case "B-work-stopped":
+      return { ...stoppedWorkBuild, ...KIT_LINK, head: HEAD };
     case "B-failed":
     case "B-rule-stopped":
     case "B-rebuild-failed":
@@ -521,6 +525,8 @@ const kitDiscussion = {
 
 export function ChangeKitState({ state }: { readonly state: ChangeKitStateEntry }) {
   const { id, cutover } = state;
+  const workStopped = id === "B-work-stopped";
+  const Stage = workStopped ? ReviewPageStage : ReviewStage;
   const [openedBase, setOpenedBase] = useState<ChangeLink>();
   const layout = baseStandingLiterals.layout;
   const showingBase =
@@ -592,7 +598,11 @@ export function ChangeKitState({ state }: { readonly state: ChangeKitStateEntry 
       ...(hasDraft
         ? {
             branch: branch ?? "colours",
-            revision: { head: HEAD, text: "draft-text", state: "ready" } as const,
+            revision: {
+              head: HEAD,
+              text: "draft-text",
+              state: workStopped ? "working" : "ready",
+            } as const,
           }
         : {}),
       ...(hasVersion ? { acceptedVersion } : {}),
@@ -624,7 +634,7 @@ export function ChangeKitState({ state }: { readonly state: ChangeKitStateEntry 
   ];
   return (
     <div data-kit-state={`change/${id}`}>
-      <ReviewStage label={`${id} · ${state.label}`}>
+      <Stage label={`${id} · ${state.label}`}>
         <ChangeReviewView
           key={value.change.number}
           commentable
@@ -632,6 +642,7 @@ export function ChangeKitState({ state }: { readonly state: ChangeKitStateEntry 
           commits={{ kind: "read", value: commits(3) }}
           confirmsDrop={id === "B-drop-draft" || id === "B-drop-change"}
           detail={value}
+          frame={workStopped ? "page" : undefined}
           delivery={id === "B-merged" ? { stageBuilding: true, production: "release" } : undefined}
           mateName="Wren"
           mateOwnerId={mateOwnerId}
@@ -684,7 +695,7 @@ export function ChangeKitState({ state }: { readonly state: ChangeKitStateEntry 
           viewerId={viewerId}
           watching={id === "B-mergeable"}
         />
-      </ReviewStage>
+      </Stage>
       {runVersion === undefined ? null : (
         <RunVersionDialog
           {...runVersionFixtures["H-confirm"]}

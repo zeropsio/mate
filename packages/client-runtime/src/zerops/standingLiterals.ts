@@ -483,6 +483,13 @@ const sitesWorkBuild = {
   origin: "work",
   trigger: "setup_files",
 } as const;
+
+export const stoppedWorkBuild = {
+  ...sitesWorkBuild,
+  state: "stopped",
+  steps: [{ part: "appstage", phase: "build", state: "started" }],
+} as const satisfies NonNullable<HqChange["previewBuild"]>;
+
 const sitesWorkChange = {
   appId: "sprig",
   repo: sitesWorkPreview.repo,

@@ -1,7 +1,7 @@
 import { expect, it } from "vite-plus/test";
 import type { HqChange } from "@t3tools/shared/hqChanges";
 import { partLook, previewBuildParts, reviewPreviewOf } from "./partLook.ts";
-import { standingLiterals as L } from "./standingLiterals.ts";
+import { standingLiterals as L, stoppedWorkBuild } from "./standingLiterals.ts";
 
 const webRepo = "https://hq.example/git/org/app/web.git";
 const tinyRepo = "https://hq.example/git/org/app/tiny.git";
@@ -144,6 +144,14 @@ it("ZV241: A review shows the parts and steps HQ recorded for the Preview; break
   expect(previewBuildParts({ ...build, parts: [] })).toEqual([
     { name: "webstage", steps: build.steps },
   ]);
+});
+
+// witness: packages/client-runtime/src/zerops/partLook.ts | build?.state === "stopped" && step.state === "started" → build?.state === "building" && step.state === "started"
+it("ZV+3: Stopping a work build ends the active check even when its last report still shows it running", () => {
+  const [active] = previewBuildParts({ ...stoppedWorkBuild, state: "building" });
+  const [stopped] = previewBuildParts(stoppedWorkBuild);
+  expect(stopped?.steps).toEqual([{ ...stoppedWorkBuild.steps[0], state: "stopped" }]);
+  expect(active?.steps).toEqual(stoppedWorkBuild.steps);
 });
 
 // witness: packages/client-runtime/src/zerops/partLook.ts | preview.number === link.number && → preview.number !== link.number &&
