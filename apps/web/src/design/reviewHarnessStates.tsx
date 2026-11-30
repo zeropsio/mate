@@ -367,6 +367,11 @@ export const CHANGE_KIT_STATES: ReadonlyArray<ChangeKitStateEntry> = [
   { id: "B-stopped", label: "Stopped", answer: B.readyStopped },
   { id: "B-work-stopped", label: "Work build stopped", answer: B.working },
   {
+    id: "B-work-unavailable",
+    label: "Work build did not answer",
+    answer: B.readyCouldNotBuild,
+  },
+  {
     id: "B-stopped-other",
     label: "Colleague reads a stopped Draft",
     answer: { ...readyDraftReader, standing: B.readyStopped.standing },
@@ -507,6 +512,14 @@ function kitPreviewBuild(id: string): HqChange["previewBuild"] {
       };
     case "B-work-stopped":
       return { ...stoppedWorkBuild, ...KIT_LINK, head: HEAD };
+    case "B-work-unavailable":
+      return {
+        ...stoppedWorkBuild,
+        ...KIT_LINK,
+        head: HEAD,
+        state: "unavailable",
+        reason: "no_report",
+      };
     case "B-failed":
     case "B-rule-stopped":
     case "B-rebuild-failed":
@@ -556,7 +569,8 @@ const kitDiscussion = {
 export function ChangeKitState({ state }: { readonly state: ChangeKitStateEntry }) {
   const { id, cutover } = state;
   const workStopped = id === "B-work-stopped";
-  const Stage = workStopped ? ReviewPageStage : ReviewStage;
+  const workBuildEnded = workStopped || id === "B-work-unavailable";
+  const Stage = workBuildEnded ? ReviewPageStage : ReviewStage;
   const [openedBase, setOpenedBase] = useState<ChangeLink>();
   const layout = baseStandingLiterals.layout;
   const showingBase =
@@ -673,7 +687,7 @@ export function ChangeKitState({ state }: { readonly state: ChangeKitStateEntry 
           commits={{ kind: "read", value: commits(3) }}
           confirmsDrop={id === "B-drop-draft" || id === "B-drop-change"}
           detail={value}
-          frame={workStopped ? "page" : undefined}
+          frame={workBuildEnded ? "page" : undefined}
           delivery={id === "B-merged" ? { stageBuilding: true, production: "release" } : undefined}
           mateName="Wren"
           mateOwnerId={mateOwnerId}
