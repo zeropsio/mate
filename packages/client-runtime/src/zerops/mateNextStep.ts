@@ -407,8 +407,8 @@ export function mateStandingRows(
 /**
  * What stands on top of a Mate's composer: its changes that ask someone, are on their way, or are in
  * trouble. One change is one row: its title, then its number, state and facts (`facts`), and its
- * one press (`button`). Several are headed (`heading`) by how many wait for the reader, else by
- * whose they are, and listed one line each (`lines`), the rest behind `more`.
+ * one press (`button`). Several are headed (`heading`) by their described Draft count or how
+ * many wait for the reader, then listed one line each (`lines`), the rest behind `more`.
  */
 export type MateStandingStrip = {
   /** Its name to a screen reader: the one change and its state, or the heading and its count. */
@@ -550,9 +550,10 @@ export function mateStandingStrip(
     };
   }
 
-  // What waits on the reader heads the list by its count; where nothing does, whose changes these are.
-  const heading =
-    asking.length > 0
+  const describedDrafts = rows.every((row) => row.kind === "draft" && row.phraseKey !== "working");
+  const heading = describedDrafts
+    ? { words: `${mateName}'s drafts`, count: rows.length, asks: asking.length > 0 }
+    : asking.length > 0
       ? { words: WAITING_FOR_YOU, count: asking.length, asks: true }
       : { words: `${mateName}'s changes`, count: rows.length, asks: false };
   const lines =

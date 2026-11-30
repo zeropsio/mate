@@ -172,7 +172,7 @@ next: ZV377
 - ZV232 — A visible standing counts in Waiting on you only when HQ says it waits on this reader, so two mergers can see the same presses and different counts
 - ZV233 — The composer shows HQ's visible standing for each change and clears the strip when HQ gives no standing; breaks: a working draft or last account's row stays on screen
 - ZV234 — A ready draft keeps its Review while the same Mate writes another branch; breaks: the ready draft vanishes until its Mate rests
-- ZV235 — Theo's two drafts keep their own buttons and Review all appears only once both ask; breaks: one draft waiting for a stage produces Review all
+- ZV235 — The strip counts both of Theo's drafts, gives each a button and offers Review all only when both ask
 - ZV236 — The review keeps the standing, versions and ordered presses HQ answered for its reader and pins Drop to the accepted version when a newer draft is visible; breaks: a colleague sees Merge, a conflicted version appears ready, or Drop sends the draft pin for an accepted change.
 - ZV237 — A reviewed version keeps the title and description it was accepted with after its draft moves; breaks: a version reads the unaccepted description.
 - ZV238 — HQ's missing-change answer clears the previously shown change; breaks: a revoked change keeps its presses.

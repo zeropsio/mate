@@ -304,16 +304,12 @@ it("ZV361: The strip of one conflicting change offers Review both while its auth
   expect(after).toMatchObject({ askMate: undefined, button: "Review" });
 });
 
-// witness: packages/client-runtime/src/zerops/mateNextStep.ts | reviewAll: asking.length > 1, → reviewAll: asking.length > 0,
-it("ZV235: Theo's two drafts keep their own buttons and Review all appears only once both ask; breaks: one draft waiting for a stage produces Review all", () => {
-  const waiting = mateStandingStrip(
-    mateStandingRows(composerStandingStates["S-theo"]!.changes, reader),
-    reader.mateName,
-  );
-  const settled = mateStandingStrip(
-    mateStandingRows(composerStandingStates["S-theo-after"]!.changes, reader),
-    reader.mateName,
-  );
+// witness: packages/client-runtime/src/zerops/mateNextStep.ts | count: rows.length, asks: asking.length > 0 → count: asking.length, asks: asking.length > 0
+it("ZV235: The strip counts both of Theo's drafts, gives each a button and offers Review all only when both ask", () => {
+  const waiting = standingFixture(composerStandingStates["S-theo"]!).strip;
+  const settled = standingFixture(composerStandingStates["S-theo-after"]!).strip;
+  expect(waiting?.heading?.count).toBe(2);
+  expect(settled?.heading?.count).toBe(2);
   expect(waiting?.lines.map((row) => [row.number, row.button])).toEqual([
     [2, "Review"],
     [1, "View"],
