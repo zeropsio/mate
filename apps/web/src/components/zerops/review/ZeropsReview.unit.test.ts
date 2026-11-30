@@ -18,7 +18,7 @@ import {
 } from "./ZeropsReview.logic.ts";
 
 // witness: apps/web/src/components/zerops/review/ZeropsChangeReview.logic.ts | const canMerge = readerWords.isAuthor && mayMerge === true; → const canMerge = readerWords.isAuthor && mayMerge === false;
-it("RV16: The sheet's body names who can merge a ready draft, that the Mate was told of a failure, and who merges main", () => {
+it("RV16: The sheet's body names who can merge a ready draft and whether the Mate was told of a failure", () => {
   const at = "2026-11-29T08:15:00Z";
   const head = "a".repeat(40);
   const base = {
@@ -106,16 +106,6 @@ it("RV16: The sheet's body names who can merge a ready draft, that the Mate was 
       change: failed,
       body: "web · build failed: The colour check failed. This version did not become a change.",
     },
-    {
-      label: "conflict",
-      change: { ...base, ...standingLiterals.conflictAuthor },
-      body: "2 files. Wren merges main into it; that is a new version to accept.",
-    },
-    {
-      label: "conflict, Mate already asked",
-      change: { ...base, ...standingLiterals.conflictTold },
-      body: "2 files. Wren was told. Wren merges main into it; that is a new version to accept.",
-    },
   ];
   const names = new Map([
     ["dana", "Dana"],
@@ -134,6 +124,50 @@ it("RV16: The sheet's body names who can merge a ready draft, that the Mate was 
       viewerId: "dana",
     });
     expect(verdict.body, label).toBe(body);
+  }
+});
+
+// witness: apps/web/src/components/zerops/review/ZeropsChangeReview.logic.ts | told ? `${mateName} was told.` : "" → told ? "" : `${mateName} was told.`
+it("RV+4: A conflict sheet names the Mate in its status only after HQ records that the Mate was asked", () => {
+  const mateName = "Wren";
+  const at = "2026-11-29T08:15:00Z";
+  const base = {
+    appId: "app",
+    repo: "web",
+    number: 7,
+    mateProjectId: "p-wren",
+    authorUserId: "dana",
+    title: "Colours",
+    body: "Use the same colours on the website and in email.",
+    state: "open",
+    head: "a".repeat(40),
+    mergedSha: null,
+    landedHead: null,
+    openedAt: at,
+    updatedAt: at,
+    mergedAt: null,
+    closedAt: null,
+    mergeability: "conflict",
+    behind: false,
+    comments: 0,
+    receipt: null,
+  } as const;
+  for (const [answer, viewerId, asked] of [
+    [standingLiterals.conflictAuthor, "dana", false],
+    [standingLiterals.conflictReader, "ada", false],
+    [standingLiterals.conflictTold, "dana", true],
+  ] as const) {
+    const change: HqChange = { ...base, ...answer };
+    const verdict = changeSheetVerdict(change, changeReviewLook(change, undefined), {
+      canViewBase: false,
+      conflictCount: 2,
+      mateName,
+      nameOf: () => undefined,
+      now: Date.parse(at),
+      parts: [],
+      viewerId,
+    });
+    expect(verdict.body.includes(mateName)).toBe(asked);
   }
 });
 

@@ -465,12 +465,12 @@ export function changeSheetVerdict(
       const told = standing?.kind === "conflict" && standing.mateAsked === true;
       return sheet({
         title: "Conflicts with main",
-        body:
-          (conflictCount === 0
-            ? ""
-            : `${conflictCount} ${conflictCount === 1 ? "file" : "files"}. `) +
-          (told ? `${mateName} was told. ` : "") +
-          `${mateName} merges main into it; that is a new version to accept.`,
+        body: [
+          conflictCount === 0 ? "" : `${conflictCount} ${conflictCount === 1 ? "file" : "files"}.`,
+          told ? `${mateName} was told.` : "",
+        ]
+          .filter(Boolean)
+          .join(" "),
         tone: "attention",
       });
     }
