@@ -155,6 +155,107 @@ it("RV16: The sheet's body names who can merge a ready draft, that the Mate was 
   }
 });
 
+// witness: apps/web/src/components/zerops/review/ZeropsChangeReview.logic.ts | return ["Main has changed since this was built."]; → return [];
+it("RV17: A change ready to merge says each note HQ gives it on its own line; breaks: a merger merges a build made on an older main without being told", () => {
+  const at = "2026-11-29T08:15:00Z";
+  const head = "a".repeat(40);
+  const base = {
+    appId: "app",
+    repo: "web",
+    number: 7,
+    mateProjectId: "p-wren",
+    authorUserId: "dana",
+    title: "Colours",
+    body: "Use the same palette in the web app and in email.",
+    state: "open",
+    head,
+    mergedSha: null,
+    landedHead: null,
+    openedAt: at,
+    updatedAt: at,
+    mergedAt: null,
+    closedAt: null,
+    mergeability: "clean",
+    behind: false,
+    comments: 0,
+    receipt: null,
+  } as const;
+  const pullRequest = (checks: "pending" | "failing" | "passing") =>
+    ({ number: 358, url: "https://github.com/acme/web/pull/358", state: "open", checks }) as const;
+  const main = "Main has changed since this was built.";
+  const rows: ReadonlyArray<{
+    readonly label: string;
+    readonly change: HqChange;
+    readonly title: string;
+    readonly notes: ReadonlyArray<string>;
+  }> = [
+    {
+      label: "no notes",
+      change: { ...base, ...standingLiterals.mergeableOtherMerger },
+      title: "Ready to merge",
+      notes: [],
+    },
+    {
+      label: "main moved, a merger",
+      change: { ...base, ...standingLiterals.mergeableMainMoved },
+      title: "Ready to merge",
+      notes: [main],
+    },
+    {
+      label: "every note, checks running",
+      change: {
+        ...base,
+        ...standingLiterals.mergeableWithRule,
+        pullRequest: pullRequest("pending"),
+      },
+      title: "Ready to merge",
+      notes: [main, "GitHub's checks are running."],
+    },
+    {
+      label: "every note, checks failed",
+      change: {
+        ...base,
+        ...standingLiterals.mergeableWithRule,
+        pullRequest: pullRequest("failing"),
+      },
+      title: "Ready to merge",
+      notes: [main, "GitHub's checks failed."],
+    },
+    {
+      label: "every note, checks passed",
+      change: {
+        ...base,
+        ...standingLiterals.mergeableWithRule,
+        pullRequest: pullRequest("passing"),
+      },
+      title: "Ready to merge",
+      notes: [main],
+    },
+    {
+      label: "main moved, a reader without merge",
+      change: {
+        ...base,
+        ...standingLiterals.mergeableReader,
+        standing: standingLiterals.mergeableMainMoved.standing,
+      },
+      title: "Waiting for a merge",
+      notes: [],
+    },
+  ];
+  for (const { label, change, title, notes } of rows) {
+    const verdict = changeSheetVerdict(change, changeReviewLook(change, undefined), {
+      canViewBase: false,
+      conflictCount: 0,
+      mateName: "Wren",
+      nameOf: () => undefined,
+      now: Date.parse(at),
+      parts: [],
+      viewerId: "ada",
+    });
+    expect({ title: verdict.title, notes: verdict.notes }, label).toEqual({ title, notes });
+  }
+});
+
 // witness: apps/web/src/components/zerops/review/ZeropsReviewSurface.tsx | {reviewTryRow(builds, draft.kind === "openable").map((item) => → {reviewTryRow(builds, draft.kind !== "openable").map((item) =>
 it("RV13: A review offers an openable draft through a button inside Mate; breaks: a person opens a lease address or has no way into a draft.", () => {
   const copy = { kind: "service", hostname: "webdev", branch: "feature" } as const;

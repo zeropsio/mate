@@ -1193,6 +1193,8 @@ export function ChangeReviewView({
   });
   const { acceptLabel, basePresses, firstAccept, writes } = copy;
   const moved = props.operation?.moved === true;
+  // A sheet that moved says only that: the notes are of the standing it no longer names.
+  const standingNotes = moved ? [] : copy.notes;
   const movedPress = props.operation?.movedPress;
   const offeredDrop = writes.find((action) => action.press === "drop");
   /** The foot's one press: the first Accept, Merge, Not now, or Try again. */
@@ -1244,8 +1246,16 @@ export function ChangeReviewView({
         </>
       }
       notice={
-        notes.length === 0 && task === null && props.modeHintLink === undefined ? undefined : (
+        standingNotes.length === 0 &&
+        notes.length === 0 &&
+        task === null &&
+        props.modeHintLink === undefined ? undefined : (
           <>
+            {standingNotes.map((line) => (
+              <Text key={line} render={<p />} variant="meta">
+                {line}
+              </Text>
+            ))}
             {notes.length === 0 ? null : (
               <ChangeRelations lines={notes} summary={baseNoteSummary(relations)} />
             )}
