@@ -41,7 +41,8 @@ type AskMate = (row: MateStandingLine) => Promise<void>;
 
 function GitHubLink({ github }: { readonly github: NonNullable<MateStandingLine["github"]> }) {
   return (
-    <InlineButton render={<a href={github.url} rel="noreferrer" target="_blank" />}>
+    // A quiet fact that opens what it names: the line's state keeps the eye.
+    <InlineButton render={<a href={github.url} rel="noreferrer" target="_blank" />} tone="muted">
       {pullRequestName(github)} on GitHub
     </InlineButton>
   );
@@ -97,6 +98,8 @@ export function MateStandingList({
   readonly onOpen: OpenLine;
   readonly onAskMate?: AskMate | undefined;
 }) {
+  // Where some rows wait for the reader, the rest step back: the dark rows are the count.
+  const someAsk = rows.some((row) => row.asks);
   return (
     <ul className="-mx-2 grid min-w-0 [--row-pad-x:--spacing(2)] [--row-pad-y:--spacing(1.25)]">
       {rows.map((row) => (
@@ -115,7 +118,15 @@ export function MateStandingList({
             render={<button type="button" />}
           >
             <span className="col-start-1 flex min-w-0 items-baseline text-line leading-4.5">
-              <span className="truncate text-foreground">{row.title}</span>
+              <span
+                className={
+                  someAsk && !row.asks
+                    ? "truncate text-muted-foreground"
+                    : "truncate text-foreground"
+                }
+              >
+                {row.title}
+              </span>
               <span className="flex-none whitespace-pre text-muted-foreground">
                 {" · "}
                 <StandingFacts facts="" row={row} />

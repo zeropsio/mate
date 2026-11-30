@@ -171,8 +171,7 @@ export function changeSheetVerdict(
     });
   const sheet = (words: StandingWords, offeredBases = basePresses) => ({
     ...words,
-    title:
-      draftFor === undefined || !look.draft ? words.title : `Draft · only ${draftFor} is asked`,
+    title: draftFor === undefined || !look.draft ? words.title : `Draft for ${draftFor}`,
     kindLabel: work === "draft" ? ("Draft" as const) : ("Change" as const),
     basePresses: offeredBases,
     writes,
@@ -197,7 +196,8 @@ export function changeSheetVerdict(
     });
   const failure = failedParts(parts);
   const failureLine = failure !== "" ? `${failure} ` : "";
-  const readyTitle = look.row?.tone === "asks" ? "Draft · only you are asked" : "Draft";
+  // The sheet says where the change stands in the words of the row that opened it.
+  const readyTitle = "Draft ready";
   const namedMergers = () =>
     MERGER_NAMES.format((change.mergeCandidates ?? []).flatMap((id) => nameOf(id) ?? []));
   if ((key === "ready" || key === "working") && change.standing?.change?.kind === "newer-work") {
@@ -225,7 +225,7 @@ export function changeSheetVerdict(
     case "ready-first-version":
     case "ready-built-while-working":
       return sheet({
-        title: `${key === "ready-first-version" ? "First version" : readyTitle} · already on the Preview`,
+        title: `${key === "ready-first-version" ? "First version ready" : readyTitle} · already on the Preview`,
         body: `${mateName} built it there while working. Open the Preview, then accept it. Accept only checks that it still answers.`,
       });
     case "accepting-already-built":
@@ -322,7 +322,12 @@ export function changeSheetVerdict(
     case "sending-behind":
     case "sending-diverged":
       return sheet({
-        title: "Change · GitHub does not have this version yet",
+        title:
+          key === "sending-diverged"
+            ? "Differs from GitHub"
+            : key === "sending-behind"
+              ? "GitHub has an earlier version"
+              : "On its way to GitHub",
         body:
           key === "sending-diverged"
             ? "GitHub's branch has work Mate did not put there."
@@ -337,7 +342,7 @@ export function changeSheetVerdict(
         const ago = reviewAge(change.asked?.at, now);
         const who = names === "" ? "" : `${names} can merge it.`;
         return sheet({
-          title: "Change · waiting for a merge",
+          title: "Waiting for a merge",
           body: [
             rule,
             who,
@@ -384,12 +389,12 @@ export function changeSheetVerdict(
         title:
           change.pullRequest?.checks === "failing"
             ? "GitHub's checks failed"
-            : "GitHub's checks are running",
+            : "Waits for GitHub's checks",
         body: "It can merge once GitHub allows it.",
       });
     case "github-wait-review":
       return sheet({
-        title: "A review is required on GitHub",
+        title: "Needs a review on GitHub",
         body: "It can merge once GitHub allows it.",
       });
     case "merge-waits-checks":

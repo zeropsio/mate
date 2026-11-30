@@ -956,11 +956,15 @@ function VersionRunPresses({
   );
 }
 
+/** The task a change came from, a quiet line under its head: its way back to the Board. */
 function GitTask({ title, href }: { readonly title: string; readonly href: string }) {
   return (
-    <Button render={<a href={href} />} size="sm" variant="link">
-      {title}
-    </Button>
+    <Text render={<p />} variant="meta">
+      For the task{" "}
+      <InlineButton render={<a href={href} />} tone="plain">
+        {title}
+      </InlineButton>
+    </Text>
   );
 }
 
@@ -1151,6 +1155,10 @@ export function ChangeReviewView({
   const look = changeReviewLook(change, props.selectedVersion, props.onAskMate !== undefined);
   const titleOf = (number: number) => props.relatedChange?.(number)?.title;
   const relations = baseNote(change);
+  const task =
+    change.task === undefined || props.taskHref === undefined ? null : (
+      <GitTask href={props.taskHref} title={change.task.title} />
+    );
   const notes = baseNoteLines(relations, titleOf, look.title);
   const runVersion = look.version;
   const runOffer =
@@ -1224,11 +1232,12 @@ export function ChangeReviewView({
         </>
       }
       notice={
-        notes.length === 0 && props.modeHintLink === undefined ? undefined : (
+        notes.length === 0 && task === null && props.modeHintLink === undefined ? undefined : (
           <>
             {notes.length === 0 ? null : (
               <ChangeRelations lines={notes} summary={baseNoteSummary(relations)} />
             )}
+            {task}
             {props.modeHintLink === undefined ? null : (
               <Text className="mt-2" render={<p />} variant="remark">
                 You can let {mateName}'s drafts move by themselves. {props.modeHintLink}
@@ -1404,9 +1413,6 @@ export function ChangeReviewView({
         )
       }
     >
-      {change.task === undefined || props.taskHref === undefined ? null : (
-        <GitTask href={props.taskHref} title={change.task.title} />
-      )}
       {selected === undefined ? null : (
         <ReviewSection
           title={`Version ${selected}`}
@@ -1436,11 +1442,6 @@ export function ChangeReviewView({
         reading={false}
       />
       <ReviewSection
-        action={
-          repoAt === undefined ? undefined : (
-            <GitBrowserLink to={gitCodeLink(repoAt, repoAt.sha)}>Code</GitBrowserLink>
-          )
-        }
         title="Files"
         count={readout.filesKnown ? String(readout.files.length) : undefined}
         fold={files}
@@ -1461,6 +1462,12 @@ export function ChangeReviewView({
           onOpen={props.diffs?.ask}
           onRetry={props.files?.retry}
         />
+        {repoAt === undefined ? null : (
+          // The whole code at this version, under the files it changed.
+          <Text className="mt-2" render={<p />} variant="remark">
+            <GitBrowserLink to={gitCodeLink(repoAt, repoAt.sha)}>Browse the code</GitBrowserLink>
+          </Text>
+        )}
       </ReviewSection>
       {parts.length === 0 ? null : (
         <ReviewSection count={String(parts.length)} title="Checks" fold={checks}>

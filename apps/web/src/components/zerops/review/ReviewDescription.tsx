@@ -24,6 +24,7 @@ import ChatMarkdown, {
   type MarkdownPicture,
 } from "~/components/ChatMarkdown";
 import { Button, InlineButton } from "~/components/ui/button";
+import { Text } from "~/components/ui/text";
 import { PictureFrame } from "~/components/ui/picture-frame";
 import {
   Dialog,
@@ -116,11 +117,6 @@ export function ReviewDescription({
   }
   return (
     <ReviewSection
-      action={
-        onOpenRun === undefined ? undefined : (
-          <InlineButton onClick={onOpenRun}>The run that made it</InlineButton>
-        )
-      }
       fold={fold}
       title={fold === undefined ? WHAT_IT_DOES : "Description"}
       // Its own heading says it: the label does not say it twice.
@@ -133,6 +129,12 @@ export function ReviewDescription({
         <DescriptionBody code={code} hqAddress={hqAddress} pictures={pictures} text={shown.text} />
       ) : (
         <ReviewSkeleton lines={2} />
+      )}
+      {onOpenRun === undefined ? null : (
+        // The way deeper is the section's last line: its label's line ends in its fold alone.
+        <Text className="mt-2" render={<p />} variant="remark">
+          <InlineButton onClick={onOpenRun}>The run that made it</InlineButton>
+        </Text>
       )}
     </ReviewSection>
   );

@@ -471,6 +471,12 @@ function previewHealthFailed(build: ChangeStandingFacts["previewBuild"]): boolea
   );
 }
 
+/** Why a change was not merged, as a row's fact: the review's sentence in the line's own case. */
+function notMergedFact(phrase: StandingPhraseKey) {
+  const words = notMergedReasonWords(phrase)?.replace(/\.$/, "") ?? "";
+  return words.startsWith("GitHub") ? words : words.charAt(0).toLowerCase() + words.slice(1);
+}
+
 /** A notice in the conversation proves this build's failure was delivered to the Mate. */
 export function mateWasToldOfPreviewFailure(
   build: ChangeStandingFacts["previewBuild"],
@@ -618,6 +624,7 @@ export function standingWords(
       title: `New work since ${authorInSentence} accepted ${label}`,
       detail: `The change still has the version ${authorInSentence} accepted`,
       summary: "has newer work",
+      facts: `the change still has the version ${authorInSentence} accepted`,
     };
   }
 
@@ -657,13 +664,20 @@ export function standingWords(
         facts: "",
       };
     case "accepting-already-built":
-      return { ...accepting, detail: "Already built · checking that it answers", button: "Stop" };
+      return {
+        ...accepting,
+        detail: "Already built · checking that it answers",
+        facts: "already built · checking that it answers",
+        button: "Stop",
+      };
     case "accepting-building": {
       const active = buildProgress(change.previewBuild?.steps).find(
         (step) => step.state === "started",
       );
       const detail = active === undefined ? "" : `${active.part} · ${phaseWords[active.phase]}`;
-      return { ...accepting, detail, button: "Stop" };
+      const facts =
+        active === undefined ? "" : `${active.part} · ${phaseWords[active.phase].toLowerCase()}`;
+      return { ...accepting, detail, facts, button: "Stop" };
     }
     case "accepting-waiting-offline":
       return {
@@ -711,6 +725,7 @@ export function standingWords(
         title: `Automatic accept stopped for ${label}`,
         detail: change.previewBuild?.state === "failed" ? "It did not pass on the Preview." : "",
         summary: "automatic accept stopped",
+        facts: change.previewBuild?.state === "failed" ? "it did not pass on the Preview" : "",
         button: "Review",
       };
     case "blocked-not-your-mate":
@@ -721,6 +736,7 @@ export function standingWords(
             : `${mateName} works with ${reader.ownerName} now`,
         detail: `Only ${reader.ownerName ?? `${mateName}'s owner`} can accept its drafts`,
         summary: "waits for its Mate's owner",
+        facts: `only ${reader.ownerName ?? `${mateName}'s owner`} can accept its drafts`,
       };
     case "blocked-base-not-accepted":
       return {
@@ -748,6 +764,7 @@ export function standingWords(
         title: `${label} contains ${heldBy === undefined ? held : `${heldBy}'s ${held}`}`,
         detail: "It was not started from it",
         summary: `contains ${held}`,
+        facts: "not started from it",
       };
     }
     case "base-first":
@@ -897,6 +914,7 @@ export function standingWords(
         title: `${label} was not merged`,
         detail: notMergedReasonWords(phrase) ?? "",
         summary: "was not merged",
+        facts: notMergedFact(phrase),
         button: "Review",
       };
     case "conflict": {
@@ -940,6 +958,7 @@ export function standingWords(
         title: `Merging ${label}`,
         detail: phrase === "merging-unknown" ? "Waiting for GitHub's answer" : "",
         summary: "merging",
+        facts: phrase === "merging-unknown" ? "waiting for GitHub's answer" : "",
         button: null,
       };
     case "merged-in-mate":
