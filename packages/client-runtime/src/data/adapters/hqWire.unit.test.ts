@@ -91,7 +91,7 @@ it(
   changeMetadata("change.accepting"),
 );
 
-// witness: packages/shared/src/hqChanges.ts | Schema.Literals(["working", "failed", "rule-stopped"]) → Schema.Literals(["working", "rule-stopped"])
+// witness: packages/shared/src/hqChanges.ts | Schema.Struct({ kind: Schema.Literal("failed"), mateTold: MateTold }), → Schema.Struct({ kind: Schema.Literal("rule-stopped"), mateTold: MateTold }),
 it(
   "AD105: The recorded failed Draft decodes in full, including its failed standing and build",
   changeMetadata("change.failed"),

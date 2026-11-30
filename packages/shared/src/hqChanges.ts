@@ -302,9 +302,12 @@ const UnrecognizedStanding = Schema.Struct({ kind: Schema.String }).pipe(
 );
 
 const AcceptanceNote = Schema.optionalKey(Schema.Literal("then merges"));
+/** The Mate took HQ's notice of this side's failed Preview build; the same for every reader. */
+const MateTold = Schema.optionalKey(Schema.Literal(true));
 
 export const HqDraftStanding = Schema.Union([
-  Schema.Struct({ kind: Schema.Literals(["working", "failed", "rule-stopped"]) }),
+  Schema.Struct({ kind: Schema.Literals(["working", "rule-stopped"]) }),
+  Schema.Struct({ kind: Schema.Literal("failed"), mateTold: MateTold }),
   Schema.Struct({
     kind: Schema.Literal("accepting"),
     reason: Schema.Literal("building"),
@@ -380,9 +383,8 @@ export const HqAcceptedChangeStanding = Schema.Union([
     kind: Schema.Literal("conflict"),
     mateAsked: Schema.optionalKey(Schema.Literal(true)),
   }),
-  Schema.Struct({
-    kind: Schema.Literals(["rebuild-failed", "base-dropped", "base-first", "newer-work"]),
-  }),
+  Schema.Struct({ kind: Schema.Literal("rebuild-failed"), mateTold: MateTold }),
+  Schema.Struct({ kind: Schema.Literals(["base-dropped", "base-first", "newer-work"]) }),
   Schema.Struct({
     kind: Schema.Literal("github-wait"),
     reason: Schema.Literals(["checks", "review"]),
