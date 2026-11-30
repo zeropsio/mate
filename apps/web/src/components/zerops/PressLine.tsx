@@ -1,3 +1,5 @@
+import type { ReactNode } from "react";
+
 import { Failure } from "../ui/failure";
 import { Loading } from "../ui/loading";
 
@@ -17,7 +19,7 @@ export function PressLine({
   /** What the press waits on, as the form says it ("Checking which names are taken…"). */
   readonly waiting?: string | undefined;
   /** Why the press refused; said instead of what it waits on. */
-  readonly refusal?: string | undefined;
+  readonly refusal?: ReactNode | undefined;
   /** Layout only: where the line stands, and whether it gives its room back while it says nothing. */
   readonly className?: string | undefined;
 }) {

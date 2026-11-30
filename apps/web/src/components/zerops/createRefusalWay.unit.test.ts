@@ -36,7 +36,7 @@ const S13A = [
 const UNANSWERED = new Set(["repo_unavailable", "unavailable"]);
 
 // witness: apps/web/src/zerops/newProjectBirth.ts | (CREATE_WAYS.get(failed.code) ?? "none") → (CREATE_WAYS.get(failed.code) ?? "try-again")
-it("MN+1: Every refusal of a Create HQ's spec lists is said in words and has one way on: what was asked is edited, only an unanswered or a busy one is sent again, and any other, one this build does not know included, offers no press; breaks: Try again resends a Create HQ refused for certain, or a person reads a bare code", () => {
+it("MN257: Every refusal of a Create HQ's spec lists is said in words and has one way on: what was asked is edited, only an unanswered or a busy one is sent again, and any other, one this build does not know included, offers no press; breaks: Try again resends a Create HQ refused for certain, or a person reads a bare code", () => {
   const words = S13A.map(
     ([code, reason]) => birthRefusalWords({ code, reason }) ?? hqRefusalWords({ code, reason }),
   );

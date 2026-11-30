@@ -304,7 +304,7 @@ it("ZV192: A project's standing badge is neutral for kept code, a warning for an
 });
 
 // witness: packages/client-runtime/src/zerops/codeStanding.ts | if (facts.placed > 0 || leaving) return → if (facts.placed >= 0 || leaving) return
-it("ZV+1: A project with no Mate and no environment, which holds only its setup repository, is listed under the Kept code tab; breaks: a person told its name is taken finds no such project anywhere", () => {
+it("ZV375: A project with no Mate and no environment, which holds only its setup repository, is listed under the Kept code tab; breaks: a person told its name is taken finds no such project anywhere", () => {
   const apps = gitOverview({
     mateName: () => undefined,
     apps: [{ appId: "a", name: "A", repositories: [repo("group")], changes: [] }],

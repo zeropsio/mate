@@ -2,7 +2,7 @@ import { expect, it } from "vite-plus/test";
 import { projectNameCheck } from "./projectNameCheck.ts";
 
 // witness: packages/client-runtime/src/data/projections/projectNameCheck.ts | app.name === name && app.id !== input.renaming → app.name === name
-it("PJ+1: A name is refused before the press exactly where HQ would refuse it: empty, over 100 characters, or held by another application HQ lists, which is named with whether the menu draws it; breaks: renaming a project to its own name is held, or a name only its case tells apart, or one HQ's unread list may hold, cannot be pressed", () => {
+it("PJ175: A name is refused before the press exactly where HQ would refuse it: empty, over 100 characters, or held by another application HQ lists, which is named with whether the menu draws it; breaks: renaming a project to its own name is held, or a name only its case tells apart, or one HQ's unread list may hold, cannot be pressed", () => {
   const apps = [
     { id: "drawn", name: "Shop" },
     { id: "memberless", name: "Billing" },

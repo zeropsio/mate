@@ -1,4 +1,4 @@
-next: PJ175
+next: PJ176
 
 - PJ164 — An HQ stop names the deploy token ids HQ sent and what the person does next, whatever its code; breaks: a person is not told which token to delete, or reads a known HQ code
 - PJ1 — An organization whose balance is below zero is out of credit
@@ -154,4 +154,4 @@ next: PJ175
 - PJ171 — An application whose navigation record holds changes this build cannot read is absent from the told changes, while the others stand; breaks: an accepted change HQ sends in a shape this build cannot read takes every page down
 - PJ172 — An outside-production press is saving while its record waits, refused in HQ's words once unsent with the next press under a new request id, and a removal while it takes the statement back; breaks: Save stays offered while HQ is asked, a retry goes under a spent request id, or taking it back reads as saving an address
 - PJ173 — A flow read without planning a release carries HQ's answer to whether the person may release; breaks: Review release is offered on no page but the release's own review
-- PJ+1 — A name is refused before the press exactly where HQ would refuse it: empty, over 100 characters, or held by another application HQ lists, which is named with whether the menu draws it; breaks: renaming a project to its own name is held, or a name only its case tells apart, or one HQ's unread list may hold, cannot be pressed
+- PJ175 — A name is refused before the press exactly where HQ would refuse it: empty, over 100 characters, or held by another application HQ lists, which is named with whether the menu draws it; breaks: renaming a project to its own name is held, or a name only its case tells apart, or one HQ's unread list may hold, cannot be pressed

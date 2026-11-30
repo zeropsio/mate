@@ -224,7 +224,7 @@ it("MN27: A move HQ still runs outranks its Mate's own line, and one that ended 
   ).toBe(true);
 });
 
-// witness: apps/web/src/components/zerops/ZeropsRenameDialog.tsx | disabled={pending} → disabled={true}
+// witness: apps/web/src/components/zerops/ZeropsRenameDialog.tsx | disabled={pending || held !== undefined} → disabled={true}
 it("MN117: A failed application rename, whatever its projects' results, still offers a name; breaks: a person cannot rename an application after Zerops refused one project", () => {
   const renamesLeft = {
     step: "rename_projects",

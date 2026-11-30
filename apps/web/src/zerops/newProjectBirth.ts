@@ -323,6 +323,18 @@ export function createRefusalWay(failed: NewProjectFailure): CreateRefusalWay {
   return failed.code === undefined ? "try-again" : (CREATE_WAYS.get(failed.code) ?? "none");
 }
 
+/** Which of the form's answers HQ refused, where the way on is to change it (`edit`). */
+export type CreateRefusalField = "name" | "people" | "mate";
+
+/** The answer an `edit` refusal is about: the project's name, who reaches it, or its first Mate. */
+export function createRefusalField(code: string | undefined): CreateRefusalField {
+  return code === "intent_length"
+    ? "people"
+    : code === "face_length" || code === "persona"
+      ? "mate"
+      : "name";
+}
+
 /**
  * What its view says under the headline (`MateComing`): coming up while it runs; where it stopped,
  * why, with the way on (`createRefusalWay`) — *Try again*, HQ to add credit first, or, where the

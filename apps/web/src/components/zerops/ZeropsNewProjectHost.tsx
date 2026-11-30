@@ -58,17 +58,24 @@ import { configuredHq } from "~/zerops/accountHq";
 import { randomUUID } from "~/lib/utils";
 import {
   beginCreation,
+  dismissCreation,
   dismissSharedCreation,
   tryCreationAgain,
   useCreation,
 } from "~/zerops/creations";
-import { newProjectView, type NewProjectAsk } from "~/zerops/newProjectBirth";
+import {
+  createRefusalField,
+  createRefusalWay,
+  newProjectView,
+  type NewProjectAsk,
+} from "~/zerops/newProjectBirth";
 import { useSharedBirths } from "~/zerops/sharedBirths";
 import { useCreateBirth } from "~/zerops/useRunNewProject";
 import { useCreditForecastRead } from "~/zerops/useCreditForecast";
 import { usePreloadMateViews } from "~/zerops/usePreloadMateViews";
 import { useNewProjectAsk } from "~/zerops/newProjectAsk";
 import { useOrgOffers } from "~/zerops/useHqOffers";
+import { useProjectNames } from "~/zerops/useProjectNames";
 import { useTakenBotNames, useZeropsCandidates } from "~/zerops/useZeropsCandidates";
 import {
   AccountStoreContext,
@@ -163,8 +170,9 @@ type NewProjectAnswer =
 /**
  * New project's reads and its Create, for a form drawn anywhere — the dialog over the view on
  * screen, or an account's first run (`FirstRunScreen`), whose page is the form. One birth id per
- * form, a repeat after HQ's answer was lost included; once HQ accepts it the person lands on the
- * first Mate's view.
+ * Create, a repeat after HQ's answer was lost included — what is asked after HQ refused the last
+ * for what it asked is another Create; once HQ accepts it the person lands on the first Mate's
+ * view.
  */
 export function useNewProjectAnswer(): NewProjectAnswer {
   const births = useSharedBirths();
@@ -185,9 +193,12 @@ export function useNewProjectAnswer(): NewProjectAnswer {
     readonly key: string;
     readonly id: string;
   } | null>(null);
-  const [birthId] = useState(randomUUID);
+  const [birthId, setBirthId] = useState(randomUUID);
   const creation = useCreation(birthId);
   const creating = creation !== undefined && creation.failed === null;
+  const failed = creation?.failed ?? null;
+  const way = failed === null ? null : createRefusalWay(failed);
+  const names = useProjectNames();
   const accepted = creation?.intent === birthId || births.some((birth) => birth.id === birthId);
   const landed = useRouterState({
     select: (state) => state.location.pathname === `/mate/new/${birthId}`,
@@ -259,12 +270,18 @@ export function useNewProjectAnswer(): NewProjectAnswer {
     return { kind: "organization-wait" };
 
   const createProject = ({ name, botName, face, userRoles }: NewProjectChoice) => {
-    if (creating || !canCreate) return;
+    if (!canCreate || (creation !== undefined && way !== "edit")) return;
+    // HQ refused that Create for certain: another answer is another Create, under its own id.
+    const id = creation === undefined ? birthId : randomUUID();
+    if (creation !== undefined) {
+      dismissCreation(birthId);
+      setBirthId(id);
+    }
     const ask: NewProjectAsk = {
       organizationId: activeOrganization.id,
       creator: activeOrganization.membershipId,
       creatorRole: activeOrganization.roleCode,
-      birthId,
+      birthId: id,
       name,
       botName,
       face,
@@ -304,9 +321,17 @@ export function useNewProjectAnswer(): NewProjectAnswer {
           ? undefined
           : `${addProject.reason} You can open every project of ${activeOrganization.name} you have been given.`,
       creating,
-      retry: creation?.failed
-        ? { reason: creation.failed.reason, send: () => tryCreationAgain(creation) }
-        : undefined,
+      names,
+      retry:
+        creation !== undefined && failed !== null && (way === "try-again" || way === "add-credit")
+          ? { reason: failed.reason, send: () => tryCreationAgain(creation) }
+          : undefined,
+      refusal:
+        creation !== undefined && failed !== null && way === "edit"
+          ? { reason: failed.reason, field: createRefusalField(failed.code), asked: creation }
+          : undefined,
+      ended:
+        failed !== null && (way === "none" || way === "go-to-projects") ? failed.reason : undefined,
       defaultBotName,
       defaultTintFor: (botName) => newMateTint(candidates, botName),
       locationError,

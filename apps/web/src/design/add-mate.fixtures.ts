@@ -92,10 +92,7 @@ const commits: ReadonlyArray<Commit> = [
   baseline(`hq:${orgId}:hq-organization`, [
     { family: "hqOrganization", id: orgId, value: { build: "dev" }, revision: hqRevision },
   ]),
-  baseline(`hq:${orgId}:hq-apps`, [
-    app("kept", "Tiger Team CRM", []),
-    app("shop", "Shop", [shopMate.id]),
-  ]),
+  baseline(`hq:${orgId}:hq-apps`, [app("kept", "Billing", []), app("shop", "Shop", [shopMate.id])]),
   baseline(`hq:${orgId}:hq-placements`, [
     {
       family: "placement",
@@ -114,23 +111,25 @@ const commits: ReadonlyArray<Commit> = [
   recipe("shop"),
 ];
 
+/** The organization as its Owner reads it: Billing, with no Mate, and Shop, with one. */
+export const organizationEvidence: FlowEvidence = {
+  viewer: {
+    user,
+    activeOrganization: {
+      id: orgId,
+      name: "Acme",
+      membershipId: "add-mate-member",
+      roleCode: "OWNER",
+      canCreateProjects: true,
+    },
+  },
+  account: { orgId, commits },
+};
+
 const fixture = (addMateTo: string): EvidenceFixture<AddMateProps> => ({
   kind: "evidence",
   props: {},
-  evidence: {
-    viewer: {
-      user,
-      activeOrganization: {
-        id: orgId,
-        name: "Acme",
-        membershipId: "add-mate-member",
-        roleCode: "OWNER",
-        canCreateProjects: true,
-      },
-    },
-    account: { orgId, commits },
-    addMateTo,
-  },
+  evidence: { ...organizationEvidence, addMateTo },
 });
 
 export const addMateFixtures = { kept: fixture("kept"), drawn: fixture("shop") };

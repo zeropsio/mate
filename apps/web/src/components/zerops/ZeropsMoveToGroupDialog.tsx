@@ -17,7 +17,6 @@ import {
   DialogPopup,
   DialogTitle,
 } from "../ui/dialog";
-import { FieldError } from "../ui/field";
 import { Input } from "../ui/input";
 import { Label } from "../ui/label";
 import { RadioCard, RadioGroup } from "../ui/radio-group";
@@ -32,9 +31,13 @@ import {
   type MoveMembership,
 } from "./ZeropsMoveToGroupDialog.logic";
 import { Text } from "~/components/ui/text";
+import { useProjectNames, type ProjectNames } from "~/zerops/useProjectNames";
+import { LeaveForGitContext } from "./gitBrowser/GitBrowserLink";
+import { ProjectNameProblem } from "./ProjectNameProblem";
 
 export function ZeropsMoveToGroupForm({
   name,
+  names,
   choices,
   currentGroupId,
   currentRole,
@@ -48,6 +51,8 @@ export function ZeropsMoveToGroupForm({
 }: {
   /** The Mate's name, as its row in the left menu draws it. */
   readonly name: string;
+  /** A new project's name as it is typed, against the organization's. */
+  readonly names: ProjectNames;
   readonly choices: MoveChoices;
   readonly currentGroupId: string | undefined;
   readonly currentRole: ZeropsEnvironmentRole | undefined;
@@ -69,9 +74,12 @@ export function ZeropsMoveToGroupForm({
   const [submitted, setSubmitted] = useState(false);
   const [acknowledged, setAcknowledged] = useState(false);
   const form = { target, newGroupName, role };
-  const errors = validateMoveForm(form);
+  // A move on its way has its name already: HQ may list it as its own.
+  const errors = validateMoveForm(form, pending ? () => ({ kind: "ok" }) : names.check);
   const showErrors = submitted;
-  const membership = resolveMoveMembership(form, choices);
+  const nameError =
+    errors.newGroupName?.kind === "empty" && !showErrors ? undefined : errors.newGroupName;
+  const membership = resolveMoveMembership(form, errors, choices);
   const changesRole =
     membership !== undefined &&
     membership.kind !== "none" &&
@@ -135,7 +143,7 @@ export function ZeropsMoveToGroupForm({
               <div className="space-y-1.5 pt-1">
                 <Label htmlFor={`${id}-group`}>Project name</Label>
                 <Input
-                  aria-invalid={showErrors && errors.newGroupName !== undefined ? true : undefined}
+                  aria-invalid={nameError !== undefined ? true : undefined}
                   autoFocus
                   id={`${id}-group`}
                   onChange={(event) => {
@@ -145,11 +153,20 @@ export function ZeropsMoveToGroupForm({
                   value={newGroupName}
                   disabled={pending}
                 />
-                {showErrors && errors.newGroupName !== undefined ? (
-                  <FieldError match role="alert">
-                    {errors.newGroupName}
-                  </FieldError>
-                ) : null}
+                {nameError === undefined ? null : (
+                  <Text render={<p />} role="alert" variant="error">
+                    {nameError.kind === "empty" ? (
+                      "Give the project a name."
+                    ) : (
+                      <LeaveForGitContext value={onCancel}>
+                        <ProjectNameProblem
+                          opensKeptCode={names.opensKeptCode}
+                          problem={nameError}
+                        />
+                      </LeaveForGitContext>
+                    )}
+                  </Text>
+                )}
               </div>
             ) : null}
           </div>
@@ -177,9 +194,9 @@ export function ZeropsMoveToGroupForm({
                 ))}
               </RadioGroup>
               {showErrors && errors.role !== undefined ? (
-                <FieldError match role="alert">
+                <Text render={<p />} role="alert" variant="error">
                   {errors.role}
-                </FieldError>
+                </Text>
               ) : null}
             </div>
           )}
@@ -252,14 +269,15 @@ export function ZeropsMoveToGroupDialog({
   open,
   onOpenChange,
   ...form
-}: Parameters<typeof ZeropsMoveToGroupForm>[0] & {
+}: Omit<Parameters<typeof ZeropsMoveToGroupForm>[0], "names"> & {
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
 }) {
+  const names = useProjectNames();
   return (
     <Dialog onOpenChange={onOpenChange} open={open}>
       <DialogPopup className="max-w-md">
-        <ZeropsMoveToGroupForm {...form} />
+        <ZeropsMoveToGroupForm {...form} names={names} />
       </DialogPopup>
     </Dialog>
   );

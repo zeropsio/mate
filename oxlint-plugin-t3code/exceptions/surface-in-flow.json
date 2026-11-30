@@ -518,13 +518,5 @@
     "owner": "kit",
     "reason": "No flow reaches this surface through value imports.",
     "expires": "surface:zerops-menu-preview"
-  },
-  {
-    "path": "apps/web/src/components/zerops/ZeropsNewProjectHost.tsx",
-    "kind": "surface",
-    "fingerprint": "missing-flow",
-    "owner": "kit",
-    "reason": "A route imports this surface directly, and flows reach it only through another module.",
-    "expires": "surface:zerops-new-project-host"
   }
 ]

@@ -123,6 +123,7 @@ function Harness() {
               locationError: null,
               locationId: "prg1",
               loading: false,
+              names: { check: () => ({ kind: "ok" }), opensKeptCode: () => false },
               locations: PLACES,
               onCreate: (choice) =>
                 birthTransition(() =>
