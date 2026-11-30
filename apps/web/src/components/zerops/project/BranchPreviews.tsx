@@ -1,8 +1,8 @@
 /**
- * Branch previews: every Mate of the project with the addresses its work answers at — its Drafts
- * and its Preview — each with its state, read as the Sites panel reads them (`useSitesSections`).
- * *All previews* or *My previews* (the viewer's own Mates) where colleagues' Mates are among them.
- * Draws nothing until the menu has drawn the project, and nothing for a project with no Mate.
+ * Branch previews: the project's Mates that have a preview — an address their work answers at, or a
+ * Preview build under way or failed — read as the Sites panel reads them (`useSitesSections`).
+ * *All* or *Mine* (the viewer's own Mates) where colleagues' Mates are among them.
+ * Draws nothing until the menu has drawn the project, and nothing where no Mate has a preview.
  */
 import { GitBranchIcon } from "lucide-react";
 import { useState } from "react";
@@ -44,14 +44,20 @@ function Previews({
     line: undefined,
     openedAt,
   });
-  const mine = (mate: SitesMate) => mate.owner === undefined || mate.owner.isViewer;
-  const colleagues = mates.some((mate) => !mine(mate));
-  const listed = shown === "mine" ? mates.filter(mine) : mates;
   const sectionOf = (projectId: string) =>
     sections.find(
       (section): section is Extract<SitesSection, { kind: "mate" }> =>
         section.kind === "mate" && section.projectId === projectId,
     );
+  // Only Mates with a preview: one still being read keeps its row until it is known.
+  const previewing = mates.filter((mate) => {
+    const section = sectionOf(mate.candidate.project.id);
+    return section === undefined || section.links === undefined || hasPreview(section);
+  });
+  const mine = (mate: SitesMate) => mate.owner === undefined || mate.owner.isViewer;
+  const colleagues = previewing.some((mate) => !mine(mate));
+  const listed = shown === "mine" ? previewing.filter(mine) : previewing;
+  if (previewing.length === 0) return null;
   return (
     <Card className="overflow-hidden" data-zerops-surface="project-branch-previews">
       <div className="flex min-h-14 items-center gap-3 p-3">
@@ -142,11 +148,6 @@ function MatePreviews({
             )}
           </>
         }
-        address={
-          !reading && addresses.length === 0 && building === undefined ? (
-            <span className="text-line text-muted-foreground">No preview yet</span>
-          ) : undefined
-        }
         groupId={groupId}
         lead={
           <span className="relative inline-flex size-6 shrink-0">
@@ -175,6 +176,11 @@ function MatePreviews({
       />
     </div>
   );
+}
+
+/** A Mate has a preview where it has an address or a Preview build to say. */
+function hasPreview(section: Extract<SitesSection, { kind: "mate" }>): boolean {
+  return previewLines(section).some((line) => line.url !== undefined || line.status !== undefined);
 }
 
 interface PreviewLine {
