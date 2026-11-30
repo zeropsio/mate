@@ -4,7 +4,7 @@ import { noticeChanges, repairNotice } from "../../design/mate-notice.fixtures.t
 import { mateNoticeLook, noticePersonSentence } from "./MateMessageRow.logic.ts";
 
 // witness: packages/contracts/src/mateMessage.ts | if (previewBuild && github) → if (previewBuild || github)
-it("MN116: A delivered check notice names which checks failed and that the Mate is fixing them, whether the change has a title or only a number; breaks: a Preview build failure looks like a GitHub failure", () => {
+it("MN116: A delivered check notice names which checks failed, whether the change has a title or only a number; breaks: a Preview build failure looks like a GitHub failure", () => {
   const failures = [
     {
       failed: ["preview-build"],
@@ -27,13 +27,16 @@ it("MN116: A delivered check notice names which checks failed and that the Mate 
     expect({
       named: mateMessageNoticeHeading(about, "Guestbook"),
       numbered: mateMessageNoticeHeading(about),
-      sentence: noticePersonSentence("Abel"),
     }).toEqual({
       named: failure.named,
       numbered: failure.numbered,
-      sentence: "Abel is fixing it.",
     });
   }
+});
+
+// witness: apps/web/src/components/zerops/MateMessageRow.logic.ts | `${mate} was told.` → `${mate} is fixing it.`
+it("MN+2: A delivered check notice says only that the Mate was told; breaks: delivery promises a repair that never started", () => {
+  expect(noticePersonSentence("Abel")).toBe("Abel was told.");
 });
 
 // witness: apps/web/src/components/zerops/MateMessageRow.logic.ts | mateMessageNoticeHeading(item.about, title, settled) → mateMessageNoticeHeading(item.about, undefined, settled)
