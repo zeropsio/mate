@@ -194,7 +194,7 @@ it("ZV362: A strip row's words come from the standing's words whatever rows stan
 });
 
 // witness: packages/client-runtime/src/zerops/mateWork.ts | line.repo === repo && line.change === number && → line.repo === repo && line.change !== undefined &&
-it("ZV+1: A Draft's chat works only while the conversation that holds that Draft's copy works; breaks: a ready Draft says its Mate is working when another chat is", () => {
+it("ZV373: A Draft's chat works only while the conversation that holds that Draft's copy works; breaks: a ready Draft says its Mate is working when another chat is", () => {
   const held = { ...footer, change: 1, holder: { conversationId: "chat-1" } };
   const other = {
     ...footer,

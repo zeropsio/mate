@@ -257,7 +257,7 @@ it("RV17: A change ready to merge says each note HQ gives it on its own line; br
 });
 
 // witness: apps/web/src/components/zerops/review/ZeropsChangeReview.logic.ts | chatWorking: firstAccept === undefined ? undefined : readerWords.chatWorking, → chatWorking: firstAccept !== "accept" ? undefined : readerWords.chatWorking,
-it("RV+1: Wherever the sheet offers an Accept press on a Draft whose chat works it says so once beside the press and changes nothing else it says or offers; breaks: a person accepts a Draft without being told its Mate is still working in its chat", () => {
+it("RV18: Wherever the sheet offers an Accept press on a Draft whose chat works it says so once beside the press and changes nothing else it says or offers; breaks: a person accepts a Draft without being told its Mate is still working in its chat", () => {
   const at = "2026-11-29T08:15:00Z";
   const head = "a".repeat(40);
   const base = {

@@ -194,7 +194,7 @@ it("ZV245: A Draft names the person who can Accept it or who stopped it for each
 });
 
 // witness: packages/client-runtime/src/zerops/mateNextStep.ts | holder?.working === true → holder !== undefined
-it("ZV+2: A Draft's words name its Mate as working in its chat, with what Accept takes, exactly while that chat is said to work; breaks: a person accepts a Draft of a resting chat as one still being worked on", () => {
+it("ZV374: A Draft's words name its Mate as working in its chat, with what Accept takes, exactly while that chat is said to work; breaks: a person accepts a Draft of a resting chat as one still being worked on", () => {
   const sentence =
     "Wren is still working in this draft's chat. Accept takes the version shown here; what it pushes later becomes the next version.";
   const change = { ...standingLiterals.ready, authorUserId: "dana" };
