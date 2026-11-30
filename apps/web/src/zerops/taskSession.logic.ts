@@ -62,8 +62,8 @@ export interface TaskSession {
    */
   readonly briefQueued?: true;
   /**
-   * A task the person took that its Mate answered without a change: taken, its Mate at rest, no
-   * change linked, its brief not waiting. HQ ends such a task only on its taker's Mark done.
+   * A task the person took that its Mate answered without a change: taken, its Mate not at work on
+   * it, no change linked, its brief not waiting. HQ ends such a task only on its taker's Mark done.
    */
   readonly answered?: true;
 }
@@ -168,7 +168,11 @@ export function taskSession(input: TaskSessionInput): TaskSession {
   return {
     status: shown,
     ...(briefQueued ? { briefQueued: true as const } : {}),
-    ...(shown === "taken" && !input.working && change === null && !briefQueued
+    // Its Mate at work on another task leaves this one answered: only work on it is progress.
+    ...(shown === "taken" &&
+    !(input.working && input.current?.id === taskId) &&
+    change === null &&
+    !briefQueued
       ? { answered: true as const }
       : {}),
     taskId,
