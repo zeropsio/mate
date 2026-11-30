@@ -53,6 +53,7 @@ const writerRules = (handle: string, lane: CrewLane, crewTools: boolean): Readon
   "- Git is the engine's: it commits your work at the end of every turn. You may read history (git status, log, diff, show); never commit, reset, merge or push.",
   ...(crewTools
     ? [
+        "- Your copy starts from the code your run works on and the engine keeps it current. If code you expect is missing, say so with crew_report.",
         "- Your task arrives as a card in this conversation. When it is done, or when you need the person, say so with crew_report.",
       ]
     : ["- Your task arrives as a card in this conversation.", WRITER_NO_CREW_TOOLS]),
