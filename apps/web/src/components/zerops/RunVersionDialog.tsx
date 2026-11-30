@@ -1,9 +1,7 @@
 import {
-  RUN_PHASES,
   runVersionOffer,
   type AcceptedRunVersion,
   type RunDialog,
-  type RunPhase,
   type RunWarning,
 } from "@t3tools/client-runtime/zerops";
 import type { ZeropsVersionRun } from "@t3tools/contracts";
@@ -21,31 +19,18 @@ import {
 import { RealName } from "~/components/ui/real-name";
 import { Row } from "~/components/ui/row";
 import { Text } from "~/components/ui/text";
-import { ProcessSteps, type ProcessStep } from "./primitives";
-import { fullRunOffer, type RunVersionHolderReads } from "./RunVersionDialog.logic";
+import { ProcessSteps } from "./primitives";
+import {
+  fullRunOffer,
+  runVersionStartSteps,
+  type RunVersionHolderReads,
+} from "./RunVersionDialog.logic";
 
 export type RunVersionLabel = Pick<AcceptedRunVersion, "title" | "acceptedAt">;
 const runDate = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short" });
 
 export function versionRunLabel(version: RunVersionLabel) {
   return `${version.title} as accepted ${runDate.format(new Date(version.acceptedAt))}`;
-}
-
-const PHASE_WORDS: Record<RunPhase, string> = {
-  place: "Getting a place",
-  checkout: "Checking out",
-  install: "Installing",
-  start: "Starting",
-};
-
-function stepsOf(phase: RunPhase): ReadonlyArray<ProcessStep> {
-  const current = RUN_PHASES.indexOf(phase);
-  return RUN_PHASES.map((id, index) => ({
-    id,
-    label: PHASE_WORDS[id],
-    state: index < current ? "done" : index === current ? "running" : "queued",
-    stateLabel: index < current ? "Done" : index === current ? "Running" : "Waiting",
-  }));
 }
 
 function warningWords(warning: RunWarning, mate: string) {
@@ -151,9 +136,11 @@ export function RunVersionDialog({
       title = `Starting ${label}`;
       body = (
         <>
-          <ProcessSteps aria-label="Version start steps" steps={stepsOf(run?.phase ?? "place")} />
-          {run === undefined && state.uncertain !== undefined ? (
-            <DialogDescription>{state.uncertain}</DialogDescription>
+          <ProcessSteps aria-label="Version start steps" steps={runVersionStartSteps(run?.phase)} />
+          {run === undefined ? (
+            <DialogDescription>
+              {state.uncertain ?? `Waiting for ${mateName} to start the version.`}
+            </DialogDescription>
           ) : null}
         </>
       );
