@@ -24,7 +24,7 @@ export function makeRepoGovernance({
     id: repoGovernanceId(key),
     scope: repoGovernanceScope(key),
     link: repoGovernanceLink(key),
-    read: () => api.appRepoGovernance(key.appId),
+    read: (signal) => api.appRepoGovernance(key.appId, signal),
   });
   let closed = false;
   const holders = new Map<string, { count: number; stop: () => void }>();

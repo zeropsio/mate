@@ -7,11 +7,10 @@ import {
 import type { HqApi } from "@t3tools/client-runtime/zerops/hq";
 import { useAtomValue } from "@effect/atom-react";
 import { Atom } from "effect/reactivity";
-import { useCallback, useEffect, useMemo } from "react";
+import { useCallback, useLayoutEffect, useMemo } from "react";
 
-import { useOfficialHq } from "./accountHq";
 import { onAccountLifetimeClose } from "./accountLifetime";
-import { useAccountOrgId, useAccountStoreForAdapters } from "./ZeropsAccountData";
+import { useHqDetailTarget } from "./useHqDetailTarget";
 
 const EMPTY = Atom.make<RepoGovernanceProjection>({ wanted: false, of: {} });
 
@@ -32,18 +31,16 @@ function hostFor(store: AccountStore, api: HqApi) {
 }
 
 export function useRepoGovernance(appId: string | null) {
-  const hq = useOfficialHq();
-  const store = useAccountStoreForAdapters();
-  const orgId = useAccountOrgId();
+  const { api, store, key: target } = useHqDetailTarget("app", appId);
   const key = useMemo(
-    () => (orgId === null || appId === null ? null : { orgId, appId }),
-    [orgId, appId],
+    () => (target === null ? null : { orgId: target.orgId, appId: target.id }),
+    [target],
   );
-  const host = hq === null || store === null ? null : hostFor(store, hq.api);
+  const host = api === null || store === null ? null : hostFor(store, api);
   const { wanted, of } = useAtomValue(
     store === null || key === null ? EMPTY : store.data.project(hqRepoGovernance, key),
   );
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (wanted && host !== null && key !== null) return host.demand(key);
   }, [host, key, wanted]);
   const again = useCallback(() => {

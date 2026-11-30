@@ -1182,7 +1182,10 @@ export interface HqApi {
     projectId: string,
     signal?: AbortSignal,
   ) => Promise<ObserveCredential>;
-  readonly appRepoGovernance: (appId: string) => Promise<ReadonlyArray<RepoGovernanceEntry>>;
+  readonly appRepoGovernance: (
+    appId: string,
+    signal?: AbortSignal,
+  ) => Promise<ReadonlyArray<RepoGovernanceEntry>>;
   /** The organization's open read access requests: every one to an Admin or Owner, else their own. */
   readonly readAccessRequests: () => Promise<ReadonlyArray<ReadAccessRequest>>;
   /** Asks for read access to an environment; asking again answers the request still open. */
@@ -2983,7 +2986,7 @@ export function makeHqApi(input: {
           detailReadInit(signal),
         ),
       ),
-    appRepoGovernance: async (appId) => {
+    appRepoGovernance: async (appId, signal) => {
       const path = `/api/apps/${encodeURIComponent(appId)}/repos`;
       const entries: RepoGovernanceEntry[] = [];
       let after: string | undefined;
@@ -2992,7 +2995,7 @@ export function makeHqApi(input: {
         const page = await decoded(
           AppReposGovernance,
           "repository rules",
-        )(await authorized(path + query));
+        )(await authorized(path + query, detailReadInit(signal)));
         for (const { name, remote, mirror } of page.repos) {
           if (remote?.via === "app")
             entries.push({

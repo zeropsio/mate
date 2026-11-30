@@ -15,12 +15,13 @@ import {
 import type { HqApi } from "@t3tools/client-runtime/zerops/hq";
 import { useAtomValue } from "@effect/atom-react";
 import { Atom } from "effect/reactivity";
-import { useEffect, useMemo } from "react";
+import { useEffect, useLayoutEffect, useMemo } from "react";
 
 import { randomUUID } from "../lib/utils";
 import { automatedKeyState, type AutomatedKeyState } from "./automatedMate.logic";
 import { useOfficialHq } from "./accountHq";
 import { onAccountLifetimeClose } from "./accountLifetime";
+import { useHqDetailTarget } from "./useHqDetailTarget";
 import { useAccountOrgId, useAccountStoreForAdapters, useProjection } from "./ZeropsAccountData";
 
 const hosts = new WeakMap<
@@ -86,12 +87,16 @@ export function useOrgAiKeys(shown: boolean) {
 
 /** An application's intake, held while its screen is open: what HQ answered from here stays. */
 export function useAppIntake(appId: string) {
-  const { host, store, orgId } = useHost();
-  const key = useMemo(() => (orgId === null ? null : { orgId, appId }), [orgId, appId]);
+  const { api, store, key: target } = useHqDetailTarget("app", appId);
+  const key = useMemo(
+    () => (target === null ? null : { orgId: target.orgId, appId: target.id }),
+    [target],
+  );
+  const host = api === null || store === null ? null : hostFor(store, api);
   const read = useAtomValue(
     store === null || key === null ? INTAKE_UNREAD : store.data.project(appIntake, key),
   );
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (host !== null && key !== null) return host.holdIntake(key);
   }, [host, key]);
   return {
