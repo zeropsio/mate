@@ -188,5 +188,5 @@ export function stageVersion(line: PlaceLine): string | undefined {
   return line.dot === "running" ? line.words[1] : undefined;
 }
 
-/** Which of a project's Mates' previews the Branch previews list shows. */
+/** Which of a project's Mates' previews the Previews list shows. */
 export type PreviewsShown = "all" | "mine";

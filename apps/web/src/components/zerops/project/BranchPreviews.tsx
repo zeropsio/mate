@@ -1,5 +1,5 @@
 /**
- * Branch previews: the project's Mates that have a preview — an address their work answers at, or a
+ * Previews: the project's Mates that have a preview — an address their work answers at, or a
  * Preview build under way or failed — read as the Sites panel reads them (`useSitesSections`).
  * *All* or *Mine* (the viewer's own Mates) where colleagues' Mates are among them.
  * Draws nothing until the menu has drawn the project, and nothing where no Mate has a preview.
@@ -67,7 +67,7 @@ function Previews({
         >
           <GitBranchIcon className="size-4" />
         </span>
-        <span className="flex-1 text-body font-medium text-foreground">Branch previews</span>
+        <span className="flex-1 text-body font-medium text-foreground">Previews</span>
         {colleagues ? (
           <ToggleGroup
             aria-label="Whose previews"

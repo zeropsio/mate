@@ -2,7 +2,7 @@
  * The project page's Publishing section: where the project's code runs for people, one card each —
  * Production (its state, its addresses behind *Visit*, and the one box that asks or tells: changes
  * ready, a release on its way, one that failed, production down), its stages (or *Add stage*), and
- * Branch previews, every Mate's Drafts and Preview with their addresses (`BranchPreviews`).
+ * Previews, every Mate's Drafts and Preview with their addresses (`BranchPreviews`).
  * Until HQ has told which environments exist, the places are the group's own lines, their room held
  * while none is read.
  */
