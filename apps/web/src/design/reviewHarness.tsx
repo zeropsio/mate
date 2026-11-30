@@ -32,6 +32,7 @@ import {
   menuStandingItem,
   crewTaskReviewItem,
   HeaderReviewDoor,
+  ProjectReviewMarks,
   ProjectReviewTags,
   type ProjectReviewItem,
 } from "~/components/zerops/SidebarProjectReview";
@@ -304,6 +305,7 @@ const workStates: Readonly<
 
 function Harness() {
   if (ONLY_STATE === null) return <ProjectReviews />;
+  if (ONLY_STATE === "single-working-draft") return <WorkingDraftDoors />;
   const progress = productionProgress(ONLY_STATE);
   if (progress !== undefined)
     return (
@@ -367,6 +369,49 @@ function Harness() {
           </div>
         ) : null}
       </div>
+    </TooltipProvider>
+  );
+}
+
+function WorkingDraftDoors() {
+  const [opened, setOpened] = useState<string>();
+  const changes = [navigationStandingLiteral(3, "Add the contact page", standingLiterals.working)];
+  const { mateName, rows } = standingFixture({ changes, label: "One working Draft" });
+  const items = changes.flatMap((change) => {
+    const item = menuStandingItem({
+      change,
+      among: changes,
+      groupId: "app",
+      by: undefined,
+      reader: { mateName, person: () => undefined, clock: (at) => at },
+    });
+    return item === undefined ? [] : [item];
+  });
+  return (
+    <TooltipProvider>
+      <ReviewContext value={(target) => setOpened(reviewTargetKey(target))}>
+        <div
+          className="min-h-screen bg-background p-10"
+          data-kit-state="review/single-working-draft"
+        >
+          <div className="flex h-9 items-center">
+            <MateFace size={24} state="working" tint="olive" />
+            <span className="ms-2 font-medium">{mateName}</span>
+            <HeaderReviewDoor groupId="app" review={mateHeaderReview(rows, mateName)} />
+          </div>
+          <div className="mt-6 flex w-[435px] items-center gap-2 rounded-card bg-sidebar px-3 py-2">
+            <MateFace size={32} state="working" tint="olive" />
+            {mateName}
+            <ProjectReviewMarks
+              groupId="app"
+              projectName="Sprig"
+              items={items}
+              release={undefined}
+            />
+          </div>
+          <output className="mt-3 block text-muted-foreground">{opened}</output>
+        </div>
+      </ReviewContext>
     </TooltipProvider>
   );
 }

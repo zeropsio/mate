@@ -1,4 +1,6 @@
 import { expect, it } from "vite-plus/test";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import type { HqChange } from "@t3tools/shared/hqChanges";
 import { HqNavigationChange } from "@t3tools/shared/hqStream";
 import { ReleaseHistory } from "@t3tools/shared/hqRelease";
@@ -34,9 +36,33 @@ import { deriveMessagesTimelineRows } from "../chat/MessagesTimeline.logic";
 import { chatStandingRow } from "../chat/runResult.logic";
 import { overviewStandingRows } from "./projects/projectsPageRows";
 import { mateHeaderReview, menuStandingItem, reviewMarkOf } from "./SidebarProjectReview.logic";
+import { ProjectReviewMarks } from "./SidebarProjectReview";
 import { mateSitesRows } from "./SidebarProjectSites.logic";
 import { releaseOfferView } from "./proposal/productionAsk.logic";
 import { lineMarkOf } from "./system/projectLine.logic";
+
+// witness: apps/web/src/components/zerops/SidebarProjectReview.tsx | door={draft !== undefined} → door={false}
+it("MN+17: A sidebar mark for one readable Draft opens its review sheet while the Mate works", () => {
+  const change = navigationStandingLiteral(3, "Add the contact page", L.working);
+  const item = menuStandingItem({
+    change,
+    among: [change],
+    groupId: "app",
+    by: undefined,
+    reader: { mateName: "Wren", person: () => undefined, clock: (at) => at },
+  });
+  expect(item?.target).toEqual({ kind: "change", groupId: "app", repository: "web", number: 3 });
+  const html = renderToStaticMarkup(
+    createElement(ProjectReviewMarks, {
+      groupId: "app",
+      projectName: "Sprig",
+      items: item === undefined ? [] : [item],
+      release: undefined,
+    }),
+  );
+  expect(html).toMatch(/<span[^>]+aria-label="View Draft #3 Add the contact page"/u);
+  expect(html).toContain("cursor-pointer");
+});
 
 // witness: packages/shared/src/hqRelease.ts | removed: Schema.optionalKey(Schema.Array(ReleaseHistoryChange)), →
 it("MN+14: A completed rollback appears in the conversation of work that it removes", () => {

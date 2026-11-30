@@ -421,9 +421,9 @@ export function HeaderReviewSeat({ width }: { readonly width: number }): ReactNo
  * The menu's word on what waits in a project (the owner, 2026-10-12: "in the left menu, just add
  * some clear indication without the ability to merge … after the name, one for merge one for
  * release … with small number when there are more"): a mark for the changes waiting on a review
- * and one for what waits for production, after the row's name. The merge mark is no door: the
- * row's press opens the conversation, whose header holds Review. The release is the project's,
- * not one Mate's (the owner, 2026-10-18: "it should be accessible from the left menu"): its mark
+ * and one for what waits for production, after the row's name. A mark naming one readable Draft
+ * opens that Draft's sheet. Other marks lead to the conversation through its row. The release is
+ * the project's (the owner, 2026-10-18: "it should be accessible from the left menu"): its mark
  * opens it, and the press goes no further than the mark.
  */
 export function ProjectReviewMarks({
@@ -444,13 +444,30 @@ export function ProjectReviewMarks({
   const run = withRun ? putLiveMark(projectName, standing) : undefined;
   if (items.length === 0 && release === undefined && run === undefined) return null;
   const mark = items.length === 0 ? undefined : reviewMarkOf(items, projectName);
+  const [first] = items;
+  const draft =
+    items.length === 1 &&
+    first?.standingLine?.draft === true &&
+    first.standingLine.button !== undefined
+      ? first
+      : undefined;
   return (
     <span className={MARKS} data-zerops-surface="sidebar-project-marks">
       {mark === undefined ? null : (
         <Badge
-          aria-label={mark.label}
+          aria-label={draft === undefined ? mark.label : `View Draft ${draft.label} ${draft.title}`}
           data-zerops-surface="sidebar-project-review-mark"
           role="img"
+          door={draft !== undefined}
+          onClick={
+            draft === undefined
+              ? undefined
+              : (event) => {
+                  stopPress(event);
+                  openReview(draft.target, { from: event.currentTarget.closest("button") });
+                }
+          }
+          onPointerDown={draft === undefined ? undefined : stopPress}
           // Its Mate still works on every change it stands for, or every one waits on the people
           // who merge: a plain fact, asking the person nothing.
           tone={mark.asks ? "info" : "neutral"}

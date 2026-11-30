@@ -2698,7 +2698,9 @@ function laterClaims(turns: ReadonlyArray<ConversationTurn>): OutcomeLater {
   for (const turn of turns) {
     const claims = turnClaims(turn);
     for (const host of claims.services) services.add(host);
-    for (const change of claims.changes) changes.add(change);
+    if (!turn.live && !turn.waiting) {
+      for (const change of claims.changes) changes.add(change);
+    }
     for (const page of claims.pages) pages.add(page);
     for (const view of claims.views) views.add(view);
     for (const file of claims.files) files.add(file);

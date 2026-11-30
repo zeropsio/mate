@@ -318,7 +318,6 @@ export function mateStandingRows(
     if (row.phraseKey === null) return [];
     const working = row.phraseKey === "working";
     const crewmates = working ? crewmatesFor?.(change) : undefined;
-    if (working && open.length < 2 && crewmates === undefined) return [];
     const { phraseKey, presses } = row;
     const asks = row.tone === "asks";
     const github = change.pullRequest;

@@ -170,7 +170,7 @@ next: ZV379
 - ZV230 — Working, settled and unknown standings have no tone so a dropped change leaves the strip, and a missing HQ answer yields no row
 - ZV231 — The row keeps the exact presses in the order HQ offers them so Drop stays after the offered action
 - ZV232 — A visible standing counts in Waiting on you only when HQ says it waits on this reader, so two mergers can see the same presses and different counts
-- ZV233 — The composer shows HQ's visible standing for each change and clears the strip when HQ gives no standing; breaks: a working draft or last account's row stays on screen
+- ZV233 — The composer shows HQ's visible standing for each change and clears the strip when HQ gives no standing
 - ZV234 — A ready draft keeps its Review while the same Mate writes another branch; breaks: the ready draft vanishes until its Mate rests
 - ZV235 — The strip counts both of Theo's drafts, gives each a button and offers Review all only when both ask
 - ZV236 — The review keeps the standing, versions and ordered presses HQ answered for its reader and pins Drop to the accepted version when a newer draft is visible; breaks: a colleague sees Merge, a conflicted version appears ready, or Drop sends the draft pin for an accepted change.
@@ -303,7 +303,7 @@ next: ZV379
 - ZV364 — Where merged changes stand is asked of HQ at most fifty changes a read, and the answers come back as one list; breaks: a Board with many merged tasks is refused for asking too many at once
 - ZV365 — A task's note joins a change's standing words and never replaces them; breaks: a change ready to merge reads only where its task came from
 - ZV366 — HQ's quiet merger gets Ready to merge and Review while a reader sees who can merge and gets View
-- ZV367 — Two open working Drafts offer View in both the pill and the strip without asking for review
+- ZV367 — Working Drafts offer View in both the pill and the strip without asking for review, including when only one is open
 - ZV368 — An HQ-confirmed Drop removes a Draft from review and records its Dropped notice while navigation still lists it
 - ZV369 — An Accepted change with a newer revision stays a numbered Change while its Draft still supplies the review standing
 - ZV370 — A failed Preview check keeps the source diagnostic so distinct failures can be told apart

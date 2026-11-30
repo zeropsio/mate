@@ -34,7 +34,7 @@ function handover(
 }
 
 // witness: apps/web/src/components/chat/conversation.logic.ts | changes: turnChanges(turn), → changes: turnChanges(turn).slice(-1),
-it("MN186: A turn that makes two drafts offers a separate review for each, once per draft; breaks: the first draft has no card in chat.", () => {
+it("MN186: A turn that makes two drafts offers a separate review for each, once per draft. A newer turn takes over the review when its own result can show it.", () => {
   const first = TurnId.make("two-drafts");
   const next = TurnId.make("update-one-draft");
   const { turns } = deriveConversationStructure({
@@ -68,4 +68,27 @@ it("MN186: A turn that makes two drafts offers a separate review for each, once 
   const earlier = deriveOutcome({ turn, landed: [], later: [later] });
   assert(earlier !== null);
   expect(resultRows(earlier, twoDraftReport.facts).map((row) => row.key)).toEqual(["change:web#5"]);
+});
+
+// witness: apps/web/src/components/chat/conversation.logic.ts | if (!turn.live && !turn.waiting) { → if (true) {
+it("MN+18: A later working turn leaves a Draft's result card in place until it can draw a replacement", () => {
+  const first = TurnId.make("first-draft");
+  const next = TurnId.make("working-on-the-draft");
+  const {
+    turns: [turn, later],
+  } = deriveConversationStructure({
+    timelineEntries: [handover(first, "describe-change", 6), handover(next, "describe-change", 6)],
+    latestTurn: null,
+    runningTurnId: null,
+    isWorking: false,
+    activeTurnStartedAt: null,
+  });
+  assert(turn !== undefined && later !== undefined);
+  for (const update of [{ live: true }, { waiting: true }]) {
+    const earlier = deriveOutcome({ turn, landed: [], later: [{ ...later, ...update }] });
+    assert(earlier !== null);
+    expect(resultRows(earlier, twoDraftReport.facts).map((row) => row.key)).toEqual([
+      "change:web#6",
+    ]);
+  }
 });

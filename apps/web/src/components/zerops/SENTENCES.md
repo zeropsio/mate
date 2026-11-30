@@ -166,7 +166,7 @@ next: MN261
 - MN183 — Chat places each reader-visible Acceptance, Merge and Drop once in fact order; breaks: a merge is announced twice or a reader is told about a change they never saw.
 - MN184 — Chat can open a Draft HQ answers to this reader, while a named write requires its offer; breaks: Open draft opens a change HQ only answered as accepted.
 - MN185 — Sites shows the HQ version of each Preview on its own stage only; breaks: a stage's version is lost when its workspace and stage have different names.
-- MN186 — A turn that makes two drafts offers a separate review for each, once per draft; breaks: the first draft has no card in chat.
+- MN186 — A turn that makes two drafts offers a separate review for each, once per draft. A newer turn takes over the review when its own result can show it.
 - MN188 — The chat pill counts all and only the rows HQ says ask this reader and lists them in strip order; breaks: a quiet merger's Review adds to the pill count
 - MN189 — Both application Sites doors list and count the same Preview, open Draft and shared environment addresses; breaks: an open Draft's address is missing from All sites.
 - MN190 — A delivered conflict notice settles when HQ says its change merged or was dropped and uses the title when known and the number otherwise; breaks: a settled notice loses its change title
@@ -247,3 +247,5 @@ next: MN261
 - MN+14 — A completed rollback appears in the conversation of work that it removes
 - MN+15 — A release ask describes a previous success in the past tense and names a rollback as a rollback
 - MN+16 — The conversation keeps a production status while HQ makes production, releases a version or rolls it back
+- MN+17 — A sidebar mark for one readable Draft opens its review sheet while the Mate works
+- MN+18 — A later working turn leaves a Draft's result card in place until it can draw a replacement
