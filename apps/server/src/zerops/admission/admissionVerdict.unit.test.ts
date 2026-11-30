@@ -282,15 +282,15 @@ it("TA+2: HQ's conflict notice runs on a login its owner signed in here, on a pr
     expect(answers(conflict, [target], true)).toEqual(["wait for sign-in"]);
 });
 
-// witness: apps/server/src/zerops/admission/admissionVerdict.ts | check: { own: "run", project: "end" → check: { own: "run", project: "wait"
-it("TA+3: HQ's notice of a failed Preview build or failed checks runs on a login its owner signed in here, ends no-agent on a project token, OpenCode, another member's login or one not signed in, and waits only while its owner is signing in or nobody can answer yet; breaks: a taken failure notice on OpenCode never runs and never ends", () => {
+// witness: apps/server/src/zerops/admission/admissionVerdict.ts | check: { own: "run", project: "run" → check: { own: "run", project: "end"
+it("TA+3: HQ's notice of a failed Preview build or failed checks runs on a login its owner signed in here, on a project token and on OpenCode, ends no-agent on another member's login or one not signed in, and waits only while its owner is signing in or nobody can answer yet; breaks: the Mate is told of a failed build and never works it, though its agent needs no personal sign-in", () => {
   for (const message of [
     checks(["preview-build"]),
     checks(["github"]),
     checks(["preview-build", "github"]),
   ]) {
     expect(answers(message, own)).toEqual(each(own, "run"));
-    expect(answers(message, project)).toEqual(each(project, "end no-agent"));
+    expect(answers(message, project)).toEqual(each(project, "run"));
     expect(answers(message, refused)).toEqual(each(refused, "end no-agent"));
     expect(answers(message, signingIn)).toEqual(each(signingIn, "wait for sign-in"));
     for (const target of [unheard, unlisted])
