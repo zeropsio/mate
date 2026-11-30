@@ -89,9 +89,8 @@ function StandingFacts({
 
 /**
  * The same rows in the strip and the pill's list: each change one line — its title, its number and
- * where it stands — and the whole line its press. What it is built on, why it waits and where it
- * is on GitHub are its review's to say; a press of its own (asking its Mate to mend a conflict)
- * stands at its end.
+ * where it stands — and the whole line its Review or View press. Asking its Mate to mend a
+ * conflict is a separate press beside the row.
  */
 export function MateStandingList({
   rows,
@@ -108,12 +107,12 @@ export function MateStandingList({
     <ul className="-mx-2 grid min-w-0 [--row-pad-x:--spacing(2)] [--row-pad-y:--spacing(1.25)]">
       {rows.map((row) => (
         <li
-          className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center"
+          className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto_auto] items-center"
           data-composer-top-line=""
           key={JSON.stringify([row.repository, row.number])}
         >
           <Row
-            className="row-start-1"
+            className="row-start-1 items-center"
             columns
             onClick={(event) => {
               onOpen(row, event.currentTarget);
@@ -136,9 +135,17 @@ export function MateStandingList({
                 <StandingFacts facts="" row={row} />
               </span>
             </span>
+            <Button
+              className="col-start-2 ms-2"
+              render={<span />}
+              size="xs"
+              variant={row.asks ? "secondary" : "ghost"}
+            >
+              {row.button}
+            </Button>
           </Row>
           {row.askMate === undefined || onAskMate === undefined ? null : (
-            <span className="z-1 col-start-2 row-start-1 flex items-center ps-2 pe-2">
+            <span className="z-1 col-start-3 row-start-1 flex items-center ps-2 pe-2">
               <StandingPressButton
                 key={row.askMate.expectedVersion}
                 label={row.askMate.label}
@@ -278,7 +285,6 @@ export function ZeropsNextStepStrip({
   const { askMate, button, heading, lead, viewBase } = strip;
   const more = useRef<HTMLButtonElement>(null);
   const [moreOpen, setMoreOpen] = useState(false);
-  const [firstAsk] = strip.asking;
   const dismiss = (
     <Tooltip>
       <TooltipTrigger
@@ -363,25 +369,15 @@ export function ZeropsNextStepStrip({
         <span className="text-muted-foreground tabular-nums"> · {heading.count}</span>
       </p>
       <div className="flex items-center gap-1.5">
-        {strip.reviewAll ? (
+        {strip.reviewAll && onReviewAll !== undefined ? (
           <Button
-            onClick={(event) => onReviewAll?.(strip.asking, event.currentTarget)}
+            onClick={(event) => onReviewAll(strip.asking, event.currentTarget)}
             size="xs"
             variant="secondary"
           >
             {REVIEW_ALL_LABEL}
           </Button>
-        ) : firstAsk === undefined ? null : (
-          <Button
-            onClick={(event) => {
-              onOpen(firstAsk, event.currentTarget);
-            }}
-            size="xs"
-            variant="secondary"
-          >
-            {firstAsk.button}
-          </Button>
-        )}
+        ) : null}
       </div>
       {dismiss}
       <div className="col-start-2 col-end-4 min-w-0">
