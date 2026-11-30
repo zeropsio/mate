@@ -335,12 +335,11 @@ export type ZeropsReadResult =
       readonly rows: ReadonlyArray<ZeropsDiscoverRow>;
     };
 
-/** zcp's failure details for the Mate's fix request. */
+/** zcp's failure details for identifying and describing a refused hand-over. */
 export interface ChangeRefusal {
   readonly class?: string | undefined;
   readonly apiCode?: string | undefined;
   readonly error: string;
-  readonly suggestion?: string | undefined;
 }
 
 export interface ZeropsOperation {

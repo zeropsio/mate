@@ -68,7 +68,7 @@ const callEntry = (
 });
 
 // witness: packages/client-runtime/src/zerops/model/handedChange.ts | error: readString(answer?.diagnostic)?.trim() || error, → error,
-it("ZV370: A failed Preview check keeps the source error for the Mate's draft repair", () => {
+it("ZV370: A failed Preview check keeps the source diagnostic so distinct failures can be told apart", () => {
   const diagnostic = "Read Mate state: invalid Preview part";
   const refusal = refusedChangeOfCall({
     toolName: "zerops_workflow",
@@ -241,7 +241,6 @@ it("ZV360: A failed change handover explains its failure class and offers a fix 
         class: "refused",
         apiCode: "change_open_limit",
         error: "The Mate holds too many changes.",
-        suggestion: "Find an open change for this branch.",
       },
       "Nova couldn't get the draft ready for review.",
     ],

@@ -306,7 +306,7 @@ next: ZV379
 - ZV367 — Two open working Drafts offer View in both the pill and the strip without asking for review
 - ZV368 — An HQ-confirmed Drop removes a Draft from review and records its Dropped notice while navigation still lists it
 - ZV369 — An Accepted change with a newer revision stays a numbered Change while its Draft still supplies the review standing
-- ZV370 — A failed Preview check keeps the source error for the Mate's draft repair
+- ZV370 — A failed Preview check keeps the source diagnostic so distinct failures can be told apart
 - ZV371 — A Take finds its Mate's main conversation only once the Mate's conversations are listed whole and its shell has arrived here, and finds none for a Mate with no conversation; breaks: a Take pressed on a page that never opened the Mate reads it as having no conversation and opens a new one for every task
 - ZV372 — A write HQ refuses as a page's of an older version (client_outdated) says to reload the page, and an invalid write HQ gives no reason for is named by its code; breaks: a person on an old page presses Try again forever, or any invalid write is told to reload
 - ZV373 — A Draft's chat works only while the conversation that holds that Draft's copy works; breaks: a ready Draft says its Mate is working when another chat is

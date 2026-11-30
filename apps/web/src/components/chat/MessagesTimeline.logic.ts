@@ -1936,8 +1936,7 @@ function changeRefusalRow(
                 problem: {
                   what: cause,
                   at: entry.createdAt,
-                  error: refusal.error,
-                  ask: refusal.suggestion ?? "Find out why, fix it, and try again.",
+                  ask: "Find out why, fix it, and try again.",
                 },
               },
       },

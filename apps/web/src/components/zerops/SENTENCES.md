@@ -235,3 +235,4 @@ next: MN261
 - MN+1 — The Board offers Review for the author's ready Draft and View for the change that waits for a merger
 - MN+3 — A hand-over candidate's project grant is shown ahead of their organization role
 - MN+4 — A hand-over picker offers the current owner only when the Mate's key was refused
+- MN+5 — A draft repair press prefills the summary and action without copying the tool's diagnostic into the composer
