@@ -882,7 +882,6 @@ export function ZeropsAgentSignIn({
   mateName,
   agentId = null,
   login = null,
-  replaceAgents,
   onDismiss,
 }: {
   readonly environmentId: EnvironmentId | null;
@@ -893,7 +892,6 @@ export function ZeropsAgentSignIn({
   readonly agentId?: ZeropsAgentId | null;
   /** Opened on a login beyond the agents' own. */
   readonly login?: SignInLogin | null;
-  readonly replaceAgents?: ReadonlyArray<ZeropsAgentId>;
   readonly onDismiss?: (() => void) | undefined;
 }) {
   const auth = useZeropsAgentAuth(environmentId);
@@ -948,7 +946,7 @@ export function ZeropsAgentSignIn({
         : [mateLoginAsAgentRow(loginRow)]
       : agentId !== null
         ? (snapshot?.agents ?? []).filter((agent) => agent.agentId === agentId)
-        : signInAgents(snapshot?.agents ?? [], usual.usual, replaceAgents);
+        : signInAgents(snapshot?.agents ?? [], usual.usual);
   if (agents.length === 0) return null;
   // Offered in the project's own order: wait for it, briefly, rather than move a card later.
   if (!usual.settled && login === null && agentId === null) return null;

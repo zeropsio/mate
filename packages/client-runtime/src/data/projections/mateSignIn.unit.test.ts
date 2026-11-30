@@ -108,10 +108,9 @@ it("PJ176: A linked Mate's live provider state answers sign-in before HQ has rel
   });
   store.dispatch({ kind: "stream", key: scope, event: { kind: "baseline-committed" }, now: 0 });
   expect(registry.get(read)).toMatchObject({
-    kind: "signed-in-outside-mate",
-    need: "outside-mate",
+    kind: "needs-sign-in",
+    need: "first-sign-in",
     canSignIn: true,
-    replace: ["claude-code"],
   });
   store.close();
   registry.dispose();

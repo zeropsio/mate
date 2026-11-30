@@ -257,5 +257,4 @@ next: MN290
 - MN285 — A first conversation that arrives from the Mate takes precedence over the local draft
 - MN286 — A draft receipt from before a disconnect cannot finish the new opening attempt
 - MN287 — A failed first opening stays visible until retry and then prepares a new attempt
-- MN288 — A provider signed in outside Mate says so on the page, offers Mate sign-in to an operator and tells a watcher who can sign in
 - MN289 — Every menu door for a Mate not being deleted enters its page, where an existing conversation opens for any viewer, an operator starts the first and a watcher waits without a draft or sees the required sign-in

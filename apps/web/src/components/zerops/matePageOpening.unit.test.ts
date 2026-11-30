@@ -20,12 +20,11 @@ const draft = {
 } as const;
 const signedIn = { kind: "signed-in", viewerCanRun: true } as const;
 const needsSignIn = {
-  kind: "signed-in-outside-mate",
+  kind: "needs-sign-in",
   canSignIn: true,
   waitsOnViewer: true,
-  need: "outside-mate",
-  replace: ["claude-code"],
-  line: "Claude Code was signed in from a terminal.",
+  need: "first-sign-in",
+  line: "Waiting for your sign-in",
 } as const;
 const linked: Evidence = {
   route: "linked",

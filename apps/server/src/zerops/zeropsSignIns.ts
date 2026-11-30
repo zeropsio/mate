@@ -16,8 +16,7 @@
  * that time to HQ (`lastSignedInAt`): a new one is a sign-in, which moves the Mate's owner in HQ.
  *
  * When the credential goes, its entry becomes display history and never authorizes a turn. A
- * login nobody signed in here and HQ names nobody for — one signed in from a terminal — is
- * nobody's until somebody signs it in here.
+ * personal credential with no signer counts as signed out once HQ's map has arrived.
  *
  * @module zeropsSignIns
  */

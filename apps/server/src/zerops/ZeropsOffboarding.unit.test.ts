@@ -31,7 +31,7 @@ const login = (
 
 // witness: apps/server/src/zerops/ZeropsOffboarding.ts | if (login.state === "not-authorized" || signer === newOwner) continue; → if (true) continue;
 it.effect(
-  "RH4: On hand-over every personal login still present or marked on the project and not signed in by the new owner, including one signed in outside Mate, is signed out once; the new owner's login, project tokens, API keys and an absent login remain",
+  "RH4: On hand-over every personal login still present or marked on the project and not signed in by the new owner, including a credential without a recorded signer, is signed out once; the new owner's login, project tokens, API keys and an absent login remain",
   () =>
     Effect.gen(function* () {
       const owner = yield* Ref.make(EVA);

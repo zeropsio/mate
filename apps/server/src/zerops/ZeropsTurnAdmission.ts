@@ -14,18 +14,16 @@
  *
  * The record is what this server saw: the person whose session started the
  * sign-in that succeeded here, kept beside the logins' homes
- * (`zeropsSignIns`). No record refuses: "nobody recorded it" and "somebody
- * else's" are the same thing to everyone but the person who knows. It is a
+ * (`zeropsSignIns`). A personal credential without a recorded signer counts as signed out. It is a
  * guardrail, not a lock — whoever can write in this container can rewrite it,
  * and already holds the login's credential (`ZeropsProjectSigners`).
  *
  * A press on the crew that runs or changes it without starting a turn at once
  * — a task queued, a run resumed, a job changed — is judged by
  * {@link ZeropsTurnAdmission.admitOperator} on every login it reaches: whose
- * the login is, never whether it works this minute. A login held here by
- * somebody else, or by nobody on record, refuses it in the words its turn
- * would be refused in; one nobody holds — never signed in, or its credential
- * gone — is nobody's, and whoever signs it in makes it theirs.
+ * the login is, even while its credential fails. A login held by somebody else
+ * refuses it in the words its turn would be refused in. A login nobody holds
+ * can be signed in by whoever has the project's permission.
  *
  * @module ZeropsTurnAdmission
  */

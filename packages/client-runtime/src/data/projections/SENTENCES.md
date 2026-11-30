@@ -157,4 +157,3 @@ next: PJ181
 - PJ177 — App and Mate detail reads wait when the active organisation and HQ session disagree
 - PJ178 — Switching organisations drops the old application and Mate targets and admits the new organisation's navigation
 - PJ179 — Observe metadata is read for a placed Mate and withheld for a stage or an ungrouped Mate
-- PJ180 — A provider signed in outside Mate says so at the composer, offering Mate sign-in only to an operator

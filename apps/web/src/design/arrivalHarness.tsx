@@ -1379,7 +1379,6 @@ function Pane({ state, go }: { readonly state: HarnessState; readonly go: (id: s
               canSignIn: state.watchedFrom === undefined,
               waitsOnViewer: state.watchedFrom === undefined,
               need: "first-sign-in",
-              replace: [],
               line:
                 state.watchedFrom === undefined
                   ? "Waiting for your sign-in"

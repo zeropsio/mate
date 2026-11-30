@@ -38,14 +38,10 @@ export const loginRunning = (login: ZeropsAgentLoginState | undefined): boolean 
 export function signInAgents(
   agents: ReadonlyArray<ZeropsAgentAuth>,
   usual: ZeropsAgentId | null,
-  replace: ReadonlyArray<ZeropsAgentId> = [],
 ): ReadonlyArray<ZeropsAgentAuth> {
   const needing = agents.filter(
     (agent) =>
-      replace.includes(agent.agentId) ||
-      agentAuthAction(agent) === "sign-in" ||
-      loginRunning(agent.login) ||
-      acceptedNotReady(agent),
+      agentAuthAction(agent) === "sign-in" || loginRunning(agent.login) || acceptedNotReady(agent),
   );
   const offered = needing.length > 0 ? needing : agents;
   return [...offered].sort(
@@ -66,7 +62,7 @@ function acceptedNotReady(agent: ZeropsAgentAuth): boolean {
  * Whether a dialog opened on an agent starts its login at once: only where the agent holds no
  * credential. A login started drops the one the agent holds (Toby, 2026-10-02: the dialog opened
  * over a working Codex sign-in, and the probe read it signed out two seconds later), so where one
- * stands — a colleague's, the person's own, one nobody recorded — the person presses first.
+ * stands the person presses first.
  */
 export const startsAtOnce = (agent: Partial<Pick<ZeropsAgentAuth, "credPresent">>): boolean =>
   agent.credPresent !== true;

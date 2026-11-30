@@ -249,7 +249,6 @@ export function useMateEmptyState({
           environmentId={environmentId}
           mateName={mate.name}
           threadRef={threadRef}
-          replaceAgents={standing.replace}
         />
       ),
     signInStanding: standing,
@@ -324,7 +323,6 @@ const SIGN_IN_KINDS: ReadonlySet<ArrivalKind> = new Set([
   "sign-in",
   "sign-in-plain",
   "sign-in-colleague",
-  "sign-in-outside-mate",
 ]);
 
 /**
@@ -410,7 +408,7 @@ export function MateEmptyStateView({
       ? [coming.headline]
       : opening
         ? [`${named?.name || "The Mate"} is opening the conversation.`]
-        : arrivalHeadlineClauses(mate, kind, signInStanding);
+        : arrivalHeadlineClauses(mate, kind);
   const sentence =
     coming !== null && coming.over !== true && coming.sentence !== undefined
       ? coming.sentence

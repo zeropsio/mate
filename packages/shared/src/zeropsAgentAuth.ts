@@ -61,6 +61,15 @@ export function classifyZeropsAgentAuth(agent: ZeropsAgentAuthFields): ZeropsAge
   }
 }
 
+/** The credential's state in Mate, where personal sign-in needs a recorded signer. */
+export function mateLoginState(
+  state: ZeropsLoginState,
+  token: boolean,
+  signer: string | null | undefined,
+): ZeropsLoginState {
+  return !token && !signer && state !== "reconnect" ? "not-authorized" : state;
+}
+
 /** Why a turn may not start on an agent, or `undefined` when it may. */
 export type TurnRefusal =
   /** The agent is not signed in on this project: the turn would only fail inside its CLI. */
@@ -68,8 +77,6 @@ export type TurnRefusal =
       readonly kind: "not-signed-in";
       readonly auth: Exclude<ZeropsAgentAuthKind["kind"], "authorized" | "registering">;
     }
-  /** Signed in, but no signer was recorded for it. */
-  | { readonly kind: "unrecorded" }
   /** Signed in by somebody other than this session's person. */
   | { readonly kind: "someone-else" };
 
@@ -82,11 +89,8 @@ export type TurnRefusal =
  *   unaffected by D6: `flagToken` means the container was given an API key,
  *   and an API key belongs to the project;
  * - an agent whose recorded signer **is** this session's person: yes;
- * - anything else — someone else's, or no record at all — no. D6 keeps no
- *   backward compatibility here: a login with no recorded signer (an older
- *   one, a terminal login, a copied file) cannot run until somebody signs in
- *   through Mate, because "unrecorded" and "somebody else's" are the same
- *   thing to everyone but the person who knows.
+ * - A personal credential without a signer counts as signed out.
+ * - A login signed in by another person is refused.
  */
 export function turnRefusal(input: {
   readonly agent: ZeropsAgentAuthFields & Pick<ZeropsAgentAuth, "flagToken">;
@@ -114,12 +118,11 @@ export function loginTurnRefusal(input: {
   /** The person the turn is for; `undefined` when it names nobody. */
   readonly person: ZeropsUserId | undefined;
 }): TurnRefusal | undefined {
-  if (input.state !== "authorized" && input.state !== "registering") {
-    return { kind: "not-signed-in", auth: input.state };
+  const state = mateLoginState(input.state, input.token, input.signer);
+  if (state !== "authorized" && state !== "registering") {
+    return { kind: "not-signed-in", auth: state };
   }
-  if (input.token) return undefined;
-  if (input.signer === undefined || input.signer.length === 0) return { kind: "unrecorded" };
-  return input.person === input.signer ? undefined : { kind: "someone-else" };
+  return input.token || input.person === input.signer ? undefined : { kind: "someone-else" };
 }
 
 const AGENT_NAMES: Readonly<Record<ZeropsAgentId, string>> = {

@@ -46,25 +46,15 @@ function fixture(
   };
 }
 
-function signIn(credPresent: boolean, watching = false) {
+function signIn(watching = false) {
   const canSignIn = !watching;
-  const signInStanding: MateSignInStanding = credPresent
-    ? {
-        kind: "signed-in-outside-mate",
-        canSignIn,
-        waitsOnViewer: canSignIn,
-        need: "outside-mate",
-        replace: ["claude-code"],
-        line: "Claude Code was signed in from a terminal.",
-      }
-    : {
-        kind: "needs-sign-in",
-        canSignIn,
-        waitsOnViewer: canSignIn,
-        need: "first-sign-in",
-        replace: [],
-        line: watching ? "Waiting for sign-in" : "Waiting for your sign-in",
-      };
+  const signInStanding: MateSignInStanding = {
+    kind: "needs-sign-in",
+    canSignIn,
+    waitsOnViewer: canSignIn,
+    need: "first-sign-in",
+    line: watching ? "Waiting for sign-in" : "Waiting for your sign-in",
+  };
   const localDraft = watching ? null : draft;
   return fixture(
     { kind: "needs-sign-in", conversation: localDraft, draft: localDraft },
@@ -76,7 +66,7 @@ function signIn(credPresent: boolean, watching = false) {
         signIn: watching ? null : (
           <AgentSignInView
             agents={[
-              { agentId: "claude-code", credPresent },
+              { agentId: "claude-code", credPresent: false },
               { agentId: "codex", credPresent: false },
             ]}
             mateName={name}
@@ -99,10 +89,8 @@ export const matePageFixtures = {
     project: { environmentId, projectId: ProjectId.make("dev") },
     draft: null,
   }),
-  "sign-in": signIn(false),
-  "outside-mate": signIn(true),
-  "outside-mate-watcher": signIn(true, true),
-  watcher: signIn(false, true),
+  "sign-in": signIn(),
+  watcher: signIn(true),
   "waiting-for-operator": fixture({ kind: "waiting-for-operator", draft: null }),
   ready: fixture({ kind: "ready", conversation: draft, draft }),
   failed: fixture({

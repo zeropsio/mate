@@ -1,12 +1,6 @@
-import { isZeropsAgentId, type ZeropsAgentId, type ZeropsLoginState } from "@t3tools/contracts";
+import type { ZeropsLoginState } from "@t3tools/contracts";
 import type { HqMateEntry } from "@t3tools/shared/hqStream";
-import { ZEROPS_AGENT_NAMES } from "./agentSignIn.ts";
-
-const providerList = new Intl.ListFormat("en", { type: "conjunction" });
-
-export function terminalSignInLine(providers: ReadonlyArray<string>): string {
-  return `${providerList.format(providers)} ${providers.length === 1 ? "was" : "were"} signed in from a terminal.`;
-}
+import { mateLoginState } from "@t3tools/shared/zeropsAgentAuth";
 
 export interface MateSignInLogin {
   readonly key: string;
@@ -20,7 +14,6 @@ export interface MateSignInLogin {
 interface SignInStandingBase {
   readonly canSignIn: boolean;
   readonly waitsOnViewer: boolean;
-  readonly replace: ReadonlyArray<ZeropsAgentId>;
   readonly line: string;
 }
 
@@ -31,10 +24,6 @@ export type MateSignInStanding =
   | (SignInStandingBase & {
       readonly kind: "signing-in" | "needs-sign-in";
       readonly need: "first-sign-in" | "sign-in-again";
-    })
-  | (SignInStandingBase & {
-      readonly kind: "signed-in-outside-mate";
-      readonly need: "outside-mate";
     });
 
 export const UNKNOWN_MATE_SIGN_IN: MateSignInStanding = { kind: "unknown" };
@@ -54,53 +43,25 @@ export function mateSignInStanding(input: {
     return { kind: "without-sign-in", agentReady: !input.automated };
   if (input.logins === undefined || input.logins.length === 0) return UNKNOWN_MATE_SIGN_IN;
 
-  const logins = input.logins.map((login) => ({
-    ...login,
-    signer: login.signedInBy ?? input.signers?.[login.key],
-    state: login.state ?? (login.present ? "authorized" : "not-authorized"),
-  }));
+  const logins = input.logins.map((login) => {
+    const signer = login.signedInBy ?? input.signers?.[login.key];
+    const state = login.state ?? (login.present ? "authorized" : "not-authorized");
+    return { ...login, signer, state: mateLoginState(state, login.token, signer) };
+  });
   const usable = logins.filter(
-    (login) =>
-      !login.signingIn &&
-      (login.state === "authorized" || login.state === "registering") &&
-      (login.token || login.signer !== undefined),
+    (login) => !login.signingIn && (login.state === "authorized" || login.state === "registering"),
   );
   if (usable.length > 0)
     return {
       kind: "signed-in",
       viewerCanRun: usable.some((login) => login.token || login.signer === input.viewer),
     };
-  // HQ may still supply a personal login's signer. An unfinished provider check also says
-  // nothing about who needs to act.
-  if (
-    input.viewer === undefined ||
-    input.signers === undefined ||
-    input.entry === undefined ||
-    logins.some((login) => login.state === "registering" && !login.signingIn)
-  )
+  // HQ may still supply a personal login's signer.
+  if (input.viewer === undefined || input.signers === undefined || input.entry === undefined)
     return UNKNOWN_MATE_SIGN_IN;
 
-  const replace = logins.flatMap((login) =>
-    login.state === "authorized" &&
-    login.present &&
-    login.signer === undefined &&
-    !login.token &&
-    isZeropsAgentId(login.key) &&
-    !login.signingIn
-      ? [login.key]
-      : [],
-  );
   const canSignIn = input.entry === "operates";
   const waitsOnViewer = canSignIn && input.awaitedBy === input.viewer;
-  if (replace.length > 0)
-    return {
-      kind: "signed-in-outside-mate",
-      canSignIn,
-      waitsOnViewer,
-      need: "outside-mate",
-      replace,
-      line: terminalSignInLine(replace.map((id) => ZEROPS_AGENT_NAMES[id])),
-    };
   const need =
     input.everSignedIn ||
     logins.some((login) => login.state === "needs-reauth" || login.state === "reconnect")
@@ -111,7 +72,6 @@ export function mateSignInStanding(input: {
     canSignIn,
     waitsOnViewer,
     need,
-    replace,
     line: waitsOnViewer
       ? "Waiting for your sign-in"
       : input.awaitedBy == null
@@ -123,11 +83,7 @@ export function mateSignInStanding(input: {
 export function mateSignInNeeded(
   standing: MateSignInStanding,
 ): standing is Extract<MateSignInStanding, { readonly line: string }> {
-  return (
-    standing.kind === "needs-sign-in" ||
-    standing.kind === "signing-in" ||
-    standing.kind === "signed-in-outside-mate"
-  );
+  return standing.kind === "needs-sign-in" || standing.kind === "signing-in";
 }
 
 /** A first sign-in takes the row's second line while no ask has taken it. */
@@ -141,11 +97,9 @@ export function mateSignInLine(standing: MateSignInStanding, asked: boolean): st
 export function mateSignInAttention(standing: MateSignInStanding, name: string) {
   if (!mateSignInNeeded(standing) || !standing.waitsOnViewer) return null;
   const text =
-    standing.kind === "signed-in-outside-mate"
-      ? `${standing.line} Sign in here to make it yours.`
-      : standing.need === "sign-in-again"
-        ? `${name}'s coding agent needs you to sign in again.`
-        : `${name} needs a sign-in to start.`;
+    standing.need === "sign-in-again"
+      ? `${name}'s coding agent needs you to sign in again.`
+      : `${name} needs a sign-in to start.`;
   return {
     key: standing.need,
     severity: "attention" as const,

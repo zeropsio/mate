@@ -1,4 +1,4 @@
-next: ZV395
+next: ZV397
 
 - ZV1 — An agent's login is the viewer's only when the person on record as signing it in is the viewer; anybody else's sign-in makes it somebody else's
 - ZV2 — A login with no sign-in on record, or read by a viewer nobody can name, is nobody's to run and never said to be somebody else's
@@ -325,9 +325,9 @@ next: ZV395
 - ZV386 — An automated Mate or a Mate with a ready agent that needs no sign-in never asks for a personal sign-in
 - ZV387 — A token or the viewer's own recorded login can run for them, while a colleague's recorded login still counts as signed in
 - ZV388 — HQ's current signer can establish standing for an authorized personal login, but an unread or unrelated signer cannot
-- ZV389 — A personal provider signed in outside Mate says so, offers Mate sign-in to an operator and only its standing to a watcher
 - ZV390 — A first sign-in is offered to an operator and waits on the person the Mate names
 - ZV391 — A recorded login that needs reconnection or reauthorization still asks for sign-in again
 - ZV392 — A login still being registered holds the sign-in even after its signer arrives
-- ZV393 — A provider check in progress leaves the sign-in standing unknown when no other login is usable
 - ZV394 — A Mate's next turn hears which production version was restored by a rollback and the release that restored it
+- ZV395 — A personal credential without a recorded signer counts as signed out and gets the ordinary sign-in offer for the viewer
+- ZV396 — A personal credential without a signer opens the normal provider sign-in, while a recorded credential still requires confirmation to replace

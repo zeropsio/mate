@@ -9,7 +9,7 @@ import {
 } from "@t3tools/contracts";
 import type { Known } from "../../zerops/knowledge/index.ts";
 import { agentAdmission } from "./agentAdmission.ts";
-// witness: packages/client-runtime/src/data/projections/agentAdmission.ts | const auth = spent === undefined ? null : classifyZeropsAgentAuth(spent.agent).kind; → const auth = spent === undefined ? null : classifyZeropsAgentAuth({ ...spent.agent, providerAuth: "unknown" }).kind;
+// witness: packages/client-runtime/src/data/projections/agentAdmission.ts | const providerAuth = spent === undefined ? null : classifyZeropsAgentAuth(spent.agent).kind; → const providerAuth = spent === undefined ? null : classifyZeropsAgentAuth({ ...spent.agent, providerAuth: "unknown" }).kind;
 it("PJ68: Only a proved failed provider login asks for sign-in: an unknown or an authenticated one does not", () => {
   for (const providerAuth of ["unknown", "authenticated", "unauthenticated"] as const) {
     const snapshot = {
@@ -122,42 +122,7 @@ const anotherMembersSignIn = {
 };
 const usableComposer = { footer: "composer", canSend: true, sendBlockReason: null };
 
-// witness: packages/client-runtime/src/data/projections/agentAdmission.ts | standing?.kind === "signed-in-outside-mate" → false
-it("PJ180: A provider signed in outside Mate says so at the composer, offering Mate sign-in only to an operator", () => {
-  const admission = (canSignIn: boolean) =>
-    agentAdmission({
-      owner: canSignIn ? null : { mine: false },
-      environmentId: "env-Ada",
-      instanceId: provider.instanceId,
-      viewerSubject: ZeropsUserId.make("viewer"),
-      read: known(ready),
-      providers: [provider],
-      mateName: "Ada",
-      mateSignIn: {
-        kind: "signed-in-outside-mate",
-        canSignIn,
-        waitsOnViewer: canSignIn,
-        need: "outside-mate",
-        replace: ["claude-code"],
-        line: "Claude Code was signed in from a terminal.",
-      },
-    });
-  expect(admission(true)).toMatchObject({
-    footer: "composer",
-    canSend: false,
-    attention: {
-      cause: "outside-mate-sign-in",
-      action: "sign-in",
-    },
-  });
-  expect(admission(false)).toMatchObject({
-    footer: "read-only",
-    canSend: false,
-    attention: null,
-  });
-});
-
-// witness: packages/client-runtime/src/data/projections/agentAdmission.ts | ownership === "someone-else" || (ownership === "unrecorded" && !replacesOutsideMateLogin); → ownership === "unrecorded" && !replacesOutsideMateLogin;
+// witness: packages/client-runtime/src/data/projections/agentAdmission.ts | const signerRefuses = ownership === "someone-else"; → const signerRefuses = false;
 it("PJ69: An agent another member signed in replaces the composer with whose sign-in it is, and the member's own agent restores it", () => {
   expect([
     composer(signedInBy(ZeropsUserId.make("colleague"))),

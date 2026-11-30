@@ -1,7 +1,7 @@
-next: TA25
+next: TA26
 
 - TA1 — A turn on a login its person signed in here, or on an agent a project token authorizes, is admitted
-- TA2 — A turn on a login that is not signed in, whose sign-in nobody recorded, or that another member signed in is refused and names that login: an agent's own login by its agent id, a login beyond the defaults by its own id
+- TA2 — A turn on a login that is not signed in or that another member signed in is refused and names that login: an agent's own login by its agent id, a login beyond the defaults by its own id
 - TA3 — A login whose sign-in must be renewed or reconnected is refused as expired; any other login that is not signed in, as missing its sign-in
 - TA4 — While HQ's map of signers is unheard, a turn on a login with no signer on record is undetermined, never refused, and names no login
 - TA5 — A crew turn on a login its starter signed runs only while HQ says the starter may run turns here: lost access refuses, and HQ's silence is undetermined
@@ -20,3 +20,4 @@ next: TA25
 - TA22 — A check notice held at a usage limit ends usage-limit at once, a wake or not, on any login admission can speak for; every other message waits for the wake that resumes its run and fails with none; breaks: a failed check waits out a limit in silence
 - TA23 — A check notice on an instance no longer in the settings ends no-agent, and one on an instance listed but not live waits for its snapshot; breaks: a failed check waits forever on a login its person removed
 - TA24 — A login's sign-in is in progress while its person is signing it in, its registration is pending or its check has not answered, and no longer once the attempt ended, the registration failed or the check answered; breaks: a restart hands a failed check to a person before a second login's check has answered
+- TA25 — A credential without a recorded signer refuses a turn for missing sign-in

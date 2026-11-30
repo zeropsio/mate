@@ -1,4 +1,6 @@
 import { expect, it } from "vite-plus/test";
+import { ZeropsUserId, type ZeropsAgentAuth } from "@t3tools/contracts";
+import { mateAgentAuthSnapshot } from "./agentLogin.ts";
 import { mateSignInAttention, mateSignInStanding, type MateSignInLogin } from "./mateSignIn.ts";
 
 const input = {
@@ -60,7 +62,7 @@ it("ZV387: A token or the viewer's own recorded login can run for them, while a 
   }
 });
 
-// witness: packages/client-runtime/src/zerops/mateSignIn.ts | signer: login.signedInBy ?? input.signers?.[login.key], → signer: login.signedInBy,
+// witness: packages/client-runtime/src/zerops/mateSignIn.ts | const signer = login.signedInBy ?? input.signers?.[login.key]; → const signer = login.signedInBy;
 it("ZV388: HQ's current signer can establish standing for an authorized personal login, but an unread or unrelated signer cannot", () => {
   const rows = [
     [undefined, { kind: "unknown" }],
@@ -68,9 +70,8 @@ it("ZV388: HQ's current signer can establish standing for an authorized personal
     [
       { codex: "owner" },
       {
-        kind: "signed-in-outside-mate",
-        need: "outside-mate",
-        replace: ["claude-code"],
+        kind: "needs-sign-in",
+        need: "first-sign-in",
       },
     ],
   ] as const;
@@ -78,25 +79,26 @@ it("ZV388: HQ's current signer can establish standing for an authorized personal
     expect(mateSignInStanding({ ...input, signers, logins: [authorized] })).toMatchObject(expected);
 });
 
-// witness: packages/client-runtime/src/zerops/mateSignIn.ts | const canSignIn = input.entry === "operates"; → const canSignIn = input.entry === "operates" || input.entry === "watches";
-it("ZV389: A personal provider signed in outside Mate says so, offers Mate sign-in to an operator and only its standing to a watcher", () => {
+// witness: packages/shared/src/zeropsAgentAuth.ts | return !token && !signer && state !== "reconnect" ? "not-authorized" : state; → return !token && !signer && state !== "reconnect" && state !== "registering" ? "not-authorized" : state;
+it("ZV395: A personal credential without a recorded signer counts as signed out and gets the ordinary sign-in offer for the viewer", () => {
   const rows = [
     ["operates", true, true],
     ["watches", false, false],
     ["read_only", false, false],
   ] as const;
   for (const [entry, canSignIn, waitsOnViewer] of rows) {
-    const standing = mateSignInStanding({ ...input, entry, logins: [authorized] });
-    expect(standing).toMatchObject({
-      kind: "signed-in-outside-mate",
-      need: "outside-mate",
-      replace: ["claude-code"],
-      canSignIn,
-      waitsOnViewer,
-    });
-    expect(mateSignInAttention(standing, "Wren")?.key ?? null).toBe(
-      waitsOnViewer ? "outside-mate" : null,
-    );
+    for (const state of ["authorized", "registering", "needs-reauth"] as const) {
+      const standing = mateSignInStanding({ ...input, entry, logins: [{ ...authorized, state }] });
+      expect(standing).toMatchObject({
+        kind: "needs-sign-in",
+        need: "first-sign-in",
+        canSignIn,
+        waitsOnViewer,
+      });
+      expect(mateSignInAttention(standing, "Wren")?.key ?? null).toBe(
+        waitsOnViewer ? "first-sign-in" : null,
+      );
+    }
   }
 });
 
@@ -113,7 +115,6 @@ it("ZV390: A first sign-in is offered to an operator and waits on the person the
       need: "first-sign-in",
       canSignIn: true,
       waitsOnViewer,
-      replace: [],
     });
   }
 });
@@ -137,8 +138,26 @@ it("ZV392: A login still being registered holds the sign-in even after its signe
   ).toMatchObject({ kind: "signing-in", canSignIn: true });
 });
 
-// witness: packages/client-runtime/src/zerops/mateSignIn.ts | logins.some((login) => login.state === "registering" && !login.signingIn) → logins.every((login) => login.state === "registering" && !login.signingIn)
-it("ZV393: A provider check in progress leaves the sign-in standing unknown when no other login is usable", () => {
-  const logins = [{ ...authorized, state: "registering" }, signedOut] as const;
-  expect(mateSignInStanding({ ...input, logins })).toEqual({ kind: "unknown" });
+// witness: packages/client-runtime/src/zerops/agentLogin.ts | credPresent: false, → credPresent: agent.credPresent,
+it("ZV396: A personal credential without a signer opens the normal provider sign-in, while a recorded credential still requires confirmation to replace", () => {
+  const agent = {
+    agentId: "claude-code",
+    flagOAuth: true,
+    flagToken: false,
+    credPresent: true,
+    providerAuth: "authenticated",
+    state: "authorized",
+  } satisfies ZeropsAgentAuth;
+  const recorded = { ...agent, authorizedBy: { subject: ZeropsUserId.make("owner") } };
+  const token = { ...agent, flagToken: true, state: "authorized-token" } as const;
+  for (const [row, state, credPresent] of [
+    [agent, "not-authorized", false],
+    [recorded, "authorized", true],
+    [token, "authorized-token", true],
+  ] as const) {
+    expect(mateAgentAuthSnapshot({ available: true, agents: [row] }).agents[0]).toMatchObject({
+      state,
+      credPresent,
+    });
+  }
 });

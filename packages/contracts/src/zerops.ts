@@ -949,10 +949,8 @@ export const ZeropsAgentAuth = Schema.Struct({
    * this container must be told whose identity they are about to spend, not
    * silently handed it.
    *
-   * **Absent means unknown, never "someone else's".** A credential can predate
-   * this field, or have been placed in the container by other means; the
-   * client must say "not recorded", not accuse. Nothing here reads the
-   * credential itself — presence and provenance only.
+   * A personal credential without a signer counts as signed out in Mate.
+   * This field records provenance without reading the credential itself.
    */
   authorizedBy: Schema.optional(
     Schema.Struct({

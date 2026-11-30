@@ -62,10 +62,6 @@ export type ArrivalKind =
   | "sign-in-colleague"
   /** Nobody has signed it in, and HQ lets this viewer only watch: who can sign it in. */
   | "sign-in-watching"
-  /** Its provider is authenticated outside Mate; this operator can make that sign-in theirs. */
-  | "sign-in-outside-mate"
-  /** Its provider is authenticated outside Mate, and this viewer may only watch. */
-  | "sign-in-outside-mate-watching"
   /** Signed in, the ask on its way. */
   | "standing-up"
   /** Its setup never started (`mateStandUpStopped`): its person starts it again. */
@@ -115,8 +111,6 @@ export function mateArrivalKind(input: {
   if (coming !== null && coming.over !== true) {
     return coming.kind === "failed" ? "coming-failed" : coming.kind;
   }
-  if (input.signIn?.kind === "signed-in-outside-mate")
-    return input.signIn.canSignIn ? "sign-in-outside-mate" : "sign-in-outside-mate-watching";
   if (phase === "sign-in") return "sign-in";
   if (phase === "standing-up") return "standing-up";
   if (input.signIn === null || !mateSignInNeeded(input.signIn)) return "question";
@@ -125,11 +119,7 @@ export function mateArrivalKind(input: {
 }
 
 /** The headline, in the clauses it breaks between, with no name torn in two. */
-export function arrivalHeadlineClauses(
-  mate: Named,
-  kind: ArrivalKind,
-  signIn: MateSignInStanding | null = null,
-): ReadonlyArray<string> {
+export function arrivalHeadlineClauses(mate: Named, kind: ArrivalKind): ReadonlyArray<string> {
   switch (kind) {
     case "coming":
       return mateComingHeadlineClauses(mate, "coming");
@@ -144,9 +134,6 @@ export function arrivalHeadlineClauses(
       return ["Connect your AI provider", `to ${keptWhole(mate.name)}`];
     case "sign-in-watching":
       return [`${keptWhole(mate.name)} isn't signed in yet.`];
-    case "sign-in-outside-mate":
-    case "sign-in-outside-mate-watching":
-      return signIn?.kind === "signed-in-outside-mate" ? [signIn.line] : [];
     case "standing-up":
       return mate.project === undefined
         ? [`${keptWhole(mate.name)} is standing up development.`]
@@ -219,12 +206,6 @@ export function arrivalSentence(
       return context.ownerName === undefined
         ? "Someone who works on its project can sign it in. You can watch."
         : `Only ${context.ownerName} can sign it in. You can watch.`;
-    case "sign-in-outside-mate":
-      return "Sign in here to make it yours.";
-    case "sign-in-outside-mate-watching":
-      return context.ownerName === undefined
-        ? "A project operator can sign in here. You can watch."
-        : `${context.ownerName} can sign in here. You can watch.`;
     case "standing-up":
       if (context.retry === "starting") return "It starts in a moment.";
       return context.agentReady === true
@@ -282,8 +263,6 @@ export function arrivalFace(
     case "sign-in-plain":
     case "sign-in-colleague":
     case "sign-in-watching":
-    case "sign-in-outside-mate":
-    case "sign-in-outside-mate-watching":
     case "question":
       return mateFaceFor(connected, undefined, { arriving });
   }

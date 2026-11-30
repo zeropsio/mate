@@ -62,7 +62,6 @@ export type AdmissionRefusalKind =
   | "access-lost"
   | "organization-key"
   | "not-signed-in"
-  | "unrecorded"
   | "someone-else"
   | "owner-sign-in";
 
@@ -187,8 +186,6 @@ export function turnRefusalMessage(agentId: ZeropsAgentId, refusal: GateRefusal)
       return SIGNERS_UNHEARD;
     case "not-signed-in":
       return zeropsAgentUnavailableReason(agentId, refusal.auth);
-    case "unrecorded":
-      return "This agent's sign-in was not recorded by Zerops Mate, so nobody can run it. Sign in with your own account first.";
     case "someone-else":
       return "This agent was signed in by another project member — only they can run it.";
   }
@@ -205,8 +202,6 @@ export function loginRefusalMessage(
       return SIGNERS_UNHEARD;
     case "not-signed-in":
       return zeropsLoginUnavailableReason({ ...login, default: false }, refusal.auth);
-    case "unrecorded":
-      return `${title}'s sign-in was not recorded by Zerops Mate, so nobody can run it. Sign it in with your own account first.`;
     case "someone-else":
       return `${title} was signed in by another project member — only they can run it.`;
   }
@@ -223,8 +218,6 @@ const admissionRefusalOf = (
   switch (refusal.kind) {
     case "signers-unheard":
       return undefined;
-    case "unrecorded":
-      return { loginId, reason: "unrecorded" };
     case "someone-else":
       return { loginId, reason: "not-permitted" };
     case "not-signed-in":

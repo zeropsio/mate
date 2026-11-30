@@ -2,7 +2,6 @@ import { expect, it } from "vite-plus/test";
 import type { BirthStepState } from "@t3tools/client-runtime/zerops/birthProgress";
 import {
   arrivalHeadline,
-  arrivalHeadlineClauses,
   arrivalLink,
   arrivalRow,
   arrivalSentence,
@@ -140,7 +139,6 @@ it("MN256: A Mate nobody signed in offers its sign-in only to a person HQ lets o
       canSignIn,
       waitsOnViewer: canSignIn,
       need: "first-sign-in",
-      replace: [],
       line: canSignIn ? "Waiting for your sign-in" : "Waiting for sign-in",
     }) as const;
   const signedIn = { kind: "signed-in", viewerCanRun: true } as const;
@@ -170,32 +168,4 @@ it("MN256: A Mate nobody signed in offers its sign-in only to a person HQ lets o
   expect(named).toBe("Only Mira can sign it in. You can watch.");
   expect(unnamed).toBe("Someone who works on its project can sign it in. You can watch.");
   for (const said of [named, unnamed]) expect(said).not.toContain("yours");
-});
-
-// witness: apps/web/src/zerops/mateArrival.ts | if (input.signIn?.kind === "signed-in-outside-mate") → if (false)
-it("MN288: A provider signed in outside Mate says so on the page, offers Mate sign-in to an operator and tells a watcher who can sign in", () => {
-  const outside = (canSignIn: boolean) =>
-    ({
-      kind: "signed-in-outside-mate",
-      canSignIn,
-      waitsOnViewer: canSignIn,
-      need: "outside-mate",
-      replace: ["claude-code"],
-      line: "Claude Code was signed in from a terminal.",
-    }) as const;
-  for (const [canSignIn, kind] of [
-    [true, "sign-in-outside-mate"],
-    [false, "sign-in-outside-mate-watching"],
-  ] as const) {
-    const signIn = outside(canSignIn);
-    const actual = mateArrivalKind({
-      coming: null,
-      phase: null,
-      signIn,
-      addedBy: undefined,
-    });
-    expect(actual).toBe(kind);
-    expect(arrivalHeadlineClauses(mate, actual, signIn)).toEqual([signIn.line]);
-    expect(arrivalSentence(mate, actual, { ownerName: "Mira" }).includes("Mira")).toBe(!canSignIn);
-  }
 });

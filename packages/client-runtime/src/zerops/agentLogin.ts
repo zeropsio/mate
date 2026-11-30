@@ -22,6 +22,7 @@ import type {
 } from "@t3tools/contracts";
 import {
   classifyZeropsAgentAuth,
+  mateLoginState,
   type ZeropsAgentAuthFields,
 } from "@t3tools/shared/zeropsAgentAuth";
 import {
@@ -256,6 +257,34 @@ const AGENT_AUTH_SURFACE: KnownSurface<ZeropsAgentAuthSnapshot> = {
   negative: null,
 };
 
+/** Personal credentials without a signer enter the sign-in surfaces as signed out. */
+export function mateAgentAuthSnapshot(snapshot: ZeropsAgentAuthSnapshot): ZeropsAgentAuthSnapshot {
+  const agents = snapshot.agents.map<ZeropsAgentAuth>((agent) => {
+    const auth = classifyAgentAuth(agent).kind;
+    const state = mateLoginState(auth, agent.flagToken, agent.authorizedBy?.subject);
+    if (state === auth) return agent;
+    return {
+      agentId: agent.agentId,
+      credPresent: false,
+      flagOAuth: false,
+      flagToken: false,
+      providerAuth: "unknown",
+      state: "not-authorized",
+      login: agent.login,
+    };
+  });
+  const logins = snapshot.logins?.map((login) => {
+    const state = mateLoginState(login.state, login.token, login.signedInBy);
+    return state === login.state
+      ? login
+      : { ...login, state, verification: undefined, registration: undefined };
+  });
+  return agents.some((agent, i) => agent !== snapshot.agents[i]) ||
+    logins?.some((login, i) => login !== snapshot.logins?.[i])
+    ? { ...snapshot, agents, ...(logins === undefined ? {} : { logins }) }
+    : snapshot;
+}
+
 /**
  * The one reading of the agent-auth feed. `undefined` is no environment to read. A feed not
  * known yet is not a Mate without agents: its region says so, and nothing asks for a sign-in.
@@ -266,7 +295,7 @@ export function zeropsAgentAuthView(
   read: Known<ZeropsAgentAuthSnapshot> | undefined,
 ): ZeropsAgentAuthView {
   if (read === undefined) return { snapshot: null, unknown: null };
-  if (read.state === "known") return { snapshot: read.value, unknown: null };
+  if (read.state === "known") return { snapshot: mateAgentAuthSnapshot(read.value), unknown: null };
   return {
     snapshot: null,
     unknown: knownPresentation(read, AGENT_AUTH_SURFACE, { nowMs: 0, updateOffered: false })

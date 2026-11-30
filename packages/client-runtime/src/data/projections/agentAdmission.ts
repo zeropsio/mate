@@ -23,16 +23,13 @@ import {
 } from "../../zerops/agentOwnership.ts";
 import {
   classifyZeropsAgentAuth,
+  mateLoginState,
   zeropsAgentUnavailableReason,
   zeropsLoginUnavailableReason,
   zeropsLoginTitle,
 } from "@t3tools/shared/zeropsAgentAuth";
 
-import {
-  mateSignInNeeded,
-  terminalSignInLine,
-  type MateSignInStanding,
-} from "../../zerops/mateSignIn.ts";
+import { mateSignInNeeded, type MateSignInStanding } from "../../zerops/mateSignIn.ts";
 import {
   zeropsAgentAvailabilityIsRunnable,
   zeropsAgentAuthReads,
@@ -41,7 +38,7 @@ import {
   type ZeropsAgentAvailability,
   type ZeropsAgentAuthRead,
 } from "../../zerops/agentAvailability.ts";
-import { agentAuthAction } from "../../zerops/agentLogin.ts";
+import { agentAuthAction, mateAgentAuthSnapshot } from "../../zerops/agentLogin.ts";
 import type { AgentAdmissionAttention } from "../../zerops/agentAdmissionAttention.ts";
 
 /**
@@ -95,12 +92,13 @@ export function agentAdmission(input: {
   const login = snapshot?.logins?.find((row) => !row.default && row.id === spent?.key);
   const cold =
     input.owner === undefined || input.read?.state === "unread" || input.read?.state === "reading";
-  const auth = spent === undefined ? null : classifyZeropsAgentAuth(spent.agent).kind;
-  // Whose sign-in it spends (D6), as before the admission refactor: the Mate's recorded signer,
-  // or HQ's record of it while the Mate's snapshot names none. A credential nobody is recorded for
-  // and one another member signed in are both read along; a project token is the project's.
   const signer =
     spent?.agent.authorizedBy?.subject || (spent ? input.hqSigners?.[spent.key] : undefined);
+  const providerAuth = spent === undefined ? null : classifyZeropsAgentAuth(spent.agent).kind;
+  const auth =
+    providerAuth === null
+      ? null
+      : mateLoginState(providerAuth, spent?.agent.flagToken === true, signer);
   const ownership =
     spent === undefined ||
     cold ||
@@ -113,16 +111,7 @@ export function agentAdmission(input: {
           authorizedBy: signer ? { subject: signer } : undefined,
           viewerSubject: input.viewerSubject,
         });
-  const standing = input.mateSignIn;
-  const outsideMateLogin =
-    ownership === "unrecorded" &&
-    standing?.kind === "signed-in-outside-mate" &&
-    spent?.agent.agentId !== undefined &&
-    spent.key === spent.agent.agentId &&
-    standing.replace.includes(spent.agent.agentId);
-  const replacesOutsideMateLogin = outsideMateLogin && standing.canSignIn;
-  const signerRefuses =
-    ownership === "someone-else" || (ownership === "unrecorded" && !replacesOutsideMateLogin);
+  const signerRefuses = ownership === "someone-else";
   const readOnly = readsAlong(input) || signerRefuses;
   const pending = spent?.agent.login;
   const inProgress =
@@ -130,23 +119,21 @@ export function agentAdmission(input: {
     pending.phase !== "succeeded" &&
     pending.phase !== "failed" &&
     pending.phase !== "cancelled";
-  const cause = replacesOutsideMateLogin
-    ? "outside-mate-sign-in"
-    : cold
+  const cause = cold
+    ? null
+    : auth !== null && loginSignInCause(auth) === null
       ? null
-      : auth !== null && loginSignInCause(auth) === null
-        ? null
-        : inProgress
-          ? "sign-in-in-progress"
-          : auth !== null
-            ? loginSignInCause(auth)
-            : spent === undefined &&
-                provider !== null &&
-                (providerNeedsSignIn(provider) ||
-                  configAuthKind(provider, snapshot, input.providers) === "not-authorized" ||
-                  configAuthKind(provider, snapshot, input.providers) === "needs-reauth")
-              ? "missing-sign-in"
-              : null;
+      : inProgress
+        ? "sign-in-in-progress"
+        : auth !== null
+          ? loginSignInCause(auth)
+          : spent === undefined &&
+              provider !== null &&
+              (providerNeedsSignIn(provider) ||
+                configAuthKind(provider, snapshot, input.providers) === "not-authorized" ||
+                configAuthKind(provider, snapshot, input.providers) === "needs-reauth")
+            ? "missing-sign-in"
+            : null;
   const anotherStarted =
     inProgress && pending.startedBy !== undefined && pending.startedBy !== input.viewerSubject;
   const action =
@@ -156,7 +143,7 @@ export function agentAdmission(input: {
         ? "settings"
         : inProgress
           ? "continue-sign-in"
-          : spent === undefined
+          : spent === undefined || auth !== providerAuth
             ? "sign-in"
             : agentAuthAction(spent.agent);
   const attention =
@@ -179,13 +166,11 @@ export function agentAdmission(input: {
     input.empty === true && input.mateSignIn !== undefined && mateSignInNeeded(input.mateSignIn);
   const holdsComposer = input.standUpHolds === true || needsSignIn;
   const refusal =
-    outsideMateLogin && !standing.canSignIn
-      ? `${standing.line} A project operator can sign in here.`
-      : input.operate === false
-        ? MATE_READ_ACCESS_LINE
-        : signerRefuses
-          ? (agentOwnershipComposerNotice(ownership) ?? null)
-          : (attention?.text ?? null);
+    input.operate === false
+      ? MATE_READ_ACCESS_LINE
+      : signerRefuses
+        ? (agentOwnershipComposerNotice(ownership) ?? null)
+        : (attention?.text ?? null);
   const held =
     readOnly || cold
       ? null
@@ -216,10 +201,7 @@ export function agentAdmission(input: {
  */
 function loginSignInCause(
   state: ZeropsLoginState,
-): Exclude<
-  AgentAdmissionAttention["cause"],
-  "sign-in-in-progress" | "outside-mate-sign-in"
-> | null {
+): Exclude<AgentAdmissionAttention["cause"], "sign-in-in-progress"> | null {
   return state === "authorized" || state === "registering"
     ? null
     : state === "needs-reauth" || state === "reconnect"
@@ -323,11 +305,9 @@ function admissionAttention(input: {
         ? `Another project member started ${input.mateName}'s ${agentName} sign-in. Open Settings to manage this login.`
         : cause === "sign-in-in-progress"
           ? `${input.mateName}'s ${agentName} sign-in is not finished. Continue authorization to use it.`
-          : cause === "outside-mate-sign-in"
-            ? `${terminalSignInLine([agentName])} Sign in here to make it yours.`
-            : cause === "expired-login"
-              ? `${input.mateName}'s ${agentName} login no longer works. Sign in again to continue.`
-              : `${input.mateName} needs a ${agentName} sign-in to continue.`;
+          : cause === "expired-login"
+            ? `${input.mateName}'s ${agentName} login no longer works. Sign in again to continue.`
+            : `${input.mateName} needs a ${agentName} sign-in to continue.`;
   return {
     ...input,
     key: JSON.stringify([input.environmentId, input.loginKey, cause]),
@@ -459,12 +439,16 @@ export function resolveZeropsProviderAvailability(input: {
     state: agent.state,
     loginPhase: agent.login?.phase,
   });
-  const reads = zeropsAgentAuthReads(input.agentAuth, factsOf);
+  const authRead =
+    input.agentAuth.state === "known"
+      ? { ...input.agentAuth, value: mateAgentAuthSnapshot(input.agentAuth.value) }
+      : input.agentAuth;
+  const reads = zeropsAgentAuthReads(authRead, factsOf);
   if (reads === undefined) return undefined;
   // A login beyond the defaults answers for itself, as the server's admission
   // resolves it; until the feed is known, its driver's agent says `unknown`
   // for it like for every other instance.
-  const loginReads = zeropsLoginAuthReads(input.agentAuth, factsOf);
+  const loginReads = zeropsLoginAuthReads(authRead, factsOf);
   const map = new Map<ProviderInstanceId, ZeropsAgentAvailability>();
   const authentication = (agent: ZeropsAgentAuthRead): ZeropsAgentAvailability => {
     if (agent.state !== "known") return { kind: "unknown", read: agent };

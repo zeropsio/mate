@@ -5,11 +5,7 @@ import type { ZeropsAgentId } from "@t3tools/contracts";
 
 export interface AgentAdmissionAttention {
   readonly key: string;
-  readonly cause:
-    | "missing-sign-in"
-    | "expired-login"
-    | "sign-in-in-progress"
-    | "outside-mate-sign-in";
+  readonly cause: "missing-sign-in" | "expired-login" | "sign-in-in-progress";
   readonly instanceId: string;
   readonly loginKey: string;
   readonly agentId: ZeropsAgentId | undefined;

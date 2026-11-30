@@ -1,3 +1,4 @@
+import { loginTurnRefusal } from "@t3tools/shared/zeropsAgentAuth";
 import {
   type MateMessage,
   SessionSubject,
@@ -55,10 +56,9 @@ it("TA1: A turn on a login its person signed in here, or on an agent a project t
 });
 
 // witness: apps/server/src/zerops/admission/admissionVerdict.ts | target.kind === "login" ? target.login.id : target.agentId, → target.kind === "login" ? target.login.agent : target.agentId,
-it("TA2: A turn on a login that is not signed in, whose sign-in nobody recorded, or that another member signed in is refused and names that login: an agent's own login by its agent id, a login beyond the defaults by its own id", () => {
+it("TA2: A turn on a login that is not signed in or that another member signed in is refused and names that login: an agent's own login by its agent id, a login beyond the defaults by its own id", () => {
   for (const [refusal, reason] of [
     [{ kind: "not-signed-in", auth: "not-authorized" }, "missing-sign-in"],
-    [{ kind: "unrecorded" }, "unrecorded"],
     [{ kind: "someone-else" }, "not-permitted"],
   ] as const) {
     expect(
@@ -105,7 +105,7 @@ it("TA3: A login whose sign-in must be renewed or reconnected is refused as expi
   }
 });
 
-// witness: apps/server/src/zerops/admission/admissionVerdict.ts | return { _tag: "Undetermined", message: SIGNERS_UNHEARD }; → return { _tag: "Refuse", kind: "unrecorded", message: SIGNERS_UNHEARD };
+// witness: apps/server/src/zerops/admission/admissionVerdict.ts | return { _tag: "Undetermined", message: SIGNERS_UNHEARD }; → return { _tag: "Refuse", kind: "not-signed-in", message: SIGNERS_UNHEARD };
 it("TA4: While HQ's map of signers is unheard, a turn on a login with no signer on record is undetermined, never refused, and names no login", () => {
   const verdict = admissionVerdict({
     ...janTurn,
@@ -228,11 +228,9 @@ const peer = {
 
 const own = [signedAgent, signedLogin] as const;
 const project = [tokenAgent, { kind: "none", listed: true, driver: "opencode" }] as const;
-const refused = [
-  { kind: "someone-else" },
-  { kind: "unrecorded" },
-  { kind: "not-signed-in", auth: "not-authorized" },
-].map((refusal) => ({ ...signedAgent, refusal }) as AdmissionFacts["target"]);
+const refused = [{ kind: "someone-else" }, { kind: "not-signed-in", auth: "not-authorized" }].map(
+  (refusal) => ({ ...signedAgent, refusal }) as AdmissionFacts["target"],
+);
 const signingIn = refused.map((target) => ({ ...target, signingIn: true }) as typeof target);
 const unheard = { ...signedAgent, refusal: { kind: "signers-unheard" } } as const;
 const unlisted = { kind: "unlisted-agent" } as const;
@@ -352,4 +350,19 @@ it("TA10: A turn whose instance resolves to no agent, or to an agent the auth fe
   for (const target of [{ kind: "none" }, { kind: "unlisted-agent" }] as const) {
     expect(admissionVerdict({ ...janTurn, target })._tag).toBe("Admit");
   }
+});
+
+// witness: packages/shared/src/zeropsAgentAuth.ts | const state = mateLoginState(input.state, input.token, input.signer); → const state = input.state;
+it("TA25: A credential without a recorded signer refuses a turn for missing sign-in", () => {
+  const refusal = loginTurnRefusal({
+    state: "authorized",
+    token: false,
+    signer: undefined,
+    person: JAN,
+  });
+  expect(admissionVerdict({ ...janTurn, target: { ...signedAgent, refusal } })).toMatchObject({
+    _tag: "Refuse",
+    kind: "not-signed-in",
+    agentAdmission: { loginId: "claude-code", reason: "missing-sign-in" },
+  });
 });
