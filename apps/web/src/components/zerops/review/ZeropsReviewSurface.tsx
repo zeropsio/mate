@@ -674,7 +674,8 @@ const LINE_PART_AFTER_DOT = `${LINE_PART} max-sm:before:absolute max-sm:before:s
 /** The verdict's words in the line, in their tone. */
 const VERDICT_TONE: Record<ReviewVerdict["tone"], string> = {
   ok: "inline-flex items-center gap-1.5",
-  asks: "inline-flex items-center gap-1.5 text-primary",
+  // What asks the reader is said in ink: the press under it is the call, never a link's blue.
+  asks: "inline-flex items-center gap-1.5 text-foreground",
   done: "inline-flex items-center gap-1.5",
   quiet: "inline-flex items-center gap-1.5",
   attention: "inline-flex items-center gap-1.5 text-status-attention-text",

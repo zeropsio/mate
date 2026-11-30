@@ -9,6 +9,7 @@ import {
   actOnBasePress,
   baseNote,
   baseNoteLines,
+  baseNoteSummary,
   changeReadoutOfRecord,
   displayChangeTitle,
   askMateLabel,
@@ -1149,7 +1150,8 @@ export function ChangeReviewView({
   };
   const look = changeReviewLook(change, props.selectedVersion, props.onAskMate !== undefined);
   const titleOf = (number: number) => props.relatedChange?.(number)?.title;
-  const notes = baseNoteLines(baseNote(change), titleOf, look.title);
+  const relations = baseNote(change);
+  const notes = baseNoteLines(relations, titleOf, look.title);
   const runVersion = look.version;
   const runOffer =
     runVersion === undefined ? null : (props.versionRuns?.offer(runVersion.number) ?? null);
@@ -1189,9 +1191,6 @@ export function ChangeReviewView({
         {pullRequestName(pr)} on GitHub
       </InlineButton>
     );
-  const fileCount = !readout.filesKnown
-    ? undefined
-    : `${readout.files.length}${readout.filesCut ? "+" : ""} ${readout.files.length === 1 ? "file" : "files"}`;
   const previewLinks = props.previewLinks ?? [];
   const writeDisabled = props.operation?.blocked === true;
   const selected = props.selectedVersion;
@@ -1208,15 +1207,13 @@ export function ChangeReviewView({
       frame={frame}
       kind="change"
       kindLabel={copy.kindLabel}
-      meta={fileCount === undefined ? mateName : `${mateName} · ${fileCount}`}
+      meta={`${mateName} · #${String(change.number)}`}
       notice={
         notes.length === 0 && props.modeHintLink === undefined ? undefined : (
           <>
-            {notes.map((line, index) => (
-              <Text key={index} render={<p />} variant="meta">
-                {line}
-              </Text>
-            ))}
+            {notes.length === 0 ? null : (
+              <ChangeRelations lines={notes} summary={baseNoteSummary(relations)} />
+            )}
             {props.modeHintLink === undefined ? null : (
               <Text className="mt-2" render={<p />} variant="remark">
                 You can let {mateName}'s drafts move by themselves. {props.modeHintLink}
@@ -1242,11 +1239,13 @@ export function ChangeReviewView({
           : copy.body,
         fix: undefined,
       }}
-      whySaid={moved || copy.body.length > 0}
+      // Where all is well the state and the press say it; the why is said only for trouble.
+      whySaid={
+        moved || (copy.body.length > 0 && (copy.tone === "attention" || copy.tone === "failed"))
+      }
       headerActions={
         props.onOpenDraft === undefined &&
         previewLinks.length === 0 &&
-        repoAt === undefined &&
         runOffer === null ? undefined : (
           <>
             {props.onOpenDraft === undefined ? null : (
@@ -1272,9 +1271,6 @@ export function ChangeReviewView({
                 offer={runOffer}
                 controls={props.versionRuns}
               />
-            )}
-            {repoAt === undefined ? null : (
-              <GitBrowserLink to={gitCodeLink(repoAt, repoAt.sha)}>Code</GitBrowserLink>
             )}
           </>
         )
@@ -1362,7 +1358,9 @@ export function ChangeReviewView({
                   action.press === "not-now" ||
                   action.press === "try-again"
                     ? "primary"
-                    : "secondary"
+                    : action.press === "drop"
+                      ? "ghost"
+                      : "secondary"
                 }
               >
                 {actionWords(action, change, nameOf, mateName, acceptLabel)}
@@ -1413,6 +1411,11 @@ export function ChangeReviewView({
         reading={false}
       />
       <ReviewSection
+        action={
+          repoAt === undefined ? undefined : (
+            <GitBrowserLink to={gitCodeLink(repoAt, repoAt.sha)}>Code</GitBrowserLink>
+          )
+        }
         title="Files"
         count={readout.filesKnown ? String(readout.files.length) : undefined}
         fold={files}
@@ -1434,9 +1437,11 @@ export function ChangeReviewView({
           onRetry={props.files?.retry}
         />
       </ReviewSection>
-      <ReviewSection title="Checks" fold={checks}>
-        <BuildChecks parts={parts} />
-      </ReviewSection>
+      {parts.length === 0 ? null : (
+        <ReviewSection count={String(parts.length)} title="Checks" fold={checks}>
+          <BuildChecks parts={parts} />
+        </ReviewSection>
+      )}
       <ReviewCommits
         at={repoAt}
         commits={props.commits ?? NO_COMMITS}
@@ -1463,26 +1468,64 @@ export function ChangeReviewView({
           }}
         />
       )}
-      <ReviewSection title="Versions" count={String(look.versions.length)} fold={versions}>
-        {props.versionsPager ?? (
-          <>
-            <VersionList
-              now={now}
-              onSelect={props.onSelect}
-              previewVersions={props.previewVersions ?? []}
-              selectedVersion={selected ?? look.version?.number}
-              versions={look.versions}
-              versionRuns={props.versionRuns}
-            />
-            {props.onOlderVersions === undefined ? null : (
-              <Button onClick={props.onOlderVersions} size="sm" variant="link">
-                Older versions
-              </Button>
-            )}
-          </>
-        )}
-      </ReviewSection>
+      {look.versions.length === 0 && props.versionsPager === undefined ? null : (
+        <ReviewSection title="Versions" count={String(look.versions.length)} fold={versions}>
+          {props.versionsPager ?? (
+            <>
+              <VersionList
+                now={now}
+                onSelect={props.onSelect}
+                previewVersions={props.previewVersions ?? []}
+                selectedVersion={selected ?? look.version?.number}
+                versions={look.versions}
+                versionRuns={props.versionRuns}
+              />
+              {props.onOlderVersions === undefined ? null : (
+                <Button onClick={props.onOlderVersions} size="sm" variant="link">
+                  Older versions
+                </Button>
+              )}
+            </>
+          )}
+        </ReviewSection>
+      )}
     </ZeropsReviewSurface>
+  );
+}
+
+/**
+ * What a change is built on and leaves out, said quietly in one line (`baseNoteSummary`) that
+ * opens to the changes it names (`baseNoteLines`).
+ */
+function ChangeRelations({
+  summary,
+  lines,
+}: {
+  readonly summary: string;
+  readonly lines: ReadonlyArray<string>;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="grid gap-0.5">
+      <Text render={<p />} variant="meta">
+        <InlineButton
+          aria-expanded={open}
+          onClick={() => {
+            setOpen((was) => !was);
+          }}
+          tone="muted"
+        >
+          {summary}
+        </InlineButton>
+      </Text>
+      {open
+        ? lines.map((line) => (
+            <Text key={line} render={<p />} variant="meta">
+              {line}
+            </Text>
+          ))
+        : null}
+    </div>
   );
 }
 

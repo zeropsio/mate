@@ -70,3 +70,29 @@ export function baseNoteLines(
     }
   });
 }
+
+/**
+ * The same relations in one short line, for a head that says them quietly and opens to their
+ * names (`baseNoteLines`): "Built on #12 · Leaves out 3 accepted changes".
+ */
+export function baseNoteSummary(notes: ReadonlyArray<BaseNote>): string {
+  const counted = (count: number) => `${String(count)} ${count === 1 ? "change" : "changes"}`;
+  return notes
+    .map(({ kind, numbers }) => {
+      const [first] = numbers;
+      const one = first === undefined ? "" : `#${String(first)}`;
+      switch (kind) {
+        case "built-on":
+          return `Built on ${one}`;
+        case "base-newer":
+          return `${one} has a newer accepted version`;
+        case "without":
+          return `Leaves out ${String(numbers.length)} accepted ${numbers.length === 1 ? "change" : "changes"}`;
+        case "includes":
+          return `Includes ${counted(numbers.length)}`;
+        case "part-of":
+          return `Part of ${one}`;
+      }
+    })
+    .join(" · ");
+}

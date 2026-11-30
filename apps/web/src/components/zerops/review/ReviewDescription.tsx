@@ -25,7 +25,6 @@ import ChatMarkdown, {
 } from "~/components/ChatMarkdown";
 import { Button, InlineButton } from "~/components/ui/button";
 import { PictureFrame } from "~/components/ui/picture-frame";
-import { Card } from "~/components/ui/card";
 import {
   Dialog,
   DialogMediaClose,
@@ -110,9 +109,7 @@ export function ReviewDescription({
         }}
       >
         <ReviewSection fold={fold} title={fold === undefined ? WHAT_IT_DOES : "Description"}>
-          <Card size="sm" variant="inset">
-            <ReviewSkeleton lines={2} />
-          </Card>
+          <ReviewSkeleton lines={2} />
         </ReviewSection>
       </div>
     ) : null;
@@ -131,18 +128,12 @@ export function ReviewDescription({
         fold !== undefined || shown.kind !== "body" || !descriptionHeads(shown.text, WHAT_IT_DOES)
       }
     >
-      <Card size="sm" variant="inset">
-        {shown.kind === "body" ? (
-          <DescriptionBody
-            code={code}
-            hqAddress={hqAddress}
-            pictures={pictures}
-            text={shown.text}
-          />
-        ) : (
-          <ReviewSkeleton lines={2} />
-        )}
-      </Card>
+      {/* The Mate's words as plain text under the section's name: no box around them. */}
+      {shown.kind === "body" ? (
+        <DescriptionBody code={code} hqAddress={hqAddress} pictures={pictures} text={shown.text} />
+      ) : (
+        <ReviewSkeleton lines={2} />
+      )}
     </ReviewSection>
   );
 }

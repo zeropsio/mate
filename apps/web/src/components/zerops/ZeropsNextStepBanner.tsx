@@ -52,7 +52,11 @@ function GitHubLink({
   );
 }
 
-/** The same rows in the strip and the pill's list. */
+/**
+ * The same rows in the strip and the pill's list: each change one line — its title, its number and
+ * where it stands, in HQ's words — and its press. What it is built on and why it waits are its
+ * review's to say.
+ */
 export function MateStandingList({
   rows,
   onOpen,
@@ -65,33 +69,29 @@ export function MateStandingList({
   readonly subdued?: boolean;
 }) {
   return (
-    <ul className="grid min-w-0 gap-y-1">
+    <ul className="grid min-w-0 gap-y-0.5">
       {rows.map((row) => (
         <li
           className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2"
           data-composer-top-line=""
           key={JSON.stringify([row.repository, row.number])}
         >
-          <div className="min-w-0">
-            <p className="truncate text-muted-foreground text-line leading-4.5">
-              <span className="text-foreground">{row.title}</span>
-              {row.words.summary === undefined ? null : <span> · {row.words.summary}</span>}
-              {row.github === undefined ? null : (
-                <>
-                  {" "}
-                  · <GitHubLink compact github={row.github} />
-                </>
-              )}
-            </p>
-            {row.words.listDetail === undefined ? null : (
-              <p className="text-muted-foreground text-line leading-4.5">{row.words.listDetail}</p>
+          <p className="min-w-0 truncate text-line leading-4.5 text-muted-foreground">
+            <span className="text-foreground">{row.title}</span>
+            <span className="tabular-nums"> · #{row.number}</span>
+            {row.words.summary === undefined ? null : (
+              <span>
+                {" "}
+                · {row.words.summary.charAt(0).toUpperCase() + row.words.summary.slice(1)}
+              </span>
             )}
-            {row.notes?.map((note, index) => (
-              <p className="text-muted-foreground text-line leading-4.5" key={index}>
-                {note}
-              </p>
-            ))}
-          </div>
+            {row.github === undefined ? null : (
+              <>
+                {" "}
+                · <GitHubLink compact github={row.github} />
+              </>
+            )}
+          </p>
           <div className="flex items-center gap-1">
             {row.askMate === undefined || onAskMate === undefined ? null : (
               <StandingPressButton
@@ -232,7 +232,6 @@ export function ZeropsNextStepStrip({
 }) {
   const asking = strip.asking.length > 0;
   const several = strip.lines.length > 0;
-  const [note, ...moreNotes] = several ? [] : (strip.lead.notes ?? []);
   const { askMate, button, reviewAll, viewBase } = strip;
   const more = useRef<HTMLButtonElement>(null);
   const [moreOpen, setMoreOpen] = useState(false);
@@ -259,7 +258,7 @@ export function ZeropsNextStepStrip({
         >
           {strip.title}
         </p>
-        {strip.detail === "" && note === undefined ? null : (
+        {strip.detail === "" ? null : (
           <p className="text-muted-foreground text-line leading-4.5">
             {typeof strip.detail === "string" ? (
               strip.detail
@@ -269,19 +268,8 @@ export function ZeropsNextStepStrip({
                 {strip.detail.after}
               </>
             )}
-            {note === undefined ? null : (
-              <>
-                {strip.detail === "" ? "" : " · "}
-                {note}
-              </>
-            )}
           </p>
         )}
-        {moreNotes.map((note, index) => (
-          <p className="text-muted-foreground text-line leading-4.5" key={index}>
-            {note}
-          </p>
-        ))}
       </div>
       <div className="flex items-center gap-1">
         {askMate === undefined ? null : (

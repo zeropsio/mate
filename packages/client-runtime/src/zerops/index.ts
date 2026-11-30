@@ -405,6 +405,7 @@ export { mateDot, mateLineWords, mostUrgentStanding, type MateLineStanding } fro
 export {
   baseNote,
   baseNoteLines,
+  baseNoteSummary,
   baseNoteWords,
   blockingHolds,
   changeReference,

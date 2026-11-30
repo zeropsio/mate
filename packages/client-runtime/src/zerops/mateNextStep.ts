@@ -21,7 +21,7 @@ import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 import type { ServiceStatusToneId } from "@t3tools/shared/brand";
 
 import { buildProgress } from "./buildProgress.ts";
-import { baseNote, baseNoteLines, blockingHolds, changeReference } from "./baseNote.ts";
+import { blockingHolds, changeReference } from "./baseNote.ts";
 import { displayChangeTitle, type FlowPullRequest, type MateFlowChange } from "./projectFlow.ts";
 import { askMateLabel } from "./changeAct.ts";
 import { isBrowsableUrl } from "./mateParts.ts";
@@ -67,7 +67,6 @@ export interface MateStandingLine {
   readonly stop?: StopBuildPin;
   readonly askMate?: ChangeVersionPin & { readonly label: ReturnType<typeof askMateLabel> };
   readonly waitingVersion?: number;
-  readonly notes?: ReadonlyArray<string>;
   readonly viewBase?: { readonly number: number; readonly label: `View ${string}` };
   readonly words: StandingWords;
 }
@@ -296,7 +295,6 @@ export function mateStandingRows(
     const titleOf = (number: number) =>
       reader.relatedChange?.(change.repo, number)?.title ??
       changes.find((other) => other.repo === change.repo && other.number === number)?.title;
-    const notes = baseNoteLines(baseNote(change), titleOf, title);
     const viewBase = row.basePresses?.find((press) => press.kind === "view-base");
     const line: MateStandingLine = {
       repository: change.repo,
@@ -323,7 +321,6 @@ export function mateStandingRows(
           }
         : {}),
       ...(waitingVersion === undefined ? {} : { waitingVersion }),
-      ...(notes.length === 0 ? {} : { notes }),
       ...(viewBase === undefined
         ? {}
         : {
