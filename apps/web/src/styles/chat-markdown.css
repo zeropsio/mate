@@ -17,6 +17,13 @@
   line-height: var(--text-prose--line-height);
 }
 
+/* Words quoted under a line of the conversation: its size, its quiet ink. */
+.chat-markdown[data-variant="quoted"] {
+  font-size: var(--text-prose);
+  line-height: var(--text-prose--line-height);
+  color: var(--contrast-muted-foreground);
+}
+
 /* A word breaks only when it cannot fit a line by itself. Unlike `anywhere`,
    this leaves min-content whole-word, so a short label never splits mid-word
    ("Tit / an") and a table column never shrinks to a letter. */

@@ -150,18 +150,23 @@ function NoticeMessageRow({
       surface="mate-message"
       toggle={{ open, onToggle: () => setOpen((shown) => !shown) }}
     >
-      {files === "" ? null : (
-        <Text className="mb-1.5 wrap-anywhere" render={<p />} variant="code">
-          {files}
-        </Text>
-      )}
-      <ChatMarkdown
-        cwd={markdownCwd}
-        skills={skills}
-        text={text}
-        threadRef={threadRef}
-        variant="answer"
-      />
+      {/* What the Mate was told, quoted under the line that says it: on the line's own edge in
+          the quiet ink, so it never reads as the Mate's answer under it. */}
+      <div className="min-w-0 ps-7">
+        {files === "" ? null : (
+          <Text className="mb-1.5 wrap-anywhere" render={<p />} variant="code">
+            {files}
+          </Text>
+        )}
+        <ChatMarkdown
+          cwd={markdownCwd}
+          linkChangeNumbers
+          skills={skills}
+          text={text}
+          threadRef={threadRef}
+          variant="quoted"
+        />
+      </div>
     </SpeakerTurn>
   );
 }

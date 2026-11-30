@@ -179,7 +179,9 @@ interface ChatMarkdownProps {
   headingLevelOffset?: number | undefined;
   /** How the text reads. `"answer"` is a reply set to be read: the prose
       size (`--text-prose`) in the full foreground, from the stylesheet. `"person"` is the person's own
-      words at the same size, in their bubble's ink. `"log"` — narration, tool
+      words at the same size, in their bubble's ink. `"quoted"` is words the conversation
+      quotes under a line of its own (what a notice told the Mate): the same size in the quiet
+      ink, so they never read as the Mate's answer. `"log"` — narration, tool
       output, anything around the answers — keeps the smaller muted body.
       Headings, lists, tables and code scale with whichever body they sit in. */
   variant?: ChatMarkdownVariant | undefined;
@@ -189,7 +191,7 @@ interface ChatMarkdownProps {
   onOpenImage?: ((preview: ExpandedImagePreview) => void) | undefined;
 }
 
-type ChatMarkdownVariant = "answer" | "person" | "log";
+type ChatMarkdownVariant = "answer" | "person" | "quoted" | "log";
 
 export function canUseMarkdownFileShellActions(
   environmentId: EnvironmentId | null,

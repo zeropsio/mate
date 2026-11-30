@@ -1422,10 +1422,14 @@ export function rowGap(
   // What happened to a task's run with no words (it never started) stands where its words would.
   if (row.kind === "event" && (previous.kind === "task-ask" || previous.kind === "crew-card"))
     return "part";
-  // What happened to changes one after another (a draft accepted, then merged) is one stretch of
-  // the project's flow: its lines stand a line apart, and the stretch a turn's room from the turn
-  // before it. Each a turn apart, two steps of one change read as two scattered remarks.
-  if (isChangeNotice(row) && isChangeNotice(previous)) return "line";
+  // What happened to a change (accepted, merged, dropped) follows from the turn above it, so it
+  // stands under that turn: in the copy line's room under words, a part's room under anything
+  // else, and a line from the step before it. A turn's room on both sides left one grey line
+  // adrift between two turns; what opens the next turn keeps its turn's room under it.
+  if (isChangeNotice(row)) {
+    if (isChangeNotice(previous)) return "line";
+    return isMateProse(previous) ? "none" : "part";
+  }
   // Something that happened outside the turn before it (a change landing, a release, a command,
   // a failure of the next run) stands a turn's room from it, as anything that opens a turn does.
   if (row.kind === "event") return turnAfter(previous);
