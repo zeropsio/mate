@@ -1,4 +1,4 @@
-next: MN253
+next: MN254
 
 - MN170 — The inventory and a render of its projects read the account's listing synchronously; breaks: a Kit state has no projects without mounting the product.
 - MN171 — Without a selected organization, the account inventory is null and a screen that requires it throws; breaks: a signed-out screen can read another organization's inventory.
@@ -223,3 +223,4 @@ next: MN253
 - MN250 — The Board's crew line names its automated Mates, which of them are free to take the next task — never one at work or one HQ holds on a change that waits for review — and the month's spend; breaks: the Board says a Mate is free while HQ will hand it nothing, so a queued task looks stuck for no reason
 - MN251 — A conversation that names its Mate's change by number alone places that change's notices; breaks: the author drops or accepts a change in the chat that made it and the chat says nothing.
 - MN252 — The menu's empty place offers the organization's New project as its door answers, says why where it is refused, and draws nothing under an organization HQ refuses or with no project at all; breaks: a person whose list draws no Mate is offered a press that creates nothing or that HQ will refuse, or the menu says No Mate yet over Mates HQ refuses to list
+- MN253 — Add a Mate opens over a project HQ lists whether or not the menu draws it; breaks: the press on a kept project does nothing

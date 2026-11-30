@@ -53,6 +53,7 @@ import {
 } from "~/zerops/accountOperations";
 import { RunningNowFixture } from "~/zerops/activity/useRunningNow";
 import type { ZeropsMateDirectory } from "~/zerops/mateIdentities";
+import { useNewMateDialog } from "~/zerops/newMate";
 import { OpenInMatePanelContext } from "~/zerops/openInMatePanel";
 import { ZeropsSessionContext } from "~/zerops/sessionContext";
 import { allCandidateListingAtom } from "~/zerops/useZeropsCandidates";
@@ -116,6 +117,8 @@ export interface FlowEvidence {
     readonly appChanges?: Atom.Type<typeof shownHqAppChangesAtom>;
   };
   readonly running?: Readonly<Record<string, ReadonlyArray<RunningLine>>>;
+  /** The application the person pressed Add a Mate on. */
+  readonly addMateTo?: string;
 }
 
 /** Use the conversation's projections for a transcript fixture supplied as thread evidence. */
@@ -233,7 +236,8 @@ export const kitExecutors: AccountOperationExecutors = {
 };
 
 function withEvidence(evidence: FlowEvidence, view: ReactElement): ReactElement {
-  const { atomSeeds, viewer, running } = evidence;
+  const { addMateTo, atomSeeds, viewer, running } = evidence;
+  if (addMateTo !== undefined) useNewMateDialog.getState().ask(addMateTo);
   const seeds = [
     ...(atomSeeds?.mates === undefined ? [] : [[zeropsMatesAtom, atomSeeds.mates] as const]),
     ...(atomSeeds?.candidates === undefined

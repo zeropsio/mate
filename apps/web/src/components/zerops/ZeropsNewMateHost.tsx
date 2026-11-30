@@ -63,6 +63,7 @@ import { ProjectAccessDraft, useDraftPeople } from "./projects/ProjectPeople";
 import { ZeropsCreditForecast } from "./ZeropsCreditForecast";
 import { ZeropsEnvironmentCreationDialog } from "./ZeropsEnvironmentCreationDialog";
 import { creationRecipe, recipeChangeView } from "./ZeropsEnvironmentCreationDialog.logic";
+import { newMateProject } from "./ZeropsNewMateHost.logic";
 import {
   newMateDoor,
   newMateDoorMates,
@@ -70,7 +71,7 @@ import {
   type NewMateDoorAction,
   type NewMateDoorClosed,
 } from "@t3tools/client-runtime/zerops/newMateDoor";
-import { useAddMateOffer, useOrgOffers } from "../../zerops/useHqOffers";
+import { useAddMateOffer, useHqStructure, useOrgOffers } from "../../zerops/useHqOffers";
 import { hqOfferWords } from "@t3tools/client-runtime/zerops/hq";
 
 const BY_NAME = { order: "name" } as const;
@@ -133,21 +134,14 @@ function NewMateDialog({
   // A Mate's name must be new on the account, not just in the project: it is what the left menu
   // calls the row, and two Adas is two of nothing.
   const taken = useTakenBotNames();
-  // The project as the menu's tree draws it (`useProjectsInventory`): the Mates HQ is making count,
-  // and one HQ holds with nothing in it is the one its first Mate is added to.
+  // The project as the menu's tree draws it (`useProjectsInventory`): the Mates HQ is making count.
+  // One HQ lists with no member, which the menu does not draw, is opened over all the same.
   const { groups } = useProjectsInventory(candidates, BY_NAME);
-  const entry = useMemo(() => {
-    const found = groups.find((candidate) => candidate.group.groupId === groupId);
-    // Its members the account lists: an environment HQ records with no listed project has no Mate.
-    return found === undefined
-      ? undefined
-      : {
-          group: found.group,
-          environments: found.environments.flatMap(({ item }) =>
-            item === undefined ? [] : [{ item }],
-          ),
-        };
-  }, [groupId, groups]);
+  const structure = useHqStructure();
+  const project = useMemo(
+    () => newMateProject(groupId, groups, structure),
+    [groupId, groups, structure],
+  );
   // The application's changes, open and landed, held while the door is drawn.
   const { changes } = useAppsChanges(useMemo(() => [groupId], [groupId]));
   const appChanges = changes.get(groupId);
@@ -163,15 +157,15 @@ function NewMateDialog({
   const births = useSharedBirths();
   const mates = useMemo(
     () =>
-      entry === undefined
+      project === undefined
         ? []
         : newMateDoorMates({
-            environments: entry.environments,
-            pending: entry.group.pending,
+            environments: project.environments,
+            pending: project.group.pending,
             awaitsYourSignIn,
             birthOn: (projectId) => births.some((birth) => birth.projectId === projectId),
           }),
-    [awaitsYourSignIn, births, entry],
+    [awaitsYourSignIn, births, project],
   );
   const openMate = useOpenMate();
   // Only a first candidate: the form offers it once every name is read and it is still free.
@@ -187,8 +181,8 @@ function NewMateDialog({
   // HQ that keeps no organization keys can't make them. Read from the app's root once signed in,
   // it is known before the dialog's first frame.
   const automatedKey = automatedKeyState(useOrgAiKeys(again?.automated === true).read.keys);
-  if (entry === undefined) return null;
-  const { group, environments } = entry;
+  if (project === undefined) return null;
+  const { group, environments } = project;
   const door = newMateDoor({
     groupName: group.name,
     recipe: recipe.state,
