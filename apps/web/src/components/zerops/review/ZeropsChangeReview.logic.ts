@@ -3,9 +3,13 @@ import {
   askToMergeWords,
   baseRepairWords,
   blockingHolds,
+  BUILD_PHASE_WORDS,
+  buildStepWords,
+  buildWords,
   changeNextActor,
   changeNextWords,
   changeNoticeWords,
+  changeOnStage,
   changeReference,
   changeReviewActions,
   changeStandingWords,
@@ -14,8 +18,10 @@ import {
   previewNotYetWords,
   previewStageHolder,
   readerMoveWords,
+  rebuildPreviewWords,
   standingWords,
   type AcceptedRunVersion,
+  type BuildState,
   type ReleaseStanding,
   type ReviewAction,
 } from "@t3tools/client-runtime/zerops";
@@ -28,6 +34,7 @@ import {
 import type { HqChange, HqPreview } from "@t3tools/shared/hqChanges";
 import type { Release } from "@t3tools/shared/hqRelease";
 import { reconcileMirrorAsk } from "../gitMirror.logic";
+import type { ProcessStep } from "../primitives";
 import { isPreviewOf, type MatePreview } from "../SidebarProjectSites.logic";
 
 function reviewPreviewLinks(
@@ -106,7 +113,7 @@ export interface RelatedChange {
 }
 
 export interface ChangeReviewDelivery {
-  readonly stageBuilding: boolean;
+  readonly environments?: Parameters<typeof changeOnStage>[1];
   readonly production: "outside" | "release" | "live" | { readonly liveTag: string } | undefined;
 }
 
@@ -164,7 +171,7 @@ function reviewWriteWords(
     case "stop":
       return { label: "Stop", sentence: "Stops putting it on the Preview. The draft stays." };
     case "rebuild":
-      return { label: "Rebuild Preview", sentence: "Builds this version again on today's main." };
+      return rebuildPreviewWords;
     case "merge":
       return { label: "Merge", sentence: "Adds this change to main. Builds nothing." };
     case "ask": {
@@ -213,15 +220,17 @@ interface StandingWords {
   readonly statusDetail?: string;
   /** HQ's notes on the standing, one line each in HQ's order: facts, said beside any body. */
   readonly notes?: ReadonlyArray<string>;
+  readonly previewProgress?: ReturnType<typeof reviewPreviewProgress>;
+  readonly stage?: {
+    readonly kind: "waiting" | "building" | "live" | "failed";
+    readonly line: string;
+  };
   readonly tone?: "asks" | "attention" | "failed" | "busy" | "done" | "quiet";
 }
 
 type BuildPhase = PreviewBuildPart["steps"][number]["phase"];
-export const BUILD_PHASE_WORDS: Readonly<Record<BuildPhase, string>> = {
-  build: "Build",
-  deploy: "Deploy",
-  health: "Health check",
-};
+const BUILD_PHASES = Object.keys(BUILD_PHASE_WORDS) as BuildPhase[];
+const MAIN_MOVED_NOTE = "Main has changed since this was built.";
 
 export function failedParts(parts: ReadonlyArray<PreviewBuildPart>): string {
   return parts
@@ -236,14 +245,47 @@ export function failedParts(parts: ReadonlyArray<PreviewBuildPart>): string {
     .join(" ");
 }
 
-function buildSteps(parts: ReadonlyArray<PreviewBuildPart>): string {
-  return parts
-    .flatMap(({ name, steps }) =>
-      steps.length === 0
-        ? []
-        : [`${name}: ${steps.map(({ phase }) => BUILD_PHASE_WORDS[phase]).join(" → ")}.`],
-    )
-    .join(" ");
+function reviewPreviewProgress(
+  parts: ReadonlyArray<PreviewBuildPart>,
+  running: boolean,
+  since: string | undefined,
+) {
+  const timelines = parts.flatMap(({ name, steps, result }) => {
+    const first = steps[0];
+    if (first === undefined) return [];
+    // A reused Preview can start at Health check. Only it and later phases belong to this run.
+    const remaining = BUILD_PHASES.slice(BUILD_PHASES.indexOf(first.phase));
+    const timeline = remaining.map((phase): ProcessStep => {
+      const step = { id: `${name}:${phase}`, label: `${name} · ${BUILD_PHASE_WORDS[phase]}` };
+      const reported = steps.find((report) => report.phase === phase)?.state;
+      if (reported === "started" && running) {
+        return { ...step, state: "running", stateLabel: buildStepWords({ state: "building" }) };
+      }
+      if (reported === "passed") {
+        return { ...step, state: "done", stateLabel: buildStepWords({ state: "live" }) };
+      }
+      if (reported === "failed") {
+        return {
+          ...step,
+          state: "failed",
+          stateLabel: buildStepWords({
+            state: "failed",
+            part: name,
+            reason: result?.reason ?? null,
+          }),
+        };
+      }
+      return { ...step, state: "queued", stateLabel: buildStepWords({ state: "queued" }) };
+    });
+    return [{ name, steps: timeline }];
+  });
+  const counts = timelines.flatMap(({ name, steps }) => {
+    const current = steps.findIndex(({ state }) => state === "running");
+    if (current === -1) return [];
+    const count = `Step ${current + 1} of ${steps.length}`;
+    return [timelines.length > 1 ? `${name} · ${count}` : count];
+  });
+  return { steps: timelines.flatMap(({ steps }) => steps), count: counts.join(" · "), since };
 }
 
 function reviewAge(at: string | undefined, now: number): string | undefined {
@@ -293,7 +335,13 @@ export function changeSheetVerdict(
     readonly writeRefused?: boolean | undefined;
   },
 ) {
-  const actions = changeReviewActions(change, look);
+  const key = look.row?.phraseKey;
+  const changeSide = change.standing?.change;
+  const mergeableNotes = changeSide?.kind === "mergeable" ? (changeSide.notes ?? []) : [];
+  const mainMoved = key === "mergeable" && mergeableNotes.includes("main moved");
+  const actions = changeReviewActions(change, look).filter(
+    ({ press }) => press !== "rebuild" || mainMoved || key === "rebuild-failed",
+  );
   const writes = actions.filter((action) => action.press !== "review");
   const firstAccept = writes.find(
     ({ press }) => press === "accept" || press === "accept-merge",
@@ -320,16 +368,8 @@ export function changeSheetVerdict(
     working: chatWorking,
   });
   const { authorInSentence, authorSubject, accept, stopped } = readerWords;
-  const key = look.row?.phraseKey;
-  const sharedStandingWords =
-    look.row === undefined
-      ? undefined
-      : standingWords(change, {
-          reader,
-          readerWords,
-          github: change.pullRequest,
-          row: look.row,
-        });
+  const wordsOf = (row: NonNullable<ChangeReviewLook["row"]>) =>
+    standingWords(change, { reader, readerWords, github: change.pullRequest, row });
   const titleOf = (number: number) => relatedChange?.(number)?.title;
   const baseNumber = change.base?.number;
   const baseTitle = baseNumber === undefined ? undefined : titleOf(baseNumber);
@@ -367,7 +407,7 @@ export function changeSheetVerdict(
   });
   const acceptedAt = change.acceptedVersion?.acceptedAt;
   const acceptedTime = acceptedAt === undefined ? undefined : CLOCK.format(new Date(acceptedAt));
-  const stepLine = buildSteps(parts);
+  const build = change.previewBuild;
   const note = look.row?.noteKey;
   const thenMerges = note === "then-merges" ? "Then it merges." : "";
   const rule =
@@ -380,17 +420,38 @@ export function changeSheetVerdict(
           : change.authorUserId === undefined
             ? "Accepted automatically"
             : `Accepted by ${authorInSentence}'s setting`;
-  const accepting = (body: string, whySaid?: true) =>
+  const previewing = (title: string, body: string, running: boolean) =>
     sheet({
-      title: "On its way to the Preview",
-      body: [body, thenMerges].filter(Boolean).join(" "),
+      title,
+      body,
       tone: "busy",
-      ...(whySaid === undefined ? {} : { whySaid }),
+      whySaid: true,
+      previewProgress: reviewPreviewProgress(parts, running, build?.at),
+    });
+  const accepting = (state: BuildState, note?: string) => {
+    const { title, detail } = buildWords({
+      place: "preview",
+      origin: "accept",
+      title: look.title,
+      state,
+    });
+    return previewing(
+      title,
+      [detail, note, thenMerges].filter(Boolean).join(" · "),
+      state.kind === "building",
+    );
+  };
+  const retryingPreview = (at: string | undefined) =>
+    accepting({
+      kind: "waiting",
+      reason: {
+        kind: "retry",
+        mate: mateName,
+        ...(at === undefined ? {} : { at: reader.clock(at) }),
+      },
     });
   const failure = failedParts(parts);
   const failureLine = failure !== "" ? `${failure} ` : "";
-  const holder = previewStageHolder(change.next, change.repo);
-  const stageWaitWords = `${holder === undefined ? "Another build" : `Change ${holder}`} is using the Preview stage. This ${work === "draft" ? "Draft" : "change"} waits for that stage to be free.`;
   // The sheet says where the change stands in the words of the row that opened it.
   const readyTitle = "Draft ready";
   const namedMergers = () =>
@@ -435,25 +496,26 @@ export function changeSheetVerdict(
         whySaid: true,
       });
     case "accepting-already-built":
-      return accepting("Already built · checking that it answers");
+      return accepting({ kind: "building" }, "Already built · checking that it answers");
     case "accepting-building":
-      return accepting(stepLine);
+      return accepting({ kind: "building" });
     case "accepting-waiting-offline":
-      return accepting(`${mateName} is offline.`);
+      return accepting({ kind: "waiting", reason: { kind: "offline", mate: mateName } });
     case "accepting-waiting-stage": {
-      if (change.previewBuild?.reason === "stage_lock") return accepting(stageWaitWords, true);
-      const retryAt = change.previewBuild?.retryAt;
-      return accepting(
-        `The Preview stage did not answer.${retryAt === undefined ? "" : ` ${mateName} tries again at ${CLOCK.format(new Date(retryAt))}.`}`,
-        true,
-      );
+      if (build?.reason === "stage_lock") {
+        return accepting({
+          kind: "waiting",
+          reason: { kind: "held", change: previewStageHolder(change.next, change.repo) },
+        });
+      }
+      return retryingPreview(build?.retryAt);
     }
     case "accepting-unavailable":
-      return accepting(
+      return retryingPreview(
         change.standing?.draft?.kind === "accepting" &&
           change.standing.draft.reason === "unavailable"
-          ? `A stage did not answer. ${mateName} tries again at ${CLOCK.format(new Date(change.standing.draft.retryAt))}.`
-          : "A stage did not answer.",
+          ? change.standing.draft.retryAt
+          : undefined,
       );
     case "failed":
       return sheet({
@@ -560,6 +622,7 @@ export function changeSheetVerdict(
         const asked = change.asked === undefined ? undefined : nameOf(change.asked.userId);
         const ago = reviewAge(change.asked?.at, now);
         const who = change.next?.move === "merge" && next !== undefined ? `${next}.` : "";
+        const offersTry = writes.some(({ press }) => press === "rebuild");
         return sheet({
           title: "Waiting for a merge",
           body: [
@@ -570,13 +633,11 @@ export function changeSheetVerdict(
           ]
             .filter(Boolean)
             .join(" "),
-          notes: previewNotes,
+          notes: offersTry ? [...previewNotes, MAIN_MOVED_NOTE] : previewNotes,
           ...(who === "" ? {} : { whySaid: true }),
           ...(rule === undefined ? {} : { statusDetail: rule }),
         });
       }
-      const changeSide = change.standing?.change;
-      const notes = (changeSide?.kind === "mergeable" ? changeSide.notes : undefined) ?? [];
       const at = reviewAge(acceptedAt, now);
       const accepted =
         rule === undefined && at !== undefined
@@ -601,10 +662,10 @@ export function changeSheetVerdict(
         ...(body.length === 0 ? {} : { whySaid: true }),
         notes: [
           ...previewNotes,
-          ...notes.flatMap((said) => {
+          ...mergeableNotes.flatMap((said) => {
             switch (said) {
               case "main moved":
-                return ["Main has changed since this was built."];
+                return [MAIN_MOVED_NOTE];
               case "checks state":
                 return checks;
               // The version's acceptance is already accounted for.
@@ -630,7 +691,7 @@ export function changeSheetVerdict(
       });
     case "merge-waits-checks":
     case "merge-waits-review": {
-      const statusDetail = sharedStandingWords?.statusDetail;
+      const statusDetail = look.row === undefined ? undefined : wordsOf(look.row).statusDetail;
       return sheet({
         title: "Merges when ready",
         body: "",
@@ -696,7 +757,7 @@ export function changeSheetVerdict(
     case "merged-in-mate":
     case "merged-on-github": {
       const at = reviewAge(change.mergedAt ?? undefined, now);
-      const stage = delivery?.stageBuilding === true ? "Stage is building." : "";
+      const stage = changeOnStage(change, delivery?.environments);
       const place = delivery?.production;
       const production =
         typeof place === "object"
@@ -717,7 +778,18 @@ export function changeSheetVerdict(
               : at === undefined
                 ? "Merged"
                 : `Merged ${at}`,
-        body: [stage, production].filter(Boolean).join(" "),
+        body: production,
+        ...(stage === undefined
+          ? {}
+          : {
+              stage: {
+                kind: stage.kind,
+                line:
+                  stage.kind === "failed"
+                    ? `Stage did not take it${stage.reason ? `: ${stage.reason}` : ""}`
+                    : buildWords({ place: "stage", title: look.title, state: stage }).line,
+              },
+            }),
         tone: "done",
       });
     }
@@ -728,15 +800,21 @@ export function changeSheetVerdict(
         body: `${change.closedByMate ? `${mateName} dropped it. ` : ""}Its branch stays in ${mateName}'s code.`,
         tone: "done",
       });
-    case null:
-      if (change.previewBuild?.origin === "rebuild")
-        return sheet({
-          title: "On its way to the Preview",
-          body: holder === undefined ? stepLine : stageWaitWords,
-          ...(holder === undefined ? {} : { whySaid: true }),
-          tone: "busy",
-        });
+    case "rebuilding":
+    case null: {
+      const row = look.row;
+      // HQ can still send null standing for an in-flight Rebuild until it publishes the kind.
+      if (
+        row !== undefined &&
+        (key === "rebuilding" ||
+          (build?.origin === "rebuild" && (build.state === "building" || build.state === "queued")))
+      ) {
+        const { title, detail } = wordsOf({ ...row, phraseKey: "rebuilding" });
+        const running = build?.state === "building" && build.wait === undefined;
+        return previewing(title, !running && typeof detail === "string" ? detail : "", running);
+      }
       return sheet({ title: readerWords.draftLabel ?? "Change", body: "" });
+    }
     default:
       return sheet({ title: readerWords.draftLabel ?? "Change", body: "" });
   }

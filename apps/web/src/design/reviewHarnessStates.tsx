@@ -5,6 +5,7 @@
 import type { RunningLine } from "@t3tools/client-runtime/zerops/activity/runningNow";
 import { draftModeLiterals } from "@t3tools/client-runtime/zerops/__fixtures__/draftModes";
 import {
+  acceptingAlreadyBuiltLiteral,
   baseStandingLiterals,
   cutoverPreviewBuild,
   discussionLiterals,
@@ -216,6 +217,7 @@ const WORDS =
   "Adds a /status route that lists the app's uptime and its last deploy, refreshed on each visit. It stays behind the sign-in, like the rest of the admin pages.";
 
 const HEAD = "b21d904cb21d904cb21d904cb21d904cb21d904c";
+const MERGED_SHA = "d".repeat(40);
 /** `main` as the change was cut from it. */
 const BASE = "ba5e000ba5e000ba5e000ba5e000ba5e000ba5e";
 
@@ -325,6 +327,8 @@ type ChangeKitStateEntry = {
     Partial<Pick<HqChange, "title">>;
   readonly cutover?: true;
   readonly chatWorking?: true;
+  readonly stage?: Extract<HqJob["state"], "queued" | "building" | "live" | "failed">;
+  readonly stageArrivesOnPress?: true;
 };
 
 const B = standingLiterals;
@@ -367,6 +371,11 @@ export const CHANGE_KIT_STATES: ReadonlyArray<ChangeKitStateEntry> = [
   },
   { id: "B-accepting", label: "On its way to the Preview", answer: B.acceptingBuilding },
   {
+    id: "B-accepting-already-built",
+    label: "Checking the Preview already built",
+    answer: B.acceptingBuilding,
+  },
+  {
     id: "B-accepting-other",
     label: "Colleague reads a running Preview build",
     answer: B.acceptingBuildingReader,
@@ -384,6 +393,7 @@ export const CHANGE_KIT_STATES: ReadonlyArray<ChangeKitStateEntry> = [
     label: "Preview stage did not answer",
     answer: B.acceptingStage,
   },
+  { id: "B-rebuilding", label: "Trying on today's main", answer: B.rebuilding },
   { id: "B-failed", label: "Preview failed", answer: failedDraftTold },
   { id: "B-failed-waiting", label: "Preview failure notice waiting", answer: failedDraftWaiting },
   { id: "B-rule-stopped", label: "Automatic accept stopped", answer: B.ruleStopped },
@@ -410,7 +420,7 @@ export const CHANGE_KIT_STATES: ReadonlyArray<ChangeKitStateEntry> = [
   {
     id: "B-main-moved",
     label: "Main changed since the build",
-    answer: { ...B.mergeableOtherMerger, standing: B.mergeableMainMoved.standing },
+    answer: B.mergeableMainMoved,
   },
   { id: "B-mergeable-other", label: "Waiting for a merge", answer: B.mergeableAuthorMayAsk },
   {
@@ -486,7 +496,22 @@ export const CHANGE_KIT_STATES: ReadonlyArray<ChangeKitStateEntry> = [
   },
   { id: "B-working", label: "Undescribed Draft", answer: B.working },
   { id: "B-merging", label: "Merging", answer: B.mergingClaimed },
-  { id: "B-merged", label: "Merged", answer: B.mergedInMate },
+  { id: "B-merged", label: "Merged, building on Stage", answer: B.mergedInMate, stage: "building" },
+  {
+    id: "B-stage-queued",
+    label: "Merged, waiting for Stage",
+    answer: B.mergedInMate,
+    stage: "queued",
+  },
+  { id: "B-merged-on-stage", label: "Merged and on Stage", answer: B.mergedInMate, stage: "live" },
+  { id: "B-stage-failed", label: "Stage did not take it", answer: B.mergedInMate, stage: "failed" },
+  {
+    id: "B-stage-failed-late",
+    label: "Stage result arrives after opening",
+    answer: B.mergedInMate,
+    stage: "failed",
+    stageArrivesOnPress: true,
+  },
   { id: "B-merged-live", label: "Merged automatically and live", answer: B.mergedByRule },
   { id: "B-dropped", label: "Dropped", answer: B.droppedInMate },
   {
@@ -584,7 +609,22 @@ function kitPreviewBuild(id: string): HqChange["previewBuild"] {
       };
     case "B-accepting":
     case "B-accepting-other":
-      return WEB_PREVIEW_BUILD;
+      return { ...WEB_PREVIEW_BUILD, at: minutesAgo(1) };
+    case "B-accepting-already-built":
+      return {
+        ...acceptingAlreadyBuiltLiteral.previewBuild,
+        ...KIT_LINK,
+        head: HEAD,
+        at: minutesAgo(1),
+      };
+    case "B-rebuilding":
+      return {
+        ...WEB_PREVIEW_BUILD,
+        origin: "rebuild",
+        version: 3,
+        at: minutesAgo(1),
+        steps: [{ part: "web", phase: "build", state: "started" }],
+      };
     case "B-accepting-stage":
       return {
         ...WEB_PREVIEW_BUILD,
@@ -688,10 +728,11 @@ export function ChangeKitState({ state }: { readonly state: ChangeKitStateEntry 
     id === "B-preview-not-yet-colleague" ||
     id === "B-mergeable" ||
     previewReplaced ||
-    id === "B-main-moved" ||
     id === "B-version-running-reader"
       ? "u-ada"
       : "u-dana");
+  const [stageRead, setStageRead] = useState(!state.stageArrivesOnPress);
+  const merged = answer.standing.change?.kind === "merged";
   const hasDraft = answer.standing.draft != null;
   const hasVersion = answer.standing.change != null;
   const title = answer.title ?? "Colours";
@@ -788,8 +829,8 @@ export function ChangeKitState({ state }: { readonly state: ChangeKitStateEntry 
             asked: { userId: "u-ada", at: minutesAgo(5) },
           }
         : {}),
-      ...(id === "B-merged" || id === "B-merged-live"
-        ? { state: "merged" as const, mergedAt: minutesAgo(2) }
+      ...(merged
+        ? { state: "merged" as const, mergedAt: minutesAgo(2), mergedSha: MERGED_SHA }
         : {}),
       ...(id === "B-dropped" || id === "B-dropped-draft"
         ? { state: "closed" as const, closedByMate: true as const, closedAt: minutesAgo(2) }
@@ -812,6 +853,25 @@ export function ChangeKitState({ state }: { readonly state: ChangeKitStateEntry 
       authorUserId: null,
     },
   ];
+  const stageJob: HqJob | undefined =
+    !stageRead || state.stage === undefined
+      ? undefined
+      : {
+          id: "stage-deploy",
+          kind: "deploy",
+          service: "web",
+          state: state.stage,
+          sha: MERGED_SHA,
+          ref: null,
+          cause: "merge",
+          reason: state.stage === "failed" ? "The health check returned 503." : null,
+          appVersionId: null,
+          processId: null,
+          requestedBy: null,
+          at: minutesAgo(2),
+          endedAt: null,
+          supersededBy: null,
+        };
   return (
     <div data-kit-state={`change/${id}`}>
       <Stage label={`${id} · ${state.label}`}>
@@ -824,10 +884,14 @@ export function ChangeKitState({ state }: { readonly state: ChangeKitStateEntry 
           detail={value}
           frame={workBuildEnded ? "page" : undefined}
           delivery={
-            id === "B-merged"
-              ? { stageBuilding: true, production: "release" }
-              : id === "B-merged-live"
-                ? { stageBuilding: false, production: { liveTag: "v0.1.0" } }
+            id === "B-merged-live"
+              ? { production: { liveTag: "v0.1.0" } }
+              : merged
+                ? {
+                    environments:
+                      stageJob === undefined ? undefined : [{ tier: "stage", jobs: [stageJob] }],
+                    production: "release",
+                  }
                 : undefined
           }
           mateName="Wren"
@@ -883,6 +947,11 @@ export function ChangeKitState({ state }: { readonly state: ChangeKitStateEntry 
           watching={id === "B-mergeable"}
         />
       </Stage>
+      {stageRead ? null : (
+        <Button onClick={() => setStageRead(true)} variant="secondary">
+          Receive Stage result
+        </Button>
+      )}
       {runVersion === undefined ? null : (
         <RunVersionDialog
           {...runVersionFixtures["H-confirm"]}
