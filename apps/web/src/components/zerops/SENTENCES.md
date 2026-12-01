@@ -279,3 +279,9 @@ next: MN311
 - MN308 — A delivered repair notice is the chat's only row for the Preview build it names.
 - MN309 — The track's Production address keeps the active release and its activation time on one line
 - MN310 — The menu's Review tag shows one when exactly one change asks the reader, even with other work listed
+- MN+1 — Preview progress counts the active phase before the project loads and offers Stop only to its holder
+- MN+2 — A quiet Preview failure faces the reader and puts its failed part and Review at the Preview stop
+- MN+3 — Stage progress keeps the pill available after the last open change merges
+- MN+4 — Only a Stage failure for this Mate can turn its pill red and offer See why
+- MN+5 — A review asked of this reader keeps the Review pill over a failed build
+- MN+6 — A rebuild on today's main names and stops the accepted version even when the draft title has changed

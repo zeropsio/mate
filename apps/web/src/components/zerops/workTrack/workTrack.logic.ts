@@ -10,12 +10,23 @@
  *   production's where the project has no stage, with the release's one press where the reader may
  *   release (`nextReleaseView`).
  * - A stop the project does not have (no stage, no production yet) is not a stop of the track.
- * - The face: the furthest stop reached, live over on stage over merged over Preview over Draft
- *   over work that is no draft yet, with open work taking precedence over a past result.
+ * - While something is going on the Preview or Stage, its build stands at that stop and supplies
+ *   the quiet face. Otherwise the track places open work before past results.
  *
  * Pure: no React, no clock.
  */
-import type { FlowPullRequest } from "@t3tools/client-runtime/zerops";
+import {
+  BUILD_PHASE_WORDS,
+  buildProgress,
+  buildWords,
+  changeOnStage,
+  mateStandingStrip,
+  previewStageHolder,
+  type BuildState,
+  type FlowPullRequest,
+  type MateStandingLine,
+} from "@t3tools/client-runtime/zerops";
+import type { HqNavigationChange, HqNavigationJob } from "@t3tools/shared/hqStream";
 
 import { formatShortTimestamp } from "~/timestampFormat";
 import { addressTime } from "../browserSites.logic";
@@ -30,19 +41,23 @@ export type TrackStopId = "draft" | "preview" | "stage" | "production";
 /** A stop on the pill's mini track: went through, stands there now, or not there yet. */
 export type TrackDot = "passed" | "here" | "ahead";
 
-/** What the track reads of a row: whether a version of it is accepted. */
-type TrackRow = Pick<FlowPullRequest, "repository" | "number"> & {
-  readonly kind: "draft" | "change";
-};
+export type TrackChangeKey = Pick<FlowPullRequest, "repository" | "number">;
 
 /** What the track reads of one of the project's changes (`pageChanges`). */
 export type TrackChange = Pick<CardChange, "open" | "where"> & {
   readonly pull: Pick<FlowPullRequest, "kind" | "mateProjectId">;
 };
 
-export interface WorkTrackInput<Row extends TrackRow> {
+export interface WorkTrackInput {
   /** This Mate's open changes, as its pill lists them. */
-  readonly rows: ReadonlyArray<Row>;
+  readonly rows: ReadonlyArray<MateStandingLine>;
+  /** The Preview build evidence from the same HQ read as the standing rows. */
+  readonly previewRead?:
+    | {
+        readonly mateName: string;
+        readonly changes: ReadonlyArray<HqNavigationChange> | undefined;
+      }
+    | undefined;
   /** The Preview's parts and what runs on them, as Sites reads them. */
   readonly previews?: ReadonlyArray<MatePreview> | undefined;
   /** It has work that is no draft yet (its pill's inventory): it stands before Draft. */
@@ -60,17 +75,44 @@ export interface WorkTrackInput<Row extends TrackRow> {
         readonly productionActivatedAt?: string | undefined;
         /** The project's changes, open and merged, every Mate's. */
         readonly changes: ReadonlyArray<TrackChange>;
+        /** The Stage station's latest deploy per service, and the changes it can be taking. */
+        readonly stageDeploys?:
+          | {
+              readonly jobs: ReadonlyArray<HqNavigationJob>;
+              readonly merged: ReadonlyArray<
+                Pick<FlowPullRequest, "kind" | "mateProjectId" | "mergeCommitSha" | "title"> &
+                  TrackChangeKey
+              >;
+            }
+          | undefined;
         /** The next release as every page offers it; `none` where the reader may not release. */
         readonly release: NextReleaseView;
       }
     | undefined;
 }
 
-export interface TrackStop<Row> {
+type TrackStopPress = {
+  readonly verb: "Stop";
+  readonly pin: NonNullable<MateStandingLine["stop"]>;
+  readonly consequence: string | undefined;
+};
+
+export interface TrackBuild {
+  readonly change: TrackChangeKey;
+  readonly kind: "building" | "failed";
+  readonly words: string;
+  readonly press:
+    | TrackStopPress
+    | { readonly verb: "Review" | "See progress" | "See why" }
+    | undefined;
+}
+
+export interface TrackStop {
   readonly id: TrackStopId;
   readonly name: string;
   /** This Mate's open changes standing here, in the pill's order. */
-  readonly rows: ReadonlyArray<Row>;
+  readonly rows: ReadonlyArray<MateStandingLine>;
+  readonly builds: ReadonlyArray<TrackBuild>;
   /** A place's own line, Stage's and Production's: what it runs, its address. */
   readonly place?: PlaceLine | undefined;
   /** Production's activation time on its address line. */
@@ -87,23 +129,25 @@ export type TrackFace =
   | { readonly kind: "none" }
   /** The project's changes are unread: the pill holds its room, its word not said yet. */
   | { readonly kind: "held" }
+  | { readonly kind: "building"; readonly word: "Preview" | "Stage" }
+  | { readonly kind: "failed"; readonly word: "Did not pass" }
   | { readonly kind: "reached"; readonly word: string };
 
-export interface WorkTrack<Row> {
+export interface WorkTrack {
   readonly face: TrackFace;
   /** One per stop, in order: the pill's mini track. */
   readonly dots: ReadonlyArray<{ readonly id: TrackStopId; readonly dot: TrackDot }>;
-  readonly stops: ReadonlyArray<TrackStop<Row>>;
+  readonly stops: ReadonlyArray<TrackStop>;
   /** Stage and Production are not known yet: their room is held under the stops. */
   readonly held: boolean;
 }
 
-const NAMES: Readonly<Record<TrackStopId, string>> = {
+const NAMES = {
   draft: "Draft",
   preview: "Preview",
   stage: "Stage",
   production: "Production",
-};
+} as const;
 
 const QUIET: Readonly<Partial<Record<TrackStopId, string>>> = {
   draft: "No drafts",
@@ -157,15 +201,147 @@ function previewLine({ key, standing, host, url }: MatePreview): PreviewLine {
   };
 }
 
-export function workTrack<Row extends TrackRow>(input: WorkTrackInput<Row>): WorkTrack<Row> {
+const BUILD_PHASES = Object.keys(BUILD_PHASE_WORDS);
+
+function previewBuilding(build: HqNavigationChange["previewBuild"]): BuildState {
+  const step = buildProgress(build?.steps).find((step) => step.state === "started");
+  if (step === undefined) return { kind: "building" };
+  // HQ reports only phases that started. The ordinal and total are for the current part.
+  const progress = { number: BUILD_PHASES.indexOf(step.phase) + 1, total: BUILD_PHASES.length };
+  return { kind: "building", step, progress };
+}
+
+const previewRetry = (mate: string, retryAt: string | undefined): BuildState => ({
+  kind: "waiting",
+  reason:
+    retryAt === undefined
+      ? { kind: "retry", mate }
+      : { kind: "retry", mate, at: formatShortTimestamp(retryAt, "24-hour") },
+});
+
+function previewBuildState(
+  row: MateStandingLine,
+  change: HqNavigationChange,
+  mateName: string,
+): BuildState | undefined {
+  const build = change.previewBuild;
+  const draft = change.standing?.draft;
+  switch (row.phraseKey) {
+    case "accepting-already-built":
+    case "accepting-building":
+      return previewBuilding(build);
+    case "accepting-waiting-offline":
+      return { kind: "waiting", reason: { kind: "offline", mate: mateName } };
+    case "accepting-waiting-stage":
+      return {
+        kind: "waiting",
+        reason: { kind: "held", change: previewStageHolder(change.next, change.repo) },
+      };
+    case "accepting-unavailable":
+      return previewRetry(
+        mateName,
+        draft?.kind === "accepting" && draft.reason === "unavailable"
+          ? draft.retryAt
+          : build?.retryAt,
+      );
+    case "rebuilding":
+      if (build?.retryAt !== undefined) return previewRetry(mateName, build.retryAt);
+      if (build?.wait === "offline")
+        return { kind: "waiting", reason: { kind: "offline", mate: mateName } };
+      if (build?.wait === "stage")
+        return {
+          kind: "waiting",
+          reason: { kind: "held", change: previewStageHolder(change.next, change.repo) },
+        };
+      return build?.state === "building"
+        ? previewBuilding(build)
+        : { kind: "waiting", reason: { kind: "queued" } };
+    case "rule-stopped":
+    case "failed":
+    case "rebuild-failed": {
+      if (row.phraseKey === "rule-stopped" && build?.state !== "failed") return undefined;
+      const part = build?.parts?.find((part) => part.outcome === "failed");
+      const step = part ?? buildProgress(build?.steps).find((step) => step.state === "failed");
+      return {
+        kind: "failed",
+        ...(step === undefined ? {} : { step }),
+        reason: part?.reason ?? build?.reason ?? null,
+        ...(draft?.kind === "failed" && draft.notice === "taken" ? { told: mateName } : {}),
+      };
+    }
+    default:
+      return undefined;
+  }
+}
+
+function previewTrackBuild(
+  row: MateStandingLine,
+  read: WorkTrackInput["previewRead"],
+): TrackBuild | undefined {
+  const change = read?.changes?.find(
+    ({ repo, number }) => repo === row.repository && number === row.number,
+  );
+  if (read === undefined || change === undefined) return undefined;
+  const state = previewBuildState(row, change, read.mateName);
+  if (state === undefined) return undefined;
+  const rebuild = row.phraseKey === "rebuilding" || row.phraseKey === "rebuild-failed";
+  const { line: words, verb } = buildWords({
+    place: "preview",
+    title: rebuild ? (change.acceptedVersion?.title ?? row.title) : row.title,
+    origin: rebuild ? "rebuild" : "accept",
+    state,
+  });
+  const press =
+    verb === "Stop" && row.stop !== undefined
+      ? { verb, pin: row.stop, consequence: mateStandingStrip([row], read.mateName)?.consequence }
+      : verb === "Review"
+        ? { verb }
+        : undefined;
+  return { change: row, kind: state.kind === "failed" ? "failed" : "building", words, press };
+}
+
+function stageTrackBuilds(project: WorkTrackInput["project"]): ReadonlyArray<TrackBuild> {
+  if (project?.stageDeploys === undefined) return [];
+  const { jobs, merged } = project.stageDeploys;
+  const environments = [{ tier: "stage", jobs }] as const;
+  return merged.flatMap((change): ReadonlyArray<TrackBuild> => {
+    if (change.kind !== "code" || change.mateProjectId !== project.mine) return [];
+    const state = changeOnStage(change, environments);
+    if (state === undefined || state.kind === "live") return [];
+    const { line: words, verb } = buildWords({ place: "stage", title: change.title, state });
+    return [
+      {
+        change,
+        kind: state.kind === "failed" ? "failed" : "building",
+        words,
+        press: verb === "See progress" || verb === "See why" ? { verb } : undefined,
+      },
+    ];
+  });
+}
+
+export function workTrack(input: WorkTrackInput): WorkTrack {
   const { rows, project, previews: placed = [] } = input;
-  const onPreview = (row: Row) =>
+  const onPreview = (row: MateStandingLine) =>
     row.kind === "change" ||
     placed.some((preview) => isPreviewOf(preview, row.repository, row.number));
-  const drafts = rows.filter((row) => !onPreview(row));
-  const previews = rows.filter(onPreview);
+  const drafts: MateStandingLine[] = [];
+  const previews: MateStandingLine[] = [];
+  const previewBuilds: TrackBuild[] = [];
+  let hasPreviewDraft = false;
+  for (const row of rows) {
+    const build = previewTrackBuild(row, input.previewRead);
+    if (build !== undefined || onPreview(row)) {
+      hasPreviewDraft ||= row.kind === "draft";
+      if (build === undefined) previews.push(row);
+      else previewBuilds.push(build);
+    } else {
+      drafts.push(row);
+    }
+  }
+  const stageBuilds = stageTrackBuilds(project);
   const ids: TrackStopId[] = ["draft", "preview"];
-  if (project?.stage !== undefined) ids.push("stage");
+  if (project?.stage !== undefined || stageBuilds.length > 0) ids.push("stage");
   if (project?.production !== undefined) ids.push("production");
 
   // What production does not run yet is said once, on the last stop before it.
@@ -190,19 +366,22 @@ export function workTrack<Row extends TrackRow>(input: WorkTrackInput<Row>): Wor
       ? "production"
       : undefined;
 
-  const stops = ids.map((id): TrackStop<Row> => {
+  const stops = ids.map((id): TrackStop => {
     const here = id === "draft" ? drafts : id === "preview" ? previews : [];
+    const builds = id === "preview" ? previewBuilds : id === "stage" ? stageBuilds : [];
     const place =
       id === "stage" ? project?.stage : id === "production" ? project?.production : undefined;
     const said = id === releaseOn ? release : undefined;
     const empty =
-      place === undefined
-        ? here.length === 0 && (id !== "draft" || !previews.some((row) => row.kind === "draft"))
-        : said === undefined && place.nothingDeployed === true;
+      builds.length === 0 &&
+      (place === undefined
+        ? here.length === 0 && (id !== "draft" || !hasPreviewDraft)
+        : said === undefined && place.nothingDeployed === true);
     return {
       id,
       name: NAMES[id],
       rows: here,
+      builds,
       ...(place === undefined ? {} : { place }),
       ...(id === "production"
         ? { activationTime: addressTime(project?.productionActivatedAt) }
@@ -213,19 +392,37 @@ export function workTrack<Row extends TrackRow>(input: WorkTrackInput<Row>): Wor
     };
   });
 
-  const reached = furthest(input, previews.length > 0);
+  const previewFailed = previewBuilds.some((build) => build.kind === "failed");
+  const stageFailed = stageBuilds.some((build) => build.kind === "failed");
+  const active = previewFailed
+    ? "preview"
+    : stageFailed
+      ? "stage"
+      : previewBuilds.length > 0
+        ? "preview"
+        : stageBuilds.length > 0
+          ? "stage"
+          : undefined;
+  const reached =
+    active === undefined
+      ? furthest(input, previews.length > 0)
+      : { word: NAMES[active], at: ids.indexOf(active), here: true };
   const face: TrackFace =
-    project === undefined
-      ? rows.length === 0 && !input.notDraftYet
-        ? { kind: "none" }
-        : { kind: "held" }
-      : reached === undefined
-        ? { kind: "none" }
-        : { kind: "reached", word: reached.word };
+    previewFailed || stageFailed
+      ? { kind: "failed", word: "Did not pass" }
+      : active !== undefined
+        ? { kind: "building", word: NAMES[active] }
+        : project === undefined
+          ? rows.length === 0 && !input.notDraftYet
+            ? { kind: "none" }
+            : { kind: "held" }
+          : reached === undefined
+            ? { kind: "none" }
+            : { kind: "reached", word: reached.word };
   const dots = ids.map((id, at) => ({
     id,
     dot:
-      reached === undefined || project === undefined || at > reached.at
+      reached === undefined || (project === undefined && active === undefined) || at > reached.at
         ? ("ahead" as const)
         : at === reached.at && reached.here
           ? ("here" as const)
@@ -239,8 +436,8 @@ export function workTrack<Row extends TrackRow>(input: WorkTrackInput<Row>): Wor
 /**
  * The furthest stop of this Mate's open work, or where its finished work reached once it closes.
  */
-function furthest<Row extends TrackRow>(
-  { rows, project, notDraftYet }: WorkTrackInput<Row>,
+function furthest(
+  { rows, project, notDraftYet }: WorkTrackInput,
   onPreview: boolean,
 ): Reached | undefined {
   if (onPreview) return { word: "Preview", at: 1, here: true };
