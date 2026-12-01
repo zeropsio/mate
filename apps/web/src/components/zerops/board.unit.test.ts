@@ -436,7 +436,7 @@ it("MN160: A task a person took while their Mate was on another says Next, quiet
     reached: [{ words: "In progress", tone: "working" }],
     cardWaiting: { words: "Next", tone: "quiet" },
     cardReached: { words: "In progress", tone: "working" },
-    review: { words: "In review", tone: "review" },
+    review: { words: LANES.find((lane) => lane.id === "review")?.name, tone: "review" },
     merged: { words: "On main", tone: "finished" },
   });
 });

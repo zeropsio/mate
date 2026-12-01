@@ -1,4 +1,4 @@
-next: MN337
+next: MN338
 
 - MN170 — The inventory and a render of its projects read the account's listing synchronously; breaks: a Kit state has no projects without mounting the product.
 - MN171 — Without a selected organization, the account inventory is null and a screen that requires it throws; breaks: a signed-out screen can read another organization's inventory.
@@ -181,7 +181,7 @@ next: MN337
 - MN201 — Each change that asks this reader appears once, in the box of the Board and never also under its open lanes; breaks: the reader sees the same change twice, or misses the one that asks them
 - MN202 — While HQ's standing of any open change is unread, the Board lists none of them; breaks: the box says nothing asks the reader while the change that does is still loading
 - MN205 — The Board's box holds its Mates' questions, then the changes that ask the reader; a change and the task it became are one row, in the box or an open lane, and the task leaves the lane it stood in; breaks: the reader sees a task and its change as two pieces of work, or a question to them below the fold
-- MN+1 — Drafts lead the progress lane and accepted changes lead the review lane newest first
+- MN337 — Drafts lead the progress lane and accepted changes lead the review lane newest first
 - MN209 — A Rebuild keeps its accepted change under Ready to merge while HQ withholds its standing; breaks: a change being rebuilt drops off the Board until its build ends
 - MN210 — A change with failed GitHub checks or a failed Rebuild, or one whose branch is stuck, says where it stands in the attention ink for a reader it does not ask; breaks: a change that cannot move on reads like any other open change
 - MN212 — A combination counts as one draft in the strip and pill even when HQ lists all four held drafts; breaks: the strip counts five drafts for one review
@@ -280,8 +280,8 @@ next: MN337
 - MN311 — A solo Mate row draws one review mark counting both the application's and its Mate's review requests
 - MN312 — Sites shows a busy Stage tag when another merged change deploys to an already serving Stage
 - MN313 — Sites shows which merged change a Stage did not take, with HQ's reason, while the previous version serves
-- MN314 — The turn result marks a Preview build in progress as busy once HQ reports it.
-- MN315 — The turn result marks a failed Preview in red and carries its reason to Review.
+- MN314 — The turn result shows the reported Preview build progress with Stop and View when the reader can stop it.
+- MN315 — The turn result shows the failed Preview's reason and offers Review for that change.
 - MN316 — A ready Draft stays neutral in the turn result.
 - MN317 — The turn result marks a merged change as complete when navigation has dropped it.
 - MN318 — The timeline places Stage success and failure among the conversation's change facts.

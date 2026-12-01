@@ -1,4 +1,4 @@
-next: ZV476
+next: ZV485
 
 - ZV414 — Build steps use the release dialog labels and keep the failed service and its reason together
 - ZV415 — A merged change's Stage reads the newest matching deploy per stage service and keeps any failure's reason
@@ -387,12 +387,12 @@ next: ZV476
 - ZV469 — An absent or unsupported URL offers no address destination.
 - ZV470 — A Draft route to a running classic dev port is offered even without the same published host.
 - ZV471 — A held Draft's published address remains offered while its dev server is still reported as starting.
-- ZV+1 — An accepting Draft's Preview status carries the reported step, its phase count and the Stop pin
-- ZV+2 — A Preview status omits reported part names with one part or several
-- ZV+3 — Offline, a held Preview stage and an unavailable stage retain their different wait reasons
-- ZV+4 — A failed Preview retains the reported phase and refusal and offers Review
-- ZV+5 — A stopped Accept returns to the Draft with no Stop pin
-- ZV+6 — Review stands at the Draft or Preview when HQ asks this reader and stays open for someone else's move
-- ZV+7 — A merged change reads the build and failure of its matching Stage deploy
-- ZV+8 — A Try reports the accepted version's title, uses different build words and pins Stop to that version
-- ZV+9 — A Preview build with Stop gives way to its visible card and the strip keeps Ask Mate
+- ZV476 — An accepting Draft's Preview status carries the reported step, its phase count and the Stop pin
+- ZV477 — A Preview status omits reported part names with one part or several
+- ZV478 — Offline, a held Preview stage and an unavailable stage retain their different wait reasons
+- ZV479 — A failed Preview retains the reported phase and refusal and offers Review
+- ZV480 — A stopped Accept returns to the Draft with no Stop pin
+- ZV481 — Review stands at the Draft or Preview when HQ asks this reader and stays open for someone else's move
+- ZV482 — A merged change reads the build and failure of its matching Stage deploy
+- ZV483 — A Try reports the accepted version's title, uses different build words and pins Stop to that version
+- ZV484 — A Preview build with Stop gives way to its visible card and the strip keeps Ask Mate

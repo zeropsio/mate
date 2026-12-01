@@ -276,7 +276,7 @@ it("MN205: The Board's box holds its Mates' questions, then the changes that ask
 });
 
 // witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | const items = [...changes, ...tasksInLane]; → const items = [...tasksInLane, ...changes];
-it("MN+1: Drafts lead the progress lane and accepted changes lead the review lane newest first", () => {
+it("MN337: Drafts lead the progress lane and accepted changes lead the review lane newest first", () => {
   const sections = read(literals.legend);
   const task = {
     ...boardStageEvidence.stageTask,

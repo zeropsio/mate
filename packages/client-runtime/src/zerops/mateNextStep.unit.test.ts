@@ -381,7 +381,7 @@ it("ZV408: The strip keeps HQ's waiting total and Review all queue while a resul
 });
 
 // witness: packages/client-runtime/src/zerops/mateNextStep.ts | row.askMate !== undefined || !cardInView(row) → row.askMate !== undefined || row.busy || !cardInView(row)
-it("ZV+9: A Preview build with Stop gives way to its visible card and the strip keeps Ask Mate", () => {
+it("ZV484: A Preview build with Stop gives way to its visible card and the strip keeps Ask Mate", () => {
   const building = standingFixture(composerStandingStates["S-accepting"]!);
   const conflict = standingFixture(composerStandingStates["S-conflict"]!);
   expect(building.rows[0]?.status.stop).toBeDefined();

@@ -21,7 +21,7 @@ const building = {
 };
 
 // witness: packages/client-runtime/src/zerops/buildProgress.ts | return { kind: "building", step, progress }; → return { kind: "building", step };
-it("ZV+1: An accepting Draft's Preview status carries the reported step, its phase count and the Stop pin", () => {
+it("ZV476: An accepting Draft's Preview status carries the reported step, its phase count and the Stop pin", () => {
   const status = changeStatus(building, reader);
   expect(status).toMatchObject({
     place: "preview",
@@ -48,7 +48,7 @@ it("ZV+1: An accepting Draft's Preview status carries the reported step, its pha
 });
 
 // witness: packages/client-runtime/src/zerops/buildWords.ts | return step?.phase === undefined ? "" : BUILD_PHASE_WORDS[step.phase]; → return step?.phase === undefined ? "" : step.part;
-it("ZV+2: A Preview status omits reported part names with one part or several", () => {
+it("ZV477: A Preview status omits reported part names with one part or several", () => {
   const other = { part: "apistage", phase: "build", state: "passed" } as const;
   for (const reports of [
     steps,
@@ -70,7 +70,7 @@ it("ZV+2: A Preview status omits reported part names with one part or several", 
 });
 
 // witness: packages/client-runtime/src/zerops/changeStatus.ts | return { origin, state: waitingForPreviewStage(build, mate, holder, reader.clock) }; → return { origin, state: waitingForPreviewStage(build, mate, undefined, reader.clock) };
-it("ZV+3: Offline, a held Preview stage and an unavailable stage retain their different wait reasons", () => {
+it("ZV478: Offline, a held Preview stage and an unavailable stage retain their different wait reasons", () => {
   const retryAt = "2026-01-15T08:21:00.000Z";
   const stageLock = {
     ...acceptingPreviewBuild,
@@ -118,7 +118,7 @@ it("ZV+3: Offline, a held Preview stage and an unavailable stage retain their di
 });
 
 // witness: packages/client-runtime/src/zerops/changeStatus.ts | const reason = part?.reason ?? build?.reason; → const reason = build?.reason;
-it("ZV+4: A failed Preview retains the reported phase and refusal and offers Review", () => {
+it("ZV479: A failed Preview retains the reported phase and refusal and offers Review", () => {
   const part = {
     part: steps[0].part,
     setup: "appdev",
@@ -147,7 +147,7 @@ it("ZV+4: A failed Preview retains the reported phase and refusal and offers Rev
 });
 
 // witness: packages/client-runtime/src/zerops/changeStatus.ts | return { origin, state: { kind: "stopped" } }; → return { origin, state: { kind: "live" } };
-it("ZV+5: A stopped Accept returns to the Draft with no Stop pin", () => {
+it("ZV480: A stopped Accept returns to the Draft with no Stop pin", () => {
   const status = changeStatus(
     {
       ...building,
@@ -161,7 +161,7 @@ it("ZV+5: A stopped Accept returns to the Draft with no Stop pin", () => {
 });
 
 // witness: packages/client-runtime/src/zerops/changeStatus.ts | const asks = row?.tone === "asks"; → const asks = row?.tone === "quiet";
-it("ZV+6: Review stands at the Draft or Preview when HQ asks this reader and stays open for someone else's move", () => {
+it("ZV481: Review stands at the Draft or Preview when HQ asks this reader and stays open for someone else's move", () => {
   expect(changeStatus({ ...draft, ...standingLiterals.ready }, reader)).toMatchObject({
     place: "draft",
     kind: "asks",
@@ -181,7 +181,7 @@ it("ZV+6: Review stands at the Draft or Preview when HQ asks this reader and sta
 });
 
 // witness: packages/client-runtime/src/zerops/changeStatus.ts | const build = changeOnStage({ mergedSha: change.mergedSha ?? null }, environments, stageScope); → const build = changeOnStage({ mergedSha: change.mergedSha ?? null }, environments, "all");
-it("ZV+7: A merged change reads the build and failure of its matching Stage deploy", () => {
+it("ZV482: A merged change reads the build and failure of its matching Stage deploy", () => {
   const mergedSha = "b".repeat(40);
   const merged = { ...building, state: "merged", mergedSha } as const;
   const job = {
@@ -225,7 +225,7 @@ it("ZV+7: A merged change reads the build and failure of its matching Stage depl
 });
 
 // witness: packages/client-runtime/src/zerops/changeStatus.ts | const origin = rebuild ? "rebuild" : "accept"; → const origin = "accept" as "accept" | "rebuild";
-it("ZV+8: A Try reports the accepted version's title, uses different build words and pins Stop to that version", () => {
+it("ZV483: A Try reports the accepted version's title, uses different build words and pins Stop to that version", () => {
   const rebuild = {
     ...rebuildingPreviewLiteral,
     title: "Newer work",

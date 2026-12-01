@@ -34,27 +34,51 @@ it("MN307: The result names your setting from matching detail and keeps navigati
   });
 });
 
-// witness: apps/web/src/components/chat/runResult.logic.ts | busy: "busy", → busy: "muted",
-it("MN314: The turn result marks a Preview build in progress as busy once HQ reports it.", () => {
+// witness: apps/web/src/components/chat/runResult.logic.ts | const label = status.press === "Stop" ? "View" : (askToMerge?.label ?? button); → const label = status.press === "Stop" ? "Review" : (askToMerge?.label ?? button);
+it("MN314: The turn result shows the reported Preview build progress with Stop and View when the reader can stop it.", () => {
   const { facts, outcome } = previewBuildingReport;
+  const change = facts.changes.rows[0]!;
+  const build = change.previewBuild;
+  assert(build !== undefined);
   expect(resultRows(outcome)).toEqual([]);
   expect(resultRows(outcome, facts)).toMatchObject([
-    { tone: "busy", sub: { kind: "text", text: expect.stringContaining("web") } },
+    {
+      change: {
+        status: {
+          place: "preview",
+          kind: "building",
+          build: { progress: { number: 1, total: 3 } },
+          stop: { buildId: build.id },
+        },
+      },
+      action: {
+        kind: "review",
+        label: "View",
+        target: {
+          kind: "change",
+          groupId: facts.changes.groupId,
+          repository: change.repo,
+          number: change.number,
+        },
+      },
+    },
   ]);
 });
 
-// witness: apps/web/src/components/chat/runResult.logic.ts | attention: "failed", → attention: "muted",
-it("MN315: The turn result marks a failed Preview in red and carries its reason to Review.", () => {
+// witness: apps/web/src/components/chat/runResult.logic.ts | label: review && askToMerge === undefined ? "Review" : (label ?? "Review"), → label: review && askToMerge === undefined ? "View" : (label ?? "Review"),
+it("MN315: The turn result shows the failed Preview's reason and offers Review for that change.", () => {
   const { facts, outcome } = previewFailedReport;
   const change = facts.changes.rows[0]!;
   const reason = change.previewBuild?.parts?.[0]?.reason;
   assert(reason !== undefined);
   expect(resultRows(outcome, facts)).toMatchObject([
     {
-      tone: "failed",
-      sub: { kind: "text", text: expect.stringContaining(reason) },
+      change: {
+        status: { place: "preview", kind: "failed", short: expect.stringContaining(reason) },
+      },
       action: {
         kind: "review",
+        label: "Review",
         target: { kind: "change", repository: change.repo, number: change.number },
       },
     },
