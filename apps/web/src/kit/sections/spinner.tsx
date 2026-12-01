@@ -10,7 +10,7 @@ type SpinnerSize = NonNullable<ComponentProps<typeof Spinner>["size"]>;
 type SpinnerTone = NonNullable<ComponentProps<typeof Spinner>["tone"]>;
 
 const SIZES = variantsOf<SpinnerSize>({ xs: true, sm: true, md: true, lg: true });
-const TONES = variantsOf<SpinnerTone>({ current: true, muted: true });
+const TONES = variantsOf<SpinnerTone>({ current: true, muted: true, busy: true });
 
 export default defineKitSection({
   id: "spinner",

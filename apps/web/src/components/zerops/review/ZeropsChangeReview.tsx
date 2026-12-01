@@ -50,21 +50,12 @@ import {
   type ChangeMetadataResponse,
 } from "@t3tools/shared/hqChanges";
 import { Link, useParams, useRouter } from "@tanstack/react-router";
-import {
-  Fragment,
-  useEffect,
-  useId,
-  useMemo,
-  useReducer,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react";
+import { Fragment, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from "react";
 
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "~/components/ui/alert";
 import { Button, InlineButton } from "~/components/ui/button";
 import { Text } from "~/components/ui/text";
-import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
+import { PressWithSentence } from "../PressWithSentence";
 import { toastManager } from "~/lib/toasts";
 import { randomUUID } from "~/lib/utils";
 import { useThreadShells } from "~/state/entities";
@@ -1454,10 +1445,11 @@ export function ChangeReviewView({
                 )}
                 <div className="flex max-w-full flex-auto flex-wrap items-center justify-end gap-2">
                   {offeredDrop === undefined ? null : (
-                    <ReviewWritePress
-                      action={offeredDrop}
+                    <PressWithSentence
                       disabled={writeDisabled}
+                      label={offeredDrop.label}
                       onClick={() => setConfirmation(offeredDrop)}
+                      sentence={offeredDrop.sentence}
                       variant="ghost"
                     />
                   )}
@@ -1514,15 +1506,16 @@ export function ChangeReviewView({
                     // The one press stands last, on the foot's far edge.
                     .toSorted((left, right) => Number(leads(left)) - Number(leads(right)))
                     .map((action) => (
-                      <ReviewWritePress
-                        action={action}
+                      <PressWithSentence
                         disabled={writeDisabled}
                         key={
                           action.write.kind === "ask-version-merge"
                             ? `ask:${action.write.userId}`
                             : action.press
                         }
+                        label={action.label}
                         onClick={() => pressWrite(action)}
+                        sentence={action.sentence}
                         variant={leads(action) ? "primary" : "secondary"}
                       />
                     ))}
@@ -1757,52 +1750,6 @@ function VersionList({
         );
       })}
     </ol>
-  );
-}
-
-function ReviewWritePress({
-  action,
-  disabled,
-  onClick,
-  variant,
-}: {
-  readonly action: OfferedWrite;
-  readonly disabled: boolean;
-  readonly onClick: () => void;
-  readonly variant: "ghost" | "primary" | "secondary";
-}) {
-  const descriptionId = useId();
-  const { label, sentence } = action;
-  const button = (
-    <Button
-      aria-describedby={sentence === undefined ? undefined : descriptionId}
-      className="max-w-full whitespace-normal text-end"
-      disabled={disabled}
-      onClick={onClick}
-      variant={variant}
-    >
-      {label}
-    </Button>
-  );
-  if (sentence === undefined) return button;
-  return (
-    <Tooltip>
-      <TooltipTrigger
-        render={
-          <span
-            className={
-              variant === "ghost" ? "me-auto inline-flex max-w-full" : "inline-flex max-w-full"
-            }
-          />
-        }
-      >
-        {button}
-      </TooltipTrigger>
-      <span hidden id={descriptionId}>
-        {sentence}
-      </span>
-      <TooltipPopup>{sentence}</TooltipPopup>
-    </Tooltip>
   );
 }
 

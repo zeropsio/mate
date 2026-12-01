@@ -14,6 +14,7 @@ const spinnerVariants = cva("animate-spin", {
     tone: {
       current: "",
       muted: "text-muted-foreground",
+      busy: "text-status-busy",
     },
   },
   defaultVariants: { tone: "current" },

@@ -24,12 +24,18 @@ const INK: Readonly<Record<Glyph, string>> = {
   release: "text-muted-foreground",
 };
 
-export function TaskGlyph({ glyph }: { readonly glyph: Glyph }) {
+export function TaskGlyph({
+  glyph,
+  className,
+}: {
+  readonly glyph: Glyph;
+  readonly className?: string | undefined;
+}) {
   const cut = useId();
   return (
     <svg
       aria-hidden="true"
-      className={cn("size-4 shrink-0", INK[glyph])}
+      className={cn("size-4 shrink-0", INK[glyph], className)}
       data-task-glyph={glyph}
       fill="none"
       stroke="currentColor"

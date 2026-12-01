@@ -7,10 +7,7 @@
 import type { MateTintId } from "@t3tools/shared/brand";
 import { useMemo } from "react";
 
-import { toastManager } from "~/lib/toasts";
-import { useAccountOperationsOptional } from "~/zerops/accountOperations";
-import type { useZeropsMateStanding } from "~/zerops/useZeropsMateNextStep";
-import { writeTrouble } from "~/zerops/zeropsWrite";
+import { useStopPreviewBuild } from "~/zerops/useStopPreviewBuild";
 import { mateLineInput } from "../matePanels.logic";
 import { pageChanges } from "../project/projectPage.logic";
 import { nextReleaseView } from "../system/NextRelease.logic";
@@ -25,12 +22,10 @@ export function useMateWorkTrack(
         readonly projectId: string;
         readonly groupId: string;
         readonly tint: MateTintId | undefined;
-        readonly name: string;
       }
     | undefined,
   /** Some of its changes wait on the reader: their beads wear the ring. */
   waits: boolean,
-  { hqLive, orgId }: Pick<ReturnType<typeof useZeropsMateStanding>, "hqLive" | "orgId">,
 ): MateWorkTrack {
   const groupId = mate?.groupId;
   const application = useApplicationPlaces(groupId ?? "");
@@ -39,25 +34,11 @@ export function useMateWorkTrack(
   const projectId = mate?.projectId;
   const previews = projectId === undefined ? undefined : previewSitesByMate.get(projectId);
   const tint = mate?.tint;
-  const operations = useAccountOperationsOptional();
+  const stop = useStopPreviewBuild();
   const onStop = useMemo<MateWorkTrack["onStop"]>(() => {
-    if (groupId === undefined || operations === null || orgId === null || !hqLive) return undefined;
-    return async ({ repository: repo, number }, pin) => {
-      const title = "Could not stop";
-      try {
-        const { progress, evidence } = await operations.submit({
-          kind: "stop-preview-build",
-          link: { appId: groupId, repo, number },
-          orgId,
-          ...pin,
-        });
-        const trouble = writeTrouble(progress, evidence);
-        if (trouble !== null) toastManager.add({ type: "error", title, description: trouble });
-      } catch {
-        toastManager.add({ type: "error", title });
-      }
-    };
-  }, [groupId, hqLive, operations, orgId]);
+    if (groupId === undefined || stop === undefined) return undefined;
+    return ({ repository: repo, number }, pin) => stop({ appId: groupId, repo, number }, pin);
+  }, [groupId, stop]);
   const read = useMemo(() => {
     if (projectId === undefined || groupFlow === undefined || flow?.changesKnown !== true)
       return undefined;

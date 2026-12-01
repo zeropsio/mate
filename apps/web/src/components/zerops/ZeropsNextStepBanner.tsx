@@ -48,8 +48,9 @@ import { useOpenReview } from "~/zerops/review";
 import { REVIEW_ALL_LABEL } from "~/zerops/reviewQueue.logic";
 import type { useZeropsMateStanding } from "~/zerops/useZeropsMateNextStep";
 import { useZeropsMateDirectory } from "~/zerops/useZeropsMates";
+import { useStopPreviewBuild } from "~/zerops/useStopPreviewBuild";
 import { zeropsMateAt } from "~/zerops/mateIdentities";
-import { writeTrouble, type ZeropsWrite } from "~/zerops/zeropsWrite";
+import { writeTrouble } from "~/zerops/zeropsWrite";
 import { changeCardId, showAskInConversation, useAskCardsInView } from "../ask/askReveal";
 import { startAskRows, type StartAskPlace } from "../ask/startAsk.logic";
 import { ChangeGlyph } from "./board/ChangeGlyph";
@@ -583,13 +584,6 @@ const STRIP =
 const STRIP_LINES =
   "grid grid-cols-[28px_minmax(0,1fr)_auto_24px] items-center gap-x-3 border-rule border-b pt-3 pe-2.5 pb-2 ps-4 max-sm:pb-2.5";
 
-const stopRefusals: Readonly<Record<string, string>> = {
-  revision_moved: "The draft changed before it could be stopped.",
-  build_not_found: "That work is no longer available to stop.",
-  not_your_change: "Only the draft's author can stop it.",
-  not_author_or_admin: "You cannot stop this work.",
-};
-
 /** A question or approval takes the composer's top. The same rows stay available in the header. */
 export function useZeropsNextStepStrip(
   threadRef: ScopedThreadRef | null,
@@ -611,6 +605,7 @@ export function useZeropsNextStepStrip(
   const { groupId, orgId, rows: standingRows, hqLive, changes, detail } = standing;
   const openReview = useOpenReview();
   const operations = useAccountOperationsOptional();
+  const stop = useStopPreviewBuild();
   const [, redraw] = useReducer((count: number) => count + 1, 0);
   const boxesInView = useAskCardsInView(
     groupId === undefined
@@ -739,24 +734,6 @@ export function useZeropsNextStepStrip(
     repo: row.repository,
     number: row.number,
   });
-  const sendPress = async (
-    write: Extract<ZeropsWrite, { kind: "stop-preview-build" | "ask-mate" }>,
-    title: string,
-    refusals?: Readonly<Record<string, string>>,
-  ) => {
-    if (operations === null || orgId === null) return;
-    try {
-      const { progress, evidence } = await operations.submit({ ...write, orgId });
-      const words =
-        progress.stage === "refused" && progress.code !== undefined
-          ? refusals?.[progress.code]
-          : undefined;
-      const trouble = words ?? writeTrouble(progress, evidence);
-      if (trouble !== null) toastManager.add({ type: "error", title, description: trouble });
-    } catch {
-      toastManager.add({ type: "error", title });
-    }
-  };
   return (
     <ZeropsNextStepStrip
       key={threadKey}
@@ -772,15 +749,10 @@ export function useZeropsNextStepStrip(
         if (first !== undefined) openReview(target(first), { from, queue: queue.map(target) });
       }}
       onStop={
-        operations === null || orgId === null || !hqLive
+        stop === undefined
           ? undefined
           : async (row) => {
-              if (row.status.stop === undefined) return;
-              await sendPress(
-                { kind: "stop-preview-build", link: link(row), ...row.status.stop },
-                "Could not stop",
-                stopRefusals,
-              );
+              if (row.status.stop !== undefined) await stop(link(row), row.status.stop);
             }
       }
       onAskMate={
@@ -788,10 +760,20 @@ export function useZeropsNextStepStrip(
           ? undefined
           : async (row) => {
               if (row.askMate === undefined) return;
-              await sendPress(
-                { kind: "ask-mate", link: link(row), expectedVersion: row.askMate.expectedVersion },
-                `Could not ask ${mate.name}`,
-              );
+              const title = `Could not ask ${mate.name}`;
+              try {
+                const { progress, evidence } = await operations.submit({
+                  kind: "ask-mate",
+                  orgId,
+                  link: link(row),
+                  expectedVersion: row.askMate.expectedVersion,
+                });
+                const trouble = writeTrouble(progress, evidence);
+                if (trouble !== null)
+                  toastManager.add({ type: "error", title, description: trouble });
+              } catch {
+                toastManager.add({ type: "error", title });
+              }
             }
       }
       onNotNow={

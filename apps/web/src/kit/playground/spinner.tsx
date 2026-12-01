@@ -10,7 +10,7 @@ type SpinnerSize = NonNullable<ComponentProps<typeof Spinner>["size"]>;
 type SpinnerTone = NonNullable<ComponentProps<typeof Spinner>["tone"]>;
 
 const SIZES = variantsOf<SpinnerSize>({ xs: true, sm: true, md: true, lg: true });
-const TONES = variantsOf<SpinnerTone>({ current: true, muted: true });
+const TONES = variantsOf<SpinnerTone>({ current: true, muted: true, busy: true });
 // It has no size of its own: unset, it stands in a press, whose glyph rule sizes it.
 const SIZE_OPTIONS = [...SIZES, "unset"] as const;
 
