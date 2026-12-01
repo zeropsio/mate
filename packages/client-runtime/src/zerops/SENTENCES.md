@@ -360,3 +360,6 @@ next: ZV426
 - ZV+2 — Opening Versions in a conversation prefers its Draft, its working copy, then its Mate's Preview before the application default.
 - ZV+3 — Opening Versions for an application prefers offered Stage, then Production, then the first offered address in bar order.
 - ZV+4 — Opening Versions selects no address when nothing is offered.
+- ZV+1 — A classic dev address on an open Draft's branch takes that Draft's identity while a pool Draft keeps its own address.
+- ZV+2 — A classic dev address without an open Draft offers the Mate's working copy with its reported checkout branch.
+- ZV+3 — The Mate's working copy is still an address when no checkout branch has been reported.
