@@ -23,7 +23,7 @@ import type { ConversationSpeaker, ServerUsagePause, PauseBlock } from "./Conver
 import type { DockModel } from "./conversationDock.logic";
 import type { ExpandedImagePreview } from "./ExpandedImagePreview";
 import type { MateMentionMatcher } from "../../zerops/mateMentions";
-import type { MatePersonaAskView } from "../persona/useMatePersonaAsk";
+import type { MatePersonaView } from "../persona/useMatePersonaAsk";
 import type { ConversationTask } from "../../zerops/automatedMate.logic";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 
@@ -90,7 +90,7 @@ export interface TimelineRowSharedState {
    */
   standUpAsk: string | null;
   /** The Mate's ask for its persona, drawn under its stand-up's ask (`useMatePersonaAsk`). */
-  personaAsk?: MatePersonaAskView | null;
+  personaAsk?: MatePersonaView | null;
   /** The pause row that holds the thread now, and the server's reading of it. */
   livePauseId: string | null;
   usagePause: ServerUsagePause | null;

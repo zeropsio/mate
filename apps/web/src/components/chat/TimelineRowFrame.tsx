@@ -378,9 +378,9 @@ function TimelineRowBody({ row }: { row: TimelineRow }) {
             timestampFormat={ctx.timestampFormat}
             words={ctx.standUpAsk}
           />
-          {/* The Mate's first message: how it should work with its person, while it sets up. */}
+          {/* The Mate's first message: how it works with its person, a line of the same group. */}
           {ctx.personaAsk == null ? null : (
-            <div className="pt-5" data-persona-ask="">
+            <div className="pt-3">
               <PersonaAsk {...ctx.personaAsk} />
             </div>
           )}

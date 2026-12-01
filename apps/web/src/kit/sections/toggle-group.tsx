@@ -15,7 +15,6 @@ const VARIANTS = variantsOf<ToggleVariant>({
   ghost: true,
   outline: true,
   toolbar: true,
-  chip: true,
 });
 
 function Choices({ disabled = false }: { readonly disabled?: boolean }) {

@@ -54,8 +54,8 @@ import { createRoot } from "react-dom/client";
 import { StandUpAskLine } from "~/components/chat/ConversationRows";
 import { ComposerAccessControl } from "~/components/chat/ComposerModelControl";
 import { ClaudeAI } from "~/components/Icons";
-import { PERSONA_CHOICES, PersonaAsk, PersonaAskHero } from "~/components/persona/PersonaAsk";
-import type { MatePersonaAskView, PersonaAskMoment } from "~/components/persona/useMatePersonaAsk";
+import { PERSONA_CHOICES, PersonaAsk, PersonaSentence } from "~/components/persona/PersonaAsk";
+import { PERSONA_OWN_WAY, type MatePersonaView } from "~/components/persona/useMatePersonaAsk";
 import { RunLine } from "~/components/chat/RunChat";
 import {
   TimelineRowActivityCtx,
@@ -262,9 +262,10 @@ interface HarnessState {
   readonly setupAddedBy?: string | null;
   readonly watching?: boolean;
   /**
-   * The Mate asking how to work with its person: asked, one pressed and saving, answered, or saved
-   * but not shown. A new project's (no `conversation`) is the line under its composer
-   * (`PersonaAskHero`); while it sets up, its first message (`PersonaAsk`).
+   * How the Mate works with its person, as its sentence says it: its own way, one way pressed and
+   * saving, a way held, or saved but not shown. An empty conversation's (no `conversation`) is the
+   * sentence under its headline (`PersonaSentence`); while it sets up, its first message
+   * (`PersonaAsk`).
    */
   readonly persona?: "asked" | "saving" | "answered" | "failed";
   /** A moment of a birth: the page's decision fed what the birth has handed it by then. */
@@ -836,35 +837,35 @@ const STATES: ReadonlyArray<HarnessState> = [
   },
   {
     id: "persona-new",
-    label: "5 Persona · a new project: its first message asks",
+    label: "5 Persona · an empty conversation: it works its own way",
     mate: WREN,
     phase: null,
     persona: "asked",
   },
   {
     id: "persona-new-saving",
-    label: "5 Persona · a new project: one pressed, saving",
+    label: "5 Persona · an empty conversation: a way pressed, saving",
     mate: WREN,
     phase: null,
     persona: "saving",
   },
   {
     id: "persona-new-answered",
-    label: "5 Persona · a new project: answered, the one it works as lit",
+    label: "5 Persona · an empty conversation: it works as a teacher",
     mate: WREN,
     phase: null,
     persona: "answered",
   },
   {
     id: "persona-new-failed",
-    label: "5 Persona · a new project: saved, not shown",
+    label: "5 Persona · an empty conversation: saved, not shown",
     mate: WREN,
     phase: null,
     persona: "failed",
   },
   {
     id: "persona-standup",
-    label: "5 Persona · asked while it sets up",
+    label: "5 Persona · while it sets up: its own way",
     mate: WREN,
     phase: null,
     conversation: true,
@@ -872,7 +873,7 @@ const STATES: ReadonlyArray<HarnessState> = [
   },
   {
     id: "persona-standup-answered",
-    label: "5 Persona · answered while it sets up",
+    label: "5 Persona · while it sets up: as a teacher",
     mate: WREN,
     phase: null,
     conversation: true,
@@ -1432,8 +1433,8 @@ const PICKED = "teacher";
 /** How long the fixture's save takes. */
 const SAVE_MS = 600;
 
-/** The ask as the product's hook answers it (`useMatePersonaAsk`), its save a fixture's moment. */
-function usePersonaAskView(state: HarnessState, moment: PersonaAskMoment): MatePersonaAskView {
+/** The sentence's view as the product's hook answers it (`useMatePersona`), its save a fixture's moment. */
+function usePersonaView(state: HarnessState): MatePersonaView {
   const mateName = state.mate.name;
   const [persona, setPersona] = useState<string | null>(() =>
     state.persona === "answered" ? PICKED : null,
@@ -1441,15 +1442,13 @@ function usePersonaAskView(state: HarnessState, moment: PersonaAskMoment): MateP
   const [saving, setSaving] = useState<string | null>(() =>
     state.persona === "saving" ? PICKED : null,
   );
-  const [failure, setFailure] = useState<MatePersonaAskView["failure"]>(() =>
+  const [failure, setFailure] = useState<MatePersonaView["failure"]>(() =>
     state.persona === "failed"
       ? { choice: PICKED, words: `${mateName} has not shown it yet.` }
       : null,
   );
   return {
     mateName,
-    project: state.mate.project ?? "this project",
-    moment,
     persona:
       persona === null
         ? null
@@ -1460,11 +1459,11 @@ function usePersonaAskView(state: HarnessState, moment: PersonaAskMoment): MateP
     saving,
     failure,
     onPick: (key) => {
-      if (saving !== null || key === persona) return;
+      if (saving !== null || key === (persona ?? PERSONA_OWN_WAY)) return;
       setFailure(null);
       setSaving(key);
       window.setTimeout(() => {
-        setPersona(key);
+        setPersona(key === PERSONA_OWN_WAY ? null : key);
         setSaving(null);
       }, SAVE_MS);
     },
@@ -1501,12 +1500,11 @@ function ComposerStandIn({ mateName }: { readonly mateName: string }) {
 }
 
 /**
- * A new project's Mate before its person's first message, as `ChatView`'s empty conversation draws
- * it: its face, its headline, the composer, and under the composer, from a seat with no height,
- * its ask for how to work with them (`PersonaAskHero`).
+ * A Mate's empty conversation, as `ChatView` draws it: its face, its headline, under the headline
+ * the sentence that says how it works with its person (`PersonaSentence`), and the composer.
  */
 function NewProjectPersona({ state }: { readonly state: HarnessState }) {
-  const view = usePersonaAskView(state, "start");
+  const view = usePersonaView(state);
   return (
     <div
       className="absolute inset-0 flex flex-col items-center justify-center overflow-y-auto px-6 py-8"
@@ -1517,20 +1515,20 @@ function NewProjectPersona({ state }: { readonly state: HarnessState }) {
         <h1 className="pt-5 text-center font-normal text-title text-foreground tracking-tight sm:text-display">
           What should {state.mate.name} do on {state.mate.project}?
         </h1>
-        <div className="relative w-full pt-4">
+        <div className="mt-2 flex min-h-6 justify-center">
+          <PersonaSentence centred view={view} who="It" />
+        </div>
+        <div className="w-full pt-4">
           <ComposerStandIn mateName={state.mate.name} />
-          <div className="absolute inset-x-0 top-full pt-5">
-            <PersonaAskHero {...view} />
-          </div>
         </div>
       </div>
     </div>
   );
 }
 
-/** The Mate's first message under the setup's ask: it stays where it was asked, answered or not. */
+/** The Mate's first message under the setup's ask: the sentence by its name, answered or not. */
 function SetupPersonaAsk({ state }: { readonly state: HarnessState }) {
-  return <PersonaAsk {...usePersonaAskView(state, "setup")} />;
+  return <PersonaAsk {...usePersonaView(state)} />;
 }
 
 function Pane({ state, go }: { readonly state: HarnessState; readonly go: (id: string) => void }) {

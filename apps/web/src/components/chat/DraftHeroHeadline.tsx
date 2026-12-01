@@ -5,7 +5,7 @@ import { shownHqMateDirectoryAtom, isListedMateEnvironment } from "@t3tools/clie
 import type { ScopedProjectRef } from "@t3tools/contracts";
 import { scopedProjectKey, scopeProjectRef } from "@t3tools/client-runtime/environment";
 import { FolderPlusIcon } from "lucide-react";
-import { useId, useMemo } from "react";
+import { useId, useMemo, type ReactNode } from "react";
 
 import { useNewThreadHandler } from "~/hooks/useHandleNewThread";
 import { useClientSettings } from "~/hooks/useSettings";
@@ -44,11 +44,18 @@ import { draftHeroHeadlineKind, draftHeroProjectName } from "./DraftHeroHeadline
 interface DraftHeroHeadlineProps {
   readonly activeProjectRef: ScopedProjectRef | null;
   readonly activeProjectTitle: string | null;
+  /**
+   * A second, quieter sentence under the headline (how the Mate works with its person). Its line
+   * keeps its room in a Mate's empty conversation whether it is said yet or not, so its coming
+   * moves neither the headline nor the composer.
+   */
+  readonly under?: ReactNode;
 }
 
 export function DraftHeroHeadline({
   activeProjectRef,
   activeProjectTitle,
+  under,
 }: DraftHeroHeadlineProps) {
   const allProjects = useProjects();
   const directory = useAtomValue(shownHqMateDirectoryAtom);
@@ -328,6 +335,11 @@ export function DraftHeroHeadline({
             {newProjectWhy}
           </Text>
         ) : null}
+        {mate === undefined ? null : (
+          <div className="mt-2 flex min-h-6 justify-center" data-hero-under="">
+            {under}
+          </div>
+        )}
       </div>
     </div>
   );

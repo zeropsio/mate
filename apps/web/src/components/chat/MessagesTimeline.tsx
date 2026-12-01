@@ -851,7 +851,6 @@ export const MessagesTimeline = memo(function MessagesTimeline({
   const personaAsk = useMatePersonaAsk({
     environmentId: activeThreadEnvironmentId,
     threadRef,
-    moment: "setup",
     here: standUpAsk !== null,
     written,
   });
