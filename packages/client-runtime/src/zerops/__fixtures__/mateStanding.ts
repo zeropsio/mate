@@ -195,10 +195,6 @@ export const composerStandingStates: Readonly<Record<string, Scenario>> = {
     "Automatic accept stopped",
     colours(hq.ruleStopped, { previewBuild: failedBuild }),
   ),
-  "S-not-your-mate": {
-    ...one("Draft after a hand-over", colours(hq.blockedNotYourMate)),
-    ownerUserId: "sam",
-  },
   "S-sending": one("Sending to GitHub", colours(hq.sendingPending)),
   "S-mergeable": one("Ready to merge", colours(hq.mergeableAuthor)),
   "S-mergeable-automated": {

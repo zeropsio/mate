@@ -326,14 +326,10 @@ export const HqDraftStanding = Schema.Union([
     retryAt: Instant,
     note: AcceptanceNote,
   }),
+  // HQ transfers open code changes with a personal Mate. Blocked describes included work.
   Schema.Struct({
     kind: Schema.Literal("blocked"),
-    reason: Schema.Literals([
-      "not your Mate",
-      "base not accepted",
-      "base dropped",
-      "holds other work",
-    ]),
+    reason: Schema.Literals(["base not accepted", "base dropped", "holds other work"]),
   }),
   Schema.Struct({
     kind: Schema.Literal("ready"),

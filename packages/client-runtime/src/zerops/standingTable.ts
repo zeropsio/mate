@@ -39,7 +39,6 @@ type ItemStanding = HqDraftStanding | HqAcceptedChangeStanding | AskStanding;
 const withoutTone = new Set<ItemStanding["kind"]>(["working", "merged", "dropped", "unknown"]);
 
 const blockedPhrases = {
-  "not your Mate": "blocked-not-your-mate",
   "base not accepted": "blocked-base-not-accepted",
   "base dropped": "blocked-base-dropped",
   "holds other work": "blocked-holds-other-work",
@@ -233,7 +232,6 @@ function basePresses(
           ];
     }
     case "blocked-base-not-accepted":
-    case "blocked-not-your-mate":
     case "merged-as-part-of":
     case "merged-in-mate":
     case "merged-on-github":

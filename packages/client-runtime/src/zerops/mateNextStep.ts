@@ -801,13 +801,6 @@ export function standingWords(
         facts: change.previewBuild?.state === "failed" ? "it did not pass on the Preview" : "",
         button: "Review",
       };
-    case "blocked-not-your-mate":
-      return {
-        title: `${mateName}'s draft needs its owner`,
-        detail: `Only ${mateName}'s owner can accept its drafts`,
-        summary: "waits for its Mate's owner",
-        facts: `only ${mateName}'s owner can accept its drafts`,
-      };
     case "blocked-base-not-accepted":
       return {
         title: `${label} is built on ${base}, which is not accepted yet`,

@@ -315,11 +315,6 @@ export function changeSheetVerdict(
         tone: "failed",
       });
     }
-    case "blocked-not-your-mate":
-      return sheet({
-        title: `${mateName} works with somebody else now`,
-        body: `Only the person ${mateName} works with can accept its drafts.`,
-      });
     case "blocked-base-not-accepted":
       return sheet(
         {

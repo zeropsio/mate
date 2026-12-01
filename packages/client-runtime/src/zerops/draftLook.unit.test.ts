@@ -188,7 +188,6 @@ it("ZV236: The review keeps the standing, versions and ordered presses HQ answer
     [L.working, "working", "none", ["drop"]],
     [L.ready, "ready", "asks", ["accept", "drop"]],
     [L.readyStopped, "ready-stopped", "asks", ["accept", "drop"]],
-    [L.blockedNotYourMate, "blocked-not-your-mate", "asks", ["drop"]],
     [L.acceptingBuilding, "accepting-building", "quiet", ["stop", "drop"]],
     [L.acceptingOffline, "accepting-waiting-offline", "quiet", ["stop", "drop"]],
     [L.acceptingStage, "accepting-waiting-stage", "quiet", ["stop", "drop"]],
@@ -419,10 +418,6 @@ it("ZV239: A stale revision press shows the moved refusal and an acknowledgement
   expect(
     changeReviewReceipt({ stage: "refused", code: "revision_moved", reason: "Moved" }),
   ).toEqual({ kind: "moved" });
-  expect(changeReviewReceipt({ stage: "refused", code: "not_your_mate", reason: "Held" })).toEqual({
-    kind: "refused",
-    reason: "Held",
-  });
   expect(changeReviewReceipt({ stage: "accepted", operationId: "receipt" })).toEqual({
     kind: "read",
   });

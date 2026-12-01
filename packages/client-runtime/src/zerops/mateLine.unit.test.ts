@@ -184,7 +184,7 @@ it("ZV318: A conflict gives amber to the author HQ asks and stays quiet for a co
 
 // witness: packages/client-runtime/src/zerops/mateLine.ts | new Set(["ready", "mergeable", "conflict", "blocked", "newer-work"]) → new Set(["ready", "mergeable", "conflict", "newer-work"])
 it("ZV319: A blocked Draft gives amber to the person HQ asks and stays quiet for a colleague", () => {
-  expect(mateDot(mostUrgentStanding([standing.blockedNotYourMate]), false)).toBe("attention");
+  expect(mateDot(mostUrgentStanding([standing.blockedBaseNotAccepted]), false)).toBe("attention");
   const colleague = mostUrgentStanding([menuStandingLiterals.colleague.blocked]);
   expect(colleague?.key).toBe("blocked");
   expect(mateDot(colleague, false)).toBeUndefined();

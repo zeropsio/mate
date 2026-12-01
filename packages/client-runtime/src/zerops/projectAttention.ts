@@ -118,16 +118,14 @@ export function projectAttention(
   for (const pull of input.pullRequests) {
     const mate = input.mateNames.get(pull.mateProjectId);
     const row = flowStandingLine(pull);
-    if (row?.tone !== "asks" || row.words === undefined) continue;
-    const verb =
-      row.phraseKey === "conflict" && row.presses.includes("ask-mate")
-        ? mate === undefined
-          ? "Ask the Mate"
-          : `Ask ${mate}`
-        : row.phraseKey === "blocked-not-your-mate"
-          ? row.button
-          : undefined;
-    if (verb === undefined) continue;
+    if (
+      row?.tone !== "asks" ||
+      row.words === undefined ||
+      row.phraseKey !== "conflict" ||
+      !row.presses.includes("ask-mate")
+    )
+      continue;
+    const verb = mate === undefined ? "Ask the Mate" : `Ask ${mate}`;
     items.push({
       kind: "change-blocked",
       text: `#${String(pull.number)} ${row.words}`,

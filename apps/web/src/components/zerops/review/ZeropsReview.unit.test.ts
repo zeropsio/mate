@@ -132,7 +132,7 @@ it("RV16: The sheet's body names who can merge a ready draft and whether the Mat
 });
 
 // witness: apps/web/src/components/zerops/review/ZeropsChangeReview.logic.ts | title: newerWorkTitle(change.next, reader), → title: newerWorkTitle(undefined, reader),
-it("RV+1: An older Preview of newer work addresses the person HQ names as you when they read it", () => {
+it("RV25: An older Preview of newer work addresses the person HQ names as you when they read it", () => {
   const change = {
     ...changeNoticeLiterals.accepted,
     standing: standingLiterals.newerWorkReader.standing,

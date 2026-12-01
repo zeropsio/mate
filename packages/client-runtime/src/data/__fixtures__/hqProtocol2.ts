@@ -132,7 +132,7 @@ export const CHANGE_REFUSALS = {
     body: { code: "forbidden", reason: "not_your_change" },
   },
   not_your_mate: {
-    press: "accept",
+    press: "tryAgain",
     status: 403,
     body: { code: "forbidden", reason: "not_your_mate" },
   },

@@ -382,7 +382,6 @@ export const CHANGE_KIT_STATES: ReadonlyArray<ChangeKitStateEntry> = [
   { id: "B-failed", label: "Preview failed", answer: failedDraftTold },
   { id: "B-failed-waiting", label: "Preview failure notice waiting", answer: failedDraftWaiting },
   { id: "B-rule-stopped", label: "Automatic accept stopped", answer: B.ruleStopped },
-  { id: "B-not-your-mate", label: "Mate handed over", answer: B.blockedNotYourMate },
   { id: "B-stopped", label: "Stopped", answer: B.readyStopped },
   { id: "B-work-stopped", label: "Work build stopped", answer: B.working },
   {
@@ -655,7 +654,6 @@ export function ChangeKitState({ state }: { readonly state: ChangeKitStateEntry 
     id === "B-versions-owner" ||
     id === "B-version-running" ||
     id === "B-version-running-reader";
-  const mateOwnerId = id === "B-not-your-mate" ? "u-sam" : "u-dana";
   const [runVersion, selectRunVersion] = useState<RunVersionLabel>();
   const viewerId =
     discussion?.comments[0].authorUserId ??
@@ -816,7 +814,7 @@ export function ChangeKitState({ state }: { readonly state: ChangeKitStateEntry 
               ? {
                   offer: (number) =>
                     runVersionOffer({
-                      owner: viewerId === mateOwnerId,
+                      owner: viewerId === "u-dana",
                       accepted: versions.some((version) => version.number === number),
                       builtTree: acceptedVersion.builtTree,
                       supported: true,

@@ -45,7 +45,7 @@ it("ZV382: A colleague who cannot stop a Draft's running Preview build sees its 
 });
 
 // witness: packages/client-runtime/src/zerops/mateNextStep.ts | const on = next?.move === "wait-stage" ? next.on : undefined; → const on = next?.move === "wait-mate" ? next.on : undefined;
-it("ZV+1: The composer strip names the Preview stage holder from HQ's next move", () => {
+it("ZV399: The composer strip names the Preview stage holder from HQ's next move", () => {
   const scenario = composerStandingStates["S-waiting-stage"]!;
   const change = scenario.changes[0]!;
   expect(standingFixture(scenario).strip?.facts).toContain(`#${change.next!.on!.number}`);
@@ -408,7 +408,7 @@ it("ZV359: The strip heads several changes by how many wait for the reader, and 
 });
 
 // witness: packages/client-runtime/src/zerops/mateNextStep.ts | const notice = changeNoticeWords(row.notice, mateName); → const notice = changeNoticeWords(undefined, mateName);
-it("ZV+2: A failed Preview in the composer strip distinguishes a waiting notice and a taken notice from no notice", () => {
+it("ZV400: A failed Preview in the composer strip distinguishes a waiting notice and a taken notice from no notice", () => {
   const waiting = standingFixture(composerStandingStates["S-failed-waiting"]!);
   const taken = standingFixture(composerStandingStates["S-failed"]!);
   const scenario = composerStandingStates["S-failed"]!;

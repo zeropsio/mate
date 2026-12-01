@@ -1,4 +1,4 @@
-next: RV25
+next: RV26
 
 - RV2 — A description picture is read as the person's only when it is a change's picture at the official HQ's own origin, and none is while the official HQ is unknown
 - RV3 — A release's rows open each change in the repository it was compared in, change numbers being per repository
@@ -18,4 +18,4 @@ next: RV25
 - RV22 — A conflict sheet shows HQ's waiting or taken notice and resumes offering Ask when the notice is released
 - RV23 — A rollback sheet puts the target commits under Where so its production header names only what is running
 - RV24 — A rule-accepted change keeps its acceptance visible and says when HQ reports that a newer change has replaced it on the Preview
-- RV+1 — An older Preview of newer work addresses the person HQ names as you when they read it
+- RV25 — An older Preview of newer work addresses the person HQ names as you when they read it
