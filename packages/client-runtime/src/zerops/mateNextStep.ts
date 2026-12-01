@@ -41,9 +41,6 @@ import {
  */
 const MATE_NEXT_STEP_LINES = 5;
 
-/** What heads the Review pill's list where several changes wait on the reader. */
-export const WAITING_FOR_YOU = "Waiting for you";
-
 type GitHubLink = Pick<HqPullRequest, "number" | "url">;
 type StandingDetail = string | { readonly github: GitHubLink; readonly after?: string };
 export const ASK_TO_MERGE = "Ask to merge";

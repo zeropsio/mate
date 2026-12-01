@@ -169,7 +169,6 @@ export {
   previewNotYetWords,
   previewStageHolder,
   standingWords,
-  WAITING_FOR_YOU,
   type ChangeStandingLine,
   type StandingReader,
   type MateStandingLine,

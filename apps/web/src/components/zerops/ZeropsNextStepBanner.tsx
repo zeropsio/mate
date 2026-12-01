@@ -110,99 +110,78 @@ function StandingFacts({
 }
 
 /**
- * The Review pill's list: each change two lines — its title whole on the first, its number and
- * where it stands on the second — and one press at the row's end, every row's on one edge. The
- * whole row opens it too. Asking its Mate to mend a conflict is a quiet press after where it
- * stands, never a second button beside Review. (The strip lists its changes as `StandingLines`.)
+ * The Review pill's track, a stop's changes: each change two lines, the row itself the press — its
+ * mark in the ink of what it says (`waitingTone`), its title, its number and where it stands under
+ * it with, where its change runs, the address, and a chevron at the end. No button a row: the
+ * popover's head holds the one press that reviews what asks the reader.
  */
-export function MateStandingList({
+export function StandingRows({
   rows,
   onOpen,
-  onAskMate,
   addressOf,
 }: {
   readonly rows: ReadonlyArray<MateStandingLine>;
   readonly onOpen: OpenLine;
-  readonly onAskMate?: AskMate | undefined;
   /** Where a row's change runs (the top bar's track: a Preview's address). */
   readonly addressOf?: StandingAddress | undefined;
 }) {
-  // Where some rows wait for the reader, the rest step back: the dark rows are the count.
-  const someAsk = rows.some((row) => row.asks);
   return (
-    <ul className={LIST}>
+    <ul className={ROWS}>
       {rows.map((row) => {
         const address = addressOf?.(row);
         return (
           <li
-            className={LIST_ROW}
-            data-composer-top-line=""
+            className="col-span-full grid grid-cols-subgrid"
             key={JSON.stringify([row.repository, row.number])}
           >
             <Row
-              className="row-start-1 items-center"
+              aria-label={rowName(row)}
               columns
-              data-press=""
               onClick={(event: MouseEvent<HTMLElement>) => {
                 onOpen(row, event.currentTarget);
               }}
+              onKeyDown={pressKeys}
               pressable
               render={<div />}
+              role="button"
+              tabIndex={0}
             >
-              <span className="col-start-1 grid min-w-0">
-                <span
-                  className={
-                    someAsk && !row.asks
-                      ? "truncate text-body leading-5 font-medium text-muted-foreground max-sm:line-clamp-2 max-sm:whitespace-normal"
-                      : "truncate text-body leading-5 font-medium text-foreground max-sm:line-clamp-2 max-sm:whitespace-normal"
-                  }
-                >
+              <span className="col-start-1 row-start-1 flex h-5 items-center justify-center self-start">
+                <ChangeGlyph className={MARK_INK[waitingTone(row)]} />
+              </span>
+              <span className="col-start-2 row-start-1 grid min-w-0">
+                <Text truncate variant="heading">
                   {row.title}
-                </span>
-                {/* On a phone its line wraps: the press in it is never cut away. */}
-                <span className="truncate text-line leading-4.5 text-muted-foreground tabular-nums max-sm:whitespace-normal">
-                  <StandingFacts facts="" row={row} />
-                  {row.askMate === undefined || onAskMate === undefined ? null : (
-                    <>
-                      {" · "}
-                      <StandingAskLink
-                        key={row.askMate.expectedVersion}
-                        label={row.askMate.label}
-                        send={() => onAskMate(row)}
-                      />
-                    </>
-                  )}
-                </span>
-                {address === undefined ? null : (
-                  // Its own line: an address is never cut to fit where the change stands.
-                  <span className="flex min-w-0 text-line leading-4.5">
-                    <InlineButton
-                      aria-label={`Open ${address.host}`}
-                      className="min-w-0"
-                      onClick={(event) => {
-                        event.stopPropagation();
-                      }}
-                      render={<a href={address.url} rel="noreferrer" target="_blank" />}
-                      tone="muted"
-                    >
-                      <span className="truncate">{address.host}</span>
-                      <ArrowUpRightIcon aria-hidden="true" />
-                    </InlineButton>
+                </Text>
+                {/* Where it stands keeps its words; an address after it gives way, cut at its end. */}
+                <Text className="flex min-w-0" render={<span />} variant="remark">
+                  <span className="max-w-full shrink-0 truncate">
+                    <StandingFacts facts="" row={row} />
                   </span>
-                )}
+                  {address === undefined ? null : (
+                    <span className="grid min-w-0 flex-1 grid-cols-[auto_minmax(0,1fr)] justify-items-start">
+                      <span>&nbsp;·&nbsp;</span>
+                      <InlineButton
+                        aria-label={`Open ${address.host}`}
+                        className="max-w-full min-w-0"
+                        onClick={(event) => {
+                          // The row under it opens the change; its address opens the site.
+                          event.stopPropagation();
+                        }}
+                        render={<a href={address.url} rel="noreferrer" target="_blank" />}
+                        tone="muted"
+                      >
+                        <span className="min-w-0 truncate">{address.host}</span>
+                        <ArrowUpRightIcon aria-hidden="true" />
+                      </InlineButton>
+                    </span>
+                  )}
+                </Text>
+              </span>
+              <span className="col-start-3 row-start-1 flex justify-center self-center">
+                {CHEVRON}
               </span>
             </Row>
-            <span className={LIST_SEAT}>
-              <Button
-                onClick={(event) => {
-                  onOpen(row, event.currentTarget);
-                }}
-                size="sm"
-                variant={row.asks ? "secondary" : "ghost"}
-              >
-                {row.button}
-              </Button>
-            </span>
           </li>
         );
       })}
@@ -210,37 +189,12 @@ export function MateStandingList({
   );
 }
 
-/** The list: a row's words, and its press at its end; 2 px between rows, no rule. */
-const LIST =
-  "-mx-2 m-0 grid min-w-0 list-none grid-cols-[minmax(0,1fr)_auto] gap-y-0.5 p-0 [--row-pad-x:--spacing(2)] [--row-pad-y:--spacing(1.75)]";
-/** A row: its press across it, its button over it; it stays lit while its press is pointed at. */
-const LIST_ROW =
-  "group/line relative col-span-full grid min-w-0 grid-cols-subgrid [&:hover>[data-press]]:bg-item-hover";
-const LIST_SEAT = "z-1 col-start-2 row-start-1 ms-3 me-2 self-center justify-self-end";
-
-/** Asking the Mate to mend what stands in the change's way: a press in the row's own line. */
-function StandingAskLink({
-  label,
-  send,
-}: {
-  readonly label: string;
-  readonly send: () => Promise<void>;
-}) {
-  const [busy, setBusy] = useState(false);
-  return (
-    <InlineButton
-      disabled={busy}
-      onClick={(event) => {
-        // The row under it opens the change; this press asks the Mate instead.
-        event.stopPropagation();
-        setBusy(true);
-        void send().finally(() => setBusy(false));
-      }}
-    >
-      {label}
-    </InlineButton>
-  );
-}
+/**
+ * A stop's rows: the mark's column, the words, the chevron's, each edge column 8 px wider for the
+ * row's own padding, so a row's ground stands 8 px past its mark and its chevron.
+ */
+const ROWS =
+  "my-0 -mx-2 grid list-none grid-cols-[24px_minmax(0,1fr)_24px] gap-x-3 gap-y-0.5 p-0 [--row-pad-x:--spacing(2)] [--row-pad-y:--spacing(1.5)]";
 
 function StandingPressButton({
   label,
@@ -540,6 +494,18 @@ function pressKeys(event: KeyboardEvent<HTMLElement>) {
   }
 }
 
+/** A row's name to a screen reader: its title, number and where it stands. */
+function rowName(row: MateStandingLine): string {
+  return [row.title, `#${String(row.number)}`, row.state]
+    .filter((said) => said !== undefined)
+    .join(", ");
+}
+
+/** The end of a row that is itself the press: a quiet chevron. */
+const CHEVRON = (
+  <ChevronRightIcon aria-hidden="true" className="size-4 text-muted-foreground" strokeWidth={1.5} />
+);
+
 /** A change's mark in the ink of what its row says (`waitingTone`). */
 const MARK_INK: Readonly<Record<WaitingTone, string>> = {
   blocks: "text-status-attention",
@@ -570,9 +536,7 @@ function StandingLines({
           key={JSON.stringify([row.repository, row.number])}
         >
           <Row
-            aria-label={[row.title, `#${String(row.number)}`, row.state]
-              .filter((said) => said !== undefined)
-              .join(", ")}
+            aria-label={rowName(row)}
             columns
             data-composer-top-line=""
             onClick={(event: MouseEvent<HTMLElement>) => {
@@ -596,11 +560,7 @@ function StandingLines({
               </Text>
             </span>
             <span className="col-start-4 row-start-1 flex justify-center self-center">
-              <ChevronRightIcon
-                aria-hidden="true"
-                className="size-4 text-muted-foreground"
-                strokeWidth={1.5}
-              />
+              {CHEVRON}
             </span>
           </Row>
         </li>

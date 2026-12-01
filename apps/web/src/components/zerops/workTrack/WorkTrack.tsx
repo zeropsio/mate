@@ -3,7 +3,7 @@
  * is the pill's Review while something waits for the reader; otherwise the mini track — a dot per
  * stop — and the furthest stop its work has reached. The pill's popover is the track: the
  * project's line for this Mate at its head (`ProjectLine`), then each stop in order with this
- * Mate's changes that stand there, in the pill's own rows (`MateStandingList`).
+ * Mate's changes that stand there, each row the press (`StandingRows`).
  *
  * A Preview's address stands on the row of the change it runs; Stage's and Production's stand
  * once on their stop's line with the version they run. What production does not run yet is a
@@ -24,7 +24,7 @@ import { placeLineView } from "../system/PlaceLine.logic";
 import { ProjectLine } from "../system/ProjectLine";
 import type { OpenLineChange } from "../system/ProjectLineParts";
 import type { ProjectLineView } from "../system/projectLine.logic";
-import { MateStandingList, type StandingAddress } from "../ZeropsNextStepBanner";
+import { StandingRows, type StandingAddress } from "../ZeropsNextStepBanner";
 import type { TrackDot, TrackStop, WorkTrack, WorkTrackInput } from "./workTrack.logic";
 
 /** The project as the track reads it, and the doors its popover offers (`useMateWorkTrack`). */
@@ -79,7 +79,7 @@ export function WorkTrackBody({
 }: {
   readonly model: WorkTrack<MateStandingLine>;
   readonly line: ProjectLineView | undefined;
-  /** What stands above the line: Review all, where several rows ask the reader. */
+  /** What stands above the line: what waits for the reader, and its one press. */
   readonly head?: ReactNode;
   /** Work that is no draft yet, said under Draft. */
   readonly inventory?: ReactNode;
@@ -105,7 +105,7 @@ export function WorkTrackBody({
             <li className="grid min-w-0 gap-1" data-zerops-track-stop={stop.id} key={stop.id}>
               <StopHead stop={stop} />
               {stop.rows.length === 0 ? null : (
-                <MateStandingList
+                <StandingRows
                   addressOf={stop.id === "preview" ? previewOf : undefined}
                   onOpen={onOpenRow}
                   rows={stop.rows}
