@@ -19,6 +19,7 @@ export interface BoardChangeRow {
   readonly who: string;
   /** Its number as its row says it: "#8" in the box, "Draft #8" or "Change #8" in review. */
   readonly numberLabel: string;
+  readonly phraseKey?: ChangeStandingLine["phraseKey"];
   readonly words: string | undefined;
   /** HQ names the next move in review. */
   readonly next: string | undefined;
@@ -90,7 +91,7 @@ export function overviewSections(input: {
       reader,
     } of read) {
       if (change?.kind === "dropped" || change?.kind === "merged") continue;
-      // An Accepted version remains open while HQ withholds its standing during a Rebuild.
+      // An Accepted version remains open while HQ has not named its standing yet.
       const accepted = change !== null || pull.acceptedVersion !== undefined;
       if (!accepted && draft === null) continue;
       const asks = line.tone === "asks";
@@ -108,6 +109,7 @@ export function overviewSections(input: {
         pull,
         who,
         numberLabel: asks ? `#${String(pull.number)}` : line.numberLabel,
+        phraseKey: line.phraseKey,
         // The row is the task itself: it says where the change stands, not which task it does.
         words: notice === undefined ? words : [words, notice].filter(Boolean).join(" · "),
         next: asks

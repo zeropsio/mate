@@ -338,6 +338,7 @@ export {
 } from "./stageMarks.ts";
 export {
   BUILD_PHASE_WORDS,
+  BUILD_SUMMARY_WORDS,
   buildStepWords,
   buildWords,
   type BuildState,

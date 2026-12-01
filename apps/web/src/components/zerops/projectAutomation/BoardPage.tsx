@@ -13,7 +13,7 @@ import { MOTION } from "@t3tools/shared/brand";
 
 import { useIsMobile } from "~/hooks/useMediaQuery";
 import { prefersReducedMotion } from "~/lib/reducedMotion";
-import { useProjectFlows } from "~/zerops/projectFlows";
+import { useAppsEnvironments, useProjectFlows } from "~/zerops/projectFlows";
 import { useOpenReview } from "~/zerops/review";
 import { useHqAppDetail } from "~/zerops/useHqAppDetail";
 import { cn } from "~/lib/utils";
@@ -28,7 +28,7 @@ import { useReleaseOffer } from "../ZeropsReleaseVerb";
 import type { BoardChangesView, BoardView } from "./boardView";
 import { NewBoardTask } from "./NewBoardTask";
 import { BoardAutomation, CrewLine, CrewLineHeld, useAppBoard } from "./ProjectAutomation";
-import { finalLaneLine, LANES, type BoardRow } from "./taskBoard.logic";
+import { boardStagesOf, finalLaneLine, LANES, type BoardRow } from "./taskBoard.logic";
 import { TaskPanel } from "./TaskPanel";
 import { useAppChanges } from "./useAppChanges";
 
@@ -59,7 +59,8 @@ export function BoardPage({
 }) {
   const name = useGroupName(groupId);
   const trail = usePageTrail({ project: { groupId, name }, here: "Board" });
-  const { flows } = useProjectFlows(useMemo(() => [groupId], [groupId]));
+  const appIds = useMemo(() => [groupId], [groupId]);
+  const { flows } = useProjectFlows(appIds);
   const flow = flows.get(groupId);
   const { board, pool, poolKnown, onOpenMate } = useAppBoard(groupId);
   // The box offers the next release through the one door every page has (`NextRelease`'s words),
@@ -75,10 +76,16 @@ export function BoardPage({
     ...(ending === null ? {} : { ending }),
   };
   const detail = useHqAppDetail(groupId);
+  const environments = useAppsEnvironments(appIds)[groupId]?.environments;
+  const stages = useMemo(
+    () => boardStagesOf(detail.changes, environments),
+    [detail.changes, environments],
+  );
   const openReview = useOpenReview();
   const { sections, mateOf } = useAppChanges(groupId, detail, board.faceOf);
   const changes: BoardChangesView = {
     sections,
+    stages,
     failure: flow?.changesFailure ?? detail.failure?.message,
     mateOf,
     onOpenChange: ({ repository, number }, from) =>
