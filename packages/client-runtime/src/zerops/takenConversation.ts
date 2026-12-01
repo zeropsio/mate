@@ -10,6 +10,7 @@
  * @module takenConversation
  */
 import type {
+  ChatAttachment,
   MessageId,
   ModelSelection,
   ProviderInteractionMode,
@@ -21,6 +22,7 @@ import {
   resolvePrimaryConversation,
   type ZeropsConversationCandidate,
 } from "@t3tools/shared/primaryConversation";
+import { briefForAgent, briefPictures } from "@t3tools/shared/taskPictures";
 
 import type { StartThreadTurnInput } from "../operations/commands.ts";
 
@@ -108,23 +110,49 @@ export interface TakenBriefConversation {
   readonly interactionMode: ProviderInteractionMode;
 }
 
+/** A taken task's brief as its turn carries it: the agent's words, and the pictures it is given. */
+export interface TakenBrief {
+  readonly text: string;
+  readonly attachments: ReadonlyArray<ChatAttachment>;
+}
+
 /**
- * Taken task `taken`'s brief as the Take sends it into its Mate's main conversation `conversation`:
- * a turn of the conversation's own model and modes, carrying the task, so the engine starts it as
+ * Brief `brief` as a Take sends it, each picture it names handed to the Mate's server or not
+ * (`handed`, by its index among `briefPictures(brief)`; `null`: it could not be read or handed
+ * over in time): the given ones as the turn's pictures in the brief's order, and the words with
+ * each where it stood (`briefForAgent`), one not given said so. A picture never strands the brief.
+ */
+export function takenBriefOf(
+  brief: string,
+  handed: ReadonlyArray<ChatAttachment | null>,
+): TakenBrief {
+  const named = briefPictures(brief);
+  return {
+    text: briefForAgent(brief, (index) => (handed[index] == null ? "unread" : "given")),
+    attachments: named.flatMap((_, index) => {
+      const picture = handed[index];
+      return picture == null ? [] : [picture];
+    }),
+  };
+}
+
+/**
+ * Taken task `taken`'s brief as the Take sends it into its Mate's main conversation `conversation`,
+ * its pictures with it (`takenBriefOf`): a turn of the conversation's own model and modes, carrying the task, so the engine starts it as
  * a run of its own — held behind a turn under way, never steered into one — and names the task on
  * the conversation's row. The Take sends it to the Mate's server itself, whatever the Mate is
  * doing; it never waits in a page for the conversation to be shown.
  */
 export function takenBriefTurn(
   conversation: TakenBriefConversation,
-  brief: string,
+  brief: TakenBrief,
   taken: TakenTask,
   messageId: MessageId,
   createdAt: string,
 ): StartThreadTurnInput {
   return {
     threadId: conversation.id,
-    message: { messageId, role: "user", text: brief, attachments: [] },
+    message: { messageId, role: "user", text: brief.text, attachments: [...brief.attachments] },
     modelSelection: conversation.modelSelection,
     runtimeMode: conversation.runtimeMode,
     interactionMode: conversation.interactionMode,
