@@ -81,7 +81,9 @@ export function PlaceDoors({
             <>
               <GlobeIcon aria-hidden="true" />
               <span className={WORD[look]}>Sites</span>
-              <ChevronDownIcon aria-hidden="true" className={MARK[look]} />
+              {look === "card" ? null : (
+                <ChevronDownIcon aria-hidden="true" className={MARK[look]} />
+              )}
             </>
           );
           return "mateProjectId" in sites ? (
