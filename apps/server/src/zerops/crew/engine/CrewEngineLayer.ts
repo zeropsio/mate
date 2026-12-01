@@ -93,7 +93,6 @@ import { CREW_ID, CrewHome, refusalOf } from "../CrewHome.ts";
 import { CrewIntegration } from "../CrewIntegration.ts";
 import { makeOver, type CrewMemoryRecords } from "../CrewMemory.ts";
 import { CrewReads } from "../CrewReads.ts";
-import { CrewRuntime } from "../CrewRuntime.ts";
 import { CrewThreadDirectory, CrewToolHost } from "../crewSeams.ts";
 import { CrewShell } from "../CrewShell.ts";
 import { CrewStoreError, type CrewMemoryRow } from "../CrewStore.ts";
@@ -108,7 +107,6 @@ import { makeEngineCrewDirectory } from "./crewEngineDirectory.ts";
 import { CrewWorkspaceDirectory } from "./CrewWorkspaceDirectory.ts";
 import { doorLogins, filesDoorLogins } from "./decide.home.ts";
 import { isDraftRow, pieceLandings, pieceTasks, runIdOf } from "./decide.run.ts";
-import { noDevServerWords } from "./decide.claims.ts";
 import { makeCrewEngineEffectHandlers } from "./CrewEffectBridge.ts";
 import { movedPlanUsage } from "./planUsage.ts";
 import {
@@ -321,7 +319,6 @@ export const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
     const workspace = yield* CrewWorkspace;
     const reads = yield* CrewReads;
     const integration = yield* CrewIntegration;
-    const runtime = yield* CrewRuntime;
     const cli = yield* ZeropsCli;
     const mateChanges = yield* ZeropsMateChanges;
     const repositories = yield* ZeropsRepositorySource;
@@ -1086,25 +1083,6 @@ export const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
         if (rendered !== undefined) yield* home.write([rendered]);
       });
 
-    /**
-     * *Allow* on a free crewmate's request reads dev at once, as V1's did: with no dev server
-     * the Mate started it is refused with the way out. During its turn the Allow waits, and the
-     * read at the turn's end says it.
-     */
-    const requireDevServer = (current: CrewState, press: CrewCommand) =>
-      Effect.gen(function* () {
-        if (press._tag !== "claimGrant") return;
-        const claim = current.claims[press.host];
-        const member = claim === undefined ? undefined : current.members[claim.handle];
-        if (claim?.state !== "requested" || member === undefined || member.active !== null) return;
-        const reading = yield* runtime
-          .devServer(press.host)
-          .pipe(Effect.orElseSucceed(() => undefined));
-        if (reading?.devServer == null) {
-          return yield* refuse("wrong-state", noDevServerWords(press.host, member));
-        }
-      });
-
     const io = (error: { readonly message: string }) => refuse("io", error.message);
 
     /**
@@ -1273,7 +1251,6 @@ export const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
         const refusal = yield* admitAt(doorLogins(current, press, definition), principal);
         if (refusal !== null) return yield* refuse("not-allowed", refusal);
         yield* requireSpendReported(current, press, definition);
-        yield* requireDevServer(current, press);
         const draft = draftOf(press);
         if (draft !== undefined) {
           // Judged before a copy is acquired for it; the owner judges it again as it takes the press.

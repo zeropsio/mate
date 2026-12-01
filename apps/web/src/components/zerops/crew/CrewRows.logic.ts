@@ -42,6 +42,7 @@ import {
   crewLeadAnsweringWord,
   crewLeadCheckingWord,
   crewNeedSentence,
+  crewPreviewRecovery,
   crewReadyWords,
   crewReworkMessage,
   crewRowVerbLine,
@@ -321,24 +322,26 @@ export function crewNeedActions(
       return [];
     case "show-on-dev": {
       if (row.host === null) return [];
+      const claim = crew.hosts.find((host) => host.host === row.host)?.claim;
+      const target = {
+        host: row.host,
+        ...(claim?.requestId === undefined ? {} : { requestId: claim.requestId }),
+      };
       const notNow: CrewRowAction = {
         kind: "command",
         ...labelled("notNow", mateName),
-        command: { _tag: "claimDeny", host: row.host },
+        command: { _tag: "claimDeny", ...target },
       };
       // Already let and waiting for its step to end: Not now takes it back.
-      const waiting =
-        crew.hosts.find((host) => host.host === row.host)?.claim.grantWaiting === true;
-      return waiting
-        ? [notNow]
-        : [
-            {
-              kind: "command",
-              ...labelled("letIt", mateName),
-              command: { _tag: "claimGrant", host: row.host },
-            },
-            notNow,
-          ];
+      if (claim?.grantWaiting === true) return [notNow];
+      const allow: CrewRowAction = {
+        kind: "command",
+        ...labelled(claim?.refusal === undefined ? "letIt" : "tryAgain", mateName),
+        command: { _tag: "claimGrant", ...target },
+      };
+      return claim?.refusal === "missing-server"
+        ? [{ kind: "ask", ...crewPreviewRecovery(row.host, mateName) }, allow, notNow]
+        : [allow, notNow];
     }
     case "conflict":
       return taskId === null

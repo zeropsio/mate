@@ -34,6 +34,7 @@ import {
 import { mergeIn, unattended } from "./decide.land.ts";
 import { settleLead, reachedLimit, pauseRun } from "./decide.run.ts";
 import { deploy } from "./decide.host.ts";
+import { readClaim } from "./decide.claims.ts";
 
 const memberByConversation = (state: CrewState, conversationId: string) =>
   membersInOrder(state).find((member) => member.conversationId === conversationId);
@@ -487,18 +488,9 @@ const runEnded = (
   }
   if (purpose === "claim-start" || purpose === "claim-release") {
     const host = member.host;
-    if (host !== null && b.state.claims[host]?.handle === member.handle) {
-      b.effect(
-        {
-          kind: "crew.claim.read",
-          host,
-          handle: member.handle,
-          purpose: purpose === "claim-start" ? "after-start" : "after-release",
-        },
-        host,
-        { host, handle: member.handle },
-      );
-    }
+    const claim = host === null ? undefined : b.state.claims[host];
+    if (host !== null && claim?.handle === member.handle)
+      readClaim(b, host, claim, purpose === "claim-start" ? "after-start" : "after-release");
   }
   if (
     ending.kind === "cut" &&

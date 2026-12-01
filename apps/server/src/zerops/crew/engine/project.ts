@@ -529,11 +529,17 @@ export const crewSnapshotOf = (state: CrewState, view: CrewView): CrewSnapshot =
           host,
           integration: record.integration,
           crewPorts: record.crewPorts,
-          served: record.served,
+          served:
+            record.served.by === "crewmate" &&
+            (claim?.state !== "held" || claim.handle !== record.served.handle)
+              ? { by: "unknown" }
+              : record.served,
           claim: {
             state: claim?.state ?? "none",
             handle: claim?.handle ?? null,
             grantWaiting: claim?.grantWaiting ?? false,
+            ...(claim?.requestId === undefined ? {} : { requestId: claim.requestId }),
+            ...(claim?.refusal === undefined ? {} : { refusal: claim.refusal }),
           },
         };
       }),

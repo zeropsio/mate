@@ -357,6 +357,7 @@ export type CrewEffectPayload =
       readonly kind: "crew.claim.read";
       readonly host: string;
       readonly handle: string;
+      readonly requestId?: string;
       readonly purpose: "grant" | "after-start" | "after-release";
     }
   | ({

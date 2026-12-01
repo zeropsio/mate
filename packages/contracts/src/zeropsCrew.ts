@@ -295,6 +295,8 @@ export const CrewHost = Schema.Struct({
   claim: Schema.Struct({
     state: CrewClaimState,
     handle: Schema.NullOr(CrewHandle),
+    requestId: Schema.optionalKey(Schema.String),
+    refusal: Schema.optionalKey(Schema.Literals(["missing-server", "unreadable"])),
     /** *Allow* was pressed while the crewmate's turn ran; the claim turn goes out at its end. */
     grantWaiting: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
   }),
@@ -810,8 +812,8 @@ export const CrewCommand = Schema.TaggedUnion({
   askFix: taskRef,
   /** Answers a crewmate's question; `taskId` is `null` for the lead's own question. */
   answer: { ...handleRef, taskId: Schema.NullOr(CrewTaskId), text: TrimmedNonEmptyString },
-  claimGrant: hostRef,
-  claimDeny: hostRef,
+  claimGrant: { ...hostRef, requestId: Schema.optionalKey(Schema.String) },
+  claimDeny: { ...hostRef, requestId: Schema.optionalKey(Schema.String) },
   /** *Back to my tree*. */
   claimRelease: hostRef,
   /** *Show on dev* pressed by you: the crewmate's request and your grant at once. */

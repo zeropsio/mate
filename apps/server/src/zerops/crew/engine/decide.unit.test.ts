@@ -30,6 +30,7 @@ import { makeTreeHandBack } from "./effects/treeHandBack.ts";
 import { makeTreeStart } from "./effects/treeStart.ts";
 import { stampCrewEvents } from "./events.ts";
 import { evolveCrew } from "./evolve.ts";
+import { crewSnapshotOf } from "./project.ts";
 import { appToOpen, initialCrewState, type CrewState } from "./state.ts";
 import {
   CrewWorld,
@@ -170,6 +171,52 @@ it("CD3: Allow pressed while the crewmate's turn runs is kept and sent when the 
     "starting",
     ["task", "claim-start"],
   ]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.claims.ts | || claim.requestId !== requestId →
+it("CD+2: A Crew preview grant follows its own request and member. A missing dev server offers recovery and a late read from an ended request cannot grant the next one", () => {
+  const w = new CrewWorld();
+  workingOnHud(w);
+  asksToShow(w);
+  const first = w.state.claims.appdev!.requestId!;
+  w.press({ _tag: "claimGrant", host: "appdev", requestId: first });
+  w.press({ _tag: "claimDeny", host: "appdev", requestId: first });
+  asksToShow(w);
+  const second = w.state.claims.appdev!.requestId!;
+  expect(second).not.toBe(first);
+  expect(w.press({ _tag: "claimGrant", host: "appdev", requestId: first })._tag).toBe("Reject");
+  w.settle("crew.claim.read", "appdev", READ);
+  expect(w.state.claims.appdev).toMatchObject({
+    requestId: second,
+    grantWaiting: false,
+    devServer: null,
+  });
+  expect(w.press({ _tag: "claimGrant", host: "appdev", requestId: second })._tag).toBe("Accept");
+  w.settle("crew.claim.read", "appdev", { ...READ, devServer: null });
+  expect(w.state.claims.appdev).toMatchObject({ refusal: "missing-server", grantWaiting: false });
+  expect(w.pending("crew.claim.read", "appdev")).toBeUndefined();
+  expect(w.turns("backend")).toEqual(["task"]);
+
+  w.press({ _tag: "claimGrant", host: "appdev", requestId: second });
+  w.settle("crew.claim.read", "appdev", READ);
+  turnEnds(w);
+  expect(w.turns("backend")).toEqual(["task", "claim-start"]);
+  w.run("backend");
+  turnEnds(w);
+  w.settle("crew.claim.read", "appdev", { ...READ, served: { by: "crewmate", handle: "other" } });
+  const snapshot = crewSnapshotOf(w.state, {
+    nowMs: w.now,
+    epoch: 1,
+    logins: {},
+    devHosts: {},
+    memory: {},
+    context: {},
+  });
+  expect(snapshot.hosts[0]).toMatchObject({
+    host: "appdev",
+    claim: { state: "releasing", handle: "backend" },
+    served: { by: "unknown" },
+  });
 });
 
 // witness: apps/server/src/zerops/crew/engine/decide.observed.ts | end.reason === AGENT_STOPPED_ITSELF && event.detail === undefined → end.reason === AGENT_STOPPED_ITSELF && event.detail === "provider-error"

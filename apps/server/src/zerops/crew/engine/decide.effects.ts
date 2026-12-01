@@ -21,7 +21,7 @@ import {
 } from "./decide.step.ts";
 import { sendTurn } from "./decide.turns.ts";
 import { seam, mergeIn, checkPassed } from "./decide.land.ts";
-import { claimRead } from "./decide.claims.ts";
+import { claimRead, claimReadFailed } from "./decide.claims.ts";
 import { type Ending, turnEnded } from "./decide.observed.ts";
 import { frozenWords, timingOf, recovering, recover, thaw } from "./decide.host.ts";
 import { draftEffectFailed, isRunReport, treeHandedBack, treeStarted } from "./decide.run.ts";
@@ -478,6 +478,7 @@ const failedForGood = (
   outcome: Extract<CrewInput, { _tag: "EffectSettled" }>["outcome"],
 ): void => {
   const reason = outcome.kind === "failed" ? outcome.reason : outcome.kind;
+  if (pending.kind === "crew.claim.read") return claimReadFailed(b, pending);
   if (draftEffectFailed(b, pending, reason)) return;
   const task = pending.taskId === null ? undefined : b.state.tasks[pending.taskId];
   if (pending.kind === "crew.deliver") b.emit({ _tag: "DeliveryClosed", effectId });

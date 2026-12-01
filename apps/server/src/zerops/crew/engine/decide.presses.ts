@@ -265,10 +265,14 @@ export const pressed = (
       return grantClaim(b, member.host, as);
     }
     case "claimGrant":
-      return grantClaim(b, press.host, as);
+      return grantClaim(b, press.host, as, press.requestId);
     case "claimDeny": {
       const claim = b.state.claims[press.host];
-      if (claim === undefined) throw wrongState(`${press.host} has no request`);
+      if (
+        claim?.state !== "requested" ||
+        (press.requestId !== undefined && press.requestId !== claim.requestId)
+      )
+        throw wrongState(`that preview request on ${press.host} has ended`);
       moveClaim(b, press.host, "deny");
       return;
     }

@@ -530,10 +530,15 @@ export function crewNeedSentence(
       return crewReadyWords(mateName);
     case "plan":
       return "The lead has a plan.";
-    case "show-on-dev":
-      return crew.hosts.find((host) => host.host === row.host)?.claim.grantWaiting === true
+    case "show-on-dev": {
+      const claim = crew.hosts.find((host) => host.host === row.host)?.claim;
+      if (claim?.refusal === "missing-server")
+        return `The dev server on ${row.host} needs to be set up before this preview can open.`;
+      if (claim?.refusal === "unreadable") return `Couldn't read the dev server on ${row.host}.`;
+      return claim?.grantWaiting === true
         ? `Shows its work at ${mate} dev address once its current step ends.`
         : `Wants to show its work at ${mate} dev address.`;
+    }
     case "parked":
       return row.text === null ? "Stopped." : `Stopped: ${clause(row.text)}`;
     case "cant-start":
@@ -675,6 +680,14 @@ export function crewServedWord(
   return name === undefined
     ? `${crewPossessive(mateName)} dev address shows a crewmate's work`
     : `${crewPossessive(mateName)} dev address shows ${crewPossessive(name)} work`;
+}
+
+export function crewPreviewRecovery(host: string, mateName: string) {
+  return {
+    label: `Ask ${mateName} to set up the dev server`,
+    line: `Starts the dev server on ${host} so the crewmate can show its work there.`,
+    ask: `Use zerops_dev_server to prepare the development server on ${host}'s main dev port for Crew's Show on dev. Read the project's configuration for the command and port. Tell me whether the server is ready so I can retry the preview.`,
+  };
 }
 
 /* ------------------------------------------------------------ the lead's plan */
