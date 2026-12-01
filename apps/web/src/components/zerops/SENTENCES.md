@@ -282,3 +282,7 @@ next: MN312
 - MN311 — A solo Mate row draws one review mark counting both the application's and its Mate's review requests
 - MN+1 — Sites shows a busy Stage tag when another merged change deploys to an already serving Stage
 - MN+2 — Sites shows which merged change a Stage did not take, with HQ's reason, while the previous version serves
+- MN+1 — The turn result marks a Preview build in progress as busy once HQ reports it.
+- MN+2 — The turn result marks a failed Preview in red and carries its reason to Review.
+- MN+3 — A ready Draft stays neutral in the turn result.
+- MN+4 — The turn result marks a merged change as complete when navigation has dropped it.
