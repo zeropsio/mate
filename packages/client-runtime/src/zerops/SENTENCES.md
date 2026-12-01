@@ -322,8 +322,6 @@ next: ZV426
 - ZV377 — Stop pins the described revision of an Accept's and a work build; breaks: a work build's Stop is missing on a Draft with no version, or answers that the draft moved
 - ZV378 — Stop pins a Rebuild by the build's own version, also while newer work is shown; breaks: a Rebuild under newer work has no Stop, or its Stop answers that the draft moved
 - ZV379 — Every ended work build closes a retained active check, saying stopped only for Stop and otherwise that it did not finish
-- ZV380 — An active version offer keeps zcp's temporary places with the run ID that Stop receives; breaks: the sheet cannot say where the version runs or which run Stop ends
-- ZV381 — An active version says where it runs, and only a person offered Stop is told what Stop frees; breaks: a reader is told about an action they cannot take
 - ZV382 — A colleague who cannot stop a Draft's running Preview build sees its build standing in place of the author's name
 - ZV383 — A later Acceptance names its version number once, also after a Rebuild of that version stops
 - ZV384 — The conversation can replay a superseded release when successful deploy receipts cover every released entry, and names the target of a completed rollback
@@ -357,3 +355,6 @@ next: ZV426
 - ZV423 — Addresses with the same short tab label include their hostnames so people can distinguish them.
 - ZV424 — An address whose service has not been read is unknown.
 - ZV425 — A Mate's Preview route does not create a workspace address.
+- ZV+1 — Starting, failed and stopped version runs offer no address even if the run has allocated a host.
+- ZV+2 — A running version offers each public web host once and keeps its published address.
+- ZV+3 — A running host stays open while HQ reads the accepted version and only the matching built tree supplies its name.

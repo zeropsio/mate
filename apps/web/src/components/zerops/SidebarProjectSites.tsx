@@ -111,7 +111,7 @@ import { StopPublicAccessStatus } from "./StopPublicAccess";
 import { StopReadAgain } from "./StopReadAgain";
 import { RealName } from "~/components/ui/real-name";
 import { Text } from "~/components/ui/text";
-import { versionRunLabel } from "./RunVersionDialog";
+import { RunVersionOpen } from "./RunVersionDialog";
 
 /** One of the project's Mates, as its section and the fix list it. */
 export interface SitesMate extends ChipMate {
@@ -772,10 +772,13 @@ export function SitesPanel({
                     title={section.title}
                   />
                   <SitesServices
+                    groupId={groupId}
+                    projectId={section.projectId}
                     mateName={section.title}
                     copied={copied}
                     onCopy={copy}
                     onPreview={preview}
+                    onOpenVersionPanel={onClose}
                     onStopVersion={(runId) => {
                       const mate = faces.get(section.projectId);
                       const environmentId = mate?.candidate.environmentId;
@@ -1360,70 +1363,79 @@ function RowButtons({
  */
 function SitesVersionRun({
   row,
+  groupId,
+  projectId,
+  onOpenPanel,
   onStop,
 }: {
   readonly row: Extract<SitesService, { kind: "running-version" }>;
+  readonly groupId: string;
+  readonly projectId: string;
+  readonly onOpenPanel: () => void;
   readonly onStop: (runId: string) => void;
 }) {
-  const label =
-    row.version === undefined
-      ? `Change ${row.run.change}, version ${row.run.version}`
-      : versionRunLabel(row.version);
-  const state =
-    row.run.state === "failed"
-      ? `did not start${row.run.reason === undefined ? "" : `: ${row.run.reason}`}`
-      : row.run.state === "starting"
-        ? "starting"
-        : "temporary address";
-  const stop = row.offer?.stop;
+  const { site, stop } = row;
+  const [status, ...details] = site.line;
+  const hasHosts = site.addresses.length > 0;
   return (
     <div data-sites-row="running-version">
       <Row
         lead={<span aria-hidden="true" />}
         size="xs"
-        title="Running version"
-        line={`${label} · ${state}`}
+        title={hasHosts ? site.line.join(" · ") : status}
+        line={hasHosts ? undefined : details.join(" · ")}
         lineWraps
         control={
-          row.offer === null ? undefined : (
-            <div className="flex gap-1.5">
-              {row.offer.addresses.map((address) => (
-                <Button
-                  key={address}
-                  render={<a href={address} rel="noreferrer" target="_blank" />}
-                  size="xs"
-                  variant="secondary"
-                >
-                  Open
-                </Button>
-              ))}
-              {stop == null ? null : (
-                <Button size="xs" variant="destructive" onClick={() => onStop(stop)}>
-                  Stop it
-                </Button>
-              )}
-            </div>
+          stop === null ? undefined : (
+            <Button size="xs" variant="destructive" onClick={() => onStop(stop)}>
+              Stop it
+            </Button>
           )
         }
+        controlStays
       />
+      {site.addresses.map((address) => (
+        <Row
+          key={address.key}
+          lead={<span aria-hidden="true" />}
+          size="xs"
+          title={address.host}
+          control={
+            <RunVersionOpen
+              address={address}
+              groupId={groupId}
+              projectId={projectId}
+              onOpenPanel={onOpenPanel}
+              size="xs"
+            />
+          }
+          controlStays
+        />
+      ))}
     </div>
   );
 }
 
 function SitesServices({
+  groupId,
+  projectId,
   mateName,
   services,
   copied,
   onCopy,
   onPreview,
   onEarlierVersions,
+  onOpenVersionPanel,
   onStopVersion,
 }: {
+  readonly groupId: string;
+  readonly projectId: string;
   readonly mateName: string;
   readonly services: ReadonlyArray<SitesService>;
   readonly copied: string | undefined;
   readonly onCopy: (link: CopiedLink) => void;
   readonly onPreview: Preview | undefined;
+  readonly onOpenVersionPanel: () => void;
   readonly onStopVersion: (runId: string) => void;
   readonly onEarlierVersions: (
     change: { readonly repo: string; readonly number: number },
@@ -1432,7 +1444,16 @@ function SitesServices({
 }) {
   return services.map((row) => {
     if (row.kind === "running-version")
-      return <SitesVersionRun key={row.key} row={row} onStop={onStopVersion} />;
+      return (
+        <SitesVersionRun
+          key={row.key}
+          row={row}
+          groupId={groupId}
+          projectId={projectId}
+          onOpenPanel={onOpenVersionPanel}
+          onStop={onStopVersion}
+        />
+      );
     const { url } = row;
     if (url === undefined)
       return (

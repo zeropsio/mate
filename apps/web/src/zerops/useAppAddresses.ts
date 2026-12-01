@@ -3,7 +3,8 @@ import type {
   GroupFlow,
   GroupFlowAddress,
 } from "@t3tools/client-runtime/zerops";
-import { appAddresses } from "@t3tools/client-runtime/zerops";
+import { appAddresses, versionRunsOf } from "@t3tools/client-runtime/zerops";
+import { candidateContainerRuns } from "@t3tools/client-runtime/zerops/candidates";
 import { stageAddressVersion } from "@t3tools/client-runtime/zerops/mateAddresses";
 import type { YourAppRead } from "@t3tools/client-runtime/zerops/yourAppHas";
 import { useMemo } from "react";
@@ -13,6 +14,7 @@ import type { ZeropsProjectFlow } from "./projectFlows";
 import { useHqAppDetailHold } from "./useHqAppDetail";
 import { useMatesLeases, type MateLeasesRead } from "./useMatesLeases";
 import { usePreviewStandingRead } from "./usePreviewStandingRead";
+import { usePublishedRunVersions } from "./useRunVersion";
 import { useHeldZeropsCandidates, type ZeropsCandidatePresentation } from "./useZeropsCandidates";
 
 const NO_APPS: ReadonlyArray<string> = [];
@@ -97,6 +99,7 @@ export function useAppAddresses(
           {
             mate,
             sitesReadLeases: readsLeases(mate),
+            containerRuns: candidateContainerRuns(row),
             hasClassicAddress: parts?.some(
               (part) => !part.pooled && part.dev.some(({ url }) => url !== undefined),
             ),
@@ -109,6 +112,21 @@ export function useAppAddresses(
     mateFacts
       .filter(({ sitesReadLeases, hasClassicAddress }) => sitesReadLeases || hasClassicAddress)
       .map(({ mate }) => mate),
+  );
+  const runs = useMemo(
+    () =>
+      new Map(
+        mateFacts.map(({ mate, containerRuns }) => [
+          mate.projectId,
+          containerRuns ? versionRunsOf(copies[mate.projectId]?.copies) : undefined,
+        ]),
+      ),
+    [copies, mateFacts],
+  );
+  const runVersions = usePublishedRunVersions(
+    groupId,
+    [...runs.values()].flatMap((runs) => runs ?? []),
+    standing.changes,
   );
   const services = useProjectsServiceValues([
     ...mateFacts.map(({ mate }) => mate.projectId),
@@ -179,6 +197,7 @@ export function useAppAddresses(
           activeVersions,
         }),
         copies: observedCopies?.copies,
+        runs: runs.get(mate.projectId),
         deployments: new Map(
           [...activeVersions].flatMap(([service, version]) =>
             version.id === undefined ? [] : [[service, version.id] as const],
@@ -186,7 +205,7 @@ export function useAppAddresses(
         ),
       };
     });
-    return appAddresses({ places: stops, mates, services, addressTime });
+    return appAddresses({ places: stops, mates, runVersions, services, addressTime });
   }, [
     addressTime,
     copies,
@@ -195,6 +214,8 @@ export function useAppAddresses(
     mateFacts,
     places,
     productionSince,
+    runs,
+    runVersions,
     services,
     sitesOf,
     stageTitle,

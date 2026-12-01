@@ -467,15 +467,13 @@ it("MN198: Accepting a new version moves the Preview and leaves the Running vers
   expect(before.services.map(({ kind }) => kind)).toEqual(["draft", "preview", "running-version"]);
   expect(before.services[2]).toMatchObject({
     kind: "running-version",
-    run: R.running,
-    version: R.version,
-    offer: { addresses: [R.running.parts[0]?.address], stop: R.running.id },
+    site: { addresses: [{ kind: "running", host: "colours.sprig.example" }] },
+    stop: R.running.id,
   });
   expect(rows(L.next, { ...facts, runOwner: false }).services[2]).toMatchObject({
     kind: "running-version",
-    run: R.running,
-    version: R.version,
-    offer: { addresses: [R.running.parts[0]?.address], stop: null },
+    site: { addresses: [{ kind: "running", host: "colours.sprig.example" }] },
+    stop: null,
   });
   expect(after.preview?.standing).toMatchObject({
     has: { version: L.next.preview.version, title: L.next.change.acceptedVersion.title },
