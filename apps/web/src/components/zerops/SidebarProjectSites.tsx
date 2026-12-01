@@ -116,6 +116,7 @@ import { StopReadAgain } from "./StopReadAgain";
 import { RealName } from "~/components/ui/real-name";
 import { Text } from "~/components/ui/text";
 import { RunVersionOpen } from "./RunVersionDialog";
+import { ChangeStatusLine } from "./system/ChangeStatusLine";
 import { useApplicationPlaces } from "./system/useApplicationPlaces";
 
 /** One of the project's Mates, as its section and the fix list it. */
@@ -1555,8 +1556,8 @@ function SitesPreviewDetails({
         </div>
       ) : null}
       {progress === undefined ? null : (
-        <Text render={<p />} variant={progress.status.kind === "failed" ? "error" : "meta"}>
-          {progress.status.sentence}
+        <Text render={<p />} variant="meta">
+          <ChangeStatusLine place="hidden" status={progress.status} subject={progress.title} />
         </Text>
       )}
     </div>
