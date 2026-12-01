@@ -28,6 +28,7 @@
 import { ProjectId } from "@t3tools/contracts";
 import type { HqEnvironmentIdentity } from "@t3tools/shared/hqEnvironment";
 import type { EnvironmentBirth } from "@t3tools/shared/hqDeploys";
+import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
 import type { ReleaseRollout, TierStop } from "@t3tools/shared/hqRelease";
 import type { HqGitNavigationEnvironment } from "@t3tools/shared/hqStream";
 
@@ -174,6 +175,24 @@ export function codeRepositoriesOf(tiers: ReadonlyArray<string>): ReadonlySet<st
     }
   }
   return names;
+}
+
+/**
+ * Whether one of an application's repositories holds its code: one the recipe's tiers build from
+ * (`built`, `codeRepositoriesOf`), or one a person connected to GitHub — kept there or followed —
+ * before any recipe names it, as an application made without a recipe has. The recipe's own
+ * repository never is.
+ */
+export function isCodeRepository(
+  repo: {
+    readonly name: string;
+    readonly remote?: object | null | undefined;
+    readonly follows?: string | undefined;
+  },
+  built: ReadonlySet<string>,
+): boolean {
+  if (repo.name === RECIPE_REPO) return false;
+  return built.has(repo.name) || repo.remote != null || repo.follows !== undefined;
 }
 
 /** The recipe's stage and production tiers as `main` holds them; `null` where it holds none. */

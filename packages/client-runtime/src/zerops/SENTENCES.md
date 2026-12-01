@@ -334,3 +334,4 @@ next: ZV401
 - ZV398 — A Draft a person dropped reads Dropped, as one its Mate dropped; breaks: the sheet of a Draft the person just dropped reads Change
 - ZV399 — The composer strip names the Preview stage holder from HQ's next move
 - ZV400 — A failed Preview in the composer strip distinguishes a waiting notice and a taken notice from no notice
+- ZV+1 — A repository a person connected to GitHub, kept there or followed, is the application's code before any recipe names it, and the recipe's own repository never is; breaks: an application made without a recipe hides the repository its Mate works in, and the project page shows no Code row though GitHub is connected
