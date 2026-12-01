@@ -16,7 +16,12 @@
  * route imports this module.
  */
 import type { AppIntakeRead, TaskSourceSettingValue } from "@t3tools/client-runtime/data";
-import { STRANDED_TAKE_WORDS, type ReleaseStanding } from "@t3tools/client-runtime/zerops";
+import {
+  CHANGE_PLACE_WORDS,
+  STRANDED_TAKE_WORDS,
+  type ChangeStatus,
+  type ReleaseStanding,
+} from "@t3tools/client-runtime/zerops";
 import type { MateTaskSource } from "@t3tools/contracts";
 import { StrictMode, useEffect, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
@@ -1445,7 +1450,8 @@ const waitingChange = (
   title: string,
   mateProjectId: string,
   who: string,
-  words: string,
+  place: ChangeStatus["place"],
+  short: string,
   move: string | undefined,
   stuck = false,
 ): BoardChangeRow => ({
@@ -1465,7 +1471,12 @@ const waitingChange = (
   },
   who,
   numberLabel: `#${String(number)}`,
-  words,
+  status: {
+    place,
+    kind: stuck ? "stuck" : "asks",
+    short,
+    sentence: `${title} · ${CHANGE_PLACE_WORDS[place]} · ${short}`,
+  },
   next: undefined,
   button: "Review",
   stuck,
@@ -1475,13 +1486,14 @@ const waitingChange = (
 const WAITING_CHANGES: BoardChangesView = {
   sections: {
     waiting: [
-      waitingChange(47, WISHLIST.title, "p-quill", "You", "Ready to merge", "Merge it"),
+      waitingChange(47, WISHLIST.title, "p-quill", "You", "preview", "ready to merge", "Merge it"),
       waitingChange(
         56,
         "Fix the search on phones",
         SOL.projectId,
         "Sol",
-        "Conflicts with main",
+        "preview",
+        "conflicts with main",
         undefined,
         true,
       ),
@@ -1490,10 +1502,12 @@ const WAITING_CHANGES: BoardChangesView = {
         "Show care tips on each plant",
         "p-lark",
         "You",
-        "Draft ready",
+        "draft",
+        "ready",
         "Accept it",
       ),
     ],
+    inProgress: [],
     inReview: [],
     merged: [],
   },

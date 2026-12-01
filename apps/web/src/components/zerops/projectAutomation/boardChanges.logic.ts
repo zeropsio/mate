@@ -1,7 +1,7 @@
 import {
   changeLineTone,
   changeNextWords,
-  changeNoticeWords,
+  changeStatus,
   flowStandingLine,
   readerMoveWords,
   type ChangeStandingLine,
@@ -13,16 +13,14 @@ import {
 import { readerMove } from "@t3tools/client-runtime/zerops/standingTable";
 
 import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
-import { releasedStatus, TASK_STATUS_WORDS } from "~/zerops/taskStatus";
 
 export interface BoardChangeRow {
   readonly pull: FlowPullRequest;
   readonly who: string;
-  /** Its number as its row says it: "#8" in the box, "Draft #8" or "Change #8" in review. */
+  /** Its number as every lane says it: "#8". */
   readonly numberLabel: string;
-  readonly status?: ChangeStatus;
-  readonly words: string | undefined;
-  /** HQ names the next move in review. */
+  readonly status: ChangeStatus;
+  /** The next move HQ names, where the status has not already said it. */
   readonly next: string | undefined;
   /** What the reader does next on it (`readerMove`), after where it stands: "Merge it". */
   readonly move?: string;
@@ -52,8 +50,8 @@ export type BoardChangeMateOf = (projectId: string) =>
 
 /**
  * The application's changes as this reader's Board lists them, once HQ's standing of every open
- * one is read: the ones that ask the reader (`waiting`, the Board's box), then the rest open —
- * accepted changes first, then Drafts (`inReview`, In review), the latest first. A change merged
+ * one is read: the ones that ask the reader (`waiting`, the Board's box), open Drafts in
+ * `inProgress` and accepted changes in `inReview`, newest first in each. A change merged
  * or dropped is in neither. Merged changes carry their production position for the ended lanes.
  */
 export function overviewSections(input: {
@@ -103,19 +101,16 @@ export function overviewSections(input: {
           : mate?.mine === true || (author !== undefined && author === reader.userId)
             ? "You"
             : ((author === undefined ? undefined : reader.person(author)) ?? reader.mateName);
-      const words = line.namedAsk ?? line.state;
-      const notice = changeNoticeWords(line.notice, reader.mateName);
       const move = readerMove(pull, reader.userId);
       const row: BoardChangeRow = {
         pull,
         who,
-        numberLabel: asks ? `#${String(pull.number)}` : line.numberLabel,
+        numberLabel: `#${pull.number}`,
         status: line.status,
-        // The row is the task itself: it says where the change stands, not which task it does.
-        words: notice === undefined ? words : [words, notice].filter(Boolean).join(" · "),
-        next: asks
-          ? undefined
-          : changeNextWords({ repo: pull.repository, next: pull.next }, reader, who),
+        next:
+          asks || (line.phraseKey === "mergeable" && pull.next?.move === "merge")
+            ? undefined
+            : changeNextWords({ repo: pull.repository, next: pull.next }, reader, who),
         button: asks ? line.button : undefined,
         stuck: changeLineTone(line) === "attention",
         // Mid-sentence, a Mate not read yet is "its Mate": "Ask its Mate to merge main into it".
@@ -130,13 +125,17 @@ export function overviewSections(input: {
     if (!pull.merged) return [];
     const release = input.releaseOf?.(pull);
     if (release === undefined) return [];
-    const status = releasedStatus("merged", release) ?? "merged";
     return [
       {
         pull,
         who: input.mateOf?.(pull.mateProjectId)?.name ?? "Its Mate",
-        numberLabel: `Change #${String(pull.number)}`,
-        words: TASK_STATUS_WORDS[status],
+        numberLabel: `#${pull.number}`,
+        status: changeStatus({
+          repo: pull.repository,
+          title: pull.title,
+          state: "merged",
+          release,
+        }),
         next: undefined,
         button: undefined,
         stuck: false,
@@ -144,7 +143,7 @@ export function overviewSections(input: {
       },
     ];
   });
-  return { waiting, inReview: [...open, ...drafts], merged };
+  return { waiting, inProgress: drafts, inReview: open, merged };
 }
 
 export type BoardChangeOverview = ReturnType<typeof overviewSections>;

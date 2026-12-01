@@ -1,4 +1,8 @@
-import { BUILD_SUMMARY_WORDS, flowChange } from "@t3tools/client-runtime/zerops";
+import {
+  BUILD_SUMMARY_WORDS,
+  CHANGE_PLACE_WORDS,
+  flowChange,
+} from "@t3tools/client-runtime/zerops";
 import { overviewStandingLiterals as literals } from "@t3tools/client-runtime/zerops/standingLiterals";
 import type { HqChange } from "@t3tools/shared/hqChanges";
 import type { HqAppTask } from "@t3tools/shared/hqIntake";
@@ -40,67 +44,72 @@ function stageLines(environments: Parameters<typeof boardStagesOf>[1]) {
   const board = boardOf([stageTask], now, { released: () => "waiting" });
   const { lanes } = boardLanes({ state: "known", board }, sections, new Set(), now, stages);
   const items = lanes.find(({ id }) => id === "main")?.items ?? [];
-  return new Map(
+  const lines = new Map(
     items.map((item) =>
       item.kind === "task"
         ? [stageTask.change.number, rowLine(item.row, { kind: "idle" }, null, stages)]
         : [item.change.pull.number, changeLine(item.change, item.stage)],
     ),
   );
+  return { lines, stages };
 }
 
 // witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | if (linked.includes("building")) return "building"; → if (linked.includes("building")) return "live";
 it("MN320: The Board gives a queued or building Stage deploy to its merged change's own row as the jobs arrive; breaks: a task reports Stage is live while its deploy runs", () => {
-  const unread = stageLines(undefined);
-  const read = stageLines(boardStageEvidence.environments);
+  const { lines: unread } = stageLines(undefined);
+  const { lines: read, stages } = stageLines(boardStageEvidence.environments);
   expect([...unread.keys()]).toEqual([...read.keys()]);
   expect(unread.get(32)).not.toContainEqual({ text: BUILD_SUMMARY_WORDS.stage.building });
-  expect(read.get(31)?.at(-1)).toEqual({ text: BUILD_SUMMARY_WORDS.stage.waiting });
+  const queued = stages.get("web#31");
+  expect(queued?.kind).toBe("waiting");
+  expect(read.get(31)?.slice(-2)).toEqual([
+    { text: CHANGE_PLACE_WORDS.stage },
+    { text: queued?.short },
+  ]);
   expect(read.get(32)?.at(-1)).toEqual({ text: BUILD_SUMMARY_WORDS.stage.building });
 });
 
-// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | text: BUILD_SUMMARY_WORDS.stage[stage], → text: BUILD_SUMMARY_WORDS.stage[stage === "live" ? "building" : stage],
+// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | if (stage.build !== undefined) → if (stage.build !== undefined && stage.kind !== "arrived")
 it("MN321: The Board marks the merged change whose Stage deploy went live while it still waits for Production; breaks: the completed Stage deploy still looks underway", () => {
-  const lines = stageLines(boardStageEvidence.environments);
-  expect(lines.get(33)?.at(-1)).toEqual({ text: BUILD_SUMMARY_WORDS.stage.live });
+  const { lines, stages } = stageLines(boardStageEvidence.environments);
+  const live = stages.get("web#33");
+  expect(live?.build?.kind).toBe("live");
+  expect(lines.get(33)?.at(-1)).toEqual({ text: live?.short });
 });
 
-// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | ...(stage === "failed" ? { tone: "attention" } : {}), → ...(stage === "failed" ? { tone: "failed" } : {}),
-it("MN322: The Board marks the failed Stage deploy with attention on its own merged change; breaks: a Stage failure looks like a failed task", () => {
-  const lines = stageLines(boardStageEvidence.environments);
-  expect(lines.get(34)?.at(-1)).toEqual({
-    text: BUILD_SUMMARY_WORDS.stage.failed,
-    tone: "attention",
-  });
+// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | const tone = status.kind === "failed" ? "failed" : change.stuck ? "attention" : undefined; → const tone = change.stuck ? "attention" : undefined;
+it("MN322: The Board marks a failed Stage deploy on its own merged change with its reported reason", () => {
+  const { lines, stages } = stageLines(boardStageEvidence.environments);
+  const failure = stages.get("web#34")?.build;
+  expect(failure?.kind).toBe("failed");
+  if (failure?.kind !== "failed") throw new Error("Missing failed Stage job");
+  expect(lines.get(34)?.at(-1)?.text).toContain(failure.reason);
+  expect(lines.get(34)?.at(-1)?.tone).toBe("failed");
 });
 
-// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | case "rebuilding": → case "mergeable":
-it("MN323: The Board shows the Preview underway for both Accept and a rebuild; breaks: the review title takes the place of the rebuild's row summary", () => {
-  const { inReview } = read(boardPreviewChanges);
-  for (const number of [41, 42]) {
-    const row = inReview.find(({ pull }) => pull.number === number);
-    expect(row === undefined ? [] : changeLine(row)).toContainEqual({
-      text: BUILD_SUMMARY_WORDS.preview.building,
-    });
+// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | ongoing ? undefined : change.next → change.next
+it("MN323: The Board shows the Preview underway for both Accept and a rebuild without adding who builds it", () => {
+  const { inProgress, inReview } = read(
+    boardPreviewChanges.map((change) =>
+      change.number === 41 ? { ...change, next: { who: "mate", move: "build-preview" } } : change,
+    ),
+  );
+  for (const [lane, number] of [
+    [inProgress, 41],
+    [inReview, 42],
+  ] as const) {
+    const row = lane.find(({ pull }) => pull.number === number);
+    if (row === undefined) throw new Error(`Missing change ${number}`);
+    expect(row.status.place).toBe("preview");
+    expect(["building", "waiting"]).toContain(row.status.kind);
+    if (number === 41) expect(row.next).toBeDefined();
+    expect(changeLine(row).map(({ text }) => text)).toEqual([
+      row.who,
+      `#${number}`,
+      CHANGE_PLACE_WORDS.preview,
+      row.status.short,
+    ]);
   }
-});
-
-// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | text: BUILD_SUMMARY_WORDS.preview.failed[phrase === "failed" ? "accept" : "rebuild"], → text: BUILD_SUMMARY_WORDS.preview.failed.rebuild,
-it("MN324: The Board marks a failed Accept in For you as a failure on the Preview; breaks: a failed Accept reads as a failed try on the current main", () => {
-  const row = read(boardPreviewChanges).waiting.find(({ pull }) => pull.number === 43);
-  expect(row === undefined ? [] : changeLine(row)).toContainEqual({
-    text: BUILD_SUMMARY_WORDS.preview.failed.accept,
-    tone: "attention",
-  });
-});
-
-// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | text: BUILD_SUMMARY_WORDS.preview.failed[phrase === "failed" ? "accept" : "rebuild"], → text: BUILD_SUMMARY_WORDS.preview.failed.accept,
-it("MN325: The Board marks a failed rebuild as a failure on the current main; breaks: a reader is told their previously accepted Preview failed", () => {
-  const row = read(boardPreviewChanges).inReview.find(({ pull }) => pull.number === 44);
-  expect(row === undefined ? [] : changeLine(row)).toContainEqual({
-    text: BUILD_SUMMARY_WORDS.preview.failed.rebuild,
-    tone: "attention",
-  });
 });
 
 const readers = [
@@ -110,13 +119,13 @@ const readers = [
 ] as const;
 
 // witness: apps/web/src/components/zerops/projectAutomation/boardChanges.logic.ts |         button: asks ? line.button : undefined, →         button: line.button,
-it("MN261: The Board offers Review for the author's ready Draft in its box; a row in review offers no press and names who moves next, a colleague's Draft its author; breaks: a row in review invites the reader to a move that is someone else's, or leaves unsaid whose move it is", () => {
+it("MN261: The Board offers Review for the author's ready Draft in its box; an open row offers no press and names who moves next when its status has not said it; breaks: an open row invites the reader to a move that is someone else's, or leaves unsaid whose move it is", () => {
   const { waiting } = read(literals.author);
   const [draft, change] = literals.author;
   expect(waiting.map(({ pull, button }) => [pull.number, button])).toEqual([
     [draft.number, "Review"],
   ]);
-  const { inReview } = overviewSections({
+  const { inProgress, inReview } = overviewSections({
     changes: literals.colleague.map((change) =>
       flowChange(
         change.standing?.draft === null
@@ -133,27 +142,31 @@ it("MN261: The Board offers Review for the author's ready Draft in its box; a ro
   });
   expect(inReview.map(({ pull, button }) => [pull.number, button])).toEqual([
     [change.number, undefined],
+  ]);
+  expect(inReview[0]?.status.place).toBe("preview");
+  expect(inProgress.map(({ pull, button }) => [pull.number, button])).toEqual([
     [draft.number, undefined],
   ]);
-  expect(inReview[0]?.next).toBeDefined();
-  expect(inReview[1]?.next).toContain("Sam");
+  expect(inProgress[0]?.next).toContain("Sam");
 });
 
 // witness: apps/web/src/components/zerops/projectAutomation/boardChanges.logic.ts | else if (accepted) open.push(row); → if (accepted) open.push(row);
-it("MN201: Each change that asks this reader appears once, in the box of the Board and never also under In review; breaks: the reader sees the same change twice, or misses the one that asks them", () => {
+it("MN201: Each change that asks this reader appears once, in the box of the Board and never also under its open lanes; breaks: the reader sees the same change twice, or misses the one that asks them", () => {
   for (const { id, changes, waiting: expected } of readers) {
-    const { waiting, inReview } = read(changes, id);
+    const { waiting, inProgress, inReview } = read(changes, id);
+    const listed = [...inProgress, ...inReview];
     expect(numbers(waiting)).toEqual(expected);
-    expect(numbers(inReview).toSorted()).toEqual(
+    expect(numbers(listed).toSorted()).toEqual(
       [24, 25].filter((number) => !(expected as readonly number[]).includes(number)),
     );
     expect(
-      numbers(inReview).filter((number) => (expected as readonly number[]).includes(number)),
+      numbers(listed).filter((number) => (expected as readonly number[]).includes(number)),
     ).toEqual([]);
   }
-  const { waiting, inReview } = read(literals.drafts);
+  const { waiting, inProgress, inReview } = read(literals.drafts);
   expect(numbers(waiting)).toEqual([27, 26, 25]);
   expect(inReview).toEqual([]);
+  expect(inProgress).toEqual([]);
 });
 
 // witness: apps/web/src/components/zerops/projectAutomation/boardChanges.logic.ts | if (read.length === active.length) { → if (read.length > 0) {
@@ -167,13 +180,17 @@ it("MN202: While HQ's standing of any open change is unread, the Board lists non
   const partly = sections(
     pulls.map((pull, at) => (at === 1 ? { ...pull, standing: undefined } : pull)),
   );
-  expect([numbers(partly.waiting), numbers(partly.inReview)]).toEqual([[], []]);
+  expect([numbers(partly.waiting), numbers(partly.inProgress), numbers(partly.inReview)]).toEqual([
+    [],
+    [],
+    [],
+  ]);
   const whole = sections(pulls);
-  expect(whole.waiting.length + whole.inReview.length).toBe(2);
+  expect(whole.waiting.length + whole.inProgress.length + whole.inReview.length).toBe(2);
 });
 
 // witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | const tasks = (lanes?.[lane.id] ?? []).filter((row) => !absorbed.has(row.id)); → const tasks = lanes?.[lane.id] ?? [];
-it("MN205: The Board's box holds its Mates' questions, then the changes that ask the reader; a change and the task it became are one row, in the box or under In review, and the task leaves the lane it stood in; breaks: the reader sees a task and its change as two pieces of work, or a question to them below the fold", () => {
+it("MN205: The Board's box holds its Mates' questions, then the changes that ask the reader; a change and the task it became are one row, in the box or an open lane, and the task leaves the lane it stood in; breaks: the reader sees a task and its change as two pieces of work, or a question to them below the fold", () => {
   const task: HqAppTask = {
     id: "layout-task",
     title: "Layout",
@@ -262,14 +279,29 @@ it("MN205: The Board's box holds its Mates' questions, then the changes that ask
   expect(board.lanes.review.map((row) => row.id)).toEqual(["layout-task", "other-repo"]);
 });
 
-// witness: apps/web/src/components/zerops/projectAutomation/boardChanges.logic.ts | return { waiting, inReview: [...open, ...drafts], merged }; → return { waiting, inReview: [...drafts, ...open], merged };
-it("MN207: In review lists the open changes newest first, then the Drafts the reader may see; breaks: an old change sits above the one just accepted, or a Draft above work ready to merge", () => {
-  const { inReview } = read(literals.legend);
-  expect(numbers(inReview)).toEqual([24, 23, 27]);
+// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | const items = [...changes, ...tasksInLane]; → const items = [...tasksInLane, ...changes];
+it("MN+1: Drafts lead the progress lane and accepted changes lead the review lane newest first", () => {
+  const sections = read(literals.legend);
+  const task = {
+    ...boardStageEvidence.stageTask,
+    state: "working",
+    endedAt: null,
+    change: null,
+  } as const;
+  const board = boardOf([task], 0, {});
+  const { lanes } = boardLanes({ state: "known", board }, sections, new Set());
+  expect(lanes.find(({ id }) => id === "progress")?.items.map(({ key }) => key)).toEqual([
+    "web#27",
+    task.id,
+  ]);
+  expect(lanes.find(({ id }) => id === "review")?.items.map(({ key }) => key)).toEqual([
+    "web#24",
+    "web#23",
+  ]);
 });
 
 // witness: apps/web/src/components/zerops/projectAutomation/boardChanges.logic.ts | const accepted = change !== null || pull.acceptedVersion !== undefined; → const accepted = change !== null;
-it("MN209: A Rebuild keeps its accepted change under In review while HQ withholds its standing; breaks: a change being rebuilt drops off the Board until its build ends", () => {
+it("MN209: A Rebuild keeps its accepted change under Ready to merge while HQ withholds its standing; breaks: a change being rebuilt drops off the Board until its build ends", () => {
   const { waiting, inReview } = read(literals.rebuilding);
   expect([numbers(waiting), numbers(inReview)]).toEqual([[], [25]]);
 });
@@ -279,7 +311,8 @@ it("MN210: A change with failed GitHub checks or a failed Rebuild, or one whose 
   const { waiting, inReview } = read(literals.checksAndRebuild, "lee");
   expect(waiting).toEqual([]);
   expect(inReview.map(({ stuck }) => stuck)).toEqual([true, true]);
-  expect(read(literals.stuckBranches, "lee").inReview.map(({ stuck }) => stuck)).toEqual([
+  const blocked = read(literals.stuckBranches, "lee");
+  expect([...blocked.inProgress, ...blocked.inReview].map(({ stuck }) => stuck)).toEqual([
     true,
     true,
   ]);

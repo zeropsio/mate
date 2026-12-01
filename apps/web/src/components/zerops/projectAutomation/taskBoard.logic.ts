@@ -1,7 +1,7 @@
 /**
  * An application's Board, in words. One box holds what waits on the reader (`boardBox`): its Mates'
- * questions, the changes that ask them, and the next release. Under it the lanes: In progress, Up
- * for review, Queued (by place, then the tasks that wait for others), then what ended — On main,
+ * questions, the changes that ask them, and the next release. Under it the lanes: In progress,
+ * Ready to merge, Queued (by place, then the tasks that wait for others), then what ended — On main,
  * Live or Merged, and Done. A task and the change it became are one row. Every row says one line
  * under its title (`rowLine`, `changeLine`): who, its change's number, and where it stands. The
  * Board's head names its automated Mates, which are free, and the organization's spend this month
@@ -29,11 +29,13 @@ import type { BoardSource, ConversationSource } from "@t3tools/contracts";
 import { pullRequestName } from "~/zerops/automatedMate.logic";
 import {
   BUILD_SUMMARY_WORDS,
-  changeOnStage,
+  CHANGE_PLACE_WORDS,
+  changeStatus,
   OUTSIDE_MATE_MEANS,
   PRODUCTION_OUTSIDE_MATE,
   RELEASE_NO_PRODUCTION,
   type ChangeStageState,
+  type ChangeStatus,
   type ReleaseStanding,
 } from "@t3tools/client-runtime/zerops";
 import {
@@ -96,7 +98,7 @@ export type Lane =
 export const LANES: ReadonlyArray<{ readonly id: Lane; readonly name: string }> = [
   { id: "waiting", name: TASK_STATUS_WORDS.waiting },
   { id: "progress", name: "In progress" },
-  { id: "review", name: TASK_STATUS_WORDS.review },
+  { id: "review", name: "Ready to merge" },
   { id: "queued", name: "Queued" },
   { id: "main", name: TASK_STATUS_WORDS.unreleased },
   { id: "live", name: TASK_STATUS_WORDS.live },
@@ -685,21 +687,21 @@ export interface BoardChangeItem {
   readonly change: BoardChangeRow;
   readonly task: BoardRow | null;
   readonly age?: string;
-  readonly stage?: ChangeStageState["kind"] | undefined;
+  readonly stage?: ChangeStatus | undefined;
 }
 
-export type BoardStages = ReadonlyMap<string, ChangeStageState["kind"]>;
+export type BoardStages = ReadonlyMap<string, ChangeStatus>;
 
 /** Stage jobs are matched once per change, for the task-backed and standalone rows. */
 export function boardStagesOf(
   changes: ReadonlyArray<HqChange> | undefined,
-  environments: Parameters<typeof changeOnStage>[1],
+  environments: Parameters<typeof changeStatus>[2],
 ): BoardStages {
-  const stages = new Map<string, ChangeStageState["kind"]>();
+  const stages = new Map<string, ChangeStatus>();
   for (const change of changes ?? []) {
-    const stage = changeOnStage(change, environments);
-    if (stage !== undefined)
-      stages.set(lineChangeKey({ repository: change.repo, number: change.number }), stage.kind);
+    const stage = changeStatus(change, undefined, environments);
+    if (stage.place === "stage" && stage.build !== undefined)
+      stages.set(lineChangeKey({ repository: change.repo, number: change.number }), stage);
   }
   return stages;
 }
@@ -731,8 +733,8 @@ function taskOfChange(change: BoardChangeRow, open: ReadonlyArray<BoardRow>): Bo
 /**
  * The Board as its page draws it. The box (`box`): its Mates' questions and needs that broke, then
  * the changes that ask the reader. Then the lanes, each with its rows: a change and the task it
- * became one row, the task leaving the lane it stood in; In review the changes open that ask
- * nobody first. An ended lane shows its latest few (`Board.shown`) until the reader opens it
+ * became one row, the task leaving the lane it stood in. Drafts lead In progress and accepted
+ * changes lead Ready to merge. An ended lane shows its latest few (`Board.shown`) until the reader opens it
  * (`opened`); Live and Merged count the ones that merged this week. While the Board reads, the box
  * and each lane hold the rows navigation says will land, and the merged lane is unnamed: which of
  * On main, Live or Merged its tasks stand in is HQ's positions answer.
@@ -753,6 +755,7 @@ export function boardLanes(
     return { kind: "change", key: lineChangeKey(change.pull), change, task };
   };
   const asks = (sections?.waiting ?? []).map(changeItem);
+  const progress = (sections?.inProgress ?? []).map(changeItem);
   const review = (sections?.inReview ?? []).map(changeItem);
   const taskIds = new Set<string>();
   const linkedChanges = new Set<string>();
@@ -798,7 +801,8 @@ export function boardLanes(
         : [...tasks.map((task) => ({ at: task.endedAt ?? "", item: taskItem(task) })), ...landed]
             .sort((left, right) => right.at.localeCompare(left.at))
             .map(({ item }) => item);
-    const items = lane.id === "review" ? [...review, ...tasksInLane] : tasksInLane;
+    const changes = lane.id === "progress" ? progress : lane.id === "review" ? review : [];
+    const items = [...changes, ...tasksInLane];
     const placeholders = read.state === "reading" ? read.predicted[lane.id] : 0;
     if (items.length === 0 && placeholders === 0) return [];
     const weekly = lane.id === "live" || lane.id === "final";
@@ -935,7 +939,7 @@ const LANE_TONE: Readonly<Record<Exclude<Lane, "done">, TaskTone>> = {
 /**
  * Where a task stands, as every surface that heads it says it — its panel on the Board, its card
  * and bar in its conversation: the name of the lane the Board stands it in, in that lane's tone,
- * so a task under In review says In review wherever it is drawn, whoever has it (who does
+ * so a task under Ready to merge says Ready to merge wherever it is drawn, whoever has it (who does
  * is a fact of its own), and one whose change merged says where it stands: On main, Live, or
  * Merged where Mate delivers to no production. Done holds every other ended task, so there it says
  * how it ended; a stop under way says Stopping, the one answer the reader's own Stop gets; and a
@@ -1019,7 +1023,7 @@ function rowWho(row: BoardRow, mate: string | null): string | null {
 
 /** A task can carry several changes. Its row shows trouble or work underway before success. */
 function taskStage(row: BoardRow, stages: BoardStages | undefined) {
-  const linked = row.changeKeys?.map((key) => stages?.get(key)) ?? [];
+  const linked = row.changeKeys?.map((key) => stages?.get(key)?.build?.kind) ?? [];
   if (linked.includes("failed")) return "failed";
   if (linked.includes("building")) return "building";
   if (linked.includes("waiting")) return "waiting";
@@ -1127,36 +1131,17 @@ export function rowLine(
   }
 }
 
-/**
- * The line under a change's title, as every surface that lists a change says it: who (`who`), its
- * number, and where it stands in HQ's words — a change that is stuck (a conflict, a failed build)
- * in the attention ink, then what the reader does next where it is theirs: "You · #8 · Draft
- * ready · Accept it". In review, who moves next in place of where it stands, where HQ's standing
- * says it is someone else's move: "Karlos · Draft #8 · Accepts next".
- */
+/** The line under a change's title: who, its number, its status and any separate next move. */
 export function changeLine(
   change: BoardChangeRow,
-  stage?: ChangeStageState["kind"],
+  status = change.status,
 ): ReadonlyArray<LinePart> {
-  const { who } = change;
-  const status = change.status;
-  const build: LinePart | undefined =
-    stage !== undefined
-      ? stageLine(stage)
-      : status?.build === undefined
-        ? undefined
-        : { text: status.short, ...(status.kind === "failed" ? { tone: "attention" } : {}) };
-  if (build !== undefined)
-    return [...parts(who, change.numberLabel), build, ...parts(change.move, change.next)];
-  if (change.next !== undefined && !change.stuck)
-    return parts(who, change.numberLabel, change.next);
-  const standing = change.words === undefined ? null : capital(change.words);
+  const ongoing = status.kind === "building" || status.kind === "waiting";
+  const tone = status.kind === "failed" ? "failed" : change.stuck ? "attention" : undefined;
   return [
-    ...parts(who, change.numberLabel),
-    ...(standing === null
-      ? []
-      : [{ text: standing, ...(change.stuck ? { tone: "attention" as const } : {}) }]),
-    ...parts(change.move, change.next ?? null),
+    ...parts(change.who, change.numberLabel, CHANGE_PLACE_WORDS[status.place]),
+    { text: status.short, ...(tone === undefined ? {} : { tone }) },
+    ...parts(ongoing ? undefined : change.move, ongoing ? undefined : change.next),
   ];
 }
 

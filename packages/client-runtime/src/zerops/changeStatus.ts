@@ -5,6 +5,7 @@ import { buildProgress, previewBuildInProgress, waitingForPreviewStage } from ".
 import { buildWords, shortBuildWords, type BuildState } from "./buildWords.ts";
 import { stopPreviewBuildPin } from "./changeAct.ts";
 import { displayChangeTitle } from "./projectFlow.ts";
+import type { ReleaseStanding } from "./releaseStanding.ts";
 import { changeOnStage } from "./stageMarks.ts";
 import { standingRow, type StandingPhraseKey, type StandingRow } from "./standingTable.ts";
 
@@ -40,7 +41,10 @@ type ChangeFacts = Pick<HqChange, "repo" | "title"> & {
       | "standing"
       | "state"
   ]?: HqNavigationChange[Field] | undefined;
-} & { readonly mergedSha?: HqChange["mergedSha"] | undefined };
+} & {
+  readonly mergedSha?: HqChange["mergedSha"] | undefined;
+  readonly release?: ReleaseStanding;
+};
 
 export const CHANGE_PLACE_WORDS = {
   draft: "Draft",
@@ -207,9 +211,22 @@ export function changeStatus(
 ): ChangeStatus {
   const title = displayChangeTitle(change);
   if (change.state === "merged") {
+    if (change.release === "live") {
+      return {
+        place: "production",
+        kind: "live",
+        short: "live",
+        sentence: `"${title}" is live in Production`,
+      };
+    }
     const build = changeOnStage({ mergedSha: change.mergedSha ?? null }, environments, stageScope);
     if (build === undefined) {
-      return { place: "stage", kind: "arrived", short: "merged", sentence: `Merged "${title}"` };
+      return {
+        place: "stage",
+        kind: "arrived",
+        short: change.release === "waiting" ? "waits for a release" : "merged",
+        sentence: `Merged "${title}"`,
+      };
     }
     const input = { place: "stage", title, state: build } as const;
     const words = buildWords(input);
