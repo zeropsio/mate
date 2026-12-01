@@ -1,24 +1,29 @@
-import { WorkTrackBar } from "~/components/zerops/workTrack/WorkTrack";
+import { HeaderReviewDoor } from "~/components/zerops/SidebarProjectReview";
 
 import { defineFlow } from "./mount";
-import { WORK_TRACKS, WREN_REVIEW } from "./work-track.fixtures";
+import { WORK_TRACK_STATES } from "./work-track.fixtures";
 import states from "./work-track.states";
 
+/** The Mate's pill in its conversation's top bar, its track open as a press opens it. */
+const open = <State extends object>(state: State) => ({
+  ...state,
+  groupId: "plant-shop",
+  defaultOpen: true,
+});
+
 export default defineFlow(states, {
-  view: WorkTrackBar,
+  view: HeaderReviewDoor,
   frame: "page",
   states: {
-    "beads-none": { look: "beads", track: WORK_TRACKS.none },
-    "beads-draft": { look: "beads", track: WORK_TRACKS.draft, review: WREN_REVIEW },
-    "beads-preview": { look: "beads", track: WORK_TRACKS.preview, review: WREN_REVIEW },
-    "beads-stage": { look: "beads", track: WORK_TRACKS.stage },
-    "beads-live": { look: "beads", track: WORK_TRACKS.live },
-    "beads-no-stage": { look: "beads", track: WORK_TRACKS.noStage },
-    "pill-none": { look: "pill", track: WORK_TRACKS.none, open: true },
-    "pill-draft": { look: "pill", track: WORK_TRACKS.draft, review: WREN_REVIEW, open: true },
-    "pill-preview": { look: "pill", track: WORK_TRACKS.preview, review: WREN_REVIEW, open: true },
-    "pill-stage": { look: "pill", track: WORK_TRACKS.stage, open: true },
-    "pill-live": { look: "pill", track: WORK_TRACKS.live, open: true },
-    "pill-no-stage": { look: "pill", track: WORK_TRACKS.noStage, open: true },
+    nothing: open(WORK_TRACK_STATES.nothing),
+    draft: open(WORK_TRACK_STATES.draft),
+    preview: open(WORK_TRACK_STATES.preview),
+    five: open(WORK_TRACK_STATES.five),
+    "three-drafts": open(WORK_TRACK_STATES.threeDrafts),
+    many: open(WORK_TRACK_STATES.many),
+    release: open(WORK_TRACK_STATES.release),
+    live: open(WORK_TRACK_STATES.live),
+    "no-stage": open(WORK_TRACK_STATES.noStage),
+    unread: open(WORK_TRACK_STATES.unread),
   },
 });

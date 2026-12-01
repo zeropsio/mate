@@ -72,6 +72,7 @@ import { useLoadFillComes } from "~/lib/loadFills";
 import { HeaderReviewDoor, HeaderReviewSeat } from "../zerops/SidebarProjectReview";
 import { doorSeatStood } from "~/zerops/bootFrame";
 import { mateHeaderReview } from "../zerops/SidebarProjectReview.logic";
+import { useMateWorkTrack } from "../zerops/workTrack/useMateWorkTrack";
 import { useZeropsMateStanding } from "~/zerops/useZeropsMateNextStep";
 import { useRightPanelStore } from "~/rightPanelStore";
 import { RIGHT_PANEL_INLINE_LAYOUT_MEDIA_QUERY } from "~/rightPanelLayout";
@@ -325,6 +326,12 @@ export const ChatHeader = memo(function ChatHeader({
     mate === undefined ? undefined : mateHeaderReview(standingRows, mate.name, inventory);
   const projectReview = useProjectReviewOf(mate?.chief === true ? undefined : mate?.projectId);
   const headerGroupId = reviewGroupId ?? projectReview?.groupId;
+  const workTrack = useMateWorkTrack(
+    headerGroupId === undefined || mate?.projectId === undefined
+      ? undefined
+      : { projectId: mate.projectId, groupId: headerGroupId, tint: mate.tint },
+    headerReview?.quiet === false,
+  );
   // On first paint, the previous width keeps the subject in place while the doors arrive.
   const menuFillComes = useLoadFillComes("menu");
   const reviewComes =
@@ -704,6 +711,7 @@ export const ChatHeader = memo(function ChatHeader({
                 // once that scrolls away, its bar (`MateTaskBar`).
                 headerGroupId === undefined ||
                 (headerReview === undefined &&
+                  workTrack.project === undefined &&
                   projectReview?.release === undefined &&
                   projectReview?.progress === undefined) ? (
                   reviewComes && doorSeat !== undefined ? (
@@ -715,6 +723,7 @@ export const ChatHeader = memo(function ChatHeader({
                     release={projectReview?.release}
                     progress={projectReview?.progress}
                     review={headerReview}
+                    track={workTrack}
                   />
                 )
               }

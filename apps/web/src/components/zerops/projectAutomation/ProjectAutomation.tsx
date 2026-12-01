@@ -742,51 +742,41 @@ function PoolFaceView({
 /**
  * The Board's crew, under its title (`crewLine`): its automated Mates' faces, each opening its Mate,
  * then their names, which are free, and the organization's spend this month. A Board with none
- * says its tasks wait for a person, then `add`: the way to the project page's *Add an automated
- * Mate*, where the reader may add one.
+ * has no line under its title.
  */
 export function CrewLine({
   pool,
   board,
   onOpenMate,
-  add,
   workingOf,
 }: {
   readonly pool: ReadonlyArray<PoolMate>;
   readonly board: BoardView;
   readonly onOpenMate: (projectId: string) => void;
-  readonly add?: ReactNode;
   /** Which pool Mates work, supplied by the harness. */
   readonly workingOf?: ((projectId: string) => boolean) | undefined;
 }) {
   const held = board.read.state === "known" ? board.read.board.blocked : [];
+  // No automated Mate works the Board: its head is its title and New task alone.
+  if (pool.length === 0) return null;
   return (
     <span className={CREW_LINE} data-zerops-surface="board-crew">
-      {pool.length === 0 ? null : (
-        <span className="-ms-1 flex flex-none">
-          {pool.map((mate) =>
-            workingOf === undefined ? (
-              <PoolFace key={mate.projectId} mate={mate} onOpen={onOpenMate} />
-            ) : (
-              <PoolFaceView
-                key={mate.projectId}
-                mate={mate}
-                onOpen={onOpenMate}
-                working={workingOf(mate.projectId)}
-              />
-            ),
-          )}
-        </span>
-      )}
+      <span className="-ms-1 flex flex-none">
+        {pool.map((mate) =>
+          workingOf === undefined ? (
+            <PoolFace key={mate.projectId} mate={mate} onOpen={onOpenMate} />
+          ) : (
+            <PoolFaceView
+              key={mate.projectId}
+              mate={mate}
+              onOpen={onOpenMate}
+              working={workingOf(mate.projectId)}
+            />
+          ),
+        )}
+      </span>
       <span className="min-w-0 tabular-nums max-sm:whitespace-normal sm:truncate">
         {crewLine(pool, new Set(held.map(({ projectId }) => projectId)), board.spend)}
-        {/* The dot goes with the link: a wrapped line never ends on it. */}
-        {pool.length > 0 || add === undefined ? null : (
-          <>
-            {" "}
-            <span className="whitespace-nowrap">· {add}</span>
-          </>
-        )}
       </span>
     </span>
   );

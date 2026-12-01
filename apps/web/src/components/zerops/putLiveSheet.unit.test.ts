@@ -12,7 +12,7 @@ import type { HqOperation } from "@t3tools/client-runtime/zerops/hq";
 import { endOperationIntent } from "./ZeropsOperationEnd.logic.ts";
 import { HeaderReviewDoor } from "./SidebarProjectReview.tsx";
 
-// witness: apps/web/src/components/zerops/SidebarProjectReview.tsx | if (review === undefined && release === undefined && progress === undefined) return null; → if (review === undefined && release === undefined) return null;
+// witness: apps/web/src/components/zerops/SidebarProjectReview.tsx | if (!mine && release === undefined && progress === undefined) return null; → if (!mine && release === undefined) return null;
 it("MN276: The conversation keeps a production status while HQ makes production, releases a version or rolls it back", () => {
   const putLive: HqOperation = {
     id: "op-1",

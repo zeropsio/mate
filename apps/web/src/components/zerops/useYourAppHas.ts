@@ -1,6 +1,7 @@
 /**
- * What Your app has, for its pane's header: the change Sites says each of the Mate's stages has
- * (`mateSitesRows`, `yourAppHas`), from the same reads, by the stage's hostname.
+ * A Mate's Previews as Sites says them (`mateSitesRows`), from the same reads: each part's
+ * Preview, its address and the change it runs. Your app's pane header reads what each stage has
+ * (`useYourAppHas`); the top bar's track puts a Preview's address on the change it runs.
  */
 import type { YourAppHas } from "@t3tools/client-runtime/zerops/yourAppHas";
 import { heldCandidates } from "@t3tools/client-runtime/zerops/projections";
@@ -8,15 +9,17 @@ import { useMemo } from "react";
 import { usePreviewStandingRead } from "~/zerops/usePreviewStandingRead";
 import { useMatesLeases } from "~/zerops/useMatesLeases";
 import { useZeropsDetailCandidates } from "~/zerops/useZeropsCandidates";
-import { mateSitesRows } from "./SidebarProjectSites.logic";
+import { mateSitesRows, type SitesService } from "./SidebarProjectSites.logic";
 
 const NONE: ReadonlyArray<string> = [];
-const NOTHING: ReadonlyMap<string, YourAppHas> = new Map();
+type MatePreview = Extract<SitesService, { readonly kind: "preview" }>;
 
-export function useYourAppHas(
+const NO_PREVIEWS: ReadonlyArray<MatePreview> = [];
+
+export function useMatePreviews(
   /** The Mate's own project and its application; undefined where the conversation has neither. */
   mate: { readonly projectId: string; readonly groupId: string } | undefined,
-): ReadonlyMap<string, YourAppHas> {
+): ReadonlyArray<MatePreview> {
   const projectId = mate?.projectId;
   const groupId = mate?.groupId;
   const { listing } = useZeropsDetailCandidates();
@@ -30,7 +33,7 @@ export function useYourAppHas(
   const pooled = projectId !== undefined && (row?.services?.pools ?? NONE).length > 0;
   const copies = useMatesLeases(pooled ? [{ projectId }] : [])[projectId ?? ""];
   return useMemo(() => {
-    if (projectId === undefined) return NOTHING;
+    if (projectId === undefined) return NO_PREVIEWS;
     const links = mateSitesRows({
       projectId,
       name: "",
@@ -44,14 +47,26 @@ export function useYourAppHas(
       standIns: copies?.standIns,
       yourApp: { preview, changes, history },
     });
-    return new Map(
-      (links?.services ?? []).flatMap((entry) =>
-        entry.kind === "preview" &&
-        entry.standing.kind === "version" &&
-        entry.standing.has !== undefined
-          ? [[entry.service, entry.standing.has]]
-          : [],
-      ),
+    return (links?.services ?? []).filter(
+      (entry): entry is MatePreview => entry.kind === "preview",
     );
   }, [changes, copies, history, preview, projectId, row]);
+}
+
+/** What each of the Mate's stages has, by the stage's hostname. */
+export function useYourAppHas(
+  mate: Parameters<typeof useMatePreviews>[0],
+): ReadonlyMap<string, YourAppHas> {
+  const previews = useMatePreviews(mate);
+  return useMemo(
+    () =>
+      new Map(
+        previews.flatMap((entry) =>
+          entry.standing.kind === "version" && entry.standing.has !== undefined
+            ? [[entry.service, entry.standing.has]]
+            : [],
+        ),
+      ),
+    [previews],
+  );
 }
