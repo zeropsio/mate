@@ -399,6 +399,28 @@ it("ZV432: Application addresses run from Draft through Production with the read
   expect(addresses[6]?.line).toEqual(["Production", "v1.8.0", "08:03"]);
 });
 
+// witness: packages/client-runtime/src/zerops/appAddresses.ts | input.services[projectId]?.find(({ name }) => name === service)?.base → input.services[projectId]?.[0]?.base
+it("ZV488: A Preview, Stage or Production address carries the type of the service its route names.", () => {
+  const addresses = appAddresses({
+    places: [production, stage],
+    mates: [wren],
+    services: {
+      [previewStageRead.project.id]: [{ ...previewStageRead.runtime, base: "alpine/nginx@1.26" }],
+      [stageRead.project.id]: [
+        { ...stageRead.runtime, name: "api" },
+        { ...stageRead.runtime, base: "alpine/static" },
+      ],
+      [productionRead.project.id]: [{ ...productionRead.runtime, base: "ubuntu/nginx@latest" }],
+    },
+    addressTime,
+  });
+  expect(
+    [previewRoute, stageRoute, productionRoute].map(
+      ({ host }) => addressAt(addresses, host)?.serviceType,
+    ),
+  ).toEqual(["alpine/nginx@1.26", "alpine/static", "ubuntu/nginx@latest"]);
+});
+
 // witness: packages/client-runtime/src/zerops/addressFirst.ts | address.host === host → host.startsWith(address.host)
 it("ZV420: An explicit hostname resolves only to the exact known application address.", () => {
   const addresses = appAddresses({ places: [production], mates: [], ...unreadServices });

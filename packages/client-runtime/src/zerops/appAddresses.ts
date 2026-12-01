@@ -56,6 +56,7 @@ export interface AppAddress {
   readonly projectId?: string;
   readonly mate?: { readonly projectId: string; readonly name: string };
   readonly part?: string;
+  readonly serviceType?: string | undefined;
   readonly change?: {
     readonly repo: string;
     readonly number: number;
@@ -350,7 +351,8 @@ export interface AppAddressesInput {
   readonly services: Readonly<
     Record<
       string,
-      ReadonlyArray<Pick<ZeropsService, "name" | "status" | "activeAppVersion">> | undefined
+      | ReadonlyArray<Pick<ZeropsService, "name" | "status" | "activeAppVersion" | "base">>
+      | undefined
     >
   >;
   readonly addressTime: AddressTime;
@@ -546,7 +548,7 @@ export function appAddresses(input: AppAddressesInput): ReadonlyArray<AppAddress
       routePort,
     }: GroupFlowAddress &
       Pick<AddressSite, "routePort"> & { readonly projectId: string | undefined },
-    address: Omit<AppAddress, "key" | "host" | "url" | "answers" | "line">,
+    address: Omit<AppAddress, "key" | "host" | "url" | "answers" | "line" | "serviceType">,
     version: AddressVersion,
   ) => {
     const host = isBrowsableUrl(url) ? new URL(url).hostname : undefined;
@@ -555,7 +557,11 @@ export function appAddresses(input: AppAddressesInput): ReadonlyArray<AppAddress
     const answers = answersOf({ place, projectId, service, host, routePort }, input);
     if (place === "draft" && !offered({ place, answers })) return;
     const line = answerLine(version, answers, versionLine(version, input.addressTime));
-    byHost.set(host, { ...address, key: host, host, url, answers, line });
+    const serviceType =
+      projectId === undefined
+        ? undefined
+        : input.services[projectId]?.find(({ name }) => name === service)?.base;
+    byHost.set(host, { ...address, key: host, host, url, answers, line, serviceType });
   };
   for (const kind of ["production", "stage"] as const) {
     for (const place of input.places.filter((place) => place.role === kind)) {

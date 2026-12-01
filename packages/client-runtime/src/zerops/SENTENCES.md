@@ -1,4 +1,4 @@
-next: ZV488
+next: ZV489
 
 - ZV414 — Build steps use the release dialog labels and keep the failed service and its reason together
 - ZV415 — A merged change's Stage reads the newest matching deploy per stage service and keeps any failure's reason
@@ -397,3 +397,4 @@ next: ZV488
 - ZV482 — A merged change reads the build and failure of its matching Stage deploy
 - ZV483 — A Try reports the accepted version's title, uses different build words and pins Stop to that version
 - ZV484 — A Preview build with Stop gives way to its visible card and the strip keeps Ask Mate
+- ZV488 — A Preview, Stage or Production address carries the type of the service its route names.

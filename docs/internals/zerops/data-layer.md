@@ -115,8 +115,8 @@ load it shows no project rows and says so.
   domain face from `packages/client-runtime/src/data/projections/placeDomains.ts`.
 - The Versions window's `at` search parameter selects a hostname that projection offers. A
   conversation opener also carries the Mate and conversation IDs so the window can find its
-  serving Draft as it arrives. The window loads the address supplied by the account's
-  reads and keeps a Mate-origin document opaque inside the sandbox.
+  serving Draft as it arrives. The address projection carries the route's service type from the
+  account's project service listing. A Mate-origin document stays opaque inside the sandbox.
 
 A route's wait for its conversation is such a wait. Its opening (the Mate's wordless "opening the
 conversation") ends by a deadline in the conversation, in a cause the route already says, or in the

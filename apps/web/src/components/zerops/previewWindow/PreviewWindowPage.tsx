@@ -12,7 +12,7 @@ import { Tab, TabLabel, TabPress, TabStrip } from "~/components/ui/tab-strip";
 import { Text } from "~/components/ui/text";
 import { useClaimWholeWindow } from "~/components/wholeWindow";
 import { useCopyToClipboard } from "~/hooks/useCopyToClipboard";
-import { previewFrameSandbox, previewKey } from "~/zerops/previewFrame";
+import { previewFrameNavigation, previewFrameSandbox } from "~/zerops/previewFrame";
 import { previewAddressSearch, previewWindowLocation } from "~/zerops/previewWindowLocation";
 import type { AppAddressesRead } from "~/zerops/useAppAddresses";
 import { previewWindowView } from "./previewWindow.logic";
@@ -47,6 +47,7 @@ export function PreviewWindowPage({
   const selected = view.kind === "target" ? view.target : undefined;
   const selectedLine = selected?.line.join(" · ");
   const [revision, setRevision] = useState(0);
+  const frame = selected === undefined ? undefined : previewFrameNavigation(selected, revision);
   const { copyToClipboard, isCopied } = useCopyToClipboard({ target: "link" });
   const tabs = addresses.filter(offered).map((address) => {
     const color =
@@ -156,13 +157,13 @@ export function PreviewWindowPage({
           </>
         )}
       </PanelBar>
-      {view.kind === "target" ? (
+      {frame !== undefined ? (
         <iframe
-          key={`${view.target.url}:${previewKey(view.target.versionKey, revision)}`}
+          key={frame.key}
           title={selectedLine}
-          src={view.target.url}
+          src={frame.src}
           className="min-h-0 w-full flex-1 border-0"
-          sandbox={`${previewFrameSandbox(view.target.url)} allow-modals allow-storage-access-by-user-activation`}
+          sandbox={`${previewFrameSandbox(frame.src)} allow-modals allow-storage-access-by-user-activation`}
           referrerPolicy="no-referrer"
         />
       ) : (

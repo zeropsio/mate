@@ -2,6 +2,7 @@ import type { AppAddress, VersionsFrom } from "@t3tools/client-runtime/zerops";
 import { expect, it } from "vite-plus/test";
 
 import { environmentIdFromPathname } from "../../../routes/-environmentRoute";
+import { previewFrameNavigation } from "~/zerops/previewFrame";
 import { previewAddressSearch, previewWindowLocation } from "~/zerops/previewWindowLocation";
 import { previewWindowView } from "./previewWindow.logic";
 
@@ -88,4 +89,29 @@ it("PW8: The Versions link carries the conversation it was opened from to the pr
   expect(previewAddressSearch({ from: "conversation", mateProjectId: ["sprig-wren"] })).toEqual({
     from: "application",
   });
+});
+
+// witness: apps/web/src/zerops/previewFrame.ts | src.searchParams.set("_mate_preview", key); → src.searchParams.set("_mate_preview", previewKey(versionKey, 0));
+it("PW9: A static Preview, Stage or Production frame loads a distinct URL for each version and manual reload.", () => {
+  for (const [place, serviceType] of [
+    ["preview", "static"],
+    ["stage", "ubuntu/nginx@latest"],
+    ["production", "alpine/static"],
+  ]) {
+    const page = `https://${place}.sprig.example/notes?lang=en`;
+    const address = { url: `${page}#intro`, serviceType, versionKey: "old" };
+    expect(previewFrameNavigation(address, 0).src).toBe(`${page}&_mate_preview=old.0#intro`);
+
+    const updated = { ...address, versionKey: "new" };
+    expect(previewFrameNavigation(updated, 0).src).toBe(`${page}&_mate_preview=new.0#intro`);
+    expect(previewFrameNavigation(updated, 1).src).toBe(`${page}&_mate_preview=new.1#intro`);
+  }
+});
+
+// witness: apps/web/src/zerops/previewFrame.ts | if (type !== "static" && type !== "nginx") → if (type === null)
+it("PW10: The preview frame uses the exact address when the service type is dynamic or unknown.", () => {
+  const url = "https://sprig.example/notes?filter=recent%20picks#intro";
+  for (const serviceType of ["alpine/nodejs@22", "php-nginx@8.4", undefined]) {
+    expect(previewFrameNavigation({ url, serviceType, versionKey: "new" }, 1).src).toBe(url);
+  }
 });
