@@ -1,9 +1,12 @@
+import { useAtomValue } from "@effect/atom-react";
+import { shownHqPersonFactsAtom } from "@t3tools/client-runtime/data";
 import type {
   AppAddressesInput,
   GroupFlow,
   GroupFlowAddress,
+  VersionsFrom,
 } from "@t3tools/client-runtime/zerops";
-import { appAddresses } from "@t3tools/client-runtime/zerops";
+import { appAddresses, offered } from "@t3tools/client-runtime/zerops";
 import { stageAddressVersion } from "@t3tools/client-runtime/zerops/mateAddresses";
 import type { YourAppRead } from "@t3tools/client-runtime/zerops/yourAppHas";
 import { useMemo } from "react";
@@ -14,10 +17,17 @@ import { useHqAppDetailHold } from "./useHqAppDetail";
 import { useMatesLeases, type MateLeasesRead } from "./useMatesLeases";
 import { usePreviewStandingRead } from "./usePreviewStandingRead";
 import { useHeldZeropsCandidates, type ZeropsCandidatePresentation } from "./useZeropsCandidates";
+import { useHqAppMateWork } from "./useZeropsMateNextStep";
 
 const NO_APPS: ReadonlyArray<string> = [];
 
 export type AppAddressesRead = "reading" | "ready" | "unavailable";
+
+export interface AddressConversation {
+  readonly mateProjectId: string;
+  readonly conversationId: string;
+  readonly worksInWorkspace?: true;
+}
 
 interface ApplicationRead {
   readonly groupName: string | undefined;
@@ -65,8 +75,10 @@ export function useAppAddresses(
   groupId: string,
   { groupFlow, groupName, groupRead, places, productionSince, flow }: ApplicationRead,
   { readsLeases, sitesOf, stageTitle, addressTime }: AddressReaders,
+  conversation?: AddressConversation,
 ) {
   const candidates = useHeldZeropsCandidates();
+  const people = useAtomValue(shownHqPersonFactsAtom);
   const appIds = useMemo(() => (groupRead === "known" ? [groupId] : NO_APPS), [groupId, groupRead]);
   useHqAppDetailHold(appIds);
   const standing = usePreviewStandingRead(groupRead === "known" ? groupId : undefined);
@@ -173,6 +185,7 @@ export function useAppAddresses(
       return {
         projectId: mate.projectId,
         name: mate.name,
+        mine: people[mate.projectId]?.mine === true,
         sites: sitesOf({
           ...mate,
           ...(sitesReadLeases ? observedCopies : undefined),
@@ -193,6 +206,7 @@ export function useAppAddresses(
     flow?.environments,
     groupFlow,
     mateFacts,
+    people,
     places,
     productionSince,
     services,
@@ -206,5 +220,34 @@ export function useAppAddresses(
       : groupRead === "reading" || standing.detailReading
         ? "reading"
         : "ready";
-  return { groupName, addresses, read };
+  const reports = useHqAppMateWork(conversation === undefined ? undefined : groupId);
+  const from = useMemo<VersionsFrom>(() => {
+    if (conversation === undefined) return { kind: "application" };
+    const { mateProjectId, conversationId, worksInWorkspace } = conversation;
+    const lines = reports[mateProjectId]?.work.lines;
+    const own = addresses.filter((row) => row.mate?.projectId === mateProjectId && offered(row));
+    const draftHost = own.find(
+      ({ kind, change }) =>
+        kind === "draft" &&
+        change !== undefined &&
+        lines?.some(
+          (line) =>
+            line.kind !== "helper" &&
+            line.kind !== "crew-copy" &&
+            line.holder?.conversationId === conversationId &&
+            line.repo === change.repo &&
+            line.change === change.number,
+        ),
+    )?.host;
+    const workspaceHost = worksInWorkspace
+      ? own.find(({ kind }) => kind === "workspace")?.host
+      : undefined;
+    return {
+      kind: "conversation",
+      mateProjectId,
+      ...(draftHost === undefined ? {} : { draftHost }),
+      ...(workspaceHost === undefined ? {} : { workspaceHost }),
+    };
+  }, [addresses, conversation, reports]);
+  return { groupName, addresses, read, from };
 }
