@@ -31,7 +31,7 @@ import { useOpenReview } from "../../zerops/review";
 import { ServiceBrowserLink, useLinkDestination } from "../ServiceBrowserLink";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { CrewTryIt } from "../zerops/crew/CrewTryIt";
-import { DEV_SERVER_RUNS, type OutcomeModel } from "./conversation.logic";
+import type { OutcomeModel } from "./conversation.logic";
 import type { ExpandedImagePreview } from "./ExpandedImagePreview";
 import {
   resultPictures,
@@ -58,7 +58,9 @@ import { NoteMark, WrongWords } from "./ConversationRows";
 import { LineMark } from "./LineMark";
 import { changeCardId, useReportAskOnScreen } from "../ask/askReveal";
 import { ANSWER_CARD, ANSWER_CARD_EDGE, TEXT_EDGE_OUT } from "./runTray";
-import { ChangeGlyph } from "../zerops/board/ChangeGlyph";
+import { PressWithSentence, StopPreviewBuildPress } from "../zerops/PressWithSentence";
+import { ChangeStatusLine } from "../zerops/system/ChangeStatusLine";
+import { useStopPreviewBuild } from "~/zerops/useStopPreviewBuild";
 
 type MateOfRun = ResultFacts["mate"];
 
@@ -205,10 +207,11 @@ function ResultBox({
   /** The service that runs the change, for its Preview. */
   readonly preview: ResultRow | null;
   readonly picture: ReactNode;
-  /** A heading over it names the work: a change says its number and standing on one line. */
+  /** A task heading over it already names the work. */
   readonly untitled?: boolean;
 }) {
   const openReview = useOpenReview();
+  const stop = useStopPreviewBuild();
   const url = preview?.url ?? undefined;
   const address = useLinkDestination(url);
   const addressLabel =
@@ -218,36 +221,20 @@ function ResultBox({
         ? "Preview"
         : "Open address";
   const { action, tryIt, change } = row;
-  const reviewLabel = action?.kind === "review" ? (action.label ?? "Review") : undefined;
+  const target = action?.kind === "review" ? action.target : undefined;
+  const changeTarget = target?.kind === "change" ? target : undefined;
+  const pin = change?.status.stop;
+  const building = change?.status.kind === "building" || change?.status.kind === "waiting";
   // In view, a change's box is where it is reviewed: the strip above the composer gives way.
   const inView = useReportAskOnScreen(
-    action?.kind === "review" && action.target.kind === "change"
-      ? changeCardId(action.target)
-      : `box:${row.key}`,
+    changeTarget === undefined ? `box:${row.key}` : changeCardId(changeTarget),
   );
-  const sub =
-    change === undefined
-      ? row.words
-      : [change.numberLabel, row.words, preview?.words === DEV_SERVER_RUNS ? null : preview?.words]
-          .filter((part) => part != null)
-          .join(" · ");
-  // Where an untitled change stands, after its number. That its dev server runs is the address
-  // button's to say.
-  const standing = [row.words, preview?.words === DEV_SERVER_RUNS ? null : preview?.words]
-    .filter((part) => part != null)
-    .join(" · ");
   const standingInk =
     row.tone === "failed"
       ? "text-status-failed-text"
       : row.tone === "busy"
         ? "text-status-busy-text"
         : "text-muted-foreground";
-  const spinner =
-    row.tone === "busy" ? (
-      <span className={cn("flex shrink-0", standingInk)}>
-        <Spinner aria-hidden="true" size="sm" />
-      </span>
-    ) : null;
   return (
     <div data-result-box={row.mark} ref={inView}>
       <div
@@ -258,35 +245,33 @@ function ResultBox({
       >
         {picture}
         <div className="min-w-0 flex-[1_1_14rem]">
-          {untitled && change !== undefined ? (
-            // Under its task's heading the change is named by its number, in the box's own ink
-            // and size, with where it stands beside it: the one thing here that waits on the
-            // reader, never a grey remark beside its button.
-            <Text
-              className="flex min-w-0 flex-wrap items-center gap-x-2"
-              render={<p />}
-              variant="headline"
-            >
-              {spinner ?? <ChangeGlyph className={standingInk} />}
-              <span className="shrink-0">{change.numberLabel}</span>
-              {standing === "" ? null : (
-                <span className={cn("min-w-0 font-normal", standingInk)}>{standing}</span>
-              )}
+          <Text
+            className={change === undefined ? "wrap-anywhere" : undefined}
+            render={<p />}
+            truncate={change !== undefined}
+            variant="headline"
+          >
+            {change === undefined ? (
+              row.title
+            ) : (
+              <>
+                {untitled ? null : `${change.title} `}
+                <span className="font-normal text-muted-foreground tabular-nums">
+                  {change.numberLabel}
+                </span>
+              </>
+            )}
+          </Text>
+          {change !== undefined ? (
+            <Text render={<p />} variant="remark">
+              <ChangeStatusLine status={change.status} />
             </Text>
-          ) : (
-            <Text className="wrap-anywhere" render={<p />} variant="headline">
-              {change?.title ?? row.title}
-            </Text>
-          )}
-          {untitled && change !== undefined ? null : sub === null || sub === "" ? null : (
-            <Text className="flex min-w-0 items-center gap-1.5" render={<p />} variant="remark">
-              {change === undefined
-                ? null
-                : (spinner ?? <ChangeGlyph className={cn("size-3.5", standingInk)} />)}
-              <span className={cn("min-w-0", standingInk)}>{sub}</span>
+          ) : row.words === null || row.words === "" ? null : (
+            <Text className={standingInk} render={<p />} variant="remark">
+              {row.words}
             </Text>
           )}
-          {row.sub?.kind !== "text" ? null : (
+          {change !== undefined || row.sub?.kind !== "text" ? null : (
             <Text render={<p />} variant="remark">
               {row.sub.text}
             </Text>
@@ -302,7 +287,7 @@ function ResultBox({
               title={row.title}
             />
           )}
-          {address.href === undefined ? null : (
+          {building || address.href === undefined ? null : (
             <Button
               render={
                 <ServiceBrowserLink
@@ -319,15 +304,38 @@ function ResultBox({
               <ArrowUpRightIcon aria-hidden="true" />
             </Button>
           )}
+          {pin === undefined || changeTarget === undefined ? null : (
+            <StopPreviewBuildPress
+              key={pin.buildId}
+              pin={pin}
+              send={
+                stop === undefined
+                  ? undefined
+                  : () =>
+                      stop(
+                        {
+                          appId: changeTarget.groupId,
+                          repo: changeTarget.repository,
+                          number: changeTarget.number,
+                        },
+                        pin,
+                      )
+              }
+            />
+          )}
           {action?.kind !== "review" ? null : (
-            <Button
-              aria-label={`${reviewLabel} ${row.title}`}
+            <PressWithSentence
+              ariaLabel={`${action.label ?? "Review"} ${row.title}`}
+              label={action.label ?? "Review"}
+              sentence={action.sentence}
               size="sm"
-              variant={reviewLabel === "View" ? "secondary" : "primary"}
+              variant={
+                change?.status.kind === "asks" || (change === undefined && action.label !== "View")
+                  ? "primary"
+                  : "secondary"
+              }
               onClick={(event) => openReview(action.target, { from: event.currentTarget })}
-            >
-              {reviewLabel}
-            </Button>
+            />
           )}
         </span>
       </div>

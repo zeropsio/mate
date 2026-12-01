@@ -174,7 +174,7 @@ it("MN275: A release ask describes a previous success in the past tense and name
 const groupId = "app";
 const reader = { mateName: "Wren", person: () => undefined, clock: (at: string) => at };
 
-// witness: apps/web/src/components/chat/runResult.logic.ts | label: askToMerge?.label ?? button, → label: button,
+// witness: apps/web/src/components/chat/runResult.logic.ts | const label = status.press === "Stop" ? "View" : (askToMerge?.label ?? button); → const label = status.press === "Stop" ? "View" : button;
 it("MN306: The result box names HQ's merge recipient when Ask is offered and opens Review for the same change.", () => {
   const change = { ...N.accepted, ...L.mergeableAuthorMayAsk, mergeCandidates: ["ada"] };
   const author = {
@@ -185,6 +185,7 @@ it("MN306: The result box names HQ's merge recipient when Ask is offered and ope
   expect(chatStandingRow(change, groupId, author)?.action).toEqual({
     kind: "review",
     label: "Ask Ada K. to merge",
+    sentence: expect.any(String),
     target: { kind: "change", groupId, repository: change.repo, number: change.number },
   });
   expect(

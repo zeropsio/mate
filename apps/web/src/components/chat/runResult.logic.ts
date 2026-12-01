@@ -24,6 +24,7 @@
 import {
   changeLineTone,
   changeStandingLine,
+  type ChangeStatus,
   type StandingReader,
 } from "@t3tools/client-runtime/zerops";
 import {
@@ -157,6 +158,7 @@ export type ResultAction =
       readonly kind: "review";
       readonly target: ReviewTarget;
       readonly label?: "View" | "Review" | `Ask ${string} to merge`;
+      readonly sentence?: string | undefined;
     }
   /** Ask the person's Mate to fix it, the problem written for it (S6). */
   | { readonly kind: "fix"; readonly problem: FixProblem }
@@ -190,8 +192,12 @@ export interface ResultRow {
    * tried before it lands (`useCrewTry`). Absent on every other row.
    */
   readonly tryIt?: { readonly environmentId: EnvironmentId; readonly handle: string };
-  /** The two lines of a Draft or Change box name its title and numbered label separately. */
-  readonly change?: { readonly numberLabel: string; readonly title: string };
+  /** The two lines of a change box name the work and then give its current status. */
+  readonly change?: {
+    readonly numberLabel: string;
+    readonly title: string;
+    readonly status: ChangeStatus;
+  };
 }
 
 /** One page the run checked, with every take of it and how the last of them ended. */
@@ -526,7 +532,10 @@ export function chatStandingRow(
   const line = changeStandingLine(change, reader);
   if (line === undefined) return null;
   const { phraseKey, presses, number, title, words, button, repository, askToMerge } = line;
-  const build = line.status.build;
+  const { status } = line;
+  const label = status.press === "Stop" ? "View" : (askToMerge?.label ?? button);
+  const review = status.press === "Review";
+  const ended = standingEnded(line);
   return {
     phraseKey,
     presses,
@@ -537,20 +546,19 @@ export function chatStandingRow(
       phraseKey === "preview-not-yet" && line.tone === "asks"
         ? "asks"
         : CHANGE_RESULT_TONES[changeLineTone(line)],
-    title: `#${number} ${title}`,
-    change: { numberLabel: line.numberLabel, title },
-    words: build === undefined ? (words ?? null) : line.status.sentence,
+    title: `${title} #${number}`,
+    change: { numberLabel: `#${number}`, title, status },
+    words: words ?? null,
     version: null,
-    sub: textSub(askToMerge?.consequence ?? line.detail ?? null),
+    sub: ended ? textSub(line.detail ?? null) : null,
     url: null,
-    // An ended change offers nothing: its box only says how it ended, and its number in the words
-    // still opens it.
     action:
-      button === undefined || standingEnded(line)
+      ended || (!review && label === undefined)
         ? null
         : {
             kind: "review",
-            label: askToMerge?.label ?? (line.status.press === "Review" ? "Review" : button),
+            label: review && askToMerge === undefined ? "Review" : (label ?? "Review"),
+            sentence: status.press === "Stop" ? undefined : askToMerge?.consequence,
             target: { kind: "change", groupId, repository, number },
           },
   };
