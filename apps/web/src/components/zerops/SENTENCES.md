@@ -1,4 +1,4 @@
-next: MN311
+next: MN312
 
 - MN170 — The inventory and a render of its projects read the account's listing synchronously; breaks: a Kit state has no projects without mounting the product.
 - MN171 — Without a selected organization, the account inventory is null and a screen that requires it throws; breaks: a signed-out screen can read another organization's inventory.
@@ -279,3 +279,4 @@ next: MN311
 - MN308 — A delivered repair notice is the chat's only row for the Preview build it names.
 - MN309 — The track's Production address keeps the active release and its activation time on one line
 - MN310 — The menu's Review tag shows one when exactly one change asks the reader, even with other work listed
+- MN311 — A solo Mate row draws one review mark counting both the application's and its Mate's review requests

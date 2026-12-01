@@ -253,6 +253,33 @@ export function reviewMarkOf(items: ReadonlyArray<ProjectReviewItem>, projectNam
   return { asks: !tag.quiet, count: tag.counted, label: tag.label };
 }
 
+/**
+ * The application mark (keyed by undefined) holds reviews without their own Mate row.
+ * A solo Mate shares the application row, so one mark counts both sets when both are there.
+ */
+export function reviewItemsByRow(
+  items: ReadonlyArray<ProjectReviewItem>,
+  mateRows: ReadonlySet<string>,
+  soloMateProjectId: string | undefined,
+) {
+  let matesWithMarks = mateRows;
+  if (soloMateProjectId !== undefined) {
+    const allOnMate = items.every(({ mateProjectId }) => mateProjectId === soloMateProjectId);
+    matesWithMarks = new Set(allOnMate ? [soloMateProjectId] : []);
+  }
+
+  const byRow = new Map<string | undefined, ProjectReviewItem[]>();
+  for (const item of items) {
+    const { mateProjectId } = item;
+    const row =
+      mateProjectId !== undefined && matesWithMarks.has(mateProjectId) ? mateProjectId : undefined;
+    const reviews = byRow.get(row);
+    if (reviews === undefined) byRow.set(row, [item]);
+    else reviews.push(item);
+  }
+  return byRow;
+}
+
 export function reviewPopoverTitle(
   items: ReadonlyArray<ProjectReviewItem>,
   projectName: string,

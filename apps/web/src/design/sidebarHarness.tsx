@@ -158,6 +158,7 @@ import type { AppRouter } from "~/router";
 import "../index.css";
 import { HARNESS_HQ } from "./reviewHarnessPictures";
 import { COMING_PHASES, comingMenu, type ComingMenu, type ComingPhase } from "./comingMenuFixtures";
+import { sidebarReviewMarksFixture } from "./sidebar-review-marks.fixtures";
 import {
   PLAN_ACTIVE,
   PLAN_ACTIVITY,
@@ -1268,6 +1269,48 @@ function quietDraftSet() {
   };
 }
 
+function reviewReleaseMarksSet() {
+  const { groupId, projectName, mateProjectId, mateName, changeStandings, releaseSummary } =
+    sidebarReviewMarksFixture;
+  const harbor = group(groupId, projectName);
+  const productionId = `${groupId}-prod`;
+  return {
+    candidates: [
+      candidate(mateProjectId, mateName, harbor.mate()),
+      candidate(productionId, "production", harbor.stop("production"), { container: false }),
+    ],
+    activity: new Map([
+      [mateProjectId, activity({ id: mateProjectId, hours: 26 / 60, face: "idle" })],
+    ]),
+    flows: new Map<string, SidebarProjectFlow>([
+      [
+        groupId,
+        {
+          pullRequests: [],
+          changeStandings,
+          environments: new Map([
+            [
+              productionId,
+              environment({
+                projectId: productionId,
+                name: "production",
+                tier: "production",
+                source: "release",
+                appVersionName: `${sha("77ab0e1f")} v1.4.0 ada`,
+              }),
+            ],
+          ]),
+          releaseOffered: true,
+          releaseSummary,
+        },
+      ],
+    ]),
+    owners: new Map<string, ZeropsMateOwner>(),
+    active: mateProjectId,
+    collapsed: [],
+  };
+}
+
 /** Which set of fixtures the menu draws. */
 const MENU_STATE = new URLSearchParams(location.search).get("state");
 
@@ -1400,16 +1443,18 @@ const FIXTURES: {
         ? waitingChangesSet()
         : MENU_STATE === "row-quiet-draft"
           ? quietDraftSet()
-          : MENU_STATE === "recent-drafts"
-            ? recentDraftsSet()
-            : {
-                candidates: CANDIDATES,
-                activity: ACTIVITY,
-                flows: FLOWS,
-                owners: OWNERS,
-                active: "links-enzo",
-                collapsed: [],
-              };
+          : MENU_STATE === "review-release-marks"
+            ? reviewReleaseMarksSet()
+            : MENU_STATE === "recent-drafts"
+              ? recentDraftsSet()
+              : {
+                  candidates: CANDIDATES,
+                  activity: ACTIVITY,
+                  flows: FLOWS,
+                  owners: OWNERS,
+                  active: "links-enzo",
+                  collapsed: [],
+                };
 
 const activityOfCandidate = (item: CandidateRow) => FIXTURES.activity.get(item.project.id);
 
