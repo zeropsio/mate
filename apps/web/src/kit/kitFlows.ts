@@ -53,7 +53,7 @@ export interface KitFlowState {
 }
 
 export interface KitFlow {
-  /** The page's name, `design-overview` for `design-overview.html`. */
+  /** The page's name, `design-git` for `design-git.html`. */
   readonly id: string;
   readonly title: string;
   /** The page's address, from the app's base: a frame on any page finds it. */

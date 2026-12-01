@@ -4,8 +4,13 @@ import { defineFlow } from "./mount";
 import { projectPageFixtures, type ProjectPageProps } from "./project-page.fixtures";
 import states from "./project-page.states";
 
-export default defineFlow<(typeof states.states)[number], ProjectPageProps>(states, {
+export default defineFlow<
+  (typeof states.states)[number],
+  ProjectPageProps,
+  EnvironmentSlotRow["kind"] | "undeclared" | "unread" | "undrawn" | "no-access"
+>(states, {
   view: ZeropsGroupDetailPage,
   frame: "page",
   states: projectPageFixtures,
 });
+import type { EnvironmentSlotRow } from "@t3tools/client-runtime/zerops/groupEnvironments";

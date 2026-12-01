@@ -52,6 +52,7 @@ import {
 import { Button, InlineButton } from "~/components/ui/button";
 import { DraftPaneView } from "~/components/zerops/DraftPanel";
 import { draftPaneFace, type DraftPaneState } from "~/components/zerops/DraftPanel.logic";
+import type { MatePreview } from "~/components/zerops/SidebarProjectSites.logic";
 import { RunVersionDialog, type RunVersionLabel } from "~/components/zerops/RunVersionDialog";
 import type { DraftLook } from "@t3tools/client-runtime/zerops/draftLook";
 import { ReviewTry } from "~/components/zerops/review/ZeropsReviewSurface";
@@ -341,6 +342,12 @@ type ChangeKitStateEntry = {
 const B = standingLiterals;
 export const CHANGE_KIT_STATES: ReadonlyArray<ChangeKitStateEntry> = [
   { id: "B-ready", label: "Draft ready", answer: B.ready },
+  { id: "B-ready-github", label: "Draft ready for GitHub", answer: B.readyAcceptFirst },
+  {
+    id: "B-ready-merge-first",
+    label: "Draft ready to accept and merge",
+    answer: B.readyMergeFirst,
+  },
   {
     id: "B-ready-working",
     label: "Draft ready, Mate working",
@@ -348,6 +355,11 @@ export const CHANGE_KIT_STATES: ReadonlyArray<ChangeKitStateEntry> = [
     chatWorking: true,
   },
   { id: "B-first", label: "First version ready", answer: B.readyFirstVersion },
+  {
+    id: "B-built-while-working",
+    label: "Draft built while working",
+    answer: B.readyBuiltWhileWorking,
+  },
   { id: "G-hint", label: "Draft modes hint", answer: B.readyAcceptFirst },
   {
     id: "B-ready-limited",
@@ -396,6 +408,7 @@ export const CHANGE_KIT_STATES: ReadonlyArray<ChangeKitStateEntry> = [
   },
   { id: "B-sending", label: "Sending to GitHub", answer: B.sendingPending },
   { id: "B-mergeable", label: "Ready to merge", answer: B.mergeableOtherMerger },
+  { id: "B-rule-author", label: "Accepted by your setting", answer: B.mergeableAuthor },
   {
     id: "B-rule-preview-replaced",
     label: "A rule accepted this change and a newer change is on the Preview",
@@ -407,6 +420,11 @@ export const CHANGE_KIT_STATES: ReadonlyArray<ChangeKitStateEntry> = [
     answer: { ...B.mergeableOtherMerger, standing: B.mergeableMainMoved.standing },
   },
   { id: "B-mergeable-other", label: "Waiting for a merge", answer: B.mergeableAuthorMayAsk },
+  {
+    id: "B-asked-merger",
+    label: "Already asked a merger",
+    answer: { ...B.mergeableAuthorHasAsked, next: { who: ["u-ada"], move: "merge" } },
+  },
   { id: "B-github-wait", label: "Waiting for GitHub", answer: B.githubWaitChecks },
   { id: "B-merge-waits", label: "Merges when ready", answer: B.mergeWaitsChecks },
   {
@@ -476,6 +494,7 @@ export const CHANGE_KIT_STATES: ReadonlyArray<ChangeKitStateEntry> = [
   { id: "B-working", label: "Undescribed Draft", answer: B.working },
   { id: "B-merging", label: "Merging", answer: B.mergingClaimed },
   { id: "B-merged", label: "Merged", answer: B.mergedInMate },
+  { id: "B-merged-live", label: "Merged automatically and live", answer: B.mergedByRule },
   { id: "B-dropped", label: "Dropped", answer: B.droppedInMate },
   {
     id: "B-dropped-draft",
@@ -561,10 +580,11 @@ const WEB_PART = { part: "web", setup: "web", stage: "web-wren.example.com" };
 function kitPreviewBuild(id: string): HqChange["previewBuild"] {
   switch (id) {
     case "B-first":
+    case "B-built-while-working":
       return {
         ...WEB_PREVIEW_BUILD,
         origin: "work",
-        trigger: "first_version",
+        ...(id === "B-first" ? { trigger: "first_version" } : {}),
         state: "passed",
         steps: WEB_PREVIEW_BUILD.steps.map((step) => ({ ...step, state: "passed" })),
         parts: [{ ...WEB_PART, outcome: "ok" }],
@@ -703,7 +723,10 @@ export function ChangeKitState({ state }: { readonly state: ChangeKitStateEntry 
   const versions = cutover
     ? [{ ...KIT_VERSIONS[0]!, number: 1, title }]
     : KIT_VERSIONS.map((version) => ({ ...version, title }));
-  const version = { ...accepted(versions[0]!, body), ...(previewReplaced ? { byRule: true } : {}) };
+  const version = {
+    ...accepted(versions[0]!, body),
+    ...(previewReplaced || id === "B-rule-author" ? { byRule: true } : {}),
+  };
   const acceptedVersion = cutover
     ? {
         ...version,
@@ -716,8 +739,8 @@ export function ChangeKitState({ state }: { readonly state: ChangeKitStateEntry 
         builtRef: `refs/changes/${KIT_LINK.number}/versions/1/built`,
       }
     : version;
-  const firstPreview = id === "B-first" && !showingBase;
-  const previews = firstPreview
+  const workPreview = (id === "B-first" || id === "B-built-while-working") && !showingBase;
+  const previews = workPreview
     ? [{ ...B.previewWork, repo: KIT_LINK.repo, number: KIT_LINK.number }]
     : !hasVersion || cutover
       ? []
@@ -727,6 +750,18 @@ export function ChangeKitState({ state }: { readonly state: ChangeKitStateEntry 
             : B.previewVersion,
         ];
   const preview = reviewPreviewOf(KIT_LINK, previews);
+  const sitesPreviews = previews.map<MatePreview>((observation) => ({
+    kind: "preview",
+    key: observation.part,
+    service: observation.part,
+    label: "Preview",
+    url: "https://preview.sprig.example",
+    host: "preview.sprig.example",
+    why: undefined,
+    observation,
+    standing:
+      observation.kind === "work" ? { kind: "work", title } : { kind: "version", has: undefined },
+  }));
   const { branch, ...record } = CHANGE;
   const value: ChangeMetadataResponse = {
     change: discussion?.change ?? {
@@ -736,7 +771,7 @@ export function ChangeKitState({ state }: { readonly state: ChangeKitStateEntry 
       ...(showingBase ? { number: layout.number } : {}),
       title,
       body,
-      authorUserId: "u-dana",
+      authorUserId: previewReplaced ? null : "u-dana",
       ...(hasDraft
         ? {
             branch: branch ?? "colours",
@@ -752,8 +787,14 @@ export function ChangeKitState({ state }: { readonly state: ChangeKitStateEntry 
       ...(build === undefined ? {} : { previewBuild: build }),
       versions: hasVersion ? versions : [],
       ...(pullRequest === undefined ? {} : { pullRequest, mergeRoute: { via: "github" } as const }),
-      ...(id === "B-mergeable-other" ? { mergeCandidates: ["u-ada", "u-sam"] } : {}),
-      ...(id === "B-merged" ? { state: "merged" as const, mergedAt: minutesAgo(2) } : {}),
+      ...(id === "B-ready-github" ? { mergeRoute: { via: "github" } as const } : {}),
+      ...(id === "B-mergeable-other" || id === "B-asked-merger"
+        ? { mergeCandidates: ["u-ada", "u-sam"] }
+        : {}),
+      ...(id === "B-asked-merger" ? { asked: { userId: "u-ada", at: minutesAgo(5) } } : {}),
+      ...(id === "B-merged" || id === "B-merged-live"
+        ? { state: "merged" as const, mergedAt: minutesAgo(2) }
+        : {}),
       ...(id === "B-dropped" || id === "B-dropped-draft"
         ? { state: "closed" as const, closedByMate: true as const, closedAt: minutesAgo(2) }
         : {}),
@@ -786,7 +827,13 @@ export function ChangeKitState({ state }: { readonly state: ChangeKitStateEntry 
           confirmsDrop={id === "B-drop-draft" || id === "B-drop-change"}
           detail={value}
           frame={workBuildEnded ? "page" : undefined}
-          delivery={id === "B-merged" ? { stageBuilding: true, production: "release" } : undefined}
+          delivery={
+            id === "B-merged"
+              ? { stageBuilding: true, production: "release" }
+              : id === "B-merged-live"
+                ? { stageBuilding: false, production: { liveTag: "v0.1.0" } }
+                : undefined
+          }
           mateName="Wren"
           modeHintLink={
             id === "G-hint" && draftModeLiterals.all.draftMode.hint ? (
@@ -815,13 +862,7 @@ export function ChangeKitState({ state }: { readonly state: ChangeKitStateEntry 
           operation={{ blocked: false, moved: id === "B-moved", reason: undefined }}
           previewVersions={preview.map(({ version }) => version)}
           previews={previews}
-          previewLinks={
-            firstPreview
-              ? [{ service: KIT_LINK.repo, url: "https://preview.sprig.example" }]
-              : hasDraft
-                ? []
-                : preview.map(({ service }) => ({ service, url: "https://preview.example.com" }))
-          }
+          sitesPreviews={sitesPreviews}
           versionRuns={
             versionsOpen
               ? {
