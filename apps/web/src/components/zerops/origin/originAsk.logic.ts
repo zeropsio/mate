@@ -56,6 +56,8 @@ export function originAskState(input: {
   /** The pick pressed here that the engine has not recorded yet. */
   readonly pending: OriginAskSaid | null;
   readonly connected: boolean;
+  /** HQ holds the repository's `main` from GitHub, as its mirror's first sync says (`originCopied`). */
+  readonly copied: boolean;
   readonly mateName: string;
   /** Who picked, by name, and when, as the engine's record says. */
   readonly by: string | null;
@@ -75,7 +77,9 @@ export function originAskState(input: {
     case "closed":
       return { kind: "replaced", words: `${input.mateName} isn't waiting on this any more.` };
     case "open":
-      if (input.connected) return kept("on GitHub", false);
+      if (input.connected && input.copied) return kept("on GitHub", false);
+      if (input.connected)
+        return { kind: "working", words: "Bringing the code in from GitHub…", pressed: null };
       if (input.pending === null) return { kind: "waiting" };
       return {
         kind: "working",
@@ -90,14 +94,15 @@ export function originAskState(input: {
 
 /**
  * What the engine is still to hear of an open ask the person picked nothing on here: connected,
- * once HQ mounts the origin — from the card's sheet, or anywhere else.
+ * once HQ mounts the origin — from the card's sheet, or anywhere else — and holds its `main`
+ * (`copied`): the Mate wakes to code it can build on, never to a repository still being copied.
  */
 export function originAskAnswer(
   state: OriginAskActivityPayload["state"],
   said: OriginAskSaid | null,
-  connected: boolean,
+  copied: boolean,
 ): OriginAskSaid | null {
-  return state === "open" && said === null && connected ? "connected" : null;
+  return state === "open" && said === null && copied ? "connected" : null;
 }
 
 /**
@@ -137,6 +142,18 @@ export function originConnected(
 ): boolean {
   const remote = repos?.find((entry) => entry.name === ask.repo)?.remote;
   return remote?.via === "app" && sameAddress(remote.url, ask.url);
+}
+
+/**
+ * Whether HQ holds the asked origin's code: mounted (`originConnected`), and its mirror has synced
+ * from GitHub once, so `main` is GitHub's. `false` until HQ says so.
+ */
+export function originCopied(
+  ask: Pick<OriginAsk, "url" | "repo">,
+  repos: ReadonlyArray<RepoListEntry> | undefined,
+): boolean {
+  const entry = repos?.find(({ name }) => name === ask.repo);
+  return originConnected(ask, repos) && entry?.mirror?.syncedAt != null;
 }
 
 /**
@@ -387,6 +404,8 @@ export function originAskGroup(asks: ReadonlyArray<OriginAskOfRequest>): {
   readonly open: ReadonlyArray<string>;
   readonly repos: ReadonlyArray<string>;
   readonly connected: (repos: ReadonlyArray<RepoListEntry> | undefined) => boolean;
+  /** Every one of them mounted and its `main` brought in from GitHub (`originCopied`). */
+  readonly copied: (repos: ReadonlyArray<RepoListEntry> | undefined) => boolean;
 } {
   const [first] = asks;
   const url = first?.url ?? "";
@@ -408,6 +427,8 @@ export function originAskGroup(asks: ReadonlyArray<OriginAskOfRequest>): {
     repos,
     connected: (listed) =>
       repos.length > 0 && repos.every((repo) => originConnected({ url, repo }, listed)),
+    copied: (listed) =>
+      repos.length > 0 && repos.every((repo) => originCopied({ url, repo }, listed)),
   };
 }
 

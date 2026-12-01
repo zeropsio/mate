@@ -773,6 +773,7 @@ function Reveal({ density }: { readonly density: AskDensity }) {
 const CHOOSE_STATES = [
   ["open", "Waiting on you"],
   ["pending", "Working"],
+  ["copying", "Bringing the code in"],
   ["connected", "Kept on GitHub"],
   ["declined", "Kept in Mate"],
   ["closed", "Replaced"],
@@ -813,9 +814,10 @@ function Choose({ density }: { readonly density: AskDensity }) {
         mateName={MATE}
         onAnswer={async () => null}
         state={originAskState({
-          state: state === "pending" ? "open" : state,
+          state: state === "pending" || state === "copying" ? "open" : state,
           pending: state === "pending" ? "declined" : null,
-          connected: false,
+          connected: state === "copying",
+          copied: false,
           mateName: MATE,
           by: state === "connected" || state === "declined" ? "Ada" : null,
           at: state === "connected" || state === "declined" ? "15:44" : null,

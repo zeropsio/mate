@@ -63,7 +63,7 @@ it("ZV188: A release's creation HQ refused is told apart from one Zerops failed 
 });
 
 // witness: packages/client-runtime/src/zerops/groupDeploys.ts | return built.has(repo.name) || repo.remote != null || repo.follows !== undefined; → return built.has(repo.name);
-it("ZV+1: A repository a person connected to GitHub, kept there or followed, is the application's code before any recipe names it, and the recipe's own repository never is; breaks: an application made without a recipe hides the repository its Mate works in, and the project page shows no Code row though GitHub is connected", () => {
+it("ZV401: A repository a person connected to GitHub, kept there or followed, is the application's code before any recipe names it, and the recipe's own repository never is; breaks: an application made without a recipe hides the repository its Mate works in, and the project page shows no Code row though GitHub is connected", () => {
   const none = new Set<string>();
   const kept = {
     name: "docs",
