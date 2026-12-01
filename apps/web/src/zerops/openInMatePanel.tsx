@@ -6,6 +6,7 @@ import { createContext, useCallback, type ReactNode } from "react";
 import { useRightPanelStore } from "../rightPanelStore";
 import type { DraftOpening, DraftSite } from "./draftOpening";
 import { resolveThreadRouteRef } from "../threadRoutes";
+import { previewWindowLocation } from "./previewWindowLocation";
 import { useEnvironmentProjectRef } from "./useZeropsFeeds";
 
 /** An address offered by the application, with the Mates that can show it in a panel. */
@@ -36,11 +37,7 @@ export function useOpenAddress() {
       if (target?.kind === "panel") {
         useRightPanelStore.getState().openService(target.conversation, tab, target.url);
       } else if (target?.kind === "window") {
-        const { publicHref } = router.buildLocation({
-          to: "/view/$groupId",
-          params: { groupId },
-          search: { at: target.host },
-        });
+        const { publicHref } = router.buildLocation(previewWindowLocation(groupId, target.host));
         window.open(publicHref, "_blank", "noopener,noreferrer");
       }
     },

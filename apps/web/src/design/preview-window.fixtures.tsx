@@ -2,7 +2,7 @@ import type { AddressPlace, AppAddress } from "@t3tools/client-runtime/zerops";
 import type { ComponentProps } from "react";
 import type { PreviewWindowPage } from "~/components/zerops/previewWindow/PreviewWindowPage";
 
-export type PreviewWindowProps = ComponentProps<typeof PreviewWindowPage>;
+type PreviewWindowProps = ComponentProps<typeof PreviewWindowPage>;
 
 function frameOf(place: AddressPlace): string {
   const page = new URL("./browser-preview.htm?no-inline", import.meta.url);
@@ -106,37 +106,42 @@ const standing = [
   }),
 ];
 
-function fixture(
-  addresses: PreviewWindowProps["addresses"],
-  host?: string,
-  read: PreviewWindowProps["read"] = "ready",
-) {
-  const entry: `/${string}` = host === undefined ? "/view/nextstore" : `/view/nextstore?at=${host}`;
-  return {
-    kind: "route" as const,
-    props: {
+export function previewWindowFixtures(Page: typeof PreviewWindowPage) {
+  function fixture(
+    addresses: PreviewWindowProps["addresses"],
+    host?: string,
+    read: PreviewWindowProps["read"] = "ready",
+  ) {
+    const entry: `/${string}` =
+      host === undefined ? "/view/nextstore" : `/view/nextstore?at=${host}`;
+    const props = {
       groupId: "nextstore",
       groupName: "Nextstore",
       addresses,
       read,
       from: { kind: "application" as const },
-    },
-    route: { path: "/view/$groupId" as const, entry },
+    };
+    return {
+      kind: "evidence" as const,
+      props: { children: <Page {...props} /> },
+      evidence: { viewer: { user: null, activeOrganization: null } },
+      route: { path: "/view/$groupId" as const, entry },
+    };
+  }
+
+  return {
+    preview: fixture(three, preview.host),
+    single: fixture([production], production.host),
+    production: fixture(three, production.host),
+    stage: fixture(three, stage.host),
+    draft: fixture([draft, ...three], draft.host),
+    "all-places": fixture([draft, preview, otherPreview, stage, production], production.host),
+    "preview-standing": fixture(standing),
+    "working-copy": fixture([workspace, emptyPreview]),
+    "empty-preview": fixture([workspace, emptyPreview], emptyPreview.host),
+    "unknown-host": fixture(three, "other.example"),
+    reading: fixture([], preview.host, "reading"),
+    empty: fixture([]),
+    unavailable: fixture([], undefined, "unavailable"),
   };
 }
-
-export const previewWindowFixtures = {
-  preview: fixture(three, preview.host),
-  single: fixture([production], production.host),
-  production: fixture(three, production.host),
-  stage: fixture(three, stage.host),
-  draft: fixture([draft, ...three], draft.host),
-  "all-places": fixture([draft, preview, otherPreview, stage, production], production.host),
-  "preview-standing": fixture(standing),
-  "working-copy": fixture([workspace, emptyPreview]),
-  "empty-preview": fixture([workspace, emptyPreview], emptyPreview.host),
-  "unknown-host": fixture(three, "other.example"),
-  reading: fixture([], preview.host, "reading"),
-  empty: fixture([]),
-  unavailable: fixture([], undefined, "unavailable"),
-};

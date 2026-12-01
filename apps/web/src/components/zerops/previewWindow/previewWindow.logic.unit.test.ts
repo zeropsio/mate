@@ -2,11 +2,8 @@ import type { AppAddress, VersionsFrom } from "@t3tools/client-runtime/zerops";
 import { expect, it } from "vite-plus/test";
 
 import { environmentIdFromPathname } from "../../../routes/-environmentRoute";
-import {
-  previewAddressSearch,
-  previewWindowLocation,
-  previewWindowView,
-} from "./previewWindow.logic";
+import { previewAddressSearch, previewWindowLocation } from "~/zerops/previewWindowLocation";
+import { previewWindowView } from "./previewWindow.logic";
 
 const addresses: ReadonlyArray<AppAddress> = [
   {
@@ -34,7 +31,7 @@ const addresses: ReadonlyArray<AppAddress> = [
 ];
 const application = { kind: "application" } satisfies VersionsFrom;
 
-// witness: apps/web/src/components/zerops/previewWindow/previewWindow.logic.ts | const address = at === undefined ? {} : { at: typeof at === "string" ? at : "" }; → const address = typeof at === "string" ? { at } : {};
+// witness: apps/web/src/zerops/previewWindowLocation.ts | const address = at === undefined ? {} : { at: typeof at === "string" ? at : "" }; → const address = typeof at === "string" ? { at } : {};
 it("PW2: The preview window refuses an explicit hostname outside the application's known addresses.", () => {
   for (const at of [["sprig.example"], true, { host: "sprig.example" }]) {
     expect(
@@ -43,7 +40,7 @@ it("PW2: The preview window refuses an explicit hostname outside the application
   }
 });
 
-// witness: apps/web/src/components/zerops/previewWindow/previewWindow.logic.ts | { at: host } → { at: groupId }
+// witness: apps/web/src/zerops/previewWindowLocation.ts | { at: host } → { at: groupId }
 it("PW3: Switching an address keeps the application on its preview window route and opens the selected target there.", () => {
   const selection = previewWindowLocation("sprig", "stage.sprig.example");
   expect(selection.to).toBe("/view/$groupId");
@@ -76,7 +73,7 @@ it("PW+1: An explicit link to a known empty Preview does not open a frame or fal
   }
 });
 
-// witness: apps/web/src/components/zerops/previewWindow/previewWindow.logic.ts | search: { ...source, ...(host === undefined ? {} : { at: host }) }, → search: { from: "application", ...(host === undefined ? {} : { at: host }) },
+// witness: apps/web/src/zerops/previewWindowLocation.ts | search: { ...source, ...(host === undefined ? {} : { at: host }) }, → search: { from: "application", ...(host === undefined ? {} : { at: host }) },
 it("PW+2: The Versions link carries the conversation it was opened from to the preview window.", () => {
   const selection = previewWindowLocation("sprig", undefined, {
     from: "conversation",

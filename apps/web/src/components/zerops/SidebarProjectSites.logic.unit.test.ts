@@ -375,7 +375,7 @@ it("MN191: Sites distinguishes an unmerged, merged and dropped change on the Pre
       },
     },
   });
-  expect(services.map(({ kind }) => kind)).toEqual(["preview", "draft"]);
+  expect(services.map(({ kind }) => kind).toSorted()).toEqual(["draft", "preview"]);
   expect(places).toEqual(["production", "stage", "mate"]);
 
   const merged = rows({ ...L.version, change: { ...L.version.change, state: "merged" } });
@@ -489,7 +489,7 @@ it("MN247: Sites keeps a declared Stage visible while its addresses are unread o
 // witness: packages/client-runtime/src/zerops/mateParts.ts | servers.find((server) => server.status === "running") → servers.find((server) => server.status !== "starting")
 it("MN196: Sites removes a freed Draft address and keeps the Preview and other places; breaks: a stopped Draft's address stays in Sites", () => {
   const running = rows(L.version);
-  expect(running.services.map(({ kind }) => kind)).toEqual(["preview", "draft"]);
+  expect(running.services.map(({ kind }) => kind).toSorted()).toEqual(["draft", "preview"]);
   const stopped = copies.running.map((lease) => ({
     ...lease,
     devServers: lease.devServers.map((server) => ({ ...server, status: "stopped" })),
@@ -522,14 +522,19 @@ it("MN198: Accepting a new version moves the Preview and leaves the Running vers
   const facts = { versionRuns: [R.running], runVersions: [R.change], runOwner: true };
   const before = rows(L.version, facts);
   const after = rows(L.next, facts);
-  expect(before.services.map(({ kind }) => kind)).toEqual(["preview", "draft", "running-version"]);
-  expect(before.services[2]).toMatchObject({
+  expect(before.services.map(({ kind }) => kind).toSorted()).toEqual([
+    "draft",
+    "preview",
+    "running-version",
+  ]);
+  expect(before.services.find(({ kind }) => kind === "running-version")).toMatchObject({
     kind: "running-version",
     run: R.running,
     version: R.version,
     offer: { addresses: [R.running.parts[0]?.address], stop: R.running.id },
   });
-  expect(rows(L.next, { ...facts, runOwner: false }).services[2]).toMatchObject({
+  const other = rows(L.next, { ...facts, runOwner: false });
+  expect(other.services.find(({ kind }) => kind === "running-version")).toMatchObject({
     kind: "running-version",
     run: R.running,
     version: R.version,

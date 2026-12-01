@@ -13,12 +13,9 @@ import { Text } from "~/components/ui/text";
 import { useClaimWholeWindow } from "~/components/wholeWindow";
 import { useCopyToClipboard } from "~/hooks/useCopyToClipboard";
 import { previewFrameSandbox, previewKey } from "~/zerops/previewFrame";
+import { previewAddressSearch, previewWindowLocation } from "~/zerops/previewWindowLocation";
 import type { AppAddressesRead } from "~/zerops/useAppAddresses";
-import {
-  previewAddressSearch,
-  previewWindowLocation,
-  previewWindowView,
-} from "./previewWindow.logic";
+import { previewWindowView } from "./previewWindow.logic";
 
 const PLACE_COLOR = {
   production: "var(--color-status-ok)",

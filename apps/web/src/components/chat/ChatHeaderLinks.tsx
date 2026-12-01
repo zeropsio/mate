@@ -18,6 +18,7 @@ import { cloneElement, type ReactElement, type ReactNode } from "react";
 
 import { useThreadShell } from "~/state/entities";
 import type { MateProjectPage } from "~/zerops/mateIdentities";
+import { previewWindowLocation } from "~/zerops/previewWindowLocation";
 import { useMateAddresses } from "~/zerops/useMateAddresses";
 import { useKnownMate } from "~/zerops/useZeropsMates";
 import type { ProjectSitesInput } from "../zerops/SidebarProjectSites";
@@ -27,7 +28,6 @@ import { Menu, MenuGroup, MenuGroupLabel, MenuItem, MenuPopup, MenuTrigger } fro
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { browserSiteGroups } from "../zerops/browserSites.logic";
 import { BoardDoor } from "../zerops/projectAutomation/BoardDoor";
-import { previewWindowLocation } from "../zerops/previewWindow/previewWindow.logic";
 import { useBoardWaitingCount } from "../zerops/projectAutomation/ProjectAutomation";
 import { MateAddressExternalLink, openMateAddress } from "../zerops/MateAddresses";
 import { Text } from "~/components/ui/text";

@@ -18,7 +18,7 @@ import { Button, InlineButton } from "./ui/button";
 import { Text } from "~/components/ui/text";
 import { useCopyToClipboard } from "~/hooks/useCopyToClipboard";
 import { previewFrameSandbox, previewKey } from "~/zerops/previewFrame";
-import { previewWindowLocation } from "./zerops/previewWindow/previewWindow.logic";
+import { previewWindowLocation } from "~/zerops/previewWindowLocation";
 import { addressForSite } from "./zerops/browserSites.logic";
 import { AddressVersionWords } from "./zerops/YourAppVersionWords";
 
