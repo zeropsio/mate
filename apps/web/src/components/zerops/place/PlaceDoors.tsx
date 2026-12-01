@@ -10,7 +10,7 @@
  * another verb at the line's end (`look="beside-verb"`: *Ask Juno to fix it*) the words need a line
  * 768 px wide, and under 448 px the doors give the verb their room: the place's page has them. In a
  * page's header (`look="page"`) they are the header's own buttons, always worded. At a card's foot
- * (`look="card"`) they are quiet and always worded: the narrowest card holds both words.
+ * (`look="card"`) they are quiet and always worded, sharing its width, a hairline between them.
  */
 import { ChevronDownIcon, GlobeIcon, KeyRound } from "lucide-react";
 import type { ReactNode } from "react";
@@ -49,7 +49,7 @@ const BOX: Record<Look, string> = {
   line: "-my-1 flex shrink-0 items-center",
   "beside-verb": "-my-1 hidden shrink-0 items-center @md/place:flex",
   page: "flex items-center gap-2",
-  card: "flex items-center justify-center gap-1",
+  card: "flex w-full items-stretch gap-2 [&>button]:flex-1 [&>button]:text-muted-foreground",
 };
 
 /**
@@ -126,6 +126,9 @@ export function PlaceDoors({
   return (
     <span className={BOX[look]} data-zerops-place-doors="">
       {sitesDoor}
+      {look === "card" && sitesDoor !== null && vaultDoor !== null ? (
+        <span aria-hidden="true" className="w-px shrink-0 bg-border" />
+      ) : null}
       {vaultDoor}
     </span>
   );

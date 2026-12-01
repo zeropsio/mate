@@ -4,13 +4,15 @@
  * *All* or *Mine* (the viewer's own Mates) where colleagues' Mates are among them.
  * Draws nothing until the menu has drawn the project, and nothing where no Mate has a preview.
  */
-import { GitBranchIcon } from "lucide-react";
+import { CheckIcon, CopyIcon, GitBranchIcon } from "lucide-react";
 import { useState } from "react";
 
+import { Button } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
 import { RealName } from "~/components/ui/real-name";
 import { Skeleton } from "~/components/ui/skeleton";
 import { Toggle, ToggleGroup } from "~/components/ui/toggle-group";
+import { useCopyToClipboard } from "~/hooks/useCopyToClipboard";
 
 import { MateOwnerMark } from "../MateOwnerMark";
 import { MateFace, StepGlyph } from "../primitives";
@@ -144,27 +146,27 @@ function MatePreviews({
             <span className={"flex min-w-0 flex-col"}>
               {lines.map((line) => (
                 // Each line as tall as the row's first, so several grow down from the top.
-                <span className="flex h-8 min-w-0 items-center gap-2" key={line.key}>
-                  <span className="shrink-0 text-2xs font-medium text-foreground">
+                <span className="group/line flex h-8 min-w-0 items-center gap-2" key={line.key}>
+                  <span className="shrink-0 text-caption text-muted-foreground">
                     <RealName>{line.label}</RealName>
                   </span>
                   {line.url === undefined ? (
-                    <span className="truncate text-2xs text-muted-foreground" title={line.why}>
+                    <span className="truncate text-caption text-muted-foreground" title={line.why}>
                       {line.why?.replace(/\.$/u, "")}
                     </span>
                   ) : (
-                    <AddressLink className="text-2xs" url={line.url} />
+                    <PreviewAddress url={line.url} />
                   )}
                   {line.status === undefined ? null : (
                     <span className="ms-2 flex shrink-0 items-center">
                       {line.status.busy === true ? (
                         // A build under way wears the Sites list's mark for it.
-                        <span className="inline-flex items-center gap-1.5 text-2xs text-foreground">
+                        <span className="inline-flex items-center gap-1.5 text-caption text-foreground">
                           <StepGlyph state="running" />
                           {line.status.text}
                         </span>
                       ) : (
-                        <StatusView className="text-2xs" status={line.status} />
+                        <StatusView className="text-caption" status={line.status} />
                       )}
                     </span>
                   )}
@@ -253,4 +255,32 @@ function serviceStatus(service: SitesService): PublishStatus | undefined {
     if (service.standing.kind === "unpassed") return { tone: "warning", text: "Build failed" };
   }
   return undefined;
+}
+
+/**
+ * A preview's address in its line's secondary ink: its arrow and its copy press stand only while
+ * the pointer is on the line (or the keyboard on them; always on a touch screen), so a list of
+ * addresses reads quietly.
+ */
+function PreviewAddress({ url }: { readonly url: string }) {
+  const { copyToClipboard, isCopied } = useCopyToClipboard({ target: "address" });
+  return (
+    <span className="flex min-w-0 items-center gap-0.5">
+      <AddressLink
+        className="text-caption text-secondary-label [&>svg]:opacity-0 [&>svg]:transition-opacity group-hover/line:[&>svg]:opacity-100 focus-visible:[&>svg]:opacity-100 pointer-coarse:[&>svg]:opacity-100"
+        url={url}
+      />
+      <Button
+        aria-label="Copy address"
+        className="relative z-10 size-5 shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover/line:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100 [&_svg]:size-3"
+        onClick={() => {
+          copyToClipboard(url, undefined);
+        }}
+        size="icon-xs"
+        variant="ghost-muted"
+      >
+        {isCopied ? <CheckIcon aria-hidden="true" /> : <CopyIcon aria-hidden="true" />}
+      </Button>
+    </span>
+  );
 }

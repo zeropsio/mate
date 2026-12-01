@@ -292,7 +292,7 @@ export function ProjectSpendRowView({
   if (state.kind === "unknown") return null;
   if (state.kind === "loading")
     return (
-      <SetupRow busy label="Spend" side surface="project-spend">
+      <SetupRow busy label="Spend" surface="project-spend">
         <Skeleton className="h-7 w-40" />
         <Skeleton className="min-h-12 w-full flex-1" />
       </SetupRow>
@@ -302,7 +302,6 @@ export function ProjectSpendRowView({
     <SetupRow
       action={series.totalUsd === 0 ? undefined : <SpendLegend series={series} />}
       label="Spend"
-      side
       surface="project-spend"
     >
       {series.totalUsd === 0 ? (

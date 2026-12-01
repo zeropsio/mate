@@ -1002,7 +1002,7 @@ const AUTOMATED_SPENT: Readonly<Record<string, number>> = {
 /**
  * The harness's project page body, as the page draws it from the flow's group and slots: its
  * automated Mates (`automated`) said under its Mates' heading and on their cards, with the press
- * that adds one in that line.
+ * that adds one in the heading's *Add Mate* menu.
  */
 export function harnessProjectPage(
   groupId: string,
@@ -1021,14 +1021,15 @@ export function harnessProjectPage(
         // `?held`: the project's reads have not answered; the line keeps its shape.
         entry={PAGE_PARAMS.has("held") ? { ...entry, awaiting: true } : entry}
         automated={{
-          line: (
-            <AutomatedMatesLine
-              names={automated.map(({ name }) => name)}
-              onAdd={onAddAutomatedMate}
-              settings={automated.length === 0 ? undefined : <Link to="/settings/automation" />}
-              spend={automated.length === 0 ? null : "$7.05 of $100 this month"}
-            />
-          ),
+          line:
+            automated.length === 0 ? undefined : (
+              <AutomatedMatesLine
+                names={automated.map(({ name }) => name)}
+                settings={<Link to="/settings/automation" />}
+                spend="$7.05 of $100 this month"
+              />
+            ),
+          onAdd: onAddAutomatedMate,
           spentOf: (projectId) => automatedMateSpent(AUTOMATED_SPENT[projectId] ?? 0),
         }}
         facts={harnessFacts(groupId, entry.flow)}
@@ -1041,18 +1042,22 @@ export function harnessProjectPage(
           renderReleaseVerb: harnessReleaseVerb,
         }}
         setup={{
-          rows: (open) => (
-            <>
-              <ProjectPeopleRowView
-                onManage={open.access}
-                view={groupId === "juno-notes" ? MANY_PEOPLE_VIEW : PEOPLE_VIEW}
-              />
-              <MergingRow
-                onManage={open.merging}
-                state={running ? MERGING_STATES.limited : MERGING_STATES.everyone}
-              />
-              {repos !== undefined ? (
-                <SetupRow label="Code" rows wide>
+          sections: (open) => ({
+            access: (
+              <>
+                <ProjectPeopleRowView
+                  onManage={open.access}
+                  view={groupId === "juno-notes" ? MANY_PEOPLE_VIEW : PEOPLE_VIEW}
+                />
+                <MergingRow
+                  onManage={open.merging}
+                  state={running ? MERGING_STATES.limited : MERGING_STATES.everyone}
+                />
+              </>
+            ),
+            code:
+              repos === undefined ? null : (
+                <SetupRow label="Code" rows>
                   <RepoRowsView
                     admin
                     apps={null}
@@ -1066,7 +1071,8 @@ export function harnessProjectPage(
                     repos={repos}
                   />
                 </SetupRow>
-              ) : null}
+              ),
+            spend: (
               <ProjectSpendRowView
                 split={
                   running
@@ -1079,8 +1085,8 @@ export function harnessProjectPage(
                 }
                 state={running ? SPEND : SPEND_TODAY}
               />
-            </>
-          ),
+            ),
+          }),
           access: <PageAccess />,
           // The fixtures' Board, counted as the page counts it; a project with none reads none.
           boardWaiting: groupId === "acme-store" ? 4 : 0,
