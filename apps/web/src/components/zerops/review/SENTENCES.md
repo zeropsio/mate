@@ -21,3 +21,7 @@ next: RV28
 - RV24 — A rule-accepted change keeps its acceptance visible and says when HQ reports that a newer change has replaced it on the Preview
 - RV25 — An older Preview of newer work addresses the person HQ names as you when they read it
 - RV27 — Review names a live release only when its own recorded history contains the change; breaks: a merge already running in production reads as waiting, or a release still building reads as live
+- RV+1 — Review opens the Preview of the draft or accepted version shown, including a build made while working
+- RV+2 — Review tells where each acceptance sends the offered revision before GitHub has a pull request
+- RV+3 — Review names the recipient of each merge ask, including when another person has already been asked
+- RV+4 — Review credits a person's setting to that person and attributes only an automated Mate's acceptance to a rule
