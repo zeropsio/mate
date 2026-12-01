@@ -53,7 +53,7 @@ import { Separator } from "~/components/ui/separator";
 import { Text } from "~/components/ui/text";
 import { cn } from "~/lib/utils";
 import type { TimestampFormat } from "@t3tools/contracts/settings";
-import { NoteLine, WrongWords } from "./ConversationRows";
+import { NoteMark, WrongWords } from "./ConversationRows";
 import { LineMark } from "./LineMark";
 import { changeCardId, useReportAskOnScreen } from "../ask/askReveal";
 import { ANSWER_CARD, ANSWER_CARD_EDGE, TEXT_EDGE_OUT } from "./runTray";
@@ -66,23 +66,29 @@ function rowSaid(row: ResultRow): string {
   return [row.words, row.version, row.checked].filter((part) => part != null).join(" · ");
 }
 
-/** Why a row is broken, or since when, as the end of its sentence. */
+/** Why a row is broken, or since when: the quieter line under its name and state. */
 function rowWhy(row: ResultRow, timestampFormat: TimestampFormat): string | null {
   if (row.sub === null) return null;
   return row.sub.kind === "text"
     ? row.sub.text
-    : `since ${formatDayAwareTimestamp(row.sub.at, timestampFormat)}`;
+    : `Since ${formatDayAwareTimestamp(row.sub.at, timestampFormat)}`;
 }
 
 /** A row's way to what it runs: a quiet link at the line's end, or nothing where none opens. */
-function OpenLink({ row }: { readonly row: ResultRow }) {
+function OpenLink({
+  row,
+  separated = true,
+}: {
+  readonly row: ResultRow;
+  readonly separated?: boolean;
+}) {
   // A draft's address it checked opens what stands there now, or nothing (`useDraftAddresses`).
   const url = row.url ?? undefined;
   const address = useLinkDestination(url);
   if (address.href === undefined) return null;
   return (
     <>
-      {" · "}
+      {separated ? " · " : null}
       <InlineButton
         aria-label={`Open ${row.title}`}
         render={
@@ -96,42 +102,58 @@ function OpenLink({ row }: { readonly row: ResultRow }) {
   );
 }
 
-/** Something still wrong: one grey line with the one mark, and what to do about it. */
+/**
+ * Something still wrong, in the row's grammar: its mark, its name in weight and its state beside
+ * it, what to do about it at the line's end; why, quieter, on its own line under them, however
+ * long — never a sentence running on in the state's place.
+ */
 function WrongLine({ row, mate }: { readonly row: ResultRow; readonly mate: MateOfRun }) {
   const timeline = useContext(TimelineRowCtx) as TimelineRowSharedState | null;
   const said = rowSaid(row);
   const why = rowWhy(row, timeline?.timestampFormat ?? "locale");
+  const fix = row.action?.kind === "fix" ? row.action.problem : null;
   return (
-    // One sentence: what it is, how it stands, why; then what to do about it.
-    <NoteLine
+    <Text
+      className="flex min-w-0 items-start gap-2"
       data-result-row={row.group}
-      // Broken wears the warning; something that only waits on the reader, its amber dot.
-      mark={
-        row.tone === "attention" ? (
-          <LineMark>
-            <Dot tone="warning" />
-          </LineMark>
-        ) : undefined
-      }
+      render={<div />}
+      variant="voice"
     >
-      <span className="font-medium text-foreground">{row.title}</span>
-      {said === "" ? null : row.tone === "attention" ? (
-        ` ${said.charAt(0).toLowerCase()}${said.slice(1)}`
+      {/* Broken wears the warning; something that only waits on the reader, its amber dot. */}
+      {row.tone === "attention" ? (
+        <LineMark>
+          <Dot tone="warning" />
+        </LineMark>
       ) : (
-        <>
-          {" "}
-          <WrongWords>{`${said.charAt(0).toLowerCase()}${said.slice(1)}`}</WrongWords>
-        </>
+        <NoteMark />
       )}
-      {why === null ? null : `: ${why}`}
-      {row.action?.kind === "fix" ? (
-        <>
-          {" · "}
-          <FixAction inline mate={mate} problem={row.action.problem} />
-        </>
-      ) : null}
-      <OpenLink row={row} />
-    </NoteLine>
+      <div className="min-w-0 flex-1">
+        <p className="flex min-w-0 flex-wrap items-baseline gap-x-2">
+          <span className="min-w-0 wrap-break-word">
+            <span className="font-medium text-foreground">{row.title}</span>
+            {said === "" ? null : row.tone === "attention" ? (
+              ` ${said}`
+            ) : (
+              <>
+                {" "}
+                <WrongWords>{said}</WrongWords>
+              </>
+            )}
+          </span>
+          {fix === null && row.url === null ? null : (
+            <span className="ms-auto shrink-0">
+              {fix === null ? null : <FixAction inline mate={mate} problem={fix} />}
+              <OpenLink row={row} separated={fix !== null} />
+            </span>
+          )}
+        </p>
+        {why === null ? null : (
+          <Text className="wrap-break-word" render={<p />} variant="remark">
+            {why}
+          </Text>
+        )}
+      </div>
+    </Text>
   );
 }
 

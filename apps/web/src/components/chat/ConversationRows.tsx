@@ -83,16 +83,13 @@ export function NoteMark() {
  */
 export function NoteLine({
   children,
-  mark,
   ...marks
 }: {
   readonly children: ReactNode;
-  /** Its mark where it is not the warning: a state's dot for something that waits. */
-  readonly mark?: ReactNode;
 } & Record<`data-${string}`, string | undefined>) {
   return (
     <Text {...marks} className="flex min-w-0 items-start gap-2" render={<p />} variant="voice">
-      {mark ?? <NoteMark />}
+      <NoteMark />
       <span className="min-w-0 wrap-break-word">{children}</span>
     </Text>
   );
