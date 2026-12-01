@@ -1,11 +1,26 @@
+import { HqNavigationMate } from "@t3tools/shared/hqStream";
+import * as Schema from "effect/Schema";
 import type { CrewHost, Crewmate } from "@t3tools/contracts";
 import { expect, it } from "vite-plus/test";
 
-import { crewCopyAddress, type AddressCrew, type AddressInventory } from "./addressCopies.ts";
-import { addressAt, appAddresses, offered, type AppAddressesInput } from "./appAddresses.ts";
+import { crewCopyAddress, crewCopyAddresses, type AddressCrew } from "./addressCopies.ts";
+import {
+  addressAt,
+  appAddresses,
+  mateAddressSites,
+  offered,
+  type AppAddressesInput,
+} from "./appAddresses.ts";
 import { crewTryPress } from "./crew/crewTry.ts";
 import { crewSnapshotFixture } from "./crew/testing/fixtures.ts";
 import { mateWorkRows } from "./mateWork.ts";
+import {
+  classicDevRead,
+  knownCopies,
+  previewStageRead,
+  runtimeRead,
+} from "./__fixtures__/addressFacts.ts";
+import { mateWorkLiterals, sitesDraftLiterals, runVersionLiterals } from "./standingLiterals.ts";
 
 const at = "2026-12-01T08:03:00.000Z";
 const identity = { projectId: "sprig-wren", name: "Wren" };
@@ -55,37 +70,96 @@ const joined = {
   holder: { crewmate: { handle: "rin", name: "Rin" } },
 } as const;
 
-// witness: packages/client-runtime/src/zerops/addressCopies.ts | report.linked && line.at === report.at → report.linked
-it("ZV438: An unattached inventory address names its own branch and only a current report says it serves. A retained line would claim its server is still running.", () => {
+// witness: packages/client-runtime/src/zerops/mateAddresses.ts | draftDisposition(change) === "open"; → draftDisposition(change) !== "unread";
+it("ZV438: Retained unattached work stays in the work pill while the address list requires an open serving Draft.", () => {
+  const dev = classicDevRead.routes[0]!;
+  const preview = { ...previewStageRead.route, service: "webstage" };
+  const branch = classicDevRead.value.branch;
   const kept = {
-    ...worktree,
-    at: "2026-12-01T07:51:00.000Z",
-    branch: "search",
-    address: "https://search.sprig.example",
+    ...mateWorkLiterals.footer.lines[0],
+    repo: dev.service,
+    host: dev.service,
+    branch,
+    unsaved: 0,
+    unpushed: 1,
+    address: dev.url,
   };
-  const inventory = { work: { at, lines: [worktree, joined, kept] }, linked: true };
-  const addresses = appAddresses({
-    ...app,
-    mates: [{ ...mate, inventory }],
-  });
-  expect(
-    addresses.map(({ kind, place, line, answers, url }) => [kind, place, line[1], answers, url]),
-  ).toEqual([
-    ["copy", "draft", worktree.branch, "serves", worktree.address],
-    ["copy", "draft", kept.branch, "unknown", kept.address],
+  const work = Schema.decodeUnknownSync(HqNavigationMate)({
+    ...mateWorkLiterals.mate,
+    work: { at, lines: [kept] },
+  }).work;
+  const open = {
+    ...sitesDraftLiterals.change,
+    repo: dev.service,
+    mateProjectId: identity.projectId,
+    branch,
+  };
+  const accepted = {
+    ...open,
+    standing: { draft: null, change: { kind: "newer-work" } } as const,
+    acceptedVersion: runVersionLiterals.version,
+  };
+  const stopped = {
+    ...open,
+    standing: { ...open.standing, draft: { kind: "ready", note: "stopped" } } as const,
+  };
+  const copies = knownCopies({ devServices: [classicDevRead.value] });
+  const places = (["stage", "production"] as const).map((role) => ({
+    role,
+    projectId: runtimeRead[role].project.id,
+    addresses: runtimeRead[role].routes,
+    name: undefined,
+    versionKey: undefined,
+  }));
+  const placesOf = (history: Parameters<typeof mateAddressSites>[0]["yourApp"]) => {
+    const read = mateAddressSites({
+      projectId: identity.projectId,
+      routes: [dev, preview],
+      hostnames: [dev.service, preview.service],
+      controlPlane: undefined,
+      pools: [],
+      leases: [],
+      poolPairs: [],
+      copies,
+      yourApp: history,
+    });
+    return appAddresses({
+      ...app,
+      places,
+      mates: [
+        {
+          ...mate,
+          ...read,
+          copies,
+          crewCopies: crewCopyAddresses(identity, crew, work),
+        },
+      ],
+    }).map(({ place }) => place);
+  };
+  expect(mateWorkRows(work, [], true).notDraftYet).toMatchObject([{ branch, unpushed: 1 }]);
+  for (const history of [[], [accepted], [stopped]]) {
+    expect(placesOf({ history, preview: undefined, changes: undefined })).toEqual([
+      "preview",
+      "stage",
+      "production",
+    ]);
+  }
+  expect(placesOf({ history: [open], preview: undefined, changes: undefined })).toEqual([
+    "draft",
+    "preview",
+    "stage",
+    "production",
   ]);
-  const rows = mateWorkRows(inventory.work, [], inventory.linked, identity);
-  expect(rows.notDraftYet.map(({ address }) => address)).toEqual(addresses);
 });
 
 // witness: packages/client-runtime/src/zerops/addressCopies.ts | crew.routes.filter(({ service }) => service === crewmate.host) → crew.routes
 it("ZV439: A running crewmate address names its attached Draft and uses its own service's crew port. Matching another service's port opens the wrong app.", () => {
-  const inventory = {
-    work: { at, lines: [{ ...joined, branch: "crew/other", change: 2 }, joined] },
-    linked: true,
-  } satisfies AddressInventory;
-  const list = appAddresses({ ...app, mates: [{ ...mate, crew, inventory }] });
-  const copy = crewCopyAddress(identity, writer, crew, inventory);
+  const work = { at, lines: [{ ...joined, branch: "crew/other", change: 2 }, joined] };
+  const crewCopies = crewCopyAddresses(identity, crew, work);
+  const drafts = [{ repo: joined.repo, number: joined.change }];
+  const list = appAddresses({ ...app, mates: [{ ...mate, crewCopies, drafts }] });
+  expect(appAddresses({ ...app, mates: [{ ...mate, crewCopies, drafts: [] }] })).toEqual([]);
+  const copy = crewCopyAddress(identity, writer, crew, work);
   const address = addressAt(list, "web-crew.sprig.example");
   expect(address).toMatchObject({
     kind: "crew",
@@ -103,7 +177,7 @@ it("ZV439: A running crewmate address names its attached Draft and uses its own 
   });
 });
 
-// witness: packages/client-runtime/src/zerops/addressCopies.ts | crew.current ? (running ? "serves" : "empty") : "unknown" → crew.current ? (running ? "serves" : "unknown") : "unknown"
+// witness: packages/client-runtime/src/zerops/addressCopies.ts | crew.current ? (running ? "serves" : "empty") : "unknown" → crew.current ? "serves" : "unknown"
 it("ZV440: A stopped crew app can be started but its recorded address cannot be opened. Offering a known empty crew port opens a blank app.", () => {
   const stopped = { ...writer, app: { state: "stopped", port: 3001, url: null } } as const;
   const copy = crewCopyAddress(identity, stopped, crew, undefined);

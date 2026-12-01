@@ -22,25 +22,23 @@ function address(
   };
 }
 
-// witness: packages/client-runtime/src/zerops/appAddresses.ts | const place = address.place ?? "tools"; → const place = address.kind === "preview" ? "stage" : (address.place ?? "tools");
-it("ZV430: Address lists group a working copy and its Draft under Draft, and a Mate's Preview apart from Stage.", () => {
+// witness: packages/client-runtime/src/zerops/appAddresses.ts | const place = address.place; → const place = address.kind === "preview" ? "stage" : address.place;
+it("ZV430: Address lists group a serving crew copy and its Draft under Draft, and a Mate's Preview apart from Stage.", () => {
   const draft = address("draft", "draft", "draft");
-  const workspace = address("appdev", "draft", "workspace");
+  const crew = address("crew", "draft", "crew");
   const preview = address("appstage", "preview", "preview");
   const stage = address("shared", "stage", "stage");
   const production = address("live", "production", "production");
-  const tool = address("mailpit", undefined, "tool");
   expect(
-    addressGroups([workspace, tool, preview, draft, stage, production]).map(({ place, rows }) => [
+    addressGroups([crew, preview, draft, stage, production]).map(({ place, rows }) => [
       place,
       rows.map(({ host }) => host),
     ]),
   ).toEqual([
-    ["draft", [workspace.host, draft.host]],
+    ["draft", [crew.host, draft.host]],
     ["preview", [preview.host]],
     ["stage", [stage.host]],
     ["production", [production.host]],
-    ["tools", [tool.host]],
   ]);
 });
 

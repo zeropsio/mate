@@ -5,12 +5,14 @@ import type {
   AppPlaceAddressRead,
   GroupFlow,
   MateAddressFacts,
+  MateAddressSite,
   VersionsFrom,
 } from "@t3tools/client-runtime/zerops";
 import {
   appAddresses,
   appPlaceStops,
   appPlaceVersions,
+  crewCopyAddresses,
   mateAddressSites,
   offered,
   readsAddressCopies,
@@ -39,13 +41,19 @@ export type AppAddressesRead = "reading" | "ready" | "unavailable";
 export interface AddressConversation {
   readonly mateProjectId: string;
   readonly conversationId: string;
-  readonly worksInWorkspace?: true;
+}
+
+export interface AppMateAddressRead {
+  readonly sites: ReadonlyArray<MateAddressSite>;
+  readonly routesRead: boolean;
+  readonly yourApp: MateAddressFacts["yourApp"];
+  readonly runs: ReturnType<typeof versionRunsOf>;
 }
 
 interface ApplicationRead extends AppPlaceAddressRead {
   readonly groupName: string | undefined;
   readonly groupRead: "reading" | "known" | "unavailable";
-  readonly groupFlow: GroupFlow | undefined;
+  readonly groupFlow: Pick<GroupFlow, "mates" | "stages" | "production"> | undefined;
 }
 
 interface AddressReaders {
@@ -92,7 +100,7 @@ export function useAppPlaceAddresses(
   );
 }
 
-/** Holds application and Mate evidence for a fresh window opened outside the menu or chat. */
+/** Sites and the Versions bar share the application and Mate address read. */
 export function useAppAddresses(
   groupId: string | undefined,
   application: ApplicationRead,
@@ -119,8 +127,8 @@ export function useAppAddresses(
           ? [grouped]
           : topology === undefined
             ? []
-            : [{ projectId: topology.project.id, name: topology.project.name, parts: undefined }];
-    return mates.flatMap(({ projectId, name, parts }) => {
+            : [{ projectId: topology.project.id, name: topology.project.name }];
+    return mates.flatMap(({ projectId, name }) => {
       const row = candidates.find(({ project }) => project.id === projectId);
       if (row === undefined && topology === undefined) return [];
       const mate: MateAddressFacts & { readonly name: string } = {
@@ -155,19 +163,13 @@ export function useAppAddresses(
           mate,
           sitesReadLeases: readsAddressCopies(mate),
           containerRuns: row !== undefined && candidateContainerRuns(row),
-          hasClassicAddress: parts?.some(
-            (part) => !part.pooled && part.dev.some(({ url }) => url !== undefined),
-          ),
         },
       ];
     });
   }, [candidates, conversation, groupFlow?.mates, standing]);
   const copies = useMatesLeases(
     (conversation === undefined ? mateFacts : [])
-      .filter(
-        ({ sitesReadLeases, hasClassicAddress, containerRuns }) =>
-          sitesReadLeases || hasClassicAddress || containerRuns,
-      )
+      .filter(({ sitesReadLeases, containerRuns }) => sitesReadLeases || containerRuns)
       .map(({ mate }) => mate),
   );
   const runs = useMemo(
@@ -194,7 +196,8 @@ export function useAppAddresses(
     ...mateFacts.map(({ mate }) => mate.projectId),
     ...stops.flatMap(({ projectId }) => (projectId === undefined ? [] : [projectId])),
   ]);
-  const { addresses, previewSitesByMate } = useMemo(() => {
+  const { addresses, mateReads, previewSitesByMate, placeVersions, crewCopies } = useMemo(() => {
+    const mateReads = new Map<string, AppMateAddressRead>();
     const mates = mateFacts.map(({ mate, sitesReadLeases }) => {
       const observedCopies =
         conversation === undefined ? copies[mate.projectId] : conversation.copies;
@@ -204,20 +207,34 @@ export function useAppAddresses(
           activeAppVersion == null ? [] : [[name, activeAppVersion] as const],
         ),
       );
-      const { sites, tools } = mateAddressSites({
+      const { sites, drafts } = mateAddressSites({
         ...mate,
         ...(sitesReadLeases || conversation !== undefined ? observedCopies : undefined),
         activeVersions,
       });
+      const versionRuns = runs.get(mate.projectId);
+      mateReads.set(mate.projectId, {
+        sites,
+        routesRead: mate.routes !== undefined,
+        yourApp: mate.yourApp,
+        runs: versionRuns,
+      });
+      const identity = { projectId: mate.projectId, name: mate.name };
       return {
-        projectId: mate.projectId,
-        name: mate.name,
+        ...identity,
         mine: people[mate.projectId]?.mine === true,
-        sites: [...sites, ...(tools ?? [])],
+        sites,
+        drafts,
         copies: observedCopies?.copies,
-        runs: runs.get(mate.projectId),
-        inventory: inventory[mate.projectId],
-        crew: crew === undefined ? undefined : { ...crew, routes: mate.routes ?? [] },
+        runs: versionRuns,
+        crewCopies:
+          crew === undefined
+            ? []
+            : crewCopyAddresses(
+                identity,
+                { ...crew, routes: mate.routes ?? [] },
+                inventory[mate.projectId]?.work,
+              ),
         deployments: new Map(
           [...activeVersions].flatMap(([service, version]) =>
             version.id === undefined ? [] : [[service, version.id] as const],
@@ -227,6 +244,9 @@ export function useAppAddresses(
     });
     return {
       addresses: appAddresses({ places: stops, mates, runVersions, services, addressTime }),
+      crewCopies: mates.flatMap(({ crewCopies }) => crewCopies),
+      placeVersions: appPlaceVersions({ places: stops, addressTime }),
+      mateReads,
       previewSitesByMate: new Map(
         mates.map(({ projectId, sites }) => [
           projectId,
@@ -259,7 +279,7 @@ export function useAppAddresses(
           : "ready";
   const from = useMemo<VersionsFrom>(() => {
     if (source === undefined) return { kind: "application" };
-    const { mateProjectId, conversationId, worksInWorkspace } = source;
+    const { mateProjectId, conversationId } = source;
     const lines = inventory[mateProjectId]?.work.lines;
     const own = addresses.filter((row) => row.mate?.projectId === mateProjectId && offered(row));
     const draftHost = own.find(
@@ -275,15 +295,22 @@ export function useAppAddresses(
             line.change === change.number,
         ),
     )?.host;
-    const workspaceHost = worksInWorkspace
-      ? own.find(({ kind }) => kind === "workspace")?.host
-      : undefined;
     return {
       kind: "conversation",
       mateProjectId,
       ...(draftHost === undefined ? {} : { draftHost }),
-      ...(workspaceHost === undefined ? {} : { workspaceHost }),
     };
   }, [addresses, inventory, source]);
-  return { groupName, addresses, read, from, changes: standing.history, previewSitesByMate };
+  return {
+    groupName,
+    addresses,
+    read,
+    from,
+    changes: standing.history,
+    previewSitesByMate,
+    crewCopies,
+    placeVersions,
+    mateReads,
+    runVersions,
+  };
 }

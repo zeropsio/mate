@@ -1,6 +1,6 @@
 import type {
-  AppAddress,
-  AppPlaceVersion,
+  FlowPullRequest,
+  GroupFlowStop,
   ZeropsPublicRoute,
 } from "@t3tools/client-runtime/zerops";
 import type { RunningLine } from "@t3tools/client-runtime/zerops/activity/runningNow";
@@ -13,6 +13,8 @@ import {
 } from "@t3tools/client-runtime/zerops/__fixtures__/mateStanding";
 import {
   EnvironmentId,
+  HqEnvironmentId,
+  ProjectId,
   ZeropsUserId,
   type ZeropsLease,
   type ZeropsStateEnvelope,
@@ -132,11 +134,11 @@ function fixture(
     mates = [],
     line,
     answering,
-    stageLine = ["Stage", "main"],
+    stageMerge,
     productionTime,
     connectedPlaces = false,
   }: Partial<Pick<SitesProps, "production" | "stages" | "mates" | "line" | "answering">> & {
-    readonly stageLine?: ReadonlyArray<string>;
+    readonly stageMerge?: NonNullable<SitesProps["application"]["flow"]>["merged"][number];
     readonly productionTime?: string;
     readonly connectedPlaces?: boolean;
   },
@@ -158,60 +160,100 @@ function fixture(
     query: "",
     stages,
   };
-  const placeVersions: AppPlaceVersion[] = [];
-  const placeAddresses: AppAddress[] = [];
-  if (!connectedPlaces) {
-    for (const [kind, menu] of [
-      ["production", production],
-      ["stage", stages],
-    ] as const) {
-      for (const stop of menu?.(0).stops ?? []) {
-        if (stop.empty || stop.git !== undefined) continue;
-        const environmentId = kind === "stage" ? stop.projectId : undefined;
-        const line =
-          kind === "stage"
-            ? stageLine
-            : stop.outside
-              ? ["Production", "outside Mate"]
-              : ["Production", stop.version, productionTime].filter(
-                  (word): word is string => word !== undefined,
-                );
-        placeVersions.push({
-          kind,
-          environmentId,
-          projectId: stop.projectId,
-          line,
-          release: stop.version,
-        });
-        for (const { service, host, url } of stop.routes) {
-          placeAddresses.push({
-            key: `${kind}:${host}`,
-            kind,
-            place: kind,
-            ...(environmentId === undefined ? {} : { environmentId }),
-            ...(stop.projectId === undefined ? {} : { projectId: stop.projectId }),
-            host,
-            url,
-            part: service,
-            tab: kind === "stage" ? "Stage" : "Production",
-            answers: "unknown",
-            line,
-            versionKey: stop.version,
-          });
-        }
-      }
-    }
-  }
+  const stopRead = (place: ChipMenuStop, sha?: string): GroupFlowStop => ({
+    id: place.environmentId ?? place.projectId ?? place.name,
+    name: place.name,
+    state: place.empty ? "empty" : "deployed",
+    version:
+      sha === undefined && place.version === undefined
+        ? undefined
+        : {
+            name: place.version,
+            commit: sha?.slice(0, 7),
+            sha,
+            taggedBy: undefined,
+            label: place.version,
+          },
+    source: undefined,
+    addresses: place.routes,
+    ...(place.git === undefined ? {} : { git: place.git.delivery }),
+  });
+  const live = production?.(0).stops[0];
+  const application: SitesProps["application"] = {
+    groupName: projectName,
+    groupRead: "known",
+    groupFlow: {
+      mates: mates.map(({ name, candidate }) => ({
+        projectId: candidate.project.id,
+        name,
+        previews: [],
+        waiting: false,
+        talked: false,
+      })),
+      production:
+        live === undefined
+          ? { kind: "absent" }
+          : live.outside
+            ? { kind: "outside", address: live.routes[0]?.url ?? null }
+            : { kind: "live", stop: stopRead(live), line: "" },
+      stages: (stages?.(0).stops ?? []).map((stage) => stopRead(stage, stageMerge?.mergeCommitSha)),
+    },
+    flow: {
+      environments: (stages?.(0).stops ?? []).flatMap(({ environmentId, projectId }) =>
+        environmentId === undefined || projectId === undefined
+          ? []
+          : [
+              {
+                id: HqEnvironmentId.make(environmentId),
+                target: { kind: "zerops" as const, projectId: ProjectId.make(projectId) },
+              },
+            ],
+      ),
+      merged: stageMerge === undefined ? [] : [stageMerge],
+    },
+    productionSince: productionTime,
+  };
   return {
     kind: "evidence",
     props: {
       children: connectedPlaces ? (
         <ApplicationSitesPanel {...props} />
       ) : (
-        <SitesPanel {...props} placeAddresses={placeAddresses} placeVersions={placeVersions} />
+        <SitesPanel {...props} application={application} />
       ),
     },
-    evidence: { viewer, ...evidence },
+    evidence: {
+      viewer,
+      ...evidence,
+      atomSeeds: {
+        ...evidence?.atomSeeds,
+        ...(connectedPlaces
+          ? {}
+          : {
+              candidates: {
+                state: "known",
+                asOf: { ordinal: 1, atMs: 0 },
+                coverage: "complete",
+                freshness: { kind: "live" },
+                value: mates.map(({ candidate: { services, ...candidate } }) => ({
+                  ...candidate,
+                  presence: "known",
+                  ...(services === undefined
+                    ? {}
+                    : {
+                        services: {
+                          ...services,
+                          pools: services.pools ?? [],
+                          deployedAt: undefined,
+                          deployable: [],
+                          statuses: [],
+                        },
+                      }),
+                })),
+              },
+            }),
+      },
+    },
   };
 }
 
@@ -301,6 +343,17 @@ function zeropsBaseline(
     members: rows.map(({ id }) => id),
     rows,
   };
+}
+
+function liveCopies(copyId: string): ReadonlyArray<Commit> {
+  const key = `mate:mateCopies-${copyId}:mateCopies` as const;
+  const now = Date.parse(VERSION_AT);
+  return [
+    { kind: "stream", key, now, event: { kind: "demand", demanded: true } },
+    { kind: "stream", key, now, event: { kind: "attempt" } },
+    { kind: "stream", key, now, event: { kind: "handshake" } },
+    { kind: "stream", key, now, event: { kind: "baseline-committed" } },
+  ];
 }
 
 function workspaceWithEmptyPreview(): SitesFixture {
@@ -519,13 +572,19 @@ function versionFixture(
         routesUnread ? { ...versionMate, candidate: candidateReading } : versionMate,
       ],
       answering: listAllDrafts,
-      stageLine: ["Stage", STAGE_CHANGE.title, "merged 14:02"],
-      productionTime: "08:15",
+      stageMerge: {
+        kind: "code",
+        title: STAGE_CHANGE.title,
+        mergeCommitSha: STAGE_CHANGE.mergedSha,
+        mergedAt: STAGE_CHANGE.mergedAt,
+      } satisfies Pick<FlowPullRequest, "kind" | "title" | "mergeCommitSha" | "mergedAt">,
+      productionTime: new Date(2026, 11, 1, 8, 15).toISOString(),
       stages: () => ({
         stops: [
           stop({
             name: STAGE.name,
             projectId: STAGE.id,
+            environmentId: "env-sprig-stage",
             routes: [route("web", STAGE.host)],
           }),
         ],
@@ -582,6 +641,8 @@ function versionFixture(
             services.map(({ id: projectId }) => {
               const name = projectId === project.id ? previewPart : "web";
               const id = `${projectId}-${name}`;
+              const runningVersionId =
+                projectId === project.id ? activeVersionId : `${projectId}-deployment`;
               return {
                 family: "service",
                 id,
@@ -591,9 +652,11 @@ function versionFixture(
                   status: "ACTIVE",
                   projectId,
                   ports: [{ port: 80, scheme: "http" }],
-                  ...(projectId === project.id && activeVersionId !== undefined
-                    ? { activeAppVersion: { id: activeVersionId } }
-                    : {}),
+                  ...(runningVersionId === undefined
+                    ? {}
+                    : {
+                        activeAppVersion: { id: runningVersionId, source: "CLI", status: "ACTIVE" },
+                      }),
                 },
                 revision: zeropsRevision,
               };
@@ -663,6 +726,7 @@ function versionFixture(
               },
             ],
           },
+          ...liveCopies(copyId),
           ...metadata,
           {
             kind: "baseline-commit",

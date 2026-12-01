@@ -174,7 +174,7 @@ next: MN338
 - MN193 — Sites names the change running on a work Preview for its author and a colleague without an Accepted version; breaks: a colleague's Preview loses the draft title
 - MN194 — An unpassed Preview can show only the failure recorded for the active deploy of that part; breaks: the Preview shows a failure recorded for another deploy of that part
 - MN195 — An unknown or absent Preview answer leaves an address with no standing detail; breaks: an unread Preview reads as a Mate's first build
-- MN196 — Sites removes a freed Draft address and keeps the Preview and other places; breaks: a stopped Draft's address stays in Sites
+- MN196 — Sites keeps the Preview when a Draft's pool lease is released
 - MN197 — Unsaved files or unpushed commits keep the running Draft in Sites; breaks: a Draft holding only unpushed commits leaves Sites
 - MN198 — Accepting a new version moves the Preview and leaves the Running version row; breaks: the Running version row leaves Sites once a new version is accepted
 - MN199 — A retained Draft pane opens its Accepted version for review and drops the old frame when the Draft ends; breaks: an accepted Draft's pane keeps its old frame and offers no Accepted version
@@ -293,7 +293,7 @@ next: MN338
 - MN328 — Stage progress keeps the pill available after the last open change merges
 - MN329 — Only a Stage failure for this Mate can turn its pill red and offer See why
 - MN330 — A review asked of this reader keeps the Review pill over a failed build
-- MN333 — Sites shows the owner's Draft and working copy as separate rows that open their own addresses
+- MN333 — Sites opens the same Draft and crew hosts offered by the shared address list
 - MN334 — Sites keeps a Preview row when the owner says it is empty or stopped and takes away its link
 - MN335 — Sites shows every Draft before Preview, Stage and Production, with the reader's Mate first within each place
 - MN336 — The Sites globe has a direct shortcut only for a single offered Production address

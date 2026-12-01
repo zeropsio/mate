@@ -1,7 +1,5 @@
 import type { HqMateWork } from "@t3tools/shared/hqStream";
 
-import { inventoryCopyAddress, isUnattachedWork } from "./addressCopies.ts";
-import type { AppAddress } from "./appAddresses.ts";
 import type { StandingReader } from "./changeStatus.ts";
 import { mateStandingRows, type MateStandingLine } from "./mateNextStep.ts";
 import { displayChangeTitle, type MateFlowChange } from "./projectFlow.ts";
@@ -22,7 +20,6 @@ interface MateWorkRow {
   readonly unsaved: number;
   readonly unpushed: number;
   readonly writer?: WorkWriter | undefined;
-  readonly address?: AppAddress | undefined;
 }
 
 interface ChangeWriters {
@@ -53,12 +50,18 @@ const workPhrases = {
   branch: "branch",
 } as const;
 
+function isUnattachedWork(line: WorkLine): boolean {
+  return (
+    line.change === undefined &&
+    (line.unsaved > 0 || line.unpushed > 0 || line.writes !== undefined)
+  );
+}
+
 /** HQ supplies the attachment. The branch title only supplies words for an unattached writer. */
 export function mateWorkRows(
   work: HqMateWork | undefined,
   changes: ReadonlyArray<WorkChange>,
   linked: boolean,
-  mate?: AppAddress["mate"],
 ): MateWorkRows {
   if (work === undefined) return noWork;
   const titles = new Map(
@@ -112,10 +115,6 @@ export function mateWorkRows(
               },
             }
           : {}),
-        address:
-          mate === undefined
-            ? undefined
-            : inventoryCopyAddress(mate, line, { at: work.at, linked }),
       };
     });
   return {

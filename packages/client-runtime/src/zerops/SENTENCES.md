@@ -36,7 +36,7 @@ next: ZV485
 - ZV29 — A project's Mates are its listed Mates in the listing's order, then those still coming up that the listing does not hold yet, each once; its stage and production are not Mates
 - ZV406 — Stage names the merge it is serving even after a newer merge
 - ZV407 — A leased Draft address names only the change on its checked-out branch
-- ZV430 — Address lists group a working copy and its Draft under Draft, and a Mate's Preview apart from Stage.
+- ZV430 — Address lists group a serving crew copy and its Draft under Draft, and a Mate's Preview apart from Stage.
 - ZV431 — The address lists show a read-pending address and leave out every empty or stopped place.
 - ZV41 — A web link resolves to the listed application address with its host, whatever its path, port or scheme
 - ZV42 — A link with credentials, outside HTTP or to an unlisted host resolves to no application address
@@ -353,7 +353,7 @@ next: ZV485
 - ZV435 — Starting, failed and stopped version runs offer no address even if the run has allocated a host.
 - ZV436 — A running version offers each public web host once and keeps its published address.
 - ZV437 — A running host stays open while HQ reads the accepted version and only the matching built tree supplies its name.
-- ZV438 — An unattached inventory address names its own branch and only a current report says it serves. A retained line would claim its server is still running.
+- ZV438 — Retained unattached work stays in the work pill while the address list requires an open serving Draft.
 - ZV439 — A running crewmate address names its attached Draft and uses its own service's crew port. Matching another service's port opens the wrong app.
 - ZV440 — A stopped crew app can be started but its recorded address cannot be opened. Offering a known empty crew port opens a blank app.
 - ZV441 — A crewmate can open the shared dev route once its own copy is confirmed there. Trusting only the claim can open someone else's work.
@@ -365,12 +365,10 @@ next: ZV485
 - ZV447 — A Stage with an active commit and no matching merge says main even without a public address
 - ZV448 — Production outside Mate keeps its line with or without a declared address
 - ZV449 — Opening Versions from the side panel opens only the offered address shown there.
-- ZV450 — Opening Versions in a conversation prefers its Draft, its working copy, then its Mate's Preview before the application default.
+- ZV450 — Opening Versions in a conversation prefers its Draft, then its Mate's Preview before the application default.
 - ZV451 — Opening Versions for an application prefers offered Stage, then Production, then the first offered address in bar order.
 - ZV452 — Opening Versions selects no address when nothing is offered.
 - ZV453 — A classic dev address on an open Draft's branch takes that Draft's identity while a pool Draft keeps its own address.
-- ZV454 — A classic dev address without an open Draft offers the Mate's working copy with its reported checkout branch.
-- ZV455 — The Mate's working copy is still an address when no checkout branch has been reported.
 - ZV456 — A deployed Preview, Stage or Production runtime serves when it is active.
 - ZV457 — A Preview, Stage or Production runtime waiting for its first deploy is empty.
 - ZV458 — An active runtime without a deployed version is empty.
@@ -386,7 +384,7 @@ next: ZV485
 - ZV468 — The arrow opens the address directly in a new tab, including from a conversation.
 - ZV469 — An absent or unsupported URL offers no address destination.
 - ZV470 — A Draft route to a running classic dev port is offered even without the same published host.
-- ZV471 — A held Draft's published address remains offered while its dev server is still reported as starting.
+- ZV471 — A held Draft's published address stays out of the list until its dev server serves.
 - ZV476 — An accepting Draft's Preview status carries the reported step, its phase count and the Stop pin
 - ZV477 — A Preview status omits reported part names with one part or several
 - ZV478 — Offline, a held Preview stage and an unavailable stage retain their different wait reasons

@@ -23,6 +23,11 @@ export function answersOf(
   if (projectId === undefined) return "unknown";
   if (place === "draft") {
     const copies = mates.find((mate) => mate.projectId === projectId)?.copies;
+    if (
+      copies?.state !== "known" ||
+      (copies.freshness.kind !== "live" && copies.freshness.kind !== "settled")
+    )
+      return "unknown";
     const lease = lifecycleLeases(copies)?.find(({ alias }) => alias === service);
     const servers = lease === undefined ? devServersOf(service, copies) : lease.devServers;
     if (servers === undefined) return "unknown";
@@ -57,6 +62,6 @@ export function answersOf(
   return runtime.status === "ACTIVE" ? "serves" : "unknown";
 }
 
-export function offered(address: AppAddress): boolean {
-  return address.answers === "serves" || address.answers === "unknown";
+export function offered({ place, answers }: Pick<AppAddress, "place" | "answers">): boolean {
+  return answers === "serves" || (place !== "draft" && answers === "unknown");
 }

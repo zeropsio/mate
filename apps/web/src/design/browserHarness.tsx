@@ -1,3 +1,4 @@
+import { knownCopies } from "@t3tools/client-runtime/zerops/__fixtures__/addressFacts";
 /**
  * The Browser tab in the right panel as the app lays it out at the owner's size: 1786 wide, the
  * left menu at 435 (`?menu=` for another), the panel at its default 540 beside the conversation.
@@ -107,23 +108,34 @@ const previewSites = (unread: boolean) =>
       ],
     ]),
   }).sites;
-const otherSites: AppAddressesInput["mates"][number]["sites"] = [
+const otherSites: AppAddressesInput["mates"][number]["sites"] =
   STATE === "unavailable"
-    ? { kind: "service", service: "appdev", url: site("appdev") }
-    : {
-        kind: "draft",
-        service: "appdev",
-        url: site("appdev"),
-        change: draft,
-        version: { role: "draft", title: draft.title, number: draft.number },
-      },
-  { kind: "tool", service: "mailpit", url: site("mailpit") },
-];
+    ? []
+    : [
+        {
+          kind: "draft",
+          service: "appdev",
+          url: site("appdev"),
+          change: draft,
+          version: { role: "draft", title: draft.title, number: draft.number },
+        },
+      ];
 const mate = {
   projectId,
   name: "Wren",
   sites: [...previewSites(false), ...otherSites],
   deployments: new Map(),
+  copies: knownCopies({
+    devServices: [
+      {
+        hostname: "appdev",
+        branch: draft.branch,
+        devServers: [
+          { name: "appdev", status: "running", url: site("appdev"), readAt: draft.updatedAt },
+        ],
+      },
+    ],
+  }),
 } satisfies AppAddressesInput["mates"][number];
 const places: AppAddressesInput["places"] = [
   {

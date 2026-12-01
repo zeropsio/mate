@@ -21,6 +21,7 @@ import {
   canViewChange,
   changeReviewActions,
   changeStandingWords,
+  mateAddressSites,
   mateStandingRows,
   mateStandingStrip,
   mostUrgentStanding,
@@ -474,10 +475,9 @@ it("MN181: Each reader surface shows an HQ Draft with View and no author presses
   const pill = mateHeaderReview(standing, reader.mateName);
   const strip = mateStandingStrip(standing, reader.mateName);
   const menu = menuItem(change, [change])!;
-  const site = mateSitesRows({
+  const yourApp = { preview: undefined, changes: [change], history: [detail] };
+  const { sites } = mateAddressSites({
     projectId: "mate",
-    name: "Wren",
-    owner: "Dana",
     routes: [],
     hostnames: snapshots.map(({ hostname }) => hostname),
     controlPlane: undefined,
@@ -492,8 +492,14 @@ it("MN181: Each reader surface shows an HQ Draft with View and no author presses
       },
     ],
     leases: [lease],
-    yourApp: { preview: undefined, changes: [change], history: [detail] },
-  })?.services.find((service) => service.url === lease.devServers![0]!.url);
+    yourApp,
+  });
+  const site = mateSitesRows({
+    projectId: "mate",
+    name: "Wren",
+    owner: "Dana",
+    read: { sites, yourApp, routesRead: true, runs: undefined },
+  }).find((service) => service.url === lease.devServers![0]!.url);
   const doors = [pill?.rows[0], strip?.lead, overview, menu.standingLine];
   for (const door of doors) {
     expect(door).toMatchObject({ number: change.number, title: change.title, button: "View" });

@@ -333,10 +333,7 @@ function Harness() {
     readOnly: true,
     reason: undefined,
   });
-  const inventory = mateWorkRows(fixture?.work, scenario.changes, fixture?.linked ?? true, {
-    projectId: "mate-wren",
-    name: mateName,
-  });
+  const inventory = mateWorkRows(fixture?.work, scenario.changes, fixture?.linked ?? true);
   return (
     <TooltipProvider>
       <div
@@ -349,7 +346,6 @@ function Harness() {
           <HeaderReviewDoor
             defaultOpen={fixture !== undefined && ONLY_STATE !== "P-inventory-only"}
             groupId="app"
-            onOpenAddress={() => {}}
             review={mateHeaderReview(
               rows,
               mateName,

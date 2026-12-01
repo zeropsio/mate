@@ -1,3 +1,4 @@
+import { knownCopies } from "@t3tools/client-runtime/zerops/__fixtures__/addressFacts";
 import { expect, it } from "vite-plus/test";
 import { appAddresses, type AppAddressesInput } from "@t3tools/client-runtime/zerops";
 import type { AddressVersion } from "@t3tools/client-runtime/zerops/mateAddresses";
@@ -26,7 +27,30 @@ function addressVersionLine(version: AddressVersion) {
         : [];
   return appAddresses({
     places,
-    mates: [{ projectId: "mate", name: "Wren", sites, deployments: new Map() }],
+    mates: [
+      {
+        projectId: "mate",
+        name: "Wren",
+        sites,
+        deployments: new Map(),
+        copies: knownCopies({
+          devServices: [
+            {
+              hostname: "web",
+              branch: "guestbook",
+              devServers: [
+                {
+                  name: "web",
+                  status: "running",
+                  url: address.url,
+                  readAt: "2026-11-28T08:15:00Z",
+                },
+              ],
+            },
+          ],
+        }),
+      },
+    ],
     services: {},
     addressTime,
   })[0]?.line.join(" · ");

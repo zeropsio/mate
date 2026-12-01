@@ -3115,6 +3115,7 @@ function ConversationView(props: ChatViewProps) {
   const {
     addresses: appAddresses,
     changes: addressChanges,
+    crewCopies,
     read: appAddressesRead,
   } = useConversationAddresses(activeThreadEnvironmentId);
   // Browser opens its own view and nothing else: each public address opens
@@ -8029,6 +8030,7 @@ function ConversationView(props: ChatViewProps) {
             surfaces={rightPanelState.surfaces}
             activeSurfaceId={activeRightPanelSurface?.id ?? null}
             addresses={appAddresses}
+            crewCopies={crewCopies}
             read={appAddressesRead}
             viewGroupId={viewGroupId}
           />
@@ -8092,6 +8094,7 @@ function ConversationView(props: ChatViewProps) {
               surfaces={rightPanelState.surfaces}
               activeSurfaceId={activeRightPanelSurface?.id ?? null}
               addresses={appAddresses}
+              crewCopies={crewCopies}
               read={appAddressesRead}
               viewGroupId={viewGroupId}
             />

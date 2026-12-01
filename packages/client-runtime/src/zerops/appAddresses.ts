@@ -3,7 +3,6 @@ import type { HqChange, HqPreview, RepoListEntry } from "@t3tools/shared/hqChang
 import type { HqEnvironmentIdentity } from "@t3tools/shared/hqEnvironment";
 
 import { answersOf, knownNotServing, offered } from "./addressAnswers.ts";
-import { copyAddressesOf, type AddressCrew, type AddressInventory } from "./addressCopies.ts";
 import { runVersionSite } from "./addressRunning.ts";
 import type { ZeropsService } from "./api/service.ts";
 import type { GroupFlow, GroupFlowAddress, GroupFlowStop } from "./groupFlow.ts";
@@ -23,7 +22,6 @@ import {
 import { displayChangeTitle, type FlowPullRequest } from "./projectFlow.ts";
 import { isPlatformSubdomain, type ZeropsPublicRoute } from "./publicRoutes.ts";
 import { acceptedVersionOfRun } from "./runVersion.ts";
-import { classicCopyRead } from "./serviceMap.ts";
 import type { PoolPair } from "./servicePairs.ts";
 import { previewAtAddress, type PreviewAtAddress, type YourAppRead } from "./yourAppHas.ts";
 
@@ -45,14 +43,14 @@ type PreviewPlacement =
   | { readonly kind: "version"; readonly number: number };
 
 export type AddressPlace = keyof typeof addressRoleTitle;
-export type AddressKind = AddressPlace | "workspace" | "running" | "crew" | "copy" | "tool";
+export type AddressKind = AddressPlace | "running" | "crew";
 export type Answers = "serves" | "unknown" | "empty" | "stopped";
 
 export interface AppAddress {
   readonly key: string;
   readonly host: string;
   readonly url: string;
-  readonly place: AddressPlace | undefined;
+  readonly place: AddressPlace;
   readonly kind: AddressKind;
   readonly environmentId?: string;
   readonly projectId?: string;
@@ -76,7 +74,6 @@ export type VersionsFrom =
       readonly kind: "conversation";
       readonly mateProjectId: string;
       readonly draftHost?: string;
-      readonly workspaceHost?: string;
     };
 
 type AddressStop = Extract<AddressVersion, { role: "production" | "stage" }> & {
@@ -166,8 +163,6 @@ type AddressSite = {
   readonly url: string | undefined;
   readonly routePort?: number | undefined;
 } & (
-  | { readonly kind: "service" }
-  | { readonly kind: "tool" }
   | {
       readonly kind: "draft";
       readonly change: Pick<HqChange, "repo" | "number">;
@@ -202,7 +197,6 @@ type MatePreviewSite = Extract<AddressSite, { kind: "preview" }> & {
 };
 
 export type MateAddressSite = { readonly key: string } & (
-  | Extract<AddressSite, { kind: "service" }>
   | (Extract<AddressSite, { kind: "draft" }> & { readonly unsaved: boolean })
   | MatePreviewSite
 );
@@ -222,14 +216,13 @@ const matePartsOf = (mate: MateAddressFacts) =>
 /** Copy evidence identifies the checkout and the servers on that copy. */
 export const readsAddressCopies = (mate: MateAddressFacts): boolean =>
   (mate.pools ?? []).length > 0 ||
-  (mate.yourApp?.history?.some((change) => isMateDraft(change, mate.projectId)) ?? false) ||
-  matePartsOf(mate).parts.some((part) => !part.pooled && part.dev.length > 0);
+  (mate.yourApp?.history?.some((change) => isMateDraft(change, mate.projectId)) ?? false);
 
 /** Match the Mate's routes to its parts, current Drafts and observed Preview placement. */
 export function mateAddressSites(mate: MateAddressFacts) {
-  const { parts, others } = matePartsOf(mate);
+  const { parts } = matePartsOf(mate);
   const { projectId, routes, yourApp } = mate;
-  const drafts = yourApp?.history?.filter((change) => isMateDraft(change, projectId));
+  const drafts = (yourApp?.history ?? []).filter((change) => isMateDraft(change, projectId));
   const leasesByAlias = new Map(mate.leases?.map((lease) => [lease.alias, lease]));
   const sites = new Map<string, MateAddressSite>();
   const add = (
@@ -263,22 +256,19 @@ export function mateAddressSites(mate: MateAddressFacts) {
               repositories: mate.repositories,
               copies: mate.copies,
             });
-      if ((part.pooled || routes === undefined) && draft === undefined) continue;
+      if (draft === undefined) continue;
       const unsaved = lease?.unsaved;
       add(
-        draft === undefined
-          ? { key, service, url, routePort, kind: "service" }
-          : {
-              key,
-              service,
-              url: draftUrl,
-              routePort,
-              kind: "draft",
-              change: draft,
-              version: { role: "draft", title: displayChangeTitle(draft), number: draft.number },
-              unsaved:
-                unsaved !== undefined && (unsaved.fileCount > 0 || unsaved.unpushedCommits > 0),
-            },
+        {
+          key,
+          service,
+          url: draftUrl,
+          routePort,
+          kind: "draft",
+          change: draft,
+          version: { role: "draft", title: displayChangeTitle(draft), number: draft.number },
+          unsaved: unsaved !== undefined && (unsaved.fileCount > 0 || unsaved.unpushedCommits > 0),
+        },
         reported?.filter((server) => server.url !== draftUrl) ?? otherAddresses,
       );
     }
@@ -306,13 +296,7 @@ export function mateAddressSites(mate: MateAddressFacts) {
       otherAddresses,
     );
   }
-  return {
-    sites: [...sites.values()],
-    tools:
-      routes === undefined
-        ? undefined
-        : [...others].sort(ownDomainsFirst).map((link) => ({ ...link, kind: "tool" as const })),
-  };
+  return { sites: [...sites.values()], drafts };
 }
 
 function previewRebuiltAt(standing: PreviewAtAddress, service: string): string | undefined {
@@ -359,8 +343,8 @@ export interface AppAddressesInput {
     readonly deployments: ReadonlyMap<string, string>;
     readonly copies?: Known<ZeropsMateCopies> | undefined;
     readonly runs?: ReadonlyArray<ZeropsVersionRun> | undefined;
-    readonly inventory?: AddressInventory | undefined;
-    readonly crew?: AddressCrew | undefined;
+    readonly drafts?: ReadonlyArray<Pick<HqChange, "repo" | "number">> | undefined;
+    readonly crewCopies?: ReadonlyArray<AppAddress>;
   }>;
   readonly runVersions?: Parameters<typeof acceptedVersionOfRun>[2] | undefined;
   readonly services: Readonly<
@@ -527,8 +511,7 @@ function siteVersion(site: MateSite, deployed: string | undefined): string {
   ]);
 }
 
-export const addressPlaces = ["draft", "preview", "stage", "production", "tools"] as const;
-type GroupPlace = (typeof addressPlaces)[number];
+export const addressPlaces = ["draft", "preview", "stage", "production"] as const;
 
 /** The reader's Mates first, keeping the application order within each group. */
 export function addressMatesInOrder<Mate extends { readonly mine?: boolean | undefined }>(
@@ -538,74 +521,18 @@ export function addressMatesInOrder<Mate extends { readonly mine?: boolean | und
 }
 
 export function addressGroups(addresses: ReadonlyArray<AppAddress>) {
-  const rowsByPlace = new Map<GroupPlace, Array<AppAddress>>();
+  const rowsByPlace = new Map<AddressPlace, Array<AppAddress>>();
   for (const address of addresses) {
     if (!offered(address)) continue;
-    const place = address.place ?? "tools";
+    const place = address.place;
     const rows = rowsByPlace.get(place);
     if (rows === undefined) rowsByPlace.set(place, [address]);
     else rows.push(address);
   }
   return addressPlaces.flatMap((place) => {
     const rows = rowsByPlace.get(place);
-    return rows === undefined
-      ? []
-      : [{ place, title: place === "tools" ? "Tools" : addressRoleTitle[place], rows }];
+    return rows === undefined ? [] : [{ place, title: addressRoleTitle[place], rows }];
   });
-}
-
-function workspaceAddresses(input: AppAddressesInput): ReadonlyArray<AppAddress> {
-  const addresses: AppAddress[] = [];
-  const place = "draft";
-  const label = addressRoleTitle[place];
-  for (const { projectId, name, sites, copies, deployments } of input.mates) {
-    for (const site of sites) {
-      const { service, url, routePort } = site;
-      if (
-        site.kind === "preview" ||
-        site.kind === "tool" ||
-        url === undefined ||
-        !isBrowsableUrl(url)
-      )
-        continue;
-
-      const branch = classicCopyRead(service, copies).branch || undefined;
-      // Pool Drafts already have their own address. Classic Drafts are matched by checkout.
-      if (site.kind === "draft" && branch === undefined) continue;
-
-      const host = new URL(url).hostname;
-      const address = {
-        key: host,
-        host,
-        url,
-        place,
-        mate: { projectId, name },
-        answers: answersOf({ place, projectId, service, host, routePort }, input),
-      } as const;
-      const deployment = deployments.get(service);
-      if (site.kind === "draft") {
-        const { repo, number } = site.change;
-        addresses.push({
-          ...address,
-          kind: "draft",
-          change: { repo, number },
-          tab: `${label} #${number}`,
-          line: draftAddressLine({ title: site.version.title, number }, false),
-          versionKey: JSON.stringify([repo, number, deployment]),
-        });
-      } else {
-        const workingCopy = `${name}'s working copy`;
-        addresses.push({
-          ...address,
-          kind: "workspace",
-          tab: `${label} · ${name}`,
-          line: branch === undefined ? [label, workingCopy] : [label, workingCopy, branch],
-          versionKey: JSON.stringify([branch, deployment]),
-        });
-      }
-    }
-  }
-  return addresses;
 }
 
 /** One entry per host, in ladder order with the reader's Mates first within each place. */
@@ -620,18 +547,14 @@ export function appAddresses(input: AppAddressesInput): ReadonlyArray<AppAddress
     }: GroupFlowAddress &
       Pick<AddressSite, "routePort"> & { readonly projectId: string | undefined },
     address: Omit<AppAddress, "key" | "host" | "url" | "answers" | "line">,
-    version?: AddressVersion,
+    version: AddressVersion,
   ) => {
     const host = isBrowsableUrl(url) ? new URL(url).hostname : undefined;
     if (host === undefined || byHost.has(host)) return;
-    const answers =
-      address.place === undefined
-        ? "unknown"
-        : answersOf({ place: address.place, projectId, service, host, routePort }, input);
-    const line =
-      version === undefined
-        ? [address.tab]
-        : answerLine(version, answers, versionLine(version, input.addressTime));
+    const { place } = address;
+    const answers = answersOf({ place, projectId, service, host, routePort }, input);
+    if (place === "draft" && !offered({ place, answers })) return;
+    const line = answerLine(version, answers, versionLine(version, input.addressTime));
     byHost.set(host, { ...address, key: host, host, url, answers, line });
   };
   for (const kind of ["production", "stage"] as const) {
@@ -699,44 +622,20 @@ export function appAddresses(input: AppAddressesInput): ReadonlyArray<AppAddress
       }
     }
   }
-  for (const address of workspaceAddresses(input)) {
-    const listed = byHost.get(address.host);
-    // A classic dev service may supply the words for its own Draft at that same host.
-    if (
-      listed === undefined ||
-      (listed.kind === "draft" &&
-        address.kind === "draft" &&
-        listed.mate?.projectId === address.mate?.projectId)
-    ) {
-      byHost.set(address.host, address);
-    }
-  }
-  for (const mate of input.mates) {
-    for (const address of copyAddressesOf(mate)) {
+  for (const { projectId, crewCopies, drafts } of input.mates) {
+    for (const address of crewCopies ?? []) {
       const listed = byHost.get(address.host);
+      if (listed !== undefined && (listed.mate?.projectId !== projectId || listed.kind !== "draft"))
+        continue;
+      const { change } = address;
       if (
-        listed === undefined ||
-        (listed.mate?.projectId === mate.projectId &&
-          (listed.kind === "draft" || listed.kind === "workspace") &&
-          address.answers === "serves")
+        change !== undefined &&
+        drafts?.some(({ repo, number }) => repo === change.repo && number === change.number)
       ) {
         byHost.set(address.host, address);
+      } else {
+        byHost.delete(address.host);
       }
-    }
-  }
-  for (const { projectId, name, sites, deployments } of input.mates) {
-    for (const { kind, service, url } of sites) {
-      if (kind !== "tool" || url === undefined) continue;
-      add(
-        { url, service, projectId },
-        {
-          place: undefined,
-          kind,
-          mate: { projectId, name },
-          tab: service,
-          versionKey: deployments.get(service),
-        },
-      );
     }
   }
   const tabCounts = new Map<string, number>();
@@ -744,7 +643,7 @@ export function appAddresses(input: AppAddressesInput): ReadonlyArray<AppAddress
   const mateOrder = new Map(
     addressMatesInOrder(input.mates).map(({ projectId }, index) => [projectId, index]),
   );
-  const placeRank = (address: AppAddress) => addressPlaces.indexOf(address.place ?? "tools");
+  const placeRank = (address: AppAddress) => addressPlaces.indexOf(address.place);
   const mateRank = (address: AppAddress) => mateOrder.get(address.mate?.projectId ?? "") ?? 0;
   const ordered = [...byHost.values()].sort(
     (left, right) => placeRank(left) - placeRank(right) || mateRank(left) - mateRank(right),

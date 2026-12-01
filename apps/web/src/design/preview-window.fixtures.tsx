@@ -48,27 +48,18 @@ const otherPreview = address({
   versionKey: "web:22:1",
 });
 
-const draft = address({
-  host: "draft.nextstore.example",
-  place: "draft",
-  tab: "Draft #8",
-  line: ["Draft", "Show delivery estimates", "#8", "temporary"],
-  versionKey: "web:8",
-});
+const draft: AppAddress = {
+  ...address({
+    host: "draft.nextstore.example",
+    place: "draft",
+    tab: "Draft #8",
+    line: ["Draft", "Show delivery estimates", "#8", "temporary"],
+    versionKey: "web:8",
+  }),
+  answers: "serves",
+};
 
 const mika = { projectId: "nextstore-mika", name: "Mika" };
-const workspace: AppAddress = {
-  ...address({
-    host: "dev.nextstore.example",
-    place: "draft",
-    tab: "Draft · Mika",
-    line: ["Draft", "Mika's working copy", "main"],
-    versionKey: undefined,
-  }),
-  kind: "workspace",
-  answers: "serves",
-  mate: mika,
-};
 const emptyPreview: AppAddress = {
   ...address({
     host: "mika.nextstore.example",
@@ -137,8 +128,7 @@ export function previewWindowFixtures(Page: typeof PreviewWindowPage) {
     draft: fixture([draft, ...three], draft.host),
     "all-places": fixture([draft, preview, otherPreview, stage, production], production.host),
     "preview-standing": fixture(standing),
-    "working-copy": fixture([workspace, emptyPreview]),
-    "empty-preview": fixture([workspace, emptyPreview], emptyPreview.host),
+    "empty-preview": fixture([emptyPreview, stage, production], emptyPreview.host),
     "unknown-host": fixture(three, "other.example"),
     reading: fixture([], preview.host, "reading"),
     empty: fixture([]),

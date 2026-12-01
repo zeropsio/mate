@@ -50,14 +50,14 @@ it("ZV323: A Mate with no work report contributes zero inventory rows and beads"
   });
 });
 
-// witness: packages/client-runtime/src/zerops/addressCopies.ts | line.unsaved > 0 || line.unpushed > 0 → line.unsaved > 0 && line.unpushed > 0
+// witness: packages/client-runtime/src/zerops/mateWork.ts | line.unsaved > 0 || line.unpushed > 0 → line.unsaved > 0 && line.unpushed > 0
 it("ZV324: Unsaved files on a lease without a change add a row and a bead", () => {
   const work = mateWorkRows(fromHq(literal.footer), literal.twoBranchChanges, true);
   expect(work.notDraftYet.map(rowValues)).toEqual([["footer-fix", "lease", "workspace", 3, 0]]);
   expect(work.beads).toBe(1);
 });
 
-// witness: packages/client-runtime/src/zerops/addressCopies.ts | if (line.change !== undefined) return false; → if (line.change !== undefined && line.kind !== "lease") return false;
+// witness: packages/client-runtime/src/zerops/mateWork.ts | line.change === undefined && → (line.change === undefined || line.kind === "lease") &&
 it("ZV325: A lease joined to a change contributes no inventory row or extra bead", () => {
   const report = { at: literal.footer.at, lines: [{ ...footer, change: colours.number }] };
   const work = mateWorkRows(fromHq(report), literal.twoBranchChanges, true);
@@ -65,7 +65,7 @@ it("ZV325: A lease joined to a change contributes no inventory row or extra bead
   expect(work.beads).toBe(0);
 });
 
-// witness: packages/client-runtime/src/zerops/addressCopies.ts | line.unsaved > 0 || line.unpushed > 0 → line.unsaved >= 0 || line.unpushed > 0
+// witness: packages/client-runtime/src/zerops/mateWork.ts | line.unsaved > 0 || line.unpushed > 0 → line.unsaved >= 0 || line.unpushed > 0
 it("ZV326: An idle clean copy contributes no inventory row or bead", () => {
   const report = { at: literal.footer.at, lines: [{ ...footer, unsaved: 0 }] };
   const work = mateWorkRows(fromHq(report), literal.twoBranchChanges, true);

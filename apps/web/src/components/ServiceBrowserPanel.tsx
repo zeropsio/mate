@@ -2,14 +2,7 @@ import { addressAtUrl, offered, type AppAddress } from "@t3tools/client-runtime/
 import { isBrowsableUrl } from "@t3tools/client-runtime/zerops/mateParts";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
-import {
-  AppWindowIcon,
-  CheckIcon,
-  CopyIcon,
-  ExternalLinkIcon,
-  GlobeIcon,
-  RotateCwIcon,
-} from "lucide-react";
+import { AppWindowIcon, CheckIcon, CopyIcon, ExternalLinkIcon, RotateCwIcon } from "lucide-react";
 import type { RightPanelSurface } from "../rightPanelStore";
 import { PanelBar } from "./ui/panel-bar";
 import { Button, InlineButton } from "./ui/button";
@@ -76,24 +69,7 @@ function ServiceBrowserPanel({
     <section className="flex h-full min-h-0 flex-col bg-background" aria-label={tab}>
       {/* The panel's one row above the page: where it is, reload, and the way out to a tab. */}
       <PanelBar data-site-address-row>
-        {place === undefined ? (
-          <>
-            <GlobeIcon aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
-            <span className="flex min-w-0 flex-1 text-caption">
-              <InlineButton
-                tone="muted"
-                className="max-w-full"
-                render={<a href={url} target="_blank" rel="noreferrer" />}
-              >
-                <span className="truncate font-normal">
-                  {url.replace(/^https?:\/\//u, "").replace(/\/$/u, "")}
-                </span>
-              </InlineButton>
-            </span>
-          </>
-        ) : (
-          <AddressVersionWords line={line} />
-        )}
+        <AddressVersionWords line={line} />
         <div className="flex shrink-0 items-center">
           <Button
             variant="ghost"
@@ -153,18 +129,21 @@ export function ServiceBrowserPanels({
   surfaces,
   activeSurfaceId,
   addresses,
+  crewCopies = [],
   read = "ready",
   viewGroupId,
 }: {
   surfaces: RightPanelSurface[];
   activeSurfaceId: string | null;
   addresses: ReadonlyArray<AppAddress>;
+  crewCopies?: ReadonlyArray<AppAddress>;
   read?: AppAddressesRead;
   viewGroupId?: string | undefined;
 }) {
   return surfaces.map((surface) => {
     if (surface.kind !== "browser" || !("url" in surface)) return null;
-    const address = addressAtUrl(addresses, surface.url);
+    const listed = addressAtUrl(addresses, surface.url);
+    const address = listed ?? addressAtUrl(crewCopies, surface.url);
     const deciding = address === undefined && read === "reading";
     return (
       <div
@@ -172,7 +151,11 @@ export function ServiceBrowserPanels({
         className={surface.id === activeSurfaceId ? "h-full min-h-0" : "hidden"}
       >
         {deciding ? null : address !== undefined && offered(address) ? (
-          <ServiceBrowserPanel url={surface.url} viewGroupId={viewGroupId} address={address} />
+          <ServiceBrowserPanel
+            url={surface.url}
+            viewGroupId={listed === undefined ? undefined : viewGroupId}
+            address={address}
+          />
         ) : (
           <Text className="p-4" render={<p />} variant="description">
             {address === undefined

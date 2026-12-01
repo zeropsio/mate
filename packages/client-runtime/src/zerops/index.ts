@@ -436,7 +436,7 @@ export {
   type MateAddressSite,
   type VersionsFrom,
 } from "./appAddresses.ts";
-export { crewCopyAddress } from "./addressCopies.ts";
+export { crewCopyAddress, crewCopyAddresses } from "./addressCopies.ts";
 export { runVersionSite, versionRunLabel, type RunVersionLabel } from "./addressRunning.ts";
 export { addressOpenTarget } from "./addressOpen.ts";
 export { releaseCreationsFailed, releaseEndedEvents } from "./releaseEnded.ts";
