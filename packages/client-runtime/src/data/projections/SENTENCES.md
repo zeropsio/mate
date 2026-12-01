@@ -1,4 +1,4 @@
-next: PJ186
+next: PJ187
 
 - PJ164 — An HQ stop names the deploy token ids HQ sent and what the person does next, whatever its code; breaks: a person is not told which token to delete, or reads a known HQ code
 - PJ184 — A new Mate's first unreachable address holds its arrival during address catch-up. Past catch-up or after it has answered, the address failure speaks; breaks: creation asks for a public-access repair before routing settles
@@ -162,3 +162,4 @@ next: PJ186
 - PJ181 — A Take ends on its HQ receipt while the Board read is still pending.
 - PJ182 — A task HQ shows outside the queue drops the pending Take even before its receipt arrives.
 - PJ183 — A Mate HQ's open birth brings reads as coming from HQ's steps until its project lists its container, whatever the listing or the person's entry says meanwhile, and is refused or has no container only once nothing brings it; breaks: a Mate being added says it isn't available with the person's access, or has no computer yet, and then takes it back
+- PJ186 — An active certificate offers a custom domain only after its DNS check passes

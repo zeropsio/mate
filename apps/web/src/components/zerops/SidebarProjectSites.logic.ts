@@ -1,11 +1,9 @@
 /**
  * A project's places on its row: the environment tag that speaks only when a place is not calm,
- * and the addresses its globe opens — production's, each stage's, then every Mate's, each address
- * once.
+ * and the addresses its globe opens, from Draft through Production, each address once.
  *
- * Sites is addresses: the places a person opens to follow along. Shared environments keep their
- * own sections. The shared address rule supplies a Mate's Draft, workspace and Preview rows.
- * Sites adds build progress, notes, and the Mate's other services.
+ * Shared environments and Mates keep their own sections within each place. The shared address
+ * rule supplies the address rows. Sites adds build progress, notes, and management.
  *
  * The tag says one thing, the highest of: production down; an environment that did not come up;
  * a Stage deploy or release that failed; a release going out or Production deploying;
@@ -15,16 +13,16 @@
  */
 import { hqOperationOf } from "@t3tools/client-runtime/data";
 import {
+  addressMatesInOrder,
+  addressPlaces,
   appAddresses,
   buildProgress,
   buildWords,
   changeOnStage,
   comingLine,
   displayChangeTitle,
-  isPlatformSubdomain,
   mateAddressSites,
   offered,
-  placeAddresses,
   previewBuildInProgress,
   previewStageHolder,
   waitingForPreviewStage,
@@ -78,7 +76,6 @@ export interface SitesStatus {
 const PRODUCTION = "production";
 /** A stage's section, by its name in any case: the heading line speaks of it by its title. */
 const stageKey = (name: string) => `stage:${name.toLocaleLowerCase("en")}`;
-const mateKey = (projectId: string) => `mate:${projectId}`;
 
 const DOT: Record<SitesTone, ChipDot> = {
   red: "failed",
@@ -333,6 +330,7 @@ interface SitesMateAddresses {
 /** A Mate of the project, as its addresses are read. */
 export interface SitesMateFacts extends MateAddressFacts {
   readonly name: string;
+  readonly mine?: boolean | undefined;
   readonly owner: string | undefined;
   readonly versionRuns?: ReadonlyArray<ZeropsVersionRun> | undefined;
   readonly runOwner?: boolean | undefined;
@@ -422,7 +420,7 @@ export function mateSitesRows(mate: SitesMateFacts): SitesMateAddresses | undefi
   }
   return {
     services,
-    links: tools === undefined ? undefined : ownDomainsFirst(tools),
+    links: tools,
   };
 }
 
@@ -520,8 +518,20 @@ export function mateAddressRows(
   evidence: ReadonlyArray<SitesService>,
 ): ReadonlyArray<SitesMateRow> {
   const byUrl = new Map(evidence.map((site) => [site.url, site]));
-  const rows = addresses.flatMap((address): ReadonlyArray<SitesAddressRow> => {
+  const runs = evidence.filter((site) => site.kind === "running-version");
+  const runByVersion = new Map(runs.map((run) => [run.site.addresses[0]?.versionKey, run]));
+  const listedRuns = new Set<string>();
+  const rows = addresses.flatMap((address): ReadonlyArray<SitesMateRow> => {
     const { kind, key, host, tab, line } = address;
+    if (kind === "running") {
+      const run = runByVersion.get(address.versionKey);
+      if (run === undefined || listedRuns.has(run.key)) return [];
+      listedRuns.add(run.key);
+      const runAddresses = addresses.filter(
+        (row) => row.kind === "running" && row.versionKey === address.versionKey,
+      );
+      return [{ ...run, url: address.url, site: { ...run.site, addresses: runAddresses } }];
+    }
     if (kind !== "draft" && kind !== "workspace" && kind !== "preview") return [];
     const site = byUrl.get(address.url);
     return [
@@ -538,21 +548,7 @@ export function mateAddressRows(
       },
     ];
   });
-  return [...rows, ...evidence.filter((site) => site.kind === "running-version")];
-}
-
-/**
- * A list's addresses with the domains of the project's own before the platform's subdomains, each
- * kind in the order given: people reach a place at the domain its owner gave it, so that is what
- * a Sites list leads with — in a place, a Mate and the whole project alike.
- */
-function ownDomainsFirst<Link extends { readonly host: string }>(
-  links: ReadonlyArray<Link>,
-): ReadonlyArray<Link> {
-  return [
-    ...links.filter((link) => !isPlatformSubdomain(link.host)),
-    ...links.filter((link) => isPlatformSubdomain(link.host)),
-  ];
+  return [...rows, ...runs.filter(({ site }) => site.addresses.length === 0)];
 }
 
 /** One section of the popover: a place with its state, or a Mate. */
@@ -575,6 +571,7 @@ export type SitesSection =
     }
   | {
       readonly kind: "mate";
+      readonly place: "draft" | "preview" | "tools";
       readonly key: string;
       readonly title: string;
       readonly projectId: string;
@@ -582,13 +579,13 @@ export type SitesSection =
       /** Its other addresses; `undefined` while unread. */
       readonly links: ReadonlyArray<SitesLink> | undefined;
       readonly services: ReadonlyArray<SitesMateRow>;
+      /** The last section for this Mate carries its manage action. */
+      readonly manage: boolean;
     };
 
 /**
- * The popover's sections, in order: production, each stage (and each being created), then each
- * Mate in the order given. Every address appears once, where it first appears. A Mate with no
- * address and no part's service shows no section; one not read yet shows a reading one, as does a place
- * the project has but has not read.
+ * The popover's sections in the shared address order. A Mate with nothing to show has no
+ * section. A declared place or Mate whose addresses are unread shows a reading section.
  */
 export function sitesRows(input: {
   /** Both application doors list places and services with addresses. */
@@ -631,16 +628,14 @@ export function sitesRows(input: {
     const links =
       addresses === undefined
         ? undefined
-        : ownDomainsFirst(addresses)
-            .filter(unseen)
-            .map((address) => ({
-              key: address.key,
-              service: address.part ?? address.host,
-              port: undefined,
-              host: address.host,
-              url: address.url,
-              address,
-            }));
+        : addresses.filter(unseen).map((address) => ({
+            key: address.key,
+            service: address.part ?? address.host,
+            port: undefined,
+            host: address.host,
+            url: address.url,
+            address,
+          }));
     const primary = links?.find(({ address }) => offered(address)) ?? links?.[0];
     return [
       {
@@ -665,49 +660,72 @@ export function sitesRows(input: {
     stop: undefined,
     links: undefined,
   });
-  const places: Array<SitesSection> = [
-    ...(input.production?.stops.flatMap((stop) => place(stop, "production")) ??
-      (input.productionUnread && !input.answering ? [unread("production", "production")] : [])),
-    ...(input.stages?.stops.flatMap((stop) => place(stop, "stage")) ??
-      input.unreadStages.map((name) => unread(name, "stage"))),
-  ];
-  const mateEvidence = input.mates.map((mate) => ({ mate, evidence: mateSitesRows(mate) }));
+  const sections: Record<(typeof addressPlaces)[number], SitesSection[]> = {
+    draft: [],
+    preview: [],
+    production:
+      input.production?.stops.flatMap((stop) => place(stop, "production")) ??
+      (input.productionUnread && !input.answering ? [unread("production", "production")] : []),
+    stage:
+      input.stages?.stops.flatMap((stop) => place(stop, "stage")) ??
+      input.unreadStages.map((name) => unread(name, "stage")),
+    tools: [],
+  };
+  const mateEvidence = addressMatesInOrder(input.mates).map((mate) => ({
+    mate,
+    evidence: mateSitesRows(mate),
+  }));
   const addresses = appAddresses({
     places: [],
     mates: mateEvidence.map(({ mate, evidence }) => ({
       projectId: mate.projectId,
       name: mate.name,
+      mine: mate.mine === true,
       sites: evidence?.services.filter((site) => site.kind !== "running-version") ?? [],
       copies: mate.copies,
+      runs: mate.versionRuns,
       deployments: new Map(
         [...(mate.activeVersions ?? [])].flatMap(([service, version]) =>
           version.id === undefined ? [] : [[service, version.id] as const],
         ),
       ),
     })),
+    runVersions: input.mates.flatMap(({ runVersions }) => runVersions ?? []),
     services: input.services ?? {},
     addressTime,
   });
-  const mates = mateEvidence.flatMap(({ mate, evidence }): ReadonlyArray<SitesSection> => {
+  for (const { mate, evidence } of mateEvidence) {
     const services = mateAddressRows(
       addresses.filter((address) => address.mate?.projectId === mate.projectId),
       evidence?.services ?? [],
     ).filter(unseen);
-    const kept = evidence?.links?.filter(unseen);
-    if (kept !== undefined && kept.length === 0 && services.length === 0) return [];
-    return [
-      {
+    const links = evidence?.links?.filter(unseen);
+    const tools = { place: "tools", services: [], links: links ?? [] } as const;
+    const groups = [
+      { place: "draft", services: services.filter((row) => row.kind !== "preview"), links: [] },
+      { place: "preview", services: services.filter((row) => row.kind === "preview"), links: [] },
+      tools,
+    ] as const;
+    const shown = groups.filter(({ links, services }) => links.length > 0 || services.length > 0);
+    if (shown.length === 0 && links === undefined) shown.push(tools);
+    const lastPlace = addressPlaces.findLast((place) =>
+      shown.some((group) => group.place === place),
+    );
+    for (const group of shown) {
+      const last = group.place === lastPlace;
+      sections[group.place].push({
+        ...group,
         kind: "mate",
-        key: mateKey(mate.projectId),
+        key: `mate:${mate.projectId}:${group.place}`,
         title: mate.name,
         projectId: mate.projectId,
         owner: mate.owner,
-        links: kept,
-        services,
-      },
-    ];
-  });
-  return [...places, ...mates];
+        links: last && links === undefined ? undefined : group.links,
+        manage: last,
+      });
+    }
+  }
+  return addressPlaces.flatMap((place) => sections[place]);
 }
 
 /** How many addresses the sections list: every address, and each Mate's service that has one. */
@@ -770,12 +788,10 @@ export function filterSites(
   });
 }
 
-/**
- * Production's address, which a ⌘-click on the globe opens straight away — only where it is the
- * only one (`placeAddresses`: a second port of a service is the same page). With several parts'
- * addresses none stands for production: the click offers each to open (MODEL §6).
- */
-export function productionUrl(production: ChipMenuModel | undefined): string | undefined {
-  const addresses = placeAddresses(production?.stops.flatMap((stop) => stop.routes) ?? []);
-  return addresses.length === 1 ? addresses[0]?.url : undefined;
+/** A modifier-click opens Production directly when the application offers exactly one address. */
+export function productionShortcut(addresses: ReadonlyArray<AppAddress>): AppAddress | undefined {
+  const production = addresses.filter(
+    (address) => address.place === "production" && offered(address),
+  );
+  return production.length === 1 ? production[0] : undefined;
 }

@@ -754,8 +754,7 @@ interface ProjectShared {
         readonly line: HeadingLineInput | undefined;
         readonly mergeDeploys: ProjectSitesInput["mergeDeploys"];
         readonly production: boolean;
-        /** Production's address where it is deployed outside Mate and one was given. */
-        readonly outsideAddress: string | null;
+        readonly productionAddressRead: ProjectSitesInput["productionAddressRead"];
         readonly stages: boolean;
       }
     | undefined;
@@ -1525,6 +1524,8 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
         : others.find(({ item }) => item.project.id === targetProjectId(projectId))?.item;
     const productionStop =
       "stop" in projectFlow.production ? projectFlow.production.stop : undefined;
+    const productionEnvironment =
+      productionStop === undefined ? undefined : flow?.environments.get(productionStop.id);
     const productionItem = stopItem(productionStop?.id);
     const servingOf = (item: T | undefined): StopServing =>
       item === undefined
@@ -1956,7 +1957,17 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
               })),
             ),
             production: production !== undefined,
-            outsideAddress,
+            productionAddressRead: {
+              groupFlow: { production: projectFlow.production, stages: [] },
+              flow: {
+                environments:
+                  productionEnvironment === undefined
+                    ? []
+                    : [{ id: productionEnvironment.id, target: productionEnvironment.target }],
+                merged: [],
+              },
+              productionSince: undefined,
+            },
             stages: stagesMenu !== undefined,
           });
     const sites: ProjectSitesInput | undefined =
@@ -1970,6 +1981,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
               groupId: id,
               projectName: sitesRead.projectName,
               production: sitesRead.production ? refs.production : undefined,
+              productionAddressRead: sitesRead.productionAddressRead,
               stages: sitesRead.stages ? refs.stages : undefined,
               mates: sitesRead.mates,
               prodChip: sitesRead.prodChip,

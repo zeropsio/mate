@@ -7,13 +7,13 @@ import { RunningClock } from "./system";
 import { useHqAppDetail, useHqAppDetailHold } from "~/zerops/useHqAppDetail";
 /**
  * A project's places on its row (the menu by project): one popover of every address the app knows
- * for the project — production's, each stage's, every Mate's — with two doors to it. The globe sits
+ * for the project, from Draft through Production, with two doors to it. The globe sits
  * in the row's hover slot; the environment tag sits among the row's tags, only while a place is
  * not calm, and opens the popover at the section it speaks of.
  *
  * A place's section is what its chip's menu said (`ChipMenu`): its state, what went wrong, the fix
- * for the viewer's own Mate, its public access, its links and its way to Zerops. A Mate's section
- * lists the shared rule's Draft, workspace and Preview addresses, then its other addresses. A place with nothing
+ * for the viewer's own Mate, its public access, its links and its way to Zerops. A Mate's sections
+ * show its Draft and working copy, Preview, and tools in the shared order. A place with nothing
  * deployed is its head alone. Each address is listed once and copies from its row or its link
  * (`c`, ⌘C, or the button an address row's hover shows). Open uses the current conversation's
  * panel or the Mate bar window. The arrow and new-tab gestures open the address directly.
@@ -27,6 +27,7 @@ import {
   readsAddressCopies,
   versionRunsOf,
   type AppAddress,
+  type AppPlaceAddressRead,
   type AppPlaceVersion,
   type ZeropsPublicRoute,
 } from "@t3tools/client-runtime/zerops";
@@ -65,6 +66,7 @@ import { useAddressesSheet } from "~/zerops/addressesSheet";
 import { OpenInMatePanelContext } from "~/zerops/openInMatePanel";
 import type { FixProblem } from "~/zerops/fixRequest";
 import { usePublicAccess } from "~/zerops/usePublicAccess";
+import { useAppPlaceAddresses } from "~/zerops/useAppAddresses";
 import type { ZeropsMateOwner } from "~/zerops/useZeropsMateOwners";
 import { useRunningNow } from "~/zerops/activity/useRunningNow";
 import { useLacksOwnDomain } from "~/zerops/ownDomain";
@@ -96,7 +98,7 @@ import { AskToFix, EnvDot, OpenInZerops, type ChipMate } from "./SidebarProducti
 import type { ChipMenuModel, ChipMenuStop, ProductionChip } from "./SidebarProductionChip.logic";
 import {
   filterSites,
-  productionUrl,
+  productionShortcut,
   applicationSetupOf,
   projectSitesStatus,
   sitesHoldNothing,
@@ -138,6 +140,8 @@ export interface ProjectSitesInput {
   readonly projectName: string;
   /** Production's menu model as of the moment the popover opens (`productionMenu`); undefined where the project has none. */
   readonly production: ((nowMs: number) => ChipMenuModel) | undefined;
+  /** Production facts already held by the menu, for the globe's direct shortcut. */
+  readonly productionAddressRead?: AppPlaceAddressRead | undefined;
   /** The stages' menu model (`stageMenu`), each stage and each being created; undefined where none. */
   readonly stages: ((nowMs: number) => ChipMenuModel) | undefined;
   /** Every Mate of the project, in the menu's kid order (yours first, then colleagues', each by creation). */
@@ -162,11 +166,18 @@ const FILTER_FROM = 9;
 const COPIED_MS = 1_200;
 /** How long the section the tag spoke of stays lit. */
 const FLASH_MS = 1_200;
+const NO_PLACE_READ: AppPlaceAddressRead = {
+  groupFlow: undefined,
+  flow: undefined,
+  productionSince: undefined,
+};
+const productionAddressReaders = { stageTitle: (name: string) => name, addressTime };
 
 /** A Mate's listing facts, available even before Sites opens. */
 const factsOf = (mate: SitesMate): SitesMateFacts => ({
   projectId: mate.candidate.project.id,
   name: mate.name,
+  mine: mate.mine,
   owner: mate.owner === undefined || mate.owner.isViewer ? undefined : mate.owner.called,
   routes: mate.candidate.routes,
   hostnames: mate.candidate.services?.hostnames,
@@ -241,7 +252,11 @@ export function ProjectSites(
   });
   const reading = atRest.some((section) => section.links === undefined);
   const none = noPlaceAddresses && !reading && sitesHoldNothing(atRest);
-  const prodUrl = productionUrl(restingProduction);
+  const { addresses } = useAppPlaceAddresses(
+    props.productionAddressRead ?? NO_PLACE_READ,
+    productionAddressReaders,
+  );
+  const prodUrl = productionShortcut(addresses)?.url;
   const mac = typeof navigator !== "undefined" && isMacPlatform(navigator.platform);
   const globeTip = none
     ? "No addresses yet"
@@ -743,7 +758,7 @@ export function SitesPanel({
               // shown; lit for a moment as the popover opens on the one the tag spoke of.
               className="flex flex-col rounded-control data-flash:animate-sites-flash [:not([hidden])~&:not([hidden])]:mt-1.5 [:not([hidden])~&:not([hidden])]:rounded-t-none [:not([hidden])~&:not([hidden])]:border-t [:not([hidden])~&:not([hidden])]:border-border [:not([hidden])~&:not([hidden])]:pt-1.5"
               data-flash={flash === section.key ? "" : undefined}
-              data-sites-place={section.kind === "place" ? section.place : undefined}
+              data-sites-place={section.place}
               data-sites-section={section.key}
               hidden={filtering && shown === undefined}
               key={section.key}
@@ -816,7 +831,7 @@ export function SitesPanel({
                     }
                   />
                   {body}
-                  {filtering || manage === undefined ? null : (
+                  {filtering || manage === undefined || !section.manage ? null : (
                     <ManageRow manage={manage} name={section.title} projectId={section.projectId} />
                   )}
                 </>

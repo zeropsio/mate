@@ -2,8 +2,7 @@
  * One project's public face: every address it answers at now, the ones routed but not serving
  * yet, and the services that could be published. Joined from the organization's services (each
  * one's subdomain switch and ports), the project's subdomain host, and the organization's
- * routings — never a read of its own. A routing serves once its domains do: each certificate
- * active, or for a routing without SSL each domain's DNS checked; until then it is pending.
+ * routings — never a read of its own. A custom routing is pending until its domains' faces are live.
  *
  * A viewer the organization's routing search refuses reads the project's own listing instead:
  * `readsProject` asks the surface showing it to demand that listing.
@@ -12,6 +11,7 @@
  */
 import type { ZeropsProject } from "../../zerops/api/project.ts";
 import { isZcpService } from "../../zerops/candidates.ts";
+import type { PlaceIps } from "../../zerops/placeAddresses.ts";
 import {
   derivePublicRouteOffers,
   derivePublicRoutes,
@@ -28,6 +28,7 @@ import { linkKeys } from "../model.ts";
 import type { ProjectionReads, Projection } from "../store.ts";
 import { sameValue } from "./equal.ts";
 import { scopeFreshness } from "./freshness.ts";
+import { certificateServes, domainFace, placeIps } from "./placeDomains.ts";
 import type { ProjectKey } from "./processes.ts";
 import { projectServices } from "./services.ts";
 
@@ -110,13 +111,15 @@ export function projectRoutings(
 }
 
 /** Whether a routing serves: its domains say, the platform's rows saying nothing else of it. */
-function serves(routing: PublicRoutingValue): boolean {
+function serves(routing: PublicRoutingValue, ips: PlaceIps): boolean {
   return (
     routing.domains.length > 0 &&
     routing.domains.every((domain) =>
-      routing.sslEnabled
-        ? domain.sslStatus === "ACTIVE" || domain.sslStatus === "BEING_RENEWED"
-        : domain.dnsCheckStatus === "OK",
+      routing.isEditable === false
+        ? routing.sslEnabled
+          ? certificateServes(domain)
+          : domain.dnsCheckStatus === "OK"
+        : domainFace(routing, domain, ips) === "live",
     )
   );
 }
@@ -133,7 +136,9 @@ function addressesOf(
       .filter((service) => service.isSystem !== true && !isZcpService(service))
       .map((service) => [service.id, service]),
   );
-  for (const routing of routings)
+  const ips = placeIps(project);
+  for (const routing of routings) {
+    const serving = serves(routing, ips);
     for (const location of routing.locations) {
       const service = byId.get(location.serviceStackId);
       if (service === undefined) continue;
@@ -147,7 +152,7 @@ function addressesOf(
           host: url.replace(/^https?:\/\//u, ""),
         };
         // An address whose routing does not serve yet serves nothing, whatever else says so.
-        if (serves(routing)) {
+        if (serving) {
           if (!pending.has(url)) live.set(url, route);
         } else {
           live.delete(url);
@@ -155,6 +160,7 @@ function addressesOf(
         }
       }
     }
+  }
   // A service switch only corroborates publication. Without its routing, the expected address
   // is still pending (including the gap between a routing delete and the service's off push).
   for (const service of services)

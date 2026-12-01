@@ -27,6 +27,7 @@ import {
   mateAddressRows,
   mateSitesRows,
   projectSitesStatus,
+  productionShortcut,
   sitesRows,
   stageMergeDeploys,
   type SitesMateFacts,
@@ -160,6 +161,22 @@ it("MN189: Both application Sites doors list and count the same Preview, open Dr
   expect(rows).toHaveLength(5);
   const heading = markup.match(/<header\b[^>]*data-slot="section-header"[^>]*>.*?<\/header>/su);
   expect(heading?.[0]).toMatch(/>5\b/u);
+});
+
+// witness: apps/web/src/components/zerops/SidebarProjectSites.logic.ts | return addressPlaces.flatMap((place) => sections[place]); → return [...sections.production, ...sections.stage, ...sections.draft, ...sections.preview, ...sections.tools];
+it("MN335: Sites shows every Draft before Preview, Stage and Production, with the reader's Mate first within each place", () => {
+  const markup = renderToStaticMarkup(stateElement(sites, "D-all"));
+  const hosts = [
+    ...markup.matchAll(/<a\b[^>]*data-zerops-surface="sidebar-project-sites-link"[^>]*>/gu),
+  ].map(([tag]) => tag.match(/href="https:\/\/([^"]+)"/u)?.[1]);
+  expect(hosts).toEqual([
+    "draft.sprig.example",
+    "appdev-finch.sprig.example",
+    "preview.sprig.example",
+    "appstage-finch.sprig.example",
+    "stage.sprig.example",
+    "sprig.example",
+  ]);
 });
 
 // witness: packages/client-runtime/src/zerops/appAddresses.ts | const stage = part.preview; → const stage = part.pooled ? part.preview : undefined;
@@ -306,6 +323,38 @@ const route = (service: string, host: string) => ({
 });
 const previewRoute = route("web", "preview.sprig.example");
 
+// witness: apps/web/src/components/zerops/SidebarProjectSites.logic.ts | address.place === "production" && offered(address) → address.place === "production"
+it("MN336: The Sites globe has a direct shortcut only for a single offered Production address", () => {
+  const production = {
+    role: "production",
+    projectId: "production",
+    name: undefined,
+    addresses: [route("web", "sprig.example")],
+    versionKey: undefined,
+  } as const;
+  const addresses = (
+    place: AppAddressesInput["places"][number],
+    services: AppAddressesInput["services"] = {},
+  ) => appAddresses({ places: [place], mates: [], services, addressTime: () => undefined });
+  expect(productionShortcut(addresses(production))?.url).toBe("https://sprig.example");
+  expect(
+    productionShortcut(addresses(production, { production: [{ name: "web", status: "STOPPED" }] })),
+  ).toBeUndefined();
+  expect(
+    productionShortcut(
+      addresses(production, { production: [{ name: "web", status: "READY_TO_DEPLOY" }] }),
+    ),
+  ).toBeUndefined();
+  expect(
+    productionShortcut(
+      addresses({
+        ...production,
+        addresses: [...production.addresses, route("api", "api.sprig.example")],
+      }),
+    ),
+  ).toBeUndefined();
+});
+
 // witness: apps/web/src/components/zerops/SidebarProjectSites.logic.ts | if (kind !== "draft" && kind !== "workspace" && kind !== "preview") return []; → if (kind !== "draft" && kind !== "preview") return [];
 it("MN333: Sites shows the owner's Draft and working copy as separate rows that open their own addresses", () => {
   const draft: AppAddress = {
@@ -417,13 +466,16 @@ function rows(
       },
     ],
   });
-  const section = sections.find((section) => section.kind === "mate");
-  const preview = section?.services.find((service) => service.kind === "preview");
+  const mateSections = sections.filter((section) => section.kind === "mate");
+  const services = mateSections.flatMap((section) => section.services);
+  const preview = services.find((service) => service.kind === "preview");
   return {
     sections,
-    places: sections.map((section) => (section.kind === "place" ? section.place : section.kind)),
-    services: section?.services ?? [],
-    links: section?.links,
+    places: sections.map((section) => section.place),
+    services,
+    links: mateSections.some(({ links }) => links === undefined)
+      ? undefined
+      : mateSections.flatMap(({ links }) => links ?? []),
     preview: preview?.kind === "preview" ? preview.preview : undefined,
   };
 }
@@ -434,13 +486,15 @@ it("MN279: Sites shows a running address matched to an open Draft while the plat
   expect(pendingRoutes.services).toMatchObject([
     { kind: "draft", url: "https://draft.sprig.example" },
   ]);
-  expect(pendingRoutes.links).toBeUndefined();
+  expect(pendingRoutes.sections.filter(({ kind }) => kind === "mate")).toMatchObject([
+    { place: "draft", manage: true },
+  ]);
   expect(rows(L.version, { routes: undefined, leases: copies.freed }).services).toEqual([]);
 });
 
 // witness: packages/client-runtime/src/zerops/yourAppHas.ts | ? "merged" → ? "dropped"
 it("MN191: Sites distinguishes an unmerged, merged and dropped change on the Preview; breaks: a dropped change on the Preview reads as merged", () => {
-  const { preview, places, services } = rows(L.version);
+  const { preview, services } = rows(L.version);
   expect(preview).toMatchObject({
     kind: "preview",
     service: "web",
@@ -455,7 +509,6 @@ it("MN191: Sites distinguishes an unmerged, merged and dropped change on the Pre
     },
   });
   expect(services.map(({ kind }) => kind).toSorted()).toEqual(["draft", "preview"]);
-  expect(places).toEqual(["production", "stage", "mate"]);
 
   const merged = rows({ ...L.version, change: { ...L.version.change, state: "merged" } });
   expect(merged.preview?.standing).toMatchObject({ has: { change: { disposition: "merged" } } });
@@ -584,7 +637,7 @@ it("MN196: Sites removes a freed Draft address and keeps the Preview and other p
     const freed = rows(L.version, { leases });
     expect(freed.services.map(({ kind }) => kind)).toEqual(["preview"]);
     expect(freed.preview).toEqual(running.preview);
-    expect(freed.places).toEqual(running.places);
+    expect(freed.places).toEqual(running.places.filter((place) => place !== "draft"));
     expect(freed.links).toEqual(running.links);
   }
 });

@@ -312,8 +312,14 @@ it("ZV42: A link with credentials, outside HTTP or to an unlisted host resolves 
   expect(addressAtUrl([], "https://sprig.example/")).toBeUndefined();
 });
 
-// witness: packages/client-runtime/src/zerops/appAddresses.ts | mine === true ? index : index + input.mates.length → index
+// witness: packages/client-runtime/src/zerops/appAddresses.ts | Number(right.mine === true) - Number(left.mine === true) → Number(left.mine === true) - Number(right.mine === true)
 it("ZV432: Application addresses run from Draft through Production with the reader's Mates first within each place.", () => {
+  const workspace = {
+    kind: "service",
+    service: "appdev",
+    url: "https://appdev.sprig.example",
+  } as const;
+  const otherHost = { ...preview, service: "apistage", url: "https://api.sprig.example" };
   const finch = {
     ...wren,
     projectId: "sprig-finch",
@@ -330,27 +336,29 @@ it("ZV432: Application addresses run from Draft through Production with the read
   };
   const addresses = appAddresses({
     places: [production, stage],
-    mates: [finch, { ...wren, mine: true }],
+    mates: [finch, { ...wren, mine: true, sites: [...wren.sites, workspace, otherHost] }],
     ...unreadServices,
   });
   expect(addresses.map(({ place, tab, host }) => [place, tab, host])).toEqual([
     ["draft", "Draft #8", "draft.sprig.example"],
+    ["draft", "Draft · Wren", "appdev.sprig.example"],
     ["draft", "Draft #9", "draft.finch.sprig.example"],
-    ["preview", "Preview · Wren v3", "preview.sprig.example"],
+    ["preview", "Preview · Wren v3 · preview.sprig.example", "preview.sprig.example"],
+    ["preview", "Preview · Wren v3 · api.sprig.example", "api.sprig.example"],
     ["preview", "Preview · Finch v3", "preview.finch.sprig.example"],
     ["stage", "Stage", "stage.sprig.example"],
     ["production", "Production v1.8.0", "sprig.example"],
   ]);
   expect(addresses[0]?.line).toEqual(["Draft", "An extra page", "#8", "temporary"]);
-  expect(addresses[2]?.line).toEqual([
+  expect(addresses[3]?.line).toEqual([
     "Preview",
     "Polish the checkout",
     "version 3",
     "accepted 08:03",
   ]);
-  expect(addresses[2]?.versionKey).toBe('["version","web",12,3,null,"deploy-12"]');
-  expect(addresses[4]?.line).toEqual(["Stage", "Add a guestbook", "merged 08:03"]);
-  expect(addresses[5]?.line).toEqual(["Production", "v1.8.0", "08:03"]);
+  expect(addresses[3]?.versionKey).toBe('["version","web",12,3,null,"deploy-12"]');
+  expect(addresses[6]?.line).toEqual(["Stage", "Add a guestbook", "merged 08:03"]);
+  expect(addresses[7]?.line).toEqual(["Production", "v1.8.0", "08:03"]);
 });
 
 // witness: packages/client-runtime/src/zerops/addressFirst.ts | address.host === host → host.startsWith(address.host)

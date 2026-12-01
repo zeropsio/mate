@@ -14,17 +14,17 @@ import { isRuntimeService } from "../../zerops/topology.ts";
 import { derivePublicRoutes } from "../../zerops/publicRoutes.ts";
 import { projectsScope } from "../families/project.ts";
 import { portRoutingsScope, type PublicPortRoutingValue } from "../families/publicPortRouting.ts";
-import type { PublicRoutingDomain, PublicRoutingValue } from "../families/publicRouting.ts";
+import type { PublicRoutingValue } from "../families/publicRouting.ts";
 import type { ServiceValue } from "../../zerops/projectServices.ts";
 import type { Projection, ProjectionReads } from "../store.ts";
 import { sameValue } from "./equal.ts";
 import { scopeFreshness } from "./freshness.ts";
+import { domainFace, placeIps } from "./placeDomains.ts";
 import type { ProjectKey } from "./processes.ts";
 import { projectRoutings } from "./publicAccess.ts";
 import { projectServices } from "./services.ts";
 import type {
   AddressDomain,
-  DomainFace,
   PlaceAddresses,
   PlaceIps,
   ZeropsAddress,
@@ -33,56 +33,6 @@ import type {
 /** A place read in full that holds no domain of its own: a domain is worth offering. */
 export function lacksOwnDomain(place: PlaceAddresses): boolean {
   return place.state === "ready" && place.domains.length === 0;
-}
-
-/**
- * The shared IPv4 of each region, by the name its project zones carry: a project's zone answers on
- * it while `publicIpV4Shared` is on (`dig +short A <zone>`, read 2026-10-14). The platform's rows
- * name it nowhere.
- */
-const SHARED_IPV4: Readonly<Record<string, string>> = { prg1: "93.185.106.128" };
-
-/** The region a project lives in, from its zone (`<id>.prg1-zerops.zone`) or subdomain host. */
-export function regionOf(project: Pick<ZeropsProject, "publicZone" | "zeropsSubdomainHost">) {
-  const zone = /\.([a-z0-9]+)-zerops\.zone\.?$/u.exec(project.publicZone ?? "");
-  if (zone !== null) return zone[1];
-  const host = /\.([a-z0-9]+)\.zerops\.app\.?$/u.exec(project.zeropsSubdomainHost ?? "");
-  return host?.[1];
-}
-
-export function placeIps(project: ZeropsProject): PlaceIps {
-  const region = regionOf(project);
-  const sharedV4 = region === undefined ? undefined : SHARED_IPV4[region];
-  return {
-    ...(project.publicIpV6 === undefined ? {} : { v6: project.publicIpV6 }),
-    ...(project.publicIpV4 == null ? {} : { ownV4: project.publicIpV4 }),
-    ...(sharedV4 === undefined ? {} : { sharedV4 }),
-    ...(project.publicZone === undefined ? {} : { zone: project.publicZone }),
-    zoneHasSharedV4: project.publicIpV4Shared === true,
-  };
-}
-
-/** Whether the DNS check found the domain at an address that is none of the project's. */
-function foundElsewhere(domain: PublicRoutingDomain, ips: PlaceIps): boolean {
-  const ours = new Set([ips.v6, ips.ownV4, ips.sharedV4].filter((ip) => ip !== undefined));
-  const found = domain.resolvedIps ?? [];
-  return found.some((ip) => !ours.has(ip));
-}
-
-/** A routed domain's face, from its DNS check and certificate alone. */
-export function domainFace(
-  routing: PublicRoutingValue,
-  domain: PublicRoutingDomain,
-  ips: PlaceIps,
-): DomainFace {
-  if (domain.sslError !== undefined) return "certificate-failed";
-  if (domain.dnsCheckStatus !== "OK")
-    return domain.dnsCheckStatus === "FAILED" && foundElsewhere(domain, ips) ? "elsewhere" : "dns";
-  if (!routing.sslEnabled) return "live";
-  // A certificate being renewed is the one in place still serving.
-  return domain.sslStatus === "ACTIVE" || domain.sslStatus === "BEING_RENEWED"
-    ? "live"
-    : "certificate";
 }
 
 /** Where a client connects to an open port. */

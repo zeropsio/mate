@@ -16,7 +16,7 @@ import {
 } from "./mateAddresses.ts";
 import { isBrowsableUrl, mateParts, type MatePartEntry } from "./mateParts.ts";
 import { displayChangeTitle, type FlowPullRequest } from "./projectFlow.ts";
-import type { ZeropsPublicRoute } from "./publicRoutes.ts";
+import { isPlatformSubdomain, type ZeropsPublicRoute } from "./publicRoutes.ts";
 import { acceptedVersionOfRun } from "./runVersion.ts";
 import { classicCopyRead } from "./serviceMap.ts";
 import type { PoolPair } from "./servicePairs.ts";
@@ -31,6 +31,9 @@ const addressRoleTitle = {
   stage: "Stage",
   production: "Production",
 } as const;
+
+const ownDomainsFirst = (left: { readonly url: string }, right: { readonly url: string }) =>
+  Number(isPlatformSubdomain(left.url)) - Number(isPlatformSubdomain(right.url));
 
 type PreviewPlacement =
   | { readonly kind: "work" }
@@ -290,7 +293,9 @@ export function mateAddressSites(mate: MateAddressFacts) {
   return {
     sites: [...sites.values()],
     tools:
-      routes === undefined ? undefined : others.map((link) => ({ ...link, kind: "tool" as const })),
+      routes === undefined
+        ? undefined
+        : [...others].sort(ownDomainsFirst).map((link) => ({ ...link, kind: "tool" as const })),
   };
 }
 
@@ -506,15 +511,15 @@ function siteVersion(site: MateSite, deployed: string | undefined): string {
   ]);
 }
 
-const PLACE_ORDER: Record<AddressPlace, number> = {
-  draft: 0,
-  preview: 1,
-  stage: 2,
-  production: 3,
-};
+export const addressPlaces = ["draft", "preview", "stage", "production", "tools"] as const;
+type GroupPlace = (typeof addressPlaces)[number];
 
-const placesInBrowser = ["production", "stage", "preview", "draft", "tools"] as const;
-type GroupPlace = (typeof placesInBrowser)[number];
+/** The reader's Mates first, keeping the application order within each group. */
+export function addressMatesInOrder<Mate extends { readonly mine?: boolean | undefined }>(
+  mates: ReadonlyArray<Mate>,
+): ReadonlyArray<Mate> {
+  return [...mates].sort((left, right) => Number(right.mine === true) - Number(left.mine === true));
+}
 
 export function addressGroups(addresses: ReadonlyArray<AppAddress>) {
   const rowsByPlace = new Map<GroupPlace, Array<AppAddress>>();
@@ -525,7 +530,7 @@ export function addressGroups(addresses: ReadonlyArray<AppAddress>) {
     if (rows === undefined) rowsByPlace.set(place, [address]);
     else rows.push(address);
   }
-  return placesInBrowser.flatMap((place) => {
+  return addressPlaces.flatMap((place) => {
     const rows = rowsByPlace.get(place);
     return rows === undefined
       ? []
@@ -609,7 +614,7 @@ export function appAddresses(input: AppAddressesInput): ReadonlyArray<AppAddress
   };
   for (const kind of ["production", "stage"] as const) {
     for (const place of input.places.filter((place) => place.role === kind)) {
-      for (const source of place.addresses)
+      for (const source of [...place.addresses].sort(ownDomainsFirst))
         add(
           { ...source, projectId: place.projectId },
           {
@@ -715,13 +720,9 @@ export function appAddresses(input: AppAddressesInput): ReadonlyArray<AppAddress
   const tabCounts = new Map<string, number>();
   for (const { tab } of byHost.values()) tabCounts.set(tab, (tabCounts.get(tab) ?? 0) + 1);
   const mateOrder = new Map(
-    input.mates.map(({ projectId, mine }, index) => [
-      projectId,
-      mine === true ? index : index + input.mates.length,
-    ]),
+    addressMatesInOrder(input.mates).map(({ projectId }, index) => [projectId, index]),
   );
-  const placeRank = (address: AppAddress) =>
-    address.place === undefined ? 4 : PLACE_ORDER[address.place];
+  const placeRank = (address: AppAddress) => addressPlaces.indexOf(address.place ?? "tools");
   const mateRank = (address: AppAddress) => mateOrder.get(address.mate?.projectId ?? "") ?? 0;
   const ordered = [...byHost.values()].sort(
     (left, right) => placeRank(left) - placeRank(right) || mateRank(left) - mateRank(right),

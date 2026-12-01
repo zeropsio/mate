@@ -59,8 +59,9 @@ it("PJ24: A service its own domain reaches is never offered to the internet, tho
     ...baselined(routingsScope(ORG), {
       r1: {
         projectId: "p1",
+        isEditable: true,
         sslEnabled: true,
-        domains: [{ domainName: "shop.example.com", sslStatus: "ACTIVE" }],
+        domains: [{ domainName: "shop.example.com", dnsCheckStatus: "OK", sslStatus: "ACTIVE" }],
         locations: [{ path: "/", port: 80, serviceStackId: "s1" }],
       },
     }),
@@ -82,4 +83,46 @@ it("PJ24: A service its own domain reaches is never offered to the internet, tho
     offers: [],
     readsProject: false,
   });
+});
+
+// witness: packages/client-runtime/src/data/projections/publicAccess.ts | domainFace(routing, domain, ips) === "live" → certificateServes(domain)
+it("PJ186: An active certificate offers a custom domain only after its DNS check passes", () => {
+  const projectId = "p1";
+  const key = { orgId: ORG, projectId };
+  const base = liveZerops({
+    running: [],
+    projects: [{ id: projectId }],
+    services: [{ id: "s1", projectId, name: "app", ports: [{ port: 80, scheme: "http" }] }],
+  });
+  const cases = [
+    { domainName: "missing-dns.example.test", sslStatus: "ACTIVE" },
+    { domainName: "failed-dns.example.test", dnsCheckStatus: "FAILED", sslStatus: "ACTIVE" },
+    {
+      domainName: "failed-tls.example.test",
+      dnsCheckStatus: "OK",
+      sslStatus: "ACTIVE",
+      sslError: "Installation failed",
+    },
+    { domainName: "live.example.test", dnsCheckStatus: "OK", sslStatus: "BEING_RENEWED" },
+  ];
+  const routings = Object.fromEntries(
+    cases.map((domain) => [
+      domain.domainName,
+      {
+        projectId,
+        isEditable: true,
+        sslEnabled: true,
+        domains: [domain],
+        locations: [{ path: "/", port: 80, serviceStackId: "s1" }],
+      },
+    ]),
+  );
+  const inputs = [...base, ...baselined(routingsScope(ORG), routings)];
+  const access = publicAccess.derive(readsOfState(apply(emptyAccount, inputs)), key);
+  expect(access.routes.map(({ host }) => host)).toEqual(["live.example.test"]);
+  expect(access.pending.map(({ host }) => host)).toEqual([
+    "missing-dns.example.test",
+    "failed-dns.example.test",
+    "failed-tls.example.test",
+  ]);
 });

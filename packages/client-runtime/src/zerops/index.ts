@@ -408,6 +408,8 @@ export {
   addressAtUrl,
   appAddresses,
   addressGroups,
+  addressMatesInOrder,
+  addressPlaces,
   appPlaceStops,
   appPlaceVersions,
   draftAddressLine,

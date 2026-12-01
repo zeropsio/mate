@@ -102,10 +102,14 @@ paints at HQ's first answer, never waiting on the roster or a timer; with HQ unr
 load it shows no project rows and says so.
 
 - The application address projection (`packages/client-runtime/src/zerops/appAddresses.ts`) owns
-  matching Mates' routes to Draft checkouts and Preview placements. Its answer joins application
-  places, copies and running versions with the same version lines and availability for Sites, the
-  conversation's browser panel and the Versions window. Review selects the addresses for the work
-  or accepted version it shows.
+  matching Mates' routes to Draft checkouts and Preview placements. Its answer supplies the
+  order, version lines and availability shared by Sites, the conversation's browser panel and the
+  Versions window. Draft comes first, then Preview, Stage and Production, with the reader's Mates
+  first in each place. The Sites globe uses the offered Production address from facts the menu
+  already holds. Review selects the addresses for the work or accepted version it shows.
+- The public access projection admits custom routes when their domain faces are live. An active
+  certificate still needs a passing DNS check. Both the address sheet and public access read the
+  domain face from `packages/client-runtime/src/data/projections/placeDomains.ts`.
 - The Versions window's `at` search parameter selects a hostname that projection offers. A
   conversation opener also carries the Mate and conversation IDs so the window can find its
   working copy or Draft as it arrives. The window loads the address supplied by the account's

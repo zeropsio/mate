@@ -36,10 +36,10 @@ it("ZV430: Address lists group a working copy and its Draft under Draft, and a M
       rows.map(({ host }) => host),
     ]),
   ).toEqual([
-    ["production", [production.host]],
-    ["stage", [stage.host]],
-    ["preview", [preview.host]],
     ["draft", [workspace.host, draft.host]],
+    ["preview", [preview.host]],
+    ["stage", [stage.host]],
+    ["production", [production.host]],
     ["tools", [tool.host]],
   ]);
 });

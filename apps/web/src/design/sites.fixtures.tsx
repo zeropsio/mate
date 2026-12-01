@@ -428,6 +428,7 @@ function versionFixture(
     runs,
     listAllDrafts = false,
     routesUnread = false,
+    colleagues = [],
   }: {
     readonly includeProduction?: boolean;
     readonly outsideProduction?: boolean;
@@ -435,6 +436,7 @@ function versionFixture(
     readonly runs?: ReadonlyArray<ZeropsVersionRun>;
     readonly listAllDrafts?: boolean;
     readonly routesUnread?: boolean;
+    readonly colleagues?: ReadonlyArray<SitesMate>;
   } = {},
 ): SitesFixture {
   const appPlaces = includeProduction ? [STAGE, PRODUCTION] : [STAGE];
@@ -513,7 +515,10 @@ function versionFixture(
     "sprig",
     "Sprig",
     {
-      mates: [routesUnread ? { ...VERSION_MATE, candidate: candidateReading } : VERSION_MATE],
+      mates: [
+        ...colleagues,
+        routesUnread ? { ...VERSION_MATE, candidate: candidateReading } : VERSION_MATE,
+      ],
       answering: listAllDrafts,
       stageLine: ["Stage", STAGE_CHANGE.title, "merged 14:02"],
       productionTime: "08:15",
@@ -953,6 +958,16 @@ export const sitesFixtures = {
   }),
   "D-all": versionFixture(sitesStandingLiterals.version, sitesCopyLiterals.running, {
     includeProduction: true,
+    colleagues: [
+      mate("sprig", "Finch", ["sky", "pick"], {
+        owner: "Dana",
+        hostnames: ["appdev", "appstage"],
+        routes: [
+          route("appdev", "appdev-finch.sprig.example"),
+          route("appstage", "appstage-finch.sprig.example"),
+        ],
+      }),
+    ],
   }),
   "D-outside": versionFixture(sitesStandingLiterals.version, sitesCopyLiterals.running, {
     outsideProduction: true,

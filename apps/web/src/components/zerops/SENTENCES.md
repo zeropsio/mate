@@ -1,4 +1,4 @@
-next: MN335
+next: MN337
 
 - MN170 — The inventory and a render of its projects read the account's listing synchronously; breaks: a Kit state has no projects without mounting the product.
 - MN171 — Without a selected organization, the account inventory is null and a screen that requires it throws; breaks: a signed-out screen can read another organization's inventory.
@@ -300,3 +300,5 @@ next: MN335
 - MN331 — A rebuild on today's main names and stops the accepted version even when the draft title has changed
 - MN333 — Sites shows the owner's Draft and working copy as separate rows that open their own addresses
 - MN334 — Sites keeps a Preview row when the owner says it is empty or stopped and takes away its link
+- MN335 — Sites shows every Draft before Preview, Stage and Production, with the reader's Mate first within each place
+- MN336 — The Sites globe has a direct shortcut only for a single offered Production address
