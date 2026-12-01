@@ -84,6 +84,8 @@ const DRAWN_NOTICES = [
   "merged-in-mate",
   "merged-on-github",
   "merged-as-part-of",
+  "on-stage",
+  "stage-failed",
   "commented",
 ] as const;
 const drawnNotices: ReadonlySet<ChangeNoticeEntry["event"]["phraseKey"]> = new Set(DRAWN_NOTICES);
@@ -93,7 +95,7 @@ export type DrawnChangeNotice = Extract<
   { phraseKey: (typeof DRAWN_NOTICES)[number] }
 >;
 
-/** Chat records the Preview and Merge steps once, at the time HQ reports for each fact. */
+/** Chat records the Preview, Merge and Stage steps once, at the time HQ reports for each fact. */
 export function drawsNotice(event: ChangeNoticeEntry["event"]): event is DrawnChangeNotice {
   return drawnNotices.has(event.phraseKey);
 }

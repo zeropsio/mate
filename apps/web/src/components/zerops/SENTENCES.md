@@ -279,3 +279,5 @@ next: MN311
 - MN308 — A delivered repair notice is the chat's only row for the Preview build it names.
 - MN309 — The track's Production address keeps the active release and its activation time on one line
 - MN310 — The menu's Review tag shows one when exactly one change asks the reader, even with other work listed
+- MN+1 — The timeline places Stage success and failure among the conversation's change facts.
+- MN+2 — A delivered repair notice reads failure details only from the build it names.
