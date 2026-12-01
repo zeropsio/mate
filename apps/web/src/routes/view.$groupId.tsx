@@ -38,7 +38,13 @@ const addressReaders = {
 
 function PreviewRoute() {
   const { groupId } = Route.useParams();
+  const search = Route.useSearch();
   const application = useApplicationPlaces(groupId);
-  const addresses = useAppAddresses(groupId, application, addressReaders);
+  const addresses = useAppAddresses(
+    groupId,
+    application,
+    addressReaders,
+    search.from === "conversation" ? search : undefined,
+  );
   return <PreviewWindowPage groupId={groupId} {...addresses} />;
 }

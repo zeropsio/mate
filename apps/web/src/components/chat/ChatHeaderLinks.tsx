@@ -16,8 +16,10 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { AppWindowIcon, ChevronDownIcon, GlobeIcon, LayoutDashboardIcon } from "lucide-react";
 import { cloneElement, type ReactElement, type ReactNode } from "react";
 
+import { useThreadShell } from "~/state/entities";
 import type { MateProjectPage } from "~/zerops/mateIdentities";
 import { useMateAddresses } from "~/zerops/useMateAddresses";
+import { useKnownMate } from "~/zerops/useZeropsMates";
 import type { ProjectSitesInput } from "../zerops/SidebarProjectSites";
 import { ApplicationSites } from "../zerops/SidebarProjectSites";
 import { Button } from "../ui/button";
@@ -109,6 +111,8 @@ export function ChatHeaderLinks({
   const { addresses } = useMateAddresses(page?.kind === "page" ? null : environmentId);
   const navigate = useNavigate();
   const threadRef = scopeThreadRef(environmentId, threadId);
+  const versionsMateId = useKnownMate(environmentId)?.projectId;
+  const versionsThread = useThreadShell(page?.kind === "page" ? threadRef : null);
   const sitesControl =
     page?.kind === "page" ? (
       sites === undefined ? null : (
@@ -136,7 +140,26 @@ export function ChatHeaderLinks({
       sites={sitesControl}
       versionsLink={
         page?.kind === "page" ? (
-          <Link {...previewWindowLocation(page.groupId)} target="_blank" rel="noreferrer" />
+          <Link
+            {...previewWindowLocation(
+              page.groupId,
+              undefined,
+              versionsMateId === undefined
+                ? undefined
+                : {
+                    from: "conversation",
+                    mateProjectId: versionsMateId,
+                    conversationId: threadId,
+                    ...(versionsThread !== null &&
+                    versionsThread.lease == null &&
+                    versionsThread.worktreePath === null
+                      ? { worksInWorkspace: true }
+                      : {}),
+                  },
+            )}
+            target="_blank"
+            rel="noreferrer"
+          />
         ) : undefined
       }
     />

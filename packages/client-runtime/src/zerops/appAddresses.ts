@@ -73,6 +73,7 @@ export interface AppAddressesInput {
   readonly mates: ReadonlyArray<{
     readonly projectId: string;
     readonly name: string;
+    readonly mine?: boolean;
     readonly sites: ReadonlyArray<AddressSite>;
     readonly deployments: ReadonlyMap<string, string>;
     readonly copies?: Known<ZeropsMateCopies> | undefined;
@@ -163,7 +164,14 @@ function siteVersion(site: MateSite, deployed: string | undefined): string {
   ]);
 }
 
-/** One entry per host, in the Versions bar's order. */
+const PLACE_ORDER: Record<AddressPlace, number> = {
+  draft: 0,
+  preview: 1,
+  stage: 2,
+  production: 3,
+};
+
+/** One entry per host, in ladder order with the reader's Mates first within each place. */
 export function appAddresses(input: AppAddressesInput): ReadonlyArray<AppAddress> {
   const byHost = new Map<string, AppAddress>();
   const add = (
@@ -231,7 +239,19 @@ export function appAddresses(input: AppAddressesInput): ReadonlyArray<AppAddress
   }
   const tabCounts = new Map<string, number>();
   for (const { tab } of byHost.values()) tabCounts.set(tab, (tabCounts.get(tab) ?? 0) + 1);
-  return Array.from(byHost.values(), (address) =>
+  const mateOrder = new Map(
+    input.mates.map(({ projectId, mine }, index) => [
+      projectId,
+      mine === true ? index : index + input.mates.length,
+    ]),
+  );
+  const placeRank = (address: AppAddress) =>
+    address.place === undefined ? 4 : PLACE_ORDER[address.place];
+  const mateRank = (address: AppAddress) => mateOrder.get(address.mate?.projectId ?? "") ?? 0;
+  const ordered = [...byHost.values()].sort(
+    (left, right) => placeRank(left) - placeRank(right) || mateRank(left) - mateRank(right),
+  );
+  return ordered.map((address) =>
     (tabCounts.get(address.tab) ?? 0) > 1
       ? { ...address, tab: `${address.tab} · ${address.host}` }
       : address,
