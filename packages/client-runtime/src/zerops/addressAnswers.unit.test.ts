@@ -1,9 +1,17 @@
 import { expect, it } from "vite-plus/test";
 import type { ZeropsMateCopies } from "@t3tools/contracts";
+import type { HqChange } from "@t3tools/shared/hqChanges";
 
 import { answersOf, offered } from "./addressAnswers.ts";
-import { appAddresses, type AppAddressesInput } from "./appAddresses.ts";
+import {
+  appAddresses,
+  mateAddressSites,
+  reviewAddresses,
+  type AppAddressesInput,
+} from "./appAddresses.ts";
+import { draftAddress } from "./draftAddress.ts";
 import type { AddressVersion } from "./mateAddresses.ts";
+import { standingLiterals } from "./standingLiterals.ts";
 
 const emptyInput: AppAddressesInput = {
   places: [],
@@ -152,14 +160,16 @@ it("ZV460: A dev address serves when its own copy reports a running server at th
   expect(answersOf(pooled, input)).toBe("serves");
 });
 
-// witness: packages/client-runtime/src/zerops/addressAnswers.ts | status === "running" && → status !== "starting" &&
-it("ZV461: A dev address with a read and no running server on its host is empty.", () => {
+// witness: packages/client-runtime/src/zerops/addressAnswers.ts | if (matching.some(({ status }) => status === "running")) return "serves"; → if (matching.some(({ status }) => status !== "starting")) return "serves";
+it("ZV461: A dev address with a known nonserving or absent listener is empty.", () => {
   for (const devServers of [
     [],
-    [
-      { ...webServer, status: "stopped" },
+    [{ ...webServer, url: undefined }],
+    ...["starting", "stopped", "crashed"].map((status) => [
+      { ...webServer, status },
       { ...webServer, url: "https://dev.sprig.example.other.test" },
-    ],
+      { ...webServer, port: 4000, url: undefined },
+    ]),
   ]) {
     expect(
       answersOf(classic, copiesInput({ devServices: [{ hostname: classic.service, devServers }] })),
@@ -168,11 +178,99 @@ it("ZV461: A dev address with a read and no running server on its host is empty.
 });
 
 // witness: packages/client-runtime/src/zerops/addressAnswers.ts | if (servers === undefined) return "unknown"; → if (servers === undefined) return "empty";
-it("ZV462: A dev address stays unknown until zcp has read its dev servers.", () => {
+it("ZV462: A dev address is unknown while its listener or serving status is unreported.", () => {
   expect(answersOf(classic, emptyInput)).toBe("unknown");
   expect(answersOf(classic, copiesInput({ devServices: [{ hostname: classic.service }] }))).toBe(
     "unknown",
   );
+  for (const server of [
+    { ...webServer, port: 4000, url: undefined },
+    { ...webServer, status: "unknown" },
+  ]) {
+    expect(
+      answersOf(
+        classic,
+        copiesInput({ devServices: [{ hostname: classic.service, devServers: [server] }] }),
+      ),
+    ).toBe("unknown");
+  }
+});
+
+// witness: packages/client-runtime/src/zerops/addressAnswers.ts | ? server.port === routePort → ? server.port === routePort && server.url !== undefined
+it("ZV+1: A Draft route to a running classic dev port is offered even without the same published host.", () => {
+  const change = {
+    appId: "sprig",
+    repo: classic.service,
+    number: 8,
+    mateProjectId: classic.projectId,
+    title: "Add a guestbook",
+    body: "",
+    state: "open",
+    branch: "guestbook",
+    head: "d".repeat(40),
+    mergedSha: null,
+    landedHead: null,
+    openedAt: webServer.readAt,
+    mergedAt: null,
+    closedAt: null,
+    updatedAt: webServer.readAt,
+    mergeability: "clean",
+    behind: false,
+    comments: 0,
+    ...standingLiterals.ready,
+  } satisfies HqChange;
+  const routes = [
+    { service: classic.service, port: 4000, host: classic.host, url: `https://${classic.host}` },
+    {
+      service: classic.service,
+      port: 4001,
+      host: "admin.sprig.example",
+      url: "https://admin.sprig.example",
+    },
+  ];
+  for (const url of [undefined, "https://webdev-4000.sprig.zerops.app"]) {
+    const input = copiesInput({
+      devServices: [
+        {
+          hostname: classic.service,
+          branch: change.branch,
+          devServers: [
+            { ...webServer, port: 4000, url },
+            { ...webServer, port: 4001, status: "stopped", url: undefined },
+          ],
+        },
+      ],
+    });
+    const mates = input.mates.map((mate) => {
+      const { sites } = mateAddressSites({
+        ...mate,
+        routes,
+        hostnames: [classic.service],
+        controlPlane: undefined,
+        pools: undefined,
+        leases: undefined,
+        poolPairs: undefined,
+        yourApp: { history: [change], preview: undefined, changes: undefined },
+      });
+      return { ...mate, sites };
+    });
+    const addresses = appAddresses({ ...input, mates });
+    expect(addresses.map(({ host, answers }) => ({ host, answers }))).toEqual([
+      { host: classic.host, answers: "serves" },
+      { host: "admin.sprig.example", answers: "empty" },
+    ]);
+    expect(reviewAddresses(addresses, change, { draft: true }).draft?.url).toBe(routes[0]?.url);
+    const page = `https://${classic.host}/guestbook`;
+    expect(
+      draftAddress({
+        url: page,
+        groupId: change.appId,
+        addresses,
+        handovers: new Map(),
+        changes: [change],
+      }),
+    ).toMatchObject({ kind: "live", href: page });
+  }
 });
 
 const birth = { role: "preview", standing: { kind: "birth" } } as const;

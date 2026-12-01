@@ -159,6 +159,7 @@ export function appPlaceStops(
 type AddressSite = {
   readonly service: string;
   readonly url: string | undefined;
+  readonly routePort?: number | undefined;
 } & (
   | { readonly kind: "service" }
   | { readonly kind: "tool" }
@@ -229,13 +230,13 @@ export function mateAddressSites(mate: MateAddressFacts) {
   const add = (site: MateAddressSite, otherAddresses: MatePartEntry["otherAddresses"]) => {
     if (sites.has(site.key)) return;
     sites.set(site.key, site);
-    for (const { url } of otherAddresses) {
+    for (const { url, routePort } of otherAddresses) {
       const key = `${site.key}:${url}`;
-      sites.set(key, { ...site, key, url });
+      sites.set(key, { ...site, key, url, routePort });
     }
   };
   for (const part of parts) {
-    for (const { otherAddresses, key, service, url } of part.dev) {
+    for (const { otherAddresses, key, service, url, routePort } of part.dev) {
       const lease = leasesByAlias.get(service);
       const draft =
         url === undefined
@@ -252,11 +253,12 @@ export function mateAddressSites(mate: MateAddressFacts) {
       const unsaved = lease?.unsaved;
       add(
         draft === undefined
-          ? { key, service, url, kind: "service" }
+          ? { key, service, url, routePort, kind: "service" }
           : {
               key,
               service,
               url,
+              routePort,
               kind: "draft",
               change: draft,
               version: { role: "draft", title: displayChangeTitle(draft), number: draft.number },
@@ -544,7 +546,7 @@ function workspaceAddresses(input: AppAddressesInput): ReadonlyArray<AppAddress>
   const label = addressRoleTitle[place];
   for (const { projectId, name, sites, copies, deployments } of input.mates) {
     for (const site of sites) {
-      const { service, url } = site;
+      const { service, url, routePort } = site;
       if (
         site.kind === "preview" ||
         site.kind === "tool" ||
@@ -564,7 +566,7 @@ function workspaceAddresses(input: AppAddressesInput): ReadonlyArray<AppAddress>
         url,
         place,
         mate: { projectId, name },
-        answers: answersOf({ place, projectId, service, host }, input),
+        answers: answersOf({ place, projectId, service, host, routePort }, input),
       } as const;
       const deployment = deployments.get(service);
       if (site.kind === "draft") {
@@ -596,7 +598,13 @@ function workspaceAddresses(input: AppAddressesInput): ReadonlyArray<AppAddress>
 export function appAddresses(input: AppAddressesInput): ReadonlyArray<AppAddress> {
   const byHost = new Map<string, AppAddress>();
   const add = (
-    { url, service, projectId }: GroupFlowAddress & { readonly projectId: string | undefined },
+    {
+      url,
+      service,
+      projectId,
+      routePort,
+    }: GroupFlowAddress &
+      Pick<AddressSite, "routePort"> & { readonly projectId: string | undefined },
     address: Omit<AppAddress, "key" | "host" | "url" | "answers" | "line">,
     version?: AddressVersion,
   ) => {
@@ -605,7 +613,7 @@ export function appAddresses(input: AppAddressesInput): ReadonlyArray<AppAddress
     const answers =
       address.place === undefined
         ? "unknown"
-        : answersOf({ place: address.place, projectId, service, host }, input);
+        : answersOf({ place: address.place, projectId, service, host, routePort }, input);
     const line =
       version === undefined
         ? [address.tab]
@@ -654,7 +662,7 @@ export function appAddresses(input: AppAddressesInput): ReadonlyArray<AppAddress
               ? { kind: "version", number: preview.version }
               : undefined;
         add(
-          { url: site.url, service: site.service, projectId },
+          { url: site.url, service: site.service, projectId, routePort: site.routePort },
           {
             place: kind,
             kind: site.kind,

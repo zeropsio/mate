@@ -46,8 +46,14 @@ export interface MatePartEntry {
   readonly url: string | undefined;
   /** The address without its scheme: what a row shows and what a person copies. */
   readonly host: string | undefined;
+  /** The target port of a classic dev service's route. */
+  readonly routePort?: number | undefined;
   /** The browsable addresses besides its primary one. */
-  readonly otherAddresses: ReadonlyArray<{ readonly url: string; readonly host: string }>;
+  readonly otherAddresses: ReadonlyArray<{
+    readonly url: string;
+    readonly host: string;
+    readonly routePort?: number | undefined;
+  }>;
   /** Only where it has no address, in plain words: "Starting.", "Paused.", "No web address."… */
   readonly why: string | undefined;
 }
@@ -136,7 +142,11 @@ const STAGE_SUFFIX = "stage";
 const POOL_SUFFIX = "pool";
 
 const hostOf = (url: string) => url.replace(/^https?:\/\//u, "").replace(/\/$/u, "");
-const addressOf = (url: string) => ({ url, host: hostOf(url) });
+const addressOf = (url: string, routePort?: number) => ({
+  url,
+  host: hostOf(url),
+  ...(routePort === undefined ? {} : { routePort }),
+});
 
 /** An http(s) address with no credentials in it: one a link may open. */
 export function isBrowsableUrl(value: string): boolean {
@@ -310,8 +320,10 @@ export function mateParts(input: MatePartsInput): MateParts {
         key: `dev:${dev}`,
         label: "dev",
         service: dev,
-        ...addressOf(first.url),
-        otherAddresses: own.filter((route) => route !== first).map((route) => addressOf(route.url)),
+        ...addressOf(first.url, first.port),
+        otherAddresses: own
+          .filter((route) => route !== first)
+          .map(({ url, port }) => addressOf(url, port)),
         why: undefined,
       },
     ];

@@ -377,8 +377,8 @@ next: ZV470
 - ZV458 — An active runtime without a deployed version is empty.
 - ZV459 — A stopped runtime reports that it is stopped regardless of its version.
 - ZV460 — A dev address serves when its own copy reports a running server at that host.
-- ZV461 — A dev address with a read and no running server on its host is empty.
-- ZV462 — A dev address stays unknown until zcp has read its dev servers.
+- ZV461 — A dev address with a known nonserving or absent listener is empty.
+- ZV462 — A dev address is unknown while its listener or serving status is unreported.
 - ZV463 — The first deployed Preview is offered with a first-build line.
 - ZV464 — An empty Preview before acceptance uses the same line whether HQ has a placement or not.
 - ZV465 — A stopped Preview keeps its placement line and adds its stopped state.
@@ -386,3 +386,4 @@ next: ZV470
 - ZV467 — Open uses the current conversation's panel when it can show the address. Elsewhere it opens that host in the Mate bar window.
 - ZV468 — The arrow opens the address directly in a new tab, including from a conversation.
 - ZV469 — An absent or unsupported URL offers no address destination.
+- ZV+1 — A Draft route to a running classic dev port is offered even without the same published host.

@@ -2,17 +2,22 @@ import type { AddressPlace, Answers, AppAddress, AppAddressesInput } from "./app
 import { isBrowsableUrl } from "./mateParts.ts";
 import { devServersOf, lifecycleLeases } from "./serviceMap.ts";
 
+const knownNotServing = (status: string) =>
+  status === "starting" || status === "stopped" || status === "crashed";
+
 export function answersOf(
   {
     place,
     projectId,
     service,
     host,
+    routePort,
   }: {
     readonly place: AddressPlace;
     readonly projectId: string | undefined;
     readonly service: string;
     readonly host: string;
+    readonly routePort?: number | undefined;
   },
   { mates, services }: AppAddressesInput,
 ): Answers {
@@ -22,14 +27,25 @@ export function answersOf(
     const lease = lifecycleLeases(copies)?.find(({ alias }) => alias === service);
     const servers = lease === undefined ? devServersOf(service, copies) : lease.devServers;
     if (servers === undefined) return "unknown";
-    return servers.some(
-      ({ status, url }) =>
-        status === "running" &&
-        url !== undefined &&
-        isBrowsableUrl(url) &&
-        new URL(url).hostname === host,
-    )
-      ? "serves"
+    // Classic routes name their target port. A pool URL names the forwarded listener.
+    const matching = servers.filter((server) =>
+      routePort !== undefined && server.port !== undefined
+        ? server.port === routePort
+        : server.url !== undefined &&
+          isBrowsableUrl(server.url) &&
+          new URL(server.url).hostname === host,
+    );
+    if (matching.some(({ status }) => status === "running")) return "serves";
+    if (matching.length > 0)
+      return matching.every(({ status }) => knownNotServing(status)) ? "empty" : "unknown";
+    return routePort === undefined &&
+      servers.some(
+        ({ status, port, url }) =>
+          port !== undefined &&
+          !knownNotServing(status) &&
+          (url === undefined || !isBrowsableUrl(url)),
+      )
+      ? "unknown"
       : "empty";
   }
 
