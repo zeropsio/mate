@@ -897,7 +897,7 @@ function Column() {
       crew={crew}
       environmentId={ENVIRONMENT}
       mate={FEN}
-      onAskMate={noop}
+      onAskMate={async () => null}
       onSignIn={noop}
       proposeWith={PROPOSE_WITH}
       treeCwd={null}

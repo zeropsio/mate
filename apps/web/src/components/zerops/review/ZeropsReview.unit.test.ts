@@ -27,7 +27,7 @@ import {
 } from "./ZeropsReview.logic.ts";
 
 // witness: apps/web/src/components/zerops/review/ZeropsChangeReview.logic.ts | liveTags.has(release.tag) → liveTags.size > 0
-it("RV+1: Review names a live release only when its own recorded history contains the change; breaks: a merge already running in production reads as waiting, or a release still building reads as live", () => {
+it("RV27: Review names a live release only when its own recorded history contains the change; breaks: a merge already running in production reads as waiting, or a release still building reads as live", () => {
   const change = changeNoticeLiterals.merged;
   const history = {
     ranges: [],
@@ -544,7 +544,7 @@ it("RV21: The strip and sheet share whether merge waits on checks still running 
 });
 
 // witness: apps/web/src/components/zerops/review/ZeropsChangeReview.logic.ts | branch: change.branch, → branch: "main",
-it("RV+2: Review shows GitHub's aggregate on the accepted version, and sends main reconciliation and an outside branch push to their own targets", () => {
+it("RV26: Review shows GitHub's aggregate on the accepted version, and sends main reconciliation and an outside branch push to their own targets", () => {
   const { revision: _draft, ...pending } = mergeWaitsChange("pending");
   const look = changeReviewLook(pending, undefined);
   expect(reviewGithubCheck(pending, look)).toEqual({

@@ -206,7 +206,7 @@ it("MN210: A change with failed GitHub checks or a failed Rebuild, or one whose 
 });
 
 // witness: apps/web/src/components/zerops/projectAutomation/boardChanges.logic.ts | (pull) => !pull.merged && (pull.heldBy === undefined || pull.acceptedVersion !== undefined), → (pull) => !pull.merged,
-it("MN+2: The Board hides a Draft held by a combination, and merged chat work joins existing ended lanes by its recorded release position; breaks: a combined Draft looks ready on its own or a chat change disappears after merge", () => {
+it("MN299: The Board hides a Draft held by a combination, and merged chat work joins existing ended lanes by its recorded release position; breaks: a combined Draft looks ready on its own or a chat change disappears after merge", () => {
   const [draft, change] = literals.author;
   const mergedAt = "2026-12-01T10:00:00Z";
   const timeline = [

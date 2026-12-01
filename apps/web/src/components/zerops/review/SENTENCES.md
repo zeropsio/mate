@@ -1,6 +1,6 @@
-next: RV26
+next: RV28
 
-- RV+2 — Review shows GitHub's aggregate on the accepted version, and sends main reconciliation and an outside branch push to their own targets
+- RV26 — Review shows GitHub's aggregate on the accepted version, and sends main reconciliation and an outside branch push to their own targets
 - RV2 — A description picture is read as the person's only when it is a change's picture at the official HQ's own origin, and none is while the official HQ is unknown
 - RV3 — A release's rows open each change in the repository it was compared in, change numbers being per repository
 - RV4 — Land now is pressed only for a crew task still working or sent back for rework; ready, in-review and waiting-on-you tasks are landed with land
@@ -20,4 +20,4 @@ next: RV26
 - RV23 — A rollback sheet puts the target commits under Where so its production header names only what is running
 - RV24 — A rule-accepted change keeps its acceptance visible and says when HQ reports that a newer change has replaced it on the Preview
 - RV25 — An older Preview of newer work addresses the person HQ names as you when they read it
-- RV+1 — Review names a live release only when its own recorded history contains the change; breaks: a merge already running in production reads as waiting, or a release still building reads as live
+- RV27 — Review names a live release only when its own recorded history contains the change; breaks: a merge already running in production reads as waiting, or a release still building reads as live

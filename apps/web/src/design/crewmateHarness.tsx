@@ -651,7 +651,7 @@ function Panel({
           crew={CREW}
           environmentId={ENVIRONMENT}
           mate={FEN}
-          onAskMate={noop}
+          onAskMate={async () => null}
           onSignIn={noop}
           proposeWith={{ kind: "unavailable", words: "" }}
           treeCwd={null}

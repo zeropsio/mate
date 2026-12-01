@@ -1092,39 +1092,48 @@ export const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
      * read again, one read as not shipped is. A host that cannot be read says nothing of its
      * landings, and the others' answers are told all the same.
      */
-    const readShipped = Effect.gen(function* () {
-      const current = yield* state;
-      const read: Array<{ taskId: string; commit: string; shipped: boolean }> = [];
-      for (const [host, tasks] of landingsToRead(current, yield* Clock.currentTimeMillis)) {
-        const out = yield* reads
-          .shipped(
-            host,
-            tasks.map((task) => task.landedCommit!),
-          )
-          .pipe(
-            Effect.catch((failure) =>
-              Effect.logWarning("crew: a dev service did not say what shipped", {
-                host,
-                failure: failure.message,
-              }).pipe(Effect.as(NOTHING_READ)),
-            ),
-          );
-        for (const task of tasks) {
-          const commit = task.landedCommit!;
-          if (out.read.has(commit)) {
-            read.push({ taskId: task.id, commit, shipped: out.shipped.has(commit) });
+    const readShipped = (landings: ReturnType<typeof landingsToRead>) =>
+      Effect.gen(function* () {
+        const read: Array<{ taskId: string; commit: string; shipped: boolean }> = [];
+        for (const [host, tasks] of landings) {
+          const out = yield* reads
+            .shipped(
+              host,
+              tasks.map((task) => task.landedCommit!),
+            )
+            .pipe(
+              Effect.catch((failure) =>
+                Effect.logWarning("crew: a dev service did not say what shipped", {
+                  host,
+                  failure: failure.message,
+                }).pipe(Effect.as(NOTHING_READ)),
+              ),
+            );
+          for (const task of tasks) {
+            const commit = task.landedCommit!;
+            if (out.read.has(commit)) {
+              read.push({ taskId: task.id, commit, shipped: out.shipped.has(commit) });
+            }
           }
         }
-      }
-      if (read.length === 0) return;
-      yield* tell({ _tag: "ShippedRead", read }, `shipped:${yield* Clock.currentTimeMillis}`);
-    }).pipe(
-      Effect.catchCause((cause) => Effect.logWarning("crew: what shipped was not read", cause)),
-    );
+        if (read.length > 0) {
+          yield* tell({ _tag: "ShippedRead", read }, `shipped:${yield* Clock.currentTimeMillis}`);
+        }
+        return read;
+      });
     /** One read at a time; a feed opened while one runs takes that one's answer. */
     const shippedGate = yield* Semaphore.make(1);
     const readShippedOnce = Effect.forkIn(
-      Semaphore.withPermitsIfAvailable(shippedGate, 1)(readShipped),
+      Semaphore.withPermitsIfAvailable(
+        shippedGate,
+        1,
+      )(
+        Effect.gen(function* () {
+          yield* readShipped(landingsToRead(yield* state, yield* Clock.currentTimeMillis));
+        }).pipe(
+          Effect.catchCause((cause) => Effect.logWarning("crew: what shipped was not read", cause)),
+        ),
+      ),
       scope,
     );
     const writerHosts = (current: CrewState) => [
@@ -1144,16 +1153,55 @@ export const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
         switch (press._tag) {
           case "deliverDraft": {
             if (current.applied === null) return yield* refuse("no-crew");
+            const landings = landingsToRead(current, yield* Clock.currentTimeMillis);
+            const verdicts = new Map(
+              (yield* Semaphore.withPermits(shippedGate, 1)(readShipped(landings))).map((read) => [
+                read.taskId,
+                read.shipped,
+              ]),
+            );
+            if (
+              [...landings.values()].some((tasks) => tasks.some((task) => !verdicts.has(task.id)))
+            ) {
+              return yield* refuse(
+                "wrong-state",
+                "Could not check which Crew pieces were already shipped.",
+              );
+            }
             const dirtyPaths: Array<string> = [];
-            for (const host of writerHosts(current)) {
+            const targets = [];
+            for (const [host, tasks] of landings) {
+              const pieces = tasks
+                .filter((task) => verdicts.get(task.id) === false)
+                .map((task) => ({ title: task.title, commit: task.landedCommit! }));
+              const [first, ...rest] = pieces;
+              if (first === undefined) continue;
+              const pin = yield* integration
+                .pieceHead(
+                  host,
+                  pieces.map(({ commit }) => commit),
+                )
+                .pipe(Effect.mapError(io));
+              if (pin === null) {
+                return yield* refuse(
+                  "wrong-state",
+                  `The branch on ${host} no longer contains all of the Crew work.`,
+                );
+              }
+              targets.push({ host, ...pin, pieces: [first, ...rest] as const });
               const repository = yield* shell.repository(host).pipe(Effect.mapError(io));
               for (const path of yield* reads.dirtyPaths(host).pipe(Effect.mapError(io))) {
                 dirtyPaths.push(`${repository.mountPath}/${path}`);
               }
             }
-            // What went out is read beside it: the press waits on no read.
-            yield* readShippedOnce;
-            return { _tag: "deliverDraft", dirtyPaths } satisfies CrewCommandResult;
+            const [first, ...rest] = targets;
+            if (first === undefined)
+              return yield* refuse("wrong-state", "There is no accepted Crew work to ship.");
+            return {
+              _tag: "deliverDraft",
+              dirtyPaths,
+              targets: [first, ...rest],
+            } satisfies CrewCommandResult;
           }
           case "orphanScan": {
             if (current.applied === null) return yield* refuse("no-crew");

@@ -1,7 +1,7 @@
-next: CD108
+next: CD110
 
-- CD+2 — A Crew preview grant follows its own request and member. A missing dev server offers recovery and a late read from an ended request cannot grant the next one
-- CD+1 — Starting Crew setup with a goal sends that goal to the lead once under the chosen limits, and its builders wait for plan approval
+- CD108 — A Crew preview grant follows its own request and member. A missing dev server offers recovery and a late read from an ended request cannot grant the next one
+- CD109 — Starting Crew setup with a goal sends that goal to the lead once under the chosen limits, and its builders wait for plan approval
 - CD1 — A conversation that outgrows its context rotates at once; the third time the task stops
 - CD2 — Show on dev: request, Allow sends the claim turn, dev serving the copy holds it, Back to my tree releases
 - CD3 — Allow pressed while the crewmate's turn runs is kept and sent when the turn ends

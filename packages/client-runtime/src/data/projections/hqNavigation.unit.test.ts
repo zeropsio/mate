@@ -180,7 +180,7 @@ const read = apply(demanded, [
 const navigation = (state: AccountState) => hqNavigation.derive(readsOfState(state), ORG);
 
 // witness: packages/client-runtime/src/data/projections/hqNavigation.ts | value.person?.mine === true → value.person?.mine !== false
-it("PJ+2: A work report shows unattached inventory only to the Mate's owner. Work attached to a Draft stays visible to its readers; breaks: a merger or reader sees a private workspace address", () => {
+it("PJ185: A work report shows unattached inventory only to the Mate's owner. Work attached to a Draft stays visible to its readers; breaks: a merger or reader sees a private workspace address", () => {
   const at = "2026-10-06T00:00:00.000Z";
   const workspace = {
     repo: "app",

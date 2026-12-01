@@ -31,10 +31,12 @@ import {
 } from "../ui/dialog";
 import { MateFace } from "./primitives";
 import { Card } from "~/components/ui/card";
+import { Failure } from "~/components/ui/failure";
 import { Text } from "~/components/ui/text";
 
 export function ZeropsAskConfirm({
   ask,
+  error,
   mateName,
   tint,
   shape,
@@ -44,6 +46,7 @@ export function ZeropsAskConfirm({
 }: {
   /** The exact words the Mate is sent. */
   readonly ask: string;
+  readonly error?: string | null;
   readonly mateName: string | undefined;
   /** The Mate's colour, so the face here is the face everywhere else. */
   readonly tint: MateTintId | undefined;
@@ -77,12 +80,13 @@ export function ZeropsAskConfirm({
           <Text render={<p />} variant="note">
             It is sent straight away and {who} starts working; you can stop it in the conversation.
           </Text>
+          {error == null ? null : <Failure cause={error} role="alert" size="line" />}
         </div>
       </DialogPanel>
       <DialogFooter>
         <DialogClose
           render={
-            <Button size="sm" variant="ghost">
+            <Button disabled={sending} size="sm" variant="ghost">
               Cancel
             </Button>
           }

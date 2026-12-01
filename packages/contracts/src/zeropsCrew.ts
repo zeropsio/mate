@@ -1025,6 +1025,15 @@ export const CrewOrphan = Schema.Struct({
 });
 export type CrewOrphan = typeof CrewOrphan.Type;
 
+const CrewDeliveryTarget = Schema.Struct({
+  ...hostRef,
+  branch: TrimmedNonEmptyString,
+  head: TrimmedNonEmptyString,
+  pieces: Schema.NonEmptyArray(
+    Schema.Struct({ title: Schema.String, commit: TrimmedNonEmptyString }),
+  ),
+});
+
 /**
  * What a command answers beyond the next snapshot. Only three commands need a
  * reply, each carrying facts the snapshot cannot: it is read from SQLite, and
@@ -1032,8 +1041,11 @@ export type CrewOrphan = typeof CrewOrphan.Type;
  */
 export const CrewCommandResult = Schema.TaggedUnion({
   done: {},
-  /** `deliverDraft`: paths dirty in your tree that no landing produced. */
-  deliverDraft: { dirtyPaths: Schema.Array(Schema.String) },
+  /** Accepted work pinned to each integration tree, and other edits to confirm. */
+  deliverDraft: {
+    dirtyPaths: Schema.Array(Schema.String),
+    targets: Schema.optionalKey(Schema.NonEmptyArray(CrewDeliveryTarget)),
+  },
   /** `addCrewPorts`: the ports reserved for the draft to declare. */
   crewPorts: { ...hostRef, ports: Schema.NonEmptyArray(PortSchema) },
   orphans: { orphans: Schema.Array(CrewOrphan) },

@@ -131,7 +131,7 @@ const groupId = "app";
 const reader = { mateName: "Wren", person: () => undefined, clock: (at: string) => at };
 
 // witness: apps/web/src/components/chat/runResult.logic.ts | words: merger === undefined ? (words ?? null) : `${merger} merged it`, → words: words ?? null,
-it("MN+3: The author’s existing result row names the person HQ recorded merging the change; breaks: a colleague’s merge reads as an anonymous merge in the author’s chat", () => {
+it("MN300: The author’s existing result row names the person HQ recorded merging the change; breaks: a colleague’s merge reads as an anonymous merge in the author’s chat", () => {
   const change = {
     ...N.merged,
     merge: { id: "merge", state: "merged", via: "hq", version: 1, by: "ada" },

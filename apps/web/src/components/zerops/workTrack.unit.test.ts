@@ -47,7 +47,7 @@ const project = (
 });
 
 // witness: apps/web/src/components/zerops/SidebarProjectReview.tsx | {listed ? ( → {asks ? (
-it("MN+1: The header hides the work pill for seed-only or undescribed work and reads View on quiet described work; breaks: a historical merge takes the place of open work waiting on GitHub", () => {
+it("MN298: The header hides the work pill for seed-only or undescribed work and reads View on quiet described work; breaks: a historical merge takes the place of open work waiting on GitHub", () => {
   const track = {
     project: project([landed({ kind: "on-stage" })]),
     line: undefined,

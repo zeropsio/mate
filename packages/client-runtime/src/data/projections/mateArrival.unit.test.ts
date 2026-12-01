@@ -112,7 +112,7 @@ it("PJ88: A Mate whose computer is up and has not answered stays coming until it
 });
 
 // witness: packages/client-runtime/src/data/projections/mateArrival.ts | (page.reachability?.kind === "address-unreachable" || → (false ||
-it("PJ+1: A new Mate's first unreachable address holds its arrival during address catch-up. Past catch-up or after it has answered, the address failure speaks; breaks: creation asks for a public-access repair before routing settles", () => {
+it("PJ184: A new Mate's first unreachable address holds its arrival during address catch-up. Past catch-up or after it has answered, the address failure speaks; breaks: creation asks for a public-access repair before routing settles", () => {
   const reachability = { kind: "address-unreachable" } as const;
   const after = (nowMs: number, patch: Partial<MateLink> = {}) =>
     mateArrival({

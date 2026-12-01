@@ -25,17 +25,26 @@ import type {
   CrewLock,
   CrewLoginLock,
 } from "@t3tools/client-runtime/zerops/crew/crewAccess";
-import { crewRefusalSentence } from "@t3tools/client-runtime/zerops/crew/phrases";
+import {
+  crewAskRefused,
+  crewAskUnavailable,
+  crewLockWords,
+  crewRefusalSentence,
+} from "@t3tools/client-runtime/zerops/crew/phrases";
+import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentId, ScopedThreadRef, ZeropsAgentId } from "@t3tools/contracts";
 import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
 import type { ReactNode } from "react";
+import { useNavigate } from "@tanstack/react-router";
 
 import { ScrollArea } from "~/components/ui/scroll-area";
 import { useServerConfigs, useThreadShells } from "~/state/entities";
+import { buildThreadRouteParams } from "~/threadRoutes";
 import { useCrewAccess } from "~/zerops/crew/useCrewAccess";
 import { hasCrewSurface, useCrew, type CrewRead } from "~/zerops/crew/useCrew";
-import { askMateThread, useAskMate } from "~/zerops/useAskMate";
-import { useEnvironmentProjectRef } from "~/zerops/useZeropsFeeds";
+import { askMateThread } from "~/zerops/useAskMate";
+import { useMateWrite } from "~/zerops/useMateWrite";
 import { useZeropsMate } from "~/zerops/useZeropsMates";
 import type { ArrivalOffer } from "~/zerops/mateArrival";
 
@@ -60,8 +69,7 @@ export function CrewPanel({
   const crew = useCrew(environmentId);
   const access = useCrewAccess(environmentId, crew.snapshot);
   const whoLivesHere = useZeropsMate(environmentId);
-  const askMate = useAskMate();
-  const projectId = useEnvironmentProjectRef(environmentId)?.projectId;
+  const navigate = useNavigate();
   const serverConfig = useServerConfigs().get(environmentId);
   const treeCwd = serverConfig?.cwd ?? null;
   // An ask for the Mate goes into this chat when it is a person chat, else the main one:
@@ -71,6 +79,7 @@ export function CrewPanel({
     threadId,
   );
   const askLock = askChat === undefined ? null : access.login(askChat.modelSelection.instanceId);
+  const write = useMateWrite(environmentId, askChat?.id ?? null);
   const signIn = useMateSignIn(
     whoLivesHere.kind === "mate" ? whoLivesHere.mate.projectId : undefined,
   );
@@ -94,6 +103,25 @@ export function CrewPanel({
           shape: whoLivesHere.mate.shape,
         }
       : undefined;
+  const askMate = async (draft: string) => {
+    const name = mate?.name ?? "The Mate";
+    if (askLock !== null) return crewLockWords(askLock.ownership);
+    if (askChat === undefined) return crewAskUnavailable(name);
+    const receipt = write.send(draft, "default");
+    if (receipt === undefined) return crewAskUnavailable(name);
+    const result = await receipt;
+    if (result._tag === "Failure") {
+      const cause = squashAtomCommandFailure(result);
+      return cause instanceof Error ? cause.message : crewAskRefused(name);
+    }
+    if (askChat.id !== threadId) {
+      void navigate({
+        to: "/$environmentId/$threadId",
+        params: buildThreadRouteParams(scopeThreadRef(environmentId, askChat.id)),
+      });
+    }
+    return null;
+  };
   return (
     <CrewPanelBody
       access={access}
@@ -103,7 +131,7 @@ export function CrewPanel({
       mate={mate}
       // Every draft for the Mate goes into the chat the tab is open beside
       // when it is a person chat, else the main one.
-      onAskMate={(draft) => askMate(projectId, draft, { threadId })}
+      onAskMate={askMate}
       onSignIn={(lock) => onSignIn(lock.agentId)}
       // A proposal runs on the agent of that same chat, for the viewer who may run it.
       proposeWith={crewProposeWith({
@@ -127,8 +155,8 @@ interface CrewPanelBodyProps {
     | undefined;
   /** The Mate's tree, where the composer's `@` finds files; `null` while unread. */
   readonly treeCwd: string | null;
-  /** Hands the Mate a draft, confirmed first by the tab. */
-  readonly onAskMate: (draft: string) => void;
+  /** Sends a confirmed request and answers with any refusal from the conversation. */
+  readonly onAskMate: (draft: string) => Promise<string | null>;
   /** What this viewer may run or change on the crew (`useCrewAccess`). */
   readonly access: CrewAccess;
   /** The chat an ask for the Mate goes to is not this viewer's to run; `null` where it is. */

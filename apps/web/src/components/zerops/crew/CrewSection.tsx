@@ -273,6 +273,7 @@ export function CrewSection(props: CrewSectionProps) {
       />
       {props.waiting === undefined ? null : <CrewWaiting {...props.waiting} />}
       <CrewInFensCode
+        busy={props.busy}
         crewmates={snapshot.crewmates}
         error={props.errorAt(CREW_ORIGIN.deliver)}
         mateName={props.mateName}

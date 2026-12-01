@@ -17,6 +17,7 @@
 import { AGENT_OWNERSHIP_RECOVERY_LABEL } from "../agentSignIn.ts";
 import type {
   CrewAttention,
+  CrewCommandResult,
   CrewHost,
   CrewLaneSummary,
   CrewProposalFailure,
@@ -1145,25 +1146,41 @@ export function crewCommitEditAsk(paths: ReadonlyArray<string>): string {
     : `Commit my edit to ${pathList(paths)} locally, without pushing: the crew's work waits to go into your code.`;
 }
 
-/**
- * *Ask Fen to ship them*: the crew's work in the Mate's code that has not
- * shipped, and the paths dirty in its tree that no crew work produced, which
- * ship too.
- */
+/** *Ask Fen to ship them*, from the accepted landings and the branch the Crew engine verified. */
 export function crewDeliverAsk(
-  crew: Pick<CrewSnapshot, "board" | "hosts">,
-  dirtyPaths: ReadonlyArray<string>,
-): string {
-  const hosts = crew.hosts.map((host) => host.host).join(" and ");
-  const titles = crew.board.tasks
-    .filter((task) => task.state === "landed" && task.landedCommit !== null && !task.delivered)
-    .map((task) => task.title)
-    .join("; ");
-  const ship = `Ship the work the crew added${hosts === "" ? "" : ` on ${hosts}`}: ${titles}.`;
-  return dirtyPaths.length === 0
-    ? ship
-    : `${ship} My own edits in ${pathList(dirtyPaths)} ship too.`;
+  delivery: Extract<CrewCommandResult, { readonly _tag: "deliverDraft" }>,
+): { readonly ask: string; readonly count: number } | null {
+  if (delivery.targets === undefined) return null;
+  const targets = delivery.targets.map(({ host, branch, head, pieces }) =>
+    [
+      `${host}, branch ${branch} at ${head}`,
+      ...pieces.map(({ title, commit }) => `- ${commit} ${JSON.stringify(title)}`),
+    ].join("\n"),
+  );
+  const edits =
+    delivery.dirtyPaths.length === 0
+      ? "Leave local edits alone."
+      : `Include my confirmed edits in ${pathList(delivery.dirtyPaths)}. Leave other local edits alone.`;
+  return {
+    ask: [
+      "Ship the Crew work below as a Draft for me to review.",
+      ...targets,
+      "Verify that each named branch is still at the recorded head. Use the existing Draft branch or, for main, create a named Draft branch at that head.",
+      edits,
+      'Push the Draft branch to origin. Use zerops_workflow with action="open-change" and then action="describe-change" for the same branch and service. Report the resulting Draft link or the reason you could not open or describe it.',
+    ].join("\n\n"),
+    count: delivery.targets.reduce((count, target) => count + target.pieces.length, 0),
+  };
 }
+
+export const CREW_DELIVERY_NEEDS_UPDATE =
+  "Update this Mate to read which Crew work is ready to ship.";
+
+export const crewAskUnavailable = (mateName: string): string =>
+  `${mateName} has no conversation ready to take this request.`;
+
+export const crewAskRefused = (mateName: string): string =>
+  `${mateName} could not start this request.`;
 
 /** Crew ports (PRD §5.7), for the ports the engine reserved. */
 export function crewPortsAsk(host: string, ports: ReadonlyArray<number>): string {

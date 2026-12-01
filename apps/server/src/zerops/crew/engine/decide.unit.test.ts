@@ -174,7 +174,7 @@ it("CD3: Allow pressed while the crewmate's turn runs is kept and sent when the 
 });
 
 // witness: apps/server/src/zerops/crew/engine/decide.claims.ts | || claim.requestId !== requestId →
-it("CD+2: A Crew preview grant follows its own request and member. A missing dev server offers recovery and a late read from an ended request cannot grant the next one", () => {
+it("CD108: A Crew preview grant follows its own request and member. A missing dev server offers recovery and a late read from an ended request cannot grant the next one", () => {
   const w = new CrewWorld();
   workingOnHud(w);
   asksToShow(w);
@@ -955,7 +955,7 @@ it("CD100: Starting a new crew from its card starts the lead on the saved goal u
 });
 
 // witness: apps/server/src/zerops/crew/engine/decide.presses.ts | if (b.state.starting === null) message(b, goal.handle, goal.text, as, []); →
-it("CD+1: Starting Crew setup with a goal sends that goal to the lead once under the chosen limits, and its builders wait for plan approval", () => {
+it("CD109: Starting Crew setup with a goal sends that goal to the lead once under the chosen limits, and its builders wait for plan approval", () => {
   const w = new CrewWorld();
   const definition = home(lead(), writer("backend"));
   const options = { ...OPTIONS, budgetUsd: 5, timeLimitHours: 8 } as const;

@@ -1,5 +1,6 @@
-next: CA8
+next: CA9
 
+- CA8 — A confirmed delivery names the exact accepted commits on the branch that holds them and asks for that branch's Draft. An answer with only local edits cannot start a delivery
 - CA1 — A crewmate's login is run only by the person who signed it in: another viewer finds it closed, with whose it is
 - CA2 — A login on a project token is open to every viewer, whoever signed it in
 - CA3 — A viewer reading along in a colleague's Mate finds every press on its crew closed, though every login is theirs to run

@@ -46,6 +46,7 @@ import { CrewHeading, CrewTextButton, CrewTip } from "./CrewParts";
 const SHOWN = 3;
 
 export function CrewInFensCode({
+  busy,
   tasks,
   crewmates,
   notShipped,
@@ -68,6 +69,7 @@ export function CrewInFensCode({
   readonly onReview: (taskId: string, from: HTMLElement) => void;
   /** *Ask Fen to ship them*; `null` where the viewer may not run the chat it asks in. */
   readonly onShip: (() => void) | null;
+  readonly busy?: boolean;
   /** A page of a crewmate's finished work past the board; absent, the list holds the board's only. */
   readonly readTaskPage?: (input: CrewTaskPageInput) => Promise<CrewTaskPage>;
 }) {
@@ -158,6 +160,7 @@ export function CrewInFensCode({
             <>
               {notShipped === 0 ? null : <span aria-hidden="true">·</span>}
               <CrewTextButton
+                disabled={busy === true}
                 label={crewShipWord(mateName, notShipped + unread)}
                 line={crewShipLine(mateName)}
                 onPress={onShip}

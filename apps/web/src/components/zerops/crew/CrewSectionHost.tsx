@@ -25,6 +25,7 @@ import type {
   CrewLoginLock,
 } from "@t3tools/client-runtime/zerops/crew/crewAccess";
 import {
+  CREW_DELIVERY_NEEDS_UPDATE,
   crewClearConfirm,
   crewDeliverAsk,
   crewNamingTheMate,
@@ -83,8 +84,8 @@ interface CrewSectionHostProps {
     | undefined;
   /** The Mate's tree, where the composer's `@` finds files; `null` while unread. */
   readonly treeCwd: string | null;
-  /** Hands the Mate a draft, into the chat the tab is open beside when it is a person chat. */
-  readonly onAskMate: (draft: string) => void;
+  /** Sends a confirmed request and answers with any refusal from the conversation. */
+  readonly onAskMate: (draft: string) => Promise<string | null>;
   /** What this viewer may run or change on the crew. */
   readonly access: CrewAccess;
   /** The chat an ask for the Mate goes to is not this viewer's to run; `null` where it is. */
@@ -133,6 +134,13 @@ export function CrewSectionHost({
   const view = asked === null || viewLock(access, asked) !== null ? null : asked;
   const [runDialog, setRunDialog] = useState<CrewRunDialogAsk | null>(null);
   const [ask, setAsk] = useState<{ readonly ask: string; readonly what: string } | null>(null);
+  const [askSending, setAskSending] = useState(false);
+  const [askFailure, setAskFailure] = useState<string | null>(null);
+  const [deliveryFailure, setDeliveryFailure] = useState<string | null>(null);
+  const confirmAsk = (draft: string, what: string) => {
+    setAskFailure(null);
+    setAsk({ ask: draft, what });
+  };
   // The screen before this one, so a change of screen slides and a first paint does not.
   const [shown, setShown] = useState(() => ({
     screen: screenOf(view),
@@ -162,7 +170,10 @@ export function CrewSectionHost({
     );
   };
   const errorAt = (origin: string) => {
-    const words = commands.errorAt(origin);
+    const words =
+      origin === CREW_ORIGIN.deliver
+        ? (deliveryFailure ?? commands.errorAt(origin))
+        : commands.errorAt(origin);
     return words === null ? null : crewNamingTheMate(words, mateName);
   };
 
@@ -228,12 +239,16 @@ export function CrewSectionHost({
   };
 
   const ship = () => {
+    if (busy) return;
+    setDeliveryFailure(null);
     void commands.send({ _tag: "deliverDraft" }, CREW_ORIGIN.deliver).then((result) => {
       if (result?._tag !== "deliverDraft") return;
-      setAsk({
-        ask: crewDeliverAsk(snapshot, result.dirtyPaths),
-        what: `${crewShipWhat(snapshot.landedNotDelivered, snapshot.landedUnread)} ${crewShipLine(mateName)}`,
-      });
+      const delivery = crewDeliverAsk(result);
+      if (delivery === null) {
+        setDeliveryFailure(CREW_DELIVERY_NEEDS_UPDATE);
+        return;
+      }
+      confirmAsk(delivery.ask, `${crewShipWhat(delivery.count)} ${crewShipLine(mateName)}`);
     });
   };
 
@@ -242,10 +257,7 @@ export function CrewSectionHost({
       .send({ _tag: "addCrewPorts", host, count: Math.max(1, count) }, CREW_ORIGIN.ports)
       .then((result) => {
         if (result?._tag !== "crewPorts") return;
-        setAsk({
-          ask: crewPortsAsk(result.host, result.ports),
-          what: crewPortsOfferWords(mateName),
-        });
+        confirmAsk(crewPortsAsk(result.host, result.ports), crewPortsOfferWords(mateName));
       });
   };
 
@@ -343,7 +355,7 @@ export function CrewSectionHost({
         environmentId={environmentId}
         errorAt={errorAt}
         mateName={mateName}
-        onAsk={(draft, what) => setAsk({ ask: draft, what })}
+        onAsk={confirmAsk}
         onHeadMenu={(item) => {
           if (item === "goal") setView({ kind: "goal" });
           else if (item === "removeCrew") void removeCrew();
@@ -433,17 +445,23 @@ export function CrewSectionHost({
       />
       <ZeropsAskDialog
         ask={ask?.ask ?? ""}
+        error={askFailure}
         mateName={mate?.name}
         onConfirm={() => {
-          if (ask === null) return;
-          setAsk(null);
-          onAskMate(ask.ask);
+          if (ask === null || askSending) return;
+          setAskFailure(null);
+          setAskSending(true);
+          void onAskMate(ask.ask).then((failure) => {
+            setAskSending(false);
+            if (failure === null) setAsk(null);
+            else setAskFailure(failure);
+          });
         }}
         onOpenChange={(open) => {
-          if (!open) setAsk(null);
+          if (!open && !askSending) setAsk(null);
         }}
         open={ask !== null}
-        sending={false}
+        sending={askSending}
         shape={mate?.shape}
         tint={mate?.tint}
         what={ask?.what ?? ""}

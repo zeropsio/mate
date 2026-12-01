@@ -86,7 +86,7 @@ it("ZV370: A failed Preview check keeps the source diagnostic so distinct failur
 });
 
 // witness: packages/client-runtime/src/zerops/model/handedChange.ts | answer?.code === "PREREQUISITE_MISSING" && → answer?.code === "UNKNOWN" &&
-it("ZV+1: A describe call's required work build is ordinary progress. Another prerequisite or a real refusal still speaks; breaks: the conversation asks for a repair during a healthy work build", () => {
+it("ZV405: A describe call's required work build is ordinary progress. Another prerequisite or a real refusal still speaks; breaks: the conversation asks for a repair during a healthy work build", () => {
   const refusal = (error: string, action = "describe-change") =>
     refusedChangeOfCall({
       toolName: "zerops_workflow",
