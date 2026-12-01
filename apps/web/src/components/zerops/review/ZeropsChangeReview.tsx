@@ -11,6 +11,7 @@ import {
   baseNote,
   baseNoteLines,
   baseNoteSummary,
+  BUILD_PHASE_WORDS,
   changeReadoutOfRecord,
   displayChangeTitle,
   draftChatWorking,
@@ -113,14 +114,15 @@ import { mirrorDivergedSince } from "../gitMirror.logic";
 import { draftOpening } from "~/zerops/draftOpening";
 import { panelDraws } from "../watcherPanel.logic";
 import { DRAFT_MODE_HASH } from "../projectMerging/projectMerging.logic";
+import { ProcessSteps } from "../primitives";
 import type { MatePreview } from "../SidebarProjectSites.logic";
+import { RunningClock } from "../system/RunningLine";
 import { useMatePreviews as useSitesPreviews } from "../useYourAppHas";
 import { useChangeReviewRead, useMatePreviews, useReviewFiles } from "./reviewReads";
 import { ReviewDescription } from "./ReviewDescription";
 import { ReviewConversation } from "./ReviewConversation";
 import { ReviewCommits } from "./ReviewCommits";
 import {
-  BUILD_PHASE_WORDS,
   changeSheetVerdict,
   reviewGithubCheck,
   reviewGithubRecovery,
@@ -354,17 +356,7 @@ function AdmittedChangeReview({
   const environments = useAppsEnvironments([change.appId])[change.appId];
   const releaseStanding = useChangeReleaseStanding(change.appId);
   const delivery = {
-    stageBuilding:
-      change.mergedSha !== null &&
-      environments?.environments?.some(
-        (environment) =>
-          environment.tier === "stage" &&
-          environment.jobs.some(
-            (job) =>
-              job.state === "building" &&
-              (job.sha === change.mergedSha || job.ref === change.mergedSha),
-          ),
-      ) === true,
+    environments: environments?.environments,
     production: reviewProduction(
       change,
       releases,
@@ -1238,22 +1230,10 @@ export function ChangeReviewView({
     runVersion === undefined ? null : (props.versionRuns?.offer(runVersion.number) ?? null);
   const parts = previewBuildParts(change.previewBuild);
   const githubCheck = reviewGithubCheck(change, look);
-  const checkCount = parts.length + (githubCheck === undefined ? 0 : 1);
   const githubRecovery =
     props.onAskMate === undefined
       ? undefined
       : reviewGithubRecovery(change, look.row?.phraseKey, props.mirrorPaused === true);
-  // A build on its way is what the reader watches: its checks open, once per build. One that
-  // failed is said in the head, in full.
-  const buildId = change.previewBuild?.id;
-  if (
-    buildId !== undefined &&
-    checksShownFor !== buildId &&
-    parts.some((part) => buildPartLine(part).some(({ tone }) => tone === "busy"))
-  ) {
-    setChecksShownFor(buildId);
-    checks.show();
-  }
   const copy = changeSheetVerdict(change, look, {
     canViewBase: props.onViewBase !== undefined,
     chatWorking: props.chatWorking,
@@ -1273,9 +1253,22 @@ export function ChangeReviewView({
     writeRefused: refused !== undefined,
   });
   const { basePresses, firstAccept, previewLinks, writes } = copy;
+  const checkParts = copy.previewProgress === undefined ? parts : [];
+  const checkCount = checkParts.length + (githubCheck === undefined ? 0 : 1);
+  // A work build still shows its running checks once per build.
+  const buildId = change.previewBuild?.id;
+  if (
+    buildId !== undefined &&
+    checksShownFor !== buildId &&
+    checkParts.some((part) => buildPartLine(part).some(({ tone }) => tone === "busy"))
+  ) {
+    setChecksShownFor(buildId);
+    checks.show();
+  }
   const moved = props.operation?.moved === true;
   // A sheet that moved says only that: the notes are of the standing it no longer names.
   const standingNotes = moved ? [] : copy.notes;
+  const stage = moved ? undefined : copy.stage;
   const movedPress = props.operation?.movedPress;
   const offeredDrop = writes.find((action) => action.press === "drop");
   /** The foot's one press: the first Accept, Merge, Not now, or Try again. */
@@ -1328,9 +1321,19 @@ export function ChangeReviewView({
       notice={
         standingNotes.length === 0 &&
         notes.length === 0 &&
+        stage === undefined &&
         task === null &&
         props.modeHintLink === undefined ? undefined : (
           <>
+            {stage === undefined ? null : (
+              <Text
+                render={<p />}
+                role="status"
+                variant={stage.kind === "failed" ? "error" : "description"}
+              >
+                {stage.line}
+              </Text>
+            )}
             {standingNotes.map((line) => (
               <Text key={line} render={<p />} variant="meta">
                 {line}
@@ -1553,6 +1556,9 @@ export function ChangeReviewView({
           {null}
         </ReviewSection>
       )}
+      {moved || drop !== undefined || copy.previewProgress === undefined ? null : (
+        <ReviewPreviewProgress {...copy.previewProgress} />
+      )}
       <ReviewDescription
         code={repoAt}
         description={look.body}
@@ -1592,7 +1598,7 @@ export function ChangeReviewView({
       </ReviewSection>
       {checkCount === 0 ? null : (
         <ReviewSection count={String(checkCount)} title="Checks" fold={checks}>
-          <ReviewChecks parts={parts} github={githubCheck} />
+          <ReviewChecks parts={checkParts} github={githubCheck} />
         </ReviewSection>
       )}
       <ReviewCommits
@@ -1643,6 +1649,30 @@ export function ChangeReviewView({
         </ReviewSection>
       )}
     </ZeropsReviewSurface>
+  );
+}
+
+function ReviewPreviewProgress({
+  count,
+  since,
+  steps,
+}: NonNullable<ReturnType<typeof changeSheetVerdict>["previewProgress"]>) {
+  return (
+    <ReviewSection title="Preview progress" titleShown={false}>
+      {steps.length === 0 ? null : (
+        <ProcessSteps aria-label="Preview steps" density="compact" steps={steps} />
+      )}
+      <Text className={steps.length === 0 ? undefined : "mt-2"} render={<p />} variant="meta">
+        {count === "" ? null : `${count} · `}
+        {since === undefined ? null : (
+          <>
+            <RunningClock since={since} />
+            {" · "}
+          </>
+        )}
+        you can close this, it carries on
+      </Text>
+    </ReviewSection>
   );
 }
 
