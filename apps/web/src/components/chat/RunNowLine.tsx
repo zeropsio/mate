@@ -409,6 +409,9 @@ export function NowLine({
         (head?.title !== undefined || sub !== null || restWords !== null) && "items-start",
         // The whole head is the work's toggle: its words stand over the press.
         head !== undefined && "relative *:not-data-run-now-fold:pointer-events-none",
+        // A working card's last row brings 8 px of its own over the card's foot, as the working
+        // row does; its head alone (starting, waiting, its work folded) stood 4 px short of it.
+        head !== undefined && "[[data-run-live]>&:not(:has(~:not([hidden],:empty)))]:pb-2",
       )}
       data-run-now={line.kind}
       data-run-sub={sub === null && restWords === null ? undefined : ""}
