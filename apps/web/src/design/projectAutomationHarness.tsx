@@ -32,7 +32,7 @@ import {
 } from "~/components/zerops/projectAutomation/ProjectAutomation";
 import { PlusIcon } from "lucide-react";
 import { Button } from "~/components/ui/button";
-import { Dialog, DialogPopup } from "~/components/ui/dialog";
+import { Dialog } from "~/components/ui/dialog";
 import { PageHeader } from "~/components/ui/page-header";
 import type { BoardVerbs, BoardView } from "~/components/zerops/projectAutomation/boardView";
 import type { CardReady } from "~/components/zerops/projects/projectCard.logic";
@@ -753,10 +753,13 @@ const STATES: ReadonlyArray<{
       <Automation admin={ADMIN} board={board([], "$0.00 of $50")} pool={[]} sources={SOURCES(0)} />
     ),
   },
-  ...(["open", "putting", "refused"] as const).map((state) => ({
+  ...(["open", "writing", "too-long", "putting", "refused"] as const).map((state) => ({
     id: `new-task-${state}`,
     title: {
-      open: "New task pressed: its title and brief in a dialog over the Board",
+      open: "New task pressed: a composer for the task, its title over its brief, over the Board",
+      writing:
+        "New task written: a long brief in markdown, the editor grown and scrolling in itself",
+      "too-long": "New task too long: the brief past what HQ keeps, said in the footer, Put held",
       putting: "New task put: HQ asked, the dialog held until the Board holds the task",
       refused: "New task refused: said in place, the draft kept",
     }[state],
@@ -1554,35 +1557,63 @@ function BoardPageAt({
   );
 }
 
-/** New task pressed, in each state it is looked at in: its dialog over an empty Board. */
-type NewTaskState = "open" | "putting" | "refused";
+/** A brief long enough to grow the editor to its tallest, written in markdown. */
+const LONG_BRIEF = [
+  "Let a shopper choose **pick-up at the greenhouse** at checkout, with no delivery fee.",
+  "",
+  "## How",
+  "",
+  "- Add a `pickup` delivery option beside the courier ones, priced at zero.",
+  "- Show the greenhouse's address and opening hours under it once it is chosen.",
+  "- Skip the address step for a pick-up order; keep the phone number, we call when it is ready.",
+  "- Mark pick-up orders in the order export with a `PICKUP` column, so the packing list sorts them.",
+  "",
+  "## Done when",
+  "",
+  "1. The choice shows under the delivery options on desktop and on a phone.",
+  "2. The order confirmation names the greenhouse's address and opening hours.",
+  "3. The order export marks pick-up orders, and an existing courier order exports as before.",
+  "4. A test covers the zero fee and the skipped address step.",
+  "",
+  "> Opening hours live in the shop settings; read them from there, never hard-code them.",
+  "",
+  "Ask in the task if the greenhouse needs a second address for weekends.",
+].join("\n");
+
+const PICKUP_TITLE = "Let people pick their order up at the greenhouse";
+
+/** New task pressed, in each state it is looked at in: its dialog over an empty Board, writable. */
+type NewTaskState = "open" | "writing" | "too-long" | "putting" | "refused";
 function NewTask({ state }: { readonly state: NewTaskState }) {
-  const drafted = state === "putting" || state === "refused";
+  const [title, setTitle] = useState(state === "open" ? "" : PICKUP_TITLE);
+  const [brief, setBrief] = useState(
+    state === "open"
+      ? ""
+      : state === "writing"
+        ? LONG_BRIEF
+        : state === "too-long"
+          ? `${LONG_BRIEF}\n\n${"Keep the old checkout working while the new option ships. ".repeat(140)}`
+          : "Let a shopper choose pick-up at the greenhouse at checkout, with no delivery fee.\n\nIt's done when the choice shows under the delivery options, the order confirmation names the greenhouse's address and opening hours, and the order export marks pick-up orders.",
+  );
   return (
     <>
       <Automation admin={ADMIN} board={board([], "$0.00 of $50")} pool={[]} sources={SOURCES(0)} />
       <Dialog onOpenChange={nothing} open>
-        <DialogPopup placement="center">
-          <NewBoardTaskView
-            brief={
-              drafted
-                ? "Let a shopper choose pick-up at the greenhouse at checkout, with no delivery fee.\n\nIt's done when the choice shows under the delivery options, the order confirmation names the greenhouse's address and opening hours, and the order export marks pick-up orders."
-                : ""
-            }
-            onBrief={nothing}
-            onCancel={nothing}
-            onPut={nothing}
-            onTitle={nothing}
-            put={
-              state === "putting"
-                ? { kind: "working", verb: "task-put" }
-                : state === "refused"
-                  ? { kind: "failed", words: "HQ is not answering right now." }
-                  : { kind: "idle" }
-            }
-            title={state === "open" ? "" : "Let people pick their order up at the greenhouse"}
-          />
-        </DialogPopup>
+        <NewBoardTaskView
+          brief={brief}
+          onBrief={setBrief}
+          onCancel={nothing}
+          onPut={nothing}
+          onTitle={setTitle}
+          put={
+            state === "putting"
+              ? { kind: "working", verb: "task-put" }
+              : state === "refused"
+                ? { kind: "failed", words: "HQ is not answering right now." }
+                : { kind: "idle" }
+          }
+          title={title}
+        />
       </Dialog>
     </>
   );

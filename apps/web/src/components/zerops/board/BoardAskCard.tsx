@@ -1,20 +1,19 @@
 /**
  * Work proposed for the application's Board, as its card in the conversation draws it: where it
  * goes (the project), the task's title and the start of its brief, with **Put on board**, Edit —
- * which opens its title and brief as fields under it — and Not now. Once it is there, the card is
+ * which opens its title and brief under it as New task writes them (`BoardTaskFields`) — and Not
+ * now. Once it is there, the card is
  * a line saying where the task stands, the task it became under it: its row (`BoardTaskRowView`) —
  * who has it, its change, a pool Mate's question with the answer field. Props only:
  * `BoardAskCardContainer` reads its sources.
  */
-import { BOARD_BRIEF_MAX, BOARD_TITLE_MAX } from "@t3tools/shared/hqIntake";
 import { use, useState } from "react";
 import { ConversationWatchContext } from "~/components/chat/conversationWatch";
 
 import { AskCard, AskFooter } from "../../ask/AskCard";
 import type { AskState } from "../../ask/ask.logic";
 import { Button } from "../../ui/button";
-import { Input } from "../../ui/input";
-import { Textarea } from "../../ui/textarea";
+import { BoardTaskFields } from "./BoardTaskFields";
 import { BoardTaskRowView } from "./BoardTaskRow";
 import { messageWords } from "@t3tools/shared/messagePreview";
 
@@ -108,23 +107,17 @@ export function BoardAskCardView({
         why={brief.trim() === "" ? null : { who: mateName, words: messageWords(brief) }}
       >
         {fields ? (
-          <div className="grid min-w-0 gap-2">
-            <Input
-              aria-label="Title"
-              disabled={state.kind === "working"}
-              maxLength={BOARD_TITLE_MAX}
-              onChange={(event) => onTitle(event.target.value)}
-              value={title}
-            />
-            <Textarea
-              aria-label="Brief"
-              disabled={state.kind === "working"}
-              maxLength={BOARD_BRIEF_MAX}
-              onChange={(event) => onBrief(event.target.value)}
-              size="lg"
-              value={brief}
-            />
-          </div>
+          <BoardTaskFields
+            brief={brief}
+            disabled={state.kind === "working"}
+            onBrief={onBrief}
+            onSubmit={() => {
+              if (ready) onPut();
+            }}
+            onTitle={onTitle}
+            room="card"
+            title={title}
+          />
         ) : row !== null ? (
           // Under its told line, on that line's words edge (its mark's column and gap in).
           <div className="ps-7">

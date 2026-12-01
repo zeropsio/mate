@@ -37,6 +37,7 @@ import { useApplicationOfProject } from "~/components/zerops/useGitEnvironmentFo
 import { useReleaseStanding } from "~/zerops/useReleaseStanding";
 import { boardOf } from "../projectAutomation/taskBoard.logic";
 import { BoardAskCardView } from "./BoardAskCard";
+import { briefOverBy } from "./BoardTaskFields";
 import { BoardPlanCardView } from "./BoardPlanCard";
 import {
   boardAnswerState,
@@ -139,8 +140,13 @@ function BoardAsk({
     at: null,
     task: task?.row ?? null,
   });
+  // The editor holds no length cap of its own: a brief past what HQ keeps waits to be cut.
   const ready =
-    writes !== null && mateProjectId !== undefined && title.trim() !== "" && brief.trim() !== "";
+    writes !== null &&
+    mateProjectId !== undefined &&
+    title.trim() !== "" &&
+    brief.trim() !== "" &&
+    briefOverBy(brief) === 0;
   return (
     <BoardAskCardView
       appName={app?.name ?? null}
