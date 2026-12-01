@@ -31,12 +31,14 @@ import {
   useBoardTaskWrites,
 } from "~/zerops/useTaskSourceSettings";
 import { useKnownMate } from "~/zerops/useZeropsMates";
-import { useHqPersonNames } from "~/zerops/useZeropsMateOwners";
+import { useHqPersonNames, usePersonNames } from "~/zerops/useZeropsMateOwners";
+import { useAnsweredAt } from "../../ask/askRecordTime";
 import { useZeropsSessionOptional } from "~/zerops/sessionContext";
 import { useApplicationOfProject } from "~/components/zerops/useGitEnvironmentFormInputs";
 import { useReleaseStanding } from "~/zerops/useReleaseStanding";
 import { boardOf } from "../projectAutomation/taskBoard.logic";
 import { BoardAskCardView } from "./BoardAskCard";
+import { briefOverBy } from "./BoardTaskFields";
 import { BoardPlanCardView } from "./BoardPlanCard";
 import {
   boardAnswerState,
@@ -79,6 +81,20 @@ export function BoardAskCardContainer({
   return <BoardAsk ask={ask} environmentId={environmentId} threadRef={threadRef} />;
 }
 
+/** Who answered the ask and when, as its told line says them. */
+function useBoardAnswered(
+  ask: BoardAskPayload,
+  orgId: string | undefined,
+): { readonly by: string | null; readonly at: string | null } {
+  const nameOf = usePersonNames(orgId);
+  const answeredAt = useAnsweredAt();
+  const { answer } = ask;
+  return {
+    by: answer?.by.kind === "person" ? (nameOf(answer.by.subject) ?? null) : null,
+    at: answer === null ? null : answeredAt(answer.at),
+  };
+}
+
 function BoardAsk({
   ask,
   environmentId,
@@ -93,6 +109,7 @@ function BoardAsk({
   const mateName = mate?.name ?? "Your Mate";
   const location = useMateOfEnvironment(environmentId);
   const mateProjectId = location?.projectId ?? mate?.projectId;
+  const answered = useBoardAnswered(ask, location?.orgId ?? undefined);
   const app = useApplicationOfProject(mateProjectId);
   const appId = app?.id ?? null;
   const writes = useBoardTaskWrites(appId);
@@ -106,7 +123,7 @@ function BoardAsk({
   // The task this card put, until the engine took it: a Try again tells the engine, never puts again.
   const [putTaskId, setPutTaskId] = useState<string | null>(null);
   const taskId = ask.taskId ?? putTaskId;
-  const task = useFollowedTask(appId, taskId);
+  const task = useFollowedTask(appId, taskId, mateProjectId);
 
   const tell = async (said: { outcome: "put"; taskId: string } | { outcome: "declined" }) => {
     setRefusal(null);
@@ -135,12 +152,16 @@ function BoardAsk({
     state: ask.state,
     put,
     refusal,
-    by: null,
-    at: null,
+    ...answered,
     task: task?.row ?? null,
   });
+  // The editor holds no length cap of its own: a brief past what HQ keeps waits to be cut.
   const ready =
-    writes !== null && mateProjectId !== undefined && title.trim() !== "" && brief.trim() !== "";
+    writes !== null &&
+    mateProjectId !== undefined &&
+    title.trim() !== "" &&
+    brief.trim() !== "" &&
+    briefOverBy(brief) === 0;
   return (
     <BoardAskCardView
       appName={app?.name ?? null}
@@ -182,6 +203,7 @@ function BoardPlan({
   const mate = useKnownMate(environmentId);
   const location = useMateOfEnvironment(environmentId);
   const mateProjectId = location?.projectId ?? mate?.projectId;
+  const answered = useBoardAnswered(ask, location?.orgId ?? undefined);
   const app = useApplicationOfProject(mateProjectId);
   const appId = app?.id ?? null;
   const writes = useBoardTaskWrites(appId);
@@ -195,7 +217,7 @@ function BoardPlan({
   // The tasks this card put, until the engine took them: a Try again tells the engine, never puts again.
   const [putTaskIds, setPutTaskIds] = useState<ReadonlyArray<string> | null>(null);
   const taskIds = ask.taskIds ?? putTaskIds;
-  const followed = useFollowedTasks(appId, taskIds);
+  const followed = useFollowedTasks(appId, taskIds, mateProjectId);
 
   const tell = async (
     said: { outcome: "put"; taskIds: ReadonlyArray<string> } | { outcome: "declined" },
@@ -232,8 +254,7 @@ function BoardPlan({
     state: ask.state,
     put,
     refusal,
-    by: null,
-    at: null,
+    ...answered,
     tasks: taskIds === null ? [] : rows.map((row) => row?.row ?? null),
   });
   const written = (values: ReadonlyArray<string>) => values.every((value) => value.trim() !== "");
@@ -276,7 +297,12 @@ function BoardPlan({
  */
 const NO_IDS: ReadonlyArray<string> = [];
 
-function useFollowedTasks(appId: string | null, taskIds: ReadonlyArray<string> | null) {
+function useFollowedTasks(
+  appId: string | null,
+  taskIds: ReadonlyArray<string> | null,
+  /** The conversation's own Mate: a task taken into it has its chapter here. */
+  mateProjectId: string | undefined,
+) {
   const board = useAppTaskSource("hqAppTasks", taskIds === null ? null : appId);
   const released = useReleaseStanding(taskIds === null ? null : appId);
   const setting = board.read.setting;
@@ -318,6 +344,7 @@ function useFollowedTasks(appId: string | null, taskIds: ReadonlyArray<string> |
       const record = setting.held.find((each) => each.id === row.id);
       followed.set(row.id, {
         row,
+        here: row.holder?.kind === "person" && row.holder.projectId === mateProjectId,
         face: row.holder === null ? undefined : faces.get(row.holder.projectId),
         question:
           row.lane === "waiting" && row.broken.length === 0 ? (record?.detail ?? null) : null,
@@ -348,6 +375,7 @@ function useFollowedTasks(appId: string | null, taskIds: ReadonlyArray<string> |
     setting,
     taskIds,
     writes,
+    mateProjectId,
   ]);
 }
 
@@ -356,7 +384,12 @@ function useFollowedTasks(appId: string | null, taskIds: ReadonlyArray<string> |
  * question a pool Mate asks its putter with the field to answer it, offered by the one rule. `null`
  * while none is named, or the Board has not answered it.
  */
-function useFollowedTask(appId: string | null, taskId: string | null) {
+function useFollowedTask(
+  appId: string | null,
+  taskId: string | null,
+  /** The conversation's own Mate: a task taken into it has its chapter here. */
+  mateProjectId: string | undefined,
+) {
   const board = useAppTaskSource("hqAppTasks", taskId === null ? null : appId);
   const released = useReleaseStanding(taskId === null ? null : appId);
   const setting = board.read.setting;
@@ -393,6 +426,7 @@ function useFollowedTask(appId: string | null, taskId: string | null) {
   const answerState = boardAnswerState(asked.stops[taskId]);
   return {
     row: shown,
+    here: shown.holder?.kind === "person" && shown.holder.projectId === mateProjectId,
     face: shown.holder === null ? undefined : faces.get(shown.holder.projectId),
     question: shown.lane === "waiting" ? record.detail : null,
     answer:

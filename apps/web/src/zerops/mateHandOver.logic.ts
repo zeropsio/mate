@@ -6,10 +6,11 @@
  *
  * Pure (rule R1).
  */
-import type { HqProjectPeople } from "@t3tools/client-runtime/data";
+import { peopleOfMembers, type HqProjectPeople } from "@t3tools/client-runtime/data";
 import { zeropsRoleWords, type ZeropsOrganizationMember } from "@t3tools/client-runtime/zerops";
 import { mateMemberName } from "@t3tools/client-runtime/zerops/mateAccess";
-import { ZEROPS_ACTIVE_MEMBER_STATUS } from "@t3tools/shared/zeropsRoles";
+import { projectReach, ZEROPS_ACTIVE_MEMBER_STATUS } from "@t3tools/shared/zeropsRoles";
+import type { ProjectGrant } from "@t3tools/client-runtime/zerops/projectAccess";
 
 /** The verb, in the Mate's menu and as its refused page's primary action. */
 export const HAND_OVER_VERB = "Hand over this Mate";
@@ -24,28 +25,58 @@ export interface HandOverCandidate {
   readonly detail: string | null;
 }
 
+const projectRoleWords = {
+  none: "No access to this project",
+  read: "Read access to this project",
+  work: "Works on this project",
+  administer: "Full access to this project",
+};
+
 /** The address, unless it is already the name, then the role; `null` where Zerops gives neither. */
-function candidateDetail(member: ZeropsOrganizationMember, name: string): string | null {
+function candidateDetail(
+  member: ZeropsOrganizationMember,
+  name: string,
+  grant: ProjectGrant | undefined,
+): string | null {
   const email = member.user?.email?.trim();
-  const facts = [email === name ? undefined : email, zeropsRoleWords(member)].filter(Boolean);
+  const reach = grant === undefined ? null : projectReach(grant.roleCode);
+  const role = reach === null ? zeropsRoleWords(member) : projectRoleWords[reach];
+  const facts = [email === name ? undefined : email, role].filter(Boolean);
   return facts.length > 0 ? facts.join(" · ") : null;
 }
 
 /**
- * The organization's active members by name — its owner now too, whom a Mate whose key was refused
- * is handed back to for a new key. A row whose person Zerops does not name (an invitation not yet
- * taken) is nobody to hand it to.
+ * The organization's active members by name. A Mate whose key was refused can be handed back to
+ * its current owner for a new key. An invitation not yet taken supplies no candidate.
  */
 export function handOverCandidates(
   members: ReadonlyArray<ZeropsOrganizationMember>,
+  {
+    grants,
+    ownerUserId,
+    keyRefused,
+  }: {
+    readonly grants?: ReadonlyArray<ProjectGrant> | undefined;
+    readonly ownerUserId?: string | undefined;
+    readonly keyRefused?: boolean | undefined;
+  } = {},
 ): ReadonlyArray<HandOverCandidate> {
+  const byMember = new Map(grants?.map((grant) => [grant.clientUserId, grant]));
+  const people = peopleOfMembers(members);
   return members
     .flatMap((member) => {
       const userId = member.userId ?? member.user?.id;
       const name = mateMemberName(member);
       const active = member.status === undefined || member.status === ZEROPS_ACTIVE_MEMBER_STATUS;
-      return active && userId !== undefined && name !== undefined
-        ? [{ userId, name, detail: candidateDetail(member, name) }]
+      const choosingOwner = userId === ownerUserId && keyRefused !== true;
+      return active && userId !== undefined && name !== undefined && !choosingOwner
+        ? [
+            {
+              userId,
+              name: member.user?.email?.trim() ? name : (people.get(userId)?.name ?? name),
+              detail: candidateDetail(member, name, byMember.get(member.id)),
+            },
+          ]
         : [];
     })
     .toSorted((a, b) => a.name.localeCompare(b.name));

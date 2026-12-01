@@ -47,6 +47,7 @@ type ChangeStandingRecord = {
       | "standing"
       | "may"
       | "asks"
+      | "next"
       | "asked"
       | "mergeCandidates"
       | "acceptedVersion"
@@ -208,6 +209,7 @@ function changeStandingRecord(change: ChangeStandingRecord): ChangeStandingRecor
     standing,
     may,
     asks,
+    next,
     asked,
     mergeCandidates,
     acceptedVersion,
@@ -219,6 +221,7 @@ function changeStandingRecord(change: ChangeStandingRecord): ChangeStandingRecor
     standing,
     may,
     asks,
+    next,
     asked,
     mergeCandidates,
     acceptedVersion,
@@ -474,6 +477,8 @@ export function agentTurnNotes(
 /** The release production runs, as a Mate is told of it. */
 export interface ProductionLive {
   readonly tag: string;
+  /** The earlier release the current version restored. */
+  readonly rollbackOf?: string | undefined;
   /** When HQ made it. */
   readonly taggedAt: string;
   /** Where production answers, once known. */
@@ -492,6 +497,7 @@ export function productionRelease(
     | {
         readonly releases: ReadonlyArray<{
           readonly tag: string;
+          readonly rollbackOf?: string | undefined;
           readonly taggedAt: string;
           readonly standing: string | undefined;
         }>;
@@ -499,27 +505,34 @@ export function productionRelease(
       }
     | undefined,
 ):
-  | { readonly tag: string; readonly taggedAt: string; readonly projectId: string | undefined }
+  | (Pick<ProductionLive, "tag" | "taggedAt" | "rollbackOf"> & {
+      readonly projectId: string | undefined;
+    })
   | undefined {
   const live = flow?.releases.find((release) => release.standing === "live");
   if (flow === undefined || live === undefined) return undefined;
   return {
     tag: live.tag,
     taggedAt: live.taggedAt,
+    rollbackOf: live.rollbackOf,
     projectId: productionProjectOf(flow.environments),
   };
 }
 
 /**
  * A production release ending, as a conversation places it and its Mate is told of it: it runs
- * there now, or it did not go live. Read from the application's releases as the flow holds them,
- * never from a passing event, so a reload says the same.
+ * there now, went live earlier, or did not go live. Read from the application's releases and its
+ * retained receipts, so a reload says the same.
  */
 export interface ReleaseEndedEvent {
   /** Stable across reads, so a timeline can key on it. */
   readonly key: string;
   readonly tag: string;
   readonly outcome: "live" | "failed";
+  /** A successful release seen in retained history that production has moved past. */
+  readonly historical?: true;
+  /** The target of a completed rollback. */
+  readonly rollbackOf?: string;
   /** When HQ made the release. */
   readonly taggedAt: string;
   /** When it ended, as far as the flow says: its deploy's end, else when HQ made it. */
@@ -532,7 +545,10 @@ export interface ReleaseEndedEvent {
 
 /** "Release v0.1.5 didn't go live: db could not be created · v0.1.3 still runs", "v0.1.6 is live". */
 export function releaseEndedWords(event: ReleaseEndedEvent): string {
-  if (event.outcome === "live") return `${event.tag} is live`;
+  if (event.outcome === "live") {
+    if (event.rollbackOf !== undefined) return `Rolled back to ${event.rollbackOf} as ${event.tag}`;
+    return `${event.tag} ${event.historical === true ? "went live" : "is live"}`;
+  }
   const failed = `Release ${event.tag} didn't go live${event.cause === undefined ? "" : `: ${event.cause}`}`;
   return event.stillRuns === undefined ? failed : `${failed} · ${event.stillRuns} still runs`;
 }
@@ -555,12 +571,17 @@ export function productionTurnNotes(
   if (since === undefined) return [];
   const spoke = Date.parse(since);
   const notes: Array<string> = [];
-  if (live !== undefined && Date.parse(live.taggedAt) > spoke)
+  if (live !== undefined && Date.parse(live.taggedAt) > spoke) {
+    const outcome =
+      live.rollbackOf === undefined
+        ? `${live.tag} is live on production`
+        : `Production rolled back to ${live.rollbackOf} as ${live.tag}`;
     notes.push(
       live.address === undefined
-        ? `${live.tag} is live on production: that is the app now. Your own address is only their preview.`
-        : `${live.tag} is live on production at ${live.address}: that is the app now. Send the person there for anything real; your own address is only their preview.`,
+        ? `${outcome}: that is the app now. Your own address is only their preview.`
+        : `${outcome} at ${live.address}: that is the app now. Send the person there for anything real; your own address is only their preview.`,
     );
+  }
   // A failure a later release put behind it is history: the live note says what matters now.
   const failed = ended.findLast(
     (event) =>
@@ -660,6 +681,12 @@ export function pullRequestsByMate(
   return { byMate, others };
 }
 
+/** GitHub's `(#n)` a squash adds, every one stacked: "Add a chip (#9) (#11)" → "Add a chip". */
+export function changeTitle(subject: string): string {
+  const title = subject.replace(/(?:\s*\(#\d+\))+\s*$/u, "");
+  return title.length === 0 ? subject : title;
+}
+
 /** What a release would carry, as much of it as a hover has room for. */
 export interface ReleaseContentsSummary {
   /** Present for DB-backed offers: subjects are change titles, total counts commits. */
@@ -711,7 +738,7 @@ export function releaseContentsSummary(
 ): ReleaseContentsSummary {
   const commits = releaseContentsCommits(contents);
   const subjects = commits
-    .map((commit) => commit.subject.trim())
+    .map((commit) => changeTitle(commit.subject.trim()))
     .filter((subject) => subject.length > 0);
   // HQ lists at most a hundred commits of a comparison and counts the rest: those it did not list
   // are more, as much as the ones a hover has no room for.

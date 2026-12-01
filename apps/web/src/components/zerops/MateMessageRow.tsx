@@ -3,8 +3,9 @@
  * color of the bot or something, to make it distinct", "classic show more"):
  *
  * - Another Mate's message, or its answer, is a speaker as any: its face in its hue in the lead
- *   column, "Fen → Opal" on its name line, its words on the name's edge, folded past a message's
- *   length behind Show more.
+ *   column, "Fen asked Opal" on its name line, its words on the name's edge with a rule in its hue
+ *   running down from its face (the owner, 2026-11-30: a name line alone left them
+ *   "unrecognizable from normal messages"), folded past a message's length behind Show more.
  * - This Mate's own answer to another Mate's message says "Opal → Fen" on its name line: the words
  *   went to Fen, not to the person (the owner, 2026-11-27: "without any wrapper that makes it
  *   obvious this is the reply sent to Fia, not something for the user"). The name line is that
@@ -148,18 +149,23 @@ function NoticeMessageRow({
       surface="mate-message"
       toggle={{ open, onToggle: () => setOpen((shown) => !shown) }}
     >
-      {files === "" ? null : (
-        <Text className="mb-1.5 wrap-anywhere" render={<p />} variant="code">
-          {files}
-        </Text>
-      )}
-      <ChatMarkdown
-        cwd={markdownCwd}
-        skills={skills}
-        text={text}
-        threadRef={threadRef}
-        variant="answer"
-      />
+      {/* What the Mate was told, quoted under the line that says it: on the line's own edge in
+          the quiet ink, so it never reads as the Mate's answer under it. */}
+      <div className="min-w-0 ps-7">
+        {files === "" ? null : (
+          <Text className="mb-1.5 wrap-anywhere" render={<p />} variant="code">
+            {files}
+          </Text>
+        )}
+        <ChatMarkdown
+          cwd={markdownCwd}
+          linkChangeNumbers
+          skills={skills}
+          text={text}
+          threadRef={threadRef}
+          variant="quoted"
+        />
+      </div>
     </SpeakerTurn>
   );
 }
@@ -209,38 +215,87 @@ function PeerMessageRow({
       surface="mate-message"
       to={answered ? undefined : mateName}
       verb={item.kind === "answer" ? "answered" : "asked"}
+      other={{ tint: look.tint }}
       toggle={answered ? { open, onToggle: () => setOpen((shown) => !shown) } : undefined}
     >
-      <div
-        className={folded ? "relative min-w-0 max-h-44 overflow-hidden" : "min-w-0"}
-        data-mate-message-folded={folded ? "true" : "false"}
-        style={folded ? { WebkitMaskImage: FOLD_FADE_MASK, maskImage: FOLD_FADE_MASK } : undefined}
-      >
-        <ChatMarkdown
-          cwd={markdownCwd}
-          skills={skills}
-          text={text}
-          threadRef={threadRef}
-          variant="answer"
-        />
-      </div>
-      {folds ? (
-        // A quiet line on the words' edge, as a task's Brief is.
-        <Text className="flex min-w-0 pt-1" render={<div />} variant="remark">
-          <InlineButton
-            aria-expanded={expanded}
-            onClick={() => setExpanded((shown) => !shown)}
-            tone="muted"
-          >
-            {expanded ? "Show less" : "Show more"}
-            <ChevronDownIcon
-              aria-hidden="true"
-              className={expanded ? "ms-0.5 rotate-180" : "ms-0.5"}
-            />
-          </InlineButton>
-        </Text>
-      ) : null}
+      <>
+        <div
+          className={folded ? "relative min-w-0 max-h-44 overflow-hidden" : "min-w-0"}
+          data-mate-message-folded={folded ? "true" : "false"}
+          style={
+            folded ? { WebkitMaskImage: FOLD_FADE_MASK, maskImage: FOLD_FADE_MASK } : undefined
+          }
+        >
+          <ChatMarkdown
+            cwd={markdownCwd}
+            skills={skills}
+            text={text}
+            threadRef={threadRef}
+            variant="answer"
+          />
+        </div>
+        {folds ? (
+          // A quiet line on the words' edge, as a task's Brief is.
+          <Text className="flex min-w-0 pt-1" render={<div />} variant="voice">
+            <InlineButton
+              aria-expanded={expanded}
+              onClick={() => setExpanded((shown) => !shown)}
+              tone="muted"
+            >
+              {expanded ? "Show less" : "Show more"}
+              <ChevronDownIcon
+                aria-hidden="true"
+                className={expanded ? "ms-0.5 rotate-180" : "ms-0.5"}
+              />
+            </InlineButton>
+          </Text>
+        ) : null}
+      </>
     </SpeakerTurn>
+  );
+}
+
+/** The mark of a message that reached the Mate in its work: its sender's face, a notice's mark. */
+export function MateMessageRunMark({ item }: { readonly item: MateMessageItem }) {
+  return item.kind === "notice" ? <NoteMark /> : <PeerFace projectId={item.from.projectId} />;
+}
+
+function PeerFace({ projectId }: { readonly projectId: string }) {
+  return <MateFace size={20} state="idle" {...useMateLook(projectId)} />;
+}
+
+/**
+ * Another Mate's message, or HQ's notice, where it reached the Mate in its work: one line on the
+ * log's edge beside its sender's mark, who said it and then how it starts; the message itself
+ * stands whole on the page above the card. The person's own words keep their bubble on their
+ * side: another voice in that bubble read as the person's.
+ */
+export function MateMessageRunLine({
+  item,
+  line,
+}: {
+  readonly item: MateMessageItem;
+  /** How its words start. */
+  readonly line: string;
+}) {
+  if (item.kind === "notice") return <NoticeRunLine item={item} />;
+  return (
+    <p className="min-w-0 truncate" data-chat-kind="mate-message">
+      <span className="font-medium text-foreground">{mateMessageSenderName(item.from)}</span>
+      <Text className="ms-1.5" render={<span />} variant="voice">
+        {item.kind === "answer" ? "answered" : "asked"}
+      </Text>
+      {line === "" ? null : <span className="ms-1.5 text-foreground">{line}</span>}
+    </p>
+  );
+}
+
+function NoticeRunLine({ item }: { readonly item: Extract<MateMessageItem, { kind: "notice" }> }) {
+  const { heading } = mateNoticeLook(item, useNoticeChange(item.about));
+  return (
+    <p className="min-w-0 truncate font-medium text-foreground" data-chat-kind="mate-notice">
+      {heading}
+    </p>
   );
 }
 
@@ -257,7 +312,7 @@ export function MateAnswerFrame({
 }) {
   return (
     <article className="grid min-w-0 gap-1" data-zerops-surface="mate-answer">
-      <Text render={<p />} variant="remark">
+      <Text render={<p />} variant="voice">
         To {mateMessageSenderName(to)}
       </Text>
       <div className="min-w-0 text-foreground">{children}</div>
@@ -371,6 +426,7 @@ export function PanelMessageRow({
       face={<SendIcon aria-hidden="true" className="size-4 text-muted-foreground" />}
       meta="approved by you"
       name={row.name === null ? "A request" : `${row.name}'s request`}
+      other={{}}
       surface="panel-message"
       to={ctx.speaker.name}
       verb="to"

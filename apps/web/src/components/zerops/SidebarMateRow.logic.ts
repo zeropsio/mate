@@ -1,5 +1,4 @@
 import type { HqChange } from "@t3tools/shared/hqChanges";
-import { mateSignInWait } from "@t3tools/client-runtime/zerops/mateAccess";
 import { personMark } from "./primitives/person.logic";
 import { messagePreviewText } from "@t3tools/shared/messagePreview";
 import type { TimestampFormat } from "@t3tools/contracts/settings";
@@ -19,6 +18,7 @@ import { mateFailureWords, usageLimitWords } from "../../zerops/noticeWords";
 import { parseScopedThreadKey } from "@t3tools/client-runtime/environment";
 import {
   matePose,
+  type FlowPullRequest,
   type MateLineStanding,
   type MateLife,
   type MatePoseFacts,
@@ -65,6 +65,7 @@ const READ_ANEW: ReadonlySet<string> = new Set([
   "coming",
   "crew",
   "change",
+  "landed",
   // A project's row: its previews, and its changes and release, read anew from its flow.
   "apps",
   "review",
@@ -134,49 +135,16 @@ export type OwnerSeat =
   | { readonly kind: "unnamed" }
   | { readonly kind: "nobody"; readonly label: string };
 
-interface MateOwnerView extends ReturnType<typeof mateSignInWait> {
-  readonly seat: OwnerSeat;
-}
-
 const NOBODY_OWNS = "No owner yet. Whoever signs in its coding agent owns it.";
 
-/**
- * Whose seat a Mate's row draws, and whether it says that nobody has signed
- * its agent in (the owner, 2026-09-29: "mate without auth / owner should have
- * the state specially handled"):
- *
- * | HQ                            | the member list | seat           | never asked                       |
- * | ----------------------------- | --------------- | -------------- | --------------------------------- |
- * | names no owner                | —               | the empty seat | the line                          |
- * | an owner, nobody signed in    | named           | their picture  | the line                          |
- * | an owner, nobody signed in    | not named yet   | a neutral disc | the line                          |
- * | an owner, somebody signed in  | named           | their picture  | nothing: a row as tall as it says |
- * | an owner, somebody signed in  | not named       | a neutral disc | nothing                           |
- *
- * The line takes the row's second line only where nothing was asked: a Mate
- * somebody has talked to says what was asked, and the seat alone says it is
- * nobody's. It is a fact with nothing to press on it: the row's own press
- * opens the Mate, whose conversation holds the sign-in (the owner,
- * 2026-09-29, of a *Sign in* on the row: it did nothing there, and stood on
- * the row's edge). The line, and whom it waits on, are `mateSignInWait`'s;
- * a Mate that runs on an agent that needs no sign-in says none of it, and
- * its owner HQ names holds its seat.
- */
-export function mateOwnerView(
-  input: Parameters<typeof mateSignInWait>[0] & {
-    readonly owner:
-      | { readonly name: string; readonly initials: string; readonly avatarUrl: string | null }
-      | undefined;
-  },
-): MateOwnerView {
-  const { owner, records } = input;
-  const seat: OwnerSeat =
-    owner !== undefined
-      ? { kind: "person", mark: ownerMark(owner) }
-      : records.named === false
-        ? { kind: "nobody", label: NOBODY_OWNS }
-        : { kind: "unnamed" };
-  return { seat, ...mateSignInWait(input) };
+export function mateOwnerSeat(
+  owner:
+    | { readonly name: string; readonly initials: string; readonly avatarUrl: string | null }
+    | undefined,
+  owned: boolean | undefined,
+): OwnerSeat {
+  if (owner !== undefined) return { kind: "person", mark: ownerMark(owner) };
+  return owned === false ? { kind: "nobody", label: NOBODY_OWNS } : { kind: "unnamed" };
 }
 
 /** What a Mate's face can wear on its corner: a person's picture, or nobody's empty seat. */
@@ -1072,6 +1040,7 @@ type MateRowLine =
       readonly task?: string;
     }
   | { readonly kind: "waits-on"; readonly text: string }
+  | { readonly kind: "landed"; readonly text: string }
   | { readonly kind: "paused"; readonly until: string }
   /** The standing selected for this Mate and reader. */
   | { readonly kind: "change"; readonly standing: MateLineStanding }
@@ -1546,6 +1515,23 @@ export function mateStopLine(stop: MateStopStanding | undefined): MateRowSecond 
   return stop === undefined ? undefined : { kind: "stop", text: MATE_STOP_WORDS[stop] };
 }
 
+export function latestMateMerge(
+  changes: ReadonlyArray<FlowPullRequest> | undefined,
+  projectId: string,
+): FlowPullRequest | undefined {
+  let latest: FlowPullRequest | undefined;
+  let latestAt = -Infinity;
+  for (const change of changes ?? []) {
+    if (change.mateProjectId !== projectId || change.kind !== "code" || !change.merged) continue;
+    const at = change.mergedAt === undefined ? NaN : Date.parse(change.mergedAt);
+    if (at > latestAt) {
+      latest = change;
+      latestAt = at;
+    }
+  }
+  return latest;
+}
+
 export function mateRowSecond(input: {
   readonly view: Pick<MateRowView, "state" | "reply" | "slot" | "coming">;
   readonly askLine: MateRowAskLine;
@@ -1576,6 +1562,8 @@ export function mateRowSecond(input: {
   /** It asks something — a question, an approval, a plan — not only that its change waits. */
   readonly asks?: boolean;
   readonly change?: MateLineStanding | undefined;
+  readonly landed?: Pick<FlowPullRequest, "number" | "mergedAt"> | undefined;
+  readonly activityAt?: string | undefined;
   /**
    * An automated Mate, and the task HQ says it is on: at work, asking, stopped or at its limit it
    * reads as any Mate; where it says nothing of its own, and at rest, its line is the task's
@@ -1616,6 +1604,14 @@ export function mateRowSecond(input: {
   if (input.outsideHq) return { kind: "outside" };
   if (input.noContainer) return { kind: "no-container" };
   const reply = view.reply;
+  const landedLine: MateRowSecond | undefined =
+    input.landed?.mergedAt !== undefined &&
+    input.activityAt !== undefined &&
+    Date.parse(input.landed.mergedAt) >= Date.parse(input.activityAt) &&
+    reply?.kind === "words" &&
+    (view.state === "idle" || view.state === "unread")
+      ? { kind: "landed", text: `Merged #${input.landed.number}` }
+      : undefined;
   const asked = automated === undefined && askLine !== undefined && askLine.kind !== "sign-in";
   const said = (tone: "muted" | "ink" | "failed" | undefined): MateRowSecond => {
     const line: MateRowSecond =
@@ -1647,6 +1643,7 @@ export function mateRowSecond(input: {
     if (askLine?.kind === "draft") return { kind: "ask", pending: false };
     if (change !== undefined) return { kind: "change", standing: change, dotStanding: change };
     if (restLine !== undefined) return restLine;
+    if (landedLine !== undefined) return landedLine;
     return said(view.state === "unread" ? "ink" : "muted");
   };
   const fallbackLine = (): MateRowSecond => {
@@ -1656,7 +1653,7 @@ export function mateRowSecond(input: {
     if (automated?.task?.waiting === true && view.state !== "failed" && view.state !== "paused")
       return automatedRowLine(automated, view.state);
     if (reply?.kind === "words" && reply.lastKnown === true && restLine === undefined)
-      return said(reply.tone === "failed" ? "failed" : "muted");
+      return landedLine ?? said(reply.tone === "failed" ? "failed" : "muted");
     if (startQuestion) return said(input.mine === false ? "muted" : "ink");
     if (input.waitsOn !== undefined && view.state !== "failed") {
       return { kind: "waits-on", text: `Waits on ${input.waitsOn}` };
@@ -1690,6 +1687,7 @@ export function mateRowSecond(input: {
   const waiting = standing?.askedStanding ?? standing;
   const asksForChange = waiting?.asks === true;
   if (asksForChange && !startQuestion && second.kind !== "paused") {
+    if (view.state === "working") return { ...second, dotStanding: change };
     return {
       kind: "change",
       standing: waiting,

@@ -16,8 +16,7 @@
  * that time to HQ (`lastSignedInAt`): a new one is a sign-in, which moves the Mate's owner in HQ.
  *
  * When the credential goes, its entry becomes display history and never authorizes a turn. A
- * login nobody signed in here and HQ names nobody for — one signed in from a terminal — is
- * nobody's until somebody signs it in here.
+ * personal credential with no signer counts as signed out once HQ's map has arrived.
  *
  * @module zeropsSignIns
  */
@@ -34,6 +33,7 @@ import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 
+import { writeFileStringAtomically } from "../atomicWrite.ts";
 import { ServerConfig } from "../config.ts";
 
 /** One login's latest signer. */
@@ -63,6 +63,9 @@ export interface SignInStore {
   readonly heard: (signers: Readonly<Record<string, ZeropsUserId>>) => Effect.Effect<void>;
   /** Whether HQ's map was heard since this process started: before it, no signer says nothing. */
   readonly mapHeard: Effect.Effect<boolean>;
+  /** The last named owner whose hand-over this server handled. Used only for sign-out. */
+  readonly offboardedOwner: Effect.Effect<ZeropsUserId | undefined>;
+  readonly rememberOffboardedOwner: (owner: ZeropsUserId) => Effect.Effect<void>;
   /**
    * Fires after each save, clear or map that moved a record, and after the first map: whose a
    * login is may have moved.
@@ -107,6 +110,48 @@ export interface SignedAtKeep {
 
 const keptNowhere: SignedAtKeep = { read: Effect.succeed({}), write: () => Effect.void };
 
+interface OffboardedOwnerKeep {
+  readonly read: Effect.Effect<ZeropsUserId | undefined>;
+  readonly write: (owner: ZeropsUserId) => Effect.Effect<void>;
+}
+
+const ownerNotKept: OffboardedOwnerKeep = {
+  read: Effect.succeed(undefined),
+  write: () => Effect.void,
+};
+
+const OwnerJson = Schema.fromJsonString(ZeropsUserId);
+const decodeOwner = Schema.decodeUnknownEffect(OwnerJson);
+const encodeOwner = Schema.encodeEffect(OwnerJson);
+
+const offboardedOwnerFile = (at: string) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    return {
+      read: fs.readFileString(at).pipe(
+        Effect.flatMap(decodeOwner),
+        Effect.catch((error) =>
+          error._tag === "PlatformError" && error.reason._tag === "NotFound"
+            ? Effect.succeed(undefined)
+            : Effect.logWarning("zerops sign-ins: owner unreadable", { reason: error._tag }).pipe(
+                Effect.as(undefined),
+              ),
+        ),
+      ),
+      write: (owner) =>
+        encodeOwner(owner).pipe(
+          Effect.flatMap((contents) => writeFileStringAtomically({ filePath: at, contents })),
+          Effect.provideService(FileSystem.FileSystem, fs),
+          Effect.provideService(Path.Path, path),
+          Effect.catch((error) =>
+            Effect.logWarning("zerops sign-ins: owner not kept", { reason: error._tag }),
+          ),
+          Effect.uninterruptible,
+        ),
+    } satisfies OffboardedOwnerKeep;
+  });
+
 /**
  * The times as one JSON file at `at`, replaced whole in one rename. A missing file is no sign-in
  * yet; an unreadable one or a failed write is logged and leaves the times this process holds.
@@ -148,11 +193,16 @@ export const signedAtFile = (at: string) =>
  * The store, starting from `initial`: empty in a running server, until HQ's map or a sign-in. The
  * times of the sign-ins it watched start from and go to `keep`.
  */
-export const memorySignInStore = (initial: SignInRecords = {}, keep: SignedAtKeep = keptNowhere) =>
+export const memorySignInStore = (
+  initial: SignInRecords = {},
+  keep: SignedAtKeep = keptNowhere,
+  ownerKeep: OffboardedOwnerKeep = ownerNotKept,
+) =>
   Effect.gen(function* () {
     const records = yield* Ref.make(initial);
     const mapHeard = yield* Ref.make(false);
     const signedAt = yield* Ref.make<SignedAtMap>(yield* keep.read);
+    const offboardedOwner = yield* Ref.make(yield* ownerKeep.read);
     // One write at a time, in the order the sign-ins were kept.
     const stamps = yield* Semaphore.make(1);
     const moved = yield* PubSub.unbounded<void>();
@@ -203,6 +253,9 @@ export const memorySignInStore = (initial: SignInRecords = {}, keep: SignedAtKee
           if (changed || !heardBefore) yield* told;
         }),
       mapHeard: Ref.get(mapHeard),
+      offboardedOwner: Ref.get(offboardedOwner),
+      rememberOffboardedOwner: (owner) =>
+        ownerKeep.write(owner).pipe(Effect.andThen(Ref.set(offboardedOwner, owner))),
       changes: Stream.fromPubSub(moved),
     } satisfies SignInStore;
   });
@@ -215,14 +268,17 @@ export class ZeropsSignIns extends Context.Service<ZeropsSignIns, SignInStore>()
   "t3/zerops/zeropsSignIns",
 ) {}
 
-export const layer = Layer.effect(
-  ZeropsSignIns,
+export const signInStoreAt = (stateDir: string) =>
   Effect.gen(function* () {
-    const config = yield* ServerConfig;
     const path = yield* Path.Path;
     return yield* memorySignInStore(
       {},
-      yield* signedAtFile(path.join(config.stateDir, "sign-ins.json")),
+      yield* signedAtFile(path.join(stateDir, "sign-ins.json")),
+      yield* offboardedOwnerFile(path.join(stateDir, "sign-ins-owner.json")),
     );
-  }),
+  });
+
+export const layer = Layer.effect(
+  ZeropsSignIns,
+  Effect.flatMap(ServerConfig, (config) => signInStoreAt(config.stateDir)),
 );

@@ -1,10 +1,11 @@
 /**
  * Whether a Mate asks its person how it should work with them. A persona is chosen once in a
- * Mate's life, so the Mate asks once, as its first message (`PersonaAsk`): under its setup's ask in
- * its main conversation, or where a new project's empty conversation would have its headline. It
- * asks only the person who made it, only while its server takes a persona and it holds none, and
- * only until that person writes to it: what they write instead is their answer, and the Persona
- * page keeps the way to one. Nothing is stored for it.
+ * Mate's life, so the Mate asks once, as its first message (`PersonaAsk`): the sentence that says
+ * how it works with them, under its setup's ask in its main conversation. It asks only the person
+ * who made it, only while its server takes a persona and it holds none, and only until that person
+ * writes to it: what they write instead is their answer. A Mate's empty conversation says the same
+ * sentence to whoever opens it, as a statement, and the Persona page keeps the way to one. Nothing
+ * is stored for it.
  */
 import type { MatePersona } from "@t3tools/contracts";
 

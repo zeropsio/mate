@@ -25,7 +25,7 @@ import { useKnownMate } from "~/zerops/useZeropsMates";
 import { useZeropsReviewMates } from "~/zerops/useZeropsReviewMates";
 import { changesWaitingForRelease } from "../place/placePage.logic";
 import { MateFace } from "../primitives";
-import { changeTitle } from "../projects/projectHistory.logic";
+import { changeTitle } from "@t3tools/client-runtime/zerops/projectFlow";
 import { useProductionAddresses } from "~/zerops/useProductionAddresses";
 import { releaseOfferView } from "./productionAsk.logic";
 import { ReleaseOfferAskCard, type ReleaseOfferChange } from "./ProductionAskCards";

@@ -25,6 +25,10 @@ import { TAKING_LONGER_LINE, restartWay, type MateComing } from "@t3tools/client
 import type { MateMarkState } from "@t3tools/shared/brand";
 import type { HqPresence } from "@t3tools/client-runtime/zerops/environments";
 import type { HqLinkRefusal } from "@t3tools/client-runtime/zerops/hq";
+import {
+  mateSignInNeeded,
+  type MateSignInStanding,
+} from "@t3tools/client-runtime/zerops/mateSignIn";
 
 import { signInPhrase, signInPhraseWords } from "@t3tools/client-runtime/zerops/agentSignIn";
 
@@ -92,10 +96,8 @@ export function arrivalOffer(
 export function mateArrivalKind(input: {
   readonly coming: { readonly kind: MateViewKind; readonly over?: boolean | undefined } | null;
   readonly phase: MateStandUpPhase | null;
-  readonly signInRequired: boolean;
+  readonly signIn: MateSignInStanding | null;
   readonly addedBy: string | null | undefined;
-  /** What HQ's entry lets the viewer do; undefined while it has not arrived. */
-  readonly write: boolean | undefined;
   /** Its setup never started: that says it, whatever else is on its way. */
   readonly stopped?:
     | { readonly state: MateSetupRetryState; readonly retry?: (() => void) | undefined }
@@ -111,10 +113,8 @@ export function mateArrivalKind(input: {
   }
   if (phase === "sign-in") return "sign-in";
   if (phase === "standing-up") return "standing-up";
-  if (!input.signInRequired) return "question";
-  // HQ's entry not here: nothing is judged on a guess, so nothing is offered.
-  if (input.write === undefined) return "question";
-  if (!input.write) return "sign-in-watching";
+  if (input.signIn === null || !mateSignInNeeded(input.signIn)) return "question";
+  if (!input.signIn.canSignIn) return "sign-in-watching";
   return input.addedBy === undefined ? "sign-in-plain" : "sign-in-colleague";
 }
 

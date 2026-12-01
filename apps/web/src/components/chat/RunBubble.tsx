@@ -12,10 +12,10 @@ import { cn } from "~/lib/utils";
 
 /**
  * The log's two sizes, by weight (K14): what anyone said — the person's words, the Mate's — at
- * 14 px in ink; everything else at 13 px, grey: what it did (a call's row), what it thought, a
+ * the conversation's 15 px in ink; everything else at 13 px, grey: what it did (a call's row), what it thought, a
  * time, a caption, the way to more, code.
  */
-export const WORDS = "text-body leading-5.5";
+export const WORDS = "text-prose";
 export const META = "text-line";
 /** A row's first line in the log: what it did, 13 px on the well's 20 px line. */
 export const ROW = "text-line";

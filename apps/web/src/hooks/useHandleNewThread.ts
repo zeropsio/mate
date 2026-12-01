@@ -95,6 +95,8 @@ export function useNewThreadHandler() {
         envMode?: DraftThreadEnvMode;
         startFromOrigin?: boolean;
         replace?: boolean;
+        /** Prepare a draft for the Mate page, whose opening owns navigation. */
+        destination?: "prepare";
         /**
          * Move the viewed draft's typed content (prompt + images) into the
          * draft this request lands on. Set by the draft repo picker: the
@@ -126,6 +128,14 @@ export function useNewThreadHandler() {
         setModelSelection,
       } = useComposerDraftStore.getState();
       const currentRouteTarget = getCurrentRouteTarget();
+      const openDraft = (draftId: DraftId) =>
+        options?.destination === "prepare"
+          ? Promise.resolve()
+          : router.navigate({
+              to: "/draft/$draftId",
+              params: { draftId },
+              replace: options?.replace ?? false,
+            });
       // Where a Mate lives, a request for a new thread opens the Mate's main
       // chat — typed content following when the caller carries it — and
       // creates nothing: a Mate talks in one conversation, and a new one
@@ -145,6 +155,7 @@ export function useNewThreadHandler() {
             ).primary
           : undefined;
       if (mateConversation !== undefined) {
+        if (options?.destination === "prepare") return Promise.resolve(null);
         return (async () => {
           const ref = scopeThreadRef(projectRef.environmentId, mateConversation.id);
           if (
@@ -382,11 +393,7 @@ export function useNewThreadHandler() {
           ) {
             return opened;
           }
-          await router.navigate({
-            to: "/draft/$draftId",
-            params: { draftId: emptyStoredDraftThread.draftId },
-            replace: options?.replace ?? false,
-          });
+          await openDraft(emptyStoredDraftThread.draftId);
           return opened;
         })();
       }
@@ -460,11 +467,7 @@ export function useNewThreadHandler() {
             ...pickExplicitWorkspaceOptions(options, worktreesAllowed),
           });
           carryComposerContentTo(racedDraft.draftId);
-          await router.navigate({
-            to: "/draft/$draftId",
-            params: { draftId: racedDraft.draftId },
-            replace: options?.replace ?? false,
-          });
+          await openDraft(racedDraft.draftId);
           return { draftId: racedDraft.draftId, threadId: racedDraft.threadId };
         }
         setLogicalProjectDraftThreadId(logicalProjectKey, projectRef, draftId, {
@@ -493,11 +496,7 @@ export function useNewThreadHandler() {
         }
         carryComposerContentTo(draftId);
 
-        await router.navigate({
-          to: "/draft/$draftId",
-          params: { draftId },
-          replace: options?.replace ?? false,
-        });
+        await openDraft(draftId);
         return { draftId, threadId };
       })();
     },

@@ -563,6 +563,7 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
           model: event.model,
           options: event.options ?? null,
           runtimeMode: event.runtimeMode ?? null,
+          ...(event.takenTask === undefined ? {} : { takenTask: event.takenTask }),
           nativeRef: event.nativeRef,
           capabilities: event.capabilities,
           closeAttempts: 0,
@@ -685,12 +686,17 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
       const prepared =
         effect?.kind === "run.prepare"
           ? withRun(state, effect.runId, (run) => {
-              const where =
+              const answer =
                 event.outcome.kind === "ok"
-                  ? (event.outcome.value as RunPreparedValue | undefined)?.where
+                  ? (event.outcome.value as RunPreparedValue | undefined)
                   : undefined;
-              const { where: _previous, ...rest } = run;
-              return { ...rest, prepare: "done", ...(where === undefined ? {} : { where }) };
+              const { where: _previous, preparedTakenTask: _previousTask, ...rest } = run;
+              return {
+                ...rest,
+                prepare: "done",
+                ...(answer?.where === undefined ? {} : { where: answer.where }),
+                ...(answer?.takenTask === undefined ? {} : { preparedTakenTask: answer.takenTask }),
+              };
             })
           : state;
       return {

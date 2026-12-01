@@ -1,6 +1,29 @@
-import { runHolderStop, type RunDialog } from "@t3tools/client-runtime/zerops";
+import {
+  RUN_PHASES,
+  runHolderStop,
+  type RunDialog,
+  type RunPhase,
+} from "@t3tools/client-runtime/zerops";
 import type { ZeropsLease, ZeropsVersionRun } from "@t3tools/contracts";
 import { repoOfUrl, type HqChange } from "@t3tools/shared/hqChanges";
+import type { ProcessStep } from "./primitives";
+
+const PHASE_WORDS: Record<RunPhase, string> = {
+  place: "Reserving and starting a dev-pool container",
+  checkout: "Checking out",
+  install: "Installing",
+  start: "Starting",
+};
+
+export function runVersionStartSteps(phase: RunPhase | undefined): ReadonlyArray<ProcessStep> {
+  const current = phase === undefined ? -1 : RUN_PHASES.indexOf(phase);
+  return RUN_PHASES.map((id, index) => ({
+    id,
+    label: PHASE_WORDS[id],
+    state: index < current ? "done" : index === current ? "running" : "queued",
+    stateLabel: index < current ? "Done" : index === current ? "Running" : "Waiting",
+  }));
+}
 
 export interface RunVersionHolderReads {
   readonly runTitles?: Readonly<Record<string, string>> | undefined;

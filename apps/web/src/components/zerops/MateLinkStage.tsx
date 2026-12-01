@@ -99,7 +99,7 @@ function MateLinkWords({ voice }: { readonly voice: Spoken }) {
       mate={null}
       phase={null}
       signIn={null}
-      signInRequired={false}
+      signInStanding={null}
       unknown={null}
     />
   );
@@ -209,7 +209,7 @@ function MateLinkStageOf({
             mate={mate}
             phase={null}
             signIn={null}
-            signInRequired={false}
+            signInStanding={null}
             unknown={null}
           />
         </ConversationOpeningStage>

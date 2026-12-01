@@ -20,3 +20,11 @@ export function mergeProviderInstanceEnvironment(
   }
   return next;
 }
+
+/** Preserve the instance's environment and give the session its own overrides. */
+export function withSessionEnvironment(
+  base: NodeJS.ProcessEnv | undefined,
+  overrides: Readonly<Record<string, string>> | undefined,
+): NodeJS.ProcessEnv | undefined {
+  return overrides === undefined ? base : { ...(base ?? process.env), ...overrides };
+}

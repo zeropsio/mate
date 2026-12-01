@@ -7,7 +7,7 @@
  * Read from the release the flow offers (`useReleaseOffer`) and the card's reading of it
  * (`cardReady`). Pure: no React.
  */
-import { flowVerbLabel } from "@t3tools/client-runtime/zerops/projectFlow";
+import { changeTitle, flowVerbLabel } from "@t3tools/client-runtime/zerops/projectFlow";
 import { releaseFailureOf } from "@t3tools/client-runtime/zerops/releaseFacts";
 import { REVIEW_RELEASE_LABEL } from "@t3tools/client-runtime/zerops/reviewVerdict";
 import type { ZeropsProjectFlow } from "~/zerops/projectFlows";
@@ -39,7 +39,9 @@ const plural = (count: number, atLeast: boolean, one: string, many: string) =>
   `${atLeast ? "At least " : ""}${String(count)} ${count === 1 && !atLeast ? one : many}`;
 
 /** "2 changes ready for production", "At least 3 changes ready for production". */
-export function nextReleaseTitle(ready: CardReady | undefined): string {
+export function nextReleaseTitle(
+  ready: Pick<CardReady, "count" | "atLeast" | "changeCount"> | undefined,
+): string {
   if (ready === undefined) return "Changes ready for production";
   const changes =
     ready.changeCount === undefined
@@ -125,6 +127,11 @@ export function readyOfFlow(flow: ZeropsProjectFlow): CardReady | undefined {
         environmentInputs: flow.environmentInputs,
         stalled: flow.release.stalled,
       }) !== undefined,
+    // HQ names a release's changes by their titles, or (an older answer) by their squash subjects,
+    // whose "(#n)" the title drops.
+    ...(summary.subjects.length === 0
+      ? {}
+      : { names: { subjects: summary.subjects.map(changeTitle), more: summary.more } }),
   };
 }
 
@@ -159,10 +166,23 @@ export function boardReleaseRow(input: Parameters<typeof nextReleaseView>[0]): {
         ready.changeCount === undefined
           ? plural(ready.count, ready.atLeast, "change", "changes")
           : plural(ready.changeCount, false, "change", "changes");
+      const since = ready.from === undefined ? "" : ` since ${ready.from}`;
+      // What it carries by name, where HQ read it: one change by its title, more by the first and a
+      // count, so a release whose changes came by no task says where it came from.
+      const names = ready.names;
+      const [first] = names?.subjects ?? [];
+      const rest = names === undefined ? 0 : names.subjects.length - 1 + names.more;
       return {
         title,
         line: [
-          { text: `${changes} merged${ready.from === undefined ? "" : ` since ${ready.from}`}` },
+          {
+            text:
+              first === undefined
+                ? `${changes} merged${since}`
+                : rest === 0
+                  ? `"${first}" merged${since}`
+                  : `"${first}" and ${plural(rest, false, "more change", "more changes")} merged${since}`,
+          },
         ],
         verb: view.verb,
       };

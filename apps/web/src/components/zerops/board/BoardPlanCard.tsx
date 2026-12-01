@@ -74,14 +74,15 @@ export function BoardPlanCardView({
   const fields = editable && (editing || state.kind === "failed");
   const told = state.kind === "done" || state.kind === "notNow" || state.kind === "replaced";
   const list = (form: "fields" | "read" | "rows") => (
-    <ol className="m-0 grid min-w-0 list-none gap-3 p-0">
+    <ol className="m-0 grid min-w-0 list-none gap-2 p-0">
       {tasks.map((task, at) => (
         <li
+          // Its number in the told line's mark column, its title on that line's words edge.
           className="grid min-w-0 grid-cols-[1.25rem_minmax(0,1fr)] gap-x-2"
           data-board-plan-task={task.key}
           key={task.key}
         >
-          <Text className="pt-1.5 tabular-nums" render={<span />} variant="remark">
+          <Text className="text-center tabular-nums" render={<span />} variant="voice">
             {at + 1}
           </Text>
           <div className="grid min-w-0 gap-1.5">
@@ -110,12 +111,12 @@ export function BoardPlanCardView({
                 <Skeleton className="h-3.5 w-1/2" surface="card" />
               </span>
             ) : (
-              <Text className="pt-1" render={<p />} truncate variant="heading">
+              <p className="m-0 min-w-0 truncate text-prose font-medium text-foreground">
                 {task.title}
-              </Text>
+              </p>
             )}
             {task.after === null ? null : (
-              <Text render={<p />} variant="note">
+              <Text className="-mt-1" render={<p />} variant="voice">
                 {task.after}
               </Text>
             )}

@@ -575,7 +575,7 @@ function Pane({
             mate={FEN}
             phase={null}
             signIn={null}
-            signInRequired={false}
+            signInStanding={null}
             unknown={null}
           />
         ) : (

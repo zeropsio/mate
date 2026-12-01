@@ -168,6 +168,17 @@ const LINES: ReadonlyArray<ReleaseEndedEvent> = [
     endedAt: "2026-11-08T14:34:00.000Z",
     cause: undefined,
     stillRuns: undefined,
+    historical: true,
+  },
+  {
+    key: "release-ended:v0.1.7:live",
+    tag: "v0.1.7",
+    outcome: "live",
+    rollbackOf: "v0.1.3",
+    taggedAt: "2026-11-08T14:50:00.000Z",
+    endedAt: "2026-11-08T14:54:00.000Z",
+    cause: undefined,
+    stillRuns: undefined,
   },
 ];
 

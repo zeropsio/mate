@@ -50,7 +50,7 @@ export function ArrivalStage({
       mate={mate}
       phase={null}
       signIn={null}
-      signInRequired={false}
+      signInStanding={null}
       unknown={null}
     />
   );
@@ -99,7 +99,7 @@ export function NotCreatedStage({ mate = WREN }: { readonly mate?: ZeropsMateIde
       mate={mate}
       phase={null}
       signIn={null}
-      signInRequired={false}
+      signInStanding={null}
       unknown={null}
     />
   );
@@ -123,7 +123,7 @@ export default defineKitSection({
                 mate={READY_WREN}
                 phase={null}
                 signIn={null}
-                signInRequired={false}
+                signInStanding={null}
                 unknown={null}
               />
             </StateFrame>

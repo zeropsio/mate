@@ -48,15 +48,15 @@ export type TaskSourceSettingValue<F extends TaskSourceSetting> = TaskSourceSett
 type Reads = ProjectionReads;
 
 /**
- * Where a write recorded under `requestId` stands: done only once a read of its setting started
- * after HQ's answer lands (or that read fails), so a screen never shows the setting as it was
- * after saying it changed. Idle where no write was made from here.
+ * Where a write recorded under `requestId` stands. Take reads its own receipt or the task's
+ * state. A write that awaits a read is done once a read started after HQ's answer lands or fails.
  */
 function writeAction(
   read: Reads,
   requestId: string,
   fact: ReturnType<Reads["fact"]>,
   stream: ReturnType<Reads["stream"]>,
+  taskMoved = false,
 ): AutomationAction<TaskSourceWrite["kind"]> {
   const request = read.fact("hqTaskSourceRequest", requestId);
   if (request.kind !== "known") return { kind: "idle" };
@@ -68,6 +68,7 @@ function writeAction(
     () => verb,
     "HQ may have taken this change. What it holds shows here once it is read again.",
   );
+  if (verb === "task-take") return taskMoved ? { kind: "idle" } : action;
   const shown =
     request.value.after !== null &&
     (stream.fault !== null ||
@@ -129,8 +130,8 @@ export type TaskWriteAction = AutomationAction<TaskSourceWrite["kind"]>;
 /**
  * Where this account's latest write to each of an application's tasks stands, by the task, one
  * record each (`taskWriteRequestId`): the session band, the conversation's task row and the Board
- * read the same one, and a write to another task never hides it. Done once a read of the board
- * started after HQ's answer lands.
+ * read the same one. Take ends on its receipt or when HQ shows the task outside the queue. Other
+ * writes show done once a read of the board started after HQ's answer lands.
  */
 export const appTaskWrites: Projection<
   AppTaskWritesKey,
@@ -142,9 +143,21 @@ export const appTaskWrites: Projection<
     const owner = { orgId: key.orgId, appId: key.appId };
     const fact = read.fact("hqAppTasks", settingId(owner));
     const stream = read.stream(settingScope("hqAppTasks", owner));
+    const moved = new Set<string>();
+    if (fact.kind === "known") {
+      for (const task of fact.value) {
+        if (task.state !== "queued") moved.add(task.id);
+      }
+    }
     const writes: Record<string, TaskWriteAction> = {};
     for (const taskId of key.taskIds) {
-      const action = writeAction(read, taskWriteRequestId(owner, taskId), fact, stream);
+      const action = writeAction(
+        read,
+        taskWriteRequestId(owner, taskId),
+        fact,
+        stream,
+        moved.has(taskId),
+      );
       if (action.kind !== "idle") writes[taskId] = action;
     }
     return writes;

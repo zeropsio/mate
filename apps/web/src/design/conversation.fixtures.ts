@@ -2,9 +2,12 @@ import {
   EnvironmentId,
   EventId,
   MessageId,
+  ProjectId,
+  ProviderInstanceId,
   ThreadId,
   TurnId,
   ZeropsUserId,
+  type OrchestrationThread,
   type OrchestrationThreadActivity,
 } from "@t3tools/contracts";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
@@ -330,3 +333,199 @@ function draftConversation(
 export const refusedChangeConversation = draftConversation([...refusals, opened], true);
 export const unresolvedChangeConversation = draftConversation(refusals, false);
 export const limitedChangeConversation = draftConversation([overLimit], false);
+
+// ── What became of the asks a turn made: records in its answer's card, or a box still open ────
+
+const askTurnId = TurnId.make("keep-shop-code");
+const askThread = { environmentId, threadId: ThreadId.make("shop-deploys") };
+const asker = {
+  id: ZeropsUserId.make("design-dana"),
+  email: "dana@example.test",
+  fullName: "Dana Reyes",
+};
+const askedBy = { kind: "person", subject: `zerops-user:${asker.id}` } as const;
+const askedAt = "2026-11-20T09:20:00.000Z";
+const answeredAt = Date.parse("2026-11-20T09:26:00.000Z");
+const askRequest: ChatMessage = {
+  id: MessageId.make("shop-ask"),
+  role: "user",
+  text: "Can you set up deploys for the shop? Keep its code wherever it lives now.",
+  turnId: askTurnId,
+  createdAt: "2026-11-20T09:18:00.000Z",
+  updatedAt: "2026-11-20T09:18:00.000Z",
+  streaming: false,
+};
+const askAnswer: ChatMessage = {
+  id: MessageId.make("shop-answer"),
+  role: "assistant",
+  text: "Deploys are set up: every merge to main builds and goes to stage. I asked where the shop's code lives and for the payment key the checkout needs, and put the slow product search on the Board for later.",
+  turnId: askTurnId,
+  createdAt: "2026-11-20T09:24:00.000Z",
+  updatedAt: "2026-11-20T09:24:00.000Z",
+  streaming: false,
+};
+
+function askActivity(
+  id: string,
+  kind: string,
+  createdAt: string,
+  payload: object,
+): OrchestrationThreadActivity {
+  return {
+    id: EventId.make(id),
+    kind,
+    tone: "info",
+    summary: "Asked",
+    createdAt,
+    turnId: askTurnId,
+    payload,
+  };
+}
+
+const keyAsk = {
+  key: "PAYMENT_SECRET_KEY",
+  label: "Payment provider secret key",
+  why: "The checkout signs each payment with it.",
+};
+/** zcp's call that asked for the key: the operation the vault ask's card stands for. */
+const keyCall: OrchestrationThreadActivity = {
+  id: EventId.make("shop-key-call"),
+  kind: "tool.completed",
+  tone: "tool",
+  summary: "Tool call",
+  createdAt: "2026-11-20T09:21:00.000Z",
+  turnId: askTurnId,
+  payload: {
+    toolCallId: "shop-key-call",
+    status: "completed",
+    data: {
+      toolName: "zerops_env",
+      input: { action: "request", service: "api", ...keyAsk },
+      zerops: {
+        toolName: "zerops_env",
+        resultText: JSON.stringify({
+          requested: { ...keyAsk, scope: "service", serviceHostname: "api", sensitive: true },
+        }),
+      },
+    },
+  },
+};
+
+function askActivities(origin: "connected" | "open"): ReadonlyArray<OrchestrationThreadActivity> {
+  return [
+    askActivity("shop-origin", "origin.requested", askedAt, {
+      requestId: "shop-origin",
+      url: "https://github.com/northwind/shop.git",
+      repo: "shop",
+      reason: "Deploys build from where the code is kept.",
+      state: origin,
+      answer: origin === "open" ? null : { by: askedBy, at: answeredAt },
+    }),
+    keyCall,
+    askActivity("shop-key", "vault.requested", "2026-11-20T09:21:01.000Z", {
+      requestId: "shop-key",
+      key: keyAsk.key,
+      label: keyAsk.label,
+      scope: { kind: "service", hostname: "api" },
+      sensitive: true,
+      reason: keyAsk.why,
+      state: "saved",
+      answer: { by: askedBy, at: answeredAt + 60_000 },
+    }),
+    askActivity("shop-search", "board.proposed", "2026-11-20T09:23:00.000Z", {
+      requestId: "shop-search",
+      title: "Speed up product search",
+      brief: "Search scans every product on each keystroke; index the names instead.",
+      state: "put",
+      answer: { by: askedBy, at: answeredAt + 120_000 },
+      taskId: null,
+      plan: null,
+      taskIds: null,
+    }),
+  ];
+}
+
+function askedThread(activities: ReadonlyArray<OrchestrationThreadActivity>): OrchestrationThread {
+  return {
+    id: askThread.threadId,
+    projectId: ProjectId.make(projectId),
+    title: "Shop deploys",
+    modelSelection: { instanceId: ProviderInstanceId.make("claudeAgent"), model: "claude-opus" },
+    runtimeMode: "full-access",
+    interactionMode: "default",
+    branch: null,
+    worktreePath: null,
+    latestTurn: null,
+    createdAt: askRequest.createdAt,
+    updatedAt: askAnswer.createdAt,
+    archivedAt: null,
+    settledOverride: null,
+    settledAt: null,
+    deletedAt: null,
+    messages: [],
+    proposedPlans: [],
+    activities: [...activities],
+    session: null,
+  };
+}
+
+function askedConversation(
+  origin: "connected" | "open",
+  watching: boolean,
+): EvidenceFixture<ComponentProps<typeof ConversationTranscript>> {
+  const activities = askActivities(origin);
+  const draft = draftConversation([], true);
+  const { threadKey, entries } = fixtureTimeline(askThread, [askRequest, askAnswer], activities);
+  const place = (requestId: string, createdAt: string) => ({
+    requestId,
+    turnId: askTurnId,
+    createdAt,
+  });
+  return {
+    ...draft,
+    props: {
+      ...(watching ? { watcher: { ...watchedConversation.watcher!, ownerName: "Dana" } } : {}),
+      timeline: {
+        ...draft.props.timeline,
+        open: threadKey,
+        timeline: {
+          ...draft.props.timeline.timeline,
+          routeThreadKey: threadKey,
+          timelineEntries: entries,
+          latestTurn: {
+            turnId: askTurnId,
+            state: "completed",
+            startedAt: askRequest.createdAt,
+            completedAt: askAnswer.createdAt,
+          },
+          watching,
+          originAsks: [
+            {
+              ...place("shop-origin", askedAt),
+              requestIds: ["shop-origin"],
+              settled: origin !== "open",
+            },
+          ],
+          vaultAsks: [
+            {
+              key: keyAsk.key,
+              scope: { kind: "service", hostname: "api" },
+              createdAt: "2026-11-20T09:21:01.000Z",
+              settled: true,
+            },
+          ],
+          boardAsks: [{ ...place("shop-search", "2026-11-20T09:23:00.000Z"), settled: true }],
+        },
+      },
+    },
+    evidence: {
+      ...draft.evidence,
+      viewer: { ...draft.evidence.viewer, user: watching ? user : asker },
+      threads: [{ environmentId, thread: askedThread(activities) }],
+    },
+  };
+}
+
+export const settledAsksConversation = askedConversation("connected", false);
+export const openAskConversation = askedConversation("open", false);
+export const watchedAsksConversation = askedConversation("connected", true);

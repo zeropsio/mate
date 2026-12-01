@@ -17,6 +17,8 @@ import {
 import { HelpersBubble, TaskBubble, PlanBubble } from "./RunHelperBubbles";
 import { NoticeBubble, EventCaption } from "./RunNoticeBubbles";
 import { CrewSeamActivity } from "../zerops/crew/CrewTaskCard";
+import { MateMessageRunLine, MateMessageRunMark } from "../zerops/MateMessageRow";
+import { echoOfMessage } from "./messagePictures.logic";
 import { Text } from "../ui/text";
 import { MateFace } from "../zerops/primitives";
 import { type RecordItem } from "./MessagesTimeline.logic";
@@ -83,6 +85,7 @@ export function itemLine(item: RecordItem, undone: ReadonlySet<string>): ChatLin
         key: item.key,
         bubble: <NoteBubble message={item.message} />,
         mark: <SpeakerMark />,
+        markLine: "voice",
         said: true,
       };
     case "question":
@@ -93,8 +96,26 @@ export function itemLine(item: RecordItem, undone: ReadonlySet<string>): ChatLin
         asks: true,
         said: true,
       };
-    case "person":
+    case "person": {
+      // Another Mate's message or HQ's notice is no word of the person's: a line under its
+      // sender's mark, never the person's bubble.
+      const other = item.message?.mateMessage;
+      if (item.message !== undefined && other !== undefined)
+        return {
+          key: item.key,
+          bubble: (
+            <Bubble kind="mate-message" tone="speech">
+              <MateMessageRunLine
+                item={other}
+                line={echoOfMessage(item.message.text, item.message.attachments ?? []).line}
+              />
+            </Bubble>
+          ),
+          mark: <MateMessageRunMark item={other} />,
+          markLine: "voice",
+        };
       return { key: item.key, bubble: <PersonMark item={item} />, theirs: true };
+    }
     case "operation":
       return {
         key: item.key,
@@ -206,9 +227,9 @@ export function ChatRow({
       data-run-key={lineKey}
     >
       {/* The mark column: what kind of line it is, so the log's lines tell apart and every line's
-          words start on one edge. The Mate's own words in the log wear none: its face stands once,
-          on the card's head, and in the working row beside what it does now. */}
-      {mark === undefined || (said && !inSlot) ? (
+          words start on one edge. The Mate's own words wear its face, as a step wears its kind:
+          without it they stood markless among marked lines, and read as nobody's. */}
+      {mark === undefined ? (
         <span aria-hidden="true" className={MARK_COLUMN} />
       ) : (
         <Mark line={markLine}>{mark}</Mark>

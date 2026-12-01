@@ -603,6 +603,11 @@ export interface CardReady {
   readonly from: string | undefined;
   /** Production's last release failed: it still runs `from`. */
   readonly failed: boolean;
+  /**
+   * What it carries by name, newest first, where HQ read it: its changes' titles, and how many
+   * more than those. A release whose changes came by no task names them nowhere else on the Board.
+   */
+  readonly names?: { readonly subjects: ReadonlyArray<string>; readonly more: number } | undefined;
 }
 
 /**
@@ -804,6 +809,7 @@ export function cardSecondWords(input: {
       };
     }
     case "waits-on":
+    case "landed":
       return muted(second.text);
     case "paused":
       return muted(`Paused until ${input.pausedUntil(second.until)}`);

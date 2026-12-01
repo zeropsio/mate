@@ -165,9 +165,13 @@ export function useZeropsProductionLive(
   const address = useProductionAddresses(live?.projectId)[0]?.url;
   const tag = live?.tag;
   const taggedAt = live?.taggedAt;
+  const rollbackOf = live?.rollbackOf;
   return useMemo(
-    () => (tag === undefined || taggedAt === undefined ? undefined : { tag, taggedAt, address }),
-    [address, tag, taggedAt],
+    () =>
+      tag === undefined || taggedAt === undefined
+        ? undefined
+        : { tag, taggedAt, rollbackOf, address },
+    [address, rollbackOf, tag, taggedAt],
   );
 }
 
@@ -378,6 +382,7 @@ export function useAppReleaseEnded(groupId: string | undefined): ReadonlyArray<R
       releases: flow.releases,
       failureOf: (release) => releaseFailure(release, reads),
       creations: releaseCreationsFailed(production?.jobs ?? []),
+      jobs: production?.jobs,
       rollout: production?.release,
     });
   }, [flow, production]);
@@ -404,14 +409,17 @@ export function useZeropsReleaseEnded(
  * each one from the ask up to the first that did not fail — that ended after its first loaded
  * message. A Mate's other conversations stay free of releases that were never theirs.
  */
-function conversationReleases(input: {
+export function conversationReleases(input: {
   readonly events: ReadonlyArray<ReleaseEndedEvent>;
   /** The application's releases, newest first, with the changes each recorded. */
   readonly releases: ReadonlyArray<{
     readonly tag: string;
     readonly taggedAt: string;
     readonly history?:
-      | { readonly changes: ReadonlyArray<{ readonly repo: string; readonly number: number }> }
+      | {
+          readonly changes: ReadonlyArray<{ readonly repo: string; readonly number: number }>;
+          readonly removed?: ReadonlyArray<{ readonly repo: string; readonly number: number }>;
+        }
       | undefined;
   }>;
   readonly messages: ReadonlyArray<SaidMessage>;
@@ -431,7 +439,7 @@ function conversationReleases(input: {
   );
   const ours = new Set(
     releases.flatMap((release) =>
-      release.history?.changes.some((change) => {
+      [...(release.history?.changes ?? []), ...(release.history?.removed ?? [])].some((change) => {
         const key = `${change.repo}#${String(change.number)}`;
         return mentioned.has(key) || input.mine?.has(key) === true;
       }) === true
@@ -442,15 +450,25 @@ function conversationReleases(input: {
   const failed = new Set(
     events.flatMap((event) => (event.outcome === "failed" ? [event.tag] : [])),
   );
+  // The release the Mate asked for here is answered here, however it ended: its first release made
+  // after the ask, or each one up to the first that didn't fail.
+  const asked = new Set<string>();
   const oldestFirst = releases.toReversed();
   for (const askedAt of input.asks) {
     for (const release of oldestFirst) {
       if (!(Date.parse(release.taggedAt) > Date.parse(askedAt))) continue;
-      ours.add(release.tag);
+      asked.add(release.tag);
       if (!failed.has(release.tag)) break;
     }
   }
-  const placed = events.filter((event) => ours.has(event.tag) && event.endedAt >= first.createdAt);
+  // A release that carried its work is told only where it didn't go live, or rolled its work back
+  // out: a live one is said on each change's own box and task heading, never again at the end.
+  const placed = events.filter(
+    (event) =>
+      (asked.has(event.tag) ||
+        (ours.has(event.tag) && (failed.has(event.tag) || event.rollbackOf !== undefined))) &&
+      event.endedAt >= first.createdAt,
+  );
   return placed.length === 0 ? NO_ENDS : placed;
 }
 

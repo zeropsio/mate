@@ -104,11 +104,15 @@ export const HqGitReleasePreflight = Schema.Struct({
 export type HqGitReleasePreflight = typeof HqGitReleasePreflight.Type;
 
 /** Domain membership recorded when a release is made; no commit content is stored here. */
+const ReleaseHistoryChange = Schema.Struct({
+  repo: RepoName,
+  number: Schema.Int,
+  title: Schema.String,
+});
 export const ReleaseHistory = Schema.Struct({
   ranges: Schema.Array(Schema.Struct({ repo: RepoName, base: Schema.NullOr(Sha), head: Sha })),
-  changes: Schema.Array(
-    Schema.Struct({ repo: RepoName, number: Schema.Int, title: Schema.String }),
-  ),
+  changes: Schema.Array(ReleaseHistoryChange),
+  removed: Schema.optionalKey(Schema.Array(ReleaseHistoryChange)),
   commitCount: Schema.Int,
   outsideCommitCount: Schema.Int,
 });

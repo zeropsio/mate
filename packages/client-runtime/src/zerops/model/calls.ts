@@ -284,7 +284,8 @@ function buildCall(group: CallGroup, runningTurnId: string | null): ZeropsCall {
   let input: Record<string, unknown> = {};
   for (const row of rows) {
     const data = readRecord(row.payload.data);
-    const candidate = data?.input;
+    // Claude's call carries its arguments as `input`; Codex's tool item as `item.arguments`.
+    const candidate = data?.input ?? readRecord(data?.item)?.arguments;
     if (isNonEmptyObject(candidate)) {
       input = candidate;
     }

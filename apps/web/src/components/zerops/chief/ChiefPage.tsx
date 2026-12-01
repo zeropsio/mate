@@ -179,7 +179,7 @@ export function ChiefStage({
       mate={CHIEF_DRAWN}
       phase={null}
       signIn={null}
-      signInRequired={false}
+      signInStanding={null}
       unknown={null}
     />
   );

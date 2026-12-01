@@ -1647,7 +1647,12 @@ export function useMateActions({ serverVersions, levels }: MateActionsInput): Ma
         <ZeropsAssignMateDialog
           error={press.error}
           key={`assign:${dialog.candidate.key}`}
-          candidates={handOverCandidates(members.members)}
+          candidates={handOverCandidates(members.members, {
+            grants: (candidates.find(({ key }) => key === dialog.candidate.key) ?? dialog.candidate)
+              .project.userRoles,
+            ownerUserId: projectPeople[dialog.candidate.project.id]?.owner?.userId,
+            keyRefused: projectPeople[dialog.candidate.project.id]?.keyRefused,
+          })}
           readingOrganization={
             members.status === "loading" && members.members.length === 0
               ? activeOrganization?.name

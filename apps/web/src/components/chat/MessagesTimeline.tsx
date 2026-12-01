@@ -21,6 +21,7 @@ const NOOP_QUEUED_MESSAGE_ACTION = (_id: string) => {};
 const EMPTY_ORIGIN_ASKS: ReadonlyArray<OriginAskPlace> = [];
 const EMPTY_MIRROR_ASKS: ReadonlyArray<MirrorAskPlace> = [];
 const EMPTY_BOARD_ASKS: ReadonlyArray<BoardAskPlace> = [];
+const EMPTY_VAULT_ASKS: ReadonlyArray<VaultAskPlace> = [];
 import { resolveChatListAnchoredEndSpace } from "@t3tools/shared/chatList";
 import { type TimelineScrollDirection } from "@t3tools/client-runtime/zerops/timelineFollow";
 import { conversationBegins, historyAbove } from "@t3tools/client-runtime/zerops/timelineHistory";
@@ -130,6 +131,7 @@ import { type MirrorAskPlace } from "../zerops/mirror/mirrorAsk.logic";
 import type { StartAskPlace } from "../ask/startAsk.logic";
 import { type BoardAskPlace } from "../zerops/board/boardAsk.logic";
 import { type OriginAskPlace } from "../zerops/origin/originAsk.logic";
+import type { VaultAskPlace } from "../zerops/vault/vaultRequest.logic";
 import { type TimelinePersonInput, useTimelinePersonInput } from "./useTimelinePersonInput";
 
 /** The rows above keep their place as rows arrive and change size under them. */
@@ -182,6 +184,8 @@ interface MessagesTimelineProps {
   startAsk?: import("./timelineContext").StartAskReading;
   /** The work the engine proposed for the Board (`boardAskPlaces`). */
   boardAsks?: ReadonlyArray<BoardAskPlace>;
+  /** The values the engine asked of the person (`vaultAskPlaces`). */
+  vaultAsks?: ReadonlyArray<VaultAskPlace>;
   /** A person's Stop is in force (`conversationStop`). */
   isStopping?: boolean;
   activeTurnStartedAt: string | null;
@@ -312,6 +316,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
   startAsks,
   startAsk,
   boardAsks = EMPTY_BOARD_ASKS,
+  vaultAsks = EMPTY_VAULT_ASKS,
   isStopping = false,
   activeTurnStartedAt,
   agentPanelModel,
@@ -461,6 +466,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
         mirrorAsks,
         startAsks,
         boardAsks,
+        vaultAsks,
       }),
     [
       inCrewmate,
@@ -472,6 +478,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
       mirrorAsks,
       startAsks,
       boardAsks,
+      vaultAsks,
       isCompacting,
       runCards,
       nowMs,
@@ -844,7 +851,6 @@ export const MessagesTimeline = memo(function MessagesTimeline({
   const personaAsk = useMatePersonaAsk({
     environmentId: activeThreadEnvironmentId,
     threadRef,
-    moment: "setup",
     here: standUpAsk !== null,
     written,
   });

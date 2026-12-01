@@ -6,10 +6,12 @@
  *
  * @module data/projections/zeropsPeople
  */
-import { mateMemberName } from "../../zerops/mateAccess.ts";
+import { isTokenMember, mateMemberName } from "../../zerops/mateAccess.ts";
+import type { ZeropsOrganizationMember } from "../../zerops/api/account.ts";
 import type { ProjectionReads } from "../store.ts";
 
 export interface ZeropsPerson {
+  /** Their full name, qualified from the same member record when two names match. */
   readonly name: string;
   /**
    * What every surface calls them: their first name where no other member of the organization
@@ -25,31 +27,75 @@ export interface ZeropsPerson {
 const text = (value: string | null | undefined) =>
   value !== null && value !== undefined && value.length > 0 ? value : undefined;
 
+function trackName(index: Map<string, Set<string>>, name: string, userId: string): void {
+  const key = name.toLocaleLowerCase();
+  index.set(key, (index.get(key) ?? new Set()).add(userId));
+}
+
+function shortMemberId(
+  id: string,
+  peers: ReadonlyArray<{ readonly member: { readonly id: string } }>,
+) {
+  let length = 6;
+  while (length < id.length && peers.some(({ member }) => member.id.endsWith(id.slice(-length))))
+    length++;
+  return id.slice(-length);
+}
+
 /** Everybody `orgId`'s member list names, by user id; nobody until a read answered it. */
 export function zeropsPeople(
   read: ProjectionReads,
   orgId: string,
 ): ReadonlyMap<string, ZeropsPerson> {
   const members = read.fact("organizationMembers", orgId);
+  if (members.kind !== "known") return new Map();
+  return peopleOfMembers(members.value);
+}
+
+/** Names and pictures from one admitted organization-member list. */
+export function peopleOfMembers(
+  members: ReadonlyArray<ZeropsOrganizationMember>,
+): ReadonlyMap<string, ZeropsPerson> {
   const people = new Map<string, ZeropsPerson>();
-  if (members.kind !== "known") return people;
-  const named = members.value.flatMap((member) => {
+  const named = members.flatMap((member) => {
+    if (isTokenMember(member)) return [];
     const userId = member.userId ?? member.user?.id;
     const name = mateMemberName(member);
     if (userId === undefined || name === undefined) return [];
     const first = text(member.user?.firstName?.trim()) ?? name.split(/\s+/u)[0] ?? name;
-    return [{ member, userId, name, first }];
+    const email = text(member.user?.email?.trim());
+    const lastInitial = [...(member.user?.lastName?.trim() ?? "")][0]?.toLocaleUpperCase();
+    return [{ member, userId, name, first, email, lastInitial }];
   });
-  const sharing = new Map<string, Set<string>>();
-  for (const { userId, first } of named) {
-    const key = first.toLocaleLowerCase();
-    sharing.set(key, (sharing.get(key) ?? new Set()).add(userId));
+  const firstNames = new Map<string, Set<string>>();
+  const fullNames = new Map<string, typeof named>();
+  for (const person of named) {
+    trackName(firstNames, person.first, person.userId);
+    const key = person.name.toLocaleLowerCase();
+    const group = fullNames.get(key);
+    if (group === undefined) fullNames.set(key, [person]);
+    else group.push(person);
   }
-  for (const { member, userId, name, first } of named) {
+  for (const { member, userId, name, first, email, lastInitial } of named) {
     const avatar = member.user?.avatar;
+    const peers =
+      fullNames.get(name.toLocaleLowerCase())?.filter((peer) => peer.userId !== userId) ?? [];
+    let qualifier: string | undefined;
+    if (peers.length > 0) {
+      if (lastInitial !== undefined && !peers.some((peer) => peer.lastInitial === lastInitial))
+        qualifier = `${lastInitial}.`;
+      else if (
+        email !== undefined &&
+        !peers.some((peer) => peer.email?.toLowerCase() === email.toLowerCase())
+      )
+        qualifier = email;
+      else qualifier = shortMemberId(member.id, peers);
+    }
+    const label = qualifier === undefined ? name : `${name} (${qualifier})`;
     people.set(userId, {
-      name,
-      called: sharing.get(first.toLocaleLowerCase())?.size === 1 ? first : name,
+      name: label,
+      called:
+        peers.length === 0 && firstNames.get(first.toLocaleLowerCase())?.size === 1 ? first : label,
       clientUserId: member.id,
       avatarUrl: text(avatar?.smallAvatarUrl) ?? text(avatar?.externalAvatarUrl) ?? null,
     });

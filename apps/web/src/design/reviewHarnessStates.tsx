@@ -9,9 +9,12 @@ import {
   cutoverPreviewBuild,
   discussionLiterals,
   failedDraftTold,
+  failedDraftWaiting,
   newerDraftReader,
   readyDraftReader,
+  runVersionLiterals,
   standingLiterals,
+  stoppedWorkBuild,
 } from "@t3tools/client-runtime/zerops/standingLiterals";
 import { reviewPreviewOf } from "@t3tools/client-runtime/zerops/partLook";
 import {
@@ -85,6 +88,7 @@ import {
 } from "./reviewHarnessPictures";
 import { runVersionFixtures } from "./run-version.fixtures";
 import { minutesAgo, NOW } from "./time.fixtures";
+import { rollbackCommitFacts } from "./rollback.fixtures";
 
 /** Each made-up readout's diffs, by path: what unfolding a file reads from its repository. */
 const DIFFS = new WeakMap<ChangeReadout, ReadonlyMap<string, ReviewDiffState>>();
@@ -328,7 +332,7 @@ type ChangeKitStateEntry = {
   readonly id: `B-${string}` | "G-hint";
   readonly label: string;
   readonly answer: Required<Pick<HqChange, "standing" | "may" | "asks">> &
-    Pick<HqChange, "base" | "holds" | "mergeCandidates"> &
+    Pick<HqChange, "base" | "holds" | "mergeCandidates" | "next"> &
     Partial<Pick<HqChange, "title">>;
   readonly cutover?: true;
   readonly chatWorking?: true;
@@ -351,12 +355,40 @@ export const CHANGE_KIT_STATES: ReadonlyArray<ChangeKitStateEntry> = [
     answer: { ...B.ready, mergeCandidates: ["u-ada", "u-sam"] },
   },
   { id: "B-ready-nothing", label: "Draft ready, no recorded parts", answer: B.ready },
-  { id: "B-draft-other", label: "Colleague's draft", answer: readyDraftReader },
+  {
+    id: "B-draft-other",
+    label: "Colleague's draft",
+    answer: { ...readyDraftReader, next: { who: ["u-dana"], move: "accept" } },
+  },
   { id: "B-accepting", label: "On its way to the Preview", answer: B.acceptingBuilding },
+  {
+    id: "B-accepting-other",
+    label: "Colleague reads a running Preview build",
+    answer: B.acceptingBuildingReader,
+  },
+  {
+    id: "B-accepting-stage",
+    label: "Waiting for the Preview stage",
+    answer: {
+      ...B.acceptingStage,
+      next: { who: null, move: "wait-stage", on: { repo: "web", number: 4 } },
+    },
+  },
+  {
+    id: "B-accepting-stage-unavailable",
+    label: "Preview stage did not answer",
+    answer: B.acceptingStage,
+  },
   { id: "B-failed", label: "Preview failed", answer: failedDraftTold },
+  { id: "B-failed-waiting", label: "Preview failure notice waiting", answer: failedDraftWaiting },
   { id: "B-rule-stopped", label: "Automatic accept stopped", answer: B.ruleStopped },
-  { id: "B-not-your-mate", label: "Mate handed over", answer: B.blockedNotYourMate },
   { id: "B-stopped", label: "Stopped", answer: B.readyStopped },
+  { id: "B-work-stopped", label: "Work build stopped", answer: B.working },
+  {
+    id: "B-work-unavailable",
+    label: "Work build did not answer",
+    answer: B.readyCouldNotBuild,
+  },
   {
     id: "B-stopped-other",
     label: "Colleague reads a stopped Draft",
@@ -365,6 +397,11 @@ export const CHANGE_KIT_STATES: ReadonlyArray<ChangeKitStateEntry> = [
   { id: "B-sending", label: "Sending to GitHub", answer: B.sendingPending },
   { id: "B-mergeable", label: "Ready to merge", answer: B.mergeableOtherMerger },
   {
+    id: "B-rule-preview-replaced",
+    label: "A rule accepted this change and a newer change is on the Preview",
+    answer: B.mergeableOtherMerger,
+  },
+  {
     id: "B-main-moved",
     label: "Main changed since the build",
     answer: { ...B.mergeableOtherMerger, standing: B.mergeableMainMoved.standing },
@@ -372,10 +409,35 @@ export const CHANGE_KIT_STATES: ReadonlyArray<ChangeKitStateEntry> = [
   { id: "B-mergeable-other", label: "Waiting for a merge", answer: B.mergeableAuthorMayAsk },
   { id: "B-github-wait", label: "Waiting for GitHub", answer: B.githubWaitChecks },
   { id: "B-merge-waits", label: "Merges when ready", answer: B.mergeWaitsChecks },
+  {
+    id: "B-merge-waits-unread",
+    label: "Merges when ready, checks unread",
+    answer: B.mergeWaitsChecks,
+  },
+  { id: "B-merge-waits-review", label: "Waiting for a GitHub review", answer: B.mergeWaitsReview },
   { id: "B-conflict", label: "Conflicts with main", answer: B.conflictAuthor },
+  { id: "B-conflict-waiting", label: "Conflict notice waiting", answer: B.conflictWaiting },
   { id: "B-conflict-told", label: "Mate was told about the conflict", answer: B.conflictTold },
+  {
+    id: "B-not-merged-notice",
+    label: "Automatic merge ended with a conflict notice waiting",
+    answer: {
+      ...B.conflictWaiting,
+      standing: {
+        draft: null,
+        change: { kind: "not-merged", reason: "conflict", notice: "waiting" },
+      },
+    },
+  },
   { id: "B-conflict-other", label: "Colleague sees a conflict", answer: B.conflictReader },
-  { id: "B-rebuild-failed", label: "Rebuild failed", answer: B.rebuildFailedAuthor },
+  {
+    id: "B-rebuild-failed",
+    label: "Rebuild failed",
+    answer: {
+      ...B.rebuildFailedAuthor,
+      standing: { draft: null, change: { kind: "rebuild-failed", notice: "taken" } },
+    },
+  },
   { id: "B-base-first", label: "Merge the base first", answer: baseStandingLiterals.baseFirst },
   {
     id: "B-blocked-base",
@@ -396,8 +458,22 @@ export const CHANGE_KIT_STATES: ReadonlyArray<ChangeKitStateEntry> = [
     answer: B.rebuildFailedReader,
     cutover: true,
   },
-  { id: "B-newer-work", label: "New work since Accept", answer: B.newerWorkAuthor },
-  { id: "B-newer-work-other", label: "The author has newer work", answer: newerDraftReader },
+  {
+    id: "B-newer-work",
+    label: "New work since Accept",
+    answer: { ...B.newerWorkAuthor, next: { who: ["u-dana"], move: "accept" } },
+  },
+  {
+    id: "B-newer-work-other",
+    label: "The author has newer work",
+    answer: { ...newerDraftReader, next: { who: ["u-dana"], move: "accept" } },
+  },
+  {
+    id: "B-newer-work-version",
+    label: "Accepted version with newer work",
+    answer: { ...B.newerWorkMerger, next: { who: ["u-dana"], move: "review" } },
+  },
+  { id: "B-working", label: "Undescribed Draft", answer: B.working },
   { id: "B-merging", label: "Merging", answer: B.mergingClaimed },
   { id: "B-merged", label: "Merged", answer: B.mergedInMate },
   { id: "B-dropped", label: "Dropped", answer: B.droppedInMate },
@@ -411,6 +487,8 @@ export const CHANGE_KIT_STATES: ReadonlyArray<ChangeKitStateEntry> = [
   { id: "B-drop-change", label: "Drop a change", answer: B.mergeableAuthor },
   { id: "B-versions", label: "Versions", answer: B.mergeableReader },
   { id: "B-versions-owner", label: "Versions, Mate's owner", answer: B.mergeableAuthor },
+  { id: "B-version-running", label: "Running version", answer: B.mergeableAuthor },
+  { id: "B-version-running-reader", label: "Running version, reader", answer: B.mergeableReader },
   { id: "B-conversation", label: "Conversation", answer: B.mergeableReader },
 ];
 
@@ -443,6 +521,11 @@ const KIT_PR = {
   state: "open",
   checks: "pending",
 } as const;
+const KIT_PR_UNREAD = {
+  number: KIT_PR.number,
+  url: KIT_PR.url,
+  state: KIT_PR.state,
+} as const;
 const KIT_NAMES = new Map([
   ["dana", "Dana"],
   ["sam", "Sam R."],
@@ -452,6 +535,13 @@ const KIT_NAMES = new Map([
 ]);
 
 const KIT_LINK = { appId: "g-wren", repo: "web", number: 7 } as const;
+const KIT_VERSION_RUN = {
+  ...runVersionLiterals.running,
+  change: KIT_LINK.number,
+  version: KIT_VERSIONS[0]!.number,
+  commit: HEAD,
+  parts: [{ pool: "web-dev", alias: "web-dev-2", address: "https://colours-run.example.com" }],
+} as const;
 const WEB_PREVIEW_BUILD = {
   id: "preview-3",
   repo: KIT_LINK.repo,
@@ -471,8 +561,35 @@ const WEB_PART = { part: "web", setup: "web", stage: "web-wren.example.com" };
 function kitPreviewBuild(id: string): HqChange["previewBuild"] {
   switch (id) {
     case "B-accepting":
+    case "B-accepting-other":
       return WEB_PREVIEW_BUILD;
+    case "B-accepting-stage":
+      return {
+        ...WEB_PREVIEW_BUILD,
+        wait: "stage",
+        reason: "stage_lock",
+        steps: [],
+      };
+    case "B-accepting-stage-unavailable":
+      return {
+        ...WEB_PREVIEW_BUILD,
+        wait: "stage",
+        reason: "stage_unavailable",
+        retryAt: "2026-11-29T08:21:00+01:00",
+        steps: [],
+      };
+    case "B-work-stopped":
+      return { ...stoppedWorkBuild, ...KIT_LINK, head: HEAD };
+    case "B-work-unavailable":
+      return {
+        ...stoppedWorkBuild,
+        ...KIT_LINK,
+        head: HEAD,
+        state: "unavailable",
+        reason: "no_report",
+      };
     case "B-failed":
+    case "B-failed-waiting":
     case "B-rule-stopped":
     case "B-rebuild-failed":
       return {
@@ -520,6 +637,10 @@ const kitDiscussion = {
 
 export function ChangeKitState({ state }: { readonly state: ChangeKitStateEntry }) {
   const { id, cutover } = state;
+  const previewReplaced = id === "B-rule-preview-replaced";
+  const workStopped = id === "B-work-stopped";
+  const workBuildEnded = workStopped || id === "B-work-unavailable";
+  const Stage = workBuildEnded ? ReviewPageStage : ReviewStage;
   const [openedBase, setOpenedBase] = useState<ChangeLink>();
   const layout = baseStandingLiterals.layout;
   const showingBase =
@@ -528,19 +649,25 @@ export function ChangeKitState({ state }: { readonly state: ChangeKitStateEntry 
     openedBase.number === layout.number;
   const answer = showingBase ? { ...B.ready, title: layout.title } : state.answer;
   const discussion = id === "B-conversation" ? kitDiscussion : undefined;
-  const versionsOpen = id === "B-versions" || id === "B-versions-owner";
-  const mateOwnerId = id === "B-not-your-mate" ? "u-sam" : "u-dana";
+  const versionsOpen =
+    id === "B-versions" ||
+    id === "B-versions-owner" ||
+    id === "B-version-running" ||
+    id === "B-version-running-reader";
   const [runVersion, selectRunVersion] = useState<RunVersionLabel>();
   const viewerId =
     discussion?.comments[0].authorUserId ??
     (id === "B-versions" ||
     id === "B-draft-other" ||
+    id === "B-accepting-other" ||
     id === "B-stopped-other" ||
     id === "B-conflict-other" ||
     id === "B-newer-work-other" ||
     id === "B-preview-not-yet-colleague" ||
     id === "B-mergeable" ||
-    id === "B-main-moved"
+    previewReplaced ||
+    id === "B-main-moved" ||
+    id === "B-version-running-reader"
       ? "u-ada"
       : "u-dana");
   const hasDraft = answer.standing.draft != null;
@@ -552,14 +679,22 @@ export function ChangeKitState({ state }: { readonly state: ChangeKitStateEntry 
       ? "Use the same colours in the web app and in email."
       : "Add contact details to the footer.";
   const pullRequest =
-    id === "B-sending" || id === "B-github-wait" || id === "B-merge-waits" || id === "B-drop-change"
-      ? KIT_PR
-      : undefined;
+    id === "B-merge-waits-review"
+      ? { ...KIT_PR, checks: "passing" as const }
+      : id === "B-merge-waits-unread"
+        ? KIT_PR_UNREAD
+        : id === "B-sending" ||
+            id === "B-github-wait" ||
+            id === "B-merge-waits" ||
+            id === "B-drop-change" ||
+            previewReplaced
+          ? KIT_PR
+          : undefined;
   const build = cutover ? { ...cutoverPreviewBuild, ...KIT_LINK, head: HEAD } : kitPreviewBuild(id);
   const versions = cutover
     ? [{ ...KIT_VERSIONS[0]!, number: 1, title }]
     : KIT_VERSIONS.map((version) => ({ ...version, title }));
-  const version = accepted(versions[0]!, body);
+  const version = { ...accepted(versions[0]!, body), ...(previewReplaced ? { byRule: true } : {}) };
   const acceptedVersion = cutover
     ? {
         ...version,
@@ -572,7 +707,15 @@ export function ChangeKitState({ state }: { readonly state: ChangeKitStateEntry 
         builtRef: `refs/changes/${KIT_LINK.number}/versions/1/built`,
       }
     : version;
-  const preview = reviewPreviewOf(KIT_LINK, hasVersion && !cutover ? [B.previewVersion] : []);
+  const previews =
+    !hasVersion || cutover
+      ? []
+      : [
+          previewReplaced
+            ? { ...B.previewVersion, number: KIT_LINK.number + 1, version: 1 }
+            : B.previewVersion,
+        ];
+  const preview = reviewPreviewOf(KIT_LINK, previews);
   const { branch, ...record } = CHANGE;
   const value: ChangeMetadataResponse = {
     change: discussion?.change ?? {
@@ -586,10 +729,15 @@ export function ChangeKitState({ state }: { readonly state: ChangeKitStateEntry 
       ...(hasDraft
         ? {
             branch: branch ?? "colours",
-            revision: { head: HEAD, text: "draft-text", state: "ready" } as const,
+            revision: {
+              head: HEAD,
+              text: "draft-text",
+              state: workStopped ? "working" : "ready",
+            } as const,
           }
         : {}),
       ...(hasVersion ? { acceptedVersion } : {}),
+      ...(previewReplaced ? { without: [KIT_LINK.number + 1] } : {}),
       ...(build === undefined ? {} : { previewBuild: build }),
       versions: hasVersion ? versions : [],
       ...(pullRequest === undefined ? {} : { pullRequest, mergeRoute: { via: "github" } as const }),
@@ -618,7 +766,7 @@ export function ChangeKitState({ state }: { readonly state: ChangeKitStateEntry 
   ];
   return (
     <div data-kit-state={`change/${id}`}>
-      <ReviewStage label={`${id} · ${state.label}`}>
+      <Stage label={`${id} · ${state.label}`}>
         <ChangeReviewView
           key={value.change.number}
           commentable
@@ -626,9 +774,9 @@ export function ChangeKitState({ state }: { readonly state: ChangeKitStateEntry 
           commits={{ kind: "read", value: commits(3) }}
           confirmsDrop={id === "B-drop-draft" || id === "B-drop-change"}
           detail={value}
+          frame={workBuildEnded ? "page" : undefined}
           delivery={id === "B-merged" ? { stageBuilding: true, production: "release" } : undefined}
           mateName="Wren"
-          mateOwnerId={mateOwnerId}
           modeHintLink={
             id === "G-hint" && draftModeLiterals.all.draftMode.hint ? (
               <InlineButton onClick={noop}>Choose how</InlineButton>
@@ -655,6 +803,7 @@ export function ChangeKitState({ state }: { readonly state: ChangeKitStateEntry 
           }
           operation={{ blocked: false, moved: id === "B-moved", reason: undefined }}
           previewVersions={preview.map(({ version }) => version)}
+          previews={previews}
           previewLinks={
             hasDraft
               ? []
@@ -665,10 +814,15 @@ export function ChangeKitState({ state }: { readonly state: ChangeKitStateEntry 
               ? {
                   offer: (number) =>
                     runVersionOffer({
-                      owner: viewerId === mateOwnerId,
+                      owner: viewerId === "u-dana",
                       accepted: versions.some((version) => version.number === number),
                       builtTree: acceptedVersion.builtTree,
                       supported: true,
+                      run:
+                        (id === "B-version-running" || id === "B-version-running-reader") &&
+                        number === KIT_VERSION_RUN.version
+                          ? KIT_VERSION_RUN
+                          : undefined,
                     }),
                   start: selectRunVersion,
                   stop: noop,
@@ -678,7 +832,7 @@ export function ChangeKitState({ state }: { readonly state: ChangeKitStateEntry 
           viewerId={viewerId}
           watching={id === "B-mergeable"}
         />
-      </ReviewStage>
+      </Stage>
       {runVersion === undefined ? null : (
         <RunVersionDialog
           {...runVersionFixtures["H-confirm"]}
@@ -1018,10 +1172,9 @@ function Rollback({
 }) {
   return (
     <RollbackReviewView
+      {...rollbackCommitFacts}
       comingBack={comingBack}
       leaving={leaving}
-      line="app 7e1c0d2 · api 7e1c0d2"
-      live="v0.1.57"
       permission={{ allowed: true }}
       name="Beviro"
       nextTag="v0.1.58"
@@ -1031,22 +1184,8 @@ function Rollback({
       onRollBack={noop}
       outcome={outcome}
       press={press}
-      services={["app", "api"]}
-      tag="v0.1.55"
       untold={untold}
       appId="beviro"
-      where={[
-        {
-          service: "app",
-          line: "goes back to 7e1c0d2",
-          code: { repository: "appdev", sha: SEVEN_E },
-        },
-        {
-          service: "api",
-          line: "goes back to 7e1c0d2",
-          code: { repository: "apidev", sha: SEVEN_E },
-        },
-      ]}
     />
   );
 }

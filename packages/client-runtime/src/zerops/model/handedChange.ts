@@ -64,7 +64,7 @@ export function handedChangeOfCall(
 }
 
 /**
- * A failed handover's evidence for the fix request. Null when the call has no error to send,
+ * A failed handover's evidence for the notice. Null when the call has no error to report,
  * undefined when the call is not a failed handover.
  */
 export function refusedChangeOfCall(
@@ -78,7 +78,6 @@ export function refusedChangeOfCall(
     class: readString(answer?.class),
     apiCode: readString(answer?.apiCode),
     error: readString(answer?.diagnostic)?.trim() || error,
-    suggestion: readString(answer?.suggestion),
   };
 }
 

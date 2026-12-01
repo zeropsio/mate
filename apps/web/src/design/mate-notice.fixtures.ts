@@ -5,6 +5,7 @@ import type { HqChange } from "@t3tools/shared/hqChanges";
 import type { ComponentProps } from "react";
 
 import type { MessagesTimeline } from "~/components/chat/MessagesTimeline";
+import { setupFailedNotice } from "~/components/chat/conversationNotices";
 import type { MateMessageRow } from "~/components/zerops/MateMessageRow";
 import type { TimelineEntry } from "~/session-logic";
 import type { EvidenceFixture, FlowEvidence } from "./mount";
@@ -62,7 +63,7 @@ const conflictingChange: HqChange = {
   mergeability: "conflict",
   behind: true,
   comments: 0,
-  standing: { draft: null, change: { kind: "conflict", mateAsked: true } },
+  standing: { draft: null, change: { kind: "conflict", notice: "taken" } },
   may: [],
   asks: false,
 };
@@ -244,4 +245,20 @@ export const mergedRepair = noticeWithChange(noticeChanges.merged, {
 
 export function changeNotice(n: keyof typeof changeNoticeFixtures) {
   return timelineFixture([lifecycleEntry(changeNoticeFixtures[n])], names);
+}
+
+export const setupFailureEvidence = {
+  name: "Wren",
+  key: "stand-up",
+  failure: { what: "the web Preview didn't come up", causes: [] },
+  answer: undefined,
+  onHandOver: ignore,
+};
+
+export function failedSetup(working: boolean) {
+  const fixture = timelineFixture([], names);
+  return {
+    ...fixture,
+    props: { ...fixture.props, notices: [setupFailedNotice({ ...setupFailureEvidence, working })] },
+  };
 }

@@ -1,6 +1,23 @@
 import { expect, it } from "vite-plus/test";
 
 import { putLiveProgress } from "~/zerops/putLive.logic";
+import { firstReleaseWaiting } from "./project/projectPage.logic";
+import { FRESH } from "./projects/flowTestFixtures";
+
+// witness: apps/web/src/components/zerops/project/projectPage.logic.ts | count: main.notLive, → count: main.changeCount ?? 0,
+it("MN266: A project with no production shows how much on main waits for its first release when that count is known", () => {
+  const { flow } = FRESH;
+  expect(firstReleaseWaiting(flow)).toBeUndefined();
+  const main = { ...flow.main, notLive: 3, notLiveAtLeast: true };
+  expect(firstReleaseWaiting({ ...flow, main })).toEqual({
+    count: 3,
+    atLeast: true,
+    changeCount: undefined,
+  });
+  expect(
+    firstReleaseWaiting({ ...flow, main, production: { kind: "outside", address: null } }),
+  ).toBeUndefined();
+});
 
 // witness: apps/web/src/zerops/putLive.logic.ts | title: `Review ${project}'s first release`, → title: `${project} isn't live yet`,
 it("MN223: A project page says not live yet once", () => {

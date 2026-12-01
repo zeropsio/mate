@@ -4,7 +4,8 @@
  * and at its foot the sources its tasks come from — GitHub issues by label, a Slack or Discord
  * channel, webhooks, schedules — one row each, which opens its form, and *Add* to take tasks from
  * one more. Its head names its crew (`CrewLine`): the automated Mates, which are free, and the
- * organization's spend this month against its budget. Configured where the project is: Settings
+ * organization's spend this month against its budget; the Mates themselves, and adding one, are
+ * the project page's, with its other Mates. Configured where the project is: Settings
  * keeps only what is the organization's (its key, its GitHub apps, its Slack and Discord, its
  * limits and budget).
  *
@@ -48,8 +49,6 @@ import {
 } from "~/zerops/useBoardTasks";
 import { useHqPersonNames } from "~/zerops/useZeropsMateOwners";
 import { useHqAppDetail } from "~/zerops/useHqAppDetail";
-import { useNewMateDialog } from "~/zerops/newMate";
-import { useAddMateOffer } from "~/zerops/useHqOffers";
 import { useOpenMate } from "~/zerops/useOpenMate";
 import { useZeropsCandidates } from "~/zerops/useZeropsCandidates";
 import { useZeropsSession } from "~/zerops/ZeropsSessionProvider";
@@ -115,18 +114,17 @@ function poolMateFace(mate: Pick<PoolMate, "automation">, working: boolean): Mat
 
 /**
  * An application's Board and its pool, as both its pages read them: HQ's tasks of it, the pool of
- * its automated Mates and what each is on, the way into a pool Mate, and *Add a Mate* where the
- * reader may add one.
+ * its automated Mates and what each is on — `poolKnown` once the listing is read whole, so a pool
+ * of none is known to be none — and the way into a pool Mate.
  */
 export function useAppBoard(groupId: string): {
   readonly board: BoardView;
   readonly pool: ReadonlyArray<PoolMate>;
+  readonly poolKnown: boolean;
   readonly onOpenMate: (projectId: string) => void;
-  readonly addMate: (() => void) | undefined;
 } {
-  const { pool, live, tasks } = usePool(groupId);
+  const { pool, live, tasks, complete } = usePool(groupId);
   const intake = useAppIntake(groupId);
-  const addMate = useAddAutomatedMate(groupId);
   const openMate = useOpenMate();
   const board = useTaskBoard(
     groupId,
@@ -137,10 +135,10 @@ export function useAppBoard(groupId: string): {
   return {
     board,
     pool,
+    poolKnown: pool.length > 0 || complete,
     onOpenMate: (projectId) => {
       openMate({ projectId });
     },
-    addMate,
   };
 }
 
@@ -229,6 +227,11 @@ export function useBoardWaitingCount(groupId: string): number | undefined {
 export function useAutomatedMateCount(groupId: string): number | null {
   const { pool, complete } = usePool(groupId);
   return pool.length > 0 || complete ? pool.length : null;
+}
+
+/** The project's automated Mates, as its page names them among its Mates: the listing's, no read. */
+export function useAutomatedMates(groupId: string): ReadonlyArray<PoolMate> {
+  return usePool(groupId).pool;
 }
 
 const WITHHELD = { state: "withheld" } as const;
@@ -385,6 +388,7 @@ function useTaskBoard(
     if (held === null || !placed) return null;
     const made = boardOf(held, nowMs, {
       appId: groupId,
+      inLine: pool.length > 0,
       live,
       changeLabels,
       released,
@@ -420,6 +424,7 @@ function useTaskBoard(
     personName,
     faces,
     takenConversations,
+    pool.length,
   ]);
   const shownIds = useMemo(() => (held === null ? [] : held.map((task) => task.id)), [held]);
   // The reader's own Takes on this Board whose conversation none of their Mate's carries.
@@ -507,17 +512,6 @@ function useTaskBoard(
             },
           },
   };
-}
-
-/** *Add an automated Mate*: the New Mate dialog over the page, Automated chosen. */
-function useAddAutomatedMate(groupId: string): (() => void) | undefined {
-  const ask = useNewMateDialog((state) => state.ask);
-  const offer = useAddMateOffer()(groupId);
-  return offer.kind === "allowed"
-    ? () => {
-        ask(groupId, { automated: true });
-      }
-    : undefined;
 }
 
 function AdminAutomation({
@@ -747,26 +741,27 @@ function PoolFaceView({
 
 /**
  * The Board's crew, under its title (`crewLine`): its automated Mates' faces, each opening its Mate,
- * then their names, which are free, and the organization's spend this month; with none, that none
- * takes the Board's tasks and *Add a Mate* where the reader may add one.
+ * then their names, which are free, and the organization's spend this month. A Board with none
+ * says its tasks wait for a person, then `add`: the way to the project page's *Add an automated
+ * Mate*, where the reader may add one.
  */
 export function CrewLine({
   pool,
   board,
   onOpenMate,
-  onAddMate,
+  add,
   workingOf,
 }: {
   readonly pool: ReadonlyArray<PoolMate>;
   readonly board: BoardView;
   readonly onOpenMate: (projectId: string) => void;
-  readonly onAddMate: (() => void) | undefined;
+  readonly add?: ReactNode;
   /** Which pool Mates work, supplied by the harness. */
   readonly workingOf?: ((projectId: string) => boolean) | undefined;
 }) {
   const held = board.read.state === "known" ? board.read.board.blocked : [];
   return (
-    <span className="flex min-w-0 items-center gap-2" data-zerops-surface="board-crew">
+    <span className={CREW_LINE} data-zerops-surface="board-crew">
       {pool.length === 0 ? null : (
         <span className="-ms-1 flex flex-none">
           {pool.map((mate) =>
@@ -785,14 +780,24 @@ export function CrewLine({
       )}
       <span className="min-w-0 tabular-nums max-sm:whitespace-normal sm:truncate">
         {crewLine(pool, new Set(held.map(({ projectId }) => projectId)), board.spend)}
+        {/* The dot goes with the link: a wrapped line never ends on it. */}
+        {pool.length > 0 || add === undefined ? null : (
+          <>
+            {" "}
+            <span className="whitespace-nowrap">· {add}</span>
+          </>
+        )}
       </span>
-      {pool.length > 0 || onAddMate === undefined ? null : (
-        <Button onClick={onAddMate} size="sm" variant="link">
-          Add a Mate
-        </Button>
-      )}
     </span>
   );
+}
+
+/** The crew line's box: as tall as a face's press, so its words never move the page as it lands. */
+const CREW_LINE = "flex min-h-6 min-w-0 items-center gap-2";
+
+/** The crew line's room, held while the pool or the lanes are read: nothing it would take back. */
+export function CrewLineHeld() {
+  return <span aria-hidden="true" className={CREW_LINE} data-zerops-surface="board-crew-held" />;
 }
 
 /**
@@ -803,7 +808,10 @@ export interface AutomationControls {
   readonly sources?: SourceControls | undefined;
 }
 
-/** The Board's page's list: the box and every lane, then where its tasks come from. */
+/**
+ * The Board's page's list: the box and every lane, then where its tasks come from — drawn once the
+ * lanes and the sources have both been read, so the foot never stands under lanes still held.
+ */
 export function ProjectAutomationView({
   board,
   changes,
@@ -820,14 +828,22 @@ export function ProjectAutomationView({
     readonly withheld: boolean;
   };
 }) {
+  const landed = board === undefined || board.read.state !== "reading";
   return (
     <section
       aria-label="Board"
-      className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-8"
+      // With no box over them, the lanes stand on the page's own edge: inset to a box that is
+      // not there, they read as indented for nothing.
+      className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-8 sm:[&:not(:has([data-zerops-surface=board-box]))]:-mx-4.75"
       data-zerops-surface="project-automation"
     >
       {board === undefined ? null : <BoardLanes board={board} changes={changes} />}
-      {sources === undefined ? null : <BoardSources admin={admin?.sources} sources={sources} />}
+      {/* Where its tasks come from, set off from its lanes. */}
+      {sources === undefined || sources.reading || !landed ? null : (
+        <div className="mt-6 grid min-w-0 grid-cols-[minmax(0,1fr)] empty:hidden">
+          <BoardSources admin={admin?.sources} sources={sources} />
+        </div>
+      )}
     </section>
   );
 }

@@ -17,9 +17,7 @@
  * (`ArrivalSwap`); the conversation the Mate's own view hands over to paints that same frame at
  * once. Who the Mate is comes from `useZeropsMate` (the caller resolves it, so a conversation
  * nobody lives in keeps upstream's empty line); whether a sign-in is required is
- * `admissionNeedsSignIn` over the environment's agent-auth feed once it is known — and its
- * provider instances and default model, where OpenCode may run on a model key the person set or
- * on its free models they chose — and until then the slot says it is checking, or why it could not.
+ * the same standing read by the menu and composer.
  */
 import { signInReadSettled } from "@t3tools/client-runtime/zerops/conversationWriter";
 import { useMateStandUp } from "../../zerops/useMateStandUp";
@@ -29,11 +27,12 @@ import {
   birthRuntimesFacts,
   type BirthRuntimeFact,
 } from "@t3tools/client-runtime/zerops/birthProgress";
-import { admissionNeedsSignIn } from "@t3tools/client-runtime/data";
+import { zeropsAgentAuthView } from "@t3tools/client-runtime/zerops/agentLogin";
 import {
-  zeropsAgentAuthView,
-  zeropsOtherAgentReady,
-} from "@t3tools/client-runtime/zerops/agentLogin";
+  mateSignInNeeded,
+  type MateSignInStanding,
+} from "@t3tools/client-runtime/zerops/mateSignIn";
+import { useMateSignIn } from "~/zerops/useMateSignIn";
 import type { KnownMessage } from "@t3tools/client-runtime/zerops/knowledge";
 import type { EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
 import {
@@ -53,7 +52,6 @@ import {
 import { MATE_SHAPE_OF_TINT, MATE_TINT_IDS, type MateMarkState } from "@t3tools/shared/brand";
 import { cn } from "~/lib/utils";
 
-import { useServerConfigs } from "../../state/entities";
 import {
   arrivalFace,
   arrivalHeadlineClauses,
@@ -68,7 +66,6 @@ import {
   MATE_STAND_UP_RETRY_LABEL,
   mateSetupRetryState,
   mateStandUpPhase,
-  mateStandUpSignedIn,
   type MateSetupPress,
   type MateSetupRetryState,
   type MateStandUpPhase,
@@ -88,7 +85,6 @@ import { ArrivalSwap } from "./ArrivalSwap";
 import { ArrivalRuntimesLine } from "./ZeropsArrivalSteps";
 import { MateFace, type MateFaceProps } from "./primitives";
 import { ZeropsAgentSignIn } from "./ZeropsAgentSignIn";
-import { signInBeingFinished } from "./ZeropsAgentSignIn.logic";
 
 export function ZeropsMateEmptyState({
   environmentId,
@@ -107,7 +103,7 @@ export function ZeropsMateEmptyState({
   readonly offer: ArrivalOffer;
   readonly bottomInset?: number;
 }) {
-  const state = useMateEmptyState({ environmentId, mate, threadRef, standUpStopped, offer });
+  const state = useMateEmptyState({ environmentId, mate, threadRef, standUpStopped });
   return (
     <MateEmptyStateView
       // An empty conversation has already handed its Mate face to the header; only its sign-in
@@ -122,7 +118,7 @@ export function ZeropsMateEmptyState({
       standUpFailure={state.standUpFailure}
       runtimes={state.runtimes}
       signIn={state.signIn}
-      signInRequired={state.signInRequired}
+      signInStanding={state.signInStanding}
       unknown={state.unknown}
     />
   );
@@ -146,7 +142,8 @@ export interface MateEmptyState {
   readonly standUpFailure?: MateStandUpFailure | undefined;
   /** The sign-in, once the agents' sign-in is known; null before. */
   readonly signIn: ReactNode | null;
-  readonly signInRequired: boolean;
+  /** The one sign-in verdict the menu, page, composer and Crew render. */
+  readonly signInStanding: MateSignInStanding;
   /**
    * An agent Mate signs nobody in to (Cursor, OpenCode…) is ready, and no sign-in of the viewer's
    * is: what the stand-up waits on is not a sign-in.
@@ -181,7 +178,6 @@ export function useMateEmptyState({
   threadRef,
   projectId,
   standUpStopped = null,
-  offer,
 }: {
   readonly environmentId: EnvironmentId | null;
   readonly mate: ZeropsMateIdentity;
@@ -190,57 +186,26 @@ export function useMateEmptyState({
   readonly projectId?: string | undefined;
   /** The conversation holds only its setup that never started (`mateStandUpStopped`). */
   readonly standUpStopped?: MateStandUpStopped | null;
-  /** What HQ's entry offers the viewer here, as their conversation reads it. */
-  readonly offer: ArrivalOffer;
 }): MateEmptyState {
   const agentAuthRead = useZeropsAgentAuth(environmentId);
   const { snapshot: agentAuth, unknown: agentAuthUnknown } = zeropsAgentAuthView(agentAuthRead);
-  // Only a known snapshot can ask for a sign-in; one still being read says so. An agent nobody
-  // signs in to (OpenCode, on free models) does not stand in for it until its person chooses it:
-  // the Mate opens on the sign-in to the person's own agents (`admissionNeedsSignIn`).
-  const serverConfigs = useServerConfigs();
-  const serverConfig = environmentId === null ? undefined : serverConfigs.get(environmentId);
-  const providers = serverConfig?.providers;
-  // A sign-in just accepted holds the sign-in on screen until its agent is ready
-  // (`signInBeingFinished`): the question then comes with a composer that runs.
-  // An automated Mate runs on the organization's key: nobody signs it in, ever.
-  const signInRequired =
-    mate.automated !== true &&
-    agentAuth !== null &&
-    (admissionNeedsSignIn(agentAuthRead, providers, serverConfig?.settings.defaultModelSelection) ||
-      signInBeingFinished(agentAuth.agents));
+  const project = useZeropsEnvironmentProject(environmentId);
+  const standing = useMateSignIn(projectId ?? mate.projectId ?? project?.projectId);
+  const signInRequired = mateSignInNeeded(standing);
+  const offersSignIn = signInRequired && standing.canSignIn;
+  const agentReady = standing.kind === "without-sign-in" && standing.agentReady;
   const viewerSubject = useZeropsSessionOptional()?.user?.id;
-  const viewerSignedIn =
-    agentAuth !== null &&
-    viewerSubject !== undefined &&
-    mateStandUpSignedIn(agentAuth, viewerSubject);
-  const agentReady =
-    !viewerSignedIn &&
-    zeropsOtherAgentReady(providers, serverConfig?.settings.defaultModelSelection);
+  const signedIn = agentReady || (standing.kind === "signed-in" && standing.viewerCanRun);
   const standUp = useMateStandUp({ environmentId, threadRef, messageCount: 0, live: true });
-  // It speaks of the stand-up where the stand-up holds the composer: the Mate's main conversation,
-  // or its opening draft while it has none (`useMateStandUp`).
   const phase = mateStandUpPhase({
     marker: mate.standUp,
     viewer: viewerSubject,
     awaited: standUp.awaited,
-    signIn:
-      agentAuth === null
-        ? "unknown"
-        : signInRequired
-          ? "required"
-          : viewerSignedIn || agentReady
-            ? "signed-in"
-            : "someone-else",
+    signIn: signedIn ? "signed-in" : standing.kind === "unknown" ? "unknown" : "required",
   });
-  // Until HQ's entry arrives, the sign-in is nobody's to offer: the slot says it is being checked.
-  const entryUnknown = signInRequired && phase !== "sign-in" && offer.write === undefined;
-  // Somebody else added it and nobody has signed it in: the sentence names them — whichever flow
-  // made it, as its row does (`mateOwnerView`).
   const adder = mate.madeBy ?? mate.standUp?.by;
   const colleague =
     phase === null && signInRequired && adder !== undefined && adder !== viewerSubject;
-  const project = useZeropsEnvironmentProject(environmentId);
   // Its runtimes as its project's read lists them: the sign-in names the ones still coming up.
   const listed = useProjectServices(projectId ?? project?.projectId).services;
   const runtimes = useMemo(
@@ -271,7 +236,7 @@ export function useMateEmptyState({
   });
 
   return {
-    phase,
+    phase: phase === "sign-in" && !offersSignIn ? null : phase,
     standUpFailure:
       stoppedBy === undefined
         ? undefined
@@ -279,16 +244,19 @@ export function useMateEmptyState({
           ? { state: retryState, retry }
           : { state: waiting ? "starting" : "ready", addedBy: nameOf(stoppedBy) ?? null },
     signIn:
-      agentAuth === null || mate.automated === true || entryUnknown ? null : (
+      agentAuth === null || !offersSignIn ? null : (
         <ZeropsAgentSignIn
           environmentId={environmentId}
           mateName={mate.name}
           threadRef={threadRef}
         />
       ),
-    signInRequired,
+    signInStanding: standing,
     agentReady,
-    unknown: entryUnknown ? zeropsAgentAuthView(ENTRY_READING).unknown : agentAuthUnknown,
+    unknown:
+      standing.kind === "unknown"
+        ? (agentAuthUnknown ?? zeropsAgentAuthView(ENTRY_READING).unknown)
+        : agentAuthUnknown,
     signInKnown: signInReadSettled(agentAuthRead),
     addedBy: colleague && adder !== undefined ? (nameOf(adder) ?? null) : undefined,
     runtimes,
@@ -368,7 +336,7 @@ export function MateEmptyStateView({
   phase,
   standUpFailure,
   signIn,
-  signInRequired,
+  signInStanding,
   unknown,
   coming: comingInput = null,
   addedBy,
@@ -388,14 +356,14 @@ export function MateEmptyStateView({
   readonly standUpFailure?: MateStandUpFailure | undefined;
   /** The sign-in, once the agents' sign-in is known; null before. */
   readonly signIn: ReactNode | null;
-  /** No agent is signed in: nothing typed here could be acted on. */
-  readonly signInRequired: boolean;
+  /** The sign-in verdict; null on generic opening stages that do not read sign-in. */
+  readonly signInStanding: MateSignInStanding | null;
   readonly unknown: KnownMessage | null;
   /** Still coming up (or never came, or on its way to its conversation). */
   readonly coming?: MateEmptyComing | null;
   /** A colleague's view of a Mate nobody has signed in (`MateEmptyState.addedBy`). */
   readonly addedBy?: string | null | undefined;
-  /** What HQ's entry offers the viewer (`arrivalOffer`): a sign-in is offered on it alone. */
+  /** The owner name HQ's entry lets a watcher read; sign-in rights are in `signInStanding`. */
   readonly offer?: ArrivalOffer | undefined;
   /** Its agent needs no sign-in, and none of the viewer's made it ready (`MateEmptyState`). */
   readonly agentReady?: boolean | undefined;
@@ -424,9 +392,8 @@ export function MateEmptyStateView({
   const kind = mateArrivalKind({
     coming,
     phase,
-    signInRequired,
+    signIn: signInStanding,
     addedBy,
-    write: offer?.write,
     stopped: standUpFailure,
   });
   // The minute clock its pose reads: it wakes only while it arrives (`mateArriving`).
@@ -436,23 +403,33 @@ export function MateEmptyStateView({
     coming !== null &&
     coming.over !== true &&
     (coming.kind === "reaching" || coming.kind === "unreachable");
-  const clauses =
+  // Its headline and the line under it are one state's words: a view's own headline brings its own
+  // sentence or none, never the opening's or the arrival's line under another state's headline.
+  const { clauses, sentence } =
     coming?.headline !== undefined
-      ? [coming.headline]
+      ? {
+          clauses: [coming.headline],
+          sentence: coming.over === true ? "" : (coming.sentence ?? ""),
+        }
       : opening
-        ? [`${named?.name || "The Mate"} is opening the conversation.`]
-        : arrivalHeadlineClauses(mate, kind);
-  const sentence =
-    coming !== null && coming.over !== true && coming.sentence !== undefined
-      ? coming.sentence
-      : opening
-        ? "Picking up where it left off."
-        : arrivalSentence(mate, kind, {
-            addedBy: (standUpFailure === undefined ? addedBy : standUpFailure.addedBy) ?? undefined,
-            ownerName: offer?.ownerName,
-            agentReady,
-            retry: standUpFailure?.state,
-          });
+        ? {
+            clauses: [`${named?.name || "The Mate"} is opening the conversation.`],
+            sentence: coming.sentence ?? "Picking up where it left off.",
+          }
+        : {
+            clauses: arrivalHeadlineClauses(mate, kind),
+            sentence:
+              coming !== null && coming.over !== true && coming.sentence !== undefined
+                ? coming.sentence
+                : arrivalSentence(mate, kind, {
+                    addedBy:
+                      (standUpFailure === undefined ? addedBy : standUpFailure.addedBy) ??
+                      undefined,
+                    ownerName: offer?.ownerName,
+                    agentReady,
+                    retry: standUpFailure?.state,
+                  }),
+          };
   const slot =
     kind === "setup-stopped" && standUpFailure?.retry !== undefined
       ? setupRetrySlot(standUpFailure.state, standUpFailure.retry)

@@ -1,6 +1,7 @@
 import type {
   HqAcceptedChangeStanding,
   HqChange,
+  HqChangeNotice,
   HqChangePress,
   HqChangeStanding,
   HqDraftStanding,
@@ -31,7 +32,6 @@ type StandingAnswer = {
     | Pick<NonNullable<HqChange["acceptedVersion"]>, "number" | "byRule">
     | undefined;
   readonly state?: HqChange["state"] | undefined;
-  readonly closedByMate?: true | undefined;
 };
 
 type ItemStanding = HqDraftStanding | HqAcceptedChangeStanding | AskStanding;
@@ -39,7 +39,6 @@ type ItemStanding = HqDraftStanding | HqAcceptedChangeStanding | AskStanding;
 const withoutTone = new Set<ItemStanding["kind"]>(["working", "merged", "dropped", "unknown"]);
 
 const blockedPhrases = {
-  "not your Mate": "blocked-not-your-mate",
   "base not accepted": "blocked-base-not-accepted",
   "base dropped": "blocked-base-dropped",
   "holds other work": "blocked-holds-other-work",
@@ -176,6 +175,7 @@ function changeTaskSourceWords(source: NonNullable<HqChange["task"]>["source"]) 
 export interface StandingRow {
   readonly phraseKey: StandingPhraseKey | null;
   readonly noteKey?: Exclude<ReturnType<typeof itemNote>, undefined>;
+  readonly notice?: HqChangeNotice;
   readonly taskWords?: string;
   readonly tone: "asks" | "quiet" | "none";
   readonly presses: ReadonlyArray<HqChangePress>;
@@ -232,7 +232,6 @@ function basePresses(
           ];
     }
     case "blocked-base-not-accepted":
-    case "blocked-not-your-mate":
     case "merged-as-part-of":
     case "merged-in-mate":
     case "merged-on-github":
@@ -244,6 +243,16 @@ function basePresses(
     default:
       return base?.behind === true ? [...view, { kind: "bring-base-in", number }] : view;
   }
+}
+
+const ENDED_PHRASES: ReadonlySet<string> = new Set([
+  ...Object.values(mergedPhrases),
+  ...Object.values(droppedPhrases),
+]);
+
+/** Whether a row's phrase says its change ended: merged, or dropped in Mate or on GitHub. */
+export function standingEnded(row: Pick<StandingRow, "phraseKey"> | undefined): boolean {
+  return row?.phraseKey != null && ENDED_PHRASES.has(row.phraseKey);
 }
 
 /** The displayed Draft takes the row when HQ's answer has both sides. */
@@ -270,11 +279,12 @@ export function standingRow(
   const accepted =
     value.acceptedVersion !== undefined || ("change" in standing && standing.change !== null);
   const item = "draft" in standing ? (standing.draft ?? standing.change) : standing;
-  const droppedDraft =
-    item === null && value.state === "closed" && value.closedByMate === true && !accepted;
+  // Closed before it was ever accepted: dropped, whether its Mate or a person dropped it.
+  const droppedDraft = item === null && value.state === "closed" && !accepted;
   const kind = item?.kind;
   const tone = kind === undefined || withoutTone.has(kind) ? "none" : asks ? "asks" : "quiet";
   const note = itemNote(item, value.acceptedVersion);
+  const notice = item !== null && "notice" in item ? item.notice : undefined;
   const source = kind === "mergeable" && task ? changeTaskSourceWords(task.source) : undefined;
 
   // The HQ decoder clears may when either standing is unknown.
@@ -286,6 +296,7 @@ export function standingRow(
   const companions = basePresses(phraseKey, value, mayAskMate && may.length > 0);
   return {
     ...(note === undefined ? {} : { noteKey: note }),
+    ...(notice === undefined ? {} : { notice }),
     ...(source === undefined ? {} : { taskWords: `task from ${source}` }),
     phraseKey,
     tone,

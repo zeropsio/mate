@@ -67,6 +67,9 @@ Controls that need HQ stay as they are; a write while HQ is away is answered at 
 never queued. A wait for fresh HQ evidence (an accepted write's settlement, a birth's end) waits for a
 live HQ.
 
+HQ owns a Mate's online presence through its link. The browser's own probe supplies reachability
+of the Mate's public address from that browser, since it takes a separate path.
+
 Every birth (a New project, an added Mate, a Chief) submits one birth intent to HQ. The HQ client
 adds the person's Zerops access token and its expiry at send. An HQ operation runs on that token
 after the request ends, and Zerops revokes it when any page of the session renews the session, up to
@@ -150,9 +153,11 @@ Imports run one way: `components/` → `apps/web/src/zerops` → `packages/clien
 exceptions. Inside the client runtime `data` imports `zerops` and never the reverse:
 `t3code/no-upward-data-import` holds it with no exceptions.
 
-HQ supplies a change's standing, available presses (`may`) and whether it waits on each reader
-(`asks`). One client table maps that answer to a phrase key and tone and keeps the presses in
-HQ's order. Surfaces supply the wording for the key.
+HQ supplies a change's standing, available presses (`may`), next move (`next`) and whether the
+move waits on each reader (`asks`). HQ names the actor and any change holding the Preview stage.
+One client table maps standing to a phrase key and tone and keeps the presses in HQ's order.
+Surfaces supply the wording and resolve the names HQ supplies. HQ also owns whether a Mate
+notice is waiting or taken. The notice comes from standing and a new Ask comes from `may`.
 
 A conversation's code folder is its leased checkout, then its worktree, then its workspace, as
 `conversationCodeFolder` in `packages/client-runtime/src/zerops/gitTab.ts` decides.
@@ -166,6 +171,8 @@ Record an operation and its identity before sending. Acceptance, reflection in o
 completion are separate states. An accepted operation retains its observation demand after the
 originating surface closes. A write whose answer names the value as it stands after it commits
 that answer, ordered after every read begun before it, and reads nothing again. Operation predicates stay pure; adapters and executors own remote I/O.
+HQ owns the Board's task state. A Take's receipt updates its task in the account store. The row
+follows HQ as soon as the receipt arrives or a Board read says the task has left the queue.
 For locally mirrored verbs, each offer comes from one pure rule. HQ mirrors live in
 `packages/shared/src/zeropsPermissions.ts`. Zerops mirrors live beside their domain in
 `packages/client-runtime/src/zerops` (team roles in `teamRoles.ts`, project access in

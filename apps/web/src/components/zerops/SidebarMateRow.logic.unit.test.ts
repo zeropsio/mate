@@ -30,7 +30,7 @@ import {
 } from "./SidebarMateRow.logic.ts";
 
 // witness: apps/web/src/components/zerops/SidebarMateRow.logic.ts | const asksForChange = waiting?.asks === true; → const asksForChange = waiting?.asks === true && input.asks !== true;
-it("MN227: A Mate's menu line is its standing while a Draft or change asks the reader", () => {
+it("MN227: A Mate's menu line is its standing while a Draft or change asks the reader and the Mate is at rest", () => {
   const cases = [
     {
       state: "needs",
@@ -103,6 +103,43 @@ it("MN227: A Mate's menu line is its standing while a Draft or change asks the r
       }
     }
   }
+});
+
+const idleRow = {
+  view: {
+    state: "idle",
+    reply: { kind: "words", text: "Draft #3 is ready again", tone: "muted" },
+    slot: { kind: "age" },
+  },
+  askLine: undefined,
+  outsideHq: false,
+  noContainer: false,
+  mine: true,
+  waitsOn: undefined,
+} as const;
+
+// witness: apps/web/src/components/zerops/SidebarMateRow.logic.ts | if (landedLine !== undefined) return landedLine; → if (landedLine !== undefined) return said("muted");
+it("MN272: A Mate at rest names its newer Merge ahead of reply words written before the Merge", () => {
+  const landed = { number: 3, mergedAt: "2026-11-30T08:20:00.000Z" };
+  expect(mateRowSecond({ ...idleRow, landed, activityAt: "2026-11-30T08:19:00.000Z" })).toEqual({
+    kind: "landed",
+    text: "Merged #3",
+  });
+  expect(
+    mateRowSecond({ ...idleRow, landed, activityAt: "2026-11-30T08:21:00.000Z" }),
+  ).toMatchObject({ kind: "reply" });
+});
+
+// witness: apps/web/src/components/zerops/SidebarMateRow.logic.ts | if (view.state === "working") return { ...second, dotStanding: change }; → if (view.state === "working") return { kind: "change", standing: waiting };
+it("MN273: A working Mate keeps its live step while a Draft asks the reader, and keeps the Draft's mark", () => {
+  const change = mostUrgentStanding([standingLiterals.ready]);
+  expect(
+    mateRowSecond({
+      ...idleRow,
+      view: { ...idleRow.view, state: "working", reply: { kind: "live", words: "Editing a file" } },
+      change,
+    }),
+  ).toMatchObject({ kind: "reply", dotStanding: { key: "ready" } });
 });
 
 // witness: apps/web/src/components/zerops/SidebarMateRow.logic.ts | const second = restingLine(); → const second = change?.key === "ready" && !change.asks ? { kind: "change" as const, standing: change, dotStanding: change } : restingLine();

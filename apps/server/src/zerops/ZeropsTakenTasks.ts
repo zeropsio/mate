@@ -1,6 +1,6 @@
 /**
- * What HQ is told of a task a person took on this Mate (the engine's `TakenTasks`, wired in
- * `engineAdapters.ts`), under the Mate's own key, the one door HQ opens to a Mate for it:
+ * What the Mate reads and tells HQ about taken tasks under its project key.
+ * `GET {hqOrigin}/api/mate/tasks` confirms the task of a follow-up is still taken here.
  * `POST {hqOrigin}/api/mate/tasks/:taskId/started {conversationId}`, its brief reached the agent;
  * `POST {hqOrigin}/api/mate/tasks/:taskId/change {repo, number}`, a change of this Mate linked to it.
  * HQ answers `204` once kept (a start or a link it holds already included) and refuses a task not
@@ -25,12 +25,54 @@ import { ZeropsMateKey } from "./ZeropsMateKey.ts";
 const TELL_WAIT = Duration.seconds(15);
 
 const decodeRefusal = Schema.decodeUnknownOption(Schema.Struct({ code: Schema.String }));
+const decodeOpenTasks = Schema.decodeUnknownOption(
+  Schema.Struct({
+    tasks: Schema.Array(
+      Schema.Struct({
+        id: Schema.String,
+        state: Schema.String,
+        taker: Schema.optionalKey(
+          Schema.NullOr(Schema.Struct({ kind: Schema.String, mateProjectId: Schema.String })),
+        ),
+      }),
+    ),
+  }),
+);
 
 /** HQ told of the Mate's taken tasks by its own key, as the engine's `TakenTasks` port takes it. */
 export const make = Effect.gen(function* () {
   const config = yield* ServerConfig.ServerConfig;
   const mateKey = yield* ZeropsMateKey;
   const httpClient = yield* HttpClient.HttpClient;
+  const isTakenHere = (taskId: string) =>
+    Effect.gen(function* () {
+      const environment = config.zerops;
+      if (environment === undefined) return null;
+      const key = yield* mateKey.read;
+      if (key === undefined) return null;
+      const response = yield* httpClient.execute(
+        HttpClientRequest.get(`${environment.hqOrigin}/api/mate/tasks`).pipe(
+          HttpClientRequest.setHeaders({
+            authorization: `Project ${key}`,
+            accept: "application/json",
+          }),
+        ),
+      );
+      if (response.status !== 200) return null;
+      const answer = decodeOpenTasks(yield* response.json);
+      if (Option.isNone(answer)) return null;
+      return answer.value.tasks.some(
+        ({ id, state, taker }) =>
+          id === taskId &&
+          state === "taken" &&
+          taker?.kind === "person" &&
+          taker.mateProjectId === environment.projectId,
+      );
+    }).pipe(
+      Effect.orElseSucceed(() => null),
+      Effect.timeoutOrElse({ duration: TELL_WAIT, orElse: () => Effect.succeed(null) }),
+    );
+
   /** `POST` of `body` to the task's `verb` on the Mate door, as HQ answered it. */
   const tell = (taskId: string, verb: "started" | "change", body: object) =>
     Effect.gen(function* () {
@@ -78,6 +120,7 @@ export const make = Effect.gen(function* () {
       );
     });
   return {
+    isTakenHere,
     started: (input: {
       readonly taskId: string;
       readonly conversationId: string;

@@ -85,12 +85,14 @@ export function FailedMark({ failure }: { readonly failure: Failure }) {
 export const MARK_COLUMN = "w-5 shrink-0";
 export const MARK_GAP = "gap-2";
 
-/** Which first line a mark stands beside: the words', a call's or a thought's. */
-export type MarkLine = "words" | "call" | "thought";
+/** Which first line a mark stands beside: the words', another voice's, a call's or a thought's. */
+export type MarkLine = "words" | "voice" | "call" | "thought";
 
 /** Each first line's top and height: the Mate's words 8 px under their bubble's top, a row's at its top. */
 const MARK_LINE: Record<MarkLine, string> = {
-  words: "pt-2 text-body",
+  words: "pt-2 text-prose",
+  // Another voice's line: the words' size, with no bubble's room over it.
+  voice: "text-prose",
   call: "text-body",
   thought: "text-line leading-5",
 };

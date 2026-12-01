@@ -54,14 +54,8 @@ import { createRoot } from "react-dom/client";
 import { StandUpAskLine } from "~/components/chat/ConversationRows";
 import { ComposerAccessControl } from "~/components/chat/ComposerModelControl";
 import { ClaudeAI } from "~/components/Icons";
-import {
-  PERSONA_CHOICES,
-  PersonaAsk,
-  PersonaAskFold,
-  usePersonaAskFold,
-} from "~/components/persona/PersonaAsk";
-import type { AskState } from "~/components/ask/ask.logic";
-import type { MatePersonaAskView, PersonaAskMoment } from "~/components/persona/useMatePersonaAsk";
+import { PERSONA_CHOICES, PersonaAsk, PersonaSentence } from "~/components/persona/PersonaAsk";
+import { PERSONA_OWN_WAY, type MatePersonaView } from "~/components/persona/useMatePersonaAsk";
 import { RunLine } from "~/components/chat/RunChat";
 import {
   TimelineRowActivityCtx,
@@ -84,14 +78,21 @@ import { ComingBelow, type ArrivalProgress } from "~/components/zerops/ZeropsMat
 import { MateLinkLineView, MateLinkProcessesView } from "~/components/zerops/MateLinkLine";
 import { MateEmptyStateView, type MateEmptyComing } from "~/components/zerops/ZeropsMateEmptyState";
 import type { Spoken } from "~/components/zerops/MateLinkLine";
-import { mateNoticeVoice } from "~/zerops/mateNoticeVoice";
+import { mateArrivalNotice, mateNoticeVoice } from "~/zerops/mateNoticeVoice";
 import { type ArrivalService, type ArrivalStepInput } from "~/zerops/mateArrival";
 import { askAgainLabel } from "@t3tools/client-runtime/zerops/environments";
 import {
+  birthPress,
+  mateArrival,
   operationFailureDetails,
   type MateComing,
+  type MateComingInput,
   type SharedBirth,
 } from "@t3tools/client-runtime/data";
+import type { MateLink } from "@t3tools/client-runtime/zerops/environments";
+import { mateEntryVisibility } from "@t3tools/client-runtime/zerops/mateAccess";
+import type { HqMateEntry } from "@t3tools/shared/hqStream";
+import { NO_CONTAINER_LINE } from "~/components/zerops/ZeropsProjectRow.logic";
 import { FailureDetails } from "~/components/ui/failure";
 import { sharedBirthPresentation } from "~/zerops/sharedBirths";
 import type { ZeropsMateIdentity } from "~/zerops/mateIdentities";
@@ -261,11 +262,14 @@ interface HarnessState {
   readonly setupAddedBy?: string | null;
   readonly watching?: boolean;
   /**
-   * The Mate's first message asking how to work with its person (`PersonaAsk`): asked, one picked,
-   * answered, or saved but not shown. A new project's (no `conversation`) answered is its usual
-   * empty start.
+   * How the Mate works with its person, as its sentence says it: its own way, one way pressed and
+   * saving, a way held, or saved but not shown. An empty conversation's (no `conversation`) is the
+   * sentence under its headline (`PersonaSentence`); while it sets up, its first message
+   * (`PersonaAsk`).
    */
-  readonly persona?: "asked" | "picked" | "answered" | "failed";
+  readonly persona?: "asked" | "saving" | "answered" | "failed";
+  /** A moment of a birth: the page's decision fed what the birth has handed it by then. */
+  readonly birth?: BirthMomentId;
 }
 
 // Every source-backed recovery/refusal copy branch joins the same production composition.
@@ -373,6 +377,214 @@ const recoveryFixtures: ReadonlyArray<readonly [string, MateRecovery]> = [
     },
   ],
 ];
+/**
+ * A new Mate's own page while HQ's birth of it runs, fed the facts a birth hands it in the order
+ * they arrive: HQ's steps before the person's entry is granted, then after; the service being made
+ * before the project lists it; the container starting; the hello; the link. Each moment runs the
+ * page's own decision (`mateArrival`) over them and draws its answer as `ZeropsMateComingPage`
+ * composes its view, so a verdict it draws mid-birth shows here as it would on the page. *Play a
+ * birth* steps through them in order.
+ */
+interface BirthMoment {
+  readonly label: string;
+  /** HQ's open birth of it; absent once its hello ended it. */
+  readonly birth: Pick<SharedBirth, "progress"> | undefined;
+  /** Its project as the listing reads it, once it holds it. */
+  readonly candidate: MateComingInput["candidate"];
+  /** HQ's entry for the person (`person.entry`); absent while unread. */
+  readonly entry: HqMateEntry | undefined;
+  readonly link: MateLink;
+}
+
+const BIRTH_AT = Date.now() - 23_000;
+const UNLINKED: MateLink = {
+  key: undefined,
+  environmentId: undefined,
+  reachability: null,
+  failuresSinceConnect: 0,
+  errorsSinceConnect: 0,
+  answered: false,
+};
+const hqStep = (phase: "creating-project" | "project-created") => ({
+  progress: { phase, next: { kind: "wait", for: "hq" }, reason: null } as const,
+});
+const NO_CONTAINER = { group: "unavailable", missingContainer: true } as const;
+
+const BIRTH_MOMENTS = {
+  "birth-hq-steps": {
+    label: "HQ creates its project; the listing does not hold it yet",
+    birth: hqStep("creating-project"),
+    candidate: undefined,
+    entry: undefined,
+    link: UNLINKED,
+  },
+  "birth-entry-not-granted": {
+    label: "Its project is listed with no container; the person's entry is not granted yet",
+    birth: hqStep("project-created"),
+    candidate: NO_CONTAINER,
+    entry: "none",
+    link: UNLINKED,
+  },
+  "birth-entry-granted": {
+    label: "HQ granted the person's access; HQ still runs its steps",
+    birth: hqStep("project-created"),
+    candidate: NO_CONTAINER,
+    entry: "operates",
+    link: UNLINKED,
+  },
+  "birth-service-pending": {
+    label: "HQ's import is accepted; the project lists no Mate service yet",
+    birth: {
+      progress: { phase: "import-accepted", next: { kind: "wait", for: "service" }, reason: null },
+    },
+    candidate: NO_CONTAINER,
+    entry: "operates",
+    link: UNLINKED,
+  },
+  "birth-container-starting": {
+    label: "Its container is listed and starting",
+    birth: {
+      progress: {
+        phase: "container-starting",
+        next: { kind: "wait", for: "container" },
+        reason: null,
+      },
+    },
+    candidate: { group: "provisioning", service: { status: "CREATING" } },
+    entry: "operates",
+    link: UNLINKED,
+  },
+  "birth-hello": {
+    label: "Its container runs; its link waits for the Mate's hello",
+    birth: {
+      progress: { phase: "container-starting", next: { kind: "wait", for: "hello" }, reason: null },
+    },
+    candidate: { group: "ready", service: { status: "ACTIVE" } },
+    entry: "operates",
+    link: {
+      ...UNLINKED,
+      key: "acme-docs:wren",
+      reachability: { kind: "connecting", waitingOn: "mate-link" },
+    },
+  },
+  "birth-linked": {
+    label: "Its hello ended the birth; its conversation's environment is linked",
+    birth: undefined,
+    candidate: { group: "connected", service: { status: "ACTIVE" } },
+    entry: "operates",
+    link: {
+      ...UNLINKED,
+      key: "acme-docs:wren",
+      environmentId: EnvironmentId.make("acme-docs-wren"),
+      reachability: { kind: "ready", notice: null },
+      answered: true,
+    },
+  },
+  "birth-no-container": {
+    label: "No birth brings it, and its project lists no container",
+    birth: undefined,
+    candidate: NO_CONTAINER,
+    entry: "operates",
+    link: UNLINKED,
+  },
+} satisfies Record<string, BirthMoment>;
+
+type BirthMomentId = keyof typeof BIRTH_MOMENTS;
+const BIRTH_ORDER = Object.keys(BIRTH_MOMENTS) as ReadonlyArray<BirthMomentId>;
+/** The moments a birth plays; the last moment is a Mate no birth brings. */
+const BIRTH_PLAY = BIRTH_ORDER.filter((birth) => birth !== "birth-no-container");
+/** One moment of *Play a birth*: long enough to read, short enough to catch what flashes. */
+const BIRTH_STEP_MS = 1_600;
+
+/** HQ's open birth of the Mate as its navigation holds it, for the page's press (`birthPress`). */
+function openBirth(birth: NonNullable<BirthMoment["birth"]>): SharedBirth {
+  return {
+    id: "birth-wren",
+    appId: "acme-docs",
+    appName: "Acme Docs",
+    face: "",
+    projectId: "acme-docs-wren",
+    importProcessId: null,
+    intent: undefined,
+    startedAt: BIRTH_AT,
+    progress: birth.progress,
+    state: "running",
+    offers: [],
+  };
+}
+
+function birthProgress(moment: BirthMoment, nowMs: number): ArrivalProgress {
+  const service = moment.candidate?.service;
+  return deriveBirthProgress(
+    {
+      project:
+        moment.candidate === undefined
+          ? undefined
+          : { status: "ACTIVE", createdAt: new Date(BIRTH_AT).toISOString() },
+      container:
+        service === undefined
+          ? undefined
+          : { serviceId: "zcp", status: service.status, hasOrigin: service.status === "ACTIVE" },
+      processes: [],
+      health: undefined,
+      connection:
+        moment.link.reachability?.kind === "ready"
+          ? "connected"
+          : moment.link.reachability?.kind === "connecting"
+            ? "connecting"
+            : "none",
+      requestedAt: new Date(BIRTH_AT).toISOString(),
+    },
+    nowMs,
+  );
+}
+
+/** What the page draws for one moment of a birth, as `ZeropsMateComingPage` composes its view. */
+function birthComing(
+  id: BirthMomentId,
+  mate: ZeropsMateIdentity,
+  nowMs: number,
+): MateEmptyComing | null {
+  const moment: BirthMoment = BIRTH_MOMENTS[id];
+  const progress = birthProgress(moment, nowMs);
+  const { page, arrival } = mateArrival({
+    press: moment.birth === undefined ? undefined : birthPress(openBirth(moment.birth)),
+    candidate: moment.candidate,
+    nowMs,
+    link: moment.link,
+    listedOnly: mateEntryVisibility(moment.entry) === "listed",
+    // The page keeps the birth's clock while it stands (`setupClock`): it came up here.
+    cameUp: true,
+  });
+  const projects = (
+    <Button size="md" variant="primary">
+      Go to projects
+    </Button>
+  );
+  if (page === undefined) return null;
+  if (arrival !== undefined)
+    return {
+      kind: arrival.kind,
+      sentence: mateArrivalNotice({ coming: arrival, progress }).secondary,
+      below: <ComingBelow coming={arrival} mate={mate} nowMs={nowMs} progress={progress} />,
+    };
+  if (page.kind === "no-container")
+    return { kind: "unreachable", face: "sleep", headline: NO_CONTAINER_LINE, below: projects };
+  const voice = mateNoticeVoice({
+    reachability: page.kind === "coming" || page.kind === "up" ? null : page.reachability,
+    conversationShown: false,
+    nowMs,
+    mateName: mate.name,
+  });
+  return {
+    kind: page.kind === "unreachable" ? "unreachable" : "reaching",
+    face: "sleep",
+    headline: voice.surface === "none" ? undefined : voice.headline,
+    sentence: voice.surface === "none" ? undefined : voice.secondary,
+    below: projects,
+  };
+}
+
 const voiceFixture = (
   id: string,
   reachability: Reachability | null,
@@ -490,6 +702,13 @@ const STATES: ReadonlyArray<HarnessState> = [
     phase: "sign-in",
     coming: "coming-new",
   },
+  ...BIRTH_ORDER.map((birth, at): HarnessState => ({
+    id: birth,
+    label: `1 Birth ${at + 1}/${BIRTH_ORDER.length} · ${BIRTH_MOMENTS[birth].label}`,
+    mate: { ...WREN, connected: false },
+    phase: null,
+    birth,
+  })),
   {
     id: "connecting",
     label: "0 Opening · the first 1.5 s: the face and the name, nothing said",
@@ -618,28 +837,35 @@ const STATES: ReadonlyArray<HarnessState> = [
   },
   {
     id: "persona-new",
-    label: "5 Persona · a new project: its first message asks",
+    label: "5 Persona · an empty conversation: it works its own way",
     mate: WREN,
     phase: null,
     persona: "asked",
   },
   {
-    id: "persona-new-picked",
-    label: "5 Persona · a new project: one picked",
+    id: "persona-new-saving",
+    label: "5 Persona · an empty conversation: a way pressed, saving",
     mate: WREN,
     phase: null,
-    persona: "picked",
+    persona: "saving",
   },
   {
     id: "persona-new-answered",
-    label: "5 Persona · a new project: answered, its usual start",
+    label: "5 Persona · an empty conversation: it works as a teacher",
     mate: WREN,
     phase: null,
     persona: "answered",
   },
   {
+    id: "persona-new-failed",
+    label: "5 Persona · an empty conversation: saved, not shown",
+    mate: WREN,
+    phase: null,
+    persona: "failed",
+  },
+  {
     id: "persona-standup",
-    label: "5 Persona · asked while it sets up",
+    label: "5 Persona · while it sets up: its own way",
     mate: WREN,
     phase: null,
     conversation: true,
@@ -647,7 +873,7 @@ const STATES: ReadonlyArray<HarnessState> = [
   },
   {
     id: "persona-standup-answered",
-    label: "5 Persona · answered while it sets up",
+    label: "5 Persona · while it sets up: as a teacher",
     mate: WREN,
     phase: null,
     conversation: true,
@@ -961,6 +1187,7 @@ const WAITING_CLEANUP: SharedBirth = {
 };
 
 function comingOf(state: HarnessState, nowMs: number): MateEmptyComing | null {
+  if (state.birth !== undefined) return birthComing(state.birth, state.mate, nowMs);
   if (state.id === "refused" || state.id === "cleanup-waiting") {
     // The stage as `SharedBirthStage` composes it, its actions without the Mate's action hook.
     const birth = state.id === "refused" ? REFUSED_BIRTH : WAITING_CLEANUP;
@@ -1201,40 +1428,44 @@ function signInRuntimes(sinceMs: number): ReadonlyArray<BirthRuntimeFact> {
   }));
 }
 
-/** What a state that opens with one picked has picked. */
+/** What a state that opens with one pressed has pressed. */
 const PICKED = "teacher";
 /** How long the fixture's save takes. */
 const SAVE_MS = 600;
 
-const answered = (key: string | null, mateName: string): AskState => ({
-  kind: "done",
-  words: `${mateName} works as ${PERSONA_CHOICES.find((choice) => choice.key === key)?.name}`,
-  told: null,
-});
-
-/** The ask as the product's hook answers it (`useMatePersonaAsk`), its save a fixture's moment. */
-function usePersonaAskView(state: HarnessState, moment: PersonaAskMoment): MatePersonaAskView {
+/** The sentence's view as the product's hook answers it (`useMatePersona`), its save a fixture's moment. */
+function usePersonaView(state: HarnessState): MatePersonaView {
   const mateName = state.mate.name;
-  const [picked, setPicked] = useState<string | null>(() =>
-    state.persona === "asked" ? null : PICKED,
+  const [persona, setPersona] = useState<string | null>(() =>
+    state.persona === "answered" ? PICKED : null,
   );
-  const [ask, setAsk] = useState<AskState>(() =>
-    state.persona === "answered"
-      ? answered(PICKED, mateName)
-      : state.persona === "failed"
-        ? { kind: "failed", words: `${mateName} has not shown it yet.` }
-        : { kind: "waiting" },
+  const [saving, setSaving] = useState<string | null>(() =>
+    state.persona === "saving" ? PICKED : null,
+  );
+  const [failure, setFailure] = useState<MatePersonaView["failure"]>(() =>
+    state.persona === "failed"
+      ? { choice: PICKED, words: `${mateName} has not shown it yet.` }
+      : null,
   );
   return {
     mateName,
-    project: state.mate.project ?? "this project",
-    moment,
-    picked,
-    onPick: setPicked,
-    state: ask,
-    onChoose: () => {
-      setAsk({ kind: "working", words: "Saving…", pressed: "main" });
-      window.setTimeout(() => setAsk(answered(picked, mateName)), SAVE_MS);
+    persona:
+      persona === null
+        ? null
+        : {
+            name: PERSONA_CHOICES.find((choice) => choice.key === persona)?.name ?? persona,
+            choice: persona,
+          },
+    saving,
+    failure,
+    onPick: (key) => {
+      if (saving !== null || key === (persona ?? PERSONA_OWN_WAY)) return;
+      setFailure(null);
+      setSaving(key);
+      window.setTimeout(() => {
+        setPersona(key === PERSONA_OWN_WAY ? null : key);
+        setSaving(null);
+      }, SAVE_MS);
     },
     onOpenPersonaPage: () => undefined,
   };
@@ -1269,50 +1500,25 @@ function ComposerStandIn({ mateName }: { readonly mateName: string }) {
 }
 
 /**
- * A new project's Mate before its person's first message, as `ChatView`'s empty conversation draws
- * it: its face waiting on them, its headline given way to its first message over the composer, and
- * once answered the ask's own fold (`usePersonaAskFold`). Answered from the start, it never asks:
- * its usual empty start.
+ * A Mate's empty conversation, as `ChatView` draws it: its face, its headline, under the headline
+ * the sentence that says how it works with its person (`PersonaSentence`), and the composer.
  */
 function NewProjectPersona({ state }: { readonly state: HarnessState }) {
-  const view = usePersonaAskView(state, "start");
-  const fold = usePersonaAskFold(state.persona === "answered" ? null : view);
-  const asking = fold === "asking";
+  const view = usePersonaView(state);
   return (
     <div
       className="absolute inset-0 flex flex-col items-center justify-center overflow-y-auto px-6 py-8"
       data-harness-composer="hero"
     >
       <div className="flex w-full max-w-3xl flex-col items-center">
-        <MateFace
-          shape={state.mate.shape}
-          size={64}
-          state={asking ? "needs" : "idle"}
-          tint={state.mate.tint}
-        />
-        {/* The headline's own fold (`DraftHeroHeadline`'s `asking`). */}
-        <div
-          className={cn(
-            "grid w-full transition-[grid-template-rows,opacity] duration-260 ease-in-out-strong motion-reduce:transition-none",
-            asking ? "grid-rows-[0fr] opacity-0" : "grid-rows-[1fr]",
-          )}
-          inert={asking}
-        >
-          <h1
-            className={cn(
-              "min-h-0 pt-5 text-center font-normal text-title text-foreground tracking-tight sm:text-display",
-              asking && "overflow-hidden",
-            )}
-          >
-            What should {state.mate.name} do on {state.mate.project}?
-          </h1>
+        <MateFace shape={state.mate.shape} size={64} state="idle" tint={state.mate.tint} />
+        <h1 className="pt-5 text-center font-normal text-title text-foreground tracking-tight sm:text-display">
+          What should {state.mate.name} do on {state.mate.project}?
+        </h1>
+        <div className="mt-2 flex min-h-6 justify-center">
+          <PersonaSentence centred view={view} who="It" />
         </div>
-        <div className="w-full pt-5">
-          {fold === null ? null : (
-            <PersonaAskFold folding={fold === "folding"}>
-              <PersonaAsk {...view} />
-            </PersonaAskFold>
-          )}
+        <div className="w-full pt-4">
           <ComposerStandIn mateName={state.mate.name} />
         </div>
       </div>
@@ -1320,9 +1526,9 @@ function NewProjectPersona({ state }: { readonly state: HarnessState }) {
   );
 }
 
-/** The Mate's first message under the setup's ask: it stays where it was asked, answered or not. */
+/** The Mate's first message under the setup's ask: the sentence by its name, answered or not. */
 function SetupPersonaAsk({ state }: { readonly state: HarnessState }) {
-  return <PersonaAsk {...usePersonaAskView(state, "setup")} />;
+  return <PersonaAsk {...usePersonaView(state)} />;
 }
 
 function Pane({ state, go }: { readonly state: HarnessState; readonly go: (id: string) => void }) {
@@ -1372,7 +1578,20 @@ function Pane({ state, go }: { readonly state: HarnessState; readonly go: (id: s
           <FixtureSignIn key={state.id} onSignedIn={onSignedIn} state={state} />
         ) : null
       }
-      signInRequired={signingIn}
+      signInStanding={
+        signingIn
+          ? {
+              kind: "needs-sign-in",
+              canSignIn: state.watchedFrom === undefined,
+              waitsOnViewer: state.watchedFrom === undefined,
+              need: "first-sign-in",
+              line:
+                state.watchedFrom === undefined
+                  ? "Waiting for your sign-in"
+                  : "Waiting for sign-in",
+            }
+          : null
+      }
       unknown={state.unknown ?? null}
     />
   );
@@ -1492,6 +1711,10 @@ function Harness() {
     setCurrent("coming");
     window.setTimeout(() => setCurrent("signin"), 2300);
   };
+  const playBirth = () =>
+    BIRTH_PLAY.forEach((birth, at) =>
+      window.setTimeout(() => setCurrent(birth), at * BIRTH_STEP_MS),
+    );
   return (
     <div className="flex h-dvh overflow-hidden bg-background text-foreground">
       {/* The kit lists the states above its frame. */}
@@ -1503,9 +1726,12 @@ function Harness() {
           <p className="pb-1 text-muted-foreground text-caption">
             A Mate's arrival — Direction A, sign-in S1
           </p>
-          <div className="pb-2">
+          <div className="flex gap-2 pb-2">
             <Button onClick={play} size="sm" variant="secondary">
               Play the arrival
+            </Button>
+            <Button onClick={playBirth} size="sm" variant="secondary">
+              Play a birth
             </Button>
           </div>
           {STATES.map((candidate) => (

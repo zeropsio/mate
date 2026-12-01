@@ -256,7 +256,7 @@ const UP_FOR_REVIEW: TaskSession = {
   pullRequest: null,
 };
 
-/** Raya's task up for review: its change is the app bar Review's first. */
+/** Raya's task in review: its change is the app bar Review's first. */
 const FOOTER_ISSUE: MateTaskSource = {
   ...TEA_ISSUE,
   number: 8,

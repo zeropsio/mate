@@ -159,6 +159,7 @@ export type WebMateVoice =
 export function settlesQuietly(reachability: Reachability): boolean {
   return (
     reachability.kind === "not-answering" ||
+    reachability.kind === "address-unreachable" ||
     reachability.kind === "container" ||
     (reachability.kind === "connecting" && reachability.waitingOn === "mate-link")
   );
@@ -343,6 +344,13 @@ export function mateNoticeVoice(
       return say(
         `${name} has no public address.`,
         "Open the project in Platform to check its address.",
+        "sleep",
+        actions,
+      );
+    case "address-unreachable":
+      return say(
+        phrase.text ?? "",
+        "In Platform, check public access for the Zerops Control Plane service.",
         "sleep",
         actions,
       );

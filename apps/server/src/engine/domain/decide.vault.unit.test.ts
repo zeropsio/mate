@@ -114,7 +114,7 @@ it("ED24: A value the agent asks the person for does not hold the run, and waits
   expect(state.requests[requestId(r(1), 1)]).toMatchObject({ kind: "vault", answerable: true });
 });
 
-// witness: apps/server/src/engine/domain/decide.asks.ts | text: vaultAnswerWords(request.vault, outcome, restarts), → text: vaultAnswerWords(request.vault, "declined", restarts),
+// witness: apps/server/src/engine/domain/decide.asks.ts | text: vaultAnswerWords(request.vault, outcome, restarts) → text: vaultAnswerWords(request.vault, "declined", restarts)
 it("ED25: A value the person saved keeps who saved it and when, and the agent is told where it went in a run of its own", () => {
   const { state, log } = play([...afterTurn, answer({ outcome: "saved" }), fire]);
   expect(of(log, "RequestAnswered")).toMatchObject([

@@ -122,7 +122,11 @@ export function accountHqApi(client: ZeropsApiClient, clientId: string, hq: HqEn
  * The HQ of the organization in view, as the person reaches it: its address and its API; `null`
  * with no organization open, and outside a Zerops session.
  */
-export function useOfficialHq(): { readonly address: string; readonly api: HqApi } | null {
+export function useOfficialHq(): {
+  readonly address: string;
+  readonly api: HqApi;
+  readonly orgId: string;
+} | null {
   const session = useZeropsSessionOptional();
   const client = session?.client;
   const clientId = session?.activeOrganization?.id;
@@ -132,7 +136,11 @@ export function useOfficialHq(): { readonly address: string; readonly api: HqApi
       client === undefined || clientId === undefined ? null : accountHqApi(client, clientId, hq),
     [client, clientId, hq],
   );
-  return useMemo(() => (api === null ? null : { address: hq.address, api }), [api, hq]);
+  return useMemo(
+    () =>
+      api === null || clientId === undefined ? null : { address: hq.address, api, orgId: clientId },
+    [api, hq, clientId],
+  );
 }
 
 /**

@@ -21,7 +21,8 @@ const mergeEndReasonKeys: ReadonlyMap<string, MergeEndReason> = new Map(
 
 type NoticePhrase =
   | { readonly phraseKey: "accepted"; readonly mergeHint?: MergeHint | undefined }
-  | { readonly phraseKey: "version-accepted" | "accepted-by-your-setting" | "accepted-by-rule" }
+  | { readonly phraseKey: "version-accepted"; readonly version: number }
+  | { readonly phraseKey: "accepted-by-your-setting" | "accepted-by-rule" }
   | {
       readonly phraseKey: "asked-by-you" | "asks-you" | "asked-by-person";
       readonly authorId: string | null;
@@ -114,7 +115,7 @@ export function changeNoticeRows(
     const versions = [...(change.versions ?? []), ...(acceptedVersion ? [acceptedVersion] : [])];
     for (const version of versions) {
       const current = acceptedVersion?.number === version.number;
-      let phrase: NoticePhrase = { phraseKey: "version-accepted" };
+      let phrase: NoticePhrase = { phraseKey: "version-accepted", version: version.number };
       if (version.byRule === true) {
         phrase = { phraseKey: author ? "accepted-by-your-setting" : "accepted-by-rule" };
       } else if (version.number === 1) {

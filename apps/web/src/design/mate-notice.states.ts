@@ -9,7 +9,7 @@ export default {
     { id: "N-repair-merged", label: "Merged after a conflict notice" },
     { id: "N-accepted", label: "Accepted on the Preview" },
     { id: "N-asked", label: "Asked to merge" },
-    { id: "N-new-version", label: "New version on the Preview" },
+    { id: "N-new-version", label: "A later Accepted version" },
     { id: "N-accepted-rule", label: "Accepted by your setting" },
     { id: "N-pr-opened", label: "Opened on GitHub" },
     { id: "N-pr-updated", label: "New version sent to GitHub" },
@@ -20,5 +20,7 @@ export default {
     { id: "N-merged-part", label: "Merged as part of a change" },
     { id: "N-merge-ended", label: "Merge did not finish" },
     { id: "N-commented", label: "A comment told to the Mate" },
+    { id: "N-setup-working", label: "Setup failure while the Mate still works" },
+    { id: "N-setup-resting", label: "Setup failure offered for repair" },
   ],
 } as const;

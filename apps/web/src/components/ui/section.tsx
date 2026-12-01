@@ -2,7 +2,7 @@
 
 import { mergeProps } from "@base-ui/react/merge-props";
 import { useRender } from "@base-ui/react/use-render";
-import { ChevronDownIcon } from "lucide-react";
+import { ChevronRightIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { cn } from "~/lib/utils";
@@ -41,7 +41,7 @@ interface SectionHeaderProps extends Omit<
   readonly size?: "page" | "panel" | undefined;
   /**
    * The heading opens and shuts the `Collapsible` it stands in: its words and count are the
-   * press, a chevron at the line's end turns as it opens; the action stays its own press.
+   * press, led by a chevron that turns as it opens; the action stays its own press.
    */
   readonly folds?: boolean | undefined;
 }
@@ -87,22 +87,22 @@ function SectionHeader({
   ) : (
     words
   );
+  // A fold reads as a press at first sight: its turning chevron leads its words, in the
+  // foreground, on a row that lights under the pointer across the section's width.
   const heading = folds ? (
     <Heading
       className={cn(
-        "m-0 flex min-w-0 flex-1",
-        panel
-          ? "text-body font-medium text-muted-foreground"
-          : "text-[15px] font-semibold text-foreground leading-5",
+        "m-0 -mx-2 flex min-w-0 flex-1 text-foreground",
+        panel ? "text-body font-medium" : "text-[15px] font-semibold leading-5",
       )}
       id={id}
     >
-      <CollapsibleTrigger className="group/fold flex h-7 w-full min-w-0 items-center gap-2.5 rounded-mark text-start outline-none hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring pointer-coarse:relative pointer-coarse:after:absolute pointer-coarse:after:-inset-y-2 pointer-coarse:after:inset-x-0">
-        <span className="min-w-0 truncate">{said}</span>
-        <ChevronDownIcon
+      <CollapsibleTrigger className="group/fold flex h-8 w-full min-w-0 items-center gap-1.5 rounded-mark px-2 text-start outline-none transition-colors duration-150 hover:bg-item-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring pointer-coarse:relative pointer-coarse:after:absolute pointer-coarse:after:-inset-y-1.5 pointer-coarse:after:inset-x-0">
+        <ChevronRightIcon
           aria-hidden="true"
-          className="ms-auto size-3.5 shrink-0 transition-transform duration-200 ease-out-strong group-aria-expanded/fold:rotate-180 motion-reduce:transition-none"
+          className="size-4 shrink-0 text-muted-foreground transition-transform duration-200 ease-out-strong group-aria-expanded/fold:rotate-90 motion-reduce:transition-none"
         />
+        <span className="min-w-0 truncate">{said}</span>
       </CollapsibleTrigger>
     </Heading>
   ) : (

@@ -10,6 +10,7 @@ import {
 
 import type { ZeropsProjectFlow } from "~/zerops/projectFlows";
 
+import { costWords, listed } from "../projectAutomation/taskBoard.logic";
 import { applicationStage } from "../system/applicationPlaces.logic";
 import type { CardWait } from "../projects/ZeropsProjectsFlow";
 import {
@@ -21,6 +22,12 @@ import {
 
 /** How many recent changes the page holds for *All changes*. */
 export const CHANGES_HELD = 40;
+
+/** Main's pending work before a project has a production place. */
+export function firstReleaseWaiting({ main, production }: Pick<GroupFlow, "main" | "production">) {
+  if (production.kind !== "absent" || (main.changeCount ?? main.notLive) === 0) return undefined;
+  return { count: main.notLive, atLeast: main.notLiveAtLeast, changeCount: main.changeCount };
+}
 
 export type ProjectWaitGroup = CardWait & {
   /** Each change to review, or one Mate row when the wait names no individual change. */
@@ -77,4 +84,19 @@ export function linesProductionFirst(lines: ReadonlyArray<PlaceLine>): ReadonlyA
     ...lines.filter((line) => line.kind === "production"),
     ...lines.filter((line) => line.kind === "stage"),
   ];
+}
+
+/**
+ * What the project's automated Mates do, under its Mates' heading, by name: "Odo takes tasks from
+ * the Board by itself", "Odo and Tess take tasks from the Board by themselves".
+ */
+export function automatedMatesLine(names: ReadonlyArray<string>): string {
+  return names.length === 1
+    ? `${names[0] ?? ""} takes tasks from the Board by itself`
+    : `${listed(names)} take tasks from the Board by themselves`;
+}
+
+/** What one automated Mate spent this month, at its card's line end: "$2.10 this month". */
+export function automatedMateSpent(usd: number): string {
+  return `${costWords(usd)} this month`;
 }

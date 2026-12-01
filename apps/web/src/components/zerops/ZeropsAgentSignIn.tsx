@@ -144,7 +144,7 @@ interface AgentSignInViewProps {
   /**
    * OpenCode's free models and model keys (`OpenCodeProviderKeys`), where the Mate has OpenCode:
    * its card, after the agents', opens them in place. Its free models chosen or a key it runs on
-   * sign the Mate in (`admissionNeedsSignIn`).
+   * sign the Mate in (`mateSignInStanding`).
    */
   readonly openCode?: ReactNode | undefined;
 }
@@ -177,22 +177,24 @@ export function AgentSignInView(props: AgentSignInViewProps) {
     setSince(null);
     setKeysOpen(false);
   };
-  const choose = (agentId: ZeropsAgentId) => {
-    if (openAgent !== undefined && openAgent.agentId !== agentId && loginRunning(openAgent.login))
-      props.onCancel(openAgent.agentId);
-    setKeysOpen(false);
-    setChosen(agentId);
-    setSince(Date.now());
-    if (props.available !== false) props.onStart(agentId);
-  };
-
-  // A dialog opened on an agent starts its login at once, unless the agent holds a sign-in: a login
-  // started drops it, so the person presses first, told whose it replaces.
-  const [waitsForPress] = useState(() => {
+  // Choosing a card normally starts its login. A card with a credential asks before replacing it.
+  const [waitsForPress, setWaitsForPress] = useState(() => {
     const opened = agents.find((agent) => agent.agentId === chosen);
     return fixed && opened !== undefined && !startsAtOnce(opened);
   });
-  const [pressed, setPressed] = useState(false);
+  const choose = (agentId: ZeropsAgentId) => {
+    if (openAgent !== undefined && openAgent.agentId !== agentId && loginRunning(openAgent.login))
+      props.onCancel(openAgent.agentId);
+    const agent = agents.find((item) => item.agentId === agentId);
+    const replaces = agent !== undefined && !startsAtOnce(agent) && !loginRunning(agent.login);
+    setKeysOpen(false);
+    setChosen(agentId);
+    setSince(Date.now());
+    setWaitsForPress(replaces);
+    if (!replaces && !loginRunning(agent?.login) && props.available !== false)
+      props.onStart(agentId);
+  };
+
   const started = useRef(false);
   useEffect(() => {
     if (!fixed || waitsForPress || started.current || chosen === null || props.available === false)
@@ -227,7 +229,7 @@ export function AgentSignInView(props: AgentSignInViewProps) {
         agent={openAgent}
         since={since}
         replace={
-          waitsForPress && !pressed
+          waitsForPress && chosen === openAgent.agentId
             ? replacedSignInLine({
                 agentId: openAgent.agentId,
                 authorizedBy: openAgent.authorizedBy,
@@ -238,7 +240,8 @@ export function AgentSignInView(props: AgentSignInViewProps) {
         }
         onDismiss={props.onDismiss ?? fold}
         onReplace={() => {
-          setPressed(true);
+          setWaitsForPress(false);
+          started.current = true;
           setSince(Date.now());
           props.onStart(openAgent.agentId);
         }}
@@ -247,15 +250,18 @@ export function AgentSignInView(props: AgentSignInViewProps) {
     );
   }
   function renderCard(option: ZeropsAgentId | typeof OPENCODE) {
-    if (option !== OPENCODE)
+    if (option !== OPENCODE) {
+      const agent = agents.find((item) => item.agentId === option);
       return (
         <AgentCard
           agentId={option}
           disabled={props.available === false}
           key={option}
           onChoose={() => choose(option)}
+          replaces={agent !== undefined && !startsAtOnce(agent)}
         />
       );
+    }
     return (
       <div className={CARD_CLASS} data-agent-id={OPENCODE} key={OPENCODE}>
         <Row
@@ -354,10 +360,12 @@ function AgentCard({
   agentId,
   onChoose,
   disabled,
+  replaces,
 }: {
   readonly disabled: boolean;
   readonly agentId: ZeropsAgentId;
   readonly onChoose: () => void;
+  readonly replaces: boolean;
 }) {
   const card = AGENT_SIGN_IN_CARDS[agentId];
   return (
@@ -365,7 +373,7 @@ function AgentCard({
       <Row
         aria-disabled={disabled || undefined}
         lead={<AgentLogoTile agentId={agentId} />}
-        line={card.account}
+        line={replaces ? "Replaces current sign-in" : card.account}
         meta={<ArrowRightIcon aria-hidden="true" className="size-4" />}
         onClick={onChoose}
         pressable

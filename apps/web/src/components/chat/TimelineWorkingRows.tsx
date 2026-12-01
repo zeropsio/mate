@@ -166,18 +166,23 @@ export function OutcomeTimelineRow({ row }: { row: Extract<TimelineRow, { kind: 
 export function AnswerReport({
   outcome,
   wordsShowPictures,
+  underTask = false,
 }: {
   readonly outcome: OutcomeModel;
   readonly wordsShowPictures: boolean;
+  /** The answer stands under its task's heading: a change's box does not say its title again. */
+  readonly underTask?: boolean;
 }) {
   const ctx = use(TimelineRowCtx);
   const [settling] = useState(() => watchedTurnKeys.delete(outcome.turnKey));
   return (
-    <div className="mt-5 empty:hidden" data-answer-report="">
+    <div className="empty:hidden" data-answer-report="">
       <TurnReport
+        inCard
         onOpenImage={ctx.onImageExpand}
         outcome={outcome}
         settling={settling}
+        underTask={underTask}
         wordsShowPictures={wordsShowPictures}
       />
     </div>

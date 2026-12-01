@@ -59,6 +59,7 @@ that repository, or from GitHub.
   - an asynchronous flow: events with typed receipts; a waiter waits on the receipt, never sleeps
     or polls;
   - a fact another part needs: read from its one owner; no copy kept in sync;
+  - shared database capacity: one pool per kind of waiter, chosen by the door that admits the work, with no pool choice at call sites;
   - a list across many owners that no owner's read answers at its scale: one projection, a read-only index of the owners' keys, codes and times, built only from the owners' reads and replaced whole per scope at the owners' recorded version; readers take its text from the owners, and no decision reads it;
   - a message between systems: a typed contract in its owning spec, tested on recordings;
   - a screen: a view of domain answers; no decision inside a component.
@@ -77,6 +78,9 @@ that repository, or from GitHub.
 - **A design that cannot work by its nature stops.** When a source or credential the behaviour
   needs does not exist, say so and let a maintainer choose: provide what is missing, solve it
   another way, or drop the case. Never ship a mechanism that is right only sometimes.
+- **Refuse at the door.** A state the product does not support is refused or normalised where it
+  enters (it counts as absent, or the action is refused), never accepted and then handled
+  downstream: each accepted unsupported state breeds edge cases in every part that meets it.
 - **No borrowed duties.** A duty never moves onto a part, credential or person whose primary job
   it is not (for example any member's token proving a fact for an operation nobody started). Like a
   cache or a polling loop it is never automatic and never proposed as a solution; at most a

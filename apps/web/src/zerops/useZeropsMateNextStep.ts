@@ -22,7 +22,7 @@ import { useAccountDataOptional } from "./accountData";
 import type { ZeropsMateIdentity } from "./mateIdentities";
 import { useZeropsSessionOptional } from "./sessionContext";
 import { useHqAppDetails } from "./useHqAppDetail";
-import { useHqPersonNames, useHqProjectPerson } from "./useZeropsMateOwners";
+import { useHqPersonNames } from "./useZeropsMateOwners";
 
 const NO_REPORTS: ReturnType<typeof hqAppMateWork.derive> = {};
 const NO_ROWS: ReadonlyArray<MateStandingLine> = [];
@@ -79,18 +79,15 @@ export function useZeropsMateStanding(
   const appIds = useMemo(() => (groupId === undefined ? [] : [groupId]), [groupId]);
   const detailRead = useHqAppDetails(appIds)[groupId ?? ""];
   const detail = detailRead?.changes;
-  const owner = useHqProjectPerson(projectId ?? "")?.owner;
   const person = useHqPersonNames(orgId ?? undefined);
   const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
   const mateName = mate?.name;
-  const ownerName = owner?.called;
   const { rows, inventory } = useMemo(() => {
     if (projectId === undefined || mateName === undefined)
       return { rows: NO_ROWS, inventory: undefined };
     const clock = (iso: string) => formatShortTimestamp(iso, timestampFormat);
     const reader: StandingReader = {
       mateName,
-      ownerName,
       userId,
       person,
       clock,
@@ -122,7 +119,6 @@ export function useZeropsMateStanding(
     changes,
     detail,
     mateName,
-    ownerName,
     person,
     projectId,
     report?.work,

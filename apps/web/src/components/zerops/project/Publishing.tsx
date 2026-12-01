@@ -76,7 +76,11 @@ export function Publishing<T>({
   readonly lines: ReadonlyArray<PlaceLineData>;
 }) {
   const groupId = entry.group.groupId;
-  const { slots, environments } = facts;
+  const { environments } = facts;
+  // A Mate's Preview stands where a stage would: the empty Staging slot goes once one has it.
+  const slots = facts.hasMatePreview
+    ? facts.slots.filter((slot) => slot.kind !== "slot" || slot.tier !== "stage")
+    : facts.slots;
   const nowMs = useNowMs();
   const placeFacts = props.cardPlaces?.(entry);
   const ready = cardReady(entry.flow);
@@ -133,7 +137,10 @@ export function Publishing<T>({
             }}
           />
         )}
-        {drawn(run) ? <div className="px-3 pb-3">{run}</div> : null}
+        {drawn(run) ? (
+          // The run draws nothing while none is going: its room goes with it.
+          <div className="px-3 pb-3 empty:hidden">{run}</div>
+        ) : null}
       </PlaceCard>
     );
   };
@@ -219,7 +226,10 @@ export function Publishing<T>({
               {slot.unlock}
             </Text>
           )}
-          {drawn(run) ? <div className="px-3 pb-3">{run}</div> : null}
+          {drawn(run) ? (
+            // The run draws nothing while none is going: its room goes with it.
+            <div className="px-3 pb-3 empty:hidden">{run}</div>
+          ) : null}
         </PlaceCard>
       );
     }
@@ -281,7 +291,10 @@ export function Publishing<T>({
                 : { tone: slot.kind === "half-made" ? "warning" : "neutral", text: slot.line }
             }
           />
-          {tier === "production" && drawn(run) ? <div className="px-3 pb-3">{run}</div> : null}
+          {tier === "production" && drawn(run) ? (
+            // The run draws nothing while none is going: its room goes with it.
+            <div className="px-3 pb-3 empty:hidden">{run}</div>
+          ) : null}
         </PlaceCard>
       );
     }

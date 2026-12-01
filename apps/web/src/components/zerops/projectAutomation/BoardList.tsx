@@ -14,6 +14,8 @@ import {
   WAITING_FOR_YOU,
 } from "@t3tools/client-runtime/zerops";
 import { ChevronDownIcon } from "lucide-react";
+
+import { REVIEW_ALL_LABEL } from "~/zerops/reviewQueue.logic";
 import {
   Fragment,
   useEffect,
@@ -43,6 +45,7 @@ import { useRowMotion } from "./useRowMotion";
 import type { BoardChangesView, BoardVerbs, BoardView } from "./boardView";
 import type { RowPress } from "./projectAutomation.logic";
 import {
+  NO_TASKS_WORDS,
   activeTask,
   boardLanes,
   changeLine,
@@ -92,17 +95,20 @@ export function holderName(row: Pick<BoardRow, "holder">, face: BoardFace | unde
 }
 
 /** A row's line under its title: its parts one after another, each state in its own ink. */
-function LineWords({
+export function LineWords({
   parts,
   wraps = false,
 }: {
   readonly parts: ReadonlyArray<LinePart>;
-  /** A question runs to two lines; every other line is cut to one. */
-  readonly wraps?: boolean | undefined;
+  /**
+   * A question runs to two lines; every other line is cut to one, or on a phone to two
+   * (`phone`), where a narrow row would cut where it stands.
+   */
+  readonly wraps?: boolean | "phone" | undefined;
 }) {
   return (
     <span
-      className={wraps === true ? QUESTION : META}
+      className={wraps === true ? QUESTION : wraps === "phone" ? META_PHONE : META}
       role={parts.some((part) => part.tone === "failed") ? "alert" : undefined}
     >
       {parts.map((part, at) => (
@@ -123,7 +129,7 @@ function LineWords({
 }
 
 /** How long ago, at a row's end while no press is due there. */
-function Age({ age }: { readonly age: string }) {
+export function Age({ age }: { readonly age: string }) {
   return age === "" ? null : <span className={AGE}>{age}</span>;
 }
 
@@ -523,21 +529,19 @@ function TaskItem({
 
 /**
  * A change on the Board, one row with the task it became where the Board holds it: titled by the
- * task, led by the Mate that made it, its line who, its number and where it stands; in the box its
- * one press, Review, else its age. The row opens the task's panel, or the change's review where it
- * is no task's.
+ * task, led by the Mate that made it, with its number and standing. In the box it ends with the
+ * reader's press; in review, where the move is someone else's, its line says whose and it ends with
+ * its age. The row itself opens the task's panel if there is one, or the change's review.
  */
 function ChangeItem({
   item,
   board,
   changes,
-  inBox,
   option,
 }: {
   readonly item: BoardChangeItem;
   readonly board: BoardView;
   readonly changes: BoardChangesView;
-  readonly inBox: boolean;
   readonly option: RowOption;
 }) {
   const { change, task } = item;
@@ -550,7 +554,9 @@ function ChangeItem({
   return (
     <BoardItemRow
       end={
-        inBox ? (
+        change.button === undefined ? (
+          <Age age={task?.age ?? ""} />
+        ) : (
           <Button
             onClick={(event) => {
               open(event.currentTarget);
@@ -558,14 +564,12 @@ function ChangeItem({
             size="sm"
             variant="secondary"
           >
-            Review
+            {change.button}
           </Button>
-        ) : (
-          <Age age={task?.age ?? ""} />
         )
       }
       lead={<MateFace shape={mate?.shape} size={24} state="idle" tint={mate?.tint ?? "slate"} />}
-      line={changeLine(change, changes.whoOf(pull))}
+      line={changeLine(change)}
       onOpen={
         task === null || pick === undefined
           ? open
@@ -785,13 +789,17 @@ export function BoardLanes({
       <ChangeItem
         board={view}
         changes={changes}
-        inBox={inBox}
         item={item}
         key={item.key}
         option={optionOf(item.key)}
       />
     );
   const waits = box.items.length + (release === undefined ? 0 : 1);
+  // The box's changes that wait for the reader's review, for the one press that walks them all.
+  const reviewed = box.items.flatMap((item) =>
+    item.kind === "change" && item.change.button !== undefined ? [item.change.pull] : [],
+  );
+  const onReviewAll = changes?.onReviewAll;
   const boxHeading = `${ids}-box`;
   if (waits === 0 && box.placeholders === 0 && lanes.length === 0) {
     if (read.state === "known") return <NoTasks />;
@@ -811,6 +819,19 @@ export function BoardLanes({
           <section aria-labelledby={boxHeading}>
             <div className={BOX_HEADING}>
               <SectionHeader
+                action={
+                  reviewed.length < 2 || onReviewAll === undefined ? undefined : (
+                    <Button
+                      onClick={(event) => {
+                        onReviewAll(reviewed, event.currentTarget);
+                      }}
+                      size="xs"
+                      variant="secondary"
+                    >
+                      {REVIEW_ALL_LABEL}
+                    </Button>
+                  )
+                }
                 count={waits === 0 ? undefined : waits}
                 id={boxHeading}
                 level={3}
@@ -908,12 +929,18 @@ export function BoardLanes({
 /** The key the keyboard knows the release's row by. */
 const RELEASE_KEY = "release";
 
-/** A Board with no task yet. */
+/**
+ * A Board with no task yet, as a group of its own on the lanes' edge, built as the groups at the
+ * page's foot are: that it holds none, what a task is for and how one gets here and gets done.
+ */
 function NoTasks() {
   return (
-    <Text className="m-0 px-2.5 pt-2 pb-1.5" render={<p />} variant="description">
-      No tasks yet.
-    </Text>
+    <section className={LANE} data-zerops-board={NO_TASKS_WORDS.name}>
+      <LaneHeading name={NO_TASKS_WORDS.name} />
+      <Text className="m-0 max-w-[76ch] px-3 pt-0.5 pb-2" render={<p />} variant="description">
+        {NO_TASKS_WORDS.none}
+      </Text>
+    </section>
   );
 }
 
@@ -940,6 +967,7 @@ const TEXT = "col-start-2 row-start-1 grid min-w-0";
 const TITLE =
   "truncate text-body leading-5 font-medium text-foreground max-sm:line-clamp-2 max-sm:whitespace-normal";
 const META = "truncate text-line leading-4.5 text-muted-foreground tabular-nums";
+const META_PHONE = `${META} max-sm:line-clamp-2 max-sm:whitespace-normal`;
 /** A Mate's question under its task: two lines at most, its words whole where they fit. */
 const QUESTION =
   "line-clamp-2 text-line leading-4.5 text-muted-foreground [text-wrap-style:pretty]";

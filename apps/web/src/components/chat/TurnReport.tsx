@@ -12,7 +12,7 @@
 import { useImageIntent } from "~/assets/MateImages";
 import { AssetImage, ImageUnavailable } from "~/assets/AssetImage";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
-import { ArrowUpRightIcon, GitPullRequestIcon } from "lucide-react";
+import { ArrowUpRightIcon } from "lucide-react";
 import {
   useContext,
   useEffect,
@@ -31,7 +31,7 @@ import { useOpenReview } from "../../zerops/review";
 import { ServiceBrowserLink, useLinkDestination } from "../ServiceBrowserLink";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { CrewTryIt } from "../zerops/crew/CrewTryIt";
-import type { OutcomeModel } from "./conversation.logic";
+import { DEV_SERVER_RUNS, type OutcomeModel } from "./conversation.logic";
 import type { ExpandedImagePreview } from "./ExpandedImagePreview";
 import {
   resultPictures,
@@ -47,16 +47,17 @@ import { useRunResultFacts } from "./runResultFacts";
 import { publishStripFiles } from "./resultStripFiles";
 import { TimelineRowCtx, type TimelineRowSharedState } from "./timelineContext";
 import { Button, InlineButton } from "~/components/ui/button";
-import { Card } from "~/components/ui/card";
 import { Dot } from "~/components/ui/dot";
 import { PictureFrame } from "~/components/ui/picture-frame";
+import { Separator } from "~/components/ui/separator";
 import { Text } from "~/components/ui/text";
 import { cn } from "~/lib/utils";
 import type { TimestampFormat } from "@t3tools/contracts/settings";
-import { NoteLine, WrongWords } from "./ConversationRows";
+import { NoteMark, WrongWords } from "./ConversationRows";
 import { LineMark } from "./LineMark";
 import { changeCardId, useReportAskOnScreen } from "../ask/askReveal";
-import { TEXT_EDGE_OUT } from "./runTray";
+import { ANSWER_CARD, ANSWER_CARD_EDGE, TEXT_EDGE_OUT } from "./runTray";
+import { ChangeGlyph } from "../zerops/board/ChangeGlyph";
 
 type MateOfRun = ResultFacts["mate"];
 
@@ -65,22 +66,29 @@ function rowSaid(row: ResultRow): string {
   return [row.words, row.version, row.checked].filter((part) => part != null).join(" · ");
 }
 
-/** Why a row is broken, or since when, as the end of its sentence. */
+/** Why a row is broken, or since when: the quieter line under its name and state. */
 function rowWhy(row: ResultRow, timestampFormat: TimestampFormat): string | null {
   if (row.sub === null) return null;
   return row.sub.kind === "text"
     ? row.sub.text
-    : `since ${formatDayAwareTimestamp(row.sub.at, timestampFormat)}`;
+    : `Since ${formatDayAwareTimestamp(row.sub.at, timestampFormat)}`;
 }
 
 /** A row's way to what it runs: a quiet link at the line's end, or nothing where none opens. */
-function OpenLink({ row }: { readonly row: ResultRow }) {
+function OpenLink({
+  row,
+  separated = true,
+}: {
+  readonly row: ResultRow;
+  readonly separated?: boolean;
+}) {
   // A draft's address it checked opens what stands there now, or nothing (`useDraftAddresses`).
-  const url = useLinkDestination(row.url ?? undefined).href ?? null;
-  if (url === null) return null;
+  const url = row.url ?? undefined;
+  const address = useLinkDestination(url);
+  if (address.href === undefined) return null;
   return (
     <>
-      {" · "}
+      {separated ? " · " : null}
       <InlineButton
         aria-label={`Open ${row.title}`}
         render={
@@ -94,42 +102,58 @@ function OpenLink({ row }: { readonly row: ResultRow }) {
   );
 }
 
-/** Something still wrong: one grey line with the one mark, and what to do about it. */
+/**
+ * Something still wrong, in the row's grammar: its mark, its name in weight and its state beside
+ * it, what to do about it at the line's end; why, quieter, on its own line under them, however
+ * long — never a sentence running on in the state's place.
+ */
 function WrongLine({ row, mate }: { readonly row: ResultRow; readonly mate: MateOfRun }) {
   const timeline = useContext(TimelineRowCtx) as TimelineRowSharedState | null;
   const said = rowSaid(row);
   const why = rowWhy(row, timeline?.timestampFormat ?? "locale");
+  const fix = row.action?.kind === "fix" ? row.action.problem : null;
   return (
-    // One sentence: what it is, how it stands, why; then what to do about it.
-    <NoteLine
+    <Text
+      className="flex min-w-0 items-start gap-2"
       data-result-row={row.group}
-      // Broken wears the warning; something that only waits on the reader, its amber dot.
-      mark={
-        row.tone === "attention" ? (
-          <LineMark>
-            <Dot tone="warning" />
-          </LineMark>
-        ) : undefined
-      }
+      render={<div />}
+      variant="voice"
     >
-      <span className="font-medium text-foreground">{row.title}</span>
-      {said === "" ? null : row.tone === "attention" ? (
-        ` ${said.charAt(0).toLowerCase()}${said.slice(1)}`
+      {/* Broken wears the warning; something that only waits on the reader, its amber dot. */}
+      {row.tone === "attention" ? (
+        <LineMark>
+          <Dot tone="warning" />
+        </LineMark>
       ) : (
-        <>
-          {" "}
-          <WrongWords>{`${said.charAt(0).toLowerCase()}${said.slice(1)}`}</WrongWords>
-        </>
+        <NoteMark />
       )}
-      {why === null ? null : `: ${why}`}
-      {row.action?.kind === "fix" ? (
-        <>
-          {" · "}
-          <FixAction inline mate={mate} problem={row.action.problem} />
-        </>
-      ) : null}
-      <OpenLink row={row} />
-    </NoteLine>
+      <div className="min-w-0 flex-1">
+        <p className="flex min-w-0 flex-wrap items-baseline gap-x-2">
+          <span className="min-w-0 wrap-break-word">
+            <span className="font-medium text-foreground">{row.title}</span>
+            {said === "" ? null : row.tone === "attention" ? (
+              ` ${said}`
+            ) : (
+              <>
+                {" "}
+                <WrongWords>{said}</WrongWords>
+              </>
+            )}
+          </span>
+          {fix === null && row.url === null ? null : (
+            <span className="ms-auto shrink-0">
+              {fix === null ? null : <FixAction inline mate={mate} problem={fix} />}
+              <OpenLink row={row} separated={fix !== null} />
+            </span>
+          )}
+        </p>
+        {why === null ? null : (
+          <Text className="wrap-break-word" render={<p />} variant="remark">
+            {why}
+          </Text>
+        )}
+      </div>
+    </Text>
   );
 }
 
@@ -141,7 +165,7 @@ function RunsLine({ row }: { readonly row: ResultRow }) {
       className="flex min-w-0 items-start gap-2"
       data-result-row={row.group}
       render={<p />}
-      variant="remark"
+      variant="voice"
     >
       {/* Its state as a colour: green runs, grey rests. */}
       <LineMark>
@@ -165,15 +189,25 @@ function ResultBox({
   mate,
   preview,
   picture,
+  untitled = false,
 }: {
   readonly row: ResultRow;
   readonly mate: MateOfRun;
   /** The service that runs the change, for its Preview. */
   readonly preview: ResultRow | null;
   readonly picture: ReactNode;
+  /** A heading over it names the work: a change says its number and standing on one line. */
+  readonly untitled?: boolean;
 }) {
   const openReview = useOpenReview();
-  const previewUrl = useLinkDestination(preview?.url ?? undefined).href ?? null;
+  const url = preview?.url ?? undefined;
+  const address = useLinkDestination(url);
+  const addressLabel =
+    address.role === "draft"
+      ? "Draft address"
+      : address.role === "preview"
+        ? "Preview"
+        : "Open address";
   const { action, tryIt, change } = row;
   const reviewLabel = action?.kind === "review" ? (action.label ?? "Review") : undefined;
   // In view, a change's box is where it is reviewed: the strip above the composer gives way.
@@ -185,25 +219,47 @@ function ResultBox({
   const sub =
     change === undefined
       ? row.words
-      : [change.numberLabel, row.words, preview?.words].filter((part) => part != null).join(" · ");
+      : [change.numberLabel, row.words, preview?.words === DEV_SERVER_RUNS ? null : preview?.words]
+          .filter((part) => part != null)
+          .join(" · ");
+  // Where an untitled change stands, after its number. That its dev server runs is the address
+  // button's to say.
+  const standing = [row.words, preview?.words === DEV_SERVER_RUNS ? null : preview?.words]
+    .filter((part) => part != null)
+    .join(" · ");
   return (
-    <Card data-result-box={row.mark} ref={inView} variant="flat">
+    <div data-result-box={row.mark} ref={inView}>
       <div
         className={cn(
           "flex min-w-0 flex-wrap items-center gap-x-3.5 gap-y-3 py-3",
-          picture === null ? "px-3 sm:px-4" : "px-3",
+          picture !== null ? "px-3" : ANSWER_CARD_EDGE,
         )}
       >
         {picture}
         <div className="min-w-0 flex-[1_1_14rem]">
-          <Text className="wrap-anywhere" render={<p />} variant="headline">
-            {change?.title ?? row.title}
-          </Text>
-          {sub === null || sub === "" ? null : (
-            <Text className="flex min-w-0 items-center gap-1.5" render={<p />} variant="remark">
-              {change === undefined ? null : (
-                <GitPullRequestIcon aria-hidden="true" className="size-3.5 shrink-0" />
+          {untitled && change !== undefined ? (
+            // Under its task's heading the change is named by its number, in the box's own ink
+            // and size, with where it stands beside it: the one thing here that waits on the
+            // reader, never a grey remark beside its button.
+            <Text
+              className="flex min-w-0 flex-wrap items-center gap-x-2"
+              render={<p />}
+              variant="headline"
+            >
+              <ChangeGlyph className="text-muted-foreground" />
+              <span className="shrink-0">{change.numberLabel}</span>
+              {standing === "" ? null : (
+                <span className="min-w-0 font-normal text-muted-foreground">{standing}</span>
               )}
+            </Text>
+          ) : (
+            <Text className="wrap-anywhere" render={<p />} variant="headline">
+              {change?.title ?? row.title}
+            </Text>
+          )}
+          {untitled && change !== undefined ? null : sub === null || sub === "" ? null : (
+            <Text className="flex min-w-0 items-center gap-1.5" render={<p />} variant="remark">
+              {change === undefined ? null : <ChangeGlyph className="size-3.5" />}
               <span className="min-w-0">{sub}</span>
             </Text>
           )}
@@ -223,11 +279,11 @@ function ResultBox({
               title={row.title}
             />
           )}
-          {previewUrl === null ? null : (
+          {address.href === undefined ? null : (
             <Button
               render={
                 <ServiceBrowserLink
-                  href={previewUrl}
+                  href={url}
                   rel="noreferrer"
                   showIndicator={false}
                   target="_blank"
@@ -236,7 +292,7 @@ function ResultBox({
               size="sm"
               variant="secondary"
             >
-              Preview
+              {addressLabel}
               <ArrowUpRightIcon aria-hidden="true" />
             </Button>
           )}
@@ -252,7 +308,7 @@ function ResultBox({
           )}
         </span>
       </div>
-    </Card>
+    </div>
   );
 }
 
@@ -484,6 +540,16 @@ type TurnReportProps = {
   readonly files?: ResultFiles;
   /** The words above show the pictures the Mate chose: the result draws none of its own. */
   readonly wordsShowPictures?: boolean;
+  /**
+   * It stands inside the answer's card: its lines take the card's inner edge, and a box is the
+   * card's foot under a rule, never a second card in it.
+   */
+  readonly inCard?: boolean;
+  /**
+   * It stands under its task's heading, which names the work: a change's box is one line, its
+   * number and where it stands, never the title a second time.
+   */
+  readonly underTask?: boolean;
 };
 
 export function TurnReport(props: TurnReportProps) {
@@ -542,6 +608,8 @@ function Report({
   facts,
   files,
   wordsShowPictures = false,
+  inCard = false,
+  underTask = false,
 }: Omit<TurnReportProps, "files"> & {
   /** The pictures' files; null where there is no workspace to read one from. */
   readonly files: ResultFiles | null;
@@ -583,39 +651,66 @@ function Report({
   return (
     <section
       aria-label="What this run left"
-      className="flex min-w-0 flex-col gap-2 data-rising:animate-result-rise motion-reduce:data-rising:animate-run-fade"
+      className={cn(
+        "flex min-w-0 flex-col data-rising:animate-result-rise motion-reduce:data-rising:animate-run-fade",
+        inCard ? null : "gap-2",
+      )}
       data-rising={rising || undefined}
       data-turn-report
       onAnimationEnd={(event: AnimationEvent<HTMLElement>) => {
         if (event.target === event.currentTarget) setRising(false);
       }}
     >
-      {wrong.map((row) => (
-        <WrongLine key={row.key} mate={now.mate} row={row} />
-      ))}
-      {lines.map((row) => (
-        <RunsLine key={row.key} row={row} />
-      ))}
-      {/* A picture with no box to carry it stands under the lines, on the words' edge. */}
-      {pictures.length === 0 || boxes.length > 0 ? null : <div className="pt-1">{strip()}</div>}
-      {/* A box reaches the column's edges, as the composer does; its words stand on the text edge. */}
-      {boxes.map((row, index) => (
-        // The first stands 24 px under the words, or 16 under a line said before it.
-        <div
-          className={cn(
-            TEXT_EDGE_OUT,
-            index === 0 && (wrong.length > 0 || lines.length > 0 ? "pt-2" : "pt-1"),
-          )}
-          key={row.key}
-        >
-          <ResultBox
-            mate={now.mate}
-            picture={index === 0 && pictures.length > 0 ? strip(1) : null}
-            preview={row === changeBox ? preview : null}
-            row={row}
-          />
-        </div>
-      ))}
+      {(() => {
+        const said = (
+          <>
+            {wrong.map((row) => (
+              <WrongLine key={row.key} mate={now.mate} row={row} />
+            ))}
+            {lines.map((row) => (
+              <RunsLine key={row.key} row={row} />
+            ))}
+            {/* A picture with no box to carry it stands under the lines, on the words' edge. */}
+            {pictures.length === 0 || boxes.length > 0 ? null : (
+              <div className="pt-1">{strip()}</div>
+            )}
+          </>
+        );
+        const hasSaid =
+          wrong.length > 0 || lines.length > 0 || (pictures.length > 0 && boxes.length === 0);
+        // In the answer's card its lines stand on the card's inner edge, under the words.
+        if (!inCard) return said;
+        return hasSaid ? (
+          <div className={cn(ANSWER_CARD_EDGE, "flex min-w-0 flex-col gap-2 pb-3.5")}>{said}</div>
+        ) : null;
+      })()}
+      {(() => {
+        if (boxes.length === 0) return null;
+        // Each box is a slice of one card, under a rule: the answer's card as its foot, or a card
+        // of the same ground where the turn left no words to stand under.
+        const slices = boxes.map((row, index) => (
+          <div key={row.key}>
+            {inCard || index > 0 ? <Separator /> : null}
+            <ResultBox
+              untitled={underTask}
+              mate={now.mate}
+              picture={index === 0 && pictures.length > 0 ? strip(1) : null}
+              preview={row === changeBox ? preview : null}
+              row={row}
+            />
+          </div>
+        ));
+        if (inCard) return slices;
+        // The card reaches the column's edges, as the composer does; its words stand on the text
+        // edge. It stands 24 px under the words, or 16 under a line said before it.
+        return (
+          <div
+            className={cn(TEXT_EDGE_OUT, wrong.length > 0 || lines.length > 0 ? "pt-2" : "pt-1")}
+          >
+            <div className={ANSWER_CARD}>{slices}</div>
+          </div>
+        );
+      })()}
     </section>
   );
 }

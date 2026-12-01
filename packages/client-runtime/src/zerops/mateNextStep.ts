@@ -13,6 +13,8 @@ import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
 import {
   isActiveChange,
   type ChangeVersionPin,
+  type HqChangeNext,
+  type HqChangeNotice,
   type StopBuildPin,
 } from "@t3tools/shared/hqChanges";
 import type { HqPullRequest } from "@t3tools/shared/hqGithub";
@@ -52,7 +54,8 @@ type StripButton = RowButton | "Stop" | "Not now" | typeof ASK_TO_MERGE;
 interface StandingWords {
   readonly title: string;
   readonly detail: StandingDetail;
-  readonly mateTold?: boolean;
+  /** The standing's same-line status when a larger surface gives it its own slot. */
+  readonly statusDetail?: string;
   readonly summary?: string;
   /**
    * Where it stands alone, where `summary` also says how it came to be: a row that is the task
@@ -89,7 +92,6 @@ export interface MateStandingLine {
   /** The ink its state is said in (`changeLineTone`): trouble, on its way, or quiet. */
   readonly tone: "attention" | "busy" | "quiet";
   readonly asks: boolean;
-  readonly draftFor?: string;
   readonly busy: boolean;
   readonly button: RowButton;
   readonly github?: GitHubLink;
@@ -102,7 +104,6 @@ export interface MateStandingLine {
 
 export interface StandingReader {
   readonly mateName: string;
-  readonly ownerName?: string | undefined;
   readonly userId?: string | undefined;
   readonly person: (userId: string) => string | undefined;
   readonly clock: (iso: string) => string;
@@ -118,12 +119,12 @@ type ChangeStandingFacts = Pick<MateFlowChange, "repo" | "number" | "title"> & {
       | "standing"
       | "may"
       | "asks"
+      | "next"
       | "authorUserId"
       | "pullRequest"
       | "previewBuild"
       | "conflictPaths"
       | "asked"
-      | "mergeCandidates"
       | "checksGivenUp"
       | "acceptedVersion"
       | "state"
@@ -160,21 +161,88 @@ const unnamedReader: StandingReader = {
   clock: (iso) => iso,
 };
 
-/** Actor and Draft words shared by the sheet and the compact standing rows. */
+const PEOPLE = new Intl.ListFormat("en", { type: "disjunction" });
+type NextReader = Pick<StandingReader, "mateName" | "userId" | "person">;
+
+/** Resolve only the actor HQ names for this move. */
+export function changeNextActor(next: HqChangeNext | null | undefined, reader: NextReader) {
+  const who = next?.who;
+  if (who == null) return undefined;
+  if (who === "mate") return { name: reader.mateName, plural: false };
+  if (who === "mergers") return { name: "a merger", plural: false };
+  if (who.length === 0) return undefined;
+  const names = who.map((id) =>
+    id === reader.userId ? "you" : (reader.person(id) ?? "a teammate"),
+  );
+  return { name: PEOPLE.format(names), plural: names.length > 1 || names[0] === "you" };
+}
+
+export function newerWorkTitle(next: HqChangeNext | null | undefined, reader: NextReader) {
+  const actor = changeNextActor(next, reader);
+  return actor === undefined
+    ? "There is newer work"
+    : `${capital(actor.name)} ${actor.plural ? "have" : "has"} newer work`;
+}
+
+/** The change reference HQ resolved from the build holding the Preview stage. */
+export function previewStageHolder(next: HqChangeNext | null | undefined, repo: string) {
+  const on = next?.move === "wait-stage" ? next.on : undefined;
+  if (on === undefined) return undefined;
+  return on.repo === repo ? `#${on.number}` : `${on.repo} #${on.number}`;
+}
+
+const moveWords: Partial<Record<HqChangeNext["move"], readonly [string, string]>> = {
+  accept: ["accepts next", "accept next"],
+  review: ["reviews next", "review next"],
+  "try-again": ["can let it try again", "can let it try again"],
+  "ask-mate": ["can ask its Mate to merge main", "can ask its Mate to merge main"],
+  rebuild: ["can rebuild the Preview", "can rebuild the Preview"],
+  merge: ["can merge it", "can merge it"],
+  describe: ["describes it next", "describe it next"],
+  "merge-main": ["merges main into it", "merge main into it"],
+  "build-preview": ["builds it on the Preview", "build it on the Preview"],
+};
+
+function capital(words: string): string {
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+/** Name the next move where HQ gives a reader, a Mate, or a stage holder. */
+export function changeNextWords(
+  change: Pick<ChangeStandingFacts, "next" | "repo">,
+  reader: NextReader,
+  alreadyNamed?: string,
+): string | undefined {
+  const { next } = change;
+  if (next == null) return undefined;
+  const holder = previewStageHolder(next, change.repo);
+  if (holder !== undefined) return `Waits for ${holder} on the Preview stage`;
+  if (next.who === "mergers" && next.move === "merge") return "Waits for a merger";
+  const actor = changeNextActor(next, reader);
+  const move = moveWords[next.move];
+  if (actor === undefined || move === undefined) return undefined;
+  const name = capital(actor.name);
+  const words = move[actor.plural ? 1 : 0];
+  return name === alreadyNamed ? capital(words) : `${name} ${words}`;
+}
+
+/** Draft wording and attribution of past actions shared by the sheet and compact rows. */
 export function changeStandingWords(
-  change: Pick<ChangeStandingFacts, "authorUserId" | "asks">,
+  change: Pick<ChangeStandingFacts, "authorUserId" | "next">,
   row: StandingRow | undefined,
-  reader: Pick<StandingReader, "userId" | "person">,
+  reader: NextReader,
   holder?: { readonly mateName: string; readonly working: true | undefined },
 ) {
   const authorId = change.authorUserId;
-  const authorName = authorId == null ? undefined : reader.person(authorId);
+  const author = authorId == null ? undefined : reader.person(authorId);
   const isAuthor = authorId != null && authorId === reader.userId;
-  const authorSubject = isAuthor ? "You" : (authorName ?? "The author");
-  const authorInSentence = isAuthor ? "you" : (authorName ?? "the author");
-  const accept = change.asks === true ? "Accept" : `${authorName ?? "The author"}'s Accept`;
+  const authorSubject = isAuthor ? "You" : (author ?? "The author");
+  const authorInSentence = isAuthor ? "you" : (author ?? "the author");
+  const actor = change.next?.move === "accept" ? changeNextActor(change.next, reader) : undefined;
+  const accept =
+    actor === undefined || actor.name === "you" ? "Accept" : `${capital(actor.name)}'s Accept`;
   return {
-    authorName,
+    author,
     isAuthor,
     authorSubject,
     authorInSentence,
@@ -188,14 +256,6 @@ export function changeStandingWords(
     // HQ admits the Draft's author to Stop its Accept build.
     stopped: authorId == null ? "It was stopped." : `${authorSubject} stopped it.`,
     draftLabel: row?.workKind === "draft" ? ("Draft" as const) : undefined,
-    draftFor:
-      row?.workKind === "draft" &&
-      row.draft &&
-      row.phraseKey !== "unknown" &&
-      row.phraseKey !== "working" &&
-      row.presses.length === 0
-        ? (authorName ?? "its author")
-        : undefined,
   };
 }
 
@@ -314,7 +374,6 @@ export function mateStandingRows(
     if (row.phraseKey === null) return [];
     const working = row.phraseKey === "working";
     const crewmates = working ? crewmatesFor?.(change) : undefined;
-    if (working && open.length < 2 && crewmates === undefined) return [];
     const { phraseKey, presses } = row;
     const asks = row.tone === "asks";
     const github = change.pullRequest;
@@ -332,21 +391,18 @@ export function mateStandingRows(
     const waitingVersion = presses.includes("not-now") ? change.acceptedVersion?.number : undefined;
     const readerWords = changeStandingWords(change, row, reader);
     const words = working
-      ? standingWords(change, { crewmates: crewmates ?? [] })
+      ? standingWords(change, { reader, crewmates: crewmates ?? [] })
       : standingWords(change, { reader, readerWords, github: link, row, surface });
-    const { draftFor } = readerWords;
     const title = displayChangeTitle(change);
     const titleOf = (number: number) =>
       reader.relatedChange?.(change.repo, number)?.title ??
       changes.find((other) => other.repo === change.repo && other.number === number)?.title;
     const viewBase = row.basePresses?.find((press) => press.kind === "view-base");
     const said =
-      draftFor === undefined
-        ? (words.namedAsk ??
-          words.state ??
-          words.summary ??
-          (words.title === title ? undefined : words.title))
-        : `Draft for ${draftFor}`;
+      words.namedAsk ??
+      words.state ??
+      words.summary ??
+      (words.title === title ? undefined : words.title);
     const state = said === undefined ? undefined : said.charAt(0).toUpperCase() + said.slice(1);
     const given = words.facts ?? words.detail;
     const inked = changeLineTone(row);
@@ -357,12 +413,11 @@ export function mateStandingRows(
       kind,
       phraseKey,
       state,
-      origin: draftFor === undefined ? (words.origin ?? "") : "",
+      origin: words.origin ?? "",
       // A fact that only repeats the state is not said twice.
       facts: typeof given === "string" && given.toLowerCase() === state?.toLowerCase() ? "" : given,
       tone: inked === "attention" ? "attention" : inked === "busy" ? "busy" : "quiet",
       asks,
-      ...(draftFor === undefined ? {} : { draftFor }),
       busy:
         crewmates !== undefined ||
         phraseKey.startsWith("accepting-") ||
@@ -407,8 +462,8 @@ export function mateStandingRows(
 /**
  * What stands on top of a Mate's composer: its changes that ask someone, are on their way, or are in
  * trouble. One change is one row: its title, then its number, state and facts (`facts`), and its
- * one press (`button`). Several are headed (`heading`) by how many wait for the reader, else by
- * whose they are, and listed one line each (`lines`), the rest behind `more`.
+ * one press (`button`). Several are headed (`heading`) by their described Draft count or how
+ * many wait for the reader, then listed one line each (`lines`), the rest behind `more`.
  */
 export type MateStandingStrip = {
   /** Its name to a screen reader: the one change and its state, or the heading and its count. */
@@ -497,17 +552,15 @@ function notMergedFact(phrase: StandingPhraseKey) {
   return words.startsWith("GitHub") ? words : words.charAt(0).toLowerCase() + words.slice(1);
 }
 
-/**
- * Whether a failed Draft says its Mate was told, as HQ records it for every reader: not after a failed
- * health check, where the person is asked to tell it.
- */
-export function saysMateTold(
-  change: Pick<ChangeStandingFacts, "standing" | "previewBuild">,
-): boolean {
-  const draft = change.standing?.draft;
-  return (
-    draft?.kind === "failed" && draft.mateTold === true && !previewHealthFailed(change.previewBuild)
-  );
+export function changeNoticeWords(notice: HqChangeNotice | undefined, mateName: string) {
+  switch (notice) {
+    case "waiting":
+      return `Notice waiting for ${mateName}`;
+    case "taken":
+      return `${mateName} was told`;
+    default:
+      return undefined;
+  }
 }
 
 export function mateStandingStrip(
@@ -518,11 +571,10 @@ export function mateStandingStrip(
   if (lead === undefined) return undefined;
   const asking = rows.filter((row) => row.asks);
   if (rows.length === 1) {
-    const { button, mateTold: told } = lead.words;
+    const { button } = lead.words;
     const { askMate, facts } = lead;
     const viewBase = askMate === undefined ? lead.viewBase : undefined;
-    const offeredButton =
-      viewBase !== undefined ? "View" : lead.draftFor === undefined ? button : lead.button;
+    const offeredButton = viewBase !== undefined ? "View" : button;
     const resolvedButton =
       offeredButton === null
         ? undefined
@@ -534,10 +586,7 @@ export function mateStandingStrip(
     return {
       title: [lead.title, lead.state].filter((said) => said !== undefined).join(" · "),
       heading: undefined,
-      facts:
-        told && typeof facts === "string"
-          ? [facts, `${mateName} was told`].filter(Boolean).join(" · ")
-          : facts,
+      facts,
       button: askMate === undefined ? resolvedButton : "Review",
       askMate,
       viewBase,
@@ -550,9 +599,10 @@ export function mateStandingStrip(
     };
   }
 
-  // What waits on the reader heads the list by its count; where nothing does, whose changes these are.
-  const heading =
-    asking.length > 0
+  const describedDrafts = rows.every((row) => row.kind === "draft" && row.phraseKey !== "working");
+  const heading = describedDrafts
+    ? { words: `${mateName}'s drafts`, count: rows.length, asks: asking.length > 0 }
+    : asking.length > 0
       ? { words: WAITING_FOR_YOU, count: asking.length, asks: true }
       : { words: `${mateName}'s changes`, count: rows.length, asks: false };
   const lines =
@@ -583,7 +633,7 @@ function buildFailure(change: Pick<ChangeStandingFacts, "previewBuild">): string
 export function standingWords(
   change: ChangeStandingFacts,
   context:
-    | { readonly crewmates: ReadonlyArray<string | undefined> }
+    | { readonly reader: StandingReader; readonly crewmates: ReadonlyArray<string | undefined> }
     | {
         readonly reader: StandingReader;
         readonly readerWords: ReturnType<typeof changeStandingWords>;
@@ -603,7 +653,12 @@ export function standingWords(
         : crewmates.length > 0
           ? "Crew building"
           : "Working";
-    return { title, detail: changeTitle, summary: title, facts: "" };
+    return {
+      title,
+      detail: changeTitle,
+      summary: title,
+      facts: crewmates.length > 0 ? "" : (changeNextWords(change, context.reader) ?? ""),
+    };
   }
 
   const { reader, readerWords, github, row, surface } = context;
@@ -615,8 +670,9 @@ export function standingWords(
   const base =
     change.base === undefined ? "its base" : changeReference(change.base.number, titleOf);
   const { mateName } = reader;
+  const notice = changeNoticeWords(row.notice, mateName);
   const authorId = change.authorUserId;
-  const { authorName: author, authorInSentence } = readerWords;
+  const { author, authorInSentence } = readerWords;
   const someoneElses = authorId != null && reader.userId !== undefined && !readerWords.isAuthor;
   const named = author === undefined ? "The change" : `${author}'s change`;
   const preview = { title: `${label} is on the Preview`, detail: "" };
@@ -635,7 +691,9 @@ export function standingWords(
       title: `New work since ${authorInSentence} accepted ${label}`,
       detail: `The change still has the version ${authorInSentence} accepted`,
       summary: "has newer work",
-      facts: `the change still has the version ${authorInSentence} accepted`,
+      facts:
+        changeNextWords(change, reader) ??
+        `the change still has the version ${authorInSentence} accepted`,
     };
   }
 
@@ -644,12 +702,14 @@ export function standingWords(
     case "ready-first-version":
     case "ready-built-while-working": {
       const title = phrase === "ready-first-version" ? "First version ready" : "Draft ready";
-      const facts =
+      const next = asks ? undefined : changeNextWords(change, reader);
+      const standing =
         phrase === "ready-built-while-working"
           ? "changes the setup · already on the Preview"
           : phrase === "ready-first-version"
             ? "already on the Preview"
             : "";
+      const facts = [standing, next].filter(Boolean).join(" · ");
       const detail = [changeTitle, facts].filter(Boolean).join(" · ");
       return { title, detail, facts, ...(surface === "strip" ? { summary: title } : {}) };
     }
@@ -697,14 +757,17 @@ export function standingWords(
         summary: `${mateName} is offline`,
         button: "Stop",
       };
-    case "accepting-waiting-stage":
+    case "accepting-waiting-stage": {
+      const holder = previewStageHolder(change.next, change.repo);
+      const facts = holder === undefined ? "" : `Waiting for ${holder} on the Preview stage`;
       return {
         ...accepting,
-        detail: `Waiting for a stage on ${mateName}`,
+        detail: facts || `Waiting for a stage on ${mateName}`,
         summary: "waits for a stage",
-        facts: "",
+        facts,
         button: "Stop",
       };
+    }
     case "accepting-unavailable": {
       const standing = change.standing?.draft;
       const time =
@@ -724,10 +787,9 @@ export function standingWords(
       const health = previewHealthFailed(change.previewBuild);
       return {
         title: `${label} did not pass on the Preview`,
-        detail: [failure, health ? `Tell ${mateName} what to change` : ""]
+        detail: [failure, notice ?? (health ? `Tell ${mateName} what to change` : "")]
           .filter(Boolean)
           .join(" · "),
-        mateTold: saysMateTold(change),
         summary: "did not pass on the Preview",
       };
     }
@@ -738,16 +800,6 @@ export function standingWords(
         summary: "automatic accept stopped",
         facts: change.previewBuild?.state === "failed" ? "it did not pass on the Preview" : "",
         button: "Review",
-      };
-    case "blocked-not-your-mate":
-      return {
-        title:
-          reader.ownerName === undefined
-            ? `${mateName}'s draft needs its owner`
-            : `${mateName} works with ${reader.ownerName} now`,
-        detail: `Only ${reader.ownerName ?? `${mateName}'s owner`} can accept its drafts`,
-        summary: "waits for its Mate's owner",
-        facts: `only ${reader.ownerName ?? `${mateName}'s owner`} can accept its drafts`,
       };
     case "blocked-base-not-accepted":
       return {
@@ -824,22 +876,17 @@ export function standingWords(
       const titleDetail = `${changeTitle}${acceptedSuffix}${task}`;
       const recipient = change.asked?.userId;
       const mayMerge = presses.includes("merge");
-      const candidates = change.mergeCandidates ?? [];
-      const waitingOn = recipient ?? (candidates.length === 1 ? candidates[0] : undefined);
-      const waitingOnName = waitingOn === undefined ? undefined : reader.person(waitingOn);
+      const merger =
+        (change.next?.move === "merge" ? changeNextActor(change.next, reader)?.name : undefined) ??
+        "a merger";
       if ((mayAsk && recipient === undefined) || (!mayMerge && someoneElses)) {
-        const names = (recipient === undefined ? candidates : [recipient]).map(reader.person);
-        const people =
-          names.length > 0 && names.every((name) => name !== undefined)
-            ? new Intl.ListFormat("en", { type: "disjunction" }).format(names)
-            : "a merger";
         return {
           ...preview,
-          detail: `${acceptedByRule ? "Accepted by rule" : "It is a change now"} · ${people} can merge it${task}`,
+          detail: `${acceptedByRule ? "Accepted by rule" : "It is a change now"} · ${merger} can merge it${task}`,
           summary,
           state: "ready to merge",
           origin,
-          facts: `${people} can merge it`,
+          facts: `${merger} can merge it`,
           button: mayAsk && recipient === undefined ? ASK_TO_MERGE : "View",
         };
       }
@@ -855,7 +902,6 @@ export function standingWords(
         };
       }
       if (!mayMerge) {
-        const merger = waitingOnName ?? "a merger";
         return {
           ...preview,
           detail: `${accepted}Waits for ${merger}${task}`,
@@ -914,13 +960,22 @@ export function standingWords(
         summary: "needs a review on GitHub",
       };
     case "merge-waits-checks":
-    case "merge-waits-review":
+    case "merge-waits-review": {
+      const checksRunning = change.pullRequest?.checks === "pending";
+      const statusDetail =
+        phrase === "merge-waits-review"
+          ? "Waiting for a GitHub review"
+          : checksRunning
+            ? "Checks running"
+            : "Waiting for GitHub checks";
       return {
         title: `${label} merges when ready`,
-        detail: pr(phrase === "merge-waits-checks" ? "checks running" : "waiting for a review"),
+        detail: pr(statusDetail),
+        statusDetail,
         summary: "merges when ready",
         button: "Not now",
       };
+    }
     case "not-merged":
     case "not-merged-conflict":
     case "not-merged-refused":
@@ -930,9 +985,9 @@ export function standingWords(
     case "not-merged-not-now":
       return {
         title: `${label} was not merged`,
-        detail: notMergedReasonWords(phrase) ?? "",
+        detail: [notMergedReasonWords(phrase), notice].filter(Boolean).join(" · "),
         summary: "was not merged",
-        facts: notMergedFact(phrase),
+        facts: [notMergedFact(phrase), notice].filter(Boolean).join(" · "),
         button: "Review",
       };
     case "conflict": {
@@ -941,13 +996,11 @@ export function standingWords(
         files === undefined || files === 0
           ? ""
           : `${String(files)} ${files === 1 ? "file" : "files"}`;
-      const standing = change.standing?.change;
-      const told = standing?.kind === "conflict" && standing.mateAsked === true;
       return {
         title: `${label} conflicts with main`,
-        detail: [count, told ? `${mateName} was told` : ""].filter(Boolean).join(" · "),
+        detail: [count, notice].filter(Boolean).join(" · "),
         summary: "conflicts with main",
-        button: asks ? "Review" : "View",
+        button: asks || (notice !== undefined && presses.includes("review")) ? "Review" : "View",
       };
     }
     case "preview-not-yet": {
@@ -957,7 +1010,7 @@ export function standingWords(
     case "rebuild-failed":
       return {
         title: `${label} did not pass on the current main`,
-        detail: buildFailure(change),
+        detail: [buildFailure(change), notice].filter(Boolean).join(" · "),
         summary: "did not pass on the current main",
       };
     case "newer-work": {
@@ -965,7 +1018,7 @@ export function standingWords(
         change.acceptedVersion === undefined ? "" : reader.clock(change.acceptedVersion.acceptedAt);
       return {
         ...preview,
-        detail: `${author ?? "Its author"} has newer work${time === "" ? "" : ` · you see the version accepted at ${time}`}`,
+        detail: `${newerWorkTitle(change.next, reader)}${time === "" ? "" : ` · you see the version accepted at ${time}`}`,
         summary: "has newer work",
         facts: time === "" ? "" : `you see the version accepted at ${time}`,
       };

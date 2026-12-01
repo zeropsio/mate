@@ -120,7 +120,7 @@ it.effect(
     }).pipe(Effect.provide(engine)),
 );
 
-// witness: apps/server/src/engine/domain/decide.asks.ts | text: choice, → text: "main",
+// witness: apps/server/src/engine/domain/decide.asks.ts | text: choice } → text: "main" }
 it.effect(
   "ES13: Only the first answer to a starting choice settles it and tells the agent that exact choice. Breaks: two devices start the same work from different bases.",
   () =>

@@ -11,8 +11,8 @@ import {
 import { type ChatImageAttachment, type ChatMessage, isImageAttachment } from "../../types";
 import ChatMarkdown, { MESSAGE_HEADING_LEVEL } from "../ChatMarkdown";
 import { queuedBubbleState } from "../../queuedMessageStore";
-import { ArrowUpIcon, ChevronDownIcon, ClockIcon, RotateCcwIcon, XIcon } from "lucide-react";
-import { Button, InlineButton } from "../ui/button";
+import { ArrowUpIcon, ClockIcon, RotateCcwIcon, XIcon, SquareKanbanIcon } from "lucide-react";
+import { Button } from "../ui/button";
 import { buildExpandedImagePreview } from "./ExpandedImagePreview";
 import { MessagePictureBody, useMessagePictureDimensions } from "./MessagePictures";
 import { MessageFilesAbove, useMessageFileUrls } from "./MessageFiles";
@@ -33,14 +33,23 @@ import { cn } from "~/lib/utils";
 import { useEngineLiveMessage } from "./useEngineLiveMessage";
 import { formatChatTimestampTooltip, formatDayAwareTimestamp } from "../../timestampFormat";
 import { TimelineRowActivityCtx, TimelineRowCtx } from "./timelineContext";
-import { TEXT_EDGE, TEXT_EDGE_OUT } from "./runTray";
+import {
+  ANSWER_CARD,
+  ANSWER_CARD_BODY,
+  ANSWER_CARD_EDGE,
+  TEXT_EDGE,
+  TEXT_EDGE_OUT,
+} from "./runTray";
 import { TaskQuestionCard } from "../zerops/MateTaskCard";
+import { AskRecordCard } from "../ask/askRecordTime";
+import { AskOfRow } from "./TimelineAskRows";
+import { Separator } from "~/components/ui/separator";
 import { taskQuestionOf } from "@t3tools/shared/taskQuestion";
 import { mateTaskSourceLabel, type TurnId } from "@t3tools/contracts";
 import { HeldMessageLine, MessageReceipt, UnconfirmedMessageLine } from "./ConversationRows";
 import { ChangeChipMomentContext } from "../zerops/ZeropsChangeLinkChip";
 import { TurnChangeContext } from "../zerops/BareChangeNumber";
-import type { MessagesTimelineRow as TimelineRow } from "./MessagesTimeline.logic";
+import type { AskRow, MessagesTimelineRow as TimelineRow } from "./MessagesTimeline.logic";
 import { Text } from "~/components/ui/text";
 import { MateFace } from "../zerops/primitives";
 import { HelperFace } from "./RunMarks";
@@ -274,7 +283,7 @@ export function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "me
         className={cn(TEXT_EDGE, "min-w-0 wrap-break-word")}
         data-waiting-task=""
         render={<p />}
-        variant="remark"
+        variant="voice"
       >
         Next from {mateTaskSourceLabel(row.waitingTask)}:{" "}
         <span className="font-medium text-foreground">{row.waitingTask.title}</span>
@@ -284,6 +293,19 @@ export function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "me
 
   return (
     <>
+      {/* Sent to be put on the Board: said over the bubble, on its side, so it never reads as an
+          ordinary message the Mate is about to work on. */}
+      {row.message.forBoard === true ? (
+        <Text
+          className="flex items-center justify-end gap-1.5 pb-1.5"
+          data-message-for-board=""
+          render={<p />}
+          variant="voice"
+        >
+          <SquareKanbanIcon aria-hidden="true" className="size-3.5" />
+          For the Board
+        </Text>
+      ) : null}
       {/* The time and actions sit beside the bubble's foot rather than under it:
         a hover-only strip in flow would add a blank line under every message.
         The receipt stays: it is how the person knows the Mate read it. */}
@@ -437,6 +459,9 @@ export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind
           showMeta={row.showAssistantMeta}
           // `part-words`: under what is not its run's line (a task's heading, a seam, a message).
           speaks={row.gap === "part-words"}
+          headed={row.cardWords === true}
+          underTask={row.underTask === true}
+          records={row.records ?? NO_RECORDS}
         />
       </TurnChangeContext>
     </>
@@ -533,24 +558,29 @@ function MateProseWords({
 function SpeakerLine() {
   const ctx = use(TimelineRowCtx);
   return (
-    <div aria-hidden="true" className="mb-2 flex min-w-0 items-center gap-2">
+    <div aria-hidden="true" className="flex min-w-0 items-center gap-2">
       {ctx.speaker.helper ? (
         <HelperFace />
       ) : (
         <MateFace shape={ctx.speaker.shape} size={20} state="idle" tint={ctx.speaker.tint} />
       )}
-      <Text truncate variant="heading">
+      <span className="min-w-0 truncate text-prose font-medium text-foreground">
         {ctx.speaker.name}
-      </Text>
+      </span>
     </div>
   );
 }
+
+const NO_RECORDS: ReadonlyArray<AskRow> = [];
 
 function MateProse({
   message: recorded,
   showMeta,
   report = null,
   speaks = false,
+  headed = false,
+  underTask = false,
+  records = NO_RECORDS,
 }: {
   readonly message: ChatMessage;
   readonly showMeta: boolean;
@@ -558,6 +588,12 @@ function MateProse({
   readonly report?: OutcomeModel | null;
   /** No line of its run stands over the words: they lead with the Mate's own (`SpeakerLine`). */
   readonly speaks?: boolean;
+  /** Its run's line is the card's head (`MessagesTimelineRow.cardWords`): this is the body. */
+  readonly headed?: boolean;
+  /** Its turn opens under its task's heading (`MessagesTimelineRow.underTask`). */
+  readonly underTask?: boolean;
+  /** What became of the asks its turn made (`MessagesTimelineRow.records`). */
+  readonly records?: ReadonlyArray<AskRow>;
 }) {
   const ctx = use(TimelineRowCtx);
   const message = useEngineLiveMessage(recorded);
@@ -586,15 +622,47 @@ function MateProse({
   );
   return (
     <div className="min-w-0">
-      {speaks ? <SpeakerLine /> : null}
-      <div ref={wordsRef}>
-        {/* Its answer to another Mate's message went to that Mate: its name line says to whom
-            (`RunStatus.answerTo`), and its words read as any of its answers. */}
-        {words}
+      {/* What the Mate said is the conversation's one card on its side, as the person's words are
+          the one bubble on theirs: its edges the column's (the composer's), its words on the text
+          edge, who said it as its head (its run's line, or its own where no run's stands) and
+          what the turn left as its foot. */}
+      <div className={TEXT_EDGE_OUT}>
+        <div className={headed ? ANSWER_CARD_BODY : ANSWER_CARD} data-mate-answer="">
+          {speaks ? (
+            <div className={cn(ANSWER_CARD_EDGE, "pt-3")}>
+              <SpeakerLine />
+            </div>
+          ) : null}
+          <div
+            className={cn(ANSWER_CARD_EDGE, headed || speaks ? "pt-2 pb-3.5" : "py-3.5")}
+            ref={wordsRef}
+          >
+            {/* Its answer to another Mate's message went to that Mate: its name line says to whom
+                (`RunStatus.answerTo`), and its words read as any of its answers. */}
+            {words}
+          </div>
+          {report === null ? null : (
+            <AnswerReport
+              outcome={report}
+              underTask={underTask}
+              wordsShowPictures={wordsShowPicture(messageText)}
+            />
+          )}
+          {/* What became of the asks its turn made: the card's foot, a line each under one rule,
+              in the order they were asked. Each line sets the text edge itself, a pixel in from
+              the card's own. */}
+          {records.length === 0 ? null : (
+            <AskRecordCard at={message.createdAt}>
+              <Separator />
+              <div className="-mx-px grid grid-cols-1 gap-1 py-2.5">
+                {records.map((record) => (
+                  <AskOfRow key={record.id} row={record} />
+                ))}
+              </div>
+            </AskRecordCard>
+          )}
+        </div>
       </div>
-      {report === null ? null : (
-        <AnswerReport outcome={report} wordsShowPictures={wordsShowPicture(messageText)} />
-      )}
       {showMeta ? (
         <div
           className="-ms-1.5 mt-1 flex h-6 items-center gap-1 text-muted-foreground text-caption tabular-nums opacity-0 transition-opacity duration-200 pointer-coarse:opacity-100 focus-within:opacity-100 group-hover/assistant:opacity-100"
@@ -609,45 +677,6 @@ function MateProse({
               {formatChatTimestampTooltip(message.updatedAt, ctx.timestampFormat)}
             </TooltipPopup>
           </Tooltip>
-        </div>
-      ) : null}
-    </div>
-  );
-}
-
-/**
- * A continuation chain's earlier answers, folded under its Mate's name line: "2 updates", which
- * open in place, each with when it was said; the chain's latest answer stands under them.
- */
-export function UpdatesTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "updates" }> }) {
-  const ctx = use(TimelineRowCtx);
-  const [open, setOpen] = useState(false);
-  const count = row.messages.length;
-  return (
-    <div className="min-w-0" data-conversation-updates="">
-      {/* A quiet line under its Mate's line, on that line's words (past the face's slot): what
-          came before folds under it. */}
-      <Text className="flex min-w-0 ps-7 pb-1" render={<div />} variant="remark">
-        <InlineButton aria-expanded={open} onClick={() => setOpen((shown) => !shown)} tone="muted">
-          {count === 1 ? "1 earlier update" : `${count} earlier updates`}
-          <ChevronDownIcon aria-hidden="true" className={open ? "ms-0.5 rotate-180" : "ms-0.5"} />
-        </InlineButton>
-      </Text>
-      {open ? (
-        <div className="flex flex-col gap-4 pt-2 pb-2">
-          {row.messages.map((message) => (
-            <div key={message.id} className="min-w-0">
-              <Text render={<p />} variant="meta">
-                {formatDayAwareTimestamp(message.createdAt, ctx.timestampFormat)}
-              </Text>
-              <MateProseWords
-                at={message.createdAt}
-                streaming={false}
-                text={message.text}
-                turnId={message.turnId}
-              />
-            </div>
-          ))}
         </div>
       ) : null}
     </div>

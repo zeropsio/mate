@@ -1050,7 +1050,7 @@ export interface HqApi {
    * An application's tasks: queued, at work, and the latest that ended (`GET
    * /api/apps/:appId/tasks`).
    */
-  readonly appTasks: (appId: string) => Promise<ReadonlyArray<HqAppTask>>;
+  readonly appTasks: (appId: string, signal?: AbortSignal) => Promise<ReadonlyArray<HqAppTask>>;
   /** Stops one of them (`POST /api/apps/:appId/tasks/:taskId/stop`). */
   readonly stopAppTask: (appId: string, taskId: string) => Promise<void>;
   /** A person's Put on board from a conversation (`POST /api/apps/:appId/tasks`): the task queued. */
@@ -1178,8 +1178,14 @@ export interface HqApi {
   ) => Promise<HqOutsideTarget | null>;
   /** The person's active Git password metadata; passwords are returned only on issue. */
   /** Reads metadata only; provisioning records authority separately. */
-  readonly observeCredential: (projectId: string) => Promise<ObserveCredential>;
-  readonly appRepoGovernance: (appId: string) => Promise<ReadonlyArray<RepoGovernanceEntry>>;
+  readonly observeCredential: (
+    projectId: string,
+    signal?: AbortSignal,
+  ) => Promise<ObserveCredential>;
+  readonly appRepoGovernance: (
+    appId: string,
+    signal?: AbortSignal,
+  ) => Promise<ReadonlyArray<RepoGovernanceEntry>>;
   /** The organization's open read access requests: every one to an Admin or Owner, else their own. */
   readonly readAccessRequests: () => Promise<ReadonlyArray<ReadAccessRequest>>;
   /** Asks for read access to an environment; asking again answers the request still open. */
@@ -1479,6 +1485,12 @@ async function send(
   }
   return answered(response, write, askOf(url, init));
 }
+
+/** Keep the normal HQ deadline when a held detail has its own cancellation. */
+const detailReadInit = (signal: AbortSignal | undefined): RequestInit =>
+  signal === undefined
+    ? {}
+    : { signal: AbortSignal.any([signal, AbortSignal.timeout(CALL_TIMEOUT_MS)]) };
 
 const json = async <T>(response: Response): Promise<T> => (await response.json()) as T;
 
@@ -1923,12 +1935,15 @@ export function makeHqApi(input: {
   ): Promise<Response> => {
     let renewed = false;
     for (;;) {
+      init.signal?.throwIfAborted();
       const held = session ?? restore() ?? (sessionPolicy === "existing-once" ? null : enter());
       if (held === null)
         throw new HqError({ kind: "refused", code: "no_session", message: "HQ has no session." });
       const token = await held;
+      init.signal?.throwIfAborted();
       if (sessionPolicy !== "existing-once" && !unproven.has(held)) await renewIfDue(token);
       try {
+        init.signal?.throwIfAborted();
         // The HQ session alone: Git browsing names it in its own header.
         const headers: Record<string, string> = browse
           ? { "X-HQ-Session": token }
@@ -2693,10 +2708,13 @@ export function makeHqApi(input: {
         true,
       );
     },
-    appTasks: async (appId) =>
+    appTasks: async (appId, signal) =>
       (
         await readAppTasks(
-          await authorized(`/api/apps/${encodeURIComponent(appId)}/tasks?${HQ_BOARD_READ}`),
+          await authorized(
+            `/api/apps/${encodeURIComponent(appId)}/tasks?${HQ_BOARD_READ}`,
+            detailReadInit(signal),
+          ),
         )
       ).tasks,
     stopAppTask: async (appId, taskId) => {
@@ -2958,12 +2976,17 @@ export function makeHqApi(input: {
         throw uncertain();
       }
     },
-    observeCredential: async (projectId) =>
+    observeCredential: async (projectId, signal) =>
       decoded(
         ObserveCredential,
         "observe authorization",
-      )(await authorized(`/api/mates/${encodeURIComponent(projectId)}/observe-credential`)),
-    appRepoGovernance: async (appId) => {
+      )(
+        await authorized(
+          `/api/mates/${encodeURIComponent(projectId)}/observe-credential`,
+          detailReadInit(signal),
+        ),
+      ),
+    appRepoGovernance: async (appId, signal) => {
       const path = `/api/apps/${encodeURIComponent(appId)}/repos`;
       const entries: RepoGovernanceEntry[] = [];
       let after: string | undefined;
@@ -2972,7 +2995,7 @@ export function makeHqApi(input: {
         const page = await decoded(
           AppReposGovernance,
           "repository rules",
-        )(await authorized(path + query));
+        )(await authorized(path + query, detailReadInit(signal)));
         for (const { name, remote, mirror } of page.repos) {
           if (remote?.via === "app")
             entries.push({

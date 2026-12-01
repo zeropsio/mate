@@ -161,6 +161,8 @@ interface EngineMessage extends OrchestrationMessage {
   readonly mateAnswerTo?: MateMessageFrom;
   /** Sent by a press on a page (an ask a side panel wrote), never typed by the person. */
   readonly fromPanel?: true;
+  /** Sent to be put on the Board (Put on board, `/board`): its bubble says so. */
+  readonly forBoard?: true;
   /**
    * HQ's id of the task the message is for (its brief, a follow-up): every task of an automated
    * Mate runs in its one conversation. Absent on an older task's own conversation, which names it.
@@ -269,6 +271,7 @@ function messageOf(
             }),
         ...(item.taskId === undefined ? {} : { taskId: item.taskId }),
         ...(item.fromPanel === undefined ? {} : { fromPanel: true as const }),
+        ...(item.forBoard === undefined ? {} : { forBoard: true as const }),
         attachments: item.attachments.filter(
           (attachment): attachment is Extract<ChatAttachment, { type: "image" | "file" }> =>
             attachment.type === "image" || attachment.type === "file",

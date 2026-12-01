@@ -22,6 +22,7 @@ import type {
 } from "@t3tools/contracts";
 import {
   classifyZeropsAgentAuth,
+  mateLoginState,
   type ZeropsAgentAuthFields,
 } from "@t3tools/shared/zeropsAgentAuth";
 import {
@@ -213,38 +214,6 @@ export function agentLoginTerminalToFocus(
   return result._tag === "Success" ? result.value.terminalId : undefined;
 }
 
-/**
- * Whether a Mate has nothing to work with until somebody signs an agent in — the one question
- * every gate asks (the band below the thread header, the empty conversation's sign-in, the
- * composer held back, the Crew tab). One authorized agent is enough to work, so it asks only when
- * the environment has none: every listed agent is `not-authorized`, `reconnect`, or
- * `needs-reauth`, and no agent outside the feed is ready (`zeropsOtherAgentReady`). An agent still
- * `checking`/`registering` is on its way to authorized and must not flash the band while the
- * provider answers; an empty or unavailable feed has nothing to ask for.
- *
- * A credential that lands while its own login is still checking the code is
- * not a sign-in yet: the sign-in stays until that login ends, so the view the
- * person is signing in on never trades places with the conversation mid-check.
- */
-export function zeropsAgentSignInRequired(
-  snapshot: ZeropsAgentAuthSnapshot,
-  /** The environment's provider instances (`ServerConfig.providers`); undefined while unread. */
-  providers: ReadonlyArray<OtherAgentFields> | undefined,
-  /** The Mate's default model (its settings' `defaultModelSelection`): `zeropsOtherAgentReady`. */
-  defaultModel: Pick<ModelSelection, "instanceId"> | null | undefined,
-): boolean {
-  return (
-    snapshot.available &&
-    snapshot.agents.length > 0 &&
-    snapshot.agents.every((agent) => {
-      const kind = classifyAgentAuth(agent).kind;
-      if (kind === "registering") return loginInFlight(agent.login?.phase);
-      return kind === "not-authorized" || kind === "reconnect" || kind === "needs-reauth";
-    }) &&
-    !zeropsOtherAgentReady(providers, defaultModel)
-  );
-}
-
 /** What `zeropsOtherAgentReady` reads of a provider instance (`ServerProvider`). */
 export type OtherAgentFields = OpenCodeProviderFields;
 
@@ -263,7 +232,7 @@ export function zeropsOtherAgentReady(
 }
 
 /** A login that has not ended: its credential is not a sign-in until it does. */
-const loginInFlight = (phase: ZeropsAgentLoginPhase | undefined): boolean =>
+export const loginInFlight = (phase: ZeropsAgentLoginPhase | undefined): boolean =>
   phase !== undefined && phase !== "succeeded" && phase !== "failed" && phase !== "cancelled";
 
 /** The agent-auth feed as its surfaces read it (DESIGN §2.C C13, §3.4). */
@@ -288,6 +257,34 @@ const AGENT_AUTH_SURFACE: KnownSurface<ZeropsAgentAuthSnapshot> = {
   negative: null,
 };
 
+/** Personal credentials without a signer enter the sign-in surfaces as signed out. */
+export function mateAgentAuthSnapshot(snapshot: ZeropsAgentAuthSnapshot): ZeropsAgentAuthSnapshot {
+  const agents = snapshot.agents.map<ZeropsAgentAuth>((agent) => {
+    const auth = classifyAgentAuth(agent).kind;
+    const state = mateLoginState(auth, agent.flagToken, agent.authorizedBy?.subject);
+    if (state === auth) return agent;
+    return {
+      agentId: agent.agentId,
+      credPresent: false,
+      flagOAuth: false,
+      flagToken: false,
+      providerAuth: "unknown",
+      state: "not-authorized",
+      login: agent.login,
+    };
+  });
+  const logins = snapshot.logins?.map((login) => {
+    const state = mateLoginState(login.state, login.token, login.signedInBy);
+    return state === login.state
+      ? login
+      : { ...login, state, verification: undefined, registration: undefined };
+  });
+  return agents.some((agent, i) => agent !== snapshot.agents[i]) ||
+    logins?.some((login, i) => login !== snapshot.logins?.[i])
+    ? { ...snapshot, agents, ...(logins === undefined ? {} : { logins }) }
+    : snapshot;
+}
+
 /**
  * The one reading of the agent-auth feed. `undefined` is no environment to read. A feed not
  * known yet is not a Mate without agents: its region says so, and nothing asks for a sign-in.
@@ -298,7 +295,7 @@ export function zeropsAgentAuthView(
   read: Known<ZeropsAgentAuthSnapshot> | undefined,
 ): ZeropsAgentAuthView {
   if (read === undefined) return { snapshot: null, unknown: null };
-  if (read.state === "known") return { snapshot: read.value, unknown: null };
+  if (read.state === "known") return { snapshot: mateAgentAuthSnapshot(read.value), unknown: null };
   return {
     snapshot: null,
     unknown: knownPresentation(read, AGENT_AUTH_SURFACE, { nowMs: 0, updateOffered: false })

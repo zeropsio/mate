@@ -178,10 +178,11 @@ export interface ZeropsReviewSurfaceProps {
   /** After the meta: its code in the Git browser, linked. */
   readonly code?: ReactNode;
   /**
-   * The line's last words, after the verdict's: "✓ checks passed", or where else it lives (the
-   * pull request it is on GitHub, a quiet link).
+   * Where else it lives after the verdict, such as its pull request on GitHub.
    */
   readonly status?: ReactNode;
+  /** The last fact on the status line, such as the checks the change waits for. */
+  readonly statusDetail?: string | undefined;
   readonly verdict: Omit<ReviewVerdict, "state"> & { readonly state: string };
   /** Whether the line says the verdict's title; a release ready to go says its own line only. */
   readonly verdictInLine?: boolean | undefined;
@@ -265,6 +266,7 @@ export function ZeropsReviewSurface({
   meta,
   code,
   status,
+  statusDetail,
   verdict,
   verdictInLine = true,
   whySaid = true,
@@ -334,6 +336,7 @@ export function ZeropsReviewSurface({
     });
   }
   if (status !== undefined && status !== null) line.push({ key: "status", node: status });
+  if (statusDetail !== undefined) line.push({ key: "statusDetail", node: statusDetail });
   const content = (
     <>
       {frame === "page" ? null : (
@@ -699,9 +702,13 @@ const VERDICT_TONE: Record<ReviewVerdict["tone"], string> = {
  */
 export const WHY =
   "mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-body leading-4.5 text-pretty text-muted-foreground *:data-[slot=button]:-my-0.75 *:data-[slot=button]:-ms-2";
-/** The body: the sections, 24 apart; one column no wider than the review, a long line wraps. */
+/**
+ * The body: the sections, 24 apart; one column no wider than the review, a long line wraps. Its
+ * scrollbar's room is kept while nothing scrolls, so a section opening past the sheet's height
+ * moves nothing sideways.
+ */
 const BODY_SHEET =
-  "grid min-h-0 flex-auto grid-cols-1 content-start gap-6 overflow-x-hidden overflow-y-auto overscroll-contain px-6 pt-4.5 pb-5 *:min-w-0 empty:hidden max-sm:px-4";
+  "scrollbar-gutter-stable grid min-h-0 flex-auto grid-cols-1 content-start gap-6 overflow-x-hidden overflow-y-auto overscroll-contain px-6 pt-4.5 pb-5 *:min-w-0 empty:hidden max-sm:px-4";
 const BODY_PAGE =
   "grid min-h-0 flex-auto grid-cols-1 content-start gap-6 pt-5 *:min-w-0 empty:hidden";
 /**

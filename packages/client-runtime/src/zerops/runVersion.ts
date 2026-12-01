@@ -32,9 +32,28 @@ export type RunVersionOffer =
   | {
       readonly kind: "active";
       readonly running: boolean;
+      readonly places: ReadonlyArray<ZeropsVersionRun["parts"][number]>;
       readonly addresses: ReadonlyArray<string>;
       readonly stop: string | null;
+      readonly words: string;
     };
+
+const RUN_PLACES = new Intl.ListFormat("en");
+
+function activeRunWords(run: ZeropsVersionRun, mayStop: boolean): string {
+  const places = run.parts.map(({ alias, pool }) => `${alias} on ${pool}`);
+  const where =
+    places.length === 0
+      ? "a temporary development place"
+      : places.length === 1
+        ? `the temporary place ${places[0]}`
+        : `the temporary places ${RUN_PLACES.format(places)}`;
+  const sentence = `Version ${String(run.version)} ${run.state === "running" ? "runs" : "is starting"} in ${where}, separate from the Preview.`;
+  if (!mayStop) return sentence;
+  const frees =
+    places.length === 0 ? "its place" : places.length === 1 ? "that place" : "those places";
+  return `${sentence} Stopping this version run frees ${frees}.`;
+}
 
 /** The same presses belong to an accepted version wherever it appears. */
 export function runVersionOffer({
@@ -55,8 +74,10 @@ export function runVersionOffer({
     return {
       kind: "active",
       running: run.state === "running",
+      places: run.parts,
       addresses: run.state === "running" ? run.parts.flatMap(({ address }) => address || []) : [],
       stop: owner ? run.id : null,
+      words: activeRunWords(run, owner),
     };
   }
   return owner ? { kind: "start" } : null;

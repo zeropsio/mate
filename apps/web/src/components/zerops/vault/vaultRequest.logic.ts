@@ -25,6 +25,7 @@ import {
   type AskState,
   type AskWhere,
   NOT_NOW,
+  answeredWords,
   namesWords,
   notNowWords,
 } from "../../ask/ask.logic";
@@ -182,33 +183,97 @@ const sameScope = (left: VaultAsk["scope"], right: VaultAskActivityPayload["scop
     ? right.kind === "shared"
     : right.kind === "service" && right.hostname === left.hostname;
 
+/** The value and vault an engine's record of an ask names. */
+type VaultAskNames = Pick<VaultAskActivityPayload, "key" | "scope"> & {
+  readonly environment?: { readonly projectId: string } | undefined;
+};
+
 /** The same vault: the same scope, in the same project (the Mate's own, or one stage or production). */
-const sameVault = (
-  left: Pick<VaultAsk, "scope" | "environment">,
-  right: Pick<VaultAskActivityPayload, "scope" | "environment">,
-): boolean =>
+const sameVault = (left: Pick<VaultAsk, "scope" | "environment">, right: VaultAskNames): boolean =>
   sameScope(left.scope, right.scope) &&
   left.environment?.projectId === right.environment?.projectId;
 
 /**
- * The engine's record of the ask a call made: the first ask of that key and vault recorded since
- * the call began. Every ask is the engine's (zcp only answers the call), so a call with none has
- * no card: the record is where what the person said lives.
+ * The engine's record of the ask a call made, of the records with when each was made: the first
+ * ask of that key and vault recorded since the call began. Every ask is the engine's (zcp only
+ * answers the call), so a call with none has no card: the record is where what the person said
+ * lives.
  */
+function recordOfAsk<R extends VaultAskNames>(
+  ask: VaultAsk,
+  records: Iterable<{ readonly at: string; readonly record: R }>,
+): R | null {
+  const since = Date.parse(ask.askedAt);
+  let found: { readonly at: number; readonly record: R } | null = null;
+  for (const { at: madeAt, record } of records) {
+    const at = Date.parse(madeAt);
+    if (record.key !== ask.key || !sameVault(ask, record) || at < since) continue;
+    if (found === null || at < found.at) found = { at, record };
+  }
+  return found?.record ?? null;
+}
+
+/** The engine's records of the thread's vault asks, with when each was made. */
+function* vaultAskRecords(
+  activities: ReadonlyArray<OrchestrationThreadActivity> | undefined,
+): Generator<{ readonly at: string; readonly record: VaultAskActivityPayload }> {
+  for (const activity of activities ?? []) {
+    if (activity.kind !== VAULT_ASK_ACTIVITY_KIND) continue;
+    yield { at: activity.createdAt, record: activity.payload as VaultAskActivityPayload };
+  }
+}
+
+/** The engine's record of the ask a call made (`recordOfAsk`). */
 export function engineVaultAskFor(
   activities: ReadonlyArray<OrchestrationThreadActivity> | undefined,
   ask: VaultAsk,
 ): VaultAskActivityPayload | null {
-  const since = Date.parse(ask.askedAt);
-  let found: { readonly at: number; readonly payload: VaultAskActivityPayload } | null = null;
-  for (const activity of activities ?? []) {
-    if (activity.kind !== VAULT_ASK_ACTIVITY_KIND) continue;
-    const payload = activity.payload as VaultAskActivityPayload;
-    const at = Date.parse(activity.createdAt);
-    if (payload.key !== ask.key || !sameVault(ask, payload) || at < since) continue;
-    if (found === null || at < found.at) found = { at, payload };
-  }
-  return found?.payload ?? null;
+  return recordOfAsk(ask, vaultAskRecords(activities));
+}
+
+/**
+ * Where a vault ask the engine recorded stands in the timeline: the value and vault it names, when
+ * it was recorded, and whether it is settled — saved, not now or closed: a record of what became
+ * of it, which stands in its answer's card, where an open ask is a box of its own.
+ */
+export interface VaultAskPlace extends VaultAskNames {
+  readonly createdAt: string;
+  readonly settled: boolean;
+}
+
+/**
+ * The thread's vault asks as one string, so a change elsewhere in the thread draws nothing new in
+ * the timeline.
+ */
+export function vaultAskPlacesKey(
+  activities: ReadonlyArray<OrchestrationThreadActivity> | undefined,
+): string {
+  return JSON.stringify(
+    Array.from(vaultAskRecords(activities), ({ at, record }): VaultAskPlace => ({
+      key: record.key,
+      scope: record.scope,
+      ...(record.environment === undefined
+        ? {}
+        : { environment: { projectId: record.environment.projectId } }),
+      createdAt: at,
+      settled: record.state !== "open",
+    })),
+  );
+}
+
+/** The places back from their string. */
+export function vaultAskPlaces(key: string): ReadonlyArray<VaultAskPlace> {
+  return JSON.parse(key) as ReadonlyArray<VaultAskPlace>;
+}
+
+/** Whether the engine's record of the ask a call made is settled; not, without a record. */
+export function vaultAskSettled(ask: VaultAsk, places: ReadonlyArray<VaultAskPlace>): boolean {
+  return (
+    recordOfAsk(
+      ask,
+      places.map((place) => ({ at: place.createdAt, record: place })),
+    )?.settled ?? false
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -328,8 +393,8 @@ export interface VaultAskSource {
   readonly refusal: string | null;
   /** A person's name by their Zerops user id. */
   readonly nameOf: (subject: string) => string | undefined;
-  /** A time as the conversation's clock says it. */
-  readonly clock: (atMs: number) => string;
+  /** When the person answered, as its told line says it; `null`, unsaid (`answeredAtWords`). */
+  readonly clock: (atMs: number) => string | null;
   /**
    * Why this person cannot give a value for stage or production (they cannot change that project);
    * `null` where they can, or while it is not known.
@@ -417,13 +482,13 @@ export function vaultAskView(source: VaultAskSource): VaultAskView {
     const fact = [
       `In ${vaultName}${hidden}`,
       unrestarted === undefined ? null : `${unrestarted} didn't restart`,
-      by === null ? null : `set by ${by}`,
     ];
+    const at = record.answer === null ? null : source.clock(record.answer.at);
     return {
       ...frame,
       state: {
         kind: "done",
-        words: fact.filter((part) => part !== null).join(" · "),
+        words: answeredWords(fact.filter((part) => part !== null).join(" · "), by, at),
         told: `${mateName} hears: ${ask.key} is saved ${matesOwn ? "in its own vault" : `for ${shared ? "every app" : host}`}${unrestarted === undefined ? "" : `, and ${unrestarted} didn't restart`}`,
       },
       body: none,
@@ -525,13 +590,13 @@ function environmentAskView(
     const fact = [
       `In ${place} · hidden`,
       unrestarted === undefined ? null : `${unrestarted} didn't restart`,
-      by === null ? null : `set by ${by}`,
     ];
+    const at = record.answer === null ? null : source.clock(record.answer.at);
     return {
       ...frame,
       state: {
         kind: "done",
-        words: fact.filter((part) => part !== null).join(" · "),
+        words: answeredWords(fact.filter((part) => part !== null).join(" · "), by, at),
         told: `${mateName} hears: ${ask.key} is saved in ${environment.name}${unrestarted === undefined ? "" : `, and ${unrestarted} didn't restart`}`,
       },
       body: none,

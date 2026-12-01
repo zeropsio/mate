@@ -6,6 +6,7 @@ import {
   handedChangeOfCall,
   refusedChangeOfCall,
 } from "./model/handedChange.ts";
+import { collectZeropsCalls } from "./model/calls.ts";
 import { reduceZeropsOperations } from "./model/operations.ts";
 import type { ZeropsCall, ZeropsCallStatus, ZeropsTimelineEntry } from "./model/types.ts";
 
@@ -68,7 +69,7 @@ const callEntry = (
 });
 
 // witness: packages/client-runtime/src/zerops/model/handedChange.ts | error: readString(answer?.diagnostic)?.trim() || error, → error,
-it("ZV370: A failed Preview check keeps the source error for the Mate's draft repair", () => {
+it("ZV370: A failed Preview check keeps the source diagnostic so distinct failures can be told apart", () => {
   const diagnostic = "Read Mate state: invalid Preview part";
   const refusal = refusedChangeOfCall({
     toolName: "zerops_workflow",
@@ -118,6 +119,47 @@ it("ZV226: Only a failed open-change or describe-change with an error has a refu
   );
   expect(call({ resultText: '{"suggestion":"Describe the draft again."}' })).toBeNull();
   expect(call({ resultText: undefined })).toBeNull();
+});
+
+// witness: packages/client-runtime/src/zerops/model/calls.ts | const candidate = data?.input ?? readRecord(data?.item)?.arguments; → const candidate = data?.input;
+it("ZV397: A Codex call's tool item arguments are its input, as a Claude call's input is; breaks: a Codex Mate's open past HQ's limit shows no Open limit reached notice", () => {
+  const [call] = collectZeropsCalls(
+    [
+      {
+        id: "codex-open",
+        tone: "tool",
+        kind: "tool.completed",
+        summary: "zerops · zerops_workflow",
+        payload: {
+          itemType: "mcp_tool_call",
+          toolCallId: "exec-1",
+          status: "failed",
+          data: {
+            item: {
+              type: "mcpToolCall",
+              tool: "zerops_workflow",
+              server: "zerops",
+              status: "failed",
+              arguments: { action: "open-change", branch: "server-comment" },
+            },
+            zerops: {
+              toolName: "zerops_workflow",
+              resultText: JSON.stringify({
+                error: 'Nothing was opened for "server-comment".',
+                apiCode: "too_many_open",
+                class: "refused",
+              }),
+            },
+          },
+        },
+        turnId: "turn-1",
+        createdAt: "2026-11-30T19:23:25.000Z",
+      } as unknown as Parameters<typeof collectZeropsCalls>[0][number],
+    ],
+    null,
+  );
+  expect(call?.input).toEqual({ action: "open-change", branch: "server-comment" });
+  expect(changeRefusalNotice(refusedChangeOfCall(call!)!).title).toBe("Open limit reached");
 });
 
 // witness: packages/client-runtime/src/zerops/model/handedChange.ts | if (repositories === undefined) return undefined; → if (repositories === undefined) return undefined; if (repositories.size === 1) return repositories.values().next().value?.latest;
@@ -241,7 +283,6 @@ it("ZV360: A failed change handover explains its failure class and offers a fix 
         class: "refused",
         apiCode: "change_open_limit",
         error: "The Mate holds too many changes.",
-        suggestion: "Find an open change for this branch.",
       },
       "Nova couldn't get the draft ready for review.",
     ],

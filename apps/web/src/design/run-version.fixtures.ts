@@ -9,6 +9,17 @@ const shared = {
   runs: [] as const,
 };
 
+const press = {
+  change: L.starting.change,
+  version: L.starting.version,
+  builtTree: L.starting.commit,
+  person: L.starting.person,
+  origin: L.starting.origin,
+  before: [],
+  request: "start-colours",
+};
+const starting = { kind: "starting", press, runId: L.starting.id, seen: true } as const;
+
 const [dev] = L.pools;
 const [footer, , layout] = dev.holders;
 const full = {
@@ -54,22 +65,11 @@ export const runVersionFixtures = {
   },
   "H-starting": {
     ...shared,
-    state: {
-      kind: "starting",
-      press: {
-        change: L.starting.change,
-        version: L.starting.version,
-        builtTree: L.starting.commit,
-        person: L.starting.person,
-        origin: L.starting.origin,
-        before: [],
-        request: "start-colours",
-      },
-      runId: L.starting.id,
-      seen: true,
-    },
+    state: starting,
     runs: [L.starting],
   },
+  "H-requested": { ...shared, state: { kind: "starting", press } },
+  "H-reserving": { ...shared, state: starting, runs: [{ ...L.starting, phase: "place" }] },
   "H-running": {
     ...shared,
     state: { kind: "running", runId: L.running.id },

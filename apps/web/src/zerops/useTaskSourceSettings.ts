@@ -27,10 +27,11 @@ import type {
 import type { HqAppTask, HqPlanTasksRequest, HqPutTaskRequest } from "@t3tools/shared/hqIntake";
 import { useAtomValue } from "@effect/atom-react";
 import { Atom } from "effect/reactivity";
-import { useEffect, useMemo } from "react";
+import { useEffect, useLayoutEffect, useMemo } from "react";
 
 import { randomUUID } from "../lib/utils";
 import { useOfficialHq } from "./accountHq";
+import { useHqDetailTarget } from "./useHqDetailTarget";
 import { onAccountLifetimeClose } from "./accountLifetime";
 import { useAccountOrgId, useAccountStoreForAdapters } from "./ZeropsAccountData";
 
@@ -100,22 +101,28 @@ export function useOrgTaskSource<F extends OrgSetting>(
   };
 }
 
+function useAppHost(appId: string | null) {
+  const { api, store, key: target } = useHqDetailTarget("app", appId);
+  const host = api === null || store === null ? null : hostFor(store, api);
+  const key = useMemo(
+    () => (target === null ? null : { orgId: target.orgId, appId: target.id }),
+    [target],
+  );
+  return { host, store, key };
+}
+
 /** One of an application's settings, read while its row is drawn; none while `appId` is not known. */
 export function useAppTaskSource<F extends AppSetting>(
   family: F,
   appId: string | null,
 ): TaskSourceControls<F> {
-  const { host, store, orgId } = useHost();
-  const key = useMemo(
-    () => (orgId === null || appId === null ? null : { orgId, appId }),
-    [orgId, appId],
-  );
+  const { host, store, key } = useAppHost(appId);
   const read = useAtomValue(
     store === null || key === null
       ? UNREAD
       : store.data.project(taskSourceSetting, { family, orgId: key.orgId, appId: key.appId }),
   ) as TaskSourceSettingValue<F>;
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (host === null || key === null) return;
     const release = host.demandApp(family, key);
     // A webhook made here shows its secret while this row stays drawn.
@@ -150,14 +157,11 @@ export interface TaskStops {
  * session band and the board read the same one, and a second stop never hides the first.
  */
 export function useAppTaskStops(appId: string | null, taskIds: ReadonlyArray<string>): TaskStops {
-  const { host, store, orgId } = useHost();
+  const { host, store, key: app } = useAppHost(appId);
   const ids = taskIds.join("\n");
   const key = useMemo(
-    () =>
-      orgId === null || appId === null
-        ? null
-        : { orgId, appId, taskIds: ids === "" ? [] : ids.split("\n") },
-    [orgId, appId, ids],
+    () => (app === null ? null : { ...app, taskIds: ids === "" ? [] : ids.split("\n") }),
+    [app, ids],
   );
   const stops = useAtomValue(
     store === null || key === null ? NO_STOPS : store.data.project(appTaskWrites, key),
@@ -234,10 +238,9 @@ export interface BoardTaskWrites {
  * is known.
  */
 export function useBoardTaskWrites(appId: string | null): BoardTaskWrites | null {
-  const { host, orgId } = useHost();
+  const { host, key } = useAppHost(appId);
   return useMemo(() => {
-    if (host === null || orgId === null || appId === null) return null;
-    const key = { orgId, appId };
+    if (host === null || key === null) return null;
     return {
       put: (card, request) => host.putTask(key, card, request),
       plan: (card, request) => host.planTasks(key, card, request),
@@ -247,16 +250,13 @@ export function useBoardTaskWrites(appId: string | null): BoardTaskWrites | null
       done: (taskId) => host.doneTask(key, taskId),
       answer: (taskId, text) => void host.write(key, { kind: "task-message", taskId, text }),
     };
-  }, [appId, host, orgId]);
+  }, [host, key]);
 }
 
 /** Where the Put on board pressed on `card` stands (`appTaskPut`): idle where none was pressed. */
 export function useAppTaskPut(appId: string | null, card: string): TaskWriteAction {
-  const { store, orgId } = useHost();
-  const key = useMemo(
-    () => (orgId === null || appId === null ? null : { orgId, appId, card }),
-    [orgId, appId, card],
-  );
+  const { store, key: app } = useAppHost(appId);
+  const key = useMemo(() => (app === null ? null : { ...app, card }), [app, card]);
   return useAtomValue(
     store === null || key === null ? IDLE_PUT : store.data.project(appTaskPut, key),
   );

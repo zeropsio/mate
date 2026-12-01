@@ -5,7 +5,7 @@
  * card, the conversation scrolls that row into view and puts focus in the card. A row the
  * conversation has not loaded is not there to show, and nothing moves.
  */
-import { type ReactNode, useCallback, useEffect } from "react";
+import { type ReactNode, useCallback, useEffect, useMemo } from "react";
 import { create } from "zustand";
 
 import { prefersReducedMotion } from "~/lib/reducedMotion";
@@ -104,11 +104,13 @@ export function useAskCardOnScreen(askId: string | null): boolean {
   return useOnScreen((state) => askId !== null && state.cards[askId] === true);
 }
 
-/** Whether every one of these cards is in view in the conversation; false for none. */
-export function useAskCardsOnScreen(askIds: ReadonlyArray<string>): boolean {
-  return useOnScreen(
-    (state) => askIds.length > 0 && askIds.every((askId) => state.cards[askId] === true),
+/** Which of these cards are in view in the conversation, as one key per line. */
+export function useAskCardsInView(askIds: ReadonlyArray<string>): ReadonlySet<string> {
+  // A string selects stably: the set is made again only when what is in view changed.
+  const key = useOnScreen((state) =>
+    askIds.filter((askId) => state.cards[askId] === true).join("\n"),
   );
+  return useMemo(() => new Set(key === "" ? [] : key.split("\n")), [key]);
 }
 
 /**

@@ -30,6 +30,8 @@ export function containerHealthOf(machine: ContainerMachine): ZeropsContainerHea
       return machine.connectedSince === null && unansweredSinceUp(machine)
         ? "unreachable"
         : "ready";
+    case "address-unreachable":
+      return "unreachable";
     case "booting":
       // A boot only failed probes suggest, its Mate not answering, is never a start running late.
       if (machine.state.guessed && (reading === "unreachable" || reading === "not-answering")) {

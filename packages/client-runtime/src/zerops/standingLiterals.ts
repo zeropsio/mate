@@ -74,8 +74,18 @@ const noticeVersionByRule = { ...noticeVersion, byRule: true } as const;
 
 /** HQ answers shared by the table's cases and the change surfaces' fixtures. */
 export const standingLiterals = {
-  working: draft({ kind: "working" }, ["drop"], false),
-  acceptingBuilding: draft({ kind: "accepting", reason: "building" }, stopAndDrop, false),
+  working: {
+    ...draft({ kind: "working" }, ["drop"], false),
+    next: { who: "mate", move: "describe" },
+  },
+  acceptingBuilding: {
+    ...draft({ kind: "accepting", reason: "building" }, stopAndDrop, false),
+    next: { who: "mate", move: "build-preview" },
+  },
+  acceptingBuildingReader: {
+    ...draft({ kind: "accepting", reason: "building" }, [], false),
+    next: { who: "mate", move: "build-preview" },
+  },
   acceptingThenMerges: draft(
     { kind: "accepting", reason: "building", note: "then merges" },
     stopAndDrop,
@@ -99,7 +109,6 @@ export const standingLiterals = {
   failed: draft({ kind: "failed" }, acceptAndDrop, true),
   ruleStopped: draft({ kind: "rule-stopped" }, acceptAndDrop, true),
   ruleStoppedWithResume: draft({ kind: "rule-stopped" }, ["accept", "try-again", "drop"], true),
-  blockedNotYourMate: draft({ kind: "blocked", reason: "not your Mate" }, ["drop"], true),
   blockedBaseNotAccepted: draft({ kind: "blocked", reason: "base not accepted" }, ["drop"], true),
   blockedBaseDropped: draft({ kind: "blocked", reason: "base dropped" }, ["drop"], true),
   blockedHoldsOtherWork: draft({ kind: "blocked", reason: "holds other work" }, ["drop"], true),
@@ -124,7 +133,14 @@ export const standingLiterals = {
   sendingBehind: change({ kind: "sending", reason: "behind" }, reviewAndDrop, false),
   sendingDiverged: change({ kind: "sending", reason: "diverged" }, reviewAndDrop, false),
   conflictAuthor: change({ kind: "conflict" }, ["review", "ask-mate", "drop"], true),
-  conflictTold: change({ kind: "conflict", mateAsked: true }, reviewAndDrop, true),
+  conflictWaiting: {
+    ...change({ kind: "conflict", notice: "waiting" }, reviewAndDrop, false),
+    next: { who: "mate", move: "merge-main" },
+  },
+  conflictTold: {
+    ...change({ kind: "conflict", notice: "taken" }, reviewAndDrop, false),
+    next: { who: "mate", move: "merge-main" },
+  },
   conflictMerger: change({ kind: "conflict" }, reviewAndDrop, false),
   conflictReader: change({ kind: "conflict" }, review, false),
   rebuildFailedAuthor: change({ kind: "rebuild-failed" }, ["review", "rebuild", "drop"], true),
@@ -169,18 +185,31 @@ export const standingLiterals = {
     standing: { draft: { kind: "working" }, change: { kind: "newer-work" } },
     may: ["drop"],
     asks: false,
+    next: { who: "mate", move: "describe" },
   },
   newerWorkMerger: change({ kind: "newer-work" }, reviewAndDrop, false),
   newerWorkReader: change({ kind: "newer-work" }, review, false),
   mergeableAuthor: change(mergeable, reviewMergeAndDrop, true),
-  mergeableAuthorMayAsk: change(mergeable, ["review", "ask", "drop"], false),
-  mergeableAuthorHasAsked: change(mergeable, ["review", "ask", "take-back", "drop"], false),
-  mergeableAuthorWaitsForSoleMerger: change(mergeable, reviewAndDrop, false),
+  mergeableAuthorMayAsk: {
+    ...change(mergeable, ["review", "ask", "drop"], false),
+    next: { who: "mergers", move: "merge" },
+  },
+  mergeableAuthorHasAsked: {
+    ...change(mergeable, ["review", "ask", "take-back", "drop"], false),
+    next: { who: ["ada"], move: "merge" },
+  },
+  mergeableAuthorWaitsForSoleMerger: {
+    ...change(mergeable, reviewAndDrop, false),
+    next: { who: ["ada"], move: "merge" },
+  },
   mergeableMergerAsked: change(mergeable, reviewMergeAndDrop, true),
   mergeableOtherMerger: change(mergeable, reviewMergeAndDrop, false),
   mergeableSoleMerger: change(mergeable, reviewMergeAndDrop, true),
   mergeableAutomatedMate: change(mergeable, reviewMergeAndDrop, true),
-  mergeableReader: change(mergeable, review, false),
+  mergeableReader: {
+    ...change(mergeable, review, false),
+    next: { who: "mergers", move: "merge" },
+  },
   mergeableMainMoved: change(
     { kind: "mergeable", notes: ["main moved"] },
     ["review", "rebuild", "merge", "drop"],
@@ -224,9 +253,14 @@ export const standingLiterals = {
 } as const;
 
 /** A failed Draft whose Mate took HQ's notice of that failure. */
-export const failedDraftTold = draft({ kind: "failed", mateTold: true }, acceptAndDrop, true);
+export const failedDraftTold = draft({ kind: "failed", notice: "taken" }, acceptAndDrop, true);
 
-export const readyDraftReader = draft({ kind: "ready" }, [], false);
+export const failedDraftWaiting = draft({ kind: "failed", notice: "waiting" }, acceptAndDrop, true);
+
+export const readyDraftReader = {
+  ...draft({ kind: "ready" }, [], false),
+  next: { who: ["dana"], move: "accept" },
+} as const;
 
 export const readyNoteColleagueLiterals = {
   readyFirstVersionColleague: draft(firstVersion, [], false),
@@ -237,6 +271,7 @@ export const newerDraftReader = {
   standing: standingLiterals.newerWorkAuthor.standing,
   may: [],
   asks: false,
+  next: { who: ["dana"], move: "accept" },
 } as const;
 
 export const unknownReadyNoteLiteral = draft(
@@ -249,7 +284,7 @@ export const unknownReadyNoteLiteral = draft(
 export function navigationStandingLiteral(
   number: number,
   title: string,
-  answer: Pick<HqNavigationChange, "standing" | "may" | "asks">,
+  answer: Pick<HqNavigationChange, "standing" | "may" | "asks" | "next">,
 ): HqNavigationChange {
   return {
     repo: "web",
@@ -483,6 +518,13 @@ const sitesWorkBuild = {
   origin: "work",
   trigger: "setup_files",
 } as const;
+
+export const stoppedWorkBuild = {
+  ...sitesWorkBuild,
+  state: "stopped",
+  steps: [{ part: "appstage", phase: "build", state: "started" }],
+} as const satisfies NonNullable<HqChange["previewBuild"]>;
+
 const sitesWorkChange = {
   appId: "sprig",
   repo: sitesWorkPreview.repo,
@@ -1051,7 +1093,7 @@ export const mateWorkLiterals = {
 function overviewChange(
   number: number,
   title: string,
-  answer: Pick<HqChange, "standing" | "may" | "asks">,
+  answer: Pick<HqChange, "standing" | "may" | "asks" | "next">,
   fields: Partial<HqChange> = {},
 ): HqChange {
   return {
@@ -1214,7 +1256,10 @@ export const overviewStandingLiterals = {
   empty: settled,
   legend: [spacing, colours, layout, draftWhileWorking],
   drafts: [colours, footer, { ...draftWhileWorking, ...standingLiterals.ready }],
-  author: [overviewDraft, overviewAccepted],
+  author: [
+    overviewDraft,
+    { ...overviewAccepted, ...standingLiterals.mergeableAuthorWaitsForSoleMerger },
+  ],
   colleague: [
     { ...overviewDraft, ...readyDraftReader },
     { ...overviewAccepted, ...standingLiterals.mergeableReader },
@@ -1254,6 +1299,7 @@ export function navigationOfOverviewLiteral(change: HqChange): HqNavigationChang
     standing,
     may,
     asks,
+    next,
     asked,
     mergeCandidates,
     acceptedVersion,
@@ -1270,6 +1316,7 @@ export function navigationOfOverviewLiteral(change: HqChange): HqNavigationChang
     standing,
     may,
     asks,
+    ...(next === undefined ? {} : { next }),
     ...(asked === undefined ? {} : { asked }),
     ...(mergeCandidates === undefined ? {} : { mergeCandidates }),
     ...(acceptedVersion === undefined ? {} : { acceptedVersion }),
@@ -1284,7 +1331,7 @@ const menuMateAnswers = [
   ["Robin", [standingLiterals.mergeableAuthor]],
   ["Pip", [standingLiterals.mergeableAuthor, standingLiterals.mergeableWithChecks]],
   ["Sora", [standingLiterals.conflictAuthor]],
-  ["Swift", [standingLiterals.blockedNotYourMate]],
+  ["Swift", [standingLiterals.blockedBaseNotAccepted]],
   ["Tern", [standingLiterals.newerWorkAuthor]],
   ["Dove", [standingLiterals.acceptingBuilding]],
   ["Kestrel", [standingLiterals.mergingClaimed]],
@@ -1321,7 +1368,7 @@ export const menuStandingLiterals = {
   colleagueDraft: { ...footer, ...readyDraftReader },
   colleague: {
     failed: draft({ kind: "failed" }, [], false),
-    blocked: draft({ kind: "blocked", reason: "not your Mate" }, [], false),
+    blocked: draft({ kind: "blocked", reason: "base not accepted" }, [], false),
     newerWork: newerDraftReader,
   },
   person: { userId: "ada", called: "Ada K." },

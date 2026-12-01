@@ -1,142 +1,172 @@
 /**
- * A new Mate asking its person how to work with them, as its first message (`matePersonaAsked`),
- * in the card a Mate asks everything in (`AskCard`): the templates about the person as choices, and
- * a main press named for its result that saves the one picked. Nothing else answers it but writing
- * to the Mate, which the note says; once answered it says how the Mate works, with the way to the
- * Persona page to change it.
+ * How a Mate works with its person, said as a sentence whose last words are the choice: "It works
+ * with you its own way." The underlined words open the ways it can work (the templates about the
+ * person, each with what it means), and picking one rewrites the sentence and saves it at once;
+ * what the sentence says is what the Mate holds, so there is nothing to confirm and nothing that
+ * folds away. A Mate's empty conversation says it under its headline, which is a sentence with a
+ * choice in it too; while the Mate sets its project up it is a line under its setup's ask
+ * (`PersonaAsk`).
  */
 import { PREMADE_PERSONA_TEMPLATES } from "@t3tools/shared/personaTemplates";
-import { type ReactNode, useEffect, useState } from "react";
+import { UserRoundIcon } from "lucide-react";
+import { useId } from "react";
 
 import { cn } from "~/lib/utils";
-import type { MatePersonaAskView, PersonaAskMoment } from "./useMatePersonaAsk";
-import { AskCard, AskFooter } from "../ask/AskCard";
-import { Button } from "../ui/button";
-import { RadioCard, RadioGroup } from "../ui/radio-group";
-import { personaIcon } from "./personaIcon";
+import { PERSONA_OWN_WAY, type MatePersonaView } from "./useMatePersonaAsk";
+import { LineMark } from "../chat/LineMark";
+import { TEXT_EDGE } from "../chat/runTray";
+import { InlineButton } from "../ui/button";
+import {
+  Menu,
+  MenuItem,
+  MenuItemText,
+  MenuPopup,
+  MenuRadioGroup,
+  MenuRadioItem,
+  MenuSeparator,
+  MenuTrigger,
+} from "../ui/menu";
+import { Spinner } from "../ui/spinner";
+import { Text } from "../ui/text";
 
-/** The templates about the person, as the ask offers them: how the Mate talks with them. */
+/** The templates about the person, as the sentence offers them: how the Mate talks with them. */
 export const PERSONA_CHOICES = PREMADE_PERSONA_TEMPLATES.filter(
   (template) => template.about === "you",
 ).map((template) => ({
   key: template.id,
   name: template.name,
   description: template.description,
-  icon: personaIcon({ source: "premade", id: template.id, revision: template.revision }),
 }));
 
-const why = (moment: PersonaAskMoment, project: string) =>
-  `${moment === "setup" ? `While I set up ${project}` : `Before we start on ${project}`}: how ` +
-  "should I talk with you and go about the work? You can change it on my Persona page later.";
+const OWN_WAY_WORDS = "its own way";
+const OWN_WAY_MEANS = "No persona: it works the way its agent does.";
 
-export function PersonaAsk(props: MatePersonaAskView) {
-  const { state } = props;
-  const picked = PERSONA_CHOICES.find((choice) => choice.key === props.picked);
-  return (
-    <AskCard
-      askId="persona"
-      density="full"
-      footer={
-        <AskFooter
-          action={
-            state.kind === "done" ? (
-              <Button onClick={props.onOpenPersonaPage} size="sm" variant="ghost">
-                Change
-              </Button>
-            ) : state.kind === "failed" ? (
-              <Button onClick={props.onChoose} size="sm" variant="ghost">
-                Try again
-              </Button>
-            ) : undefined
-          }
-          density="full"
-          main={{
-            label: picked === undefined ? "Pick one above" : `Work as ${picked.name}`,
-            onPress: props.onChoose,
-            disabled: picked === undefined,
-          }}
-          state={state}
-        />
-      }
-      note={`Or just write to ${props.mateName}: it works its own way until you pick.`}
-      kind="persona"
-      state={state.kind}
-      title={`Choose how ${props.mateName} works with you`}
-      where={null}
-      why={{ who: props.mateName, words: why(props.moment, props.project) }}
-    >
-      <RadioGroup
-        aria-label={`How ${props.mateName} works with you`}
-        disabled={state.kind === "working" || state.kind === "done"}
-        layout="columns"
-        onValueChange={(next) => {
-          if (typeof next === "string") props.onPick(next);
-        }}
-        value={props.picked}
-      >
-        {PERSONA_CHOICES.map((choice) => {
-          const Icon = choice.icon;
-          return (
-            <RadioCard
-              key={choice.key}
-              title={
-                <>
-                  <Icon aria-hidden="true" className="size-4 shrink-0" />
-                  <span className="min-w-0 truncate">{choice.name}</span>
-                </>
-              }
-              value={choice.key}
-            >
-              {choice.description}
-            </RadioCard>
-          );
-        })}
-      </RadioGroup>
-    </AskCard>
-  );
+/** How each way ends the sentence; a way with no words of its own ends it by its name. */
+const ENDS: Readonly<Record<string, string>> = {
+  guide: "as your guide",
+  explainer: "as your explainer",
+  "creative-partner": "as your creative partner",
+  teacher: "as your teacher",
+  direct: "the direct way",
+};
+
+/** The sentence's last words for what the Mate holds, or for the way just pressed. */
+function sentenceEnd(view: MatePersonaView): string {
+  const key = view.saving ?? (view.persona === null ? PERSONA_OWN_WAY : view.persona.choice);
+  if (key === PERSONA_OWN_WAY) return OWN_WAY_WORDS;
+  // One written by hand, or taken from the organization's templates: by its own name.
+  if (key === null) return `as ${view.persona?.name ?? ""}`;
+  return ENDS[key] ?? `as ${PERSONA_CHOICES.find((choice) => choice.key === key)?.name ?? key}`;
 }
 
 /**
- * A new project's ask above its composer, in the column's flow, so the composer and the headline
- * over it make room for it; folding, it closes that room on the move's curve and the composer
- * glides back to the middle (`usePersonaAskFold`). At once where the person asked for less motion.
+ * The sentence. `who` begins it: "It" under a headline that already named the Mate, the Mate's
+ * name on a line of its own. A press that did not take says why under the sentence, with the way
+ * to press it again.
  */
-export function PersonaAskFold(props: { readonly folding: boolean; readonly children: ReactNode }) {
+export function PersonaSentence({
+  view,
+  who,
+  centred = false,
+}: {
+  readonly view: MatePersonaView;
+  readonly who: string;
+  readonly centred?: boolean;
+}) {
+  const id = useId();
+  const held = view.persona === null ? PERSONA_OWN_WAY : (view.persona.choice ?? "");
+  const { failure } = view;
   return (
     <div
-      className={cn(
-        "grid transition-[grid-template-rows,opacity] duration-260 ease-in-out-strong motion-reduce:transition-none",
-        props.folding ? "grid-rows-[0fr] opacity-0" : "grid-rows-[1fr]",
-      )}
-      data-persona-ask={props.folding ? "folding" : "asking"}
-      inert={props.folding}
+      className={cn("grid min-w-0 gap-1", centred && "justify-items-center text-center")}
+      data-persona-sentence=""
     >
-      <div className={cn("min-h-0", props.folding && "overflow-hidden")}>
-        <div className="mx-auto w-full max-w-3xl pb-4">{props.children}</div>
-      </div>
+      <Text render={<p />} variant="voice">
+        {who} works with you{" "}
+        <Menu>
+          <MenuTrigger
+            render={
+              <InlineButton
+                aria-label={`How ${view.mateName} works with you: ${sentenceEnd(view)}`}
+                tone="picker"
+              />
+            }
+          >
+            {sentenceEnd(view)}
+          </MenuTrigger>
+          <MenuPopup align={centred ? "center" : "start"}>
+            <MenuRadioGroup
+              onValueChange={(value) => {
+                if (typeof value === "string") view.onPick(value);
+              }}
+              value={view.saving ?? held}
+            >
+              <MenuRadioItem
+                aria-describedby={`${id}-own`}
+                closeOnClick
+                data-persona-way={PERSONA_OWN_WAY}
+                value={PERSONA_OWN_WAY}
+              >
+                <MenuItemText
+                  description={OWN_WAY_MEANS}
+                  descriptionId={`${id}-own`}
+                  label="Its own way"
+                />
+              </MenuRadioItem>
+              {PERSONA_CHOICES.map((choice) => (
+                <MenuRadioItem
+                  aria-describedby={`${id}-${choice.key}`}
+                  closeOnClick
+                  data-persona-way={choice.key}
+                  key={choice.key}
+                  value={choice.key}
+                >
+                  <MenuItemText
+                    description={choice.description}
+                    descriptionId={`${id}-${choice.key}`}
+                    label={choice.name}
+                  />
+                </MenuRadioItem>
+              ))}
+            </MenuRadioGroup>
+            <MenuSeparator />
+            <MenuItem onClick={view.onOpenPersonaPage}>Write your own…</MenuItem>
+          </MenuPopup>
+        </Menu>
+        .
+        {view.saving === null ? null : (
+          <>
+            {" "}
+            <Spinner aria-label="Saving" className="inline-block align-[-0.125em]" size="xs" />
+          </>
+        )}
+      </Text>
+      {failure === null ? null : (
+        <Text render={<p />} role="alert" variant="error">
+          {failure.words}
+          {" · "}
+          <InlineButton onClick={() => view.onPick(failure.choice)}>Try again</InlineButton>
+        </Text>
+      )}
     </div>
   );
 }
 
-/** How long a new project's ask holds the line that it was answered before it folds away. */
-const ANSWERED_HOLD_MS = 900;
-/** How long it takes to fold (`--duration-slow`). */
-const FOLD_MS = 260;
-
 /**
- * Where a new project's ask stands: asking, then once answered — the line saying so held a beat —
- * folding away as the empty conversation's headline unfolds in its place; null once gone.
+ * The sentence as the Mate's first message while it sets its project up: a line on the text edge
+ * under its setup's ask, by the Mate's name, before and after it is answered.
  */
-export function usePersonaAskFold(ask: MatePersonaAskView | null): "asking" | "folding" | null {
-  const answered = ask?.state.kind === "done";
-  const [phase, setPhase] = useState<"asking" | "folding" | "gone">("asking");
-  useEffect(() => {
-    if (phase === "gone" || (phase === "asking" && !answered)) return;
-    const timer = window.setTimeout(
-      () => setPhase(phase === "asking" ? "folding" : "gone"),
-      phase === "asking" ? ANSWERED_HOLD_MS : FOLD_MS,
-    );
-    return () => window.clearTimeout(timer);
-  }, [answered, phase]);
-  return ask === null || phase === "gone" ? null : phase;
+export function PersonaAsk(props: MatePersonaView) {
+  return (
+    <div
+      className={cn(TEXT_EDGE, "flex min-w-0 items-start gap-2 text-muted-foreground")}
+      data-ask-kind="persona"
+      data-persona-ask="setup"
+    >
+      <LineMark>
+        <UserRoundIcon aria-hidden="true" />
+      </LineMark>
+      <PersonaSentence view={props} who={props.mateName} />
+    </div>
+  );
 }

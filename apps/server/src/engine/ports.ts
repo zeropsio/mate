@@ -266,6 +266,7 @@ export type TakenTaskAnswer =
 export class TakenTasks extends Context.Service<
   TakenTasks,
   {
+    readonly isTakenHere: (taskId: string) => Effect.Effect<boolean | null>;
     readonly started: (input: {
       readonly taskId: string;
       readonly conversationId: string;

@@ -1,11 +1,15 @@
 import { expect, it } from "vite-plus/test";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import type { HqChange } from "@t3tools/shared/hqChanges";
 import { HqNavigationChange } from "@t3tools/shared/hqStream";
+import { ReleaseHistory } from "@t3tools/shared/hqRelease";
 import { Schema } from "effect";
 import { droppedRepair, mergedRepair } from "~/design/mate-notice.fixtures";
 import type { TimelineEntry } from "~/session-logic";
 import {
   changeNoticeRows,
+  canViewChange,
   changeReviewActions,
   changeStandingWords,
   mateStandingRows,
@@ -21,24 +25,113 @@ import {
   readyDraftReader,
   standingLiterals as L,
 } from "@t3tools/client-runtime/zerops/standingLiterals";
-import { standingRow } from "@t3tools/client-runtime/zerops/standingTable";
+import { standingEnded, standingRow } from "@t3tools/client-runtime/zerops/standingTable";
 import { deriveTimelineEntries } from "~/session-logic";
 import {
   conversationChangeNotices,
+  conversationReleases,
   mateChangesByNumber,
 } from "~/zerops/useZeropsChangeLandedEvents";
 import { deriveMessagesTimelineRows } from "../chat/MessagesTimeline.logic";
 import { chatStandingRow } from "../chat/runResult.logic";
 import { overviewStandingRows } from "./projects/projectsPageRows";
 import { mateHeaderReview, menuStandingItem, reviewMarkOf } from "./SidebarProjectReview.logic";
+import { ProjectReviewMarks } from "./SidebarProjectReview";
 import { mateSitesRows } from "./SidebarProjectSites.logic";
+import { releaseOfferView } from "./proposal/productionAsk.logic";
 import { lineMarkOf } from "./system/projectLine.logic";
+
+// witness: apps/web/src/components/zerops/SidebarProjectReview.tsx | door={draft !== undefined} → door={false}
+it("MN277: A sidebar mark for one readable Draft opens its review sheet while the Mate works", () => {
+  const change = navigationStandingLiteral(3, "Add the contact page", L.working);
+  const item = menuStandingItem({
+    change,
+    among: [change],
+    groupId: "app",
+    by: undefined,
+    reader: { mateName: "Wren", person: () => undefined, clock: (at) => at },
+  });
+  expect(item?.target).toEqual({ kind: "change", groupId: "app", repository: "web", number: 3 });
+  const html = renderToStaticMarkup(
+    createElement(ProjectReviewMarks, {
+      groupId: "app",
+      projectName: "Sprig",
+      items: item === undefined ? [] : [item],
+      release: undefined,
+    }),
+  );
+  expect(html).toMatch(/<span[^>]+aria-label="View Draft #3 Add the contact page"/u);
+  expect(html).toContain("cursor-pointer");
+});
+
+// witness: packages/shared/src/hqRelease.ts | removed: Schema.optionalKey(Schema.Array(ReleaseHistoryChange)), →
+it("MN274: A completed rollback appears in the conversation of work that it removes", () => {
+  const history = Schema.decodeSync(ReleaseHistory)({
+    ranges: [],
+    changes: [],
+    removed: [{ repo: "web", number: 3, title: "Make a wider table" }],
+    commitCount: 0,
+    outsideCommitCount: 0,
+  });
+  const taggedAt = "2026-11-30T08:30:00.000Z";
+  const event = {
+    key: "release-ended:v0.1.2:live",
+    tag: "v0.1.2",
+    taggedAt,
+    outcome: "live",
+    rollbackOf: "v0.1.0",
+    endedAt: "2026-11-30T08:40:00.000Z",
+    cause: undefined,
+    stillRuns: undefined,
+  } as const;
+  const input = {
+    events: [event],
+    releases: [{ tag: event.tag, taggedAt, history }],
+    messages: [{ text: "", createdAt: "2026-11-30T08:00:00.000Z" }],
+    hqAddress: undefined,
+    asks: [],
+  };
+  expect(conversationReleases({ ...input, mine: new Set(["web#3"]) })).toEqual([event]);
+  expect(conversationReleases({ ...input, mine: new Set(["api#3"]) })).toEqual([]);
+});
+
+// witness: apps/web/src/components/zerops/proposal/productionAsk.logic.ts | outcome.historical === true || outcome.rollbackOf !== undefined → outcome.rollbackOf !== undefined
+it("MN275: A release ask describes a previous success in the past tense and names a rollback as a rollback", () => {
+  const taggedAt = "2026-11-30T08:30:00.000Z";
+  const event = {
+    key: "release-ended:v0.1.2:live",
+    tag: "v0.1.2",
+    taggedAt,
+    outcome: "live",
+    endedAt: taggedAt,
+    cause: undefined,
+    stillRuns: undefined,
+  } as const;
+  const input = {
+    params: { head: "f".repeat(40), suggestion: event.tag },
+    askedAt: "2026-11-30T08:00:00.000Z",
+    live: undefined,
+    releases: [event],
+    newerAsk: false,
+    decision: undefined,
+    decisionKnown: true,
+    address: "https://app.example.com",
+    by: null,
+    at: null,
+  };
+  expect(
+    releaseOfferView({ ...input, ended: [{ ...event, historical: true }] }).state,
+  ).toMatchObject({ kind: "done", words: "v0.1.2 went live" });
+  expect(
+    releaseOfferView({ ...input, ended: [{ ...event, rollbackOf: "v0.1.0" }] }).state,
+  ).toMatchObject({ kind: "done", words: "Rolled back to v0.1.0 as v0.1.2" });
+});
 
 const groupId = "app";
 const reader = { mateName: "Wren", person: () => undefined, clock: (at: string) => at };
 
 // witness: apps/web/src/components/chat/MessagesTimeline.logic.ts | if (endedChanges.has(changeRoutePath(appId, repo, number))) return null; → if (endedChanges.has(changeRoutePath(appId, repo, number)) && fromMate.settled !== undefined) return null;
-it("MN249: A Merge or Drop in the transcript also settles the repair notice for that exact change in one row", () => {
+it("MN249: A Merge or Drop in the transcript also settles the repair notice for that exact change, and draws no row of its own: the change's box says how it ended", () => {
   const visible = (timelineEntries: ReadonlyArray<TimelineEntry>) =>
     deriveMessagesTimelineRows({
       timelineEntries,
@@ -56,7 +149,7 @@ it("MN249: A Merge or Drop in the transcript also settles the repair notice for 
     const [repair, ending] = props.timelineEntries;
     if (repair?.kind !== "message" || ending?.kind !== "change-notice")
       throw new Error("Expected a repair and its change outcome");
-    expect(visible([repair, ending])).toEqual([ending.event.key]);
+    expect(visible([repair, ending])).toEqual([]);
     expect(visible([repair])).toEqual([repair.id]);
     for (const other of [{ appId: "another-app" }, { repo: "another-repo" }, { number: 7 }]) {
       expect(
@@ -67,7 +160,7 @@ it("MN249: A Merge or Drop in the transcript also settles the repair notice for 
             event: { ...ending.event, changeRef: { ...ending.event.changeRef, ...other } },
           },
         ]),
-      ).toEqual([repair.id, ending.event.key]);
+      ).toEqual([repair.id]);
     }
   }
 });
@@ -101,7 +194,7 @@ it("MN182: The overview, menu and chat use the strip's standing phrase and offer
     expect(chat).toMatchObject({ phraseKey: standing.phraseKey, presses: standing.presses });
     const stripRow = strip.get(change.number);
     if (stripRow !== undefined) expect(stripRow.phraseKey).toBe(standing.phraseKey);
-    if (standing.presses.length === 0) {
+    if (!canViewChange(standing)) {
       expect(overview[index]?.button).toBeUndefined();
       expect(menu?.standingLine?.button).toBeUndefined();
       expect(chat?.action).toBeNull();
@@ -110,13 +203,15 @@ it("MN182: The overview, menu and chat use the strip's standing phrase and offer
       expect(button).toBeDefined();
       if (stripRow !== undefined) expect(button).toBe(stripRow.button);
       expect(menu?.standingLine?.button).toBe(button);
-      expect(chat?.action).toMatchObject({ label: button, target: { number: change.number } });
+      // An ended change's box offers nothing in the chat: its number in the words opens it.
+      if (standingEnded(standing)) expect(chat?.action).toBeNull();
+      else expect(chat?.action).toMatchObject({ label: button, target: { number: change.number } });
     }
   }
 });
 
 // witness: apps/web/src/zerops/useZeropsChangeLandedEvents.ts | mentioned.has(`${changeRef.repo}#${changeRef.number}`) && at >= first.createdAt, → at >= first.createdAt,
-it("MN183: Chat places each reader-visible Acceptance, Merge and Drop once in fact order; breaks: a merge is announced twice or a reader is told about a change they never saw.", () => {
+it("MN183: Chat keeps each reader-visible Acceptance, Merge and Drop of a change it named once, in fact order, and draws none of them as a row: the change's box says how it stands; breaks: a merge is counted twice, a reader is told about a change they never saw, or a merge line lands under a turn it isn't about.", () => {
   const { acceptedVersion: _accepted, versions: _versions, ...record } = N.closedOnGitHub;
   const dropped = {
     ...record,
@@ -149,11 +244,13 @@ it("MN183: Chat places each reader-visible Acceptance, Merge and Drop once in fa
     isWorking: false,
     activeTurnStartedAt: null,
   });
-  expect(
-    rows.flatMap((row) =>
-      row.kind === "event" && row.event.type === "change-notice" ? [row.event.event.phraseKey] : [],
-    ),
-  ).toEqual(["accepted", "merged-in-mate", "merged-as-part-of", "dropped-in-mate"]);
+  expect(placed.map((row) => row.phraseKey)).toEqual([
+    "accepted",
+    "merged-in-mate",
+    "merged-as-part-of",
+    "dropped-in-mate",
+  ]);
+  expect(rows.filter((row) => row.kind === "event")).toEqual([]);
   expect(
     conversationChangeNotices(
       notices,
@@ -288,6 +385,8 @@ it("MN181: Each reader surface shows an HQ Draft with View and no author presses
   ).toBe("work");
   const look = changeReviewLook(detail, undefined);
   expect(look).toMatchObject({ body: author.body, title: author.title, draft: true });
-  expect(changeStandingWords(detail, look.row, { ...named, userId: "ada" }).draftFor).toBe("Dana");
+  expect(changeStandingWords(detail, look.row, { ...named, userId: "ada" }).ready).toContain(
+    "Dana",
+  );
   expect(changeReviewActions(detail, look)).toEqual([]);
 });

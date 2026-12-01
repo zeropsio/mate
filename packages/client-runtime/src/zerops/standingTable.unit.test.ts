@@ -6,6 +6,7 @@ import {
   type HqDraftStanding,
   type HqPreview,
 } from "@t3tools/shared/hqChanges";
+import { HqNavigationChange } from "@t3tools/shared/hqStream";
 import * as Schema from "effect/Schema";
 import { expect, expectTypeOf, it } from "vite-plus/test";
 import { changeLineTone } from "./mateNextStep.ts";
@@ -29,6 +30,7 @@ const names = Object.keys(standingLiterals) as LiteralName[];
 const phrases = {
   working: "working",
   acceptingBuilding: "accepting-building",
+  acceptingBuildingReader: "accepting-building",
   acceptingThenMerges: "accepting-building",
   acceptingOffline: "accepting-waiting-offline",
   acceptingStage: "accepting-waiting-stage",
@@ -36,7 +38,6 @@ const phrases = {
   failed: "failed",
   ruleStopped: "rule-stopped",
   ruleStoppedWithResume: "rule-stopped",
-  blockedNotYourMate: "blocked-not-your-mate",
   blockedBaseNotAccepted: "blocked-base-not-accepted",
   blockedBaseDropped: "blocked-base-dropped",
   blockedHoldsOtherWork: "blocked-holds-other-work",
@@ -63,6 +64,7 @@ const phrases = {
   sendingBehind: "sending-behind",
   sendingDiverged: "sending-diverged",
   conflictAuthor: "conflict",
+  conflictWaiting: "conflict",
   conflictTold: "conflict",
   conflictMerger: "conflict",
   conflictReader: "conflict",
@@ -163,6 +165,11 @@ it("ZV229: Each standing takes its phrase key from HQ's reason and note, with th
   for (const name of names) {
     expect(standingRow(standingLiterals[name])?.phraseKey, name).toBe(phrases[name]);
   }
+  const unknown = Schema.decodeUnknownSync(HqNavigationChange)({
+    ...B.baseNotAccepted,
+    standing: { draft: { kind: "blocked", reason: "a later reason" }, change: null },
+  });
+  expect(standingRow(unknown)).toMatchObject({ phraseKey: "unknown", presses: [], tone: "none" });
 });
 
 // witness: packages/client-runtime/src/zerops/standingTable.ts | ["working", "merged", "dropped", "unknown"] → ["working", "merged", "unknown"]

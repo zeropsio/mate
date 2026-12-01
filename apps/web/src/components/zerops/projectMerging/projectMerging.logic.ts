@@ -6,13 +6,14 @@
  * Pure.
  */
 import {
+  peopleOfMembers,
   sameMergers,
   type MergersPeople,
   type RepoGovernanceProjection,
 } from "@t3tools/client-runtime/data";
 import type { DraftModeRows } from "@t3tools/client-runtime/zerops/draftModes";
 import { zeropsRoleWords, type ZeropsOrganizationMember } from "@t3tools/client-runtime/zerops";
-import { isTokenMember, mateMemberName } from "@t3tools/client-runtime/zerops/mateAccess";
+import { isTokenMember } from "@t3tools/client-runtime/zerops/mateAccess";
 import type { HqRepoGovernance, RepoListEntry } from "@t3tools/shared/hqChanges";
 import { HQ_MERGERS_MAX } from "@t3tools/shared/hqMergers";
 import type { HqDraftModeValue } from "@t3tools/shared/hqModes";
@@ -177,6 +178,7 @@ export function mergingPeople(
   members: ReadonlyArray<ZeropsOrganizationMember>,
   named: ReadonlyArray<string>,
 ): ReadonlyArray<MergingPerson> {
+  const names = peopleOfMembers(members);
   const listed = members.flatMap((member) => {
     const userId = userIdOf(member);
     return userId === undefined || isTokenMember(member) ? [] : [{ member, userId }];
@@ -187,7 +189,7 @@ export function mergingPeople(
       const always = roleAtLeast(member.roleCode, "ADMIN");
       return {
         userId,
-        name: mateMemberName(member) ?? "Unnamed member",
+        name: names.get(userId)?.name ?? "Unnamed member",
         role: zeropsRoleWords(member) ?? "Member",
         always,
         rank: member.roleCode === "OWNER" ? 0 : always ? 1 : 2,
@@ -198,15 +200,12 @@ export function mergingPeople(
   const shown = new Set(people.map(({ userId }) => userId));
   const left = [...new Set(named)]
     .filter((userId) => !shown.has(userId))
-    .map((userId): MergingPerson => {
-      const member = listed.find((candidate) => candidate.userId === userId)?.member;
-      return {
-        userId,
-        name: (member === undefined ? undefined : mateMemberName(member)) ?? LEFT_NAME,
-        role: "no longer active",
-        always: false,
-      };
-    });
+    .map((userId): MergingPerson => ({
+      userId,
+      name: names.get(userId)?.name ?? LEFT_NAME,
+      role: "no longer active",
+      always: false,
+    }));
   return [...people, ...left];
 }
 

@@ -13,7 +13,6 @@ import { HqRemoteUrl } from "@t3tools/shared/hqChanges";
 
 import type { Command } from "./command.ts";
 import type {
-  BoardAsk,
   ConversationState,
   OpenRequest,
   MirrorAsk,
@@ -318,8 +317,12 @@ const answerOnCard = (
   ended: {
     readonly declined: boolean;
     readonly summary: string;
-    readonly wake: string;
-    readonly text: string;
+    /**
+     * The wake that tells the agent how its ask ended, with its line: what it asked for lets it
+     * go on. `null` where the person's answer ends the matter and the agent has nothing to do
+     * with it: a run woken only to hear it answered the person with a needless message.
+     */
+    readonly tell: { readonly wake: string; readonly text: string } | null;
     /** A board ask put: the task it became, which its card follows. */
     readonly taskId?: string;
     /** A plan put: the tasks it became, in its order, which its card follows. */
@@ -343,17 +346,21 @@ const answerOnCard = (
       state: "declined",
     });
   }
-  const wake = deriveWakeId(b.state.conversationId, ended.wake, request.id);
+  if (ended.tell === null) {
+    b.result = { ...b.result, requestId: request.id, runId: request.runId };
+    return;
+  }
+  const wake = deriveWakeId(b.state.conversationId, ended.tell.wake, request.id);
   const joins = request.runId === b.state.latestRunId ? request.runId : null;
   b.emit({
     _tag: "WakeArmed",
     wakeId: wake,
-    kind: ended.wake,
+    kind: ended.tell.wake,
     dueAt: b.now,
     cron: null,
     principal: joins === null ? b.envelope.principal : request.principal,
     joins,
-    text: ended.text,
+    text: ended.tell.text,
   });
   b.result = { ...b.result, requestId: request.id, runId: request.runId, wakeId: wake };
 };
@@ -385,8 +392,7 @@ export const answerStart = (
   answerOnCard(b, request, {
     declined: false,
     summary: choice,
-    wake: "start-answer",
-    text: choice,
+    tell: { wake: "start-answer", text: choice },
   });
 };
 
@@ -410,8 +416,7 @@ export const answerVault = (
       outcome === "saved"
         ? `Saved to ${vaultPlace(request.vault)}${notRestarted === undefined ? "" : `; ${notRestarted.hostname} didn't restart`}`
         : "Declined",
-    wake: VAULT_ANSWER_WAKE,
-    text: vaultAnswerWords(request.vault, outcome, restarts),
+    tell: { wake: VAULT_ANSWER_WAKE, text: vaultAnswerWords(request.vault, outcome, restarts) },
   });
 };
 
@@ -434,8 +439,7 @@ export const answerSecret = (
       outcome.kind === "declined"
         ? "Declined"
         : `Saved to ${secretPlace(request.secret)}${outcome.notRestarted === undefined ? "" : `; ${outcome.notRestarted.hostname} didn't restart`}`,
-    wake: VAULT_ANSWER_WAKE,
-    text: secretAnswerWords(request.secret, outcome),
+    tell: { wake: VAULT_ANSWER_WAKE, text: secretAnswerWords(request.secret, outcome) },
   });
 };
 
@@ -454,8 +458,7 @@ export const answerOrigin = (
   answerOnCard(b, request, {
     declined: outcome === "declined",
     summary: outcome === "connected" ? "Kept on GitHub" : "Kept in Mate",
-    wake: ORIGIN_ANSWER_WAKE,
-    text: originAnswerWords(request.origin, outcome),
+    tell: { wake: ORIGIN_ANSWER_WAKE, text: originAnswerWords(request.origin, outcome) },
   });
 };
 
@@ -474,29 +477,9 @@ export const answerMirror = (
   answerOnCard(b, request, {
     declined: outcome.kind === "declined",
     summary: outcome.kind === "connected" ? `Connected to ${outcome.url}` : "Declined",
-    wake: MIRROR_ANSWER_WAKE,
-    text: mirrorAnswerWords(request.mirror, outcome),
+    tell: { wake: MIRROR_ANSWER_WAKE, text: mirrorAnswerWords(request.mirror, outcome) },
   });
 };
-
-/** The agent's line on work it proposed for the Board: the task it became, or that it was not put. */
-export const boardAnswerWords = (ask: Pick<BoardAsk, "title">, outcome: BoardOutcome): string =>
-  outcome.kind === "put"
-    ? `The person put "${ask.title}" on the Board as task ${outcome.taskId}. Leave it there: whoever takes it does the work.`
-    : `The person did not put "${ask.title}" on the Board.`;
-
-/** The agent's line on a plan it proposed for the Board: the tasks it became, or that it was not put. */
-export const boardPlanAnswerWords = (
-  titles: ReadonlyArray<string>,
-  outcome: BoardPlanOutcome,
-): string =>
-  outcome.kind === "put"
-    ? `The person put your plan on the Board: ${titles
-        .map((title, at) => `"${title}" as task ${outcome.taskIds[at] ?? "?"}`)
-        .join(
-          ", ",
-        )}. Each waits for the tasks it needs. Leave them there: whoever takes each does the work.`
-    : `The person did not put your plan on the Board.`;
 
 /** The longest task id the agent's line carries (as `EngineAnswer`'s). */
 const TASK_ID_MAX = 128;
@@ -549,8 +532,8 @@ export const answerBoard = (
   answerOnCard(b, request, {
     declined: outcome.kind === "declined",
     summary: outcome.kind === "put" ? "On the board" : "Not put on the board",
-    wake: BOARD_ANSWER_WAKE,
-    text: boardAnswerWords(request.board, outcome),
+    // Put or not, the task is the person's from here: whoever takes it does the work.
+    tell: null,
     ...(outcome.kind === "put" ? { taskId: outcome.taskId } : {}),
   });
 };
@@ -570,14 +553,11 @@ const answerBoardPlan = (
   answerOnCard(b, request, {
     declined: outcome.kind === "declined",
     summary: outcome.kind === "put" ? "On the board" : "Not put on the board",
-    wake: BOARD_ANSWER_WAKE,
-    text: boardPlanAnswerWords(plan.titles, outcome),
+    tell: null,
     ...(outcome.kind === "put" ? { taskIds: outcome.taskIds } : {}),
   });
 };
 
-/** The wake that tells the agent how work it proposed for the Board ended. */
-export const BOARD_ANSWER_WAKE = "board-answer";
 /** The wake that tells the agent how a value it asked for ended. */
 export const VAULT_ANSWER_WAKE = "vault-answer";
 /** The wake that tells the agent how an origin it asked for ended. */

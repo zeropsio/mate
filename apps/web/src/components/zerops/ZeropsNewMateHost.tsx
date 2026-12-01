@@ -24,7 +24,8 @@ import { generateBotName, newMateTint } from "@t3tools/client-runtime/zerops";
 import { zeropsErrorMessage } from "@t3tools/client-runtime/zerops/errors";
 import { heldCandidates } from "@t3tools/client-runtime/zerops/projections";
 import type { ScopedThreadRef } from "@t3tools/contracts";
-import { useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
+import { InlineButton } from "../ui/button";
 import { usePreloadMateViews } from "~/zerops/usePreloadMateViews";
 import { useContext, useMemo, useState } from "react";
 import { AccountDataContext } from "../../zerops/accountData";
@@ -380,7 +381,15 @@ function AutomatedMatesDialog({
   ...form
 }: Omit<
   AddAutomatedMatesFormProps,
-  "firstName" | "tier" | "tierLoading" | "sources" | "keyState" | "admin" | "limits" | "people"
+  | "firstName"
+  | "tier"
+  | "tierLoading"
+  | "sources"
+  | "keyState"
+  | "admin"
+  | "limits"
+  | "people"
+  | "boardLink"
 > & {
   readonly groupId: string;
   readonly again: NewMateAgain;
@@ -409,6 +418,22 @@ function AutomatedMatesDialog({
         <AddAutomatedMatesForm
           {...form}
           admin={setsKey}
+          boardLink={
+            <InlineButton
+              render={
+                <Link
+                  params={{ groupId }}
+                  to="/group/$groupId/board"
+                  onClick={(event) => {
+                    if (!event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey)
+                      form.onCancel();
+                  }}
+                />
+              }
+            >
+              Board
+            </InlineButton>
+          }
           firstName={again.botName}
           keyState={keyState}
           limits={known(limits)}

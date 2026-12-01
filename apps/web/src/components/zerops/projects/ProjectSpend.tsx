@@ -29,6 +29,8 @@ import { useAccountOrgId, useDetailDemand, useProjection } from "~/zerops/accoun
 import { SetupRow } from "../project/SetupCard";
 import { spendDaily } from "../project/projectSetup.logic";
 import {
+  automatedMonthQuery,
+  automatedSpendByMate,
   formatUsd,
   moneyParts,
   spendBarPx,
@@ -333,6 +335,31 @@ export function ProjectSpendRowView({
       )}
     </SetupRow>
   );
+}
+
+/**
+ * What each of the project's automated Mates spent this month, by its project
+ * (`automatedSpendByMate`), read while `shown`: the project page has automated Mates to say it of.
+ */
+export function useAutomatedSpend(
+  appId: string,
+  shown: boolean,
+): ReadonlyMap<string, number> | undefined {
+  const orgId = useAccountOrgId();
+  const timeZone = useMemo(() => new Intl.DateTimeFormat().resolvedOptions().timeZone, []);
+  // The moment the screen opened on: a new month's window comes with the next screen.
+  const [openedMs] = useState(() => Date.now());
+  const owner = useMemo(
+    () => agentUsageOwner(automatedMonthQuery(appId, openedMs, timeZone)),
+    [appId, openedMs, timeZone],
+  );
+  useDetailDemand("agentUsage", undefined, shown ? owner : null);
+  const read = useProjection(
+    agentUsage,
+    orgId === null || !shown ? null : { orgId, owner },
+    READING_TOKENS,
+  );
+  return useMemo(() => automatedSpendByMate(read), [read]);
 }
 
 export function ProjectSpendRow(input: ProjectSpendInput) {

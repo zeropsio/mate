@@ -305,6 +305,7 @@ export function ZeropsDeletionPage({
   );
   const zerops = review.rows.filter((row) => row.kind !== "code" && row.kind !== "setup");
   const code = review.rows.filter((row) => row.kind === "code" || row.kind === "setup");
+  const canDelete = review.ready && !pending;
   return (
     <div className="contents" data-zerops-surface="delete-page-form">
       <PageHeader line={page.line} title={page.title} />
@@ -383,12 +384,12 @@ export function ZeropsDeletionPage({
               <Button
                 aria-busy={pending || undefined}
                 data-zerops-surface="delete-page-confirm"
-                disabled={!review.ready || pending}
+                disabled={!canDelete}
                 onClick={() => {
-                  if (review.ready && !pending) onConfirm(review);
+                  if (canDelete) onConfirm(review);
                 }}
                 type="button"
-                variant="destructive"
+                variant={canDelete ? "destructive" : "secondary"}
               >
                 {pending ? MATE_DELETING_WORD : review.submit}
               </Button>

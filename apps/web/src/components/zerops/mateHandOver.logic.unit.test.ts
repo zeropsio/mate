@@ -45,7 +45,7 @@ const members: ReadonlyArray<ZeropsOrganizationMember> = [
   },
 ];
 
-// witness: apps/web/src/zerops/mateHandOver.logic.ts | const facts = [email === name ? undefined : email, zeropsRoleWords(member)].filter(Boolean); → const facts = [zeropsRoleWords(member)].filter(Boolean);
+// witness: apps/web/src/zerops/mateHandOver.logic.ts | const facts = [email === name ? undefined : email, role].filter(Boolean); → const facts = [role].filter(Boolean);
 it("MN258: Hand over tells each person apart by their address and organization role under the name; breaks: two members of one name are two identical rows", () => {
   expect(handOverCandidates(members)).toEqual([
     { userId: "u-ada-1", name: "Ada Lane", detail: "ada@shop.example · Owner" },
@@ -58,4 +58,25 @@ it("MN258: Hand over tells each person apart by their address and organization r
     { userId: "u-cy", name: "Cy Marsh", detail: null },
     { userId: "u-nia", name: "nia@shop.example", detail: "Admin" },
   ]);
+});
+
+// witness: apps/web/src/zerops/mateHandOver.logic.ts | const role = reach === null ? zeropsRoleWords(member) : projectRoleWords[reach]; → const role = zeropsRoleWords(member);
+it("MN263: A hand-over candidate's project grant is shown ahead of their organization role", () => {
+  const candidates = handOverCandidates(members, {
+    grants: [{ clientUserId: "m-ada-2", roleCode: "READ_ONLY" }],
+  });
+  expect(candidates.find((candidate) => candidate.userId === "u-ada-2")?.detail).toBe(
+    "ada@mill.example · Read access to this project",
+  );
+});
+
+// witness: apps/web/src/zerops/mateHandOver.logic.ts | const choosingOwner = userId === ownerUserId && keyRefused !== true; → const choosingOwner = userId === ownerUserId && keyRefused === true;
+it("MN264: A hand-over picker offers the current owner only when the Mate's key was refused", () => {
+  const ownerUserId = "u-ada-1";
+  expect(handOverCandidates(members, { ownerUserId }).map(({ userId }) => userId)).not.toContain(
+    ownerUserId,
+  );
+  expect(
+    handOverCandidates(members, { ownerUserId, keyRefused: true }).map(({ userId }) => userId),
+  ).toContain(ownerUserId);
 });

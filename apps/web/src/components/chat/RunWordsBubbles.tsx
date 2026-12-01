@@ -18,13 +18,17 @@ import { InSlotContext } from "./runCardContext";
 // The Mate's words and thoughts
 // ---------------------------------------------------------------------------
 
-/** A note of the Mate's, in full: its words as markdown, at the moment it said them. */
+/**
+ * A note of the Mate's, in full: its words as markdown, at the moment it said them, at the
+ * conversation's size in ink, as its answer under the card reads (the log's renderer would set
+ * them a size smaller).
+ */
 function NoteWords({ message }: { readonly message: ChatMessage }) {
   const ctx = use(TimelineRowCtx);
   return (
     <ChangeChipMomentContext value={message.createdAt}>
       <ChatMarkdown
-        className="text-foreground"
+        className="text-prose text-foreground"
         linkChangeNumbers
         cwd={ctx.markdownCwd}
         headingLevelOffset={MESSAGE_HEADING_LEVEL}

@@ -23,7 +23,7 @@ import { useInventoryRead } from "./inventoryContext";
 
 /** A draft address's link: where it opens, or none (`href` undefined) where nothing should open. */
 export type DraftAddressLink =
-  | { readonly href: string; readonly open: () => void }
+  | { readonly href: string; readonly open: () => void; readonly role: "draft" | "preview" }
   | { readonly href: undefined };
 
 /** Null for an address that is no draft's: the link stays as it is. */
@@ -107,12 +107,13 @@ export function useDraftAddresses(
           );
           return opening === undefined
             ? NO_LINK
-            : { href: url, open: () => showDraft(threadRef, opening) };
+            : { href: url, open: () => showDraft(threadRef, opening), role: "draft" };
         }
         case "app":
           return {
             href: look.url,
             open: () => panel.openService(threadRef, look.service, look.url),
+            role: "preview",
           };
         case "none":
           return NO_LINK;

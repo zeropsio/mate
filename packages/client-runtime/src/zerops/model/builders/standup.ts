@@ -288,6 +288,11 @@ export function buildStandupFields(
     links,
     hasResult: decoded.document !== undefined,
     ...explanation,
+    // Every error answer of zcp's stand-up is a stop before it touched anything (`standupStop`,
+    // `standupRefusal`): its code says why.
+    ...(errorInfo !== undefined && decoded.card?.kind === "error"
+      ? { standupStop: { code: decoded.card.code } }
+      : {}),
     phaseOverride: phase,
   };
 }

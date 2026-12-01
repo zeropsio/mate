@@ -34,6 +34,7 @@ import { useClientSettings } from "../../hooks/useSettings";
 import { useZeropsSessionOptional } from "../../zerops/sessionContext";
 import { useHqPersonNames } from "../../zerops/useZeropsMateOwners";
 import { useMateOfEnvironment } from "../../zerops/accountEnvironments";
+import { useHqAppDetails } from "../../zerops/useHqAppDetail";
 import type { OutcomeModel } from "./conversation.logic";
 import { runEffortFacts, runEffortWords, type ResultFacts } from "./runResult.logic";
 import { TimelineRowCtx, type TimelineRowSharedState } from "./timelineContext";
@@ -136,6 +137,8 @@ const vaultAskRecords = (key: string): ReadonlyArray<OrchestrationThreadActivity
         } as unknown as OrchestrationThreadActivity;
       });
 
+const NO_APPS: ReadonlyArray<string> = [];
+
 export function useRunResultFacts(outcome: OutcomeModel | null | undefined): ResultFacts {
   // The row context is absent where a result is drawn on its own.
   const row = useContext(TimelineRowCtx) as TimelineRowSharedState | null;
@@ -148,6 +151,8 @@ export function useRunResultFacts(outcome: OutcomeModel | null | undefined): Res
   const rows = useAtomValue(shownHqAppChangesAtom, (apps) =>
     groupId === undefined ? undefined : apps[groupId],
   );
+  const appIds = useMemo(() => (groupId === undefined ? NO_APPS : [groupId]), [groupId]);
+  const ended = useHqAppDetails(appIds)[groupId ?? ""]?.changes;
   const session = useZeropsSessionOptional();
   const userId = session?.user?.id;
   const person = useHqPersonNames(session?.activeOrganization?.id);
@@ -160,6 +165,7 @@ export function useRunResultFacts(outcome: OutcomeModel | null | undefined): Res
         : {
             groupId,
             rows,
+            ...(ended === undefined ? {} : { ended }),
             reader: {
               mateName,
               userId,
@@ -167,7 +173,7 @@ export function useRunResultFacts(outcome: OutcomeModel | null | undefined): Res
               clock: (at) => formatShortTimestamp(at, timestampFormat),
             },
           },
-    [groupId, mateName, person, rows, timestampFormat, userId],
+    [ended, groupId, mateName, person, rows, timestampFormat, userId],
   );
   // The crew's feed only for a run that worked a crew task.
   const crew = useCrew((outcome?.crewTask ?? null) === null ? null : environmentId);

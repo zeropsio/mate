@@ -22,7 +22,7 @@ export function makeObserveCredential(options: {
     id: observeCredentialId(key),
     scope: observeCredentialScope(key),
     link: `hq:observe-credential-${encodeURIComponent(observeCredentialId(key))}`,
-    read: () => api.observeCredential(key.projectId),
+    read: (signal) => api.observeCredential(key.projectId, signal),
   });
   const following = new Map<string, { count: number; readonly stop: () => void }>();
   return {

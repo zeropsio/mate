@@ -1,10 +1,7 @@
 import type { FlowPullRequest } from "./projectFlow.ts";
 import { standingRow } from "./standingTable.ts";
 
-type MateStanding = Pick<
-  FlowPullRequest,
-  "standing" | "may" | "asks" | "asked" | "mergeCandidates"
->;
+type MateStanding = Pick<FlowPullRequest, "standing" | "may" | "asks" | "next">;
 
 const urgency = [
   ["failed", ({ standing }) => standing?.draft?.kind === "failed"],
@@ -51,13 +48,14 @@ export type MateLineStanding = (
   readonly askedStanding?: MarkedStanding;
 };
 
-function waitingFor({ standing, asked, mergeCandidates }: MateStanding): Waiting | undefined {
+function waitingFor({ standing, next }: MateStanding): Waiting | undefined {
   const change = standing?.change;
   if (change?.kind === "github-wait") {
     return { key: change.reason === "checks" ? "waits-for-checks" : "waits-for-github-review" };
   }
   if (change?.kind !== "mergeable") return undefined;
-  const userId = asked?.userId ?? (mergeCandidates?.length === 1 ? mergeCandidates[0] : undefined);
+  const who = next?.move === "merge" ? next.who : undefined;
+  const userId = Array.isArray(who) && who.length === 1 ? who[0] : undefined;
   return userId === undefined ? { key: "waits-for-merge" } : { key: "waits-for-person", userId };
 }
 

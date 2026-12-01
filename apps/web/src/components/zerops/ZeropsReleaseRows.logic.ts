@@ -5,7 +5,7 @@
 import { RELEASE_DIDNT_GO_LIVE } from "@t3tools/client-runtime/zerops/flow";
 import type { FlowReleaseRow, Moved } from "@t3tools/client-runtime/zerops";
 
-import { changeTitle } from "./projects/projectHistory.logic";
+import { changeTitle } from "@t3tools/client-runtime/zerops/projectFlow";
 import { releaseRowTone } from "./ZeropsProjectRow.logic";
 
 /**
@@ -42,28 +42,23 @@ export function releaseFailureIsOver(release: Listed, every: ReadonlyArray<Liste
 type ReleaseTitle =
   /** It carries exactly the changes of the release before it, which didn't go live. */
   | { readonly kind: "again"; readonly of: string; readonly text: string }
-  /** The first change it carries that the last release to go live before it did not. */
+  /** The name of its sole change or the count of changes it carried. */
   | { readonly kind: "change"; readonly text: string };
 
 /**
  * A release's title among the others, from the changes each row already lists (`history.changes`):
  * one that carries exactly the changes of the release before it, which didn't go live, is those
- * changes released again and says so, so three releases of one change never read as three changes;
- * otherwise it is titled by the first change it carries that the last release to go live before it
- * did not. `undefined` where the changes cannot tell — none recorded for it, or for the last
- * release that went live before it, or nothing new against that one — and the row keeps its first
- * change. `every` is the production's releases, newest first; `releasing` the one on its way, which
- * has not gone live yet.
+ * changes released again and says so, so three releases of one change never read as three changes.
+ * Otherwise it names one change or counts the group. `every` is the production's releases, newest first.
  */
 export function releaseTitle(
   release: Listed,
   every: ReadonlyArray<Listed>,
-  releasing?: string | undefined,
 ): ReleaseTitle | undefined {
   const changes = release.history?.changes;
+  if (changes === undefined || changes[0] === undefined) return undefined;
   const at = every.findIndex((each) => each.tag === release.tag);
-  if (changes === undefined || changes.length === 0 || at === -1) return undefined;
-  const before = every[at + 1];
+  const before = at === -1 ? undefined : every[at + 1];
   const carried = new Set(changes.map(changeKey));
   if (
     before !== undefined &&
@@ -77,9 +72,6 @@ export function releaseTitle(
       of: before.tag,
       text: `Same changes as ${before.tag}, released again`,
     };
-  const live = every.slice(at + 1).find((each) => !failed(each) && each.tag !== releasing);
-  if (live?.history === undefined) return undefined;
-  const had = new Set(live.history.changes.map(changeKey));
-  const first = changes.find((change) => !had.has(changeKey(change)));
-  return first === undefined ? undefined : { kind: "change", text: changeTitle(first.title) };
+  const title = changes.length === 1 ? changeTitle(changes[0].title) : `${changes.length} changes`;
+  return { kind: "change", text: title };
 }

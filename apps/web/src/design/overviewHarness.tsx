@@ -909,6 +909,47 @@ function matesProjects(): ReadonlyArray<Project> {
         pullRequests: [toReview(71, "Gift cards at checkout", "juno-m7")],
       },
     ),
+    // Automated Mates among the project's Mates (`?page=mates-automated-one`, `-three`).
+    page("automated-one", [
+      juno("juno-a1"),
+      {
+        ...working("odo-a1", "Odo", "slate", "#42 Prices round wrong in the cart", "12m"),
+        automated: true,
+      },
+    ]),
+    page("automated-three", [
+      juno("juno-a3"),
+      {
+        ...working("odo-a3", "Odo", "slate", "#42 Prices round wrong in the cart", "12m"),
+        automated: true,
+      },
+      {
+        ...mate("tess-a3", "Tess", "rose", {
+          time: "5h",
+          view: {
+            state: "idle",
+            ask: undefined,
+            reply: words("#39 Prices no longer round down in the cart · merged"),
+            dot: undefined,
+          },
+        }),
+        automated: true,
+      },
+      {
+        ...mate("kara-a3", "Kara", "coral", {
+          face: "needs",
+          status: "input",
+          time: "4m",
+          view: {
+            state: "needs",
+            ask: "Gift boxes",
+            reply: words("#44 Should a gift box cost the same in every size?", "ink"),
+            dot: "attention",
+          },
+        }),
+        automated: true,
+      },
+    ]),
     page("none", []),
     page("coming", [], {
       coming: [
@@ -1562,13 +1603,7 @@ const boardStates: Readonly<Record<string, BoardState>> = {
   },
   "O-empty": { userId: "lee", changes: boardLiteral.empty },
   "O-legend": { userId: "dana", changes: boardLiteral.legend },
-  "O-author": {
-    userId: "dana",
-    changes: [
-      boardLiteral.author[0],
-      { ...boardLiteral.author[1], ...standingLiterals.mergeableAuthorWaitsForSoleMerger },
-    ],
-  },
+  "O-author": { userId: "dana", changes: boardLiteral.author },
   "O-colleague": { userId: "lee", changes: boardLiteral.colleague },
 };
 
@@ -1635,15 +1670,6 @@ function BoardChangesFixture({
     sections,
     failure: failed ? "Could not read changes" : undefined,
     mateOf,
-    whoOf: (pull: FlowPullRequest) => {
-      const mate = mateOf(pull.mateProjectId);
-      if (mate?.mine === true) return "You";
-      return (
-        (pull.authorUserId == null ? undefined : person(pull.authorUserId)) ??
-        mate?.name ??
-        "Its Mate"
-      );
-    },
     onOpenChange: boardNoop,
   };
   const trail = usePageTrail({ project: state.project ?? standingProject, here: "Board" });
@@ -1807,7 +1833,14 @@ function HarnessPage() {
                     ? undefined
                     : {
                         groupId: PAGE,
-                        render: harnessProjectPage(PAGE, () => acted.push(`add-mate:${PAGE}`)),
+                        render: harnessProjectPage(
+                          PAGE,
+                          () => acted.push(`add-mate:${PAGE}`),
+                          [...(byId.get(PAGE)?.entry.mates.values() ?? [])].filter(
+                            (entry) => entry.automated === true,
+                          ),
+                          () => acted.push(`add-automated-mate:${PAGE}`),
+                        ),
                         unread: () => null,
                       }
                 }
@@ -1993,6 +2026,7 @@ function HarnessPage() {
                         onOpen={() => acted.push(`open:${entry.id}`)}
                         // The card lifts nothing: its conversation and the Board answer.
                         reading={{ ...said, lift: undefined }}
+                        spent={entry.automated === true ? options.spent : undefined}
                         standing={entry.id === standingMate ? standingSummary : undefined}
                         time={time}
                       />

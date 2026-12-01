@@ -7,6 +7,7 @@ import {
   baseStandingLiterals,
   cutoverChangeLiterals,
   failedDraftTold,
+  failedDraftWaiting,
   navigationStandingLiteral,
   newerDraftReader,
   readyDraftReader,
@@ -100,7 +101,6 @@ export function standingFixture(scenario: Scenario) {
   const rows = mateStandingRows(scenario.changes, {
     mateName,
     userId,
-    ownerName,
     person: (id) => fixturePeople[id],
     clock: (time) => time.slice(11, 16),
     relatedChange: (repo, number) =>
@@ -180,17 +180,21 @@ export const composerStandingStates: Readonly<Record<string, Scenario>> = {
     }),
   ),
   "S-waiting-offline": one("Waiting for its Mate", { ...accepting, ...hq.acceptingOffline }),
-  "S-waiting-stage": one("Waiting for a stage", { ...accepting, ...hq.acceptingStage }),
+  "S-waiting-stage": one("Waiting for a stage", {
+    ...accepting,
+    ...hq.acceptingStage,
+    next: { who: null, move: "wait-stage", on: { repo: "web", number: 4 } },
+  }),
   "S-unavailable": one("A stage did not answer", { ...accepting, ...hq.acceptingUnavailable }),
   "S-failed": one("Preview failed", colours(failedDraftTold, { previewBuild: failedBuild })),
+  "S-failed-waiting": one(
+    "Preview failure notice waiting",
+    colours(failedDraftWaiting, { previewBuild: failedBuild }),
+  ),
   "S-rule-stopped": one(
     "Automatic accept stopped",
     colours(hq.ruleStopped, { previewBuild: failedBuild }),
   ),
-  "S-not-your-mate": {
-    ...one("Draft after a hand-over", colours(hq.blockedNotYourMate)),
-    ownerUserId: "sam",
-  },
   "S-sending": one("Sending to GitHub", colours(hq.sendingPending)),
   "S-mergeable": one("Ready to merge", colours(hq.mergeableAuthor)),
   "S-mergeable-automated": {
@@ -237,6 +241,7 @@ export const composerStandingStates: Readonly<Record<string, Scenario>> = {
     colours(hq.githubWaitReview, { pullRequest: github }),
   ),
   "S-conflict": one("Author sees a conflict", conflict),
+  "S-conflict-waiting": one("Conflict notice waiting", { ...conflict, ...hq.conflictWaiting }),
   "S-conflict-told": one("Mate was told about the conflict", { ...conflict, ...hq.conflictTold }),
   "S-conflict-other": one(
     "Colleague sees a conflict",
@@ -274,6 +279,13 @@ export const composerStandingStates: Readonly<Record<string, Scenario>> = {
     colours(hq.mergeWaitsChecks, {
       acceptedVersion: version,
       pullRequest: { ...github, checks: "pending" },
+    }),
+  ),
+  "S-merge-waits-unread": one(
+    "Merges when ready, checks unread",
+    colours(hq.mergeWaitsChecks, {
+      acceptedVersion: version,
+      pullRequest: github,
     }),
   ),
   "S-not-merged": one(

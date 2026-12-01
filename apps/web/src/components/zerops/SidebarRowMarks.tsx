@@ -6,7 +6,9 @@ import { tasksWaitingWords } from "./SidebarMateRow.logic";
 import { Text } from "~/components/ui/text";
 
 /** Its project's changes and release, as the row's tags draw them (`ProjectReviewTags`). */
-export type ProjectReviewData = Parameters<typeof ProjectReviewTags>[0];
+export type ProjectReviewData = Parameters<typeof ProjectReviewTags>[0] & {
+  readonly progress?: string | undefined;
+};
 
 /**
  * What waits in a project, for its rows' marks (the owner, 2026-10-12: "release after project name

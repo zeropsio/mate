@@ -38,6 +38,7 @@ import {
   standupStepRole,
   type ZeropsOperation,
   type ZeropsOperationPullRequest,
+  type ZeropsStandupStop,
 } from "@t3tools/client-runtime/zerops/model";
 
 import { brokeOffReason } from "@t3tools/shared/threadStatus";
@@ -70,6 +71,19 @@ const MERGED_NOTICES: ReadonlySet<ChangeNoticeEntry["event"]["phraseKey"]> = new
   "merged-on-github",
   "merged-as-part-of",
 ]);
+
+/** The one change notice a conversation draws: a comment someone made on a change. */
+export type DrawnChangeNotice = Extract<ChangeNoticeEntry["event"], { phraseKey: "commented" }>;
+
+/**
+ * Whether the conversation draws a change notice as a row. How a change stands is said once,
+ * where it was made: its box under its turn, or its task's heading, which follow it to its end. A
+ * notice of its Preview, merge, drop or close stays the turn's fact (`isLandedNotice`) and draws
+ * nothing, so nothing lands under a turn it isn't about and nothing arrives late at the end.
+ */
+export function drawsNotice(event: ChangeNoticeEntry["event"]): event is DrawnChangeNotice {
+  return event.phraseKey === "commented";
+}
 
 /** HQ's notice that one of this Mate's changes merged: the turn it falls in produced it. */
 export function isLandedNotice(entry: TimelineEntry): entry is ChangeNoticeEntry {
@@ -2283,6 +2297,9 @@ function dedupeAdjacent(phases: ReadonlyArray<string>): string[] {
 // The outcome
 // ---------------------------------------------------------------------------
 
+/** A dev server's word while it runs (`OutcomeService.word`). */
+export const DEV_SERVER_RUNS = "Dev server running";
+
 export interface OutcomeService {
   readonly hostname: string;
   /** As the run left it: running, not running, or still broken. */
@@ -2317,6 +2334,11 @@ export interface OutcomeNotDone {
   readonly word: string;
   readonly reason: string | null;
   readonly at: string;
+  /**
+   * A stand-up zcp stopped before it touched anything, by zcp's code: nothing ran, so nothing
+   * broke for its Mate to fix, and zcp's words are written for the agent, not the person.
+   */
+  readonly standupStop?: ZeropsStandupStop;
 }
 
 /**
@@ -2698,7 +2720,9 @@ function laterClaims(turns: ReadonlyArray<ConversationTurn>): OutcomeLater {
   for (const turn of turns) {
     const claims = turnClaims(turn);
     for (const host of claims.services) services.add(host);
-    for (const change of claims.changes) changes.add(change);
+    if (!turn.live && !turn.waiting) {
+      for (const change of claims.changes) changes.add(change);
+    }
     for (const page of claims.pages) pages.add(page);
     for (const view of claims.views) views.add(view);
     for (const file of claims.files) files.add(file);
@@ -2931,7 +2955,7 @@ export function deriveOutcome(input: {
       services.set(host, {
         hostname: host,
         tone: running ? "ok" : "attention",
-        word: running ? "Dev server running" : "Dev server not running",
+        word: running ? DEV_SERVER_RUNS : "Dev server not running",
         version: known?.version ?? null,
         url,
         at: operation.settledAt ?? operation.anchorAt,
@@ -2980,6 +3004,7 @@ export function deriveOutcome(input: {
         operation.closing?.replace(/\.$/, "") ??
         null,
       at: operation.settledAt ?? operation.anchorAt,
+      ...(operation.standupStop === undefined ? {} : { standupStop: operation.standupStop }),
     }));
 
   const outcome: OutcomeModel = {

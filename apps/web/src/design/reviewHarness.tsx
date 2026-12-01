@@ -30,6 +30,7 @@ import {
   menuStandingItem,
   crewTaskReviewItem,
   HeaderReviewDoor,
+  ProjectReviewMarks,
   ProjectReviewTags,
   type ProjectReviewItem,
 } from "~/components/zerops/SidebarProjectReview";
@@ -38,6 +39,7 @@ import { ZeropsNextStepStrip } from "~/components/zerops/ZeropsNextStepBanner";
 import { ZeropsReadOnlyConversationFooter } from "~/components/zerops/ZeropsReadOnlyConversationFooter";
 import { TooltipProvider } from "~/components/ui/tooltip";
 import { ReviewContext, reviewTargetKey, type OpenReview } from "~/zerops/review";
+import { releaseProgressOf } from "~/zerops/putLive.logic";
 import "../index.css";
 
 const params = new URLSearchParams(location.search);
@@ -45,6 +47,26 @@ const OPEN = params.get("open");
 const ONLY_STATE = params.get("state");
 /** Orbit's changes come and go on their own every `live` ms, so an open popover can be watched. */
 const LIVE = Number(params.get("live") ?? 0);
+
+const productionProgress = (state: string) => {
+  const operation =
+    state === "release-making"
+      ? {
+          id: "production-birth",
+          kind: "put_live",
+          phase: "project_requested",
+          acceptedAt: "2026-11-24T10:00:00Z",
+          at: "2026-11-24T10:00:00Z",
+        }
+      : undefined;
+  const inFlight =
+    state === "release-running" ? "v0.1.1" : state === "release-rollback" ? "v0.1.2" : undefined;
+  return releaseProgressOf({
+    putLive: operation,
+    inFlight,
+    rollbacks: new Map([["v0.1.2", "v0.1.0"]]),
+  });
+};
 
 const pull = (repo: string, number: number, title: string): HqNavigationChange => ({
   ...navigationStandingLiteral(number, title, standingLiterals.mergeableAuthor),
@@ -66,7 +88,6 @@ function itemOf(
     by,
     reader: {
       mateName: by.name,
-      ownerName: by.ownerName,
       userId,
       person: (id) => names[id],
       clock: (at) => at,
@@ -281,6 +302,21 @@ const workStates: Readonly<
 
 function Harness() {
   if (ONLY_STATE === null) return <ProjectReviews />;
+  if (ONLY_STATE === "single-working-draft") return <WorkingDraftDoors />;
+  const progress = productionProgress(ONLY_STATE);
+  if (progress !== undefined)
+    return (
+      <div
+        className="flex min-h-screen flex-col items-start gap-12 bg-background p-10"
+        data-kit-state={`review/${ONLY_STATE}`}
+      >
+        <div className="flex h-9 items-center">
+          <MateFace size={24} state="idle" tint="olive" />
+          <span className="ms-2 font-medium">Wren</span>
+          <HeaderReviewDoor groupId="app" review={undefined} progress={progress} />
+        </div>
+      </div>
+    );
   const fixture = workStates[ONLY_STATE];
   const scenario = fixture ?? pillStandingStates[ONLY_STATE];
   if (scenario === undefined) return <ProjectReviews />;
@@ -329,6 +365,49 @@ function Harness() {
           </div>
         ) : null}
       </div>
+    </TooltipProvider>
+  );
+}
+
+function WorkingDraftDoors() {
+  const [opened, setOpened] = useState<string>();
+  const changes = [navigationStandingLiteral(3, "Add the contact page", standingLiterals.working)];
+  const { mateName, rows } = standingFixture({ changes, label: "One working Draft" });
+  const items = changes.flatMap((change) => {
+    const item = menuStandingItem({
+      change,
+      among: changes,
+      groupId: "app",
+      by: undefined,
+      reader: { mateName, person: () => undefined, clock: (at) => at },
+    });
+    return item === undefined ? [] : [item];
+  });
+  return (
+    <TooltipProvider>
+      <ReviewContext value={(target) => setOpened(reviewTargetKey(target))}>
+        <div
+          className="min-h-screen bg-background p-10"
+          data-kit-state="review/single-working-draft"
+        >
+          <div className="flex h-9 items-center">
+            <MateFace size={24} state="working" tint="olive" />
+            <span className="ms-2 font-medium">{mateName}</span>
+            <HeaderReviewDoor groupId="app" review={mateHeaderReview(rows, mateName)} />
+          </div>
+          <div className="mt-6 flex w-[435px] items-center gap-2 rounded-card bg-sidebar px-3 py-2">
+            <MateFace size={32} state="working" tint="olive" />
+            {mateName}
+            <ProjectReviewMarks
+              groupId="app"
+              projectName="Sprig"
+              items={items}
+              release={undefined}
+            />
+          </div>
+          <output className="mt-3 block text-muted-foreground">{opened}</output>
+        </div>
+      </ReviewContext>
     </TooltipProvider>
   );
 }

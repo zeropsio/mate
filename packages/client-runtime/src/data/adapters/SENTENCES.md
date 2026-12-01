@@ -1,4 +1,4 @@
-next: AD119
+next: AD121
 
 - AD95 — The first REST project roster uses the account's verified sign-in membership before the membership detail can answer; breaks: Shop is missing while the receiver opens.
 - AD1 — Every record of HQ's first navigation delivery, as HQ sends it, is held when it arrives: the organization, HQ's status, each placed project, the update policy and the persona templates; none is dropped
@@ -117,3 +117,5 @@ next: AD119
 - AD116 — The recorded moved revision refusal keeps revision_moved as both code and reason
 - AD117 — The recorded forbidden Accept keeps its forbidden code and the reason not_your_change
 - AD118 — The recorded change stream frame decodes in full with its changes and repository links by branch and commit
+- AD119 — Releasing the last HQ detail demand cancels its outstanding read
+- AD120 — A Take receipt replaces its queued task on the Board, preserving needs and history and surviving a Board read begun before the receipt.

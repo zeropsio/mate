@@ -13,7 +13,7 @@
  * Pure: which agents are offered and in what order, which card stands open, and what each step
  * says for where the login stands.
  */
-import { agentAuthAction } from "@t3tools/client-runtime/zerops/agentLogin";
+import { agentAuthAction, loginInFlight } from "@t3tools/client-runtime/zerops/agentLogin";
 import {
   AGENT_SIGN_IN_CARDS,
   ZEROPS_AGENT_NAMES,
@@ -26,17 +26,9 @@ import type {
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 
-const RUNNING_PHASES: ReadonlySet<ZeropsAgentLoginState["phase"]> = new Set([
-  "starting",
-  "menu",
-  "awaiting-browser",
-  "awaiting-code",
-  "verifying-code",
-]);
-
 /** A login still running: the one the sign-in shows, whoever started it and wherever. */
 export const loginRunning = (login: ZeropsAgentLoginState | undefined): boolean =>
-  login !== undefined && RUNNING_PHASES.has(login.phase);
+  loginInFlight(login?.phase);
 
 /**
  * The agents a sign-in offers, the usual one first: those that need a sign-in, and one whose login
@@ -67,21 +59,10 @@ function acceptedNotReady(agent: ZeropsAgentAuth): boolean {
 }
 
 /**
- * Whether the sign-in is still being finished: an agent's sign-in was accepted and none is ready
- * yet. The empty conversation keeps the sign-in on screen meanwhile, the accepted card signed in,
- * and only then asks what to do: never the question over a composer still asking for a sign-in.
- */
-export function signInBeingFinished(agents: ReadonlyArray<ZeropsAgentAuth>): boolean {
-  return (
-    agents.some(acceptedNotReady) && !agents.some((agent) => agentAuthAction(agent) === "none")
-  );
-}
-
-/**
  * Whether a dialog opened on an agent starts its login at once: only where the agent holds no
  * credential. A login started drops the one the agent holds (Toby, 2026-10-02: the dialog opened
  * over a working Codex sign-in, and the probe read it signed out two seconds later), so where one
- * stands — a colleague's, the person's own, one nobody recorded — the person presses first.
+ * stands the person presses first.
  */
 export const startsAtOnce = (agent: Partial<Pick<ZeropsAgentAuth, "credPresent">>): boolean =>
   agent.credPresent !== true;

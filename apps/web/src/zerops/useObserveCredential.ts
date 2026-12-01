@@ -8,10 +8,9 @@ import {
 import type { HqApi } from "@t3tools/client-runtime/zerops/hq";
 import { useAtomValue } from "@effect/atom-react";
 import { Atom } from "effect/reactivity";
-import { useEffect, useMemo } from "react";
-import { useOfficialHq } from "./accountHq";
+import { useLayoutEffect, useMemo } from "react";
 import { onAccountLifetimeClose } from "./accountLifetime";
-import { useAccountOrgId, useAccountStoreForAdapters } from "./ZeropsAccountData";
+import { useHqDetailTarget } from "./useHqDetailTarget";
 const UNREAD = Atom.make<ObserveCredentialRead>({
   metadata: { state: "unread" },
 });
@@ -31,18 +30,16 @@ function hostFor(store: AccountStore, api: HqApi) {
   return host;
 }
 export function useObserveCredential(projectId: string | null) {
-  const hq = useOfficialHq();
-  const account = useAccountStoreForAdapters();
-  const orgId = useAccountOrgId();
+  const { api, store: account, key: target } = useHqDetailTarget("mate", projectId);
   const key = useMemo(
-    () => (orgId === null || projectId === null ? null : { orgId, projectId }),
-    [orgId, projectId],
+    () => (target === null ? null : { orgId: target.orgId, projectId: target.id }),
+    [target],
   );
-  const host = hq === null || account === null ? null : hostFor(account, hq.api);
+  const host = api === null || account === null ? null : hostFor(account, api);
   const state = useAtomValue(
     account === null || key === null ? UNREAD : account.data.project(observeCredential, key),
   );
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (host !== null && key !== null) return host.demand(key);
   }, [host, key]);
   return {

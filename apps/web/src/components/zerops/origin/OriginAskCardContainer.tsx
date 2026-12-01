@@ -33,8 +33,7 @@ import { useGitTargetOperations } from "~/zerops/useGitTargetOperations";
 import { useHqAppDetail } from "~/zerops/useHqAppDetail";
 import { useKnownMate } from "~/zerops/useZeropsMates";
 import { usePersonNames } from "~/zerops/useZeropsMateOwners";
-import { useClientSettings } from "~/hooks/useSettings";
-import { formatDayAwareTimestamp } from "~/timestampFormat";
+import { useAnsweredAt } from "../../ask/askRecordTime";
 import { OriginAskCard } from "./OriginAskCard";
 import {
   type OriginAskOfRequest,
@@ -112,7 +111,7 @@ function AskCard({
   const [pending, setPending] = useState<OriginAskSaid | null>(null);
   const pendingRef = useRef<OriginAskSaid | null>(null);
   const nameOf = usePersonNames(location?.orgId ?? undefined);
-  const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
+  const answeredAt = useAnsweredAt();
   const answerOriginAsk = useAtomCommand(threadEnvironment.answerOriginAsk, {
     reportFailure: false,
   });
@@ -220,13 +219,9 @@ function AskCard({
         state: ask.state,
         pending,
         connected,
-        url: ask.url,
         mateName: mate?.name ?? "Your Mate",
         by: group.answered.by === null ? null : (nameOf(group.answered.by) ?? null),
-        at:
-          group.answered.at === null
-            ? null
-            : formatDayAwareTimestamp(new Date(group.answered.at).toISOString(), timestampFormat),
+        at: group.answered.at === null ? null : answeredAt(group.answered.at),
       })}
     />
   );

@@ -1653,7 +1653,7 @@ const gateStageTable = {
     c.ci
       ? [nodeCheck("unit witness replay", "scripts/t1.ts", ["replay", process.env.T1_BASE ?? ""])]
       : c.unitReplays.length
-        ? [nodeCheck("unit witness replay", "scripts/witness-replay.ts", [...c.unitReplays])]
+        ? [nodeCheck("unit witness replay", "scripts/t1.ts", ["replay-files", ...c.unitReplays])]
         : [],
   files: (c: StageContext): GateStage[] =>
     c.existing.length

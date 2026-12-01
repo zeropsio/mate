@@ -72,14 +72,6 @@
     "expires": "surface:route-pending"
   },
   {
-    "path": "apps/web/src/components/settings/ActivitySettings.tsx",
-    "kind": "surface",
-    "fingerprint": "missing-flow",
-    "owner": "kit",
-    "reason": "A route imports this surface and no flow draws it.",
-    "expires": "surface:activity-settings"
-  },
-  {
     "path": "apps/web/src/components/settings/AddProviderInstanceDialog.tsx",
     "kind": "surface",
     "fingerprint": "missing-flow",

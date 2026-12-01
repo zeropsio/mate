@@ -17,6 +17,7 @@ import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
 import * as PubSub from "effect/PubSub";
 import * as Ref from "effect/Ref";
 import type * as Scope from "effect/Scope";
@@ -45,6 +46,71 @@ export type OwnProjectRead =
 
 /** The longest one read waits on Zerops before it counts as failed. */
 export const PROJECT_READ_BUDGET = Duration.seconds(15);
+
+/** A control process aimed at this Mate's own service, as the server writes it to its log. */
+export interface OwnServiceProcessRequest {
+  readonly processId: string;
+  readonly actionName: "stack.restart" | "stack.stop";
+  readonly byUser: string;
+  readonly bySystem: boolean;
+}
+
+const nonEmptyText = (value: unknown): string | undefined => {
+  if (!Predicate.isString(value)) return undefined;
+  const text = value.trim();
+  return text.length > 0 ? text : undefined;
+};
+
+/** The request a process row proves targeted `serviceId`; undefined for every other process. */
+export const ownServiceProcessRequest = (
+  process: Extract<ProcessLiveEvent, { readonly _tag: "process" }>["processes"][number],
+  serviceId: string,
+): OwnServiceProcessRequest | undefined => {
+  const row = process.row;
+  const actionName = nonEmptyText(row["actionName"]);
+  if (actionName !== "stack.restart" && actionName !== "stack.stop") return undefined;
+  const serviceStacks = row["serviceStacks"];
+  const targetsOwnService =
+    row["serviceStackId"] === serviceId ||
+    (Array.isArray(serviceStacks) &&
+      serviceStacks.some((service) => Predicate.isObject(service) && service["id"] === serviceId));
+  if (!targetsOwnService) return undefined;
+  const creator = row["createdByUser"];
+  const creatorRecord = Predicate.isObject(creator) ? creator : undefined;
+  return {
+    processId: process.id,
+    actionName,
+    byUser: nonEmptyText(creatorRecord?.["id"]) ?? "unknown",
+    bySystem: row["createdBySystem"] === true,
+  };
+};
+
+/** One structured log line for each own-service stop or restart process, however often it moves. */
+export const makeOwnServiceProcessReporter = Effect.fnUntraced(function* (
+  serviceId: string | undefined,
+) {
+  const reported = yield* Ref.make<ReadonlySet<string>>(new Set());
+  return (event: ProcessLiveEvent): Effect.Effect<void> => {
+    if (serviceId === undefined || event._tag !== "process") return Effect.void;
+    return Effect.forEach(
+      event.processes,
+      (process) =>
+        Effect.gen(function* () {
+          const request = ownServiceProcessRequest(process, serviceId);
+          if (request === undefined) return;
+          const first = yield* Ref.modify(reported, (seen): [boolean, ReadonlySet<string>] => {
+            if (seen.has(request.processId)) return [false, seen];
+            const next = new Set(seen);
+            next.add(request.processId);
+            return [true, next];
+          });
+          if (!first) return;
+          yield* Effect.logInfo("zerops: own container process requested", request);
+        }),
+      { discard: true },
+    );
+  };
+});
 
 export class ZeropsProjectFeed extends Context.Service<
   ZeropsProjectFeed,
@@ -83,6 +149,7 @@ export const ownProjectOf = (body: unknown): OwnProject | undefined => {
  */
 export const make = (own?: {
   readonly read: Effect.Effect<OwnProjectRead>;
+  readonly serviceId?: string | undefined;
   readonly live?: (
     organisation: Effect.Effect<string | undefined>,
   ) => Stream.Stream<ProcessLiveEvent>;
@@ -90,6 +157,7 @@ export const make = (own?: {
   Effect.gen(function* () {
     const held = yield* Ref.make<OwnProject | undefined>(undefined);
     const processes = yield* PubSub.unbounded<ProcessLiveEvent>();
+    const reportOwnServiceProcess = yield* makeOwnServiceProcessReporter(own?.serviceId);
     const scope = yield* Effect.scope;
     /** The read in flight: whoever asks joins it rather than starting a read of its own. */
     const inFlight = yield* Ref.make<Deferred.Deferred<OwnProject | undefined> | undefined>(
@@ -141,7 +209,7 @@ export const make = (own?: {
     if (own?.live !== undefined) {
       yield* Effect.forkScoped(
         Stream.runForEach(own.live(Effect.map(reread, (project) => project?.clientId)), (event) =>
-          PubSub.publish(processes, event),
+          reportOwnServiceProcess(event).pipe(Effect.andThen(PubSub.publish(processes, event))),
         ),
       );
     }
@@ -162,7 +230,9 @@ export const emptyLayer = Layer.effect(ZeropsProjectFeed, make());
  * The feed of the Mate's own project, read with its project key: `GET /project/{own}` and the
  * Zerops websocket's process frames.
  */
-export const layer = (environment: Pick<ZeropsEnvironment, "apiBaseUrl" | "projectId">) =>
+export const layer = (
+  environment: Pick<ZeropsEnvironment, "apiBaseUrl" | "projectId" | "serviceId">,
+) =>
   Layer.effect(
     ZeropsProjectFeed,
     Effect.gen(function* () {
@@ -197,6 +267,7 @@ export const layer = (environment: Pick<ZeropsEnvironment, "apiBaseUrl" | "proje
       );
       return yield* make({
         read,
+        serviceId: environment.serviceId,
         live: (organisation) =>
           processEvents({
             ...environment,

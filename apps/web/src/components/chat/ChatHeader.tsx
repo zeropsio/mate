@@ -323,9 +323,8 @@ export const ChatHeader = memo(function ChatHeader({
   } = useZeropsMateStanding(mate, "pill");
   const headerReview =
     mate === undefined ? undefined : mateHeaderReview(standingRows, mate.name, inventory);
-  const headerRelease = useProjectReviewOf(
-    mate?.chief === true ? undefined : mate?.projectId,
-  )?.release;
+  const projectReview = useProjectReviewOf(mate?.chief === true ? undefined : mate?.projectId);
+  const headerGroupId = reviewGroupId ?? projectReview?.groupId;
   // On first paint, the previous width keeps the subject in place while the doors arrive.
   const menuFillComes = useLoadFillComes("menu");
   const reviewComes =
@@ -703,15 +702,18 @@ export const ChatHeader = memo(function ChatHeader({
                 // The Mate's drafts, changes and work, right after the Mate. A task's
                 // conversation is headed as any other: the task stands in it, on its card and,
                 // once that scrolls away, its bar (`MateTaskBar`).
-                reviewGroupId === undefined ||
-                (headerReview === undefined && headerRelease === undefined) ? (
+                headerGroupId === undefined ||
+                (headerReview === undefined &&
+                  projectReview?.release === undefined &&
+                  projectReview?.progress === undefined) ? (
                   reviewComes && doorSeat !== undefined ? (
                     <HeaderReviewSeat width={doorSeat} />
                   ) : null
                 ) : (
                   <HeaderReviewDoor
-                    groupId={reviewGroupId}
-                    release={headerRelease}
+                    groupId={headerGroupId}
+                    release={projectReview?.release}
+                    progress={projectReview?.progress}
                     review={headerReview}
                   />
                 )

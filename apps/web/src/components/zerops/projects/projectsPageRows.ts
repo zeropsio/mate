@@ -1,3 +1,4 @@
+import { mateSignInAttention } from "@t3tools/client-runtime/zerops/mateSignIn";
 import { mateStatus, mateStatusWords } from "~/zerops/mateStatus.logic";
 /** Projects presentation joins each row's keyed owner evidence, independently of its neighbors. */
 import { useAtomValue } from "@effect/atom-react";
@@ -5,7 +6,7 @@ import {
   accountReadsAtom,
   hqProjectPerson,
   projectSummary,
-  mateAdmissionSummary,
+  mateSignIn,
 } from "@t3tools/client-runtime/data";
 import { groupFlow, hasMate, type CanonicalGroupTreeView } from "@t3tools/client-runtime/zerops";
 import { changeStandingLine, type StandingReader } from "@t3tools/client-runtime/zerops";
@@ -13,6 +14,7 @@ import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 import { Atom } from "effect/reactivity";
 import { useMemo } from "react";
+import { useZeropsSessionOptional } from "~/zerops/sessionContext";
 import { sameValue } from "~/lib/sameValue";
 import type { ProjectsFlowGroup } from "./ZeropsProjectsFlow";
 import { groupNameUnread } from "../ZeropsGroupTree.logic";
@@ -50,7 +52,7 @@ interface ProjectsRowsInput {
   readonly lines: ReadonlyMap<string, string | undefined>;
 }
 
-export function projectsRowsAtom(input: ProjectsRowsInput) {
+export function projectsRowsAtom(input: ProjectsRowsInput, viewer?: string) {
   const rows = input.groups.map(({ group, environments: allEnvironments }) =>
     Atom.make((get): Row => {
       const environments = allEnvironments.flatMap((entry) =>
@@ -103,18 +105,20 @@ export function projectsRowsAtom(input: ProjectsRowsInput) {
       const statuses = environments.flatMap(({ item }, index) => {
         const name = members[index]?.mate?.name;
         if (name === undefined) return [];
-        const admission =
+        const signIn =
           account?.orgId == null
             ? undefined
             : get(
-                account.data.project(mateAdmissionSummary, {
+                account.data.project(mateSignIn, {
                   orgId: account.orgId,
                   projectId: item.project.id,
-                  mateName: name,
-                  viewerSubject: undefined,
+                  viewer,
                 }),
               );
-        const status = mateStatus(activityOf(item), admission);
+        const status = mateStatus(
+          activityOf(item),
+          signIn === undefined ? null : mateSignInAttention(signIn, name),
+        );
         return status === null ? [] : [{ projectId: item.project.id, name, status }];
       });
       const attention =
@@ -176,9 +180,10 @@ export function projectsRowsAtom(input: ProjectsRowsInput) {
 
 export function useProjectsPageRows(input: ProjectsRowsInput): ReadonlyArray<Row> {
   const { groups, flows, deployments, lines } = input;
+  const viewer = useZeropsSessionOptional()?.user?.id;
   const atom = useMemo(
-    () => projectsRowsAtom({ groups, flows, deployments, lines }),
-    [groups, flows, deployments, lines],
+    () => projectsRowsAtom({ groups, flows, deployments, lines }, viewer),
+    [groups, flows, deployments, lines, viewer],
   );
   return useAtomValue(atom);
 }

@@ -1,7 +1,7 @@
 import { expect, it } from "vite-plus/test";
 import type { HqChange } from "@t3tools/shared/hqChanges";
 import { partLook, previewBuildParts, reviewPreviewOf } from "./partLook.ts";
-import { standingLiterals as L } from "./standingLiterals.ts";
+import { standingLiterals as L, stoppedWorkBuild } from "./standingLiterals.ts";
 
 const webRepo = "https://hq.example/git/org/app/web.git";
 const tinyRepo = "https://hq.example/git/org/app/tiny.git";
@@ -144,6 +144,22 @@ it("ZV241: A review shows the parts and steps HQ recorded for the Preview; break
   expect(previewBuildParts({ ...build, parts: [] })).toEqual([
     { name: "webstage", steps: build.steps },
   ]);
+});
+
+// witness: packages/client-runtime/src/zerops/partLook.ts | build?.state === "queued" → build?.state === "unavailable"
+it("ZV379: Every ended work build closes a retained active check, saying stopped only for Stop and otherwise that it did not finish", () => {
+  const [building] = previewBuildParts({ ...stoppedWorkBuild, state: "building" });
+  const [queued] = previewBuildParts({ ...stoppedWorkBuild, state: "queued" });
+  const [stopped] = previewBuildParts(stoppedWorkBuild);
+  const ended = (["passed", "failed", "unavailable", "void"] as const).map((state) =>
+    previewBuildParts({ ...stoppedWorkBuild, state }).at(0),
+  );
+
+  expect(building?.steps).toEqual(stoppedWorkBuild.steps);
+  expect(queued?.steps).toEqual(stoppedWorkBuild.steps);
+  expect(stopped?.steps).toEqual([{ ...stoppedWorkBuild.steps[0], state: "stopped" }]);
+  for (const part of ended)
+    expect(part?.steps).toEqual([{ ...stoppedWorkBuild.steps[0], state: "unfinished" }]);
 });
 
 // witness: packages/client-runtime/src/zerops/partLook.ts | preview.number === link.number && → preview.number !== link.number &&

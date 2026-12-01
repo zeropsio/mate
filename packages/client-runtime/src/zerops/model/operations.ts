@@ -257,6 +257,7 @@ function buildStandaloneOperation(
     ...(fields.devServer === undefined ? {} : { devServer: fields.devServer }),
     ...(fields.refused !== undefined ? { refused: fields.refused } : {}),
     ...(fields.standIn !== undefined ? { standIn: fields.standIn } : {}),
+    ...(fields.standupStop === undefined ? {} : { standupStop: fields.standupStop }),
     ...(fields.pullRequest !== undefined ? { pullRequest: fields.pullRequest } : {}),
     ...(fields.resultStatus !== undefined ? { resultStatus: fields.resultStatus } : {}),
     hasResult: fields.hasResult,

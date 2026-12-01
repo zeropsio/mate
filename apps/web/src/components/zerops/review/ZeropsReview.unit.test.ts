@@ -4,10 +4,15 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { ReviewTry } from "./ZeropsReviewSurface.tsx";
 import { keyRenewFailureWords, keyRenewOffer } from "../../../zerops/renewDeployKey.logic.ts";
 import { operationFailureWords, type HqOperationStanding } from "@t3tools/client-runtime/data";
+import { mateStandingRows } from "@t3tools/client-runtime/zerops";
 import { changeReviewLook } from "@t3tools/client-runtime/zerops/draftLook";
 import { previewBuildParts } from "@t3tools/client-runtime/zerops/partLook";
-import { failedDraftTold, standingLiterals } from "@t3tools/client-runtime/zerops/standingLiterals";
-import type { HqChange } from "@t3tools/shared/hqChanges";
+import {
+  changeNoticeLiterals,
+  failedDraftTold,
+  standingLiterals,
+} from "@t3tools/client-runtime/zerops/standingLiterals";
+import type { HqChange, HqPreview } from "@t3tools/shared/hqChanges";
 import { changeSheetVerdict } from "./ZeropsChangeReview.logic.ts";
 import {
   crewLandCommand,
@@ -17,7 +22,7 @@ import {
 } from "./ZeropsReview.logic.ts";
 
 // witness: apps/web/src/components/zerops/review/ZeropsChangeReview.logic.ts | const canMerge = readerWords.isAuthor && mayMerge === true; → const canMerge = readerWords.isAuthor && mayMerge === false;
-it("RV16: The sheet's body names who can merge a ready draft, that the Mate was told of a failure, and who merges main", () => {
+it("RV16: The sheet's body names who can merge a ready draft and whether the Mate was told of a failure", () => {
   const at = "2026-11-29T08:15:00Z";
   const head = "a".repeat(40);
   const base = {
@@ -105,16 +110,6 @@ it("RV16: The sheet's body names who can merge a ready draft, that the Mate was 
       change: failed,
       body: "web · build failed: The colour check failed. This version did not become a change.",
     },
-    {
-      label: "conflict",
-      change: { ...base, ...standingLiterals.conflictAuthor },
-      body: "2 files. Wren merges main into it; that is a new version to accept.",
-    },
-    {
-      label: "conflict, Mate already asked",
-      change: { ...base, ...standingLiterals.conflictTold },
-      body: "2 files. Wren was told. Wren merges main into it; that is a new version to accept.",
-    },
   ];
   const names = new Map([
     ["dana", "Dana"],
@@ -134,6 +129,89 @@ it("RV16: The sheet's body names who can merge a ready draft, that the Mate was 
     });
     expect(verdict.body, label).toBe(body);
   }
+});
+
+// witness: apps/web/src/components/zerops/review/ZeropsChangeReview.logic.ts | title: newerWorkTitle(change.next, reader), → title: newerWorkTitle(undefined, reader),
+it("RV25: An older Preview of newer work addresses the person HQ names as you when they read it", () => {
+  const change = {
+    ...changeNoticeLiterals.accepted,
+    standing: standingLiterals.newerWorkReader.standing,
+    next: { who: ["ada"], move: "review" },
+  } as const satisfies HqChange;
+  const look = changeReviewLook(change, change.acceptedVersion.number);
+  const context = {
+    canViewBase: false,
+    conflictCount: 0,
+    mateName: "Wren",
+    nameOf: (id: string) => (id === "ada" ? "Ada" : "Dana"),
+    now: Date.parse(change.updatedAt),
+    parts: [],
+  };
+  expect(changeSheetVerdict(change, look, { ...context, viewerId: "ada" }).title).toContain("You");
+  expect(changeSheetVerdict(change, look, { ...context, viewerId: "dana" }).title).toContain("Ada");
+});
+
+// witness: apps/web/src/components/zerops/review/ZeropsChangeReview.logic.ts | const notice = changeNoticeWords(look.row?.notice, mateName); → const notice = changeNoticeWords(undefined, mateName);
+it("RV22: A conflict sheet shows HQ's waiting or taken notice and resumes offering Ask when the notice is released", () => {
+  const mateName = "Wren";
+  const { accepted } = changeNoticeLiterals;
+  const verdicts = [
+    standingLiterals.conflictWaiting,
+    standingLiterals.conflictTold,
+    standingLiterals.conflictAuthor,
+    standingLiterals.conflictReader,
+  ].map((answer) => {
+    const change = { ...accepted, ...answer };
+    return changeSheetVerdict(change, changeReviewLook(change, undefined), {
+      canViewBase: false,
+      conflictCount: 2,
+      mateName,
+      nameOf: () => undefined,
+      now: Date.parse(accepted.updatedAt),
+      parts: [],
+      viewerId: "dana",
+    });
+  });
+  const [waiting, taken, released, reader] = verdicts;
+  expect(waiting?.body).toContain(mateName);
+  expect(taken?.body).toContain(mateName);
+  expect(waiting?.body).not.toBe(taken?.body);
+  expect(released?.body).not.toContain(mateName);
+  expect(reader?.body).not.toContain(mateName);
+  expect(
+    verdicts.map((verdict) => verdict.writes.some(({ press }) => press === "ask-mate")),
+  ).toEqual([false, false, true, false]);
+});
+
+// witness: apps/web/src/components/zerops/review/ZeropsChangeReview.logic.ts | number > change.number, → number < change.number,
+it("RV24: A rule-accepted change keeps its acceptance visible and says when HQ reports that a newer change has replaced it on the Preview", () => {
+  const change = {
+    ...changeNoticeLiterals.acceptedByRule,
+    ...standingLiterals.mergeableOtherMerger,
+  };
+  const current = {
+    ...standingLiterals.previewVersion,
+    repo: change.repo,
+    number: change.number,
+    version: change.acceptedVersion.number,
+  };
+  const next = { ...current, number: change.number + 1, version: 1 };
+  const sheet = (value: HqChange, previews?: ReadonlyArray<HqPreview>) =>
+    changeSheetVerdict(value, changeReviewLook(value, undefined), {
+      canViewBase: false,
+      conflictCount: 0,
+      mateName: "Wren",
+      nameOf: () => undefined,
+      now: Date.parse(value.updatedAt),
+      parts: [],
+      previews,
+    });
+  expect(sheet(change).statusDetail).toBeDefined();
+  expect(sheet(changeNoticeLiterals.accepted).statusDetail).toBeUndefined();
+  expect(sheet(change).notes).toEqual([]);
+  expect(sheet(change, [{ ...next, repo: "a-different-repo" }]).notes).toEqual([]);
+  expect(sheet(change, [current, next]).notes).toEqual([]);
+  expect(sheet(change, [next]).notes).toEqual([expect.stringContaining(`#${next.number}`)]);
 });
 
 // witness: apps/web/src/components/zerops/review/ZeropsChangeReview.logic.ts | return ["Main has changed since this was built."]; → return [];
@@ -300,6 +378,134 @@ it("RV18: Wherever the sheet offers an Accept press on a Draft whose chat works 
     expect(chatWorking, label).toBe(expected);
     expect(resting, label).toBeUndefined();
     expect(withIt, label).toEqual(without);
+  }
+});
+
+const acceptingStageChange = (
+  reason: "stage_lock" | "stage_unavailable",
+  retryAt?: string,
+): HqChange => {
+  const at = "2026-11-30T08:15:00Z";
+  return {
+    appId: "app",
+    repo: "web",
+    number: 8,
+    branch: "footer",
+    mateProjectId: "p-wren",
+    authorUserId: "dana",
+    title: "Footer",
+    body: "Use the shared footer.",
+    state: "open",
+    head: "a".repeat(40),
+    revision: { head: "a".repeat(40), text: "draft-text", state: "ready" },
+    mergedSha: null,
+    landedHead: null,
+    openedAt: at,
+    updatedAt: at,
+    mergedAt: null,
+    closedAt: null,
+    mergeability: "clean",
+    behind: false,
+    comments: 0,
+    receipt: null,
+    ...standingLiterals.acceptingStage,
+    previewBuild: {
+      id: "build-stage",
+      repo: "web",
+      number: 8,
+      head: "a".repeat(40),
+      origin: "accept",
+      state: "queued",
+      wait: "stage",
+      reason,
+      ...(retryAt === undefined ? {} : { retryAt }),
+      at,
+    },
+  };
+};
+
+// witness: apps/web/src/components/zerops/review/ZeropsChangeReview.logic.ts | return accepting(stageWaitWords, true); → return accepting(stageWaitWords);
+it("RV19: A Draft held by a stage lock says that another build has the Preview stage it waits to become free; breaks: two Drafts on one stage both read as moving", () => {
+  const change = acceptingStageChange("stage_lock");
+  const verdict = changeSheetVerdict(change, changeReviewLook(change, undefined), {
+    canViewBase: false,
+    conflictCount: 0,
+    mateName: "Wren",
+    nameOf: () => undefined,
+    now: Date.parse("2026-11-30T08:15:00Z"),
+    parts: [],
+    viewerId: "dana",
+  });
+
+  expect({ title: verdict.title, body: verdict.body, whySaid: verdict.whySaid }).toEqual({
+    title: "On its way to the Preview",
+    body: "Another build is using the Preview stage. This Draft waits for that stage to be free.",
+    whySaid: true,
+  });
+});
+
+// witness: apps/web/src/components/zerops/review/ZeropsChangeReview.logic.ts | const retryAt = change.previewBuild?.retryAt; → const retryAt = undefined;
+it("RV20: A Draft whose Preview stage did not answer says so and names when its Mate tries again; breaks: a stage outage is mistaken for another build holding the stage", () => {
+  const change = acceptingStageChange("stage_unavailable", "2026-11-30T08:21:00Z");
+  const verdict = changeSheetVerdict(change, changeReviewLook(change, undefined), {
+    canViewBase: false,
+    conflictCount: 0,
+    mateName: "Wren",
+    nameOf: () => undefined,
+    now: Date.parse("2026-11-30T08:15:00Z"),
+    parts: [],
+    viewerId: "dana",
+  });
+
+  expect({ title: verdict.title, body: verdict.body, whySaid: verdict.whySaid }).toEqual({
+    title: "On its way to the Preview",
+    body: "The Preview stage did not answer. Wren tries again at 08:21.",
+    whySaid: true,
+  });
+});
+
+const mergeWaitsChange = (checks?: "pending"): HqChange => {
+  const { previewBuild: _previewBuild, ...base } = acceptingStageChange("stage_lock");
+  return {
+    ...base,
+    ...standingLiterals.mergeWaitsChecks,
+    pullRequest: {
+      number: 358,
+      url: "https://github.com/example/site/pull/358",
+      state: "open",
+      ...(checks === undefined ? {} : { checks }),
+    },
+    mergeRoute: { via: "github" },
+  };
+};
+
+// witness: packages/client-runtime/src/zerops/mateNextStep.ts | const checksRunning = change.pullRequest?.checks === "pending"; → const checksRunning = (change.pullRequest?.checks ?? "pending") === "pending";
+it("RV21: The strip and sheet share whether merge waits on checks still running or checks GitHub has not reported; breaks: the two surfaces contradict each other before the first checks read", () => {
+  for (const [checks, expected] of [
+    ["pending", "Checks running"],
+    [undefined, "Waiting for GitHub checks"],
+  ] as const) {
+    const change = mergeWaitsChange(checks);
+    const look = changeReviewLook(change, undefined);
+    const reader = {
+      mateName: "Wren",
+      userId: "dana",
+      person: () => undefined,
+      clock: (iso: string) => iso.slice(11, 16),
+    };
+    const [line] = mateStandingRows([{ ...change, hasHead: true }], reader, "strip");
+    const verdict = changeSheetVerdict(change, look, {
+      canViewBase: false,
+      conflictCount: 0,
+      mateName: reader.mateName,
+      nameOf: reader.person,
+      now: Date.parse("2026-11-30T08:15:00Z"),
+      parts: [],
+      viewerId: reader.userId,
+    });
+
+    expect([line?.words.statusDetail, verdict.statusDetail]).toEqual([expected, expected]);
+    expect(typeof line?.facts === "string" ? line.facts : line?.facts.after).toBe(` · ${expected}`);
   }
 });
 

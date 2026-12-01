@@ -36,6 +36,7 @@ import {
   type BoardTaskRef,
   TAKEN_TASK_PRESSES,
 } from "./taskBoard.logic";
+import { TaskBrief } from "../TaskBrief";
 
 const RESTS: RowPress = { kind: "idle" };
 
@@ -189,10 +190,8 @@ export function TaskPanel({
           </Facts>
           {row.brief === null ? null : (
             <Part title="Brief">
-              {/* Its words as plain text under their name, as a change's description is. */}
-              <p className="m-0 text-body leading-5.5 whitespace-pre-wrap text-foreground">
-                {row.brief}
-              </p>
+              {/* Markdown, as it was written for whoever takes it, as a change's description is. */}
+              <TaskBrief surface={false} text={row.brief} />
             </Part>
           )}
           {row.history.length === 0 ? null : (

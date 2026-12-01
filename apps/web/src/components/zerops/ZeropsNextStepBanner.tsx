@@ -14,7 +14,7 @@ import type { OrchestrationThreadShell, ScopedThreadRef } from "@t3tools/contrac
 import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
 import { repoOfUrl } from "@t3tools/shared/hqChanges";
 import { XIcon } from "lucide-react";
-import { useReducer, useRef, useState, type ReactNode } from "react";
+import { useReducer, useRef, useState, type MouseEvent, type ReactNode } from "react";
 
 import { Button, InlineButton } from "~/components/ui/button";
 import { Popover, PopoverPopup, PopoverTitle, PopoverTrigger } from "~/components/ui/popover";
@@ -32,7 +32,7 @@ import type { useZeropsMateStanding } from "~/zerops/useZeropsMateNextStep";
 import { useZeropsMateDirectory } from "~/zerops/useZeropsMates";
 import { zeropsMateAt } from "~/zerops/mateIdentities";
 import { writeTrouble, type ZeropsWrite } from "~/zerops/zeropsWrite";
-import { changeCardId, showAskInConversation, useAskCardsOnScreen } from "../ask/askReveal";
+import { changeCardId, showAskInConversation, useAskCardsInView } from "../ask/askReveal";
 import { startAskRows, type StartAskPlace } from "../ask/startAsk.logic";
 import { MateFace } from "./primitives";
 
@@ -88,10 +88,10 @@ function StandingFacts({
 }
 
 /**
- * The same rows in the strip and the pill's list: each change one line — its title, its number and
- * where it stands — and the whole line its press. What it is built on, why it waits and where it
- * is on GitHub are its review's to say; a press of its own (asking its Mate to mend a conflict)
- * stands at its end.
+ * The same rows in the strip and the pill's list, in the Board's row: each change two lines — its
+ * title whole on the first, its number and where it stands on the second — and one press at the
+ * row's end, every row's on one edge. The whole row opens it too. Asking its Mate to mend a
+ * conflict is a quiet press after where it stands, never a second button beside Review.
  */
 export function MateStandingList({
   rows,
@@ -105,50 +105,95 @@ export function MateStandingList({
   // Where some rows wait for the reader, the rest step back: the dark rows are the count.
   const someAsk = rows.some((row) => row.asks);
   return (
-    <ul className="-mx-2 grid min-w-0 [--row-pad-x:--spacing(2)] [--row-pad-y:--spacing(1.25)]">
+    <ul className={LIST}>
       {rows.map((row) => (
         <li
-          className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center"
+          className={LIST_ROW}
           data-composer-top-line=""
           key={JSON.stringify([row.repository, row.number])}
         >
           <Row
-            className="row-start-1"
+            className="row-start-1 items-center"
             columns
-            onClick={(event) => {
+            data-press=""
+            onClick={(event: MouseEvent<HTMLElement>) => {
               onOpen(row, event.currentTarget);
             }}
             pressable
-            render={<button type="button" />}
+            render={<div />}
           >
-            <span className="col-start-1 flex min-w-0 items-baseline text-line leading-4.5">
+            <span className="col-start-1 grid min-w-0">
               <span
                 className={
                   someAsk && !row.asks
-                    ? "truncate text-muted-foreground"
-                    : "truncate text-foreground"
+                    ? "truncate text-body leading-5 font-medium text-muted-foreground max-sm:line-clamp-2 max-sm:whitespace-normal"
+                    : "truncate text-body leading-5 font-medium text-foreground max-sm:line-clamp-2 max-sm:whitespace-normal"
                 }
               >
                 {row.title}
               </span>
-              <span className="flex-none whitespace-pre text-muted-foreground">
-                {" · "}
+              {/* On a phone its line wraps: the press in it is never cut away. */}
+              <span className="truncate text-line leading-4.5 text-muted-foreground tabular-nums max-sm:whitespace-normal">
                 <StandingFacts facts="" row={row} />
+                {row.askMate === undefined || onAskMate === undefined ? null : (
+                  <>
+                    {" · "}
+                    <StandingAskLink
+                      key={row.askMate.expectedVersion}
+                      label={row.askMate.label}
+                      send={() => onAskMate(row)}
+                    />
+                  </>
+                )}
               </span>
             </span>
           </Row>
-          {row.askMate === undefined || onAskMate === undefined ? null : (
-            <span className="z-1 col-start-2 row-start-1 flex items-center ps-2 pe-2">
-              <StandingPressButton
-                key={row.askMate.expectedVersion}
-                label={row.askMate.label}
-                send={() => onAskMate(row)}
-              />
-            </span>
-          )}
+          <span className={LIST_SEAT}>
+            <Button
+              onClick={(event) => {
+                onOpen(row, event.currentTarget);
+              }}
+              size="sm"
+              variant={row.asks ? "secondary" : "ghost"}
+            >
+              {row.button}
+            </Button>
+          </span>
         </li>
       ))}
     </ul>
+  );
+}
+
+/** The list: a row's words, and its press at its end; 2 px between rows, no rule. */
+const LIST =
+  "-mx-2 m-0 grid min-w-0 list-none grid-cols-[minmax(0,1fr)_auto] gap-y-0.5 p-0 [--row-pad-x:--spacing(2)] [--row-pad-y:--spacing(1.75)]";
+/** A row: its press across it, its button over it; it stays lit while its press is pointed at. */
+const LIST_ROW =
+  "group/line relative col-span-full grid min-w-0 grid-cols-subgrid [&:hover>[data-press]]:bg-item-hover";
+const LIST_SEAT = "z-1 col-start-2 row-start-1 ms-3 me-2 self-center justify-self-end";
+
+/** Asking the Mate to mend what stands in the change's way: a press in the row's own line. */
+function StandingAskLink({
+  label,
+  send,
+}: {
+  readonly label: string;
+  readonly send: () => Promise<void>;
+}) {
+  const [busy, setBusy] = useState(false);
+  return (
+    <InlineButton
+      disabled={busy}
+      onClick={(event) => {
+        // The row under it opens the change; this press asks the Mate instead.
+        event.stopPropagation();
+        setBusy(true);
+        void send().finally(() => setBusy(false));
+      }}
+    >
+      {label}
+    </InlineButton>
   );
 }
 
@@ -278,7 +323,6 @@ export function ZeropsNextStepStrip({
   const { askMate, button, heading, lead, viewBase } = strip;
   const more = useRef<HTMLButtonElement>(null);
   const [moreOpen, setMoreOpen] = useState(false);
-  const [firstAsk] = strip.asking;
   const dismiss = (
     <Tooltip>
       <TooltipTrigger
@@ -363,25 +407,15 @@ export function ZeropsNextStepStrip({
         <span className="text-muted-foreground tabular-nums"> · {heading.count}</span>
       </p>
       <div className="flex items-center gap-1.5">
-        {strip.reviewAll ? (
+        {strip.reviewAll && onReviewAll !== undefined ? (
           <Button
-            onClick={(event) => onReviewAll?.(strip.asking, event.currentTarget)}
+            onClick={(event) => onReviewAll(strip.asking, event.currentTarget)}
             size="xs"
             variant="secondary"
           >
             {REVIEW_ALL_LABEL}
           </Button>
-        ) : firstAsk === undefined ? null : (
-          <Button
-            onClick={(event) => {
-              onOpen(firstAsk, event.currentTarget);
-            }}
-            size="xs"
-            variant="secondary"
-          >
-            {firstAsk.button}
-          </Button>
-        )}
+        ) : null}
       </div>
       {dismiss}
       <div className="col-start-2 col-end-4 min-w-0">
@@ -442,15 +476,29 @@ export function useZeropsNextStepStrip(
   const mates = useZeropsMateDirectory();
   const at = threadRef === null ? undefined : zeropsMateAt(mates, threadRef.environmentId);
   const mate = at?.kind === "mate" ? at.mate : undefined;
-  const { groupId, orgId, rows, hqLive, changes, detail } = standing;
+  const { groupId, orgId, rows: standingRows, hqLive, changes, detail } = standing;
   const openReview = useOpenReview();
   const operations = useAccountOperationsOptional();
   const [, redraw] = useReducer((count: number) => count + 1, 0);
-  const boxesInView = useAskCardsOnScreen(
+  const boxesInView = useAskCardsInView(
     groupId === undefined
       ? []
-      : rows.map(({ repository, number }) => changeCardId({ groupId, repository, number })),
+      : standingRows.map(({ repository, number }) => changeCardId({ groupId, repository, number })),
   );
+  // A change whose box is in view is reviewed there: its row gives way, unless it offers what the
+  // box doesn't (a build to stop, the Mate to ask).
+  const rows =
+    watching || groupId === undefined
+      ? standingRows
+      : standingRows.filter(
+          (row) =>
+            !boxesInView.has(
+              changeCardId({ groupId, repository: row.repository, number: row.number }),
+            ) ||
+            row.busy ||
+            row.stop !== undefined ||
+            row.askMate !== undefined,
+        );
   if (mate !== undefined) {
     const ask = start.ask;
     const question = mateStartQuestion(
@@ -523,12 +571,6 @@ export function useZeropsNextStepStrip(
 
   const strip = mateStandingStrip(rows, mate.name);
   if (strip === undefined) return null;
-  if (
-    !watching &&
-    boxesInView &&
-    !rows.some((row) => row.busy || row.stop !== undefined || row.askMate !== undefined)
-  )
-    return null;
   const threadKey = scopedThreadKey(threadRef);
   const key = JSON.stringify([
     groupId,

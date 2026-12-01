@@ -4,7 +4,6 @@ import { useBranchAdvice } from "./useBranchAdvice";
 import { isUsageLimitError } from "@t3tools/client-runtime/data";
 import { zeropsCommands } from "../state/zeropsCommands";
 import {
-  admissionNeedsSignIn,
   agentAdmission,
   engineCardsShowError,
   engineRunRefusal,
@@ -244,6 +243,7 @@ import { useBoardOffers, useStrandedTakesHere } from "../zerops/useBoardTasks";
 import { useApplicationOfProject } from "./zerops/useGitEnvironmentFormInputs";
 import { MirrorAskWatch } from "./zerops/mirror/MirrorAskWatch";
 import { originAskPlaces, originAskPlacesKey } from "./zerops/origin/originAsk.logic";
+import { vaultAskPlaces, vaultAskPlacesKey } from "./zerops/vault/vaultRequest.logic";
 import { MateFaceAsMark } from "./zerops/primitives";
 import { mateAsker } from "./zerops/SidebarMateRow.logic";
 import { ComposerRoomHeld } from "./chat/ComposerStandIn";
@@ -424,10 +424,11 @@ import {
   readComposerFileDataUrl,
 } from "./chat/ChatComposer";
 import { DraftHeroHeadline } from "./chat/DraftHeroHeadline";
-import { PersonaAsk, PersonaAskFold, usePersonaAskFold } from "./persona/PersonaAsk";
-import { useMateHoldsNoConversation, useMatePersonaAsk } from "./persona/useMatePersonaAsk";
+import { PersonaSentence } from "./persona/PersonaAsk";
+import { useMatePersona } from "./persona/useMatePersonaAsk";
 import { zeropsAgentAuthView } from "@t3tools/client-runtime/zerops/agentLogin";
-import { mateShowsSignIn } from "./mateSignIn.logic";
+import { mateSignInNeeded } from "@t3tools/client-runtime/zerops/mateSignIn";
+import { useMateSignIn } from "~/zerops/useMateSignIn";
 import { useMateStandUp } from "~/zerops/useMateStandUp";
 import { captureAccountLifetime } from "~/zerops/accountLifetime";
 import { useSendTurnReceipts } from "~/zerops/sentAsk";
@@ -1796,6 +1797,8 @@ function ConversationView(props: ChatViewProps) {
   const startAsks = useMemo(() => startAskPlaces(startAskKey), [startAskKey]);
   const boardAskKey = useMemo(() => boardAskPlacesKey(threadActivities), [threadActivities]);
   const boardAsks = useMemo(() => boardAskPlaces(boardAskKey), [boardAskKey]);
+  const vaultAskKey = useMemo(() => vaultAskPlacesKey(threadActivities), [threadActivities]);
+  const vaultAsks = useMemo(() => vaultAskPlaces(vaultAskKey), [vaultAskKey]);
   const activeContextWindow = useMemo(
     () => deriveLatestContextWindowSnapshot(threadActivities),
     [threadActivities],
@@ -2271,19 +2274,11 @@ function ConversationView(props: ChatViewProps) {
     const at = zeropsMateAt(zeropsMates, environmentId);
     return at.kind === "mate" && at.mate.chief === true;
   })();
-  // A Mate no coding agent is signed in to — its Chief, or one nobody has signed in yet, whose
-  // opening lands on a draft: the Mate sign-in stands in place of its question and the composer,
-  // as an empty conversation's opening (`mateShowsSignIn`).
-  const mateSignIn = mateShowsSignIn({
-    mate: zeropsMateAt(zeropsMates, environmentId).kind === "mate",
-    automated: automatedHere,
-    signInRequired: admissionNeedsSignIn(
-      zeropsAgentAuthRead,
-      serverConfig?.providers,
-      settings.defaultModelSelection,
-    ),
-    said: timelineEntries.length > 0,
-  });
+  const openingMate = zeropsMateAt(zeropsMates, environmentId);
+  const signInStanding = useMateSignIn(
+    openingMate.kind === "mate" ? openingMate.mate.projectId : undefined,
+  );
+  const mateSignIn = timelineEntries.length === 0 && mateSignInNeeded(signInStanding);
   const isDraftHeroState =
     !mateSignIn &&
     resolveDraftHeroState({
@@ -2440,14 +2435,14 @@ function ConversationView(props: ChatViewProps) {
     mateName: admissionMate.kind === "mate" ? admissionMate.mate.name : "This Mate",
     // It runs on the organization's key: no sign-in, and with no agent to run, it says so.
     automated: automatedHere,
-    hqSigners: admissionPeople?.everSignedIn,
-    defaultModel: settings.defaultModelSelection,
+    hqSigners: admissionPeople?.signedInNow,
+    mateSignIn: signInStanding,
     owner:
       admissionMate.kind === "nobody" || admissionPeople?.owned === false
         ? null
-        : admissionOwner === undefined
+        : admissionPeople?.mine === undefined
           ? undefined
-          : { mine: admissionOwner.isViewer },
+          : { mine: admissionPeople.mine },
   });
   const colleagueReadOnly = conversationReadOnly({
     mateName: admissionMate.kind === "mate" ? admissionMate.mate.name : "This Mate",
@@ -3204,17 +3199,13 @@ function ConversationView(props: ChatViewProps) {
   // A started conversation keeps its login; its admission item explains why Send waits.
   const zeropsSendBlockReason = admission.sendBlockReason;
   const zeropsArrivalHoldsComposer = admission.holdsComposer || mateSignIn;
-  // A new project's Mate asks its person how to work with them in its first draft, over the
-  // composer where the headline stands, and folds the ask away once answered.
-  const mateHoldsNoConversation = useMateHoldsNoConversation(environmentId);
-  const heroPersonaAsk = useMatePersonaAsk({
+  // A Mate's empty conversation says how it works with its person, in a sentence under its
+  // headline whose last words are the choice.
+  const heroPersona = useMatePersona({
     environmentId,
     threadRef: routeThreadRef,
-    moment: "start",
-    here: isDraftHeroState && !zeropsArrivalHoldsComposer && mateHoldsNoConversation,
-    written: false,
+    here: isDraftHeroState && !zeropsArrivalHoldsComposer,
   });
-  const heroPersonaAskFold = usePersonaAskFold(heroPersonaAsk);
   const activeProjectDisplayName = zeropsChrome.projectName ?? activeProject?.title;
   const chromeLogicalProjectEnvironments = useMemo(
     () =>
@@ -4706,15 +4697,16 @@ function ConversationView(props: ChatViewProps) {
             key: setupFailure.key,
             failure: setupFailure.failure,
             answer: setupFailure.answer,
+            working: isWorking,
             onHandOver: setupFailure.handOver,
           }),
-    [pageMateName, setupFailure],
+    [isWorking, pageMateName, setupFailure],
   );
   // A Take of the person's whose conversation did not open, wherever they land for this Mate.
   const strandedTakes = useStrandedTakesHere(environmentId);
   const strandedTakeNotices = useMemo(() => strandedTakes.map(strandedTakeNotice), [strandedTakes]);
   const conversationNotices = useMemo<ReadonlyArray<ConversationNotice>>(() => {
-    if (watching || colleagueReadOnly !== null || threadDetailLoading)
+    if (threadDetailLoading || watching || colleagueReadOnly !== null)
       return EMPTY_CONVERSATION_NOTICES;
     const notices = [
       setupFailedNoticeItem,
@@ -5907,6 +5899,7 @@ function ConversationView(props: ChatViewProps) {
         role: "user",
         text: outgoingMessageText,
         ...(optimisticAttachments.length > 0 ? { attachments: optimisticAttachments } : {}),
+        ...(boardWords === null ? {} : { forBoard: true as const }),
         turnId: null,
         createdAt: messageCreatedAt,
         updatedAt: messageCreatedAt,
@@ -6101,6 +6094,7 @@ function ConversationView(props: ChatViewProps) {
           ...(bootstrap ? { bootstrap } : {}),
           // A page's ask never names the conversation (`ComposerSendIds.fromPanel`).
           ...(attemptIds?.fromPanel === true ? { fromPanel: true as const } : {}),
+          ...(boardWords === null ? {} : { forBoard: true as const }),
           ...(attemptIds?.about === undefined ? {} : { about: attemptIds.about }),
           ...(attemptIds?.taken === undefined ? {} : { taken: attemptIds.taken }),
           ...(queueBehindTurn ? { queued: true as const } : {}),
@@ -7474,6 +7468,7 @@ function ConversationView(props: ChatViewProps) {
                     startAsks,
                     startAsk: startReading,
                     boardAsks,
+                    vaultAsks,
                     isStopping,
                     activeTurnStartedAt: activeWorkStartedAt,
                     listRef: legendListRef,
@@ -7642,7 +7637,11 @@ function ConversationView(props: ChatViewProps) {
                         <DraftHeroHeadline
                           activeProjectRef={activeProjectRef}
                           activeProjectTitle={activeProjectDisplayName ?? null}
-                          asking={heroPersonaAskFold === "asking"}
+                          under={
+                            heroPersona === null ? undefined : (
+                              <PersonaSentence centred view={heroPersona} who="It" />
+                            )
+                          }
                         />
                       </div>
                       <NoticesOverComposer notices={conversationNotices} />
@@ -7676,11 +7675,6 @@ function ConversationView(props: ChatViewProps) {
                   )}
                   {shownThreadSyncPhase && !activeEnvironmentUnavailable ? (
                     <ThreadSyncStatusPill phase={shownThreadSyncPhase} />
-                  ) : null}
-                  {isDraftHeroState && heroPersonaAsk !== null && heroPersonaAskFold !== null ? (
-                    <PersonaAskFold folding={heroPersonaAskFold === "folding"}>
-                      <PersonaAsk {...heroPersonaAsk} />
-                    </PersonaAskFold>
                   ) : null}
                   <div
                     // While a new Mate's stand-up waits on this person, the conversation's one

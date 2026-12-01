@@ -1,4 +1,12 @@
-import { RUN_TRAY_SLICE, RUN_TRAY_SLICE_BARE, RUN_TRAY_SLICE_WHOLE, TEXT_EDGE } from "./runTray";
+import {
+  RUN_TRAY_HEAD,
+  RUN_TRAY_JOINT,
+  RUN_TRAY_SLICE,
+  RUN_TRAY_SLICE_BARE,
+  RUN_TRAY_SLICE_WHOLE,
+  TEXT_EDGE,
+} from "./runTray";
+import { jobsLineStandsFolded } from "./backgroundLine.logic";
 import { runFoldOf, subscribeRunFolds } from "./runCard.logic";
 import { NO_MATE_LIMIT } from "@t3tools/client-runtime/data";
 import {
@@ -11,16 +19,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { wordsJustStood } from "./wordsLanding";
-import {
-  ProposedPlanTimelineRow,
-  OperationTimelineRow,
-  VaultRequestTimelineRow,
-  OriginRequestTimelineRow,
-  MirrorRequestTimelineRow,
-  StartRequestTimelineRow,
-  BoardRequestTimelineRow,
-  ProposalTimelineRow,
-} from "./TimelineAskRows";
+import { ProposedPlanTimelineRow, OperationTimelineRow, AskTimelineRow } from "./TimelineAskRows";
 import {
   TaskCardTimelineRow,
   ErrorTimelineRow,
@@ -38,7 +37,6 @@ import {
   QueuedMessageTimelineRow,
   UserTimelineRow,
   AssistantTimelineRow,
-  UpdatesTimelineRow,
 } from "./TimelineMessageRows";
 import { WorkingTimelineRow, OutcomeTimelineRow } from "./TimelineWorkingRows";
 import { WorkGroupSection } from "./TimelineWorkEntries";
@@ -58,8 +56,9 @@ import { MateAnswerWait, MateMessageRow, PanelMessageRow } from "../zerops/MateM
 /**
  * The room a row keeps above itself (see `rowGap`), so the conversation keeps four distances:
  * 56 px between turns, 88 px over a task's heading, 20 px between the parts of a turn (a bubble
- * and the work under it, words and what they left), and 10 px between the grey work line and the
- * words it heads. An answer's 28 px copy line under its words is part of the room after it, and a
+ * and the work under it, words and what they left; under a bubble the run's line keeps its own
+ * 11 px on top, so the person's words stand clear of the Mate's line), and 10 px between the grey
+ * work line and the words it heads. An answer's 28 px copy line under its words is part of the room after it, and a
  * run's line stands 12 px inside its well's top, so the rows after words and the rows that are a
  * run's line take that much less. A phone's screen is a third of a desk's tall: a turn opens under
  * 40 px there and a task's heading under 64.
@@ -71,15 +70,15 @@ const GAP_CLASS: Record<RowGap, string> = {
   block: "pt-5",
   part: "pt-5",
   "part-words": "pt-5",
-  speaker: "pt-2",
+  speaker: "pt-5",
   "speaker-words": "pt-1.5",
   turn: "pt-10 sm:pt-14",
   "turn-after-words": "pt-3 sm:pt-7",
   "turn-after-words-folded": "pt-2",
   run: "pt-7 sm:pt-11",
   "run-after-words": "sm:pt-4",
-  chapter: "pt-16 sm:pt-22",
-  "chapter-words": "pt-9 sm:pt-15",
+  chapter: "pt-12 sm:pt-16",
+  "chapter-words": "pt-6 sm:pt-9",
   "chapter-run": "pt-2.5",
   "turn-seam": "pt-6 sm:pt-14",
 };
@@ -128,7 +127,22 @@ function rowInset(row: TimelineRow): string {
  * a band of the card with its room inside; a row of its own is the bottom
  * edge. One frame, one surface, one inner edge — the composer's.
  */
-function sliceClassName(card: CardSlice, whole: boolean, bare: boolean, finished: boolean): string {
+function sliceClassName(
+  card: CardSlice,
+  whole: boolean,
+  bare: boolean,
+  finished: boolean,
+  worded: boolean,
+): string {
+  // Its answer stands in it: the line is the card's head, painted folded or open.
+  if (worded) {
+    if (whole) {
+      return card === "top"
+        ? cn(RUN_TRAY_SLICE_WHOLE.top, RUN_TRAY_HEAD)
+        : RUN_TRAY_SLICE_WHOLE[card];
+    }
+    return card === "bottom" ? RUN_TRAY_JOINT : RUN_TRAY_SLICE[card];
+  }
   if (whole) return RUN_TRAY_SLICE_WHOLE[card];
   if (bare) return RUN_TRAY_SLICE_BARE[card];
   // A finished run's card opened: the words under it keep a part's room under its edge, as the
@@ -185,6 +199,10 @@ export const TimelineRowContent = memo(function TimelineRowContent({ row }: { ro
   const content = <TimelineRowBody row={row} />;
   const { arrivedAfter, standUpAsk, rooms, routeThreadKey } = use(TimelineRowCtx);
   const bare = useCardFolded(routeThreadKey, row.cardOver) && row.cardWhole !== true;
+  // A turn's own background jobs are part of its record: its card folded shows them only while a
+  // failure of theirs still stands (`jobsLineStandsFolded`), and takes no room otherwise.
+  const tucked =
+    bare && row.kind === "background" && row.id.startsWith("jobs:") && !jobsLineStandsFolded(row);
   const [entering] = useState(() => messageEnters(row, arrivedAfter));
   const [roomOpens] = useState(() => opensRoom(row) && rooms?.joinedInSight(row.id) === true);
   // Landed from the run's slot, it never rose in: drawn again, it still has arrived.
@@ -234,7 +252,14 @@ export const TimelineRowContent = memo(function TimelineRowContent({ row }: { ro
   // Its entrance plays once: the list moves a row among its siblings by putting it back in the
   // page, which plays a running entrance again (recheck on 0.15.44: every answer rose in twice).
   const [entered, setEntered] = useState(false);
-  const drawn = (
+  const drawn = tucked ? (
+    <div
+      ref={ref}
+      data-timeline-row-id={row.id}
+      data-timeline-row-kind={row.kind}
+      data-row-tucked=""
+    />
+  ) : (
     <div
       ref={ref}
       className={cn(
@@ -265,7 +290,13 @@ export const TimelineRowContent = memo(function TimelineRowContent({ row }: { ro
       ) : (
         <div
           className={cn(
-            sliceClassName(card, row.cardWhole === true, bare, row.cardOver !== undefined),
+            sliceClassName(
+              card,
+              row.cardWhole === true,
+              bare,
+              row.cardOver !== undefined,
+              row.cardWords === true,
+            ),
             // A card drawn whole holds no room in its panel.
             card === "middle" && row.cardWhole !== true ? gap : null,
           )}
@@ -347,9 +378,9 @@ function TimelineRowBody({ row }: { row: TimelineRow }) {
             timestampFormat={ctx.timestampFormat}
             words={ctx.standUpAsk}
           />
-          {/* The Mate's first message: how it should work with its person, while it sets up. */}
+          {/* The Mate's first message: how it works with its person, a line of the same group. */}
           {ctx.personaAsk == null ? null : (
-            <div className="pt-5" data-persona-ask="">
+            <div className="pt-3">
               <PersonaAsk {...ctx.personaAsk} />
             </div>
           )}
@@ -409,19 +440,20 @@ function TimelineRowBody({ row }: { row: TimelineRow }) {
       {row.kind === "pause" ? <PauseTimelineRow row={row} /> : null}
       {row.kind === "outcome" ? <OutcomeTimelineRow row={row} /> : null}
       {row.kind === "page" ? <PageTimelineRow row={row} /> : null}
-      {row.kind === "vault-request" ? <VaultRequestTimelineRow row={row} /> : null}
-      {row.kind === "origin-request" ? <OriginRequestTimelineRow row={row} /> : null}
-      {row.kind === "mirror-request" ? <MirrorRequestTimelineRow row={row} /> : null}
-      {row.kind === "start-request" ? <StartRequestTimelineRow row={row} /> : null}
-      {row.kind === "board-request" ? <BoardRequestTimelineRow row={row} /> : null}
-      {row.kind === "proposal" ? <ProposalTimelineRow row={row} /> : null}
+      {row.kind === "vault-request" ||
+      row.kind === "origin-request" ||
+      row.kind === "mirror-request" ||
+      row.kind === "start-request" ||
+      row.kind === "board-request" ||
+      row.kind === "proposal" ? (
+        <AskTimelineRow row={row} />
+      ) : null}
       {row.kind === "seam" ? <SeamTimelineRow row={row} /> : null}
       {row.kind === "crew-seam" ? (
         <CrewSeamActivity asEvent seam={row.seam} words={row.words} />
       ) : null}
       {row.kind === "proposed-plan" ? <ProposedPlanTimelineRow row={row} /> : null}
       {row.kind === "queued-message" ? <QueuedMessageTimelineRow row={row} /> : null}
-      {row.kind === "updates" ? <UpdatesTimelineRow row={row} /> : null}
     </>
   );
 }

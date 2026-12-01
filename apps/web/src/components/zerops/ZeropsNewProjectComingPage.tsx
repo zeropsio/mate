@@ -204,7 +204,7 @@ function LocalNewProjectComingPage({ birthId }: { readonly birthId: string }) {
         mate={mate}
         phase={null}
         signIn={null}
-        signInRequired={false}
+        signInStanding={null}
         unknown={null}
       />
     </MateComingFrame>

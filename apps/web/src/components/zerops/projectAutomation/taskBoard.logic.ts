@@ -83,7 +83,7 @@ export type Lane =
 
 /**
  * The lanes in the order the Board draws them: what waits for the reader first (its box, never a
- * lane of its own), then what is under way and what is up for review, then what is next in line,
+ * lane of its own), then what is under way and what is in review, then what is next in line,
  * then what ended: merged and waiting for production (`main`), live in production, merged where the
  * application has no production Mate delivers to (`final`: the merge is the last step Mate
  * confirms, so an application shows Live or Merged as its last lane, never both), or any other way
@@ -399,6 +399,11 @@ export interface BoardContext {
   /** Whether HQ holds a Mate, by its project, on its open change (`heldOnItsChange`). */
   readonly held?: (projectId: string) => boolean;
   /** The reader's Zerops user id: a task they put or took says "you". */
+  /**
+   * An automated Mate takes the Board's queued tasks in their order: a queued row says its place
+   * in line. `false`: none does, there is no line, and a queued task waits for someone to take it.
+   */
+  readonly inLine?: boolean;
   readonly viewerId?: string | undefined;
   /** What every surface calls a person, by their Zerops user id. */
   readonly personName?: (userId: string) => string | undefined;
@@ -609,7 +614,9 @@ export function boardOf(
       origin: originOf(task, context),
       holder,
       position:
-        lane === "queued" && status !== "held" ? (task.position ?? lanes.queued.length + 1) : null,
+        lane === "queued" && status !== "held" && context.inLine !== false
+          ? (task.position ?? lanes.queued.length + 1)
+          : null,
       // Its putter drops the need or stops it (an owner or admin may too).
       state:
         broken.length > 0
@@ -701,7 +708,7 @@ function taskOfChange(change: BoardChangeRow, open: ReadonlyArray<BoardRow>): Bo
 /**
  * The Board as its page draws it. The box (`box`): its Mates' questions and needs that broke, then
  * the changes that ask the reader. Then the lanes, each with its rows: a change and the task it
- * became one row, the task leaving the lane it stood in; Up for review the changes open that ask
+ * became one row, the task leaving the lane it stood in; In review the changes open that ask
  * nobody first. An ended lane shows its latest few (`Board.shown`) until the reader opens it
  * (`opened`); Live and Merged count the ones that merged this week. While the Board reads, the box
  * and each lane hold the rows navigation says will land, and the merged lane is unnamed: which of
@@ -1003,7 +1010,11 @@ export function rowLine(
             : `After ${quoted(first.title)}${waiting.length > 1 ? ` and ${String(waiting.length - 1)} more` : ""}`,
         );
       }
-      return parts(row.position === null ? null : inLine(row.position), fromWords(row.origin));
+      // In no line (no automated Mate takes the Board's tasks), where it came from leads the line.
+      const from = fromWords(row.origin);
+      return row.position === null
+        ? parts(from === null ? null : capital(from))
+        : parts(inLine(row.position), from);
     }
     case "review":
     case "live":
@@ -1031,15 +1042,20 @@ export function rowLine(
 /**
  * The line under a change's title, as every surface that lists a change says it: who (`who`), its
  * number, and where it stands in HQ's words — a change that is stuck (a conflict, a failed build)
- * in the attention ink.
+ * in the attention ink. In review, who moves next in place of where it stands, where HQ's
+ * standing says it is someone else's move: "Karlos · Draft #8 · Accepts next".
  */
-export function changeLine(change: BoardChangeRow, who: string): ReadonlyArray<LinePart> {
+export function changeLine(change: BoardChangeRow): ReadonlyArray<LinePart> {
+  const { who } = change;
+  if (change.next !== undefined && !change.stuck)
+    return parts(who, change.numberLabel, change.next);
   const standing = change.words === undefined ? null : capital(change.words);
   return [
-    ...parts(who, `#${String(change.pull.number)}`),
+    ...parts(who, change.numberLabel),
     ...(standing === null
       ? []
       : [{ text: standing, ...(change.stuck ? { tone: "attention" as const } : {}) }]),
+    ...parts(change.next ?? null),
   ];
 }
 
@@ -1066,7 +1082,7 @@ export function brokenWords(broken: ReadonlyArray<BoardNeed>): string {
 }
 
 /** “A”, “A and B”, “A, B and C”. */
-function listed(said: ReadonlyArray<string>): string {
+export function listed(said: ReadonlyArray<string>): string {
   if (said.length <= 1) return said.join("");
   return `${said.slice(0, -1).join(", ")} and ${said.at(-1) ?? ""}`;
 }
@@ -1249,7 +1265,9 @@ export function historyOf(
   }
   add(
     "ended",
-    status === "review" ? "Done, up for review" : TASK_STATUS_WORDS[status],
+    status === "review"
+      ? `Done, ${TASK_STATUS_WORDS.review.toLowerCase()}`
+      : TASK_STATUS_WORDS[status],
     task.endedAt,
   );
   // Oldest first; moments at one time keep the order they happen in (a stable sort).
@@ -1330,12 +1348,28 @@ export function taskRowPress(input: {
   return { kind: "idle" };
 }
 
+/** A Board with no task yet: what a task is for, how one gets here and how it gets done. */
+export const NO_TASKS_WORDS = {
+  name: "Tasks",
+  none: "None yet. Keep work here for later: add a task with New task, or ask a Mate to put one on the Board. Take a task into your Mate when you want it done.",
+} as const;
+
+/**
+ * A Board no automated Mate works, said in its head where the crew line stands: that its tasks
+ * wait for a person, then the way to the project page's *Add an automated Mate* where the reader
+ * may add one. Automated Mates are the project's: they live with its Mates, never on the Board.
+ */
+export const NO_CREW_WORDS = {
+  line: "Tasks wait here until someone takes one into their Mate",
+  add: "Add an automated Mate",
+} as const;
+
 /**
  * The Board's crew in one line, under its title: its automated Mates by name, which of them are
  * free to take the next task — none, the ones that are, or all — and the organization's spend this
  * month (`spend`, `spendLine`); a Mate counts as busy while it is on a task, asks the person, or HQ
- * holds it on a change that waits for review (`held`, by project). Without automated Mates it says
- * none takes the Board's tasks.
+ * holds it on a change that waits for review (`held`, by project). Without automated Mates, that
+ * its tasks wait for a person (`NO_CREW_WORDS`).
  */
 export function crewLine(
   pool: ReadonlyArray<{
@@ -1348,7 +1382,7 @@ export function crewLine(
   held: ReadonlySet<string>,
   spend: string | null,
 ): string {
-  if (pool.length === 0) return "No automated Mate takes these tasks";
+  if (pool.length === 0) return NO_CREW_WORDS.line;
   const free = pool.filter(
     ({ projectId, automation }) =>
       !held.has(projectId) && (automation.task === null || automation.task.done === true),

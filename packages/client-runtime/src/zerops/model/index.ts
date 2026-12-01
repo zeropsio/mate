@@ -39,6 +39,7 @@ export type {
   ZeropsOperationPullRequest,
   ZeropsOperationStep,
   ZeropsReadResult,
+  ZeropsStandupStop,
   ZeropsTimelineEntry,
 } from "./types.ts";
 export {

@@ -5,7 +5,7 @@ import { shownHqMateDirectoryAtom, isListedMateEnvironment } from "@t3tools/clie
 import type { ScopedProjectRef } from "@t3tools/contracts";
 import { scopedProjectKey, scopeProjectRef } from "@t3tools/client-runtime/environment";
 import { FolderPlusIcon } from "lucide-react";
-import { useId, useMemo } from "react";
+import { useId, useMemo, type ReactNode } from "react";
 
 import { useNewThreadHandler } from "~/hooks/useHandleNewThread";
 import { useClientSettings } from "~/hooks/useSettings";
@@ -39,23 +39,23 @@ import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { MateMark } from "../MateMark";
 import { MateFace } from "../zerops/primitives";
 import { mateFaceFor } from "~/zerops/agentActivity";
-import { cn } from "~/lib/utils";
 import { draftHeroHeadlineKind, draftHeroProjectName } from "./DraftHeroHeadline.logic";
 
 interface DraftHeroHeadlineProps {
   readonly activeProjectRef: ScopedProjectRef | null;
   readonly activeProjectTitle: string | null;
   /**
-   * The Mate asks its person how to work with them under it (`PersonaAsk`): its face waits on
-   * them and the question gives way, unfolding again once answered.
+   * A second, quieter sentence under the headline (how the Mate works with its person). Its line
+   * keeps its room in a Mate's empty conversation whether it is said yet or not, so its coming
+   * moves neither the headline nor the composer.
    */
-  readonly asking?: boolean;
+  readonly under?: ReactNode;
 }
 
 export function DraftHeroHeadline({
   activeProjectRef,
   activeProjectTitle,
-  asking = false,
+  under,
 }: DraftHeroHeadlineProps) {
   const allProjects = useProjects();
   const directory = useAtomValue(shownHqMateDirectoryAtom);
@@ -290,61 +290,56 @@ export function DraftHeroHeadline({
         <MateFace
           shape={mate.shape}
           size={64}
-          state={
-            asking ? "needs" : mateFaceFor(mate.connected, undefined, mateIdentityPose(mate, nowMs))
-          }
+          state={mateFaceFor(mate.connected, undefined, mateIdentityPose(mate, nowMs))}
           tint={mate.tint}
         />
       )}
-      <div
-        className={cn(
-          "grid w-full transition-[grid-template-rows,opacity] duration-260 ease-in-out-strong motion-reduce:transition-none",
-          asking ? "grid-rows-[0fr] opacity-0" : "grid-rows-[1fr]",
-        )}
-        inert={asking}
-      >
-        <div className={cn("min-h-0", asking && "overflow-hidden")}>
-          <h1
-            aria-label={headingLabel}
-            // Its project still read: the line stands empty in its place, never "no project".
-            aria-hidden={kind === "reading" ? true : undefined}
-            className="mx-auto w-full max-w-5xl text-center font-normal text-title text-foreground tracking-tight sm:text-display"
-          >
-            {kind === "reading" ? (
-              "\u00a0"
-            ) : hasResolvedProject ? (
-              chiefAsks !== undefined ? (
-                chiefAsks
-              ) : whoLivesHere?.kind === "unknown" ? (
-                // Neither question while who lives here is not known: the
-                // project alone, which both of them name.
-                projectSelector
-              ) : mate === undefined ? (
-                <>What should we build in {projectSelector}?</>
-              ) : mate.project === undefined ? (
-                <>What should {mate.name} do?</>
-              ) : (
-                <>
-                  What should {mate.name} do on {projectSelector}?
-                </>
-              )
-            ) : canChooseProject || inlineNewProject ? (
-              <>{projectSelector} to start</>
+      <div className="w-full">
+        <h1
+          aria-label={headingLabel}
+          // Its project still read: the line stands empty in its place, never "no project".
+          aria-hidden={kind === "reading" ? true : undefined}
+          className="mx-auto w-full max-w-5xl text-center font-normal text-title text-foreground tracking-tight sm:text-display"
+        >
+          {kind === "reading" ? (
+            "\u00a0"
+          ) : hasResolvedProject ? (
+            chiefAsks !== undefined ? (
+              chiefAsks
+            ) : whoLivesHere?.kind === "unknown" ? (
+              // Neither question while who lives here is not known: the
+              // project alone, which both of them name.
+              projectSelector
+            ) : mate === undefined ? (
+              <>What should we build in {projectSelector}?</>
+            ) : mate.project === undefined ? (
+              <>What should {mate.name} do?</>
             ) : (
-              noProjectHeading
-            )}
-          </h1>
-          {inlineNewProject && newProjectWhy !== undefined ? (
-            <Text
-              className="mt-2 text-center"
-              id={newProjectWhyId}
-              render={<p />}
-              variant="description"
-            >
-              {newProjectWhy}
-            </Text>
-          ) : null}
-        </div>
+              <>
+                What should {mate.name} do on {projectSelector}?
+              </>
+            )
+          ) : canChooseProject || inlineNewProject ? (
+            <>{projectSelector} to start</>
+          ) : (
+            noProjectHeading
+          )}
+        </h1>
+        {inlineNewProject && newProjectWhy !== undefined ? (
+          <Text
+            className="mt-2 text-center"
+            id={newProjectWhyId}
+            render={<p />}
+            variant="description"
+          >
+            {newProjectWhy}
+          </Text>
+        ) : null}
+        {mate === undefined ? null : (
+          <div className="mt-2 flex min-h-6 justify-center" data-hero-under="">
+            {under}
+          </div>
+        )}
       </div>
     </div>
   );

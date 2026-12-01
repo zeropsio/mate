@@ -22,8 +22,13 @@
  * left it until its fact is known.
  */
 import { changeStandingLine, type StandingReader } from "@t3tools/client-runtime/zerops";
-import type { StandingRow } from "@t3tools/client-runtime/zerops/standingTable";
+import {
+  standingEnded,
+  standingRow,
+  type StandingRow,
+} from "@t3tools/client-runtime/zerops/standingTable";
 import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
+import type { HqChange } from "@t3tools/shared/hqChanges";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 import type { VaultView } from "@t3tools/client-runtime/data";
 import type { EnvironmentId, OrchestrationThreadActivity } from "@t3tools/contracts";
@@ -31,6 +36,7 @@ import {
   browserCheckCaption,
   browserCheckUrl,
   type ZeropsOperation,
+  type ZeropsStandupStop,
 } from "@t3tools/client-runtime/zerops/model";
 import { zeropsStatusWord } from "@t3tools/client-runtime/zerops/serviceMap";
 
@@ -52,8 +58,10 @@ import {
   unsettledUnfinishedChecks,
   type ActivityKind,
   type OutcomeModel,
+  type OutcomeNotDone,
   type OutcomePicture,
   type OutcomeService,
+  DEV_SERVER_RUNS,
 } from "./conversation.logic";
 
 // ---------------------------------------------------------------------------
@@ -87,6 +95,11 @@ export interface ResultFacts {
     | {
         readonly groupId: string;
         readonly rows: ReadonlyArray<HqNavigationChange>;
+        /**
+         * The application's changes as HQ's detail reads them, the ended ones included: a change
+         * navigation stopped listing once it merged or was dropped still stands in its box, ended.
+         */
+        readonly ended?: ReadonlyArray<HqChange> | undefined;
         readonly reader: StandingReader;
       }
     | undefined;
@@ -489,7 +502,7 @@ function pagesRow(host: string, pages: ReadonlyArray<CheckedPage>): ResultRow {
 
 /** The change row as HQ reads it for this conversation's reader. */
 export function chatStandingRow(
-  change: HqNavigationChange,
+  change: HqNavigationChange | HqChange,
   groupId: string,
   reader: StandingReader,
 ): (ResultRow & Pick<StandingRow, "phraseKey" | "presses">) | null {
@@ -510,8 +523,10 @@ export function chatStandingRow(
     version: null,
     sub: textSub(line.detail ?? null),
     url: null,
+    // An ended change offers nothing: its box only says how it ended, and its number in the words
+    // still opens it.
     action:
-      button === undefined
+      button === undefined || standingEnded(line)
         ? null
         : {
             kind: "review",
@@ -527,13 +542,119 @@ function changeRows(outcome: OutcomeModel, facts: ResultFacts): ResultRow[] {
   if (changes === undefined) return [];
   return outcome.changes.flatMap((own) => {
     if (outcome.later.changes.includes(turnChangeKey(own))) return [];
-    const change = changes.rows.find(
-      (candidate) => candidate.repo === own.repository && candidate.number === own.number,
-    );
+    const same = (candidate: { readonly repo: string; readonly number: number }) =>
+      candidate.repo === own.repository && candidate.number === own.number;
+    // Open, navigation lists it; ended, only HQ's detail still has it, and its box says how it
+    // ended — unless it is a task's: the task's heading over the turn says where that stands.
+    const change =
+      changes.rows.find(same) ??
+      changes.ended?.find(
+        (candidate) =>
+          same(candidate) && candidate.task == null && standingEnded(standingRow(candidate)),
+      );
     const row =
       change === undefined ? null : chatStandingRow(change, changes.groupId, changes.reader);
     return row === null ? [] : [row];
   });
+}
+
+/** zcp's code for a stand-up stopped because something it needs is not there yet. */
+const PREREQUISITE_MISSING = "PREREQUISITE_MISSING";
+
+/**
+ * The open change that holds the project's setup, among the open changes the result already reads
+ * (navigation lists only open ones): a change of its setup repository, the first where there are
+ * several. Undefined where none is open, or the changes are not read yet.
+ */
+function setupChangeOf(facts: ResultFacts): HqNavigationChange | undefined {
+  return facts.changes?.rows
+    .filter((change) => change.repo === RECIPE_REPO)
+    .toSorted((left, right) => left.number - right.number)[0];
+}
+
+/** What a stand-up stopped before it touched anything says, by zcp's code, in the person's words. */
+function standupStopRow(
+  item: OutcomeNotDone,
+  stop: ZeropsStandupStop,
+  facts: ResultFacts,
+): ResultRow {
+  const base = {
+    key: `not-done:${item.key}`,
+    group: "waiting",
+    mark: "dot",
+    tone: "attention",
+    // The half it set up, never a repository, a file or a branch.
+    title: `${item.subject.charAt(0).toUpperCase()}${item.subject.slice(1)} setup`,
+    words: "Didn't start",
+    version: null,
+    url: null,
+  } as const;
+  const missing = stop.code === PREREQUISITE_MISSING;
+  const change = missing ? setupChangeOf(facts) : undefined;
+  const line =
+    change === undefined || facts.changes === undefined
+      ? undefined
+      : changeStandingLine(change, facts.changes.reader);
+  // What it waits on is the setup change: its Review, where the person may act on it.
+  if (change !== undefined && line !== undefined && facts.changes !== undefined) {
+    return {
+      ...base,
+      sub: textSub("The project's setup change isn't merged yet."),
+      action:
+        line.button === undefined || standingEnded(line)
+          ? null
+          : {
+              kind: "review",
+              label: line.button,
+              target: {
+                kind: "change",
+                groupId: facts.changes.groupId,
+                repository: change.repo,
+                number: change.number,
+              },
+            },
+    };
+  }
+  // zcp's words name its repository, file and branch for the agent: the person reads what the
+  // code says, and the answer above says the rest. Asking the Mate to fix it changes nothing.
+  return {
+    ...base,
+    sub: textSub(
+      missing
+        ? "Something it needs isn't in place yet. Nothing was changed."
+        : "Nothing was changed.",
+    ),
+    action: null,
+  };
+}
+
+/**
+ * Something the run set out to do and did not, as its row: a stand-up zcp stopped before it
+ * touched anything offers no fix (nothing ran, so nothing broke for its Mate to mend); anything
+ * else that did not go through is its Mate's to find out why and try again.
+ */
+function notDoneRow(item: OutcomeNotDone, facts: ResultFacts): ResultRow {
+  if (item.standupStop !== undefined) return standupStopRow(item, item.standupStop, facts);
+  return {
+    key: `not-done:${item.key}`,
+    group: "waiting",
+    mark: "dot",
+    tone: "attention",
+    title: item.subject,
+    words: item.word,
+    version: null,
+    sub: textSub(item.reason),
+    url: null,
+    action: {
+      kind: "fix",
+      problem: {
+        what: `${item.word}: ${item.subject}`,
+        at: item.at,
+        ...(item.reason === null ? {} : { error: item.reason }),
+        ask: "Find out why it didn't go through, fix it, and try again.",
+      },
+    },
+  };
 }
 
 /** Crew tasks that wait on the person's press, in the result's words. */
@@ -585,28 +706,7 @@ export function resultRows(outcome: OutcomeModel, facts: ResultFacts = NO_FACTS)
   if (task !== null) rows.push(task);
   // What waited on the person is answered once they write again.
   if (!later.answered) {
-    for (const item of outcome.notDone) {
-      rows.push({
-        key: `not-done:${item.key}`,
-        group: "waiting",
-        mark: "dot",
-        tone: "attention",
-        title: item.subject,
-        words: item.word,
-        version: null,
-        sub: textSub(item.reason),
-        url: null,
-        action: {
-          kind: "fix",
-          problem: {
-            what: `${item.word}: ${item.subject}`,
-            at: item.at,
-            ...(item.reason === null ? {} : { error: item.reason }),
-            ask: "Find out why it didn't go through, fix it, and try again.",
-          },
-        },
-      });
-    }
+    for (const item of outcome.notDone) rows.push(notDoneRow(item, facts));
     outcome.planLeft.forEach((step, index) => {
       rows.push({
         key: `plan:${index}`,
@@ -641,6 +741,10 @@ export function resultRows(outcome: OutcomeModel, facts: ResultFacts = NO_FACTS)
     const row = serviceRow(service, own, facts.services?.get(service.hostname));
     if (row === null) continue;
     shown.add(service.hostname);
+    // A dev server that simply runs, with no address to open and no page checked on it: the
+    // turn left nothing there for the reader to open or decide.
+    const opensNothing = row.url === null && row.action === null && own.length === 0;
+    if (opensNothing && service.word === DEV_SERVER_RUNS) continue;
     rows.push(row);
   }
   const standing = (page: CheckedPage) => {

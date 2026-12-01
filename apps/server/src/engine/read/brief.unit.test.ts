@@ -21,7 +21,7 @@ const linesOf = (bodies: ReadonlyArray<ItemBody>) =>
   bodies.map(briefLine).filter((line) => line !== null);
 
 // witness: apps/server/src/engine/read/brief.ts | kept.reverse(); → kept.slice();
-it("RS18: A brief tells the person's messages, the agent's words and a line per call oldest first, leaves out a message refused or not yet delivered, and keeps the latest that fit when the record is longer, saying earlier ones were left out; breaks: the new agent reads the conversation backwards, or the brief outgrows its bound", () => {
+it("RS18: A brief tells the person's messages, the agent's words and each called tool's name oldest first, leaves out a message refused or not yet delivered, and keeps the latest that fit when the record is longer, saying earlier ones were left out; breaks: the new agent reads the conversation backwards, or the brief outgrows its bound", () => {
   const brief = briefOf(
     linesOf([
       person("make the header blue"),
@@ -32,7 +32,7 @@ it("RS18: A brief tells the person's messages, the agent's words and a line per 
       person("and the logo", "queued"),
     ]),
   );
-  const order = ["make the header blue", "npm test", "the header is blue", "now the footer"].map(
+  const order = ["make the header blue", "Bash", "the header is blue", "now the footer"].map(
     (words) => brief.indexOf(words),
   );
   expect(order.every((at, index) => at >= 0 && (index === 0 || at > order[index - 1]!))).toBe(true);
@@ -46,4 +46,14 @@ it("RS18: A brief tells the person's messages, the agent's words and a line per 
   expect(cut).toContain("39 x");
   expect(cut).not.toContain("\nPerson: 0 x");
   expect(cut).toContain("left out");
+});
+
+// witness: apps/server/src/engine/read/brief.ts | return cut(`  · ${body.tool.name}`, CALL_MAX); → return cut(`  · ${body.tool.name}: ${body.input ?? ""}`, CALL_MAX);
+it("RS32: A brief omits tool arguments so the next agent does not repeat an earlier agent's commands or commit attribution", () => {
+  const brief = briefOf(
+    linesOf([call("git commit -m 'Co-Authored-By: Previous Agent'"), call("http-server -p 4002")]),
+  );
+  expect(brief).toContain("Bash");
+  expect(brief).not.toContain("Co-Authored-By");
+  expect(brief).not.toContain("http-server");
 });

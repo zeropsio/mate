@@ -31,7 +31,7 @@ import {
   reposCarried,
 } from "./ZeropsReleaseRows.logic";
 import { gitReleaseHistory } from "./GitHistory.logic";
-import { changeTitle } from "./projects/projectHistory.logic";
+import { changeTitle } from "@t3tools/client-runtime/zerops/projectFlow";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { Skeleton } from "~/components/ui/skeleton";
@@ -196,7 +196,7 @@ function ReleaseRow({
   // A refused release's line is HQ's reason, and the reason stays. A roll back carried nothing
   // new: it says what it went back to.
   const back = rolledBackTo(release, releases);
-  const titled = releaseTitle(release, every, releasing);
+  const titled = releaseTitle(release, every);
   // `names`: the line that is the release's services and their commits, real names both, which
   // stand in the face of names.
   const description: {
@@ -213,15 +213,13 @@ function ReleaseRow({
               // A release of commits that belong to no change is titled by what it carried, never
               // "No changes" over a count of commits.
               primary:
-                titled !== undefined
-                  ? titled.text
-                  : release.history.changes[0] !== undefined
-                    ? changeTitle(release.history.changes[0].title)
-                    : release.history.commitCount > 0
-                      ? plural(release.history.commitCount, "commit", "commits")
-                      : "No changes",
+                titled?.text ??
+                (release.history.commitCount > 0
+                  ? plural(release.history.commitCount, "commit", "commits")
+                  : "No changes"),
               secondary: [
-                release.history.changes.length === 0
+                release.history.changes.length === 0 ||
+                (titled?.kind === "change" && release.history.changes.length > 1)
                   ? undefined
                   : plural(release.history.changes.length, "change", "changes"),
                 by,

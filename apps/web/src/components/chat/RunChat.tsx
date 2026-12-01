@@ -76,7 +76,7 @@ import { KeptTimelineContext } from "./keptTimelineContext";
 import { landingHosts, slotMoves } from "./slotMoves.logic";
 import { resultPictures as allResultPictures, stripShowsFiles } from "./runResult.logic";
 import { useStripFiles } from "./resultStripFiles";
-import { backgroundLineOf, backgroundRowItems } from "./backgroundLine.logic";
+import { backgroundLineOf, backgroundRowItems, backgroundSaid } from "./backgroundLine.logic";
 import { useEngineCardPages } from "./useEngineCardPaging";
 import { easeRooms, type Rooms } from "./runRoom";
 import { createTravels } from "./runTravel";
@@ -89,6 +89,9 @@ import {
   setRunFold,
 } from "./runCard.logic";
 import { TimelineRowCtx } from "./timelineContext";
+import { InlineButton } from "../ui/button";
+import { Text } from "../ui/text";
+import { WaitLine } from "../zerops/WaitLine";
 import { type WorkStep } from "~/zerops/runSteps/steps";
 import {
   type Carried,
@@ -643,6 +646,34 @@ export function RunChat({ row }: { readonly row: RecordRow }) {
         {...(pages === null ? {} : { pages })}
       />
     );
+  // An opened card that holds none of its run's lines has no scroll to ask for them (the scroll
+  // mounts with its first line): it reads its first page itself, once each time it opens, and
+  // says what it waits for. Such a card stood empty under "4 commands · 1 tool used".
+  const unread =
+    (above || !folded) && pages !== null && history.length === 0 && (pages.earlier || pages.later);
+  // Asked once each time it stands open and unread: marked as the read sets out, forgotten as
+  // the card fills or closes, so a read that failed offers itself again and never loops.
+  const [askedUnread, setAskedUnread] = useState(false);
+  if (!unread && askedUnread) setAskedUnread(false);
+  if (unread && pages.reading && !askedUnread) setAskedUnread(true);
+  const readUnread = () => {
+    if (pages !== null && !pages.reading) pages.read(pages.earlier ? "earlier" : "later");
+  };
+  useEffect(() => {
+    if (unread && !askedUnread) readUnread();
+  });
+  const unreadLine = !unread ? null : (
+    <Text className="flex min-w-0 items-center gap-1.5 ps-7" render={<p />} variant="voice">
+      {pages.reading || !askedUnread ? (
+        <WaitLine inline text="Reading its work…" />
+      ) : (
+        <>
+          Its work didn't load.
+          <InlineButton onClick={readUnread}>Try again</InlineButton>
+        </>
+      )}
+    </Text>
+  );
   const settledOutcome = settled ? row.outcome : null;
   const toggleWork = () => {
     hold(folded || shutting);
@@ -761,8 +792,9 @@ export function RunChat({ row }: { readonly row: RecordRow }) {
                 ...(row.opener === undefined
                   ? {}
                   : {
-                      title: backgroundLineOf(backgroundRowItems(row.opener), row.opener.helpers)
-                        .words,
+                      title: backgroundSaid(
+                        backgroundLineOf(backgroundRowItems(row.opener), row.opener.helpers),
+                      ),
                     }),
               }}
               now={row.live ? now : null}
@@ -813,7 +845,7 @@ export function RunChat({ row }: { readonly row: RecordRow }) {
           {/* A run come back to: the log 14 px under its head, in its own box, so the height it
               eases to is the height it keeps. */}
           <div key="below" ref={feedRef} className="flow-root not-empty:mt-2.5">
-            {above ? null : scroll}
+            {above ? null : (scroll ?? unreadLine)}
           </div>
           {/* A landing is drawn in a commit of its own, its row the same: read before that one too. */}
           <AsPainted key="painted" of={row} and={landing} />

@@ -24,6 +24,8 @@ export const threadEnvironment = createThreadEnvironmentAtoms(
 const environmentThreads = {
   stateAtom: createAccountConversationAtoms(connectionAtomRuntime).threadStateAtom,
 };
+/** A conversation's state as the account holds it: what the design mount seeds a fixture into. */
+export const environmentThreadStateAtom = environmentThreads.stateAtom;
 export const environmentThreadDetails = createEnvironmentThreadDetailAtoms(
   environmentThreads.stateAtom,
 );

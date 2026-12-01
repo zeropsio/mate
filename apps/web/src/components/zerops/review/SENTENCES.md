@@ -1,4 +1,4 @@
-next: RV19
+next: RV26
 
 - RV2 — A description picture is read as the person's only when it is a change's picture at the official HQ's own origin, and none is while the official HQ is unknown
 - RV3 — A release's rows open each change in the repository it was compared in, change numbers being per repository
@@ -9,6 +9,13 @@ next: RV19
 - RV13 — A review offers an openable draft through a button inside Mate; breaks: a person opens a lease address or has no way into a draft.
 - RV14 — Before approval production shows only the reviewed service plan, and after approval the creation step follows HQ's release receipt
 - RV15 — "Try it" holds a Your app press for each address the app answers at, or while it answers at none the line naming it in that press's slot, then Open draft while the draft can open; breaks: the line says no address under a working Open draft as if the draft could not open, or a press stands that cannot act
-- RV16 — The sheet's body names who can merge a ready draft, that the Mate was told of a failure, and who merges main
+- RV16 — The sheet's body names who can merge a ready draft and whether the Mate was told of a failure
 - RV17 — A change ready to merge says each note HQ gives it on its own line; breaks: a merger merges a build made on an older main without being told
 - RV18 — Wherever the sheet offers an Accept press on a Draft whose chat works it says so once beside the press and changes nothing else it says or offers; breaks: a person accepts a Draft without being told its Mate is still working in its chat
+- RV19 — A Draft held by a stage lock says that another build has the Preview stage it waits to become free; breaks: two Drafts on one stage both read as moving
+- RV20 — A Draft whose Preview stage did not answer says so and names when its Mate tries again; breaks: a stage outage is mistaken for another build holding the stage
+- RV21 — The strip and sheet share whether merge waits on checks still running or checks GitHub has not reported; breaks: the two surfaces contradict each other before the first checks read
+- RV22 — A conflict sheet shows HQ's waiting or taken notice and resumes offering Ask when the notice is released
+- RV23 — A rollback sheet puts the target commits under Where so its production header names only what is running
+- RV24 — A rule-accepted change keeps its acceptance visible and says when HQ reports that a newer change has replaced it on the Preview
+- RV25 — An older Preview of newer work addresses the person HQ names as you when they read it

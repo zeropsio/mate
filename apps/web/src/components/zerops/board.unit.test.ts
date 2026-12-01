@@ -67,7 +67,7 @@ const linked = task({
 });
 
 // witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | lane === "queued" || holder?.kind === "person" → lane === "queued"
-it("MN129: A task a person took stands In progress under their name and their Mate, Up for review while HQ says a change linked to it is open, and never with the organization's cost; one put from a chat names who put it, and leads back to that chat only for a reader whose list holds its Mate; breaks: a person's own work is billed to the organization on the Board, or a reader is sent into a Mate they cannot open", () => {
+it("MN129: A task a person took stands In progress under their name and their Mate, In review while HQ says a change linked to it is open, and never with the organization's cost; one put from a chat names who put it, and leads back to that chat only for a reader whose list holds its Mate; breaks: a person's own work is billed to the organization on the Board, or a reader is sent into a Mate they cannot open", () => {
   const { lanes } = boardOf([taken, linked], NOW, {
     appId: "shop",
     viewerId: "u-mara",
@@ -158,7 +158,7 @@ const IDLE = { kind: "idle" } as const;
 const sol = { projectId: "p-sol", name: "Sol" };
 
 // witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts |   { id: "waiting", name: TASK_STATUS_WORDS.waiting }, →   { id: "queued", name: TASK_STATUS_WORDS.waiting },
-it("MN146: The Board draws what waits for the reader first, then In progress, Up for review, Queued, On main, Live, Merged and Done; breaks: what waits for the reader sits under the queue, scrolled past", () => {
+it("MN146: The Board draws what waits for the reader first, then In progress, In review, Queued, On main, Live, Merged and Done; breaks: what waits for the reader sits under the queue, scrolled past", () => {
   expect(LANES.map((lane) => lane.id)).toEqual([
     "waiting",
     "progress",
@@ -438,7 +438,7 @@ it("MN160: A task a person took while their Mate was on another says Next, quiet
     reached: [{ words: "In progress", tone: "working" }],
     cardWaiting: { words: "Next", tone: "quiet" },
     cardReached: { words: "In progress", tone: "working" },
-    review: { words: "Up for review", tone: "review" },
+    review: { words: "In review", tone: "review" },
     merged: { words: "On main", tone: "finished" },
   });
 });

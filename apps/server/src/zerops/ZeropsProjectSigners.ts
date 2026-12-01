@@ -43,7 +43,8 @@ import type {
 } from "@t3tools/contracts";
 import {
   loginTurnRefusal,
-  turnRefusal,
+  classifyZeropsAgentAuth,
+  mateLoginState,
   type TurnRefusal,
   type ZeropsAgentAuthFields,
 } from "@t3tools/shared/zeropsAgentAuth";
@@ -157,8 +158,8 @@ export const make = Effect.gen(function* () {
    */
   const gateSignedIn = (
     key: string,
-    base: (signer: ZeropsUserId | undefined) => TurnRefusal | undefined,
     input: {
+      readonly state: ZeropsLoginState;
       readonly token: boolean;
       /** The person the turn is for (`principalUserId`). */
       readonly person: ZeropsUserId | undefined;
@@ -177,13 +178,17 @@ export const make = Effect.gen(function* () {
         person !== undefined &&
         login?.phase === "verifying-code" &&
         (login.startedBy === person) !== (signer === person);
+      const { state, token } = input;
+      const signedIn = state === "authorized" || state === "registering";
+      const base = (signer: ZeropsUserId | undefined) =>
+        loginTurnRefusal({ state, token, signer, person });
       let login = input.login;
       let signer = (yield* signers)[key];
       // The mark is read first: once it is set, the map's signers are already in the store.
       const awaitsMap = Effect.gen(function* () {
         const heard = yield* signIns.mapHeard;
         signer = (yield* signers)[key];
-        return !heard && base(signer)?.kind === "unrecorded";
+        return !heard && signedIn && mateLoginState(state, token, signer) === "not-authorized";
       });
       if (yield* awaitsMap) {
         const askedAt = yield* Clock.currentTimeMillis;
@@ -205,7 +210,7 @@ export const make = Effect.gen(function* () {
         if (input.currentLogin !== undefined) login = yield* input.currentLogin.latest;
       }
       const refusal: GateRefusal | undefined = base(signer);
-      if (refusal?.kind === "not-signed-in" || !decides(login, signer)) return refusal;
+      if (!signedIn || !decides(login, signer)) return refusal;
       const look = Effect.gen(function* () {
         if (input.currentLogin !== undefined) login = yield* input.currentLogin.latest;
         signer = (yield* signers)[key];
@@ -233,7 +238,8 @@ export const make = Effect.gen(function* () {
     login,
     currentLogin,
   }) =>
-    gateSignedIn(agentId, (signer) => turnRefusal({ agent, signer, person }), {
+    gateSignedIn(agentId, {
+      state: classifyZeropsAgentAuth(agent).kind,
       token: agent.flagToken,
       person,
       login,
@@ -248,7 +254,8 @@ export const make = Effect.gen(function* () {
     login,
     currentLogin,
   }) =>
-    gateSignedIn(key, (signer) => loginTurnRefusal({ state, token, signer, person }), {
+    gateSignedIn(key, {
+      state,
       token,
       person,
       login,

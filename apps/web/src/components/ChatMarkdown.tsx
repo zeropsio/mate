@@ -68,6 +68,7 @@ import remarkBreaks from "remark-breaks";
 import remarkGfm from "remark-gfm";
 import { bareUrlLabel } from "../markdown-bare-urls";
 import { remarkGithubAlerts } from "../markdown-github-alerts";
+import { remarkProseAutolinks } from "../markdown-prose-autolinks";
 import { createMarkdownRenderer } from "./chat/markdownRenderer";
 import { renderSkillInlineMarkdownChildren } from "./chat/SkillInlineText";
 import { usePanelDraws } from "./chat/conversationWatch";
@@ -179,7 +180,9 @@ interface ChatMarkdownProps {
   headingLevelOffset?: number | undefined;
   /** How the text reads. `"answer"` is a reply set to be read: the prose
       size (`--text-prose`) in the full foreground, from the stylesheet. `"person"` is the person's own
-      words at the same size, in their bubble's ink. `"log"` — narration, tool
+      words at the same size, in their bubble's ink. `"quoted"` is words the conversation
+      quotes under a line of its own (what a notice told the Mate): the same size in the quiet
+      ink, so they never read as the Mate's answer. `"log"` — narration, tool
       output, anything around the answers — keeps the smaller muted body.
       Headings, lists, tables and code scale with whichever body they sit in. */
   variant?: ChatMarkdownVariant | undefined;
@@ -189,7 +192,7 @@ interface ChatMarkdownProps {
   onOpenImage?: ((preview: ExpandedImagePreview) => void) | undefined;
 }
 
-type ChatMarkdownVariant = "answer" | "person" | "log";
+type ChatMarkdownVariant = "answer" | "person" | "quoted" | "log";
 
 export function canUseMarkdownFileShellActions(
   environmentId: EnvironmentId | null,
@@ -355,6 +358,7 @@ function rehypeNormalizeWindowsImageSrc() {
 
 const CHAT_MARKDOWN_REMARK_PLUGINS = [
   remarkGfm,
+  remarkProseAutolinks,
   remarkGithubAlerts,
   remarkNormalizeListItemIndentation,
   remarkPreserveCodeMeta,
@@ -363,6 +367,7 @@ const CHAT_MARKDOWN_REMARK_PLUGINS = [
 
 const CHAT_MARKDOWN_REMARK_PLUGINS_WITH_BREAKS = [
   remarkGfm,
+  remarkProseAutolinks,
   remarkGithubAlerts,
   remarkNormalizeListItemIndentation,
   remarkBreaks,
@@ -2546,14 +2551,16 @@ const CHAT_MARKDOWN_COMPONENTS = {
       fileLinkChip,
       text,
     } = use(ChatMarkdownRendererContext);
-    const { destination } = useLinkDestination(href);
+    const { destination, href: resolvedHref } = useLinkDestination(href);
     const normalizedHref = href ? normalizeMarkdownLinkHrefKey(href) : "";
     const fileLinkMeta = normalizedHref
       ? (markdownFileLinkMetaByHref.get(normalizedHref) ??
         resolveMarkdownFileLinkMeta(normalizedHref, cwd))
       : null;
     if (!fileLinkMeta) {
-      const faviconHost = resolveExternalWebLinkHost(href);
+      const displayedHref = resolvedHref ?? href;
+      const faviconHost = resolveExternalWebLinkHost(displayedHref);
+      const redirected = displayedHref !== href ? faviconHost : undefined;
       const isSameDocumentLink = href?.startsWith("#") ?? false;
       const onClick = props.onClick;
       const plainText = plainHastText(node);
@@ -2562,7 +2569,9 @@ const CHAT_MARKDOWN_COMPONENTS = {
       const link = (
         <ServiceBrowserLink
           {...props}
-          data-markdown-copy={bareUrl === null ? undefined : href}
+          data-markdown-copy={
+            bareUrl === null && redirected === undefined ? undefined : displayedHref
+          }
           href={href}
           // In a sentence the link's leading mark says where it goes; a mark
           // after its words would sit between them and the full stop.
@@ -2579,22 +2588,23 @@ const CHAT_MARKDOWN_COMPONENTS = {
             if (href) openChangeRequestLink(event, href);
           }}
           onContextMenu={(event) => {
-            if (!href || !faviconHost) return;
+            if (!resolvedHref || !faviconHost) return;
             event.preventDefault();
             event.stopPropagation();
             const api = readLocalApi();
             if (!api) return;
-            const pullRequest = resolveThreadPullRequest(href);
+            const pullRequest = resolveThreadPullRequest(resolvedHref);
             const currentPullRequest =
               threadRef === undefined ? null : readThreadShell(threadRef)?.linkedPullRequest;
             const threadLinkAction =
-              currentPullRequest != null && matchesLinkedPullRequestUrl(currentPullRequest, href)
+              currentPullRequest != null &&
+              matchesLinkedPullRequestUrl(currentPullRequest, resolvedHref)
                 ? "unlink-from-thread"
                 : pullRequest === null
                   ? undefined
                   : "link-to-thread";
             void showExternalLinkContextMenu({
-              href,
+              href: resolvedHref,
               threadLinkAction,
               position: { x: event.clientX, y: event.clientY },
               showContextMenu: (items, position) => api.contextMenu.show(items, position),
@@ -2602,7 +2612,7 @@ const CHAT_MARKDOWN_COMPONENTS = {
               copyLink: (target) => writeTextToClipboard(target, "link"),
               updateThreadLink: updateThreadPullRequestLink,
               reportFailure: (operation, cause) => {
-                reportMarkdownActionFailure({ operation, target: href }, cause);
+                reportMarkdownActionFailure({ operation, target: resolvedHref }, cause);
                 if (
                   operation === "link-pull-request-to-thread" ||
                   operation === "unlink-pull-request-from-thread"
@@ -2624,7 +2634,7 @@ const CHAT_MARKDOWN_COMPONENTS = {
         >
           {faviconHost && hastHasText(node) ? (
             <MarkdownExternalLinkContent host={faviconHost} service={destination === "preview"}>
-              {bareUrl ?? plainText ?? children}
+              {redirected ?? bareUrl ?? plainText ?? children}
             </MarkdownExternalLinkContent>
           ) : (
             children
@@ -2636,12 +2646,12 @@ const CHAT_MARKDOWN_COMPONENTS = {
       return (
         <ExpressDesignLinkChip href={href} words={bareUrl === null ? children : undefined}>
           <ZeropsChangeLinkChip href={href} words={bareUrl === null ? children : undefined}>
-            {!faviconHost || !href ? (
+            {!faviconHost || !resolvedHref ? (
               link
             ) : (
               <Tooltip>
                 <TooltipTrigger render={link} />
-                <TooltipPopup side="top">{href}</TooltipPopup>
+                <TooltipPopup side="top">{resolvedHref}</TooltipPopup>
               </Tooltip>
             )}
           </ZeropsChangeLinkChip>

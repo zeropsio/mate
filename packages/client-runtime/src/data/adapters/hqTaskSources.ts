@@ -2,7 +2,7 @@
  * The settings for where automated Mates take tasks from besides GitHub, as the account holds
  * them: the organization's Slack app and Discord application, the limits on each task, and per
  * application its channel on each, its webhooks and its schedules — each read while a screen
- * demands it and again after each write of ours; the writes themselves, through their own
+ * demands it and after our writes; the writes themselves, through their own
  * coordinator; and a webhook's secret, held while the screen that made it is open — HQ shows it
  * once, so closing that screen forgets it, and nothing else ever holds it.
  *
@@ -119,7 +119,7 @@ export function makeTaskSourceSettings(options: {
     key: OrgSettingKey | AppSettingKey,
   ): SettingRead<TaskSourceSetting> {
     const appId = "appId" in key ? key.appId : "";
-    const read = (): Promise<unknown> => {
+    const read = (signal: AbortSignal): Promise<unknown> => {
       switch (family) {
         case "hqSlack":
           return api.slack();
@@ -144,7 +144,7 @@ export function makeTaskSourceSettings(options: {
         case "hqAppSchedules":
           return api.schedules(appId);
         case "hqAppTasks":
-          return api.appTasks(appId);
+          return api.appTasks(appId, signal);
         case "hqAppReleasePositions": {
           // The changes its tasks' read says merged: none asked until that read lands.
           const asked = "appId" in key ? mergedChanges(store.state(), key.orgId, appId) : [];
@@ -268,7 +268,30 @@ export function makeTaskSourceSettings(options: {
           if (!closed) links.set(requestId, url);
         },
         answeredTask: (requestId, task) => {
-          if (!closed) tasks.set(requestId, task);
+          if (closed) return;
+          tasks.set(requestId, task);
+          const intent = store.state().operations.get(requestId)?.intent;
+          if (
+            intent?.kind !== "task-source" ||
+            intent.write.kind !== "task-take" ||
+            intent.appId === null
+          )
+            return;
+          const board = specOf("hqAppTasks", { orgId: intent.orgId, appId: intent.appId });
+          const held = readsOfState(store.state()).fact("hqAppTasks", board.id);
+          if (held.kind !== "known") return;
+          const queued = held.value.find((row) => row.id === task.id);
+          if (queued?.state !== "queued") return;
+          // A Take answers only its task. Needs and history come from the Board read.
+          const taken = {
+            ...(queued.needs === undefined ? {} : { needs: queued.needs }),
+            ...(queued.history === undefined ? {} : { history: queued.history }),
+            ...task,
+          };
+          reads.answered(
+            board,
+            held.value.map((row) => (row === queued ? taken : row)),
+          );
         },
         answeredPlan: (requestId, answered) => {
           if (!closed) plans.set(requestId, answered);
@@ -312,16 +335,18 @@ export function makeTaskSourceSettings(options: {
       secrets.delete(requestId);
       revealedFor.delete(requestId);
       if (!closed) {
-        // The write shows once a read started after HQ's answer lands: the last started before.
-        const latest = store.state().facts.get(`hqTaskSourceRequest:${id}`);
-        if (
-          latest?.content.kind === "value" &&
-          (latest.content.value as { readonly requestId: string }).requestId === requestId
-        )
-          commitOwn(store, "hqTaskSourceRequest", scope, id, {
-            requestId,
-            after: reads.started(spec),
-          });
+        if (change.kind !== "task-take") {
+          // Other writes wait for their read. This is the last one started before the answer.
+          const latest = store.state().facts.get(`hqTaskSourceRequest:${id}`);
+          if (
+            latest?.content.kind === "value" &&
+            (latest.content.value as { readonly requestId: string }).requestId === requestId
+          )
+            commitOwn(store, "hqTaskSourceRequest", scope, id, {
+              requestId,
+              after: reads.started(spec),
+            });
+        }
         reads.readAfterWrite(spec);
         // HQ renames or drops applications' Slack channels as Slack connects again — to another
         // workspace, all of them (`mate-hq spec/protocol.md` § Slack, Discord and the GitHub webhook) — and

@@ -16,30 +16,33 @@
  * The same pass watches whose the Mate is: the owner HQ names
  * (`ZeropsMateOwner`), moved by a hand-over or by another person's sign-in, and
  * a pass runs each time it moves. When HQ names a person other than the last
- * one it named, every login whose signer is not the new owner is signed out
- * the same way, whatever access its signer keeps through their organization
- * role: the old owner's login never runs the new owner's agent. The first
- * person HQ names is the baseline. While HQ names nobody — before its first
- * state, or a Mate HQ records no owner of — nothing has changed hands and
- * nobody is signed out for it: each login still runs only its own signer's
- * turns (`ZeropsProjectSigners`), and access loss still signs a person out.
+ * one it named, every personal login not signed in by the new owner is signed out the same way,
+ * whatever access its signer keeps through their organization role. That includes an OAuth
+ * credential made in a terminal and authorized in the dashboard: it has no Mate signer, so the
+ * hand-over ends it and the new owner signs in through Mate. Project tokens and API-key logins
+ * belong to the project and stay. The baseline is kept with the server's sign-in records so a
+ * hand-over is seen across a restart. HQ naming nobody leaves that record alone, and access loss
+ * still signs a person out.
  *
  * @module ZeropsOffboarding
  */
-import type { ZeropsAgentId } from "@t3tools/contracts";
+import type { ZeropsAgentId, ZeropsLogin, ZeropsUserId } from "@t3tools/contracts";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Ref from "effect/Ref";
+import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 
 import * as ServerConfig from "../config.ts";
-import { KNOWN_AGENT_IDS } from "./ZeropsAgentAuth.ts";
+import { KNOWN_AGENT_IDS, ZeropsAgentAuth } from "./ZeropsAgentAuth.ts";
+import { withLogins, ZeropsLogins } from "./ZeropsLogins.ts";
 import { type MateOwner, ZeropsMateOwner } from "./ZeropsMateOwner.ts";
 import { type ProjectSigners, ZeropsProjectSigners } from "./ZeropsProjectSigners.ts";
 import { type SignerStandings, ZeropsSignerStanding } from "./ZeropsSignerStanding.ts";
 import { type SignOutTarget, ZeropsSignOut } from "./ZeropsSignOut.ts";
 import { subscribeChanges } from "./zeropsChanges.ts";
+import { ZeropsSignIns, type SignInStore } from "./zeropsSignIns.ts";
 
 export class ZeropsOffboarding extends Context.Service<
   ZeropsOffboarding,
@@ -58,36 +61,80 @@ const targetOf = (key: string): SignOutTarget =>
     ? { agentId: key as ZeropsAgentId }
     : { loginId: key };
 
+const targetKey = (target: SignOutTarget): string =>
+  "agentId" in target ? `agent:${target.agentId}` : `login:${target.loginId}`;
+
+const loginKey = (login: ZeropsLogin): string => (login.default ? login.agent : login.id);
+
+const loginTarget = (login: ZeropsLogin): SignOutTarget =>
+  login.default ? { agentId: login.agent } : { loginId: login.id };
+
+/** Every personal login a new owner must not inherit, including one with no Mate signer. */
+export function handOverSignOutTargets(
+  newOwner: ZeropsUserId,
+  signers: ProjectSigners,
+  logins: ReadonlyArray<ZeropsLogin>,
+): ReadonlyArray<SignOutTarget> {
+  const targets = new Map<string, SignOutTarget>();
+  for (const [key, signer] of Object.entries(signers)) {
+    if (signer.length === 0 || signer === newOwner) continue;
+    const target = targetOf(key);
+    targets.set(targetKey(target), target);
+  }
+  for (const login of logins) {
+    const target = loginTarget(login);
+    if (login.token || login.kind === "apiKey") {
+      targets.delete(targetKey(target));
+      continue;
+    }
+    const signer = signers[loginKey(login)] ?? login.signedInBy;
+    if (login.state === "not-authorized" || signer === newOwner) continue;
+    targets.set(targetKey(target), target);
+  }
+  return [...targets.values()];
+}
+
 export const make = (options: {
   readonly signers: Effect.Effect<ProjectSigners>;
   /** Whom HQ names the Mate's owner (`ZeropsMateOwner.owner`). */
   readonly owner: Effect.Effect<MateOwner>;
+  readonly signIns: Pick<SignInStore, "offboardedOwner" | "rememberOffboardedOwner" | "mapHeard">;
+  /** Every default and additional login as it stands now. */
+  readonly logins: Effect.Effect<ReadonlyArray<ZeropsLogin>>;
   readonly signOut: ZeropsSignOut["Service"]["signOut"];
   /** Take the standings HQ answered since the last pass, the later heard winning per person. */
   readonly takeHeard?: Effect.Effect<SignerStandings>;
 }) =>
   Effect.gen(function* () {
-    /** The last person HQ named the owner, as the last pass read it. */
-    const lastOwner = yield* Ref.make<string | undefined>(undefined);
+    const pass = yield* Semaphore.make(1);
     const takeHeard = options.takeHeard ?? Effect.succeed<SignerStandings>({});
-    /** The new owner when HQ named another person since the last pass that read one. */
-    const ownerMoved = Effect.gen(function* () {
-      const owner = yield* options.owner;
-      if (typeof owner !== "string") return undefined;
-      const previous = yield* Ref.getAndSet(lastOwner, owner);
-      return previous !== undefined && previous !== owner ? owner : undefined;
-    });
     return ZeropsOffboarding.of({
       checkNow: Effect.gen(function* () {
         const heard = yield* takeHeard;
-        const newOwner = yield* ownerMoved;
-        let signedOut = 0;
-        for (const [key, signer] of Object.entries(yield* options.signers)) {
+        const owner = yield* options.owner;
+        const previous = yield* options.signIns.offboardedOwner;
+        // HQ's first state is followed by its signer map. Give the new owner's sign-ins
+        // a chance to be recognized before ending the previous owner's.
+        const handOver =
+          typeof owner === "string" &&
+          previous !== undefined &&
+          previous !== owner &&
+          (yield* options.signIns.mapHeard);
+        const signers = yield* options.signers;
+        const targets = new Map<string, SignOutTarget>();
+        if (handOver) {
+          for (const target of handOverSignOutTargets(owner, signers, yield* options.logins))
+            targets.set(targetKey(target), target);
+        }
+        for (const [key, signer] of Object.entries(signers)) {
           if (signer.length === 0) continue;
-          const handedOver = newOwner !== undefined && signer !== newOwner;
           const standing = heard[signer];
-          if (!handedOver && standing !== "left" && standing !== "no_access") continue;
+          if (standing !== "left" && standing !== "no_access") continue;
           const target = targetOf(key);
+          targets.set(targetKey(target), target);
+        }
+        let signedOut = 0;
+        for (const target of targets.values()) {
           const done = yield* options.signOut(target).pipe(
             Effect.as(true),
             Effect.catch((error) =>
@@ -102,8 +149,14 @@ export const make = (options: {
           );
           if (done) signedOut += 1;
         }
+        // Record a transition after the sign-out pass so an interrupted pass can finish on boot.
+        if (typeof owner === "string" && (previous === undefined || handOver))
+          yield* options.signIns.rememberOffboardedOwner(owner);
         return signedOut;
-      }).pipe(Effect.catchCause(() => Effect.succeed(0))),
+      }).pipe(
+        pass.withPermits(1),
+        Effect.catchCause(() => Effect.succeed(0)),
+      ),
     });
   });
 
@@ -119,11 +172,18 @@ export const layer = Layer.effect(
     const signers = yield* ZeropsProjectSigners;
     const signerStanding = yield* ZeropsSignerStanding;
     const mateOwner = yield* ZeropsMateOwner;
+    const agentAuth = yield* ZeropsAgentAuth;
+    const loginStore = yield* ZeropsLogins;
     // Answers heard between passes, kept until a pass can act on them.
     const pending = yield* Ref.make<SignerStandings>({});
     const service = yield* make({
       signers: signers.signers,
       owner: mateOwner.owner,
+      signIns: yield* ZeropsSignIns,
+      logins: Effect.gen(function* () {
+        const snapshot = yield* agentAuth.latest;
+        return withLogins(snapshot, yield* loginStore.latest).logins ?? [];
+      }),
       signOut: (yield* ZeropsSignOut).signOut,
       takeHeard: Ref.getAndSet(pending, {}),
     });
@@ -141,7 +201,9 @@ export const layer = Layer.effect(
         ),
       );
       const moved = yield* subscribeChanges([heard, askedAfterSignIn, mateOwner.changes]);
-      yield* Effect.forkScoped(Effect.forever(Effect.andThen(moved, service.checkNow)));
+      yield* Effect.forkScoped(
+        Effect.andThen(service.checkNow, Effect.forever(Effect.andThen(moved, service.checkNow))),
+      );
     }
     return service;
   }),

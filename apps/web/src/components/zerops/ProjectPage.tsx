@@ -1,5 +1,10 @@
 import { unreadEnvironmentsWords } from "@t3tools/client-runtime/zerops/hq";
-import { accessAsksOf, appEnvironments, hqNavigation } from "@t3tools/client-runtime/data";
+import {
+  accessAsksOf,
+  appEnvironments,
+  hqNavigation,
+  shownHqNavigationAtom,
+} from "@t3tools/client-runtime/data";
 import type { HqHiddenEnvironment } from "@t3tools/shared/hqStream";
 import { useAtomValue } from "@effect/atom-react";
 import {
@@ -11,12 +16,15 @@ import {
 import { useAskMateToFix } from "~/zerops/fixRequest";
 import { useFixMates } from "~/zerops/fixMates";
 import { heldCandidates } from "@t3tools/client-runtime/zerops/projections";
-import { useNavigate } from "@tanstack/react-router";
+import { roleAtLeast } from "@t3tools/shared/zeropsRoles";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { useProjection } from "~/zerops/accountData";
 import { menuTreeAtom } from "~/zerops/menuRows";
 import { useAccountOrgId } from "~/zerops/ZeropsAccountData";
-import { useAddMate } from "~/zerops/newMate";
+import { useAddAutomatedMates, useAddMate } from "~/zerops/newMate";
+import { useOrgTaskSource } from "~/zerops/useTaskSourceSettings";
+import { useZeropsSession } from "~/zerops/ZeropsSessionProvider";
 import { useZeropsCandidates } from "~/zerops/useZeropsCandidates";
 import {
   useFlowNavigation,
@@ -40,19 +48,24 @@ import { ProjectRepositories } from "./github/GithubRepoRows";
 import { ZeropsHostedFrame } from "./landing/ZeropsHostedFrame";
 import { ProjectPeople, ProjectPeopleRow, useProjectBuilders } from "./projects/ProjectPeople";
 import {
+  AutomatedMatesLine,
   ProjectPageBody,
+  type ProjectPageAutomated,
   type ProjectPageFacts,
   type ProjectPageSetup,
 } from "./project/ProjectPageBody";
 import { SetupRow } from "./project/SetupCard";
+import { automatedMateSpent } from "./project/projectPage.logic";
 import type {
   ProjectPageSlot,
   ProjectsFlowGroup,
   ZeropsProjectsFlowProps,
 } from "./projects/ZeropsProjectsFlow";
-import { ProjectSpendRow } from "./projects/ProjectSpend";
+import { ProjectSpendRow, useAutomatedSpend } from "./projects/ProjectSpend";
 import { spendPartsOf } from "./projects/projectSpend.logic";
-import { useBoardWaitingCount } from "./projectAutomation/ProjectAutomation";
+import { useAutomatedMates, useBoardWaitingCount } from "./projectAutomation/ProjectAutomation";
+import { spendLine } from "./projectAutomation/taskBoard.logic";
+import { projectMateOffers } from "./SidebarProjectRow.logic";
 import { ProjectMerging, ProjectMergingRow } from "./projectMerging/ProjectMerging";
 import { openMains } from "./projectMerging/projectMerging.logic";
 import { useReleaseOffer } from "./ZeropsReleaseVerb";
@@ -152,6 +165,16 @@ function ProjectPage<T>({
   const recipeFailure = useHqAppFailure(groupId);
   // A person who only reads here is offered no Mate to add (`addMateDoor`).
   const addMateDoor = useAddMateDoor();
+  // *Add an automated Mate* stands in the Mates' heading line where the menu offers it.
+  const addAutomatedMates = useAddAutomatedMates();
+  const automatedOffered = projectMateOffers({
+    door: addMateDoor(groupId),
+    automatedMates: true,
+  }).automatedMates;
+  const automated = useProjectAutomated(
+    groupId,
+    automatedOffered ? () => addAutomatedMates(groupId) : undefined,
+  );
   const { flows } = useProjectFlows(useMemo(() => [groupId], [groupId]));
   const flow = flows.get(groupId);
   // Read access asked from the page while the person reaches none of its stages and productions.
@@ -201,6 +224,7 @@ function ProjectPage<T>({
     <ProjectPageBody
       addMateHidden={addMateDoor(groupId).kind === "none"}
       addMateWhy={addMateWhy}
+      automated={automated}
       entry={entry}
       facts={facts}
       onAddMate={onAddMate}
@@ -208,6 +232,45 @@ function ProjectPage<T>({
       setup={setup}
     />
   );
+}
+
+/** Where the organization's automated Mates are set up: what they may spend, their model, its key. */
+const AUTOMATION_SETTINGS = "/settings/automation" as const;
+
+/**
+ * The project's automated Mates, as its Mates' section says them: what they do, what the
+ * organization's automated Mates spent this month against what they may, the press that adds one
+ * (`onAdd`, where the reader may), the way to Settings › Automation for an Owner or Admin, and what
+ * each spent this month. Its spend is read only while the project has one; with none and nothing
+ * to add, the section says nothing of them.
+ */
+function useProjectAutomated(
+  groupId: string,
+  onAdd: (() => void) | undefined,
+): ProjectPageAutomated | undefined {
+  const pool = useAutomatedMates(groupId);
+  const shown = pool.length > 0;
+  const limits = useOrgTaskSource("hqTaskLimits", shown);
+  const spent = useAutomatedSpend(groupId, shown);
+  const admin = roleAtLeast(useZeropsSession().activeOrganization?.roleCode, "ADMIN");
+  if (!shown && onAdd === undefined) return undefined;
+  return {
+    line: (
+      <AutomatedMatesLine
+        names={pool.map(({ name }) => name)}
+        onAdd={onAdd}
+        settings={shown && admin ? <Link to={AUTOMATION_SETTINGS} /> : undefined}
+        spend={
+          shown && limits.read.setting.state === "known"
+            ? spendLine(limits.read.setting.held)
+            : null
+        }
+      />
+    ),
+    // A Mate the month's report holds nothing of spent nothing; no report, no figure.
+    spentOf: (projectId) =>
+      spent === undefined ? undefined : automatedMateSpent(spent.get(projectId) ?? 0),
+  };
 }
 
 /**
@@ -272,6 +335,14 @@ function useProjectPageFacts(
 ): ProjectPageFacts {
   const deployments = useStopDeploymentsShown();
   const environments = flow?.environments ?? NO_ENVIRONMENTS;
+  const hasMatePreview = useAtomValue(
+    shownHqNavigationAtom,
+    (read) =>
+      read.structure?.apps
+        .find(({ id }) => id === groupId)
+        ?.projects.some(({ mate }) => mate?.preview?.some(({ kind }) => kind !== "unknown")) ===
+      true,
+  );
   const release = useReleaseOffer(groupId, flow);
   const { withheldNotice } = useWithheldStops(environments);
   const firstDeployOf = useStageFirstDeploys(flow);
@@ -321,6 +392,7 @@ function useProjectPageFacts(
   return {
     repos: flow?.repos,
     environments,
+    hasMatePreview,
     slots,
     release,
     onAdd: (tier) => {

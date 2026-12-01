@@ -168,16 +168,18 @@ export function automatedSourcesWords(reads: AutomatedSourceReads): AutomatedSou
  * The paragraph's first sentence: where their tasks come from. While the sources are read, the
  * sentence the dialog holds room for (`withheld`'s, a line long), so the paragraph never grows.
  */
-function automatedSourcesSentence(count: number, sources: AutomatedSources): string {
+export function automatedSourcesSentence(count: number, sources: AutomatedSources) {
   const they = count === 1 ? "It" : "They";
   const takes = count === 1 ? "takes" : "take";
   switch (sources.kind) {
     case "none":
-      return `No sources of tasks yet — add one on the project's page.`;
+      return { text: "No sources of tasks yet. Add one on the", board: true };
     case "named":
-      return `${they} ${takes} tasks from ${sources.words}.`;
-    default:
-      return `${they} ${takes} tasks from the sources set on the project's page.`;
+      return { text: `${they} ${takes} tasks from ${sources.words}.`, board: false };
+    case "withheld":
+      return { text: `${they} ${takes} tasks from the sources set on the`, board: true };
+    case "reading":
+      return null;
   }
 }
 
@@ -199,21 +201,16 @@ function automatedModelWords(picked?: string): string {
 }
 
 /**
- * What they do, in one plain paragraph: where their tasks come from — or that none is set yet,
- * and where one is added — what they run on and what one task may take, and the month's budget
- * where one is set. No sources sentence while they are read; `limits` `undefined` where not shown.
+ * What they run on, what one task may take, and the month's budget where one is set.
  */
 export function automatedWhatTheyDo(input: {
   readonly count: number;
-  readonly sources: AutomatedSources;
   readonly key: AutomatedKeyState;
   readonly limits: HqTaskLimitsView | undefined;
 }): ReadonlyArray<string> {
   const they = input.count === 1 ? "It" : "They";
   const runs = input.count === 1 ? "runs" : "run";
   const sentences: Array<string> = [];
-  if (input.sources.kind !== "reading")
-    sentences.push(automatedSourcesSentence(input.count, input.sources));
   const model = automatedModelWords(input.limits?.model);
   const limits = input.limits;
   const perTask =

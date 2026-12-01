@@ -1,4 +1,4 @@
-next: ZV379
+next: ZV401
 
 - ZV1 — An agent's login is the viewer's only when the person on record as signing it in is the viewer; anybody else's sign-in makes it somebody else's
 - ZV2 — A login with no sign-in on record, or read by a viewer nobody can name, is nobody's to run and never said to be somebody else's
@@ -170,9 +170,9 @@ next: ZV379
 - ZV230 — Working, settled and unknown standings have no tone so a dropped change leaves the strip, and a missing HQ answer yields no row
 - ZV231 — The row keeps the exact presses in the order HQ offers them so Drop stays after the offered action
 - ZV232 — A visible standing counts in Waiting on you only when HQ says it waits on this reader, so two mergers can see the same presses and different counts
-- ZV233 — The composer shows HQ's visible standing for each change and clears the strip when HQ gives no standing; breaks: a working draft or last account's row stays on screen
+- ZV233 — The composer shows HQ's visible standing for each change and clears the strip when HQ gives no standing
 - ZV234 — A ready draft keeps its Review while the same Mate writes another branch; breaks: the ready draft vanishes until its Mate rests
-- ZV235 — Theo's two drafts keep their own buttons and Review all appears only once both ask; breaks: one draft waiting for a stage produces Review all
+- ZV235 — The strip counts both of Theo's drafts, gives each a button and offers Review all only when both ask
 - ZV236 — The review keeps the standing, versions and ordered presses HQ answered for its reader and pins Drop to the accepted version when a newer draft is visible; breaks: a colleague sees Merge, a conflicted version appears ready, or Drop sends the draft pin for an accepted change.
 - ZV237 — A reviewed version keeps the title and description it was accepted with after its draft moves; breaks: a version reads the unaccepted description.
 - ZV238 — HQ's missing-change answer clears the previously shown change; breaks: a revoked change keeps its presses.
@@ -184,7 +184,6 @@ next: ZV379
 - ZV244 — A change brought over before the Preview is waiting for its author and quiet for other readers, while a failed build stays stuck; breaks: a change that never ran tells every reader that its build failed
 - ZV245 — A Draft names the person who can Accept it or who stopped it for each reader; breaks: a colleague is told they stopped the author's Draft
 - ZV246 — A later completed open or describe settles a draft refusal in the same turn when the refusal's service or branch identifies the reply's repository. A refusal for another or an ambiguous repository stays visible.
-- ZV247 — A failed Draft's strip says its Mate was told once HQ says so, and not after a failed health check; breaks: only the chat that holds the notice says it, or the strip says the Mate was told beside asking its person to tell it
 - ZV248 — Preview build steps follow HQ's part order and the build, deploy, health order within each part; breaks: a part's deploy step is drawn before its build
 - ZV249 — A Preview build marks its first failed step and shows no later step as done; breaks: a step after the failed one shows as done
 - ZV250 — A Mate without run-version offers no version presses.
@@ -303,10 +302,10 @@ next: ZV379
 - ZV364 — Where merged changes stand is asked of HQ at most fifty changes a read, and the answers come back as one list; breaks: a Board with many merged tasks is refused for asking too many at once
 - ZV365 — A task's note joins a change's standing words and never replaces them; breaks: a change ready to merge reads only where its task came from
 - ZV366 — HQ's quiet merger gets Ready to merge and Review while a reader sees who can merge and gets View
-- ZV367 — Two open working Drafts offer View in both the pill and the strip without asking for review
+- ZV367 — Working Drafts offer View in both the pill and the strip without asking for review, including when only one is open
 - ZV368 — An HQ-confirmed Drop removes a Draft from review and records its Dropped notice while navigation still lists it
 - ZV369 — An Accepted change with a newer revision stays a numbered Change while its Draft still supplies the review standing
-- ZV370 — A failed Preview check keeps the source error for the Mate's draft repair
+- ZV370 — A failed Preview check keeps the source diagnostic so distinct failures can be told apart
 - ZV371 — A Take finds its Mate's main conversation only once the Mate's conversations are listed whole and its shell has arrived here, and finds none for a Mate with no conversation; breaks: a Take pressed on a page that never opened the Mate reads it as having no conversation and opens a new one for every task
 - ZV372 — A write HQ refuses as a page's of an older version (client_outdated) says to reload the page, and an invalid write HQ gives no reason for is named by its code; breaks: a person on an old page presses Try again forever, or any invalid write is told to reload
 - ZV373 — A Draft's chat works only while the conversation that holds that Draft's copy works; breaks: a ready Draft says its Mate is working when another chat is
@@ -315,3 +314,23 @@ next: ZV379
 - ZV376 — A draft refused by HQ's open limit says the Mate's open drafts fill the limit and what frees it, and offers no fix; breaks: the person is told to have the Mate fix a draft nothing is wrong with.
 - ZV377 — Stop pins the described revision of an Accept's and a work build; breaks: a work build's Stop is missing on a Draft with no version, or answers that the draft moved
 - ZV378 — Stop pins a Rebuild by the build's own version, also while newer work is shown; breaks: a Rebuild under newer work has no Stop, or its Stop answers that the draft moved
+- ZV379 — Every ended work build closes a retained active check, saying stopped only for Stop and otherwise that it did not finish
+- ZV380 — An active version offer keeps zcp's temporary places with the run ID that Stop receives; breaks: the sheet cannot say where the version runs or which run Stop ends
+- ZV381 — An active version says where it runs, and only a person offered Stop is told what Stop frees; breaks: a reader is told about an action they cannot take
+- ZV382 — A colleague who cannot stop a Draft's running Preview build sees its build standing in place of the author's name
+- ZV383 — A later Acceptance names its version number once, also after a Rebuild of that version stops
+- ZV384 — The conversation can replay a superseded release when successful deploy receipts cover every released entry, and names the target of a completed rollback
+- ZV385 — A Mate with no login evidence stays unknown
+- ZV386 — An automated Mate or a Mate with a ready agent that needs no sign-in never asks for a personal sign-in
+- ZV387 — A token or the viewer's own recorded login can run for them, while a colleague's recorded login still counts as signed in
+- ZV388 — HQ's current signer can establish standing for an authorized personal login, but an unread or unrelated signer cannot
+- ZV390 — A first sign-in is offered to an operator and waits on the person the Mate names
+- ZV391 — A recorded login that needs reconnection or reauthorization still asks for sign-in again
+- ZV392 — A login still being registered holds the sign-in even after its signer arrives
+- ZV394 — A Mate's next turn hears which production version was restored by a rollback and the release that restored it
+- ZV395 — A personal credential without a recorded signer counts as signed out and gets the ordinary sign-in offer for the viewer
+- ZV396 — A personal credential without a signer opens the normal provider sign-in, while a recorded credential still requires confirmation to replace
+- ZV397 — A Codex call's tool item arguments are its input, as a Claude call's input is; breaks: a Codex Mate's open past HQ's limit shows no Open limit reached notice
+- ZV398 — A Draft a person dropped reads Dropped, as one its Mate dropped; breaks: the sheet of a Draft the person just dropped reads Change
+- ZV399 — The composer strip names the Preview stage holder from HQ's next move
+- ZV400 — A failed Preview in the composer strip distinguishes a waiting notice and a taken notice from no notice

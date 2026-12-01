@@ -2,13 +2,12 @@
  * `session.open` (process-bound, lane `turn`): the conversation's session, opened as the engine
  * asked — never as a side effect of a send, a Stop or an answer.
  *
- * A session ProviderService already holds live on the conversation's thread is adopted, never
- * restarted (`startSession` would kill it); otherwise one starts with the conversation's runtime
- * mode (the workspace's until a person set one), resuming from the thread's binding when there is
- * one — a binding another instance of the driver left too, which ProviderService resumes only
- * when their resume state is compatible. The session says which model options it takes per turn. The handler records its own settlement before it opens the
- * session's gate, since the actor refuses a session's boundaries until its open has committed;
- * the worker's settlement after it is the same receipt.
+ * An ordinary session ProviderService already holds live on the conversation's thread is adopted.
+ * A taken task's session launches with its task for zcp. A new session takes the conversation's
+ * runtime mode and resumes from a compatible thread binding. The session says which model options
+ * it takes per turn. The handler records its own settlement before it opens the session's gate,
+ * since the actor refuses a session's boundaries until its open has committed. The worker's
+ * settlement after it is the same receipt.
  *
  * @module engine/effects/sessionOpen
  */
@@ -53,6 +52,7 @@ interface Payload {
   readonly seed?: string | null;
   /** The runtime mode a person set; absent: the workspace's. */
   readonly runtimeMode?: RuntimeMode;
+  readonly takenTask?: string;
   /** Another agent took the conversation over: brief it on the record. */
   readonly brief?: boolean;
 }
@@ -118,10 +118,13 @@ export const makeSessionOpen = Effect.gen(function* () {
           session,
           Option.isSome(usage) ? usage.value.credentialOf(payload.instanceId) : undefined,
         );
-        const live = (yield* provider.listSessions()).find(
-          (candidate) =>
-            String(candidate.threadId) === host.thread && candidate.status !== "closed",
-        );
+        const live =
+          payload.takenTask === undefined
+            ? (yield* provider.listSessions()).find(
+                (candidate) =>
+                  String(candidate.threadId) === host.thread && candidate.status !== "closed",
+              )
+            : undefined;
         let opened = live;
         const runtimeMode = payload.runtimeMode ?? setup.runtimeMode;
         if (live !== undefined) {
@@ -151,6 +154,9 @@ export const makeSessionOpen = Effect.gen(function* () {
                 providerInstanceId: payload.instanceId as never,
                 cwd: setup.cwd,
                 runtimeMode,
+                ...(payload.takenTask === undefined
+                  ? {}
+                  : { launchEnvironment: { ZCP_TAKEN_TASK_ID: payload.takenTask } }),
                 ...(resume.handedOver === undefined ? {} : { resumeCursor: resume.handedOver }),
                 ...(payload.model === null
                   ? {}
@@ -205,6 +211,7 @@ export const makeSessionOpen = Effect.gen(function* () {
           options: payload.options ?? [],
           // An adopted session runs the mode it was started with.
           runtimeMode: live?.runtimeMode ?? runtimeMode,
+          ...(payload.takenTask === undefined ? {} : { takenTask: payload.takenTask }),
           ...(brief === undefined ? {} : { brief }),
           // A fresh session's packet, on an agent whose session start does not tell it itself.
           ...(live === undefined &&

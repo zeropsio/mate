@@ -1,4 +1,4 @@
-next: PJ176
+next: PJ184
 
 - PJ164 — An HQ stop names the deploy token ids HQ sent and what the person does next, whatever its code; breaks: a person is not told which token to delete, or reads a known HQ code
 - PJ1 — An organization whose balance is below zero is out of credit
@@ -67,6 +67,7 @@ next: PJ176
 - PJ70 — A colleague's Mate, as HQ records whose it is, is read along and never written to
 - PJ71 — A message no agent has taken yet can be withdrawn; one the agent took cannot
 - PJ72 — A message whose admission was refused before anything ran goes back to its sender, never into the conversation
+- PJ176 — A linked Mate's live provider state answers sign-in before HQ has relayed the environment
 - PJ73 — An engine conversation shows nothing it held while its Mate withholds access
 - PJ74 — Stop on a card that a continuing run shares ends the run that works
 - PJ75 — Only an admission the provider rejected without allowed overage is evidence of a usage limit
@@ -79,8 +80,6 @@ next: PJ176
 - PJ82 — A write to a Mate's own vault is done once saved: it is never said to be unread, to need a restart or to leave an app on literal text
 - PJ83 — A repository's GitHub rules read as not read while the answer held is for another remote or from before its first sync; breaks: the connect dialog says done without its gate line, or shows another repository's verdict.
 - PJ84 — A scope that read its own baseline is current while its connection is open, whatever the connection's other scopes still read; a connection that failed leaves it catching up
-- PJ85 — A Mate's arrival hands over to its conversation only once it is connected, the conversation is read and its sign-in is known; breaks: the person lands on a conversation that then flips to a sign-in prompt.
-- PJ86 — A connected Mate with no conversation gets one made only while its shell is live; breaks: a second main conversation is made from a list that was not read yet.
 - PJ87 — An arrival holds its board through its link's first three failures and then lets the link's words speak; breaks: a new Mate warming up reads as not answering, or one that never answers keeps saying it is coming.
 - PJ88 — A Mate whose computer is up and has not answered stays coming until its wait is past its cap; breaks: the seconds in which a new Mate is installed and starts read as a Mate that isn't answering.
 - PJ89 — A Mate the person leaves keeps the attention HQ relayed of it, though its own link confirmed it last; breaks: its menu row loses its last message until a reload
@@ -155,3 +154,9 @@ next: PJ176
 - PJ172 — An outside-production press is saving while its record waits, refused in HQ's words once unsent with the next press under a new request id, and a removal while it takes the statement back; breaks: Save stays offered while HQ is asked, a retry goes under a spent request id, or taking it back reads as saving an address
 - PJ173 — A flow read without planning a release carries HQ's answer to whether the person may release; breaks: Review release is offered on no page but the release's own review
 - PJ175 — A name is refused before the press exactly where HQ would refuse it: empty, over 100 characters, or held by another application HQ lists, which is named with whether the menu draws it; breaks: renaming a project to its own name is held, or a name only its case tells apart, or one HQ's unread list may hold, cannot be pressed
+- PJ177 — App and Mate detail reads wait when the active organisation and HQ session disagree
+- PJ178 — Switching organisations drops the old application and Mate targets and admits the new organisation's navigation
+- PJ179 — Observe metadata is read for a placed Mate and withheld for a stage or an ungrouped Mate
+- PJ181 — A Take ends on its HQ receipt while the Board read is still pending.
+- PJ182 — A task HQ shows outside the queue drops the pending Take even before its receipt arrives.
+- PJ183 — A Mate HQ's open birth brings reads as coming from HQ's steps until its project lists its container, whatever the listing or the person's entry says meanwhile, and is refused or has no container only once nothing brings it; breaks: a Mate being added says it isn't available with the person's access, or has no computer yet, and then takes it back

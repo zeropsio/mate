@@ -26,8 +26,38 @@ const readers = [
   { id: "lee", changes: literals.readers.colleague, counts: [2, 0, 1], waiting: [] },
 ] as const;
 
+// witness: apps/web/src/components/zerops/projectAutomation/boardChanges.logic.ts |         button: asks ? line.button : undefined, →         button: line.button,
+it("MN261: The Board offers Review for the author's ready Draft in its box; a row in review offers no press and names who moves next, a colleague's Draft its author; breaks: a row in review invites the reader to a move that is someone else's, or leaves unsaid whose move it is", () => {
+  const { waiting } = read(literals.author);
+  const [draft, change] = literals.author;
+  expect(waiting.map(({ pull, button }) => [pull.number, button])).toEqual([
+    [draft.number, "Review"],
+  ]);
+  const { inReview } = overviewSections({
+    changes: literals.colleague.map((change) =>
+      flowChange(
+        change.standing?.draft === null
+          ? change
+          : { ...change, next: { who: ["sam"], move: "accept" } },
+        "https://hq.example",
+      ),
+    ),
+    reader: {
+      userId: "lee",
+      person: (id) => (id === "sam" ? "Sam" : id === "dana" ? "Dana" : undefined),
+      clock: (at) => at,
+    },
+  });
+  expect(inReview.map(({ pull, button }) => [pull.number, button])).toEqual([
+    [change.number, undefined],
+    [draft.number, undefined],
+  ]);
+  expect(inReview[0]?.next).toBeDefined();
+  expect(inReview[1]?.next).toContain("Sam");
+});
+
 // witness: apps/web/src/components/zerops/projectAutomation/boardChanges.logic.ts | else if (accepted) open.push(row); → if (accepted) open.push(row);
-it("MN201: Each change that asks this reader appears once, in the box of the Board and never also under Up for review; breaks: the reader sees the same change twice, or misses the one that asks them", () => {
+it("MN201: Each change that asks this reader appears once, in the box of the Board and never also under In review; breaks: the reader sees the same change twice, or misses the one that asks them", () => {
   for (const { id, changes, waiting: expected } of readers) {
     const { waiting, inReview } = read(changes, id);
     expect(numbers(waiting)).toEqual(expected);
@@ -60,7 +90,7 @@ it("MN202: While HQ's standing of any open change is unread, the Board lists non
 });
 
 // witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | const tasks = (lanes?.[lane.id] ?? []).filter((row) => !absorbed.has(row.id)); → const tasks = lanes?.[lane.id] ?? [];
-it("MN205: The Board's box holds its Mates' questions, then the changes that ask the reader; a change and the task it became are one row, in the box or under Up for review, and the task leaves the lane it stood in; breaks: the reader sees a task and its change as two pieces of work, or a question to them below the fold", () => {
+it("MN205: The Board's box holds its Mates' questions, then the changes that ask the reader; a change and the task it became are one row, in the box or under In review, and the task leaves the lane it stood in; breaks: the reader sees a task and its change as two pieces of work, or a question to them below the fold", () => {
   const task: HqAppTask = {
     id: "layout-task",
     title: "Layout",
@@ -150,13 +180,13 @@ it("MN205: The Board's box holds its Mates' questions, then the changes that ask
 });
 
 // witness: apps/web/src/components/zerops/projectAutomation/boardChanges.logic.ts | return { waiting, inReview: [...open, ...drafts] }; → return { waiting, inReview: [...drafts, ...open] };
-it("MN207: Up for review lists the open changes newest first, then the Drafts the reader may see; breaks: an old change sits above the one just accepted, or a Draft above work ready to merge", () => {
+it("MN207: In review lists the open changes newest first, then the Drafts the reader may see; breaks: an old change sits above the one just accepted, or a Draft above work ready to merge", () => {
   const { inReview } = read(literals.legend);
   expect(numbers(inReview)).toEqual([24, 23, 27]);
 });
 
 // witness: apps/web/src/components/zerops/projectAutomation/boardChanges.logic.ts | const accepted = change !== null || pull.acceptedVersion !== undefined; → const accepted = change !== null;
-it("MN209: A Rebuild keeps its accepted change under Up for review while HQ withholds its standing; breaks: a change being rebuilt drops off the Board until its build ends", () => {
+it("MN209: A Rebuild keeps its accepted change under In review while HQ withholds its standing; breaks: a change being rebuilt drops off the Board until its build ends", () => {
   const { waiting, inReview } = read(literals.rebuilding);
   expect([numbers(waiting), numbers(inReview)]).toEqual([[], [25]]);
 });

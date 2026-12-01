@@ -158,6 +158,7 @@ export const engineStartTurn =
           attachments,
           ...(input.interactionMode === "plan" ? { interactionMode: "plan" as const } : {}),
           ...(input.fromPanel === true ? { fromPanel: true as const } : {}),
+          ...(input.forBoard === true ? { forBoard: true as const } : {}),
           ...(input.about === undefined ? {} : { about: input.about }),
           ...(input.taken === undefined ? {} : { taken: input.taken }),
           commandId,

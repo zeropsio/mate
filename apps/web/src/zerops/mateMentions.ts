@@ -9,6 +9,7 @@ import {
   shownHqMateIdentitiesAtom,
   shownHqPersonFactsAtom,
 } from "@t3tools/client-runtime/data";
+import { standsAsWord } from "@t3tools/shared/proseWord";
 import { Atom } from "effect/reactivity";
 import { useMemo } from "react";
 
@@ -92,11 +93,7 @@ export function mateMentionMatcher(
     .toSorted((a, b) => b.length - a.length)
     .map(escapeRegExp)
     .join("|");
-  // At a word's start, not inside an address; the whole name, ending where a name cannot go on.
-  const pattern = new RegExp(
-    `(?<![\\p{L}\\p{N}_@.-])@(?:"(${names})"|(${names})(?![\\p{L}\\p{N}_-]))`,
-    "giu",
-  );
+  const pattern = new RegExp(`@(?:"(${names})"|(${names}))`, "giu");
   return { pattern, byName };
 }
 
@@ -117,9 +114,11 @@ export function findMateMentions(
   for (const match of text.matchAll(matcher.pattern)) {
     const name = (match[1] ?? match[2] ?? "").toLowerCase();
     const mates = matcher.byName.get(name);
-    if (mates === undefined) continue;
     const start = match.index ?? 0;
-    found.push({ start, end: start + match[0].length, source: match[0], mates });
+    const end = start + match[0].length;
+    // The whole name as a word of its own: never inside an address, a path or a longer name.
+    if (mates === undefined || !standsAsWord(text, start, end)) continue;
+    found.push({ start, end, source: match[0], mates });
   }
   return found;
 }

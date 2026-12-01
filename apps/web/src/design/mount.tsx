@@ -11,6 +11,7 @@ import {
   type Operations,
 } from "@t3tools/client-runtime/data";
 import { fixtureOrganization } from "@t3tools/client-runtime/data/fixtures";
+import { EMPTY_ENVIRONMENT_THREAD_STATE } from "@t3tools/client-runtime/state/threads";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import type { RunningLine } from "@t3tools/client-runtime/zerops/activity/runningNow";
 import { initialContainer, initialEnvironment } from "@t3tools/client-runtime/zerops/environments";
@@ -18,6 +19,7 @@ import { deriveZeropsThreadModel } from "@t3tools/client-runtime/zerops/model";
 import {
   UsageReportQuery,
   type EnvironmentId,
+  type OrchestrationThread,
   type OrchestrationThreadActivity,
   type ScopedThreadRef,
   type UsageReport,
@@ -32,7 +34,8 @@ import {
 } from "@tanstack/react-router";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import { AtomRegistry, type Atom } from "effect/reactivity";
+import * as Option from "effect/Option";
+import { AsyncResult, AtomRegistry, type Atom } from "effect/reactivity";
 import { useEffect, useState } from "react";
 import type { ComponentProps, ComponentType, CSSProperties, ReactElement } from "react";
 
@@ -44,6 +47,7 @@ import { StatusPage } from "~/components/ui/status-page";
 import { ToastProvider } from "~/components/ui/toast";
 import { cn } from "~/lib/utils";
 import { deriveTimelineEntries } from "~/session-logic";
+import { environmentThreadStateAtom } from "~/state/threads";
 import type { ChatMessage } from "~/types";
 import { AccountDataContext, type AccountData } from "~/zerops/accountData";
 import {
@@ -117,6 +121,11 @@ export interface FlowEvidence {
     readonly appChanges?: Atom.Type<typeof shownHqAppChangesAtom>;
   };
   readonly running?: Readonly<Record<string, ReadonlyArray<RunningLine>>>;
+  /** Conversations as their Mate sends them: what a card reads of the asks its turn made. */
+  readonly threads?: ReadonlyArray<{
+    readonly environmentId: EnvironmentId;
+    readonly thread: OrchestrationThread;
+  }>;
   /** The application the person pressed Add a Mate on. */
   readonly addMateTo?: string;
 }
@@ -246,6 +255,17 @@ function withEvidence(evidence: FlowEvidence, view: ReactElement): ReactElement 
     ...(atomSeeds?.appChanges === undefined
       ? []
       : [[shownHqAppChangesAtom, atomSeeds.appChanges] as const]),
+    ...(evidence.threads ?? []).map(
+      ({ environmentId, thread }) =>
+        [
+          environmentThreadStateAtom(environmentId, thread.id),
+          AsyncResult.success({
+            ...EMPTY_ENVIRONMENT_THREAD_STATE,
+            data: Option.some(thread),
+            status: "live" as const,
+          }),
+        ] as const,
+    ),
   ];
   const registry = AtomRegistry.make({ initialValues: seeds });
   const store = makeAccountStore(registry);

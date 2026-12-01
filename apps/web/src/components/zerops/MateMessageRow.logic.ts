@@ -2,8 +2,8 @@ import { mateMessageNoticeHeading, type MateMessageItem } from "@t3tools/contrac
 import { displayChangeTitle } from "@t3tools/client-runtime/zerops";
 import type { HqChangeStanding } from "@t3tools/shared/hqChanges";
 
-/** What the person can expect after a delivered check notice. */
-export const noticePersonSentence = (mate: string): string => `${mate} is fixing it.`;
+/** What delivery of a check notice proves to the person. */
+export const noticePersonSentence = (mate: string): string => `${mate} was told.`;
 
 /** A conflict notice follows the change's current standing after it was delivered. */
 export function mateNoticeLook(

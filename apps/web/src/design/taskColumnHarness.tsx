@@ -318,7 +318,7 @@ export function TaskColumn() {
   );
 }
 
-/** A task a person took from the Board for their Mate, its change up for review. */
+/** A task a person took from the Board for their Mate, its change in review. */
 const TAKEN_TASK: MateTaskSource = {
   kind: "board",
   putBy: "u-rhea",
@@ -390,7 +390,7 @@ type BarAt = "top" | "middle" | "bottom";
  * A task's conversation as the app lays it out: the column scrolls under the header, a task's card
  * at the start of its turn, the bar over the column's top naming the task the real rule picks
  * (`taskBarCard`) from where the cards stand against the view, measured here as the timeline reads
- * them on each scroll. `?unit=bar&task=taken` (a task a person took, up for review),
+ * them on each scroll. `?unit=bar&task=taken` (a task a person took, in review),
  * `&task=automated` (an automated Mate's, asking), `&task=two` (a second task taken later in the
  * same conversation) or `&task=queued` (a second task taken while the Mate is on the first: its
  * brief the pending message, no card yet); `&at=top|middle|bottom` (`&scrolled`: bottom) opens it

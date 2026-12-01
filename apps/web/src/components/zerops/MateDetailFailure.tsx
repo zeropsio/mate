@@ -17,7 +17,7 @@ export function MateDetailFailure({
       mate={mate?.name ? mate : null}
       phase={null}
       signIn={null}
-      signInRequired={false}
+      signInStanding={null}
       unknown={null}
       coming={{
         kind: "unreachable",

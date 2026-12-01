@@ -21,6 +21,7 @@ export {
   type HqNavigationPeople,
   type HqNavigationRead,
 } from "./projections/hqNavigation.ts";
+export { peopleOfMembers } from "./projections/zeropsPeople.ts";
 export {
   accessAsksOf,
   MENU_LOADING,
@@ -166,6 +167,7 @@ export { HQ_SLOW } from "../zerops/hqSlow.ts";
 export { projectCreations } from "./projections/creation.ts";
 export { creationImports } from "./projections/creationImports.ts";
 export {
+  birthPress,
   birthStopped,
   birthPresentation,
   sharedBirths,
@@ -643,13 +645,11 @@ export {
 } from "../zerops/restart.ts";
 
 export {
-  admissionNeedsSignIn,
   agentAdmission,
   readsAlong,
   resolveZeropsProviderAvailability,
   isZeropsInstanceRunnable,
   admissionRefusalWords,
-  mateAdmissionSummary,
   engineRunRefusal,
   type AgentRefusalSource,
 } from "./projections/agentAdmission.ts";
@@ -726,3 +726,6 @@ export {
 } from "./projections/boardOffers.ts";
 
 export { makeRunVersionCommands } from "./operations/executors/runVersion.ts";
+
+export { mateSignIn } from "./projections/mateSignIn.ts";
+export { hqDetailTarget } from "./projections/hqDetailTarget.ts";

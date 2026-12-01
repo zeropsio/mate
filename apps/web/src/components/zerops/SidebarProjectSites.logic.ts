@@ -301,7 +301,7 @@ export type SitesService = SitesAddress &
 /** A Mate's addresses: its parts' services, then its other addresses. */
 interface SitesMateAddresses {
   readonly services: ReadonlyArray<SitesService>;
-  readonly links: ReadonlyArray<SitesLink>;
+  readonly links: ReadonlyArray<SitesLink> | undefined;
 }
 
 /** A Mate of the project, as its addresses are read. */
@@ -355,20 +355,18 @@ export const readsLeases = (mate: SitesMateFacts): boolean =>
 /** A Mate's addresses in part order, with each part's dev before its Preview. */
 export function mateSitesRows(mate: SitesMateFacts): SitesMateAddresses | undefined {
   const runs = (mate.versionRuns ?? []).filter(({ state }) => state !== "stopped");
-  if (mate.routes === undefined && runs.length === 0) return undefined;
-  const { parts, others } =
-    mate.routes === undefined
-      ? { parts: [], others: [] }
-      : mateParts({
-          services: (mate.hostnames ?? []).map((hostname) => ({ hostname })),
-          routes: mate.routes,
-          controlPlane: mate.controlPlane,
-          pools: mate.pools,
-          poolPairs: mate.poolPairs,
-          previewParts: mate.yourApp?.preview,
-          standIns: mate.standIns,
-          leases: mate.leases,
-        });
+  const routes = mate.routes;
+  if (routes === undefined && runs.length === 0 && !mate.leases?.length) return undefined;
+  const { parts, others } = mateParts({
+    services: (mate.hostnames ?? []).map((hostname) => ({ hostname })),
+    routes: routes ?? [],
+    controlPlane: mate.controlPlane,
+    pools: mate.pools,
+    poolPairs: mate.poolPairs,
+    previewParts: mate.yourApp?.preview,
+    standIns: mate.standIns,
+    leases: mate.leases,
+  });
   const drafts = mate.yourApp?.history?.filter((change) => isMateDraft(change, mate.projectId));
   const leasesByAlias = new Map(mate.leases?.map((lease) => [lease.alias, lease]));
   const { yourApp } = mate;
@@ -399,7 +397,7 @@ export function mateSitesRows(mate: SitesMateFacts): SitesMateAddresses | undefi
       const draft =
         entry.url !== undefined &&
         drafts?.some((change) => servesDraft(mate, part, entry.service, lease, change));
-      if (part.pooled && !draft) continue;
+      if ((part.pooled || routes === undefined) && !draft) continue;
       const unsaved = lease?.unsaved;
       add(
         draft
@@ -415,7 +413,7 @@ export function mateSitesRows(mate: SitesMateFacts): SitesMateAddresses | undefi
       );
     }
     const stage = part.preview;
-    if (stage === undefined) continue;
+    if (stage === undefined || routes === undefined) continue;
     const observed = yourApp?.preview?.find((answer) => answer.part === stage.service);
     const activeVersion = mate.activeVersions?.get(stage.service);
     const unpassed =
@@ -473,7 +471,10 @@ export function mateSitesRows(mate: SitesMateFacts): SitesMateAddresses | undefi
       offer,
     });
   }
-  return { services: [...services.values()], links: ownDomainsFirst(others) };
+  return {
+    services: [...services.values()],
+    links: routes === undefined ? undefined : ownDomainsFirst(others),
+  };
 }
 
 /** Match a running address to HQ's recorded Draft branch and repository via the copy owner. */
@@ -729,7 +730,7 @@ export function sitesRows(input: {
           (!input.answering || service.url !== undefined || service.kind === "running-version") &&
           unseen(service),
       ) ?? [];
-    const kept = addresses?.links.filter(unseen);
+    const kept = addresses?.links?.filter(unseen);
     if (kept !== undefined && kept.length === 0 && services.length === 0) return [];
     return [
       {

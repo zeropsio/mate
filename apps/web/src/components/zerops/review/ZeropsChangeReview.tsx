@@ -47,6 +47,7 @@ import {
   repoUrl,
   type ChangeLink,
   type HqChange,
+  type HqPreview,
   type ChangeMetadataResponse,
 } from "@t3tools/shared/hqChanges";
 import { Link, useParams, useRouter } from "@tanstack/react-router";
@@ -445,7 +446,6 @@ function AdmittedChangeReview({
       frame={frame}
       hqAddress={hqAddress}
       mateName={mateName}
-      mateOwnerId={mateOwner?.userId}
       mayMerge={offers?.merge}
       chatWorking={chatWorking}
       modeHintLink={
@@ -544,6 +544,7 @@ function AdmittedChangeReview({
       operation={operation}
       pictures={pictures}
       previewLinks={previewLinks}
+      previews={previews}
       previewVersions={previewVersions}
       queue={queueLine}
       selectedVersion={version}
@@ -941,10 +942,12 @@ function VersionRunPresses({
   version,
   offer,
   controls,
+  describes = false,
 }: {
   readonly version: VersionSummary;
   readonly offer: RunVersionOffer;
   readonly controls: ReviewVersionRuns;
+  readonly describes?: boolean | undefined;
 }) {
   if (offer.kind === "start")
     return (
@@ -954,19 +957,28 @@ function VersionRunPresses({
     );
   return (
     <>
-      {offer.addresses.map((address) => (
-        <Button
-          key={address}
-          render={<a href={address} rel="noreferrer" target="_blank" />}
-          size="sm"
-          variant="secondary"
-        >
-          Open
-        </Button>
-      ))}
+      {describes ? (
+        <Text className="order-first basis-full" render={<p />} variant="remark">
+          {offer.words}
+        </Text>
+      ) : null}
+      {offer.places.flatMap(({ address, alias }) =>
+        !offer.running || address === ""
+          ? []
+          : [
+              <Button
+                key={address}
+                render={<a href={address} rel="noreferrer" target="_blank" />}
+                size="sm"
+                variant="secondary"
+              >
+                Open running version{offer.addresses.length === 1 ? "" : ` · ${alias}`}
+              </Button>,
+            ],
+      )}
       {offer.stop === null ? null : (
         <Button size="sm" variant="destructive" onClick={controls.stop.bind(null, offer.stop)}>
-          Stop it
+          Stop version run
         </Button>
       )}
     </>
@@ -1054,7 +1066,6 @@ export interface ChangeReviewViewProps {
   readonly titleId?: string | undefined;
   readonly selectedVersion?: number | undefined;
   readonly mateName?: string | undefined;
-  readonly mateOwnerId?: string | undefined;
   readonly mayMerge?: boolean | undefined;
   /** The chat that holds the Draft works now; absent where nothing proves it. */
   readonly chatWorking?: true | undefined;
@@ -1091,6 +1102,7 @@ export interface ChangeReviewViewProps {
     | ReadonlyArray<{ readonly service: string; readonly url: string }>
     | undefined;
   readonly previewVersions?: ReadonlyArray<number> | undefined;
+  readonly previews?: ReadonlyArray<HqPreview> | undefined;
   readonly versionsPager?: ReactNode;
   readonly versionRuns?: ReviewVersionRuns | undefined;
   readonly delivery?: ChangeReviewDelivery | undefined;
@@ -1198,11 +1210,11 @@ export function ChangeReviewView({
     conflictCount: detail.review.conflictPaths.length,
     delivery: props.delivery,
     mateName,
-    mateOwnerId: props.mateOwnerId,
     mayMerge: props.mayMerge,
     nameOf,
     now,
     parts,
+    previews: props.previews,
     relatedChange: props.relatedChange,
     viewerId: props.viewerId,
     watching: props.watching,
@@ -1249,6 +1261,7 @@ export function ChangeReviewView({
       // Where no Accept stands to press — the sheet moved, a Drop being confirmed — it says nothing.
       consequence={moved || drop !== undefined ? "" : (copy.chatWorking ?? "")}
       status={github}
+      statusDetail={moved ? undefined : copy.statusDetail}
       face={props.face}
       frame={frame}
       kind="change"
@@ -1308,7 +1321,10 @@ export function ChangeReviewView({
       whySaid={
         moved ||
         (copy.body.length > 0 &&
-          (copy.tone === "attention" || copy.tone === "failed" || copy.tone === "done"))
+          (copy.whySaid === true ||
+            copy.tone === "attention" ||
+            copy.tone === "failed" ||
+            copy.tone === "done"))
       }
       headerActions={
         props.onOpenDraft === undefined &&
@@ -1337,6 +1353,7 @@ export function ChangeReviewView({
                 version={runVersion}
                 offer={runOffer}
                 controls={props.versionRuns}
+                describes
               />
             )}
           </>
@@ -1743,5 +1760,7 @@ const BUILD_STEP_WORDS = {
   started: "in progress",
   passed: "passed",
   failed: "failed",
+  stopped: "stopped",
+  unfinished: "did not finish",
   queued: "not reached",
 } as const;

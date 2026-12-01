@@ -6,14 +6,8 @@
  * The tags sit inside the row but never inside its button: a press, a pointer down or a key on
  * them (or in their popover, which React bubbles through them) never reaches the row.
  */
-import { mateWorkLine } from "@t3tools/client-runtime/zerops";
-import {
-  ArrowUpRightIcon,
-  GitMergeIcon,
-  GitPullRequestIcon,
-  RocketIcon,
-  UsersIcon,
-} from "lucide-react";
+import { mateWorkLine, WAITING_FOR_YOU } from "@t3tools/client-runtime/zerops";
+import { ArrowUpRightIcon, RocketIcon, UsersIcon } from "lucide-react";
 import {
   useEffect,
   useId,
@@ -62,6 +56,7 @@ import {
   type ReleaseWaiting,
   type ReviewTagRead,
 } from "./SidebarProjectReview.logic";
+import { ChangeGlyph } from "./board/ChangeGlyph";
 
 export {
   menuStandingItem,
@@ -239,13 +234,15 @@ export function HeaderReviewDoor({
   groupId,
   review,
   release,
+  progress,
 }: {
   readonly defaultOpen?: boolean;
   readonly groupId: string;
   readonly review: MateHeaderReview | undefined;
   readonly release?: ReleaseWaiting | undefined;
+  readonly progress?: string | undefined;
 }): ReactNode {
-  if (review === undefined && release === undefined) return null;
+  if (review === undefined && release === undefined && progress === undefined) return null;
   const quiet = (review?.quiet ?? true) && (release === undefined || release.quiet === true);
   return (
     <span className="ms-3 me-3.5 inline-flex flex-none items-center" data-chat-header-review="">
@@ -258,7 +255,18 @@ export function HeaderReviewDoor({
         {review === undefined ? null : (
           <MateReviewTag defaultOpen={defaultOpen} groupId={groupId} review={review} />
         )}
-        {release === undefined ? null : (
+        {progress !== undefined ? (
+          <span
+            className={TAG}
+            data-quiet=""
+            data-menu-tag=""
+            data-release-progress=""
+            role="status"
+          >
+            <RocketIcon aria-hidden="true" className="block size-3.5 flex-none" />
+            {progress}
+          </span>
+        ) : release === undefined ? null : (
           <ReleaseTag groupId={groupId} phase="rest" release={release} />
         )}
       </span>
@@ -333,6 +341,7 @@ function MateReviewTag({
     number: row.number,
   });
   const [first] = review.rows;
+  const asking = review.rows.filter((row) => row.asks);
   const { inventory, opensList } = review;
   if (open && !opensList) setOpen(false);
   const press = (
@@ -375,6 +384,28 @@ function MateReviewTag({
         padding="compact"
         width="xl"
       >
+        {asking.length < 2 ? null : (
+          // The list's head where several wait for the reader: the strip's own words and press.
+          <div className="flex min-w-0 items-center justify-between gap-3 px-1 pb-1">
+            <p className="min-w-0 truncate text-line leading-4.5">
+              <span className="font-medium text-status-attention-text">{WAITING_FOR_YOU}</span>
+              <span className="text-muted-foreground tabular-nums"> · {asking.length}</span>
+            </p>
+            <Button
+              onClick={() => {
+                const [lead] = asking;
+                if (lead === undefined) return;
+                openingReview.current = true;
+                setOpen(false);
+                openReview(target(lead), { from: button.current, queue: asking.map(target) });
+              }}
+              size="xs"
+              variant="secondary"
+            >
+              {REVIEW_ALL_LABEL}
+            </Button>
+          </div>
+        )}
         {first === undefined ? null : (
           <MateStandingList
             rows={review.rows}
@@ -414,9 +445,9 @@ export function HeaderReviewSeat({ width }: { readonly width: number }): ReactNo
  * The menu's word on what waits in a project (the owner, 2026-10-12: "in the left menu, just add
  * some clear indication without the ability to merge … after the name, one for merge one for
  * release … with small number when there are more"): a mark for the changes waiting on a review
- * and one for what waits for production, after the row's name. The merge mark is no door: the
- * row's press opens the conversation, whose header holds Review. The release is the project's,
- * not one Mate's (the owner, 2026-10-18: "it should be accessible from the left menu"): its mark
+ * and one for what waits for production, after the row's name. A mark naming one readable Draft
+ * opens that Draft's sheet. Other marks lead to the conversation through its row. The release is
+ * the project's (the owner, 2026-10-18: "it should be accessible from the left menu"): its mark
  * opens it, and the press goes no further than the mark.
  */
 export function ProjectReviewMarks({
@@ -437,18 +468,35 @@ export function ProjectReviewMarks({
   const run = withRun ? putLiveMark(projectName, standing) : undefined;
   if (items.length === 0 && release === undefined && run === undefined) return null;
   const mark = items.length === 0 ? undefined : reviewMarkOf(items, projectName);
+  const [first] = items;
+  const draft =
+    items.length === 1 &&
+    first?.standingLine?.draft === true &&
+    first.standingLine.button !== undefined
+      ? first
+      : undefined;
   return (
     <span className={MARKS} data-zerops-surface="sidebar-project-marks">
       {mark === undefined ? null : (
         <Badge
-          aria-label={mark.label}
+          aria-label={draft === undefined ? mark.label : `View Draft ${draft.label} ${draft.title}`}
           data-zerops-surface="sidebar-project-review-mark"
           role="img"
+          door={draft !== undefined}
+          onClick={
+            draft === undefined
+              ? undefined
+              : (event) => {
+                  stopPress(event);
+                  openReview(draft.target, { from: event.currentTarget.closest("button") });
+                }
+          }
+          onPointerDown={draft === undefined ? undefined : stopPress}
           // Its Mate still works on every change it stands for, or every one waits on the people
           // who merge: a plain fact, asking the person nothing.
           tone={mark.asks ? "info" : "neutral"}
         >
-          <GitMergeIcon aria-hidden="true" />
+          <ChangeGlyph />
           {mark.count > 1 ? <span className="tabular-nums">{mark.count}</span> : null}
         </Badge>
       )}
@@ -575,7 +623,7 @@ function ReviewFace({
           <Spinner role="presentation" size="xs" />
         </span>
       ) : (
-        <GitMergeIcon aria-hidden="true" className="block size-3.5 flex-none" />
+        <ChangeGlyph className="block size-3.5 flex-none" />
       )}
       <span>{word}</span>
       <TagCount count={count} />
@@ -911,7 +959,6 @@ function ReviewListItem({
 }) {
   const bylineId = useId();
   const [truncated, setTruncated] = useState(false);
-  const Mark = item.target.kind === "crew-task" ? UsersIcon : GitPullRequestIcon;
   const { standingLine } = item;
   const waits = !item.asks;
   const verb = reviewItemButton(item);
@@ -958,10 +1005,14 @@ function ReviewListItem({
               />
             }
           >
-            <Mark
-              aria-hidden="true"
-              className="me-1.25 inline-block size-3 align-[-1px] text-muted-foreground"
-            />
+            {item.target.kind === "crew-task" ? (
+              <UsersIcon
+                aria-hidden="true"
+                className="me-1.25 inline-block size-3 align-[-1px] text-muted-foreground"
+              />
+            ) : (
+              <ChangeGlyph className="me-1.25 inline-block size-3 align-[-1px] text-muted-foreground" />
+            )}
             {item.title}
           </TooltipTrigger>
           <TooltipPopup side="top">{item.title}</TooltipPopup>
@@ -983,7 +1034,7 @@ function ReviewMaker({
   if (by === undefined) {
     return (
       <span aria-hidden="true" className={MAKER}>
-        <GitPullRequestIcon className="me-1.25 inline-block size-3 align-[-1px] text-muted-foreground" />
+        <ChangeGlyph className="me-1.25 inline-block size-3 align-[-1px] text-muted-foreground" />
       </span>
     );
   }

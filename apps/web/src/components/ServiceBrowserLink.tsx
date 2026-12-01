@@ -90,6 +90,7 @@ export function useLinkDestination(
   destination: LinkDestination | undefined;
   open: (() => void) | null;
   href: string | undefined;
+  role?: "draft" | "preview";
 } {
   const contextResolve = useContext(ServiceBrowserLinkContext);
   const resolveApp = useContext(AppLinkContext);
@@ -100,7 +101,7 @@ export function useLinkDestination(
   if (draft !== null)
     return draft.href === undefined
       ? { destination: undefined, open: null, href: undefined }
-      : { destination: "preview", open: draft.open, href: draft.href };
+      : { destination: "preview", open: draft.open, href: draft.href, role: draft.role };
   // A page inside this app wins over both a preview and a new tab: it is the
   // same change, drawn by the surface that owns it.
   const openInApp = resolveApp?.(href) ?? null;

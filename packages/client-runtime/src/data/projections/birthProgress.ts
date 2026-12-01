@@ -18,7 +18,7 @@ import { hqNavigation } from "./hqNavigation.ts";
 import { organizationProjects, rosterAnswered } from "./projects.ts";
 import { projectServices } from "./services.ts";
 import { projectProcesses } from "./processes.ts";
-import { firstBuildState } from "./mateArrival.ts";
+import { firstBuildState, type MateComingInput } from "./mateArrival.ts";
 import {
   accessLostLine,
   operationFailureWords,
@@ -387,6 +387,18 @@ export function birthPresentation(birth: SharedBirth): {
         : []),
     ],
   };
+}
+
+/**
+ * What HQ's open birth of a Mate tells the Mate's own page (`mateArrival`'s press): its container
+ * is being brought up, on HQ's clock, until the project lists it — through HQ's steps and while its
+ * service is being made and listed, not only while HQ runs its own steps. Once it is listed, and
+ * while the birth needs attention, the container's own reads speak, with their verbs.
+ */
+export function birthPress(birth: SharedBirth): MateComingInput["press"] {
+  return birth.progress.phase === "container-starting" || birthPresentation(birth).attention
+    ? undefined
+    : { container: true, startedAt: birth.startedAt };
 }
 
 const failureOf = (process: ProcessValue | undefined): string | null | undefined => {

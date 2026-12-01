@@ -16,7 +16,11 @@
  * route imports this module.
  */
 import type { AppIntakeRead, TaskSourceSettingValue } from "@t3tools/client-runtime/data";
-import { STRANDED_TAKE_WORDS, type ReleaseStanding } from "@t3tools/client-runtime/zerops";
+import {
+  STRANDED_TAKE_WORDS,
+  type FlowPullRequest,
+  type ReleaseStanding,
+} from "@t3tools/client-runtime/zerops";
 import type { MateTaskSource } from "@t3tools/contracts";
 import { StrictMode, useEffect, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
@@ -25,16 +29,28 @@ import { MateTaskBarView, TaskChapterView } from "~/components/zerops/MateTaskCa
 import { BarFrame } from "./taskColumnHarness";
 import {
   CrewLine,
+  CrewLineHeld,
   ProjectAutomationView,
   SourceDialog,
   type AutomationControls,
   type PoolMate,
 } from "~/components/zerops/projectAutomation/ProjectAutomation";
 import { PlusIcon } from "lucide-react";
-import { Button } from "~/components/ui/button";
-import { Dialog, DialogPopup } from "~/components/ui/dialog";
+import { Button, InlineButton } from "~/components/ui/button";
+import { Dialog } from "~/components/ui/dialog";
 import { PageHeader } from "~/components/ui/page-header";
-import type { BoardVerbs, BoardView } from "~/components/zerops/projectAutomation/boardView";
+import type {
+  BoardChangesView,
+  BoardVerbs,
+  BoardView,
+} from "~/components/zerops/projectAutomation/boardView";
+import type { BoardChangeRow } from "~/components/zerops/projectAutomation/boardChanges.logic";
+import {
+  BoardFlow,
+  BoardViewSwitch,
+  type BoardShown,
+} from "~/components/zerops/projectAutomation/BoardFlow";
+import type { PlaceLine } from "~/components/zerops/projects/projectCard.logic";
 import type { CardReady } from "~/components/zerops/projects/projectCard.logic";
 import type { NextReleaseInput } from "~/components/zerops/system/NextRelease";
 import type { ReleaseOffer } from "~/components/zerops/ZeropsReleaseVerb";
@@ -44,6 +60,7 @@ import { Page } from "~/components/ui/page";
 import {
   boardOf,
   finalLaneLine,
+  NO_CREW_WORDS,
   type BoardContext,
 } from "~/components/zerops/projectAutomation/taskBoard.logic";
 import { NewBoardTaskView } from "~/components/zerops/projectAutomation/NewBoardTask";
@@ -753,10 +770,13 @@ const STATES: ReadonlyArray<{
       <Automation admin={ADMIN} board={board([], "$0.00 of $50")} pool={[]} sources={SOURCES(0)} />
     ),
   },
-  ...(["open", "putting", "refused"] as const).map((state) => ({
+  ...(["open", "writing", "too-long", "putting", "refused"] as const).map((state) => ({
     id: `new-task-${state}`,
     title: {
-      open: "New task pressed: its title and brief in a dialog over the Board",
+      open: "New task pressed: a composer for the task, its title over its brief, over the Board",
+      writing:
+        "New task written: a long brief in markdown, the editor grown and scrolling in itself",
+      "too-long": "New task too long: the brief past what HQ keeps, said in the footer, Put held",
       putting: "New task put: HQ asked, the dialog held until the Board holds the task",
       refused: "New task refused: said in place, the draft kept",
     }[state],
@@ -965,6 +985,7 @@ const STATES: ReadonlyArray<{
           live: new Map(),
           role: "BASIC_USER",
         })}
+        pool={[]}
         sources={NO_SOURCES}
       />
     ),
@@ -989,7 +1010,7 @@ const STATES: ReadonlyArray<{
   },
   {
     id: "failed",
-    title: "A failure: one task failed, one was stopped, one is up for review",
+    title: "A failure: one task failed, one was stopped, one is in review",
     view: (
       <Automation
         admin={ADMIN}
@@ -1198,6 +1219,143 @@ function LiveBoardPage() {
   );
 }
 
+/** An open change of the shop's, as HQ's flow lists it: its number, title, Mate and last move. */
+const openPull = (
+  number: number,
+  title: string,
+  mateProjectId: string,
+  minutes: number,
+): FlowPullRequest => ({
+  repository: "shop",
+  number,
+  title,
+  kind: "code",
+  mateProjectId,
+  url: undefined,
+  merged: false,
+  mergedAt: undefined,
+  headSha: undefined,
+  baseBranch: "main",
+  line: `shop #${String(number)}`,
+  updatedAt: ago(minutes),
+});
+/** Who a change's row names first: the reader, the person whose Mate made it, an automated Mate. */
+const changeWho = (pull: FlowPullRequest): string =>
+  pull.mateProjectId === "p-lark" || pull.mateProjectId === "p-quill"
+    ? "You"
+    : pull.mateProjectId === "p-moss"
+      ? "Rhea"
+      : (faceOf(pull.mateProjectId)?.name ?? "Its Mate");
+/** HQ's standing of an open change as the Board reads it (`overviewSections`'s rows). */
+const changeRow = (
+  pull: FlowPullRequest,
+  words: string,
+  more: Partial<Pick<BoardChangeRow, "button" | "stuck" | "numberLabel">> = {},
+): BoardChangeRow => ({
+  pull,
+  who: changeWho(pull),
+  numberLabel: more.numberLabel ?? `Change #${String(pull.number)}`,
+  words,
+  next: undefined,
+  button: more.button,
+  stuck: more.stuck ?? false,
+});
+/** The wishlist Mara took into Quill: ready to merge, it asks her. */
+const WISH_ASKS = changeRow(openPull(47, WISHLIST.title, "p-quill", 40), "Ready to merge", {
+  numberLabel: "#47",
+  button: "Review",
+});
+const IN_REVIEW: ReadonlyArray<BoardChangeRow> = [
+  changeRow(openPull(58, "Offer pick-up at the greenhouse", "p-moss", 25), "Checks running"),
+  changeRow(openPull(59, "Show care tips on each plant", "p-lark", 70), "Building its preview", {
+    numberLabel: "Draft #59",
+  }),
+  changeRow(
+    openPull(56, "Fix the search on phones", SOL.projectId, 3 * HOUR),
+    "Conflicts with main",
+    {
+      stuck: true,
+    },
+  ),
+  changeRow(
+    openPull(55, "Add a gift message at checkout", PIM.projectId, 5 * HOUR),
+    "On its preview",
+  ),
+];
+const MORE_TITLES = [
+  "Filter plants by pet safety",
+  "Send a reminder to water",
+  "Show stock per greenhouse",
+  "Add a plant finder quiz",
+  "Let people rate a plant",
+  "Print care cards with an order",
+  "Show delivery days at checkout",
+  "Add a gardening blog",
+  "Translate the shop into German",
+  "Show the plant’s height in cm",
+  "Add a size guide for pots",
+  "Let shoppers save an address",
+  "Group the care guides by season",
+  "Add a gift card balance page",
+  "Show a plant’s light needs as icons",
+];
+const MORE_REVIEW: ReadonlyArray<BoardChangeRow> = MORE_TITLES.map((title, at) =>
+  changeRow(
+    openPull(70 + at, title, [WREN, BO, SOL, PIM][at % 4]!.projectId, (at + 6) * HOUR),
+    at % 3 === 0 ? "Waiting for checks" : at % 3 === 1 ? "On its preview" : "Building its preview",
+    at % 3 === 2 ? { numberLabel: `Draft #${String(70 + at)}` } : {},
+  ),
+);
+/** The shop's open changes as the Board holds them, `count` of them: the first asks Mara. */
+const flowChanges = (count: number): BoardChangesView => {
+  const rows = [WISH_ASKS, ...IN_REVIEW, ...MORE_REVIEW].slice(0, count);
+  return {
+    sections: { waiting: rows.slice(0, 1), inReview: rows.slice(1) },
+    mateOf: (projectId) => {
+      const face = faceOf(projectId);
+      return face === undefined
+        ? undefined
+        : { name: face.name, tint: face.tint, shape: face.shape };
+    },
+    onOpenChange: nothing,
+  };
+};
+/** The shop's stage and production, as every page says them (`placeLines`). */
+const STAGE_PLACE: PlaceLine = {
+  kind: "stage",
+  name: "stage",
+  projectId: "p-stage",
+  dot: "running",
+  words: ["Running", "v0.4.2"],
+  trouble: false,
+  addresses: [{ service: "web", url: "https://web-stage.plantshop.example" }],
+};
+const PRODUCTION_PLACE: PlaceLine = {
+  kind: "production",
+  name: "prod",
+  projectId: "p-prod",
+  dot: "running",
+  words: ["Running", "v0.4.1", "since Nov 28"],
+  trouble: false,
+  addresses: [{ service: "web", url: "https://plantshop.example" }],
+};
+const NO_PRODUCTION: PlaceLine = {
+  kind: "production",
+  name: "prod",
+  projectId: undefined,
+  dot: "none",
+  words: ["Not added"],
+  trouble: false,
+  addresses: [],
+  nothingDeployed: true,
+};
+/** Flow on the Board's page: the changes HQ answered, the places, and the view shown first. */
+interface FlowAt {
+  readonly changes: BoardChangesView;
+  readonly places: ReadonlyArray<PlaceLine>;
+  readonly shown: BoardShown;
+}
+
 /**
  * The Board's page, a task's panel open on each kind of task, by the name `?state=` draws it under:
  * what the reader answers here or in its conversation, Takes, works, reviews; what waits for others
@@ -1215,7 +1373,7 @@ const PAGE_STATES: ReadonlyArray<{
       ["page-working", "a pool Mate at work", DATES.id],
       ["page-taken", "a task you took: Mark done, Put back", REPOT.id],
       ["page-asks-chat", "a question answered in its conversation", FERTILISER.id],
-      ["page-review", "a change up for review", WISHLIST.id],
+      ["page-review", "a change in review", WISHLIST.id],
       ["page-merged", "a merged task", SORT.id],
       ["page-failed", "a failed task", CATALOGUE.id],
     ] as const
@@ -1227,6 +1385,75 @@ const PAGE_STATES: ReadonlyArray<{
         admin={ADMIN}
         open={open}
         view={board(BOARD_TASKS, "$9.12 of $50", { live: BOARD_LIVE })}
+      />
+    ),
+  })),
+  ...(
+    [
+      [
+        "page-flow",
+        "Flow: five open changes, a stage, production and a release ready",
+        5,
+        [STAGE_PLACE, PRODUCTION_PLACE],
+        true,
+        "flow",
+      ],
+      [
+        "page-flow-list",
+        "List with its switch: the same Board as its lanes",
+        5,
+        [STAGE_PLACE, PRODUCTION_PLACE],
+        true,
+        "list",
+      ],
+      ["page-flow-none", "Flow: no open change", 0, [STAGE_PLACE, PRODUCTION_PLACE], false, "flow"],
+      [
+        "page-flow-one",
+        "Flow: one open change, which asks you",
+        1,
+        [STAGE_PLACE, PRODUCTION_PLACE],
+        true,
+        "flow",
+      ],
+      [
+        "page-flow-twenty",
+        "Flow: twenty open changes",
+        20,
+        [STAGE_PLACE, PRODUCTION_PLACE],
+        true,
+        "flow",
+      ],
+      [
+        "page-flow-no-stage",
+        "Flow: no stage, main releases to production",
+        5,
+        [PRODUCTION_PLACE],
+        true,
+        "flow",
+      ],
+      [
+        "page-flow-no-production",
+        "Flow: no production yet",
+        5,
+        [STAGE_PLACE, NO_PRODUCTION],
+        false,
+        "flow",
+      ],
+      ["page-flow-reading", "Flow: the places not read yet", 5, [], false, "flow"],
+    ] as const
+  ).map(([id, title, count, places, release, shown]) => ({
+    id,
+    title: `The Board's page, ${title}`,
+    view: (
+      <BoardPageAt
+        admin={ADMIN}
+        flow={{ changes: flowChanges(count), places, shown }}
+        open={null}
+        view={board(
+          count === 0 ? BOARD_TASKS.filter((each) => each.id !== WISHLIST.id) : BOARD_TASKS,
+          "$9.12 of $50",
+          { live: BOARD_LIVE, ...(release ? { release: RELEASE_READY } : {}) },
+        )}
       />
     ),
   })),
@@ -1334,7 +1561,7 @@ const SESSIONS: ReadonlyArray<readonly [string, TaskSession]> = [
   ],
   ["Stopping", { ...AT, status: "stopping", workedMs: 1_200_000, spentUsd: 1.37 }],
   [
-    "Up for review, change in Mate",
+    "In review, change in Mate",
     {
       ...AT,
       status: "review",
@@ -1344,7 +1571,7 @@ const SESSIONS: ReadonlyArray<readonly [string, TaskSession]> = [
     },
   ],
   [
-    "Up for review, PR open, checks passing",
+    "In review, PR open, checks passing",
     {
       ...AT,
       status: "review",
@@ -1459,7 +1686,10 @@ function DialogFor({ kind }: { readonly kind: SourceKind }) {
   );
 }
 
-/** The Board's head as its page draws it: its title, New task, and its crew under it. */
+/**
+ * The Board's head as its page draws it: its title, New task, and its crew under it — with none,
+ * the way to the project page's *Add an automated Mate* — its room held while the lanes read.
+ */
 function BoardHead({
   board,
   pool,
@@ -1478,10 +1708,16 @@ function BoardHead({
         </Button>
       }
       line={
-        board === undefined ? undefined : (
+        board === undefined ? undefined : board.read.state === "reading" ? (
+          <CrewLineHeld />
+        ) : (
           <CrewLine
+            add={
+              <InlineButton render={<a href="/group/plant-shop/flow" />}>
+                {NO_CREW_WORDS.add}
+              </InlineButton>
+            }
             board={board}
-            onAddMate={nothing}
             onOpenMate={nothing}
             pool={pool}
             workingOf={at}
@@ -1514,12 +1750,16 @@ function BoardPageAt({
   view,
   open,
   admin,
+  flow,
 }: {
   readonly view: BoardView;
   readonly open: string | null;
   readonly admin?: AutomationControls | undefined;
+  /** The head's List and Flow, and what Flow draws; absent, the list alone. */
+  readonly flow?: FlowAt | undefined;
 }) {
   const [selected, setSelected] = useState(open);
+  const [shown, setShown] = useState<BoardShown>(flow?.shown ?? "list");
   const board: BoardView = { ...view, selected, onPick: setSelected };
   return (
     <div className="grid min-h-dvh grid-cols-[435px_minmax(0,1fr)] bg-background text-foreground max-md:grid-cols-[minmax(0,1fr)]">
@@ -1527,25 +1767,46 @@ function BoardPageAt({
       <Page width="full">
         <BoardPageView
           actions={
-            <Button size="sm" variant="secondary">
-              <PlusIcon aria-hidden="true" />
-              New task
-            </Button>
+            <>
+              {flow === undefined ? null : <BoardViewSwitch onShow={setShown} shown={shown} />}
+              <Button size="sm" variant="secondary">
+                <PlusIcon aria-hidden="true" />
+                New task
+              </Button>
+            </>
           }
           board={board}
           crew={
             <CrewLine
               board={board}
-              onAddMate={nothing}
               onOpenMate={nothing}
               pool={BUSY_POOL}
               workingOf={working(SOL)}
             />
           }
-          list={<ProjectAutomationView admin={admin} board={board} sources={SOURCES(2)} />}
+          list={
+            flow !== undefined && shown === "flow" ? (
+              <BoardFlow
+                board={board}
+                changes={flow.changes}
+                onList={() => {
+                  setShown("list");
+                }}
+                places={flow.places}
+              />
+            ) : (
+              <ProjectAutomationView
+                admin={admin}
+                board={board}
+                changes={flow?.changes}
+                sources={SOURCES(2)}
+              />
+            )
+          }
           onClose={() => {
             setSelected(null);
           }}
+          shown={shown}
           trail={
             <Crumbs
               trail={[
@@ -1561,35 +1822,63 @@ function BoardPageAt({
   );
 }
 
-/** New task pressed, in each state it is looked at in: its dialog over an empty Board. */
-type NewTaskState = "open" | "putting" | "refused";
+/** A brief long enough to grow the editor to its tallest, written in markdown. */
+const LONG_BRIEF = [
+  "Let a shopper choose **pick-up at the greenhouse** at checkout, with no delivery fee.",
+  "",
+  "## How",
+  "",
+  "- Add a `pickup` delivery option beside the courier ones, priced at zero.",
+  "- Show the greenhouse's address and opening hours under it once it is chosen.",
+  "- Skip the address step for a pick-up order; keep the phone number, we call when it is ready.",
+  "- Mark pick-up orders in the order export with a `PICKUP` column, so the packing list sorts them.",
+  "",
+  "## Done when",
+  "",
+  "1. The choice shows under the delivery options on desktop and on a phone.",
+  "2. The order confirmation names the greenhouse's address and opening hours.",
+  "3. The order export marks pick-up orders, and an existing courier order exports as before.",
+  "4. A test covers the zero fee and the skipped address step.",
+  "",
+  "> Opening hours live in the shop settings; read them from there, never hard-code them.",
+  "",
+  "Ask in the task if the greenhouse needs a second address for weekends.",
+].join("\n");
+
+const PICKUP_TITLE = "Let people pick their order up at the greenhouse";
+
+/** New task pressed, in each state it is looked at in: its dialog over an empty Board, writable. */
+type NewTaskState = "open" | "writing" | "too-long" | "putting" | "refused";
 function NewTask({ state }: { readonly state: NewTaskState }) {
-  const drafted = state === "putting" || state === "refused";
+  const [title, setTitle] = useState(state === "open" ? "" : PICKUP_TITLE);
+  const [brief, setBrief] = useState(
+    state === "open"
+      ? ""
+      : state === "writing"
+        ? LONG_BRIEF
+        : state === "too-long"
+          ? `${LONG_BRIEF}\n\n${"Keep the old checkout working while the new option ships. ".repeat(140)}`
+          : "Let a shopper choose pick-up at the greenhouse at checkout, with no delivery fee.\n\nIt's done when the choice shows under the delivery options, the order confirmation names the greenhouse's address and opening hours, and the order export marks pick-up orders.",
+  );
   return (
     <>
       <Automation admin={ADMIN} board={board([], "$0.00 of $50")} pool={[]} sources={SOURCES(0)} />
       <Dialog onOpenChange={nothing} open>
-        <DialogPopup placement="center">
-          <NewBoardTaskView
-            brief={
-              drafted
-                ? "Let a shopper choose pick-up at the greenhouse at checkout, with no delivery fee.\n\nIt's done when the choice shows under the delivery options, the order confirmation names the greenhouse's address and opening hours, and the order export marks pick-up orders."
-                : ""
-            }
-            onBrief={nothing}
-            onCancel={nothing}
-            onPut={nothing}
-            onTitle={nothing}
-            put={
-              state === "putting"
-                ? { kind: "working", verb: "task-put" }
-                : state === "refused"
-                  ? { kind: "failed", words: "HQ is not answering right now." }
-                  : { kind: "idle" }
-            }
-            title={state === "open" ? "" : "Let people pick their order up at the greenhouse"}
-          />
-        </DialogPopup>
+        <NewBoardTaskView
+          brief={brief}
+          onBrief={setBrief}
+          onCancel={nothing}
+          onPut={nothing}
+          onTitle={setTitle}
+          put={
+            state === "putting"
+              ? { kind: "working", verb: "task-put" }
+              : state === "refused"
+                ? { kind: "failed", words: "HQ is not answering right now." }
+                : { kind: "idle" }
+          }
+          title={title}
+        />
       </Dialog>
     </>
   );

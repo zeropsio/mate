@@ -27,6 +27,7 @@ import {
   type ComposerBannerStackItem,
 } from "~/components/chat/ComposerBannerStack";
 import { EventLine } from "~/components/chat/ConversationRows";
+import { drawsNotice } from "~/components/chat/conversation.logic";
 import { Button } from "~/components/ui/button";
 import { ToastProvider } from "~/components/ui/toast";
 import { TooltipProvider } from "~/components/ui/tooltip";
@@ -110,15 +111,17 @@ function conversationNotices(state: "N-rows" | "N-mate") {
         >
           <div className="w-full min-w-0 max-w-3xl">
             {state === "N-rows" ? (
-              changeNoticeRows(changes, change.mateProjectId, change.authorUserId).map((notice) => (
-                <EventLine
-                  key={notice.key}
-                  event={{ type: "change-notice", event: notice }}
-                  at={notice.at}
-                  speaker={{ name: previewFailure.mateName, tint: "sky" }}
-                  timestampFormat="24-hour"
-                />
-              ))
+              changeNoticeRows(changes, change.mateProjectId, change.authorUserId)
+                .filter(drawsNotice)
+                .map((notice) => (
+                  <EventLine
+                    key={notice.key}
+                    event={{ type: "change-notice", event: notice }}
+                    at={notice.at}
+                    speaker={{ name: previewFailure.mateName, tint: "sky" }}
+                    timestampFormat="24-hour"
+                  />
+                ))
             ) : (
               <MateMessageRow
                 {...previewFailure}

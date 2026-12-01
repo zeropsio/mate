@@ -55,6 +55,7 @@ import {
   type SeededHq,
 } from "@t3tools/client-runtime/data/fixtures";
 import type { CandidateRow } from "@t3tools/client-runtime/zerops/projections";
+import { flowChange } from "@t3tools/client-runtime/zerops/projectFlow";
 import {
   placedMenuRows,
   placedNames,
@@ -75,6 +76,7 @@ import {
 import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { crewSnapshotFixture } from "@t3tools/client-runtime/zerops/crew/testing/fixtures";
 import {
+  changeNoticeLiterals,
   navigationStandingLiteral,
   standingLiterals,
 } from "@t3tools/client-runtime/zerops/standingLiterals";
@@ -1268,6 +1270,89 @@ function quietDraftSet() {
 
 /** Which set of fixtures the menu draws. */
 const MENU_STATE = new URLSearchParams(location.search).get("state");
+
+function recentDraftsSet() {
+  const landed = "sprig-pip";
+  const working = "quay-abel";
+  const base = { pullRequests: [], environments: new Map(), releaseOffered: false };
+  const owner = {
+    name: "Ada Lovelace",
+    called: "Ada",
+    initials: "AL",
+    avatarUrl: null,
+    isViewer: true,
+  };
+  return {
+    candidates: [
+      candidate(landed, "Pip", group("sprig", "Sprig").mate()),
+      candidate(working, "Abel", group("quay", "Quay").mate()),
+    ],
+    activity: new Map<string, ZeropsAgentActivity>([
+      [
+        landed,
+        activity({
+          id: landed,
+          subject: "Add the footer",
+          snippet: "Draft #3 is ready again",
+          face: "idle",
+          hours: 1,
+        }),
+      ],
+      [
+        working,
+        {
+          ...activity({
+            id: working,
+            subject: "Add section headings",
+            face: "working",
+            kind: "working",
+            hours: 0.1,
+          }),
+          liveStep: { words: "Editing a file" },
+        },
+      ],
+    ]),
+    flows: new Map<string, SidebarProjectFlow>([
+      [
+        "sprig",
+        {
+          ...base,
+          merged: [
+            flowChange(
+              {
+                ...changeNoticeLiterals.merged,
+                mateProjectId: landed,
+                number: 3,
+                mergedAt: hoursAgo(0.5),
+              },
+              HARNESS_HQ,
+            ),
+          ],
+        },
+      ],
+      [
+        "quay",
+        {
+          ...base,
+          changeStandings: [
+            {
+              ...navigationStandingLiteral(4, "Add section headings", standingLiterals.ready),
+              mateProjectId: working,
+            },
+          ],
+        },
+      ],
+    ]),
+    owners: new Map([
+      [landed, owner],
+      [working, owner],
+    ]),
+    person: { mine: true, ownerUserId: "u-harness", waitsOnViewer: true, unseen: null },
+    active: "",
+    collapsed: [],
+  };
+}
+
 const FIXTURES: {
   readonly candidates: ReadonlyArray<CandidateRow>;
   readonly activity: ReadonlyMap<string, ZeropsAgentActivity>;
@@ -1315,14 +1400,16 @@ const FIXTURES: {
         ? waitingChangesSet()
         : MENU_STATE === "row-quiet-draft"
           ? quietDraftSet()
-          : {
-              candidates: CANDIDATES,
-              activity: ACTIVITY,
-              flows: FLOWS,
-              owners: OWNERS,
-              active: "links-enzo",
-              collapsed: [],
-            };
+          : MENU_STATE === "recent-drafts"
+            ? recentDraftsSet()
+            : {
+                candidates: CANDIDATES,
+                activity: ACTIVITY,
+                flows: FLOWS,
+                owners: OWNERS,
+                active: "links-enzo",
+                collapsed: [],
+              };
 
 const activityOfCandidate = (item: CandidateRow) => FIXTURES.activity.get(item.project.id);
 

@@ -94,6 +94,8 @@ export interface RunRecord {
   readonly prepareAsks: number;
   /** What this run's latest admission read for the agent. */
   readonly where?: string;
+  /** The follow-up's task as HQ answered before admission. Null means HQ no longer holds it here. */
+  readonly preparedTakenTask?: string | null;
   /** The person message that queued it, as the record shows it. */
   readonly personBody: PersonBody | null;
   /** The turn's interaction mode: `plan` asks the agent for a plan. */
@@ -280,6 +282,8 @@ export interface SessionRecord {
   readonly options: ReadonlyArray<ProviderOptionSelection> | null;
   /** The runtime mode it opened with; null for one opened before the engine said. */
   readonly runtimeMode: RuntimeMode | null;
+  /** The taken task in the provider launch. Absent for ordinary work. */
+  readonly takenTask?: string;
   readonly nativeRef: string | null;
   readonly capabilities: SessionCapabilities;
   /** Closes asked of it: one an idle check kept is asked again later as a new effect. */

@@ -24,6 +24,7 @@ import {
 } from "./ZeropsReleaseSteps.logic";
 import { useReviewEscape } from "./ZeropsReviewDialog";
 import type { ReviewReleaseRow } from "./ZeropsReviewSurface";
+import { cn } from "~/lib/utils";
 
 const STEP_MS = 220;
 const STEP_EASE = "cubic-bezier(0.23, 1, 0.32, 1)";
@@ -154,6 +155,9 @@ export function useReleaseSteps(): ReleaseSteps {
 
 const STEP =
   "relative flex min-h-0 flex-auto flex-col bg-card transition-[translate,opacity] duration-200 ease-out-strong motion-reduce:transition-none";
+// Out of the flow: joined to `STEP` by `cn`, so its `absolute` replaces the step's `relative`.
+// Joined as plain strings both stood in the class list and `relative` won, so the step aside kept
+// its room and the step shown was laid out under an empty one.
 const STEP_ASIDE = "pointer-events-none absolute inset-0";
 
 /** The two steps drawn: the one shown holds the room, the other stands aside, `inert`. */
@@ -176,7 +180,7 @@ export function ZeropsReleaseSteps({
     // way to the left, and back undoes it from wherever the slide stood.
     <div className="relative flex min-h-0 flex-auto flex-col" data-review-steps="" ref={box}>
       <div
-        className={onChange ? `${STEP} ${STEP_ASIDE} -translate-x-[30%] opacity-0` : STEP}
+        className={onChange ? cn(STEP, STEP_ASIDE, "-translate-x-[30%] opacity-0") : STEP}
         inert={onChange}
         ref={releaseAt}
       >
@@ -186,8 +190,8 @@ export function ZeropsReleaseSteps({
         <div
           className={
             onChange
-              ? `${STEP} z-1 motion-safe:starting:translate-x-full`
-              : `${STEP} ${STEP_ASIDE} z-1 translate-x-full`
+              ? cn(STEP, "z-1 motion-safe:starting:translate-x-full")
+              : cn(STEP, STEP_ASIDE, "z-1 translate-x-full")
           }
           inert={!onChange}
           key={`${shown.repository}#${String(shown.number)}`}

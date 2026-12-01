@@ -15,6 +15,7 @@
  * @module changeLinks
  */
 import { parseChangeUrl, type ChangeLink } from "@t3tools/shared/hqChanges";
+import { standsAsWord } from "@t3tools/shared/proseWord";
 
 /** A url as prose and markdown carry it: up to whitespace, a bracket or a quote. */
 const URL_IN_TEXT = /https?:\/\/[^\s<>()[\]"'`]+/gu;
@@ -58,8 +59,7 @@ export function changeOfNumber<C>(changes: ChangesByNumber<C>, number: string): 
   return matches?.size === 1 ? matches.values().next().value : undefined;
 }
 
-// Do not take a suffix from a longer word, identifier, or number.
-const CHANGE_NUMBER = /(^|[^\p{L}\p{N}_#])#([1-9][0-9]*)(?![\p{L}\p{N}_])/gu;
+const CHANGE_NUMBER = /#([1-9][0-9]*)/gu;
 
 export interface BareChangeNumber {
   readonly number: string;
@@ -68,13 +68,13 @@ export interface BareChangeNumber {
   readonly end: number;
 }
 
-/** Every bare `#N` of `prose`, in the order it names them. */
+/** Every bare `#N` of `prose` that stands as a word, in the order it names them. */
 export function bareChangeNumbers(prose: string): ReadonlyArray<BareChangeNumber> {
   return Array.from(prose.matchAll(CHANGE_NUMBER), (match) => ({
-    number: match[2] ?? "",
-    start: match.index + (match[1]?.length ?? 0),
+    number: match[1] ?? "",
+    start: match.index,
     end: match.index + match[0].length,
-  }));
+  })).filter(({ start, end }) => standsAsWord(prose, start, end));
 }
 
 /** Code, an open fence included, and links: a number there is not bare. */
