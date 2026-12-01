@@ -37,10 +37,13 @@ const BOX = "h-20 w-32";
 
 function BriefThumbnail({
   n,
+  numbered,
   thumbnail,
   onOpen,
 }: {
   readonly n: number;
+  /** Whether it wears its number: only where the brief has another picture to tell it from. */
+  readonly numbered: boolean;
   readonly thumbnail: Thumbnail;
   readonly onOpen: (press: HTMLElement) => void;
 }) {
@@ -79,13 +82,15 @@ function BriefThumbnail({
   return (
     <figure className="relative m-0 flex-none">
       {frame}
-      <StepNumber
-        aria-hidden="true"
-        className="pointer-events-none absolute top-1.5 left-1.5"
-        n={n}
-        size="sm"
-        state="current"
-      />
+      {numbered ? (
+        <StepNumber
+          aria-hidden="true"
+          className="pointer-events-none absolute top-1.5 left-1.5"
+          n={n}
+          size="sm"
+          state="current"
+        />
+      ) : null}
     </figure>
   );
 }
@@ -124,10 +129,12 @@ function Strip({
 function HqBriefPicture({
   picture,
   n,
+  numbered,
   onOpen,
 }: {
   readonly picture: TaskPicture;
   readonly n: number;
+  readonly numbered: boolean;
   readonly onOpen: (press: HTMLElement) => void;
 }) {
   const source = useHqPictureSource();
@@ -137,6 +144,7 @@ function HqBriefPicture({
     <div ref={ref}>
       <BriefThumbnail
         n={n}
+        numbered={numbered}
         onOpen={onOpen}
         thumbnail={
           state.kind === "read"
@@ -153,14 +161,18 @@ function HqBriefPicture({
 /** Pictures that stand together in a brief, read from HQ (`taskBriefShown`'s `hq`). */
 export function HqBriefPictures({
   pictures,
+  numbered,
 }: {
   readonly pictures: ReadonlyArray<{ readonly n: number; readonly hq: TaskPicture | null }>;
+  readonly numbered: boolean;
 }) {
   return (
     <Strip>
       {(open) =>
         pictures.map(({ n, hq }) =>
-          hq === null ? null : <HqBriefPicture key={n} n={n} onOpen={open} picture={hq} />,
+          hq === null ? null : (
+            <HqBriefPicture key={n} n={n} numbered={numbered} onOpen={open} picture={hq} />
+          ),
         )
       }
     </Strip>
@@ -175,10 +187,12 @@ export function AttachedBriefPictures({
   environmentId,
   images,
   pictures,
+  numbered,
 }: {
   readonly environmentId: EnvironmentId;
   readonly images: ReadonlyArray<ChatImageAttachment>;
   readonly pictures: ReadonlyArray<{ readonly n: number }>;
+  readonly numbered: boolean;
 }) {
   const shown = useMemo(
     () =>
@@ -202,6 +216,7 @@ export function AttachedBriefPictures({
             <BriefThumbnail
               key={image.id}
               n={n}
+              numbered={numbered}
               onOpen={open}
               thumbnail={
                 state?._tag === "Success"

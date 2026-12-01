@@ -15,7 +15,7 @@ const read = (mimeType: string) =>
   ({ kind: "read", bytes: new Uint8Array([1, 2, 3]), mimeType }) as const;
 
 // witness: apps/server/src/zerops/taskBriefPictures.ts | if (fetched.some((each) => each.kind === "unreachable")) return { kind: "not-now" }; → if (fetched.every((each) => each.kind === "unreachable")) return { kind: "not-now" };
-it("RH+1: An automated Mate's task turn carries each picture its brief names that HQ answered and a provider reads, numbered where it stood, says a picture HQ no longer has gone and one too large or of another type unread, and is not taken while HQ leaves a picture unanswered; breaks: a task is worked blind while HQ is away, or the agent's picture n is another picture", () => {
+it("RH6: An automated Mate's task turn carries each picture its brief names that HQ answered and a provider reads, numbered where it stood, says a picture HQ no longer has gone and one too large or of another type unread, and is not taken while HQ leaves a picture unanswered; breaks: a task is worked blind while HQ is away, or the agent's picture n is another picture", () => {
   expect(
     taskBriefPictures(BRIEF, [
       read("image/png"),

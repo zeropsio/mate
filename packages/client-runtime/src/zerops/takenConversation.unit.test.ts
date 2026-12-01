@@ -103,7 +103,7 @@ it("ZV225: A Take sends its task's brief into its Mate's main conversation itsel
 });
 
 // witness: packages/client-runtime/src/zerops/takenConversation.ts | return picture == null ? [] : [picture]; → return picture == null ? [] : [handed[0]!];
-it("ZV+1: A Take sends its brief's pictures that reached the Mate as its turn's pictures in the brief's order, its words naming each where it stood, and one that could not be read as a line saying so, never holding the brief back; breaks: the agent's picture n is another picture, or a picture HQ would not hand over strands the task", () => {
+it("ZV404: A Take sends its brief's pictures that reached the Mate as its turn's pictures in the brief's order, its words naming each where it stood, and one that could not be read as a line saying so, never holding the brief back; breaks: the agent's picture n is another picture, or a picture HQ would not hand over strands the task", () => {
   const app = "3f2b8c1e-5a4d-4e6f-9b7a-1c2d3e4f5a6b";
   const at = (id: string) => `/api/apps/${app}/tasks/attachments/${id}`;
   const brief = [

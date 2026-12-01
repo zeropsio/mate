@@ -95,7 +95,7 @@ function boardSetup() {
 
 // witness: packages/client-runtime/src/data/operations/executors/hqTaskSources.ts | paths.push(kept.path); → paths.unshift(kept.path);
 it.effect(
-  "OP+1: A New task's pictures are kept before its put and its brief names each where its label stood, and a picture that is not kept puts nothing and refuses the put as never sent, so the next press puts it whole; breaks: a task goes on the Board without its pictures or with them swapped, or a refused picture reads as a put whose answer was lost",
+  "OP135: A New task's pictures are kept before its put and its brief names each where its label stood, and a picture that is not kept puts nothing and refuses the put as never sent, so the next press puts it whole; breaks: a task goes on the Board without its pictures or with them swapped, or a refused picture reads as a put whose answer was lost",
   () =>
     Effect.gen(function* () {
       const { board, hq, store, put } = boardSetup();

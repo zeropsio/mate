@@ -8,7 +8,7 @@ const SECOND = "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d";
 const path = (id: string) => `/api/apps/${APP}/tasks/attachments/${id}`;
 
 // witness: packages/shared/src/taskPictures.ts | const UUID = "[0-9a-f-]{36}"; → const UUID = "[0-9a-fA-F-]{36}";
-it("SH+1: A brief's pictures are exactly its markdown images whose target is a task picture's path, in the order it names them, and a person reads each where it stood, never its markdown; breaks: a change's picture or a look-alike link is read as the task's, or a person reads the raw markdown", () => {
+it("SH31: A brief's pictures are exactly its markdown images whose target is a task picture's path, in the order it names them, and a person reads each where it stood, never its markdown; breaks: a change's picture or a look-alike link is read as the task's, or a person reads the raw markdown", () => {
   const brief = [
     "The header is off:",
     `![Picture 1](${path(FIRST)})`,
@@ -44,7 +44,7 @@ it("SH+1: A brief's pictures are exactly its markdown images whose target is a t
 });
 
 // witness: packages/shared/src/taskPictures.ts | return pictureLabel(given); → return pictureLabel(index + 1);
-it("SH+2: The agent reads each picture of a brief where it stood as its label on a line of its own, numbered by the pictures it is given, and one it is not given as a line saying so; breaks: the agent's words point at the wrong picture, or a missing picture shifts the pictures after it", () => {
+it("SH32: The agent reads each picture of a brief where it stood as its label on a line of its own, numbered by the pictures it is given, and one it is not given as a line saying so; breaks: the agent's words point at the wrong picture, or a missing picture shifts the pictures after it", () => {
   const third = "1b2c3d4e-5f6a-4b7c-8d9e-0f1a2b3c4d5e";
   const brief = [
     "Make it like this:",
@@ -67,7 +67,7 @@ it("SH+2: The agent reads each picture of a brief where it stood as its label on
 });
 
 // witness: packages/shared/src/taskPictures.ts | const path = paths[next - 1]; → const path = paths[paths.length - next];
-it("SH+3: A put's brief writes each picture of the composer's text as its markdown where its label stood, the n-th label with the n-th picture's path; breaks: a picture lands at another's place or under another's path", () => {
+it("SH33: A put's brief writes each picture of the composer's text as its markdown where its label stood, the n-th label with the n-th picture's path; breaks: a picture lands at another's place or under another's path", () => {
   const text = [
     "The header:",
     "[Picture 1]",

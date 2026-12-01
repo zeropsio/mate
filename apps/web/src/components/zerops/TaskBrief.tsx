@@ -32,6 +32,12 @@ export function TaskBrief({
   readonly attached?: TaskBriefAttached | undefined;
 }) {
   const shown = taskBriefShown(text, attached?.images.length ?? 0);
+  // A lone picture needs no number: there is no other to tell it from.
+  const numbered =
+    shown.parts.reduce(
+      (count, part) => count + (part.kind === "pictures" ? part.pictures.length : 0),
+      0,
+    ) > 1;
   const body = (
     <div className="grid min-w-0 gap-3" data-task-brief="">
       {shown.parts.map((part, index) =>
@@ -47,6 +53,7 @@ export function TaskBrief({
         ) : shown.from === "hq" ? (
           <HqBriefPictures
             key={`pictures-${String(part.pictures[0]!.n)}`}
+            numbered={numbered}
             pictures={part.pictures}
           />
         ) : attached === undefined ? null : (
@@ -54,6 +61,7 @@ export function TaskBrief({
             environmentId={attached.environmentId}
             images={attached.images}
             key={`pictures-${String(part.pictures[0]!.n)}`}
+            numbered={numbered}
             pictures={part.pictures}
           />
         ),
