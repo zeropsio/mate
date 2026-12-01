@@ -1,56 +1,58 @@
+import type { AddressPlace, AppAddress } from "@t3tools/client-runtime/zerops";
 import type { ComponentProps } from "react";
 import type { PreviewWindowPage } from "~/components/zerops/previewWindow/PreviewWindowPage";
-import type { PreviewTarget } from "~/components/zerops/previewWindow/previewWindow.logic";
 
 export type PreviewWindowProps = ComponentProps<typeof PreviewWindowPage>;
 
-function frameOf(place: PreviewTarget["place"]): string {
+function frameOf(place: AddressPlace): string {
   const page = new URL("./browser-preview.htm?no-inline", import.meta.url);
   page.searchParams.set("site", place);
   return page.href;
 }
 
-function address(tab: Omit<PreviewTarget, "url">): PreviewTarget {
-  return { ...tab, url: frameOf(tab.place) };
+function address(
+  tab: Omit<AppAddress, "answers" | "key" | "kind" | "place" | "url"> & { place: AddressPlace },
+): AppAddress {
+  return { ...tab, key: tab.host, kind: tab.place, answers: "unknown", url: frameOf(tab.place) };
 }
 
 const production = address({
   host: "nextstore.example",
   place: "production",
-  label: "Production v1.4.2",
-  detail: "Production · v1.4.2 · 09:20",
+  tab: "Production v1.4.2",
+  line: ["Production", "v1.4.2", "09:20"],
   versionKey: "v1.4.2",
 });
 
 const stage = address({
   host: "stage.nextstore.example",
   place: "stage",
-  label: "Stage",
-  detail: "Stage · Polish the checkout · merged 10:43",
+  tab: "Stage",
+  line: ["Stage", "Polish the checkout", "merged 10:43"],
   versionKey: "23cd1ca",
 });
 
 const preview = address({
   host: "preview.nextstore.example",
   place: "preview",
-  label: "Preview · Wren v3",
-  detail: "Preview · Add a guestbook page · version 3 · accepted 08:15",
+  tab: "Preview · Wren v3",
+  line: ["Preview", "Add a guestbook page", "version 3", "accepted 08:15"],
   versionKey: "web:12:3",
 });
 
 const otherPreview = address({
   host: "finch.nextstore.example",
   place: "preview",
-  label: "Preview · Finch v1",
-  detail: "Preview · Improve the delivery form · version 1 · accepted 12:50",
+  tab: "Preview · Finch v1",
+  line: ["Preview", "Improve the delivery form", "version 1", "accepted 12:50"],
   versionKey: "web:22:1",
 });
 
 const draft = address({
   host: "draft.nextstore.example",
   place: "draft",
-  label: "Draft #8",
-  detail: "Draft · Show delivery estimates · #8 · temporary",
+  tab: "Draft #8",
+  line: ["Draft", "Show delivery estimates", "#8", "temporary"],
   versionKey: "web:8",
 });
 
@@ -59,32 +61,35 @@ const standing = [
   address({
     ...preview,
     host: "working.nextstore.example",
-    label: "Preview · Wren",
-    detail: "Preview · Add a guestbook page · built while working · not accepted",
+    place: "preview",
+    tab: "Preview · Wren",
+    line: ["Preview", "Add a guestbook page", "built while working", "not accepted"],
   }),
   address({
     ...preview,
     host: "new.nextstore.example",
-    label: "Preview · Finch",
-    detail: "Preview · nothing accepted yet",
+    place: "preview",
+    tab: "Preview · Finch",
+    line: ["Preview", "nothing accepted yet"],
   }),
   address({
     ...preview,
     host: "failed.nextstore.example",
-    label: "Preview · Robin",
-    detail: "Preview · did not pass · 11:18",
+    place: "preview",
+    tab: "Preview · Robin",
+    line: ["Preview", "did not pass", "11:18"],
   }),
 ];
 
 function fixture(
-  targets: PreviewWindowProps["targets"],
+  addresses: PreviewWindowProps["addresses"],
   host?: string,
   read: PreviewWindowProps["read"] = "ready",
 ) {
   const entry: `/${string}` = host === undefined ? "/view/nextstore" : `/view/nextstore?at=${host}`;
   return {
     kind: "route" as const,
-    props: { groupId: "nextstore", groupName: "Nextstore", targets, read },
+    props: { groupId: "nextstore", groupName: "Nextstore", addresses, read },
     route: { path: "/view/$groupId" as const, entry },
   };
 }

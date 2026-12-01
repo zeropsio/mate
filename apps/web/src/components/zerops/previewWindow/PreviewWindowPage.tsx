@@ -1,4 +1,5 @@
 import { useLocation, useNavigate } from "@tanstack/react-router";
+import { offered, type AppAddress } from "@t3tools/client-runtime/zerops";
 import { CheckIcon, CopyIcon, ExternalLinkIcon, RotateCwIcon } from "lucide-react";
 import { useState } from "react";
 
@@ -12,12 +13,11 @@ import { Text } from "~/components/ui/text";
 import { useClaimWholeWindow } from "~/components/wholeWindow";
 import { useCopyToClipboard } from "~/hooks/useCopyToClipboard";
 import { previewFrameSandbox, previewKey } from "~/zerops/previewFrame";
+import type { AppAddressesRead } from "~/zerops/useAppAddresses";
 import {
   previewAddressSearch,
   previewWindowLocation,
   previewWindowView,
-  type PreviewTarget,
-  type PreviewTargetsRead,
 } from "./previewWindow.logic";
 
 const PLACE_COLOR = {
@@ -33,26 +33,29 @@ const addressOfRoute = ({ search }: { readonly search: Record<string, unknown> }
 export function PreviewWindowPage({
   groupId,
   groupName,
-  targets,
+  addresses,
   read,
 }: {
   readonly groupId: string;
   readonly groupName: string | undefined;
-  readonly targets: ReadonlyArray<PreviewTarget>;
-  readonly read: PreviewTargetsRead;
+  readonly addresses: ReadonlyArray<AppAddress>;
+  readonly read: AppAddressesRead;
 }) {
   useClaimWholeWindow();
   const at = useLocation({ select: addressOfRoute });
   const navigate = useNavigate();
-  const view = previewWindowView(targets, at, read);
+  const view = previewWindowView(addresses, at, read);
   const selected = view.kind === "target" ? view.target : undefined;
+  const selectedLine = selected?.line.join(" · ");
   const [revision, setRevision] = useState(0);
   const { copyToClipboard, isCopied } = useCopyToClipboard({ target: "link" });
-  const tabs = targets.map((target) => {
-    const color = PLACE_COLOR[target.place];
+  const tabs = addresses.filter(offered).map((address) => {
+    const color = address.place === undefined ? undefined : PLACE_COLOR[address.place];
     return {
-      ...target,
-      id: target.host,
+      id: address.key,
+      label: address.tab,
+      place: address.place,
+      detail: address.line.join(" · "),
       icon: <Dot size="sm" tone="current" style={{ color }} />,
       color,
     };
@@ -113,9 +116,9 @@ export function PreviewWindowPage({
               data-preview-version=""
               truncate
               variant="note"
-              title={selected.detail}
+              title={selectedLine}
             >
-              {selected.detail}
+              {selectedLine}
             </Text>
             <Button
               variant="ghost"
@@ -151,7 +154,7 @@ export function PreviewWindowPage({
       {view.kind === "target" ? (
         <iframe
           key={`${view.target.url}:${previewKey(view.target.versionKey, revision)}`}
-          title={view.target.detail}
+          title={selectedLine}
           src={view.target.url}
           className="min-h-0 w-full flex-1 border-0"
           sandbox={`${previewFrameSandbox(view.target.url)} allow-modals allow-storage-access-by-user-activation`}
