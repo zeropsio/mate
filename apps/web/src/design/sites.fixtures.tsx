@@ -248,6 +248,105 @@ function zeropsBaseline(
   };
 }
 
+function workspaceWithEmptyPreview(): SitesFixture {
+  const dev = route("appdev", "appdev-folio.example");
+  const stage = route("appstage", "appstage-folio.example");
+  const row = mate("folio", "Rowan", ["sky", "pick"], {
+    routes: [dev, stage],
+    hostnames: [dev.service, stage.service],
+  });
+  const {
+    project: { id: projectId },
+    environmentId,
+  } = row.candidate;
+  const copiesKey = encodeURIComponent(JSON.stringify([environmentId, {}]));
+  return fixture(
+    "folio",
+    "Folio",
+    { mates: [row], answering: true },
+    {
+      atomSeeds: {
+        mates: new Map([
+          [
+            environmentId!,
+            {
+              serviceId: "zcp",
+              projectId,
+              name: row.name,
+              tint: row.tint,
+              shape: row.shape,
+              project: "Folio",
+              groupId: "folio",
+              projectUrl: "https://app.zerops.io/project/folio-rowan",
+              connected: true,
+            },
+          ],
+        ]),
+      },
+      account: {
+        orgId: ORG,
+        commits: [
+          zeropsBaseline("projects", [
+            {
+              family: "project",
+              id: projectId,
+              value: { ...row.candidate.project, clientId: ORG },
+              revision: zeropsRevision,
+            },
+          ]),
+          zeropsBaseline("services", [
+            {
+              family: "service",
+              id: "folio-dev",
+              value: { id: "folio-dev", name: dev.service, projectId, status: "ACTIVE" },
+              revision: zeropsRevision,
+            },
+            {
+              family: "service",
+              id: "folio-stage",
+              value: {
+                id: "folio-stage",
+                name: stage.service,
+                projectId,
+                status: "READY_TO_DEPLOY",
+              },
+              revision: zeropsRevision,
+            },
+          ]),
+          {
+            kind: "baseline-commit",
+            scope: `mate:mateCopies-${copiesKey}:mateCopies`,
+            generation: 0,
+            via: "mate-direct",
+            members: [copiesKey],
+            rows: [
+              {
+                family: "mateCopies",
+                id: copiesKey,
+                value: {
+                  snapshot: {
+                    devServices: [
+                      {
+                        hostname: dev.service,
+                        branch: "main",
+                        devServers: [
+                          { name: "app", status: "running", url: dev.url, readAt: VERSION_AT },
+                        ],
+                      },
+                    ],
+                  },
+                  observedAtMs: Date.parse(VERSION_AT),
+                },
+                revision: { kind: "mate-link", sequence: 1 },
+              },
+            ],
+          },
+        ],
+      },
+    },
+  );
+}
+
 function versionFixture(
   {
     preview,
@@ -679,6 +778,7 @@ export const sitesFixtures = {
       }),
     ],
   }),
+  "workspace-with-empty-preview": workspaceWithEmptyPreview(),
   "stage-coming": fixture("harbor", "Harbor", {
     stages: () => ({
       stops: [stop({ name: "stage", projectId: undefined, dot: "spinner", word: "Setting up" })],

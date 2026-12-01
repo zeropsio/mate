@@ -19,12 +19,15 @@ import {
 } from "@t3tools/client-runtime/zerops/standingLiterals";
 import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
 import { expect, it } from "vite-plus/test";
+import { sidebarReviewMarksFixture } from "~/design/sidebar-review-marks.fixtures";
 
 import {
   applicationChangeStandings,
   applicationWaitingCount,
   mateHeaderReview,
   menuStandingItem,
+  reviewItemsByRow,
+  reviewMarkOf,
   reviewTagOf,
 } from "./SidebarProjectReview.logic";
 import { overviewSections } from "./projectAutomation/boardChanges.logic";
@@ -124,6 +127,36 @@ it("MN214: The application's menu counts the changes that ask the reader across 
     );
   }
   expect(applicationWaitingCount(undefined)).toBeUndefined();
+});
+
+// witness: apps/web/src/components/zerops/SidebarProjectReview.logic.ts | const allOnMate = items.every(({ mateProjectId }) => mateProjectId === soloMateProjectId); → const allOnMate = items.some(({ mateProjectId }) => mateProjectId === soloMateProjectId);
+it("MN311: A solo Mate row draws one review mark counting both the application's and its Mate's review requests", () => {
+  const { groupId, projectName, mateProjectId, changeStandings } = sidebarReviewMarksFixture;
+  const items = changeStandings.flatMap((change) => {
+    const item = menuStandingItem({
+      change,
+      among: changeStandings,
+      groupId,
+      by: undefined,
+      reader,
+    });
+    return item === undefined ? [] : [item];
+  });
+  const solo = reviewItemsByRow(items, new Set(), mateProjectId);
+  expect([...solo.keys()]).toEqual([undefined]);
+  expect(reviewMarkOf(solo.get(undefined) ?? [], projectName)).toMatchObject({
+    asks: true,
+    count: 2,
+  });
+
+  const mateOnly = items.filter((item) => item.mateProjectId === mateProjectId);
+  expect([...reviewItemsByRow(mateOnly, new Set(), mateProjectId)]).toEqual([
+    [mateProjectId, mateOnly],
+  ]);
+  expect([...reviewItemsByRow(items, new Set([mateProjectId]), undefined).keys()]).toEqual([
+    undefined,
+    mateProjectId,
+  ]);
 });
 
 // witness: apps/web/src/components/zerops/SidebarProjectReview.logic.ts | count: quiet ? countPast(counted) : counted, → count: countPast(counted),

@@ -2,6 +2,7 @@ import { useAtomValue } from "@effect/atom-react";
 import { createContext, useContext, useMemo, type ReactNode } from "react";
 import { appTasksWaitingAtom } from "~/state/zerops";
 import { ProjectReviewMarks, type ProjectReviewTags } from "./SidebarProjectReview";
+import { reviewItemsByRow, type ProjectReviewItem } from "./SidebarProjectReview.logic";
 import { tasksWaitingWords } from "./SidebarMateRow.logic";
 import { Text } from "~/components/ui/text";
 
@@ -11,18 +12,17 @@ export type ProjectReviewData = Parameters<typeof ProjectReviewTags>[0] & {
 };
 
 /**
- * What waits in a project, for its rows' marks (the owner, 2026-10-12: "release after project name
- * and merge after mate name"): its review and release, and the Mates whose own rows mark their
- * changes — a solo row's Mate, an open group's Mates; a folded group's row marks them all.
+ * What waits in a project, for its rows' marks: the release and the reviews seated by each name.
  */
 interface RowMarksValue {
   readonly review: ProjectReviewData | undefined;
-  readonly mates: ReadonlySet<string>;
+  readonly reviews: ReadonlyMap<string | undefined, ReadonlyArray<ProjectReviewItem>>;
 }
 
-const NO_MATES: ReadonlySet<string> = new Set();
+const NO_MATE_ROWS: ReadonlySet<string> = new Set();
+const NO_REVIEWS: ReadonlyArray<ProjectReviewItem> = [];
 
-const RowMarks = createContext<RowMarksValue>({ review: undefined, mates: NO_MATES });
+const RowMarks = createContext<RowMarksValue>({ review: undefined, reviews: new Map() });
 
 /**
  * A project's marks for the rows under it: one value while its review and its Mates stand, so the
@@ -30,18 +30,28 @@ const RowMarks = createContext<RowMarksValue>({ review: undefined, mates: NO_MAT
  */
 export function RowMarksScope({
   review,
-  mates,
+  mateRows,
+  soloMateProjectId,
   children,
 }: {
   readonly review: ProjectReviewData | undefined;
-  /** The Mates whose own rows mark their changes, by project id. */
-  readonly mates: ReadonlyArray<string>;
+  /** The Mates with separate rows under the application, by project id. */
+  readonly mateRows?: ReadonlyArray<string> | undefined;
+  /** The Mate whose row is also the application's. */
+  readonly soloMateProjectId?: string | undefined;
   readonly children: ReactNode;
 }) {
-  const ids = mates.join(" ");
+  const ids = mateRows?.join(" ") ?? "";
   const value = useMemo(
-    () => ({ review, mates: ids === "" ? NO_MATES : new Set(ids.split(" ")) }),
-    [review, ids],
+    () => ({
+      review,
+      reviews: reviewItemsByRow(
+        review?.items ?? NO_REVIEWS,
+        ids === "" ? NO_MATE_ROWS : new Set(ids.split(" ")),
+        soloMateProjectId,
+      ),
+    }),
+    [review, ids, soloMateProjectId],
   );
   return <RowMarks.Provider value={value}>{children}</RowMarks.Provider>;
 }
@@ -51,15 +61,12 @@ export function RowMarksScope({
  * and changes no Mate's row here marks.
  */
 export function ProjectNameMarks() {
-  const { review, mates } = useContext(RowMarks);
+  const { review, reviews } = useContext(RowMarks);
   if (review === undefined) return null;
-  const items = review.items.filter(
-    (item) => item.mateProjectId === undefined || !mates.has(item.mateProjectId),
-  );
   return (
     <>
       <ProjectTasksWaiting appId={review.groupId} />
-      <ProjectReviewMarks {...review} items={items} withRun />
+      <ProjectReviewMarks {...review} items={reviews.get(undefined) ?? NO_REVIEWS} withRun />
     </>
   );
 }
@@ -81,8 +88,8 @@ function ProjectTasksWaiting({ appId }: { readonly appId: string }) {
 
 /** After a Mate's name: its own changes waiting on a review. */
 export function MateNameMarks({ mateProjectId }: { readonly mateProjectId: string }) {
-  const { review, mates } = useContext(RowMarks);
-  if (review === undefined || !mates.has(mateProjectId)) return null;
-  const items = review.items.filter((item) => item.mateProjectId === mateProjectId);
+  const { review, reviews } = useContext(RowMarks);
+  const items = reviews.get(mateProjectId);
+  if (review === undefined || items === undefined) return null;
   return <ProjectReviewMarks {...review} items={items} release={undefined} />;
 }
