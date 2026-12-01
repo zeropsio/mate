@@ -14,7 +14,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import sites from "../../design/sites.flow.tsx";
 import { stateElement } from "../../design/mount.tsx";
 import { expect, it } from "vite-plus/test";
-import type { ChipMenuStop } from "./SidebarProductionChip.logic.ts";
+import { outsideProductionMenu, type ChipMenuStop } from "./SidebarProductionChip.logic.ts";
 import {
   applicationSetupOf,
   isPreviewOf,
@@ -113,7 +113,7 @@ it("MN189: Both application Sites doors list and count the same Preview, open Dr
 });
 
 // witness: apps/web/src/components/zerops/SidebarProjectSites.logic.ts | const stage = part.preview; → const stage = part.pooled ? part.preview : undefined;
-it("MN135: Of a Mate's part, Sites takes its stage for Your app and never its dev; breaks: Sites names the app by its stage container, or calls the dev service Your app", () => {
+it("MN135: Sites lists a Mate's paired build as Preview on its own address; breaks: the Draft and Preview addresses trade roles", () => {
   const mate = {
     projectId: "mate",
     name: "Abel",
@@ -134,6 +134,47 @@ it("MN135: Of a Mate's part, Sites takes its stage for Your app and never its de
       ["appstage", true],
     ],
   );
+});
+
+// witness: apps/web/src/components/zerops/SidebarProjectSites.logic.ts | ...(stop.deployedAt === undefined ? {} : { at: stop.deployedAt }), → ...(stop.deployedAt === undefined ? {} : { deployedAt: stop.deployedAt }),
+it("MN+2: Production's Sites row keeps the active release's time and distinguishes an outside address", () => {
+  const outside = outsideProductionMenu("https://outside.sprig.example");
+  const address = {
+    service: "web",
+    url: "https://sprig.example",
+    host: "sprig.example",
+    port: 443,
+  };
+  const live: ChipMenuStop = {
+    name: "production",
+    projectId: "sprig-production",
+    dot: "ok",
+    word: "Running",
+    tone: "muted",
+    version: "v1.4.0",
+    deployedAt: AT,
+    routes: [address],
+    note: undefined,
+    fix: undefined,
+  };
+  const rows = (stops: ReadonlyArray<ChipMenuStop>) =>
+    sitesRows({
+      answering: true,
+      production: { stops },
+      productionUnread: false,
+      stages: undefined,
+      unreadStages: [],
+      placeRoutes: (stop) => stop.routes,
+      mates: [],
+    });
+  expect(rows([live])[0]).toMatchObject({
+    version: { role: "production", release: "v1.4.0", at: AT },
+    links: [{ url: address.url }],
+  });
+  expect(rows(outside.stops)[0]).toMatchObject({
+    version: { role: "production", outside: true },
+    links: [{ url: "https://outside.sprig.example" }],
+  });
 });
 
 // witness: apps/web/src/components/zerops/SidebarProjectSites.logic.ts | answer.part === stage.service → answer.part === part.devService
@@ -285,12 +326,12 @@ it("MN191: Sites distinguishes an unmerged, merged and dropped change on the Pre
   expect(dropped.preview?.standing).toMatchObject({ has: { change: { disposition: "dropped" } } });
 });
 
-// witness: apps/web/src/components/zerops/SidebarProjectSites.logic.ts | return { kind: preview?.kind ?? "unknown" }; → return { kind: preview?.kind === "birth" ? "unknown" : (preview?.kind ?? "unknown") };
+// witness: packages/client-runtime/src/zerops/yourAppHas.ts | return { standing: { kind: preview?.kind ?? "unknown" } }; → return { standing: { kind: preview?.kind === "birth" ? "unknown" : (preview?.kind ?? "unknown") } };
 it("MN192: A Mate's first Preview build has its own place standing; breaks: a Mate's first Preview build reads as an unknown Preview", () => {
   expect(rows(L.birth).preview?.standing).toEqual({ kind: "birth" });
 });
 
-// witness: apps/web/src/components/zerops/SidebarProjectSites.logic.ts | return { kind: "work", title: change?.title }; → return { kind: "work", title: change?.acceptedVersion?.title };
+// witness: packages/client-runtime/src/zerops/yourAppHas.ts | return { standing: { kind: "work", title: change?.title } }; → return { standing: { kind: "work", title: change?.acceptedVersion?.title } };
 it("MN193: Sites names the change running on a work Preview for its author and a colleague without an Accepted version; breaks: a colleague's Preview loses the draft title", () => {
   const cases = [
     { answer: L.work, owner: undefined },
@@ -308,7 +349,7 @@ it("MN193: Sites names the change running on a work Preview for its author and a
   }
 });
 
-// witness: apps/web/src/components/zerops/SidebarProjectSites.logic.ts | part.appVersionId === activeVersionId → part.appVersionId !== activeVersionId
+// witness: packages/client-runtime/src/zerops/yourAppHas.ts | part.appVersionId === activeVersionId → part.appVersionId !== activeVersionId
 it("MN194: An unpassed Preview can show only the failure recorded for the active deploy of that part; breaks: the Preview shows a failure recorded for another deploy of that part", () => {
   const part = L.unpassed.change.previewBuild.parts[0]!;
   const withVersion = (id: string) => ({
@@ -336,7 +377,7 @@ it("MN194: An unpassed Preview can show only the failure recorded for the active
   expect(stopped?.progress).toEqual({ state: "stopped", steps: [] });
 });
 
-// witness: apps/web/src/components/zerops/SidebarProjectSites.logic.ts | return { kind: preview?.kind ?? "unknown" }; → return { kind: preview?.kind === "unknown" ? "birth" : (preview?.kind ?? "birth") };
+// witness: packages/client-runtime/src/zerops/yourAppHas.ts | return { standing: { kind: preview?.kind ?? "unknown" } }; → return { standing: { kind: preview?.kind === "unknown" ? "birth" : (preview?.kind ?? "birth") } };
 it("MN195: An unknown or absent Preview answer leaves an address with no standing detail; breaks: an unread Preview reads as a Mate's first build", () => {
   const expected = { kind: "unknown" };
   expect(rows(L.unknown).preview).toMatchObject({ url: previewRoute.url, standing: expected });
@@ -470,7 +511,7 @@ it("MN213: The Preview's version names its change's base and the accepted work e
   expect(rows(L.version).preview?.standing).not.toHaveProperty("note");
 });
 
-// witness: apps/web/src/components/zerops/SidebarProjectSites.logic.ts | (part) => part.part === preview.part && part.appVersionId === activeVersionId, → (part) => part.part === preview.part,
+// witness: packages/client-runtime/src/zerops/yourAppHas.ts | (part) => part.part === preview.part && part.appVersionId === activeVersionId, → (part) => part.part === preview.part,
 it("MN217: A work build draws progress while active and reports a failure at the Preview only when that address serves its failed attempt; breaks: another version's address is marked failed", () => {
   const running = rows(L.workBuilding).preview;
   expect(running?.progress?.state).toBe("building");

@@ -22,11 +22,24 @@ interface PlacedVersion extends YourAppHas {
   };
 }
 
+export type PreviewAtAddress =
+  | { readonly kind: "version"; readonly has: PlacedVersion | undefined }
+  | { readonly kind: "work"; readonly title: string | undefined }
+  | { readonly kind: "unpassed"; readonly failed?: true; readonly at?: string }
+  | { readonly kind: "birth" | "unknown" };
+
 export interface YourAppRead {
   readonly preview: ReadonlyArray<HqPreview> | undefined;
   readonly changes: ReadonlyArray<HqNavigationChange> | undefined;
   readonly history: ReadonlyArray<HqChange> | undefined;
 }
+
+const matchesPreview =
+  (preview: HqPreview, projectId: string) =>
+  (change: Pick<HqChange, "repo" | "number" | "mateProjectId">) =>
+    change.repo === preview.repo &&
+    change.number === preview.number &&
+    change.mateProjectId === projectId;
 
 /** The title and time enrich the exact Accepted version HQ reports on this Preview part. */
 export function yourAppHas(
@@ -44,10 +57,7 @@ export function yourAppHas(
   ) {
     return undefined;
   }
-  const matches = (change: Pick<HqChange, "repo" | "number" | "mateProjectId">) =>
-    change.repo === preview.repo &&
-    change.number === preview.number &&
-    change.mateProjectId === input.mateProjectId;
+  const matches = matchesPreview(preview, input.mateProjectId);
   const listed = input.changes?.find(matches);
   const held = input.history?.find(matches);
   const record = listed ?? held;
@@ -89,4 +99,56 @@ export function yourAppHas(
       ...(notes.length === 0 ? {} : { notes }),
     },
   };
+}
+
+/** The placement for this part. Only the active deploy can prove a failed build is serving. */
+export function previewAtAddress(input: {
+  readonly read: YourAppRead | undefined;
+  readonly preview: HqPreview | undefined;
+  readonly projectId: string;
+  readonly activeVersion?:
+    | { readonly id?: string; readonly activationDate?: string | null }
+    | undefined;
+}): {
+  readonly standing: PreviewAtAddress;
+  readonly failedBuild?: NonNullable<HqChange["previewBuild"]>;
+} {
+  const { read, preview, projectId, activeVersion } = input;
+  if (preview?.kind === "version") {
+    const has =
+      read === undefined
+        ? undefined
+        : yourAppHas({ ...read, mateProjectId: projectId, part: preview.part });
+    return { standing: { kind: "version", has } };
+  }
+  if (preview?.kind === "work") {
+    const matches = matchesPreview(preview, projectId);
+    const change = read?.changes?.find(matches) ?? read?.history?.find(matches);
+    return { standing: { kind: "work", title: change?.title } };
+  }
+  if (preview?.kind === "unpassed") {
+    const activeVersionId = activeVersion?.id;
+    if (activeVersionId !== undefined) {
+      for (const change of [...(read?.changes ?? []), ...(read?.history ?? [])]) {
+        const build = change.previewBuild;
+        if (
+          change.mateProjectId !== projectId ||
+          build?.repo !== preview.repo ||
+          build.state !== "failed"
+        )
+          continue;
+        const part = build.parts?.find(
+          (part) => part.part === preview.part && part.appVersionId === activeVersionId,
+        );
+        if (part === undefined) continue;
+        const at = part.probe?.at ?? activeVersion?.activationDate;
+        return {
+          standing: { kind: "unpassed", failed: true, ...(at == null ? {} : { at }) },
+          failedBuild: build,
+        };
+      }
+    }
+    return { standing: { kind: "unpassed" } };
+  }
+  return { standing: { kind: preview?.kind ?? "unknown" } };
 }

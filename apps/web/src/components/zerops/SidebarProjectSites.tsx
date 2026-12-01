@@ -57,7 +57,7 @@ import {
 
 import { toastManager } from "~/lib/toasts";
 import { isMacPlatform } from "~/lib/utils";
-import { formatShortTimestamp } from "~/timestampFormat";
+import { addressTime, addressVersionLine } from "./browserSites.logic";
 import { useAddressesSheet } from "~/zerops/addressesSheet";
 import { OpenInMatePanelContext } from "~/zerops/openInMatePanel";
 import type { FixProblem } from "~/zerops/fixRequest";
@@ -102,6 +102,7 @@ import {
   sitesRows,
   type SitesLink,
   type SitesMateFacts,
+  type SitesSection,
   type SitesService,
   type SitesStatus,
   type SitesTone,
@@ -895,7 +896,7 @@ function PlaceSection({
 }: {
   readonly stop: ChipMenuStop | undefined;
   readonly title: string;
-  readonly version: string | undefined;
+  readonly version: Extract<SitesSection, { kind: "place" }>["version"];
   readonly place: "production" | "stage";
   /** Nothing deployed there: its head alone, title and state word. */
   readonly quiet: boolean;
@@ -915,25 +916,28 @@ function PlaceSection({
   const projectId = stop?.git === undefined ? stop?.projectId : undefined;
   const detailId = stop?.environmentId ?? projectId;
   const opens = detailId === undefined ? undefined : onOpenStop(detailId);
-  // The furthest of what its platform runs now, after its word: ` · shop building 2m`. The row
-  // stays one line, so what it runs gives its room to what is happening to it.
+  // The furthest of what its platform runs now, after its word: ` · shop building 2m`.
   const [running] = useRunningNow(projectId);
+  const versionLine = addressVersionLine(version);
+  const name = version?.role === "stage" && title !== "Stage" ? `${title} · ` : "";
   const head = {
     lead: <EnvDot dot={stop?.dot ?? "off"} label={stop?.word ?? "Reading…"} />,
-    title: (
+    title: versionLine ?? (
       <>
         {title}
-        {version === undefined || running !== undefined ? null : (
+        {stop?.version === undefined || running !== undefined ? null : (
           <span className="ms-1.5 text-muted-foreground">
-            <RealName>{version}</RealName>
+            <RealName>{stop.version}</RealName>
           </span>
         )}
       </>
     ),
     // What it says, under its name: its word, what it runs now, and that run's clock.
     line:
-      stop?.git !== undefined && running === undefined ? undefined : (
+      (stop?.git !== undefined && running === undefined) ||
+      (version?.role === "production" && version.outside === true) ? undefined : (
         <span className={WORD_TONE[stop?.tone ?? "muted"]}>
+          {name}
           {stop?.git === undefined ? (stop?.word ?? "Reading…") : null}
           {running === undefined ? null : (
             <span data-zerops-surface="sidebar-project-sites-running">
@@ -1505,7 +1509,7 @@ function SitesServices({
         {row.kind === "draft" ? (
           <div className="ms-7 pb-1.5">
             <Text render={<p />} variant="meta">
-              temporary address · only while {mateName} works on it
+              {addressVersionLine(row.version)}
             </Text>
             {row.unsaved ? (
               <Text render={<p />} variant="meta">
@@ -1514,18 +1518,13 @@ function SitesServices({
             ) : null}
           </div>
         ) : row.kind === "preview" ? (
-          <SitesPreviewDetails
-            row={row}
-            mateName={mateName}
-            onEarlierVersions={onEarlierVersions}
-          />
+          <SitesPreviewDetails row={row} onEarlierVersions={onEarlierVersions} />
         ) : null}
       </div>
     );
   });
 }
 
-const previewTime = (at: string) => formatShortTimestamp(at, "24-hour");
 const buildPhase = { build: "Build", deploy: "Deploy", health: "Health check" } as const;
 const processState = {
   started: { state: "running", stateLabel: "Running" },
@@ -1538,49 +1537,34 @@ const processState = {
 >;
 
 function SitesPreviewDetails({
-  row: { standing, progress },
-  mateName,
+  row: { label, standing, progress },
   onEarlierVersions,
 }: {
   readonly row: Extract<SitesService, { kind: "preview" }>;
-  readonly mateName: string;
   readonly onEarlierVersions: Parameters<typeof SitesServices>[0]["onEarlierVersions"];
 }) {
   const change = standing.kind === "version" ? standing.has?.change : undefined;
-  let words: ReadonlyArray<string | undefined> = [];
-  switch (standing.kind) {
-    case "version": {
-      const { has, rebuiltAt } = standing;
-      if (has === undefined) break;
-      words = [
-        has.title ?? `Version ${has.version}`,
-        has.at === undefined ? undefined : `accepted ${previewTime(has.at)}`,
-        has.change.disposition === "not-merged" ? "not merged" : has.change.disposition,
-        rebuiltAt === undefined ? undefined : `rebuilt ${previewTime(rebuiltAt)}`,
-      ];
-      break;
-    }
-    case "work":
-      words = [standing.title, `built by ${mateName} while working`, "not accepted"];
-      break;
-    case "birth":
-      words = ["main as first built"];
-      break;
-    case "unpassed":
-      words = [
-        standing.failed
-          ? "a version that did not pass"
-          : "a deployment without a confirmed passing build",
-        standing.at === undefined ? undefined : previewTime(standing.at),
-      ];
-      break;
-  }
-  if (words.length === 0 && progress === undefined) return null;
+  const line = addressVersionLine({ role: "preview", standing });
+  const details = [
+    change?.disposition === "not-merged" ? "not merged" : change?.disposition,
+    addressTime(standing.rebuiltAt, "rebuilt "),
+    standing.kind === "unpassed" && standing.failed !== true
+      ? "A deployment without a confirmed passing build"
+      : undefined,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  if (line === label && details === "" && progress === undefined) return null;
   return (
     <div className="ms-7 pb-1.5" data-sites-standing={standing.kind}>
-      {words.length === 0 ? null : (
+      {line === label ? null : (
+        <Text render={<p />} title={line} truncate variant="meta">
+          {line}
+        </Text>
+      )}
+      {details === "" ? null : (
         <Text render={<p />} variant="meta">
-          {words.filter(Boolean).join(" · ")}
+          {details}
         </Text>
       )}
       {(standing.kind === "version" && standing.note !== undefined) ||

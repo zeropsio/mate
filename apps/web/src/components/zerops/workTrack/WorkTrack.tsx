@@ -155,6 +155,14 @@ function StopHead({ stop }: { readonly stop: TrackStop<MateStandingLine> }) {
       {view?.version === undefined ? null : (
         <span className="shrink-0 font-mono text-muted-foreground">{view.version}</span>
       )}
+      {stop.id === "stage" &&
+      view?.address !== undefined &&
+      view.tone === "success" &&
+      view.facts.length > 0 ? (
+        <Text className="min-w-0" title={view.facts.join(" · ")} truncate variant="note">
+          {`· ${view.facts.join(" · ")}`}
+        </Text>
+      ) : null}
       {view?.address === undefined ? null : (
         <span className="flex min-w-0 justify-end ms-auto">
           <InlineButton

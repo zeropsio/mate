@@ -1855,6 +1855,8 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
               failure: releases.kind === "answered" ? releases.failure : undefined,
               down: downOf(productionServing),
               routes: productionItem?.routes ?? [],
+              deployedAt:
+                productionStop === undefined ? undefined : stopDeployedAt(productionStop.id),
               nowMs,
             });
     const stagesMenu =

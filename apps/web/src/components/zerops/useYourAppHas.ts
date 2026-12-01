@@ -1,9 +1,8 @@
 /**
  * A Mate's Previews as Sites says them (`mateSitesRows`), from the same reads: each part's
- * Preview, its address and the change it runs. Your app's pane header reads what each stage has
- * (`useYourAppHas`); the top bar's track puts a Preview's address on the change it runs.
+ * Preview, its address and the change it runs. The top bar's track puts a Preview's address on
+ * the change it runs.
  */
-import type { YourAppHas } from "@t3tools/client-runtime/zerops/yourAppHas";
 import { heldCandidates } from "@t3tools/client-runtime/zerops/projections";
 import { useMemo } from "react";
 import { usePreviewStandingRead } from "~/zerops/usePreviewStandingRead";
@@ -50,22 +49,4 @@ export function useMatePreviews(
       (entry): entry is MatePreview => entry.kind === "preview",
     );
   }, [changes, copies, history, preview, projectId, row]);
-}
-
-/** What each of the Mate's stages has, by the stage's hostname. */
-export function useYourAppHas(
-  mate: Parameters<typeof useMatePreviews>[0],
-): ReadonlyMap<string, YourAppHas> {
-  const previews = useMatePreviews(mate);
-  return useMemo(
-    () =>
-      new Map(
-        previews.flatMap((entry) =>
-          entry.standing.kind === "version" && entry.standing.has !== undefined
-            ? [[entry.service, entry.standing.has]]
-            : [],
-        ),
-      ),
-    [previews],
-  );
 }

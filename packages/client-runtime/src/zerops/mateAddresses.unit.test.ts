@@ -1,7 +1,13 @@
 import type { RoleProjectKind } from "@t3tools/shared/zeropsRoles";
 import { expect, it } from "vite-plus/test";
 
-import { groupAddressEnvironments, mateAddresses, type MateAddressInput } from "./mateAddresses.ts";
+import { sitesCopyLiterals, sitesDraftLiterals } from "./__fixtures__/mateStanding.ts";
+import {
+  groupAddressEnvironments,
+  mateAddresses,
+  stageAddressVersion,
+  type MateAddressInput,
+} from "./mateAddresses.ts";
 import type { ZeropsTopologyGroup } from "./topology.ts";
 
 const svc = (
@@ -56,17 +62,21 @@ const routes: Record<string, ReadonlyArray<{ service: string; url: string }>> = 
 };
 
 // witness: packages/client-runtime/src/zerops/mateAddresses.ts | (left, right) => ROLE_ORDER.indexOf(left.role) - ROLE_ORDER.indexOf(right.role), → (left, right) => ROLE_ORDER.indexOf(right.role) - ROLE_ORDER.indexOf(left.role),
-it("ZV31: A Mate's addresses list its workspace Preview before stages and production, and addresses with no role last", () => {
+it("ZV31: A Mate's addresses list Draft, Preview, Stage and Production in order, and addresses with no role last", () => {
   expect(
     brief({
-      services: [svc("appdev", ["https://appdev-1-3000.example.app"])],
+      services: [
+        svc("appstage", ["https://appstage-1-3000.example.app"]),
+        svc("appdev", ["https://appdev-1-3000.example.app"]),
+      ],
       environments: [
         env("prod", [route("app", "https://shop.example.com")]),
         env("stage", [route("web", "https://web-2-80.example.app")]),
       ],
     }),
   ).toEqual([
-    { service: "appdev", role: "preview", url: "https://appdev-1-3000.example.app" },
+    { service: "appdev", role: "draft", url: "https://appdev-1-3000.example.app" },
+    { service: "appstage", role: "preview", url: "https://appstage-1-3000.example.app" },
     { service: "web stage", role: "stage", url: "https://web-2-80.example.app" },
     { service: "app production", role: "production", url: "https://shop.example.com" },
   ]);
@@ -79,38 +89,76 @@ it("ZV31: A Mate's addresses list its workspace Preview before stages and produc
       ],
     }),
   ).toEqual([
-    { service: "webdev", role: "preview", url: "https://webdev-1-3000.example.app" },
-    { service: "webstage", role: "stage", url: "https://webstage-1-3000.example.app" },
+    { service: "webdev", role: "draft", url: "https://webdev-1-3000.example.app" },
+    { service: "webstage", role: "preview", url: "https://webstage-1-3000.example.app" },
     { service: "docs", role: undefined, url: "https://docs-1-80.example.app" },
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/mateAddresses.ts | add(part.preview.service, projectRole ?? "stage", part.preview.url); → add(part.preview.service, "preview", part.preview.url);
-it("ZV32: A Mate's paired half is a stage, except in a project that is itself production", () => {
-  expect(
-    brief({
-      services: [
-        svc("appstage", ["https://appstage-1-3000.example.app"]),
-        svc("appdev", ["https://appdev-1-3000.example.app"]),
-      ],
-      ownRole: "stage",
-    }),
-  ).toEqual([
-    { service: "appdev", role: "preview", url: "https://appdev-1-3000.example.app" },
-    { service: "appstage", role: "stage", url: "https://appstage-1-3000.example.app" },
-  ]);
-  expect(
-    brief({
-      services: [
-        svc("appstage", ["https://appstage-1-3000.example.app"]),
-        svc("db", [], "data"),
-        svc("appdev", ["https://appdev-1-3000.example.app"]),
-      ],
-    }),
-  ).toEqual([
-    { service: "appdev", role: "preview", url: "https://appdev-1-3000.example.app" },
-    { service: "appstage", role: "stage", url: "https://appstage-1-3000.example.app" },
-  ]);
+// witness: packages/client-runtime/src/zerops/mateAddresses.ts | add(preview.service, projectRole ?? "preview", preview.url, preview.service, version); → add(preview.service, projectRole ?? "stage", preview.url, preview.service, version);
+it("ZV32: A Mate's paired build is Preview unless its project is itself Stage or Production", () => {
+  const services = [
+    svc("appstage", ["https://appstage-1-3000.example.app"]),
+    svc("appdev", ["https://appdev-1-3000.example.app"]),
+  ];
+  for (const [ownRole, role] of [
+    [undefined, "preview"],
+    ["stage", "stage"],
+    ["prod", "production"],
+  ] as const) {
+    expect(brief({ services, ownRole })).toEqual([
+      { service: "appdev", role: "draft", url: "https://appdev-1-3000.example.app" },
+      { service: "appstage", role, url: "https://appstage-1-3000.example.app" },
+    ]);
+  }
+});
+
+// witness: packages/client-runtime/src/zerops/mateAddresses.ts | return changes.find((change) => sameCommit(sha, shaOf(change))); → return changes.at(0);
+it("ZV+1: Stage names the merge it is serving even after a newer merge", () => {
+  const deployed = {
+    repo: "web",
+    title: "Show notes by tag",
+    mergedSha: "a".repeat(40),
+    mergedAt: "2026-11-28T07:15:00Z",
+  };
+  const next = {
+    ...deployed,
+    title: "Filter results",
+    mergedSha: "b".repeat(40),
+    mergedAt: "2026-11-28T07:20:00Z",
+  };
+  expect(stageAddressVersion("aaaaaaa", [next, deployed])).toEqual({
+    role: "stage",
+    title: deployed.title,
+    at: deployed.mergedAt,
+  });
+  expect(stageAddressVersion("ccccccc", [next, deployed])).toEqual({ role: "stage" });
+});
+
+// witness: packages/client-runtime/src/zerops/mateAddresses.ts | branch: change.branch, → branch: lease?.branch ?? change.branch,
+it("ZV+2: A leased Draft address names only the change on its checked-out branch", () => {
+  const { repo, change } = sitesDraftLiterals;
+  const lease = sitesCopyLiterals.running[0]!;
+  const input = {
+    services: [svc("web", ["https://preview.sprig.example"])],
+    leases: [lease],
+    poolPairs: [{ pool: lease.pool, stages: [{ hostname: "web" }] }],
+    mate: {
+      projectId: change.mateProjectId!,
+      preview: {
+        preview: undefined,
+        changes: undefined,
+        history: [{ ...change, branch: "other-branch", number: 31 }, change],
+      },
+      repositories: [repo],
+      copies: undefined,
+    },
+  };
+  const address = mateAddresses(input).find(({ role }) => role === "draft");
+  expect(address).toMatchObject({
+    url: lease.devServers[0]!.url,
+    version: { role: "draft", title: change.title, number: change.number },
+  });
 });
 
 // witness: packages/client-runtime/src/zerops/mateAddresses.ts | if (listed.has(other.service)) continue; → if (listed.has(`${other.service} `)) continue;
@@ -143,7 +191,7 @@ it("ZV34: Two stage or production projects of one application keep their sites a
       environments: [env("stage", [route("app", "https://app-2-80.example.app")])],
     }),
   ).toEqual([
-    { service: "matedev", role: "preview", url: "https://matedev-1-3000.example.app" },
+    { service: "matedev", role: "draft", url: "https://matedev-1-3000.example.app" },
     { service: "app stage", role: "stage", url: "https://app-2-80.example.app" },
   ]);
 });
@@ -169,7 +217,7 @@ it("ZV36: A dev entry running several dev servers lists each running one as its 
         },
       ],
     }),
-  ).toEqual([{ role: "preview", name: "appdev", url: "https://appdev-1df2-3000.prg1.zerops.app" }]);
+  ).toEqual([{ role: "draft", name: "appdev", url: "https://appdev-1df2-3000.prg1.zerops.app" }]);
   expect(
     named({
       services: [
@@ -184,8 +232,8 @@ it("ZV36: A dev entry running several dev servers lists each running one as its 
       ],
     }),
   ).toEqual([
-    { role: "preview", name: "appdev · web", url: "https://appdev-1df2-3000.prg1.zerops.app" },
-    { role: "preview", name: "appdev · :8080", url: "https://appdev-1df2-8080.prg1.zerops.app" },
+    { role: "draft", name: "appdev · web", url: "https://appdev-1df2-3000.prg1.zerops.app" },
+    { role: "draft", name: "appdev · :8080", url: "https://appdev-1df2-8080.prg1.zerops.app" },
   ]);
 });
 

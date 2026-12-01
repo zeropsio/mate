@@ -25,7 +25,7 @@ const STAGE: PlaceLine = {
   kind: "stage",
   name: "stage",
   dot: "running",
-  words: ["Running", "v0.4.2"],
+  words: ["Typography · merged 08:15"],
   trouble: false,
   addresses: [{ service: "web", url: "https://web-stage.plantshop.example" }],
 };

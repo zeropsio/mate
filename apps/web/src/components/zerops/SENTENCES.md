@@ -126,7 +126,7 @@ next: MN301
 - MN131 — The crew's work in the Mate's code is marked not shipped only where the Mate read it as not shipped: the pieces it did not deliver, and none while they are not what it read or some is still unread; breaks: the Crew tab says work that went out hasn't shipped
 - MN133 — A place's address that names no place of its project says so once HQ told the project's environments and the inventory is read, and waits until both are; breaks: a removed place's link, or an address this version has no page for, stands in with a skeleton forever
 - MN134 — The pane of a draft that is in the app now becomes Your app, its part's stage, and a draft still open or discarded, or Your app with no address, keeps its pane; breaks: Open the Draft's site pressed after the add says the draft is in the app instead of opening the app
-- MN135 — Of a Mate's part, Sites takes its stage for Your app and never its dev; breaks: Sites names the app by its stage container, or calls the dev service Your app
+- MN135 — Sites lists a Mate's paired build as Preview on its own address; breaks: the Draft and Preview addresses trade roles
 - MN137 — A gone project's deletion page returns to the Overview and its button says Overview, and a page that refuses the deletion goes Back where there is a page to go back to and to the Overview otherwise; breaks: the gone project's button opens the gone project's own page before it, or names a place it does not open.
 - MN138 — A project deletion HQ stopped names the person it waits for by what HQ calls them, the live page and the design flow alike, and says the person who started it while HQ has not said; breaks: a stopped deletion waits for an unnamed person whom HQ has named, or the design flow shows a name the live page never would.
 - MN139 — A repository's Delete says what stays on the host of the remote HQ records for it, or of the one it follows, and nothing where its code goes nowhere; breaks: a GitLab repository's Delete says it stays on GitHub.
@@ -269,3 +269,6 @@ next: MN301
 - MN298 — The header hides the work pill for seed-only or undescribed work and reads View on quiet described work; breaks: a historical merge takes the place of open work waiting on GitHub
 - MN299 — The Board hides a Draft held by a combination, and merged chat work joins existing ended lanes by its recorded release position; breaks: a combined Draft looks ready on its own or a chat change disappears after merge
 - MN300 — The author’s existing result row names the person HQ recorded merging the change; breaks: a colleague’s merge reads as an anonymous merge in the author’s chat
+- MN+1 — Opening a path on a listed site gives the tab the same place as the Sites row
+- MN+2 — Production's Sites row keeps the active release's time and distinguishes an outside address
+- MN+3 — Each ladder address names its place and the version that runs there

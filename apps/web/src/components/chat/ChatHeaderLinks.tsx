@@ -98,7 +98,7 @@ export function ChatHeaderLinks({
   /** The application's Sites input, as read by the project page too. */
   readonly sites?: ProjectSitesInput | undefined;
 }) {
-  const { addresses } = useMateAddresses(environmentId);
+  const { addresses } = useMateAddresses(page?.kind === "page" ? null : environmentId);
   const navigate = useNavigate();
   const threadRef = scopeThreadRef(environmentId, threadId);
   const sitesControl =
@@ -113,32 +113,7 @@ export function ChatHeaderLinks({
         </ApplicationSites>
       )
     ) : addresses.length === 0 ? null : (
-      <Menu>
-        <MenuTrigger render={sitesButton}>{sitesWords}</MenuTrigger>
-        <MenuPopup align="end" aria-label="The Mate's sites" width="md">
-          {browserSiteGroups(addresses).map((group) => (
-            <MenuGroup data-browser-site-group={group.key} key={group.key}>
-              <MenuGroupLabel>{group.title}</MenuGroupLabel>
-              {group.rows.map(({ address, name }) => (
-                <MenuItem
-                  data-mate-address={address.service}
-                  key={address.url}
-                  onAuxClick={(event) => openMateAddress(threadRef, address, event)}
-                  onClick={(event) => openMateAddress(threadRef, address, event)}
-                >
-                  <span className="flex min-w-0 flex-1 flex-col">
-                    <span className="truncate text-foreground">{name}</span>
-                    <Text truncate variant="note">
-                      {address.host}
-                    </Text>
-                  </span>
-                  <MateAddressExternalLink address={address} />
-                </MenuItem>
-              ))}
-            </MenuGroup>
-          ))}
-        </MenuPopup>
-      </Menu>
+      <MateSitesMenu addresses={addresses} threadRef={threadRef} />
     );
   return (
     <HeaderLinksView
@@ -152,6 +127,49 @@ export function ChatHeaderLinks({
       projectInMenu={projectInMenu}
       sites={sitesControl}
     />
+  );
+}
+
+/** The Sites menu for a Mate without an application page. */
+export function MateSitesMenu({
+  addresses,
+  threadRef,
+}: {
+  readonly addresses: Parameters<typeof browserSiteGroups>[0];
+  readonly threadRef: Parameters<typeof openMateAddress>[0];
+}) {
+  return (
+    <Menu>
+      <MenuTrigger render={sitesButton}>{sitesWords}</MenuTrigger>
+      <MenuPopup align="end" aria-label="The Mate's sites" width="lg">
+        {browserSiteGroups(addresses).map((group) => (
+          <MenuGroup data-browser-site-group={group.key} key={group.key}>
+            <MenuGroupLabel>{group.title}</MenuGroupLabel>
+            {group.rows.map(({ address, name, version }) => (
+              <MenuItem
+                data-mate-address={address.service}
+                key={address.url}
+                onAuxClick={(event) => openMateAddress(threadRef, address, event)}
+                onClick={(event) => openMateAddress(threadRef, address, event)}
+              >
+                <span className="flex min-w-0 flex-1 flex-col">
+                  <span className="truncate text-foreground">{name}</span>
+                  <Text truncate variant="note">
+                    {address.host}
+                  </Text>
+                  {version === undefined ? null : (
+                    <Text title={version} truncate variant="note">
+                      {version}
+                    </Text>
+                  )}
+                </span>
+                <MateAddressExternalLink address={address} />
+              </MenuItem>
+            ))}
+          </MenuGroup>
+        ))}
+      </MenuPopup>
+    </Menu>
   );
 }
 

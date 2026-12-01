@@ -146,6 +146,7 @@ export function DraftLookStage() {
         <div className="overflow-hidden border" key={JSON.stringify([draft, state])}>
           <DraftPaneView
             title={title}
+            number={8}
             face={draftPaneFace(draft, state, mate)}
             onReload={noop}
             onRetry={noop}

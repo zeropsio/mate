@@ -1,7 +1,8 @@
 import { useDraftChange } from "./zerops/review/reviewReads";
 import type { ContextMenuItem, ResolvedKeybindingsConfig } from "@t3tools/contracts";
 import { displayChangeTitle } from "@t3tools/client-runtime/zerops";
-import { isStageHostname } from "@t3tools/client-runtime/zerops/servicePairs";
+import { addressRoleTitle, type MateAddress } from "@t3tools/client-runtime/zerops/mateAddresses";
+import { addressForSite } from "./zerops/browserSites.logic";
 import { getTerminalLabel } from "@t3tools/shared/terminalLabels";
 import {
   Bot,
@@ -81,6 +82,7 @@ interface RightPanelTabsProps {
   inert?: boolean;
   layoutControls?: ReactNode;
   surfaces: readonly RightPanelSurface[];
+  addresses?: ReadonlyArray<MateAddress>;
   activeSurfaceId: string | null;
   pendingSurfaceIds: ReadonlySet<string>;
   terminalLabelsById: ReadonlyMap<string, string>;
@@ -497,6 +499,7 @@ export function RightPanelEmptyState(props: { actions: readonly SurfaceAction[] 
 function surfaceTitle(
   surface: RightPanelSurface,
   terminalLabelsById: ReadonlyMap<string, string>,
+  addresses: ReadonlyArray<MateAddress> | undefined,
 ): string {
   switch (surface.kind) {
     case "files":
@@ -513,13 +516,15 @@ function surfaceTitle(
       return "Helpers";
     case "zerops":
       return "Zerops";
-    case "browser":
-      // A stage half is Your app, as Try it opens it; a tab never goes by a container's name there.
-      return "service" in surface
-        ? isStageHostname(surface.service)
-          ? "Your app"
-          : surface.service
-        : "Browser";
+    case "browser": {
+      if (!("service" in surface)) return "Browser";
+      const address = addresses === undefined ? undefined : addressForSite(addresses, surface.url);
+      if (address?.role === undefined) return surface.service;
+      const role = addressRoleTitle[address.role];
+      return addresses?.some((other) => other !== address && other.role === address.role)
+        ? `${role} · ${address.name}`
+        : role;
+    }
     case "mac":
       return "Mac";
     case "data":
@@ -875,7 +880,7 @@ export function RightPanelTabs(props: RightPanelTabsProps) {
           items={props.surfaces.map((surface) => ({
             id: surface.id,
             icon: <SurfaceIcon surface={surface} theme={resolvedTheme} />,
-            label: surfaceTitle(surface, props.terminalLabelsById),
+            label: surfaceTitle(surface, props.terminalLabelsById, props.addresses),
           }))}
           onSelect={(id) => {
             const surface = props.surfaces.find((candidate) => candidate.id === id);
@@ -885,7 +890,7 @@ export function RightPanelTabs(props: RightPanelTabsProps) {
           {props.surfaces.map((surface) => {
             const active = surface.id === props.activeSurfaceId;
             const pending = props.pendingSurfaceIds.has(surface.id);
-            const title = surfaceTitle(surface, props.terminalLabelsById);
+            const title = surfaceTitle(surface, props.terminalLabelsById, props.addresses);
             return (
               <Tab
                 active={active}

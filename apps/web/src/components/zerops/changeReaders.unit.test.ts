@@ -324,7 +324,7 @@ it("MN251: A conversation that names its Mate's change by number alone places th
   expect(placed("#21")).toEqual(["web#21 accepted", "web#21 dropped-in-mate"]);
 });
 
-// witness: apps/web/src/components/zerops/SidebarProjectSites.logic.ts | draftDisposition(change) === "open"; → draftDisposition(change) === "open" && (change.may?.length ?? 0) > 0;
+// witness: packages/client-runtime/src/zerops/mateAddresses.ts | draftDisposition(change) === "open"; → draftDisposition(change) === "open" && (change.may?.length ?? 0) > 0;
 it("MN181: Each reader surface shows an HQ Draft with View and no author presses when may is empty; breaks: a colleague loses a Draft on one surface.", () => {
   const change = Schema.decodeSync(HqNavigationChange)(
     navigationStandingLiteral(1, "Colours", readyDraftReader),
