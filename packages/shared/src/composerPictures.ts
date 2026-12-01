@@ -41,7 +41,8 @@ const FILE_LABEL_PATTERN = /^\[File (\d+)\]$/u;
 const HEADING_PATTERN = /^Notes on picture \d+:$/u;
 const NOTE_PATTERN = /^(\d+)\. (.*)$/u;
 
-function pictureLabel(n: number): string {
+/** A picture's label in a message's text: the line the picture stands for. */
+export function pictureLabel(n: number): string {
   return `[Picture ${n}]`;
 }
 
