@@ -570,14 +570,13 @@ export function mateArrivalShown(input: {
   if (page?.kind === "reaching" && arrivalHoldsThrough(page.reachability, input)) {
     return ARRIVAL_OPENING;
   }
-  // Made here, its container up before a read knew its address was on its way: the address its
-  // press asked for is coming (run 2, 2026-10-16: "has no public address" for one read, at
-  // +186 s). Past its catch-up, a Mate with no address says so in its own words.
+  // The new address can be listed before it routes to the Mate. Give an unanswered Mate the
+  // same catch-up window whether the address is absent or its first probe could not reach it.
   if (
     page?.kind === "reaching" &&
     input.addressDue === true &&
-    page.reachability?.kind === "no-address" &&
-    page.reachability.reason === "no-subdomain"
+    (page.reachability?.kind === "address-unreachable" ||
+      (page.reachability?.kind === "no-address" && page.reachability.reason === "no-subdomain"))
   ) {
     return ARRIVAL_OPENING;
   }
@@ -744,6 +743,7 @@ export function mateArrival(
     failuresSinceConnect: input.link?.failuresSinceConnect ?? 0,
     addressDue:
       input.created === true &&
+      input.link?.answered !== true &&
       input.madeAt !== undefined &&
       input.nowMs !== undefined &&
       input.nowMs - input.madeAt < ADDRESS_CATCH_UP_MS,

@@ -111,6 +111,32 @@ it("PJ88: A Mate whose computer is up and has not answered stays coming until it
   expect(coming(true)).toBeUndefined();
 });
 
+// witness: packages/client-runtime/src/data/projections/mateArrival.ts | (page.reachability?.kind === "address-unreachable" || → (false ||
+it("PJ+1: A new Mate's first unreachable address holds its arrival during address catch-up. Past catch-up or after it has answered, the address failure speaks; breaks: creation asks for a public-access repair before routing settles", () => {
+  const reachability = { kind: "address-unreachable" } as const;
+  const after = (nowMs: number, patch: Partial<MateLink> = {}) =>
+    mateArrival({
+      candidate,
+      created: true,
+      cameUp: true,
+      madeAt: 0,
+      nowMs,
+      link: link({ environmentId: undefined, answered: false, reachability, ...patch }),
+    });
+  expect(after(5_000).arrival).toMatchObject({ kind: "coming" });
+  expect(after(6 * 60_000).arrival).toBeUndefined();
+  expect(after(5_001, { answered: true }).arrival).toBeUndefined();
+  expect(after(5_001, link()).page).toEqual({ kind: "up" });
+  expect(
+    mateNoticeDecision({
+      reachability,
+      mateName: "Vera",
+      conversationShown: false,
+      nowMs: 6 * 60_000,
+    }).actions,
+  ).toContain("open-in-zerops");
+});
+
 // witness: packages/client-runtime/src/data/projections/mateArrival.ts | (reachability?.kind === "refused-role" || → (false ||
 it("PJ121: A viewer refused a Mate, or one who may not operate its project while it is not up, is told of their access and offered only Go to projects, whatever its container's state, and only one who may operate a stopped Mate is told to start it; breaks: a Read only viewer of a stopped Mate is told to Start it and offered Try again", () => {
   const stopped = {
