@@ -9,6 +9,7 @@ export default {
     { id: "N-repair-merged", label: "Merged after a conflict notice" },
     { id: "N-accepted", label: "Accepted on the Preview" },
     { id: "N-lifecycle", label: "Preview fail, Accept, Merge and release" },
+    { id: "N-stage", label: "Failed try on main, Stage building, live and failed" },
     { id: "N-asked", label: "Asked to merge" },
     { id: "N-new-version", label: "A later Accepted version" },
     { id: "N-accepted-rule", label: "Accepted by your setting" },

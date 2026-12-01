@@ -136,7 +136,7 @@ export {
   namedChangeNumbers,
   type ChangesByNumber,
 } from "./changeLinks.ts";
-export { changeNoticeRows, type ChangeNoticeRow } from "./changeNotices.ts";
+export { changeNoticeRows, previewBuildFailure, type ChangeNoticeRow } from "./changeNotices.ts";
 export {
   zeropsAccountDisplay,
   zeropsInitials,

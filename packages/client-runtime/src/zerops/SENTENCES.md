@@ -357,3 +357,7 @@ next: ZV426
 - ZV423 — Addresses with the same short tab label include their hostnames so people can distinguish them.
 - ZV424 — An address whose service has not been read is unknown.
 - ZV425 — A Mate's Preview route does not create a workspace address.
+- ZV+1 — The Merge fact keeps its key and gains Stage progress when matching build evidence arrives.
+- ZV+2 — A Stage success enters chat once per change and job at its completion time.
+- ZV+3 — A Stage failure leaves one chat fact with the failed part and the matching job's reason.
+- ZV+4 — A failed build points chat to the current main only when it was a try on today's main.

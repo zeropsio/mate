@@ -1,6 +1,9 @@
 import { EnvironmentId, MessageId } from "@t3tools/contracts";
 import type { ChangeNoticeRow } from "@t3tools/client-runtime/zerops";
-import { changeNoticeFixtures } from "@t3tools/client-runtime/zerops/__fixtures__/changeNotices";
+import {
+  projectChangeNoticeFixtures,
+  stageNoticeFixtureRows,
+} from "@t3tools/client-runtime/zerops/__fixtures__/changeNotices";
 import type { HqChange } from "@t3tools/shared/hqChanges";
 import type { ComponentProps } from "react";
 
@@ -243,6 +246,8 @@ export const mergedRepair = noticeWithChange(noticeChanges.merged, {
   phraseKey: "merged-in-mate",
 });
 
+const changeNoticeFixtures = projectChangeNoticeFixtures();
+
 export function changeNotice(n: keyof typeof changeNoticeFixtures) {
   return timelineFixture([lifecycleEntry(changeNoticeFixtures[n])], names);
 }
@@ -270,6 +275,11 @@ export const changeLifecycle = timelineFixture(
       },
     },
   ],
+  names,
+);
+
+export const changeStageLifecycle = timelineFixture(
+  stageNoticeFixtureRows().map(lifecycleEntry),
   names,
 );
 
