@@ -1,6 +1,6 @@
 /**
  * What a review's sheet names beside its own reads, off the candidate list the left menu reads
- * too: the project's name, its Draft, and the stage that follows `main`.
+ * too: the project's name and its Draft.
  */
 import {
   buildCanonicalGroupTree,
@@ -15,8 +15,12 @@ import {
   hqChangeMetadata,
   type HqChangeMetadata,
 } from "@t3tools/client-runtime/data";
-import { partLook, type PartLook } from "@t3tools/client-runtime/zerops/partLook";
-import type { ChangeReviewLook, DraftDisposition } from "@t3tools/client-runtime/zerops/draftLook";
+import { partDraftLook } from "@t3tools/client-runtime/zerops/partLook";
+import type {
+  ChangeReviewLook,
+  DraftDisposition,
+  DraftLook,
+} from "@t3tools/client-runtime/zerops/draftLook";
 import { classicCopyRead } from "@t3tools/client-runtime/zerops/serviceMap";
 import type { ChangeLink, ChangeMetadataResponse } from "@t3tools/shared/hqChanges";
 import { Atom } from "effect/reactivity";
@@ -136,10 +140,8 @@ export function useDraftChange(change: {
   return { pull: visible, read: linked };
 }
 
-/**
- * The parts and copy the Draft pane operates on, as `partLook` decides them.
- */
-export function useMatePreviews(
+/** The on-demand Draft copy and its state. */
+export function usePartDraftLook(
   appId: string,
   mateProjectId: string,
   mateTier: string | undefined,
@@ -148,7 +150,7 @@ export function useMatePreviews(
   disposition: DraftDisposition,
   mateGone: boolean,
   branch: string | undefined,
-): PartLook {
+): DraftLook {
   const { listing } = useZeropsDetailCandidates();
   const appIds = useMemo(() => [appId], [appId]);
   const repo = useHqAppReleases(appIds)
@@ -164,7 +166,7 @@ export function useMatePreviews(
   const classicState = classic.copyState;
   return useMemo(
     () =>
-      partLook({
+      partDraftLook({
         project:
           row?.services === undefined
             ? undefined

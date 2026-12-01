@@ -1,7 +1,6 @@
 import { expect, it } from "vite-plus/test";
 
-import { addressGroups } from "./addressGroups.ts";
-import type { AppAddress } from "./appAddresses.ts";
+import { addressGroups, type AppAddress } from "./appAddresses.ts";
 
 function address(
   name: string,
@@ -23,7 +22,7 @@ function address(
   };
 }
 
-// witness: packages/client-runtime/src/zerops/addressGroups.ts | const place = address.place ?? "tools"; → const place = address.kind === "preview" ? "stage" : (address.place ?? "tools");
+// witness: packages/client-runtime/src/zerops/appAddresses.ts | const place = address.place ?? "tools"; → const place = address.kind === "preview" ? "stage" : (address.place ?? "tools");
 it("ZV+1: Address lists group a working copy and its Draft under Draft, and a Mate's Preview apart from Stage.", () => {
   const draft = address("draft", "draft", "draft");
   const workspace = address("appdev", "draft", "workspace");
@@ -45,7 +44,7 @@ it("ZV+1: Address lists group a working copy and its Draft under Draft, and a Ma
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/addressGroups.ts | if (!offered(address)) continue; → if (address.answers === "stopped") continue;
+// witness: packages/client-runtime/src/zerops/appAddresses.ts | if (!offered(address)) continue; → if (address.answers === "stopped") continue;
 it("ZV+2: The address lists show a read-pending address and leave out every empty or stopped place.", () => {
   const unread = address("preview-unread", "preview", "preview", "unknown");
   const empty = address("preview-empty", "preview", "preview", "empty");

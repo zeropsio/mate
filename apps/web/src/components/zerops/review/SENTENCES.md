@@ -26,4 +26,4 @@ next: RV35
 - RV32 — Accept and Try show the running Preview part's phases, current step, elapsed time and what Stop keeps; breaks: a person cannot tell how far a running build has got or what Stop will keep
 - RV33 — A merged sheet shows the matching Stage result and carries its refusal reason when reported; breaks: a merged change can look deployed when its Stage deploy failed
 - RV34 — Try is offered only for an older main or a failed try and only when HQ offers it for the shown version; breaks: an unnecessary build can block Merge or a person cannot retry a failed build
-- RV+1 — A first-version review links to the running Preview that holds its work.
+- RV+1 — A first-version review offers to open the running Preview that holds its work.

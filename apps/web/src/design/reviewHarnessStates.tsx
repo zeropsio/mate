@@ -957,6 +957,7 @@ export function ChangeKitState({ state }: { readonly state: ChangeKitStateEntry 
           now={NOW}
           onClose={showingBase ? () => setOpenedBase(undefined) : noop}
           onOpenDraft={noop}
+          onOpenPreview={noop}
           onReadAgain={noop}
           onSelect={noop}
           openFold={

@@ -412,7 +412,10 @@ export {
   appPlaceVersions,
   draftAddressLine,
   firstAddress,
+  isPreviewOf,
+  mateAddressSites,
   offered,
+  readsAddressCopies,
   reviewAddresses,
   type AddressKind,
   type AddressPlace,
@@ -421,6 +424,8 @@ export {
   type AppAddressesInput,
   type AppPlaceAddressRead,
   type AppPlaceVersion,
+  type MateAddressFacts,
+  type MateAddressSite,
   type VersionsFrom,
 } from "./appAddresses.ts";
 export { crewCopyAddress } from "./addressCopies.ts";

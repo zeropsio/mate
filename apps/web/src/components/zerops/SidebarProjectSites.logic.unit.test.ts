@@ -2,6 +2,7 @@ import type { HqOperation } from "@t3tools/client-runtime/zerops/hq";
 import {
   appAddresses,
   baseNoteWords,
+  isPreviewOf,
   type AppAddress,
   type AppAddressesInput,
 } from "@t3tools/client-runtime/zerops";
@@ -23,7 +24,6 @@ import { expect, it } from "vite-plus/test";
 import { outsideProductionMenu, type ChipMenuStop } from "./SidebarProductionChip.logic.ts";
 import {
   applicationSetupOf,
-  isPreviewOf,
   mateAddressRows,
   mateSitesRows,
   projectSitesStatus,
@@ -112,7 +112,7 @@ it("MN313: Sites shows which merged change a Stage did not take, with HQ's reaso
   expect(view?.sentence).toContain(failed.reason);
 });
 
-// witness: apps/web/src/components/zerops/SidebarProjectSites.logic.ts | if ((part.pooled || routes === undefined) && draft === undefined) continue; → if ((part.pooled || routes === undefined) && draft === undefined && entry.url === undefined) continue;
+// witness: packages/client-runtime/src/zerops/appAddresses.ts | if ((part.pooled || routes === undefined) && draft === undefined) continue; → if ((part.pooled || routes === undefined) && draft === undefined && url === undefined) continue;
 it("MN114: Sites keeps a pool workspace address only for a Draft HQ shows; breaks: an unrelated pool address appears in the site's list.", () => {
   const mate = {
     projectId: "mate",
@@ -162,7 +162,7 @@ it("MN189: Both application Sites doors list and count the same Preview, open Dr
   expect(heading?.[0]).toMatch(/>5\b/u);
 });
 
-// witness: apps/web/src/components/zerops/SidebarProjectSites.logic.ts | const stage = part.preview; → const stage = part.pooled ? part.preview : undefined;
+// witness: packages/client-runtime/src/zerops/appAddresses.ts | const stage = part.preview; → const stage = part.pooled ? part.preview : undefined;
 it("MN135: Sites lists a Mate's paired build as Preview on its own address; breaks: the Draft and Preview addresses trade roles", () => {
   const mate = {
     projectId: "mate",
@@ -257,7 +257,7 @@ it("MN303: Production's Sites row keeps the active release's time and distinguis
   });
 });
 
-// witness: apps/web/src/components/zerops/SidebarProjectSites.logic.ts | answer.part === stage.service → answer.part === part.devService
+// witness: packages/client-runtime/src/zerops/appAddresses.ts | answer.part === stage.service → answer.part === part.devService
 it("MN185: Sites shows the HQ version of each Preview on its own stage only; breaks: a stage's version is lost when its workspace and stage have different names.", () => {
   const sites = mateSitesRows({
     projectId: "mate",
@@ -537,7 +537,7 @@ it("MN195: An unknown or absent Preview answer leaves an address with no standin
   ).toBeUndefined();
 });
 
-// witness: apps/web/src/components/zerops/SidebarProjectSites.logic.ts | previewParts: mate.yourApp?.preview, → previewParts: undefined,
+// witness: packages/client-runtime/src/zerops/appAddresses.ts | previewParts: mate.yourApp?.preview, → previewParts: undefined,
 it("MN246: Sites keeps the Preview HQ names when the Mate has no local part pair yet", () => {
   const { preview } = rows(L.version, {
     hostnames: [L.version.preview.part],
@@ -589,7 +589,7 @@ it("MN196: Sites removes a freed Draft address and keeps the Preview and other p
   }
 });
 
-// witness: apps/web/src/components/zerops/SidebarProjectSites.logic.ts | unsaved.fileCount > 0 || unsaved.unpushedCommits > 0 → unsaved.fileCount > 0 && unsaved.unpushedCommits > 0
+// witness: packages/client-runtime/src/zerops/appAddresses.ts | unsaved.fileCount > 0 || unsaved.unpushedCommits > 0 → unsaved.fileCount > 0 && unsaved.unpushedCommits > 0
 it("MN197: Unsaved files or unpushed commits keep the running Draft in Sites; breaks: a Draft holding only unpushed commits leaves Sites", () => {
   const lease = copies.unsaved[0]!;
   for (const unsaved of [lease.unsaved, { fileCount: 0, unpushedCommits: 1 }]) {

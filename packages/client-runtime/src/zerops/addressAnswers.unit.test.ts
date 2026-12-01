@@ -1,7 +1,7 @@
 import { expect, it } from "vite-plus/test";
 import type { ZeropsMateCopies } from "@t3tools/contracts";
 
-import { answerLine, answersOf, offered } from "./addressAnswers.ts";
+import { answersOf, offered } from "./addressAnswers.ts";
 import { appAddresses, type AppAddressesInput } from "./appAddresses.ts";
 import type { AddressVersion } from "./mateAddresses.ts";
 
@@ -179,7 +179,10 @@ const birth = { role: "preview", standing: { kind: "birth" } } as const;
 const beforeAcceptance = ["Preview", "nothing accepted yet"];
 const addressOnly = ["Preview"];
 
-function firstPreview(runtime: Runtime) {
+function firstPreview(
+  runtime: Runtime | undefined,
+  standing: Extract<AddressVersion, { role: "preview" }>["standing"] = birth.standing,
+) {
   return appAddresses({
     ...emptyInput,
     mates: [
@@ -191,18 +194,20 @@ function firstPreview(runtime: Runtime) {
             kind: "preview",
             service: preview.service,
             url: `https://${preview.host}`,
-            observation: { repo: "web", part: preview.service, kind: "birth" },
-            standing: birth.standing,
+            observation: undefined,
+            standing,
           },
         ],
         deployments: new Map(),
       },
     ],
-    services: { [preview.projectId]: [{ name: preview.service, ...runtime }] },
+    services:
+      runtime === undefined ? {} : { [preview.projectId]: [{ name: preview.service, ...runtime }] },
+    addressTime: (at) => at?.slice(11, 16),
   });
 }
 
-// witness: packages/client-runtime/src/zerops/addressAnswers.ts | kind === "birth" && answers === "serves" → kind === "birth" && answers === "unknown"
+// witness: packages/client-runtime/src/zerops/appAddresses.ts | kind === "birth" && answers === "serves" → kind === "birth" && answers === "unknown"
 it("ZV+8: The first deployed Preview is offered with a first-build line.", () => {
   const empty = firstPreview({ status: "READY_TO_DEPLOY", activeAppVersion: null });
   expect(empty.map(({ answers }) => answers)).toEqual(["empty"]);
@@ -215,35 +220,41 @@ it("ZV+8: The first deployed Preview is offered with a first-build line.", () =>
   expect(active[0]?.line).not.toEqual(beforeAcceptance);
 });
 
-// witness: packages/client-runtime/src/zerops/addressAnswers.ts | answers === "empty" && (kind === "birth" || kind === "unknown") → answers === "empty" && kind === "birth"
+// witness: packages/client-runtime/src/zerops/appAddresses.ts | answers === "empty" && (kind === "birth" || kind === "unknown") → answers === "empty" && kind === "birth"
 it("ZV+9: An empty Preview before acceptance uses the same line whether HQ has a placement or not.", () => {
-  const unplaced = { role: "preview", standing: { kind: "unknown" } } as const;
-  expect(answerLine(birth, "empty", addressOnly)).toEqual(beforeAcceptance);
-  expect(answerLine(unplaced, "empty", addressOnly)).toEqual(beforeAcceptance);
-  expect(answerLine(unplaced, "unknown", addressOnly)).toEqual(addressOnly);
+  const unplaced = { kind: "unknown" } as const;
+  const empty = { status: "READY_TO_DEPLOY", activeAppVersion: null } as const;
+  expect(firstPreview(empty)[0]?.line).toEqual(beforeAcceptance);
+  expect(firstPreview(empty, unplaced)[0]?.line).toEqual(beforeAcceptance);
+  expect(firstPreview(undefined, unplaced)[0]?.line).toEqual(addressOnly);
 });
 
 const placedPreviews = [
   [{ role: "preview", standing: { kind: "version", has: undefined } }, addressOnly],
-  [{ role: "preview", standing: { kind: "work", title: "Guestbook" } }, ["Preview", "Guestbook"]],
+  [
+    { role: "preview", standing: { kind: "work", title: "Guestbook" } },
+    ["Preview", "Guestbook", "built while working", "not accepted"],
+  ],
   [
     { role: "preview", standing: { kind: "unpassed", failed: true, at: webServer.readAt } },
-    ["Preview", "08:03"],
+    ["Preview", "did not pass", "08:03"],
   ],
 ] as const satisfies ReadonlyArray<readonly [AddressVersion, ReadonlyArray<string>]>;
 
-// witness: packages/client-runtime/src/zerops/addressAnswers.ts | if (answers === "stopped") return [...line, "stopped"]; → if (answers === "stopped") return line;
+// witness: packages/client-runtime/src/zerops/appAddresses.ts | if (answers === "stopped") return [...line, "stopped"]; → if (answers === "stopped") return line;
 it("ZV+10: A stopped Preview keeps its placement line and adds its stopped state.", () => {
   for (const [version, line] of [[birth, beforeAcceptance], ...placedPreviews] as const) {
-    const stopped = answerLine(version, "stopped", line);
-    expect(stopped.slice(0, -1)).toEqual(line);
+    const stopped = firstPreview({ status: "STOPPED" }, version.standing)[0]?.line;
+    expect(stopped?.slice(0, -1)).toEqual(line);
     expect(stopped).toHaveLength(line.length + 1);
   }
 });
 
-// witness: packages/client-runtime/src/zerops/addressAnswers.ts | kind === "birth" && answers === "serves" → answers === "serves"
+// witness: packages/client-runtime/src/zerops/appAddresses.ts | kind === "birth" && answers === "serves" → answers === "serves"
 it("ZV+11: A serving Preview preserves the line for its accepted, working or unpassed version.", () => {
   for (const [version, line] of placedPreviews) {
-    expect(answerLine(version, "serves", line)).toEqual(line);
+    expect(
+      firstPreview({ status: "ACTIVE", activeAppVersion: deployed }, version.standing)[0]?.line,
+    ).toEqual(line);
   }
 });

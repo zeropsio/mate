@@ -7,17 +7,8 @@ import type { ZeropsLease } from "@t3tools/contracts";
 import type { HqChange, RepoListEntry } from "@t3tools/shared/hqChanges";
 import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
 
-export const addressRoleTitle = {
-  draft: "Draft",
-  preview: "Preview",
-  stage: "Stage",
-  production: "Production",
-} as const;
-
-export type MateAddressRole = keyof typeof addressRoleTitle;
-
 export type AddressVersion =
-  | { readonly role: "draft"; readonly title?: string; readonly number?: number }
+  | { readonly role: "draft"; readonly title?: string | undefined; readonly number?: number }
   | { readonly role: "preview"; readonly standing: PreviewAtAddress }
   | { readonly role: "stage"; readonly title?: string; readonly at?: string }
   | {
@@ -89,12 +80,4 @@ export function stageAddressVersion(
         title: displayChangeTitle(change),
         ...(change.mergedAt == null ? {} : { at: change.mergedAt }),
       };
-}
-
-/** What the panel's version line and tab still read while they move to AppAddress. */
-export interface MateAddress {
-  readonly role: MateAddressRole | undefined;
-  readonly url: string;
-  readonly name: string;
-  readonly version?: AddressVersion;
 }

@@ -1,7 +1,6 @@
 import { expect, it } from "vite-plus/test";
 
-import { workspaceAddresses } from "./addressWorkspace.ts";
-import type { AppAddressesInput } from "./appAddresses.ts";
+import { appAddresses, type AppAddressesInput } from "./appAddresses.ts";
 
 type Mate = AppAddressesInput["mates"][number];
 
@@ -15,7 +14,7 @@ const wren: Mate = {
   deployments: new Map(),
 };
 const addressesOf = (mate: Mate) =>
-  workspaceAddresses({ places: [], mates: [mate], services: {}, addressTime: () => undefined });
+  appAddresses({ places: [], mates: [mate], services: {}, addressTime: () => undefined });
 
 const readCopy = (branch: string | null): Mate["copies"] => ({
   state: "known",
@@ -25,7 +24,7 @@ const readCopy = (branch: string | null): Mate["copies"] => ({
   freshness: { kind: "live" },
 });
 
-// witness: packages/client-runtime/src/zerops/addressWorkspace.ts | site.kind === "preview" || → false ||
+// witness: packages/client-runtime/src/zerops/appAddresses.ts | kind: site.kind, → kind: site.kind === "preview" ? "workspace" : site.kind,
 it("ZV425: A Mate's Preview route does not create a workspace address.", () => {
   expect(
     addressesOf({
@@ -39,15 +38,15 @@ it("ZV425: A Mate's Preview route does not create a workspace address.", () => {
           standing: { kind: "birth" },
         },
       ],
-    }),
-  ).toEqual([]);
+    }).map(({ kind, host }) => ({ kind, host })),
+  ).toEqual([{ kind: "preview", host: "appstage.sprig.example" }]);
 });
 
-// witness: packages/client-runtime/src/zerops/addressWorkspace.ts | if (site.kind === "draft" && branch === undefined) continue; → if (site.kind === "draft" && copies?.state !== "known") continue;
+// witness: packages/client-runtime/src/zerops/appAddresses.ts | if (site.kind === "draft" && branch === undefined) continue; → if (site.kind === "draft" && copies?.state !== "known") continue;
 it("ZV+1: A classic dev address on an open Draft's branch takes that Draft's identity while a pool Draft keeps its own address.", () => {
   const change = { repo: service, number: 8 };
   const title = "Add a guestbook";
-  const [address, ...others] = addressesOf({
+  const [address, pooled] = addressesOf({
     ...wren,
     copies: readCopy("guestbook"),
     sites: [
@@ -67,13 +66,14 @@ it("ZV+1: A classic dev address on an open Draft's branch takes that Draft's ide
       },
     ],
   });
-  expect(others).toEqual([]);
+  expect(pooled).toMatchObject({ kind: "draft", host: "app-lease.sprig.example" });
+  expect(pooled?.line).toContain("temporary");
   expect(address).toMatchObject({ kind: "draft", place: "draft", host, url, change });
   expect(address?.tab).toContain("#8");
   expect(address?.line.slice(1)).toEqual([title, "#8"]);
 });
 
-// witness: packages/client-runtime/src/zerops/addressWorkspace.ts | line: branch === undefined ? [label, workingCopy] : [label, workingCopy, branch], → line: [label, workingCopy],
+// witness: packages/client-runtime/src/zerops/appAddresses.ts | line: branch === undefined ? [label, workingCopy] : [label, workingCopy, branch], → line: [label, workingCopy],
 it("ZV+2: A classic dev address without an open Draft offers the Mate's working copy with its reported checkout branch.", () => {
   const branch = "develop";
   const [address] = addressesOf({ ...wren, copies: readCopy(branch) });
@@ -89,7 +89,7 @@ it("ZV+2: A classic dev address without an open Draft offers the Mate's working 
   expect(address?.line).toContain(branch);
 });
 
-// witness: packages/client-runtime/src/zerops/addressWorkspace.ts | line: branch === undefined ? [label, workingCopy] : [label, workingCopy, branch], → line: [label, workingCopy, branch ?? "main"],
+// witness: packages/client-runtime/src/zerops/appAddresses.ts | line: branch === undefined ? [label, workingCopy] : [label, workingCopy, branch], → line: [label, workingCopy, branch ?? "main"],
 it("ZV+3: The Mate's working copy is still an address when no checkout branch has been reported.", () => {
   for (const mate of [wren, { ...wren, copies: readCopy(null) }]) {
     const [address] = addressesOf(mate);

@@ -9,7 +9,7 @@ import { ExternalLinkIcon } from "lucide-react";
 import type { MouseEvent } from "react";
 
 import { Button } from "~/components/ui/button";
-import type { AppAddress } from "@t3tools/client-runtime/zerops";
+import { addressOpenTarget, type AppAddress } from "@t3tools/client-runtime/zerops";
 import { useRightPanelStore } from "../../rightPanelStore";
 import { mateAddressOpenTarget } from "./MateAddresses.logic";
 
@@ -21,13 +21,18 @@ export function openMateAddress(
 ): void {
   if (event?.target instanceof Element && event.target.closest("[data-mate-address-external]"))
     return;
-  const target = mateAddressOpenTarget(event);
-  if (target === "none") return;
-  if (target === "new-tab") {
-    window.open(address.url, "_blank", "noopener,noreferrer");
-    return;
+  const gesture = mateAddressOpenTarget(event);
+  if (gesture === "none") return;
+  const target = addressOpenTarget(
+    address.url,
+    threadRef,
+    gesture === "new-tab" ? "arrow" : "open",
+  );
+  if (target?.kind === "new-tab") {
+    window.open(target.url, "_blank", "noopener,noreferrer");
+  } else if (target?.kind === "panel") {
+    useRightPanelStore.getState().openService(target.conversation, address.key, target.url);
   }
-  useRightPanelStore.getState().openService(threadRef, address.key, address.url);
 }
 
 /** The row's second action: the address in a new browser tab. */

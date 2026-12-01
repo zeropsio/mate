@@ -34,7 +34,7 @@ import type { HqNavigationChange, HqNavigationJob } from "@t3tools/shared/hqStre
 import { formatShortTimestamp } from "~/timestampFormat";
 import { addressTime } from "../browserSites.logic";
 import type { CardChange, PlaceLine } from "../projects/projectCard.logic";
-import { isPreviewOf, type MatePreview } from "../SidebarProjectSites.logic";
+import { isPreviewOf, type MateAddressSite } from "@t3tools/client-runtime/zerops/appAddresses";
 import type { NextReleaseView } from "../system/NextRelease.logic";
 import { mergedNotLive } from "../system/projectLine.logic";
 
@@ -61,7 +61,9 @@ export interface WorkTrackInput {
       }
     | undefined;
   /** The Preview's parts and what runs on them, as Sites reads them. */
-  readonly previews?: ReadonlyArray<MatePreview> | undefined;
+  readonly previews?:
+    | ReadonlyArray<Pick<Extract<MateAddressSite, { kind: "preview" }>, "observation">>
+    | undefined;
   /** This Mate's Preview addresses, as the application address rule answers them. */
   readonly previewAddresses?: ReadonlyArray<AppAddress> | undefined;
   /** It has work that is no draft yet (its pill's inventory): it stands before Draft. */

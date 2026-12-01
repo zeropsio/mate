@@ -1,23 +1,36 @@
-import type { ZeropsMateCopies, ZeropsVersionRun } from "@t3tools/contracts";
-import type { HqChange, HqPreview } from "@t3tools/shared/hqChanges";
+import type { ZeropsLease, ZeropsMateCopies, ZeropsVersionRun } from "@t3tools/contracts";
+import type { HqChange, HqPreview, RepoListEntry } from "@t3tools/shared/hqChanges";
 import type { HqEnvironmentIdentity } from "@t3tools/shared/hqEnvironment";
 
-import { answerLine, answersOf, offered } from "./addressAnswers.ts";
+import { answersOf, offered } from "./addressAnswers.ts";
 import { copyAddressesOf, type AddressCrew, type AddressInventory } from "./addressCopies.ts";
 import { runVersionSite } from "./addressRunning.ts";
-import { workspaceAddresses } from "./addressWorkspace.ts";
 import type { ZeropsService } from "./api/service.ts";
 import type { GroupFlow, GroupFlowAddress, GroupFlowStop } from "./groupFlow.ts";
 import type { Known } from "./knowledge/known.ts";
-import { addressRoleTitle, stageAddressVersion, type AddressVersion } from "./mateAddresses.ts";
-import { isBrowsableUrl } from "./mateParts.ts";
-import type { FlowPullRequest } from "./projectFlow.ts";
+import {
+  draftAtAddress,
+  isMateDraft,
+  stageAddressVersion,
+  type AddressVersion,
+} from "./mateAddresses.ts";
+import { isBrowsableUrl, mateParts, type MatePartEntry } from "./mateParts.ts";
+import { displayChangeTitle, type FlowPullRequest } from "./projectFlow.ts";
+import type { ZeropsPublicRoute } from "./publicRoutes.ts";
 import { acceptedVersionOfRun } from "./runVersion.ts";
-import type { PreviewAtAddress } from "./yourAppHas.ts";
+import { classicCopyRead } from "./serviceMap.ts";
+import type { PoolPair } from "./servicePairs.ts";
+import { previewAtAddress, type PreviewAtAddress, type YourAppRead } from "./yourAppHas.ts";
 
-export { addressGroups } from "./addressGroups.ts";
 export { offered };
 export { addressAt, addressAtUrl, firstAddress } from "./addressFirst.ts";
+
+const addressRoleTitle = {
+  draft: "Draft",
+  preview: "Preview",
+  stage: "Stage",
+  production: "Production",
+} as const;
 
 type PreviewPlacement =
   | { readonly kind: "work" }
@@ -158,6 +171,160 @@ type AddressSite = {
     }
 );
 
+type ActiveVersion = NonNullable<Parameters<typeof previewAtAddress>[0]["activeVersion"]>;
+
+export interface MateAddressFacts {
+  readonly projectId: string;
+  readonly routes: ReadonlyArray<ZeropsPublicRoute> | undefined;
+  readonly hostnames: ReadonlyArray<string> | undefined;
+  readonly controlPlane: string | undefined;
+  readonly pools: ReadonlyArray<string> | undefined;
+  readonly leases: ReadonlyArray<ZeropsLease> | undefined;
+  readonly poolPairs: ReadonlyArray<PoolPair> | undefined;
+  readonly standIns?: ReadonlyArray<string> | undefined;
+  readonly yourApp?: YourAppRead | undefined;
+  readonly copies?: Known<ZeropsMateCopies> | undefined;
+  readonly repositories?: ReadonlyArray<RepoListEntry> | undefined;
+  readonly activeVersions?: ReadonlyMap<string, ActiveVersion>;
+}
+
+type MatePreviewSite = Extract<AddressSite, { kind: "preview" }> & {
+  readonly failedBuild: ReturnType<typeof previewAtAddress>["failedBuild"];
+};
+
+export type MateAddressSite = { readonly key: string } & (
+  | Extract<AddressSite, { kind: "service" }>
+  | (Extract<AddressSite, { kind: "draft" }> & { readonly unsaved: boolean })
+  | MatePreviewSite
+);
+
+const matePartsOf = (mate: MateAddressFacts) =>
+  mateParts({
+    services: (mate.hostnames ?? []).map((hostname) => ({ hostname })),
+    routes: mate.routes ?? [],
+    controlPlane: mate.controlPlane,
+    pools: mate.pools,
+    poolPairs: mate.poolPairs,
+    previewParts: mate.yourApp?.preview,
+    standIns: mate.standIns,
+    leases: mate.leases,
+  });
+
+/** Copy evidence identifies the checkout and the servers on that copy. */
+export const readsAddressCopies = (mate: MateAddressFacts): boolean =>
+  (mate.pools ?? []).length > 0 ||
+  (mate.yourApp?.history?.some((change) => isMateDraft(change, mate.projectId)) ?? false) ||
+  matePartsOf(mate).parts.some((part) => !part.pooled && part.dev.length > 0);
+
+/** Match the Mate's routes to its parts, current Drafts and observed Preview placement. */
+export function mateAddressSites(mate: MateAddressFacts) {
+  const { parts, others } = matePartsOf(mate);
+  const { projectId, routes, yourApp } = mate;
+  const drafts = yourApp?.history?.filter((change) => isMateDraft(change, projectId));
+  const leasesByAlias = new Map(mate.leases?.map((lease) => [lease.alias, lease]));
+  const sites = new Map<string, MateAddressSite>();
+  const add = (site: MateAddressSite, otherAddresses: MatePartEntry["otherAddresses"]) => {
+    if (sites.has(site.key)) return;
+    sites.set(site.key, site);
+    for (const { url } of otherAddresses) {
+      const key = `${site.key}:${url}`;
+      sites.set(key, { ...site, key, url });
+    }
+  };
+  for (const part of parts) {
+    for (const { otherAddresses, key, service, url } of part.dev) {
+      const lease = leasesByAlias.get(service);
+      const draft =
+        url === undefined
+          ? undefined
+          : draftAtAddress({
+              drafts,
+              service,
+              pooled: part.pooled,
+              lease,
+              repositories: mate.repositories,
+              copies: mate.copies,
+            });
+      if ((part.pooled || routes === undefined) && draft === undefined) continue;
+      const unsaved = lease?.unsaved;
+      add(
+        draft === undefined
+          ? { key, service, url, kind: "service" }
+          : {
+              key,
+              service,
+              url,
+              kind: "draft",
+              change: draft,
+              version: { role: "draft", title: displayChangeTitle(draft), number: draft.number },
+              unsaved:
+                unsaved !== undefined && (unsaved.fileCount > 0 || unsaved.unpushedCommits > 0),
+            },
+        otherAddresses,
+      );
+    }
+    const stage = part.preview;
+    if (stage === undefined || routes === undefined) continue;
+    const observation = yourApp?.preview?.find((answer) => answer.part === stage.service);
+    const { standing, failedBuild } = previewAtAddress({
+      read: yourApp,
+      preview: observation,
+      projectId,
+      activeVersion: mate.activeVersions?.get(stage.service),
+    });
+    const rebuiltAt = previewRebuiltAt(standing, stage.service);
+    const { key, service, url, otherAddresses } = stage;
+    add(
+      {
+        key,
+        service,
+        url,
+        kind: "preview",
+        observation,
+        standing: rebuiltAt === undefined ? standing : { ...standing, rebuiltAt },
+        failedBuild,
+      },
+      otherAddresses,
+    );
+  }
+  return {
+    sites: [...sites.values()],
+    tools:
+      routes === undefined ? undefined : others.map((link) => ({ ...link, kind: "tool" as const })),
+  };
+}
+
+function previewRebuiltAt(standing: PreviewAtAddress, service: string): string | undefined {
+  if (standing.kind !== "version" || standing.has === undefined) return undefined;
+  const { at: acceptedAt, change } = standing.has;
+  const build = change.build;
+  if (build?.origin !== "rebuild" || build.state !== "passed") return undefined;
+  const part = build.parts?.find(({ part }) => part === service);
+  const at = part?.probe?.at ?? build.at;
+  return part?.outcome === "ok" &&
+    at !== undefined &&
+    acceptedAt !== undefined &&
+    Date.parse(at) > Date.parse(acceptedAt)
+    ? at
+    : undefined;
+}
+
+/** The placement must name the work or accepted version the reader is looking at. */
+export function isPreviewOf(
+  { observation }: Pick<MatePreviewSite, "observation">,
+  repo: string,
+  number: number,
+  version?: number,
+): boolean {
+  return (
+    observation?.repo === repo &&
+    observation.number === number &&
+    (version === undefined
+      ? observation.kind === "work"
+      : observation.kind === "version" && observation.version === version)
+  );
+}
+
 type AddressTime = (at: string | undefined, prefix?: string) => string | undefined;
 type DraftAddressVersion = Omit<Extract<AddressVersion, { role: "draft" }>, "role">;
 
@@ -271,6 +438,23 @@ function versionLine(version: AddressVersion, addressTime: AddressTime): Readonl
   );
 }
 
+function answerLine(
+  version: AddressVersion,
+  answers: Answers,
+  line: ReadonlyArray<string>,
+): ReadonlyArray<string> {
+  if (version.role !== "preview") return line;
+  if (answers === "stopped") return [...line, "stopped"];
+  const { kind } = version.standing;
+  if (kind === "birth" && answers === "serves") {
+    return [addressRoleTitle.preview, "main as first built"];
+  }
+  if (answers === "empty" && (kind === "birth" || kind === "unknown")) {
+    return [addressRoleTitle.preview, "nothing accepted yet"];
+  }
+  return line;
+}
+
 export interface AppPlaceVersion {
   readonly kind: "stage" | "production";
   readonly environmentId: string | undefined;
@@ -328,6 +512,80 @@ const PLACE_ORDER: Record<AddressPlace, number> = {
   stage: 2,
   production: 3,
 };
+
+const placesInBrowser = ["production", "stage", "preview", "draft", "tools"] as const;
+type GroupPlace = (typeof placesInBrowser)[number];
+
+export function addressGroups(addresses: ReadonlyArray<AppAddress>) {
+  const rowsByPlace = new Map<GroupPlace, Array<AppAddress>>();
+  for (const address of addresses) {
+    if (!offered(address)) continue;
+    const place = address.place ?? "tools";
+    const rows = rowsByPlace.get(place);
+    if (rows === undefined) rowsByPlace.set(place, [address]);
+    else rows.push(address);
+  }
+  return placesInBrowser.flatMap((place) => {
+    const rows = rowsByPlace.get(place);
+    return rows === undefined
+      ? []
+      : [{ place, title: place === "tools" ? "Tools" : addressRoleTitle[place], rows }];
+  });
+}
+
+function workspaceAddresses(input: AppAddressesInput): ReadonlyArray<AppAddress> {
+  const addresses: AppAddress[] = [];
+  const place = "draft";
+  const label = addressRoleTitle[place];
+  for (const { projectId, name, sites, copies, deployments } of input.mates) {
+    for (const site of sites) {
+      const { service, url } = site;
+      if (
+        site.kind === "preview" ||
+        site.kind === "tool" ||
+        url === undefined ||
+        !isBrowsableUrl(url)
+      )
+        continue;
+
+      const branch = classicCopyRead(service, copies).branch || undefined;
+      // Pool Drafts already have their own address. Classic Drafts are matched by checkout.
+      if (site.kind === "draft" && branch === undefined) continue;
+
+      const host = new URL(url).hostname;
+      const address = {
+        key: host,
+        host,
+        url,
+        place,
+        mate: { projectId, name },
+        answers: answersOf({ place, projectId, service, host }, input),
+      } as const;
+      const deployment = deployments.get(service);
+      if (site.kind === "draft") {
+        const { repo, number } = site.change;
+        addresses.push({
+          ...address,
+          kind: "draft",
+          change: { repo, number },
+          tab: `${label} #${number}`,
+          line: draftAddressLine({ title: site.version.title, number }, false),
+          versionKey: JSON.stringify([repo, number, deployment]),
+        });
+      } else {
+        const workingCopy = `${name}'s working copy`;
+        addresses.push({
+          ...address,
+          kind: "workspace",
+          tab: `${label} · ${name}`,
+          line: branch === undefined ? [label, workingCopy] : [label, workingCopy, branch],
+          versionKey: JSON.stringify([branch, deployment]),
+        });
+      }
+    }
+  }
+  return addresses;
+}
 
 /** One entry per host, in ladder order with the reader's Mates first within each place. */
 export function appAddresses(input: AppAddressesInput): ReadonlyArray<AppAddress> {
@@ -394,7 +652,7 @@ export function appAddresses(input: AppAddressesInput): ReadonlyArray<AppAddress
           { url: site.url, service: site.service, projectId },
           {
             place: kind,
-            kind,
+            kind: site.kind,
             mate: { projectId, name },
             part: site.service,
             ...(change?.number === undefined

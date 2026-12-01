@@ -10,8 +10,11 @@ import {
   sitesDraftLiterals,
   sitesStandingLiterals,
 } from "@t3tools/client-runtime/zerops/__fixtures__/mateStanding";
-import { appAddresses, type AppAddressesInput } from "@t3tools/client-runtime/zerops";
-import { previewAtAddress } from "@t3tools/client-runtime/zerops/yourAppHas";
+import {
+  appAddresses,
+  mateAddressSites,
+  type AppAddressesInput,
+} from "@t3tools/client-runtime/zerops";
 import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import {
   createMemoryHistory,
@@ -79,34 +82,47 @@ const standing = (() => {
 
 const projectId = standing.change.mateProjectId!;
 const draft = sitesDraftLiterals.change;
-const previewSite = {
-  kind: "preview",
-  service: standing.preview.part,
-  url: site("appstage"),
-  observation: standing.preview,
-  standing: previewAtAddress({
-    read: { preview: [standing.preview], changes: [standing.change], history: [draft] },
-    preview: standing.preview,
+const previewService = standing.preview.part;
+const previewUrl = site("appstage");
+const previewSites = (unread: boolean) =>
+  mateAddressSites({
     projectId,
-    activeVersion: {
-      id: sitesStandingLiterals.unpassed.change.previewBuild.parts[0]!.appVersionId,
+    routes: [
+      { service: previewService, url: previewUrl, host: new URL(previewUrl).host, port: 443 },
+    ],
+    hostnames: [previewService],
+    controlPlane: undefined,
+    pools: undefined,
+    leases: undefined,
+    poolPairs: undefined,
+    yourApp: {
+      preview: [unread ? { ...standing.preview, kind: "unknown" } : standing.preview],
+      changes: [standing.change],
+      history: [draft],
     },
-  }).standing,
-} as const;
+    activeVersions: new Map([
+      [
+        previewService,
+        { id: sitesStandingLiterals.unpassed.change.previewBuild.parts[0]!.appVersionId },
+      ],
+    ]),
+  }).sites;
+const otherSites: AppAddressesInput["mates"][number]["sites"] = [
+  STATE === "unavailable"
+    ? { kind: "service", service: "appdev", url: site("appdev") }
+    : {
+        kind: "draft",
+        service: "appdev",
+        url: site("appdev"),
+        change: draft,
+        version: { role: "draft", title: draft.title, number: draft.number },
+      },
+  { kind: "tool", service: "mailpit", url: site("mailpit") },
+];
 const mate = {
   projectId,
   name: "Wren",
-  sites: [
-    previewSite,
-    {
-      kind: "draft",
-      service: "appdev",
-      url: site("appdev"),
-      change: draft,
-      version: { role: "draft", title: draft.title, number: draft.number },
-    },
-    { kind: "tool", service: "mailpit", url: site("mailpit") },
-  ],
+  sites: [...previewSites(false), ...otherSites],
   deployments: new Map(),
 } satisfies AppAddressesInput["mates"][number];
 const places: AppAddressesInput["places"] = [
@@ -131,7 +147,7 @@ const places: AppAddressesInput["places"] = [
 ];
 const services: AppAddressesInput["services"] =
   STATE === "unavailable"
-    ? { [projectId]: [{ name: previewSite.service, status: "READY_TO_DEPLOY" }] }
+    ? { [projectId]: [{ name: previewService, status: "READY_TO_DEPLOY" }] }
     : {};
 const kitAddresses = (mates: AppAddressesInput["mates"]) =>
   appAddresses({ places, mates, services, addressTime }).map((address) =>
@@ -141,10 +157,7 @@ const ADDRESSES = kitAddresses([mate]);
 const UNREAD = kitAddresses([
   {
     ...mate,
-    sites: [
-      { ...previewSite, observation: undefined, standing: { kind: "unknown" } },
-      ...mate.sites.slice(1),
-    ],
+    sites: [...previewSites(true), ...otherSites],
   },
 ]);
 

@@ -4,13 +4,16 @@ import type {
   AppAddressesInput,
   AppPlaceAddressRead,
   GroupFlow,
+  MateAddressFacts,
   VersionsFrom,
 } from "@t3tools/client-runtime/zerops";
 import {
   appAddresses,
   appPlaceStops,
   appPlaceVersions,
+  mateAddressSites,
   offered,
+  readsAddressCopies,
   versionRunsOf,
 } from "@t3tools/client-runtime/zerops";
 import { candidateContainerRuns } from "@t3tools/client-runtime/zerops/candidates";
@@ -18,7 +21,6 @@ import {
   isPoolServiceType,
   type ZeropsTopologyView,
 } from "@t3tools/client-runtime/zerops/topology";
-import type { YourAppRead } from "@t3tools/client-runtime/zerops/yourAppHas";
 import { useMemo } from "react";
 
 import { useProjectsServiceValues } from "./ZeropsAccountData";
@@ -27,7 +29,7 @@ import { useHqAppDetailHold } from "./useHqAppDetail";
 import { useMatesLeases, type MateLeasesRead } from "./useMatesLeases";
 import { usePreviewStandingRead } from "./usePreviewStandingRead";
 import { usePublishedRunVersions } from "./useRunVersion";
-import { useHeldZeropsCandidates, type ZeropsCandidatePresentation } from "./useZeropsCandidates";
+import { useHeldZeropsCandidates } from "./useZeropsCandidates";
 import { useHqAppMateWork } from "./useZeropsMateNextStep";
 
 const NO_APPS: ReadonlyArray<string> = [];
@@ -46,28 +48,7 @@ interface ApplicationRead extends AppPlaceAddressRead {
   readonly groupFlow: GroupFlow | undefined;
 }
 
-interface MateRead {
-  readonly projectId: string;
-  readonly name: string;
-  readonly owner: undefined;
-  readonly routes: ZeropsCandidatePresentation["routes"];
-  readonly hostnames: ReadonlyArray<string> | undefined;
-  readonly controlPlane: string | undefined;
-  readonly pools: ReadonlyArray<string> | undefined;
-  readonly leases: MateLeasesRead["leases"];
-  readonly poolPairs: MateLeasesRead["poolPairs"] | undefined;
-  readonly copies?: MateLeasesRead["copies"] | undefined;
-  readonly repositories: ReturnType<typeof usePreviewStandingRead>["repositories"];
-  readonly yourApp: YourAppRead;
-  readonly activeVersions?: ReadonlyMap<
-    string,
-    { readonly id?: string; readonly activationDate?: string | null }
-  >;
-}
-
 interface AddressReaders {
-  readonly readsLeases: (mate: MateRead) => boolean;
-  readonly sitesOf: (mate: MateRead) => AppAddressesInput["mates"][number]["sites"];
   readonly stageTitle: (name: string) => string;
   readonly addressTime: AppAddressesInput["addressTime"];
 }
@@ -115,7 +96,7 @@ export function useAppPlaceAddresses(
 export function useAppAddresses(
   groupId: string | undefined,
   application: ApplicationRead,
-  { readsLeases, sitesOf, stageTitle, addressTime }: AddressReaders,
+  { stageTitle, addressTime }: AddressReaders,
   { conversation, from: source }: AddressContext = {},
 ) {
   const { groupFlow, groupName, groupRead } = application;
@@ -142,10 +123,9 @@ export function useAppAddresses(
     return mates.flatMap(({ projectId, name, parts }) => {
       const row = candidates.find(({ project }) => project.id === projectId);
       if (row === undefined && topology === undefined) return [];
-      const mate: MateRead = {
+      const mate: MateAddressFacts & { readonly name: string } = {
         projectId,
         name,
-        owner: undefined,
         routes:
           row?.routes ??
           topology?.services.flatMap((service) =>
@@ -173,7 +153,7 @@ export function useAppAddresses(
       return [
         {
           mate,
-          sitesReadLeases: readsLeases(mate),
+          sitesReadLeases: readsAddressCopies(mate),
           containerRuns: row !== undefined && candidateContainerRuns(row),
           hasClassicAddress: parts?.some(
             (part) => !part.pooled && part.dev.some(({ url }) => url !== undefined),
@@ -181,7 +161,7 @@ export function useAppAddresses(
         },
       ];
     });
-  }, [candidates, conversation, groupFlow?.mates, readsLeases, standing]);
+  }, [candidates, conversation, groupFlow?.mates, standing]);
   const copies = useMatesLeases(
     (conversation === undefined ? mateFacts : [])
       .filter(
@@ -214,7 +194,7 @@ export function useAppAddresses(
     ...mateFacts.map(({ mate }) => mate.projectId),
     ...stops.flatMap(({ projectId }) => (projectId === undefined ? [] : [projectId])),
   ]);
-  const addresses = useMemo(() => {
+  const { addresses, previewSitesByMate } = useMemo(() => {
     const mates = mateFacts.map(({ mate, sitesReadLeases }) => {
       const observedCopies =
         conversation === undefined ? copies[mate.projectId] : conversation.copies;
@@ -224,15 +204,16 @@ export function useAppAddresses(
           activeAppVersion == null ? [] : [[name, activeAppVersion] as const],
         ),
       );
+      const { sites, tools } = mateAddressSites({
+        ...mate,
+        ...(sitesReadLeases || conversation !== undefined ? observedCopies : undefined),
+        activeVersions,
+      });
       return {
         projectId: mate.projectId,
         name: mate.name,
         mine: people[mate.projectId]?.mine === true,
-        sites: sitesOf({
-          ...mate,
-          ...(sitesReadLeases || conversation !== undefined ? observedCopies : undefined),
-          activeVersions,
-        }),
+        sites: [...sites, ...(tools ?? [])],
         copies: observedCopies?.copies,
         runs: runs.get(mate.projectId),
         inventory: inventory[mate.projectId],
@@ -244,7 +225,15 @@ export function useAppAddresses(
         ),
       };
     });
-    return appAddresses({ places: stops, mates, runVersions, services, addressTime });
+    return {
+      addresses: appAddresses({ places: stops, mates, runVersions, services, addressTime }),
+      previewSitesByMate: new Map(
+        mates.map(({ projectId, sites }) => [
+          projectId,
+          sites.filter((site) => site.kind === "preview"),
+        ]),
+      ),
+    };
   }, [
     addressTime,
     conversation,
@@ -256,7 +245,6 @@ export function useAppAddresses(
     runs,
     runVersions,
     services,
-    sitesOf,
     stops,
   ]);
   const read: AppAddressesRead =
@@ -297,5 +285,5 @@ export function useAppAddresses(
       ...(workspaceHost === undefined ? {} : { workspaceHost }),
     };
   }, [addresses, inventory, source]);
-  return { groupName, addresses, read, from, changes: standing.history };
+  return { groupName, addresses, read, from, changes: standing.history, previewSitesByMate };
 }

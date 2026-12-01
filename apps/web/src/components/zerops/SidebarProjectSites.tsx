@@ -24,6 +24,7 @@ import {
   addressOpenTarget,
   buildWords,
   offered,
+  readsAddressCopies,
   versionRunsOf,
   type AppAddress,
   type AppPlaceVersion,
@@ -98,7 +99,6 @@ import {
   productionUrl,
   applicationSetupOf,
   projectSitesStatus,
-  readsLeases,
   sitesHoldNothing,
   sitesLinkCount,
   sitesRows,
@@ -519,7 +519,7 @@ export function SitesPanel({
       history: preview.history,
     },
   }));
-  const leases = useMatesLeases(mateFacts.filter(readsLeases));
+  const leases = useMatesLeases(mateFacts.filter(readsAddressCopies));
   const runs = new Map(
     mates.map(({ candidate }) => [
       candidate.project.id,

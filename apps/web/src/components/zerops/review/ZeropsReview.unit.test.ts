@@ -880,11 +880,8 @@ it("RV7: A renewal HQ ended at its retire step is told as a kept key whose previ
   expect(keyRenewFailureWords(key)).toBe(operationFailureWords(key));
 });
 
-// witness: apps/web/src/components/zerops/review/ZeropsChangeReview.tsx | render={<a href={part.url} rel="noreferrer" target="_blank" />} → render={<a rel="noreferrer" target="_blank" />}
-it("RV+1: A first-version review links to the running Preview that holds its work.", () => {
-  expect(renderChangeState("B-first")).toMatch(
-    /<a\b[^>]*href="https:\/\/preview\.sprig\.example"[^>]*>Open Preview<\/a>/u,
-  );
-  const draft = renderChangeState("B-ready");
-  expect(draft).not.toContain('href="https://preview.sprig.example"');
+// witness: apps/web/src/components/zerops/review/ZeropsChangeReview.tsx | const previewLinks = openPreview === undefined ? [] : copy.previewLinks; → const previewLinks = [];
+it("RV+1: A first-version review offers to open the running Preview that holds its work.", () => {
+  expect(renderChangeState("B-first")).toMatch(/<button\b[^>]*>Open Preview<\/button>/u);
+  expect(renderChangeState("B-ready")).not.toContain("Open Preview");
 });

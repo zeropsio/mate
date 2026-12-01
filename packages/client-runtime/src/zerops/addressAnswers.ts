@@ -1,5 +1,4 @@
 import type { AddressPlace, Answers, AppAddress, AppAddressesInput } from "./appAddresses.ts";
-import { addressRoleTitle, type AddressVersion } from "./mateAddresses.ts";
 import { isBrowsableUrl } from "./mateParts.ts";
 import { devServersOf, lifecycleLeases } from "./serviceMap.ts";
 
@@ -45,21 +44,4 @@ export function answersOf(
 
 export function offered(address: AppAddress): boolean {
   return address.answers === "serves" || address.answers === "unknown";
-}
-
-export function answerLine(
-  version: AddressVersion,
-  answers: Answers,
-  line: ReadonlyArray<string>,
-): ReadonlyArray<string> {
-  if (version.role !== "preview") return line;
-  if (answers === "stopped") return [...line, "stopped"];
-  const { kind } = version.standing;
-  if (kind === "birth" && answers === "serves") {
-    return [addressRoleTitle.preview, "main as first built"];
-  }
-  if (answers === "empty" && (kind === "birth" || kind === "unknown")) {
-    return [addressRoleTitle.preview, "nothing accepted yet"];
-  }
-  return line;
 }

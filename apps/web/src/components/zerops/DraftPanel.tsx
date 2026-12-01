@@ -1,5 +1,6 @@
 import { draftDisposition } from "@t3tools/client-runtime/zerops/draftLook";
 import { displayChangeTitle, draftAddressLine } from "@t3tools/client-runtime/zerops";
+import type { AppAddress } from "@t3tools/client-runtime/zerops/appAddresses";
 import { useAtomValue } from "@effect/atom-react";
 import { makeDraftPreviewWire } from "@t3tools/client-runtime/data";
 import type { ScopedThreadRef } from "@t3tools/contracts";
@@ -11,12 +12,13 @@ import { RotateCwIcon } from "lucide-react";
 import { useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { connectionAtomRuntime } from "~/connection/runtime";
 import { useRightPanelStore, type RightPanelSurface } from "~/rightPanelStore";
+import { useOpenAddress } from "~/zerops/openInMatePanel";
 import { useMateNames, useProjectFlows } from "~/zerops/projectFlows";
 import { useOpenReview } from "~/zerops/review";
 import { Button } from "~/components/ui/button";
 import { PanelBar } from "~/components/ui/panel-bar";
 import { Text } from "~/components/ui/text";
-import { useDraftChange, useMatePreviews } from "./review/reviewReads";
+import { useDraftChange, usePartDraftLook } from "./review/reviewReads";
 import {
   draftPane,
   draftPaneFace,
@@ -115,11 +117,13 @@ export function DraftPaneView({
 }
 
 function LoadedDraft({
+  addresses,
   surface,
   threadRef,
   active,
   pull,
 }: {
+  readonly addresses: ReadonlyArray<AppAddress>;
   readonly surface: DraftSurface;
   readonly threadRef: ScopedThreadRef;
   readonly active: boolean;
@@ -128,7 +132,7 @@ function LoadedDraft({
   const { environmentId } = threadRef;
   const apps = useMemo(() => [surface.groupId], [surface.groupId]);
   const flow = useProjectFlows(apps).flows.get(surface.groupId);
-  const { app, draft } = useMatePreviews(
+  const draft = usePartDraftLook(
     surface.groupId,
     pull.mateProjectId,
     flow?.mateTier,
@@ -139,14 +143,21 @@ function LoadedDraft({
     pull.branch,
   );
   const mateName = useMateNames().get(pull.mateProjectId) ?? "the Mate";
+  const openAddress = useOpenAddress();
   const openReview = useOpenReview();
-  const handover = active ? draftPaneHandover(draft, app) : undefined;
+  const handover = active
+    ? draftPaneHandover(
+        draft,
+        addresses,
+        { mateProjectId: pull.mateProjectId, repo: pull.repository, number: pull.number },
+        pull.acceptedVersion,
+      )
+    : undefined;
   useEffect(() => {
     if (handover === undefined) return;
-    const panel = useRightPanelStore.getState();
-    panel.openService(threadRef, handover.service, handover.url);
-    panel.closeSurface(threadRef, surface.id);
-  }, [handover, surface.id, threadRef]);
+    openAddress(surface.groupId, handover.key, handover.url, threadRef);
+    useRightPanelStore.getState().closeSurface(threadRef, surface.id);
+  }, [handover, openAddress, surface.groupId, surface.id, threadRef]);
   const acceptedVersion =
     handover === undefined && pull.may?.includes("review")
       ? pull.acceptedVersion?.number
@@ -220,10 +231,12 @@ function LoadedDraft({
 }
 
 function DraftPanel({
+  addresses,
   surface,
   threadRef,
   active,
 }: {
+  readonly addresses: ReadonlyArray<AppAddress>;
   readonly surface: DraftSurface;
   readonly threadRef: ScopedThreadRef;
   readonly active: boolean;
@@ -238,15 +251,25 @@ function DraftPanel({
         onRetry={() => {}}
       />
     );
-  return <LoadedDraft active={active} pull={pull} surface={surface} threadRef={threadRef} />;
+  return (
+    <LoadedDraft
+      active={active}
+      addresses={addresses}
+      pull={pull}
+      surface={surface}
+      threadRef={threadRef}
+    />
+  );
 }
 
 /** Kept mounted across tab switches, so a draft and its in-flight opening remain one pane. */
 export function DraftPanels({
+  addresses,
   surfaces,
   activeSurfaceId,
   threadRef,
 }: {
+  readonly addresses: ReadonlyArray<AppAddress>;
   readonly surfaces: readonly RightPanelSurface[];
   readonly activeSurfaceId: string | null;
   readonly threadRef: ScopedThreadRef;
@@ -274,6 +297,7 @@ export function DraftPanels({
       >
         <DraftPanel
           active={surface.id === activeSurfaceId}
+          addresses={addresses}
           surface={surface}
           threadRef={threadRef}
         />

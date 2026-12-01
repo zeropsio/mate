@@ -1,11 +1,9 @@
-import {
-  draftAbsentLine,
-  draftStateLine,
-  type PartLook,
-} from "@t3tools/client-runtime/zerops/partLook";
+import { reviewAddresses, type AppAddress } from "@t3tools/client-runtime/zerops/appAddresses";
+import { draftAbsentLine, draftStateLine } from "@t3tools/client-runtime/zerops/partLook";
 import type { DraftLook } from "@t3tools/client-runtime/zerops/draftLook";
 import { isBrowsableUrl } from "@t3tools/client-runtime/zerops/mateParts";
 import type { ZeropsDraftCopy, ZeropsDraftPreview } from "@t3tools/contracts";
+import type { HqChange } from "@t3tools/shared/hqChanges";
 import type { LinkedChangeState } from "~/zerops/useLinkedChange";
 
 /** `ended` carries the copy zcp answered `draft ended` for; none when the pane let it go itself. */
@@ -118,7 +116,10 @@ export function unheldDraftFace(read: LinkedChangeState): DraftPaneFace {
 /** When the draft is accepted, its pane can open the part's Preview. */
 export function draftPaneHandover(
   look: DraftLook,
-  app: PartLook["app"],
-): PartLook["app"][number] | undefined {
-  return look.kind === "accepted" ? app[0] : undefined;
+  addresses: ReadonlyArray<AppAddress>,
+  change: Pick<HqChange, "mateProjectId" | "repo" | "number">,
+  version: { readonly number: number } | undefined,
+): AppAddress | undefined {
+  if (look.kind !== "accepted") return undefined;
+  return reviewAddresses(addresses, change, { draft: false, version }).previews[0];
 }

@@ -1,4 +1,5 @@
 import { expect, it } from "vite-plus/test";
+import type { AppAddress } from "@t3tools/client-runtime/zerops/appAddresses";
 import {
   draftPane,
   draftPaneFace,
@@ -67,12 +68,30 @@ it("MN199: A retained Draft pane opens its Accepted version for review and drops
   expect(draftPaneFace({ kind: "dropped" }, state, "Wren", 3).acceptedVersion).toBeUndefined();
 });
 
-// witness: apps/web/src/components/zerops/DraftPanel.logic.ts | return look.kind === "accepted" ? app[0] : undefined; → return look.kind === "dropped" ? app[0] : undefined;
-it("MN134: The pane of a draft that is in the app now becomes Your app, its part's stage, and a draft still open or discarded, or Your app with no address, keeps its pane; breaks: Open the Draft's site pressed after the add says the draft is in the app instead of opening the app", () => {
-  const stage = { service: "appstage", url: "https://appstage.example" };
+// witness: apps/web/src/components/zerops/DraftPanel.logic.ts | if (look.kind !== "accepted") return undefined; → if (look.kind !== "dropped") return undefined;
+it("MN134: An accepted Draft pane hands over to an offered Preview of its accepted version.", () => {
+  const change = { mateProjectId: "wren", repo: "appdev", number: 8 };
+  const preview: AppAddress = {
+    key: "preview",
+    host: "preview.example",
+    url: "https://preview.example",
+    place: "preview",
+    kind: "preview",
+    mate: { projectId: "wren", name: "Wren" },
+    change: { repo: "appdev", number: 8, preview: { kind: "version", number: 3 } },
+    answers: "serves",
+    tab: "Preview · Wren v3",
+    line: ["Preview", "Wren", "v3"],
+    versionKey: undefined,
+  };
+  const version = { number: 3 };
+  const accepted = { kind: "accepted" } as const;
   const copy = { kind: "service", hostname: "appdev", branch: "feature" } as const;
-  expect(draftPaneHandover({ kind: "accepted" }, [stage])).toEqual(stage);
-  expect(draftPaneHandover({ kind: "accepted" }, [])).toBeUndefined();
-  expect(draftPaneHandover({ kind: "dropped" }, [stage])).toBeUndefined();
-  expect(draftPaneHandover({ kind: "openable", copy }, [stage])).toBeUndefined();
+  expect(draftPaneHandover(accepted, [preview], change, version)?.tab).toBe("Preview · Wren v3");
+  expect(
+    draftPaneHandover(accepted, [{ ...preview, answers: "empty" }], change, version),
+  ).toBeUndefined();
+  expect(draftPaneHandover(accepted, [preview], change, { number: 2 })).toBeUndefined();
+  expect(draftPaneHandover({ kind: "dropped" }, [preview], change, version)).toBeUndefined();
+  expect(draftPaneHandover({ kind: "openable", copy }, [preview], change, version)).toBeUndefined();
 });

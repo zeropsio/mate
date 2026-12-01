@@ -137,11 +137,8 @@ export const trackPreview = (
 ): MatePreview => ({
   key: host,
   kind: "preview",
-  label: "Preview",
   service: "web",
-  host,
   url: `https://${host}`,
-  why: undefined,
   standing,
   observation,
 });

@@ -45,10 +45,10 @@ export function useOpenAddress() {
   );
 }
 
-export function OpenInMatePanelProvider({ children }: { readonly children: ReactNode }) {
+export function useOpenAddressForMates(): OpenInMatePanel {
   const { conversation, projectId } = useCurrentConversation();
   const openAddress = useOpenAddress();
-  const open = useCallback<OpenInMatePanel>(
+  return useCallback<OpenInMatePanel>(
     (groupId, mates, tab, url) => {
       openAddress(
         groupId,
@@ -59,6 +59,10 @@ export function OpenInMatePanelProvider({ children }: { readonly children: React
     },
     [conversation, openAddress, projectId],
   );
+}
+
+export function OpenInMatePanelProvider({ children }: { readonly children: ReactNode }) {
+  const open = useOpenAddressForMates();
   return <OpenInMatePanelContext value={open}>{children}</OpenInMatePanelContext>;
 }
 

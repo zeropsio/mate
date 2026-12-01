@@ -76,7 +76,7 @@ import { pullRequestName } from "~/zerops/automatedMate.logic";
 import { useChangeReviewPress } from "~/zerops/changeActs";
 import { changeSeenKey, markChangeSeen } from "~/zerops/changeSeen";
 import { mateChatsWorkingAtom } from "~/zerops/mateActivityAtoms";
-import { useOpenDraft } from "~/zerops/openInMatePanel";
+import { useOpenAddressForMates, useOpenDraft } from "~/zerops/openInMatePanel";
 import { useAppsEnvironments } from "~/zerops/projectFlows";
 import { reviewTargetKey, useOpenReview, useReviewQueue, type ReviewTarget } from "~/zerops/review";
 import { queuedKey, reviewQueueAfterPress, reviewQueueView } from "~/zerops/reviewQueue.logic";
@@ -329,6 +329,7 @@ function AdmittedChangeReview({
         ?.projects.find((project) => project.projectId === change.mateProjectId)?.mate?.preview,
   );
   const openDraft = useOpenDraft(change.appId, change.mateProjectId);
+  const openAddress = useOpenAddressForMates();
   const application = useApplicationPlaces(change.appId);
   const { addresses } = useApplicationAddresses(change.appId, application);
   const preview = reviewPreviewOf(link, previews);
@@ -530,6 +531,10 @@ function AdmittedChangeReview({
         if (opening === undefined) return;
         props.onClose();
         openDraft(opening, draftSite);
+      }}
+      onOpenPreview={(address) => {
+        props.onClose();
+        openAddress(change.appId, [change.mateProjectId], address.key, address.url);
       }}
       onOpenPage={onOpenPage}
       onOpenRun={
@@ -1126,6 +1131,7 @@ export interface ChangeReviewViewProps {
   readonly openFiles?: ReadonlyArray<string> | undefined;
   readonly queue?: ReviewQueueLine | undefined;
   readonly onOpenDraft?: ((site: AppAddress) => void) | undefined;
+  readonly onOpenPreview?: ((site: AppAddress) => void) | undefined;
   readonly onOlderVersions?: (() => void) | undefined;
   readonly onOpenRun?: (() => void) | undefined;
   readonly onOpenPage?: (() => void) | undefined;
@@ -1237,10 +1243,12 @@ export function ChangeReviewView({
     watching: props.watching,
     writeRefused: refused !== undefined,
   });
-  const { basePresses, draftSite, firstAccept, previewLinks, writes } = copy;
+  const { basePresses, draftSite, firstAccept, writes } = copy;
   const openDraft = props.onOpenDraft;
   const draftPress =
     draftSite === undefined || openDraft === undefined ? undefined : () => openDraft(draftSite);
+  const openPreview = props.onOpenPreview;
+  const previewLinks = openPreview === undefined ? [] : copy.previewLinks;
   const checkParts = copy.previewProgress === undefined ? parts : [];
   const checkCount = checkParts.length + (githubCheck === undefined ? 0 : 1);
   // A work build still shows its running checks once per build.
@@ -1380,7 +1388,7 @@ export function ChangeReviewView({
             {previewLinks.map((part) => (
               <Button
                 key={part.url}
-                render={<a href={part.url} rel="noreferrer" target="_blank" />}
+                onClick={() => openPreview?.(part)}
                 size="sm"
                 variant="secondary"
               >

@@ -8019,6 +8019,7 @@ function ConversationView(props: ChatViewProps) {
         >
           {rightPanelContent}
           <DraftPanels
+            addresses={appAddresses}
             surfaces={rightPanelState.surfaces}
             activeSurfaceId={activeRightPanelSurface?.id ?? null}
             threadRef={activeThreadRef}
@@ -8081,6 +8082,7 @@ function ConversationView(props: ChatViewProps) {
           >
             {rightPanelContent}
             <DraftPanels
+              addresses={appAddresses}
               surfaces={rightPanelState.surfaces}
               activeSurfaceId={activeRightPanelSurface?.id ?? null}
               threadRef={activeThreadRef}

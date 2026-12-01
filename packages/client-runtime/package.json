@@ -536,10 +536,6 @@
       "types": "./src/zerops/partLook.ts",
       "default": "./src/zerops/partLook.ts"
     },
-    "./zerops/tryItTargets": {
-      "types": "./src/zerops/tryItTargets.ts",
-      "default": "./src/zerops/tryItTargets.ts"
-    },
     "./zerops/reviewVerdict": {
       "types": "./src/zerops/reviewVerdict.ts",
       "default": "./src/zerops/reviewVerdict.ts"
