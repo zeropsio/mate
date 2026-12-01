@@ -276,7 +276,13 @@ const workStates: Readonly<
 > = {
   "P-list": {
     label: "Work in the list",
-    work: mateWorkLiterals.list,
+    work: {
+      ...mateWorkLiterals.list,
+      lines: [
+        { ...mateWorkLiterals.list.lines[0], address: "https://footer-fix.example.test/" },
+        mateWorkLiterals.list.lines[1],
+      ],
+    },
     changes: mateWorkLiterals.listChanges,
     linked: true,
   },
@@ -327,7 +333,10 @@ function Harness() {
     readOnly: true,
     reason: undefined,
   });
-  const inventory = mateWorkRows(fixture?.work, scenario.changes, fixture?.linked ?? true);
+  const inventory = mateWorkRows(fixture?.work, scenario.changes, fixture?.linked ?? true, {
+    projectId: "mate-wren",
+    name: mateName,
+  });
   return (
     <TooltipProvider>
       <div
@@ -340,6 +349,7 @@ function Harness() {
           <HeaderReviewDoor
             defaultOpen={fixture !== undefined && ONLY_STATE !== "P-inventory-only"}
             groupId="app"
+            onOpenAddress={() => {}}
             review={mateHeaderReview(
               rows,
               mateName,

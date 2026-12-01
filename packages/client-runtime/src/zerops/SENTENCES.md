@@ -357,3 +357,7 @@ next: ZV426
 - ZV423 — Addresses with the same short tab label include their hostnames so people can distinguish them.
 - ZV424 — An address whose service has not been read is unknown.
 - ZV425 — A Mate's Preview route does not create a workspace address.
+- ZV+1 — An unattached inventory address names its own branch and only a current report says it serves. A retained line would claim its server is still running.
+- ZV+2 — A running crewmate address names its attached Draft and uses its own service's crew port. Matching another service's port opens the wrong app.
+- ZV+3 — A stopped crew app can be started but its recorded address cannot be opened. Offering a known empty crew port opens a blank app.
+- ZV+4 — A crewmate can open the shared dev route once its own copy is confirmed there. Trusting only the claim can open someone else's work.

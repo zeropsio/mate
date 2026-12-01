@@ -2,6 +2,7 @@ import type { ZeropsMateCopies } from "@t3tools/contracts";
 import type { HqChange, HqPreview } from "@t3tools/shared/hqChanges";
 
 import { answerLine, answersOf } from "./addressAnswers.ts";
+import { copyAddressesOf, type AddressCrew, type AddressInventory } from "./addressCopies.ts";
 import { workspaceAddresses } from "./addressWorkspace.ts";
 import type { ZeropsService } from "./api/service.ts";
 import type { GroupFlowAddress } from "./groupFlow.ts";
@@ -76,6 +77,8 @@ export interface AppAddressesInput {
     readonly sites: ReadonlyArray<AddressSite>;
     readonly deployments: ReadonlyMap<string, string>;
     readonly copies?: Known<ZeropsMateCopies> | undefined;
+    readonly inventory?: AddressInventory | undefined;
+    readonly crew?: AddressCrew | undefined;
   }>;
   readonly services: Readonly<
     Record<
@@ -227,6 +230,19 @@ export function appAddresses(input: AppAddressesInput): ReadonlyArray<AppAddress
         listed.mate?.projectId === address.mate?.projectId)
     ) {
       byHost.set(address.host, address);
+    }
+  }
+  for (const mate of input.mates) {
+    for (const address of copyAddressesOf(mate)) {
+      const listed = byHost.get(address.host);
+      if (
+        listed === undefined ||
+        (listed.mate?.projectId === mate.projectId &&
+          (listed.kind === "draft" || listed.kind === "workspace") &&
+          address.answers === "serves")
+      ) {
+        byHost.set(address.host, address);
+      }
     }
   }
   const tabCounts = new Map<string, number>();

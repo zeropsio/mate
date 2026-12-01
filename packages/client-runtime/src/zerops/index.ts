@@ -409,6 +409,7 @@ export {
   type AppAddressesInput,
   type VersionsFrom,
 } from "./appAddresses.ts";
+export { crewCopyAddress } from "./addressCopies.ts";
 export { releaseCreationsFailed, releaseEndedEvents } from "./releaseEnded.ts";
 export { formatRunClock } from "./runClock.ts";
 export {

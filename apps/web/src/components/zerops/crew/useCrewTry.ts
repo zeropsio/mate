@@ -6,10 +6,9 @@
  * address opens once the crew's feed says it can — for as long as the engine
  * waits on a Show-on-dev request, then the wait is dropped.
  *
- * An address opens where the conversation opens its services' addresses
- * (`ServiceBrowserLink`): in the side panel's preview when it is one of the
- * project's routes, else in a new tab. A refused press says so in a toast
- * titled for it, with the engine's own sentence.
+ * The application address rule supplies the copy and the press opens it in
+ * the conversation or the Versions window. A refused command says so in a
+ * toast with the engine's own sentence.
  *
  * For a crewmate the viewer may not run (D6) it only opens: work already
  * running or shown, or on its way there; running its app, showing it on dev
@@ -19,18 +18,21 @@ import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
+import { crewCopyAddress, type AppAddress } from "@t3tools/client-runtime/zerops";
 import { crewMenuFailureWord } from "@t3tools/client-runtime/zerops/crew/phrases";
 import type { CrewCommand, EnvironmentId } from "@t3tools/contracts";
-import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { useAtomValue } from "@effect/atom-react";
+import { useParams } from "@tanstack/react-router";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import { ServiceBrowserLinkContext } from "../../ServiceBrowserLink";
 import { stackedThreadToast, toastManager } from "~/lib/toasts";
 import { useAtomCommand } from "~/state/use-atom-command";
-import { useZeropsTopology } from "~/zerops/useZeropsFeeds";
+import { resolveThreadRouteRef } from "~/threadRoutes";
+import { usePublicAccess } from "~/zerops/usePublicAccess";
+import { useHqAppMateWork } from "~/zerops/useZeropsMateNextStep";
+import { zeropsMatesAtom } from "~/zerops/useZeropsMates";
 import { crewCommands } from "~/zerops/crew/crewCommands";
 import {
-  crewTryOf,
-  crewTryOpens,
   crewTryPress,
   crewTryStops,
   type CrewTry,
@@ -38,12 +40,14 @@ import {
 import { useCrew } from "~/zerops/crew/useCrew";
 import { useCrewAccess } from "~/zerops/crew/useCrewAccess";
 import { crewFailureSentence } from "~/zerops/crew/useCrewCommand";
+import { useOpenCopyAddress } from "../useOpenCopyAddress";
 
 /** How long a press waits for the work to open: the engine's own wait on a Show-on-dev request. */
 const CREW_TRY_WAIT_MS = 10 * 60_000;
 
 interface CrewTryControl {
   readonly tries: CrewTry;
+  readonly address: AppAddress | undefined;
   /** A press does something now; not while one of its presses is on its way. */
   readonly enabled: boolean;
   /** Offered to this viewer: for a crewmate they may not run, only a press that opens. */
@@ -60,9 +64,19 @@ export function useCrewTry(
 ): CrewTryControl | null {
   const { snapshot, view, current } = useCrew(environmentId);
   const access = useCrewAccess(environmentId, snapshot);
-  const services = useZeropsTopology(environmentId)?.services;
+  const mate = useAtomValue(zeropsMatesAtom, (directory) =>
+    environmentId === null ? undefined : directory.get(environmentId),
+  );
+  const projectId = mate?.projectId;
+  const mateName = mate?.name;
+  const { routes } = usePublicAccess(projectId);
+  const inventory = useHqAppMateWork(mate?.groupId)[projectId ?? ""];
   const runCommand = useAtomCommand(crewCommands.command, { reportFailure: false });
-  const resolvePreview = useContext(ServiceBrowserLinkContext);
+  const thread = useParams({ strict: false, select: resolveThreadRouteRef });
+  const open = useOpenCopyAddress(
+    mate?.groupId,
+    thread?.environmentId === environmentId ? thread : null,
+  );
   const [pending, setPending] = useState(false);
   const [waiting, setWaiting] = useState<{
     readonly handle: string;
@@ -70,30 +84,32 @@ export function useCrewTry(
   } | null>(null);
   const row =
     handle === null ? undefined : view?.crewmates.find((each) => each.crewmate.handle === handle);
-  const tries = useMemo(
+  const crewmate = row?.crewmate;
+  const copy = useMemo(
     () =>
-      snapshot === null || row === undefined
+      snapshot === null ||
+      crewmate === undefined ||
+      projectId === undefined ||
+      mateName === undefined
         ? null
-        : crewTryOf(snapshot.hosts, row.crewmate, services),
-    [row, services, snapshot],
+        : crewCopyAddress(
+            { projectId, name: mateName },
+            crewmate,
+            { snapshot, current, routes },
+            inventory,
+          ),
+    [crewmate, current, inventory, mateName, projectId, routes, snapshot],
   );
-
-  const open = useCallback(
-    (url: string) => {
-      const preview = resolvePreview?.(url) ?? null;
-      if (preview !== null) preview();
-      else window.open(url, "_blank", "noopener,noreferrer");
-    },
-    [resolvePreview],
-  );
+  const action =
+    copy === null || row === undefined ? null : crewTryPress(copy.tries, row.working, copy.address);
 
   // A press waiting on the work opens it once the feed says it can — once:
   // the wait it answered is marked answered, and lapses with its time.
-  const opens = tries === null ? null : crewTryOpens(tries);
-  const waitingHere = waiting !== null && waiting.handle === handle && opens === null;
+  const opens = current && action?.kind === "open" ? action.address : undefined;
+  const waitingHere = waiting !== null && waiting.handle === handle && opens === undefined;
   const answered = useRef<object | null>(null);
   useEffect(() => {
-    if (waiting === null || waiting.handle !== handle || opens === null) return;
+    if (waiting === null || waiting.handle !== handle || opens === undefined) return;
     if (answered.current === waiting) return;
     answered.current = waiting;
     open(opens);
@@ -126,20 +142,21 @@ export function useCrewTry(
     [environmentId, name, runCommand],
   );
 
-  if (tries === null || row === undefined || handle === null) return null;
-  const action = crewTryPress(tries, row.working);
+  if (copy === null || handle === null) return null;
+  const { address, tries } = copy;
   const waitFor = () => setWaiting({ handle, until: Date.now() + CREW_TRY_WAIT_MS });
   const runs = access.crewmate(handle) === null;
   const onlyOpens = action?.kind === "open" || action?.kind === "wait";
   return {
     tries,
+    address,
     enabled: action !== null && current && !pending && !waitingHere && !access.reading,
     offered: runs || onlyOpens,
     press: () => {
       if (action === null || !(runs || onlyOpens)) return;
       switch (action.kind) {
         case "open":
-          open(action.url);
+          open(action.address);
           return;
         case "wait":
           waitFor();
