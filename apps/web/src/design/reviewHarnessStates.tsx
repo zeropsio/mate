@@ -789,10 +789,13 @@ export function ChangeKitState({ state }: { readonly state: ChangeKitStateEntry 
       versions: hasVersion ? versions : [],
       ...(pullRequest === undefined ? {} : { pullRequest, mergeRoute: { via: "github" } as const }),
       ...(id === "B-ready-github" ? { mergeRoute: { via: "github" } as const } : {}),
-      ...(id === "B-mergeable-other" || id === "B-asked-merger"
-        ? { mergeCandidates: ["u-ada", "u-sam"] }
+      ...(id === "B-mergeable-other" ? { mergeCandidates: ["u-ada", "u-sam"] } : {}),
+      ...(id === "B-asked-merger"
+        ? {
+            mergeCandidates: ["u-ada", "u-unread-merger"],
+            asked: { userId: "u-ada", at: minutesAgo(5) },
+          }
         : {}),
-      ...(id === "B-asked-merger" ? { asked: { userId: "u-ada", at: minutesAgo(5) } } : {}),
       ...(id === "B-merged" || id === "B-merged-live"
         ? { state: "merged" as const, mergedAt: minutesAgo(2) }
         : {}),

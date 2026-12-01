@@ -3074,7 +3074,7 @@ function ConversationView(props: ChatViewProps) {
     (href: string) => resolveChangeLink(href) ?? resolveExpressDesign(href),
     [resolveChangeLink, resolveExpressDesign],
   );
-  // A draft's address the Mate wrote opens its draft, or Your app once the draft is gone.
+  // A Draft address the Mate wrote opens its Draft, or the Preview after acceptance.
   const resolveDraftAddress = useDraftAddresses(activeThreadRef, drawnRightPanel.draws);
   const editPictureInExpress = useEditPictureInExpress(activeThreadRef, expressDrawn);
   // A picture ask's answer: its pictures into the composer, sent with the words that say what

@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { ReviewTry } from "./ZeropsReviewSurface.tsx";
 import { keyRenewFailureWords, keyRenewOffer } from "../../../zerops/renewDeployKey.logic.ts";
 import { operationFailureWords, type HqOperationStanding } from "@t3tools/client-runtime/data";
-import { mateStandingRows } from "@t3tools/client-runtime/zerops";
+import { mateStandingRows, mateStandingStrip } from "@t3tools/client-runtime/zerops";
 import { changeReviewLook } from "@t3tools/client-runtime/zerops/draftLook";
 import { previewBuildParts } from "@t3tools/client-runtime/zerops/partLook";
 import {
@@ -150,6 +150,20 @@ it("RV+3: Review names the recipient of each merge ask, including when another p
       expect(asks[index]?.sentence).toContain(reviewNames.get(userId)!);
     }
   }
+  const unread = { ...change, hasHead: true, mergeCandidates: ["unread-merger"] };
+  const reader = {
+    mateName: reviewContext.mateName,
+    userId: reviewContext.viewerId,
+    person: reviewContext.nameOf,
+    clock: () => "08:15",
+  };
+  const strip = mateStandingStrip(mateStandingRows([unread], reader), reader.mateName);
+  expect(strip?.consequence).toBeDefined();
+  expect(sheet(unread).writes.find(({ press }) => press === "ask")).toMatchObject({
+    label: strip?.button,
+    sentence: strip?.consequence,
+    write: { userId: "unread-merger", expectedVersion: accepted.acceptedVersion.number },
+  });
 });
 
 // witness: apps/web/src/components/zerops/review/ZeropsChangeReview.logic.ts | change.authorUserId === null → change.authorUserId !== null

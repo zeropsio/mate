@@ -426,6 +426,7 @@ export {
 } from "./projectFlow.ts";
 export {
   askMateLabel,
+  askToMergeWords,
   actOnBasePress,
   baseRepairWords,
   changeReviewActions,

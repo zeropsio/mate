@@ -24,7 +24,7 @@ import type { ServiceStatusToneId } from "@t3tools/shared/brand";
 import { buildProgress } from "./buildProgress.ts";
 import { blockingHolds, changeReference } from "./baseNote.ts";
 import { displayChangeTitle, type FlowPullRequest, type MateFlowChange } from "./projectFlow.ts";
-import { askMateLabel } from "./changeAct.ts";
+import { askMateLabel, askToMergeWords } from "./changeAct.ts";
 import { waitingHead, type WaitingHead } from "./waitingHead.ts";
 import { isBrowsableUrl } from "./mateParts.ts";
 import {
@@ -48,16 +48,13 @@ const MATE_NEXT_STEP_LINES = 5;
 
 type GitHubLink = Pick<HqPullRequest, "number" | "url">;
 type StandingDetail = string | { readonly github: GitHubLink; readonly after?: string };
-export const ASK_TO_MERGE = "Ask a merger to merge";
+export const ASK_TO_MERGE = askToMergeWords("a merger").label;
 const HAS_NEWER_WORK = "Has newer work";
 const STOP_PREVIEW_WORDS = "Stops putting it on the Preview. The draft stays.";
 
-function askToMergeLabel(name: string): `Ask ${string} to merge` {
-  return `Ask ${name} to merge`;
-}
-
 type RowButton = "Review" | "View";
-type StripButton = RowButton | "Stop" | "Not now" | ReturnType<typeof askToMergeLabel>;
+type AskToMerge = ReturnType<typeof askToMergeWords>;
+type StripButton = RowButton | "Stop" | "Not now" | AskToMerge["label"];
 
 interface StandingWords {
   readonly title: string;
@@ -79,10 +76,7 @@ interface StandingWords {
   readonly facts?: StandingDetail;
   readonly listDetail?: string;
   readonly button?: StripButton | null;
-  readonly askToMerge?: {
-    readonly label: ReturnType<typeof askToMergeLabel>;
-    readonly consequence: string;
-  };
+  readonly askToMerge?: AskToMerge;
   readonly namedAsk?: string;
 }
 
@@ -235,7 +229,7 @@ export function readerMoveWords(move: ReaderMove, mateName: string, merger = "a 
     case "merge":
       return "Merge";
     case "ask":
-      return askToMergeLabel(merger);
+      return askToMergeWords(merger).label;
     case "take-back":
       return "Take your ask back";
     case "ask-mate":
@@ -942,10 +936,7 @@ export function standingWords(
       const mayMerge = presses.includes("merge");
       const merger = mergeRecipient(change, reader);
       if ((mayAsk && recipient === undefined) || (!mayMerge && someoneElses)) {
-        const askToMerge =
-          mayAsk && recipient === undefined
-            ? { label: askToMergeLabel(merger), consequence: `Puts it in ${merger}'s For you.` }
-            : undefined;
+        const askToMerge = mayAsk && recipient === undefined ? askToMergeWords(merger) : undefined;
         return {
           ...preview,
           detail: `${mode ?? "It is a change now"} · ${merger} can merge it${task}`,

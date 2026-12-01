@@ -1,5 +1,6 @@
 import {
   askMateLabel,
+  askToMergeWords,
   baseRepairWords,
   blockingHolds,
   changeNextActor,
@@ -12,6 +13,7 @@ import {
   newerWorkTitle,
   previewNotYetWords,
   previewStageHolder,
+  readerMoveWords,
   standingWords,
   type AcceptedRunVersion,
   type ReleaseStanding,
@@ -167,14 +169,14 @@ function reviewWriteWords(
       return { label: "Merge", sentence: "Adds this change to main. Builds nothing." };
     case "ask": {
       const name =
-        action.write.kind === "ask-version-merge" ? nameOf(action.write.userId) : undefined;
-      return {
-        label: name === undefined ? "Ask to merge" : `Ask ${name} to merge`,
-        sentence: `Puts it in ${name ?? "the merger"}'s For you.`,
-      };
+        action.write.kind === "ask-version-merge"
+          ? (nameOf(action.write.userId) ?? "a teammate")
+          : "a merger";
+      const { label, consequence: sentence } = askToMergeWords(name);
+      return { label, sentence };
     }
     case "take-back":
-      return { label: "Take it back" };
+      return { label: readerMoveWords(action.press, mateName) };
     case "ask-mate":
       return {
         label: askMateLabel(mateName),

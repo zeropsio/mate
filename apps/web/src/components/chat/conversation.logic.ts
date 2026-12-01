@@ -2411,7 +2411,7 @@ export interface OutcomeModel {
   /** The turn it reports on. */
   readonly turnKey: string;
   readonly live: ReadonlyArray<OutcomeService>;
-  /** Changes that landed while it ran: "added to your app". */
+  /** Changes that merged while it ran. */
   readonly landed: ReadonlyArray<{
     readonly key: string;
     readonly repository: string;
