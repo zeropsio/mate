@@ -11,6 +11,7 @@ import {
 import type { HqPreview } from "@t3tools/shared/hqChanges";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 import { renderToStaticMarkup } from "react-dom/server";
+import { sidebarStageChange, sidebarStageJobs } from "../../design/sidebar-stage.fixtures.ts";
 import sites from "../../design/sites.flow.tsx";
 import { stateElement } from "../../design/mount.tsx";
 import { expect, it } from "vite-plus/test";
@@ -21,6 +22,7 @@ import {
   mateSitesRows,
   projectSitesStatus,
   sitesRows,
+  stageMergeDeploys,
   type SitesMateFacts,
 } from "./SidebarProjectSites.logic.ts";
 
@@ -60,6 +62,48 @@ it("MN26: A project's menu row says Setting up while HQ's frame shows its applic
     expect(status?.sentence, JSON.stringify(shown)).toBe(sentence);
     if (sentence !== undefined) expect(status?.word).toBe("Setting up");
   }
+});
+
+const stageAlreadyServing = {
+  prodChip: undefined,
+  stageChip: undefined,
+  line: {
+    production: undefined,
+    stages: [{ projectId: "qa", name: "QA", coming: undefined, serves: true, building: false }],
+  },
+  landing: undefined,
+};
+
+// witness: apps/web/src/components/zerops/SidebarProjectSites.logic.ts | busy ??= status("busy", "Deploying on Stage", words.line, section); → if (state.kind === "waiting") busy ??= status("busy", "Deploying on Stage", words.line, section);
+it("MN+1: Sites shows a busy Stage tag when another merged change deploys to an already serving Stage", () => {
+  const { building } = sidebarStageJobs;
+  const changes = [sidebarStageChange];
+  const queued = { ...building, state: "queued" } as const;
+  for (const job of [queued, building]) {
+    const mergeDeploys = stageMergeDeploys([{ name: "QA", deploys: [job] }]);
+    const view = projectSitesStatus({ ...stageAlreadyServing, mergeDeploys, changes });
+    expect(view).toMatchObject({ tone: "busy", dot: "spinner", section: "stage:qa" });
+    expect(view?.sentence).toContain(sidebarStageChange.title);
+  }
+  const completed = stageMergeDeploys([{ name: "QA", deploys: [{ ...building, state: "live" }] }]);
+  expect(
+    projectSitesStatus({ ...stageAlreadyServing, mergeDeploys: completed, changes }),
+  ).toBeUndefined();
+});
+
+// witness: apps/web/src/components/zerops/SidebarProjectSites.logic.ts | if (state.kind === "failed") return status("amber", words.title, words.line, section); → if (state.kind === "failed") return status("amber", words.title, words.title, section);
+it("MN+2: Sites shows which merged change a Stage did not take, with HQ's reason, while the previous version serves", () => {
+  const { building, failed } = sidebarStageJobs;
+  const mergeDeploys = stageMergeDeploys([
+    { name: "Stage", deploys: [building] },
+    { name: "QA", deploys: [failed] },
+  ]);
+  const input = { ...stageAlreadyServing, mergeDeploys, changes: [sidebarStageChange] };
+  expect(projectSitesStatus({ ...input, changes: undefined })).toBeUndefined();
+  const view = projectSitesStatus(input);
+  expect(view).toMatchObject({ tone: "amber", dot: "attention", section: "stage:qa" });
+  expect(view?.word).toContain(sidebarStageChange.title);
+  expect(view?.sentence).toContain(failed.reason);
 });
 
 // witness: apps/web/src/components/zerops/SidebarProjectSites.logic.ts | if ((part.pooled || routes === undefined) && draft === undefined) continue; → if ((part.pooled || routes === undefined) && draft === undefined && entry.url === undefined) continue;

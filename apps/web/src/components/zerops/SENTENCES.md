@@ -280,3 +280,5 @@ next: MN312
 - MN309 — The track's Production address keeps the active release and its activation time on one line
 - MN310 — The menu's Review tag shows one when exactly one change asks the reader, even with other work listed
 - MN311 — A solo Mate row draws one review mark counting both the application's and its Mate's review requests
+- MN+1 — Sites shows a busy Stage tag when another merged change deploys to an already serving Stage
+- MN+2 — Sites shows which merged change a Stage did not take, with HQ's reason, while the previous version serves

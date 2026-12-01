@@ -104,6 +104,7 @@ import {
   type SitesMateFacts,
   type SitesSection,
   type SitesService,
+  type SitesStageDeploy,
   type SitesStatus,
   type SitesTone,
 } from "./SidebarProjectSites.logic";
@@ -143,6 +144,8 @@ export interface ProjectSitesInput {
   readonly stageChip: ProductionChip | undefined;
   /** The heading line's input (`HeadingLineInput`): what comes up, lands, deploys. */
   readonly line: HeadingLineInput | undefined;
+  /** The Stage jobs that can speak for a merged change on the project row. */
+  readonly mergeDeploys?: ReadonlyArray<SitesStageDeploy> | undefined;
   readonly onAskToFix: ((mateProjectId: string, problem: FixProblem) => void) | undefined;
   /** A stop's own page, where one opens. */
   readonly onOpenStop: (projectId: string) => (() => void) | undefined;
@@ -193,13 +196,16 @@ export function ProjectSites(
     readonly children: (parts: { readonly tag: ReactNode; readonly globe: ReactNode }) => ReactNode;
   },
 ): ReactNode {
-  const { projectName, production, stages, mates, line, children } = props;
+  const { projectName, production, stages, mates, line, mergeDeploys, children } = props;
   const { landing } = useHeadingLine(line);
+  const { changes } = useHqAppDetail(mergeDeploys?.length ? props.groupId : null);
   const status = projectSitesStatus({
     prodChip: props.prodChip,
     stageChip: props.stageChip,
     line,
     landing,
+    mergeDeploys,
+    changes,
     runUnderWay: usePutLiveStanding(props.groupId).kind === "going",
     setup: applicationSetupOf(useAtomValue(applicationOperationAtom(props.groupId))),
   });
