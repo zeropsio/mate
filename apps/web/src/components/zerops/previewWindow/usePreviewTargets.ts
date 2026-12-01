@@ -59,7 +59,7 @@ export function usePreviewTargets(groupId: string) {
   const targets = useMemo(() => {
     const production = groupFlow?.production;
     const stops = places.flatMap((place): ReadonlyArray<PreviewPlace> => {
-      if (place.nothingDeployed === true || place.addresses.length === 0) return [];
+      if (place.nothingDeployed === true) return [];
       const outside = place.kind === "production" && production?.kind === "outside";
       const stop =
         place.kind === "stage"

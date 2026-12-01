@@ -61,7 +61,7 @@ export function previewHostname(url: string): string | undefined {
   return isBrowsableUrl(url) ? new URL(url).hostname : undefined;
 }
 
-/** Targets come from the application's places and the Mates' own Sites rows. */
+/** Lists public web addresses from the application's places and the Mates' Sites rows in tab order. */
 export function previewTargets(input: {
   readonly places: ReadonlyArray<PreviewPlace>;
   readonly mates: ReadonlyArray<PreviewMate>;
