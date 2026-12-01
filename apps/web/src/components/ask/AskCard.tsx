@@ -273,7 +273,10 @@ function ConversationAskCard(props: AskCardProps) {
               </Text>
             )}
           </div>
-          {asking ? <div className="flex min-w-0 justify-end">{props.footer}</div> : null}
+          {/* An ask answered by what stands under it (a line of choices) has no press here. */}
+          {asking && props.footer !== null ? (
+            <div className="flex min-w-0 justify-end">{props.footer}</div>
+          ) : null}
         </div>
         {/* What the press needs stands under the title, on the title's edge: the kind's mark
             hangs alone in its column, so the box reads down one line. */}

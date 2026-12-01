@@ -1,18 +1,22 @@
 /**
- * A new Mate asking its person how to work with them, as its first message (`matePersonaAsked`),
- * in the card a Mate asks everything in (`AskCard`): the templates about the person as choices, and
- * a main press named for its result that saves the one picked. Nothing else answers it but writing
- * to the Mate, which the note says; once answered it says how the Mate works, with the way to the
- * Persona page to change it.
+ * A new Mate asking its person how to work with them: the templates about the person as one line
+ * of choices, each a press that saves it at once, with what the one pointed at or lit means said
+ * under them. What is lit is what the Mate holds, so another press changes it and nothing has to
+ * be confirmed or put away. A new project's first screen draws it under its composer
+ * (`PersonaAskHero`); while the Mate sets its project up it is the Mate's first message, in the
+ * card a Mate asks everything in (`PersonaAsk`).
  */
 import { PREMADE_PERSONA_TEMPLATES } from "@t3tools/shared/personaTemplates";
-import { type ReactNode, useEffect, useState } from "react";
+import { useState } from "react";
 
 import { cn } from "~/lib/utils";
 import type { MatePersonaAskView, PersonaAskMoment } from "./useMatePersonaAsk";
 import { AskCard, AskFooter } from "../ask/AskCard";
-import { Button } from "../ui/button";
-import { RadioCard, RadioGroup } from "../ui/radio-group";
+import type { AskState } from "../ask/ask.logic";
+import { Button, InlineButton } from "../ui/button";
+import { Spinner } from "../ui/spinner";
+import { Text } from "../ui/text";
+import { Toggle } from "../ui/toggle";
 import { personaIcon } from "./personaIcon";
 
 /** The templates about the person, as the ask offers them: how the Mate talks with them. */
@@ -25,118 +29,135 @@ export const PERSONA_CHOICES = PREMADE_PERSONA_TEMPLATES.filter(
   icon: personaIcon({ source: "premade", id: template.id, revision: template.revision }),
 }));
 
+const groupLabel = (mateName: string) => `How ${mateName} works with you`;
+
+/**
+ * The choices and the line under them. The line says what the choice under the pointer or the
+ * keyboard means, else what the lit one means, else that the Mate works its own way; a press that
+ * did not take says why there, with the way to press it again.
+ */
+function PersonaChoices({
+  view,
+  centred = false,
+}: {
+  readonly view: MatePersonaAskView;
+  readonly centred?: boolean;
+}) {
+  const [pointed, setPointed] = useState<string | null>(null);
+  const lit = view.saving ?? view.persona?.choice ?? null;
+  const told = PERSONA_CHOICES.find((choice) => choice.key === (pointed ?? lit));
+  const { failure } = view;
+  return (
+    <div className={cn("grid min-w-0 gap-2", centred && "justify-items-center text-center")}>
+      <div
+        aria-label={groupLabel(view.mateName)}
+        // Set from a text edge, the first choice's words stand on it, its room hanging outside.
+        className={cn("flex min-w-0 flex-wrap gap-1", centred ? "justify-center" : "-ms-1.5")}
+        role="group"
+      >
+        {PERSONA_CHOICES.map((choice) => {
+          const Icon = choice.icon;
+          return (
+            <Toggle
+              aria-description={choice.description}
+              data-persona-choice={choice.key}
+              disabled={view.saving !== null && view.saving !== choice.key}
+              key={choice.key}
+              onBlur={() => setPointed(null)}
+              onFocus={() => setPointed(choice.key)}
+              onPointerEnter={(event) => {
+                if (event.pointerType === "mouse") setPointed(choice.key);
+              }}
+              onPointerLeave={() => setPointed(null)}
+              onPressedChange={() => view.onPick(choice.key)}
+              pressed={lit === choice.key}
+              size="sm"
+              variant="chip"
+            >
+              {view.saving === choice.key ? <Spinner size="sm" /> : <Icon aria-hidden="true" />}
+              {choice.name}
+            </Toggle>
+          );
+        })}
+        <Button onClick={view.onOpenPersonaPage} size="sm" variant="ghost-muted">
+          More…
+        </Button>
+      </div>
+      {failure === null || pointed !== null ? (
+        <Text className="min-h-5" data-persona-told="" render={<p />} variant="remark">
+          {told?.description ?? `Until you pick, ${view.mateName} works its own way.`}
+        </Text>
+      ) : (
+        <Text className="min-h-5" render={<p />} role="alert" variant="remark">
+          <span className="text-status-failed-text">{failure.words}</span>
+          {" · "}
+          <InlineButton onClick={() => view.onPick(failure.choice)}>Try again</InlineButton>
+        </Text>
+      )}
+    </div>
+  );
+}
+
+/**
+ * A new project's ask under its composer, where the headline over it asks what the Mate should
+ * do: a second, quieter question from a zero-height seat (its caller's), so neither its coming nor
+ * its answer moves the composer.
+ */
+export function PersonaAskHero(props: MatePersonaAskView) {
+  return (
+    <section
+      aria-label={groupLabel(props.mateName)}
+      className="grid justify-items-center gap-2.5 motion-safe:animate-zerops-appear"
+      data-ask-kind="persona"
+      data-persona-ask="hero"
+    >
+      <Text render={<p />} variant="heading">
+        {props.persona === null
+          ? `How should ${props.mateName} work with you?`
+          : `${props.mateName} works as ${props.persona.name}`}
+      </Text>
+      <PersonaChoices centred view={props} />
+    </section>
+  );
+}
+
 const why = (moment: PersonaAskMoment, project: string) =>
   `${moment === "setup" ? `While I set up ${project}` : `Before we start on ${project}`}: how ` +
-  "should I talk with you and go about the work? You can change it on my Persona page later.";
+  "should I talk with you and go about the work?";
 
+/** The ask as a card says it: asking until the Mate holds a persona, then what it works as. */
+const askState = (view: MatePersonaAskView): AskState =>
+  view.persona === null
+    ? { kind: "waiting" }
+    : { kind: "done", words: `${view.mateName} works as ${view.persona.name}`, told: null };
+
+/** The Mate's first message while it sets its project up: the ask in the conversation's card. */
 export function PersonaAsk(props: MatePersonaAskView) {
-  const { state } = props;
-  const picked = PERSONA_CHOICES.find((choice) => choice.key === props.picked);
+  const state = askState(props);
   return (
     <AskCard
       askId="persona"
       density="full"
       footer={
-        <AskFooter
-          action={
-            state.kind === "done" ? (
+        state.kind === "done" ? (
+          <AskFooter
+            action={
               <Button onClick={props.onOpenPersonaPage} size="sm" variant="ghost">
                 Change
               </Button>
-            ) : state.kind === "failed" ? (
-              <Button onClick={props.onChoose} size="sm" variant="ghost">
-                Try again
-              </Button>
-            ) : undefined
-          }
-          density="full"
-          main={{
-            label: picked === undefined ? "Pick one above" : `Work as ${picked.name}`,
-            onPress: props.onChoose,
-            disabled: picked === undefined,
-          }}
-          state={state}
-        />
+            }
+            density="full"
+            state={state}
+          />
+        ) : null
       }
-      note={`Or just write to ${props.mateName}: it works its own way until you pick.`}
       kind="persona"
       state={state.kind}
       title={`Choose how ${props.mateName} works with you`}
       where={null}
       why={{ who: props.mateName, words: why(props.moment, props.project) }}
     >
-      <RadioGroup
-        aria-label={`How ${props.mateName} works with you`}
-        disabled={state.kind === "working" || state.kind === "done"}
-        layout="columns"
-        onValueChange={(next) => {
-          if (typeof next === "string") props.onPick(next);
-        }}
-        value={props.picked}
-      >
-        {PERSONA_CHOICES.map((choice) => {
-          const Icon = choice.icon;
-          return (
-            <RadioCard
-              key={choice.key}
-              title={
-                <>
-                  <Icon aria-hidden="true" className="size-4 shrink-0" />
-                  <span className="min-w-0 truncate">{choice.name}</span>
-                </>
-              }
-              value={choice.key}
-            >
-              {choice.description}
-            </RadioCard>
-          );
-        })}
-      </RadioGroup>
+      {state.kind === "done" ? null : <PersonaChoices view={props} />}
     </AskCard>
   );
-}
-
-/**
- * A new project's ask above its composer, in the column's flow, so the composer and the headline
- * over it make room for it; folding, it closes that room on the move's curve and the composer
- * glides back to the middle (`usePersonaAskFold`). At once where the person asked for less motion.
- */
-export function PersonaAskFold(props: { readonly folding: boolean; readonly children: ReactNode }) {
-  return (
-    <div
-      className={cn(
-        "grid transition-[grid-template-rows,opacity] duration-260 ease-in-out-strong motion-reduce:transition-none",
-        props.folding ? "grid-rows-[0fr] opacity-0" : "grid-rows-[1fr]",
-      )}
-      data-persona-ask={props.folding ? "folding" : "asking"}
-      inert={props.folding}
-    >
-      <div className={cn("min-h-0", props.folding && "overflow-hidden")}>
-        <div className="mx-auto w-full max-w-3xl pb-4">{props.children}</div>
-      </div>
-    </div>
-  );
-}
-
-/** How long a new project's ask holds the line that it was answered before it folds away. */
-const ANSWERED_HOLD_MS = 900;
-/** How long it takes to fold (`--duration-slow`). */
-const FOLD_MS = 260;
-
-/**
- * Where a new project's ask stands: asking, then once answered — the line saying so held a beat —
- * folding away as the empty conversation's headline unfolds in its place; null once gone.
- */
-export function usePersonaAskFold(ask: MatePersonaAskView | null): "asking" | "folding" | null {
-  const answered = ask?.state.kind === "done";
-  const [phase, setPhase] = useState<"asking" | "folding" | "gone">("asking");
-  useEffect(() => {
-    if (phase === "gone" || (phase === "asking" && !answered)) return;
-    const timer = window.setTimeout(
-      () => setPhase(phase === "asking" ? "folding" : "gone"),
-      phase === "asking" ? ANSWERED_HOLD_MS : FOLD_MS,
-    );
-    return () => window.clearTimeout(timer);
-  }, [answered, phase]);
-  return ask === null || phase === "gone" ? null : phase;
 }

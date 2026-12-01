@@ -1,8 +1,9 @@
 /**
- * A new Mate's ask for its persona where it stands (`matePersonaAsked`): its choices, the one
- * picked, and its state. The main press writes the persona to the Mate's settings, as the Persona
- * page does; the ask reads done once the Mate shows a persona, so what it says is always what the
- * Mate holds. Asked on this screen, it stays to say how it was answered until the screen goes.
+ * A new Mate's ask for its persona where it stands (`matePersonaAsked`): what the Mate works as
+ * now, and the press that changes it. One press on a choice writes it to the Mate's settings, as
+ * the Persona page does; what is lit is always what the Mate holds, so a press reads as saving
+ * until the Mate shows it. Asked on this screen, it stays to say how it was answered until the
+ * screen goes.
  */
 import { useAtomValue } from "@effect/atom-react";
 import {
@@ -13,7 +14,6 @@ import type { EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
 import { PREMADE_PERSONA_TEMPLATES } from "@t3tools/shared/personaTemplates";
 import { useState } from "react";
 
-import type { AskState } from "~/components/ask/ask.logic";
 import { matePersonaAsked } from "~/components/zerops/matePersonaAsk.logic";
 import { useRightPanelStore } from "~/rightPanelStore";
 import {
@@ -38,11 +38,17 @@ export interface MatePersonaAskView {
   readonly mateName: string;
   readonly project: string;
   readonly moment: PersonaAskMoment;
-  /** The template picked (`PERSONA_CHOICES`), not yet saved. */
-  readonly picked: string | null;
+  /**
+   * What the Mate works as now: its persona's name, and which of the ask's choices it is
+   * (`PERSONA_CHOICES`), `null` for one written by hand or taken from elsewhere. `null`: none yet.
+   */
+  readonly persona: { readonly name: string; readonly choice: string | null } | null;
+  /** The choice pressed, until the Mate shows it. */
+  readonly saving: string | null;
+  /** Why the last press did not take, and the choice it was for. */
+  readonly failure: { readonly choice: string; readonly words: string } | null;
+  /** Saves the choice as the Mate's persona. */
   readonly onPick: (key: string) => void;
-  readonly state: AskState;
-  readonly onChoose: () => void;
   readonly onOpenPersonaPage: () => void;
 }
 
@@ -80,9 +86,11 @@ export function useMatePersonaAsk(input: {
     });
   const [seen, setSeen] = useState(false);
   if (asked && !seen) setSeen(true);
-  const [picked, setPicked] = useState<string | null>(null);
-  // The press's own state while it saves, or how it failed; done is the Mate's persona.
-  const [pressed, setPressed] = useState<AskState | null>(null);
+  // The choice pressed here, and why it did not take; what is shown is the Mate's persona.
+  const [press, setPress] = useState<{
+    readonly key: string;
+    readonly failure: string | null;
+  } | null>(null);
 
   if (
     mate === undefined ||
@@ -92,46 +100,50 @@ export function useMatePersonaAsk(input: {
   )
     return null;
   const mateName = mate.name;
-  const state: AskState =
-    persona != null
-      ? { kind: "done", words: `${mateName} works as ${persona.name}`, told: null }
-      : (pressed ?? { kind: "waiting" });
-  const failed = (words: string) => setPressed({ kind: "failed", words });
-  const onChoose = () => {
-    const template = PREMADE_PERSONA_TEMPLATES.find((candidate) => candidate.id === picked);
+  const shown =
+    persona == null
+      ? null
+      : {
+          name: persona.name,
+          choice: persona.template?.source === "premade" ? persona.template.id : null,
+        };
+  // A press stands until the Mate shows what it asked for.
+  const open = press !== null && shown?.choice !== press.key ? press : null;
+  const saving = open !== null && open.failure === null ? open.key : null;
+  const onPick = (key: string) => {
+    if (saving !== null || shown?.choice === key) return;
+    const template = PREMADE_PERSONA_TEMPLATES.find((candidate) => candidate.id === key);
     if (template === undefined) return;
-    setPressed({ kind: "working", words: "Saving…", pressed: "main" });
+    // This press alone: an earlier one's late word never lands on a later one.
+    const mine = { key, failure: null };
+    const failed = (words: string) =>
+      setPress((current) => (current === mine ? { key, failure: words } : current));
+    setPress(mine);
     void updateSettings({
       environmentId,
       input: { patch: { persona: personaFromTemplate("premade", template) } },
     }).then((result) => {
       if (result._tag === "Failure") {
-        if (isAtomCommandInterrupted(result)) return setPressed(null);
+        if (isAtomCommandInterrupted(result))
+          return setPress((current) => (current === mine ? null : current));
         const failure = squashAtomCommandFailure(result);
         return failed(
           `Couldn't save it: ${failure instanceof Error ? failure.message : `${mateName} did not take it.`}`,
         );
       }
-      // Saved: done once the Mate shows it, which outranks this.
-      window.setTimeout(
-        () =>
-          setPressed((current) =>
-            current?.kind === "working"
-              ? { kind: "failed", words: `${mateName} has not shown it yet.` }
-              : current,
-          ),
-        SHOWN_WAIT_MS,
-      );
+      // Saved: the press ends once the Mate shows it, which outranks this.
+      window.setTimeout(() => failed(`${mateName} has not shown it yet.`), SHOWN_WAIT_MS);
     });
   };
   return {
     mateName,
     project: mate.project ?? "this project",
     moment: input.moment,
-    picked,
-    onPick: setPicked,
-    state,
-    onChoose,
+    persona: shown,
+    saving,
+    failure:
+      open === null || open.failure === null ? null : { choice: open.key, words: open.failure },
+    onPick,
     onOpenPersonaPage: () => useRightPanelStore.getState().open(threadRef, "persona"),
   };
 }

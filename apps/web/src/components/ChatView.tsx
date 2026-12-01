@@ -423,7 +423,7 @@ import {
   readComposerFileDataUrl,
 } from "./chat/ChatComposer";
 import { DraftHeroHeadline } from "./chat/DraftHeroHeadline";
-import { PersonaAsk, PersonaAskFold, usePersonaAskFold } from "./persona/PersonaAsk";
+import { PersonaAskHero } from "./persona/PersonaAsk";
 import { useMateHoldsNoConversation, useMatePersonaAsk } from "./persona/useMatePersonaAsk";
 import { zeropsAgentAuthView } from "@t3tools/client-runtime/zerops/agentLogin";
 import { mateSignInNeeded } from "@t3tools/client-runtime/zerops/mateSignIn";
@@ -3196,8 +3196,8 @@ function ConversationView(props: ChatViewProps) {
   // A started conversation keeps its login; its admission item explains why Send waits.
   const zeropsSendBlockReason = admission.sendBlockReason;
   const zeropsArrivalHoldsComposer = admission.holdsComposer || mateSignIn;
-  // A new project's Mate asks its person how to work with them in its first draft, over the
-  // composer where the headline stands, and folds the ask away once answered.
+  // A new project's Mate asks its person how to work with them in its first draft, under the
+  // composer its headline stands over.
   const mateHoldsNoConversation = useMateHoldsNoConversation(environmentId);
   const heroPersonaAsk = useMatePersonaAsk({
     environmentId,
@@ -3206,7 +3206,6 @@ function ConversationView(props: ChatViewProps) {
     here: isDraftHeroState && !zeropsArrivalHoldsComposer && mateHoldsNoConversation,
     written: false,
   });
-  const heroPersonaAskFold = usePersonaAskFold(heroPersonaAsk);
   const activeProjectDisplayName = zeropsChrome.projectName ?? activeProject?.title;
   const chromeLogicalProjectEnvironments = useMemo(
     () =>
@@ -7637,7 +7636,6 @@ function ConversationView(props: ChatViewProps) {
                         <DraftHeroHeadline
                           activeProjectRef={activeProjectRef}
                           activeProjectTitle={activeProjectDisplayName ?? null}
-                          asking={heroPersonaAskFold === "asking"}
                         />
                       </div>
                       <NoticesOverComposer notices={conversationNotices} />
@@ -7671,11 +7669,6 @@ function ConversationView(props: ChatViewProps) {
                   )}
                   {shownThreadSyncPhase && !activeEnvironmentUnavailable ? (
                     <ThreadSyncStatusPill phase={shownThreadSyncPhase} />
-                  ) : null}
-                  {isDraftHeroState && heroPersonaAsk !== null && heroPersonaAskFold !== null ? (
-                    <PersonaAskFold folding={heroPersonaAskFold === "folding"}>
-                      <PersonaAsk {...heroPersonaAsk} />
-                    </PersonaAskFold>
                   ) : null}
                   <div
                     // While a new Mate's stand-up waits on this person, the conversation's one
@@ -7927,6 +7920,15 @@ function ConversationView(props: ChatViewProps) {
                       aria-hidden
                       className="h-[calc(env(safe-area-inset-bottom)+1rem)] sm:h-[calc(env(safe-area-inset-bottom)+1.25rem)]"
                     />
+                    {/* Under the composer from a seat with no height, as the headline stands over
+                      it: neither its coming nor its answer moves the composer. */}
+                    {isDraftHeroState && heroPersonaAsk !== null ? (
+                      <div className="absolute inset-x-0 top-full">
+                        <div className="mx-auto w-full max-w-3xl">
+                          <PersonaAskHero {...heroPersonaAsk} />
+                        </div>
+                      </div>
+                    ) : null}
                   </div>
                 </div>
               </div>

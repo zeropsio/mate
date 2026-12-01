@@ -54,13 +54,7 @@ import { createRoot } from "react-dom/client";
 import { StandUpAskLine } from "~/components/chat/ConversationRows";
 import { ComposerAccessControl } from "~/components/chat/ComposerModelControl";
 import { ClaudeAI } from "~/components/Icons";
-import {
-  PERSONA_CHOICES,
-  PersonaAsk,
-  PersonaAskFold,
-  usePersonaAskFold,
-} from "~/components/persona/PersonaAsk";
-import type { AskState } from "~/components/ask/ask.logic";
+import { PERSONA_CHOICES, PersonaAsk, PersonaAskHero } from "~/components/persona/PersonaAsk";
 import type { MatePersonaAskView, PersonaAskMoment } from "~/components/persona/useMatePersonaAsk";
 import { RunLine } from "~/components/chat/RunChat";
 import {
@@ -261,11 +255,11 @@ interface HarnessState {
   readonly setupAddedBy?: string | null;
   readonly watching?: boolean;
   /**
-   * The Mate's first message asking how to work with its person (`PersonaAsk`): asked, one picked,
-   * answered, or saved but not shown. A new project's (no `conversation`) answered is its usual
-   * empty start.
+   * The Mate asking how to work with its person: asked, one pressed and saving, answered, or saved
+   * but not shown. A new project's (no `conversation`) is the line under its composer
+   * (`PersonaAskHero`); while it sets up, its first message (`PersonaAsk`).
    */
-  readonly persona?: "asked" | "picked" | "answered" | "failed";
+  readonly persona?: "asked" | "saving" | "answered" | "failed";
 }
 
 // Every source-backed recovery/refusal copy branch joins the same production composition.
@@ -624,18 +618,25 @@ const STATES: ReadonlyArray<HarnessState> = [
     persona: "asked",
   },
   {
-    id: "persona-new-picked",
-    label: "5 Persona · a new project: one picked",
+    id: "persona-new-saving",
+    label: "5 Persona · a new project: one pressed, saving",
     mate: WREN,
     phase: null,
-    persona: "picked",
+    persona: "saving",
   },
   {
     id: "persona-new-answered",
-    label: "5 Persona · a new project: answered, its usual start",
+    label: "5 Persona · a new project: answered, the one it works as lit",
     mate: WREN,
     phase: null,
     persona: "answered",
+  },
+  {
+    id: "persona-new-failed",
+    label: "5 Persona · a new project: saved, not shown",
+    mate: WREN,
+    phase: null,
+    persona: "failed",
   },
   {
     id: "persona-standup",
@@ -1201,40 +1202,46 @@ function signInRuntimes(sinceMs: number): ReadonlyArray<BirthRuntimeFact> {
   }));
 }
 
-/** What a state that opens with one picked has picked. */
+/** What a state that opens with one pressed has pressed. */
 const PICKED = "teacher";
 /** How long the fixture's save takes. */
 const SAVE_MS = 600;
 
-const answered = (key: string | null, mateName: string): AskState => ({
-  kind: "done",
-  words: `${mateName} works as ${PERSONA_CHOICES.find((choice) => choice.key === key)?.name}`,
-  told: null,
-});
-
 /** The ask as the product's hook answers it (`useMatePersonaAsk`), its save a fixture's moment. */
 function usePersonaAskView(state: HarnessState, moment: PersonaAskMoment): MatePersonaAskView {
   const mateName = state.mate.name;
-  const [picked, setPicked] = useState<string | null>(() =>
-    state.persona === "asked" ? null : PICKED,
+  const [persona, setPersona] = useState<string | null>(() =>
+    state.persona === "answered" ? PICKED : null,
   );
-  const [ask, setAsk] = useState<AskState>(() =>
-    state.persona === "answered"
-      ? answered(PICKED, mateName)
-      : state.persona === "failed"
-        ? { kind: "failed", words: `${mateName} has not shown it yet.` }
-        : { kind: "waiting" },
+  const [saving, setSaving] = useState<string | null>(() =>
+    state.persona === "saving" ? PICKED : null,
+  );
+  const [failure, setFailure] = useState<MatePersonaAskView["failure"]>(() =>
+    state.persona === "failed"
+      ? { choice: PICKED, words: `${mateName} has not shown it yet.` }
+      : null,
   );
   return {
     mateName,
     project: state.mate.project ?? "this project",
     moment,
-    picked,
-    onPick: setPicked,
-    state: ask,
-    onChoose: () => {
-      setAsk({ kind: "working", words: "Saving…", pressed: "main" });
-      window.setTimeout(() => setAsk(answered(picked, mateName)), SAVE_MS);
+    persona:
+      persona === null
+        ? null
+        : {
+            name: PERSONA_CHOICES.find((choice) => choice.key === persona)?.name ?? persona,
+            choice: persona,
+          },
+    saving,
+    failure,
+    onPick: (key) => {
+      if (saving !== null || key === persona) return;
+      setFailure(null);
+      setSaving(key);
+      window.setTimeout(() => {
+        setPersona(key);
+        setSaving(null);
+      }, SAVE_MS);
     },
     onOpenPersonaPage: () => undefined,
   };
@@ -1270,50 +1277,26 @@ function ComposerStandIn({ mateName }: { readonly mateName: string }) {
 
 /**
  * A new project's Mate before its person's first message, as `ChatView`'s empty conversation draws
- * it: its face waiting on them, its headline given way to its first message over the composer, and
- * once answered the ask's own fold (`usePersonaAskFold`). Answered from the start, it never asks:
- * its usual empty start.
+ * it: its face, its headline, the composer, and under the composer, from a seat with no height,
+ * its ask for how to work with them (`PersonaAskHero`).
  */
 function NewProjectPersona({ state }: { readonly state: HarnessState }) {
   const view = usePersonaAskView(state, "start");
-  const fold = usePersonaAskFold(state.persona === "answered" ? null : view);
-  const asking = fold === "asking";
   return (
     <div
       className="absolute inset-0 flex flex-col items-center justify-center overflow-y-auto px-6 py-8"
       data-harness-composer="hero"
     >
       <div className="flex w-full max-w-3xl flex-col items-center">
-        <MateFace
-          shape={state.mate.shape}
-          size={64}
-          state={asking ? "needs" : "idle"}
-          tint={state.mate.tint}
-        />
-        {/* The headline's own fold (`DraftHeroHeadline`'s `asking`). */}
-        <div
-          className={cn(
-            "grid w-full transition-[grid-template-rows,opacity] duration-260 ease-in-out-strong motion-reduce:transition-none",
-            asking ? "grid-rows-[0fr] opacity-0" : "grid-rows-[1fr]",
-          )}
-          inert={asking}
-        >
-          <h1
-            className={cn(
-              "min-h-0 pt-5 text-center font-normal text-title text-foreground tracking-tight sm:text-display",
-              asking && "overflow-hidden",
-            )}
-          >
-            What should {state.mate.name} do on {state.mate.project}?
-          </h1>
-        </div>
-        <div className="w-full pt-5">
-          {fold === null ? null : (
-            <PersonaAskFold folding={fold === "folding"}>
-              <PersonaAsk {...view} />
-            </PersonaAskFold>
-          )}
+        <MateFace shape={state.mate.shape} size={64} state="idle" tint={state.mate.tint} />
+        <h1 className="pt-5 text-center font-normal text-title text-foreground tracking-tight sm:text-display">
+          What should {state.mate.name} do on {state.mate.project}?
+        </h1>
+        <div className="relative w-full pt-4">
           <ComposerStandIn mateName={state.mate.name} />
+          <div className="absolute inset-x-0 top-full pt-5">
+            <PersonaAskHero {...view} />
+          </div>
         </div>
       </div>
     </div>

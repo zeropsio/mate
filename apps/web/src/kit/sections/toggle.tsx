@@ -16,6 +16,7 @@ const VARIANTS = variantsOf<ToggleVariant>({
   outline: true,
   segmented: true,
   toolbar: true,
+  chip: true,
 });
 const SIZES = variantsOf<ToggleSize>({
   xs: true,
