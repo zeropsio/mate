@@ -4,6 +4,7 @@
  *
  * Pure: no React, no store.
  */
+import { addressVersionParts } from "@t3tools/client-runtime/zerops";
 import {
   addressRoleTitle,
   type AddressVersion,
@@ -56,41 +57,7 @@ export function addressTime(at: string | undefined, prefix = ""): string | undef
 
 /** The title comes first so the pane can keep the standing visible when space is tight. */
 export function addressVersionDetails(version: AddressVersion): ReadonlyArray<string | undefined> {
-  switch (version.role) {
-    case "draft":
-      return [
-        version.title,
-        version.number === undefined ? undefined : `#${version.number}`,
-        "temporary",
-      ];
-    case "preview": {
-      const { standing } = version;
-      switch (standing.kind) {
-        case "version":
-          return standing.has === undefined
-            ? []
-            : [
-                standing.has.title,
-                `version ${standing.has.version}`,
-                addressTime(standing.has.at, "accepted "),
-              ];
-        case "work":
-          return [standing.title, "built while working", "not accepted"];
-        case "birth":
-          return [undefined, "nothing accepted yet"];
-        case "unpassed":
-          return standing.failed ? [undefined, "did not pass", addressTime(standing.at)] : [];
-        case "unknown":
-          return [];
-      }
-    }
-    case "stage":
-      return [version.title, addressTime(version.at, "merged ")];
-    case "production":
-      return version.outside
-        ? [undefined, "outside Mate"]
-        : [version.release, addressTime(version.at)];
-  }
+  return addressVersionParts(version, addressTime);
 }
 
 export function addressVersionLine(version: AddressVersion): string;

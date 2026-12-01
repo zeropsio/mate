@@ -1,4 +1,4 @@
-next: ZV419
+next: ZV426
 
 - ZV413 — Build sentences name the place, carry its progress or reason and give its next action
 - ZV414 — Build steps use the release dialog labels and keep the failed service and its reason together
@@ -350,3 +350,10 @@ next: ZV419
 - ZV410 — A failed Preview build leaves one chat fact at its recorded time when HQ replays the build.
 - ZV411 — The strip offers Stop for the pinned Preview build and falls back to View without a pin.
 - ZV412 — A single Draft that asks the reader keeps its count above its own strip press
+- ZV419 — Application addresses list Production, Stage, each Preview and each running Draft in that order with the version evidence for each address.
+- ZV420 — An explicit hostname resolves only to the exact known application address.
+- ZV421 — Stage contributes an application address only when it has a public web address.
+- ZV422 — Opening Versions without a hostname opens the first offered address in bar order.
+- ZV423 — Addresses with the same short tab label include their hostnames so people can distinguish them.
+- ZV424 — An address whose service has not been read is unknown.
+- ZV425 — A Mate's Preview route does not create a workspace address.
