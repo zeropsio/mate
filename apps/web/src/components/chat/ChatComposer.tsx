@@ -3301,7 +3301,14 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                 composerProviderState.composerSurfaceClassName,
               )}
             >
-              {askTop ?? top}
+              {/* On a phone a press takes focus before its click: the strip's presses are the
+                  folded composer's own, or its opening moved them from under the finger. */}
+              {askTop ??
+                (top === null || top === undefined ? null : (
+                  <div className="contents" data-chat-composer-collapsed-controls="true">
+                    {top}
+                  </div>
+                ))}
               {showCollapsedMobilePromptRow ? (
                 <ComposerFoldedPromptRow
                   words={collapsedPromptWords}
