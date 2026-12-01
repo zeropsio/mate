@@ -405,17 +405,28 @@ export {
 } from "./releaseFacts.ts";
 export {
   addressAt,
+  addressAtUrl,
   addressVersionParts,
   appAddresses,
+  addressGroups,
+  appPlaceStops,
+  appPlaceVersions,
+  draftAddressLine,
   firstAddress,
   offered,
+  reviewAddresses,
   type AddressKind,
   type AddressPlace,
   type Answers,
   type AppAddress,
   type AppAddressesInput,
+  type AppPlaceAddressRead,
+  type AppPlaceVersion,
   type VersionsFrom,
 } from "./appAddresses.ts";
+export { crewCopyAddress } from "./addressCopies.ts";
+export { runVersionSite, versionRunLabel, type RunVersionLabel } from "./addressRunning.ts";
+export { addressOpenTarget } from "./addressOpen.ts";
 export { releaseCreationsFailed, releaseEndedEvents } from "./releaseEnded.ts";
 export { formatRunClock } from "./runClock.ts";
 export {

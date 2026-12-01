@@ -29,7 +29,7 @@ import {
   type VaultView,
 } from "@t3tools/client-runtime/data";
 import { Atom } from "effect/reactivity";
-import { showHarnessPlaces } from "./placeSitesFixtures";
+import { harnessPlaceVersion, showHarnessPlaces } from "./placeSitesFixtures";
 import { RegistryContext } from "@effect/atom-react";
 import { emptyInventoryRegistry } from "./harnessKit";
 import { createRoot } from "react-dom/client";
@@ -2231,7 +2231,7 @@ function HarnessStates() {
 
       <State
         label="A stage at the head of main"
-        note="It runs main's newest commit: the header says the commit and for how long. Two open changes wait to be merged to it, one ready."
+        note="It runs main's newest commit. The header says main. Two open changes wait to be merged to it, one ready."
       >
         <StopState
           fixture={{
@@ -2245,6 +2245,21 @@ function HarnessStates() {
             routes: ROUTES,
             next: STAGE_OPEN,
             vault: true,
+            line: {
+              projectId: "Shop-stage",
+              kind: "stage",
+              name: "stage",
+              dot: "running",
+              words: ["Running"],
+              trouble: false,
+              ...harnessPlaceVersion({
+                role: "stage",
+                projectId: "Shop-stage",
+                name: undefined,
+                addresses: ROUTES,
+                versionKey: sha("b21d904c"),
+              }),
+            },
           }}
         />
       </State>

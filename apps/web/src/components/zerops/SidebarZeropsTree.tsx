@@ -252,7 +252,6 @@ import {
 } from "./crew/SidebarCrewMinis";
 import { ProjectSites, type ProjectSitesInput, type SitesMate } from "./SidebarProjectSites";
 import { stageMergeDeploys } from "./SidebarProjectSites.logic";
-import { placeActivatedAt } from "./system/applicationPlaces.logic";
 import {
   menuStandingItem,
   crewTaskReviewItem,
@@ -1570,8 +1569,6 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
     const stageChips = stages.map(({ stop, serving }) =>
       drawnChip(stageStopChip({ stop, serving, releases })),
     );
-    const stopDeployedAt = (projectId: string) =>
-      placeActivatedAt(stopDeployments(projectId), stopItem(projectId)?.services?.deployedAt);
     const openStop = (projectId: string) => {
       const declared = flow?.environments.get(projectId);
       return declared === undefined || flow?.onOpenStop === undefined
@@ -1855,8 +1852,6 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
               failure: releases.kind === "answered" ? releases.failure : undefined,
               down: downOf(productionServing),
               routes: productionItem?.routes ?? [],
-              deployedAt:
-                productionStop === undefined ? undefined : stopDeployedAt(productionStop.id),
               nowMs,
             });
     const stagesMenu =
@@ -1882,11 +1877,8 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
                         repos: flow?.repos,
                       },
                 chip: stageChips[index],
-                deployedAt: stopDeployedAt(stop.id),
                 down: downOf(serving),
                 routes: stopItem(stop.id)?.routes ?? [],
-                service: stopItem(stop.id)?.services?.statuses.find(({ runtime }) => runtime)
-                  ?.hostname,
               })),
               creating: projectFlow.creatingStages.map((creation) => ({
                 projectId: creation.projectId,

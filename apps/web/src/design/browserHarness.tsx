@@ -7,12 +7,11 @@
  * Served by the dev server at `/design-browser.html`.
  */
 import {
-  sitesCopyLiterals,
   sitesDraftLiterals,
   sitesStandingLiterals,
 } from "@t3tools/client-runtime/zerops/__fixtures__/mateStanding";
-import { mateAddresses, type MateAddressInput } from "@t3tools/client-runtime/zerops/mateAddresses";
-import type { ZeropsTopologyService } from "@t3tools/client-runtime/zerops/topology";
+import { appAddresses, type AppAddressesInput } from "@t3tools/client-runtime/zerops";
+import { previewAtAddress } from "@t3tools/client-runtime/zerops/yourAppHas";
 import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import {
   createMemoryHistory,
@@ -28,6 +27,7 @@ import { ServiceBrowserPanels } from "~/components/ServiceBrowserPanel";
 import { MateSitesMenu } from "~/components/chat/ChatHeaderLinks";
 import { Button } from "~/components/ui/button";
 import { BrowserSites } from "~/components/zerops/ZeropsBrowserSurface";
+import { addressTime } from "~/components/zerops/browserSites.logic";
 import { resolveRightPanelAvailability } from "~/rightPanelKinds";
 import { selectThreadRightPanelState, useRightPanelStore } from "~/rightPanelStore";
 import "../index.css";
@@ -46,99 +46,127 @@ const THREAD_REF = {
 
 // A .htm asset stays a static document in the dev server and in the bundled kit.
 const preview = new URL(previewPage, location.href);
-const url = (name: string) => new URL(`?site=${name}`, preview).href;
-const service = (hostname: string): ZeropsTopologyService => ({
-  hostname,
-  serviceId: hostname,
-  type: "nodejs@22",
-  status: "ACTIVE",
-  group: "runtimes",
-  transient: false,
-  ports: [],
-  routes: [{ url: url(hostname), host: preview.host, port: 8000 }],
-});
+const loopback = preview.hostname === "localhost" || preview.hostname === "127.0.0.1";
+const url = (name: string) => {
+  const site = new URL(`?site=${name}`, preview);
+  if (loopback) site.hostname = `${name}.localhost`;
+  return site.href;
+};
+const site = (name: string) => (loopback ? url(name) : `https://${name}.example.test`);
 
 const standing = (() => {
   switch (STATE) {
     case "work":
       return sitesStandingLiterals.work;
     case "birth":
+    case "unavailable":
       return sitesStandingLiterals.birth;
     case "failed":
       return sitesStandingLiterals.unpassed;
     case "unknown":
       return sitesStandingLiterals.unknown;
+    case "tabs": {
+      const { preview, change } = sitesStandingLiterals.version;
+      return {
+        preview: { ...preview, version: 1 },
+        change: { ...change, acceptedVersion: { ...change.acceptedVersion, number: 1 } },
+      };
+    }
     default:
       return sitesStandingLiterals.version;
   }
 })();
 
-const SERVICES = [service(standing.preview.part), service("mailpit")];
-const INPUT = {
-  services: [
+const projectId = standing.change.mateProjectId!;
+const draft = sitesDraftLiterals.change;
+const previewSite = {
+  kind: "preview",
+  service: standing.preview.part,
+  url: site("appstage"),
+  observation: standing.preview,
+  standing: previewAtAddress({
+    read: { preview: [standing.preview], changes: [standing.change], history: [draft] },
+    preview: standing.preview,
+    projectId,
+    activeVersion: {
+      id: sitesStandingLiterals.unpassed.change.previewBuild.parts[0]!.appVersionId,
+    },
+  }).standing,
+} as const;
+const mate = {
+  projectId,
+  name: "Wren",
+  sites: [
+    previewSite,
     {
-      ...SERVICES[0]!,
-      activeVersion: {
-        id: sitesStandingLiterals.unpassed.change.previewBuild.parts[0]!.appVersionId,
-      },
+      kind: "draft",
+      service: "appdev",
+      url: site("appdev"),
+      change: draft,
+      version: { role: "draft", title: draft.title, number: draft.number },
     },
-    SERVICES[1]!,
+    { kind: "tool", service: "mailpit", url: site("mailpit") },
   ],
-  leases: sitesCopyLiterals.running.map((lease) => ({
-    ...lease,
-    devServers: lease.devServers.map((server) => ({ ...server, url: url(lease.alias) })),
-  })),
-  poolPairs: [{ pool: "dev", stages: [{ hostname: standing.preview.part }] }],
-  mate: {
-    projectId: standing.change.mateProjectId!,
-    preview: {
-      preview: [standing.preview],
-      changes: [standing.change],
-      history: [sitesDraftLiterals.change],
-    },
-    repositories: [sitesDraftLiterals.repo],
-    copies: undefined,
+  deployments: new Map(),
+} satisfies AppAddressesInput["mates"][number];
+const places: AppAddressesInput["places"] = [
+  {
+    projectId: "p-stage",
+    name: undefined,
+    role: "stage",
+    addresses: [{ service: "web", url: site("stage") }],
+    title: "Show notes by tag",
+    at: "2026-11-28T08:18:00+01:00",
+    versionKey: undefined,
   },
-  environments: [
-    {
-      projectId: "p-stage",
-      name: "Stage",
-      role: "stage",
-      routes: [
-        {
-          service: "web",
-          url: url("stage"),
-          version: { role: "stage", title: "Show notes by tag", at: "2026-11-28T08:18:00+01:00" },
-        },
-      ],
-    },
-    {
-      projectId: "p-prod",
-      name: "Production",
-      role: "prod",
-      routes: [
-        {
-          service: "web",
-          url: url("production"),
-          version: { role: "production", release: "v1.4.0", at: "2026-11-28T08:24:00+01:00" },
-        },
-      ],
-    },
-  ],
-} satisfies MateAddressInput;
-const ADDRESSES = mateAddresses(INPUT);
-const UNREAD = mateAddresses({
-  ...INPUT,
-  mate: { ...INPUT.mate, preview: { preview: undefined, changes: undefined, history: undefined } },
-});
+  {
+    projectId: "p-prod",
+    name: undefined,
+    role: "production",
+    addresses: [{ service: "web", url: site("production") }],
+    release: "v1.4.0",
+    at: "2026-11-28T08:24:00+01:00",
+    versionKey: undefined,
+  },
+];
+const services: AppAddressesInput["services"] =
+  STATE === "unavailable"
+    ? { [projectId]: [{ name: previewSite.service, status: "READY_TO_DEPLOY" }] }
+    : {};
+const kitAddresses = (mates: AppAddressesInput["mates"]) =>
+  appAddresses({ places, mates, services, addressTime }).map((address) =>
+    loopback ? address : { ...address, url: url(address.host.split(".")[0]!) },
+  );
+const ADDRESSES = kitAddresses([mate]);
+const UNREAD = kitAddresses([
+  {
+    ...mate,
+    sites: [
+      { ...previewSite, observation: undefined, standing: { kind: "unknown" } },
+      ...mate.sites.slice(1),
+    ],
+  },
+]);
 
 const panel = useRightPanelStore.getState();
 panel.open(THREAD_REF, "browser");
-const startRole = ["work", "birth", "failed", "unknown", "arriving"].includes(STATE)
+if (STATE === "tabs" && loopback) {
+  const draft = ADDRESSES.find((address) => address.kind === "draft");
+  if (draft !== undefined) panel.openService(THREAD_REF, draft.key, draft.url);
+}
+const startRole = [
+  "work",
+  "birth",
+  "failed",
+  "unknown",
+  "arriving",
+  "tabs",
+  "unavailable",
+].includes(STATE)
   ? "preview"
   : STATE;
-const initialSite = ADDRESSES.find((address) => address.role === startRole);
-if (initialSite !== undefined) panel.openService(THREAD_REF, initialSite.service, initialSite.url);
+const initialSite = ADDRESSES.find((address) => address.place === startRole);
+if (initialSite !== undefined) panel.openService(THREAD_REF, initialSite.key, initialSite.url);
 
 function Harness() {
   const [read, setRead] = useState(STATE !== "arriving");
@@ -146,6 +174,14 @@ function Harness() {
   const { activeSurfaceId, surfaces } = useRightPanelStore((state) =>
     selectThreadRightPanelState(state.byThreadKey, THREAD_REF),
   );
+  const activeSite = surfaces.find((surface) => surface.id === activeSurfaceId);
+  const activeUrl = activeSite && "url" in activeSite ? activeSite.url : undefined;
+  // The hosted kit has one asset origin. Its selected sample represents one host at a time.
+  const panelAddresses = loopback
+    ? addresses
+    : addresses.flatMap((address) =>
+        address.url === activeUrl ? [{ ...address, host: preview.hostname }] : [],
+      );
   return (
     <div className="flex h-screen bg-background text-foreground">
       <div className="shrink-0 border-e border-border bg-sidebar" style={{ width: MENU }} />
@@ -161,7 +197,7 @@ function Harness() {
       </div>
       <RightPanelTabs
         activeSurfaceId={activeSurfaceId}
-        addresses={addresses}
+        addresses={panelAddresses}
         availability={resolveRightPanelAvailability({
           projectOpen: true,
           gitRepo: true,
@@ -196,8 +232,7 @@ function Harness() {
         ) : null}
         <ServiceBrowserPanels
           activeSurfaceId={activeSurfaceId}
-          addresses={addresses}
-          services={SERVICES}
+          addresses={panelAddresses}
           surfaces={surfaces}
           viewGroupId="application"
         />

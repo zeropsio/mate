@@ -301,8 +301,6 @@ export function AppSidebarLayout({
   }, [navigate, pathname]);
 
   return (
-    // A Mate's address picked in a list outside its conversation (a project's Sites) opens in its
-    // side panel.
     <OpenInMatePanelProvider>
       <SidebarProvider
         // The screen under the status bar `#root` pads for: a whole screen's height below that

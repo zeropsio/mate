@@ -33,9 +33,8 @@ export function placeVaultOf(
 /** A project's place vaults, production first, then each stage in the flow's order. */
 export function placeVaults(
   flow: Pick<GroupFlow, "production" | "stages">,
-  nowMs: number,
 ): ReadonlyArray<PlaceVault> {
-  const lines = placeLines({ flow, nowMs });
+  const lines = placeLines({ flow });
   return [
     ...lines.filter((line) => line.kind === "production"),
     ...lines.filter((line) => line.kind === "stage"),

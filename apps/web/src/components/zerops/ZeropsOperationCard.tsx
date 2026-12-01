@@ -34,7 +34,7 @@ import { RealName } from "~/components/ui/real-name";
  */
 import { useImageIntent } from "~/assets/MateImages";
 import { AssetImage } from "~/assets/AssetImage";
-import { useState, type ComponentProps, type JSX, type ReactNode } from "react";
+import { use, useState, type ComponentProps, type JSX, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import {
   AppWindowIcon,
@@ -66,7 +66,8 @@ import { useRightPanelStore } from "../../rightPanelStore";
 import { usePanelDraws } from "../chat/conversationWatch";
 import { ExpandedImageDialog } from "../chat/ExpandedImageDialog";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
-import { ServiceBrowserLink } from "../ServiceBrowserLink";
+import { ConversationAddressContext, ServiceBrowserLink } from "../ServiceBrowserLink";
+import type { DraftAddressLink } from "~/zerops/useDraftAddresses";
 import { ZeropsMark } from "../ZeropsMark";
 import { drawnSteps } from "./operation/drawnSteps";
 import { ExplanationBlock } from "./operation/ExplanationBlock";
@@ -406,12 +407,26 @@ function DeployPipeline({
   return <PipelineStepList aria-label={label} beneath={because([failed])} steps={[failed]} />;
 }
 
-export function UrlChip({ label, url }: { readonly label: string; readonly url: string }) {
+interface OperationAddress {
+  readonly label: string;
+  readonly url: string;
+  readonly addressLink?: Extract<DraftAddressLink, { kind: "live" }>;
+}
+
+export function UrlChip({ label, url, addressLink }: OperationAddress) {
   return (
     <Button
-      aria-label={`Open ${url}`}
+      aria-label={addressLink ? label : `Open ${url}`}
       data-zerops-chip-kind="url"
-      render={<ServiceBrowserLink href={url} rel="noreferrer" target="_blank" />}
+      render={
+        <ServiceBrowserLink
+          addressLink={addressLink}
+          href={url}
+          rel="noreferrer"
+          target="_blank"
+          title={addressLink?.address.line.join(" · ")}
+        />
+      }
       size="xs"
       variant="secondary"
     >
@@ -430,11 +445,7 @@ const isAddress = (label: string): boolean => /^\S+\.\S+$/u.test(label);
  * face on the steps' text edge — never a pill beside it (the owner,
  * 2026-11-10, of the pill under a deploy's steps: "not too well designed").
  */
-function AddressRows({
-  links,
-}: {
-  readonly links: ReadonlyArray<{ readonly label: string; readonly url: string }>;
-}) {
+function AddressRows({ links }: { readonly links: ReadonlyArray<OperationAddress> }) {
   return (
     <ul aria-label="URLs" className="space-y-1" data-zerops-address-rows>
       {links.map((link) => (
@@ -443,12 +454,14 @@ function AddressRows({
             <GlobeIcon aria-hidden="true" className="size-3.5 text-muted-foreground" />
           </span>
           <ServiceBrowserLink
-            aria-label={`Open ${link.url}`}
+            addressLink={link.addressLink}
+            aria-label={link.addressLink ? link.label : `Open ${link.url}`}
             className="min-w-0 break-all text-info-foreground text-line leading-5 hover:underline"
             data-zerops-chip-kind="url"
             href={link.url}
             rel="noreferrer"
             target="_blank"
+            title={link.addressLink?.address.line.join(" · ")}
           >
             {isAddress(link.label) ? <RealName>{link.label}</RealName> : <span>{link.label}</span>}
           </ServiceBrowserLink>
@@ -812,11 +825,19 @@ export function ZeropsOperationCard(props: {
     }
   };
 
-  const openLink =
-    operation.kind === "devServer" && devServerUrl !== undefined && operation.links.length === 0
-      ? { label: "Open", url: devServerUrl }
-      : undefined;
-  const links = openLink !== undefined ? [openLink, ...operation.links] : operation.links;
+  const resolveAddress = operation.kind === "devServer" ? use(ConversationAddressContext) : null;
+  const links: ReadonlyArray<OperationAddress> =
+    operation.kind === "devServer"
+      ? (operation.links.length === 0 && devServerUrl !== undefined
+          ? [{ url: devServerUrl }]
+          : operation.links
+        ).flatMap(({ url }) => {
+          const addressLink = resolveAddress?.(url);
+          return addressLink?.kind === "live"
+            ? [{ label: `Open ${addressLink.address.tab}`, url, addressLink }]
+            : [];
+        })
+      : operation.links;
   // A deploy under its line says what it did in its steps: its version's
   // hash is nothing the person reads (the owner, 2026-10-05: no ids, no hashes).
   const version =
@@ -926,7 +947,7 @@ export function ZeropsOperationCard(props: {
               {links.length > 0 && !addressRows ? (
                 <div aria-label="URLs" className="flex flex-wrap gap-1.5">
                   {links.map((link) => (
-                    <UrlChip key={link.url} label={link.label} url={link.url} />
+                    <UrlChip key={link.url} {...link} />
                   ))}
                 </div>
               ) : null}

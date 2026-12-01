@@ -13,16 +13,22 @@ import { useHqAppDetail, useHqAppDetailHold } from "~/zerops/useHqAppDetail";
  *
  * A place's section is what its chip's menu said (`ChipMenu`): its state, what went wrong, the fix
  * for the viewer's own Mate, its public access, its links and its way to Zerops. A Mate's section
- * lists its Preview and dev addresses (`mateParts`), including the running copies of open Drafts
- * from the Mate's copy feed (`useMatesLeases`), then its other addresses. A place with nothing
+ * lists the shared rule's Draft, workspace and Preview addresses, then its other addresses. A place with nothing
  * deployed is its head alone. Each address is listed once and copies from its row or its link
- * (`c`, ⌘C, or the button an address row's hover shows). An address opens in a Mate's side panel
- * (`openInMatePanel`): a Mate's in its own, a place's in one of its application's Mates' — and, from
- * the arrow its row's hover shows or a new-tab click, in a new tab.
+ * (`c`, ⌘C, or the button an address row's hover shows). Open uses the current conversation's
+ * panel or the Mate bar window. The arrow and new-tab gestures open the address directly.
  *
  * What it says is `SidebarProjectSites.logic.ts`'s; this draws it.
  */
-import { buildWords, versionRunsOf, type ZeropsPublicRoute } from "@t3tools/client-runtime/zerops";
+import {
+  addressOpenTarget,
+  buildWords,
+  offered,
+  versionRunsOf,
+  type AppAddress,
+  type AppPlaceVersion,
+  type ZeropsPublicRoute,
+} from "@t3tools/client-runtime/zerops";
 import { candidateContainerRuns } from "@t3tools/client-runtime/zerops/candidates";
 import { zeropsProjectUrl } from "@t3tools/client-runtime/zerops/gui";
 import {
@@ -96,10 +102,11 @@ import {
   sitesHoldNothing,
   sitesLinkCount,
   sitesRows,
+  type MatePreview,
   type SitesLink,
   type SitesMateFacts,
+  type SitesMateRow,
   type SitesSection,
-  type SitesService,
   type SitesStageDeploy,
   type SitesStatus,
   type SitesTone,
@@ -108,7 +115,8 @@ import { StopPublicAccessStatus } from "./StopPublicAccess";
 import { StopReadAgain } from "./StopReadAgain";
 import { RealName } from "~/components/ui/real-name";
 import { Text } from "~/components/ui/text";
-import { versionRunLabel } from "./RunVersionDialog";
+import { RunVersionOpen } from "./RunVersionDialog";
+import { useApplicationPlaces } from "./system/useApplicationPlaces";
 
 /** One of the project's Mates, as its section and the fix list it. */
 export interface SitesMate extends ChipMate {
@@ -218,18 +226,23 @@ export function ProjectSites(
   const popup = useRef<HTMLDivElement>(null);
 
   // What the doors say needs no moment: addresses do not age.
-  const restingMates = mates.map((mate) => factsOf(mate));
+  const restingProduction = production?.(0);
+  const restingStages = stages?.(0);
+  const noPlaceAddresses = [restingProduction, restingStages].every(
+    (menu) =>
+      menu?.stops.every(({ routes, empty, git }) => routes.length === 0 || empty || git) ?? true,
+  );
   const atRest = sitesRows({
-    production: production?.(0),
+    production: undefined,
     productionUnread: false,
-    stages: stages?.(0),
+    stages: undefined,
     unreadStages: [],
-    placeRoutes: (stop) => stop.routes,
-    mates: restingMates,
+    placeAddresses: undefined,
+    mates: mates.map((mate) => factsOf(mate)),
   });
   const reading = atRest.some((section) => section.links === undefined);
-  const none = !reading && sitesHoldNothing(atRest);
-  const prodUrl = productionUrl(production?.(0));
+  const none = noPlaceAddresses && !reading && sitesHoldNothing(atRest);
+  const prodUrl = productionUrl(restingProduction);
   const mac = typeof navigator !== "undefined" && isMacPlatform(navigator.platform);
   const globeTip = none
     ? "No addresses yet"
@@ -394,7 +407,7 @@ export function ProjectSites(
         }}
         ref={popup}
       >
-        <SitesPanel
+        <ApplicationSitesPanel
           focusSection={focusSection}
           groupId={props.groupId}
           line={line}
@@ -436,6 +449,8 @@ export function ProjectSites(
 export function SitesPanel({
   production,
   stages,
+  placeAddresses,
+  placeVersions,
   mates,
   line,
   projectName,
@@ -451,6 +466,8 @@ export function SitesPanel({
 }: {
   readonly production: ProjectSitesInput["production"];
   readonly stages: ProjectSitesInput["stages"];
+  readonly placeAddresses: ReadonlyArray<AppAddress> | undefined;
+  readonly placeVersions: ReadonlyArray<AppPlaceVersion>;
   readonly mates: ReadonlyArray<SitesMate>;
   readonly line: HeadingLineInput | undefined;
   readonly projectName: string;
@@ -485,13 +502,8 @@ export function SitesPanel({
         };
   const prod = production?.(openedAt);
   const stg = stages?.(openedAt);
-  // Each place's public access as read, over what its listing holds (`PlaceAccess`).
-  const [bound, setBound] = useState<ReadonlyMap<string, ReadonlyArray<ZeropsPublicRoute>>>(
-    () => new Map(),
-  );
   // Drafts need HQ's recorded branches, and a running Stage uses the title of its merged change.
-  const needsChanges =
-    mates.length > 0 || stg?.stops.some((stop) => stop.stageCommit !== undefined);
+  const needsChanges = mates.length > 0 || (stg?.stops.length ?? 0) > 0;
   useHqAppDetailHold(needsChanges ? [groupId] : []);
   const preview = usePreviewStandingRead(groupId);
   const runCommands = useRunVersionCommands();
@@ -527,10 +539,10 @@ export function SitesPanel({
     production: prod,
     productionUnread: prod === undefined && line?.production !== undefined,
     stages: stg,
-    stageChanges: preview.history,
+    services,
     unreadStages: stg === undefined ? (line?.stages.map((stage) => stage.name) ?? []) : [],
-    placeRoutes: (stop) =>
-      (stop.projectId === undefined ? undefined : bound.get(stop.projectId)) ?? stop.routes,
+    placeAddresses,
+    placeVersions,
     mates: mateFacts.map((mate) => ({
       ...mate,
       ...leases[mate.projectId],
@@ -549,19 +561,14 @@ export function SitesPanel({
   const total = sitesLinkCount(sections);
   const shown = filtering ? sitesLinkCount(visible) : total;
   const faces = new Map(mates.map((mate) => [mate.candidate.project.id, mate]));
-  // An address opens in the side panel of a Mate that knows it, as the popover closes: a Mate's in
-  // its own, a place's in one of its application's Mates'. A project with no Mate has no panel.
   const openInPanel = use(OpenInMatePanelContext);
   const placeMates = panelMates.map((mate) => mate.candidate.project.id);
-  const previewOf = (
-    panels: ReadonlyArray<string>,
-    named: (service: string) => string,
-  ): Preview | undefined =>
-    openInPanel === null || panels.length === 0
+  const previewOf = (panels: ReadonlyArray<string>): Preview | undefined =>
+    openInPanel === null
       ? undefined
-      : (service, url) => {
+      : (tab, url) => {
           onClose();
-          openInPanel(panels, named(service), url);
+          openInPanel(groupId, panels, tab, url);
         };
 
   const scroll = useRef<HTMLDivElement>(null);
@@ -720,11 +727,7 @@ export function SitesPanel({
         {sections.map((section) => {
           const shown = kept.get(section.key);
           const links = filtering ? shown?.links : section.links;
-          const preview =
-            section.kind === "mate"
-              ? previewOf([section.projectId], (service) => service)
-              : // Its panel tab names the place, beside the Mate's own service of that name.
-                previewOf(placeMates, (service) => `${service} · ${section.title}`);
+          const preview = previewOf(section.kind === "mate" ? [section.projectId] : placeMates);
           const body = (
             <SitesLinks
               copied={copied}
@@ -756,12 +759,9 @@ export function SitesPanel({
                   mates={mates}
                   onAskToFix={onAskToFix}
                   onOpenStop={onOpenStop}
-                  onRoutes={(projectId, routes) => {
-                    setBound((before) => withRoutes(before, projectId, routes));
-                  }}
                   stop={section.stop}
                   title={section.title}
-                  version={section.version}
+                  addressLine={section.addressLine}
                 >
                   {body}
                 </PlaceSection>
@@ -774,10 +774,13 @@ export function SitesPanel({
                     title={section.title}
                   />
                   <SitesServices
+                    groupId={groupId}
+                    projectId={section.projectId}
                     mateName={section.title}
                     copied={copied}
                     onCopy={copy}
                     onPreview={preview}
+                    onOpenVersionPanel={onClose}
                     onStopVersion={(runId) => {
                       const mate = faces.get(section.projectId);
                       const environmentId = mate?.candidate.environmentId;
@@ -855,23 +858,16 @@ function markMoreBelow(root: HTMLElement) {
     root.toggleAttribute("data-more-below", below);
 }
 
-/** The bound routes with one place's as read, the same map where nothing changed. */
-function withRoutes(
-  before: ReadonlyMap<string, ReadonlyArray<ZeropsPublicRoute>>,
-  projectId: string,
-  routes: ReadonlyArray<ZeropsPublicRoute> | undefined,
-): ReadonlyMap<string, ReadonlyArray<ZeropsPublicRoute>> {
-  const was = before.get(projectId);
-  const same =
-    was === undefined || routes === undefined
-      ? was === routes
-      : was.length === routes.length &&
-        was.every((route, index) => route.url === routes[index]?.url);
-  if (same) return before;
-  const after = new Map(before);
-  if (routes === undefined) after.delete(projectId);
-  else after.set(projectId, routes);
-  return after;
+export function ApplicationSitesPanel(
+  props: Omit<ComponentProps<typeof SitesPanel>, "placeAddresses" | "placeVersions">,
+) {
+  const { groupRead, places } = useApplicationPlaces(props.groupId);
+  const placeAddresses =
+    groupRead === "known" ? places.flatMap((place) => place.addresses) : undefined;
+  const placeVersions = places.flatMap(({ addressVersion }) =>
+    addressVersion === undefined ? [] : [addressVersion],
+  );
+  return <SitesPanel {...props} placeAddresses={placeAddresses} placeVersions={placeVersions} />;
 }
 
 /** Opens the addresses sheet for a place's project, to add a domain where `intent` says so. */
@@ -884,7 +880,7 @@ type ManageDoor = (projectId: string, intent?: "add-domain") => void;
 function PlaceSection({
   stop,
   title,
-  version,
+  addressLine,
   place,
   quiet,
   manage,
@@ -893,12 +889,11 @@ function PlaceSection({
   filtering,
   onAskToFix,
   onOpenStop,
-  onRoutes,
   children,
 }: {
   readonly stop: ChipMenuStop | undefined;
   readonly title: string;
-  readonly version: Extract<SitesSection, { kind: "place" }>["version"];
+  readonly addressLine: ReadonlyArray<string> | undefined;
   readonly place: "production" | "stage";
   /** Nothing deployed there: its head alone, title and state word. */
   readonly quiet: boolean;
@@ -909,10 +904,6 @@ function PlaceSection({
   readonly filtering: boolean;
   readonly onAskToFix: ProjectSitesInput["onAskToFix"];
   readonly onOpenStop: ProjectSitesInput["onOpenStop"];
-  readonly onRoutes: (
-    projectId: string,
-    routes: ReadonlyArray<ZeropsPublicRoute> | undefined,
-  ) => void;
   readonly children: ReactNode;
 }) {
   const projectId = stop?.git === undefined ? stop?.projectId : undefined;
@@ -920,14 +911,14 @@ function PlaceSection({
   const opens = detailId === undefined ? undefined : onOpenStop(detailId);
   // The furthest of what its platform runs now, after its word: ` · shop building 2m`.
   const [running] = useRunningNow(projectId);
-  const versionLine = addressVersionLine(version);
-  const name = version?.role === "stage" && title !== "Stage" ? `${title} · ` : "";
+  const name =
+    place === "stage" && addressLine !== undefined && title !== "Stage" ? `${title} · ` : "";
   const head = {
     lead: <EnvDot dot={stop?.dot ?? "off"} label={stop?.word ?? "Reading…"} />,
-    title: versionLine ?? (
+    title: addressLine?.join(" · ") ?? (
       <>
         {title}
-        {stop?.version === undefined || running !== undefined ? null : (
+        {stop?.git === undefined || stop.version === undefined || running !== undefined ? null : (
           <span className="ms-1.5 text-muted-foreground">
             <RealName>{stop.version}</RealName>
           </span>
@@ -937,7 +928,7 @@ function PlaceSection({
     // What it says, under its name: its word, what it runs now, and that run's clock.
     line:
       (stop?.git !== undefined && running === undefined) ||
-      (version?.role === "production" && version.outside === true) ? undefined : (
+      (stop?.outside === true && addressLine !== undefined) ? undefined : (
         <span className={WORD_TONE[stop?.tone ?? "muted"]}>
           {name}
           {stop?.git === undefined ? (stop?.word ?? "Reading…") : null}
@@ -987,7 +978,6 @@ function PlaceSection({
           manage={manage}
           mates={mates}
           onAskToFix={onAskToFix}
-          onRoutes={onRoutes}
           place={place}
           projectId={projectId}
           stop={stop}
@@ -1014,7 +1004,6 @@ function PlaceBody({
   mates,
   filtering,
   onAskToFix,
-  onRoutes,
   children,
 }: {
   readonly stop: ChipMenuStop | undefined;
@@ -1026,10 +1015,6 @@ function PlaceBody({
   readonly mates: ReadonlyArray<ChipMate>;
   readonly filtering: boolean;
   readonly onAskToFix: ProjectSitesInput["onAskToFix"];
-  readonly onRoutes: (
-    projectId: string,
-    routes: ReadonlyArray<ZeropsPublicRoute> | undefined,
-  ) => void;
   readonly children: ReactNode;
 }) {
   return (
@@ -1058,9 +1043,7 @@ function PlaceBody({
       {place !== "production" || stop?.environmentId === undefined ? null : (
         <ProductionRemoval appId={groupId} environmentId={stop.environmentId} />
       )}
-      {projectId === undefined ? null : (
-        <PlaceAccess filtering={filtering} onRoutes={onRoutes} projectId={projectId} />
-      )}
+      {projectId === undefined ? null : <PlaceAccess filtering={filtering} projectId={projectId} />}
       {stop?.git === undefined ? children : null}
       {filtering ||
       place !== "production" ||
@@ -1132,24 +1115,15 @@ function AddYourDomain({
   );
 }
 
-/** A place's public access as the account reads it: its status in words, its routes handed up. */
+/** A place's public access as the account reads it. */
 function PlaceAccess({
   projectId,
   filtering,
-  onRoutes,
 }: {
   readonly projectId: string;
   readonly filtering: boolean;
-  readonly onRoutes: (
-    projectId: string,
-    routes: ReadonlyArray<ZeropsPublicRoute> | undefined,
-  ) => void;
 }) {
   const access = usePublicAccess(projectId);
-  const routes = access.bound ? access.routes : undefined;
-  useEffect(() => {
-    onRoutes(projectId, routes);
-  }, [onRoutes, projectId, routes]);
   if (filtering) return null;
   return (
     <div className="pr-2.5 pl-7.5 empty:hidden">
@@ -1243,8 +1217,8 @@ function copyOnKey(event: KeyboardEvent<HTMLElement>, onCopy: () => void) {
   onCopy();
 }
 
-/** Opens an address, by its service, in a Mate's side panel. */
-type Preview = (service: string, url: string) => void;
+/** Opens an address with its tab title in the conversation panel or the Mate bar window. */
+type Preview = (tab: string, url: string) => void;
 
 /**
  * An address's row: its mark in the place mark's column, its service and host, copying on `c` or
@@ -1321,13 +1295,14 @@ function RowButtons({
   readonly done: boolean;
   readonly onCopy: () => void;
 }) {
+  const arrow = addressOpenTarget(href, null, "arrow");
   return (
     <span className="absolute top-1/2 right-2 inline-flex -translate-y-1/2 opacity-0 transition-opacity duration-150 ease-out-strong group-focus-within/link:opacity-100 group-hover/link:opacity-100 group-data-copied/link:opacity-100 pointer-coarse:opacity-100">
-      {inPanel && !done ? (
+      {inPanel && !done && arrow?.kind === "new-tab" ? (
         <Button
           aria-label={`Open ${host} in a new tab`}
           data-zerops-surface="sidebar-project-sites-new-tab"
-          render={<a href={href} rel="noreferrer" target="_blank" />}
+          render={<a href={arrow.url} rel="noreferrer" target="_blank" />}
           size="icon-xs"
           tabIndex={-1}
           variant="ghost-muted"
@@ -1362,70 +1337,79 @@ function RowButtons({
  */
 function SitesVersionRun({
   row,
+  groupId,
+  projectId,
+  onOpenPanel,
   onStop,
 }: {
-  readonly row: Extract<SitesService, { kind: "running-version" }>;
+  readonly row: Extract<SitesMateRow, { kind: "running-version" }>;
+  readonly groupId: string;
+  readonly projectId: string;
+  readonly onOpenPanel: () => void;
   readonly onStop: (runId: string) => void;
 }) {
-  const label =
-    row.version === undefined
-      ? `Change ${row.run.change}, version ${row.run.version}`
-      : versionRunLabel(row.version);
-  const state =
-    row.run.state === "failed"
-      ? `did not start${row.run.reason === undefined ? "" : `: ${row.run.reason}`}`
-      : row.run.state === "starting"
-        ? "starting"
-        : "temporary address";
-  const stop = row.offer?.stop;
+  const { site, stop } = row;
+  const [status, ...details] = site.line;
+  const hasHosts = site.addresses.length > 0;
   return (
     <div data-sites-row="running-version">
       <Row
         lead={<span aria-hidden="true" />}
         size="xs"
-        title="Running version"
-        line={`${label} · ${state}`}
+        title={hasHosts ? site.line.join(" · ") : status}
+        line={hasHosts ? undefined : details.join(" · ")}
         lineWraps
         control={
-          row.offer === null ? undefined : (
-            <div className="flex gap-1.5">
-              {row.offer.addresses.map((address) => (
-                <Button
-                  key={address}
-                  render={<a href={address} rel="noreferrer" target="_blank" />}
-                  size="xs"
-                  variant="secondary"
-                >
-                  Open
-                </Button>
-              ))}
-              {stop == null ? null : (
-                <Button size="xs" variant="destructive" onClick={() => onStop(stop)}>
-                  Stop it
-                </Button>
-              )}
-            </div>
+          stop === null ? undefined : (
+            <Button size="xs" variant="destructive" onClick={() => onStop(stop)}>
+              Stop it
+            </Button>
           )
         }
+        controlStays
       />
+      {site.addresses.map((address) => (
+        <Row
+          key={address.key}
+          lead={<span aria-hidden="true" />}
+          size="xs"
+          title={address.host}
+          control={
+            <RunVersionOpen
+              address={address}
+              groupId={groupId}
+              projectId={projectId}
+              onOpenPanel={onOpenPanel}
+              size="xs"
+            />
+          }
+          controlStays
+        />
+      ))}
     </div>
   );
 }
 
 function SitesServices({
+  groupId,
+  projectId,
   mateName,
   services,
   copied,
   onCopy,
   onPreview,
   onEarlierVersions,
+  onOpenVersionPanel,
   onStopVersion,
 }: {
+  readonly groupId: string;
+  readonly projectId: string;
   readonly mateName: string;
-  readonly services: ReadonlyArray<SitesService>;
+  readonly services: ReadonlyArray<SitesMateRow>;
   readonly copied: string | undefined;
   readonly onCopy: (link: CopiedLink) => void;
   readonly onPreview: Preview | undefined;
+  readonly onOpenVersionPanel: () => void;
   readonly onStopVersion: (runId: string) => void;
   readonly onEarlierVersions: (
     change: { readonly repo: string; readonly number: number },
@@ -1434,93 +1418,76 @@ function SitesServices({
 }) {
   return services.map((row) => {
     if (row.kind === "running-version")
-      return <SitesVersionRun key={row.key} row={row} onStop={onStopVersion} />;
-    const { url } = row;
-    if (url === undefined)
       return (
-        <div
-          className="group/link relative"
-          data-zerops-surface="sidebar-project-sites-service"
+        <SitesVersionRun
           key={row.key}
-        >
-          {/* The whole reason on a hover too, where a narrow popover cuts it. */}
-          <Tooltip>
-            <TooltipTrigger
-              render={
-                <Row
-                  lead={<span aria-hidden="true" />}
-                  size="xs"
-                  title={
-                    <>
-                      <span className="me-2 inline-block max-w-[45%] truncate align-top font-medium text-muted-foreground">
-                        <RealName>{row.label}</RealName>
-                      </span>
-                      <span className="font-normal text-muted-foreground" data-sites-why="">
-                        {row.why?.replace(/\.$/u, "")}
-                      </span>
-                    </>
-                  }
-                />
-              }
-            />
-            <TooltipPopup side="top">{row.why}</TooltipPopup>
-          </Tooltip>
-        </div>
+          row={row}
+          groupId={groupId}
+          projectId={projectId}
+          onOpenPanel={onOpenVersionPanel}
+          onStop={onStopVersion}
+        />
       );
-    const done = copied === row.key;
-    const host = row.host ?? url;
-    const link = {
-      href: url,
-      view: row.kind === "draft",
-      onCopyKey: () => {
-        onCopy({ key: row.key, url });
-      },
-      onPreview:
-        onPreview === undefined
-          ? undefined
-          : () => {
-              onPreview(row.service, url);
-            },
-      title: (
-        <>
-          <span className="me-2 inline-block max-w-[45%] truncate align-top font-medium text-foreground">
-            <RealName>{row.label}</RealName>
-          </span>
-          <span className="font-normal text-muted-foreground">{host}</span>
-        </>
-      ),
-    };
+    const { key, kind, url, host, tab } = row;
+    const done = copied === key;
+    const line = row.line.length > 1 ? row.line.join(" · ") : undefined;
+    const description =
+      line === undefined || line === tab ? null : (
+        <Text render={<p />} title={line} truncate variant="meta">
+          {line}
+        </Text>
+      );
+    const title = (
+      <>
+        <span className="me-2 inline-block max-w-[45%] truncate align-top font-medium text-foreground">
+          <RealName>{tab}</RealName>
+        </span>
+        <span className="font-normal text-muted-foreground">{host}</span>
+      </>
+    );
     return (
-      <div data-sites-row={row.kind} key={row.key}>
+      <div data-sites-row={kind} key={key}>
         <div
           className="group/link relative"
           data-copied={done ? "" : undefined}
           data-zerops-surface="sidebar-project-sites-service"
         >
-          <SitesLinkRow {...link} />
-          <RowButtons
-            done={done}
-            host={host}
-            href={url}
-            inPanel={onPreview !== undefined}
-            onCopy={() => {
-              onCopy({ key: row.key, url });
-            }}
-          />
+          {url === undefined ? (
+            <Row lead={<span aria-hidden="true" />} size="xs" title={title} />
+          ) : (
+            <>
+              <SitesLinkRow
+                href={url}
+                onCopyKey={() => onCopy({ key, url })}
+                onPreview={onPreview === undefined ? undefined : () => onPreview(tab, url)}
+                title={title}
+                view={kind === "draft"}
+              />
+              <RowButtons
+                done={done}
+                host={host}
+                href={url}
+                inPanel={onPreview !== undefined}
+                onCopy={() => onCopy({ key, url })}
+              />
+            </>
+          )}
         </div>
-        {row.kind === "draft" ? (
+        {row.preview !== undefined ? (
+          <SitesPreviewDetails
+            description={description}
+            row={row.preview}
+            onEarlierVersions={onEarlierVersions}
+          />
+        ) : description !== null || row.unsaved ? (
           <div className="ms-7 pb-1.5">
-            <Text render={<p />} variant="meta">
-              {addressVersionLine(row.version)}
-            </Text>
+            {description}
             {row.unsaved ? (
               <Text render={<p />} variant="meta">
                 New work is still open on {mateName}.
               </Text>
             ) : null}
           </div>
-        ) : row.kind === "preview" ? (
-          <SitesPreviewDetails row={row} onEarlierVersions={onEarlierVersions} />
         ) : null}
       </div>
     );
@@ -1528,14 +1495,16 @@ function SitesServices({
 }
 
 function SitesPreviewDetails({
-  row: { label, standing, progress },
+  description,
+  row: { standing, progress },
   onEarlierVersions,
 }: {
-  readonly row: Extract<SitesService, { kind: "preview" }>;
+  readonly description: ReactElement | null;
+  readonly row: MatePreview;
   readonly onEarlierVersions: Parameters<typeof SitesServices>[0]["onEarlierVersions"];
 }) {
   const change = standing.kind === "version" ? standing.has?.change : undefined;
-  const line = addressVersionLine({ role: "preview", standing });
+  const note = standing.kind === "version" ? standing.note : undefined;
   const details = [
     change?.disposition === "not-merged" ? "not merged" : change?.disposition,
     addressTime(standing.rebuiltAt, "rebuilt "),
@@ -1545,26 +1514,20 @@ function SitesPreviewDetails({
   ]
     .filter(Boolean)
     .join(" · ");
-  if (line === label && details === "" && progress === undefined) return null;
+  const hasNotes =
+    note !== undefined || change?.mainMoved === true || change?.earlierVersions === true;
+  if (description === null && details === "" && progress === undefined && !hasNotes) return null;
   return (
     <div className="ms-7 pb-1.5" data-sites-standing={standing.kind}>
-      {line === label ? null : (
-        <Text render={<p />} title={line} truncate variant="meta">
-          {line}
-        </Text>
-      )}
+      {description}
       {details === "" ? null : (
         <Text render={<p />} variant="meta">
           {details}
         </Text>
       )}
-      {(standing.kind === "version" && standing.note !== undefined) ||
-      change?.mainMoved === true ||
-      change?.earlierVersions === true ? (
+      {hasNotes ? (
         <div className="flex flex-wrap items-center gap-x-2">
-          {standing.kind === "version" && standing.note !== undefined ? (
-            <Text variant="meta">{standing.note}</Text>
-          ) : null}
+          {note === undefined ? null : <Text variant="meta">{note}</Text>}
           {change?.mainMoved ? <Text variant="meta">Main has newer changes</Text> : null}
           {change?.earlierVersions ? (
             <Button
@@ -1622,6 +1585,15 @@ function SitesLinks({
     ) : null;
   }
   return links.map((link) => {
+    if (link.address !== undefined && !offered(link.address))
+      return (
+        <Row
+          key={link.key}
+          title={link.host}
+          line={link.address.line.slice(1).join(" · ")}
+          size="xs"
+        />
+      );
     const done = copied === link.key;
     return (
       <div className="group/link relative" data-copied={done ? "" : undefined} key={link.key}>
@@ -1634,7 +1606,7 @@ function SitesLinks({
             onPreview === undefined
               ? undefined
               : () => {
-                  onPreview(link.service, link.url);
+                  onPreview(link.address?.tab ?? link.service, link.url);
                 }
           }
           title={
@@ -1833,7 +1805,7 @@ function SitesPopover({
         aria-label={label ?? `Sites of ${sites.projectName}`}
         data-zerops-surface={surface}
       >
-        <SitesPanel
+        <ApplicationSitesPanel
           answering={answering}
           focusSection={undefined}
           groupId={sites.groupId}

@@ -1,7 +1,8 @@
 import type { HqMateWork } from "@t3tools/shared/hqStream";
 
+import { inventoryCopyAddress, isUnattachedWork } from "./addressCopies.ts";
+import type { AppAddress } from "./appAddresses.ts";
 import { mateStandingRows, type MateStandingLine, type StandingReader } from "./mateNextStep.ts";
-import { isBrowsableUrl } from "./mateParts.ts";
 import { displayChangeTitle, type MateFlowChange } from "./projectFlow.ts";
 
 type WorkLine = HqMateWork["lines"][number];
@@ -20,7 +21,7 @@ interface MateWorkRow {
   readonly unsaved: number;
   readonly unpushed: number;
   readonly writer?: WorkWriter | undefined;
-  readonly address?: string | undefined;
+  readonly address?: AppAddress | undefined;
 }
 
 interface ChangeWriters {
@@ -56,6 +57,7 @@ export function mateWorkRows(
   work: HqMateWork | undefined,
   changes: ReadonlyArray<WorkChange>,
   linked: boolean,
+  mate?: AppAddress["mate"],
 ): MateWorkRows {
   if (work === undefined) return noWork;
   const titles = new Map(
@@ -68,11 +70,11 @@ export function mateWorkRows(
   const unattached: WorkLine[] = [];
   const writersByChange = new Map<string, Map<number, ChangeWriters>>();
   for (const line of work.lines) {
-    if (line.change === undefined) {
-      if (line.unsaved > 0 || line.unpushed > 0 || line.writes !== undefined) unattached.push(line);
+    if (isUnattachedWork(line)) {
+      unattached.push(line);
       continue;
     }
-    if (line.writes === undefined) continue;
+    if (line.change === undefined || line.writes === undefined) continue;
     if (line.kind !== "crew-copy" && line.kind !== "helper") continue;
     const repo = writersByChange.get(line.repo) ?? new Map<number, ChangeWriters>();
     const writers = repo.get(line.change) ?? { crewmates: [], helpers: 0 };
@@ -93,7 +95,7 @@ export function mateWorkRows(
         left.host.localeCompare(right.host, "en"),
     )
     .map((line): MateWorkRow => {
-      const { repo, host, branch, kind, unsaved, unpushed, writes, address } = line;
+      const { repo, host, branch, kind, unsaved, unpushed, writes } = line;
       return {
         key: JSON.stringify([repo, host, branch]),
         branch,
@@ -109,7 +111,10 @@ export function mateWorkRows(
               },
             }
           : {}),
-        ...(address !== undefined && isBrowsableUrl(address) ? { address } : {}),
+        address:
+          mate === undefined
+            ? undefined
+            : inventoryCopyAddress(mate, line, { at: work.at, linked }),
       };
     });
   return {

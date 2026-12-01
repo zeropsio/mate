@@ -3,7 +3,7 @@ import { expect, it } from "vite-plus/test";
 import { firstAddress } from "./addressFirst.ts";
 import type { AddressPlace, Answers, AppAddress } from "./appAddresses.ts";
 
-function address(host: string, place: AddressPlace, answers: Answers): AppAddress {
+function address(host: string, place: AddressPlace, answers: Answers = "serves"): AppAddress {
   return {
     key: host,
     host,
@@ -17,18 +17,72 @@ function address(host: string, place: AddressPlace, answers: Answers): AppAddres
   };
 }
 
-// witness: packages/client-runtime/src/zerops/addressFirst.ts | return list.find(offered); → return list[0];
-it("ZV422: Opening Versions without a hostname opens the first offered address in bar order.", () => {
-  const from = { kind: "application" } as const;
-  const empty = address("empty.sprig.example", "production", "empty");
-  const stopped = address("stopped.sprig.example", "production", "stopped");
-  const production = address("sprig.example", "production", "unknown");
-  const stage = address("stage.sprig.example", "stage", "serves");
-  const preview = address("preview.sprig.example", "preview", "serves");
-  expect(firstAddress([empty, stopped, production, stage, preview], from)?.host).toBe(
-    "sprig.example",
+// witness: packages/client-runtime/src/zerops/addressFirst.ts | if (from.kind === "panel") return addressAt(offeredAddresses, from.host); → if (from.kind === "panel") return offeredAddresses[0];
+it("ZV+1: Opening Versions from the side panel opens only the offered address shown there.", () => {
+  const production = address("sprig.example", "production");
+  const panel = address("dev.sprig.example", "draft", "unknown");
+  const empty = address("empty.sprig.example", "preview", "empty");
+  const list = [production, panel, empty];
+  expect(firstAddress(list, { kind: "panel", host: panel.host })?.host).toBe(panel.host);
+  expect(firstAddress(list, { kind: "panel", host: empty.host })).toBeUndefined();
+  expect(firstAddress(list, { kind: "panel", host: "missing.sprig.example" })).toBeUndefined();
+});
+
+// witness: packages/client-runtime/src/zerops/addressFirst.ts | (address) => address.kind === "preview" && address.mate?.projectId === mateProjectId, → (address) => address.kind === "preview",
+it("ZV+2: Opening Versions in a conversation prefers its Draft, its working copy, then its Mate's Preview before the application default.", () => {
+  const mate = { projectId: "sprig-mate", name: "Sprig" };
+  const production = address("sprig.example", "production");
+  const otherPreview = {
+    ...address("preview.neighbor.example", "preview"),
+    mate: { projectId: "neighbor-mate", name: "Neighbor" },
+  };
+  const preview = { ...address("preview.sprig.example", "preview"), mate };
+  const otherDraft = { ...address("other-draft.sprig.example", "draft"), mate };
+  const draft = { ...address("draft.sprig.example", "draft"), mate };
+  const workspace = { ...address("dev.sprig.example", "draft"), kind: "workspace", mate } as const;
+  const conversation = { kind: "conversation", mateProjectId: mate.projectId } as const;
+  const work = { ...conversation, draftHost: draft.host, workspaceHost: workspace.host };
+  const shared = [production, otherPreview];
+
+  expect(firstAddress([...shared, preview, otherDraft, draft, workspace], work)?.host).toBe(
+    draft.host,
   );
-  expect(firstAddress([stage, preview], from)?.host).toBe("stage.sprig.example");
-  expect(firstAddress([preview], from)?.host).toBe("preview.sprig.example");
+  expect(
+    firstAddress([...shared, preview, otherDraft, { ...draft, answers: "empty" }, workspace], work)
+      ?.host,
+  ).toBe(workspace.host);
+  expect(
+    firstAddress([...shared, preview, otherDraft, workspace], {
+      ...conversation,
+      draftHost: workspace.host,
+    })?.host,
+  ).toBe(preview.host);
+  expect(
+    firstAddress(
+      [...shared, { ...preview, answers: "stopped" }, otherDraft, workspace],
+      conversation,
+    )?.host,
+  ).toBe(production.host);
+});
+
+// witness: packages/client-runtime/src/zerops/addressFirst.ts | offeredAddresses.find((address) => address.place === "stage") ?? → offeredAddresses.find((address) => address.place === "production") ??
+it("ZV+3: Opening Versions for an application prefers offered Stage, then Production, then the first offered address in bar order.", () => {
+  const from = { kind: "application" } as const;
+  const production = address("sprig.example", "production", "unknown");
+  const stage = address("stage.sprig.example", "stage");
+  const emptyStage = address("empty.sprig.example", "stage", "empty");
+  const preview = address("preview.sprig.example", "preview");
+  const draft = address("draft.sprig.example", "draft");
+  expect(firstAddress([production, emptyStage, stage, preview], from)?.host).toBe(stage.host);
+  expect(firstAddress([production, emptyStage, preview], from)?.host).toBe(production.host);
+  expect(firstAddress([preview, draft], from)?.host).toBe(preview.host);
+});
+
+// witness: packages/client-runtime/src/zerops/addressFirst.ts | offeredAddresses[0] → list[0]
+it("ZV+4: Opening Versions selects no address when nothing is offered.", () => {
+  const from = { kind: "application" } as const;
+  const empty = address("empty.sprig.example", "stage", "empty");
+  const stopped = address("sprig.example", "production", "stopped");
   expect(firstAddress([empty, stopped], from)).toBeUndefined();
+  expect(firstAddress([], from)).toBeUndefined();
 });

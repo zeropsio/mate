@@ -1,8 +1,6 @@
 import { useDraftChange } from "./zerops/review/reviewReads";
 import type { ContextMenuItem, ResolvedKeybindingsConfig } from "@t3tools/contracts";
-import { displayChangeTitle } from "@t3tools/client-runtime/zerops";
-import { addressRoleTitle, type MateAddress } from "@t3tools/client-runtime/zerops/mateAddresses";
-import { addressForSite } from "./zerops/browserSites.logic";
+import { addressAtUrl, displayChangeTitle, type AppAddress } from "@t3tools/client-runtime/zerops";
 import { getTerminalLabel } from "@t3tools/shared/terminalLabels";
 import {
   Bot,
@@ -82,7 +80,7 @@ interface RightPanelTabsProps {
   inert?: boolean;
   layoutControls?: ReactNode;
   surfaces: readonly RightPanelSurface[];
-  addresses?: ReadonlyArray<MateAddress>;
+  addresses?: ReadonlyArray<AppAddress>;
   activeSurfaceId: string | null;
   pendingSurfaceIds: ReadonlySet<string>;
   terminalLabelsById: ReadonlyMap<string, string>;
@@ -499,7 +497,7 @@ export function RightPanelEmptyState(props: { actions: readonly SurfaceAction[] 
 function surfaceTitle(
   surface: RightPanelSurface,
   terminalLabelsById: ReadonlyMap<string, string>,
-  addresses: ReadonlyArray<MateAddress> | undefined,
+  addresses: ReadonlyArray<AppAddress> | undefined,
 ): string {
   switch (surface.kind) {
     case "files":
@@ -518,12 +516,8 @@ function surfaceTitle(
       return "Zerops";
     case "browser": {
       if (!("service" in surface)) return "Browser";
-      const address = addresses === undefined ? undefined : addressForSite(addresses, surface.url);
-      if (address?.role === undefined) return surface.service;
-      const role = addressRoleTitle[address.role];
-      return addresses?.some((other) => other !== address && other.role === address.role)
-        ? `${role} · ${address.name}`
-        : role;
+      const address = addresses === undefined ? undefined : addressAtUrl(addresses, surface.url);
+      return address?.tab ?? surface.service;
     }
     case "mac":
       return "Mac";

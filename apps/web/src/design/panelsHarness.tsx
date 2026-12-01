@@ -84,6 +84,7 @@ import {
 import type { AppRouter } from "~/router";
 import "../index.css";
 import { harnessAppearance } from "./harnessPage";
+import { harnessPlaceVersion } from "./placeSitesFixtures";
 
 const params = new URLSearchParams(window.location.search);
 const shownPanel = params.get("panel") === "git" ? "code" : (params.get("panel") ?? "both");
@@ -95,16 +96,24 @@ const ago = (minutes: number) => new Date(NOW - minutes * 60_000).toISOString();
 
 // ---------------------------------------------------------------- places
 
-const production = (words: ReadonlyArray<string>): PlaceLine => ({
+const production = (release: string): PlaceLine => ({
   kind: "production",
   name: "prod",
   projectId: "p-prod",
   dot: "running",
-  words,
+  words: ["Running"],
   trouble: false,
-  addresses: [{ service: "app", url: "https://teashop.example" }],
+  ...harnessPlaceVersion({
+    role: "production",
+    release,
+    at: ago(10),
+    projectId: "p-prod",
+    name: undefined,
+    versionKey: release,
+    addresses: [{ service: "app", url: "https://teashop.example" }],
+  }),
 });
-const PRODUCTION = production(["Running", "v0.1.3", "since Nov 1"]);
+const PRODUCTION = production("v0.1.3");
 const NO_PRODUCTION: PlaceLine = {
   kind: "production",
   name: "prod",
@@ -119,16 +128,29 @@ const NO_PRODUCTION: PlaceLine = {
 const OUTSIDE_AT = "https://ledger.tea-shop.example";
 const OUTSIDE_PLACES = placeLines({
   flow: { production: { kind: "outside", address: OUTSIDE_AT }, stages: [] },
-  nowMs: 0,
+  addresses: harnessPlaceVersion({
+    role: "production",
+    outside: true,
+    projectId: undefined,
+    name: undefined,
+    versionKey: undefined,
+    addresses: [{ service: "site", url: OUTSIDE_AT }],
+  }).addresses,
 });
 const STAGE: PlaceLine = {
   kind: "stage",
   name: "stage",
   projectId: "p-stage",
   dot: "running",
-  words: ["Running", "a41c9e2"],
+  words: ["Running"],
   trouble: false,
-  addresses: [{ service: "app", url: "https://app-stage.prg1.zerops.app" }],
+  ...harnessPlaceVersion({
+    role: "stage",
+    projectId: "p-stage",
+    name: undefined,
+    versionKey: "a41c9e2",
+    addresses: [{ service: "app", url: "https://app-stage.prg1.zerops.app" }],
+  }),
 };
 
 const ready = (count: number): CardReady => ({
@@ -586,7 +608,7 @@ const SCENARIOS: ReadonlyArray<Scenario> = [
     id: "merged",
     changes: "nothing",
     title: "Merged, waits for production · two repositories",
-    project: project(TEA, [production(["Running", "v0.1.3", "since Nov 1"]), STAGE], 3),
+    project: project(TEA, [PRODUCTION, STAGE], 3),
     repositories: [
       repository({
         checkout: checkout(),
@@ -614,7 +636,7 @@ const SCENARIOS: ReadonlyArray<Scenario> = [
     id: "live",
     changes: "branch",
     title: "Live in a release · new commits since · app gone",
-    project: project(TEA, [production(["Running", "v0.1.4", "since 10:42"])]),
+    project: project(TEA, [production("v0.1.4")]),
     repositories: [
       repository({
         checkout: checkout({ aheadCount: 2 }),

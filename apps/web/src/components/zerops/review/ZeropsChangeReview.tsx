@@ -20,18 +20,16 @@ import {
   runDialog,
   runVersionOffer,
   runWarnings,
+  versionRunLabel,
   type AcceptedRunVersion,
+  type AppAddress,
   type RunVersionOffer,
   type RunDialog,
   reviewChangeVersion,
   type ConversationReader,
   type ReviewAction,
 } from "@t3tools/client-runtime/zerops";
-import {
-  changeReviewLook,
-  draftDisposition,
-  type ChangeReviewLook,
-} from "@t3tools/client-runtime/zerops/draftLook";
+import { changeReviewLook, type ChangeReviewLook } from "@t3tools/client-runtime/zerops/draftLook";
 import {
   previewBuildParts,
   reviewPreviewOf,
@@ -110,16 +108,16 @@ import {
   gitFileLink,
   type GitRepoAt,
 } from "../gitBrowser/GitBrowserLink";
-import { RunVersionDialog, versionRunLabel } from "../RunVersionDialog";
+import { RunVersionDialog, RunVersionOpen } from "../RunVersionDialog";
 import { mirrorDivergedSince } from "../gitMirror.logic";
 import { draftOpening } from "~/zerops/draftOpening";
 import { panelDraws } from "../watcherPanel.logic";
 import { DRAFT_MODE_HASH } from "../projectMerging/projectMerging.logic";
 import { ProcessSteps } from "../primitives";
-import type { MatePreview } from "../SidebarProjectSites.logic";
 import { RunningClock } from "../system/RunningLine";
-import { useMatePreviews as useSitesPreviews } from "../useYourAppHas";
-import { useChangeReviewRead, useMatePreviews, useReviewFiles } from "./reviewReads";
+import { useApplicationAddresses } from "../system/useApplicationAddresses";
+import { useApplicationPlaces } from "../system/useApplicationPlaces";
+import { useChangeReviewRead, useReviewFiles } from "./reviewReads";
 import { ReviewDescription } from "./ReviewDescription";
 import { ReviewConversation } from "./ReviewConversation";
 import { ReviewCommits } from "./ReviewCommits";
@@ -183,7 +181,7 @@ function LinkedChangeReview({
   const [version, setVersion] = useState(initialVersion);
   const [cursor, setCursor] = useState<string | undefined>();
   const link = { appId: target.groupId, repo: target.repository, number: target.number };
-  const { read, readAgain, mateTier, openChanges, changes, releases, repos } = useChangeReviewRead(
+  const { read, readAgain, openChanges, changes, releases, repos } = useChangeReviewRead(
     link,
     version,
   );
@@ -228,7 +226,6 @@ function LinkedChangeReview({
       detail={read.detail}
       frame={frame}
       key={version ?? "latest"}
-      mateTier={mateTier}
       onCursor={setCursor}
       onOpenPage={onOpenPage}
       onSelect={select}
@@ -250,7 +247,6 @@ function AdmittedChangeReview({
   cursor,
   detail,
   frame,
-  mateTier,
   onCursor,
   onOpenPage,
   onSelect,
@@ -266,7 +262,6 @@ function AdmittedChangeReview({
   readonly openChanges: HqAppDetailRead["openChanges"];
   readonly detail: ChangeMetadataResponse;
   readonly frame: ReviewFrame;
-  readonly mateTier: string | undefined;
   readonly version: number | undefined;
   readonly cursor: string | undefined;
   readonly onCursor: (cursor: string | undefined) => void;
@@ -324,6 +319,7 @@ function AdmittedChangeReview({
     mateName,
     nameOf,
     address: hqAddress,
+    onOpenPanel: props.onClose,
   });
   const previews = useAtomValue(
     shownHqNavigationAtom,
@@ -332,27 +328,10 @@ function AdmittedChangeReview({
         .find((app) => app.id === change.appId)
         ?.projects.find((project) => project.projectId === change.mateProjectId)?.mate?.preview,
   );
-  const targets = useMatePreviews(
-    change.appId,
-    change.mateProjectId,
-    mateTier,
-    change.repo,
-    hqAddress === undefined ? undefined : repoUrl(hqAddress, change.appId, change.repo),
-    version === undefined ? draftDisposition(change) : "accepted",
-    change.mateGone === true,
-    change.branch,
-  );
   const openDraft = useOpenDraft();
-  const opening = draftOpening(
-    (surface) => panelDraws(surface, watching),
-    target,
-    targets.draftSite,
-  );
+  const application = useApplicationPlaces(change.appId);
+  const { addresses } = useApplicationAddresses(change.appId, application);
   const preview = reviewPreviewOf(link, previews);
-  const sitesPreviews = useSitesPreviews({
-    groupId: change.appId,
-    projectId: change.mateProjectId,
-  });
   const previewVersions = preview.map(({ version }) => version);
   const environments = useAppsEnvironments([change.appId])[change.appId];
   const releaseStanding = useChangeReleaseStanding(change.appId);
@@ -545,17 +524,15 @@ function AdmittedChangeReview({
           params: { groupId: base.appId, repository: base.repo, number: String(base.number) },
         });
       }}
-      onOpenDraft={
-        targets.draft.kind === "openable" &&
-        targets.draft.state === "running" &&
-        look.draft &&
-        opening !== undefined
-          ? () => {
-              props.onClose();
-              openDraft(change.mateProjectId, opening);
-            }
-          : undefined
-      }
+      onOpenDraft={(site) => {
+        const opening = draftOpening((surface) => panelDraws(surface, watching), target, {
+          service: site.part ?? site.key,
+          url: site.url,
+        });
+        if (opening === undefined) return;
+        props.onClose();
+        openDraft(change.mateProjectId, opening);
+      }}
       onOpenPage={onOpenPage}
       onOpenRun={
         runRef === undefined
@@ -577,7 +554,7 @@ function AdmittedChangeReview({
       pictures={pictures}
       previews={previews}
       previewVersions={previewVersions}
-      sitesPreviews={sitesPreviews}
+      addresses={addresses}
       queue={queueLine}
       selectedVersion={version}
       versionRuns={versionRuns.controls}
@@ -623,9 +600,12 @@ const NO_RUNS: ReadonlyArray<ZeropsVersionRun> = [];
 type VersionSummary = ChangeReviewLook["versions"][number];
 
 interface ReviewVersionRuns {
+  readonly groupId: string;
+  readonly projectId: string;
   readonly offer: (number: number) => RunVersionOffer | null;
   readonly start: (version: VersionSummary) => void;
   readonly stop: (runId: string) => void;
+  readonly onOpenPanel?: (() => void) | undefined;
 }
 
 function useReviewVersionRuns({
@@ -637,6 +617,7 @@ function useReviewVersionRuns({
   mateName,
   nameOf,
   address,
+  onOpenPanel,
 }: {
   readonly change: HqChange;
   readonly changes: HqAppDetailRead["changes"];
@@ -646,6 +627,7 @@ function useReviewVersionRuns({
   readonly mateName: string;
   readonly nameOf: (id: string) => string | undefined;
   readonly address: string | undefined;
+  readonly onOpenPanel: () => void;
 }) {
   const { environmentId, supported, runs } = source;
   const commands = useRunVersionCommands();
@@ -693,20 +675,26 @@ function useReviewVersionRuns({
   const canStart =
     ofThisMate && commands !== undefined && checkoutUrl !== undefined && thread !== undefined;
   const controls: ReviewVersionRuns = {
+    groupId: change.appId,
+    projectId: change.mateProjectId,
+    onOpenPanel,
     offer: (number) => {
+      const read = reads.forVersion({ link, version: number });
+      const version =
+        accepted?.number === number
+          ? accepted
+          : read?.kind === "read"
+            ? read.detail.change.acceptedVersion
+            : undefined;
       const published = active.find(
         (run) =>
-          run.change === change.number &&
-          run.version === number &&
+          version !== undefined &&
           (run.state === "starting" || run.state === "running") &&
-          (accepted?.number === number
-            ? isVersionRun(run, {
-                change: change.number,
-                version: number,
-                builtTree: accepted.builtTree,
-              })
-            : reads.forVersion({ link, version: number })?.kind === "read" &&
-              acceptedVersionOfRun(run, change.mateProjectId, reads.versions) !== undefined),
+          isVersionRun(run, {
+            change: change.number,
+            version: number,
+            builtTree: version.builtTree,
+          }),
       );
       if (
         published === undefined &&
@@ -718,15 +706,15 @@ function useReviewVersionRuns({
         ) &&
         accepted?.number !== number
       ) {
-        const read = reads.forVersion({ link, version: number });
         if (read === undefined || read.kind === "reading") return null;
       }
       return runVersionOffer({
         owner: published === undefined ? canStart : ofThisMate && commands !== undefined,
         accepted: true,
-        builtTree: accepted?.number === number ? accepted.builtTree : undefined,
+        builtTree: version?.builtTree,
         supported: isEligible,
         run: published,
+        version,
       });
     },
     start: setSelected,
@@ -891,6 +879,8 @@ function LiveVersionRun({
     <RunVersionDialog
       state={state}
       version={version ?? summary}
+      groupId={change.appId}
+      projectId={projectId}
       mateName={mateName}
       ownerId={owner}
       runs={liveRuns}
@@ -991,23 +981,19 @@ function VersionRunPresses({
     <>
       {describes ? (
         <Text className="order-first basis-full" render={<p />} variant="remark">
-          {offer.words}
+          {offer.line.join(" · ")}
         </Text>
       ) : null}
-      {offer.places.flatMap(({ address, alias }) =>
-        !offer.running || address === ""
-          ? []
-          : [
-              <Button
-                key={address}
-                render={<a href={address} rel="noreferrer" target="_blank" />}
-                size="sm"
-                variant="secondary"
-              >
-                Open{offer.addresses.length === 1 ? "" : ` · ${alias}`}
-              </Button>,
-            ],
-      )}
+      {offer.addresses.map((address) => (
+        <RunVersionOpen
+          key={address.key}
+          address={address}
+          groupId={controls.groupId}
+          projectId={controls.projectId}
+          onOpenPanel={controls.onOpenPanel}
+          size="sm"
+        />
+      ))}
       {offer.stop === null ? null : (
         <Button size="sm" variant="destructive" onClick={controls.stop.bind(null, offer.stop)}>
           Stop it
@@ -1090,6 +1076,7 @@ function ReviewVersionPages({
 
 type Commits = Parameters<typeof ReviewCommits>[0]["commits"];
 export interface ChangeReviewViewProps {
+  readonly addresses?: ReadonlyArray<AppAddress> | undefined;
   readonly detail?: ChangeMetadataResponse | undefined;
   readonly watching?: boolean;
   readonly frame?: ReviewFrame | undefined;
@@ -1131,7 +1118,6 @@ export interface ChangeReviewViewProps {
   readonly commentable?: boolean | undefined;
   readonly mirrorPaused?: boolean | undefined;
   readonly pictures?: HqPictureSource | undefined;
-  readonly sitesPreviews?: ReadonlyArray<MatePreview> | undefined;
   readonly previewVersions?: ReadonlyArray<number> | undefined;
   readonly previews?: ReadonlyArray<HqPreview> | undefined;
   readonly versionsPager?: ReactNode;
@@ -1141,7 +1127,7 @@ export interface ChangeReviewViewProps {
   readonly openFold?: "conversation" | "versions" | undefined;
   readonly openFiles?: ReadonlyArray<string> | undefined;
   readonly queue?: ReviewQueueLine | undefined;
-  readonly onOpenDraft?: (() => void) | undefined;
+  readonly onOpenDraft?: ((site: AppAddress) => void) | undefined;
   readonly onOlderVersions?: (() => void) | undefined;
   readonly onOpenRun?: (() => void) | undefined;
   readonly onOpenPage?: (() => void) | undefined;
@@ -1236,6 +1222,7 @@ export function ChangeReviewView({
       ? undefined
       : reviewGithubRecovery(change, look.row?.phraseKey, props.mirrorPaused === true);
   const copy = changeSheetVerdict(change, look, {
+    addresses: props.addresses,
     canViewBase: props.onViewBase !== undefined,
     chatWorking: props.chatWorking,
     conflictCount: detail.review.conflictPaths.length,
@@ -1248,12 +1235,14 @@ export function ChangeReviewView({
     parts,
     previews: props.previews,
     relatedChange: props.relatedChange,
-    sitesPreviews: props.sitesPreviews,
     viewerId: props.viewerId,
     watching: props.watching,
     writeRefused: refused !== undefined,
   });
-  const { basePresses, firstAccept, previewLinks, writes } = copy;
+  const { basePresses, draftSite, firstAccept, previewLinks, writes } = copy;
+  const openDraft = props.onOpenDraft;
+  const draftPress =
+    draftSite === undefined || openDraft === undefined ? undefined : () => openDraft(draftSite);
   const checkParts = copy.previewProgress === undefined ? parts : [];
   const checkCount = checkParts.length + (githubCheck === undefined ? 0 : 1);
   // A work build still shows its running checks once per build.
@@ -1382,12 +1371,10 @@ export function ChangeReviewView({
             copy.tone === "done"))
       }
       headerActions={
-        props.onOpenDraft === undefined &&
-        previewLinks.length === 0 &&
-        runOffer === null ? undefined : (
+        draftPress === undefined && previewLinks.length === 0 && runOffer === null ? undefined : (
           <>
-            {props.onOpenDraft === undefined ? null : (
-              <Button onClick={props.onOpenDraft} size="sm" variant="secondary">
+            {draftPress === undefined ? null : (
+              <Button onClick={draftPress} size="sm" variant="secondary">
                 <GlobeIcon aria-hidden="true" />
                 Open the Draft's site
               </Button>
@@ -1399,7 +1386,7 @@ export function ChangeReviewView({
                 size="sm"
                 variant="secondary"
               >
-                Open Preview{previewLinks.length === 1 ? "" : ` · ${part.service}`}
+                Open Preview{previewLinks.length === 1 ? "" : ` · ${part.part ?? part.host}`}
               </Button>
             ))}
             {runVersion === undefined ||

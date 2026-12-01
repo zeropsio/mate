@@ -10,11 +10,10 @@ import { ChevronRightIcon } from "lucide-react";
 import { Fragment, useState } from "react";
 
 import { cn } from "~/lib/utils";
-import { useNowMs } from "~/zerops/useNowMs";
 import { Button } from "../../ui/button";
 import { GroupName } from "./flowSteps";
 import { PlaceLine } from "../system/PlaceLine";
-import { placeLines } from "./projectCard.logic";
+import { usePlaceLines } from "../system/usePlaceLines";
 import { containersSummary, type UngroupedRow } from "./projectsView.logic";
 import type { ProjectsFlowGroup, ZeropsProjectsFlowProps } from "./ZeropsProjectsFlow";
 import { Text } from "~/components/ui/text";
@@ -28,9 +27,7 @@ function OtherProject<T>({
   readonly entry: ProjectsFlowGroup<T>;
   readonly props: ZeropsProjectsFlowProps<T>;
 }) {
-  const nowMs = useNowMs();
-  // Production's line: `placeLines` lists the stages first.
-  const line = placeLines({ flow: entry.flow, ...props.cardPlaces?.(entry), nowMs }).find(
+  const line = usePlaceLines(entry.flow, props.cardPlaces?.(entry)).find(
     (place) => place.kind === "production",
   );
   const held = entry.line ?? props.heldWords?.(entry.group.groupId);

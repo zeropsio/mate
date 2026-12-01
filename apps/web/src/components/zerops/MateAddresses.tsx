@@ -9,14 +9,14 @@ import { ExternalLinkIcon } from "lucide-react";
 import type { MouseEvent } from "react";
 
 import { Button } from "~/components/ui/button";
-import type { MateAddress } from "@t3tools/client-runtime/zerops/mateAddresses";
+import type { AppAddress } from "@t3tools/client-runtime/zerops";
 import { useRightPanelStore } from "../../rightPanelStore";
 import { mateAddressOpenTarget } from "./MateAddresses.logic";
 
 /** Opens the address where the gesture asks; a click on the row's own arrow is the arrow's. */
 export function openMateAddress(
   threadRef: ScopedThreadRef,
-  address: MateAddress,
+  address: AppAddress,
   event?: MouseEvent<HTMLElement>,
 ): void {
   if (event?.target instanceof Element && event.target.closest("[data-mate-address-external]"))
@@ -27,7 +27,7 @@ export function openMateAddress(
     window.open(address.url, "_blank", "noopener,noreferrer");
     return;
   }
-  useRightPanelStore.getState().openService(threadRef, address.service, address.url);
+  useRightPanelStore.getState().openService(threadRef, address.key, address.url);
 }
 
 /** The row's second action: the address in a new browser tab. */
@@ -35,12 +35,12 @@ export function MateAddressExternalLink({
   address,
   className,
 }: {
-  readonly address: MateAddress;
+  readonly address: AppAddress;
   readonly className?: string;
 }) {
   return (
     <Button
-      aria-label={`Open ${address.service} in a new tab`}
+      aria-label={`Open ${address.tab} in a new tab`}
       className={className}
       data-mate-address-external
       render={<a href={address.url} rel="noreferrer" target="_blank" />}

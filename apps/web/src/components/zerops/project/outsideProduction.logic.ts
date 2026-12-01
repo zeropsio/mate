@@ -40,11 +40,6 @@ export function outsideAddressOf(typed: string): OutsideAddress {
   return { kind: "ok", address: spelled };
 }
 
-/** An address as a row shows it: without its scheme, and without a bare trailing slash. */
-export function outsideAddressShown(address: string): string {
-  return address.replace(/^https?:\/\//iu, "").replace(/\/$/u, "");
-}
-
 /** Whether Save would change anything: a new statement, or another address. */
 export function outsideSaveChanges(
   current: { readonly address: string | null } | null,

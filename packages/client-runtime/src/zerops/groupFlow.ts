@@ -202,8 +202,10 @@ export interface GroupFlowStop {
   readonly id: string;
   readonly name: string;
   readonly state: GroupFlowStopState;
-  /** What it runs; `undefined` for nothing, or nothing known yet. */
+  /** What it runs or builds; `undefined` for nothing, or nothing known yet. */
   readonly version: DeployedVersion | undefined;
+  /** The active deploy while a different one builds. */
+  readonly activeWhileDeploying?: Extract<Deployment, { readonly kind: "running" }>;
   /** What feeds it — `main` for a stage, `release` for a production; `undefined` undeclared. */
   readonly source: string | undefined;
   /** Its public addresses, one per service it serves ({@link placeAddresses}). */
@@ -345,11 +347,19 @@ function stopOf(input: GroupFlowStopInput): GroupFlowStop {
     if (deployment.value.kind === "none") return { ...base, state: "empty", version: undefined };
     // A build runs now: what it builds is the stop's answer, whatever the row read before it.
     if (deployment.value.kind === "deploying") {
-      const { version } = deployment.value;
+      const { version, previous } = deployment.value;
       return {
         ...base,
         state: "deploying",
         version: version.label === undefined ? undefined : version,
+        ...(previous?.kind === "running"
+          ? {
+              activeWhileDeploying: {
+                ...previous,
+                version: runningVersion(previous.version, row) ?? previous.version,
+              },
+            }
+          : {}),
       };
     }
     return {

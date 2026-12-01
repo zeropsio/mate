@@ -9,6 +9,7 @@
  */
 import { Failure } from "~/components/ui/failure";
 import { OUTSIDE_MATE_MEANS, PRODUCTION_OUTSIDE_MATE } from "@t3tools/client-runtime/zerops";
+import type { AppAddress } from "@t3tools/client-runtime/zerops/appAddresses";
 import { ArrowUpRightIcon, GlobeIcon } from "lucide-react";
 import { useId, useState, type ReactNode } from "react";
 
@@ -27,11 +28,7 @@ import {
   DialogTitle,
 } from "../../ui/dialog";
 import { SectionAction } from "../system";
-import {
-  outsideAddressOf,
-  outsideAddressShown,
-  outsideSaveChanges,
-} from "./outsideProduction.logic";
+import { outsideAddressOf, outsideSaveChanges } from "./outsideProduction.logic";
 import { cn } from "~/lib/utils";
 import { HERO, HERO_ICON, HERO_TEXT, HERO_TITLE, HERO_WHY } from "./pageLayout";
 import { Text } from "~/components/ui/text";
@@ -180,7 +177,13 @@ export function OutsideProductionForm({
  * means in one line, and its address where one was given. Nothing on it is pressed: *Change* is
  * its section's.
  */
-export function ProductionOutside({ address }: { readonly address: string | null }) {
+export function ProductionOutside({
+  address,
+  line,
+}: {
+  readonly address: AppAddress | undefined;
+  readonly line: ReadonlyArray<string>;
+}) {
   return (
     <div className={HERO} data-zerops-outside-production="">
       {/* Production outside Mate says a fact: its mark is quiet, nothing on it acts. */}
@@ -188,20 +191,20 @@ export function ProductionOutside({ address }: { readonly address: string | null
         <GlobeIcon className="size-5" />
       </span>
       <div className={HERO_TEXT}>
-        <p className={HERO_TITLE}>{PRODUCTION_OUTSIDE_MATE}</p>
+        <p className={HERO_TITLE}>{line.join(" · ")}</p>
         <p className={HERO_WHY}>
           {OUTSIDE_MATE_MEANS}
-          {address === null ? null : (
+          {address === undefined ? null : (
             <>
               {" "}
               <InlineButton
-                aria-label={`Open production at ${outsideAddressShown(address)}`}
+                aria-label={`Open production at ${address.host}`}
                 className="max-w-full align-bottom"
                 data-zerops-place-address=""
-                render={<a href={address} rel="noreferrer" target="_blank" />}
+                render={<a href={address.url} rel="noreferrer" target="_blank" />}
                 tone="plain"
               >
-                <span className="truncate">{outsideAddressShown(address)}</span>
+                <span className="truncate">{address.host}</span>
                 <ArrowUpRightIcon aria-hidden="true" />
               </InlineButton>
             </>

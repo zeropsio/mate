@@ -19,7 +19,6 @@ import {
   standingLiterals,
 } from "@t3tools/client-runtime/zerops/standingLiterals";
 import type { HqChange, HqPreview } from "@t3tools/shared/hqChanges";
-import type { MatePreview } from "../SidebarProjectSites.logic.ts";
 import {
   changeSheetVerdict,
   reviewGithubCheck,
@@ -42,59 +41,6 @@ const reviewContext = {
   parts: [],
   viewerId: "dana",
 };
-
-// witness: apps/web/src/components/zerops/review/ZeropsChangeReview.logic.ts | if (!look.draft && look.version === undefined) return []; → if (look.version === undefined) return [];
-it("RV28: Review opens the Preview of the draft or accepted version shown, including a build made while working", () => {
-  const { accepted } = changeNoticeLiterals;
-  const draft = {
-    ...accepted,
-    revision: { state: "ready", head: accepted.head, text: "described-draft" },
-  } as const satisfies HqChange;
-  const place = (observation: HqPreview, service: string, url?: string): MatePreview => ({
-    kind: "preview",
-    key: service,
-    host: service,
-    service,
-    label: "Preview",
-    why: undefined,
-    observation,
-    standing: { kind: "unknown" },
-    url,
-  });
-  const work = { ...standingLiterals.previewWork, number: accepted.number };
-  const version = {
-    ...standingLiterals.previewVersion,
-    number: accepted.number,
-    version: accepted.acceptedVersion.number,
-  };
-  const workUrl = "https://work.example";
-  const previewUrl = "https://preview.example";
-  const sitesPreviews = [
-    place(work, "work", workUrl),
-    place(version, "preview", previewUrl),
-    place({ ...work, repo: "other" }, "other-repo", "https://other.example"),
-    place({ ...work, number: work.number + 1 }, "other-change", "https://other-change.example"),
-    place({ ...version, version: version.version + 1 }, "newer", "https://newer.example"),
-    place({ ...work, kind: "unpassed" }, "failed", "https://failed.example"),
-    place(work, "private"),
-  ];
-  for (const standing of [
-    standingLiterals.readyFirstVersion,
-    standingLiterals.readyBuiltWhileWorking,
-  ]) {
-    const change = { ...draft, ...standing };
-    const look = changeReviewLook(change, undefined);
-    const early = changeSheetVerdict(change, look, reviewContext);
-    const resolved = changeSheetVerdict(change, look, { ...reviewContext, sitesPreviews });
-    expect(early.previewLinks).toEqual([]);
-    expect(resolved.previewLinks).toEqual([{ service: "work", url: workUrl }]);
-    expect(resolved.whySaid).toBe(true);
-    expect(resolved.body).not.toBe(early.body);
-  }
-  const selected = changeReviewLook(draft, version.version);
-  const resolved = changeSheetVerdict(draft, selected, { ...reviewContext, sitesPreviews });
-  expect(resolved.previewLinks).toEqual([{ service: "preview", url: previewUrl }]);
-});
 
 // witness: apps/web/src/components/zerops/review/ZeropsChangeReview.logic.ts | const github = change.mergeRoute?.via === "github"; → const github = change.pullRequest !== undefined;
 it("RV29: Review tells where each acceptance sends the offered revision before GitHub has a pull request", () => {
@@ -821,7 +767,7 @@ it("RV34: Try is offered only for an older main or a failed try and only when HQ
   expect(offered({ ...accepted, ...standingLiterals.rebuildFailedReader })).toBeUndefined();
 });
 
-// witness: apps/web/src/components/zerops/review/ZeropsChangeReview.tsx | {props.onOpenDraft === undefined ? null : ( → {props.onOpenDraft !== undefined ? null : (
+// witness: apps/web/src/components/zerops/review/ZeropsChangeReview.tsx | {draftPress === undefined ? null : ( → {draftPress !== undefined ? null : (
 it("RV13: A review offers an openable draft through a button inside Mate; breaks: a person opens a lease address or has no way into a draft.", () => {
   const draftPresses = (markup: string) =>
     markup.match(
@@ -935,11 +881,10 @@ it("RV7: A renewal HQ ended at its retire step is told as a kept key whose previ
 });
 
 // witness: apps/web/src/components/zerops/review/ZeropsChangeReview.tsx | render={<a href={part.url} rel="noreferrer" target="_blank" />} → render={<a rel="noreferrer" target="_blank" />}
-it("RV15: The review names a running Preview as a link to its address and keeps the Draft press when no Preview is available", () => {
+it("RV+1: A first-version review links to the running Preview that holds its work.", () => {
   expect(renderChangeState("B-first")).toMatch(
     /<a\b[^>]*href="https:\/\/preview\.sprig\.example"[^>]*>Open Preview<\/a>/u,
   );
   const draft = renderChangeState("B-ready");
-  expect(draft).not.toContain(">Open Preview<");
-  expect(draft).toContain("Open the Draft&#x27;s site</button>");
+  expect(draft).not.toContain('href="https://preview.sprig.example"');
 });

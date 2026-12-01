@@ -6,7 +6,7 @@
  * The line is the real `ConversationStripView` over the models the real
  * `lineMate`, `lineChats` and `lineCrew` make of fixture threads and a fixture
  * crew, and a crewmate's menu the real `CrewmateMenuPopup` over the real
- * `crewmateMenuModel` and `crewTryOf`; the header around it is drawn with
+ * `crewmateMenuModel` and the crew address rule; the header around it is drawn with
  * `ChatHeader`'s own classes, since the real header reads the app's stores.
  *
  * Served by the dev server at `/design-strip.html` (`?theme=dark`,
@@ -55,7 +55,8 @@ import { BoardDoor } from "~/components/zerops/projectAutomation/BoardDoor";
 import type { MateStatusAsk } from "~/zerops/mateStatus.logic";
 import { CrewmateMenuPopup } from "~/components/zerops/crew/CrewmateMenu";
 import { crewmateMenuModel } from "~/components/zerops/crew/CrewmateMenu.logic";
-import { crewTryOf, crewTryPress, crewTryStops } from "@t3tools/client-runtime/zerops/crew/crewTry";
+import { crewCopyAddress } from "@t3tools/client-runtime/zerops";
+import { crewTryPress, crewTryStops } from "@t3tools/client-runtime/zerops/crew/crewTry";
 import "../index.css";
 
 const params = new URLSearchParams(location.search);
@@ -206,15 +207,31 @@ const HOST: CrewHost = {
   served: { by: "tree" },
   claim: { state: "none", handle: null, grantWaiting: false },
 };
-const SERVICES = [
-  {
-    hostname: "appdev",
-    routes: [3000, 3001, 3002, 3003, 3004, 3005].map((port) => ({
-      port,
-      url: `https://appdev-${port}.example.test`,
-    })),
+const ROUTES = [3000, 3001, 3002, 3003, 3004, 3005].map((port) => ({
+  service: "appdev",
+  port,
+  url: `https://appdev-${port}.example.test`,
+}));
+const CREW_INVENTORY = {
+  linked: true,
+  work: {
+    at: at(0),
+    lines: [
+      {
+        kind: "crew-copy",
+        repo: "server",
+        host: "appdev",
+        branch: "crew/world-server",
+        head: "a".repeat(40),
+        unsaved: 1,
+        unpushed: 0,
+        at: at(0),
+        change: 8,
+        holder: { crewmate: { handle: "world-server", name: "World Server" } },
+      },
+    ],
   },
-];
+} as const;
 
 function crewSnapshot(seats: ReadonlyArray<CrewSeat>): CrewSnapshot {
   const base = crewSnapshotFixture();
@@ -609,19 +626,25 @@ function Frame({
   const menu = (crewmate: LineCrewmate): ReactNode => {
     const row = view?.crewmates.find((each) => each.crewmate.handle === crewmate.handle);
     if (row === undefined || snapshot === null) return null;
-    const tries = crewTryOf(snapshot.hosts, row.crewmate, SERVICES);
+    const copy = crewCopyAddress(
+      { projectId: "mate-fen", name: FEN.name },
+      row.crewmate,
+      { snapshot, current: true, routes: ROUTES },
+      CREW_INVENTORY,
+    );
     return (
       <CrewmateMenuPopup
         model={crewmateMenuModel({
           crewmate: row.crewmate,
           mateName: FEN.name,
           tries:
-            tries === null
+            copy === null
               ? null
               : {
-                  where: tries.where,
-                  enabled: crewTryPress(tries, row.working) !== null,
-                  stops: crewTryStops(tries),
+                  where: copy.tries.where,
+                  line: copy.address?.line.join(" · "),
+                  enabled: crewTryPress(copy.tries, row.working, copy.address) !== null,
+                  stops: crewTryStops(copy.tries),
                 },
           busy: false,
         })}

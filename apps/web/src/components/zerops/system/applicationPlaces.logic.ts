@@ -29,14 +29,7 @@ import {
   type ReleasesAnswer,
   type StopServing,
 } from "../SidebarProductionChip.logic";
-import {
-  cardReady,
-  placeLines,
-  productionBuilding,
-  type CardReady,
-  type CardStage,
-  type PlaceLine,
-} from "../projects/projectCard.logic";
+import { productionBuilding, type CardStage } from "../projects/projectCard.logic";
 import type { ProjectsFlowGroup } from "../projects/ZeropsProjectsFlow";
 
 /** What an application's places need of an environment: how its services stand, where they answer. */
@@ -148,10 +141,7 @@ export function applicationPlaceFacts<T extends PlaceItem>(input: {
     if (pending !== undefined) addressPending.set(stop.id, pending);
     stageChips.set(stop.id, drawnChip(stageStopChip({ stop, serving, releases })));
   }
-  // Production runs its release since the newest of its services went live: one service's own
-  // deploy can be months older than a release that left it alone.
-  const productionActivatedAt = placeActivatedAt(prodDeployment, prodItem?.services?.deployedAt);
-  const since = newestOf(productionActivatedAt, prodItem?.services?.deployedAt);
+  const productionSince = placeActivatedAt(prodDeployment, prodItem?.services?.deployedAt);
   // The release on its way, where it is a roll back: production's line says what it goes back to.
   const rollsBackTo = chip?.rollsBackTo;
   return {
@@ -162,8 +152,7 @@ export function applicationPlaceFacts<T extends PlaceItem>(input: {
     down,
     addressPending,
     rollsBackTo,
-    productionActivatedAt,
-    since,
+    productionSince,
     prodItem,
     prodStop,
   };
@@ -197,51 +186,5 @@ export function applicationStage(read: ZeropsProjectFlow | undefined):
     },
     runsRelease:
       marks.size === 0 ? undefined : [...marks.values()].every((mark) => mark === "on-stage"),
-  };
-}
-
-/** The later of two times, either of which may be unknown. */
-function newestOf(left: string | undefined, right: string | undefined): string | undefined {
-  if (left === undefined) return right;
-  if (right === undefined) return left;
-  return Date.parse(right) > Date.parse(left) ? right : left;
-}
-
-/**
- * An application's places as lines, production first — what a person runs for others — then each
- * stage; and the release waiting for production (`cardReady`) with whether the stage runs all of it.
- */
-export function applicationPlaces<T extends PlaceItem>(input: {
-  readonly entry: PlacesEntry<T>;
-  readonly read: ZeropsProjectFlow | undefined;
-  readonly deployments: ReadonlyMap<string, Shown<Deployment>>;
-  readonly nowMs: number;
-}): {
-  readonly places: ReadonlyArray<PlaceLine>;
-  readonly productionActivatedAt: string | undefined;
-  readonly productionSince: string | undefined;
-  readonly ready: CardReady | undefined;
-  readonly onStage: boolean | undefined;
-} {
-  const facts = applicationPlaceFacts(input);
-  const lines = placeLines({
-    flow: input.entry.flow,
-    chip: facts.chip,
-    stageChips: facts.stageChips,
-    down: facts.down,
-    addressPending: facts.addressPending,
-    rollsBackTo: facts.rollsBackTo,
-    since: facts.since,
-    nowMs: input.nowMs,
-  });
-  return {
-    places: [
-      ...lines.filter((line) => line.kind === "production"),
-      ...lines.filter((line) => line.kind === "stage"),
-    ],
-    productionActivatedAt: facts.productionActivatedAt,
-    productionSince: facts.since,
-    ready: cardReady(input.entry.flow),
-    onStage: applicationStage(input.read)?.runsRelease,
   };
 }

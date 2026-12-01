@@ -171,6 +171,10 @@
       "types": "./src/zerops/agentSignIn.ts",
       "default": "./src/zerops/agentSignIn.ts"
     },
+    "./zerops/appAddresses": {
+      "types": "./src/zerops/appAddresses.ts",
+      "default": "./src/zerops/appAddresses.ts"
+    },
     "./zerops/activity/attribution": {
       "types": "./src/zerops/activity/attribution.ts",
       "default": "./src/zerops/activity/attribution.ts"
@@ -479,10 +483,6 @@
     "./zerops/mateAddresses": {
       "types": "./src/zerops/mateAddresses.ts",
       "default": "./src/zerops/mateAddresses.ts"
-    },
-    "./zerops/serviceBrowserPolicy": {
-      "types": "./src/zerops/serviceBrowserPolicy.ts",
-      "default": "./src/zerops/serviceBrowserPolicy.ts"
     },
     "./zerops/environmentOrigins": {
       "types": "./src/zerops/environmentOrigins.ts",

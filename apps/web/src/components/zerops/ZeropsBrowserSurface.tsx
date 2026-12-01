@@ -4,18 +4,17 @@
  * it (the owner, 2026-10-03: "the browser automatically opens all tabs, imo it shouldnt and you
  * should be able to open each separately").
  */
+import { addressGroups, type AppAddress } from "@t3tools/client-runtime/zerops";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 
 import { Button } from "~/components/ui/button";
 import { cn } from "~/lib/utils";
-import type { MateAddress } from "@t3tools/client-runtime/zerops/mateAddresses";
-import { browserSiteGroups } from "./browserSites.logic";
 import { MateAddressExternalLink, openMateAddress } from "./MateAddresses";
 import { MicroLabel } from "./primitives";
 import { Text } from "~/components/ui/text";
 
 /**
- * The Mate's sites by environment (`browserSiteGroups`), each row its service's name with the
+ * The Mate's sites by place, each row its tab's name with the
  * address quiet beside it. A click opens the site in a tab of its own; the arrow, or a new-tab
  * gesture, in a new browser tab.
  */
@@ -23,69 +22,63 @@ export function BrowserSites({
   addresses,
   threadRef,
 }: {
-  readonly addresses: ReadonlyArray<MateAddress>;
+  readonly addresses: ReadonlyArray<AppAddress>;
   readonly threadRef: ScopedThreadRef;
 }) {
-  const groups = browserSiteGroups(addresses);
+  const groups = addressGroups(addresses);
   if (groups.length === 0) return null;
   // One grid for every group, so the hosts stand in one column down the whole list.
   return (
-    <div className="-mx-2 grid grid-cols-[max-content_minmax(0,1fr)_auto] gap-x-3">
+    <div className="-mx-2 grid grid-cols-[fit-content(45%)_minmax(0,1fr)_auto] gap-x-3">
       {groups.map((group, index) => (
         <section
           aria-label={group.title}
           className={cn("col-span-full grid grid-cols-subgrid", index > 0 && "mt-6")}
-          data-browser-site-group={group.key}
-          key={group.key}
+          data-browser-site-group={group.place}
+          key={group.place}
         >
           <h3 className="col-span-full m-0 px-2 pb-1">
             <MicroLabel>{group.title}</MicroLabel>
           </h3>
           <ul className="col-span-full grid grid-cols-subgrid">
-            {group.rows.map(({ address, name, version }) => (
-              <li
-                className="col-span-full grid grid-cols-subgrid items-center rounded-control hover:bg-item-hover"
-                data-mate-address={address.service}
-                key={address.url}
-              >
-                <Button
-                  className={cn(
-                    "col-span-2 grid grid-cols-subgrid items-baseline",
-                    version !== undefined && "h-auto",
-                  )}
-                  onAuxClick={(event) => openMateAddress(threadRef, address, event)}
-                  onClick={(event) => openMateAddress(threadRef, address, event)}
-                  variant="ghost"
+            {group.rows.map((address) => {
+              const line = address.line.join(" · ");
+              return (
+                <li
+                  className="col-span-full grid grid-cols-subgrid items-center rounded-control hover:bg-item-hover"
+                  data-mate-address={address.key}
+                  key={address.key}
                 >
-                  <span
+                  <Button
                     className={cn(
-                      "text-start text-body text-foreground",
-                      version !== undefined && "mt-1.5",
+                      "col-span-2 grid grid-cols-subgrid items-baseline",
+                      line && "h-auto",
                     )}
+                    onAuxClick={(event) => openMateAddress(threadRef, address, event)}
+                    onClick={(event) => openMateAddress(threadRef, address, event)}
+                    variant="ghost"
                   >
-                    {name}
-                  </span>
-                  <Text
-                    className={cn("text-start", version !== undefined && "mt-1.5")}
-                    truncate
-                    variant="note"
-                  >
-                    {address.host}
-                  </Text>
-                  {version === undefined ? null : (
-                    <Text
-                      className="col-span-2 mt-0.5 mb-1.5 text-start"
-                      title={version}
-                      truncate
-                      variant="note"
+                    <span
+                      className={cn(
+                        "min-w-0 truncate text-start text-body text-foreground",
+                        line && "mt-1.5",
+                      )}
                     >
-                      {version}
+                      {address.tab}
+                    </span>
+                    <Text className={cn("text-start", line && "mt-1.5")} truncate variant="note">
+                      {address.host}
                     </Text>
-                  )}
-                </Button>
-                <MateAddressExternalLink address={address} className="me-1" />
-              </li>
-            ))}
+                    {line && (
+                      <Text className="col-span-2 mt-0.5 mb-1.5 text-start" truncate variant="note">
+                        {line}
+                      </Text>
+                    )}
+                  </Button>
+                  <MateAddressExternalLink address={address} className="me-1" />
+                </li>
+              );
+            })}
           </ul>
         </section>
       ))}
@@ -97,7 +90,7 @@ export function ZeropsBrowserSurface({
   addresses,
   threadRef,
 }: {
-  readonly addresses: ReadonlyArray<MateAddress>;
+  readonly addresses: ReadonlyArray<AppAddress>;
   readonly threadRef: ScopedThreadRef | null;
 }) {
   if (threadRef === null) return null;
