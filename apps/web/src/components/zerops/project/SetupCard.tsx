@@ -8,7 +8,7 @@ import type { ReactNode } from "react";
 
 import { Card } from "~/components/ui/card";
 import { SectionHeader } from "~/components/ui/section";
-import { PAGE_GROUP } from "./pageLayout";
+import { PAGE_GROUP, PAGE_SECTION } from "./pageLayout";
 
 /**
  * One setup: its label, its one action, then what it says. `part`: a part of a section, its
@@ -41,7 +41,7 @@ export function SetupRow({
     <section
       aria-busy={busy ? "true" : undefined}
       aria-label={label}
-      className={PAGE_GROUP}
+      className={part ? PAGE_GROUP : PAGE_SECTION}
       data-zerops-surface={surface}
     >
       <SectionHeader

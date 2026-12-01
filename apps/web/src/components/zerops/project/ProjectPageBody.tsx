@@ -48,7 +48,7 @@ import { type OutsideControl } from "./OutsideProduction";
 import { DRAFT_MODE_HASH, MERGING_TITLE } from "../projectMerging/projectMerging.logic";
 import { spendProjectIds } from "../projects/projectSpend.logic";
 import { ProjectCreditLine } from "../projects/ProjectCreditLine";
-import { PAGE, PAGE_COLS, PAGE_MAIN } from "./pageLayout";
+import { PAGE, PAGE_COLS, PAGE_MAIN, PAGE_SECTION } from "./pageLayout";
 import { Text } from "~/components/ui/text";
 import { SectionHeader } from "~/components/ui/section";
 
@@ -247,9 +247,9 @@ export function ProjectPageBody<T>({
             onAddMate={onAddMate}
             props={props}
           />
-          <section aria-labelledby="pp-access" className="grid min-w-0 gap-4">
+          <section aria-labelledby="pp-access" className={PAGE_SECTION}>
             <SectionHeader id="pp-access" size="lead" title="Access" />
-            {setUp.access}
+            <div className="grid min-w-0 gap-4">{setUp.access}</div>
           </section>
           {setUp.code}
           {setUp.spend}
@@ -328,7 +328,7 @@ function ProjectMates<T>({
     );
   const empty = mates.length === 0 && setUps.length === 0;
   return (
-    <section aria-labelledby="pp-mates" className="grid min-w-0 gap-6" data-zerops-step="mates">
+    <section aria-labelledby="pp-mates" className={PAGE_SECTION} data-zerops-step="mates">
       <SectionHeader
         size="lead"
         action={

@@ -50,7 +50,7 @@ import {
 } from "./OutsideProduction";
 import type { PlaceFix, ProjectPageFacts } from "./ProjectPageBody";
 import { productionFirst } from "./projectPage.logic";
-import { PAGE_GROUP } from "./pageLayout";
+import { PAGE_SECTION } from "./pageLayout";
 import {
   ADD_STAGE,
   CHANGE_PRODUCTION,
@@ -365,7 +365,7 @@ export function Publishing<T>({
   return (
     <section
       aria-labelledby="pp-publishing"
-      className={PAGE_GROUP}
+      className={PAGE_SECTION}
       data-zerops-surface="project-publishing"
     >
       <SectionHeader id="pp-publishing" size="lead" title="Publishing" />
