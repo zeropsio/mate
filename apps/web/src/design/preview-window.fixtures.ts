@@ -56,7 +56,32 @@ const draft = address({
   versionKey: "web:8",
 });
 
-const three = [production, stage, preview];
+const mika = { projectId: "nextstore-mika", name: "Mika" };
+const workspace: AppAddress = {
+  ...address({
+    host: "dev.nextstore.example",
+    place: "draft",
+    tab: "Draft · Mika",
+    line: ["Draft", "Mika's working copy", "main"],
+    versionKey: undefined,
+  }),
+  kind: "workspace",
+  answers: "serves",
+  mate: mika,
+};
+const emptyPreview: AppAddress = {
+  ...address({
+    host: "mika.nextstore.example",
+    place: "preview",
+    tab: "Preview · Mika",
+    line: ["Preview", "nothing accepted yet"],
+    versionKey: undefined,
+  }),
+  answers: "empty",
+  mate: mika,
+};
+
+const three = [preview, stage, production];
 const standing = [
   address({
     ...preview,
@@ -89,7 +114,13 @@ function fixture(
   const entry: `/${string}` = host === undefined ? "/view/nextstore" : `/view/nextstore?at=${host}`;
   return {
     kind: "route" as const,
-    props: { groupId: "nextstore", groupName: "Nextstore", addresses, read },
+    props: {
+      groupId: "nextstore",
+      groupName: "Nextstore",
+      addresses,
+      read,
+      from: { kind: "application" as const },
+    },
     route: { path: "/view/$groupId" as const, entry },
   };
 }
@@ -99,9 +130,11 @@ export const previewWindowFixtures = {
   single: fixture([production], production.host),
   production: fixture(three, production.host),
   stage: fixture(three, stage.host),
-  draft: fixture([...three, draft], draft.host),
-  "all-places": fixture([production, stage, preview, otherPreview, draft]),
+  draft: fixture([draft, ...three], draft.host),
+  "all-places": fixture([draft, preview, otherPreview, stage, production], production.host),
   "preview-standing": fixture(standing),
+  "working-copy": fixture([workspace, emptyPreview]),
+  "empty-preview": fixture([workspace, emptyPreview], emptyPreview.host),
   "unknown-host": fixture(three, "other.example"),
   reading: fixture([], preview.host, "reading"),
   empty: fixture([]),

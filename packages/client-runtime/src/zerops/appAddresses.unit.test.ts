@@ -47,44 +47,50 @@ const preview = {
     },
   },
 } as const;
+const draft = {
+  kind: "draft",
+  service: "dev-8",
+  url: "https://draft.sprig.example",
+  change: { repo: "web", number: 8 },
+  version: { role: "draft", title: "An extra page", number: 8 },
+} as const;
 const wren: AppAddressesInput["mates"][number] = {
   projectId: "sprig-wren",
   name: "Wren",
-  sites: [
-    preview,
-    {
-      kind: "draft",
-      service: "dev-8",
-      url: "https://draft.sprig.example",
-      change: { repo: "web", number: 8 },
-      version: { role: "draft", title: "An extra page", number: 8 },
-    },
-  ],
+  sites: [preview, draft],
   deployments: new Map([["web", "deploy-12"]]),
 };
 
-// witness: packages/client-runtime/src/zerops/appAddresses.ts | for (const kind of ["production", "stage"] as const) { → for (const kind of ["stage", "production"] as const) {
-it("ZV419: Application addresses list Production, Stage, each Preview and each running Draft in that order with the version evidence for each address.", () => {
+// witness: packages/client-runtime/src/zerops/appAddresses.ts | mine === true ? index : index + input.mates.length → index
+it("ZV+1: Application addresses run from Draft through Production with the reader's Mates first within each place.", () => {
   const finch = {
     ...wren,
     projectId: "sprig-finch",
     name: "Finch",
-    sites: [{ ...preview, url: "https://preview.finch.sprig.example" }],
+    sites: [
+      { ...preview, url: "https://preview.finch.sprig.example" },
+      {
+        ...draft,
+        url: "https://draft.finch.sprig.example",
+        change: { repo: "web", number: 9 },
+        version: { role: "draft", title: "Another page", number: 9 },
+      } as const,
+    ],
   };
   const addresses = appAddresses({
-    places: [stage, production],
-    mates: [wren, finch],
+    places: [production, stage],
+    mates: [finch, { ...wren, mine: true }],
     ...unreadServices,
   });
   expect(addresses.map(({ place, tab, host }) => [place, tab, host])).toEqual([
-    ["production", "Production v1.8.0", "sprig.example"],
-    ["stage", "Stage", "stage.sprig.example"],
+    ["draft", "Draft #8", "draft.sprig.example"],
+    ["draft", "Draft #9", "draft.finch.sprig.example"],
     ["preview", "Preview · Wren v3", "preview.sprig.example"],
     ["preview", "Preview · Finch v3", "preview.finch.sprig.example"],
-    ["draft", "Draft #8", "draft.sprig.example"],
+    ["stage", "Stage", "stage.sprig.example"],
+    ["production", "Production v1.8.0", "sprig.example"],
   ]);
-  expect(addresses[0]?.line).toEqual(["Production", "v1.8.0", "08:03"]);
-  expect(addresses[1]?.line).toEqual(["Stage", "Add a guestbook", "merged 08:03"]);
+  expect(addresses[0]?.line).toEqual(["Draft", "An extra page", "#8", "temporary"]);
   expect(addresses[2]?.line).toEqual([
     "Preview",
     "Polish the checkout",
@@ -92,7 +98,8 @@ it("ZV419: Application addresses list Production, Stage, each Preview and each r
     "accepted 08:03",
   ]);
   expect(addresses[2]?.versionKey).toBe('["version","web",12,3,null,"deploy-12"]');
-  expect(addresses[4]?.line).toEqual(["Draft", "An extra page", "#8", "temporary"]);
+  expect(addresses[4]?.line).toEqual(["Stage", "Add a guestbook", "merged 08:03"]);
+  expect(addresses[5]?.line).toEqual(["Production", "v1.8.0", "08:03"]);
 });
 
 // witness: packages/client-runtime/src/zerops/addressFirst.ts | address.host === host → host.startsWith(address.host)
@@ -112,7 +119,7 @@ it("ZV421: Stage contributes an application address only when it has a public we
       mates: [wren],
       ...unreadServices,
     });
-    expect(listed.map(({ place }) => place)).toEqual(["production", "preview", "draft"]);
+    expect(listed.some(({ place }) => place === "stage")).toBe(false);
   }
 });
 
