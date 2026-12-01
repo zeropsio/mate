@@ -1,9 +1,12 @@
 import { createContext, useContext, useCallback, type ComponentProps } from "react";
 import { ExternalLinkIcon, PanelRightIcon } from "lucide-react";
 import type { ScopedThreadRef } from "@t3tools/contracts";
-import type { ZeropsTopologyService } from "@t3tools/client-runtime/zerops/topology";
+import {
+  addressAtUrl,
+  offered,
+  type AppAddress,
+} from "@t3tools/client-runtime/zerops/appAddresses";
 import { isBrowsableUrl } from "@t3tools/client-runtime/zerops/mateParts";
-import { serviceForPreview } from "@t3tools/client-runtime/zerops/serviceBrowserPolicy";
 import { useRightPanelStore } from "../rightPanelStore";
 import type { DraftAddressResolver } from "../zerops/useDraftAddresses";
 
@@ -156,14 +159,14 @@ export function ServiceBrowserLink({
 /** The conversation supplies a single preview policy to cards and message links. */
 export function ServiceBrowserScope({
   threadRef,
-  services,
+  addresses,
   resolveAppLink,
   resolveDraftAddress,
   children,
   ...props
 }: ComponentProps<"div"> & {
   threadRef: ScopedThreadRef | null;
-  services: readonly ZeropsTopologyService[] | undefined;
+  addresses: ReadonlyArray<AppAddress>;
   /** Links this app answers itself — a change's address, above all. */
   resolveAppLink?: AppLinkResolver | undefined;
   /** Where a link to one of the Mate's draft addresses goes (`useDraftAddresses`). */
@@ -171,11 +174,12 @@ export function ServiceBrowserScope({
 }) {
   const resolve = useCallback<ServicePreviewResolver>(
     (url) => {
-      const service = serviceForPreview(url, services);
-      if (!threadRef || !service) return null;
-      return () => useRightPanelStore.getState().openService(threadRef, service, url);
+      if (threadRef === null) return null;
+      const address = addressAtUrl(addresses, url);
+      if (address === undefined || !offered(address)) return null;
+      return () => useRightPanelStore.getState().openService(threadRef, address.key, url);
     },
-    [threadRef, services],
+    [addresses, threadRef],
   );
   return (
     <DraftAddressContext value={resolveDraftAddress ?? null}>

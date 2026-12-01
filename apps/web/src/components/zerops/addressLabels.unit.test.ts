@@ -20,7 +20,7 @@ it("MN268: A turn report labels its address as Draft or Preview only when the li
       ServiceBrowserScope,
       {
         threadRef: null,
-        services: [],
+        addresses: [],
         resolveDraftAddress: () => ({ href: draftAddressUrl, open, role: "draft" as const }),
       },
       report,
@@ -42,7 +42,7 @@ it("MN269: A chat link redirected from a former Draft address labels the destina
       ServiceBrowserScope,
       {
         threadRef: null,
-        services: [],
+        addresses: [],
         resolveDraftAddress: () => ({ href: previewAddressUrl, open, role: "preview" as const }),
       },
       words,

@@ -11,6 +11,7 @@ import {
   sitesDraftLiterals,
   sitesStandingLiterals,
 } from "@t3tools/client-runtime/zerops/__fixtures__/mateStanding";
+import { appAddresses, type AppAddressesInput } from "@t3tools/client-runtime/zerops";
 import { mateAddresses, type MateAddressInput } from "@t3tools/client-runtime/zerops/mateAddresses";
 import type { ZeropsTopologyService } from "@t3tools/client-runtime/zerops/topology";
 import { EnvironmentId, ThreadId } from "@t3tools/contracts";
@@ -28,6 +29,7 @@ import { ServiceBrowserPanels } from "~/components/ServiceBrowserPanel";
 import { MateSitesMenu } from "~/components/chat/ChatHeaderLinks";
 import { Button } from "~/components/ui/button";
 import { BrowserSites } from "~/components/zerops/ZeropsBrowserSurface";
+import { addressTime } from "~/components/zerops/browserSites.logic";
 import { resolveRightPanelAvailability } from "~/rightPanelKinds";
 import { selectThreadRightPanelState, useRightPanelStore } from "~/rightPanelStore";
 import "../index.css";
@@ -46,7 +48,12 @@ const THREAD_REF = {
 
 // A .htm asset stays a static document in the dev server and in the bundled kit.
 const preview = new URL(previewPage, location.href);
-const url = (name: string) => new URL(`?site=${name}`, preview).href;
+const loopback = preview.hostname === "localhost" || preview.hostname === "127.0.0.1";
+const url = (name: string) => {
+  const site = new URL(`?site=${name}`, preview);
+  if (loopback) site.hostname = `${name}.localhost`;
+  return site.href;
+};
 const service = (hostname: string): ZeropsTopologyService => ({
   hostname,
   serviceId: hostname,
@@ -55,7 +62,7 @@ const service = (hostname: string): ZeropsTopologyService => ({
   group: "runtimes",
   transient: false,
   ports: [],
-  routes: [{ url: url(hostname), host: preview.host, port: 8000 }],
+  routes: [{ url: url(hostname), host: new URL(url(hostname)).host, port: 8000 }],
 });
 
 const standing = (() => {
@@ -63,11 +70,19 @@ const standing = (() => {
     case "work":
       return sitesStandingLiterals.work;
     case "birth":
+    case "unavailable":
       return sitesStandingLiterals.birth;
     case "failed":
       return sitesStandingLiterals.unpassed;
     case "unknown":
       return sitesStandingLiterals.unknown;
+    case "tabs": {
+      const { preview, change } = sitesStandingLiterals.version;
+      return {
+        preview: { ...preview, version: 1 },
+        change: { ...change, acceptedVersion: { ...change.acceptedVersion, number: 1 } },
+      };
+    }
     default:
       return sitesStandingLiterals.version;
   }
@@ -132,9 +147,69 @@ const UNREAD = mateAddresses({
   mate: { ...INPUT.mate, preview: { preview: undefined, changes: undefined, history: undefined } },
 });
 
+function panelAddresses(
+  addresses: ReadonlyArray<(typeof ADDRESSES)[number]>,
+  activeUrl: string | undefined,
+) {
+  // Hosted kit assets share one origin. There, its fixture models the selected address.
+  const shown = loopback ? addresses : addresses.filter(({ url }) => url === activeUrl);
+  const places = shown.flatMap((address): AppAddressesInput["places"] => {
+    const version = address.version;
+    if (version?.role !== "stage" && version?.role !== "production") return [];
+    return [
+      {
+        ...version,
+        projectId: undefined,
+        name: undefined,
+        addresses: [address],
+        versionKey: undefined,
+      },
+    ];
+  });
+  const sites = shown.flatMap((address): AppAddressesInput["mates"][number]["sites"] => {
+    const version = address.version;
+    if (address.role === "preview") {
+      return [
+        {
+          ...address,
+          kind: "preview",
+          observation: standing.preview,
+          standing: version?.role === "preview" ? version.standing : { kind: "unknown" },
+        },
+      ];
+    }
+    if (version?.role === "draft") {
+      return [{ ...address, kind: "draft", change: sitesDraftLiterals.change, version }];
+    }
+    return address.role === undefined ? [{ ...address, kind: "tool" }] : [];
+  });
+  return appAddresses({
+    places,
+    mates: [{ projectId: INPUT.mate.projectId, name: "Mika", sites, deployments: new Map() }],
+    services: {},
+    addressTime,
+  }).map((address) =>
+    STATE === "unavailable" && address.kind === "preview"
+      ? { ...address, answers: "empty" as const, line: ["Preview", "nothing accepted yet"] }
+      : address,
+  );
+}
+
 const panel = useRightPanelStore.getState();
 panel.open(THREAD_REF, "browser");
-const startRole = ["work", "birth", "failed", "unknown", "arriving"].includes(STATE)
+if (STATE === "tabs" && loopback) {
+  const draft = ADDRESSES.find((address) => address.role === "draft");
+  if (draft !== undefined) panel.openService(THREAD_REF, draft.service, draft.url);
+}
+const startRole = [
+  "work",
+  "birth",
+  "failed",
+  "unknown",
+  "arriving",
+  "tabs",
+  "unavailable",
+].includes(STATE)
   ? "preview"
   : STATE;
 const initialSite = ADDRESSES.find((address) => address.role === startRole);
@@ -145,6 +220,11 @@ function Harness() {
   const addresses = read ? ADDRESSES : UNREAD;
   const { activeSurfaceId, surfaces } = useRightPanelStore((state) =>
     selectThreadRightPanelState(state.byThreadKey, THREAD_REF),
+  );
+  const activeSite = surfaces.find((surface) => surface.id === activeSurfaceId);
+  const appAddresses = panelAddresses(
+    addresses,
+    activeSite && "url" in activeSite ? activeSite.url : undefined,
   );
   return (
     <div className="flex h-screen bg-background text-foreground">
@@ -161,7 +241,7 @@ function Harness() {
       </div>
       <RightPanelTabs
         activeSurfaceId={activeSurfaceId}
-        addresses={addresses}
+        addresses={appAddresses}
         availability={resolveRightPanelAvailability({
           projectOpen: true,
           gitRepo: true,
@@ -196,8 +276,7 @@ function Harness() {
         ) : null}
         <ServiceBrowserPanels
           activeSurfaceId={activeSurfaceId}
-          addresses={addresses}
-          services={SERVICES}
+          addresses={appAddresses}
           surfaces={surfaces}
           viewGroupId="application"
         />

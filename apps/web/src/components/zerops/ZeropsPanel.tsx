@@ -1,7 +1,5 @@
 import { useAtomCommand } from "~/state/use-atom-command";
 import { zeropsCommands } from "~/state/zeropsCommands";
-import { serviceForPreview } from "@t3tools/client-runtime/zerops/serviceBrowserPolicy";
-import { ServiceBrowserLinkContext } from "../ServiceBrowserLink";
 import { ZeropsDataLinkContext } from "./dataLink";
 import { useRightPanelStore } from "../../rightPanelStore";
 /**
@@ -215,45 +213,33 @@ export function ZeropsPanel({
     view === undefined ? (
       <ZeropsPanelPlaceholder />
     ) : (
-      <ServiceBrowserLinkContext
+      <ZeropsDataLinkContext
         value={
           threadRef
-            ? (url) => {
-                const service = serviceForPreview(url, topology.view?.services);
-                if (!service) return null;
-                return () => useRightPanelStore.getState().openService(threadRef, service, url);
-              }
+            ? (hostname) => useRightPanelStore.getState().openData(threadRef, hostname)
             : null
         }
       >
-        <ZeropsDataLinkContext
-          value={
-            threadRef
-              ? (hostname) => useRightPanelStore.getState().openData(threadRef, hostname)
-              : null
+        <ZeropsServiceMap
+          currentServiceId={currentServiceId}
+          agents={hasCurrentControlPlane ? agents : undefined}
+          error={topology.error}
+          liveness={topology.liveness}
+          mate={mate}
+          project={project}
+          mateUpdate={
+            // The Mate's version and its one verb live with its body: the
+            // same control the project page's menus read, so an update
+            // started here is the update started there.
+            mate === undefined || environmentId === undefined ? undefined : (
+              <ZeropsMateUpdateControl environmentId={environmentId} mateName={mate.name}>
+                {({ line }) => line}
+              </ZeropsMateUpdateControl>
+            )
           }
-        >
-          <ZeropsServiceMap
-            currentServiceId={currentServiceId}
-            agents={hasCurrentControlPlane ? agents : undefined}
-            error={topology.error}
-            liveness={topology.liveness}
-            mate={mate}
-            project={project}
-            mateUpdate={
-              // The Mate's version and its one verb live with its body: the
-              // same control the project page's menus read, so an update
-              // started here is the update started there.
-              mate === undefined || environmentId === undefined ? undefined : (
-                <ZeropsMateUpdateControl environmentId={environmentId} mateName={mate.name}>
-                  {({ line }) => line}
-                </ZeropsMateUpdateControl>
-              )
-            }
-            view={view}
-          />
-        </ZeropsDataLinkContext>
-      </ServiceBrowserLinkContext>
+          view={view}
+        />
+      </ZeropsDataLinkContext>
     );
 
   return (

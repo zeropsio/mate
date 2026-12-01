@@ -75,16 +75,3 @@ export function addressVersionLine(
         .filter(Boolean)
         .join(" · ");
 }
-
-/** A site tab may be opened at a path of a listed address, for example from a chat link. */
-export function addressForSite(
-  addresses: ReadonlyArray<MateAddress>,
-  url: string,
-): MateAddress | undefined {
-  const exact = addresses.find((address) => address.url === url);
-  if (exact !== undefined) return exact;
-  const origin = URL.parse(url)?.origin;
-  return origin === undefined
-    ? undefined
-    : addresses.find((address) => URL.parse(address.url)?.origin === origin);
-}

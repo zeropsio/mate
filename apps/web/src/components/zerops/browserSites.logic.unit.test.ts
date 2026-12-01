@@ -1,30 +1,6 @@
 import { expect, it } from "vite-plus/test";
-import { mateAddresses, type AddressVersion } from "@t3tools/client-runtime/zerops/mateAddresses";
-import { addressForSite, addressVersionLine, browserSiteGroups } from "./browserSites.logic";
-
-// witness: apps/web/src/components/zerops/browserSites.logic.ts | URL.parse(address.url)?.origin === origin → address.url === url
-it("MN302: Opening a path on a listed site gives the tab the same place as the Sites row", () => {
-  const draft = "https://appdev.example.test";
-  const preview = "https://appstage.example.test";
-  const addresses = mateAddresses({
-    services: [
-      { hostname: "appdev", group: "runtimes", routes: [{ url: draft }] },
-      { hostname: "appstage", group: "runtimes", routes: [{ url: preview }] },
-    ],
-  });
-  expect(
-    browserSiteGroups(addresses).map(({ key, rows }) => [
-      key,
-      rows.map(({ address }) => address.url),
-    ]),
-  ).toEqual([
-    ["draft", [draft]],
-    ["preview", [preview]],
-  ]);
-  expect(addressForSite(addresses, `${draft}/settings`)?.role).toBe("draft");
-  expect(addressForSite(addresses, `${preview}/settings`)?.role).toBe("preview");
-  expect(addressForSite(addresses, "https://unknown.example.test/settings")).toBeUndefined();
-});
+import type { AddressVersion } from "@t3tools/client-runtime/zerops/mateAddresses";
+import { addressVersionLine } from "./browserSites.logic";
 
 // witness: apps/web/src/components/zerops/browserSites.logic.ts | [addressRoleTitle[role], ...(version === undefined ? [] : addressVersionDetails(version))] → [addressRoleTitle[role]]
 it("MN304: Each ladder address names its place and the version that runs there", () => {

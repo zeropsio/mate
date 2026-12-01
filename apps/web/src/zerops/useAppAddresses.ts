@@ -2,6 +2,7 @@ import type {
   AppAddressesInput,
   GroupFlow,
   GroupFlowAddress,
+  GroupFlowMate,
 } from "@t3tools/client-runtime/zerops";
 import { appAddresses } from "@t3tools/client-runtime/zerops";
 import { stageAddressVersion } from "@t3tools/client-runtime/zerops/mateAddresses";
@@ -60,54 +61,60 @@ interface AddressReaders {
   readonly addressTime: AppAddressesInput["addressTime"];
 }
 
-/** Holds application and Mate evidence for a fresh window opened outside the menu or chat. */
+/** Holds application and Mate evidence without depending on the menu. */
 export function useAppAddresses(
-  groupId: string,
+  groupId: string | undefined,
   { groupFlow, groupName, groupRead, places, productionSince, flow }: ApplicationRead,
   { readsLeases, sitesOf, stageTitle, addressTime }: AddressReaders,
+  standaloneMate?: { readonly projectId?: string | undefined; readonly name: string },
 ) {
   const candidates = useHeldZeropsCandidates();
-  const appIds = useMemo(() => (groupRead === "known" ? [groupId] : NO_APPS), [groupId, groupRead]);
+  const appId = groupRead === "known" ? groupId : undefined;
+  const appIds = useMemo(() => (appId === undefined ? NO_APPS : [appId]), [appId]);
   useHqAppDetailHold(appIds);
-  const standing = usePreviewStandingRead(groupRead === "known" ? groupId : undefined);
-  const mateFacts = useMemo(
-    () =>
-      (groupFlow?.mates ?? []).flatMap(({ projectId, name, parts }) => {
-        const row = candidates.find(({ project }) => project.id === projectId);
-        if (row === undefined) return [];
-        const mate: MateRead = {
-          projectId,
-          name,
-          owner: undefined,
-          routes: row.routes,
-          hostnames: row.services?.hostnames,
-          controlPlane: row.service?.name,
-          pools: row.services?.pools,
-          leases: undefined,
-          poolPairs: undefined,
-          repositories: standing.repositories,
-          yourApp: {
-            preview: standing.projects?.find((project) => project.projectId === projectId)?.mate
-              ?.preview,
-            changes: standing.changes,
-            history: standing.history,
-          },
-        };
-        return [
-          {
-            mate,
-            sitesReadLeases: readsLeases(mate),
-            hasClassicAddress: parts?.some(
-              (part) => !part.pooled && part.dev.some(({ url }) => url !== undefined),
-            ),
-          },
-        ];
-      }),
-    [candidates, groupFlow?.mates, readsLeases, standing],
-  );
+  const standing = usePreviewStandingRead(appId);
+  const mateFacts = useMemo(() => {
+    const standaloneProject = groupId === undefined ? standaloneMate?.projectId : undefined;
+    const mates: ReadonlyArray<Pick<GroupFlowMate, "projectId" | "name" | "parts">> =
+      groupFlow?.mates ??
+      (standaloneProject === undefined || standaloneMate === undefined
+        ? []
+        : [{ projectId: standaloneProject, name: standaloneMate.name }]);
+    return mates.flatMap(({ projectId, name, parts }) => {
+      const row = candidates.find(({ project }) => project.id === projectId);
+      if (row === undefined) return [];
+      const mate: MateRead = {
+        projectId,
+        name,
+        owner: undefined,
+        routes: row.routes,
+        hostnames: row.services?.hostnames,
+        controlPlane: row.service?.name,
+        pools: row.services?.pools,
+        leases: undefined,
+        poolPairs: undefined,
+        repositories: standing.repositories,
+        yourApp: {
+          preview: standing.projects?.find((project) => project.projectId === projectId)?.mate
+            ?.preview,
+          changes: standing.changes,
+          history: standing.history,
+        },
+      };
+      return [
+        {
+          mate,
+          sitesReadLeases: readsLeases(mate),
+          needsCopies:
+            projectId === standaloneProject ||
+            parts?.some((part) => !part.pooled && part.dev.some(({ url }) => url !== undefined)),
+        },
+      ];
+    });
+  }, [candidates, groupFlow?.mates, groupId, readsLeases, standaloneMate, standing]);
   const copies = useMatesLeases(
     mateFacts
-      .filter(({ sitesReadLeases, hasClassicAddress }) => sitesReadLeases || hasClassicAddress)
+      .filter(({ sitesReadLeases, needsCopies }) => sitesReadLeases || needsCopies)
       .map(({ mate }) => mate),
   );
   const services = useProjectsServiceValues([
@@ -201,10 +208,12 @@ export function useAppAddresses(
     standing.history,
   ]);
   const read: AppAddressesRead =
-    groupRead === "unavailable"
-      ? "unavailable"
-      : groupRead === "reading" || standing.detailReading
-        ? "reading"
-        : "ready";
+    groupId === undefined
+      ? "ready"
+      : groupRead === "unavailable"
+        ? "unavailable"
+        : groupRead === "reading" || standing.detailReading
+          ? "reading"
+          : "ready";
   return { groupName, addresses, read };
 }

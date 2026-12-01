@@ -11,7 +11,7 @@ import { isBrowsableUrl } from "./mateParts.ts";
 import type { PreviewAtAddress } from "./yourAppHas.ts";
 
 export { offered } from "./addressAnswers.ts";
-export { addressAt, firstAddress } from "./addressFirst.ts";
+export { addressAt, addressAtUrl, firstAddress } from "./addressFirst.ts";
 
 export type AddressPlace = keyof typeof addressRoleTitle;
 export type AddressKind = AddressPlace | "workspace" | "running" | "crew" | "copy" | "tool";
@@ -54,6 +54,7 @@ type AddressSite = {
   readonly url: string | undefined;
 } & (
   | { readonly kind: "service" }
+  | { readonly kind: "tool" }
   | {
       readonly kind: "draft";
       readonly change: Pick<HqChange, "repo" | "number">;
@@ -140,7 +141,7 @@ function placeTab(place: AddressStop): string {
   return place.release ? `${label} ${place.release}` : label;
 }
 
-type MateSite = Exclude<AddressSite, { readonly kind: "service" }>;
+type MateSite = Extract<AddressSite, { readonly kind: "draft" | "preview" }>;
 
 function siteTab(site: MateSite, name: string): string {
   const label = addressRoleTitle[site.kind];
@@ -168,15 +169,19 @@ export function appAddresses(input: AppAddressesInput): ReadonlyArray<AppAddress
   const byHost = new Map<string, AppAddress>();
   const add = (
     { url, service, projectId }: GroupFlowAddress & { readonly projectId: string | undefined },
-    address: Omit<AppAddress, "key" | "host" | "url" | "answers" | "line"> & {
-      readonly place: AddressPlace;
-    },
-    version: AddressVersion,
+    address: Omit<AppAddress, "key" | "host" | "url" | "answers" | "line">,
+    version?: AddressVersion,
   ) => {
     const host = isBrowsableUrl(url) ? new URL(url).hostname : undefined;
     if (host === undefined || byHost.has(host)) return;
-    const answers = answersOf({ place: address.place, projectId, service, host }, input);
-    const line = answerLine(version, answers, versionLine(version, input.addressTime));
+    const answers =
+      address.place === undefined
+        ? "unknown"
+        : answersOf({ place: address.place, projectId, service, host }, input);
+    const line =
+      version === undefined
+        ? [address.tab]
+        : answerLine(version, answers, versionLine(version, input.addressTime));
     byHost.set(host, { ...address, key: host, host, url, answers, line });
   };
   for (const kind of ["production", "stage"] as const) {
@@ -227,6 +232,21 @@ export function appAddresses(input: AppAddressesInput): ReadonlyArray<AppAddress
         listed.mate?.projectId === address.mate?.projectId)
     ) {
       byHost.set(address.host, address);
+    }
+  }
+  for (const { projectId, name, sites, deployments } of input.mates) {
+    for (const { kind, service, url } of sites) {
+      if (kind !== "tool" || url === undefined) continue;
+      add(
+        { url, service, projectId },
+        {
+          place: undefined,
+          kind,
+          mate: { projectId, name },
+          tab: service,
+          versionKey: deployments.get(service),
+        },
+      );
     }
   }
   const tabCounts = new Map<string, number>();

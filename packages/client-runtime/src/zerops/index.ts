@@ -398,6 +398,7 @@ export {
 } from "./releaseFacts.ts";
 export {
   addressAt,
+  addressAtUrl,
   addressVersionParts,
   appAddresses,
   firstAddress,
