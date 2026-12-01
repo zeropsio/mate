@@ -469,6 +469,7 @@ function SetupDialog({
     >
       <DialogPopup
         className={wide ? "max-w-3xl" : "max-w-lg"}
+        placement="center"
         initialFocus={
           focusAt === undefined
             ? body
