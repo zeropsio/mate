@@ -26,6 +26,7 @@ import type { TimestampFormat } from "@t3tools/contracts/settings";
 import {
   CircleAlertIcon,
   ClockIcon,
+  HourglassIcon,
   MessageSquareIcon,
   Minimize2Icon,
   PauseIcon,
@@ -46,7 +47,7 @@ import {
   spokenUpcomingTimestamp,
 } from "../../timestampFormat";
 import { usageLimitWords, usageLimitHistoryWords } from "../../zerops/noticeWords";
-import { Alert, AlertAction } from "../ui/alert";
+import { Alert, AlertAction, AlertDescription, AlertTitle } from "../ui/alert";
 import { Button, InlineButton } from "../ui/button";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { type DrawnChangeNotice, formatWorkDuration } from "./conversation.logic";
@@ -806,9 +807,10 @@ export function LimitContinue({
 }
 
 /**
- * A usage limit as one calm pause, quiet once the Mate
- * picked up again — however many attempts the limit refused. Both are one
- * block: a centred headline, what it says under its words, and its controls.
+ * A usage limit as one calm pause, quiet once the Mate picked up again — however many attempts
+ * the limit refused. While it holds the thread it is a notice in the conversation's column: its
+ * mark, whose limit it is, when it resets under that, and Continue at its end. Once it is history
+ * it is a centred line like an event's.
  */
 export function PauseBlock({
   mate = null,
@@ -873,10 +875,10 @@ export function PauseBlock({
             : resetsAt === null
               ? "The coding agent hasn't given a reset time yet."
               : serverPause === null
-                ? `Reset time: ${formatUpcomingTimestamp(resetsAt, timestampFormat, nowMs)}.`
+                ? `It resets ${formatUpcomingTimestamp(resetsAt, timestampFormat, nowMs)}.`
                 : autoResume
                   ? `${speaker.name} will try again automatically at ${formatUpcomingTimestamp(resetsAt, timestampFormat, nowMs)}.`
-                  : `Reset time: ${formatUpcomingTimestamp(resetsAt, timestampFormat, nowMs)}. Automatic continuation is off.`;
+                  : `It resets ${formatUpcomingTimestamp(resetsAt, timestampFormat, nowMs)}. Automatic continuation is off.`;
   const actions = !resumed ? (
     <div className="flex flex-col items-center gap-4">
       {blockedByAnswer ? (
@@ -914,51 +916,74 @@ export function PauseBlock({
     );
   }
   const pause = resumed ? "resumed" : passed ? "expired" : history ? "historical" : "paused";
-  const words = (
-    <div className="grid gap-3">
-      <div className="flex min-w-0 flex-col items-center gap-1 text-prose" data-pause-head>
-        <span className="font-medium">
-          {history
-            ? usageLimitHistoryWords(
-                provider ?? "coding agent",
-                row.createdAt,
-                resetsAt,
-                speaker.name,
-                timestampFormat,
-                window,
-              )
-            : usageLimitWords(provider ?? "coding agent", undefined, speaker.name, window)}
-        </span>
-        {row.held > 0 ? (
-          <Tooltip>
-            <TooltipTrigger render={<Text className="shrink-0" variant="meta" />}>
-              {row.held === 1 ? "1 more attempt" : `${row.held} more attempts`}
-            </TooltipTrigger>
-            <TooltipPopup>Refused by the limit during this pause</TooltipPopup>
-          </Tooltip>
-        ) : null}
-      </div>
-      <Text render={<p />} variant="voice" data-pause-detail>
-        {detail}
-      </Text>
-    </div>
-  );
+  const held =
+    row.held > 0 ? (
+      <Tooltip>
+        <TooltipTrigger render={<Text className="shrink-0" variant="meta" />}>
+          {row.held === 1 ? "1 more attempt" : `${row.held} more attempts`}
+        </TooltipTrigger>
+        <TooltipPopup>Refused by the limit during this pause</TooltipPopup>
+      </Tooltip>
+    ) : null;
+  if (!history) {
+    return (
+      <Alert
+        controlAlignment={blockedByAnswer ? "first-line" : "center"}
+        data-conversation-pause={pause}
+        icon={<HourglassIcon />}
+      >
+        <AlertTitle>
+          <span className="flex min-w-0 flex-wrap items-baseline gap-x-2" data-pause-head>
+            <span>
+              {usageLimitWords(provider ?? "coding agent", undefined, speaker.name, window)}
+            </span>
+            {held}
+          </span>
+        </AlertTitle>
+        <AlertDescription data-pause-detail>
+          <p>{detail}</p>
+          {blockedByAnswer ? (
+            <p>Respond to {speaker.name}'s pending request before continuing.</p>
+          ) : null}
+        </AlertDescription>
+        {onContinue === null && !blockedByAnswer ? null : (
+          <AlertAction>
+            <Button disabled={blockedByAnswer} onClick={press} size="sm" variant="secondary">
+              Continue
+            </Button>
+          </AlertAction>
+        )}
+      </Alert>
+    );
+  }
   // Resumed, the same block goes quiet — history, not a state to act on: a line like an
   // event's — and keeps its height (its edge's room, its 12 px): newer rows may already sit
   // under it.
-  return history ? (
+  return (
     <div
       className="relative grid gap-3 border-y border-transparent py-3 text-center text-muted-foreground"
       data-conversation-pause={pause}
       role="status"
     >
-      {words}
+      <div className="grid gap-3">
+        <div className="flex min-w-0 flex-col items-center gap-1 text-prose" data-pause-head>
+          <span className="font-medium">
+            {usageLimitHistoryWords(
+              provider ?? "coding agent",
+              row.createdAt,
+              resetsAt,
+              speaker.name,
+              timestampFormat,
+              window,
+            )}
+          </span>
+          {held}
+        </div>
+        <Text render={<p />} variant="voice" data-pause-detail>
+          {detail}
+        </Text>
+      </div>
       {actions}
     </div>
-  ) : (
-    <Alert data-conversation-pause={pause} layout="centered">
-      {words}
-      {actions === null || actions === undefined ? null : <AlertAction>{actions}</AlertAction>}
-    </Alert>
   );
 }

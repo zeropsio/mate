@@ -642,6 +642,7 @@ const STATES: ReadonlyArray<HarnessState> = [
     coming: "not-created",
   },
   { id: "limit", label: "Provider usage limit (production stage)", mate: WREN, phase: null },
+  { id: "limit-card", label: "Provider usage limit (in a conversation)", mate: WREN, phase: null },
   ...(
     [
       ["stand-up-failed", "ready", "Setup didn't start · Try again"],
@@ -1622,6 +1623,33 @@ function Pane({ state, go }: { readonly state: HarnessState; readonly go: (id: s
               timestampFormat="24-hour"
               serverPause={{ resetsAt: "2026-10-08T12:00:00Z", autoResume: false }}
               onContinue={() => go("conversation")}
+            />
+          </div>
+        ) : state.id === "limit-card" ? (
+          <div className="mx-auto w-full max-w-3xl px-5 py-8">
+            <PauseBlock
+              limit={{
+                kind: "limited",
+                turnId: null,
+                provider: "Claude",
+                resetsAt: "2026-10-09T03:00:00Z",
+              }}
+              nowMs={Date.parse("2026-10-08T08:00:00Z")}
+              onContinue={() => undefined}
+              row={{
+                kind: "pause",
+                id: "limit-card",
+                createdAt: "2026-10-08T08:00:00Z",
+                resetsAt: "2026-10-09T03:00:00Z",
+                resumedAt: null,
+                held: 0,
+                provider: "Claude",
+                window: "7-day",
+              }}
+              serverPause={null}
+              speaker={WREN}
+              stage={false}
+              timestampFormat="12-hour"
             />
           </div>
         ) : state.conversation === true ? (
