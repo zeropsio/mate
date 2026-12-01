@@ -38,8 +38,10 @@ import {
   type ReleaseEndedEvent,
 } from "@t3tools/client-runtime/zerops";
 import { changesLeftIn, type ZeropsTimelineEntry } from "@t3tools/client-runtime/zerops/model";
+import type { MateMessageItem } from "@t3tools/contracts";
 import type { ChangeLink, HqChange, HqChangeComment } from "@t3tools/shared/hqChanges";
 import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
+import type { ReleaseHistory } from "@t3tools/shared/hqRelease";
 import { Atom } from "effect/reactivity";
 import { useEffect, useMemo, useState } from "react";
 
@@ -193,7 +195,11 @@ export function useZeropsServedPlaces(
 }
 const NO_PLACES: ReadonlyArray<ServedPlace> = [];
 
-type SaidMessage = { readonly text: string; readonly createdAt: string };
+type SaidMessage = {
+  readonly text: string;
+  readonly createdAt: string;
+  readonly mateMessage?: MateMessageItem | undefined;
+};
 
 type MateChange = Pick<HqChange, "repo" | "number" | "mateProjectId">;
 type MateChanges = ChangesByNumber<MateChange>;
@@ -271,9 +277,22 @@ export function conversationChangeNotices(
   const first = messages[0];
   if (notices.length === 0 || first === undefined) return NO_CHANGE_NOTICES;
   const mentioned = conversationChanges(messages, hqAddress, left, byNumber);
+  // A delivered repair notice is already the conversation's record of that build failing.
+  const toldFailures = new Set(
+    messages.flatMap(({ mateMessage }) =>
+      mateMessage?.kind === "notice" &&
+      "failed" in mateMessage.about &&
+      mateMessage.about.failed.includes("preview-build") &&
+      mateMessage.about.buildId !== undefined
+        ? [mateMessage.about.buildId]
+        : [],
+    ),
+  );
   const placed = notices.filter(
-    ({ changeRef, at }) =>
-      mentioned.has(`${changeRef.repo}#${changeRef.number}`) && at >= first.createdAt,
+    (row) =>
+      mentioned.has(`${row.changeRef.repo}#${row.changeRef.number}`) &&
+      row.at >= first.createdAt &&
+      (row.phraseKey !== "preview-failed" || !toldFailures.has(row.buildId)),
   );
   return placed.length === 0 ? NO_CHANGE_NOTICES : placed;
 }
@@ -415,12 +434,7 @@ export function conversationReleases(input: {
   readonly releases: ReadonlyArray<{
     readonly tag: string;
     readonly taggedAt: string;
-    readonly history?:
-      | {
-          readonly changes: ReadonlyArray<{ readonly repo: string; readonly number: number }>;
-          readonly removed?: ReadonlyArray<{ readonly repo: string; readonly number: number }>;
-        }
-      | undefined;
+    readonly history?: Pick<ReleaseHistory, "changes" | "removed"> | undefined;
   }>;
   readonly messages: ReadonlyArray<SaidMessage>;
   readonly hqAddress: string | undefined;
@@ -437,16 +451,11 @@ export function conversationReleases(input: {
       ? []
       : messages.flatMap((message) => mentionsOf(message, hqAddress).changes),
   );
-  const ours = new Set(
-    releases.flatMap((release) =>
-      [...(release.history?.changes ?? []), ...(release.history?.removed ?? [])].some((change) => {
-        const key = `${change.repo}#${String(change.number)}`;
-        return mentioned.has(key) || input.mine?.has(key) === true;
-      }) === true
-        ? [release.tag]
-        : [],
-    ),
-  );
+  const isOurs = ({ repo, number }: { readonly repo: string; readonly number: number }) => {
+    const key = `${repo}#${number}`;
+    return mentioned.has(key) || input.mine?.has(key) === true;
+  };
+  const byTag = new Map(releases.map((release) => [release.tag, release.history]));
   const failed = new Set(
     events.flatMap((event) => (event.outcome === "failed" ? [event.tag] : [])),
   );
@@ -461,14 +470,21 @@ export function conversationReleases(input: {
       if (!failed.has(release.tag)) break;
     }
   }
-  // A release that carried its work is told only where it didn't go live, or rolled its work back
-  // out: a live one is said on each change's own box and task heading, never again at the end.
-  const placed = events.filter(
-    (event) =>
-      (asked.has(event.tag) ||
-        (ours.has(event.tag) && (failed.has(event.tag) || event.rollbackOf !== undefined))) &&
-      event.endedAt >= first.createdAt,
-  );
+  const placed = events.flatMap((event) => {
+    if (event.endedAt < first.createdAt) return [];
+    const history = byTag.get(event.tag);
+    const carried = history?.changes.filter(isOurs) ?? [];
+    if (event.outcome === "live" && event.rollbackOf === undefined && carried.length > 0) {
+      return carried.map(({ repo, number, title }) => ({
+        ...event,
+        key: `${event.key}:${repo}#${number}`,
+        changeTitle: title,
+      }));
+    }
+    return asked.has(event.tag) || carried.length > 0 || history?.removed?.some(isOurs) === true
+      ? [event]
+      : [];
+  });
   return placed.length === 0 ? NO_ENDS : placed;
 }
 

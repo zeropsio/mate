@@ -335,11 +335,16 @@ export function ZeropsNextStepStrip({
               facts={strip.facts}
               origin={lead.origin}
               row={lead}
-              // Where its one press is the move itself (Ask to merge, Stop, the Mate's ask), the
+              // Where its one press is the move itself, the
               // press says it.
               saysMove={askMate === undefined && (button === "Review" || button === "View")}
             />
           </Text>
+          {strip.consequence === undefined ? null : (
+            <Text render={<p />} variant="remark">
+              {strip.consequence}
+            </Text>
+          )}
         </div>
         <div className="flex items-center gap-1.5">
           {askMate === undefined ? null : (
@@ -367,7 +372,7 @@ export function ZeropsNextStepStrip({
               }}
               size="xs"
               // What asks the reader is a press with an edge; a look at what asks nothing is quiet.
-              variant={asking || button === "Ask to merge" ? "secondary" : "ghost"}
+              variant={asking || lead.words.askToMerge !== undefined ? "secondary" : "ghost"}
             >
               {viewBase?.label ?? button}
             </Button>

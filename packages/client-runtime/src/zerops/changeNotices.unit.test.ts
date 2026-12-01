@@ -133,15 +133,14 @@ it("ZV284: A later Acceptance, a replaced ask and a second refused Merge each in
   }
 });
 
-// witness: packages/client-runtime/src/zerops/changeNotices.ts | if (version.byRule === true) { → if (version.byRule === true && accepted?.kind === "mergeable") {
-it("ZV285: A version HQ says the rule accepted uses a rule phrase on its own key for each reader in every state of the change, as an automatic Merge does on its key; breaks: the chat credits a person once the change merges or the page reloads, or names the rule for a version a person accepted.", () => {
+// witness: packages/client-runtime/src/zerops/standingTable.ts | if (authorId === null) return "accepted-by-rule"; → if (authorId === null || authorId !== viewerId) return "accepted-by-rule";
+it("ZV285: Personal automatic Accept names the setting for its author and rule attribution belongs to an automated Mate; an automatic Merge keeps its own key after replay.", () => {
   const decode = Schema.decodeSync(HqChange);
   const merged = { key: "app:web#1:merged", phraseKey: "merged-by-rule" } as const;
-  for (const [reader, phraseKey] of [
-    ["dana", "accepted-by-your-setting"],
-    ["ada", "accepted-by-rule"],
-    ["sam", "accepted-by-rule"],
-    ["lee", "accepted-by-rule"],
+  for (const [reader, authorUserId, phraseKey, laterPhrase] of [
+    ["dana", "dana", "accepted-by-your-setting", "accepted-by-your-setting"],
+    ["ada", "dana", "accepted", "version-accepted"],
+    ["ada", null, "accepted-by-rule", "accepted-by-rule"],
   ] as const) {
     const rule = { ...acceptance, phraseKey };
     for (const [change, rows] of [
@@ -149,18 +148,36 @@ it("ZV285: A version HQ says the rule accepted uses a rule phrase on its own key
       [N.mergedByRule, [rule, merged]],
       [
         N.laterVersionMergedByRule,
-        [acceptance, { key: "app:web#1:accepted:2", phraseKey }, merged],
+        [acceptance, { key: "app:web#1:accepted:2", phraseKey: laterPhrase }, merged],
       ],
       [N.accepted, [acceptance]],
     ] as const) {
-      expect(changeNoticeRows([decode(change)], "mate", reader)).toMatchObject(rows);
+      expect(changeNoticeRows([decode({ ...change, authorUserId })], "mate", reader)).toMatchObject(
+        rows,
+      );
     }
-    const replay = { ...N.mergedByRule, ...L.mergedInMate };
-    expect(changeNoticeRows([N.mergedByRule, replay], "mate", reader)).toMatchObject([
-      rule,
-      merged,
-    ]);
+    const automatic = { ...N.mergedByRule, authorUserId };
+    const replay = { ...automatic, ...L.mergedInMate };
+    expect(changeNoticeRows([automatic, replay], "mate", reader)).toMatchObject([rule, merged]);
   }
+});
+
+// witness: packages/client-runtime/src/zerops/changeNotices.ts | if (build?.state === "failed") { → if (build?.state === "building") {
+it("ZV+1: A failed Preview build leaves one chat fact at its recorded time when HQ replays the build.", () => {
+  const at = "2026-01-15T08:09:00.000Z";
+  const failed = {
+    ...N.accepted,
+    previewBuild: { ...stoppedWorkBuild, state: "failed", at },
+  } satisfies HqChange;
+  expect(changeNoticeRows([failed, failed], "mate", "dana")).toMatchObject([
+    {
+      key: `app:web#1:preview-failed:${failed.previewBuild.id}`,
+      at,
+      phraseKey: "preview-failed",
+      buildId: failed.previewBuild.id,
+    },
+    acceptance,
+  ]);
 });
 
 // witness: packages/client-runtime/src/zerops/changeNotices.ts | phraseKey: change.asks ? "not-merged" : "automatic-merge-ended", → phraseKey: change.may?.includes("merge") ? "not-merged" : "automatic-merge-ended",

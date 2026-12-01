@@ -28,7 +28,10 @@ import { askMateLabel } from "./changeAct.ts";
 import { waitingHead, type WaitingHead } from "./waitingHead.ts";
 import { isBrowsableUrl } from "./mateParts.ts";
 import {
+  ACCEPTANCE_MODE_WORDS,
+  acceptanceMode,
   changeNumberLabel,
+  MERGED_AUTOMATICALLY,
   notMergedReasonWords,
   readerMove,
   standingRow,
@@ -45,10 +48,16 @@ const MATE_NEXT_STEP_LINES = 5;
 
 type GitHubLink = Pick<HqPullRequest, "number" | "url">;
 type StandingDetail = string | { readonly github: GitHubLink; readonly after?: string };
-export const ASK_TO_MERGE = "Ask to merge";
+export const ASK_TO_MERGE = "Ask a merger to merge";
+const HAS_NEWER_WORK = "Has newer work";
+const STOP_PREVIEW_WORDS = "Stops putting it on the Preview. The draft stays.";
+
+function askToMergeLabel(name: string): `Ask ${string} to merge` {
+  return `Ask ${name} to merge`;
+}
 
 type RowButton = "Review" | "View";
-type StripButton = RowButton | "Stop" | "Not now" | typeof ASK_TO_MERGE;
+type StripButton = RowButton | "Stop" | "Not now" | ReturnType<typeof askToMergeLabel>;
 
 interface StandingWords {
   readonly title: string;
@@ -70,6 +79,10 @@ interface StandingWords {
   readonly facts?: StandingDetail;
   readonly listDetail?: string;
   readonly button?: StripButton | null;
+  readonly askToMerge?: {
+    readonly label: ReturnType<typeof askToMergeLabel>;
+    readonly consequence: string;
+  };
   readonly namedAsk?: string;
 }
 
@@ -98,7 +111,7 @@ export interface MateStandingLine {
   readonly askMate?: ChangeVersionPin & { readonly label: ReturnType<typeof askMateLabel> };
   readonly waitingVersion?: number;
   readonly viewBase?: { readonly number: number; readonly label: `View ${string}` };
-  /** What the reader does next on it (`readerMove`), in their words: "Accept it". */
+  /** What the reader does next on it (`readerMove`), in their words: "Accept". */
   readonly move?: string;
   readonly words: StandingWords;
 }
@@ -126,6 +139,7 @@ type ChangeStandingFacts = Pick<MateFlowChange, "repo" | "number" | "title"> & {
       | "previewBuild"
       | "conflictPaths"
       | "asked"
+      | "mergeCandidates"
       | "checksGivenUp"
       | "acceptedVersion"
       | "state"
@@ -154,6 +168,7 @@ export interface ChangeStandingLine extends StandingRow {
   readonly namedAsk?: string | undefined;
   readonly detail?: string | undefined;
   readonly button?: RowButton | undefined;
+  readonly askToMerge?: StandingWords["askToMerge"];
 }
 
 const unnamedReader: StandingReader = {
@@ -205,22 +220,22 @@ const moveWords: Partial<Record<HqChangeNext["move"], readonly [string, string]>
 };
 
 /** The reader's own next move (`readerMove`), said to them after where the change stands. */
-export function readerMoveWords(move: ReaderMove, mateName: string): string {
+export function readerMoveWords(move: ReaderMove, mateName: string, merger = "a merger"): string {
   switch (move) {
     case "accept":
-      return "Accept it";
+      return "Accept";
     case "accept-merge":
-      return "Accept and merge it";
+      return "Accept and merge";
     case "try-again":
       return "Let it try again";
     case "stop":
-      return "Stop it";
+      return "Stop";
     case "rebuild":
-      return "Rebuild the Preview";
+      return "Rebuild Preview";
     case "merge":
-      return "Merge it";
+      return "Merge";
     case "ask":
-      return "Ask a merger";
+      return askToMergeLabel(merger);
     case "take-back":
       return "Take your ask back";
     case "ask-mate":
@@ -230,6 +245,12 @@ export function readerMoveWords(move: ReaderMove, mateName: string): string {
 
 function capital(words: string): string {
   return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+function mergeRecipient(change: ChangeStandingFacts, reader: StandingReader): string {
+  const next = change.next?.move === "merge" ? change.next : undefined;
+  const who = Array.isArray(next?.who) ? next.who : (change.mergeCandidates ?? next?.who);
+  return changeNextActor({ move: "merge", who: who ?? null }, reader)?.name ?? "a merger";
 }
 
 /** Name the next move where HQ gives a reader, a Mate, or a stage holder. */
@@ -379,6 +400,7 @@ export function changeStandingLine(
     detail: words?.listDetail,
     namedAsk: words?.namedAsk,
     button: canViewChange(row) ? standingButton(row, words) : undefined,
+    askToMerge: words?.askToMerge,
   };
 }
 
@@ -461,7 +483,15 @@ export function mateStandingRows(
           }
         : {}),
       ...(waitingVersion === undefined ? {} : { waitingVersion }),
-      ...(move === undefined ? {} : { move: readerMoveWords(move, reader.mateName) }),
+      ...(move === undefined
+        ? {}
+        : {
+            move: readerMoveWords(
+              move,
+              reader.mateName,
+              move === "ask" ? mergeRecipient(change, reader) : undefined,
+            ),
+          }),
       ...(viewBase === undefined
         ? {}
         : {
@@ -500,6 +530,7 @@ export type MateStandingStrip = {
   /** One change: what its row adds after its state, and that its Mate was told where it was. */
   readonly facts: StandingDetail;
   readonly button?: StripButton | undefined;
+  readonly consequence?: string | undefined;
   readonly askMate?: MateStandingLine["askMate"];
   readonly viewBase?: MateStandingLine["viewBase"];
   readonly lead: MateStandingLine;
@@ -605,7 +636,7 @@ export function mateStandingStrip(
   if (lead === undefined) return undefined;
   const asking = rows.filter((row) => row.asks);
   if (visible.length === 1 && asking.length <= Number(lead.asks)) {
-    const { button } = lead.words;
+    const { button, askToMerge } = lead.words;
     const { askMate, facts } = lead;
     const viewBase = askMate === undefined ? lead.viewBase : undefined;
     const offeredButton = viewBase !== undefined ? "View" : button;
@@ -622,6 +653,12 @@ export function mateStandingStrip(
       heading: undefined,
       facts,
       button: askMate === undefined ? resolvedButton : "Review",
+      consequence:
+        resolvedButton === "Stop"
+          ? STOP_PREVIEW_WORDS
+          : resolvedButton === askToMerge?.label
+            ? askToMerge?.consequence
+            : undefined,
       askMate,
       viewBase,
       lead,
@@ -717,7 +754,7 @@ export function standingWords(
     return {
       title: `New work since ${authorInSentence} accepted ${label}`,
       detail: `The change still has the version ${authorInSentence} accepted`,
-      summary: "has newer work",
+      summary: HAS_NEWER_WORK,
       facts:
         changeNextWords(change, reader) ??
         `the change still has the version ${authorInSentence} accepted`,
@@ -892,29 +929,32 @@ export function standingWords(
         facts: "",
       };
     case "mergeable": {
-      const acceptedByRule = note === "accepted-by-rule";
-      const accepted = acceptedByRule ? "Accepted by rule · " : "";
-      const acceptedSuffix = acceptedByRule ? " · accepted by rule" : "";
+      const modeKey =
+        note === "accepted-by-rule" ? acceptanceMode(authorId, reader.userId) : undefined;
+      const mode = modeKey === undefined ? undefined : ACCEPTANCE_MODE_WORDS[modeKey];
+      const accepted = mode === undefined ? "" : `${mode} · `;
+      const acceptedSuffix = mode === undefined ? "" : ` · ${mode}`;
       const task = taskWords === undefined ? "" : ` · ${taskWords}`;
       const summary = `ready to merge${acceptedSuffix}${task}`;
-      const origin = [acceptedByRule ? "accepted by rule" : "", taskWords ?? ""]
-        .filter(Boolean)
-        .join(" · ");
+      const origin = [mode, taskWords].filter(Boolean).join(" · ");
       const titleDetail = `${changeTitle}${acceptedSuffix}${task}`;
       const recipient = change.asked?.userId;
       const mayMerge = presses.includes("merge");
-      const merger =
-        (change.next?.move === "merge" ? changeNextActor(change.next, reader)?.name : undefined) ??
-        "a merger";
+      const merger = mergeRecipient(change, reader);
       if ((mayAsk && recipient === undefined) || (!mayMerge && someoneElses)) {
+        const askToMerge =
+          mayAsk && recipient === undefined
+            ? { label: askToMergeLabel(merger), consequence: `Puts it in ${merger}'s For you.` }
+            : undefined;
         return {
           ...preview,
-          detail: `${acceptedByRule ? "Accepted by rule" : "It is a change now"} · ${merger} can merge it${task}`,
+          detail: `${mode ?? "It is a change now"} · ${merger} can merge it${task}`,
           summary,
           state: "ready to merge",
           origin,
           facts: `${merger} can merge it`,
-          button: mayAsk && recipient === undefined ? ASK_TO_MERGE : "View",
+          button: askToMerge?.label ?? "View",
+          ...(askToMerge === undefined ? {} : { askToMerge }),
         };
       }
       if (recipient !== undefined && recipient === reader.userId && asks) {
@@ -935,7 +975,7 @@ export function standingWords(
           summary: `waits for ${merger}${task}`,
           state: `waits for ${merger}`,
           origin: taskWords ?? "",
-          facts: acceptedByRule ? "accepted by rule" : "",
+          facts: mode ?? "",
           button: "View",
         };
       }
@@ -1046,7 +1086,7 @@ export function standingWords(
       return {
         ...preview,
         detail: `${newerWorkTitle(change.next, reader)}${time === "" ? "" : ` · you see the version accepted at ${time}`}`,
-        summary: "has newer work",
+        summary: HAS_NEWER_WORK,
         facts: time === "" ? "" : `you see the version accepted at ${time}`,
       };
     }
@@ -1060,10 +1100,10 @@ export function standingWords(
         button: null,
       };
     case "merged-in-mate":
-      return { title: note === "merged-by-rule" ? "Merged by rule" : "Merged", detail: "" };
+      return { title: note === "merged-by-rule" ? MERGED_AUTOMATICALLY : "Merged", detail: "" };
     case "merged-on-github":
       return {
-        title: note === "merged-by-rule" ? "Merged by rule on GitHub" : "Merged on GitHub",
+        title: note === "merged-by-rule" ? MERGED_AUTOMATICALLY : "Merged on GitHub",
         detail: "",
       };
     case "merged-as-part-of":

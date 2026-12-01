@@ -221,7 +221,7 @@ next: ZV406
 - ZV282 — A conversation can only show notices from its own reader-visible HQ changes; breaks: another Mate's change or a change the reader no longer sees appears in the chat.
 - ZV283 — A named ask has one shared key and wording for its author, its recipient and other readers; breaks: a teammate misses an ask or is told to merge work assigned to someone else.
 - ZV284 — A later Acceptance, a replaced ask and a second refused Merge each introduce one fact key; breaks: another action on the same change is swallowed or a replay makes another row.
-- ZV285 — A version HQ says the rule accepted uses a rule phrase on its own key for each reader in every state of the change, as an automatic Merge does on its key; breaks: the chat credits a person once the change merges or the page reloads, or names the rule for a version a person accepted.
+- ZV285 — Personal automatic Accept names the setting for its author and rule attribution belongs to an automated Mate; an automatic Merge keeps its own key after replay.
 - ZV286 — A refused automatic Merge has a shared key and reason while HQ names who it waits on; breaks: another eligible merger is addressed or an unknown reason loses the notice.
 - ZV287 — Every reader sees a pull request open and update for published Accepted versions; breaks: the chat claims GitHub has code that was accepted on the Preview but is still sending.
 - ZV288 — A failed draft takes the Mate line before a ready draft
@@ -339,3 +339,5 @@ next: ZV406
 - ZV404 — A Take sends its brief's pictures that reached the Mate as its turn's pictures in the brief's order, its words naming each where it stood, and one that could not be read as a line saying so, never holding the brief back; breaks: the agent's picture n is another picture, or a picture HQ would not hand over strands the task
 - ZV+1 — The strip keeps HQ's waiting total and Review all queue while a result card hides its row; breaks: scrolling to a result card subtracts its draft from the strip count
 - ZV+2 — The Mate menu counts every draft and change HQ asks the reader to review; breaks: a ready draft hides an accepted change that also waits for them
+- ZV+1 — A failed Preview build leaves one chat fact at its recorded time when HQ replays the build.
+- ZV+2 — The strip offers Stop for the pinned Preview build and falls back to View without a pin.

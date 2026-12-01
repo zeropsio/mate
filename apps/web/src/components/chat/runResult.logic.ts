@@ -149,7 +149,11 @@ export type ResultSub =
 
 export type ResultAction =
   /** Review: the one door to merging and landing (R1). */
-  | { readonly kind: "review"; readonly target: ReviewTarget; readonly label?: "View" | "Review" }
+  | {
+      readonly kind: "review";
+      readonly target: ReviewTarget;
+      readonly label?: "View" | "Review" | `Ask ${string} to merge`;
+    }
   /** Ask the person's Mate to fix it, the problem written for it (S6). */
   | { readonly kind: "fix"; readonly problem: FixProblem }
   /** Restart the apps that run a value's old copy, so they use the new one. */
@@ -509,15 +513,7 @@ export function chatStandingRow(
   if (change.repo === RECIPE_REPO) return null;
   const line = changeStandingLine(change, reader);
   if (line === undefined) return null;
-  const { phraseKey, presses, number, title, words, button, repository } = line;
-  const merger =
-    phraseKey === "merged-in-mate" &&
-    line.noteKey !== "merged-by-rule" &&
-    change.merge?.state === "merged"
-      ? change.merge.by === reader.userId
-        ? "You"
-        : reader.person(change.merge.by)
-      : undefined;
+  const { phraseKey, presses, number, title, words, button, repository, askToMerge } = line;
   return {
     phraseKey,
     presses,
@@ -527,9 +523,9 @@ export function chatStandingRow(
     tone: phraseKey === "preview-not-yet" && line.tone === "asks" ? "asks" : "muted",
     title: `#${number} ${title}`,
     change: { numberLabel: line.numberLabel, title },
-    words: merger === undefined ? (words ?? null) : `${merger} merged it`,
+    words: words ?? null,
     version: null,
-    sub: textSub(line.detail ?? null),
+    sub: textSub(askToMerge?.consequence ?? line.detail ?? null),
     url: null,
     // An ended change offers nothing: its box only says how it ended, and its number in the words
     // still opens it.
@@ -538,7 +534,7 @@ export function chatStandingRow(
         ? null
         : {
             kind: "review",
-            label: button,
+            label: askToMerge?.label ?? button,
             target: { kind: "change", groupId, repository, number },
           },
   };
@@ -552,14 +548,20 @@ function changeRows(outcome: OutcomeModel, facts: ResultFacts): ResultRow[] {
     if (outcome.later.changes.includes(turnChangeKey(own))) return [];
     const same = (candidate: { readonly repo: string; readonly number: number }) =>
       candidate.repo === own.repository && candidate.number === own.number;
-    // Open, navigation lists it; ended, only HQ's detail still has it, and its box says how it
-    // ended — unless it is a task's: the task's heading over the turn says where that stands.
+    const navigation = changes.rows.find(same);
+    const detail = changes.ended?.find(same);
+    // Navigation has the current offers. Detail at the same revision names whose setting it was.
+    // Once navigation drops an ended change, detail still describes how it ended.
     const change =
-      changes.rows.find(same) ??
-      changes.ended?.find(
-        (candidate) =>
-          same(candidate) && candidate.task == null && standingEnded(standingRow(candidate)),
-      );
+      navigation !== undefined
+        ? {
+            ...navigation,
+            authorUserId:
+              detail?.updatedAt === navigation.updatedAt ? detail.authorUserId : undefined,
+          }
+        : detail?.task == null && standingEnded(standingRow(detail))
+          ? detail
+          : undefined;
     const row =
       change === undefined ? null : chatStandingRow(change, changes.groupId, changes.reader);
     return row === null ? [] : [row];
