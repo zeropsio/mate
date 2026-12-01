@@ -3,6 +3,7 @@
  * task's panel — every read already done and handed in, so the harness can draw it with no account.
  */
 import type { BoardTaskOffer } from "@t3tools/client-runtime/data";
+import type { FlowPullRequest } from "@t3tools/client-runtime/zerops";
 
 import type { BoardFace } from "~/zerops/useBoardTasks";
 
@@ -116,4 +117,8 @@ export interface BoardChangesView {
   readonly failure?: string | undefined;
   readonly mateOf: BoardChangeMateOf;
   readonly onOpenChange: OpenLineChange;
+  /** Reviews the box's changes one after another, in the box's order; absent: no such press. */
+  readonly onReviewAll?:
+    | ((pulls: ReadonlyArray<FlowPullRequest>, from: HTMLElement) => void)
+    | undefined;
 }

@@ -1,8 +1,8 @@
 import type { ChangeStandingLine } from "@t3tools/client-runtime/zerops";
-import { GitPullRequestIcon } from "lucide-react";
 import { Button } from "~/components/ui/button";
 import { useOpenReview } from "~/zerops/review";
 import { ChangeList, ChangeRow } from "../system/ChangeRow";
+import { ChangeGlyph } from "../board/ChangeGlyph";
 
 /** The overview's change lines below a Mate, in the strip's words and order. */
 export function OverviewStandingRows({
@@ -20,9 +20,7 @@ export function OverviewStandingRows({
         {rows.map((row) => (
           <ChangeRow
             detail={row.detail}
-            face={
-              <GitPullRequestIcon aria-hidden="true" className="size-4 text-muted-foreground" />
-            }
+            face={<ChangeGlyph className="text-muted-foreground" />}
             key={JSON.stringify([row.repository, row.number])}
             line={row.words}
             title={row.title}

@@ -14,6 +14,8 @@ import {
   WAITING_FOR_YOU,
 } from "@t3tools/client-runtime/zerops";
 import { ChevronDownIcon } from "lucide-react";
+
+import { REVIEW_ALL_LABEL } from "~/zerops/reviewQueue.logic";
 import {
   Fragment,
   useEffect,
@@ -790,6 +792,11 @@ export function BoardLanes({
       />
     );
   const waits = box.items.length + (release === undefined ? 0 : 1);
+  // The box's changes that wait for the reader's review, for the one press that walks them all.
+  const reviewed = box.items.flatMap((item) =>
+    item.kind === "change" && item.change.button !== undefined ? [item.change.pull] : [],
+  );
+  const onReviewAll = changes?.onReviewAll;
   const boxHeading = `${ids}-box`;
   if (waits === 0 && box.placeholders === 0 && lanes.length === 0) {
     if (read.state === "known") return <NoTasks />;
@@ -809,6 +816,19 @@ export function BoardLanes({
           <section aria-labelledby={boxHeading}>
             <div className={BOX_HEADING}>
               <SectionHeader
+                action={
+                  reviewed.length < 2 || onReviewAll === undefined ? undefined : (
+                    <Button
+                      onClick={(event) => {
+                        onReviewAll(reviewed, event.currentTarget);
+                      }}
+                      size="xs"
+                      variant="secondary"
+                    >
+                      {REVIEW_ALL_LABEL}
+                    </Button>
+                  )
+                }
                 count={waits === 0 ? undefined : waits}
                 id={boxHeading}
                 level={3}

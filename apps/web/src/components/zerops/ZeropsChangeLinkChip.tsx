@@ -26,11 +26,11 @@ import {
 } from "@t3tools/client-runtime/zerops";
 import { parseChangeUrl } from "@t3tools/shared/hqChanges";
 import type { ServiceStatusToneId } from "@t3tools/shared/brand";
-import { GitMergeIcon, GitPullRequestArrow, GitPullRequestClosed } from "lucide-react";
 import { createContext, useContext, useMemo, type ReactNode } from "react";
 
 import { cn } from "~/lib/utils";
 import { AppLinkContext } from "../ServiceBrowserLink";
+import { ChangeGlyph } from "./board/ChangeGlyph";
 import { Button, InlineButton } from "../ui/button";
 import { Dot } from "../ui/dot";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
@@ -135,12 +135,7 @@ export function ZeropsChangeLinkChip({
     writtenAt !== null &&
     pull.mergedAt !== undefined &&
     Date.parse(pull.mergedAt) > Date.parse(writtenAt);
-  const Glyph =
-    state?.kind === "landed"
-      ? GitMergeIcon
-      : state?.kind === "closed"
-        ? GitPullRequestClosed
-        : GitPullRequestArrow;
+  const glyph = state?.kind === "landed" ? "merged" : state?.kind === "closed" ? "dropped" : "open";
   const chip = (
     <InlineButton
       data-zerops-change-state={state === undefined ? "reading" : state.kind}
@@ -163,12 +158,12 @@ export function ZeropsChangeLinkChip({
       tone="plain"
     >
       <span className="relative inline-flex shrink-0 self-center [--mark-ground:var(--color-muted)]">
-        <Glyph
-          aria-hidden="true"
+        <ChangeGlyph
           className={cn(
             "size-3",
             state === undefined ? "text-muted-foreground" : TONE_GLYPH[state.tone],
           )}
+          state={glyph}
         />
         {landedSince ? <Dot corner="top-end" size="sm" tone="info" /> : null}
       </span>

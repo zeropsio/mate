@@ -14,7 +14,7 @@ import type { OrchestrationThreadShell, ScopedThreadRef } from "@t3tools/contrac
 import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
 import { repoOfUrl } from "@t3tools/shared/hqChanges";
 import { XIcon } from "lucide-react";
-import { useReducer, useRef, useState, type ReactNode } from "react";
+import { useReducer, useRef, useState, type MouseEvent, type ReactNode } from "react";
 
 import { Button, InlineButton } from "~/components/ui/button";
 import { Popover, PopoverPopup, PopoverTitle, PopoverTrigger } from "~/components/ui/popover";
@@ -88,9 +88,10 @@ function StandingFacts({
 }
 
 /**
- * The same rows in the strip and the pill's list: each change one line — its title, its number and
- * where it stands — and the whole line its Review or View press. Asking its Mate to mend a
- * conflict is a separate press beside the row.
+ * The same rows in the strip and the pill's list, in the Board's row: each change two lines — its
+ * title whole on the first, its number and where it stands on the second — and one press at the
+ * row's end, every row's on one edge. The whole row opens it too. Asking its Mate to mend a
+ * conflict is a quiet press after where it stands, never a second button beside Review.
  */
 export function MateStandingList({
   rows,
@@ -104,60 +105,95 @@ export function MateStandingList({
   // Where some rows wait for the reader, the rest step back: the dark rows are the count.
   const someAsk = rows.some((row) => row.asks);
   return (
-    // In a narrow column (a phone) a row is two lines, its title whole on the first: beside its
-    // number, standing and press it was cut to a word, and a second press stood over it.
-    <ul className="@container -mx-2 grid min-w-0 [--row-pad-x:--spacing(2)] [--row-pad-y:--spacing(1.25)]">
+    <ul className={LIST}>
       {rows.map((row) => (
         <li
-          className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto_auto] items-center"
+          className={LIST_ROW}
           data-composer-top-line=""
           key={JSON.stringify([row.repository, row.number])}
         >
           <Row
             className="row-start-1 items-center"
             columns
-            onClick={(event) => {
+            data-press=""
+            onClick={(event: MouseEvent<HTMLElement>) => {
               onOpen(row, event.currentTarget);
             }}
             pressable
-            render={<button type="button" />}
+            render={<div />}
           >
-            <span className="col-start-1 flex min-w-0 items-baseline text-line leading-4.5 @max-md:flex-col">
+            <span className="col-start-1 grid min-w-0">
               <span
                 className={
                   someAsk && !row.asks
-                    ? "truncate text-muted-foreground @max-md:max-w-full"
-                    : "truncate text-foreground @max-md:max-w-full"
+                    ? "truncate text-body leading-5 font-medium text-muted-foreground max-sm:line-clamp-2 max-sm:whitespace-normal"
+                    : "truncate text-body leading-5 font-medium text-foreground max-sm:line-clamp-2 max-sm:whitespace-normal"
                 }
               >
                 {row.title}
               </span>
-              <span className="flex-none whitespace-pre text-muted-foreground">
-                <span className="@max-md:hidden">{" · "}</span>
+              {/* On a phone its line wraps: the press in it is never cut away. */}
+              <span className="truncate text-line leading-4.5 text-muted-foreground tabular-nums max-sm:whitespace-normal">
                 <StandingFacts facts="" row={row} />
+                {row.askMate === undefined || onAskMate === undefined ? null : (
+                  <>
+                    {" · "}
+                    <StandingAskLink
+                      key={row.askMate.expectedVersion}
+                      label={row.askMate.label}
+                      send={() => onAskMate(row)}
+                    />
+                  </>
+                )}
               </span>
             </span>
+          </Row>
+          <span className={LIST_SEAT}>
             <Button
-              className="col-start-2 ms-2"
-              render={<span />}
-              size="xs"
+              onClick={(event) => {
+                onOpen(row, event.currentTarget);
+              }}
+              size="sm"
               variant={row.asks ? "secondary" : "ghost"}
             >
               {row.button}
             </Button>
-          </Row>
-          {row.askMate === undefined || onAskMate === undefined ? null : (
-            <span className="z-1 col-start-3 row-start-1 flex items-center ps-2 pe-2 @max-md:col-span-3 @max-md:col-start-1 @max-md:row-start-2 @max-md:pb-1.5">
-              <StandingPressButton
-                key={row.askMate.expectedVersion}
-                label={row.askMate.label}
-                send={() => onAskMate(row)}
-              />
-            </span>
-          )}
+          </span>
         </li>
       ))}
     </ul>
+  );
+}
+
+/** The list: a row's words, and its press at its end; 2 px between rows, no rule. */
+const LIST =
+  "-mx-2 m-0 grid min-w-0 list-none grid-cols-[minmax(0,1fr)_auto] gap-y-0.5 p-0 [--row-pad-x:--spacing(2)] [--row-pad-y:--spacing(1.75)]";
+/** A row: its press across it, its button over it; it stays lit while its press is pointed at. */
+const LIST_ROW =
+  "group/line relative col-span-full grid min-w-0 grid-cols-subgrid [&:hover>[data-press]]:bg-item-hover";
+const LIST_SEAT = "z-1 col-start-2 row-start-1 ms-3 me-2 self-center justify-self-end";
+
+/** Asking the Mate to mend what stands in the change's way: a press in the row's own line. */
+function StandingAskLink({
+  label,
+  send,
+}: {
+  readonly label: string;
+  readonly send: () => Promise<void>;
+}) {
+  const [busy, setBusy] = useState(false);
+  return (
+    <InlineButton
+      disabled={busy}
+      onClick={(event) => {
+        // The row under it opens the change; this press asks the Mate instead.
+        event.stopPropagation();
+        setBusy(true);
+        void send().finally(() => setBusy(false));
+      }}
+    >
+      {label}
+    </InlineButton>
   );
 }
 

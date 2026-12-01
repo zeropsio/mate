@@ -12,7 +12,7 @@
 import { useImageIntent } from "~/assets/MateImages";
 import { AssetImage, ImageUnavailable } from "~/assets/AssetImage";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
-import { ArrowUpRightIcon, GitPullRequestIcon } from "lucide-react";
+import { ArrowUpRightIcon } from "lucide-react";
 import {
   useContext,
   useEffect,
@@ -57,6 +57,7 @@ import { NoteLine, WrongWords } from "./ConversationRows";
 import { LineMark } from "./LineMark";
 import { changeCardId, useReportAskOnScreen } from "../ask/askReveal";
 import { ANSWER_CARD, ANSWER_CARD_EDGE, TEXT_EDGE_OUT } from "./runTray";
+import { ChangeGlyph } from "../zerops/board/ChangeGlyph";
 
 type MateOfRun = ResultFacts["mate"];
 
@@ -223,10 +224,7 @@ function ResultBox({
               render={<p />}
               variant="headline"
             >
-              <GitPullRequestIcon
-                aria-hidden="true"
-                className="size-4 shrink-0 text-muted-foreground"
-              />
+              <ChangeGlyph className="text-muted-foreground" />
               <span className="shrink-0">{change.numberLabel}</span>
               {standing === "" ? null : (
                 <span className="min-w-0 font-normal text-muted-foreground">{standing}</span>
@@ -239,9 +237,7 @@ function ResultBox({
           )}
           {untitled && change !== undefined ? null : sub === null || sub === "" ? null : (
             <Text className="flex min-w-0 items-center gap-1.5" render={<p />} variant="remark">
-              {change === undefined ? null : (
-                <GitPullRequestIcon aria-hidden="true" className="size-3.5 shrink-0" />
-              )}
+              {change === undefined ? null : <ChangeGlyph className="size-3.5" />}
               <span className="min-w-0">{sub}</span>
             </Text>
           )}

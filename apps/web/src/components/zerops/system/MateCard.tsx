@@ -14,7 +14,7 @@
  * compact".
  */
 import { mateDot, mateLineWords, type MateLineStanding } from "@t3tools/client-runtime/zerops";
-import { GitPullRequestIcon, PlusIcon } from "lucide-react";
+import { PlusIcon } from "lucide-react";
 import { cloneElement, type ComponentProps, type ReactElement, type ReactNode } from "react";
 
 import { Button } from "~/components/ui/button";
@@ -24,6 +24,7 @@ import { cn } from "~/lib/utils";
 
 import { drawn } from "../projects/flowSteps";
 import type { MateRowProps } from "./MateRow";
+import { ChangeGlyph } from "../board/ChangeGlyph";
 
 /** The grid of a project's Mates: `MateCard`s, `ComingMateCard`s, then its `AddMateCard`. */
 export function MateCards({ children }: { readonly children: ReactNode }) {
@@ -210,10 +211,7 @@ export function MateCard({
             held
             tone={changes.mine ? "ink" : undefined}
           >
-            <GitPullRequestIcon
-              aria-hidden="true"
-              className="relative top-0.5 me-1 inline-block size-3.5"
-            />
+            <ChangeGlyph className="relative top-0.5 me-1 inline-block size-3.5" />
             {changes.says ?? changesWaitLine(changes.count)}
           </MateLine>
         )}

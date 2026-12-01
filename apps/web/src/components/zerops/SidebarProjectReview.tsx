@@ -6,14 +6,8 @@
  * The tags sit inside the row but never inside its button: a press, a pointer down or a key on
  * them (or in their popover, which React bubbles through them) never reaches the row.
  */
-import { mateWorkLine } from "@t3tools/client-runtime/zerops";
-import {
-  ArrowUpRightIcon,
-  GitMergeIcon,
-  GitPullRequestIcon,
-  RocketIcon,
-  UsersIcon,
-} from "lucide-react";
+import { mateWorkLine, WAITING_FOR_YOU } from "@t3tools/client-runtime/zerops";
+import { ArrowUpRightIcon, RocketIcon, UsersIcon } from "lucide-react";
 import {
   useEffect,
   useId,
@@ -62,6 +56,7 @@ import {
   type ReleaseWaiting,
   type ReviewTagRead,
 } from "./SidebarProjectReview.logic";
+import { ChangeGlyph } from "./board/ChangeGlyph";
 
 export {
   menuStandingItem,
@@ -346,6 +341,7 @@ function MateReviewTag({
     number: row.number,
   });
   const [first] = review.rows;
+  const asking = review.rows.filter((row) => row.asks);
   const { inventory, opensList } = review;
   if (open && !opensList) setOpen(false);
   const press = (
@@ -388,6 +384,28 @@ function MateReviewTag({
         padding="compact"
         width="xl"
       >
+        {asking.length < 2 ? null : (
+          // The list's head where several wait for the reader: the strip's own words and press.
+          <div className="flex min-w-0 items-center justify-between gap-3 px-1 pb-1">
+            <p className="min-w-0 truncate text-line leading-4.5">
+              <span className="font-medium text-status-attention-text">{WAITING_FOR_YOU}</span>
+              <span className="text-muted-foreground tabular-nums"> · {asking.length}</span>
+            </p>
+            <Button
+              onClick={() => {
+                const [lead] = asking;
+                if (lead === undefined) return;
+                openingReview.current = true;
+                setOpen(false);
+                openReview(target(lead), { from: button.current, queue: asking.map(target) });
+              }}
+              size="xs"
+              variant="secondary"
+            >
+              {REVIEW_ALL_LABEL}
+            </Button>
+          </div>
+        )}
         {first === undefined ? null : (
           <MateStandingList
             rows={review.rows}
@@ -478,7 +496,7 @@ export function ProjectReviewMarks({
           // who merge: a plain fact, asking the person nothing.
           tone={mark.asks ? "info" : "neutral"}
         >
-          <GitMergeIcon aria-hidden="true" />
+          <ChangeGlyph />
           {mark.count > 1 ? <span className="tabular-nums">{mark.count}</span> : null}
         </Badge>
       )}
@@ -605,7 +623,7 @@ function ReviewFace({
           <Spinner role="presentation" size="xs" />
         </span>
       ) : (
-        <GitMergeIcon aria-hidden="true" className="block size-3.5 flex-none" />
+        <ChangeGlyph className="block size-3.5 flex-none" />
       )}
       <span>{word}</span>
       <TagCount count={count} />
@@ -941,7 +959,6 @@ function ReviewListItem({
 }) {
   const bylineId = useId();
   const [truncated, setTruncated] = useState(false);
-  const Mark = item.target.kind === "crew-task" ? UsersIcon : GitPullRequestIcon;
   const { standingLine } = item;
   const waits = !item.asks;
   const verb = reviewItemButton(item);
@@ -988,10 +1005,14 @@ function ReviewListItem({
               />
             }
           >
-            <Mark
-              aria-hidden="true"
-              className="me-1.25 inline-block size-3 align-[-1px] text-muted-foreground"
-            />
+            {item.target.kind === "crew-task" ? (
+              <UsersIcon
+                aria-hidden="true"
+                className="me-1.25 inline-block size-3 align-[-1px] text-muted-foreground"
+              />
+            ) : (
+              <ChangeGlyph className="me-1.25 inline-block size-3 align-[-1px] text-muted-foreground" />
+            )}
             {item.title}
           </TooltipTrigger>
           <TooltipPopup side="top">{item.title}</TooltipPopup>
@@ -1013,7 +1034,7 @@ function ReviewMaker({
   if (by === undefined) {
     return (
       <span aria-hidden="true" className={MAKER}>
-        <GitPullRequestIcon className="me-1.25 inline-block size-3 align-[-1px] text-muted-foreground" />
+        <ChangeGlyph className="me-1.25 inline-block size-3 align-[-1px] text-muted-foreground" />
       </span>
     );
   }

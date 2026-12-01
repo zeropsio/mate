@@ -83,6 +83,16 @@ export function BoardPage({
     mateOf,
     onOpenChange: ({ repository, number }, from) =>
       openReview({ kind: "change", groupId, repository, number }, { from }),
+    onReviewAll: (pulls, from) => {
+      const queue = pulls.map(({ repository, number }) => ({
+        kind: "change" as const,
+        groupId,
+        repository,
+        number,
+      }));
+      const [first] = queue;
+      if (first !== undefined) openReview(first, { from, queue });
+    },
   };
   return (
     <ZeropsHostedFrame bar={false} width="full">
