@@ -107,7 +107,8 @@ function boardRefusal(cause: HqError, write: TaskSourceWrite["kind"]): string | 
 
 /**
  * Why picture `n` of a brief was not kept, in the person's words: what the Board keeps of a picture,
- * a project gone, or a picture that did not go through and goes again with the next press.
+ * a project gone or out of sight, a put the person may not make, or a picture that did not go
+ * through and goes again with the next press.
  */
 function pictureRefusal(cause: unknown, n: number): string {
   const picture = `Picture ${String(n)}`;
@@ -117,8 +118,9 @@ function pictureRefusal(cause: unknown, n: number): string {
     return `${picture} is too large to keep: 20 MB at most.`;
   if (cause.status === 400)
     return `${picture} isn't one the Board keeps: PNG, JPEG, GIF, WebP or AVIF.`;
-  if (cause.reason === "app_not_found" || cause.code === "app_not_found")
-    return "This project is gone, so nothing was put on its Board.";
+  // HQ answers a person who does not see the application as it answers one that is gone.
+  if (cause.status === 404) return "This project is gone or no longer yours to see.";
+  if (cause.status === 403) return "You can't put tasks on this Board.";
   return `${picture} wasn't kept: ${cause.message}`;
 }
 

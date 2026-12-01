@@ -142,8 +142,9 @@ import {
   type HqWebhookRequest,
 } from "@t3tools/shared/hqIntake";
 import {
+  briefPictures,
   hqPicturePath,
-  taskPicturePath,
+  taskPictureMarkdown,
   type HqPictureLink,
   type TaskPicture,
 } from "@t3tools/shared/taskPictures";
@@ -2760,9 +2761,11 @@ export function makeHqApi(input: {
           true,
         ),
       );
-      // The brief names it by the spec's pattern: a path of another shape would never show.
-      if (kept.path !== taskPicturePath(appId, kept.id)) throw unreadable("a task's picture")();
-      return { appId, id: kept.id, path: kept.path };
+      // The brief names it by HQ's own path, as it answered it; one the spec's pattern does not
+      // read would never show.
+      const [named] = briefPictures(taskPictureMarkdown(1, kept.path));
+      if (named?.path !== kept.path || named.id !== kept.id) throw unreadable("a task's picture")();
+      return named;
     },
     putAppTask: async (appId, request) =>
       (
