@@ -5,6 +5,9 @@ import {
   acceptedBySettingReport,
   brokenReport,
   draftAddressReport,
+  mergedAutomaticallyReport,
+  previewBuildingReport,
+  previewFailedReport,
   standupStoppedReport,
   standupWaitsOnSetupReport,
   twoDraftReport,
@@ -29,6 +32,45 @@ it("MN307: The result names your setting from matching detail and keeps navigati
     kind: "review",
     target: { kind: "change", repository: change.repo, number: change.number },
   });
+});
+
+// witness: apps/web/src/components/chat/runResult.logic.ts | busy: "busy", → busy: "muted",
+it("MN+1: The turn result marks a Preview build in progress as busy once HQ reports it.", () => {
+  const { facts, outcome } = previewBuildingReport;
+  expect(resultRows(outcome)).toEqual([]);
+  expect(resultRows(outcome, facts)).toMatchObject([
+    { tone: "busy", sub: { kind: "text", text: expect.stringContaining("web") } },
+  ]);
+});
+
+// witness: apps/web/src/components/chat/runResult.logic.ts | attention: "failed", → attention: "muted",
+it("MN+2: The turn result marks a failed Preview in red and carries its reason to Review.", () => {
+  const { facts, outcome } = previewFailedReport;
+  const change = facts.changes.rows[0]!;
+  const reason = change.previewBuild?.parts?.[0]?.reason;
+  assert(reason !== undefined);
+  expect(resultRows(outcome, facts)).toMatchObject([
+    {
+      tone: "failed",
+      sub: { kind: "text", text: expect.stringContaining(reason) },
+      action: {
+        kind: "review",
+        target: { kind: "change", repository: change.repo, number: change.number },
+      },
+    },
+  ]);
+});
+
+// witness: apps/web/src/components/chat/runResult.logic.ts | off: "muted", → off: "attention",
+it("MN+3: A ready Draft stays neutral in the turn result.", () => {
+  const { facts, outcome } = twoDraftReport;
+  expect(resultRows(outcome, facts).map((row) => row.tone)).toEqual(["muted", "muted"]);
+});
+
+// witness: apps/web/src/components/chat/runResult.logic.ts | ok: "ok", → ok: "muted",
+it("MN+4: The turn result marks a merged change as complete when navigation has dropped it.", () => {
+  const { facts, outcome } = mergedAutomaticallyReport;
+  expect(resultRows(outcome, facts)).toMatchObject([{ tone: "ok", action: null }]);
 });
 
 function handover(
