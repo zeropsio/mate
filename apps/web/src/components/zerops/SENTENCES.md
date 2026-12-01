@@ -280,3 +280,5 @@ next: MN312
 - MN309 — The track's Production address keeps the active release and its activation time on one line
 - MN310 — The menu's Review tag shows one when exactly one change asks the reader, even with other work listed
 - MN311 — A solo Mate row draws one review mark counting both the application's and its Mate's review requests
+- MN+1 — The timeline places Stage success and failure among the conversation's change facts.
+- MN+2 — A delivered repair notice reads failure details only from the build it names.
