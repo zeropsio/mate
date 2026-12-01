@@ -15,6 +15,9 @@ import { EMPTY_ENVIRONMENT_THREAD_STATE } from "@t3tools/client-runtime/state/th
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import type { RunningLine } from "@t3tools/client-runtime/zerops/activity/runningNow";
 import { initialContainer, initialEnvironment } from "@t3tools/client-runtime/zerops/environments";
+import { ZeropsServiceId } from "@t3tools/client-runtime/zerops/data";
+import type { StopService } from "@t3tools/client-runtime/zerops/flow";
+import type { Shown } from "@t3tools/client-runtime/zerops/knowledge";
 import { deriveZeropsThreadModel } from "@t3tools/client-runtime/zerops/model";
 import {
   UsageReportQuery,
@@ -35,7 +38,7 @@ import {
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as Option from "effect/Option";
-import { AsyncResult, AtomRegistry, type Atom } from "effect/reactivity";
+import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
 import { useEffect, useState } from "react";
 import type { ComponentProps, ComponentType, CSSProperties, ReactElement } from "react";
 
@@ -50,6 +53,7 @@ import { deriveTimelineEntries } from "~/session-logic";
 import { environmentThreadStateAtom } from "~/state/threads";
 import type { ChatMessage } from "~/types";
 import { AccountDataContext, type AccountData } from "~/zerops/accountData";
+import { bindAccountFlow } from "~/zerops/accountForge";
 import {
   accountOperations,
   AccountOperationsContext,
@@ -104,12 +108,15 @@ const FRAMES = {
 type StoreCommit =
   | Extract<
       Parameters<AccountStore["dispatch"]>[0],
-      { readonly kind: "baseline-commit" | "delivery" | "membership" | "rows" | "stream" }
+      {
+        readonly kind: "baseline-commit" | "delivery" | "membership" | "rows" | "stream" | "access";
+      }
     >
   | OperationInput;
 
 export interface FlowEvidence {
-  readonly viewer: Pick<ZeropsSessionValue, "user" | "activeOrganization">;
+  readonly viewer: Pick<ZeropsSessionValue, "user" | "activeOrganization"> &
+    Partial<Pick<ZeropsSessionValue, "status" | "organizationStatus">>;
   readonly account?: {
     readonly orgId: string;
     readonly commits: ReadonlyArray<StoreCommit>;
@@ -119,6 +126,16 @@ export interface FlowEvidence {
     readonly mates?: ZeropsMateDirectory;
     readonly candidates?: Atom.Type<typeof allCandidateListingAtom>;
     readonly appChanges?: Atom.Type<typeof shownHqAppChangesAtom>;
+    readonly stopServices?: Readonly<
+      Record<
+        string,
+        Omit<Extract<Shown<never>, { state: "known" }>, "value"> & {
+          readonly services: ReadonlyArray<
+            Omit<StopService, "service"> & { readonly serviceId: string }
+          >;
+        }
+      >
+    >;
   };
   readonly running?: Readonly<Record<string, ReadonlyArray<RunningLine>>>;
   /** Conversations as their Mate sends them: what a card reads of the asks its turn made. */
@@ -213,6 +230,41 @@ function isMountFixture<Props extends object>(
 const ignore = () => {};
 const noSessionChange = async () => {};
 const holdNothing = () => ignore;
+const unreadStop = Atom.make<Shown<never>>({ state: "unread", waitingFor: null });
+
+function FixtureStopServices({
+  seeds,
+  children,
+}: {
+  readonly seeds: NonNullable<FlowEvidence["atomSeeds"]>["stopServices"];
+  readonly children: ReactElement;
+}) {
+  useEffect(() => {
+    if (seeds === undefined) return;
+    return bindAccountFlow({
+      stops: {
+        services: (project) => {
+          const seed = seeds[project.projectId];
+          if (seed === undefined) return unreadStop;
+          const { services, ...read } = seed;
+          return Atom.make({
+            ...read,
+            value: services.map(({ serviceId, ...entry }): StopService => ({
+              ...entry,
+              service: { kind: "service", project, serviceId: ZeropsServiceId.make(serviceId) },
+            })),
+          });
+        },
+        demand: holdNothing,
+        version: () => unreadStop,
+        holdVersions: holdNothing,
+        dispose: ignore,
+      },
+    });
+  }, [seeds]);
+  return children;
+}
+
 const decodeUsageQuery = Schema.decodeUnknownSync(Schema.fromJsonString(UsageReportQuery));
 const noAccountOperation = async () => {
   throw new Error("The design mount has no account connection.");
@@ -349,7 +401,7 @@ function withEvidence(evidence: FlowEvidence, view: ReactElement): ReactElement 
           <AccountOperationsContext value={operations}>
             <OpenInMatePanelContext value={ignore}>
               <RunningNowFixture value={running === undefined ? null : (id) => running[id] ?? []}>
-                {view}
+                <FixtureStopServices seeds={atomSeeds?.stopServices}>{view}</FixtureStopServices>
               </RunningNowFixture>
             </OpenInMatePanelContext>
           </AccountOperationsContext>
