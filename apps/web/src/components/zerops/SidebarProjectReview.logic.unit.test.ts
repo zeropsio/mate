@@ -77,7 +77,6 @@ it("MN238: Work without a draft opens the chat pill's list and contributes no co
       expect(pill).toMatchObject({
         ...input.expected,
         count: undefined,
-        opensList: true,
         rows,
         inventory,
       });

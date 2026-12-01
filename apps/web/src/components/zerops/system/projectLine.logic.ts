@@ -154,7 +154,12 @@ export function lineMarkOf(
  * A merged change that production does not run: on `main`, on the stage or on its way there, or in
  * a release that is not live (one that didn't go live, or was rolled back past).
  */
-const notLive = (change: CardChange): boolean =>
+/** What `mergedNotLive` reads of a change: whether it is open, where it went, its kind. */
+type LandedChange = Pick<CardChange, "open" | "where"> & {
+  readonly pull: Pick<FlowPullRequest, "kind">;
+};
+
+const notLive = (change: LandedChange): boolean =>
   !change.open &&
   change.pull.kind === "code" &&
   change.where !== undefined &&
@@ -169,7 +174,9 @@ const notLive = (change: CardChange): boolean =>
  * released change would stand before production: then only the newest release's are on their way,
  * and what earlier releases took, production runs.
  */
-function mergedNotLive(changes: ReadonlyArray<CardChange>): ReadonlyArray<CardChange> {
+export function mergedNotLive<Change extends LandedChange>(
+  changes: ReadonlyArray<Change>,
+): ReadonlyArray<Change> {
   const waiting = changes.filter(notLive);
   if (changes.some((change) => change.where?.kind === "released" && change.where.live)) {
     return waiting;
@@ -196,7 +203,7 @@ function stationStage(stages: GroupFlow["stages"]) {
 }
 
 /** The stage that stands on the line, and its line among the project's places. */
-function lineStage(input: Pick<ProjectLineInput, "flow" | "places">) {
+export function lineStage(input: Pick<ProjectLineInput, "flow" | "places">) {
   const stop = stationStage(input.flow.stages);
   const line =
     stop === undefined

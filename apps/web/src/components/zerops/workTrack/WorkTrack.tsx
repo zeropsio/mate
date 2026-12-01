@@ -1,291 +1,200 @@
 /**
- * An exploration, drawn only by its flow (`design-work-track.html`): where this Mate's latest
- * change is, in the conversation's top bar, so its addresses are one press away — Draft, Preview,
- * Stage, Production, the stop it stands at, and each stop's address as a press that opens the site.
- * A first-time person built an app and could not find its public stage address; the bar names the
- * Mate and what waits on the person, and is where they look.
+ * Where a Mate's work stands, drawn in its conversation's top bar (`workTrack`). Its pill's face
+ * is the pill's Review while something waits for the reader; otherwise the mini track — a dot per
+ * stop — and the furthest stop its work has reached. The pill's popover is the track: the
+ * project's line for this Mate at its head (`ProjectLine`), then each stop in order with this
+ * Mate's changes that stand there, in the pill's own rows (`MateStandingList`).
  *
- * Two looks are weighed. `beads`: four beads inline in the bar after the Mate's name and its
- * Review, the stop it stands at named, each bead a press to its site. `pill`: one small pill there,
- * the stop's name with the same beads in small, that opens the track with every address.
+ * A Preview's address stands on the row of the change it runs; Stage's and Production's stand
+ * once on their stop's line with the version they run. What production does not run yet is a
+ * count on the last line before it, with Review release where the reader may release.
  *
- * Nothing here decides: the track arrives as words (`WorkTrackView`). No route draws it yet.
+ * Past about 70% of the window the stops scroll inside the popover, the line staying put.
  */
-import { ArrowUpRightIcon, ChevronDownIcon } from "lucide-react";
-import { Fragment } from "react";
+import type { MateStandingLine } from "@t3tools/client-runtime/zerops";
+import { ArrowUpRightIcon } from "lucide-react";
+import type { ReactNode } from "react";
 
-import { cn } from "~/lib/utils";
-
-import { WorkspacePageHeader } from "../../WorkspacePageHeader";
-import { HeaderLinksView, SitesButtonView } from "../../chat/ChatHeaderLinks";
+import { Badge } from "../../ui/badge";
 import { Button, InlineButton } from "../../ui/button";
 import { Dot } from "../../ui/dot";
-import { Popover, PopoverPopup, PopoverTrigger } from "../../ui/popover";
+import { Skeleton } from "../../ui/skeleton";
 import { Text } from "../../ui/text";
-import { Tooltip, TooltipPopup, TooltipTrigger } from "../../ui/tooltip";
-import { MateFace } from "../primitives";
-import { BoardDoor } from "../projectAutomation/BoardDoor";
-import { HeaderReviewDoor } from "../SidebarProjectReview";
-import type { MateHeaderReview } from "../SidebarProjectReview.logic";
+import { placeLineView } from "../system/PlaceLine.logic";
+import { ProjectLine } from "../system/ProjectLine";
+import type { OpenLineChange } from "../system/ProjectLineParts";
+import type { ProjectLineView } from "../system/projectLine.logic";
+import { MateStandingList, type StandingAddress } from "../ZeropsNextStepBanner";
+import type { TrackDot, TrackStop, WorkTrack, WorkTrackInput } from "./workTrack.logic";
 
-/** One stop of the track, as the bar says it. */
-export interface WorkStop {
-  readonly id: "draft" | "preview" | "stage" | "production";
-  /** "Draft", "Preview", "Stage", "Production". */
-  readonly name: string;
-  /**
-   * `passed`: the change went through it; `here`: where it stands now; `ahead`: not there yet;
-   * `none`: the application has no such place (no stage).
-   */
-  readonly at: "passed" | "here" | "ahead" | "none";
-  /** What it runs, or what it is doing: "v0.4.2", "Building". */
-  readonly note?: string | undefined;
-  /** Its site, opened beside the conversation; none where nothing is served there. */
-  readonly address?: { readonly host: string; readonly url: string } | undefined;
+/** The project as the track reads it, and the doors its popover offers (`useMateWorkTrack`). */
+export interface MateWorkTrack {
+  /** `undefined` while the project's places or changes are unread. */
+  readonly project: WorkTrackInput<MateStandingLine>["project"];
+  /** The project's line for this Mate; `undefined` while unread, its shape held. */
+  readonly line: ProjectLineView | undefined;
+  /** The Preview's address where the Mate's Preview runs this change. */
+  readonly previewOf: StandingAddress;
+  /** Opens the release's review. */
+  readonly onRelease: ((from: HTMLElement) => void) | undefined;
 }
 
-/** Where this Mate's latest change is; `change` absent: it has made nothing yet. */
-export interface WorkTrackView {
-  readonly change?: string | undefined;
-  /** The bar's word for where it is: "Preview", "Live", "Merged, not released yet". */
-  readonly where: string;
-  readonly stops: ReadonlyArray<WorkStop>;
-}
-
-const BEAD_TONE = { passed: "success", here: "info", ahead: "neutral", none: "neutral" } as const;
-
-/** A stop's bead: filled where the change went, ringed ahead, pulsing where it stands and works. */
-function Bead({ stop, size = "md" }: { readonly stop: WorkStop; readonly size?: "sm" | "md" }) {
-  return stop.at === "ahead" || stop.at === "none" ? (
-    <Dot hollow size={size} tone="neutral" />
-  ) : (
-    <Dot size={size} tone={BEAD_TONE[stop.at]} />
-  );
-}
-
-/** What a stop says beside its name: where the change is there, what it runs. */
-function stopWords(stop: WorkStop): string {
-  if (stop.at === "none") return `No ${stop.name.toLowerCase()} environment`;
-  if (stop.at === "ahead") return "Not there yet";
-  const where = stop.at === "here" ? "Here" : "Went through";
-  return stop.note === undefined ? where : `${where} · ${stop.note}`;
-}
-
-/** The stop the change stands at, else none. */
-const hereOf = (track: WorkTrackView) => track.stops.find((stop) => stop.at === "here");
-
-/** The track between two beads: drawn through where the change went, faint ahead. */
-function TrackLink({ on }: { readonly on: boolean }) {
+/**
+ * The pill's mini track: a dot per stop, filled where the work went, the stop it stands at in the
+ * busy ink, ringed ahead. On the pill's blue it takes the pill's own ink.
+ */
+export function TrackDots({
+  dots,
+  ink = "state",
+}: {
+  readonly dots: WorkTrack<unknown>["dots"];
+  readonly ink?: "state" | "current";
+}) {
   return (
-    <span
-      aria-hidden="true"
-      className={cn(
-        "h-0.5 w-2.5 shrink-0 rounded-full",
-        on ? "bg-status-ok/60" : "bg-foreground/15",
-      )}
-    />
-  );
-}
-
-/** Variant 1: the four beads inline in the bar, each a press to its site, the stop it stands at named. */
-export function WorkTrackBeads({ track }: { readonly track: WorkTrackView }) {
-  const here = hereOf(track);
-  const stops = track.stops.filter((stop) => stop.at !== "none");
-  return (
-    <span
-      aria-label="Where your latest change is"
-      className="flex min-w-0 items-center gap-2"
-      data-zerops-surface="work-track-beads"
-      role="group"
-    >
-      <span className="flex items-center gap-1">
-        {stops.map((stop, at) => (
-          <Fragment key={stop.id}>
-            {at === 0 ? null : <TrackLink on={stop.at === "passed" || stop.at === "here"} />}
-            <Tooltip>
-              <TooltipTrigger
-                render={
-                  stop.address === undefined ? (
-                    <span
-                      aria-label={`${stop.name}: ${stopWords(stop)}`}
-                      className="flex size-5 items-center justify-center rounded-control outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                      role="img"
-                      tabIndex={0}
-                    />
-                  ) : (
-                    <Button
-                      aria-label={`Open ${stop.name} at ${stop.address.host}`}
-                      render={<a href={stop.address.url} rel="noreferrer" target="_blank" />}
-                      size="icon-xs"
-                      variant="ghost"
-                    />
-                  )
-                }
-              >
-                <Bead stop={stop} />
-              </TooltipTrigger>
-              <TooltipPopup side="bottom">
-                <span className="grid gap-0.5 py-0.5 text-left">
-                  <span className="font-medium text-foreground">
-                    {stop.name} · {stopWords(stop)}
-                  </span>
-                  <span className="text-muted-foreground">
-                    {stop.address === undefined ? "No address yet" : `${stop.address.host} ↗`}
-                  </span>
-                </span>
-              </TooltipPopup>
-            </Tooltip>
-          </Fragment>
-        ))}
-      </span>
-      <span className="flex min-w-0 items-center gap-1.5 text-line max-sm:hidden">
-        <span className="shrink-0 text-foreground">{track.where}</span>
-        {here?.address === undefined ? null : (
-          <InlineButton
-            aria-label={`Open ${here.name} at ${here.address.host}`}
-            className="min-w-0"
-            render={<a href={here.address.url} rel="noreferrer" target="_blank" />}
-            tone="muted"
-          >
-            <span className="truncate">{here.address.host}</span>
-            <ArrowUpRightIcon aria-hidden="true" />
-          </InlineButton>
-        )}
-      </span>
+    <span aria-hidden="true" className="flex flex-none items-center gap-0.75">
+      {dots.map(({ id, dot }) => (
+        <TrackDotMark dot={dot} ink={ink} key={id} />
+      ))}
     </span>
   );
 }
 
-/** Variant 2: one pill in the bar — the stop it stands at — opening the track with every address. */
-export function WorkTrackPill({
-  track,
-  defaultOpen = false,
+function TrackDotMark({ dot, ink }: { readonly dot: TrackDot; readonly ink: "state" | "current" }) {
+  if (dot === "ahead")
+    return <Dot hollow size="sm" tone={ink === "current" ? "current" : "neutral"} />;
+  if (ink === "current") return <Dot size="sm" tone="current" />;
+  return <Dot size="sm" tone={dot === "here" ? "info" : "success"} />;
+}
+
+/** The popover's track: the line at its head, then every stop with what of this Mate's is there. */
+export function WorkTrackBody({
+  model,
+  line,
+  head,
+  inventory,
+  previewOf,
+  onOpenRow,
+  onOpenChange,
+  onRelease,
 }: {
-  readonly track: WorkTrackView;
-  readonly defaultOpen?: boolean;
+  readonly model: WorkTrack<MateStandingLine>;
+  readonly line: ProjectLineView | undefined;
+  /** What stands above the line: Review all, where several rows ask the reader. */
+  readonly head?: ReactNode;
+  /** Work that is no draft yet, said under Draft. */
+  readonly inventory?: ReactNode;
+  readonly previewOf: StandingAddress | undefined;
+  readonly onOpenRow: (row: MateStandingLine, from: HTMLElement) => void;
+  /** A bead on the line: its change's review. */
+  readonly onOpenChange: OpenLineChange;
+  readonly onRelease: ((from: HTMLElement) => void) | undefined;
 }) {
-  const word = track.where;
-  const stops = track.stops.filter((stop) => stop.at !== "none");
   return (
-    <Popover defaultOpen={defaultOpen}>
-      <PopoverTrigger
-        render={
-          <Button
-            aria-label={`Where your latest change is: ${word}`}
-            data-zerops-surface="work-track-pill"
-            size="sm"
-            variant="sidebar"
-          />
-        }
-      >
-        <span aria-hidden="true" className="flex items-center gap-0.5">
-          {stops.map((stop) => (
-            <Bead key={stop.id} size="sm" stop={stop} />
+    <div className="flex max-h-[70dvh] min-h-0 flex-col gap-2" data-zerops-surface="work-track">
+      {head}
+      <ProjectLine
+        held={line === undefined}
+        onOpenChange={onOpenChange}
+        surface="panel"
+        view={line}
+      />
+      {/* The stops scroll under the line, and a scroll that reaches their end stays here. */}
+      <div className="-mx-3 min-h-0 overflow-y-auto overscroll-contain px-3">
+        <ol aria-label="Where each change is" className="m-0 grid list-none gap-3 p-0 pt-1">
+          {model.stops.map((stop) => (
+            <li className="grid min-w-0 gap-1" data-zerops-track-stop={stop.id} key={stop.id}>
+              <StopHead stop={stop} />
+              {stop.rows.length === 0 ? null : (
+                <MateStandingList
+                  addressOf={stop.id === "preview" ? previewOf : undefined}
+                  onOpen={onOpenRow}
+                  rows={stop.rows}
+                />
+              )}
+              {stop.id === "draft" ? inventory : null}
+              {stop.release === undefined ? null : (
+                <StopRelease onRelease={onRelease} release={stop.release} />
+              )}
+              {stop.quiet === undefined ||
+              (stop.id === "draft" && inventory !== undefined) ? null : (
+                <div>
+                  <Text render={<p />} variant="remark">
+                    {stop.quiet}
+                  </Text>
+                </div>
+              )}
+            </li>
           ))}
-        </span>
-        <span className="text-line">{word}</span>
-        <ChevronDownIcon className="size-3 shrink-0 opacity-70" />
-      </PopoverTrigger>
-      <PopoverPopup align="start" padding="compact" side="bottom" sideOffset={6} width="md">
-        <div className="grid gap-2 px-3 py-1" data-zerops-surface="work-track-popover">
-          <Text render={<p />} variant="label">
-            {track.change === undefined ? "Nothing made yet" : track.change}
-          </Text>
-          <ol className="m-0 grid list-none gap-0.5 p-0">
-            {track.stops.map((stop, at) => (
-              <li className="relative flex min-w-0 items-start gap-3 py-1.5" key={stop.id}>
-                <span className="relative flex h-5 w-2 shrink-0 items-center justify-center">
-                  <Bead stop={stop} />
-                  {at === track.stops.length - 1 ? null : (
-                    <span
-                      aria-hidden="true"
-                      className={cn(
-                        "absolute top-4 -bottom-6 left-0.75 w-0.5 rounded-full",
-                        stop.at === "passed" ? "bg-status-ok/70" : "bg-foreground/25",
-                      )}
-                    />
-                  )}
-                </span>
-                <span className="grid min-w-0 flex-1">
-                  <span className="flex min-w-0 items-baseline gap-2 text-body">
-                    <span
-                      className={cn(
-                        "shrink-0 font-medium",
-                        stop.at === "ahead" || stop.at === "none"
-                          ? "text-muted-foreground"
-                          : "text-foreground",
-                      )}
-                    >
-                      {stop.name}
-                    </span>
-                    <Text render={<span />} truncate variant="remark">
-                      {stopWords(stop)}
-                    </Text>
-                  </span>
-                  {stop.address === undefined ? null : (
-                    <InlineButton
-                      aria-label={`Open ${stop.name} at ${stop.address.host}`}
-                      className="min-w-0 justify-self-start"
-                      render={<a href={stop.address.url} rel="noreferrer" target="_blank" />}
-                      tone="muted"
-                    >
-                      <span className="truncate">{stop.address.host}</span>
-                      <ArrowUpRightIcon aria-hidden="true" />
-                    </InlineButton>
-                  )}
-                </span>
-              </li>
-            ))}
-          </ol>
-        </div>
-      </PopoverPopup>
-    </Popover>
+          {model.held ? (
+            // Stage and Production are not read yet: their room, so nothing moves when they come.
+            <li aria-hidden="true" className="grid gap-2 pt-1">
+              <Skeleton className="h-3.5 w-24" surface="card" />
+              <Skeleton className="h-3 w-40" surface="card" />
+              <Skeleton className="mt-2 h-3.5 w-24" surface="card" />
+              <Skeleton className="h-3 w-40" surface="card" />
+            </li>
+          ) : null}
+        </ol>
+      </div>
+    </div>
   );
 }
 
-/**
- * The conversation's top bar as the product draws it for a Mate in a project — its face and
- * name, its Review, then Board, Project and Sites at the end — with the track in the look weighed.
- */
-export function WorkTrackBar({
-  look,
-  track,
-  review,
-  open = false,
+/** A stop's heading: its name, and a place's version and address once, on the same line. */
+function StopHead({ stop }: { readonly stop: TrackStop<MateStandingLine> }) {
+  const view = stop.place === undefined ? undefined : placeLineView(stop.place);
+  const count = stop.rows.length > 1 ? stop.rows.length : undefined;
+  return (
+    <div className="flex min-w-0 items-center gap-2 text-line leading-4.5">
+      <span className="shrink-0 font-medium text-foreground">{stop.name}</span>
+      {count === undefined ? null : (
+        <span className="shrink-0 text-muted-foreground tabular-nums">{count}</span>
+      )}
+      {view?.pill === undefined ? null : <Badge tone={view.pill.tone}>{view.pill.word}</Badge>}
+      {view?.version === undefined ? null : (
+        <span className="shrink-0 font-mono text-muted-foreground">{view.version}</span>
+      )}
+      {view?.address === undefined ? null : (
+        <span className="flex min-w-0 justify-end ms-auto">
+          <InlineButton
+            aria-label={`Open ${stop.name} at ${view.address.host}`}
+            className="min-w-0"
+            render={<a href={view.address.url} rel="noreferrer" target="_blank" />}
+            tone="muted"
+          >
+            <span className="truncate">{view.address.host}</span>
+            <ArrowUpRightIcon aria-hidden="true" />
+          </InlineButton>
+        </span>
+      )}
+    </div>
+  );
+}
+
+/** What production does not run yet, or the release on its way, with its one press. */
+function StopRelease({
+  release,
+  onRelease,
 }: {
-  readonly look: "beads" | "pill";
-  readonly track: WorkTrackView;
-  /** What the Mate's Review pill holds; absent, none. */
-  readonly review?: MateHeaderReview | undefined;
-  /** The pill's track stands open, as a press opens it. */
-  readonly open?: boolean;
+  readonly release: NonNullable<TrackStop<MateStandingLine>["release"]>;
+  readonly onRelease: ((from: HTMLElement) => void) | undefined;
 }) {
   return (
-    <div className="flex min-h-dvh flex-col bg-background text-foreground">
-      <WorkspacePageHeader className="relative bg-toolbar text-toolbar-foreground" data-chat-header>
-        <div className="@container/header-actions flex min-w-0 flex-1 items-center gap-2 sm:gap-3">
-          <span className="flex min-w-0 flex-1 items-center gap-2">
-            <MateFace size={24} state="idle" tint="sky" />
-            <span className="shrink-0 text-body font-medium">Wren</span>
-            {review === undefined ? null : (
-              <HeaderReviewDoor groupId="plant-shop" review={review} />
-            )}
-            {look === "beads" ? (
-              <WorkTrackBeads track={track} />
-            ) : (
-              <WorkTrackPill defaultOpen={open} track={track} />
-            )}
-          </span>
-          <div className="flex shrink-0 items-center justify-end gap-1 pr-9.25 sm:pr-14.25">
-            <HeaderLinksView
-              board={<BoardDoor count={undefined} groupId="plant-shop" place="header" />}
-              onOpenProject={() => {}}
-              page={{ kind: "page", groupId: "plant-shop", projectName: "Plant shop" }}
-              sites={<SitesButtonView />}
-            />
-          </div>
-        </div>
-      </WorkspacePageHeader>
+    <div className="flex min-w-0 items-center justify-between gap-3">
+      <Text render={<p />} truncate variant="remark">
+        {release.words}
+      </Text>
+      {release.verb === undefined || onRelease === undefined ? null : (
+        <Button
+          onClick={(event) => {
+            onRelease(event.currentTarget);
+          }}
+          size="sm"
+          variant="secondary"
+        >
+          {release.verb}
+        </Button>
+      )}
     </div>
   );
 }

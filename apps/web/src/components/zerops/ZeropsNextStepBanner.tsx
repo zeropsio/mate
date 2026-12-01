@@ -13,7 +13,7 @@ import {
 import type { OrchestrationThreadShell, ScopedThreadRef } from "@t3tools/contracts";
 import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
 import { repoOfUrl } from "@t3tools/shared/hqChanges";
-import { XIcon } from "lucide-react";
+import { ArrowUpRightIcon, XIcon } from "lucide-react";
 import { useReducer, useRef, useState, type MouseEvent, type ReactNode } from "react";
 
 import { Button, InlineButton } from "~/components/ui/button";
@@ -38,6 +38,10 @@ import { MateFace } from "./primitives";
 
 type OpenLine = (line: MateStandingLine, from: HTMLElement) => void;
 type AskMate = (row: MateStandingLine) => Promise<void>;
+/** The address a row's change runs at, said after where it stands; none, nothing said. */
+export type StandingAddress = (
+  row: Pick<MateStandingLine, "repository" | "number">,
+) => { readonly host: string; readonly url: string } | undefined;
 
 function GitHubLink({ github }: { readonly github: NonNullable<MateStandingLine["github"]> }) {
   return (
@@ -97,70 +101,93 @@ export function MateStandingList({
   rows,
   onOpen,
   onAskMate,
+  addressOf,
 }: {
   readonly rows: ReadonlyArray<MateStandingLine>;
   readonly onOpen: OpenLine;
   readonly onAskMate?: AskMate | undefined;
+  /** Where a row's change runs (the top bar's track: a Preview's address). */
+  readonly addressOf?: StandingAddress | undefined;
 }) {
   // Where some rows wait for the reader, the rest step back: the dark rows are the count.
   const someAsk = rows.some((row) => row.asks);
   return (
     <ul className={LIST}>
-      {rows.map((row) => (
-        <li
-          className={LIST_ROW}
-          data-composer-top-line=""
-          key={JSON.stringify([row.repository, row.number])}
-        >
-          <Row
-            className="row-start-1 items-center"
-            columns
-            data-press=""
-            onClick={(event: MouseEvent<HTMLElement>) => {
-              onOpen(row, event.currentTarget);
-            }}
-            pressable
-            render={<div />}
+      {rows.map((row) => {
+        const address = addressOf?.(row);
+        return (
+          <li
+            className={LIST_ROW}
+            data-composer-top-line=""
+            key={JSON.stringify([row.repository, row.number])}
           >
-            <span className="col-start-1 grid min-w-0">
-              <span
-                className={
-                  someAsk && !row.asks
-                    ? "truncate text-body leading-5 font-medium text-muted-foreground max-sm:line-clamp-2 max-sm:whitespace-normal"
-                    : "truncate text-body leading-5 font-medium text-foreground max-sm:line-clamp-2 max-sm:whitespace-normal"
-                }
-              >
-                {row.title}
-              </span>
-              {/* On a phone its line wraps: the press in it is never cut away. */}
-              <span className="truncate text-line leading-4.5 text-muted-foreground tabular-nums max-sm:whitespace-normal">
-                <StandingFacts facts="" row={row} />
-                {row.askMate === undefined || onAskMate === undefined ? null : (
-                  <>
-                    {" · "}
-                    <StandingAskLink
-                      key={row.askMate.expectedVersion}
-                      label={row.askMate.label}
-                      send={() => onAskMate(row)}
-                    />
-                  </>
-                )}
-              </span>
-            </span>
-          </Row>
-          <span className={LIST_SEAT}>
-            <Button
-              onClick={(event) => {
+            <Row
+              className="row-start-1 items-center"
+              columns
+              data-press=""
+              onClick={(event: MouseEvent<HTMLElement>) => {
                 onOpen(row, event.currentTarget);
               }}
-              size="sm"
-              variant={row.asks ? "secondary" : "ghost"}
+              pressable
+              render={<div />}
             >
-              {row.button}
-            </Button>
-          </span>
-        </li>
-      ))}
+              <span className="col-start-1 grid min-w-0">
+                <span
+                  className={
+                    someAsk && !row.asks
+                      ? "truncate text-body leading-5 font-medium text-muted-foreground max-sm:line-clamp-2 max-sm:whitespace-normal"
+                      : "truncate text-body leading-5 font-medium text-foreground max-sm:line-clamp-2 max-sm:whitespace-normal"
+                  }
+                >
+                  {row.title}
+                </span>
+                {/* On a phone its line wraps: the press in it is never cut away. */}
+                <span className="truncate text-line leading-4.5 text-muted-foreground tabular-nums max-sm:whitespace-normal">
+                  <StandingFacts facts="" row={row} />
+                  {row.askMate === undefined || onAskMate === undefined ? null : (
+                    <>
+                      {" · "}
+                      <StandingAskLink
+                        key={row.askMate.expectedVersion}
+                        label={row.askMate.label}
+                        send={() => onAskMate(row)}
+                      />
+                    </>
+                  )}
+                </span>
+                {address === undefined ? null : (
+                  // Its own line: an address is never cut to fit where the change stands.
+                  <span className="flex min-w-0 text-line leading-4.5">
+                    <InlineButton
+                      aria-label={`Open ${address.host}`}
+                      className="min-w-0"
+                      onClick={(event) => {
+                        event.stopPropagation();
+                      }}
+                      render={<a href={address.url} rel="noreferrer" target="_blank" />}
+                      tone="muted"
+                    >
+                      <span className="truncate">{address.host}</span>
+                      <ArrowUpRightIcon aria-hidden="true" />
+                    </InlineButton>
+                  </span>
+                )}
+              </span>
+            </Row>
+            <span className={LIST_SEAT}>
+              <Button
+                onClick={(event) => {
+                  onOpen(row, event.currentTarget);
+                }}
+                size="sm"
+                variant={row.asks ? "secondary" : "ghost"}
+              >
+                {row.button}
+              </Button>
+            </span>
+          </li>
+        );
+      })}
     </ul>
   );
 }

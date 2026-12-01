@@ -347,3 +347,53 @@ export const pillStandingStates: Readonly<Record<string, Scenario>> = {
     viewerUserId: "sam",
   },
 };
+
+/** A Mate's open changes, numbered and titled, each with HQ's answer for it. */
+const changesOf = (
+  changes: ReadonlyArray<
+    readonly [number, string, Parameters<typeof navigationStandingLiteral>[2]]
+  >,
+): ReadonlyArray<MateFlowChange> =>
+  changes.map(([number, title, answer]) => navigationStandingLiteral(number, title, answer));
+
+/** Wren's open changes in a made-up plant shop, for its top bar's track. */
+export const trackStandingStates = {
+  oneDraft: {
+    label: "One Draft",
+    changes: changesOf([[58, "Offer pick-up at the greenhouse", hq.working]]),
+  },
+  onePreview: {
+    label: "One on the Preview",
+    changes: changesOf([[58, "Offer pick-up at the greenhouse", hq.mergeableAuthor]]),
+  },
+  acrossStops: {
+    label: "Drafts and changes on the Preview",
+    changes: changesOf([
+      [61, "Show the care guide on every plant", hq.ready],
+      [60, "Let people save a wish list", hq.working],
+      [59, "Send a reminder to water", hq.mergeableAuthor],
+      [57, "Sort the shop by light", hq.githubWaitChecks],
+    ]),
+  },
+  threeDrafts: {
+    label: "Three Drafts",
+    changes: changesOf([
+      [63, "Add a gift note at checkout", hq.working],
+      [62, "Show stock per greenhouse", hq.working],
+      [61, "Show the care guide on every plant", hq.acceptingBuilding],
+    ]),
+  },
+  many: {
+    label: "Five Drafts and three on the Preview",
+    changes: changesOf([
+      [70, "Add a gift note at checkout", hq.ready],
+      [69, "Show stock per greenhouse", hq.working],
+      [68, "Let people save a wish list", hq.working],
+      [67, "Show the care guide on every plant", hq.ready],
+      [66, "Offer a plant subscription", hq.working],
+      [65, "Send a reminder to water", hq.mergeableAuthor],
+      [64, "Sort the shop by light", hq.githubWaitChecks],
+      [63, "Translate the shop to German", hq.mergeableAuthor],
+    ]),
+  },
+} satisfies Record<string, Scenario>;

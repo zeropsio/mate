@@ -142,14 +142,13 @@ export interface HeaderInventory {
 export interface MateHeaderReview {
   readonly rows: ReadonlyArray<MateStandingLine>;
   readonly inventory: HeaderInventory | undefined;
-  readonly opensList: boolean;
   readonly word: "Review" | "View";
   readonly quiet: boolean;
   readonly count: number | undefined;
   readonly label: string;
 }
 
-/** Inventory opens a list. The count follows HQ's asks or, when quiet, the standing rows. */
+/** The count follows HQ's asks or, when quiet, the standing rows. */
 export function mateHeaderReview(
   rows: ReadonlyArray<MateStandingLine>,
   mateName: string,
@@ -166,7 +165,6 @@ export function mateHeaderReview(
   return {
     rows,
     inventory,
-    opensList: rows.length > 1 || inventory !== undefined,
     word,
     quiet,
     count,
