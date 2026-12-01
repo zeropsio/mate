@@ -172,7 +172,6 @@ next: ZV402
 - ZV232 — A visible standing counts in Waiting on you only when HQ says it waits on this reader, so two mergers can see the same presses and different counts
 - ZV233 — The composer shows HQ's visible standing for each change and clears the strip when HQ gives no standing
 - ZV234 — A ready draft keeps its Review while the same Mate writes another branch; breaks: the ready draft vanishes until its Mate rests
-- ZV235 — The strip counts both of Theo's drafts, gives each a button and offers Review all only when both ask
 - ZV236 — The review keeps the standing, versions and ordered presses HQ answered for its reader and pins Drop to the accepted version when a newer draft is visible; breaks: a colleague sees Merge, a conflicted version appears ready, or Drop sends the draft pin for an accepted change.
 - ZV237 — A reviewed version keeps the title and description it was accepted with after its draft moves; breaks: a version reads the unaccepted description.
 - ZV238 — HQ's missing-change answer clears the previously shown change; breaks: a revoked change keeps its presses.
@@ -294,7 +293,6 @@ next: ZV402
 - ZV356 — The comment notice appears for the author, the commenter and other readers once HQ tells the Mate; breaks: a teammate misses the handoff or sees it before it happens.
 - ZV357 — Each delivered comment introduces one shared notice key across replays; breaks: a second comment is swallowed or every replay repeats the first.
 - ZV358 — Mate entry offers operators reading live work and writing, watchers reading and live work, and no offers when entry is refused or unknown
-- ZV359 — The strip heads several changes by how many wait for the reader, and by whose they are where none does; breaks: three open changes read as three waiting for you
 - ZV360 — A failed change handover explains its failure class and offers a fix draft to its Mate; breaks: the handover notice shows agent diagnostics or offers no fix
 - ZV361 — The strip of one conflicting change offers Review both while its author can ask the Mate and after the Mate was told
 - ZV362 — A strip row's words come from the standing's words whatever rows stand beside it, and only rows that ask are counted for you
@@ -335,3 +333,4 @@ next: ZV402
 - ZV399 — The composer strip names the Preview stage holder from HQ's next move
 - ZV400 — A failed Preview in the composer strip distinguishes a waiting notice and a taken notice from no notice
 - ZV401 — A repository a person connected to GitHub, kept there or followed, is the application's code before any recipe names it, and the recipe's own repository never is; breaks: an application made without a recipe hides the repository its Mate works in, and the project page shows no Code row though GitHub is connected
+- ZV+1 — The list of what waits for the reader counts only the things that ask them and offers Review for one asking change, Review all for several and no head press for a question, counts every row where none asks, and marks a change by whether it blocks, asks, moves or waits, in that order; breaks: changes on their way counted as waiting for you, or a conflict marked like a ready draft

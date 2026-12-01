@@ -376,7 +376,7 @@ it("MN181: Each reader surface shows an HQ Draft with View and no author presses
   });
   expect(mostUrgentStanding([change])?.key).toBe("ready");
   expect(reviewMarkOf([menu], reader.mateName).asks).toBe(false);
-  expect(strip).toMatchObject({ asking: [], reviewAll: false, button: "View" });
+  expect(strip).toMatchObject({ asking: [], button: "View" });
   expect(
     lineMarkOf(
       { pull: flowChange(detail, "https://hq.example"), tone: "off", standing: overview },

@@ -178,6 +178,14 @@ export {
   type MateStartingFrom,
 } from "./mateNextStep.ts";
 export {
+  waitingHead,
+  waitingTone,
+  type WaitingHead,
+  type WaitingPress,
+  type WaitingThing,
+  type WaitingTone,
+} from "./waitingHead.ts";
+export {
   draftChatWorking,
   mateWorkLine,
   mateWorkRows,

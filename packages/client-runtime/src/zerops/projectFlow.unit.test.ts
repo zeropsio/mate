@@ -38,7 +38,6 @@ it("ZV234: A ready draft keeps its Review while the same Mate writes another bra
     [2, "draft", "View"],
   ]);
   expect(strip?.asking.map((row) => row.number)).toEqual([1]);
-  expect(strip?.reviewAll).toBe(false);
 });
 
 // witness: packages/client-runtime/src/zerops/projectFlow.ts | Date.parse(record.updatedAt) >= Date.parse(change.updatedAt) → Date.parse(record.updatedAt) < Date.parse(change.updatedAt)

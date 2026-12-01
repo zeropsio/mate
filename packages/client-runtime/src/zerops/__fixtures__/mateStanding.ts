@@ -301,6 +301,15 @@ export const composerStandingStates: Readonly<Record<string, Scenario>> = {
   },
   "S-many-changes": { label: "Two changes", changes: [colours(hq.mergeableAuthor), footer] },
   "S-many-mixed": { label: "One draft and two changes", changes: [accepting, footer, layout] },
+  "S-waits-four": {
+    label: "Four wait: a draft, two not on the Preview yet, a conflict",
+    changes: [
+      { ...draft, number: 20, title: "Gift cards at checkout" },
+      { ...cutoverChangeLiterals.author, number: 18, title: "Opening hours on the contact page" },
+      { ...cutoverChangeLiterals.author, number: 17, title: "Newsletter signup in the footer" },
+      search,
+    ],
+  },
   "S-many-quiet": {
     label: "Three open",
     changes: [accepting, layout, { ...footer, ...hq.sendingBehind }],

@@ -25,6 +25,7 @@ import { buildProgress } from "./buildProgress.ts";
 import { blockingHolds, changeReference } from "./baseNote.ts";
 import { displayChangeTitle, type FlowPullRequest, type MateFlowChange } from "./projectFlow.ts";
 import { askMateLabel } from "./changeAct.ts";
+import { waitingHead, type WaitingHead } from "./waitingHead.ts";
 import { isBrowsableUrl } from "./mateParts.ts";
 import {
   changeNumberLabel,
@@ -34,14 +35,13 @@ import {
   type StandingRow,
 } from "./standingTable.ts";
 
-/** How many of its waiting changes the strip lists, each with its own Review. */
 /**
- * How many changes the strip lists before it folds the rest behind "+ n more": five, and then the
- * first four, so the fold never hides one row at the cost of a line of its own.
+ * How many changes the strip lists before it folds the rest behind "Show n more": five, and then
+ * the first four, so the fold never hides one row at the cost of a line of its own.
  */
 const MATE_NEXT_STEP_LINES = 5;
 
-/** What heads the things that wait on the reader, on the Board's box and in a conversation. */
+/** What heads the Review pill's list where several changes wait on the reader. */
 export const WAITING_FOR_YOU = "Waiting for you";
 
 type GitHubLink = Pick<HqPullRequest, "number" | "url">;
@@ -468,10 +468,8 @@ export function mateStandingRows(
 export type MateStandingStrip = {
   /** Its name to a screen reader: the one change and its state, or the heading and its count. */
   readonly title: string;
-  /** Several changes: what heads them. One change: none, the row says it all. */
-  readonly heading:
-    | { readonly words: string; readonly count: number; readonly asks: boolean }
-    | undefined;
+  /** Several changes: what heads them (`waitingHead`). One change: none, the row says it all. */
+  readonly heading: WaitingHead | undefined;
   /** One change: what its row adds after its state, and that its Mate was told where it was. */
   readonly facts: StandingDetail;
   readonly button?: StripButton | undefined;
@@ -482,7 +480,6 @@ export type MateStandingStrip = {
   readonly lines: ReadonlyArray<MateStandingLine>;
   readonly more: number;
   readonly asking: ReadonlyArray<MateStandingLine>;
-  readonly reviewAll: boolean;
 };
 
 export function mateStartQuestion(
@@ -595,20 +592,14 @@ export function mateStandingStrip(
       lines: [],
       more: 0,
       asking,
-      reviewAll: false,
     };
   }
 
-  const describedDrafts = rows.every((row) => row.kind === "draft" && row.phraseKey !== "working");
-  const heading = describedDrafts
-    ? { words: `${mateName}'s drafts`, count: rows.length, asks: asking.length > 0 }
-    : asking.length > 0
-      ? { words: WAITING_FOR_YOU, count: asking.length, asks: true }
-      : { words: `${mateName}'s changes`, count: rows.length, asks: false };
+  const heading = waitingHead(rows, mateName);
   const lines =
     rows.length <= MATE_NEXT_STEP_LINES ? rows : rows.slice(0, MATE_NEXT_STEP_LINES - 1);
   return {
-    title: `${heading.words} · ${String(heading.count)}`,
+    title: heading.words,
     heading,
     facts: "",
     lead,
@@ -616,7 +607,6 @@ export function mateStandingStrip(
     lines,
     more: rows.length - lines.length,
     asking,
-    reviewAll: asking.length > 1,
   };
 }
 
