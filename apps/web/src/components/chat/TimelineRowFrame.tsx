@@ -41,7 +41,9 @@ import {
 import { WorkingTimelineRow, OutcomeTimelineRow } from "./TimelineWorkingRows";
 import { WorkGroupSection } from "./TimelineWorkEntries";
 import type { MessagesTimelineRow as TimelineRow } from "./MessagesTimeline.logic";
-import type { CardSlice, RowGap } from "./MessagesTimeline.logic";
+import { isCrewRule, type CardSlice, type RowGap } from "./MessagesTimeline.logic";
+import { crewSavedLine } from "@t3tools/client-runtime/zerops/crew/phrases";
+import { Separator } from "../ui/separator";
 import { prefersReducedMotion } from "~/lib/reducedMotion";
 import { cn } from "~/lib/utils";
 import { isMateStandUpAsk } from "~/zerops/mateStandUp";
@@ -95,6 +97,7 @@ function rowInset(row: TimelineRow): string {
   if (
     row.kind === "queued-message" ||
     row.kind === "seam" ||
+    isCrewRule(row) ||
     row.kind === "after-work" ||
     // A named voice and the wait for its answer, a task's heading and what is said of it after,
     // what the Mate asks of the person, a crewmate's task, a plan: each sets its own edge.
@@ -449,9 +452,14 @@ function TimelineRowBody({ row }: { row: TimelineRow }) {
         <AskTimelineRow row={row} />
       ) : null}
       {row.kind === "seam" ? <SeamTimelineRow row={row} /> : null}
-      {row.kind === "crew-seam" ? (
+      {row.kind !== "crew-seam" ? null : isCrewRule(row) ? (
+        // A save no dated line stands near: the rule a day's line is, in the save's words.
+        <Separator aria-label={crewSavedLine(row.words)} data-seam="crew">
+          {crewSavedLine(row.words)}
+        </Separator>
+      ) : (
         <CrewSeamActivity asEvent seam={row.seam} words={row.words} />
-      ) : null}
+      )}
       {row.kind === "proposed-plan" ? <ProposedPlanTimelineRow row={row} /> : null}
       {row.kind === "queued-message" ? <QueuedMessageTimelineRow row={row} /> : null}
     </>

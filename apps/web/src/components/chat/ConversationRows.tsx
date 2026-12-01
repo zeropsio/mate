@@ -300,15 +300,17 @@ export function Seam({
             : row.seam === "new"
               ? `New since ${formatDayAwareTimestamp(row.createdAt, timestampFormat)}`
               : formatDayAwareTimestamp(row.createdAt, timestampFormat);
+  // What changed about a crewmate around here is said on the same line, after its date.
+  const words = row.notes === undefined ? label : [label, ...row.notes].join(" · ");
   // A seam parts the conversation: a rule across the column with its words in it, so a new day
   // reads as a break and never as one more grey line. Where what is new begins is the blue one.
   return (
     <Separator
-      aria-label={label}
+      aria-label={words}
       data-seam={row.seam}
       tone={row.seam === "new" ? "info" : "default"}
     >
-      {label}
+      {words}
     </Separator>
   );
 }
