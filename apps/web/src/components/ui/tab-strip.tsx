@@ -12,6 +12,7 @@ import {
   useEffectEvent,
   useRef,
   useState,
+  type CSSProperties,
   type ReactNode,
 } from "react";
 
@@ -218,26 +219,43 @@ const tabVariants = cva(
         sm: "h-6 max-w-36 px-1.5 pointer-coarse:h-8",
         md: "h-7 px-2.5 text-body",
       },
+      underlined: {
+        true: "relative after:absolute after:inset-x-2 after:bottom-0 after:h-0.5 after:rounded-full after:bg-(--tab-underline)",
+      },
     },
   },
 );
 
-interface TabProps extends useRender.ComponentProps<"div">, VariantProps<typeof tabVariants> {
+interface TabProps
+  extends useRender.ComponentProps<"div">, Omit<VariantProps<typeof tabVariants>, "underlined"> {
   /** The item it stands for in its strip's `items`. */
   readonly tabId: string;
   readonly active: boolean;
+  /** The selected tab's underline, in a theme color. */
+  readonly underline?: CSSProperties["color"];
 }
 
 /**
  * One tab: on the picked ground (`bg-item-picked`) while open, quiet otherwise, lit
  * (`bg-item-hover`) under the pointer. A page's own views (`size="md"`) are tabs too: a switch
  * between what one page shows (open changes or all of them, a filter) is a strip of `Tab`s.
+ * `underline` marks the active tab in its own color.
  */
-function Tab({ className, render, tabId, active, size, children, ...props }: TabProps) {
+function Tab({
+  className,
+  render,
+  tabId,
+  active,
+  size,
+  underline,
+  style,
+  children,
+  ...props
+}: TabProps) {
   const folded = useContext(TabStripCompactContext) && !active;
   const defaultProps = {
     className: cn(
-      tabVariants({ size }),
+      tabVariants({ size, underlined: active && underline !== undefined }),
       active
         ? "bg-item-picked text-foreground"
         : "text-muted-foreground hover:bg-item-hover hover:text-foreground",
@@ -247,6 +265,10 @@ function Tab({ className, render, tabId, active, size, children, ...props }: Tab
     "data-tab-id": tabId,
     "data-active-tab": active ? "true" : "false",
     "data-tab-compact": folded ? "true" : "false",
+    style:
+      underline === undefined
+        ? style
+        : ({ ...style, "--tab-underline": underline } as CSSProperties),
     children: <TabFoldedContext value={folded}>{children}</TabFoldedContext>,
   };
   return useRender({

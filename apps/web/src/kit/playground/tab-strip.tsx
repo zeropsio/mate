@@ -43,11 +43,13 @@ function Strip({
   count,
   width,
   action,
+  underline,
 }: {
   readonly size: (typeof SIZES)[number];
   readonly count: (typeof COUNTS)[number];
   readonly width: keyof typeof WIDTHS;
   readonly action: boolean;
+  readonly underline: boolean;
 }) {
   const pages = PAGES.slice(0, Number(count));
   const [active, setActive] = useState<string>("Vault");
@@ -66,7 +68,13 @@ function Strip({
         onSelect={setActive}
       >
         {pages.map(({ id, icon }) => (
-          <Tab active={id === active} key={id} size={size} tabId={id}>
+          <Tab
+            active={id === active}
+            key={id}
+            size={size}
+            tabId={id}
+            underline={underline ? "var(--color-status-busy)" : undefined}
+          >
             <TabPress onClick={() => setActive(id)}>
               {icon}
               <TabLabel>{id}</TabLabel>
@@ -87,12 +95,20 @@ export default definePlayground({
     count: { kind: "enum", options: COUNTS, note: "how many tabs are open" },
     width: { kind: "enum", options: WIDTH_IDS, note: "the strip's room, in rem" },
     action: { kind: "boolean", note: "a press after the tabs that never scrolls away" },
+    underline: { kind: "boolean", note: "a colored line below the name of the selected tab" },
   },
-  initial: { size: "sm", count: "8", width: "30", action: true },
-  render: ({ size, count, width, action }) => (
-    <Strip action={action} count={count} key={count} size={size} width={width} />
+  initial: { size: "sm", count: "8", width: "30", action: true, underline: false },
+  render: ({ size, count, width, action, underline }) => (
+    <Strip
+      action={action}
+      count={count}
+      key={count}
+      size={size}
+      underline={underline}
+      width={width}
+    />
   ),
-  jsx: ({ size, action }) =>
+  jsx: ({ size, action, underline }) =>
     jsxElement(
       "TabStrip",
       {
@@ -105,7 +121,12 @@ export default definePlayground({
       },
       jsxElement(
         "Tab",
-        { active: jsxCode("page.id === active"), tabId: jsxCode("page.id"), size },
+        {
+          active: jsxCode("page.id === active"),
+          tabId: jsxCode("page.id"),
+          size,
+          underline: underline ? "var(--color-status-busy)" : undefined,
+        },
         "<TabPress>\n  {page.icon}\n  <TabLabel>{page.label}</TabLabel>\n</TabPress>",
         { size: "sm" },
       ),

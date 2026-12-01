@@ -69,6 +69,7 @@ function PageViews() {
             render={<button type="button" />}
             size="md"
             tabId={view}
+            underline="var(--color-status-busy)"
           >
             {view}
           </Tab>
@@ -99,7 +100,10 @@ export default defineKitSection({
           >
             <ManyTabs />
           </Specimen>
-          <Specimen label='<TabStrip> · <Tab size="md">' note="A page's own views">
+          <Specimen
+            label='<TabStrip> · <Tab size="md" underline>'
+            note="A page's views with a colored selection underline"
+          >
             <PageViews />
           </Specimen>
         </SpecimenGrid>
