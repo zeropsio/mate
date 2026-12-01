@@ -374,3 +374,6 @@ next: ZV426
 - ZV+9 — An empty Preview before acceptance uses the same line whether HQ has a placement or not.
 - ZV+10 — A stopped Preview keeps its placement line and adds its stopped state.
 - ZV+11 — A serving Preview preserves the line for its accepted, working or unpassed version.
+- ZV+1 — Open uses the current conversation's panel when it can show the address. Elsewhere it opens that host in the Mate bar window.
+- ZV+2 — The arrow opens the address directly in a new tab, including from a conversation.
+- ZV+3 — An absent or unsupported URL offers no address destination.

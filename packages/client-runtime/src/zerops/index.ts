@@ -400,6 +400,7 @@ export {
   addressAt,
   addressVersionParts,
   appAddresses,
+  draftAddressLine,
   firstAddress,
   offered,
   type AddressKind,
@@ -409,6 +410,7 @@ export {
   type AppAddressesInput,
   type VersionsFrom,
 } from "./appAddresses.ts";
+export { addressOpenTarget } from "./addressOpen.ts";
 export { releaseCreationsFailed, releaseEndedEvents } from "./releaseEnded.ts";
 export { formatRunClock } from "./runClock.ts";
 export {
