@@ -64,7 +64,7 @@ function Previews({
   const listed = shown === "mine" ? previewing.filter(mine) : previewing;
   if (previewing.length === 0) return null;
   return (
-    <Card className="overflow-hidden" data-zerops-surface="project-branch-previews">
+    <Card className="overflow-hidden pb-1" data-zerops-surface="project-branch-previews">
       <div className="flex min-h-14 items-center gap-3 p-3">
         <LogoTile ground="flat">
           <GitBranchIcon />
