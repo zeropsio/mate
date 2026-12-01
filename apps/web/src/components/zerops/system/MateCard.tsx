@@ -241,7 +241,7 @@ function MateLine({
     <span
       {...rest}
       className={cn(
-        "text-body leading-5",
+        "text-center text-body leading-5",
         held ? "flex-none whitespace-nowrap" : "line-clamp-2 min-w-0 text-pretty",
         tone === "ink"
           ? "text-foreground"
