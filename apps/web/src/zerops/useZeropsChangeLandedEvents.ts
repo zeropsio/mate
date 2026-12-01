@@ -340,6 +340,7 @@ export function useZeropsConversationChangeNotices(
   const groupId = mate === undefined ? undefined : readZeropsMembership(mate.project).groupId;
   const appIds = useMemo(() => (groupId === undefined ? NO_APPS : [groupId]), [groupId]);
   const changes = useHqAppDetails(appIds)[groupId ?? ""]?.changes;
+  const environments = useAppsEnvironments(appIds)[groupId ?? ""]?.environments;
   const projectId = mate?.project.id;
   const readerId = useZeropsSession().user?.id;
   const hqAddress = useHqAddress();
@@ -362,10 +363,14 @@ export function useZeropsConversationChangeNotices(
     () =>
       projectId === undefined || readerId === undefined
         ? NO_CHANGE_NOTICES
-        : changeNoticeRows(changes, projectId, readerId, ({ repo, number }) =>
-            comments.get(`${repo}#${number}`),
+        : changeNoticeRows(
+            changes,
+            projectId,
+            readerId,
+            ({ repo, number }) => comments.get(`${repo}#${number}`),
+            environments,
           ),
-    [changes, comments, projectId, readerId],
+    [changes, comments, environments, projectId, readerId],
   );
   return useMemo(
     () => conversationChangeNotices(notices, messages, hqAddress, left, byNumber),

@@ -285,3 +285,5 @@ next: MN311
 - MN+2 — The turn result marks a failed Preview in red and carries its reason to Review.
 - MN+3 — A ready Draft stays neutral in the turn result.
 - MN+4 — The turn result marks a merged change as complete when navigation has dropped it.
+- MN+1 — The timeline places Stage success and failure among the conversation's change facts.
+- MN+2 — A delivered repair notice reads failure details only from the build it names.

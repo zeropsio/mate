@@ -1,5 +1,9 @@
 import type { ChangeLink, HqChange, HqChangeComment } from "@t3tools/shared/hqChanges";
 import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
+import { buildProgress } from "./buildProgress.ts";
+import type { BuildState } from "./buildWords.ts";
+import type { HqDeliveryEnvironment } from "./hq/environments.ts";
+import { changeOnStage } from "./stageMarks.ts";
 import { acceptanceMode, standingRow } from "./standingTable.ts";
 
 type MergeHint =
@@ -19,11 +23,50 @@ const mergeEndReasonKeys: ReadonlyMap<string, MergeEndReason> = new Map(
   Object.entries(mergeEndReasons),
 );
 
+type MergedPhrase =
+  | { readonly phraseKey: "merged-by-you" | "merged-by-rule" | "merged-in-mate" }
+  | { readonly phraseKey: "merged-on-github"; readonly personId?: string | undefined }
+  | { readonly phraseKey: "merged-by-person"; readonly personId: string }
+  | {
+      readonly phraseKey: "merged-as-part-of";
+      readonly landing?:
+        | { readonly number: number; readonly title: string | undefined }
+        | undefined;
+    };
+
+type FailedBuild = Extract<BuildState, { kind: "failed" }>;
+
+interface PreviewFailure {
+  readonly origin: "accept" | "rebuild";
+  readonly state: FailedBuild;
+}
+
+/** The failure evidence used by a chat fact or the repair notice that takes its place. */
+export function previewBuildFailure(build: NonNullable<HqChange["previewBuild"]>): PreviewFailure {
+  const part = build.parts?.find((result) => result.outcome === "failed");
+  const step = part ?? buildProgress(build.steps).find((result) => result.state === "failed");
+  const reason = part?.reason ?? build.reason;
+  return {
+    origin: build.origin === "rebuild" ? "rebuild" : "accept",
+    state: {
+      kind: "failed",
+      ...(step === undefined
+        ? {}
+        : {
+            step: { part: step.part, ...(step.phase === undefined ? {} : { phase: step.phase }) },
+          }),
+      ...(reason === undefined ? {} : { reason }),
+    },
+  };
+}
+
 type NoticePhrase =
   | { readonly phraseKey: "accepted"; readonly mergeHint?: MergeHint | undefined }
   | { readonly phraseKey: "version-accepted"; readonly version: number }
   | { readonly phraseKey: "accepted-by-your-setting" | "accepted-by-rule" }
-  | { readonly phraseKey: "preview-failed"; readonly buildId: string }
+  | ({ readonly phraseKey: "preview-failed"; readonly buildId: string } & PreviewFailure)
+  | { readonly phraseKey: "on-stage" }
+  | { readonly phraseKey: "stage-failed"; readonly state: FailedBuild }
   | {
       readonly phraseKey: "asked-by-you" | "asks-you" | "asked-by-person";
       readonly authorId: string | null;
@@ -33,18 +76,8 @@ type NoticePhrase =
       readonly phraseKey: "pr-opened" | "pr-updated-for-author" | "pr-updated";
       readonly pullNumber: number;
     }
-  | {
-      readonly phraseKey: "merged-by-you" | "merged-by-rule" | "merged-in-mate";
-    }
-  | { readonly phraseKey: "merged-on-github"; readonly personId?: string | undefined }
+  | (MergedPhrase & { readonly stageBuilding?: true })
   | { readonly phraseKey: "dropped-in-mate" }
-  | {
-      readonly phraseKey: "merged-as-part-of";
-      readonly landing?:
-        | { readonly number: number; readonly title: string | undefined }
-        | undefined;
-    }
-  | { readonly phraseKey: "merged-by-person"; readonly personId: string }
   | { readonly phraseKey: "closed-on-github"; readonly authorId: string | null }
   | { readonly phraseKey: "your-change-closed-on-github" }
   | {
@@ -78,6 +111,7 @@ export function changeNoticeRows(
   mateProjectId: string,
   readerId: string,
   commentsOf?: (link: ChangeLink) => ReadonlyArray<HqChangeComment> | undefined,
+  environments?: ReadonlyArray<Pick<HqDeliveryEnvironment, "tier" | "jobs">>,
 ): ReadonlyArray<ChangeNoticeRow> {
   const rows = new Map<string, ChangeNoticeRow>();
   for (const change of changes ?? []) {
@@ -114,6 +148,7 @@ export function changeNoticeRows(
       put(`preview-failed:${build.id}`, build.at, {
         phraseKey: "preview-failed",
         buildId: build.id,
+        ...previewBuildFailure(build),
       });
     }
 
@@ -183,11 +218,13 @@ export function changeNoticeRows(
 
     const mergedAt = change.mergedAt ?? change.closedAt;
     if (accepted?.kind === "merged" && mergedAt !== null) {
+      const stage = changeOnStage(change, environments);
+      let phrase: MergedPhrase;
       if (accepted.reason === "on GitHub") {
-        put("merged", mergedAt, {
+        phrase = {
           phraseKey: "merged-on-github",
           ...(merge?.state === "merged" ? { personId: merge.by } : {}),
-        });
+        };
       } else if (accepted.reason === "as part of") {
         const number = change.landedWith;
         const landing =
@@ -200,20 +237,31 @@ export function changeNoticeRows(
                     other.appId === appId && other.repo === repo && other.number === number,
                 )?.title,
               };
-        put("merged", mergedAt, { phraseKey: "merged-as-part-of", landing });
+        phrase = { phraseKey: "merged-as-part-of", landing };
       } else if (accepted.note === "by rule") {
-        put("merged", mergedAt, { phraseKey: "merged-by-rule" });
+        phrase = { phraseKey: "merged-by-rule" };
       } else if (merge?.state === "merged") {
         const { by } = merge;
-        put(
-          "merged",
-          mergedAt,
+        phrase =
           by === readerId
             ? { phraseKey: "merged-by-you" }
-            : { phraseKey: "merged-by-person", personId: by },
-        );
+            : { phraseKey: "merged-by-person", personId: by };
       } else {
-        put("merged", mergedAt, { phraseKey: "merged-in-mate" });
+        phrase = { phraseKey: "merged-in-mate" };
+      }
+      put(
+        "merged",
+        mergedAt,
+        stage?.kind === "building" ? { ...phrase, stageBuilding: true } : phrase,
+      );
+
+      if (stage?.kind === "live" || stage?.kind === "failed") {
+        const { job, ...state } = stage;
+        put(
+          `stage:${job.id}`,
+          job.endedAt ?? job.at,
+          state.kind === "live" ? { phraseKey: "on-stage" } : { phraseKey: "stage-failed", state },
+        );
       }
     }
     const dropped = standingRow(change)?.phraseKey;
