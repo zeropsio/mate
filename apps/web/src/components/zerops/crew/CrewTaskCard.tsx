@@ -13,7 +13,10 @@ import {
   CREW_PREVIOUS_STINT_LINK,
   CREW_TASK_WORD,
   crewClearedWord,
+  crewClosedOutcome,
   crewClosedWord,
+  crewSavedLine,
+  crewWentInOutcome,
   crewWentInWord,
 } from "@t3tools/client-runtime/zerops/crew/phrases";
 import type {
@@ -24,7 +27,14 @@ import type {
   Crewmate,
   ThreadId,
 } from "@t3tools/contracts";
-import { CircleCheckIcon, GitMergeIcon, RotateCcwIcon, SaveIcon, UsersIcon } from "lucide-react";
+import {
+  CircleCheckIcon,
+  GitMergeIcon,
+  PenLineIcon,
+  RotateCcwIcon,
+  SaveIcon,
+  UsersIcon,
+} from "lucide-react";
 import { createContext, use, useMemo, type ComponentProps, type ReactNode } from "react";
 
 import type { CrewCard } from "../../chat/conversation.logic";
@@ -112,17 +122,20 @@ export function CrewTaskCard({ id, card }: { readonly id: string; readonly card:
 /**
  * A seam the crew engine drew across the chat (`crew.seam`): work that went
  * into the Mate's code, or closed with nothing to add, by its title; a save
- * in the engine's words; and a new conversation linked to the one before it.
+ * by what changed (`crewSavedLine`); and a new conversation linked to the one before it.
  */
 export function CrewSeamActivity({
   seam,
   words,
   asEvent = false,
+  untitled = false,
 }: {
   readonly seam: CrewSeam;
   readonly words: string;
   /** Among the conversation's rows, a restart is said as an event; in a card, across it. */
   readonly asEvent?: boolean;
+  /** At the foot of its own task's answer, under that task's heading: what became of it alone. */
+  readonly untitled?: boolean;
 }) {
   const crew = use(CrewTimelineContext);
   const previous = seam.seam === "stint" ? seam.previousThreadId : null;
@@ -138,16 +151,25 @@ export function CrewSeamActivity({
   }
   const text =
     seam.seam === "landed"
-      ? crewWentInWord(titleOf(seam.taskId), mateName)
+      ? untitled
+        ? sentence(crewWentInOutcome(mateName))
+        : crewWentInWord(titleOf(seam.taskId), mateName)
       : seam.seam === "closed"
-        ? crewClosedWord(titleOf(seam.taskId), mateName)
-        : words;
+        ? untitled
+          ? sentence(crewClosedOutcome(mateName))
+          : crewClosedWord(titleOf(seam.taskId), mateName)
+        : seam.seam === "saved"
+          ? crewSavedLine(words)
+          : words;
   return asEvent ? (
     <CrewEventLine link={link} mark={mark} text={text} />
   ) : (
     <CrewSeamLine link={link} text={text} />
   );
 }
+
+/** An outcome's words standing alone: they begin its line. */
+const sentence = (words: string): string => words.charAt(0).toUpperCase() + words.slice(1);
 
 /** What kind of thing happened to the crewmate's work, as its event line's mark. */
 function CrewSeamMark({ seam }: { readonly seam: CrewSeam["seam"] }) {
@@ -157,6 +179,7 @@ function CrewSeamMark({ seam }: { readonly seam: CrewSeam["seam"] }) {
     case "closed":
       return <CircleCheckIcon />;
     case "saved":
+      return <PenLineIcon />;
     case "swept":
       return <SaveIcon />;
     case "stint":

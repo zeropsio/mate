@@ -1,4 +1,4 @@
-next: MN296
+next: MN297
 
 - MN170 — The inventory and a render of its projects read the account's listing synchronously; breaks: a Kit state has no projects without mounting the product.
 - MN171 — Without a selected organization, the account inventory is null and a screen that requires it throws; breaks: a signed-out screen can read another organization's inventory.
@@ -264,3 +264,4 @@ next: MN296
 - MN293 — What became of an ask a Mate made in a turn (where its code lives, connecting a repository to GitHub, a vault value, where to start, work for the Board) stands in its answer's card, in the order asked, once it is settled; while it waits for the person, or where the turn has no answer, it stands as its own row under the turn; breaks: a settled ask floats as an orphan line under the answer card, an open ask loses its box, a turn without an answer loses its asks, or the records stand out of the order asked
 - MN294 — A stand-up zcp stopped before it touched anything offers no fix to its Mate, while what did not go through after it ran still does; breaks: the person is told to ask the Mate to fix a setup it just said only they can unblock
 - MN295 — A stand-up stopped because something it needs is missing offers Review of the project's open setup change where the result reads one, and no press where it reads none; breaks: the person is not led to the change the setup waits on
+- MN296 — Kept on GitHub reaches the Mate only once HQ holds the repository's main from GitHub, never the moment it is mounted; the card says the code is being brought in meanwhile; breaks: the Mate wakes to an empty repository and tells the person a person made it empty

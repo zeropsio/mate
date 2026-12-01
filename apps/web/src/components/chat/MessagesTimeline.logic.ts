@@ -1,3 +1,4 @@
+import { crewSavedLine } from "@t3tools/client-runtime/zerops/crew/phrases";
 import {
   type EngineCardPaging,
   type EngineCardWait,
@@ -686,6 +687,12 @@ type MessagesTimelineRowBody =
        */
       records?: ReadonlyArray<AskRow>;
       /**
+       * What became of the crew task its turn worked (its work went into the Mate's code, or closed
+       * with nothing to add): the card's foot. `untitled` under its own task's heading, which
+       * already names it.
+       */
+      taskOutcomes?: ReadonlyArray<CrewTaskOutcome>;
+      /**
        * Its turn opens under its task's heading (`task-ask`): a change it left belongs to the task
        * that heading names, so its box says the change's number and standing, never the title again.
        */
@@ -935,6 +942,11 @@ type MessagesTimelineRowBody =
        */
       seam: "day" | "gap" | "new" | "cut" | "agent" | "earlier" | "imported";
       words?: string;
+      /**
+       * What changed about a crewmate around where the line stands (its job, the crew's goal):
+       * said on the line after its date, so a save is never a line adrift of its own.
+       */
+      notes?: ReadonlyArray<string>;
       /** It stands before a row of the project's flow, and joins the conversation with it. */
       flow?: true;
     }
@@ -950,6 +962,14 @@ type MessagesTimelineRowBody =
       heldAhead: boolean;
     };
 
+/** What became of a crew task, as its answer's card says it at its foot (`crew.seam`). */
+export interface CrewTaskOutcome {
+  readonly id: string;
+  readonly seam: CrewSeam;
+  readonly words: string;
+  readonly untitled: boolean;
+}
+
 /**
  * How much room a row keeps above itself — the conversation's rhythm, read
  * from the row before it. A turn is one group: the person's words, the card
@@ -964,6 +984,9 @@ type MessagesTimelineRowBody =
  * moves what is under it, nothing else does). A seam right under a seam (a
  * day nobody spoke on, a fresh start nobody wrote into) opens a turn as any
  * seam does, named apart (`turn-seam`) so a phone can stand the pair close.
+ * A crew's notes (work that went in or closed, a job or a goal that changed)
+ * stand together as one group, a line apart, and a part under the day's line
+ * that dates them.
  */
 export type RowGap =
   | "none"
@@ -1333,6 +1356,16 @@ function isChangeNotice(row: MessagesTimelineRow): boolean {
   return row.kind === "event" && row.event.type === "change-notice";
 }
 
+/** A crew's line saying what became of a task: its work went in, or closed with nothing to add. */
+function isTaskOutcome(row: MessagesTimelineRow): boolean {
+  return row.kind === "crew-seam" && (row.seam.seam === "landed" || row.seam.seam === "closed");
+}
+
+/** A save's note drawn as a rule across the column (`foldCrewNotes` leaves it where no date is near). */
+export function isCrewRule(row: MessagesTimelineRow): boolean {
+  return row.kind === "crew-seam" && row.seam.seam === "saved";
+}
+
 function turnAfter(previous: MessagesTimelineRow): RowGap {
   return isMateProse(previous) ? "turn-after-words" : "turn";
 }
@@ -1391,12 +1424,21 @@ export function rowGap(
   // A restart heads the turn under it as an event does: under the day's line it is a part of
   // what that line dates, never a second seam a turn's air away from it.
   if (isRestartRow(row) && previous.kind === "seam") return "part";
-  // A seam opens the turn under it: a turn's air above it, a part's under it.
-  if (row.kind === "seam" || row.kind === "crew-seam") {
-    return previous.kind === "seam" || previous.kind === "crew-seam"
-      ? "turn-seam"
-      : turnAfter(previous);
+  // A save's note that found no dated line to stand on is a rule of its own: a seam.
+  const rule = row.kind === "seam" || isCrewRule(row);
+  const underRule = previous.kind === "seam" || isCrewRule(previous);
+  // A crew's other lines (its conversation began anew, unsaved work was kept, what became of a
+  // task whose answer is out of reach) stand together: under a rule they are a part of what it
+  // opens, under another such line the next line of the group, under the answer they follow from
+  // in its copy line's room. A turn's air over each one left every line adrift on its own.
+  if (row.kind === "crew-seam" && !rule) {
+    if (underRule) return "part";
+    if (previous.kind === "crew-seam") return "line";
+    if (isTaskOutcome(row) && closesTurn(previous)) return isMateProse(previous) ? "none" : "part";
+    return turnAfter(previous);
   }
+  // A seam opens the turn under it: a turn's air above it, a part's under it.
+  if (rule) return underRule ? "turn-seam" : turnAfter(previous);
   // What follows a rule is a part of what the rule opens. A crew's event line is no rule: a
   // task's heading after it keeps its chapter's air, as after any event.
   if (previous.kind === "seam") return isMateProse(row) ? "part-words" : "part";
@@ -1467,6 +1509,72 @@ export function rowGap(
   if (row.kind === "outcome" && (previous.kind === "work-line" || previous.kind === "record"))
     return "tight";
   return "line";
+}
+
+/**
+ * A crew's notes joined to what they belong to, so none stands adrift between turns. What became
+ * of a task goes to the foot of the answer over it (`taskOutcomes`). A save's note (its job or the
+ * crew's goal changed) goes onto the dated line beside it (`notes`), else onto the save's note
+ * before it; alone, it stays and is drawn as a rule. The rows written anew are replaced in place;
+ * the rows that go are returned.
+ */
+function foldCrewNotes(rows: MessagesTimelineRow[]): ReadonlyArray<number> {
+  const dated = (row: MessagesTimelineRow | undefined) =>
+    row?.kind === "seam" && (row.seam === "day" || row.seam === "gap") ? row : undefined;
+  const drops: number[] = [];
+  // The last row that stays (a card's edge is no row of the conversation), and the task whose
+  // heading the rows stand under.
+  let kept = -1;
+  let chapter: string | null = null;
+  for (let index = 0; index < rows.length; index += 1) {
+    const row = rows[index]!;
+    if (row.kind === "card-end") continue;
+    if (row.kind === "crew-card") chapter = row.task.typed?.taskId ?? null;
+    if (row.kind === "crew-seam") {
+      const before = kept === -1 ? undefined : rows[kept];
+      const { seam } = row;
+      if (
+        (seam.seam === "landed" || seam.seam === "closed") &&
+        before?.kind === "message" &&
+        before.message.role === "assistant"
+      ) {
+        rows[kept] = {
+          ...before,
+          taskOutcomes: [
+            ...(before.taskOutcomes ?? []),
+            { id: row.id, seam, words: row.words, untitled: chapter === seam.taskId },
+          ],
+        };
+        drops.push(index);
+        continue;
+      }
+      if (seam.seam === "saved") {
+        const note = crewSavedLine(row.words);
+        const over = dated(before);
+        if (over !== undefined) {
+          rows[kept] = { ...over, notes: [...(over.notes ?? []), note] };
+          drops.push(index);
+          continue;
+        }
+        // The dated line after it, past the other notes saved with it.
+        let after = index + 1;
+        while (after < rows.length && isCrewRule(rows[after]!)) after += 1;
+        const under = dated(rows[after]);
+        if (under !== undefined) {
+          rows[after] = { ...under, notes: [...(under.notes ?? []), note] };
+          drops.push(index);
+          continue;
+        }
+        if (before !== undefined && before.kind === "crew-seam" && isCrewRule(before)) {
+          rows[kept] = { ...before, words: `${crewSavedLine(before.words)} · ${note}` };
+          drops.push(index);
+          continue;
+        }
+      }
+    }
+    kept = index;
+  }
+  return drops;
 }
 
 /** The line where earlier turns not loaded yet stand, after rows kept from them on their own. */
@@ -4361,7 +4469,7 @@ export function deriveMessagesTimelineRows(input: {
       noticeId,
     });
   }
-  const drops = new Set([...bareLineDrops(rows), ...foldFailureRows(rows)]);
+  const drops = new Set([...bareLineDrops(rows), ...foldFailureRows(rows), ...foldCrewNotes(rows)]);
   if (drops.size > 0) {
     const before = (index: number) => [...drops].filter((dropped) => dropped < index).length;
     for (const [at, [start, end]] of cardRanges.entries()) {

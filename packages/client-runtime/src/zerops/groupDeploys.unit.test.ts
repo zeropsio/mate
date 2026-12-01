@@ -2,7 +2,7 @@ import { HqEnvironmentId, ProjectId } from "@t3tools/contracts";
 import type { HqNavigationEnvironment, HqNavigationJob } from "@t3tools/shared/hqStream";
 import { expect, it } from "vite-plus/test";
 
-import { canonicalEnvironmentRowInputsOf } from "./groupDeploys.ts";
+import { canonicalEnvironmentRowInputsOf, isCodeRepository } from "./groupDeploys.ts";
 
 // witness: packages/client-runtime/src/zerops/groupDeploys.ts | job.state === "refused" ? { refused: true } : {} → job.state === "failed" ? { refused: true } : {}
 it("ZV188: A release's creation HQ refused is told apart from one Zerops failed or left unresolved, by HQ's job state alone; breaks: a person is told Zerops could not create a service HQ never asked Zerops for.", () => {
@@ -60,4 +60,20 @@ it("ZV188: A release's creation HQ refused is told apart from one Zerops failed 
       },
     ]);
   }
+});
+
+// witness: packages/client-runtime/src/zerops/groupDeploys.ts | return built.has(repo.name) || repo.remote != null || repo.follows !== undefined; → return built.has(repo.name);
+it("ZV401: A repository a person connected to GitHub, kept there or followed, is the application's code before any recipe names it, and the recipe's own repository never is; breaks: an application made without a recipe hides the repository its Mate works in, and the project page shows no Code row though GitHub is connected", () => {
+  const none = new Set<string>();
+  const kept = {
+    name: "docs",
+    remote: { url: "https://github.com/acme/docs.git", via: "app" },
+  };
+  expect(isCodeRepository(kept, none)).toBe(true);
+  expect(isCodeRepository({ name: "docs", follows: "https://github.com/acme/docs" }, none)).toBe(
+    true,
+  );
+  expect(isCodeRepository({ name: "notes" }, none)).toBe(false);
+  expect(isCodeRepository({ name: "notes" }, new Set(["notes"]))).toBe(true);
+  expect(isCodeRepository({ ...kept, name: "group" }, new Set(["group"]))).toBe(false);
 });

@@ -2,7 +2,11 @@
 import { ProjectId } from "@t3tools/contracts";
 import type { RepoListEntry } from "@t3tools/shared/hqChanges";
 import { changePermission } from "@t3tools/shared/zeropsPermissions";
-import { canonicalGroupStopsOf, codeRepositoriesOf } from "../../zerops/groupDeploys.ts";
+import {
+  canonicalGroupStopsOf,
+  codeRepositoriesOf,
+  isCodeRepository,
+} from "../../zerops/groupDeploys.ts";
 import { flowReleaseOf, appRecipeOf, summarizeEnvironmentServices } from "../../zerops/index.ts";
 import { nameUnderApp } from "../../zerops/groups.ts";
 import { readyGitPreflight } from "../../zerops/release.ts";
@@ -106,7 +110,7 @@ export interface CanonicalProjectFlow extends ZeropsProjectFlow {
   /** The current reader's change rows as HQ lists them in navigation. */
   readonly changeStandings?: ReadonlyArray<HqNavigationChange> | undefined;
   /**
-   * The repositories a Mate ships code to (`codeRepositoriesOf`), as HQ lists them; `undefined`
+   * The repositories a Mate ships code to (`isCodeRepository`), as HQ lists them; `undefined`
    * until HQ said its repositories and the recipe's stage and production.
    */
   readonly codeRepos: ReadonlyArray<RepoListEntry> | undefined;
@@ -277,7 +281,7 @@ export const projectFlow: Projection<ProjectFlowKey, CanonicalProjectFlow | unde
       codeRepos:
         recipe === undefined || detail.repos === undefined
           ? undefined
-          : detail.repos.filter(({ name }) => code.has(name)),
+          : detail.repos.filter((repo) => isCodeRepository(repo, code)),
       mateTier: mate?.state === "present" ? mate.importYaml : undefined,
       environments: (stops?.environments ?? []).map((entry) =>
         canonicalStopRow(entry, (detail.releases ?? []).map(flowReleaseOf)),

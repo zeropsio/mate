@@ -166,10 +166,12 @@ function AskCard({
     [ask.url, asked, follow, offer.kind, tell],
   );
   const connected = group.connected(repos);
+  const copied = group.copied(repos);
   // The repositories HQ does not mount yet: the sheet speaks of the first, and mounts them all.
   const unmounted = asked.filter((repo) => !originConnected({ url: ask.url, repo }, repos));
-  // HQ mounting the asked repository, from the sheet or anywhere else, answers once here.
-  const due = originAskAnswer(ask.state, pending, connected);
+  // HQ mounting the asked repository, from the sheet or anywhere else, answers once here, once
+  // HQ holds its main: the Mate wakes to code it can build on.
+  const due = originAskAnswer(ask.state, pending, copied);
   const answered = useRef(false);
   useEffect(() => {
     if (watching || due === null || answered.current) return;
@@ -219,6 +221,7 @@ function AskCard({
         state: ask.state,
         pending,
         connected,
+        copied,
         mateName: mate?.name ?? "Your Mate",
         by: group.answered.by === null ? null : (nameOf(group.answered.by) ?? null),
         at: group.answered.at === null ? null : answeredAt(group.answered.at),

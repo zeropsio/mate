@@ -1227,6 +1227,12 @@ export function crewSeamWords(
 }
 
 /**
+ * A save's seam as a conversation's line says it: what changed. The engine's words go on to when
+ * it took hold ("— from its next message"); in the conversation the line's own place says that.
+ */
+export const crewSavedLine = (words: string): string => words.split(" — ")[0] ?? words;
+
+/**
  * *Start fresh*'s line, naming who pressed it: `"you"` for the person looking, a colleague by
  * name, `null` when the record or the member list does not say.
  */

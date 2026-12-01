@@ -49,7 +49,12 @@ import { mateTaskSourceLabel, type TurnId } from "@t3tools/contracts";
 import { HeldMessageLine, MessageReceipt, UnconfirmedMessageLine } from "./ConversationRows";
 import { ChangeChipMomentContext } from "../zerops/ZeropsChangeLinkChip";
 import { TurnChangeContext } from "../zerops/BareChangeNumber";
-import type { AskRow, MessagesTimelineRow as TimelineRow } from "./MessagesTimeline.logic";
+import type {
+  AskRow,
+  CrewTaskOutcome,
+  MessagesTimelineRow as TimelineRow,
+} from "./MessagesTimeline.logic";
+import { CrewSeamActivity } from "../zerops/crew/CrewTaskCard";
 import { Text } from "~/components/ui/text";
 import { MateFace } from "../zerops/primitives";
 import { HelperFace } from "./RunMarks";
@@ -462,6 +467,7 @@ export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind
           headed={row.cardWords === true}
           underTask={row.underTask === true}
           records={row.records ?? NO_RECORDS}
+          taskOutcomes={row.taskOutcomes ?? NO_OUTCOMES}
         />
       </TurnChangeContext>
     </>
@@ -572,6 +578,7 @@ function SpeakerLine() {
 }
 
 const NO_RECORDS: ReadonlyArray<AskRow> = [];
+const NO_OUTCOMES: ReadonlyArray<CrewTaskOutcome> = [];
 
 function MateProse({
   message: recorded,
@@ -581,6 +588,7 @@ function MateProse({
   headed = false,
   underTask = false,
   records = NO_RECORDS,
+  taskOutcomes = NO_OUTCOMES,
 }: {
   readonly message: ChatMessage;
   readonly showMeta: boolean;
@@ -594,6 +602,8 @@ function MateProse({
   readonly underTask?: boolean;
   /** What became of the asks its turn made (`MessagesTimelineRow.records`). */
   readonly records?: ReadonlyArray<AskRow>;
+  /** What became of the crew task its turn worked (`MessagesTimelineRow.taskOutcomes`). */
+  readonly taskOutcomes?: ReadonlyArray<CrewTaskOutcome>;
 }) {
   const ctx = use(TimelineRowCtx);
   const message = useEngineLiveMessage(recorded);
@@ -660,6 +670,31 @@ function MateProse({
                 ))}
               </div>
             </AskRecordCard>
+          )}
+          {/* What became of the crew task this turn worked: the card's last line, under a rule of
+              its own unless the asks' records already drew one. */}
+          {taskOutcomes.length === 0 ? null : (
+            <>
+              {records.length === 0 ? <Separator /> : null}
+              <div
+                className={cn(
+                  ANSWER_CARD_EDGE,
+                  "grid grid-cols-1 gap-1 pb-3",
+                  records.length === 0 && "pt-3",
+                )}
+                data-task-outcomes=""
+              >
+                {taskOutcomes.map((outcome) => (
+                  <CrewSeamActivity
+                    asEvent
+                    key={outcome.id}
+                    seam={outcome.seam}
+                    untitled={outcome.untitled}
+                    words={outcome.words}
+                  />
+                ))}
+              </div>
+            </>
           )}
         </div>
       </div>

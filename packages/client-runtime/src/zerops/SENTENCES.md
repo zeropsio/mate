@@ -1,4 +1,4 @@
-next: ZV401
+next: ZV402
 
 - ZV1 — An agent's login is the viewer's only when the person on record as signing it in is the viewer; anybody else's sign-in makes it somebody else's
 - ZV2 — A login with no sign-in on record, or read by a viewer nobody can name, is nobody's to run and never said to be somebody else's
@@ -334,3 +334,4 @@ next: ZV401
 - ZV398 — A Draft a person dropped reads Dropped, as one its Mate dropped; breaks: the sheet of a Draft the person just dropped reads Change
 - ZV399 — The composer strip names the Preview stage holder from HQ's next move
 - ZV400 — A failed Preview in the composer strip distinguishes a waiting notice and a taken notice from no notice
+- ZV401 — A repository a person connected to GitHub, kept there or followed, is the application's code before any recipe names it, and the recipe's own repository never is; breaks: an application made without a recipe hides the repository its Mate works in, and the project page shows no Code row though GitHub is connected
