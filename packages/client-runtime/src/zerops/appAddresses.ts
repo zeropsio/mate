@@ -10,6 +10,7 @@ import { addressRoleTitle, type AddressVersion } from "./mateAddresses.ts";
 import { isBrowsableUrl } from "./mateParts.ts";
 import type { PreviewAtAddress } from "./yourAppHas.ts";
 
+export { addressGroups } from "./addressGroups.ts";
 export { offered } from "./addressAnswers.ts";
 export { addressAt, firstAddress } from "./addressFirst.ts";
 
@@ -74,6 +75,7 @@ export interface AppAddressesInput {
     readonly projectId: string;
     readonly name: string;
     readonly sites: ReadonlyArray<AddressSite>;
+    readonly tools?: ReadonlyArray<GroupFlowAddress> | undefined;
     readonly deployments: ReadonlyMap<string, string>;
     readonly copies?: Known<ZeropsMateCopies> | undefined;
   }>;
@@ -164,8 +166,10 @@ function siteVersion(site: MateSite, deployed: string | undefined): string {
 }
 
 /** One entry per host, in the Versions bar's order. */
-export function appAddresses(input: AppAddressesInput): ReadonlyArray<AppAddress> {
-  const byHost = new Map<string, AppAddress>();
+export function appAddresses(
+  input: AppAddressesInput,
+): ReadonlyArray<AppAddress & { readonly version?: AddressVersion }> {
+  const byHost = new Map<string, AppAddress & { readonly version?: AddressVersion }>();
   const add = (
     { url, service, projectId }: GroupFlowAddress & { readonly projectId: string | undefined },
     address: Omit<AppAddress, "key" | "host" | "url" | "answers" | "line"> & {
@@ -177,7 +181,7 @@ export function appAddresses(input: AppAddressesInput): ReadonlyArray<AppAddress
     if (host === undefined || byHost.has(host)) return;
     const answers = answersOf({ place: address.place, projectId, service, host }, input);
     const line = answerLine(version, answers, versionLine(version, input.addressTime));
-    byHost.set(host, { ...address, key: host, host, url, answers, line });
+    byHost.set(host, { ...address, key: host, host, url, answers, line, version });
   };
   for (const kind of ["production", "stage"] as const) {
     for (const place of input.places.filter((place) => place.role === kind)) {
@@ -227,6 +231,25 @@ export function appAddresses(input: AppAddressesInput): ReadonlyArray<AppAddress
         listed.mate?.projectId === address.mate?.projectId)
     ) {
       byHost.set(address.host, address);
+    }
+  }
+  for (const { projectId, name, tools } of input.mates) {
+    for (const { service, url } of tools ?? []) {
+      if (!isBrowsableUrl(url)) continue;
+      const host = new URL(url).hostname;
+      if (byHost.has(host)) continue;
+      byHost.set(host, {
+        key: host,
+        host,
+        url,
+        place: undefined,
+        kind: "tool",
+        mate: { projectId, name },
+        answers: "unknown",
+        tab: service,
+        line: [],
+        versionKey: undefined,
+      });
     }
   }
   const tabCounts = new Map<string, number>();

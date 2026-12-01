@@ -211,7 +211,7 @@ import { conversationPanelWidth } from "./chat/conversationPanelStandIn.logic";
 import { ServiceBrowserPanels } from "./ServiceBrowserPanel";
 import { DraftPanels } from "./zerops/DraftPanel";
 import { MateTaskBar } from "./zerops/MateTaskCard";
-import { useMateAddresses } from "../zerops/useMateAddresses";
+import { useConversationAddresses } from "./zerops/useConversationAddresses";
 import { useCrewValue } from "../zerops/crew/useCrew";
 import { useCrewAccess } from "../zerops/crew/useCrewAccess";
 import { useOpenZeropsChange } from "../zerops/useOpenZeropsChange";
@@ -3114,7 +3114,7 @@ function ConversationView(props: ChatViewProps) {
     },
     [activeThreadRef],
   );
-  const mateAddresses = useMateAddresses(activeThreadEnvironmentId);
+  const mateAddresses = useConversationAddresses(activeThreadEnvironmentId);
   // Browser opens its own view and nothing else: each public address opens
   // as its own tab only when a person picks it (the header's links, the view's list).
   const addBrowserSurface = useCallback(() => {

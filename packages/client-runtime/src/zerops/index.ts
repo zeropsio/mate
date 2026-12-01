@@ -400,6 +400,7 @@ export {
   addressAt,
   addressVersionParts,
   appAddresses,
+  addressGroups,
   firstAddress,
   offered,
   type AddressKind,

@@ -36,18 +36,10 @@ next: ZV426
 - ZV27 — The change the recipe waits in is the open recipe proposal opened first; a code change or another change to the recipe is never it
 - ZV28 — No change is known to hold the recipe before the forge has answered for the project
 - ZV29 — A project's Mates are its listed Mates in the listing's order, then those still coming up that the listing does not hold yet, each once; its stage and production are not Mates
-- ZV31 — A Mate's addresses list Draft, Preview, Stage and Production in order, and addresses with no role last
-- ZV32 — A Mate's paired build is Preview unless its project is itself Stage or Production
-- ZV33 — A service's address is its first route: another port of the same service is not another address
-- ZV34 — Two stage or production projects of one application keep their sites apart by their project's name; a single one's sites are keyed by their role
-- ZV35 — One address is listed once, whoever names it
-- ZV36 — A dev entry running several dev servers lists each running one as its own dev address, by the server's own name or its port where it has none; one dev server names nothing
-- ZV37 — Every address carries itself without its scheme or trailing slash, as a row shows it
-- ZV38 — A Mate's addresses reach only its own application's stage and production projects, never another application's or another Mate's dev
-- ZV39 — While the account does not hold the Mate's own project, its addresses wait and name no environment
-- ZV40 — A stage or production project whose services are not read yet is left out, and the addresses are said to wait
 - ZV406 — Stage names the merge it is serving even after a newer merge
 - ZV407 — A leased Draft address names only the change on its checked-out branch
+- ZV+1 — Address lists group a working copy and its Draft under Draft, and a Mate's Preview apart from Stage.
+- ZV+2 — The address lists show a read-pending address and leave out every empty or stopped place.
 - ZV41 — A link previews the service one of whose routes has its host, whatever its path, port or scheme
 - ZV42 — A link with credentials, outside HTTP or to a host no route has is never previewed, nor any link before the services are read
 - ZV59 — A member works on an application where every place it runs gives them full access and only looks where every place is read only, their organization role counting where no grant says otherwise; places that differ or shut them out are neither

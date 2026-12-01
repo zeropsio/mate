@@ -5,6 +5,10 @@ import type {
 } from "@t3tools/client-runtime/zerops";
 import { appAddresses } from "@t3tools/client-runtime/zerops";
 import { stageAddressVersion } from "@t3tools/client-runtime/zerops/mateAddresses";
+import {
+  isPoolServiceType,
+  type ZeropsTopologyView,
+} from "@t3tools/client-runtime/zerops/topology";
 import type { YourAppRead } from "@t3tools/client-runtime/zerops/yourAppHas";
 import { useMemo } from "react";
 
@@ -55,58 +59,84 @@ interface MateRead {
 
 interface AddressReaders {
   readonly readsLeases: (mate: MateRead) => boolean;
-  readonly sitesOf: (mate: MateRead) => AppAddressesInput["mates"][number]["sites"];
+  readonly sitesOf: (mate: MateRead) => Pick<AppAddressesInput["mates"][number], "sites" | "tools">;
   readonly stageTitle: (name: string) => string;
   readonly addressTime: AppAddressesInput["addressTime"];
 }
 
-/** Holds application and Mate evidence for a fresh window opened outside the menu or chat. */
+interface ConversationRead {
+  readonly projectId: string | undefined;
+  readonly topology: ZeropsTopologyView | undefined;
+  readonly copies: MateLeasesRead | undefined;
+}
+
+/** Holds application evidence and reads the relevant Mates, including a standalone conversation. */
 export function useAppAddresses(
   groupId: string,
   { groupFlow, groupName, groupRead, places, productionSince, flow }: ApplicationRead,
   { readsLeases, sitesOf, stageTitle, addressTime }: AddressReaders,
+  conversation?: ConversationRead,
 ) {
   const candidates = useHeldZeropsCandidates();
   const appIds = useMemo(() => (groupRead === "known" ? [groupId] : NO_APPS), [groupId, groupRead]);
   useHqAppDetailHold(appIds);
   const standing = usePreviewStandingRead(groupRead === "known" ? groupId : undefined);
-  const mateFacts = useMemo(
-    () =>
-      (groupFlow?.mates ?? []).flatMap(({ projectId, name, parts }) => {
-        const row = candidates.find(({ project }) => project.id === projectId);
-        if (row === undefined) return [];
-        const mate: MateRead = {
-          projectId,
-          name,
-          owner: undefined,
-          routes: row.routes,
-          hostnames: row.services?.hostnames,
-          controlPlane: row.service?.name,
-          pools: row.services?.pools,
-          leases: undefined,
-          poolPairs: undefined,
-          repositories: standing.repositories,
-          yourApp: {
-            preview: standing.projects?.find((project) => project.projectId === projectId)?.mate
-              ?.preview,
-            changes: standing.changes,
-            history: standing.history,
-          },
-        };
-        return [
-          {
-            mate,
-            sitesReadLeases: readsLeases(mate),
-            hasClassicAddress: parts?.some(
-              (part) => !part.pooled && part.dev.some(({ url }) => url !== undefined),
-            ),
-          },
-        ];
-      }),
-    [candidates, groupFlow?.mates, readsLeases, standing],
-  );
+  const mateFacts = useMemo(() => {
+    const listed = groupFlow?.mates ?? [];
+    const topology = conversation?.topology;
+    const grouped = listed.find(({ projectId }) => projectId === conversation?.projectId);
+    const mates =
+      conversation === undefined
+        ? listed
+        : grouped !== undefined
+          ? [grouped]
+          : topology === undefined
+            ? []
+            : [{ projectId: topology.project.id, name: topology.project.name, parts: undefined }];
+    return mates.flatMap(({ projectId, name, parts }) => {
+      const row = candidates.find(({ project }) => project.id === projectId);
+      if (row === undefined && topology === undefined) return [];
+      const mate: MateRead = {
+        projectId,
+        name,
+        owner: undefined,
+        routes:
+          row?.routes ??
+          topology?.services.flatMap((service) =>
+            service.group === "infrastructure"
+              ? []
+              : service.routes.map((route) => ({ ...route, service: service.hostname })),
+          ),
+        hostnames: row?.services?.hostnames ?? topology?.services.map(({ hostname }) => hostname),
+        controlPlane: row?.service?.name,
+        pools:
+          row?.services?.pools ??
+          topology?.services.flatMap(({ hostname, type }) =>
+            isPoolServiceType(type) ? [hostname] : [],
+          ),
+        leases: undefined,
+        poolPairs: undefined,
+        repositories: standing.repositories,
+        yourApp: {
+          preview: standing.projects?.find((project) => project.projectId === projectId)?.mate
+            ?.preview,
+          changes: standing.changes,
+          history: standing.history,
+        },
+      };
+      return [
+        {
+          mate,
+          sitesReadLeases: readsLeases(mate),
+          hasClassicAddress: parts?.some(
+            (part) => !part.pooled && part.dev.some(({ url }) => url !== undefined),
+          ),
+        },
+      ];
+    });
+  }, [candidates, conversation, groupFlow?.mates, readsLeases, standing]);
   const copies = useMatesLeases(
-    mateFacts
+    (conversation === undefined ? mateFacts : [])
       .filter(({ sitesReadLeases, hasClassicAddress }) => sitesReadLeases || hasClassicAddress)
       .map(({ mate }) => mate),
   );
@@ -164,7 +194,8 @@ export function useAppAddresses(
       ];
     });
     const mates = mateFacts.map(({ mate, sitesReadLeases }) => {
-      const observedCopies = copies[mate.projectId];
+      const observedCopies =
+        conversation === undefined ? copies[mate.projectId] : conversation.copies;
       const activeVersions = new Map(
         services[mate.projectId]?.flatMap(({ name, activeAppVersion }) =>
           activeAppVersion == null ? [] : [[name, activeAppVersion] as const],
@@ -173,9 +204,9 @@ export function useAppAddresses(
       return {
         projectId: mate.projectId,
         name: mate.name,
-        sites: sitesOf({
+        ...sitesOf({
           ...mate,
-          ...(sitesReadLeases ? observedCopies : undefined),
+          ...(sitesReadLeases || conversation !== undefined ? observedCopies : undefined),
           activeVersions,
         }),
         copies: observedCopies?.copies,
@@ -189,6 +220,7 @@ export function useAppAddresses(
     return appAddresses({ places: stops, mates, services, addressTime });
   }, [
     addressTime,
+    conversation,
     copies,
     flow?.environments,
     groupFlow,
@@ -201,10 +233,14 @@ export function useAppAddresses(
     standing.history,
   ]);
   const read: AppAddressesRead =
-    groupRead === "unavailable"
-      ? "unavailable"
-      : groupRead === "reading" || standing.detailReading
+    groupId === "" && conversation !== undefined
+      ? conversation.topology === undefined
         ? "reading"
-        : "ready";
+        : "ready"
+      : groupRead === "unavailable"
+        ? "unavailable"
+        : groupRead === "reading" || standing.detailReading
+          ? "reading"
+          : "ready";
   return { groupName, addresses, read };
 }
