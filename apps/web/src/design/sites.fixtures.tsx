@@ -802,6 +802,17 @@ export const sitesFixtures = {
     includeProduction: true,
     activeVersionId: sitesStandingLiterals.unpassed.change.previewBuild.parts[0]?.appVersionId,
   }),
+  "D-stopped": versionFixture(
+    {
+      preview: sitesStandingLiterals.unpassed.preview,
+      change: {
+        ...sitesStandingLiterals.building.change,
+        previewBuild: { ...sitesStandingLiterals.building.change.previewBuild, state: "stopped" },
+      },
+    },
+    sitesCopyLiterals.freed,
+    { includeProduction: true, activeVersionId: "unconfirmed-deploy" },
+  ),
   "D-rebuilt": versionFixture(sitesStandingLiterals.rebuilt, sitesCopyLiterals.freed, {
     includeProduction: true,
   }),

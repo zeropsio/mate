@@ -5,6 +5,7 @@ export default {
     { id: "nothing", label: "Nothing made yet" },
     { id: "draft", label: "One Draft" },
     { id: "preview", label: "One on the Preview" },
+    { id: "first-preview", label: "First version built on the Preview" },
     { id: "five", label: "Five changes across the stops" },
     { id: "three-drafts", label: "Three Drafts and nothing else" },
     { id: "many", label: "Five Drafts, three on the Preview, a release waiting" },

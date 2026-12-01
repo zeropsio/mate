@@ -35,6 +35,7 @@ export interface MateWorkTrack {
   readonly line: ProjectLineView | undefined;
   /** The Preview's address where the Mate's Preview runs this change. */
   readonly previewOf: StandingAddress;
+  readonly workOnPreview?: ((row: MateStandingLine) => boolean) | undefined;
   /** Opens the release's review. */
   readonly onRelease: ((from: HTMLElement) => void) | undefined;
 }

@@ -17,6 +17,7 @@ import { expect, it } from "vite-plus/test";
 import type { ChipMenuStop } from "./SidebarProductionChip.logic.ts";
 import {
   applicationSetupOf,
+  isPreviewOf,
   mateSitesRows,
   projectSitesStatus,
   sitesRows,
@@ -299,6 +300,11 @@ it("MN193: Sites names the change running on a work Preview for its author and a
     const { preview } = rows(answer, { owner });
     expect(preview?.standing).toEqual({ kind: "work", title: answer.change.title });
     expect(preview?.progress).toBeUndefined();
+    expect(preview?.url).toBe(previewRoute.url);
+    expect(preview && isPreviewOf(preview, answer.change.repo, answer.change.number)).toBe(true);
+    expect(preview && isPreviewOf(preview, answer.change.repo, answer.change.number, 1)).toBe(
+      false,
+    );
   }
 });
 
@@ -309,11 +315,25 @@ it("MN194: An unpassed Preview can show only the failure recorded for the active
     activeVersions: new Map([[part.part, { id }]]),
   });
   const matched = rows(L.unpassed, withVersion(part.appVersionId)).preview;
-  expect(matched?.standing).toEqual({ kind: "unpassed", at: part.probe.at });
+  expect(matched?.standing).toEqual({ kind: "unpassed", failed: true, at: part.probe.at });
   expect(matched?.progress?.steps.filter(({ state }) => state === "failed")).toEqual([
     { part: part.part, phase: part.phase, state: "failed" },
   ]);
-  expect(rows(L.unpassed, withVersion("other-active-deploy")).preview?.progress).toBeUndefined();
+  const unmatched = rows(L.unpassed, withVersion("other-active-deploy")).preview;
+  expect(unmatched?.standing).toEqual({ kind: "unpassed" });
+  expect(unmatched?.progress).toBeUndefined();
+  const stopped = rows(
+    {
+      preview: L.unpassed.preview,
+      change: {
+        ...L.building.change,
+        previewBuild: { ...L.building.change.previewBuild, state: "stopped" },
+      },
+    },
+    withVersion("other-active-deploy"),
+  ).preview;
+  expect(stopped?.standing).toEqual({ kind: "unpassed" });
+  expect(stopped?.progress).toEqual({ state: "stopped", steps: [] });
 });
 
 // witness: apps/web/src/components/zerops/SidebarProjectSites.logic.ts | return { kind: preview?.kind ?? "unknown" }; → return { kind: preview?.kind === "unknown" ? "birth" : (preview?.kind ?? "birth") };

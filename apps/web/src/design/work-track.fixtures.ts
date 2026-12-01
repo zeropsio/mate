@@ -1,4 +1,5 @@
 import {
+  composerStandingStates,
   standingFixture,
   trackStandingStates,
 } from "@t3tools/client-runtime/zerops/__fixtures__/mateStanding";
@@ -111,10 +112,13 @@ function trackOf(input: {
   readonly release?: NextReleaseView;
   /** The change the Preview runs, by its number. */
   readonly onPreview?: number;
+  readonly workOnPreview?: number;
+  readonly previewHost?: string;
   readonly line: ProjectLineView;
 }): MateWorkTrack {
   const stage = input.stage ?? true;
   const production = input.production ?? PRODUCTION;
+  const previewHost = input.previewHost ?? PREVIEW_HOST;
   return {
     project: {
       mine: MINE,
@@ -126,8 +130,9 @@ function trackOf(input: {
     line: input.line,
     previewOf: (row) =>
       row.number === input.onPreview
-        ? { host: PREVIEW_HOST, url: `https://${PREVIEW_HOST}` }
+        ? { host: previewHost, url: `https://${previewHost}` }
         : undefined,
+    workOnPreview: (row) => row.number === input.workOnPreview,
     onRelease: () => {},
   };
 }
@@ -151,6 +156,10 @@ const rows = (scenario: keyof typeof trackStandingStates) =>
   standingFixture(trackStandingStates[scenario]).rows;
 const ONE_DRAFT = rows("oneDraft");
 const ONE_PREVIEW = rows("onePreview");
+const FIRST_PREVIEW = standingFixture(composerStandingStates["S-first"]!).rows.map((row) => ({
+  ...row,
+  number: 7,
+}));
 const FIVE = rows("acrossStops");
 const THREE_DRAFTS = rows("threeDrafts");
 const MANY = rows("many");
@@ -171,6 +180,15 @@ export const WORK_TRACK_STATES = {
     track: trackOf({
       onPreview: 58,
       line: lineOf({ stage: true, work: [bead(58, "Offer pick-up at the greenhouse", "waits")] }),
+    }),
+  },
+  firstPreview: {
+    review: review(FIRST_PREVIEW),
+    track: trackOf({
+      workOnPreview: 7,
+      onPreview: 7,
+      previewHost: "preview.sprig.example",
+      line: lineOf({ stage: true, work: [bead(7, "Colours", "waits")] }),
     }),
   },
   five: {

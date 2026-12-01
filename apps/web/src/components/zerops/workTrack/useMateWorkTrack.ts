@@ -13,6 +13,7 @@ import { pageChanges } from "../project/projectPage.logic";
 import { nextReleaseView } from "../system/NextRelease.logic";
 import { lineStage, projectLine } from "../system/projectLine.logic";
 import { useApplicationPlaces } from "../system/useApplicationPlaces";
+import { isPreviewOf } from "../SidebarProjectSites.logic";
 import { useMatePreviews } from "../useYourAppHas";
 import type { MateWorkTrack } from "./WorkTrack";
 
@@ -60,15 +61,20 @@ export function useMateWorkTrack(
   const previewOf = useCallback(
     (row: Pick<MateStandingLine, "repository" | "number">) => {
       const runs = previews.find(
-        ({ standing }) =>
-          standing.kind === "version" &&
-          standing.has?.change.repo === row.repository &&
-          standing.has?.change.number === row.number,
+        (preview) =>
+          isPreviewOf(preview, row.repository, row.number, preview.observation?.version) &&
+          preview.url !== undefined,
       );
       return runs?.url === undefined || runs.host === undefined
         ? undefined
         : { host: runs.host, url: runs.url };
     },
+    [previews],
+  );
+  const workOnPreview = useCallback(
+    (row: MateStandingLine) =>
+      row.kind === "draft" &&
+      previews.some((preview) => isPreviewOf(preview, row.repository, row.number)),
     [previews],
   );
   const onRelease = next?.release.onReview;
@@ -77,8 +83,9 @@ export function useMateWorkTrack(
       project: read?.project,
       line: read?.line,
       previewOf,
+      workOnPreview,
       onRelease,
     }),
-    [onRelease, previewOf, read],
+    [onRelease, previewOf, read, workOnPreview],
   );
 }

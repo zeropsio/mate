@@ -560,6 +560,15 @@ const WEB_PART = { part: "web", setup: "web", stage: "web-wren.example.com" };
 
 function kitPreviewBuild(id: string): HqChange["previewBuild"] {
   switch (id) {
+    case "B-first":
+      return {
+        ...WEB_PREVIEW_BUILD,
+        origin: "work",
+        trigger: "first_version",
+        state: "passed",
+        steps: WEB_PREVIEW_BUILD.steps.map((step) => ({ ...step, state: "passed" })),
+        parts: [{ ...WEB_PART, outcome: "ok" }],
+      };
     case "B-accepting":
     case "B-accepting-other":
       return WEB_PREVIEW_BUILD;
@@ -707,8 +716,10 @@ export function ChangeKitState({ state }: { readonly state: ChangeKitStateEntry 
         builtRef: `refs/changes/${KIT_LINK.number}/versions/1/built`,
       }
     : version;
-  const previews =
-    !hasVersion || cutover
+  const firstPreview = id === "B-first" && !showingBase;
+  const previews = firstPreview
+    ? [{ ...B.previewWork, repo: KIT_LINK.repo, number: KIT_LINK.number }]
+    : !hasVersion || cutover
       ? []
       : [
           previewReplaced
@@ -805,9 +816,11 @@ export function ChangeKitState({ state }: { readonly state: ChangeKitStateEntry 
           previewVersions={preview.map(({ version }) => version)}
           previews={previews}
           previewLinks={
-            hasDraft
-              ? []
-              : preview.map(({ service }) => ({ service, url: "https://preview.example.com" }))
+            firstPreview
+              ? [{ service: KIT_LINK.repo, url: "https://preview.sprig.example" }]
+              : hasDraft
+                ? []
+                : preview.map(({ service }) => ({ service, url: "https://preview.example.com" }))
           }
           versionRuns={
             versionsOpen

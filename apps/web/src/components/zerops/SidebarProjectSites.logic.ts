@@ -263,7 +263,7 @@ type SitesPreview =
       readonly note?: string;
     }
   | { readonly kind: "work"; readonly title: string | undefined }
-  | { readonly kind: "unpassed"; readonly at?: string }
+  | { readonly kind: "unpassed"; readonly failed?: true; readonly at?: string }
   | { readonly kind: "birth" | "unknown" };
 
 interface SitesAddress {
@@ -291,12 +291,31 @@ export type SitesService = SitesAddress &
     | {
         readonly kind: "preview";
         readonly standing: SitesPreview;
+        readonly observation: HqPreview | undefined;
         readonly progress?: {
           readonly state: PreviewBuild["state"];
           readonly steps: ReadonlyArray<BuildProgressStep>;
         };
       }
   );
+
+export type MatePreview = Extract<SitesService, { readonly kind: "preview" }>;
+
+/** Match the running Preview to the work or accepted version the reader is looking at. */
+export function isPreviewOf(
+  { observation }: MatePreview,
+  repo: string,
+  number: number,
+  version?: number,
+): boolean {
+  return (
+    observation?.repo === repo &&
+    observation.number === number &&
+    (version === undefined
+      ? observation.kind === "work"
+      : observation.kind === "version" && observation.version === version)
+  );
+}
 
 /** A Mate's addresses: its parts' services, then its other addresses. */
 interface SitesMateAddresses {
@@ -431,7 +450,19 @@ export function mateSitesRows(mate: SitesMateFacts): SitesMateAddresses | undefi
                 : build.repo === observed.repo),
           );
     if (active !== undefined) shownBuilds.add(active.id);
-    const build = active ?? unpassed?.build;
+    const stopped =
+      observed?.kind === "unpassed" && unpassed === undefined
+        ? (yourApp?.changes ?? yourApp?.history ?? [])
+            .filter(ofThisMate)
+            .map(({ previewBuild }) => previewBuild)
+            .find(
+              (build) =>
+                build?.state === "stopped" &&
+                build.repo === observed.repo &&
+                build.steps?.some(({ part }) => part === stage.service),
+            )
+        : undefined;
+    const build = active ?? unpassed?.build ?? stopped;
     const failedAt =
       unpassed === undefined ? undefined : (unpassed.at ?? activeVersion?.activationDate);
     const { otherAddresses, ...entry } = stage;
@@ -440,10 +471,21 @@ export function mateSitesRows(mate: SitesMateFacts): SitesMateAddresses | undefi
         ...entry,
         kind: "preview",
         label: "Preview",
-        standing: previewStanding(observed, mate, failedAt ?? undefined),
+        observation: observed,
+        standing: previewStanding(
+          observed,
+          mate,
+          unpassed?.build.state === "failed",
+          failedAt ?? undefined,
+        ),
         ...(build === undefined
           ? {}
-          : { progress: { state: build.state, steps: buildProgress(build.steps) } }),
+          : {
+              progress: {
+                state: build.state,
+                steps: build.state === "stopped" ? [] : buildProgress(build.steps),
+              },
+            }),
       },
       otherAddresses,
     );
@@ -527,6 +569,7 @@ function unpassedBuild(
 function previewStanding(
   preview: HqPreview | undefined,
   { projectId, yourApp }: Pick<SitesMateFacts, "projectId" | "yourApp">,
+  failed: boolean,
   failedAt: string | undefined,
 ): SitesPreview {
   if (preview?.kind === "version") {
@@ -570,7 +613,11 @@ function previewStanding(
     return { kind: "work", title: change?.title };
   }
   if (preview?.kind === "unpassed")
-    return { kind: "unpassed", ...(failedAt === undefined ? {} : { at: failedAt }) };
+    return {
+      kind: "unpassed",
+      ...(failed ? { failed: true } : {}),
+      ...(failedAt === undefined ? {} : { at: failedAt }),
+    };
   return { kind: preview?.kind ?? "unknown" };
 }
 

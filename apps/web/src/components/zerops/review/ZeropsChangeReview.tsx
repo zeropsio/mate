@@ -103,6 +103,8 @@ import { RunVersionDialog, versionRunLabel } from "../RunVersionDialog";
 import { draftOpening } from "~/zerops/draftOpening";
 import { panelDraws } from "../watcherPanel.logic";
 import { DRAFT_MODE_HASH } from "../projectMerging/projectMerging.logic";
+import { isPreviewOf } from "../SidebarProjectSites.logic";
+import { useMatePreviews as useSitesPreviews } from "../useYourAppHas";
 import { useChangeReviewRead, useMatePreviews, useReviewFiles } from "./reviewReads";
 import { ReviewDescription } from "./ReviewDescription";
 import { ReviewConversation } from "./ReviewConversation";
@@ -319,8 +321,14 @@ function AdmittedChangeReview({
     targets.draftSite,
   );
   const preview = reviewPreviewOf(link, previews);
-  const previewLinks = targets.app.filter((part) =>
-    preview.some((item) => item.service === part.service && item.version === look.version?.number),
+  const sitesPreviews = useSitesPreviews({
+    groupId: change.appId,
+    projectId: change.mateProjectId,
+  });
+  const previewLinks = sitesPreviews.flatMap((part) =>
+    part.url !== undefined && isPreviewOf(part, change.repo, change.number, look.version?.number)
+      ? [{ service: part.service, url: part.url }]
+      : [],
   );
   const previewVersions = preview.map(({ version }) => version);
   const environments = useAppsEnvironments([change.appId])[change.appId];
@@ -1340,7 +1348,7 @@ export function ChangeReviewView({
             )}
             {previewLinks.map((part) => (
               <Button
-                key={part.service}
+                key={part.url}
                 render={<a href={part.url} rel="noreferrer" target="_blank" />}
                 size="sm"
                 variant="secondary"

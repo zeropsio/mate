@@ -38,7 +38,7 @@ const project = (
 });
 
 // witness: apps/web/src/components/zerops/workTrack/workTrack.logic.ts | if (mine.some((change) => change.where?.kind === "released" && change.where.live)) → if (mine.some((change) => change.where?.kind === "released" && !change.where.live))
-it("MN297: A Mate's track lists each open change under its stop, a Draft under Draft and an accepted change under Preview, counts what production does not run on the last stop before it, and names the furthest stop its work reached; breaks: a Mate whose work is live reads On stage, or a Draft stands under Preview", () => {
+it("MN297: A Mate's track lists each open change under its stop, a Draft under Draft until it runs on Preview, and an accepted change under Preview, counts what production does not run on the last stop before it, and names the furthest stop its work reached; breaks: a Mate whose work is live reads On stage, or the Preview says it is empty while a Draft runs there", () => {
   const cases = [
     {
       input: { rows: [draft(3), draft(2), draft(1)], notDraftYet: false, project: project([]) },
@@ -47,6 +47,23 @@ it("MN297: A Mate's track lists each open change under its stop, a Draft under D
         stops: [
           ["draft", [3, 2, 1], undefined],
           ["preview", [], undefined],
+          ["stage", [], undefined],
+          ["production", [], undefined],
+        ],
+      },
+    },
+    {
+      input: {
+        rows: [draft(9), draft(8)],
+        workOnPreview: (row: { readonly number: number }) => row.number === 8,
+        notDraftYet: false,
+        project: project([]),
+      },
+      expected: {
+        face: { kind: "reached", word: "Preview" },
+        stops: [
+          ["draft", [9], undefined],
+          ["preview", [8], undefined],
           ["stage", [], undefined],
           ["production", [], undefined],
         ],

@@ -1568,7 +1568,9 @@ function SitesPreviewDetails({
       break;
     case "unpassed":
       words = [
-        "a version that did not pass",
+        standing.failed
+          ? "a version that did not pass"
+          : "a deployment without a confirmed passing build",
         standing.at === undefined ? undefined : previewTime(standing.at),
       ];
       break;
@@ -1611,9 +1613,15 @@ function SitesPreviewDetails({
             ...processState[step.state],
           }))}
         />
-      ) : progress.state === "queued" || progress.state === "building" ? (
+      ) : progress.state === "queued" ||
+        progress.state === "building" ||
+        progress.state === "stopped" ? (
         <Text render={<p />} variant="meta">
-          {progress.state === "queued" ? "Preview build queued" : "Building Preview"}
+          {progress.state === "queued"
+            ? "Preview build queued"
+            : progress.state === "stopped"
+              ? "Preview build stopped"
+              : "Building Preview"}
         </Text>
       ) : null}
     </div>

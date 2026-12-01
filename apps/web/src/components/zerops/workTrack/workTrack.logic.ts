@@ -3,8 +3,8 @@
  * work passes — Draft, Preview, the stage `main` feeds, Production — each with this Mate's open
  * changes that stand there, and the furthest stop any of its work has reached.
  *
- * - An open change stands at Draft until a version of it is accepted, then at Preview, which runs
- *   accepted versions; its row is the pill's own (`mateStandingRows`).
+ * - An open change stands at Draft until it runs on Preview or a version is accepted; its row is
+ *   the pill's own (`mateStandingRows`).
  * - Stage and Production are places: what they run and their address are their own line
  *   (`placeLineView`). What is merged and not live yet is counted once, on the stage's line, or on
  *   production's where the project has no stage, with the release's one press where the reader may
@@ -39,6 +39,8 @@ export type TrackChange = Pick<CardChange, "open" | "where"> & {
 export interface WorkTrackInput<Row extends TrackRow> {
   /** This Mate's open changes, as its pill lists them. */
   readonly rows: ReadonlyArray<Row>;
+  /** A Draft can already run here before any version of it is accepted. */
+  readonly workOnPreview?: ((row: Row) => boolean) | undefined;
   /** It has work that is no draft yet (its pill's inventory): it stands before Draft. */
   readonly notDraftYet: boolean;
   /** The project as its line reads it; `undefined` while its places or changes are unread. */
@@ -106,8 +108,9 @@ type Reached = { readonly word: string; readonly at: number; readonly here: bool
 
 export function workTrack<Row extends TrackRow>(input: WorkTrackInput<Row>): WorkTrack<Row> {
   const { rows, project } = input;
-  const drafts = rows.filter((row) => row.kind === "draft");
-  const accepted = rows.filter((row) => row.kind === "change");
+  const onPreview = (row: Row) => row.kind === "change" || input.workOnPreview?.(row) === true;
+  const drafts = rows.filter((row) => !onPreview(row));
+  const previews = rows.filter(onPreview);
   const ids: TrackStopId[] = ["draft", "preview"];
   if (project?.stage !== undefined) ids.push("stage");
   if (project?.production !== undefined) ids.push("production");
@@ -135,13 +138,13 @@ export function workTrack<Row extends TrackRow>(input: WorkTrackInput<Row>): Wor
       : undefined;
 
   const stops = ids.map((id): TrackStop<Row> => {
-    const here = id === "draft" ? drafts : id === "preview" ? accepted : [];
+    const here = id === "draft" ? drafts : id === "preview" ? previews : [];
     const place =
       id === "stage" ? project?.stage : id === "production" ? project?.production : undefined;
     const said = id === releaseOn ? release : undefined;
     const empty =
       place === undefined
-        ? here.length === 0
+        ? here.length === 0 && (id !== "draft" || !previews.some((row) => row.kind === "draft"))
         : said === undefined && place.nothingDeployed === true;
     return {
       id,
@@ -153,7 +156,7 @@ export function workTrack<Row extends TrackRow>(input: WorkTrackInput<Row>): Wor
     };
   });
 
-  const reached = furthest(input);
+  const reached = furthest(input, previews.length > 0);
   const face: TrackFace =
     project === undefined
       ? rows.length === 0 && !input.notDraftYet
@@ -180,7 +183,10 @@ export function workTrack<Row extends TrackRow>(input: WorkTrackInput<Row>): Wor
  * The furthest stop this Mate's work has reached. A merged change the stage does not run yet has
  * passed Preview and stands before the stage: it reaches the stage's place without standing there.
  */
-function furthest({ rows, project, notDraftYet }: WorkTrackInput<TrackRow>): Reached | undefined {
+function furthest<Row extends TrackRow>(
+  { rows, project, notDraftYet }: WorkTrackInput<Row>,
+  onPreview: boolean,
+): Reached | undefined {
   const mine = (project?.changes ?? []).filter(
     (change) => change.pull.mateProjectId === project?.mine && change.pull.kind === "code",
   );
@@ -192,7 +198,7 @@ function furthest({ rows, project, notDraftYet }: WorkTrackInput<TrackRow>): Rea
     return { word: "On stage", at: stageAt, here: true };
   if (mine.some((change) => !change.open && change.where !== undefined))
     return { word: "Merged", at: stageAt ?? productionAt, here: false };
-  if (rows.some((row) => row.kind === "change")) return { word: "Preview", at: 1, here: true };
+  if (onPreview) return { word: "Preview", at: 1, here: true };
   if (rows.length > 0) return { word: "Draft", at: 0, here: true };
   if (notDraftYet) return { word: "Not a draft yet", at: 0, here: false };
   return undefined;

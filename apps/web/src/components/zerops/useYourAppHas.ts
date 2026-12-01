@@ -9,10 +9,9 @@ import { useMemo } from "react";
 import { usePreviewStandingRead } from "~/zerops/usePreviewStandingRead";
 import { useMatesLeases } from "~/zerops/useMatesLeases";
 import { useZeropsDetailCandidates } from "~/zerops/useZeropsCandidates";
-import { mateSitesRows, type SitesService } from "./SidebarProjectSites.logic";
+import { mateSitesRows, type MatePreview } from "./SidebarProjectSites.logic";
 
 const NONE: ReadonlyArray<string> = [];
-type MatePreview = Extract<SitesService, { readonly kind: "preview" }>;
 
 const NO_PREVIEWS: ReadonlyArray<MatePreview> = [];
 

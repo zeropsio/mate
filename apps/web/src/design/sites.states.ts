@@ -21,6 +21,7 @@ export default {
     { id: "D-work", label: "Built while working" },
     { id: "D-work-building", label: "Work build in progress" },
     { id: "D-unpassed", label: "Unpassed build on Preview" },
+    { id: "D-stopped", label: "Stopped attempt with a partly changed Preview" },
     { id: "D-rebuilt", label: "Accepted version rebuilt" },
     { id: "D-building", label: "Preview build in progress" },
     { id: "D-running", label: "Accepted version running alongside Preview" },
